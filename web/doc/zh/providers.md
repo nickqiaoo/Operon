@@ -2,7 +2,7 @@
 
 ## 这是什么
 
-AI Providers 就是 **Operon Agent**（Operon 内置的 Agent）用来调模型的 API key。CLI 适配器（Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code）自带各自的认证，而 Operon Agent 直接对接模型 API，所以你需要为想用的提供商填入 key。
+**Operon Agent** 通过 Operon 内置的 Agent Harness 调用模型。你可以在 AI Providers 中配置模型的 API key。CLI 适配器（Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code）自带各自的认证，而 Operon Agent 直接对接模型 API，所以你需要为想用的提供商填入 key。
 
 ## 两类 provider
 
@@ -10,7 +10,7 @@ AI Providers 就是 **Operon Agent**（Operon 内置的 Agent）用来调模型�
 
 | | CLI 适配器 | API 提供商 |
 | --- | --- | --- |
-| 是什么 | Operon 驱动你已经装好的编码 CLI | Operon 自带的 Agent 直接调用模型 API |
+| 是什么 | Operon 驱动你已经装好的编码 CLI | Operon 内置的 Agent Harness 直接调用模型 API |
 | 认证方式 | 用 CLI 自己的登录——你已有的订阅或账号 | 你粘贴进 Operon 的 API key |
 | 配置位置 | **Settings > Claude Code / Codex / …**，以及[环境与 CLI 路径](environment) | **Settings > AI Providers** |
 | 如何选用 | 作为 Agent 的 adapter，或聊天输入框上方的选择器 | 选 *Operon* Agent，再从下拉里选模型 |

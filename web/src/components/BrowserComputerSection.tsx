@@ -80,9 +80,9 @@ const COPY = {
   },
   zh: {
     eyebrow: '浏览器与 Computer Use',
-    titleA: 'Agent 不只会写代码，',
-    titleB: '还能上手操作。',
-    lead: 'Operon 的 Agent 能操作内置浏览器、你自己的 Chrome，还有 Mac 上的原生应用：点击、输入，做完自己检查结果。常用网站还有现成的 Site Adapter，连点都不用点。',
+    titleA: '让 Agent 操作浏览器',
+    titleB: '和 Mac 应用',
+    lead: '你可以让 Agent 在内置浏览器里测试本地页面，在已登录的 Chrome 里查资料，或在 Mac 应用中填写表单。',
     window: 'Agent 会话',
     tablist: '目标',
     targets: { browser: '内置浏览器', chrome: '你的 Chrome', mac: 'Mac 应用' } as Record<TargetId, string>,
@@ -107,7 +107,7 @@ const COPY = {
         desc: 'Computer Use 在后台读取和操作原生应用，点击、快捷键、菜单栏、调整窗口、剪贴板都支持，每一步做完都会确认是否生效。',
       },
       {
-        title: '能碰哪些应用你说了算',
+        title: '按应用设置权限',
         desc: '每个应用单独设置是否允许 Computer Use。多个对话可以同时用，Agent 操作时屏幕上会显示它的指针。',
       },
     ],

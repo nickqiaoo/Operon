@@ -41,7 +41,7 @@ const COPY: Record<Locale, { tagline: string; rights: string; columns: FooterCol
     ],
   },
   zh: {
-    tagline: '一个界面，用上所有编程 Agent。',
+    tagline: '你常用的编程 Agent，都在一个 App 里',
     rights: '© 2026 Operon. 保留所有权利。',
     columns: [
       {

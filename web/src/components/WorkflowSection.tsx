@@ -1,15 +1,22 @@
 import { Reveal } from './Reveal'
-import { Eyebrow, FeatureList, Lead, Muted, Section, Title, Window } from './ui'
+import { Eyebrow, FeatureList, Lead, Muted, Section, Title, ThemedShot } from './ui'
 import { useCopy } from '../lib/i18n'
+
+import light from '../assets/shots/workflow-light.webp'
+import dark from '../assets/shots/workflow-dark.webp'
 
 const COPY = {
   en: {
     eyebrow: 'Workflows',
     titleA: 'Build AI pipelines ',
     titleB: 'on a canvas.',
-    lead: 'When a job should run the same way every time, draw it. Mix agents with shell commands, HTTP calls and branches, and run the whole thing with one click or on a schedule.',
-    window: 'Nightly test triage',
+    lead: 'Plan what to ask your agent each turn. The workflow sends each message in the same conversation, so the agent can build on its previous answer. You can also add shell commands, HTTP calls and branches.',
+    alt: 'Operon workflow editor showing a test suite branching into failure investigation and review, or a passing-run summary',
     features: [
+      {
+        title: 'Plan a follow-up',
+        desc: 'Ask “Why did this test fail?” in an AI node. Choose Continue Session and write the next message: “Fix the cause you found and rerun the test.”',
+      },
       {
         title: 'Twelve node types',
         desc: 'AI, session, shell, code, HTTP, template, if/else, loop groups, sub-workflows, approvals and more — deterministic steps cost nothing.',
@@ -32,9 +39,13 @@ const COPY = {
     eyebrow: '工作流',
     titleA: '在画布上',
     titleB: '搭 AI 流水线。',
-    lead: '每次都按同样步骤做的事，就把它画成流程。Agent、shell 命令、HTTP 请求、条件分支随意组合，可以一键运行，也可以定时跑。',
-    window: '夜间测试分诊',
+    lead: '你可以在画布上写好每一轮要发给 Agent 的消息。工作流运行时，这些消息会依次发到同一个对话里，Agent 会接着上一轮的回答往下做。流程里也可以加上 Shell 命令、HTTP 请求和条件分支。',
+    alt: 'Operon 工作流画布：运行测试后按结果分支，失败时交给 Claude Code 分析并由人复核，通过时记录结果。',
     features: [
+      {
+        title: '给同一个对话安排下一轮',
+        desc: '比如，第一轮问「这个测试为什么失败了？」。在 AI 节点上选 Continue Session，写好第二轮要发的话：「按你找到的原因修一下，再跑一遍测试。」',
+      },
       {
         title: '十二种节点',
         desc: 'AI、会话、Shell、代码、HTTP、模板、条件分支、循环分组、子工作流、审批等。不需要 AI 的步骤不消耗 token。',
@@ -70,11 +81,7 @@ export function WorkflowSection() {
         </div>
 
         <div className="mt-10">
-          <Window title={t.window}>
-            <div className="no-scrollbar overflow-x-auto">
-              <WorkflowCanvas />
-            </div>
-          </Window>
+          <ThemedShot light={light} dark={dark} alt={t.alt} aspect="1400 / 740" />
         </div>
 
         <div className="mt-10">
@@ -82,128 +89,5 @@ export function WorkflowSection() {
         </div>
       </Reveal>
     </Section>
-  )
-}
-
-type NodeKind = 'shell' | 'ai' | 'if' | 'http' | 'approval'
-
-const CANVAS_COPY = {
-  en: {
-    kinds: { shell: 'Shell', ai: 'AI', if: 'If / Else', http: 'HTTP', approval: 'Approval' } as Record<NodeKind, string>,
-    nodes: {
-      tests: { title: 'Run tests', sub: 'pnpm test --reporter json' },
-      triage: { title: 'Triage failures', sub: 'Claude Code · JSON schema' },
-      check: { title: 'triage.failing > 0', sub: '2 cases' },
-      fix: { title: 'Fix the failure', sub: 'Codex · per item' },
-      review: { title: 'Review before commit', sub: 'Inbox and phone' },
-      notify: { title: 'Post summary', sub: 'POST {{ env.SLACK_HOOK }}' },
-    } as Record<NodeId, { title: string; sub: string }>,
-    loop: 'Loop · for each failure',
-    failing: 'failing',
-    else: 'else',
-    aria: 'Workflow canvas with shell, AI, condition, loop, approval and HTTP nodes',
-  },
-  zh: {
-    kinds: { shell: 'Shell', ai: 'AI', if: '条件分支', http: 'HTTP', approval: '审批' } as Record<NodeKind, string>,
-    nodes: {
-      tests: { title: '跑测试', sub: 'pnpm test --reporter json' },
-      triage: { title: '分诊失败用例', sub: 'Claude Code · JSON schema' },
-      check: { title: 'triage.failing > 0', sub: '2 个分支' },
-      fix: { title: '修复失败用例', sub: 'Codex · 逐条处理' },
-      review: { title: '提交前审核', sub: '收件箱与手机' },
-      notify: { title: '发送总结', sub: 'POST {{ env.SLACK_HOOK }}' },
-    } as Record<NodeId, { title: string; sub: string }>,
-    loop: '循环 · 逐个失败用例',
-    failing: '有失败',
-    else: '否则',
-    aria: '工作流画布，包含 Shell、AI、条件、循环、审批和 HTTP 节点',
-  },
-}
-
-type NodeId = 'tests' | 'triage' | 'check' | 'fix' | 'review' | 'notify'
-
-const NODES: { id: NodeId; kind: NodeKind; x: number; y: number; state?: 'done' | 'running' }[] = [
-  { id: 'tests', kind: 'shell', x: 24, y: 150, state: 'done' },
-  { id: 'triage', kind: 'ai', x: 244, y: 150, state: 'done' },
-  { id: 'check', kind: 'if', x: 464, y: 150, state: 'done' },
-  { id: 'fix', kind: 'ai', x: 704, y: 64, state: 'running' },
-  { id: 'review', kind: 'approval', x: 704, y: 160 },
-  { id: 'notify', kind: 'http', x: 704, y: 272 },
-]
-
-const W = 184
-const H = 62
-
-function anchor(id: NodeId, side: 'in' | 'out' | 'bottom' | 'top') {
-  const n = NODES.find((node) => node.id === id)!
-  if (side === 'in') return { x: n.x, y: n.y + H / 2 }
-  if (side === 'out') return { x: n.x + W, y: n.y + H / 2 }
-  if (side === 'bottom') return { x: n.x + W / 2, y: n.y + H }
-  return { x: n.x + W / 2, y: n.y }
-}
-
-function curve(a: { x: number; y: number }, b: { x: number; y: number }) {
-  const dx = Math.max(40, (b.x - a.x) / 2)
-  return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`
-}
-
-function vertical(a: { x: number; y: number }, b: { x: number; y: number }) {
-  return `M ${a.x} ${a.y} L ${b.x} ${b.y}`
-}
-
-function WorkflowCanvas() {
-  const t = useCopy(CANVAS_COPY)
-  const edges = [
-    { d: curve(anchor('tests', 'out'), anchor('triage', 'in')), active: false },
-    { d: curve(anchor('triage', 'out'), anchor('check', 'in')), active: false },
-    { d: curve(anchor('check', 'out'), { x: 690, y: 95 }), active: true, label: { x: 664, y: 112, text: t.failing } },
-    { d: vertical(anchor('fix', 'bottom'), anchor('review', 'top')), active: false },
-    { d: curve(anchor('check', 'out'), anchor('notify', 'in')), active: false, label: { x: 664, y: 262, text: t.else } },
-  ]
-
-  return (
-    <svg viewBox="0 0 920 360" className="block w-full min-w-[760px]" role="img" aria-label={t.aria}>
-      <defs>
-        <pattern id="wf-dots" width="18" height="18" patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="1" className="fill-border" />
-        </pattern>
-      </defs>
-      <rect width="920" height="360" className="fill-sidebar" />
-      <rect width="920" height="360" fill="url(#wf-dots)" />
-
-      {/* Loop group */}
-      <rect x="688" y="30" width="216" height="210" rx="12" className="fill-brand-muted stroke-brand/40" strokeDasharray="4 4" />
-      <text x="700" y="50" className="fill-brand text-[11px] font-medium">{t.loop}</text>
-
-      {edges.map((edge, i) => (
-        <g key={i}>
-          <path d={edge.d} fill="none" className={edge.active ? 'stroke-brand' : 'stroke-muted-foreground/50'} strokeWidth="1.5" />
-          {edge.label && (
-            <text x={edge.label.x} y={edge.label.y} textAnchor="middle" className="fill-muted-foreground text-[11px]">
-              {edge.label.text}
-            </text>
-          )}
-        </g>
-      ))}
-
-      {NODES.map((node) => (
-        <g key={node.id} transform={`translate(${node.x} ${node.y})`}>
-          <rect width={W} height={H} rx="10" className="fill-background stroke-border" strokeWidth="1" />
-          {node.state === 'running' && <rect width={W} height={H} rx="10" fill="none" className="stroke-brand" strokeWidth="1.5" />}
-          <text x="14" y="22" className="fill-muted-foreground text-[11px]">
-            {t.kinds[node.kind]}
-          </text>
-          {node.state && (
-            <circle cx={W - 16} cy="18" r="3.5" className={node.state === 'done' ? 'fill-accent-green' : 'fill-brand pulse-dot'} />
-          )}
-          <text x="14" y="40" className="fill-foreground text-[13px] font-medium">
-            {t.nodes[node.id].title}
-          </text>
-          <text x="14" y="54" className="fill-muted-foreground font-mono text-[10px]">
-            {t.nodes[node.id].sub}
-          </text>
-        </g>
-      ))}
-    </svg>
   )
 }

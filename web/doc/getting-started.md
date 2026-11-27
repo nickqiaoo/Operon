@@ -2,7 +2,7 @@
 
 ## What is Operon
 
-Operon is a macOS desktop application for working with AI agents and a personal Assistant. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and the built-in Operon agent share one interface. Assistant helps with everyday tasks and coordinates work across your projects.
+Operon is a macOS desktop application for working with AI agents and a personal Assistant. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and Operon Agent (powered by the built-in Agent Harness) share one interface. Assistant helps with everyday tasks and coordinates work across your projects.
 
 ## Installation
 
@@ -21,7 +21,7 @@ You can add multiple workspaces and switch between them at any time. Each worksp
 
 Operon automatically discovers locally installed CLI agents (Claude Code, Codex, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code). If auto-discovery fails, you can manually configure the CLI path in the **Settings** page.
 
-For Antigravity, use **Settings > Antigravity** to install its ACP server and check sign-in. For the built-in Operon agent, configure model access in **Settings > AI Providers**.
+For Antigravity, use **Settings > Antigravity** to install its ACP server and check sign-in. For Operon Agent, configure model access in **Settings > AI Providers**.
 
 ## Your First Conversation
 

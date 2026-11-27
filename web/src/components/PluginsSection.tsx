@@ -10,7 +10,7 @@ const COPY = {
     titleA: 'Connect a tool once. ',
     titleB: 'Every agent can use it.',
     lead: 'Plugins bundle MCP servers, skills and sign-in into one install. Operon handles the OAuth and passes the tools to whichever agent you are talking to.',
-    alt: 'Operon plugin marketplace with Linear, Slack, GitHub, Notion, Figma and more',
+    alt: 'Operon plugin marketplace with Firecrawl, Grafana Cloud, Linear and Slack',
     features: [
       {
         title: 'Sign in once',
@@ -34,12 +34,12 @@ const COPY = {
     eyebrow: '插件',
     titleA: '工具只连一次，',
     titleB: '所有 Agent 都能用。',
-    lead: '一个插件就包含了 MCP 服务器、Skills 和登录，装一次就行。OAuth 由 Operon 处理，工具会自动给到你正在用的那个 Agent。',
-    alt: 'Operon 插件市场，包含 Linear、Slack、GitHub、Notion、Figma 等',
+    lead: '安装插件并登录后，多个 Agent 都可以使用它提供的工具。Operon 负责 OAuth 授权和 MCP 配置。',
+    alt: 'Operon 插件市场，包含 Firecrawl、Grafana Cloud、Linear 和 Slack',
     features: [
       {
         title: '登录一次就够',
-        desc: 'GitHub、Linear、Slack、Notion 连一次，Claude Code、Codex、OpenCode 这些 Agent 就都能用，不只是 Operon 自己的。',
+        desc: 'GitHub、Linear、Slack、Notion 连一次，Claude Code、Codex、OpenCode 这些 Agent 就都能用。',
       },
       {
         title: '现成的插件市场',
@@ -47,7 +47,7 @@ const COPY = {
       },
       {
         title: 'Skills 跟着一起装',
-        desc: '插件里带的 Skills 会按每个 Agent 各自的规矩装好。',
+        desc: 'Operon 会把插件附带的 Skills 安装到相应 Agent 的目录中。',
       },
       {
         title: 'MCP 不用配',
@@ -77,7 +77,7 @@ export function PluginsSection() {
               </div>
             </>
           }
-          visual={<ThemedShot light={pluginsLight} dark={pluginsDark} alt={t.alt} aspect="940 / 900" />}
+          visual={<ThemedShot light={pluginsLight} dark={pluginsDark} alt={t.alt} aspect="1340 / 920" />}
         />
       </Reveal>
     </Section>

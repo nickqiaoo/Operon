@@ -41,9 +41,9 @@ const COPY = {
   },
   zh: {
     eyebrow: '助理',
-    titleA: '一个对话，',
-    titleB: '照看所有项目。',
-    lead: '助理不属于任何一个工作区，能看到你所有的项目。你说要做什么，它把活儿派给合适的编程 Agent，替你盯进度，非得你拍板的时候才来找你。底下可以用 Codex、Claude Code、OpenCode 或 Operon 自己的 Agent，桌面和手机上都能用。',
+    titleA: '哪些项目',
+    titleB: '还在等我处理？',
+    lead: '问助理就能知道各个项目的进度。它可以把任务交给指定的 Agent，也会把待审批的操作和需要你回答的问题放进收件箱。',
     alt: 'Operon 助理汇报 Codex 对一次限流改动的代码审查结果，旁边是它的活动列表',
     features: [
       {
@@ -55,11 +55,11 @@ const COPY = {
         desc: 'Agent 要审批、有疑问，都会出现在对话和收件箱里。没风险的操作直接放行。',
       },
       {
-        title: '多听几家意见',
+        title: '比较不同方案',
         desc: '让几个 Agent 各出一版方案，互相挑毛病，最后给你一个推荐。',
       },
       {
-        title: '杂事交给它',
+        title: '管理项目',
         desc: '加项目、建工作区、开 PR、更新看板，说一句就行。',
       },
       {
@@ -67,7 +67,7 @@ const COPY = {
         desc: '每 30 分钟对着你们一起维护的清单检查一遍。定时任务会自己跑，结果记到当天的笔记里。',
       },
       {
-        title: '记性好',
+        title: '项目记忆',
         desc: '以后用得上的事，它会连日期和细节一起记下来；更早的事会去每天的笔记里找。',
       },
     ],
@@ -89,7 +89,7 @@ export function AssistantSection() {
         </div>
 
         <div className="mt-10">
-          <ThemedShot light={assistantLight} dark={assistantDark} alt={t.alt} aspect="1440 / 900" />
+          <ThemedShot light={assistantLight} dark={assistantDark} alt={t.alt} aspect="1340 / 920" />
         </div>
 
         <div className="mt-10">

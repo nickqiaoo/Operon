@@ -12,6 +12,7 @@ const COPY = {
   en: {
     anchors: [
       { label: 'Agents', href: '#agents' },
+      { label: 'Channels', href: '#channels' },
       { label: 'Assistant', href: '#assistant' },
       { label: 'Tasks', href: '#tasks' },
       { label: 'Plugins', href: '#plugins' },
@@ -19,11 +20,12 @@ const COPY = {
     ],
     docs: 'Docs',
     download: 'Download',
-    openApp: 'Open app',
+    openApp: 'Open web app',
   },
   zh: {
     anchors: [
       { label: 'Agent', href: '#agents' },
+      { label: '频道', href: '#channels' },
       { label: '助理', href: '#assistant' },
       { label: '任务', href: '#tasks' },
       { label: '插件', href: '#plugins' },
@@ -31,7 +33,7 @@ const COPY = {
     ],
     docs: '文档',
     download: '下载',
-    openApp: '打开应用',
+    openApp: '打开网页版应用',
   },
 }
 

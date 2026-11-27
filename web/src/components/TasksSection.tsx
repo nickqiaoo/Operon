@@ -32,9 +32,9 @@ const COPY = {
   },
   zh: {
     eyebrow: '任务',
-    titleA: '定下来的事，',
-    titleB: '放到看板上跟进。',
-    lead: '一块跨项目的看板，人和 Agent 一起用。任务可以从对话、助理或 Linear 里来，每个任务单独拉一条分支，最后以 PR 交付。',
+    titleA: '在看板上跟进',
+    titleB: '每个任务的进度',
+    lead: '打开看板，就能看到各个项目里谁在做什么、哪些改动等你审。你可以从对话、助理或 Linear 创建任务，交给 Agent 在独立分支上完成并提交 PR。',
     alt: '跨两个项目的 Operon 任务看板，任务分别指派给 Claude Code、Codex 和 Cursor',
     features: [
       {

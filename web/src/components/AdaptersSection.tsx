@@ -20,16 +20,16 @@ const ADAPTERS: Adapter[] = [
     icon: AGENT_ICONS.operon,
     copy: {
       en: {
-        vendor: 'Built in · any model',
+        vendor: 'Built-in Agent Harness',
         description:
-          "Operon's own agent, not a wrapper around someone else's CLI. Bring a key for any of 8+ model providers and get the built-in tools, skills, MCP, memory, browser and Computer Use out of the box.",
-        features: ['8+ model providers', 'Built-in tool system', 'Skills, MCP and plugins', 'Browser and Computer Use'],
+          "Give Operon Agent access to multiple environments in one conversation. Ask it to read code on your Mac and inspect logs on a connected SSH host, with both results in the same thread.",
+        features: ['8+ model providers', 'Multi-environment sessions', 'Skills, MCP and plugins', 'Browser and Computer Use'],
       },
       zh: {
-        vendor: '内置 · 任意模型',
+        vendor: '内置 Agent Harness',
         description:
-          'Operon 自己写的 Agent，不依赖任何第三方 CLI。支持 8 家以上的模型供应商，填上 key 就能用，工具、Skills、MCP、记忆、浏览器和 Computer Use 都是现成的。',
-        features: ['8+ 家模型供应商', '内置工具', 'Skills、MCP 与插件', '浏览器与 Computer Use'],
+          '在同一个对话里给 Operon Agent 连接多个环境。让它在 Mac 上读代码，再到已连接的 SSH 主机上查日志，两边的结果都能在当前对话里对照。',
+        features: ['8+ 家模型供应商', '多环境会话', 'Skills、MCP 与插件', '浏览器与 Computer Use'],
       },
     },
   },
@@ -66,7 +66,7 @@ const ADAPTERS: Adapter[] = [
       zh: {
         vendor: 'OpenAI',
         description:
-          '基于 Codex App Server，会话管理一样不少。支持 Plan 模式、Fast 模式、旁支对话、Goal 和沙箱模式，鼠标移上去就能看到套餐额度。',
+          '基于 Codex App Server，可以恢复之前的对话。支持 Plan 模式、Fast 模式、旁支对话、Goal 和沙箱模式，鼠标移上去就能看到套餐额度。',
         features: ['Plan 与 Fast 模式', '旁支对话', '沙箱模式', '额度提示'],
       },
     },
@@ -104,7 +104,7 @@ const ADAPTERS: Adapter[] = [
       zh: {
         vendor: '开源',
         description:
-          '基于 OpenCode SDK，功能和原版一致。GLM、DeepSeek 等 OpenCode 支持的供应商都能用，多开几个 tab 也不会串。',
+          '基于 OpenCode SDK，功能和原版一致。GLM、DeepSeek 等 OpenCode 支持的供应商都能用，每个标签页有独立的会话。',
         features: ['OpenCode SDK', '任意 OpenCode 供应商', '多 tab 并行', '完整工具界面'],
       },
     },
@@ -188,15 +188,15 @@ const ADAPTERS: Adapter[] = [
 const COPY = {
   en: {
     eyebrow: 'Agents',
-    titleA: 'An agent of our own. ',
-    titleB: 'And every CLI you already pay for.',
-    lead: 'Each agent runs on its official SDK or protocol, with your own login and subscription. Operon gives all of them the same chat, diff, review, terminal and approvals — and lets them work together.',
+    titleA: 'Which agents ',
+    titleB: 'can I use?',
+    lead: 'Operon includes its own Agent Harness. Connect a model to use it with Operon Agent, or sign in to tools like Claude Code and Codex with your existing account.',
   },
   zh: {
     eyebrow: 'Agent',
-    titleA: '有自家的 Agent，',
-    titleB: '也能接你已经在付费的 CLI。',
-    lead: '每个 Agent 都走官方的 SDK 或协议，用的是你自己的账号和订阅。对话、diff、审阅、终端、审批，在 Operon 里都是同一套界面，它们之间还能互相配合。',
+    titleA: '支持哪些',
+    titleB: ' Agent？',
+    lead: 'Operon 自带一套 Agent Harness。接入模型后，就可以在 Operon Agent 里使用它。你也可以用原有的账号和订阅接入 Claude Code、Codex 等工具。',
   },
 }
 

@@ -8,7 +8,7 @@ Chat provides a streaming conversation with AI agents, with tool execution, file
 
 Choose an agent and model above the input. Operon currently integrates nine agents:
 
-- **Operon** — the built-in agent, with [AI Providers](providers), tools, skills, MCP, and memory. Its permission modes are Manual, Workspace, Auto, and YOLO.
+- **Operon** — uses Operon’s built-in Agent Harness with [AI Providers](providers), tools, skills, MCP, and memory. Its permission modes are Manual, Workspace, Auto, and YOLO.
 - **Claude Code** — Default, Auto, Accept Edits, Plan, Bypass, and Don't Ask modes, with model-dependent thinking controls.
 - **Codex** — Request Approval, Approve for Me, Full Access, and Plan modes, plus sandboxed execution and Goal mode.
 - **Antigravity** — Google's agent over ACP, with Default, Auto Edit, and YOLO modes. Install its server and check sign-in in **Settings > Antigravity**.

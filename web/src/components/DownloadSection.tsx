@@ -18,8 +18,8 @@ const COPY = {
     android: 'Android (APK)',
   },
   zh: {
-    title: '现在就能用上。',
-    lead: '在 Mac 上装好 Operon，几分钟就能让 Agent 跑起来。手机配对一下或者打开网页版，出门在外也能接着干。',
+    title: '下载 Operon',
+    lead: '先在 Mac 上安装桌面版，再配对手机或打开网页版。',
     download: '下载 macOS 版',
     openWeb: '打开网页版',
     appStore: '在 App Store 下载',

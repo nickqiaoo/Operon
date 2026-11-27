@@ -1,104 +1,66 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCopy } from '../lib/i18n'
 
-interface ImageZoomState {
-  src: string | null;
-  alt: string;
+const COPY = {
+  en: { view: 'Enlarge screenshot', close: 'Close', actual: 'Actual size', fit: 'Fit to screen' },
+  zh: { view: '放大截图', close: '关闭', actual: '查看原图', fit: '适应屏幕' },
 }
 
-interface ImageZoomContextValue {
-  open: (src: string, alt?: string) => void;
-  close: () => void;
-}
+type Shot = { src: string; alt: string }
+const ImageZoomContext = createContext<((shot: Shot) => void) | null>(null)
 
-const ImageZoomContext = createContext<ImageZoomContextValue | null>(null);
-
-function useImageZoom(): ImageZoomContextValue {
-  const ctx = useContext(ImageZoomContext);
-  if (!ctx) {
-    throw new Error("useImageZoom must be used within an ImageZoomProvider");
-  }
-  return ctx;
-}
-
-export function ImageZoomProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<ImageZoomState>({ src: null, alt: "" });
-  const [visible, setVisible] = useState(false);
-
-  const open = useCallback((src: string, alt = "") => {
-    setState({ src, alt });
-    // Trigger fade-in on next frame
-    requestAnimationFrame(() => setVisible(true));
-  }, []);
-
-  const close = useCallback(() => {
-    setVisible(false);
-    // Wait for fade-out transition before clearing src
-    setTimeout(() => setState({ src: null, alt: "" }), 200);
-  }, []);
-
+export function ImageZoomProvider({ children }: { children: ReactNode }) {
+  const [shot, setShot] = useState<Shot | null>(null)
   return (
-    <ImageZoomContext.Provider value={{ open, close }}>
+    <ImageZoomContext.Provider value={setShot}>
       {children}
-      {state.src && (
-        <div
-          onClick={close}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 200,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "rgba(0,0,0,0.9)",
-            cursor: "zoom-out",
-            opacity: visible ? 1 : 0,
-            transition: "opacity 0.2s ease-in-out",
-          }}
-        >
-          <img
-            src={state.src}
-            alt={state.alt}
-            style={{
-              maxWidth: "90vw",
-              maxHeight: "90vh",
-              objectFit: "contain",
-              borderRadius: 4,
-              border: "1px solid rgba(255,255,255,0.1)",
-            }}
-          />
-        </div>
-      )}
+      {shot && <ImageViewer shot={shot} close={() => setShot(null)} />}
     </ImageZoomContext.Provider>
-  );
+  )
 }
 
-type ZoomableImageProps = React.ImgHTMLAttributes<HTMLImageElement> & {
-  zoomSrc?: string;
-};
-
-export function ZoomableImage({
-  zoomSrc,
-  src,
-  alt,
-  style,
-  ...rest
-}: ZoomableImageProps) {
-  const { open } = useImageZoom();
-
-  const handleClick = useCallback(() => {
-    const target = zoomSrc || src;
-    if (target) {
-      open(target, alt);
+function ImageViewer({ shot, close }: { shot: Shot; close: () => void }) {
+  const t = useCopy(COPY)
+  const ref = useRef<HTMLDialogElement>(null)
+  const [actual, setActual] = useState(false)
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    const overflow = document.documentElement.style.overflow
+    dialog.showModal()
+    document.documentElement.style.overflow = 'hidden'
+    return () => {
+      dialog.close()
+      document.documentElement.style.overflow = overflow
     }
-  }, [zoomSrc, src, alt, open]);
-
+  }, [])
   return (
-    <img
-      src={src}
-      alt={alt}
-      onClick={handleClick}
-      style={{ cursor: "zoom-in", ...style }}
-      {...rest}
-    />
-  );
+    <dialog ref={ref} aria-label={t.view} onCancel={close}
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent text-white backdrop:bg-black/90">
+      <div className="flex h-full flex-col">
+        <div className="flex justify-end gap-2 p-2">
+          <button type="button" className="rounded-lg bg-white/15 px-4 py-2" onClick={() => setActual(!actual)}>{actual ? t.fit : t.actual}</button>
+          <button type="button" className="rounded-lg bg-white/15 px-4 py-2" onClick={close}>{t.close}</button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto" onClick={e => { if (e.target === e.currentTarget) close() }}>
+          <div className="pointer-events-none flex h-full min-w-full">
+            <img src={shot.src} alt={shot.alt} onClick={() => setActual(!actual)}
+              className={actual ? 'pointer-events-auto m-auto max-h-none max-w-none shrink-0 cursor-zoom-out' : 'pointer-events-auto m-auto max-h-full max-w-full cursor-zoom-in object-contain'} />
+          </div>
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+export function ZoomablePicture({ children, className }: { children: ReactNode; className?: string }) {
+  const open = useContext(ImageZoomContext)
+  return (
+    <button type="button" aria-haspopup="dialog" className={'block cursor-zoom-in ' + (className ?? 'w-full')}
+      onClick={e => {
+        const img = e.currentTarget.querySelector('img')
+        if (img) open?.({ src: img.currentSrc || img.src, alt: img.alt })
+      }}>
+      <picture>{children}</picture>
+    </button>
+  )
 }

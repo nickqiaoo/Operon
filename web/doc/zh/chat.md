@@ -8,7 +8,7 @@
 
 在输入框上方选择 Agent 和模型。Operon 目前集成九种 Agent：
 
-- **Operon** — 内置 Agent，支持 [AI Providers](providers)、工具、技能、MCP 和记忆。权限模式为 Manual、Workspace、Auto、YOLO。
+- **Operon** — 使用 Operon 内置的 Agent Harness，支持 [AI Providers](providers)、工具、技能、MCP 和记忆。权限模式为 Manual、Workspace、Auto、YOLO。
 - **Claude Code** — 提供 Default、Auto、Accept Edits、Plan、Bypass、Don't Ask 模式，思考控制取决于模型。
 - **Codex** — 提供 Request Approval、Approve for Me、Full Access、Plan 模式，以及沙箱执行和 Goal 模式。
 - **Antigravity** — Google 的 ACP Agent，提供 Default、Auto Edit、YOLO 模式。在 **Settings > Antigravity** 安装服务端并检查登录。

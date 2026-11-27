@@ -1,6 +1,7 @@
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 import { BackToTop } from './components/BackToTop'
+import { EnvironmentsSection } from './components/EnvironmentsSection'
 import { HeroSection } from './components/HeroSection'
 import { AdaptersSection } from './components/AdaptersSection'
 import { AssistantSection } from './components/AssistantSection'
@@ -10,7 +11,8 @@ import { TasksSection } from './components/TasksSection'
 import { SddSection } from './components/SddSection'
 import { PluginsSection } from './components/PluginsSection'
 import { BrowserComputerSection } from './components/BrowserComputerSection'
-import { MemoryChannelsSection } from './components/MemoryChannelsSection'
+import { ChannelsSection } from './components/ChannelsSection'
+import { MemorySection } from './components/MemorySection'
 import { MobileSection } from './components/MobileSection'
 import { SiteAdaptersSection } from './components/SiteAdaptersSection'
 import { FeaturesSection } from './components/FeaturesSection'
@@ -28,9 +30,11 @@ function App() {
 
       <main>
         <HeroSection />
-        <AdaptersSection />
-        <AssistantSection />
+        <EnvironmentsSection />
         <ExternalAgentSection />
+        <AdaptersSection />
+        <ChannelsSection />
+        <AssistantSection />
         <TasksSection />
         <SddSection />
         <PluginsSection />
@@ -38,7 +42,7 @@ function App() {
         <SiteAdaptersSection />
         <WorkflowSection />
         <BrowserComputerSection />
-        <MemoryChannelsSection />
+        <MemorySection />
         <FeaturesSection />
         <DownloadSection />
       </main>

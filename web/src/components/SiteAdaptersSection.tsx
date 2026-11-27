@@ -36,7 +36,7 @@ interface Scenario {
 const SCENARIOS: Scenario[] = [
   {
     id: "twitter",
-    site: "X / Twitter",
+    site: "X (Twitter)",
     call: 'twitter.search({ query: "local-first", product: "Latest", limit: 20 })',
     copy: {
       en: {
@@ -84,243 +84,38 @@ const SCENARIOS: Scenario[] = [
     },
   },
   {
-    id: "xiaohongshu",
-    site: "Xiaohongshu",
-    call: 'xiaohongshu.getNote({ url: "https://xhslink.com/…" })',
+    id: "youtube",
+    site: "YouTube",
+    call: 'youtube.search({ query: "SQLite migrations", limit: 3 })',
     copy: {
       en: {
-        ask: "Turn this Xiaohongshu travel video into a written itinerary.",
-        summary: "note + video transcript · 2.4 s",
+        ask: "Find three YouTube walkthroughs on SQLite migrations.",
+        summary: "3 videos",
         rows: [
-          {
-            title: "Kyoto in 3 days, no tour bus",
-            meta: "@slow_trips · 12.6k likes · 3.1k saves · video 4:12",
-          },
-          {
-            title:
-              "Transcript — “Day one, get to Fushimi Inari before seven. By nine the stairs are packed…”",
-            meta: "86 subtitle lines",
-          },
-          {
-            title: "Tags — #Kyoto #budget-travel #itinerary",
-            meta: "9 images · 1 video URL",
-          },
+          { title: "Your first SQLite migration", meta: "Small Systems · 8:14" },
+          { title: "Adding a column to a live database", meta: "Database Notes · 12:06" },
+          { title: "Testing a migration before release", meta: "Backend Workshop · 6:32" },
         ],
       },
       zh: {
-        ask: "把这条小红书旅行视频整理成文字版行程。",
-        summary: "笔记 + 视频字幕 · 2.4 秒",
+        ask: "在 YouTube 上找三个讲 SQLite 数据库迁移的视频。",
+        summary: "3 个视频",
         rows: [
-          {
-            title: "京都 3 天不跟团攻略",
-            meta: "@慢慢旅行 · 1.26 万赞 · 3,100 收藏 · 视频 4:12",
-          },
-          {
-            title: "字幕 —「第一天，七点前到伏见稻荷，九点以后台阶上全是人……」",
-            meta: "86 行字幕",
-          },
-          {
-            title: "标签 — #京都 #穷游 #行程规划",
-            meta: "9 张图 · 1 个视频地址",
-          },
+          { title: "第一次做 SQLite 数据库迁移", meta: "Small Systems · 8:14" },
+          { title: "怎样给线上数据库加一列", meta: "Database Notes · 12:06" },
+          { title: "上线前怎么测试迁移脚本", meta: "Backend Workshop · 6:32" },
         ],
       },
     },
   },
-  {
-    id: "zhihu",
-    site: "Zhihu",
-    call: 'zhihu.question({ id: "6021…", limit: 5 })',
-    copy: {
-      en: {
-        ask: "Summarise the top answers to this Zhihu question about Rust in production.",
-        summary: "question + 5 answers · 1.6 s",
-        rows: [
-          {
-            title: "Is Rust worth it for a small backend team?",
-            meta: "2,418 followers · 1.2M views · 356 answers",
-          },
-          {
-            title:
-              "Top answer — “Two years in: fewer pages at 3am, slower first quarter…”",
-            meta: "4,903 upvotes · 612 comments",
-          },
-          {
-            title:
-              "Second answer — “Worth it only if you already hit the GC wall.”",
-            meta: "2,177 upvotes · 289 comments",
-          },
-        ],
-      },
-      zh: {
-        ask: "帮我总结一下这个知乎问题下，关于 Rust 上生产的高赞回答。",
-        summary: "问题 + 5 个回答 · 1.6 秒",
-        rows: [
-          {
-            title: "小团队的后端值得用 Rust 吗？",
-            meta: "2,418 关注 · 120 万浏览 · 356 个回答",
-          },
-          {
-            title:
-              "最高赞 —「用了两年：半夜被叫起来的次数少了，第一个季度确实慢……」",
-            meta: "4,903 赞同 · 612 评论",
-          },
-          {
-            title: "第二 —「只有你已经撞上 GC 瓶颈时才值得。」",
-            meta: "2,177 赞同 · 289 评论",
-          },
-        ],
-      },
-    },
-  },
-  {
-    id: "reddit",
-    site: "Reddit",
-    call: 'reddit.subreddit({ name: "selfhosted", sort: "top", time: "week" })',
-    copy: {
-      en: {
-        ask: "What was the self-hosting crowd excited about this week?",
-        summary: "15 posts · 1.2 s",
-        rows: [
-          {
-            title:
-              "I replaced five SaaS subscriptions with one mini PC — full write-up",
-            meta: "3.4k upvotes · 402 comments",
-          },
-          {
-            title:
-              "PSA: back up your reverse-proxy config before the next major upgrade",
-            meta: "2.1k upvotes · 188 comments",
-          },
-          {
-            title: "My homelab after three years (photos inside)",
-            meta: "1.8k upvotes · 240 comments",
-          },
-        ],
-      },
-      zh: {
-        ask: "这周自托管圈子里大家在聊什么？",
-        summary: "15 个帖子 · 1.2 秒",
-        rows: [
-          {
-            title: "我用一台迷你主机替掉了 5 个 SaaS 订阅——完整记录",
-            meta: "3,400 赞 · 402 评论",
-          },
-          {
-            title: "提醒：下次大版本升级前，先备份反向代理配置",
-            meta: "2,100 赞 · 188 评论",
-          },
-          {
-            title: "三年后的我的 homelab（内有图）",
-            meta: "1,800 赞 · 240 评论",
-          },
-        ],
-      },
-    },
-  },
-  {
-    id: "arxiv",
-    site: "arXiv",
-    call: 'arxiv.search({ query: "speculative decoding", limit: 10 })',
-    copy: {
-      en: {
-        ask: "Find recent papers on speculative decoding and compare their speed-ups.",
-        summary: "10 papers · 0.8 s",
-        rows: [
-          {
-            title:
-              "Draft Less, Verify More: Adaptive Lookahead for Speculative Decoding",
-            meta: "cs.CL · 4 authors · PDF link",
-          },
-          {
-            title:
-              "Tree Drafts at Scale: Batched Verification on Commodity GPUs",
-            meta: "cs.LG · 6 authors · PDF link",
-          },
-          {
-            title: "When Does Speculation Pay Off? A Latency Model",
-            meta: "cs.DC · 3 authors · PDF link",
-          },
-        ],
-      },
-      zh: {
-        ask: "找几篇最近关于 speculative decoding 的论文，对比一下各自的加速比。",
-        summary: "10 篇论文 · 0.8 秒",
-        rows: [
-          {
-            title:
-              "Draft Less, Verify More: Adaptive Lookahead for Speculative Decoding",
-            meta: "cs.CL · 4 位作者 · PDF 链接",
-          },
-          {
-            title:
-              "Tree Drafts at Scale: Batched Verification on Commodity GPUs",
-            meta: "cs.LG · 6 位作者 · PDF 链接",
-          },
-          {
-            title: "When Does Speculation Pay Off? A Latency Model",
-            meta: "cs.DC · 3 位作者 · PDF 链接",
-          },
-        ],
-      },
-    },
-  },
-];
-
-/** Every site with a few of its functions; mirrors the adapter registry. */
-const SITES: { name: Record<Locale, string>; fns: string[] }[] = [
-  {
-    name: { en: "X / Twitter", zh: "X / Twitter" },
-    fns: ["search", "tweets", "thread", "trending", "timeline"],
-  },
-  {
-    name: { en: "Xiaohongshu", zh: "小红书" },
-    fns: ["getNote", "search", "getComments", "downloadMedia"],
-  },
-  {
-    name: { en: "Zhihu", zh: "知乎" },
-    fns: ["hot", "question", "answerComments", "user"],
-  },
-  {
-    name: { en: "Bilibili", zh: "B 站" },
-    fns: ["hot", "ranking", "video", "history"],
-  },
-  {
-    name: { en: "Reddit", zh: "Reddit" },
-    fns: ["subreddit", "search", "saved", "upvoted"],
-  },
-  {
-    name: { en: "YouTube", zh: "YouTube" },
-    fns: ["search", "video", "comments", "feed"],
-  },
-  { name: { en: "GitHub", zh: "GitHub" }, fns: ["trending"] },
-  {
-    name: { en: "Hacker News", zh: "Hacker News" },
-    fns: ["top", "search", "user"],
-  },
-  { name: { en: "arXiv", zh: "arXiv" }, fns: ["search", "paper", "recent"] },
-  {
-    name: { en: "Stack Overflow", zh: "Stack Overflow" },
-    fns: ["search", "read", "tag"],
-  },
-  {
-    name: { en: "Wikipedia", zh: "维基百科" },
-    fns: ["summary", "page", "search"],
-  },
-  {
-    name: { en: "Bluesky", zh: "Bluesky" },
-    fns: ["search", "profile", "thread"],
-  },
-  { name: { en: "Product Hunt", zh: "Product Hunt" }, fns: ["today", "hot"] },
-  { name: { en: "V2EX", zh: "V2EX" }, fns: ["hot", "topic", "replies"] },
 ];
 
 const COPY = {
   en: {
     eyebrow: "Site adapters",
-    titleA: "Your logged-in sites, ",
-    titleB: "as functions your agent can call.",
-    lead: "Site adapters reuse the logins already in your browser — X, Xiaohongshu, Zhihu, Reddit and more — so there are no API keys to apply for and nothing to set up. And they don’t click through pages: each one is a packaged function that asks the site for its data directly, the way the site’s own app does, and hands back structured results. 14 sites, 90+ functions.",
+    titleA: "Search X posts and ",
+    titleB: "YouTube videos.",
+    lead: "Ask your agent to follow a discussion on X (Twitter) or find a tutorial on YouTube. Site adapters use your existing browser session and return the results in the chat.",
     window: "Agent session",
     tablist: "Example",
     features: [
@@ -334,15 +129,15 @@ const COPY = {
       },
       {
         title: "Site quirks handled",
-        desc: "Signed URLs, pagination, video subtitles and request pacing are taken care of. If a site’s risk control pushes back, the agent stops instead of hammering it.",
+        desc: "The adapters handle pagination and request pacing. If a site’s risk control pushes back, the agent stops instead of hammering it.",
       },
     ],
   },
   zh: {
     eyebrow: "Site Adapter",
-    titleA: "你登录过的网站，",
-    titleB: "Agent 调个函数就能读。",
-    lead: "Site Adapter 直接用你浏览器里现成的登录状态，X、小红书、知乎、Reddit 都行，不用申请 API key，也不用配置。它也不是一页页去点：每个站点都封装成了函数，像网站自己的前端一样直接请求数据，拿回来就是整理好的结果。目前支持 14 个站点、90 多个函数。",
+    titleA: "搜 X 上的讨论，",
+    titleB: "找 YouTube 视频",
+    lead: "让 Agent 去 X（Twitter）找最近的帖子，或者去 YouTube 搜一段教程。它可以沿用浏览器的登录状态，把结果整理到当前对话里。",
     window: "Agent 会话",
     tablist: "示例",
     features: [
@@ -355,8 +150,8 @@ const COPY = {
         desc: "直接拿页面背后的数据，不用一屏屏滚、一下下点。速度更快，每次返回的格式都一样，方便总结、对比或者导进表格。",
       },
       {
-        title: "各站点的坑都填好了",
-        desc: "签名链接、分页、视频字幕、请求频率都处理好了。碰上站点风控，Agent 会先停下来，不会一个劲重试让情况更糟。",
+        title: "分页和请求频率",
+        desc: "适配器会处理分页并控制请求频率。碰上站点风控，Agent 会先停下来，不会一个劲重试让情况更糟。",
       },
     ],
   },
@@ -400,8 +195,7 @@ export function SiteAdaptersSection() {
                   : "text-muted-foreground hover:bg-secondary-hover hover:text-foreground",
               )}
             >
-              {SITES.find((site) => site.name.en === s.site)?.name[locale] ??
-                s.site}
+              {s.site}
             </button>
           ))}
         </div>
@@ -446,22 +240,6 @@ export function SiteAdaptersSection() {
               </div>
             </div>
           </Window>
-        </div>
-
-        <div className="mt-10 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-          {SITES.map((site) => (
-            <div
-              key={site.name.en}
-              className="rounded-lg border border-border/50 bg-background px-3 py-2.5"
-            >
-              <div className="text-[13.5px] font-medium text-foreground">
-                {site.name[locale]}
-              </div>
-              <div className="mt-0.5 font-mono text-[11.5px] leading-[1.5] break-words text-muted-foreground">
-                {site.fns.join(" · ")}
-              </div>
-            </div>
-          ))}
         </div>
 
         <div className="mt-10">

@@ -45,7 +45,7 @@ const COPY = {
       },
       {
         title: '换一家模型来审',
-        desc: '每个工单都交给和写代码的不是同一家的模型来审，验收前整条分支还会再审一遍。',
+        desc: '一个模型写代码，另一家模型负责审查。验收前还会检查整条分支的改动。',
       },
       {
         title: '不推翻以前的决定',
@@ -73,7 +73,7 @@ export function SddSection() {
               </div>
             </>
           }
-          visual={<ThemedShot light={specLight} dark={specDark} alt={t.alt} aspect="896 / 780" />}
+          visual={<ThemedShot light={specLight} dark={specDark} alt={t.alt} aspect="1340 / 920" />}
         />
       </Reveal>
     </Section>

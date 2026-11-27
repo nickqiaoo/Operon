@@ -1,3 +1,4 @@
+import { ZoomablePicture } from './ImageZoom'
 import type { ReactNode } from 'react'
 import { cn } from '../lib/styles'
 
@@ -60,7 +61,7 @@ export function Title({ children, center = false }: { children: ReactNode; cente
 
 /**
  * Second half of a title, one step quieter. Callers put the separating space
- * in the English copy only: Chinese halves meet at a full-width comma.
+ * in the English copy only: Chinese text can wrap between phrases.
  */
 export function Muted({ children }: { children: ReactNode }) {
   return <span className="title-tail text-muted-foreground">{children}</span>
@@ -190,7 +191,7 @@ export function ThemedShot({
       className={cn('overflow-hidden rounded-xl border border-border/60 bg-background shadow-float', className)}
       style={{ aspectRatio: aspect }}
     >
-      <picture>
+      <ZoomablePicture>
         <source srcSet={dark} media="(prefers-color-scheme: dark)" />
         <img
           src={light}
@@ -199,7 +200,7 @@ export function ThemedShot({
           fetchPriority={eager ? 'high' : 'auto'}
           decoding="async"
           className="block h-full w-full object-cover object-top" />
-      </picture>
+      </ZoomablePicture>
     </div>
   )
 }
