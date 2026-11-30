@@ -280,6 +280,14 @@ export function useChatRuntime({
    */
   const turnStartedAtRef = useRef<number | null>(null)
 
+  /**
+   * Bumped by every request failure, the resume GET included. The retry below
+   * keys off it because a failed resume leaves nothing else changed: the SDK
+   * ignores a status write equal to the current one, so `status` stays 'error'
+   * and `error` keeps the object of the original drop.
+   */
+  const [requestFailures, setRequestFailures] = useState(0)
+
   const trackTurnFinished = useCallback(
     (outcome: 'completed' | 'disconnected' | 'error' | 'stopped') => {
       const startedAt = turnStartedAtRef.current
@@ -311,6 +319,7 @@ export function useChatRuntime({
     onError: (error) => {
       console.error('Chat error:', error)
       trackTurnFinished('error')
+      setRequestFailures((count) => count + 1)
       // A dropped connection (fetch "Load failed" and friends) is not the turn
       // failing: it keeps running on the node, so this surface rejoins it.
       if (isNetworkError(error)) {
@@ -495,6 +504,12 @@ export function useChatRuntime({
   // drop; offline or backgrounded, wait for the wake below instead. While these
   // attempts are pending the panel shows "Reconnecting…" rather than the raw
   // fetch message; a non-network error is left on screen.
+  //
+  // Each failed attempt schedules the next through `requestFailures`. The drop's
+  // `status`/`chatError` cannot: a resume that fails before any stream arrives
+  // leaves both exactly as they were, and keying off them alone ran one attempt
+  // and then sat on "Reconnecting…" for good — typically after a wake, when the
+  // first attempt lands before the network is back.
   const resumeAttemptsRef = useRef(0)
   /** The error whose automatic attempts are all used up. */
   const [reconnectGaveUpOn, setReconnectGaveUpOn] = useState<Error | null>(null)
@@ -517,13 +532,15 @@ export function useChatRuntime({
       void attach({ refreshHistory: false })
     }, RESUME_RETRY_DELAYS_MS[attempt])
     return () => clearTimeout(timer)
-  }, [networkDropped, chatError, attach])
+  }, [networkDropped, chatError, requestFailures, attach])
 
-  // Back online / in front again: pick a lost stream up now.
+  // Back online / in front again: pick a lost stream up now. If this attempt
+  // fails too, the backoff above takes over from attempt one.
   useEffect(() => {
     const onWake = () => {
       if (unreachable() || !lostTurnRef.current) return
       resumeAttemptsRef.current = 0
+      setReconnectGaveUpOn(null)
       if (statusRef.current === 'error') void attach({ refreshHistory: false })
       else reconcileRef.current()
     }

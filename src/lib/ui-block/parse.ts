@@ -2,6 +2,10 @@
  * Reads the tags of a ```ui block. The text is usually cut off mid-stream, so
  * the parser keeps every tag that is complete, leaves open elements open (their
  * children so far still count), and stops at the first unfinished tag.
+ *
+ * Text between tags becomes a `#text` node, so `<title>Node A</title>` reads
+ * like markup. Text still arriving inside an open element shows as it grows;
+ * the catalog decides where text may sit.
  */
 
 export interface UiSourceNode {
@@ -19,7 +23,10 @@ export interface UiParseResult {
 }
 
 export const UI_MAX_NODES = 300
-export const UI_MAX_DEPTH = 6
+/** Building blocks nest deeper than a chart: block → group box → row → box → text. */
+export const UI_MAX_DEPTH = 8
+export const UI_TEXT_NODE = '#text'
+const MAX_TEXT_LENGTH = 400
 
 type ReadTag =
   | { kind: 'open'; type: string; props: Record<string, string>; selfClosing: boolean; end: number }
@@ -118,18 +125,50 @@ export function parseUi(source: string): UiParseResult {
   const open: UiSourceNode[] = []
   let count = 0
   let index = 0
+  // Where the text before the next tag starts. A `<` that opens no tag is text.
+  let textStart = 0
+  let full = false
+
+  const add = (type: string, props: Record<string, string>): UiSourceNode | null => {
+    if (count >= UI_MAX_NODES || open.length >= UI_MAX_DEPTH) {
+      full = true
+      return null
+    }
+    const parent = open.at(-1)
+    const siblings = parent ? parent.children : nodes
+    const node: UiSourceNode = {
+      key: parent ? `${parent.key}.${siblings.length}` : String(siblings.length),
+      type,
+      props,
+      children: [],
+    }
+    siblings.push(node)
+    count++
+    return node
+  }
+
+  const flushText = (end: number) => {
+    const text = decode(source.slice(textStart, end)).replace(/\s+/g, ' ').trim()
+    if (text) add(UI_TEXT_NODE, { text: text.slice(0, MAX_TEXT_LENGTH) })
+  }
 
   for (;;) {
     const start = source.indexOf('<', index)
-    if (start < 0) return { nodes, pending: false }
+    if (start < 0) {
+      flushText(source.length)
+      return { nodes, pending: false }
+    }
 
     const tag = readTag(source, start)
-    if (tag.kind === 'incomplete') return { nodes, pending: true }
     if (tag.kind === 'invalid') {
       index = start + 1
       continue
     }
+    flushText(start)
+    if (full) return { nodes, pending: false }
+    if (tag.kind === 'incomplete') return { nodes, pending: true }
     index = tag.end
+    textStart = index
 
     if (tag.kind === 'close') {
       for (let depth = open.length - 1; depth >= 0; depth--) {
@@ -141,17 +180,8 @@ export function parseUi(source: string): UiParseResult {
       continue
     }
 
-    if (count >= UI_MAX_NODES || open.length >= UI_MAX_DEPTH) return { nodes, pending: false }
-    const parent = open.at(-1)
-    const siblings = parent ? parent.children : nodes
-    const node: UiSourceNode = {
-      key: parent ? `${parent.key}.${siblings.length}` : String(siblings.length),
-      type: tag.type,
-      props: tag.props,
-      children: [],
-    }
-    siblings.push(node)
-    count++
+    const node = add(tag.type, tag.props)
+    if (!node) return { nodes, pending: false }
     if (!tag.selfClosing) open.push(node)
   }
 }

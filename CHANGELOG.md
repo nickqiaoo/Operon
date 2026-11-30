@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.6.6] - 2026-11-30
+
+### Changed
+
+- Improve charts, diagrams, and other visual answers in chat, including links to related content.
+- Show agent icons in chat search results.
+
+### Fixed
+
+- Keep retrying when a chat stream temporarily loses its connection.
+
 ## [1.6.5] - 2026-11-30
 
 ### Added

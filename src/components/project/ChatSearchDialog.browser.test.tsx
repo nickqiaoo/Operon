@@ -3,12 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { IntlProvider } from 'react-intl'
 import { userEvent } from '@vitest/browser/context'
 import { expect, it, vi } from 'vitest'
+import { providerLogoSrc } from '@/lib/provider-logos'
 import { ChatSearchDialog } from './ChatSearchDialog'
 
 vi.mock('@/lib/chat-queries', () => ({
-  useRecentChats: () => ({ data: [{ id: 1, title: 'Recent chat', updatedAt: 1 }] }),
+  useRecentChats: () => ({ data: [{ id: 1, providerId: 'codex', title: 'Recent chat', updatedAt: 1 }] }),
   useChatSearch: (q: string) => ({ data: q === 'needle' ? [2, 3].map(chatId => ({
-    chatId, title: `Needle ${chatId}`, workspaceId: 4, workspaceName: 'main',
+    chatId, providerId: chatId === 2 ? 'claude-code' : null, title: `Needle ${chatId}`, workspaceId: 4, workspaceName: 'main',
     updatedAt: 1, snippet: '<img> \u0001needle\u0002',
   })) : [] }),
 }))
@@ -23,10 +24,12 @@ it('switches from recent chats to highlighted results and opens the keyboard sel
       <ChatSearchDialog onClose={onClose} onOpen={onOpen} />
     </IntlProvider>))
     expect(document.querySelector('[role=option]')?.textContent).toContain('Recent chat')
+    expect(document.querySelector('[role=option] img')?.getAttribute('src')).toBe(providerLogoSrc('codex'))
     await act(async () => userEvent.keyboard('needle'))
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 175)) })
     await expect.poll(() => document.querySelectorAll('mark').length).toBe(4)
-    expect(document.querySelector('[role=listbox] img')).toBeNull()
+    expect(document.querySelector('[role=option] img')?.getAttribute('src')).toBe(providerLogoSrc('claude-code'))
+    expect(document.querySelectorAll('[role=listbox] img')).toHaveLength(1)
     await act(async () => userEvent.keyboard('{ArrowDown}{Enter}'))
     expect(onClose).toHaveBeenCalledOnce()
     expect(onOpen).toHaveBeenCalledWith({ id: 3, tp: 'chat', title: 'Needle 3' }, 4)

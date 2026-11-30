@@ -5,6 +5,7 @@ import { EnvironmentsSection } from './components/EnvironmentsSection'
 import { HeroSection } from './components/HeroSection'
 import { AdaptersSection } from './components/AdaptersSection'
 import { AssistantSection } from './components/AssistantSection'
+import { IntelligentUiSection } from './components/IntelligentUiSection'
 import { ExternalAgentSection } from './components/ExternalAgentSection'
 import { WorkflowSection } from './components/WorkflowSection'
 import { TasksSection } from './components/TasksSection'
@@ -35,6 +36,7 @@ function App() {
         <AdaptersSection />
         <ChannelsSection />
         <AssistantSection />
+        <IntelligentUiSection />
         <TasksSection />
         <SddSection />
         <PluginsSection />

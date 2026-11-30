@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateUi, type UiElement } from './catalog'
-import { layoutFlow } from './flow-layout'
+import { validateUi } from './catalog'
 import { UI_MAX_NODES, parseUi } from './parse'
 
 const validated = (source: string) => validateUi(parseUi(source).nodes)
@@ -13,7 +12,7 @@ describe('parseUi', () => {
   })
 
   it('never throws and never reorders on any prefix', () => {
-    const source = '<stack><bar-chart title="a>b" max={10}>\n<bar label=\'x\' value="1"/>\n</bar-chart>\n<metric label="&lt;y" value="2"/></stack>'
+    const source = '<col><bar-chart title="a>b" max={10}>\n<bar label=\'x\' value="1"/>\n</bar-chart>\n<box><title>T &lt; 2</title></box></col>'
     let previous = 0
     for (let end = 0; end <= source.length; end++) {
       const { nodes } = parseUi(source.slice(0, end))
@@ -21,7 +20,7 @@ describe('parseUi', () => {
       expect(count).toBeGreaterThanOrEqual(previous)
       previous = count
     }
-    expect(parseUi(source).nodes[0].children[1].props.label).toBe('<y')
+    expect(parseUi(source).nodes[0].children[1].children[0].children[0].props.text).toBe('T < 2')
   })
 
   it('shows the children of an element that is still open', () => {
@@ -29,10 +28,23 @@ describe('parseUi', () => {
     expect(nodes[0].children).toHaveLength(1)
   })
 
-  it('reads a > inside a quoted value and skips stray < in text', () => {
-    const { nodes } = parseUi('1 < 2 <metric label="a > b" value="1"/>')
-    expect(nodes).toHaveLength(1)
-    expect(nodes[0].props.label).toBe('a > b')
+  it('reads text between tags, collapsing whitespace, and shows it while it grows', () => {
+    const { nodes } = parseUi('<title>\n  Node   A\n</title>\n<text>Ali')
+    expect(nodes.map((node) => node.children.map((child) => child.props.text))).toEqual([['Node A'], ['Ali']])
+    expect(nodes[1].children[0].key).toBe('1.0')
+    // The same text node keeps its key once more text and the closing tag arrive.
+    expect(parseUi('<title>Node A</title>\n<text>Alive</text>').nodes[1].children[0].key).toBe('1.0')
+  })
+
+  it('treats a < that opens no tag as text', () => {
+    const { nodes } = parseUi('<text>1 < 2</text>')
+    expect(nodes[0].children.map((child) => child.props.text)).toEqual(['1 < 2'])
+  })
+
+  it('cuts text short at a partial tag, keeping what came before', () => {
+    const result = parseUi('<text>Alive</te')
+    expect(result.pending).toBe(true)
+    expect(result.nodes[0].children[0].props.text).toBe('Alive')
   })
 
   it('stops at the node limit', () => {
@@ -55,11 +67,23 @@ describe('validateUi', () => {
     expect(diagnostics.map((item) => item.code)).toEqual(['unknown_component', 'unknown_prop'])
   })
 
+  it('drops the old flow and stages blocks', () => {
+    const { elements, diagnostics } = validated('<flow><node id="a" label="A"/></flow><stages><stage title="B"/></stages>')
+    expect(elements).toHaveLength(0)
+    expect(diagnostics.map((item) => [item.code, item.name])).toEqual([
+      ['unknown_component', 'flow'],
+      ['unknown_component', 'stages'],
+    ])
+  })
+
   it('enforces where a component may sit', () => {
-    const { elements, diagnostics } = validated('<bar label="a" value="1"/><row><flow/></row>')
-    expect(elements).toHaveLength(1)
-    expect(elements[0].children).toHaveLength(0)
-    expect(diagnostics.map((item) => item.code)).toEqual(['wrong_parent', 'wrong_parent'])
+    const { elements, diagnostics } = validated('<bar label="a" value="1"/><title><box/>Hi</title><text><badge>x</badge>y</text>')
+    expect(elements.map((element) => element.type)).toEqual(['title', 'text'])
+    expect(diagnostics.map((item) => [item.code, item.name])).toEqual([
+      ['wrong_parent', 'bar'],
+      ['wrong_parent', 'box'],
+      ['wrong_parent', 'badge'],
+    ])
   })
 
   it('drops an invalid optional value and a node missing a required one', () => {
@@ -70,25 +94,34 @@ describe('validateUi', () => {
   })
 })
 
-describe('catalog', () => {
-  it('nests stages in a group and nowhere else', () => {
-    const { elements, diagnostics } = validated(
-      '<stages><group columns="2"><stage title="A" tags="x, y，z"/><group/></group></stages><stage title="B"/>',
-    )
-    const group = elements[0].children[0]
-    expect(group.children).toHaveLength(1)
-    expect(group.children[0].props).toMatchObject({ tags: ['x', 'y', 'z'] })
-    expect(diagnostics.map((item) => item.code)).toEqual(['wrong_parent', 'wrong_parent'])
+describe('building blocks', () => {
+  it('reads spacing steps, flags, tones and statuses', () => {
+    const { elements, diagnostics } = validated('<box id="a" padding="4" gap="2" border tone="blue" status="error" align="center"><title size="md">A</title></box>')
+    expect(diagnostics).toEqual([])
+    expect(elements[0].props).toEqual({ id: 'a', padding: 4, gap: 2, border: true, tone: 'blue', status: 'error', align: 'center' })
   })
 
-  it('drops an icon outside the list and an out-of-range count, keeping the block', () => {
-    const { elements, diagnostics } = validated('<stages><stage title="A" icon="skull"/></stages><line-chart points="500" columns="2"/>')
-    expect(elements[0].children[0].props).toEqual({ title: 'A' })
-    expect(elements[1].props).toEqual({})
+  it('refuses a length, a color or a status it does not know', () => {
+    const { elements, diagnostics } = validated('<box padding="12px" tone="#f00" status="dead"><text size="xl">A</text></box>')
+    expect(elements[0].props).toEqual({})
+    expect(elements[0].children[0].props).toEqual({})
+    expect(diagnostics.map((item) => item.name)).toEqual(['padding', 'tone', 'status', 'size'])
+  })
+
+  it('lets an icon sit in a title but not in text', () => {
+    const { elements, diagnostics } = validated('<title><icon name="server"/>API</title><text><icon name="server"/>API</text>')
+    expect(elements[0].children.map((child) => child.type)).toEqual(['icon', '#text'])
+    expect(elements[1].children.map((child) => child.type)).toEqual(['#text'])
+    expect(diagnostics.map((item) => item.code)).toEqual(['wrong_parent'])
+  })
+
+  it('keeps bare text in a layout and requires both ends of a link', () => {
+    const { elements, diagnostics } = validated('<box>Node A</box><link from="a"/><link from="a" to="b" dir="sideways"/>')
+    expect(elements[0].children[0].props).toEqual({ text: 'Node A' })
+    expect(elements).toHaveLength(2)
     expect(diagnostics.map((item) => [item.code, item.name])).toEqual([
-      ['invalid_value', 'icon'],
-      ['invalid_value', 'points'],
-      ['unknown_prop', 'columns'],
+      ['missing_prop', 'to'],
+      ['invalid_value', 'dir'],
     ])
   })
 
@@ -97,47 +130,5 @@ describe('catalog', () => {
     expect(elements[0].children[0].props).toEqual({ label: 'a', value: -3 })
     expect(elements[1].children[0].props).toEqual({ title: 'b' })
     expect(diagnostics.map((item) => item.name)).toEqual(['status'])
-  })
-})
-
-describe('layoutFlow', () => {
-  const source = [
-    '<flow>',
-    '<node id="a" label="A"/>',
-    '<node id="b" label="B" after="a"/>',
-    '<node id="c" label="C" after="a"/>',
-    '<edge from="c" to="b"/>',
-    '<node id="d" label="D" after="b,c"/>',
-    '<node id="e" label="E" after="missing"/>',
-  ].join('\n')
-
-  const layoutOf = (text: string) => {
-    const flow = validateUi(parseUi(text).nodes).elements[0] as UiElement | undefined
-    return layoutFlow(flow?.children ?? [])
-  }
-
-  it('places a node one layer past its deepest parent', () => {
-    const { nodes, edges, layers, rows } = layoutOf(source)
-    expect(nodes.map(({ id, layer, row }) => [id, layer, row])).toEqual([
-      ['a', 0, 0],
-      ['b', 1, 0],
-      ['c', 1, 1],
-      ['d', 2, 0],
-      ['e', 0, 1],
-    ])
-    expect(edges).toHaveLength(5)
-    expect([layers, rows]).toEqual([3, 2])
-  })
-
-  it('never moves a node that is already placed', () => {
-    const placed = new Map<string, string>()
-    for (let end = 0; end <= source.length; end++) {
-      for (const { id, layer, row } of layoutOf(source.slice(0, end)).nodes) {
-        const position = `${layer}:${row}`
-        expect(placed.get(id) ?? position).toBe(position)
-        placed.set(id, position)
-      }
-    }
-    expect(placed.size).toBe(5)
   })
 })
