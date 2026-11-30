@@ -74,7 +74,7 @@ export default function AssetPreview({ path, kind, active }: { path: string; kin
       ) : kind === "docx" ? (
         <WordPreview url={url} onError={setFailed} />
       ) : (
-        <PdfPreview url={url} onError={setFailed} />
+        <PdfPreview key={url} url={url} onError={setFailed} />
       )}
     </Suspense>
   )

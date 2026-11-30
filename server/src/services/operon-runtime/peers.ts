@@ -26,7 +26,7 @@ import { SPEC_CHAT_HINT } from '../spec/prompts.js'
  * is decided by `peers()` itself.
  *
  * What is left here is what the HOST does for every session, teammates included:
- * - a teammate gets the workspace's private MCP servers and `config.toml` policy like any other
+ * - a teammate gets the workspace's private MCP servers and permission policy like any other
  *   session (the harness's `resolveSession`, see index.ts);
  * - a new teammate gets a chat row — its transcript in the sidebar — found through the harness's
  *   `onSessionOpened` with `teammateOf` (`createTeammateChat`);
@@ -39,7 +39,7 @@ import { SPEC_CHAT_HINT } from '../spec/prompts.js'
 export interface PeersHostDeps {
   harness: () => Harness | undefined
   /**
-   * A project root's session-private MCP servers + `config.toml` permission policy. The
+   * A project root's session-private MCP servers + permission policy. The
    * workspace's `mcp.json` servers are not among them: every session there, a teammate too,
    * borrows those from the project's shared pool in the harness `sessionCapabilities` hook.
    */

@@ -61,7 +61,7 @@ import { TERMINAL_CLI_LAUNCH } from "@/lib/terminal-clis"
 import { useRef, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { formatRelativeTime } from "@/lib/format"
-import { chatKey, chatRefOfTab, type ChatRef } from "@/lib/chat-ref"
+import { chatKey, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
 
 const NO_PROVIDERS: ProviderSummary[] = []
 
@@ -318,9 +318,10 @@ export function ChatHistoryButton({ onOpenChat, className }: {
   className?: string
 }) {
   const intl = useIntl()
-  const setTabChatId = useEditorStore((s) => s.setTabChatId)
   const [historyOpen, setHistoryOpen] = useState(false)
   const currentWorkspaceId = useEditorStore((state) => state.currentWorkspaceId)
+
+  const nodeId = useEditorStore((state) => state.currentNodeId ?? undefined)
 
   // Cached per workspace, so opening this right after a switch can only ever
   // show this workspace's conversations or a skeleton — never the ones from the
@@ -333,6 +334,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
     loadMore: loadMoreHistory,
   } = useChatHistoryList({
     workspaceId: currentWorkspaceId,
+    nodeId,
     pageSize: HISTORY_PAGE_SIZE,
     enabled: historyOpen,
   })
@@ -387,7 +389,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
             ) : (
               <div className="flex flex-col py-1">
                 {historyItems.map((item) => {
-                  const tabId = `chat:${item.id}`
+                  const tabId = chatTabId({ nodeId, chatId: item.id })
                   const isCanvas = item.tp === 'canvas'
                   const isSubAgent = item.tp === 'subagent' || item.tp === 'workflow-agent'
                   const isTeammate = item.tp === 'teammate'
@@ -398,7 +400,6 @@ export function ChatHistoryButton({ onOpenChat, className }: {
                       className="flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-row-hover transition-colors"
                       onClick={() => {
                         onOpenChat(tabId, item.title, undefined, item.providerId, isSubAgent || undefined)
-                        setTabChatId(tabId, item.id)
                         setHistoryOpen(false)
                       }}
                     >

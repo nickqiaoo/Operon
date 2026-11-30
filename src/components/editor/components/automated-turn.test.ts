@@ -24,6 +24,17 @@ describe('isAutomatedUserMessage', () => {
     expect(isAutomatedUserMessage(user('ship it'))).toBe(false);
   });
 
+  it('flags a runtime steer notice', () => {
+    const text = '<background-task-done taskId="b1" toolCallId="c1">\n[system: automated event, NOT a message from the user.]\nbash: build completed (exit code 0).\n</background-task-done>';
+    expect(isAutomatedUserMessage(user(text))).toBe(true);
+  });
+
+  it('leaves a prompt that only mentions a steer tag alone', () => {
+    // An external agent's task brief: it talks about the markers, it is not one.
+    const text = 'Strip system-injected messages that start with `<task-notification>` or `<background-task-done` before indexing.\nAlso check `<extension-message` and `<external-message`.';
+    expect(isAutomatedUserMessage(user(text))).toBe(false);
+  });
+
   it('leaves a steer (a follow-up the user typed mid-turn) alone', () => {
     const text = '<task-notification>\n<summary>Monitor event: "ci"</summary>\n</task-notification>';
     expect(isAutomatedUserMessage(user(text, { steer: true }))).toBe(false);

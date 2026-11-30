@@ -24,6 +24,8 @@ import type { PanelId, TabType } from "@/components/app-shell/tabs/types"
  */
 
 const M = defineMessages({
+  searchTitle: { id: "chatSearch.title", defaultMessage: "Search all chats" },
+  searchDesc: { id: "chatSearch.description", defaultMessage: "Find and open a conversation on this machine" },
   newChatTitle: { id: "shortcut.newChat.title", defaultMessage: "New chat" },
   newChatDesc: {
     id: "shortcut.newChat.desc",
@@ -126,6 +128,14 @@ function focusedPanelWithTab(): PanelId | null {
 }
 
 export const shortcutCommands: ShortcutCommand[] = [
+  {
+    id: "searchChats",
+    section: "tabs",
+    title: M.searchTitle,
+    description: M.searchDesc,
+    defaultKeys: ["CmdOrCtrl+K"],
+    run: () => useAppShellStore.getState().setChatSearchOpen(true),
+  },
   {
     id: "newChat",
     section: "tabs",

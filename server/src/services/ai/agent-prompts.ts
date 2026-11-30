@@ -120,14 +120,20 @@ anything else is dropped. There is no CSS; color comes only from \`tone\`:
   is for branching. \`icon\` is one of: ${UI_ICON_NAMES}.
 - In \`stages\`, layers get a plain down arrow between them; put an \`arrow\` there
   instead to say what crosses (\`label\`) and which way (\`dir\`: down, up, both).
-  \`items\` (comma separated) lists a part's components one per line. A \`group\`
-  with no \`title\` just sets its parts side by side.
+  \`items\` (comma separated) lists a part's components one per line; a part with
+  \`items\` becomes a card with each item on its own filled row, a part without
+  them a filled tile. Text in a card starts left and in a tile is centered; set
+  \`align\` (start, center) on a \`stage\`, a \`group\` or the whole \`stages\` to
+  choose (the nearest one wins), e.g. \`align="start"\` for tiles holding prose.
+  A \`group\` \`title\` is a heading over its parts; one with no \`title\` just
+  sets its parts side by side.
 - \`tone\` is one of: blue, green, amber, orange, pink, purple, gray. It goes on
   \`stage\`, \`group\`, \`node\`, \`metric\`, \`bar\`, \`bar-chart\` and \`line-chart\`.
   Use it for categories (every server one tone, every store another), two or
   three tones per block, and leave the rest uncolored.
-- A \`node\` label shows at most two short lines (about 40 characters). Name
-  the step there; put signatures, paths and detail in the text around the block.
+- A \`node\` label shows at most two short lines (about 40 characters). Write
+  \`Name\\nshort detail\` to get a bold name over a plain second line (e.g.
+  \`Bigtable\\n2006\`); put signatures, paths and detail in the text around the block.
 - Set \`columns\` on \`group\` and \`compare\` (1 to 4) to how many items they will hold.
 - \`step\` \`status\` is done, active, pending or failed.
 - Always give \`line-chart\` \`max\` and \`points\` (2 to 60, how many it will hold).

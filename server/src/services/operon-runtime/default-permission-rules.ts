@@ -22,8 +22,3 @@ export const DEFAULT_PERMISSION_RULES: readonly PermissionRule[] = REPORT_BACK_T
   pattern,
   reason: 'Operon built-in: background session reporting its result',
 }))
-
-/** User-tier defaults under whatever `config.toml` says; its `deny` and `ask` rules still win. */
-export function withDefaultPermissionRules(rules: readonly PermissionRule[]): readonly PermissionRule[] {
-  return [...DEFAULT_PERMISSION_RULES, ...rules]
-}

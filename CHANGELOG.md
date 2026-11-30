@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.6.5] - 2026-11-30
+
+### Added
+
+- Search across chat titles and messages from the sidebar or with Command+K.
+
+### Changed
+
+- Scroll continuously through PDFs, jump to outline entries, and find text in the preview.
+- Improve the display of charts, diagrams, and other visual answers in chat.
+- Edit provider configuration in Settings. Operon sessions now use built-in permission rules, and plugin discovery uses built-in marketplaces.
+
+### Fixed
+
+- Open chat history on the machine that owns the conversation and improve environment selection in existing chats.
+- Keep user messages visible when they mention background-task markers.
+
 ## [1.6.4] - 2026-11-27
 
 ### Added
