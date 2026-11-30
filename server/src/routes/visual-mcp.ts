@@ -15,6 +15,7 @@ import {
   HTML_RENDER_THEME_GUIDE,
   HTML_RENDER_TOOL_NAME,
 } from '@shared/html-render'
+import { UI_GUIDES, UI_GUIDE_TOOL_NAME, UI_GUIDE_TOPICS, type UiGuideTopic } from '@shared/ui-guide'
 import { HtmlRenderError, previewHtmlRender, publishHtmlRender } from '../services/visual/html-render.js'
 import { getHtmlSnapshotter } from '../services/visual/html-snapshot.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
@@ -32,7 +33,7 @@ const renderTool = (canPreview: boolean): Tool => ({
   description: [
     'Show an HTML page inline in this conversation, where this call appears, for what a `ui` block in the reply cannot do:',
     'a whole page, a game, an interactive walkthrough, a UI mockup, a live example of a visual effect.',
-    'Charts, flows, comparisons, timelines and key numbers go in a `ui` block. Explanations that read well as text, code, lists or simple tables stay in markdown.',
+    'Diagrams, charts, comparisons, timelines and key numbers go in a `ui` block. Explanations that read well as text, code, lists or simple tables stay in markdown.',
     'Not for an image the user wants as a file to post or send: write a .png and give its path instead. Never start a server for it.',
     canPreview ? `Check the page with ${HTML_RENDER_PREVIEW_TOOL_NAME} first, fix what it shows, and pass its contentHeight as height.` : '',
     PAGE_RULES,
@@ -84,6 +85,24 @@ const previewTool: Tool = {
   annotations: { title: 'Preview HTML', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 }
 
+const guideTool: Tool = {
+  name: UI_GUIDE_TOOL_NAME,
+  description: [
+    'The manual for ```ui blocks in your reply. Read `core` before your first ui block in a conversation,',
+    'then `diagram` before drawing lines between parts, or `data` before using metric, bar-chart, line-chart, compare or timeline.',
+    'Read a topic again only if it is no longer in your context.',
+  ].join(' '),
+  inputSchema: {
+    type: 'object',
+    properties: { topic: { type: 'string', enum: [...UI_GUIDE_TOPICS] } },
+    required: ['topic'],
+  },
+  annotations: { title: 'ui block guide', readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+}
+
+const isGuideTopic = (value: unknown): value is UiGuideTopic =>
+  typeof value === 'string' && (UI_GUIDE_TOPICS as readonly string[]).includes(value)
+
 /** `cwd` is the calling session's workspace: the one place besides temp that a page's local images may come from. */
 export function buildVisualMcpServer(cwd?: string): Server {
   const server = new Server({ name: 'visual', version: '1.0.0' }, { capabilities: { tools: {} } })
@@ -91,11 +110,15 @@ export function buildVisualMcpServer(cwd?: string): Server {
     // Headless nodes have nothing to render with: the tool is not offered at all
     // rather than offered and always failing.
     const canPreview = getHtmlSnapshotter() !== null
-    return { tools: canPreview ? [previewTool, renderTool(true)] : [renderTool(false)] }
+    return { tools: canPreview ? [guideTool, previewTool, renderTool(true)] : [guideTool, renderTool(false)] }
   })
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const args = (req.params.arguments ?? {}) as Record<string, unknown>
     try {
+      if (req.params.name === UI_GUIDE_TOOL_NAME) {
+        if (!isGuideTopic(args.topic)) throw new HtmlRenderError(`topic must be one of: ${UI_GUIDE_TOPICS.join(', ')}`)
+        return { content: [{ type: 'text' as const, text: UI_GUIDES[args.topic] }] }
+      }
       if (req.params.name === HTML_RENDER_PREVIEW_TOOL_NAME) {
         const preview = await previewHtmlRender({ html: args.html, width: args.width, appearance: args.appearance, cwd })
         if (!preview) throw new HtmlRenderError(`Preview is not available here. Call ${HTML_RENDER_TOOL_NAME} directly.`)

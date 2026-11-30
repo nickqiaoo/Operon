@@ -18,14 +18,14 @@ describe('visual MCP', () => {
   it('offers html_preview only where pages can be rendered', async () => {
     const headless = await connect()
     const bare = await headless.listTools()
-    expect(bare.tools.map((t) => t.name)).toEqual(['html_render'])
-    expect(bare.tools[0].description).not.toContain('html_preview')
+    expect(bare.tools.map((t) => t.name)).toEqual(['ui_guide', 'html_render'])
+    expect(bare.tools[1].description).not.toContain('html_preview')
 
     setHtmlSnapshotter(async () => ({ jpeg: Buffer.from('jpg'), contentHeight: 120, capturedHeight: 120, console: [] }))
     const desktop = await connect()
     const tools = (await desktop.listTools()).tools
-    expect(tools.map((t) => t.name)).toEqual(['html_preview', 'html_render'])
-    expect(tools[1].description).toContain('Check the page with html_preview first')
+    expect(tools.map((t) => t.name)).toEqual(['ui_guide', 'html_preview', 'html_render'])
+    expect(tools[2].description).toContain('Check the page with html_preview first')
   })
 
   it('returns the screenshot as an image unless asked not to', async () => {
@@ -39,5 +39,17 @@ describe('visual MCP', () => {
 
     const textOnly = await client.callTool({ name: 'html_preview', arguments: { html: '<p>x</p>', screenshot: false } })
     expect((textOnly.content as Array<{ type: string }>).map((c) => c.type)).toEqual(['text'])
+  })
+
+  it('serves the ui block guide by topic', async () => {
+    const client = await connect()
+    const core = await client.callTool({ name: 'ui_guide', arguments: { topic: 'core' } })
+    const text = (core.content as Array<{ text?: string }>)[0].text ?? ''
+    expect(text).toContain('# ui blocks: building blocks')
+    expect(text).toContain('`diagram` guide')
+
+    const unknown = await client.callTool({ name: 'ui_guide', arguments: { topic: 'flow' } })
+    expect(unknown.isError).toBe(true)
+    expect((unknown.content as Array<{ text?: string }>)[0].text).toContain('core, diagram, data')
   })
 })

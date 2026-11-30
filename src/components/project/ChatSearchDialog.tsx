@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
+import { providerLogoSrc } from '@/lib/provider-logos'
 import { useIntl } from 'react-intl'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -57,10 +58,13 @@ export function ChatSearchDialog({ onOpen, onClose }: {
         <CommandInput value={input} onValueChange={setInput} placeholder={title} aria-label={title} className="h-11" />
         <CommandList className="max-h-[min(420px,60vh)] p-2">
           {status && <div role="status" className="flex h-11 items-center px-2 text-sm text-muted-foreground">{status}</div>}
-          {rows.map(row => <CommandItem key={row.chatId} value={String(row.chatId)}
+          {rows.map(row => {
+            const logo = providerLogoSrc(row.providerId)
+            return <CommandItem key={row.chatId} value={String(row.chatId)}
             className={cn('items-start gap-2 rounded-lg px-2 hover:bg-row-hover data-[selected=true]:bg-row-selected', row.snippet ? 'py-2' : 'py-3')}
             onSelect={() => { onClose(); onOpen({ id: row.chatId, title: row.title, tp: 'chat' }, row.workspaceId ?? undefined) }}>
-            <MessageCircle className="mt-0.5 size-4" />
+            {logo ? <img src={logo} alt={row.providerId ?? ''} className="mt-0.5 size-4 shrink-0 object-contain dark:invert" />
+              : <MessageCircle className="mt-0.5 size-4" />}
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-3">
                 <span className="min-w-0 flex-1 truncate">
@@ -72,7 +76,8 @@ export function ChatSearchDialog({ onOpen, onClose }: {
               </div>
               {row.snippet && <div className="mt-0.5 truncate text-xs text-muted-foreground">{highlighted(row.snippet)}</div>}
             </div>
-          </CommandItem>)}
+          </CommandItem>
+          })}
         </CommandList>
       </Command>
     </DialogContent>

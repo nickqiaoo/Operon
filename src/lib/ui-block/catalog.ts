@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { UiSourceNode } from './parse'
+import { UI_TEXT_NODE, type UiSourceNode } from './parse'
 
 /**
  * What a ```ui block may contain. Anything else is dropped and the rest still
@@ -10,58 +10,84 @@ import type { UiSourceNode } from './parse'
 const text = z.string().trim().min(1).max(200)
 const nonNegative = z.string().trim().min(1).transform(Number).pipe(z.number().finite().nonnegative())
 const positive = z.string().trim().min(1).transform(Number).pipe(z.number().finite().positive())
-const idList = z
-  .string()
-  .transform((value) => value.split(',').map((id) => id.trim()).filter(Boolean))
-
 const longText = z.string().trim().min(1).max(400)
 const finite = z.string().trim().min(1).transform(Number).pipe(z.number().finite())
 const columns = z.enum(['1', '2', '3', '4']).transform(Number).optional()
-const listOf = (limit: number) =>
-  z.string().transform((value) => value.split(/[,，]/).map((item) => item.trim()).filter(Boolean).slice(0, limit))
-const tags = listOf(6)
-/** Text alignment inside stages; inherited stages → group → stage. */
-export const UI_ALIGNS = ['start', 'center'] as const
+const flag = z.enum(['true', 'false']).transform((value) => value === 'true').optional()
+
+/**
+ * Spacing steps on the 4px grid: 0, 4, 8, 12, 16, 24, 32px. ui-block.tsx maps
+ * each to a Tailwind class, so the model picks a step, never a length.
+ */
+export const UI_SPACES = ['0', '1', '2', '3', '4', '5', '6'] as const
+const space = z.enum(UI_SPACES).transform(Number).optional()
+
+/** Cross-axis alignment of a building block's children, and their text. */
+export const UI_ALIGNS = ['start', 'center', 'end'] as const
 export type UiAlign = (typeof UI_ALIGNS)[number]
 const align = z.enum(UI_ALIGNS).optional()
-const items = listOf(8)
 
 /**
  * Named colors a part may take. ui-block.tsx maps each to theme tokens (chart-*,
  * brand, muted), so a block follows light/dark and the ported themes, and the
- * model still cannot write a color of its own.
+ * model still cannot write a color of its own. A tone is a category (every
+ * server one tone); what state something is in is a `status`.
  */
 export const UI_TONES = ['blue', 'green', 'amber', 'orange', 'pink', 'purple', 'gray'] as const
 export type UiTone = (typeof UI_TONES)[number]
 const tone = z.enum(UI_TONES).optional()
 
+/** States, mapped to the status-* tokens tuned for text, tint and thin borders. */
+export const UI_STATUSES = ['ok', 'warn', 'error', 'info'] as const
+export type UiStatus = (typeof UI_STATUSES)[number]
+const status = z.enum(UI_STATUSES).optional()
+
 /** The icons a block may name. ui-block.tsx maps each to its glyph. */
 export const UI_ICONS = [
-  'cloud', 'code', 'cpu', 'database', 'file', 'git', 'globe', 'layout',
-  'lock', 'message', 'package', 'search', 'server', 'shield', 'terminal', 'user', 'workflow', 'zap',
+  'alert', 'bell', 'box', 'check', 'clock', 'cloud', 'code', 'cpu', 'database', 'file', 'folder', 'git', 'globe', 'key',
+  'layers', 'layout', 'lock', 'mail', 'message', 'network', 'package', 'play', 'refresh', 'search', 'server', 'settings',
+  'shield', 'smartphone', 'terminal', 'user', 'users', 'workflow', 'x', 'zap',
 ] as const
 export type UiIconName = (typeof UI_ICONS)[number]
 
-const BLOCKS = ['stack', 'row', 'metric', 'bar-chart', 'flow', 'stages', 'compare', 'timeline', 'line-chart'] as const
+const TEXT = UI_TEXT_NODE
+
+/**
+ * Building blocks and data blocks: what a layout may hold. Bare text is kept
+ * too (it reads as a `text`), so `<box>Node A</box>` still says something.
+ */
+const BLOCKS = [
+  TEXT, 'col', 'row', 'box', 'title', 'text', 'badge', 'icon', 'divider', 'link',
+  'metric', 'bar-chart', 'line-chart', 'timeline', 'compare',
+] as const
 
 const CATALOG = {
-  stack: { props: {}, children: BLOCKS },
-  row: { props: { columns }, children: ['metric'] },
-  stages: { props: { title: text.optional(), note: longText.optional(), align }, children: ['stage', 'group', 'arrow'] },
-  group: { props: { title: text.optional(), columns, note: text.optional(), tone, align }, children: ['stage'] },
-  stage: {
+  [TEXT]: { props: { text: z.string() }, children: [] },
+  col: { props: { gap: space, align }, children: BLOCKS },
+  row: { props: { columns, gap: space, align, fit: flag }, children: BLOCKS },
+  box: {
+    props: { id: text.optional(), padding: space, gap: space, border: flag, tone, status, align },
+    children: BLOCKS,
+  },
+  title: { props: { size: z.enum(['sm', 'md', 'lg']).optional(), tone, status }, children: [TEXT, 'icon'] },
+  text: {
+    props: { size: z.enum(['sm', 'md']).optional(), weight: z.enum(['normal', 'medium']).optional(), muted: flag, mono: flag, tone, status },
+    children: [TEXT],
+  },
+  badge: { props: { tone, status }, children: [TEXT] },
+  icon: { props: { name: z.enum(UI_ICONS), tone, status }, children: [] },
+  divider: { props: {}, children: [] },
+  link: {
     props: {
-      title: text,
-      desc: longText.optional(),
-      items: items.optional(),
-      tags: tags.optional(),
-      icon: z.enum(UI_ICONS).optional(),
+      from: text,
+      to: text,
+      label: text.optional(),
       tone,
-      align,
+      dashed: flag,
+      dir: z.enum(['forward', 'back', 'both', 'none']).optional(),
     },
     children: [],
   },
-  arrow: { props: { label: text.optional(), dir: z.enum(['down', 'up', 'both']).optional() }, children: [] },
   compare: { props: { title: text.optional(), columns }, children: ['option'] },
   option: {
     props: { title: text, summary: longText.optional(), badge: z.string().trim().min(1).max(24).optional() },
@@ -97,12 +123,6 @@ const CATALOG = {
     children: ['bar'],
   },
   bar: { props: { label: text, value: nonNegative, tone }, children: [] },
-  flow: { props: { title: text.optional() }, children: ['node', 'edge'] },
-  node: {
-    props: { id: text, label: text, after: idList.optional(), icon: z.enum(UI_ICONS).optional(), tone },
-    children: [],
-  },
-  edge: { props: { from: text, to: text }, children: [] },
 } satisfies Record<string, { props: z.ZodRawShape; children: readonly string[] }>
 
 type Catalog = typeof CATALOG

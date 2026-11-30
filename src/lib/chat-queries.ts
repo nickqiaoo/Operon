@@ -277,6 +277,7 @@ export const chatKeys = {
 }
 
 interface ChatSearchResult {
+  providerId: string | null
   chatId: number
   workspaceId: number | null
   workspaceName: string | null

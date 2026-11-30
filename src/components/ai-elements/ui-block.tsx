@@ -1,56 +1,103 @@
-import { Component, Fragment, useMemo, type CSSProperties, type ReactNode } from "react";
 import {
-  ArrowDownIcon,
-  ArrowUpDownIcon,
-  ArrowUpIcon,
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import {
+  BellIcon,
+  BoxIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleDotIcon,
   CircleIcon,
+  ClockIcon,
   CloudIcon,
   CodeIcon,
   CpuIcon,
   DatabaseIcon,
   FileTextIcon,
+  FolderIcon,
   GitBranchIcon,
   GlobeIcon,
+  KeyRoundIcon,
+  LayersIcon,
   LayoutPanelTopIcon,
   LockIcon,
+  MailIcon,
   MessageSquareIcon,
   MinusIcon,
+  NetworkIcon,
   PackageIcon,
+  PlayIcon,
   PlusIcon,
+  RefreshCwIcon,
   SearchIcon,
   ServerIcon,
+  SettingsIcon,
   ShieldIcon,
+  SmartphoneIcon,
   TerminalIcon,
+  TriangleAlertIcon,
   UserIcon,
+  UsersIcon,
   WorkflowIcon,
   XCircleIcon,
+  XIcon,
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import { formatUiNumber, validateUi, type UiAlign, type UiElement, type UiIconName, type UiTone } from "@/lib/ui-block/catalog";
-import { layoutFlow, type FlowLayoutNode } from "@/lib/ui-block/flow-layout";
+import {
+  formatUiNumber,
+  validateUi,
+  type UiAlign,
+  type UiElement,
+  type UiIconName,
+  type UiStatus,
+  type UiTone,
+} from "@/lib/ui-block/catalog";
+import {
+  LINK_LABEL_GAP,
+  LINK_LAYER_GAP,
+  LINK_LAYER_GAP_LABELED,
+  LINK_U_SPACE,
+  LINK_U_SPACE_LABELED,
+  arrowHead,
+  routeLinks,
+  type UiLinkInput,
+  type UiLinkRoute,
+  type UiPoint,
+  type UiRect,
+} from "@/lib/ui-block/link-route";
 import { parseUi } from "@/lib/ui-block/parse";
 import { cn } from "@/lib/utils";
 
 /**
- * A ```ui block in a reply: small charts and flows that appear part by part as
- * the text streams. Nothing the model wrote runs. It is parsed into plain data
- * and drawn with the components below, so no iframe is needed.
+ * A ```ui block in a reply, drawn part by part as the text streams. Nothing the
+ * model wrote runs: it is parsed into plain data and drawn with the components
+ * below, so no iframe is needed.
  *
- * Fixed sizes throughout: what is already on screen must not shift when the
- * next piece arrives.
+ * Two kinds of parts:
+ * - building blocks (col, row, box, title, text, badge, icon, divider, link):
+ *   the model lays out its own diagram from them, in fixed spacing steps and
+ *   named colors;
+ * - data blocks (metric, bar-chart, line-chart, timeline, compare): common
+ *   shapes that would take many building blocks to say.
+ *
+ * What is already on screen must not shift when the next piece arrives: a row's
+ * column count is stated up front, a box takes its column's width, and links are
+ * drawn over the layout instead of taking part in it.
  */
 
 const SURFACE = "rounded-xl border border-border/50 dark:border-border/35";
 
-/**
- * The untoned look. A tile is always filled: a white tile inside a white card
- * reads as a hole, not a part, and leaves the toned tiles beside it looking
- * pasted on. Outline-only is kept for containers (the block, a stage that lists
- * items), so the rule is "outline holds things, fill is a thing".
- */
+/** The untoned look: a gray tile, for a part whose tone is `gray`. */
 const NEUTRAL = {
   surface: "border-border/50 bg-muted/70 dark:border-border/35 dark:bg-muted",
   soft: "bg-muted/70 dark:bg-muted",
@@ -66,8 +113,8 @@ const NEUTRAL = {
  * it follows light/dark and the ported themes. Written out in full so Tailwind
  * sees every class.
  *
- * - `surface`: a filled tile (flow node, stage without items).
- * - `soft`: an item row inside a stage; the tint without a border.
+ * - `surface`: a tinted box with a border in its tone.
+ * - `soft`: the tint without a border (a borderless box, a badge).
  * - `title`: the tile's title. The raw chart color is a fill color and too pale
  *   as small text on its own tint (amber ~2:1), so it is mixed toward the
  *   foreground: darker in light, lighter in dark, ~4.5:1 or better on both.
@@ -124,7 +171,68 @@ const TONES: Record<UiTone, { surface: string; soft: string; title: string; icon
   gray: NEUTRAL,
 };
 
-const toneOf = (tone?: UiTone) => TONES[tone ?? "gray"];
+/**
+ * A `status` says what state something is in, so it uses the status-* tokens,
+ * which are tuned per theme for text, a light tint and a thin border. Kept apart
+ * from tones, which only group things.
+ */
+const STATUSES: Record<UiStatus, { text: string; surface: string; soft: string; icon: string }> = {
+  ok: { text: "text-status-ok", surface: "border-status-ok/30 bg-status-ok/8", soft: "bg-status-ok/10", icon: "text-status-ok" },
+  warn: { text: "text-status-warn", surface: "border-status-warn/30 bg-status-warn/8", soft: "bg-status-warn/10", icon: "text-status-warn" },
+  error: { text: "text-status-error", surface: "border-status-error/30 bg-status-error/8", soft: "bg-status-error/10", icon: "text-status-error" },
+  info: { text: "text-status-info", surface: "border-status-info/30 bg-status-info/8", soft: "bg-status-info/10", icon: "text-status-info" },
+};
+
+/** Spacing steps 0–6 on the 4px grid; written out so Tailwind sees every class. */
+const GAP = ["gap-0", "gap-1", "gap-2", "gap-3", "gap-4", "gap-6", "gap-8"];
+const PADDING = ["p-0", "p-1", "p-2", "p-3", "p-4", "p-6", "p-8"];
+const SPACE_PX = [0, 4, 8, 12, 16, 24, 32];
+
+const ITEMS: Record<UiAlign, string> = { start: "items-start text-left", center: "items-center text-center", end: "items-end text-right" };
+
+/*
+ * No enter animations here. The markdown renderer re-parents a ```ui block's
+ * container into a fresh placeholder on every streamed chunk, and moving a node
+ * restarts its CSS animations: a fade-in would replay on every part, on every
+ * chunk, and the whole block would flicker while it streams.
+ */
+
+const ICONS: Record<UiIconName, LucideIcon> = {
+  alert: TriangleAlertIcon,
+  bell: BellIcon,
+  box: BoxIcon,
+  check: CheckIcon,
+  clock: ClockIcon,
+  cloud: CloudIcon,
+  code: CodeIcon,
+  cpu: CpuIcon,
+  database: DatabaseIcon,
+  file: FileTextIcon,
+  folder: FolderIcon,
+  git: GitBranchIcon,
+  globe: GlobeIcon,
+  key: KeyRoundIcon,
+  layers: LayersIcon,
+  layout: LayoutPanelTopIcon,
+  lock: LockIcon,
+  mail: MailIcon,
+  message: MessageSquareIcon,
+  network: NetworkIcon,
+  package: PackageIcon,
+  play: PlayIcon,
+  refresh: RefreshCwIcon,
+  search: SearchIcon,
+  server: ServerIcon,
+  settings: SettingsIcon,
+  shield: ShieldIcon,
+  smartphone: SmartphoneIcon,
+  terminal: TerminalIcon,
+  user: UserIcon,
+  users: UsersIcon,
+  workflow: WorkflowIcon,
+  x: XIcon,
+  zap: ZapIcon,
+};
 
 const SourceFallback = ({ source }: { source: string }) => (
   <pre className={cn(SURFACE, "my-2 overflow-x-auto p-3 font-mono text-xs text-muted-foreground")}>{source}</pre>
@@ -147,6 +255,369 @@ class UiBlockBoundary extends Component<{ source: string; children: ReactNode },
 }
 
 type ElementOf<T extends UiElement["type"]> = Extract<UiElement, { type: T }>;
+
+const MAX_COLUMNS = 4;
+
+function childrenOfType<T extends UiElement["type"]>(element: UiElement, type: T): ElementOf<T>[] {
+  return element.children.filter((child): child is ElementOf<T> => child.type === type);
+}
+
+/**
+ * Equal columns across the full width. `columns` is stated up front so the first
+ * item already has its final width; without it the count so far is the best
+ * guess, and items narrow as more arrive. Below the container's md width the
+ * grid drops to `narrowColumns`.
+ */
+function ColumnGrid({
+  columns,
+  count,
+  narrowColumns,
+  className = "gap-3",
+  style,
+  children,
+}: {
+  columns?: number;
+  count: number;
+  narrowColumns: number;
+  className?: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const resolved = columns ?? Math.min(Math.max(count, 1), MAX_COLUMNS);
+  return (
+    <div
+      className={cn("grid grid-cols-[repeat(var(--ui-cols),minmax(0,1fr))] @max-md:grid-cols-[repeat(var(--ui-cols-narrow),minmax(0,1fr))]", className)}
+      style={{ ...style, "--ui-cols": resolved, "--ui-cols-narrow": Math.min(resolved, narrowColumns) } as CSSProperties}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** What the whole block knows that a part needs: which boxes are linked, and how. */
+interface BlockContext {
+  links: ElementOf<"link">[];
+  /** Box ids anywhere under each element, by element key. */
+  idsUnder: Map<string, Set<string>>;
+  linked: Set<string>;
+}
+
+interface PartContext {
+  block: BlockContext;
+  /** Framed boxes around this part; the outermost frame is a card, inner ones are smaller. */
+  frames: number;
+}
+
+function collectBlock(elements: UiElement[]): BlockContext {
+  const links: ElementOf<"link">[] = [];
+  const idsUnder = new Map<string, Set<string>>();
+  const visit = (element: UiElement): Set<string> => {
+    if (element.type === "link") links.push(element);
+    const ids = new Set<string>();
+    if (element.type === "box" && element.props.id) ids.add(element.props.id);
+    for (const child of element.children) for (const id of visit(child)) ids.add(id);
+    idsUnder.set(element.key, ids);
+    return ids;
+  };
+  elements.forEach(visit);
+  const linked = new Set(links.flatMap((link) => [link.props.from, link.props.to]));
+  return { links, idsUnder, linked };
+}
+
+const textOf = (element: UiElement) =>
+  element.children.flatMap((child) => (child.type === "#text" ? [child.props.text] : [])).join(" ");
+
+/** A part with nothing in it yet (a box just opened mid-stream) is not drawn, so no empty frame flashes up. */
+function isEmpty(element: UiElement): boolean {
+  switch (element.type) {
+    case "col":
+    case "row":
+    case "box":
+      return element.children.every((child) => child.type === "link" || isEmpty(child));
+    case "title":
+      return !textOf(element) && childrenOfType(element, "icon").length === 0;
+    case "text":
+    case "badge":
+    case "#text":
+      return element.type === "#text" ? !element.props.text : !textOf(element);
+    default:
+      return false;
+  }
+}
+
+/**
+ * Children stacked top to bottom. Where a link crosses from one child to the
+ * next, the gap between them grows so the line, its bend and its label have
+ * room; the line itself is drawn later, over the finished layout.
+ */
+function Column({ children, gap = 3, align, context }: { children: UiElement[]; gap?: number; align?: UiAlign; context: PartContext }) {
+  const parts = children.filter((child) => child.type !== "link" && !isEmpty(child));
+  const { links, idsUnder } = context.block;
+  const indexOf = (id: string) => parts.findIndex((part) => idsUnder.get(part.key)?.has(id));
+  const crossings = links.map((link) => {
+    const from = indexOf(link.props.from);
+    const to = indexOf(link.props.to);
+    return { low: Math.min(from, to), high: Math.max(from, to), labeled: Boolean(link.props.label) };
+  }).filter(({ low, high }) => low >= 0 && high > low);
+  const gapPx = SPACE_PX[gap];
+  return (
+    <div className={cn("flex min-w-0 flex-col", GAP[gap], align && ITEMS[align])}>
+      {parts.map((part, index) => {
+        const crossing = crossings.filter(({ low, high }) => low < index && high >= index);
+        const needed = crossing.length === 0 ? 0 : crossing.some((item) => item.labeled) ? LINK_LAYER_GAP_LABELED : LINK_LAYER_GAP;
+        // In a flex column the spacer sits between two gaps.
+        const extra = needed - 2 * gapPx;
+        return [
+          extra > 0 ? <div key={`${part.key}-space`} aria-hidden style={{ height: extra }} /> : null,
+          renderPart(part, context),
+        ];
+      })}
+    </div>
+  );
+}
+
+function Row({ element, context }: { element: ElementOf<"row">; context: PartContext }) {
+  const { columns, gap = 3, align, fit } = element.props;
+  const parts = element.children.filter((child) => child.type !== "link" && !isEmpty(child));
+  const { links, idsUnder, linked } = context.block;
+  const ids = idsUnder.get(element.key) ?? new Set<string>();
+  // A row holding a linked box keeps its columns on a phone: folding it would
+  // reroute every line through the boxes it stacked.
+  const pinned = [...ids].some((id) => linked.has(id));
+  // Two of its children linked to each other: the line runs as a U beneath them.
+  const childOf = (id: string) => parts.findIndex((part) => idsUnder.get(part.key)?.has(id));
+  const beneath = links.filter((link) => {
+    const from = childOf(link.props.from);
+    const to = childOf(link.props.to);
+    return from >= 0 && to >= 0 && from !== to;
+  });
+  const below = beneath.length === 0 ? undefined : beneath.some((link) => link.props.label) ? LINK_U_SPACE_LABELED : LINK_U_SPACE;
+  const style = below ? { paddingBottom: below } : undefined;
+  const items = align ? ITEMS[align] : undefined;
+  if (fit) {
+    return (
+      <div className={cn("flex min-w-0 flex-wrap", GAP[gap], items ?? "items-center")} style={style}>
+        {parts.map((part) => renderPart(part, context))}
+      </div>
+    );
+  }
+  const metricsOnly = parts.length > 0 && parts.every((part) => part.type === "metric");
+  const resolved = columns ?? Math.min(Math.max(parts.length, 1), MAX_COLUMNS);
+  return (
+    <ColumnGrid
+      columns={columns}
+      count={parts.length}
+      narrowColumns={pinned ? resolved : metricsOnly ? 2 : 1}
+      className={cn(GAP[gap], items)}
+      style={style}
+    >
+      {parts.map((part) => renderPart(part, context))}
+    </ColumnGrid>
+  );
+}
+
+/**
+ * The only framed surface among the building blocks. Unframed by default; a
+ * border draws the outline, a tone or status tints it. The outermost frame is a
+ * card (rounded-xl), frames inside it are a size down (rounded-lg).
+ */
+function Box({ element, context }: { element: ElementOf<"box">; context: PartContext }) {
+  const { id, padding, gap = 1, border, tone, status, align } = element.props;
+  const framed = Boolean(border || tone || status);
+  const look = status
+    ? border ? cn("border", STATUSES[status].surface) : STATUSES[status].soft
+    : tone
+      ? border ? cn("border", TONES[tone].surface) : TONES[tone].soft
+      : border ? "border border-border/50 dark:border-border/35" : undefined;
+  const inner = { ...context, frames: context.frames + (framed ? 1 : 0) };
+  return (
+    <div
+      data-ui-id={id}
+      className={cn(
+        "min-w-0",
+        look,
+        framed && (context.frames === 0 ? "rounded-xl" : "rounded-lg"),
+        PADDING[padding ?? (framed ? 3 : 0)],
+      )}
+    >
+      <Column gap={gap} align={align} context={inner}>{element.children}</Column>
+    </div>
+  );
+}
+
+const TITLE_SIZES = { sm: "text-sm", md: "text-base", lg: "text-lg" } as const;
+
+function colorOf({ tone, status }: { tone?: UiTone; status?: UiStatus }) {
+  return status ? STATUSES[status].text : tone ? TONES[tone].title : undefined;
+}
+
+function UiIcon({ element }: { element: ElementOf<"icon"> }) {
+  const Icon = ICONS[element.props.name];
+  const { tone, status } = element.props;
+  return <Icon className={cn("h-4 w-4 flex-none", status ? STATUSES[status].icon : tone ? TONES[tone].icon : "text-muted-foreground")} aria-hidden />;
+}
+
+function Title({ element }: { element: ElementOf<"title"> }) {
+  const icons = childrenOfType(element, "icon");
+  return (
+    <div className={cn("flex min-w-0 items-center gap-1.5 leading-snug font-semibold break-words", TITLE_SIZES[element.props.size ?? "sm"], colorOf(element.props) ?? "text-foreground")}>
+      {icons.map((icon) => <UiIcon key={icon.key} element={icon} />)}
+      <span className="min-w-0">{textOf(element)}</span>
+    </div>
+  );
+}
+
+function Text({ element }: { element: ElementOf<"text"> }) {
+  const { size = "md", weight, muted, mono, tone, status } = element.props;
+  return (
+    <div
+      className={cn(
+        "min-w-0 break-words",
+        size === "sm" ? "text-xs leading-4" : "text-sm leading-5",
+        weight === "medium" && "font-medium",
+        mono && "font-mono",
+        colorOf({ tone, status }) ?? (muted ? "text-muted-foreground" : "text-foreground"),
+      )}
+    >
+      {textOf(element)}
+    </div>
+  );
+}
+
+function Badge({ element }: { element: ElementOf<"badge"> }) {
+  const { tone, status } = element.props;
+  return (
+    <span
+      className={cn(
+        "inline-flex w-fit max-w-full items-center rounded-full px-2 py-0.5 text-xs leading-4 break-words",
+        status
+          ? cn(STATUSES[status].soft, STATUSES[status].text)
+          : tone
+            ? cn(TONES[tone].soft, TONES[tone].title)
+            : "border border-border/60 text-muted-foreground dark:border-border/35",
+      )}
+    >
+      {textOf(element)}
+    </span>
+  );
+}
+
+interface LinkGeometry {
+  routes: UiLinkRoute[];
+  /** The block's width, which a label must stay inside. */
+  width: number;
+}
+
+/** A label never runs wider than this, even with room to spare. */
+const LABEL_MAX_WIDTH = 240;
+/** Less room than this right of a line, and its label moves to the left side. */
+const LABEL_MIN_SPACE = 96;
+
+/**
+ * Keeps a label inside the block: it wraps to the room it has, and a label
+ * whose line runs near the right edge goes on the line's other side.
+ */
+function labelPlacement(label: NonNullable<UiLinkRoute["label"]>, width: number): { className: string; style: CSSProperties } {
+  if (label.anchor === "top") {
+    const room = 2 * Math.max(0, Math.min(label.x, width - label.x));
+    return { className: "-translate-x-1/2 text-center", style: { left: label.x, top: label.y, maxWidth: Math.min(room, LABEL_MAX_WIDTH) } };
+  }
+  const right = width - label.x;
+  // label.x is the line plus the gap; the other side starts the same gap left of the line.
+  const left = label.x - 2 * LINK_LABEL_GAP;
+  if (right >= LABEL_MIN_SPACE || right >= left) {
+    return { className: "-translate-y-1/2 text-left", style: { left: label.x, top: label.y, maxWidth: Math.min(right, LABEL_MAX_WIDTH) } };
+  }
+  return { className: "-translate-y-1/2 text-right", style: { right: width - left, top: label.y, maxWidth: Math.min(left, LABEL_MAX_WIDTH) } };
+}
+
+const LINK_STROKE = "stroke-[color-mix(in_oklab,var(--color-muted-foreground)_60%,var(--color-background))]";
+
+const pathOf = (points: UiPoint[]) => points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x} ${point.y}`).join("");
+
+/**
+ * Lines between boxes, drawn over the finished layout. Each render measures the
+ * boxes the links name (relative to the block) and routes the lines; a link
+ * whose other end has not streamed in yet is simply not drawn.
+ */
+function LinkLayer({ links, rootRef }: { links: ElementOf<"link">[]; rootRef: RefObject<HTMLDivElement | null> }) {
+  const [geometry, setGeometry] = useState<LinkGeometry>({ routes: [], width: 0 });
+  const inputs = useMemo<UiLinkInput[]>(
+    () => links.map((link) => ({ key: link.key, from: link.props.from, to: link.props.to, label: link.props.label, dir: link.props.dir })),
+    [links],
+  );
+  const measure = useCallback(() => {
+    const root = rootRef.current;
+    if (!root?.isConnected) return;
+    const base = root.getBoundingClientRect();
+    // Mid re-parent (see the note on animations) every box measures 0×0: keep
+    // the last lines rather than clearing them for a frame.
+    if (base.width === 0) return;
+    const rects = new Map<string, UiRect>();
+    for (const box of root.querySelectorAll<HTMLElement>("[data-ui-id]")) {
+      const id = box.dataset.uiId;
+      // A repeated id keeps the first box: later ones are not link ends.
+      if (!id || rects.has(id)) continue;
+      const rect = box.getBoundingClientRect();
+      rects.set(id, { x: rect.left - base.left, y: rect.top - base.top, width: rect.width, height: rect.height });
+    }
+    const next = { routes: routeLinks(inputs, rects), width: base.width };
+    setGeometry((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
+  }, [inputs, rootRef]);
+
+  // After every render: the text just grew, and boxes may have moved with it.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [measure, rootRef]);
+
+  const byKey = new Map(links.map((link) => [link.key, link]));
+  if (geometry.routes.length === 0) return null;
+  return (
+    <>
+      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden>
+        {geometry.routes.map((route) => {
+          const link = byKey.get(route.key);
+          if (!link) return null;
+          // Opaque on purpose: lines of a bus share segments, and a translucent
+          // stroke would draw every shared stretch darker.
+          const stroke = link.props.tone ? TONES[link.props.tone].stroke : LINK_STROKE;
+          const heads = [route.endHead && arrowHead(route.points), route.startHead && arrowHead([...route.points].reverse())].filter(
+            (head): head is string => Boolean(head),
+          );
+          return (
+            <g key={route.key} className={cn("fill-none", stroke)} strokeWidth={1.25}>
+              <path d={pathOf(route.points)} strokeDasharray={link.props.dashed ? "4 3" : undefined} strokeLinejoin="round" />
+              {heads.map((head, index) => <path key={index} d={head} strokeLinecap="round" strokeLinejoin="round" />)}
+            </g>
+          );
+        })}
+      </svg>
+      {geometry.routes.map((route) => {
+        const link = byKey.get(route.key);
+        if (!link || !route.label) return null;
+        const placement = labelPlacement(route.label, geometry.width);
+        return (
+          <div
+            key={`${route.key}-label`}
+            className={cn(
+              "pointer-events-none absolute w-max text-xs leading-4 break-words",
+              link.props.tone ? TONES[link.props.tone].title : "text-muted-foreground",
+              placement.className,
+            )}
+            style={placement.style}
+          >
+            {route.label.text}
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 function Metric({ element }: { element: ElementOf<"metric"> }) {
   const { label, value, hint } = element.props;
@@ -189,257 +660,6 @@ function BarChart({ element }: { element: ElementOf<"bar-chart"> }) {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-// Wide and tall enough for two lines of a label: a node is read, not decoded
-// from an ellipsis. Still fixed, so a node that arrives moves nothing.
-const NODE_WIDTH = 176;
-const NODE_HEIGHT = 52;
-const COLUMN_GAP = 20;
-const LAYER_GAP = 36;
-
-// Layers run downward, the way the reply grows: a long flow stays in view as it
-// is written instead of being drawn past the right edge.
-const nodeTop = (layer: number) => layer * (NODE_HEIGHT + LAYER_GAP);
-
-function Flow({ element }: { element: ElementOf<"flow"> }) {
-  const layout = layoutFlow(element.children);
-  const width = Math.max(0, layout.rows * (NODE_WIDTH + COLUMN_GAP) - COLUMN_GAP);
-  const height = Math.max(0, layout.layers * (NODE_HEIGHT + LAYER_GAP) - LAYER_GAP);
-  // Each layer is centered on the box's midline, and the box on the card's. A
-  // wider layer below therefore moves nothing above it; only a node's own
-  // siblings shift it, when one arrives beside it.
-  const nodeLeft = (node: FlowLayoutNode) =>
-    width / 2 + (node.row - (layout.layerSizes[node.layer] - 1) / 2) * (NODE_WIDTH + COLUMN_GAP) - NODE_WIDTH / 2;
-  return (
-    <div className={cn(SURFACE, "p-4")}>
-      <BlockTitle title={element.props.title} />
-      <div className="overflow-x-auto">
-        <div className="relative mx-auto" style={{ width, height }}>
-          <svg className="pointer-events-none absolute inset-0" width={width} height={height} aria-hidden>
-            {layout.edges.map(({ from, to }) => {
-              const x1 = nodeLeft(from) + NODE_WIDTH / 2;
-              const y1 = nodeTop(from.layer) + NODE_HEIGHT;
-              const x2 = nodeLeft(to) + NODE_WIDTH / 2;
-              const y2 = nodeTop(to.layer) - 1;
-              const tip = y2 - 5;
-              const bend = Math.max(12, Math.abs(tip - y1) / 2);
-              return (
-                <g key={`${from.key}-${to.key}`}>
-                  <path
-                    className="fill-none stroke-muted-foreground/60"
-                    strokeWidth={1.25}
-                    d={`M${x1} ${y1}C${x1} ${y1 + bend} ${x2} ${tip - bend} ${x2} ${tip}`}
-                  />
-                  <path className="fill-muted-foreground/70" d={`M${x2 - 4} ${tip}L${x2} ${y2}L${x2 + 4} ${tip}Z`} />
-                </g>
-              );
-            })}
-          </svg>
-          {layout.nodes.map((node) => {
-            const Icon = node.icon && STAGE_ICONS[node.icon];
-            const label = node.label.replace(/\\n/g, "\n");
-            // The first line names the node, the rest describes it: weight and
-            // color carry that, so "Bigtable / 2006" reads as a name and a year
-            // instead of two equal lines.
-            const [head, ...rest] = label.split("\n");
-            const sub = rest.join(" ").trim();
-            const tone = toneOf(node.tone);
-            return (
-              <div
-                key={node.key}
-                className={cn(
-                  "absolute flex items-center justify-center gap-1.5 rounded-lg border px-2.5 text-center text-xs leading-4",
-                  tone.surface,
-                )}
-                style={{ left: nodeLeft(node), top: nodeTop(node.layer), width: NODE_WIDTH, height: NODE_HEIGHT }}
-              >
-                {Icon && <Icon className={cn("h-3.5 w-3.5 flex-none", tone.icon)} aria-hidden />}
-                <span className="min-w-0 [overflow-wrap:anywhere]" title={label}>
-                  <span className={cn("block font-semibold", sub ? "line-clamp-1" : "line-clamp-2", tone.title)}>{head}</span>
-                  {sub && <span className="block line-clamp-1 text-muted-foreground">{sub}</span>}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const MAX_COLUMNS = 4;
-
-function childrenOfType<T extends UiElement["type"]>(element: UiElement, type: T): ElementOf<T>[] {
-  return element.children.filter((child): child is ElementOf<T> => child.type === type);
-}
-
-/**
- * Equal columns across the full width. `columns` is stated up front so the first
- * item already has its final width; without it the count so far is the best
- * guess, and items narrow as more arrive.
- */
-function ColumnGrid({
-  columns,
-  count,
-  narrowColumns,
-  children,
-}: {
-  columns?: number;
-  count: number;
-  narrowColumns: number;
-  children: ReactNode;
-}) {
-  const resolved = columns ?? Math.min(Math.max(count, 1), MAX_COLUMNS);
-  return (
-    <div
-      className="grid grid-cols-[repeat(var(--ui-cols),minmax(0,1fr))] gap-3 @max-md:grid-cols-[repeat(var(--ui-cols-narrow),minmax(0,1fr))]"
-      style={{ "--ui-cols": resolved, "--ui-cols-narrow": Math.min(resolved, narrowColumns) } as CSSProperties}
-    >
-      {children}
-    </div>
-  );
-}
-
-const Row = ({ element }: { element: ElementOf<"row"> }) => (
-  <ColumnGrid columns={element.props.columns} count={element.children.length} narrowColumns={2}>
-    {element.children.map(renderElement)}
-  </ColumnGrid>
-);
-
-const STAGE_ICONS: Record<UiIconName, LucideIcon> = {
-  cloud: CloudIcon,
-  code: CodeIcon,
-  cpu: CpuIcon,
-  database: DatabaseIcon,
-  file: FileTextIcon,
-  git: GitBranchIcon,
-  globe: GlobeIcon,
-  layout: LayoutPanelTopIcon,
-  lock: LockIcon,
-  message: MessageSquareIcon,
-  package: PackageIcon,
-  search: SearchIcon,
-  server: ServerIcon,
-  shield: ShieldIcon,
-  terminal: TerminalIcon,
-  user: UserIcon,
-  workflow: WorkflowIcon,
-  zap: ZapIcon,
-};
-
-/**
- * A stage is one of two things:
- * - a leaf (title, maybe a desc or tags): a filled tile;
- * - a container (it lists `items`): an outlined card, its items as filled rows
- *   in its tone.
- *
- * Alignment is the author's call (`align` on the stage, its group or the whole
- * `stages`, nearest wins). Unstated, it follows the shape: a list reads down its
- * left edge, so a container starts left; a short leaf label sits centered.
- */
-function StageBody({ element, inherited }: { element: ElementOf<"stage">; inherited?: UiAlign }) {
-  const { title, desc, items, tags, icon } = element.props;
-  const Icon = icon && STAGE_ICONS[icon];
-  const tone = toneOf(element.props.tone);
-  const list = items ?? [];
-  const container = list.length > 0;
-  const centered = (element.props.align ?? inherited ?? (container ? "start" : "center")) === "center";
-  return (
-    <div
-      className={cn(
-        "flex h-full min-w-0 flex-col gap-1 rounded-lg border px-3 py-3",
-        centered ? "items-center text-center" : "items-stretch text-left",
-        container ? "border-border/60 dark:border-border/35" : cn("justify-center", tone.surface),
-      )}
-    >
-      <div className={cn("flex min-w-0 gap-1.5", centered ? "flex-col items-center gap-1" : "items-center")}>
-        {Icon && <Icon className={cn("h-4 w-4 flex-none", centered && "mb-0.5", tone.icon)} aria-hidden />}
-        <div className={cn("min-w-0 text-sm font-semibold break-words", container ? "text-foreground" : tone.title)}>{title}</div>
-      </div>
-      {desc && <div className="text-xs break-words text-muted-foreground">{desc}</div>}
-      {container && (
-        <div className="mt-1.5 flex w-full flex-col gap-1">
-          {list.map((item, index) => (
-            <div key={index} className={cn("rounded-md px-2.5 py-1.5 text-xs break-words text-foreground", tone.soft)}>{item}</div>
-          ))}
-        </div>
-      )}
-      {tags && tags.length > 0 && (
-        <div className={cn("mt-1 flex flex-wrap gap-1.5", centered && "justify-center")}>
-          {tags.map((tag, index) => (
-            <span key={index} className="rounded-full border border-border/60 bg-background/60 px-2 py-0.5 text-xs dark:border-border/35">{tag}</span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StageGroup({ element, inherited }: { element: ElementOf<"group">; inherited?: UiAlign }) {
-  const { title, columns, note, tone } = element.props;
-  const stages = childrenOfType(element, "stage");
-  const align = element.props.align ?? inherited;
-  // The heading is a section label and starts left unless centering was asked for.
-  const centered = align === "center";
-  // A title alone is a section heading over its tiles, not a box around them:
-  // a frame here would be a third nested outline (block, group, tile). Only a
-  // tone asks for the frame, since the tint is what groups the tiles.
-  return (
-    <div className={cn("w-full", tone && cn("rounded-xl border p-3", TONES[tone].surface))}>
-      {title && <div className={cn("mb-2 text-sm font-semibold break-words", centered && "text-center", tone && TONES[tone].title)}>{title}</div>}
-      <ColumnGrid columns={columns} count={stages.length} narrowColumns={1}>
-        {stages.map((stage) => <StageBody key={stage.key} element={stage} inherited={align} />)}
-      </ColumnGrid>
-      {note && <div className={cn("mt-2 text-xs break-words text-muted-foreground", centered && "text-center")}>{note}</div>}
-    </div>
-  );
-}
-
-const ARROW_ICONS: Record<NonNullable<ElementOf<"arrow">["props"]["dir"]>, LucideIcon> = {
-  down: ArrowDownIcon,
-  up: ArrowUpIcon,
-  both: ArrowUpDownIcon,
-};
-
-function StageArrow({ label, dir = "down" }: { label?: string; dir?: keyof typeof ARROW_ICONS }) {
-  const Icon = ARROW_ICONS[dir];
-  return (
-    <div className="flex max-w-full items-center justify-center gap-1.5 py-0.5 text-xs text-muted-foreground">
-      <Icon className="h-3.5 w-3.5 flex-none" aria-hidden />
-      {label && <span className="min-w-0 break-words">{label}</span>}
-    </div>
-  );
-}
-
-function Stages({ element }: { element: ElementOf<"stages"> }) {
-  const { title, note, align } = element.props;
-  return (
-    <div className={cn(SURFACE, "p-4")}>
-      <BlockTitle title={title} />
-      <div className="flex flex-col items-center gap-2">
-        {element.children.map((child, index) => {
-          // Two layers written back to back still get a plain arrow; an
-          // <arrow> between them replaces it with its label and direction.
-          const previous = element.children[index - 1];
-          const implied = previous && previous.type !== "arrow" && child.type !== "arrow";
-          return (
-            <Fragment key={child.key}>
-              {implied && <StageArrow />}
-              {child.type === "arrow" && <StageArrow label={child.props.label} dir={child.props.dir} />}
-              {child.type === "stage" && (
-                <div className="w-full">
-                  <StageBody element={child} inherited={align} />
-                </div>
-              )}
-              {child.type === "group" && <StageGroup element={child} inherited={align} />}
-            </Fragment>
-          );
-        })}
-      </div>
-      {note && <div className="mt-3 text-xs break-words text-muted-foreground">{note}</div>}
     </div>
   );
 }
@@ -588,20 +808,30 @@ function LineChart({ element }: { element: ElementOf<"line-chart"> }) {
   );
 }
 
-function renderElement(element: UiElement): ReactNode {
+function renderPart(element: UiElement, context: PartContext): ReactNode {
   switch (element.type) {
-    case "stack":
-      return <div key={element.key} className="flex flex-col gap-3">{element.children.map(renderElement)}</div>;
+    case "#text":
+      return <div key={element.key} className="min-w-0 text-sm leading-5 break-words">{element.props.text}</div>;
+    case "col":
+      return <Column key={element.key} gap={element.props.gap} align={element.props.align} context={context}>{element.children}</Column>;
     case "row":
-      return <Row key={element.key} element={element} />;
+      return <Row key={element.key} element={element} context={context} />;
+    case "box":
+      return <Box key={element.key} element={element} context={context} />;
+    case "title":
+      return <Title key={element.key} element={element} />;
+    case "text":
+      return <Text key={element.key} element={element} />;
+    case "badge":
+      return <Badge key={element.key} element={element} />;
+    case "icon":
+      return <UiIcon key={element.key} element={element} />;
+    case "divider":
+      return <div key={element.key} className="w-full border-t border-border/40 dark:border-border/35" />;
     case "metric":
       return <Metric key={element.key} element={element} />;
     case "bar-chart":
       return <BarChart key={element.key} element={element} />;
-    case "flow":
-      return <Flow key={element.key} element={element} />;
-    case "stages":
-      return <Stages key={element.key} element={element} />;
     case "compare":
       return <Compare key={element.key} element={element} />;
     case "timeline":
@@ -609,22 +839,28 @@ function renderElement(element: UiElement): ReactNode {
     case "line-chart":
       return <LineChart key={element.key} element={element} />;
     default:
-      // The remaining tags are drawn by their parents.
+      // Links are drawn by the LinkLayer; the remaining tags by their parents.
       return null;
   }
 }
 
 export function UiBlock({ code }: { code: string }) {
-  const { elements, diagnostics, pending } = useMemo(() => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { elements, diagnostics, pending, block } = useMemo(() => {
     const parsed = parseUi(code);
-    return { ...validateUi(parsed.nodes), pending: parsed.pending };
+    const validated = validateUi(parsed.nodes);
+    return { ...validated, pending: parsed.pending, block: collectBlock(validated.elements) };
   }, [code]);
 
+  // Nothing the catalog accepts: show what was written. Only empty parts so far
+  // (a box just opened): wait for their content.
   if (elements.length === 0) return pending || !code.trim() ? null : <SourceFallback source={code} />;
+  if (elements.every(isEmpty)) return null;
   return (
     <UiBlockBoundary source={code}>
-      <div className="@container my-2 flex w-full flex-col gap-3" data-ui-block data-ui-dropped={diagnostics.length}>
-        {elements.map(renderElement)}
+      <div ref={rootRef} className="@container relative my-2 w-full" data-ui-block data-ui-dropped={diagnostics.length}>
+        <Column context={{ block, frames: 0 }}>{elements}</Column>
+        {block.links.length > 0 && <LinkLayer links={block.links} rootRef={rootRef} />}
       </div>
     </UiBlockBoundary>
   );

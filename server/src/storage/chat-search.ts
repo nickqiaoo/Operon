@@ -71,6 +71,7 @@ export const SEARCH_FIELDS_SQL = `json_object(
 )`
 
 export interface ChatSearchResult {
+  providerId: string | null
   chatId: number
   title: string
   workspaceId: number | null
@@ -120,7 +121,7 @@ export function searchChats(db: Database.Database, query: string, limit = MAX_RE
              count(*) OVER (PARTITION BY chat_id) AS n
       FROM hits
     )
-    SELECT c.id AS chatId, c.title, c.workspace_id AS workspaceId, w.name AS workspaceName,
+    SELECT c.id AS chatId, c.title, c.provider_id AS providerId, c.workspace_id AS workspaceId, w.name AS workspaceName,
            c.updated_at AS updatedAt, r.role AS matchRole, r.rowid AS hitRowid,
            coalesce(r.n, 0) + (c.title ${like}) AS matchCount
     FROM chats c
