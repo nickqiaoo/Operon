@@ -73,3 +73,49 @@ it('keeps the local default, uses the saved host name, and locks changes during 
     useEditorStore.setState({ tabs: previous });
   }
 });
+
+it('moves the default between checked rows before the first message, and never unchecks it', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const tabId = 'env-picker-default-test';
+  const host = { id: 'build-id', name: 'Mac mini', cwd: '/build' };
+  const previous = useEditorStore.getState().tabs;
+  useEditorStore.setState({ tabs: [{ id: tabId, title: 'Chat', type: 'chat', providerId: 'custom' }] });
+  vi.mocked(requestVia).mockImplementation(async (_transport, path) => path.endsWith('/test') ? { success: true } : [host]);
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tab = () => useEditorStore.getState().tabs[0];
+  const render = (chatId?: number) => act(async () => {
+    root.render(<QueryClientProvider client={client}><IntlProvider locale="en">
+      <EnvironmentPicker tabId={tabId} chatId={chatId} selected={tab().sshEnvironment} isMobile={false} localDir="/project" />
+    </IntlProvider></QueryClientProvider>);
+  });
+  const screen = within(document.body);
+  const row = (name: RegExp) => screen.getByRole('menuitemcheckbox', { name });
+  try {
+    await render();
+    await act(async () => { fireEvent.keyDown(screen.getByRole('button', { name: 'Execution environment' }), { key: 'ArrowDown' }); });
+    await screen.findByRole('menuitemcheckbox', { name: /Mac mini/ });
+    // Clicking the default explains instead of unchecking it.
+    await act(async () => { fireEvent.click(row(/Local/)); });
+    expect(row(/Local/).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('Set another environment as default to remove this one.')).toBeTruthy();
+    // Moving the default keeps the old one checked, as an additional environment.
+    await act(async () => { fireEvent.click(within(row(/Mac mini/)).getByRole('button', { name: 'Set default' })); });
+    expect(tab().sshEnvironment).toEqual(host);
+    expect(tab().additionalSshEnvironments).toEqual([{ id: 'local', name: 'Local', cwd: '/project' }]);
+    await render();
+    expect(row(/Mac mini/).getAttribute('aria-checked')).toBe('true');
+    expect(within(row(/Mac mini/)).getByText('Default')).toBeTruthy();
+    expect(row(/Local/).getAttribute('aria-checked')).toBe('true');
+    // After the first message the default is fixed: no way to move it.
+    await render(7);
+    expect(within(document.body).queryByRole('button', { name: 'Set default' })).toBeNull();
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    client.clear();
+    useEditorStore.setState({ tabs: previous });
+  }
+});

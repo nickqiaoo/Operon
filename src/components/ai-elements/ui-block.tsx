@@ -29,7 +29,7 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import { formatUiNumber, validateUi, type UiElement, type UiIconName, type UiTone } from "@/lib/ui-block/catalog";
+import { formatUiNumber, validateUi, type UiAlign, type UiElement, type UiIconName, type UiTone } from "@/lib/ui-block/catalog";
 import { layoutFlow, type FlowLayoutNode } from "@/lib/ui-block/flow-layout";
 import { parseUi } from "@/lib/ui-block/parse";
 import { cn } from "@/lib/utils";
@@ -46,59 +46,85 @@ import { cn } from "@/lib/utils";
 const SURFACE = "rounded-xl border border-border/50 dark:border-border/35";
 
 /**
+ * The untoned look. A tile is always filled: a white tile inside a white card
+ * reads as a hole, not a part, and leaves the toned tiles beside it looking
+ * pasted on. Outline-only is kept for containers (the block, a stage that lists
+ * items), so the rule is "outline holds things, fill is a thing".
+ */
+const NEUTRAL = {
+  surface: "border-border/50 bg-muted/70 dark:border-border/35 dark:bg-muted",
+  soft: "bg-muted/70 dark:bg-muted",
+  title: "text-foreground",
+  icon: "text-muted-foreground",
+  fill: "bg-muted-foreground/60",
+  stroke: "stroke-muted-foreground",
+};
+
+/**
  * A `tone` is a category color, not a status: it groups the parts that belong
  * together (all servers blue, all stores green). Each maps to a theme token so
  * it follows light/dark and the ported themes. Written out in full so Tailwind
  * sees every class.
+ *
+ * - `surface`: a filled tile (flow node, stage without items).
+ * - `soft`: an item row inside a stage; the tint without a border.
+ * - `title`: the tile's title. The raw chart color is a fill color and too pale
+ *   as small text on its own tint (amber ~2:1), so it is mixed toward the
+ *   foreground: darker in light, lighter in dark, ~4.5:1 or better on both.
  */
-const TONES: Record<UiTone, { surface: string; icon: string; fill: string; stroke: string }> = {
+const TONES: Record<UiTone, { surface: string; soft: string; title: string; icon: string; fill: string; stroke: string }> = {
   blue: {
-    surface: "border-chart-1/25 bg-chart-1/8 dark:bg-chart-1/12",
+    surface: "border-chart-1/35 bg-chart-1/8 dark:bg-chart-1/12",
+    soft: "bg-chart-1/8 dark:bg-chart-1/14",
+    title: "text-[color-mix(in_oklab,var(--color-chart-1)_65%,var(--color-foreground))]",
     icon: "text-chart-1",
     fill: "bg-chart-1",
     stroke: "stroke-chart-1",
   },
   green: {
-    surface: "border-chart-3/25 bg-chart-3/8 dark:bg-chart-3/12",
+    surface: "border-chart-3/35 bg-chart-3/8 dark:bg-chart-3/12",
+    soft: "bg-chart-3/8 dark:bg-chart-3/14",
+    title: "text-[color-mix(in_oklab,var(--color-chart-3)_65%,var(--color-foreground))]",
     icon: "text-chart-3",
     fill: "bg-chart-3",
     stroke: "stroke-chart-3",
   },
   amber: {
-    surface: "border-chart-4/30 bg-chart-4/10 dark:bg-chart-4/12",
+    surface: "border-chart-4/40 bg-chart-4/10 dark:bg-chart-4/12",
+    soft: "bg-chart-4/10 dark:bg-chart-4/14",
+    title: "text-[color-mix(in_oklab,var(--color-chart-4)_65%,var(--color-foreground))]",
     icon: "text-chart-4",
     fill: "bg-chart-4",
     stroke: "stroke-chart-4",
   },
   orange: {
-    surface: "border-chart-2/25 bg-chart-2/8 dark:bg-chart-2/12",
+    surface: "border-chart-2/35 bg-chart-2/8 dark:bg-chart-2/12",
+    soft: "bg-chart-2/8 dark:bg-chart-2/14",
+    title: "text-[color-mix(in_oklab,var(--color-chart-2)_65%,var(--color-foreground))]",
     icon: "text-chart-2",
     fill: "bg-chart-2",
     stroke: "stroke-chart-2",
   },
   pink: {
-    surface: "border-chart-5/30 bg-chart-5/10 dark:bg-chart-5/12",
+    surface: "border-chart-5/40 bg-chart-5/10 dark:bg-chart-5/12",
+    soft: "bg-chart-5/10 dark:bg-chart-5/14",
+    title: "text-[color-mix(in_oklab,var(--color-chart-5)_65%,var(--color-foreground))]",
     icon: "text-chart-5",
     fill: "bg-chart-5",
     stroke: "stroke-chart-5",
   },
   purple: {
-    surface: "border-brand/25 bg-brand/8 dark:bg-brand/12",
+    surface: "border-brand/35 bg-brand/8 dark:bg-brand/12",
+    soft: "bg-brand/8 dark:bg-brand/14",
+    title: "text-[color-mix(in_oklab,var(--color-brand)_65%,var(--color-foreground))]",
     icon: "text-brand",
     fill: "bg-brand",
     stroke: "stroke-brand",
   },
-  gray: {
-    surface: "border-border/60 bg-muted/60 dark:border-border/35",
-    icon: "text-muted-foreground",
-    fill: "bg-muted-foreground/60",
-    stroke: "stroke-muted-foreground",
-  },
+  gray: NEUTRAL,
 };
 
-/** A card inside a block: tinted by its tone, or a plain raised tile. */
-const tileSurface = (tone?: UiTone) =>
-  tone ? TONES[tone].surface : "border-border/50 bg-popover dark:border-border/35";
+const toneOf = (tone?: UiTone) => TONES[tone ?? "gray"];
 
 const SourceFallback = ({ source }: { source: string }) => (
   <pre className={cn(SURFACE, "my-2 overflow-x-auto p-3 font-mono text-xs text-muted-foreground")}>{source}</pre>
@@ -215,19 +241,26 @@ function Flow({ element }: { element: ElementOf<"flow"> }) {
           {layout.nodes.map((node) => {
             const Icon = node.icon && STAGE_ICONS[node.icon];
             const label = node.label.replace(/\\n/g, "\n");
+            // The first line names the node, the rest describes it: weight and
+            // color carry that, so "Bigtable / 2006" reads as a name and a year
+            // instead of two equal lines.
+            const [head, ...rest] = label.split("\n");
+            const sub = rest.join(" ").trim();
+            const tone = toneOf(node.tone);
             return (
               <div
                 key={node.key}
                 className={cn(
-                  "absolute flex items-center justify-center gap-1.5 rounded-lg border px-2.5 text-center text-xs leading-4 font-medium",
-                  tileSurface(node.tone),
+                  "absolute flex items-center justify-center gap-1.5 rounded-lg border px-2.5 text-center text-xs leading-4",
+                  tone.surface,
                 )}
                 style={{ left: nodeLeft(node), top: nodeTop(node.layer), width: NODE_WIDTH, height: NODE_HEIGHT }}
               >
-                {Icon && (
-                  <Icon className={cn("h-3.5 w-3.5 flex-none", node.tone ? TONES[node.tone].icon : "text-muted-foreground")} aria-hidden />
-                )}
-                <span className="line-clamp-2 min-w-0 whitespace-pre-line [overflow-wrap:anywhere]" title={label}>{label}</span>
+                {Icon && <Icon className={cn("h-3.5 w-3.5 flex-none", tone.icon)} aria-hidden />}
+                <span className="min-w-0 [overflow-wrap:anywhere]" title={label}>
+                  <span className={cn("block font-semibold", sub ? "line-clamp-1" : "line-clamp-2", tone.title)}>{head}</span>
+                  {sub && <span className="block line-clamp-1 text-muted-foreground">{sub}</span>}
+                </span>
               </div>
             );
           })}
@@ -297,28 +330,47 @@ const STAGE_ICONS: Record<UiIconName, LucideIcon> = {
   zap: ZapIcon,
 };
 
-function StageBody({ element, tile }: { element: ElementOf<"stage">; tile: boolean }) {
-  const { title, desc, items, tags, icon, tone } = element.props;
+/**
+ * A stage is one of two things:
+ * - a leaf (title, maybe a desc or tags): a filled tile;
+ * - a container (it lists `items`): an outlined card, its items as filled rows
+ *   in its tone.
+ *
+ * Alignment is the author's call (`align` on the stage, its group or the whole
+ * `stages`, nearest wins). Unstated, it follows the shape: a list reads down its
+ * left edge, so a container starts left; a short leaf label sits centered.
+ */
+function StageBody({ element, inherited }: { element: ElementOf<"stage">; inherited?: UiAlign }) {
+  const { title, desc, items, tags, icon } = element.props;
   const Icon = icon && STAGE_ICONS[icon];
+  const tone = toneOf(element.props.tone);
+  const list = items ?? [];
+  const container = list.length > 0;
+  const centered = (element.props.align ?? inherited ?? (container ? "start" : "center")) === "center";
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col items-center gap-1 text-center",
-        tile && cn("h-full justify-center rounded-lg border px-3 py-3", tileSurface(tone)),
+        "flex h-full min-w-0 flex-col gap-1 rounded-lg border px-3 py-3",
+        centered ? "items-center text-center" : "items-stretch text-left",
+        container ? "border-border/60 dark:border-border/35" : cn("justify-center", tone.surface),
       )}
     >
-      {Icon && <Icon className={cn("mb-1 h-4 w-4", tone ? TONES[tone].icon : "text-muted-foreground")} aria-hidden />}
-      <div className="text-sm font-semibold break-words">{title}</div>
+      <div className={cn("flex min-w-0 gap-1.5", centered ? "flex-col items-center gap-1" : "items-center")}>
+        {Icon && <Icon className={cn("h-4 w-4 flex-none", centered && "mb-0.5", tone.icon)} aria-hidden />}
+        <div className={cn("min-w-0 text-sm font-semibold break-words", container ? "text-foreground" : tone.title)}>{title}</div>
+      </div>
       {desc && <div className="text-xs break-words text-muted-foreground">{desc}</div>}
-      {items && items.length > 0 && (
-        <div className="mt-0.5 flex flex-col gap-0.5 text-xs text-muted-foreground">
-          {items.map((item, index) => <div key={index} className="break-words">{item}</div>)}
+      {container && (
+        <div className="mt-1.5 flex w-full flex-col gap-1">
+          {list.map((item, index) => (
+            <div key={index} className={cn("rounded-md px-2.5 py-1.5 text-xs break-words text-foreground", tone.soft)}>{item}</div>
+          ))}
         </div>
       )}
       {tags && tags.length > 0 && (
-        <div className="mt-1 flex flex-wrap justify-center gap-1.5">
+        <div className={cn("mt-1 flex flex-wrap gap-1.5", centered && "justify-center")}>
           {tags.map((tag, index) => (
-            <span key={index} className="rounded-full bg-muted px-2 py-0.5 text-xs">{tag}</span>
+            <span key={index} className="rounded-full border border-border/60 bg-background/60 px-2 py-0.5 text-xs dark:border-border/35">{tag}</span>
           ))}
         </div>
       )}
@@ -326,24 +378,22 @@ function StageBody({ element, tile }: { element: ElementOf<"stage">; tile: boole
   );
 }
 
-function StageGroup({ element }: { element: ElementOf<"group"> }) {
+function StageGroup({ element, inherited }: { element: ElementOf<"group">; inherited?: UiAlign }) {
   const { title, columns, note, tone } = element.props;
   const stages = childrenOfType(element, "stage");
-  // An untitled, untoned group is only a row of tiles side by side; a frame
-  // around it would say they belong together more than the author did.
-  const framed = Boolean(title || tone);
+  const align = element.props.align ?? inherited;
+  // The heading is a section label and starts left unless centering was asked for.
+  const centered = align === "center";
+  // A title alone is a section heading over its tiles, not a box around them:
+  // a frame here would be a third nested outline (block, group, tile). Only a
+  // tone asks for the frame, since the tint is what groups the tiles.
   return (
-    <div
-      className={cn(
-        "w-full",
-        framed && cn("rounded-lg border p-3", tone ? TONES[tone].surface : "border-border/40 bg-muted/20 dark:border-border/35"),
-      )}
-    >
-      {title && <div className="mb-3 text-center text-sm font-semibold break-words">{title}</div>}
+    <div className={cn("w-full", tone && cn("rounded-xl border p-3", TONES[tone].surface))}>
+      {title && <div className={cn("mb-2 text-sm font-semibold break-words", centered && "text-center", tone && TONES[tone].title)}>{title}</div>}
       <ColumnGrid columns={columns} count={stages.length} narrowColumns={1}>
-        {stages.map((stage) => <StageBody key={stage.key} element={stage} tile />)}
+        {stages.map((stage) => <StageBody key={stage.key} element={stage} inherited={align} />)}
       </ColumnGrid>
-      {note && <div className="mt-3 text-center text-xs text-muted-foreground">{note}</div>}
+      {note && <div className={cn("mt-2 text-xs break-words text-muted-foreground", centered && "text-center")}>{note}</div>}
     </div>
   );
 }
@@ -365,7 +415,7 @@ function StageArrow({ label, dir = "down" }: { label?: string; dir?: keyof typeo
 }
 
 function Stages({ element }: { element: ElementOf<"stages"> }) {
-  const { title, note } = element.props;
+  const { title, note, align } = element.props;
   return (
     <div className={cn(SURFACE, "p-4")}>
       <BlockTitle title={title} />
@@ -380,11 +430,11 @@ function Stages({ element }: { element: ElementOf<"stages"> }) {
               {implied && <StageArrow />}
               {child.type === "arrow" && <StageArrow label={child.props.label} dir={child.props.dir} />}
               {child.type === "stage" && (
-                <div className={cn(child.props.tone ? "w-full" : "max-w-full")}>
-                  <StageBody element={child} tile={Boolean(child.props.tone)} />
+                <div className="w-full">
+                  <StageBody element={child} inherited={align} />
                 </div>
               )}
-              {child.type === "group" && <StageGroup element={child} />}
+              {child.type === "group" && <StageGroup element={child} inherited={align} />}
             </Fragment>
           );
         })}

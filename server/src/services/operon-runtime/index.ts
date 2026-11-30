@@ -2,8 +2,8 @@ import path from 'path'
 import { getOperonHome } from '../../../../shared/operon-home.js'
 import { mkdir, stat } from 'fs/promises'
 import { codeMode } from 'operon-code-mode'
-import { createLocalHarness, LocalEnvironment, resolveSessionConfig, type AutoApprover, type Harness, type HarnessSession, type McpServerConfig, type PermissionMode, type PermissionRule, type SessionConfig, type ThinkingLevel as EngineThinkingLevel, type Tool } from 'operon-agents'
-import { createAutoApprover, defaultCapabilities, filesystemTools, loadConfigFile, resolveFromFiles, toCoreOptions, WorkspaceMcpPool, type AutoApprovalOptions } from 'operon-agents/advanced'
+import { createLocalHarness, LocalEnvironment, resolveSessionConfig, type AutoApprover, type Harness, type HarnessSession, type McpServerConfig, type SessionConfig, type ThinkingLevel as EngineThinkingLevel, type Tool } from 'operon-agents'
+import { createAutoApprover, defaultCapabilities, filesystemTools, WorkspaceMcpPool } from 'operon-agents/advanced'
 import { loadMcpServers } from 'operon-agents/mcp'
 import { getTelemetry } from '../analytics/telemetry.js'
 import { getProviderConfigs, isProviderUsable, onProviderConfigChange } from '../provider-config.js'
@@ -34,7 +34,7 @@ import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
 import { ensurePluginsLoaded, pluginManager } from './plugins.js'
 import { mcpOAuthService } from './mcp-oauth.js'
 import { availableModels } from './models.js'
-import { DEFAULT_PERMISSION_RULES, withDefaultPermissionRules } from './default-permission-rules.js'
+import { DEFAULT_PERMISSION_RULES } from './default-permission-rules.js'
 import { userMcpServersForCli } from '../mcp-config.js'
 import { declareEnvironments, declaredEnvironments, sessionEnvironmentBindings, sshProfile, type DeclaredEnvironment } from '../ssh-environments.js'
 import type { SshEnvironmentProfile, SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
@@ -83,29 +83,17 @@ export function registerOperonRuntimeTools(tools: readonly Tool[]): void {
 // session `id` ↔ DB record and feeds it back as `resume`.
 // Data dirs are shared with the plugin manager via ./paths.
 
-// App namespace for config / MCP discovery. Drives the file layout the framework
-// reads: `~/.operon/{config.toml,mcp.json}` (user tier), `<root>/.operon/…` +
-// cross-tool `<root>/.mcp.json` (project tier), `<root>/.operon/config.local.toml`
-// (local tier). MCP servers come ONLY from the mcp.json family — config.toml owns
-// permission rules / loop control, never MCP (matches the Kimi-style split).
+// App namespace for MCP discovery: `~/.operon/mcp.json` (user tier), `<root>/{mcp,.mcp}.json` +
+// `<root>/.operon/mcp.json` (project tier), `<root>/{mcp,.mcp}.local.json` (local tier).
+// Operon does not read the framework's `config.toml`: its settings are built in or live in
+// Settings, so nothing about a session's policy comes from files.
 const APP_NAME = 'operon'
 
-/** Per-workspace knobs read from `config.toml`, mapped to harness options. */
-interface WorkspaceConfig {
-  readonly permission: {
-    readonly mode?: PermissionMode
-    readonly rules: readonly PermissionRule[]
-    readonly autoApproval?: AutoApprovalOptions
-  }
-  readonly maxTurns?: number
-  readonly maxStepsPerTurn?: number
-}
-
 /**
- * Walk up from `cwd` to the nearest `.git` directory — the project root all three
- * config/MCP tiers resolve against. Falls back to `cwd` when none is found (mirrors
+ * Walk up from `cwd` to the nearest `.git` directory — the project root the MCP tiers
+ * resolve against. Falls back to `cwd` when none is found (mirrors
  * the framework's own `findProjectRoot`). One harness is built per root, so every
- * session in a repo shares its MCP servers, config, and subagent fleet.
+ * session in a repo shares its MCP servers and subagent fleet.
  */
 async function resolveProjectRoot(cwd: string): Promise<string> {
   let current = path.resolve(cwd)
@@ -133,29 +121,6 @@ async function loadWorkspaceMcpServers(root: string): Promise<Record<string, Mcp
   } catch (error) {
     console.warn(`[operon] failed to load MCP config under ${root}: ${error instanceof Error ? error.message : String(error)}`)
     return {}
-  }
-}
-
-/**
- * Load the workspace's `config.toml` (user/project/local tiers merged) and keep the
- * pieces that map onto harness options: permission rules + loop control. A malformed
- * config degrades to defaults rather than failing the chat.
- */
-async function loadWorkspaceConfig(root?: string): Promise<WorkspaceConfig> {
-  try {
-    const config = root === undefined
-      ? await loadConfigFile(path.join(getOperonHome(), 'config.toml'))
-      : (await resolveFromFiles({ appName: APP_NAME, cwd: root, homeDir: getOperonHome() })).config
-    if (!config) return { permission: { rules: DEFAULT_PERMISSION_RULES } }
-    const core = toCoreOptions(config)
-    return {
-      permission: { ...core.permission, rules: withDefaultPermissionRules(core.permission.rules) },
-      ...(core.loopControl.maxTurns !== undefined ? { maxTurns: core.loopControl.maxTurns } : {}),
-      ...(core.loopControl.maxStepsPerTurn !== undefined ? { maxStepsPerTurn: core.loopControl.maxStepsPerTurn } : {}),
-    }
-  } catch (error) {
-    console.warn(`[operon] failed to load config.toml under ${root ?? getOperonHome()}: ${error instanceof Error ? error.message : String(error)}`)
-    return { permission: { rules: DEFAULT_PERMISSION_RULES } }
   }
 }
 
@@ -210,14 +175,10 @@ let HARNESS: Promise<Harness> | undefined
 /** The built harness, once `buildHarness` resolved — for callers that must not trigger a build. */
 let HARNESS_INSTANCE: Harness | undefined
 
-/** `config.toml` per project root — read once, reused by every session there. */
-const WORKSPACE_SETUPS = new Map<string, Promise<WorkspaceSetup>>()
-
 /**
  * Resolve what a session is opened WITH from its workspace: the project root, the session's
- * own MCP servers (only the host-injected, conversation-scoped ones) and the permission policy
- * from `config.toml`. Cached by root so `config.toml` is one filesystem read per workspace.
- * Module-level so the peers extension can give a teammate the same policy its lead runs under.
+ * own MCP servers (only the host-injected, conversation-scoped ones) and the built-in permission
+ * policy. Module-level so the peers extension can give a teammate the same policy its lead runs under.
  *
  * The workspace's `mcp.json` servers are deliberately NOT in `servers`: the `session` hook
  * borrows them from the directory's shared pool, so every chat in one project runs one set of
@@ -228,15 +189,7 @@ export async function resolveWorkspaceSetup(
   injectedMcpServers?: RuntimeMcpServers,
 ): Promise<WorkspaceSessionSetup & { root: string }> {
   const root = await resolveProjectRoot(cwd)
-  let pending = WORKSPACE_SETUPS.get(root)
-  if (!pending) {
-    pending = loadWorkspaceSetup(root).catch((error) => {
-      WORKSPACE_SETUPS.delete(root)
-      throw error
-    })
-    WORKSPACE_SETUPS.set(root, pending)
-  }
-  const setup = await pending
+  const setup = loadWorkspaceSetup()
   return {
     root,
     // Private to the session, layered over the shared workspace servers: they carry the
@@ -263,37 +216,16 @@ export function getOperonHarness(): Promise<Harness> {
   return HARNESS
 }
 
-async function loadWorkspaceSetup(root?: string): Promise<WorkspaceSetup> {
-  const config = await loadWorkspaceConfig(root)
-  // The workspace's config.toml can extend the `auto`-tier judge's allow/deny/environment
-  // sections. They ride the session's configuration; the one judge on the harness
-  // (`buildAutoApprover`) is handed them on every call.
-  const auto = config.permission.autoApproval
-  return {
-    // config.toml owns the permission rules; the UI mode picker sets the mode per-session via
-    // `setPermissionMode`, so config.toml's `mode` is not carried (see workspaceSessionConfig).
-    permission: {
-      rules: [...config.permission.rules],
-      ...(auto
-        ? {
-            autoApproval: {
-              ...(auto.allow ? { allow: [...auto.allow] } : {}),
-              ...(auto.deny ? { deny: [...auto.deny] } : {}),
-              ...(auto.environment ? { environment: [...auto.environment] } : {}),
-              ...(auto.twoStageMode ? { twoStageMode: auto.twoStageMode } : {}),
-            },
-          }
-        : {}),
-    },
-    limits: {
-      ...(config.maxTurns !== undefined ? { maxTurns: config.maxTurns } : {}),
-      ...(config.maxStepsPerTurn !== undefined ? { maxStepsPerTurn: config.maxStepsPerTurn } : {}),
-    },
-  }
+/**
+ * The policy and Runner limits every session opens with: Operon's built-in permission rules and
+ * no limits. The mode picker sets the mode per session (`setPermissionMode`).
+ */
+function loadWorkspaceSetup(): WorkspaceSetup {
+  return { permission: { rules: [...DEFAULT_PERMISSION_RULES] }, limits: {} }
 }
 
 async function sshSessionConfig(servers?: RuntimeMcpServers, instructions?: string): Promise<SessionConfig> {
-  const setup = await loadWorkspaceSetup()
+  const setup = loadWorkspaceSetup()
   return workspaceSessionConfig({ ...setup, servers: (servers ?? {}) as Record<string, McpServerConfig> }, instructions)
 }
 
@@ -346,7 +278,7 @@ async function buildHarness(): Promise<Harness> {
   const stopSyncingProviders = onProviderConfigChange(syncModelProvider)
   const harness = await createLocalHarness({
     // What every session starts from. Passed explicitly so the preset does not read a
-    // `config.toml` off the process's cwd: workspace config is per session (resolveWorkspaceSetup).
+    // `config.toml` off the process's cwd: Operon takes no configuration from files.
     config: {
       defaults: {
         model: DEFAULT_MODEL_ID,
@@ -362,7 +294,7 @@ async function buildHarness(): Promise<Harness> {
     autoApprover: buildAutoApprover(),
     // The workspace's rules hold for every session, whoever opens it.
     // - A session an extension creates (a Teams teammate, say) gets the workspace setup of the
-    //   directory it is born in — its private MCP servers, `config.toml` policy and limits — under
+    //   directory it is born in — its private MCP servers, permission policy and limits — under
     //   what the extension asked for, so the extension's parameters (a teammate's seat), model,
     //   mode and prompt stay. Sessions the UI creates already carry it (`openSession`).
     // - Every restore the UI does not hand a setup to — a peer message to an unloaded recipient
@@ -389,7 +321,7 @@ async function buildHarness(): Promise<Harness> {
       let config = requested ?? {}
       if (restoring) {
         const current = requested ?? await restoredSessionConfig(request.session, ssh
-          ? { cwd: hostDir, setup: { ...await loadWorkspaceSetup(), servers: {} } }
+          ? { cwd: hostDir, setup: { ...loadWorkspaceSetup(), servers: {} } }
           : undefined)
         config = resolveSessionConfig(request.stored ?? {}, current)
       } else if (request.origin.kind === 'extension') {

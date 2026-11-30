@@ -43,10 +43,6 @@ const QODER_FILES: ConfigFileDefinition[] = [
     { id: "settings", label: <FormattedMessage id="settings.config.labelSettings" defaultMessage="Settings" />, filename: "settings.json", icon: FileJson, validation: "json", placeholder: "{}", description: <FormattedMessage id="settings.config.qoderSettingsDesc" defaultMessage="Global Qoder CLI settings" /> },
 ]
 
-const OPERON_FILES: ConfigFileDefinition[] = [
-    { id: "config", label: <FormattedMessage id="settings.config.labelConfig" defaultMessage="Config" />, filename: "config.toml", icon: FileJson, validation: "toml", placeholder: "", description: <FormattedMessage id="settings.config.operonSettingsDesc" defaultMessage="Global Operon settings — permission rules, plugin marketplaces, loop control" /> },
-]
-
 /**
  * One coding agent on Settings → Agents. Every agent used to be its own Settings
  * tab with a near-identical block of JSX; they now share one master/detail tab
@@ -169,7 +165,6 @@ export const AGENT_SETTINGS: readonly AgentSettingsEntry[] = [
                 <AutoReviewSettings />
                 <WebToolSettings />
                 <SshEnvironmentSettings />
-                <ConfigEditor configDir=".operon" files={OPERON_FILES} />
             </>
         ),
     },

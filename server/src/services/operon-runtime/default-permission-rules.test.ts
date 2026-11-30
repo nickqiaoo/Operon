@@ -2,7 +2,7 @@ import type { AutoApprover, PermissionRule } from 'operon-agents'
 import { PermissionManager } from 'operon-agents/advanced'
 import { describe, expect, it, vi } from 'vitest'
 import { toolsFor } from '../assistant/tools.js'
-import { DEFAULT_PERMISSION_RULES, withDefaultPermissionRules } from './default-permission-rules.js'
+import { DEFAULT_PERMISSION_RULES } from './default-permission-rules.js'
 
 async function authorize(toolName: string, rules: readonly PermissionRule[]) {
   const classify = vi.fn(async () => ({ decision: 'escalate' as const, reason: 'unsure' }))
@@ -34,17 +34,11 @@ describe('default permission rules', () => {
   })
 
   it.each(patterns)('let %s run without the judge', async (toolName) => {
-    expect(await authorize(toolName, withDefaultPermissionRules([]))).toEqual({ result: undefined, judged: 0 })
+    expect(await authorize(toolName, DEFAULT_PERMISSION_RULES)).toEqual({ result: undefined, judged: 0 })
   })
 
   it('leave every other tool of the assistant to the judge', async () => {
-    const { judged } = await authorize('mcp__assistant__board_create', withDefaultPermissionRules([]))
+    const { judged } = await authorize('mcp__assistant__board_create', DEFAULT_PERMISSION_RULES)
     expect(judged).toBe(1)
-  })
-
-  it.each(['deny', 'ask'] as const)('yield to a user %s rule', async (decision) => {
-    const pattern = 'mcp__assistant_heartbeat__heartbeat_finish'
-    const { result } = await authorize(pattern, withDefaultPermissionRules([{ decision, scope: 'user', pattern }]))
-    expect(result).toMatchObject({ block: true })
   })
 })

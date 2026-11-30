@@ -1,3 +1,4 @@
+import { CHAT_SEARCH_VERSION, INDEXED_PART_TYPES, SEARCH_FIELDS_SQL, searchChats, toSearchText, type ChatSearchResult } from './chat-search.js'
 import { broadcastTask } from '../services/task-events.js'
 import { emitChannelEvent, emitProjectTreeEvent, workingAgentIds } from '../services/channel-bus.js'
 import fs from 'fs'
@@ -243,8 +244,11 @@ function prepareChatStatements(db: Database.Database) {
     moveMessage: db.prepare('UPDATE chat_messages SET message_index = ? WHERE id = ?'),
     upsertPart: db.prepare(`
       INSERT INTO chat_message_parts (message_id, idx, payload) VALUES (?, ?, ?)
-      ON CONFLICT (message_id, idx) DO UPDATE SET payload = excluded.payload
+      ON CONFLICT (message_id, idx) DO UPDATE SET payload = excluded.payload RETURNING id
     `),
+    deleteIndex: db.prepare('DELETE FROM chat_search WHERE rowid=?'),
+    insertIndex: db.prepare('INSERT OR REPLACE INTO chat_search(rowid,text,chat_id,message_id,role,kind) VALUES (?,?,?,?,?,?)'),
+    truncateIndex: db.prepare('DELETE FROM chat_search WHERE rowid IN (SELECT id FROM chat_message_parts WHERE message_id=? AND idx>=?)'),
     deletePartsFrom: db.prepare('DELETE FROM chat_message_parts WHERE message_id = ? AND idx >= ?'),
   }
 }
@@ -364,6 +368,7 @@ export class SqliteStorage
     })
 
     this.discardStaleSideChats()
+    if (this.get('chat_search_version') !== CHAT_SEARCH_VERSION) this.rebuildChatSearch()
 
     // The db holds provider API keys and IM bot tokens; keep it out of reach
     // of other OS users. After migrations so the WAL/SHM side files (created
@@ -404,6 +409,54 @@ export class SqliteStorage
         )
         .run()
     }
+    this.db.exec('DELETE FROM chat_search WHERE rowid NOT IN (SELECT id FROM chat_message_parts)')
+  }
+
+  private searchBatchTimer?: NodeJS.Immediate
+
+  /**
+   * Refills `chat_search` from every stored part, a batch per tick so startup
+   * isn't held up. Parts written meanwhile go through `writeMessage`, and each
+   * batch re-reads its rows inside its own transaction, so edits and deletes
+   * between batches are respected.
+   *
+   * SQL reduces each part to the few fields `toSearchText` reads and skips
+   * types it never indexes: parsing whole payloads (tool outputs included)
+   * made the first rebuild of a real database take ~47s instead of ~6s.
+   */
+  private rebuildChatSearch(): void {
+    const BATCH = 256
+    this.db.exec('DELETE FROM chat_search')
+    const types = INDEXED_PART_TYPES.map(type => `'${type}'`).join(',')
+    const batch = this.db.prepare(`
+      SELECT p.id, ${SEARCH_FIELDS_SQL} AS fields, m.chat_id, m.uid, m.head ->> '$.role' AS role
+      FROM chat_message_parts p JOIN chat_messages m ON m.id = p.message_id
+      WHERE p.id > ? AND p.id <= ? AND p.payload ->> '$.type' IN (${types})
+      ORDER BY p.id LIMIT ${BATCH}`)
+    const lastId = this.db.prepare('SELECT coalesce(max(id), 0) FROM chat_message_parts').pluck().get() as number
+    let cursor = 0
+    const runBatch = this.db.transaction(() => {
+      const rows = batch.all(cursor, lastId) as { id: number; fields: string; chat_id: number; uid: string; role: string | null }[]
+      for (const row of rows) {
+        const entry = toSearchText(JSON.parse(row.fields))
+        if (entry) this.chatSt.insertIndex.run(row.id, entry.text, row.chat_id, row.uid, row.role, entry.kind)
+        cursor = row.id
+      }
+      if (rows.length < BATCH) {
+        this.set('chat_search_version', CHAT_SEARCH_VERSION)
+        return true
+      }
+      return false
+    })
+    const next = () => {
+      this.searchBatchTimer = undefined
+      if (!runBatch()) this.searchBatchTimer = setImmediate(next)
+    }
+    next()
+  }
+
+  searchChats(query: string, limit?: number): ChatSearchResult[] {
+    return searchChats(this.db, query, limit)
   }
 
   /** Expose the underlying database for direct queries (e.g. embedding system). */
@@ -619,6 +672,7 @@ export class SqliteStorage
   private writeMessage(chatId: number, input: PutChatMessageInput): PutChatMessageResult {
     const st = this.chatSt
     const { parts, ...head } = input.message
+    const role = head.role ?? null
     const uid = input.message.id
     if (!uid) throw new Error('A chat message needs an id')
 
@@ -644,9 +698,14 @@ export class SqliteStorage
     for (const i of input.partIndices ?? parts.keys()) {
       if (i < 0 || i >= parts.length) continue
       const payload = JSON.stringify(parts[i]) ?? 'null'
-      st.upsertPart.run(messageId, i, payload)
+      // Direct parts-table writers must keep the index in this same transaction.
+      const row = st.upsertPart.get(messageId, i, payload) as { id: number }
+      st.deleteIndex.run(row.id)
+      const entry = toSearchText(parts[i])
+      if (entry) st.insertIndex.run(row.id, entry.text, chatId, uid, role, entry.kind)
       bytes += payload.length
     }
+    st.truncateIndex.run(messageId, parts.length)
     st.deletePartsFrom.run(messageId, parts.length)
     return { written: true, bytes }
   }
@@ -838,6 +897,7 @@ export class SqliteStorage
 
   deleteChatEntry(chatId: number): void {
     this.db.transaction(() => {
+      this.db.prepare('DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)').run(chatId)
       this.db
         .prepare('DELETE FROM chat_message_parts WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
         .run(chatId)
@@ -4065,6 +4125,7 @@ export class SqliteStorage
   }
 
   close(): void {
+    if (this.searchBatchTimer) clearImmediate(this.searchBatchTimer)
     this.db.close()
   }
 }

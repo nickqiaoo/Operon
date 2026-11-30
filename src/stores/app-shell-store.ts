@@ -56,6 +56,9 @@ interface AppShellState {
    * peek without anyone having to clear it. Transient.
    */
   sidebarPeekView: MainView | null
+  /** The "Search all chats" dialog (sidebar search button, ⌘K). Transient. */
+  chatSearchOpen: boolean
+  setChatSearchOpen: (open: boolean) => void
   /**
    * The panel shows the Focus view (what wants the user, then every chat by
    * date) instead of the project tree. Persisted: a standing way of working.
@@ -141,6 +144,8 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       rightPanelExpanded: false,
       sidebarCollapsed: false,
       sidebarPeekView: null,
+      chatSearchOpen: false,
+      setChatSearchOpen: (chatSearchOpen) => set({ chatSearchOpen }),
       sidebarFocus: false,
       workspaceTreeHidden: {},
       workspacePreviewHistory: {},

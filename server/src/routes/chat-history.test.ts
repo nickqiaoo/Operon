@@ -50,3 +50,19 @@ describe('GET /chat-history/:chatId', () => {
     expect(getSessionSummary).toHaveBeenCalledWith('persisted-session')
   })
 })
+
+describe('GET /chat-history/search', () => {
+  it('searches instead of reading "search" as a chat id', async () => {
+    const searchChats = vi.fn(() => [{ chatId: 3, title: 'Found' }])
+    const response = await chatHistoryRoutes({ ...storage, searchChats } as unknown as Storage)
+      .request('/search?q=%E5%AD%97%E4%BD%93&limit=10')
+    expect(await response.json()).toEqual([{ chatId: 3, title: 'Found' }])
+    expect(searchChats).toHaveBeenCalledWith('字体', 10)
+  })
+
+  it('leaves the limit to storage when none is given', async () => {
+    const searchChats = vi.fn(() => [])
+    await chatHistoryRoutes({ ...storage, searchChats } as unknown as Storage).request('/search?q=abc')
+    expect(searchChats).toHaveBeenCalledWith('abc', undefined)
+  })
+})

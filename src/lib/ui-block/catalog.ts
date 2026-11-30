@@ -20,6 +20,10 @@ const columns = z.enum(['1', '2', '3', '4']).transform(Number).optional()
 const listOf = (limit: number) =>
   z.string().transform((value) => value.split(/[,，]/).map((item) => item.trim()).filter(Boolean).slice(0, limit))
 const tags = listOf(6)
+/** Text alignment inside stages; inherited stages → group → stage. */
+export const UI_ALIGNS = ['start', 'center'] as const
+export type UiAlign = (typeof UI_ALIGNS)[number]
+const align = z.enum(UI_ALIGNS).optional()
 const items = listOf(8)
 
 /**
@@ -43,8 +47,8 @@ const BLOCKS = ['stack', 'row', 'metric', 'bar-chart', 'flow', 'stages', 'compar
 const CATALOG = {
   stack: { props: {}, children: BLOCKS },
   row: { props: { columns }, children: ['metric'] },
-  stages: { props: { title: text.optional(), note: longText.optional() }, children: ['stage', 'group', 'arrow'] },
-  group: { props: { title: text.optional(), columns, note: text.optional(), tone }, children: ['stage'] },
+  stages: { props: { title: text.optional(), note: longText.optional(), align }, children: ['stage', 'group', 'arrow'] },
+  group: { props: { title: text.optional(), columns, note: text.optional(), tone, align }, children: ['stage'] },
   stage: {
     props: {
       title: text,
@@ -53,6 +57,7 @@ const CATALOG = {
       tags: tags.optional(),
       icon: z.enum(UI_ICONS).optional(),
       tone,
+      align,
     },
     children: [],
   },

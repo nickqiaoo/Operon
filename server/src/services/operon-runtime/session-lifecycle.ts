@@ -5,7 +5,7 @@ import { observeSession } from './passive-observer.js'
 export type SessionPermissionConfig = NonNullable<SessionConfig['permission']>
 export type SessionLimitsConfig = NonNullable<SessionConfig['limits']>
 
-/** What a workspace contributes to a session's setup: its private MCP servers, config.toml policy and limits. */
+/** What a workspace contributes to a session's setup: its private MCP servers, permission policy and limits. */
 export interface WorkspaceSessionSetup {
   readonly servers: Record<string, McpServerConfig>
   readonly permission: SessionPermissionConfig

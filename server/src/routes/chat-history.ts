@@ -25,6 +25,13 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter) {
   const router = new Hono()
   const service = new ChatHistoryService(storage)
 
+  // GET /api/chat-history/search?q= - full-text search over this machine's chats.
+  // Registered before '/:chatId' so 'search' isn't read as a chat id.
+  router.get('/search', (c) => {
+    const limit = Number.parseInt(c.req.query('limit') ?? '', 10)
+    return c.json(storage.searchChats(c.req.query('q') ?? '', Number.isNaN(limit) ? undefined : limit))
+  })
+
   // GET /api/chat-history - list chats
   router.get('/', (c) => {
     const workspaceIdStr = c.req.query('workspaceId')

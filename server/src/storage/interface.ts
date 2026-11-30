@@ -1,3 +1,4 @@
+import type { ChatSearchResult } from './chat-search.js'
 import type { Activity, ActivityStatus, ActivitySummary, AssistantMessage, AssistantScheduleRun, AuditRecord } from '../../../shared/assistant.js'
 import type { ChatConfigPatch, ChatHistoryEntry, ChatHistoryListItem, ChatMeta, CreateChatInput, PutChatMessageInput, PutChatMessageResult } from '../types/chat.js'
 import type { CronjobExecutionHistoryItem, CronjobTask } from '../types/cronjob.js'
@@ -111,6 +112,8 @@ export interface ListChatEntriesQuery {
 }
 
 export interface ChatStorageAdapter {
+  /** Chats matching a full-text query, one row per chat (see storage/chat-search.ts). */
+  searchChats(query: string, limit?: number): ChatSearchResult[]
   getChatEntry(chatId: number): ChatHistoryEntry | undefined
   /** Paginated message query — returns messages and hasMore flag */
   getChatMessages(chatId: number, opts?: { before?: number; limit?: number }): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined

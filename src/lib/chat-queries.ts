@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatStatus } from 'ai'
 import type { SubagentTranscript } from '@shared/background-tasks'
+import { request } from './api-client'
 import { api } from './api'
 import { apiOn, onNode, useChatApi, useChatNodeId, useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
@@ -269,4 +270,28 @@ export function useLatestChangedTurnUid(chatId: number | undefined, cwd: string 
     select: (diffs) => diffs.turns.at(-1)?.messageUid,
   })
   return data
+}
+
+export const chatKeys = {
+  search: (q: string) => ['chat-search', q] as const,
+}
+
+interface ChatSearchResult {
+  chatId: number
+  workspaceId: number | null
+  workspaceName: string | null
+  title: string
+  updatedAt: number
+  snippet: string
+  matchRole: string | null
+  matchCount: number
+}
+
+export function useChatSearch(q: string) {
+  return useQuery({
+    queryKey: chatKeys.search(q),
+    queryFn: ({ signal }) => request<ChatSearchResult[]>(`/chat-history/search?q=${encodeURIComponent(q)}`, { signal }),
+    enabled: Boolean(q),
+    placeholderData: keepPreviousData,
+  })
 }

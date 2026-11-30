@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { assistantApi } from './assistant-api'
 import { queryClient } from './query-client'
@@ -33,6 +33,10 @@ export const settingsKeys = {
   cliVersion: (adapterId: string, resolvedPath: string) =>
     ['settings', 'cli-paths', 'version', adapterId, resolvedPath] as const,
   specRoles: () => ['settings', 'spec-roles'] as const,
+  /** The home directory of the machine the server runs on — agent config files live under it. */
+  homePath: () => ['settings', 'home-path'] as const,
+  /** One agent config file under the home directory (`~/.claude/settings.json`, `~/.codex/config.toml`…). */
+  agentConfigFile: (path: string) => ['settings', 'agent-config-file', path] as const,
 }
 
 /** Operon's Claude Code switches; saving writes the server's answer back. */
@@ -81,6 +85,35 @@ export function useAutoReviewConfig() {
   return useQuery({
     queryKey: settingsKeys.autoReview(),
     queryFn: () => api.autoReviewGetConfig(),
+  })
+}
+
+export function useHomePath() {
+  return useQuery({
+    queryKey: settingsKeys.homePath(),
+    queryFn: () => api.getHomePath(),
+    staleTime: Infinity,
+  })
+}
+
+/** An agent config file's text, or `null` when the file does not exist yet. */
+export async function readAgentConfigFile(path: string): Promise<string | null> {
+  if (!(await api.exists(path))) return null
+  return api.readFile(path)
+}
+
+/**
+ * Several agent config files at once (one agent's tabs), so switching tabs shows a
+ * file already read. Refetched on focus: an edit made in another editor shows up
+ * as long as the tab holds no unsaved draft.
+ */
+export function useAgentConfigFiles(paths: readonly string[]) {
+  return useQueries({
+    queries: paths.map((path) => ({
+      queryKey: settingsKeys.agentConfigFile(path),
+      queryFn: () => readAgentConfigFile(path),
+      staleTime: 5_000,
+    })),
   })
 }
 

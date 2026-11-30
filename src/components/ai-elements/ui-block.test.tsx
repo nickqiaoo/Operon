@@ -43,11 +43,29 @@ describe('ui block in a reply', () => {
     expect(html).toContain('--ui-cols:3')
   })
 
-  it('preserves explicit line breaks in flow node labels', () => {
+  it('splits a flow node label into a bold name and a plain description', () => {
     const html = render(String.raw`<flow><node id="task" icon="file" label="新建任务\n写问题，可附图"/></flow>`)
-    expect(html).toContain('whitespace-pre-line')
-    expect(html).toContain('>新建任务\n写问题，可附图</span>')
+    expect(html).toMatch(/font-semibold[^"]*">新建任务<\/span>/)
+    expect(html).toMatch(/text-muted-foreground">写问题，可附图<\/span>/)
     expect(html).not.toContain(String.raw`\n`)
+  })
+
+  it('fills untoned tiles instead of drawing them white, and left-aligns item lists', () => {
+    const html = render([
+      '<stages>',
+      '<group title="Before">',
+      '<stage title="Partition A" desc="PK = USER#001" items="CONV#001,CONV#002"/>',
+      '</group>',
+      '<group title="After" columns="2">',
+      '<stage title="Partition B" items="CONV#003" tone="green"/>',
+      '<stage title="Leaf"/>',
+      '</group>',
+      '</stages>',
+    ].join('\n'))
+    expect(html).not.toContain('bg-popover')
+    expect(html).toContain('bg-muted/70')
+    expect(html).toContain('text-left')
+    expect(html).toMatch(/bg-chart-3\/8[^"]*">CONV#003</)
   })
 
   const allBlocks = [
@@ -119,6 +137,31 @@ describe('ui block in a reply', () => {
     expect(html).toContain('line-clamp-2')
     // The labelled arrow replaces the implied one: one arrow before the group, one after.
     expect(html.match(/lucide-arrow-(down|up-down)/g)).toHaveLength(2)
+  })
+
+  it('lets the author choose alignment, nearest setting winning', () => {
+    const html = render([
+      '<stages align="start">',
+      '<stage title="Leaf left"/>',
+      '<group title="G" align="center">',
+      '<stage title="List centered" items="a,b"/>',
+      '<stage title="Own choice" align="start"/>',
+      '</group>',
+      '</stages>',
+    ].join('\n'))
+    expect(html).toContain('data-ui-dropped="0"')
+    const classOf = (title: string) => {
+      const at = html.indexOf(`>${title}<`)
+      const start = html.lastIndexOf('rounded-lg border', at)
+      return html.slice(start, html.indexOf('"', start))
+    }
+    expect(classOf('Leaf left')).toContain('text-left')
+    expect(classOf('List centered')).toContain('text-center')
+    expect(classOf('Own choice')).toContain('text-left')
+  })
+
+  it('drops an alignment the catalog does not know', () => {
+    expect(render('<stages><stage title="A" align="right"/></stages>')).toContain('data-ui-dropped="1"')
   })
 
   it('drops a tone the catalog does not know', () => {

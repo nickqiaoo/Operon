@@ -73,12 +73,28 @@ function attr(tag: string, name: string, text: string): string | undefined {
   return new RegExp(`<${tag}[^>]*\\b${name}="([^"]*)"`).exec(text)?.[1];
 }
 
+/**
+ * `renderSteerText` puts the tag first and always closes it. Matching the tag name
+ * anywhere instead hijacks ordinary prompts that merely mention it (a task brief
+ * saying "strip the `<background-task-done` markers"): the whole prompt became a
+ * blank "Done" line and the text the user sent disappeared.
+ */
+const steerBlock = (tag: string) => new RegExp(`^\\s*<${tag}\\b[^>]*>\\s*([\\s\\S]*?)\\s*</${tag}>`);
+
+function steerKindOf(text: string): { kind: SteerKind; inner: string } | undefined {
+  for (const kind of Object.keys(TAGS) as SteerKind[]) {
+    const inner = steerBlock(TAGS[kind]).exec(text)?.[1];
+    if (inner !== undefined) return { kind, inner };
+  }
+  return undefined;
+}
+
 export function parseSteerNotice(text: string): SteerNotice | undefined {
-  const kind = (Object.keys(TAGS) as SteerKind[]).find((k) => text.includes(`<${TAGS[k]}`));
-  if (!kind) return undefined;
+  const match = steerKindOf(text);
+  if (!match) return undefined;
+  const { kind, inner } = match;
   const tag = TAGS[kind];
 
-  const inner = new RegExp(`<${tag}[^>]*>\\s*([\\s\\S]*?)\\s*</${tag}>`).exec(text)?.[1] ?? '';
   const body = inner.replace(SYSTEM_STAMP, '').trim();
   const lines = body.split('\n');
   const headline = lines[0]?.trim() ?? '';
@@ -99,7 +115,7 @@ export function parseSteerNotice(text: string): SteerNotice | undefined {
 }
 
 export function isSteerNoticeMessage(text: string): boolean {
-  return (Object.keys(TAGS) as SteerKind[]).some((k) => text.includes(`<${TAGS[k]}`));
+  return steerKindOf(text) !== undefined;
 }
 
 const ICONS: Record<SteerKind, typeof TerminalIcon> = {

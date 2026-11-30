@@ -113,6 +113,7 @@ export interface ChatMeta {
 
 /** A transcript message as stored: a `UIMessage`, or anything shaped like one. */
 export interface StoredChatMessage {
+  role?: string
   id: string
   parts: readonly unknown[]
 }

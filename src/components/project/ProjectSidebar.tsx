@@ -1,7 +1,7 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
 import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Settings, Package, Network, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, Network, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -33,6 +33,7 @@ import { childCounts, type ChatChild, type ChildState } from "@/lib/chat-childre
 import { openChildChat, useChatChildren, useTaskChildChatIds } from "@/hooks/useChatChildren"
 import { isOnNode, useExternalAgentsStore } from "@/stores/external-agents-store"
 import { useWorkspaceLatestChats, type ChatHistoryListItem } from "@/lib/chat-queries"
+import { ChatSearchDialog } from "./ChatSearchDialog"
 import { formatRelativeTime } from "@/lib/format"
 import type { Notification } from "@/types/notification"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
@@ -841,6 +842,9 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
   const showWorkbench = useNavigationStore((s) => s.showWorkbench)
   const openPage = useNavigationStore((s) => s.openPage)
   const assistantActive = mainView.kind === "assistant"
+  const searchOpen = useAppShellStore((s) => s.chatSearchOpen)
+  const setSearchOpen = useAppShellStore((s) => s.setChatSearchOpen)
+  const searchLabel = intl.formatMessage({ id: "chatSearch.title", defaultMessage: "Search all chats" })
   const sidebarFocus = useAppShellStore((s) => s.sidebarFocus)
   const setSidebarFocus = useAppShellStore((s) => s.setSidebarFocus)
   const boardActive = mainView.kind === "board" && mainView.view === "board"
@@ -992,7 +996,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
     closeAfterNavigate()
   }, [closeAfterNavigate])
 
-  const handleOpenChat = useCallback<OpenTreeChat>((chat, workspaceId) => {
+  const handleOpenChat = useCallback((chat: Pick<ChatHistoryListItem, "id" | "tp" | "title">, workspaceId?: number) => {
     // Coming back to a chat from the list shows its latest output.
     useNavigationStore.getState().requestChatLatest(chat.id)
     // An agent another machine's conversation started here is listed as a row of its own.
@@ -1044,6 +1048,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
   // reflowing the tree every frame would cost a layout.
   return (
     <div className="relative flex h-full w-full min-h-0 sidebar-surface-fade text-sidebar-foreground">
+      {searchOpen && <ChatSearchDialog onClose={() => setSearchOpen(false)} onOpen={handleOpenChat} />}
       <WorkspaceDiffStatsSync />
 
       <div data-testid="sidebar-rail" className={cn("flex min-h-0 shrink-0 flex-col", bottomInset)} style={{ width: LEFT_SIDEBAR_RAIL_WIDTH }}>
@@ -1188,6 +1193,10 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
                   <Plus className="h-4 w-4" />
                 </Button>
               )}
+              <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
+                onClick={() => setSearchOpen(true)} title={searchLabel} aria-label={searchLabel}>
+                <Search className="h-4 w-4" />
+              </Button>
             </div>
           </div>
           <ScrollArea className="flex-1 min-h-0 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">

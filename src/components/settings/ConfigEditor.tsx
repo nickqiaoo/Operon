@@ -7,9 +7,11 @@ import { useConfigEditor, type ConfigFileDefinition } from "./useConfigEditor"
 interface ConfigEditorProps<T extends string> {
     configDir: string
     files: ConfigFileDefinition<T>[]
+    /** Called after a file was written, e.g. to refetch what depends on it. */
+    onSaved?: (fileId: T) => void
 }
 
-export function ConfigEditor<T extends string>({ configDir, files }: ConfigEditorProps<T>) {
+export function ConfigEditor<T extends string>({ configDir, files, onSaved }: ConfigEditorProps<T>) {
     const {
         activeFile,
         setActiveFile,
@@ -20,7 +22,7 @@ export function ConfigEditor<T extends string>({ configDir, files }: ConfigEdito
         hasChanges,
         handleContentChange,
         handleSave,
-    } = useConfigEditor({ configDir, files })
+    } = useConfigEditor({ configDir, files, onSaved })
 
     const validationType = currentFileDef?.validation ?? "none"
     const validationLabel = validationType === "json" ? "JSON" : validationType === "toml" ? "TOML" : null
@@ -100,6 +102,12 @@ export function ConfigEditor<T extends string>({ configDir, files }: ConfigEdito
                     {currentFileDef?.description}
                 </div>
                 <div className="flex items-center gap-2">
+                    {currentFile.saveError && (
+                        <div className="flex items-center gap-2 text-xs text-destructive">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>{currentFile.saveError}</span>
+                        </div>
+                    )}
                     {currentFile.validationError && validationLabel && (
                         <span className="text-xs text-destructive"><FormattedMessage id="settings.config.invalid" defaultMessage="Invalid {type}" values={{ type: validationLabel }} /></span>
                     )}

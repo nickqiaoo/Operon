@@ -1,9 +1,7 @@
 import { LocalEnvironment } from 'operon-agents'
-import { loadMarketplace, loadMarketplaceEntryDetails, materializeGithubRepo, parseGithubMarketplaceSource, resolveFromFiles, toCoreOptions, type MarketplaceEntry, type MarketplaceEntryDetails, type PluginSummary } from 'operon-agents/advanced'
+import { loadMarketplace, loadMarketplaceEntryDetails, materializeGithubRepo, parseGithubMarketplaceSource, type MarketplaceEntry, type MarketplaceEntryDetails, type PluginSummary } from 'operon-agents/advanced'
 import { mcpOAuthSettings, serverFromConfig, type MCPTool, type McpOAuthClientSettings } from 'operon-agents/mcp'
 import { access, cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import os from 'os'
-import { getOperonHome } from '../../../../shared/operon-home.js'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { HARNESS_HOME_DIR } from './paths.js'
 import { beginMcpAuth, cancelMcpAuth, disconnectMcp, hasMcpTokens, mcpAuthPending, mcpOAuthService, type BeginMcpAuthResult } from './mcp-oauth.js'
@@ -22,8 +20,6 @@ const MARKETPLACE_CACHE_ROOT = join(HARNESS_HOME_DIR, 'marketplace-cache')
 // entry's source is a dir inside the cache, and the framework installs a local path in place, so a
 // plugin installed straight from there lost all its files once a refresh pruned that cache version.
 const PLUGIN_STORE_ROOT = join(HARNESS_HOME_DIR, 'plugins', 'store')
-
-const APP_NAME = 'operon'
 
 // One global PluginManager. The plugin store (installed.json + extracted dirs) lives under a single
 // home dir, so every workspace shares it — and plugin management is session-independent: the Settings
@@ -78,7 +74,7 @@ async function locateInCurrentCache(staleRoot: string): Promise<string | null> {
   const [key, ...rest] = relative(MARKETPLACE_CACHE_ROOT, staleRoot).split(sep)
   // `<key>/<timestamp>/<repo>/<path>` since the cache was versioned; `<key>/<repo>/<path>` before.
   const inRepo = /^\d+$/.test(rest[0] ?? '') ? rest.slice(2) : rest.slice(1)
-  const gh = (await configuredMarketplaces())
+  const gh = BUILTIN_MARKETPLACES
     .map((source) => parseGithubMarketplaceSource(source))
     .find((candidate) => candidate !== undefined && marketplaceCacheKey(candidate) === key)
   if (gh === undefined || inRepo.length === 0) return null
@@ -577,8 +573,7 @@ export async function reloadPlugins(): Promise<void> {
 }
 
 /**
- * Browse plugin marketplaces. With no explicit source, reads the built-in registries plus any extra
- * ones in the user-tier `~/.operon/config.toml` (`pluginMarketplaces`). Each registry is loaded
+ * Browse plugin marketplaces. With no explicit source, reads the built-in registries. Each registry is loaded
  * independently; a failing one is reported in `errors` rather than failing the whole browse. A
  * plugin id listed by several registries shows once — the earliest registry wins, so Operon's own
  * marketplace can override an upstream entry.
@@ -586,7 +581,7 @@ export async function reloadPlugins(): Promise<void> {
 export async function browseMarketplaces(
   explicitSource?: string,
 ): Promise<{ sources: string[]; entries: OperonMarketplaceEntryDTO[]; errors: Array<{ source: string; message: string }> }> {
-  const sources = explicitSource ? [explicitSource] : await configuredMarketplaces()
+  const sources = explicitSource ? [explicitSource] : [...BUILTIN_MARKETPLACES]
   const entries: OperonMarketplaceEntryDTO[] = []
   const errors: Array<{ source: string; message: string }> = []
   const seen = new Set<string>()
@@ -683,19 +678,7 @@ async function assessMarketplaceApps(
 
 // Always browsed, ahead of anything the user adds: Operon's own curated plugins (vendors that ship a
 // hosted MCP but aren't in the Codex registry — Firecrawl, Grafana Cloud, IBKR), then the Codex one.
-const BUILTIN_MARKETPLACES = ['nickqiaoo/operon-plugins', 'openai/plugins']
-
-async function configuredMarketplaces(): Promise<string[]> {
-  // User-tier config (`~/.operon/config.toml`) is read regardless of cwd; pass home as a stable cwd.
-  let extra: readonly string[] = []
-  try {
-    const { config } = await resolveFromFiles({ appName: APP_NAME, cwd: os.homedir(), homeDir: getOperonHome() })
-    extra = toCoreOptions(config).pluginMarketplaces
-  } catch {
-    // Unreadable config — the built-in marketplaces still load.
-  }
-  return [...new Set([...BUILTIN_MARKETPLACES, ...extra])]
-}
+const BUILTIN_MARKETPLACES: readonly string[] = ['nickqiaoo/operon-plugins', 'openai/plugins']
 
 // ── Cached github-repo marketplaces ──────────────────────────────────────────
 // A github-repo marketplace is a monorepo (the repo IS the registry; plugins are subdirs). We

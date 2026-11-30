@@ -48,13 +48,12 @@ import type {
 
 /**
  * Session-independent plugin management, styled as an app marketplace (à la the ChatGPT apps
- * gallery). The configured registries (Operon config `pluginMarketplaces`) are browsed automatically
+ * gallery). Operon's built-in registries are browsed automatically
  * on open; entries are grouped into Featured + category shelves. Both installed apps and marketplace
  * entries open the SAME detail view — enable/disable, per-MCP toggles, and install all live there.
  * Direct install from a github / zip / path source lives at the bottom.
  */
 const NO_PLUGINS: OperonPluginDTO[] = []
-const NO_SOURCES: string[] = []
 const NO_BROWSE_ERRORS: Array<{ source: string; message: string }> = []
 
 const errorMessage = (e: unknown): string | null => (e == null ? null : e instanceof Error ? e.message : String(e))
@@ -73,7 +72,6 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
   // Marketplace browse state: the configured registries are browsed on open.
   const marketplaceQuery = useMarketplace()
   const entries = marketplaceQuery.isError ? null : marketplaceQuery.data?.entries ?? null
-  const sources = marketplaceQuery.data?.sources ?? NO_SOURCES
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
   const browsing = marketplaceQuery.isFetching
   const browseError = errorMessage(marketplaceQuery.error)
@@ -188,7 +186,6 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
         browsing={browsing}
         browseError={browseError}
         browseErrors={browseErrors}
-        sourcesConfigured={sources.length > 0}
         installing={installing}
         onRefresh={browse}
         onOpen={setSelectedId}
@@ -286,7 +283,6 @@ function MarketplaceGallery({
   browsing,
   browseError,
   browseErrors,
-  sourcesConfigured,
   installing,
   onRefresh,
   onOpen,
@@ -298,7 +294,6 @@ function MarketplaceGallery({
   browsing: boolean
   browseError: string | null
   browseErrors: Array<{ source: string; message: string }>
-  sourcesConfigured: boolean
   installing: string | null
   onRefresh: () => void
   onOpen: (id: string) => void
@@ -358,16 +353,10 @@ function MarketplaceGallery({
               defaultMessage="No plugins match “{query}”."
               values={{ query: query.trim() }}
             />
-          ) : sourcesConfigured ? (
-            <FormattedMessage
-              id="settings.plugins.emptyMarketplace"
-              defaultMessage="No plugins found in the configured marketplaces."
-            />
           ) : (
             <FormattedMessage
-              id="settings.plugins.noMarketplaceConfigured"
-              defaultMessage='No marketplace configured. Add <code>pluginMarketplaces = ["openai/plugins"]</code> to the Operon config tab.'
-              values={{ code: (chunks: ReactNode) => <code className="text-[11px]">{chunks}</code> }}
+              id="settings.plugins.emptyMarketplace"
+              defaultMessage="No plugins found in the marketplaces."
             />
           )}
         </div>

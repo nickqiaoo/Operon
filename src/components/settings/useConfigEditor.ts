@@ -1,13 +1,18 @@
-import { useState, useEffect, useCallback } from "react"
-import { api } from "@/lib/api"
+import { useCallback, useEffect, useState } from "react"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { parse as parseToml } from "smol-toml"
+import { api } from "@/lib/api"
+import { settingsKeys, useAgentConfigFiles, useHomePath } from "@/lib/settings-queries"
 
 export interface ConfigFileState {
+    /** What the editor shows: the unsaved draft, else the file on disk. */
     content: string
-    originalContent: string
     loading: boolean
     saving: boolean
+    /** The file could not be read; the editor has nothing to show. */
     error: string | null
+    /** The last save failed; the draft is kept. */
+    saveError: string | null
     saved: boolean
     validationError: string | null
 }
@@ -66,118 +71,109 @@ function validate(content: string, type: "json" | "toml" | "none"): string | nul
 interface UseConfigEditorOptions<T extends string> {
     configDir: string // e.g. ".claude", ".codex", ".config/opencode"
     files: ConfigFileDefinition<T>[]
+    onSaved?: (fileId: T) => void
 }
 
-export function useConfigEditor<T extends string>({ configDir, files }: UseConfigEditorOptions<T>) {
-    const [activeFile, setActiveFile] = useState<T>(files[0].id)
-    const [homePath, setHomePath] = useState("")
-    const [fileStates, setFileStates] = useState<Record<T, ConfigFileState>>(() => {
-        const initial = {} as Record<T, ConfigFileState>
-        for (const f of files) {
-            initial[f.id] = {
-                content: "",
-                originalContent: "",
-                loading: true,
-                saving: false,
-                error: null,
-                saved: false,
-                validationError: null,
-            }
-        }
-        return initial
-    })
+function errorText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error)
+}
 
+/** What a file that doesn't exist yet opens with. */
+function emptyContentFor(def: ConfigFileDefinition): string {
+    return def.filename.endsWith(".json") ? "{}" : ""
+}
+
+/**
+ * One agent's config files under the home directory, as tabs of one editor. The files are
+ * server data (TanStack Query, `settingsKeys.agentConfigFile`); only the unsaved drafts and
+ * the "Saved" flash are component state. A draft is seeded from the file, never the other
+ * way round, so a refetch never overwrites what the user is typing.
+ */
+export function useConfigEditor<T extends string>({ configDir, files, onSaved }: UseConfigEditorOptions<T>) {
+    const queryClient = useQueryClient()
+    const [activeFile, setActiveFile] = useState<T>(files[0].id)
+    const [drafts, setDrafts] = useState<Partial<Record<T, string>>>({})
+    const [savedFile, setSavedFile] = useState<T | null>(null)
+
+    const home = useHomePath()
+    const homePath = home.data ?? ""
     const getFilePath = useCallback((filename: string) => {
         if (!homePath) return ""
         return `${homePath}/${configDir}/${filename}`
     }, [homePath, configDir])
+    const fileQueries = useAgentConfigFiles(homePath ? files.map((f) => getFilePath(f.filename)) : [])
+
+    /** The file as it is on disk (empty content for one not created yet); undefined until read. */
+    const originalOf = (fileId: T): string | undefined => {
+        const index = files.findIndex((f) => f.id === fileId)
+        const data = fileQueries[index]?.data
+        return data === undefined ? undefined : data ?? emptyContentFor(files[index])
+    }
+
+    const save = useMutation({
+        mutationFn: async ({ path, content }: { fileId: T; path: string; content: string }) => {
+            await api.writeFile(path, content)
+        },
+        onSuccess: (_result, { fileId, path, content }) => {
+            queryClient.setQueryData(settingsKeys.agentConfigFile(path), content)
+            setDrafts((prev) => {
+                const next = { ...prev }
+                delete next[fileId]
+                return next
+            })
+            setSavedFile(fileId)
+            onSaved?.(fileId)
+        },
+    })
 
     useEffect(() => {
-        api.getHomePath().then(setHomePath).catch(err => {
-            console.error("Failed to get home path:", err)
+        if (savedFile === null) return
+        const timer = setTimeout(() => setSavedFile(null), 2000)
+        return () => clearTimeout(timer)
+    }, [savedFile])
+
+    const handleContentChange = (fileId: T, content: string) => {
+        setSavedFile((prev) => (prev === fileId ? null : prev))
+        // Typing back to what is on disk is no draft: the tab follows the file again.
+        const original = originalOf(fileId)
+        setDrafts((prev) => {
+            const next = { ...prev }
+            if (content === original) delete next[fileId]
+            else next[fileId] = content
+            return next
         })
-    }, [])
+    }
 
-    useEffect(() => {
-        if (!homePath) return
+    const handleSave = (fileId: T) => {
+        const def = files.find((f) => f.id === fileId)
+        const content = drafts[fileId]
+        if (!def || !homePath || content === undefined) return
+        save.mutate({ fileId, path: getFilePath(def.filename), content })
+    }
 
-        async function loadFile(fileDef: ConfigFileDefinition<T>) {
-            const filePath = `${homePath}/${configDir}/${fileDef.filename}`
-            try {
-                const exists = await api.exists(filePath)
-                if (!exists) {
-                    const defaultContent = fileDef.filename.endsWith(".json") ? "{}" : ""
-                    setFileStates(prev => ({
-                        ...prev,
-                        [fileDef.id]: { ...prev[fileDef.id], content: defaultContent, originalContent: defaultContent, loading: false }
-                    }))
-                    return
-                }
-                const content = await api.readFile(filePath)
-                setFileStates(prev => ({
-                    ...prev,
-                    [fileDef.id]: { ...prev[fileDef.id], content, originalContent: content, loading: false }
-                }))
-            } catch (err) {
-                setFileStates(prev => ({
-                    ...prev,
-                    [fileDef.id]: { ...prev[fileDef.id], loading: false, error: `Failed to load: ${err}` }
-                }))
-            }
-        }
-
-        files.forEach(f => loadFile(f))
-    }, [homePath, configDir, files])
-
-    const handleContentChange = useCallback((fileId: T, content: string) => {
-        const fileDef = files.find(f => f.id === fileId)
-        const validationError = fileDef ? validate(content, fileDef.validation) : null
-        setFileStates(prev => ({
-            ...prev,
-            [fileId]: { ...prev[fileId], content, saved: false, validationError }
-        }))
-    }, [files])
-
-    const handleSave = useCallback(async (fileId: T) => {
-        const fileDef = files.find(f => f.id === fileId)
-        if (!fileDef || !homePath) return
-
-        const filePath = getFilePath(fileDef.filename)
-        setFileStates(prev => ({
-            ...prev,
-            [fileId]: { ...prev[fileId], saving: true, error: null }
-        }))
-
-        try {
-            await api.writeFile(filePath, fileStates[fileId].content)
-            setFileStates(prev => ({
-                ...prev,
-                [fileId]: { ...prev[fileId], saving: false, saved: true, originalContent: prev[fileId].content }
-            }))
-            setTimeout(() => {
-                setFileStates(prev => ({
-                    ...prev,
-                    [fileId]: { ...prev[fileId], saved: false }
-                }))
-            }, 2000)
-        } catch (err) {
-            setFileStates(prev => ({
-                ...prev,
-                [fileId]: { ...prev[fileId], saving: false, error: `Failed to save: ${err}` }
-            }))
-        }
-    }, [files, homePath, getFilePath, fileStates])
-
-    const currentFile = fileStates[activeFile]
-    const currentFileDef = files.find(f => f.id === activeFile)
-    const hasChanges = currentFile.content !== currentFile.originalContent
+    const activeIndex = files.findIndex((f) => f.id === activeFile)
+    const currentFileDef = files[activeIndex]
+    const activeQuery = fileQueries[activeIndex]
+    const original = originalOf(activeFile)
+    const content = drafts[activeFile] ?? original ?? ""
+    const loadError = home.error ?? activeQuery?.error
+    const savingThis = save.isPending && save.variables?.fileId === activeFile
+    const currentFile: ConfigFileState = {
+        content,
+        loading: !loadError && original === undefined,
+        saving: savingThis,
+        error: loadError ? `Failed to load: ${errorText(loadError)}` : null,
+        saveError: save.isError && save.variables?.fileId === activeFile ? `Failed to save: ${errorText(save.error)}` : null,
+        saved: savedFile === activeFile,
+        validationError: currentFileDef ? validate(content, currentFileDef.validation) : null,
+    }
+    const hasChanges = drafts[activeFile] !== undefined
 
     return {
         activeFile,
         setActiveFile,
         homePath,
         getFilePath,
-        fileStates,
         currentFile,
         currentFileDef,
         hasChanges,
