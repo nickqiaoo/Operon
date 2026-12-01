@@ -82,7 +82,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
             on the tab strip (which has no buttons until a tab is open). Refresh,
             Session and the panel toggles read as one row of 24px buttons 2px
             apart (as in the right panel's strip). */}
-        <div className="no-drag mr-1 flex shrink-0 items-center gap-0.5">
+        <div className="no-drag mr-0.5 flex shrink-0 items-center gap-0.5">
           <WorkspaceTaskButton />
           <ChatHistoryButton onOpenChat={openChatTab} />
         </div>

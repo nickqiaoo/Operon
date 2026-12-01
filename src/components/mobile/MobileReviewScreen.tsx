@@ -5,13 +5,17 @@ import { FormattedMessage, useIntl } from "react-intl"
 import type { Api } from "@/lib/api"
 import type { GitCommitEntry } from "@/lib/api-client"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { gitKeys, useGitCommits, useGitStatus } from "@/lib/git-queries"
+import { gitCommitsQuery, gitKeys, useGitCommits, useGitStatus } from "@/lib/git-queries"
+import { hasNativeTabBar, pickNative, type NativePickerItem } from "@/lib/native"
 import { queryClient } from "@/lib/query-client"
 import { cn } from "@/lib/utils"
 import { loadRangeFiles } from "@/components/app-shell/content/review/load-review"
 import { MobileDiffBrowser } from "./MobileDiffBrowser"
 import { MobileHeader, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
+
+/** The native picker's id for "Uncommitted changes" (never a commit sha). */
+const WORKTREE_PICK = ":worktree"
 
 interface ChangedFile {
   path: string
@@ -60,7 +64,9 @@ export function MobileReviewScreen({ worktreePath }: MobileReviewScreenProps) {
   // Keyed by worktree: switching workspaces shows that workspace's last known
   // status (or the loading state), never the previous one's files.
   const statusQuery = useGitStatus(root, { enabled: !!worktreePath && commitSha == null })
-  const commitsQuery = useGitCommits(root, { enabled: !!worktreePath && (pickerOpen || commitSha != null) })
+  // The native sheet takes its rows when it opens, so in the app the list is
+  // fetched ahead of the tap rather than on it.
+  const commitsQuery = useGitCommits(root, { enabled: !!worktreePath && (pickerOpen || commitSha != null || hasNativeTabBar()) })
   const commitFilesQuery = useQuery({
     queryKey: onNode(gitKeys.commitFiles(root, commitSha ?? ""), nodeId),
     queryFn: async () => {
@@ -119,6 +125,50 @@ export function MobileReviewScreen({ worktreePath }: MobileReviewScreenProps) {
     })
   }, [api, nodeId, worktreePath])
 
+  // Packaged apps: the native list sheet; the web CommitPickerSheet stays for
+  // the browser and for shells older than that sheet.
+  const openPicker = () => {
+    if (!hasNativeTabBar()) {
+      setPickerOpen(true)
+      return
+    }
+    const pickRoot = root
+    void (async () => {
+      // Usually already cached (prefetched above); the sheet can't show a
+      // spinner and fill in later, so wait for the list.
+      const commits = await queryClient.fetchQuery(gitCommitsQuery(pickRoot, nodeId)).catch(() => null)
+      const status = commits == null
+        ? intl.formatMessage({ id: "mobile.changes.commitsError", defaultMessage: "Couldn't load commits." })
+        : commits.length === 0
+          ? intl.formatMessage({ id: "review.noCommitsFound", defaultMessage: "No commits found." })
+          : null
+      const items: NativePickerItem[] = [
+        {
+          id: WORKTREE_PICK,
+          label: intl.formatMessage({ id: "mobile.changes.uncommitted", defaultMessage: "Uncommitted changes" }),
+          detail: intl.formatMessage({ id: "mobile.changes.workingTree", defaultMessage: "Working tree" }),
+          symbol: "circle.dashed",
+        },
+        ...(commits ?? []).map((c) => ({
+          id: c.sha,
+          label: c.subject,
+          detail: `${c.shortSha} · ${c.authorName} · ${c.relativeTime}`,
+          symbol: "GitCommit",
+        })),
+        // A note row rather than emptyText: the working-tree row is always there.
+        ...(status ? [{ id: ":status", label: status, disabled: true }] : []),
+      ]
+      const picked = await pickNative({
+        title: intl.formatMessage({ id: "mobile.changes.sourceTitle", defaultMessage: "Show changes from" }),
+        items,
+        selectedId: commitSha ?? WORKTREE_PICK,
+        emptyText: "",
+      })
+      if (picked == null) return
+      setCommitPick(picked === WORKTREE_PICK ? null : { root: pickRoot, sha: picked })
+    })().catch(() => setPickerOpen(true))
+  }
+
   if (!worktreePath) {
     return (
       <div className="flex h-full flex-col">
@@ -163,13 +213,13 @@ export function MobileReviewScreen({ worktreePath }: MobileReviewScreenProps) {
           label: intl.formatMessage({ id: "mobile.changes.pickSource", defaultMessage: "Choose which changes to show" }),
           icon: <History className="size-3.5" />,
           symbol: "clock.arrow.circlepath",
-          onClick: () => setPickerOpen(true),
+          onClick: openPicker,
         }]}
         listHeader={
           <SourceLabel
             commitSha={commitSha}
             commit={selectedCommit}
-            onOpen={() => setPickerOpen(true)}
+            onOpen={openPicker}
           />
         }
         topInset={topInset}

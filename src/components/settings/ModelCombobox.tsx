@@ -13,6 +13,7 @@ import { Command } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { TruncatedText } from "@/components/ui/truncated-text"
 import { useIsMobileShell } from "@/hooks/useIsMobile"
+import { hasNativeTabBar, pickNative } from "@/lib/native"
 import type { ProviderModelOption } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
 
@@ -70,6 +71,28 @@ export function ModelCombobox({
       }}
     />
   )
+  // Packaged apps: the native list sheet. The web sheet stays for the
+  // browser, older shells, and while the list is still loading (the native
+  // sheet can't fill in later).
+  const openSheet = () => {
+    if (loading || !hasNativeTabBar()) {
+      setOpen(true)
+      return
+    }
+    pickNative({
+      title,
+      searchPlaceholder: intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models..." }),
+      emptyText: intl.formatMessage({ id: "editor.model.noModelsFound", defaultMessage: "No models found." }),
+      selectedId: value || (defaultLabel !== undefined ? DEFAULT_ITEM : undefined),
+      items: [
+        ...(defaultLabel !== undefined ? [{ id: DEFAULT_ITEM, label: defaultLabel }] : []),
+        ...models.map((m) => ({ id: m.modelId, label: m.name, detail: m.name !== m.modelId ? m.modelId : undefined })),
+      ],
+    }).then((picked) => {
+      if (picked != null) onValueChange(picked === DEFAULT_ITEM ? "" : picked)
+    }, () => setOpen(true))
+  }
+
   const trigger = (
     <button
       type="button"
@@ -78,7 +101,7 @@ export function ModelCombobox({
       aria-haspopup="dialog"
       aria-expanded={open}
       disabled={disabled}
-      onClick={isMobile ? () => setOpen(true) : undefined}
+      onClick={isMobile ? openSheet : undefined}
       className={cn(
         "flex h-9 items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/80 px-3 text-xs whitespace-nowrap shadow-card transition-[color,box-shadow] outline-none focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50",
         className,

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
 import { useIsMobileShell } from '@/hooks/useIsMobile';
+import { hasNativeTabBar, pickNative } from '@/lib/native';
 import { cn } from '@/lib/utils';
 
 export interface ComposerOption {
@@ -19,6 +20,10 @@ export interface ComposerOption {
   description?: string;
   /** Leading glyph in the list (colour dot, level bars…). */
   icon?: ReactNode;
+  /** `icon` for the native sheet, which can't render React: an SF Symbol name… */
+  nativeSymbol?: string;
+  /** …or a `#rrggbb` dot. */
+  nativeDot?: string;
 }
 
 interface ComposerOptionPickerProps {
@@ -66,6 +71,27 @@ export function ComposerOptionPicker({
     onOpenChange?.(next);
   };
 
+  // Packaged apps: the native list sheet (PickerSheet.swift / .kt); the web
+  // sheet stays for the browser and for shells older than that sheet.
+  const toggle = () => {
+    if (open || !hasNativeTabBar()) {
+      setOpen(!open);
+      return;
+    }
+    pickNative({
+      title,
+      items: options.map((option) => ({
+        id: option.value,
+        label: option.label,
+        detail: option.description,
+        symbol: option.nativeSymbol,
+        dot: option.nativeDot,
+      })),
+      selectedId: value,
+      emptyText: '',
+    }).then((picked) => { if (picked != null) onSelect(picked); }, () => setOpen(true));
+  };
+
   const trigger = (
     <PromptInputButton
       data-composer-dismiss-keyboard
@@ -75,7 +101,7 @@ export function ComposerOptionPicker({
       aria-expanded={open}
       title={tooltip}
       disabled={disabled}
-      onClick={isMobile ? () => setOpen(!open) : undefined}
+      onClick={isMobile ? toggle : undefined}
       className={buttonClassName}
     >
       {children}

@@ -33,7 +33,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "presentContextSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentAgentSheet", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "presentModelSheet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "presentPickerSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentInfoSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentInboxSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateInboxSheet", returnType: CAPPluginReturnPromise),
@@ -209,28 +209,36 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Model picker; the pick arrives as `modelPicked { id }`.
-    @objc func presentModelSheet(_ call: CAPPluginCall) {
-        let title = call.getString("title") ?? "Select model"
-        let searchPlaceholder = call.getString("searchPlaceholder") ?? "Search models..."
-        let emptyText = call.getString("emptyText") ?? "No models found."
+    /// List picker; resolves `{ id }` once the sheet is gone — the picked
+    /// row's id, or null when it was dismissed without a pick.
+    @objc func presentPickerSheet(_ call: CAPPluginCall) {
+        let title = call.getString("title") ?? ""
+        let searchPlaceholder = call.getString("searchPlaceholder")
+        let emptyText = call.getString("emptyText") ?? ""
         let selectedId = call.getString("selectedId")
-        let models: [ModelSheetModel] = (call.getArray("models", JSObject.self) ?? []).compactMap { raw in
+        let items: [PickerSheetItem] = (call.getArray("items", JSObject.self) ?? []).compactMap { raw in
             guard let id = raw["id"] as? String, let label = raw["label"] as? String else { return nil }
-            return ModelSheetModel(id: id, label: label, group: raw["group"] as? String ?? "", logo: raw["logo"] as? String)
+            return PickerSheetItem(
+                id: id, label: label,
+                detail: raw["detail"] as? String,
+                symbol: raw["symbol"] as? String,
+                dot: raw["dot"] as? String,
+                group: raw["group"] as? String,
+                logo: raw["logo"] as? String,
+                disabled: raw["disabled"] as? Bool ?? false
+            )
         }
         DispatchQueue.main.async { [weak self] in
             guard let presenter = self?.presenter else {
                 call.reject("Native shell is not the root view controller")
                 return
             }
-            ModelSheetView.present(
+            PickerSheetView.present(
                 from: presenter, title: title, searchPlaceholder: searchPlaceholder, emptyText: emptyText,
-                models: models, selectedId: selectedId,
-                onPick: { id in self?.notifyListeners("modelPicked", data: ["id": id]) },
-                onDismiss: {}
-            )
-            call.resolve()
+                items: items, selectedId: selectedId
+            ) { id in
+                call.resolve(["id": id.map { $0 as Any } ?? NSNull()])
+            }
         }
     }
 

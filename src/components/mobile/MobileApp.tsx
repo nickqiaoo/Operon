@@ -713,7 +713,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
               ? [{ id: NEW_CHAT_ACTION, symbol: "square.and.pencil", label: intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" }) }]
               : []),
             ...(sessionPanelOffered
-              ? [{ id: SESSION_PANEL_ACTION, symbol: "waveform.path.ecg", label: intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" }) }]
+              ? [{ id: SESSION_PANEL_ACTION, symbol: "gauge.with.dots.needle.33percent", label: intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" }) }]
               : []),
           ]
         : [],

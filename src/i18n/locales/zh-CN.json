@@ -2373,7 +2373,6 @@
   "editor.session.outputPending": "命令结束后显示输出。",
   "editor.session.noOutput": "没有输出。",
   "editor.session.toolUses": "{count} 次工具调用",
-  "editor.session.badgeTitle": "{active, plural, =0 {} other {# 个运行中 · }}{problems, plural, =0 {} other {# 项需要处理 · }}共 {total} 项",
   "settings.claudeToggles.title": "功能开关",
   "settings.cliAutoUpdate.title": "自动更新",
   "settings.cliAutoUpdate.desc": "{name} SDK 调用的是本机安装的 CLI。开启后每天运行一次 `{command}`，让它保持最新。",
@@ -2641,5 +2640,15 @@
   "environmentPicker.manage": "管理 SSH 环境",
   "environmentPicker.manageOnPhone": "在 设置 → Operon 中管理环境",
   "environmentPicker.removing": "正在移除…",
-  "environmentPicker.trigger": "执行环境"
+  "environmentPicker.trigger": "执行环境",
+  "editor.session.status.attention": "{count} 项需处理",
+  "editor.session.status.failed": "{count} 个失败",
+  "editor.session.status.running": "{count} 个运行中",
+  "editor.session.status.allRunning": "运行中",
+  "editor.session.rowState.running": "运行中",
+  "editor.session.rowState.done": "已完成",
+  "editor.session.rowState.failed": "失败",
+  "editor.session.rowState.paused": "已暂停",
+  "editor.session.rowState.waiting": "等你处理",
+  "editor.session.rowState.stopped": "已停止"
 }

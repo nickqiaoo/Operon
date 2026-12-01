@@ -263,4 +263,19 @@ object SheetUi {
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
     )
+
+    /** `#rrggbb` / `#rgb`; null for anything else (CSS variables, hsl()…). */
+    fun parseHex(value: String?): Int? {
+        val raw = value?.trim()?.removePrefix("#") ?: return null
+        val hex = when (raw.length) {
+            3 -> raw.map { "$it$it" }.joinToString("")
+            6 -> raw
+            else -> return null
+        }
+        return try {
+            android.graphics.Color.parseColor("#$hex")
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
 }

@@ -49,7 +49,7 @@ import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useMobileBackBarOffset } from '@/components/mobile/MobileHeader'
 import type { PeerMemberDTO, PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
 import * as agent from './agentControl'
-import { Badge, CARD, Dot, GroupHeader, IconButton, INDENT, ROW, ROWS, RowDot, Section } from './session-panel-parts'
+import { CARD, GroupHeader, IconButton, INDENT, ROW, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
 import { SkillDetail } from './SkillDetail'
 import { DisbandConfirmDialog } from './DisbandConfirmDialog'
 import type {
@@ -313,28 +313,28 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
             </span>
           ) : (
             <>
-              <Stat dot={servers.length === 0 ? 'bg-muted-foreground/40' : mcpProblems > 0 ? 'bg-status-warn' : 'bg-status-ok/70'}>
-                {providerId === 'codex' && !servers.length ? '—' : `${mcpConnected}/${servers.length}`} MCP
+              <Stat tone={mcpProblems > 0 ? 'warn' : undefined}>
+                MCP {providerId === 'codex' && !servers.length ? '—' : `${mcpConnected}/${servers.length}`}
               </Stat>
               {fullSessionInspector ? (
                 <>
                   <Stat><FormattedMessage id="editor.session.stat.skills" defaultMessage="{count, plural, one {# skill} other {# skills}}" values={{ count: skillList.length }} /></Stat>
-                  {runningTasks > 0 && <Stat dot="bg-status-info animate-pulse"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count} running" values={{ count: runningTasks }} /></Stat>}
-                  {runningAgents > 0 && <Stat dot="bg-status-info animate-pulse"><FormattedMessage id="editor.session.stat.subagents" defaultMessage="{count, plural, one {# subagent} other {# subagents}}" values={{ count: runningAgents }} /></Stat>}
-                  {runningMembers > 0 && <Stat dot="bg-status-info animate-pulse"><FormattedMessage id="editor.session.stat.teammates" defaultMessage="{count, plural, one {# teammate} other {# teammates}} working" values={{ count: runningMembers }} /></Stat>}
-                  {teamPaused && <Stat dot="bg-status-warn"><FormattedMessage id="editor.session.stat.teamPaused" defaultMessage="team paused" /></Stat>}
-                  {cronList.length > 0 && <Stat dot="bg-muted-foreground/40"><FormattedMessage id="editor.session.stat.scheduled" defaultMessage="{count} scheduled" values={{ count: cronList.length }} /></Stat>}
+                  {runningTasks > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count} running" values={{ count: runningTasks }} /></Stat>}
+                  {runningAgents > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.subagents" defaultMessage="{count, plural, one {# subagent} other {# subagents}}" values={{ count: runningAgents }} /></Stat>}
+                  {runningMembers > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.teammates" defaultMessage="{count, plural, one {# teammate} other {# teammates}} working" values={{ count: runningMembers }} /></Stat>}
+                  {teamPaused && <Stat tone="warn"><FormattedMessage id="editor.session.stat.teamPaused" defaultMessage="team paused" /></Stat>}
+                  {cronList.length > 0 && <Stat><FormattedMessage id="editor.session.stat.scheduled" defaultMessage="{count} scheduled" values={{ count: cronList.length }} /></Stat>}
                   {mcpProblems + brokenPlugins + blockedMembers > 0 && (
-                    <Stat tone="danger" dot="bg-destructive">
+                    <Stat tone="danger">
                       <FormattedMessage id="editor.session.stat.attention" defaultMessage="{count} need attention" values={{ count: mcpProblems + brokenPlugins + blockedMembers }} />
                     </Stat>
                   )}
                 </>
               ) : (
                 <>
-                  {claudeRunning > 0 && <Stat dot="bg-status-info animate-pulse"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count} running" values={{ count: claudeRunning }} /></Stat>}
+                  {claudeRunning > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count} running" values={{ count: claudeRunning }} /></Stat>}
                   {mcpProblems > 0 && (
-                    <Stat tone="danger" dot="bg-destructive">
+                    <Stat tone="danger">
                       <FormattedMessage id="editor.session.stat.attention" defaultMessage="{count} need attention" values={{ count: mcpProblems }} />
                     </Stat>
                   )}
@@ -568,13 +568,16 @@ function MachineFactRow({ nodeId, sshName, row, icon }: { nodeId?: string; sshNa
   )
 }
 
-function Stat({ dot, tone, children }: { dot?: string; tone?: 'danger'; children: React.ReactNode }) {
-  return (
-    <span className={cn('flex items-center gap-1.5 tabular-nums', tone === 'danger' ? 'text-destructive' : 'text-muted-foreground')}>
-      {dot && <Dot className={dot} />}
-      {children}
-    </span>
-  )
+/** One fact in the overview line. The colour of its words is the only mark it gets:
+ *  each fact already says what it is, so a dot in front of it added nothing. */
+const STAT_TONE = {
+  info: 'text-status-info',
+  warn: 'text-status-warn',
+  danger: 'font-medium text-destructive',
+} as const
+
+function Stat({ tone, children }: { tone?: keyof typeof STAT_TONE; children: React.ReactNode }) {
+  return <span className={cn('tabular-nums', tone ? STAT_TONE[tone] : 'text-muted-foreground')}>{children}</span>
 }
 
 /** Loading / error / empty for a section body — never all three at once. */
@@ -668,7 +671,7 @@ function McpSection({
     <Section
       icon={Plug}
       title={<FormattedMessage id="editor.session.mcp" defaultMessage="MCP servers" />}
-      badge={<Badge total={servers.length} problems={problems} />}
+      counts={{ total: servers.length, problems }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -695,24 +698,6 @@ function McpSection({
       </div>
     </Section>
   )
-}
-
-/**
- * A dot per status — `null` where the status is the boring one.
- *
- * Six saturated green dots in a column were the loudest thing in the panel, and they
- * were saying "everything is fine". Colour has to be scarce to mean anything: with
- * healthy servers silent, the one amber dot in a list of six is impossible to miss,
- * which is the only time you actually needed to look.
- */
-const MCP_DOT: Record<McpServerDTO['status'], string | null> = {
-  connected: null,
-  'needs-auth': 'bg-status-warn',
-  'needs-client-registration': 'bg-status-warn',
-  failed: 'bg-status-error',
-  pending: 'bg-status-warn animate-pulse',
-  disabled: 'bg-muted-foreground/40',
-  cancelled: 'bg-muted-foreground/40',
 }
 
 /** Message id per status. Only shown for statuses that need you to do something —
@@ -781,14 +766,14 @@ function McpRow({
     server.status === 'failed' ||
     server.status === 'needs-auth' ||
     server.status === 'needs-client-registration'
-  const dot = MCP_DOT[server.status]
   return (
     // `group` so the row's controls can stay hidden until you point at it. Six copies
     // of the same refresh icon down the right edge read as decoration, not as buttons,
     // and they made every row look busy while nothing was happening.
     <div className={cn(ROW, 'group -mx-1 rounded px-1 hover:bg-secondary-hover')}>
       <div className="flex h-5 items-center gap-2">
-        <RowDot className={dot} />
+        {/* No status dot: a server that needs you already says so in words on the
+            right, and a healthy one needs no mark at all. */}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -885,7 +870,7 @@ function SkillsSection({ res, onSelect }: { res: Resource<{ skills: OperonSkillD
     <Section
       icon={Sparkles}
       title={<FormattedMessage id="editor.session.skills" defaultMessage="Skills" />}
-      badge={<Badge total={skills.length} />}
+      counts={{ total: skills.length }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -926,7 +911,7 @@ function TasksSection({ chatId, providerId, res }: { chatId: number; providerId:
     <Section
       icon={SquareStack}
       title={<FormattedMessage id="editor.session.tasks" defaultMessage="Background tasks" />}
-      badge={<Badge total={tasks.length} active={running} problems={failed} />}
+      counts={{ total: tasks.length, active: running, problems: failed, problemKind: 'failed' }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -945,14 +930,22 @@ function MonitorMark() {
   return <Radar className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
 }
 
-const TASK_DOT: Record<OperonBackgroundTaskDTO['status'], string> = {
-  running: 'bg-status-info animate-pulse',
-  completed: 'bg-status-ok/70',
-  paused: 'bg-status-warn',
-  lost: 'bg-muted-foreground/30',
-  failed: 'bg-status-error',
-  timed_out: 'bg-status-error',
-  killed: 'bg-muted-foreground/30',
+const TASK_KIND_LABEL: Record<OperonBackgroundTaskDTO['kind'], string> = {
+  process: 'Bash',
+  agent: 'Agent',
+  question: 'Question',
+  workflow: 'Workflow',
+  code: 'RunCode',
+}
+
+const TASK_STATE: Record<OperonBackgroundTaskDTO['status'], RowState> = {
+  running: 'running',
+  completed: 'done',
+  paused: 'paused',
+  lost: 'stopped',
+  failed: 'failed',
+  timed_out: 'failed',
+  killed: 'stopped',
 }
 
 function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; providerId: string | undefined; task: OperonBackgroundTaskDTO; onChanged: () => void }) {
@@ -966,7 +959,8 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
   // background command's log keeps growing, and an open row should keep up with it.
   const output = useTaskOutput(providerId, chatId, task.taskId, { enabled: open, live: isRunning })
   const monitor = task.monitor
-  const kind = monitor ? 'monitor' : task.kind
+  const kind = monitor ? 'Monitor' : TASK_KIND_LABEL[task.kind]
+  const title = task.description || kind
 
   // A live tail reads from the bottom: keep it pinned there as lines arrive.
   const outputRef = useRef<HTMLPreElement>(null)
@@ -988,25 +982,25 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
   return (
     <div className={ROW}>
       <div className="flex items-center gap-2">
-        <RowDot className={TASK_DOT[task.status]} />
+        <RowStatus state={TASK_STATE[task.status]} />
         {monitor && <MonitorMark />}
         <button
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          title={task.description || task.kind}
+          title={title}
           className="min-w-0 flex-1 truncate text-left text-foreground/85 transition-colors hover:text-foreground"
         >
-          {task.description || task.kind}
+          {title}
         </button>
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/50">
-          {monitor ? (
+        {monitor && (
+          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/50">
             <FormattedMessage
               id="editor.session.monitorEvents"
               defaultMessage="monitor · {count, plural, one {# event} other {# events}}"
               values={{ count: monitor.eventsDelivered }}
             />
-          ) : kind}
-        </span>
+          </span>
+        )}
         {isRunning && (
           <IconButton onClick={stop} disabled={busy} label={intl.formatMessage({ id: 'editor.session.stopTask', defaultMessage: 'Stop task' })}>
             {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <StopCircle className="h-3 w-3" />}
@@ -1058,11 +1052,11 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
 /** Finished rows shown before "Show more". */
 const FINISHED_PREVIEW = 5
 
-const CLAUDE_TASK_DOT: Record<BackgroundTaskSummary['status'], string> = {
-  running: 'bg-status-info animate-pulse',
-  completed: 'bg-status-ok/70',
-  failed: 'bg-status-error',
-  stopped: 'bg-muted-foreground/30',
+const CLAUDE_TASK_STATE: Record<BackgroundTaskSummary['status'], RowState> = {
+  running: 'running',
+  completed: 'done',
+  failed: 'failed',
+  stopped: 'stopped',
 }
 
 /** Claude Code's task kinds, in the panel's words. */
@@ -1093,7 +1087,7 @@ function ClaudeTasksSection({ chatId, providerId, tasks }: { chatId: number; pro
     <Section
       icon={SquareStack}
       title={<FormattedMessage id="editor.session.tasks" defaultMessage="Background tasks" />}
-      badge={<Badge total={tasks.length} active={running.length} problems={failed} />}
+      counts={{ total: tasks.length, active: running.length, problems: failed, problemKind: 'failed' }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -1182,7 +1176,7 @@ function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerI
   return (
     <div className={ROW}>
       <div className="flex items-center gap-2">
-        <RowDot className={CLAUDE_TASK_DOT[task.status]} />
+        <RowStatus state={CLAUDE_TASK_STATE[task.status]} />
         {isMonitor && <MonitorMark />}
         <button
           onClick={() => setOpen((v) => !v)}
@@ -1255,13 +1249,13 @@ function ClaudeTaskRow({ chatId, providerId, task }: { chatId: number; providerI
 }
 
 // ── Subagents ────────────────────────────────────────────────────────────────
-const SUBAGENT_DOT: Record<OperonSubagentDTO['status'], string> = {
-  running: 'bg-status-info animate-pulse',
-  completed: 'bg-status-ok/70',
-  paused: 'bg-status-warn',
-  lost: 'bg-muted-foreground/30',
-  cancelled: 'bg-muted-foreground/30',
-  error: 'bg-status-error',
+const SUBAGENT_STATE: Record<OperonSubagentDTO['status'], RowState> = {
+  running: 'running',
+  completed: 'done',
+  paused: 'paused',
+  lost: 'stopped',
+  cancelled: 'stopped',
+  error: 'failed',
 }
 
 function SubagentsSection({ res }: { res: Resource<{ subagents: OperonSubagentDTO[] }> }) {
@@ -1276,7 +1270,7 @@ function SubagentsSection({ res }: { res: Resource<{ subagents: OperonSubagentDT
     <Section
       icon={Users}
       title={<FormattedMessage id="editor.session.subagents" defaultMessage="Subagents" />}
-      badge={<Badge total={subagents.length} active={running} problems={errored} />}
+      counts={{ total: subagents.length, active: running, problems: errored, problemKind: 'failed' }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -1285,7 +1279,7 @@ function SubagentsSection({ res }: { res: Resource<{ subagents: OperonSubagentDT
         {subagents.map((s) => (
           <div key={s.agentId} className={cn(ROW, '-mx-1 rounded px-1')} title={s.description || s.address}>
             <div className="flex h-5 items-center gap-2">
-              <RowDot className={SUBAGENT_DOT[s.status]} />
+              <RowStatus state={SUBAGENT_STATE[s.status]} />
               <span className="min-w-0 flex-1 truncate text-foreground/85">{s.type}</span>
               <span className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground/50">{s.address}</span>
             </div>
@@ -1331,7 +1325,7 @@ function CronSection({ chatId, res }: { chatId: number; res: Resource<{ tasks: O
     <Section
       icon={Clock}
       title={<FormattedMessage id="editor.session.cron" defaultMessage="Scheduled runs" />}
-      badge={<Badge total={tasks.length} />}
+      counts={{ total: tasks.length }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -1405,7 +1399,7 @@ function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
     <Section
       icon={Puzzle}
       title={<FormattedMessage id="editor.session.plugins" defaultMessage="Plugins" />}
-      badge={<Badge total={plugins.length} problems={broken} />}
+      counts={{ total: plugins.length, problems: broken }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -1451,12 +1445,13 @@ function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
 }
 
 // ── Team ─────────────────────────────────────────────────────────────────────
-const MEMBER_DOT: Record<PeerMemberStatus, string> = {
-  running: 'bg-status-info animate-pulse',
-  // Idle is a teammate waiting, not a teammate healthy — it does not need a colour.
-  idle: 'bg-muted-foreground/40',
-  parked: 'bg-muted-foreground/25',
-  error: 'bg-status-error',
+const MEMBER_STATE: Record<PeerMemberStatus, RowState | null> = {
+  running: 'running',
+  // Idle is a teammate waiting for work, not a state to look at — it gets no mark;
+  // the status word on the right still says so.
+  idle: null,
+  parked: 'stopped',
+  error: 'failed',
 }
 
 /** Open a teammate's conversation as an editor tab — the same path the history popover takes. */
@@ -1492,7 +1487,7 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
     <Section
       icon={UsersRound}
       title={<FormattedMessage id="editor.session.team" defaultMessage="Team" />}
-      badge={<Badge total={members.length} active={running} problems={problems} />}
+      counts={{ total: members.length, active: running, problems }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -1553,7 +1548,7 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
                 title={m.description || m.typeTitle}
               >
                 <div className="flex h-5 items-center gap-2">
-                  <RowDot className={MEMBER_DOT[m.status]} />
+                  <RowStatus state={m.pendingApprovals > 0 ? 'waiting' : MEMBER_STATE[m.status]} />
                   <span className="min-w-0 shrink truncate text-foreground/85">{m.name}</span>
                   <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground/50">{m.typeTitle}</span>
                   {m.pendingApprovals > 0 ? (
@@ -1726,7 +1721,7 @@ function ExtensionsSection({ res }: { res: Resource<{ extensions: OperonSessionE
     <Section
       icon={Blocks}
       title={<FormattedMessage id="editor.session.extensions" defaultMessage="Extensions" />}
-      badge={<Badge total={list.length} />}
+      counts={{ total: list.length }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >

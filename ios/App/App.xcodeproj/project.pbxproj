@@ -17,7 +17,7 @@
 		AA5EC0DE000000000000000B /* NativeShellPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000000A /* NativeShellPlugin.swift */; };
 		AA5EC0DE000000000000000D /* ContextSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000000C /* ContextSheet.swift */; };
 		AA5EC0DE000000000000000F /* AgentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000000E /* AgentSheet.swift */; };
-		AA5EC0DE0000000000000011 /* ModelSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000010 /* ModelSheet.swift */; };
+		AA5EC0DE0000000000000011 /* PickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000010 /* PickerSheet.swift */; };
 		AA5EC0DE0000000000000013 /* InfoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000012 /* InfoSheet.swift */; };
 		AA5EC0DE0000000000000015 /* InboxSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000014 /* InboxSheet.swift */; };
 		AA5EC0DE0000000000000017 /* TabBarGlyphs.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000016 /* TabBarGlyphs.swift */; };
@@ -42,7 +42,7 @@
 		AA5EC0DE000000000000000A /* NativeShellPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShellPlugin.swift; sourceTree = "<group>"; };
 		AA5EC0DE000000000000000C /* ContextSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE000000000000000E /* AgentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSheet.swift; sourceTree = "<group>"; };
-		AA5EC0DE0000000000000010 /* ModelSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSheet.swift; sourceTree = "<group>"; };
+		AA5EC0DE0000000000000010 /* PickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000012 /* InfoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InfoSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000014 /* InboxSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000016 /* TabBarGlyphs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabBarGlyphs.swift; sourceTree = "<group>"; };
@@ -109,7 +109,7 @@
 				AA5EC0DE0000000000000018 /* NativeComposerPlugin.swift */,
 				AA5EC0DE000000000000000C /* ContextSheet.swift */,
 				AA5EC0DE000000000000000E /* AgentSheet.swift */,
-				AA5EC0DE0000000000000010 /* ModelSheet.swift */,
+				AA5EC0DE0000000000000010 /* PickerSheet.swift */,
 				AA5EC0DE0000000000000012 /* InfoSheet.swift */,
 				AA5EC0DE0000000000000014 /* InboxSheet.swift */,
 				AA5EC0DE0000000000000008 /* ShellTabBarController.swift */,
@@ -259,7 +259,7 @@
 				AA5EC0DE0000000000000019 /* NativeComposerPlugin.swift in Sources */,
 				AA5EC0DE000000000000000D /* ContextSheet.swift in Sources */,
 				AA5EC0DE000000000000000F /* AgentSheet.swift in Sources */,
-				AA5EC0DE0000000000000011 /* ModelSheet.swift in Sources */,
+				AA5EC0DE0000000000000011 /* PickerSheet.swift in Sources */,
 				AA5EC0DE0000000000000013 /* InfoSheet.swift in Sources */,
 				AA5EC0DE0000000000000015 /* InboxSheet.swift in Sources */,
 				AA5EC0DE0000000000000009 /* ShellTabBarController.swift in Sources */,
@@ -404,7 +404,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 3D3M6SK6AD;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
-				CURRENT_PROJECT_VERSION = 142;
+				CURRENT_PROJECT_VERSION = 143;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
@@ -426,7 +426,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 3D3M6SK6AD;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
-				CURRENT_PROJECT_VERSION = 142;
+				CURRENT_PROJECT_VERSION = 143;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";

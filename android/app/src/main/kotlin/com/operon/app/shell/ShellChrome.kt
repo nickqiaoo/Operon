@@ -628,7 +628,7 @@ class ShellChrome(private val activity: AppCompatActivity) {
         "arrow.up.left.and.arrow.down.right" -> R.drawable.ic_maximize
         "arrow.down.right.and.arrow.up.left" -> R.drawable.ic_minimize
         "line.3.horizontal.decrease.circle" -> R.drawable.ic_list_filter
-        "waveform.path.ecg" -> R.drawable.ic_activity
+        "gauge.with.dots.needle.33percent" -> R.drawable.ic_gauge
         else -> R.drawable.ic_menu
     }
 

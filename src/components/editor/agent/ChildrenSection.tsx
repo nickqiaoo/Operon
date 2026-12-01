@@ -6,17 +6,18 @@ import { ChildPendingInput } from '@/components/editor/components/ChildPendingIn
 import { openChildChat } from '@/hooks/useChatChildren'
 import { childCounts, isActiveState, type ChatChild, type ChildState } from '@/lib/chat-children'
 import { cn } from '@/lib/utils'
-import { Badge, INDENT, ROW, ROWS, RowDot, Section } from './session-panel-parts'
+import { INDENT, ROW, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
 
 /** Finished rows shown before "Show more". */
 const FINISHED_PREVIEW = 5
 
-const CHILD_DOT: Record<ChildState, string | null> = {
-  'needs-you': 'bg-status-warn',
-  failed: 'bg-status-error',
+// Running gets no mark of its own: its title shimmers, which already says "working".
+const CHILD_STATE: Record<ChildState, RowState | null> = {
+  'needs-you': 'waiting',
+  failed: 'failed',
   running: null,
-  done: 'bg-status-ok/70',
-  stopped: 'bg-muted-foreground/30',
+  done: 'done',
+  stopped: 'stopped',
 }
 
 /**
@@ -30,7 +31,7 @@ export function ChildrenSection({ chatId, agents }: { chatId: number; agents: Ch
     <Section
       icon={Users}
       title={<FormattedMessage id="editor.session.agents" defaultMessage="Agents" />}
-      badge={<Badge total={counts.total} active={counts.running} problems={counts.needsYou + counts.failed} />}
+      counts={{ total: counts.total, active: counts.running, problems: counts.needsYou + counts.failed }}
       expanded={expanded}
       onToggle={() => setExpanded((v) => !v)}
     >
@@ -95,7 +96,7 @@ function ChildRow({ child }: { child: ChatChild }) {
   return (
     <div className={ROW}>
       <div className="flex items-center gap-2">
-        <RowDot className={CHILD_DOT[child.state]} />
+        <RowStatus state={CHILD_STATE[child.state]} />
         <button
           onClick={() => void openChildChat(child)}
           title={`${openLabel}: ${child.title}`}

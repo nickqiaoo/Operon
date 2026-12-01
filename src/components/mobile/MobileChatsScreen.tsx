@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Activity, ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from "lucide-react"
+import { ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from "lucide-react"
+import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
 import { FormattedMessage, useIntl } from "react-intl"
 import { queryClient } from "@/lib/query-client"
 import { providerModelsQuery, providersQueryFor, type ProviderModelsResponse, type ProviderSummary } from "@/lib/provider-queries"
@@ -406,7 +407,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
             aria-label={intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" })}
             className="grid size-8 place-items-center rounded-full active:bg-muted/60"
           >
-            <Activity className="size-[18px]" />
+            <SessionPanelIcon className="size-[18px]" />
           </button>
           )}
         </div>
