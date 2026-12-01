@@ -147,6 +147,37 @@ export async function nativeAuthenticate(url: string, callbackScheme: string): P
 
 // ---- native shell (system tab bar) ----
 
+/** One row of {@link NativeShellPlugin.presentPickerSheet}. */
+export interface NativePickerItem {
+  id: string
+  label: string
+  /** Muted second line (up to two lines). */
+  detail?: string
+  /**
+   * Leading glyph: an SF Symbol or iOS asset name. Android draws the ones
+   * `PickerSheet.kt` maps to its lucide drawables and leaves the slot empty
+   * for the rest.
+   */
+  symbol?: string
+  /** `#rrggbb`, drawn as a dot in the glyph's place. */
+  dot?: string
+  /** Consecutive rows with the same group share a card under its name. */
+  group?: string
+  /** Provider logo for the group's header row (see `providerLogoName`). */
+  logo?: string
+  disabled?: boolean
+}
+
+export interface NativePickerOptions {
+  title: string
+  items: NativePickerItem[]
+  selectedId?: string
+  /** Shown instead of the rows when there are none (or none match the search). */
+  emptyText: string
+  /** Adds a search field that filters by label / id / detail. */
+  searchPlaceholder?: string
+}
+
 /**
  * Thin bridge to the native shell: `NativeShellPlugin.swift` on iOS,
  * `NativeShellPlugin.kt` on Android.
@@ -225,15 +256,12 @@ export interface NativeShellPlugin {
     agents: { id: string; label: string; logo?: string; enabled: boolean }[]
   }): Promise<void>
   addListener(eventName: 'agentPicked', listener: (event: { id: string }) => void): Promise<PluginListenerHandle>
-  /** Model picker as a system sheet; the pick arrives as `modelPicked { id }`. */
-  presentModelSheet(options: {
-    title: string
-    searchPlaceholder: string
-    emptyText: string
-    selectedId?: string
-    models: { id: string; label: string; group: string; logo?: string }[]
-  }): Promise<void>
-  addListener(eventName: 'modelPicked', listener: (event: { id: string }) => void): Promise<PluginListenerHandle>
+  /**
+   * The one native list picker (PickerSheet.swift / PickerSheet.kt). Resolves
+   * once the sheet is gone: the picked row's id, or null when it was dismissed
+   * without a pick. Use {@link pickNative} rather than calling this directly.
+   */
+  presentPickerSheet(options: NativePickerOptions): Promise<{ id: string | null }>
   /** Read-only stats (context window, subscription quotas) as a system sheet. */
   presentInfoSheet(options: { title: string; caption?: string; sections: NativeInfoSection[] }): Promise<void>
   /**
@@ -354,6 +382,19 @@ export const NativeShell = registerPlugin<NativeShellPlugin>('NativeShell')
  */
 export function hasNativeTabBar(): boolean {
   return isNativeApp() && Capacitor.isPluginAvailable('NativeShell')
+}
+
+/**
+ * A list picker as the system sheet, so it drags, snaps and springs like
+ * every other sheet in the OS rather than like the web `MobileSheet`.
+ * Resolves the picked id (null: dismissed). Rejects when there is no native
+ * sheet — a browser, or a shell older than `presentPickerSheet` — and the
+ * caller then opens its web sheet instead.
+ */
+export async function pickNative(options: NativePickerOptions): Promise<string | null> {
+  if (!hasNativeTabBar()) throw new Error('No native shell')
+  const { id } = await NativeShell.presentPickerSheet(options)
+  return id
 }
 
 /**

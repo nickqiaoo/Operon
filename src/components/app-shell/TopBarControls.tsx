@@ -1,5 +1,6 @@
 import { useIntl } from "react-intl"
-import { Activity, Maximize2, Minimize2, PanelBottom, PanelRight } from "lucide-react"
+import { Maximize2, Minimize2, PanelBottom, PanelRight } from "lucide-react"
+import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
 import { cn } from "@/lib/utils"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
@@ -32,7 +33,7 @@ export function SessionPanelToggle({ className }: { className?: string }) {
       title={intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" })}
       aria-pressed={sessionPanelOpen}
     >
-      <Activity className="h-3.5 w-3.5" />
+      <SessionPanelIcon className="size-4" />
     </button>
   )
 }

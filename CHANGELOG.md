@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.6.7] - 2026-12-01
+
+### Changed
+
+- Session panel rows show their state as an icon — running, done, failed, paused, needs you, stopped — instead of a coloured dot, and section headers say what needs attention with the total beside the section name.
+- Use a gauge icon for the session panel toggle in the toolbar and on mobile.
+- Open model, permission mode, and change-source lists in one native sheet on iOS and Android; pick the commit to review from the same sheet.
+- Rework the mobile sheet's drag so it follows the finger, rubber-bands at its edges, expands when pulled up, and closes at the speed of the flick.
+
 ## [1.6.6] - 2026-11-30
 
 ### Changed

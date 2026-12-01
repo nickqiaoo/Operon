@@ -127,14 +127,17 @@ export function useGitBranches(root: string, options?: { enabled?: boolean }) {
 }
 
 /** Recent commits on HEAD, newest first. */
-export function useGitCommits(root: string, options?: { enabled?: boolean }) {
-  const nodeId = useChatNodeId()
-  return useQuery({
+export function gitCommitsQuery(root: string, nodeId?: string) {
+  return queryOptions({
     queryKey: onNode(gitKeys.commits(root), nodeId),
     queryFn: () => apiOn(nodeId).gitCommits(root, 100),
-    enabled: options?.enabled,
     staleTime: 30_000,
   })
+}
+
+export function useGitCommits(root: string, options?: { enabled?: boolean }) {
+  const nodeId = useChatNodeId()
+  return useQuery({ ...gitCommitsQuery(root, nodeId), enabled: options?.enabled })
 }
 
 export type PrRepoStatus = Awaited<ReturnType<typeof api.integrationGithubRepoStatus>>

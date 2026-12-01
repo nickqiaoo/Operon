@@ -1,7 +1,6 @@
 package com.operon.app.shell
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
@@ -171,7 +170,7 @@ object InfoSheet {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
 
-        parseHex(row.color)?.let { swatch ->
+        SheetUi.parseHex(row.color)?.let { swatch ->
             addView(
                 android.view.View(context).apply {
                     background = GradientDrawable().apply {
@@ -241,20 +240,5 @@ object InfoSheet {
         Tone.NORMAL -> context.color(R.attr.operonBrand)
         Tone.WARN -> context.color(R.attr.operonStatusWarn)
         Tone.ERROR -> context.color(R.attr.operonStatusError)
-    }
-
-    /** `#rrggbb` / `#rgb`; null for anything else (CSS variables, hsl()…). */
-    private fun parseHex(value: String?): Int? {
-        val raw = value?.trim()?.removePrefix("#") ?: return null
-        val hex = when (raw.length) {
-            3 -> raw.map { "$it$it" }.joinToString("")
-            6 -> raw
-            else -> return null
-        }
-        return try {
-            Color.parseColor("#$hex")
-        } catch (_: IllegalArgumentException) {
-            null
-        }
     }
 }

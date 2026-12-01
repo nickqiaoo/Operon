@@ -32,10 +32,11 @@ import org.json.JSONObject
  *   - `setTopBar({ mode, title, subtitle, unread, interactive })` drives the
  *     top app bar: `context` = project › workspace title + inbox bell,
  *     `back` = a lone back button, `hidden`.
- *   - The five `present*Sheet` methods put a Material modal bottom sheet up
- *     over the web view; picks come back as events.
+ *   - The `present*Sheet` methods put a Material modal bottom sheet up over
+ *     the web view; picks come back as events, except `presentPickerSheet`,
+ *     which resolves with the picked id once the sheet is gone.
  *   - Events: `tabSelected`, `layout`, `topBarAction`, `contextPicked`,
- *     `contextSheetDismissed`, `agentPicked`, `modelPicked`, `inboxAction`,
+ *     `contextSheetDismissed`, `agentPicked`, `inboxAction`,
  *     `inboxSheetDismissed`.
  */
 @CapacitorPlugin(name = "NativeShell")
@@ -313,31 +314,44 @@ class NativeShellPlugin : Plugin() {
         }
     }
 
+    /** List picker; resolves `{ id }` once the sheet is gone (null: dismissed without a pick). */
     @PluginMethod
-    fun presentModelSheet(call: PluginCall) {
-        val title = call.getString("title") ?: "Select model"
-        val searchPlaceholder = call.getString("searchPlaceholder") ?: "Search models..."
-        val emptyText = call.getString("emptyText") ?: "No models found."
+    fun presentPickerSheet(call: PluginCall) {
+        val title = call.getString("title") ?: ""
+        val searchPlaceholder = call.getString("searchPlaceholder")
+        val emptyText = call.getString("emptyText") ?: ""
         val selectedId = call.getString("selectedId")
-        val models = call.getArray("models", JSArray())?.objects().orEmpty().mapNotNull { raw ->
+        val items = call.getArray("items", JSArray())?.objects().orEmpty().mapNotNull { raw ->
             val id = raw.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val label = raw.optString("label").takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            ModelSheet.Model(id, label, raw.optString("group"), raw.optStringOrNull("logo"))
+            PickerSheet.Item(
+                id = id,
+                label = label,
+                detail = raw.optStringOrNull("detail"),
+                symbol = raw.optStringOrNull("symbol"),
+                dot = raw.optStringOrNull("dot"),
+                group = raw.optStringOrNull("group"),
+                logo = raw.optStringOrNull("logo"),
+                disabled = raw.optBoolean("disabled"),
+            )
         }
 
         onMainSheet(call) { activity ->
             openSheet?.dismiss()
-            openSheet = ModelSheet.present(
+            var sheet: BottomSheetDialog? = null
+            sheet = PickerSheet.present(
                 context = SheetUi.themed(activity, dark),
                 title = title,
                 searchPlaceholder = searchPlaceholder,
                 emptyText = emptyText,
-                models = models,
+                items = items,
                 selectedId = selectedId,
-                onPick = { id -> notifyListeners("modelPicked", JSObject().put("id", id)) },
-                onDismiss = { openSheet = null },
+                onResult = { id ->
+                    if (openSheet === sheet) openSheet = null
+                    call.resolve(JSObject().apply { put("id", id ?: JSONObject.NULL) })
+                },
             )
-            call.resolve()
+            openSheet = sheet
         }
     }
 

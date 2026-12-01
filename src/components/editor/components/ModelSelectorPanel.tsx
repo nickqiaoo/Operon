@@ -5,7 +5,7 @@ import { CheckIcon } from 'lucide-react';
 import { PromptInputButton } from '@/components/ai-elements/prompt-input';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
 import { useIsMobileShell } from '@/hooks/useIsMobile';
-import { hasNativeTabBar, NativeShell } from '@/lib/native';
+import { hasNativeTabBar, pickNative } from '@/lib/native';
 import { cn } from '@/lib/utils';
 import { ModelIcon, ProviderIcon } from '@/components/icons/ProviderLabel';
 import { providerLogoName } from '@/lib/provider-logos';
@@ -52,31 +52,22 @@ export function ModelSelectorPanel({
     if (!open) setModelSearch('');
   }, [open]);
 
-  // Packaged apps: the picker is a system sheet (ModelSheet.swift /
-  // ModelSheet.kt); the pick comes back as an event. The web sheet stays
-  // for the browser.
-  const nativeSheet = hasNativeTabBar();
-  useEffect(() => {
-    if (!nativeSheet) return;
-    const handle = NativeShell.addListener('modelPicked', ({ id }) => setModel(id));
-    return () => {
-      void handle.then((h) => h.remove()).catch(() => {});
-    };
-  }, [nativeSheet, setModel]);
+  // Packaged apps: the picker is the native list sheet (PickerSheet.swift /
+  // PickerSheet.kt); the web sheet stays for the browser and older shells.
   const openPicker = () => {
-    if (!nativeSheet) {
+    if (!hasNativeTabBar()) {
       setOpen((value) => !value);
       return;
     }
-    void NativeShell.presentModelSheet({
+    pickNative({
       title: intl.formatMessage({ id: 'editor.model.selectTitle', defaultMessage: 'Select model' }),
       searchPlaceholder: intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models...' }),
       emptyText: availableModels.length === 0
         ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings -> AI Providers.' })
         : intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' }),
       selectedId: model || undefined,
-      models: availableModels.map((m) => ({ id: m.id, label: m.label, group: m.group, logo: providerLogoName(m.provider) ?? undefined })),
-    }).catch(() => setOpen((value) => !value));
+      items: availableModels.map((m) => ({ id: m.id, label: m.label, group: m.group, logo: providerLogoName(m.provider) ?? undefined })),
+    }).then((id) => { if (id != null) setModel(id); }, () => setOpen((value) => !value));
   };
 
   const groupedModels = useMemo(() => {
@@ -160,7 +151,7 @@ export function ModelSelectorPanel({
 
   return (
     <Popover open={open} onOpenChange={(next) => {
-      if (next && nativeSheet) openPicker();
+      if (next && hasNativeTabBar()) openPicker();
       else setOpen(next);
     }}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>

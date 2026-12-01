@@ -643,7 +643,6 @@
   "editor.selectedText.remove": "Remove selection",
   "editor.session.agents": "Agents",
   "editor.session.agentsFinished": "Finished {count}",
-  "editor.session.badgeTitle": "{active, plural, =0 {} other {# running · }}{problems, plural, =0 {} other {# need attention · }}{total} total",
   "editor.session.builtin": "built-in",
   "editor.session.capabilities": "Capabilities",
   "editor.session.clearFinished": "Clear finished tasks",
@@ -2430,5 +2429,15 @@
   "environmentPicker.manageOnPhone": "Manage environments in Settings → Operon",
   "environmentPicker.removing": "Removing…",
   "environmentPicker.setDefault": "Set default",
-  "environmentPicker.trigger": "Execution environment"
+  "environmentPicker.trigger": "Execution environment",
+  "editor.session.status.allRunning": "Running",
+  "editor.session.status.attention": "{count} need attention",
+  "editor.session.status.failed": "{count} failed",
+  "editor.session.status.running": "{count} running",
+  "editor.session.rowState.running": "Running",
+  "editor.session.rowState.done": "Done",
+  "editor.session.rowState.failed": "Failed",
+  "editor.session.rowState.paused": "Paused",
+  "editor.session.rowState.waiting": "Needs you",
+  "editor.session.rowState.stopped": "Stopped"
 }

@@ -124,26 +124,29 @@ function AttachmentButton({ compact = false }: { compact?: boolean }) {
 
 const AUTO_MODE_COLORS = {
   dot: 'bg-status-ok',
+  nativeDot: '#10b981',
   button: 'bg-status-ok/10 text-status-ok hover:bg-status-ok/15 hover:text-status-ok',
 };
 
 const FULL_ACCESS_MODE_COLORS = {
   dot: 'bg-orange-500',
+  nativeDot: '#f97316',
   button: 'bg-orange-500/10 text-orange-700 hover:bg-orange-500/20 hover:text-orange-800 dark:text-orange-400 dark:hover:text-orange-300',
 };
 
 const PLAN_MODE_COLORS = {
   dot: 'bg-purple-500',
+  nativeDot: '#a855f7',
   button: 'bg-purple-500/10 text-purple-600 hover:bg-purple-500/20 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300',
 };
 
 const DEFAULT_MODE_COLORS = [
-  { dot: 'bg-muted-foreground/50', button: '' },
-  { dot: 'bg-blue-500', button: 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300' },
+  { dot: 'bg-muted-foreground/50', nativeDot: '#8e8e93', button: '' },
+  { dot: 'bg-blue-500', nativeDot: '#3b82f6', button: 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300' },
   PLAN_MODE_COLORS,
   FULL_ACCESS_MODE_COLORS,
-  { dot: 'bg-green-500', button: 'bg-green-500/10 text-green-600 hover:bg-green-500/20 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300' },
-  { dot: 'bg-pink-500', button: 'bg-pink-500/10 text-pink-600 hover:bg-pink-500/20 hover:text-pink-700 dark:text-pink-400 dark:hover:text-pink-300' },
+  { dot: 'bg-green-500', nativeDot: '#22c55e', button: 'bg-green-500/10 text-green-600 hover:bg-green-500/20 hover:text-green-700 dark:text-green-400 dark:hover:text-green-300' },
+  { dot: 'bg-pink-500', nativeDot: '#ec4899', button: 'bg-pink-500/10 text-pink-600 hover:bg-pink-500/20 hover:text-pink-700 dark:text-pink-400 dark:hover:text-pink-300' },
 ];
 
 function permissionModeColors(mode: string, index: number) {
@@ -488,6 +491,8 @@ export function ChatInputArea({
   const modePickerOptions = modeOptions.map((option, index) => ({
     ...option,
     icon: <span className={cn('size-2 rounded-full', permissionModeColors(option.value, index).dot)} />,
+    // The same dot in the native sheet, which can't take a class name.
+    nativeDot: permissionModeColors(option.value, index).nativeDot,
   }));
   const currentModeIndex = modeOptions.findIndex((option) => option.value === currentMode);
   const modeLabel = modeOptions[currentModeIndex]?.label ?? currentMode;
