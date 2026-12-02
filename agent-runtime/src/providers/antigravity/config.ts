@@ -2,12 +2,13 @@ import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import type { Model } from '../../types.js'
 import type { AcpDiscoveryContext, AcpModelDiscovery, AcpProviderConfig } from '../acp/index.js'
+import { parseAntigravityUsage } from './usage.js'
 
 /**
  * Google Antigravity over ACP.
  *
  * The agent is `agy_acp_server`, a separate ~765MB binary distributed through
- * the ACP registry — NOT the `agy` CLI, which has no ACP mode at all. Despite
+ * the ACP registry, launched directly without the CLI. Despite
  * the `.par` extension it is a native Mach-O/ELF executable and runs directly.
  * Users install it themselves (proprietary licence, 886MB unpacked), so there
  * is no `fallbackCommand`: without a configured path the provider stays
@@ -151,19 +152,19 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   },
   modelProbe: 'session',
   extractModels: extractAntigravityModels,
-  // No `parseUsage` / `parseContextTokens`: the agent reports none over ACP.
-  //
-  // Measured across a full turn with every client capability declared — the
-  // `session/prompt` response is `{stopReason}` with no `_meta`, no
-  // `session/update` carries one, and `session/new`'s `configOptions` offers
-  // only model and mode. ACP's `_meta` is the standard place for this (Grok
-  // fills it); Antigravity simply does not.
-  //
-  // The numbers do exist, but only in the server's debug log: it prints its
-  // raw WebSocket traffic with Google's backend, and a `usageUpdate` frame
-  // there carries promptTokenCount / candidatesTokenCount / thoughtsTokenCount
-  // keyed by `trajectoryId` (which equals the ACP session id). Scraping stderr
-  // for them was considered and deliberately declined — it would bind us to a
-  // debug log format rather than an API. If a future release fills `_meta`,
-  // implement these hooks and the badge lights up on its own.
+  // Predates ACP's `systemPrompt`: the server reads instructions from
+  // `_meta.antigravity.systemPrompt.append` on session/new|load|resume, and
+  // says so in its initialize `_meta`. Older servers that don't advertise it
+  // keep getting the first-prompt preamble.
+  systemPromptMeta: (instructions, initialize) => {
+    const meta = initialize.agentCapabilities?._meta
+    const antigravity = meta && typeof meta === 'object' ? (meta as Record<string, unknown>).antigravity : undefined
+    const systemPrompt =
+      antigravity && typeof antigravity === 'object' ? (antigravity as Record<string, unknown>).systemPrompt : undefined
+    const append = systemPrompt && typeof systemPrompt === 'object' ? (systemPrompt as Record<string, unknown>).append : undefined
+    return append === true ? { antigravity: { systemPrompt: { append: instructions } } } : undefined
+  },
+  // Quota only exists as the `/usage` report, which the ACP server answers
+  // itself (no model turn). See ./usage.ts for the format.
+  accountUsage: { command: '/usage', parse: parseAntigravityUsage },
 }

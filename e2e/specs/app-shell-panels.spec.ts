@@ -81,6 +81,19 @@ test('top-right panel toggles stay mounted and stationary during panel animation
   await toggle.click()
 })
 
+test('restoring the right panel resets its tab strip inset with the sidebar collapsed', async ({ page }) => {
+  await page.getByRole('button', { name: /^(Collapse sidebar|收起侧栏)$/ }).click()
+  await page.getByTestId('toggle-right-panel').click()
+  const strip = page.locator('[data-app-shell-tab-bar="right"]')
+  const inset = () => strip.evaluate(element => parseFloat(getComputedStyle(element).paddingLeft))
+  const splitInset = await inset()
+
+  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click()
+  await expect.poll(inset).toBeGreaterThan(splitInset)
+  await page.getByRole('button', { name: 'Restore right panel', exact: true }).click()
+  await expect.poll(inset).toBe(splitInset)
+})
+
 test('right panel opens and closes from the top-bar toggle', async ({ page }) => {
   expect((await panels(page))?.right.open).toBe(false)
 

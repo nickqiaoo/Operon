@@ -1,8 +1,11 @@
+import os from 'node:os'
+import path from 'node:path'
 import { piCatalog } from '../pi-catalog.js'
 import { createModelManager, type ChatModel } from 'operon-agents'
 import type { DecisionModel, ModelProviderRegistration } from 'operon-agents/advanced'
 import type { EffortLevel } from '@operon/agent-runtime'
 import { getProviderConfig, getProviderConfigs, isProviderUsable, type ProviderConfig } from '../provider-config.js'
+import { cloudProvider, cloudProviderSettings } from '../../../../shared/cloud-providers.js'
 import { customProviderBaseUrl } from '../../../../shared/provider-config.js'
 
 // Thinking effort levels operon offers in the picker. Subset of pi's
@@ -18,6 +21,49 @@ export interface ModelCapabilities {
   vision: boolean
 }
 
+type CredentialStore = NonNullable<NonNullable<Parameters<typeof createModelManager>[0]>['credentials']>
+type StoredCredential = Awaited<ReturnType<CredentialStore['read']>>
+
+/** Google's client takes the path as is. */
+function expandHome(value: string): string {
+  return value.startsWith('~/') ? path.join(os.homedir(), value.slice(2)) : value
+}
+
+/** A usable cloud provider's credential: its key, if its sign-in method has one, and its settings. */
+function cloudCredential(providerId: string): StoredCredential {
+  const cloud = cloudProvider(providerId)
+  const cfg = getProviderConfig(providerId)
+  if (!cloud || !isProviderUsable(providerId, cfg)) return undefined
+  const { apiKey, env = {} } = cloudProviderSettings(cloud, cfg)
+  const keyFile = env.GOOGLE_APPLICATION_CREDENTIALS
+  return {
+    type: 'api_key',
+    ...(apiKey ? { key: apiKey } : {}),
+    env: keyFile ? { ...env, GOOGLE_APPLICATION_CREDENTIALS: expandHome(keyFile) } : env,
+  }
+}
+
+/**
+ * Where Pi looks up cloud providers' credentials on each request. A registered key can't carry
+ * their settings (Pi drops the rest of the credential when a request brings its own key), so they
+ * are read from here instead. Read-only: Settings is the only place that changes them.
+ */
+const credentials: CredentialStore = {
+  read: async (providerId) => cloudCredential(providerId),
+  list: async () => Object.keys(getProviderConfigs()).flatMap((providerId) => {
+    const credential = cloudCredential(providerId)
+    return credential ? [{ providerId, type: credential.type }] : []
+  }),
+  modify: async (providerId, change) => {
+    const current = cloudCredential(providerId)
+    if (await change(current)) throw new Error(`Credentials for ${providerId} are changed in Settings`)
+    return current
+  },
+  delete: async (providerId) => {
+    throw new Error(`Credentials for ${providerId} are changed in Settings`)
+  },
+}
+
 /**
  * The one model manager of this process; the harness runs on it.
  *
@@ -25,7 +71,7 @@ export interface ModelCapabilities {
  * a provider with one is a custom endpoint; this file only registers which applies and which
  * key and address the user set.
  */
-export const modelManager = createModelManager()
+export const modelManager = createModelManager({ credentials })
 
 function splitModelId(modelId: string): { providerId: string; model: string } {
   const slash = modelId.indexOf('/')
@@ -65,7 +111,7 @@ function registrationFor(providerId: string, cfg: ProviderConfig): ModelProvider
     allowUnlisted: true,
     ...UNLISTED_MODEL_LIMITS,
     input: [...UNLISTED_MODEL_LIMITS.input],
-    ...(cfg.apiKey ? { apiKey: cfg.apiKey } : {}),
+    ...(cfg.apiKey && !cloudProvider(providerId) ? { apiKey: cfg.apiKey } : {}),
   }
   // A user-added endpoint: nothing in pi's catalogs applies to it.
   if (cfg.custom) {

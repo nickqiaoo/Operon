@@ -80,6 +80,24 @@ export type ClaudeRateLimits = {
   subscriptionType?: string;
 };
 
+/**
+ * Quota an ACP agent reports through its own slash command (Antigravity's
+ * `/usage`), one bucket per window per model group.
+ */
+export type AcpAccountUsage = {
+  buckets: Array<{
+    group: string;
+    label: string;
+    /** 0-100. */
+    remainingPercent?: number;
+    /** Epoch ms. */
+    resetsAt?: number;
+    disabled?: boolean;
+  }>;
+  /** Epoch ms of the reading. */
+  fetchedAt: number;
+};
+
 export type ContextUsageMetadata = {
   usage?: LanguageModelUsage;
   contextUsage?: {
@@ -167,7 +185,7 @@ const isContextUsage = (
   return (
     typeof value.promptTokens === 'number' &&
     Number.isFinite(value.promptTokens) &&
-    value.promptTokens > 0 &&
+    (value.promptTokens > 0 || (value.promptTokens === 0 && typeof value.contextWindow === 'number' && value.contextWindow > 0)) &&
     isNumberOrUndefined(value.contextWindow) &&
     isNumberOrUndefined(value.percentUsed) &&
     isNumberOrUndefined(value.numTurns)

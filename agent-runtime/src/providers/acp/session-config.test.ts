@@ -7,7 +7,7 @@ import { buildAcpDescriptor } from './discovery.js'
 import type { AcpProviderConfig } from './types.js'
 
 const acquire = vi.hoisted(() => vi.fn())
-vi.mock('./connection-registry.js', () => ({ acquireAcpConnection: acquire, disposeAllAcpConnections: vi.fn() }))
+vi.mock('./connection-registry.js', () => ({ acquireAcpConnection: acquire, disposeAllAcpConnections: vi.fn(), isRetiredConnection: () => false }))
 
 const config: AcpProviderConfig = {
   providerId: 'test', cliId: 'test', label: 'Test', logo: 'test', agentArgs: [], fallbackCommand: 'test',

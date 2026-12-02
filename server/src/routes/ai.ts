@@ -450,6 +450,12 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     return c.json(result, result.success ? 200 : 400)
   })
 
+  // GET /api/ai/antigravity-usage — account quota from the agent's own /usage report
+  router.get('/antigravity-usage', async (c) => {
+    const result = await aiService.getAntigravityUsageLimits({ force: c.req.query('force') === '1' })
+    return c.json(result, result.success ? 200 : 400)
+  })
+
   // GET /api/ai/goal/:chatId — current thread goal (for banner rehydration)
   router.get('/goal/:chatId', async (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)

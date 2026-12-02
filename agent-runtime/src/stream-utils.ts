@@ -29,9 +29,10 @@ const parseContextUsage = (value: unknown): Record<string, number> | undefined =
   if (!isRecord(value)) return undefined
 
   const promptTokens = toFiniteNumber(value.promptTokens)
-  if (promptTokens === undefined || promptTokens <= 0) return undefined
+  if (promptTokens === undefined || promptTokens < 0) return undefined
 
   const contextWindow = toFiniteNumber(value.contextWindow)
+  if (promptTokens === 0 && !(contextWindow !== undefined && contextWindow > 0)) return undefined
   const percentUsed = toFiniteNumber(value.percentUsed)
   const numTurns = toFiniteNumber(value.numTurns)
 

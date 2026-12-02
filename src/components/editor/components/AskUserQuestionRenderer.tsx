@@ -43,6 +43,8 @@ interface Question {
   /** OpenCode uses "multiple" instead of "multiSelect" */
   multiple?: boolean;
   placeholder?: string;
+  /** False when only the listed options are valid answers (ACP permission choices); hides the free-text answer. */
+  allowOther?: boolean;
 }
 
 /** Stable key for a question — prefer protocol id, fall back to question text */
@@ -235,11 +237,13 @@ export function AskUserQuestionRenderer({
                       )}
                     </QuestionnaireChoice>
                   ))}
-                  <QuestionnaireInput
-                    aria-label={textOnly ? question.question : otherPlaceholder}
-                    placeholder={question.placeholder ?? (textOnly ? answerPlaceholder : otherPlaceholder)}
-                    className="h-9 min-h-0 text-sm"
-                  />
+                  {(textOnly || question.allowOther !== false) && (
+                    <QuestionnaireInput
+                      aria-label={textOnly ? question.question : otherPlaceholder}
+                      placeholder={question.placeholder ?? (textOnly ? answerPlaceholder : otherPlaceholder)}
+                      className="h-9 min-h-0 text-sm"
+                    />
+                  )}
                 </QuestionnaireChoices>
                 <QuestionnaireError className="mt-0 text-xs" />
               </QuestionnaireItem>

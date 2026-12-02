@@ -1,0 +1,66 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { Loader2 } from "lucide-react"
+import { FormattedMessage } from "react-intl"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { api } from "@/lib/api"
+import { aiUsageKeys } from "@/lib/chat-queries"
+import { providerKeys, useAntigravityAuthStatus } from "@/lib/provider-queries"
+
+type AccountAction = "login" | "logout" | "switch"
+
+export function AntigravityAccountActions() {
+    const queryClient = useQueryClient()
+    const status = useAntigravityAuthStatus()
+
+    const { mutate: changeAccount, isPending: pending } = useMutation({
+        mutationFn: (action: AccountAction) => api.antigravityAuthAction(action),
+        onSuccess: (_result, action) => {
+            toast.success(action === "logout" ? "Signed out of Antigravity." : "Google sign-in completed.")
+        },
+        onError: (error) => {
+            toast.error(error instanceof Error ? error.message : String(error))
+        },
+        // Runs on failure too: switching may sign out before the new sign-in fails.
+        onSettled: async (_result, error, action) => {
+            const signedIn = !error && action !== "logout"
+            // Drops the old account's reading and loads the new one.
+            void queryClient.resetQueries({ queryKey: aiUsageKeys.antigravity(), exact: true })
+            const models = { queryKey: providerKeys.models("antigravity"), exact: true }
+            await queryClient.cancelQueries(models)
+            await Promise.all([
+                queryClient.invalidateQueries({ ...models, refetchType: signedIn ? "active" : "none" }),
+                queryClient.invalidateQueries({ queryKey: providerKeys.antigravityAuth() }),
+            ])
+        },
+    })
+
+    return (
+        <section className="space-y-2 border-t border-border/40 pt-5">
+            <h2 className="text-sm font-semibold">Google account</h2>
+            {status.data ? (
+                <div className="flex flex-wrap gap-2" aria-busy={pending}>
+                    {status.data.signedIn ? (
+                        <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("switch")}>Switch account</Button>
+                    ) : (
+                        <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("login")}>Sign in with Google</Button>
+                    )}
+                    {/* Another method (API key, business…) can be signed out of as well. */}
+                    {(status.data.signedIn || (status.data.authType !== null && status.data.authType !== "oauth-personal")) && (
+                        <Button size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => changeAccount("logout")}>Sign out</Button>
+                    )}
+                </div>
+            ) : status.isError ? (
+                <div className="flex items-center gap-2 text-xs text-destructive">
+                    {status.error.message}
+                    <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => void status.refetch()}>Retry</Button>
+                </div>
+            ) : (
+                <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <FormattedMessage id="common.loading" defaultMessage="Loading…" />
+                </div>
+            )}
+        </section>
+    )
+}

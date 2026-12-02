@@ -70,3 +70,17 @@ export interface BuiltinProviderInfo {
   defaultBaseUrl: string
   logo: string
 }
+
+/** One provider's saved config, as Settings reads it. */
+export interface ProviderConfigState {
+  hasApiKey: boolean
+  /** Everything needed to send a request is there. */
+  usable: boolean
+  apiKey?: string
+  baseUrl?: string
+  enabled: boolean
+  manualModels?: string[]
+  custom?: CustomProviderInfo
+  authMethod?: string
+  env?: Record<string, string>
+}

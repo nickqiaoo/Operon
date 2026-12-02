@@ -238,6 +238,8 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const pluginList = plugins.data ?? []
 
   const mcpConnected = servers.filter((s) => s.status === 'connected').length
+  // An ACP agent reports no server status, so "0/3 connected" would read as three failures.
+  const mcpStatusUnknown = servers.length > 0 && servers.every((s) => s.status === 'configured')
   const mcpProblems = servers.filter(isMcpProblem).length
   const runningTasks = taskList.filter((t) => t.status === 'running').length
   const runningAgents = subagentList.filter((s) => s.status === 'running').length
@@ -314,7 +316,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
           ) : (
             <>
               <Stat tone={mcpProblems > 0 ? 'warn' : undefined}>
-                MCP {providerId === 'codex' && !servers.length ? '—' : `${mcpConnected}/${servers.length}`}
+                MCP {providerId === 'codex' && !servers.length ? '—' : mcpStatusUnknown ? servers.length : `${mcpConnected}/${servers.length}`}
               </Stat>
               {fullSessionInspector ? (
                 <>
@@ -411,8 +413,8 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
             emptyText={providerId === 'codex'
               ? <FormattedMessage id="editor.session.mcpUnreported" defaultMessage="No MCP status reported for this session yet." />
               : <FormattedMessage id="editor.session.mcpEmpty" defaultMessage="No MCP servers configured." />}
-            // Codex and Qoder report MCP status only; neither exposes a reconnect.
-            canReconnect={providerId !== 'codex' && providerId !== 'qoder'}
+            // Only these can reconnect a server; Codex, Qoder and the ACP agents report status only.
+            canReconnect={providerId === 'claude-code' || providerId === 'opencode' || providerId === 'custom'}
             canToggle={providerId === 'claude-code' || providerId === 'opencode'}
           />
           {fullSessionInspector ? (
@@ -627,6 +629,7 @@ const MCP_RANK: Record<McpServerDTO['status'], number> = {
   connected: 4,
   disabled: 5,
   cancelled: 6,
+  configured: 4,
 }
 
 function McpSection({
@@ -710,6 +713,7 @@ const MCP_STATUS_LABEL: Record<McpServerDTO['status'], { id: string; defaultMess
   pending: { id: 'editor.session.mcpStatus.pending', defaultMessage: 'Connecting' },
   disabled: { id: 'editor.session.mcpStatus.disabled', defaultMessage: 'Disabled' },
   cancelled: { id: 'editor.session.mcpStatus.cancelled', defaultMessage: 'Cancelled' },
+  configured: { id: 'editor.session.mcpStatus.configured', defaultMessage: 'Configured' },
 }
 
 /**

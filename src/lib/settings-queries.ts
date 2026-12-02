@@ -26,6 +26,7 @@ export const settingsKeys = {
   mcpPluginServers: () => ['settings', 'mcp', 'plugin-servers'] as const,
   diffPreview: () => ['settings', 'diff-preview'] as const,
   claudeToggles: () => ['settings', 'claude-toggles'] as const,
+  codexToggles: () => ['settings', 'codex-toggles'] as const,
   cliAutoUpdate: () => ['settings', 'cli-auto-update'] as const,
   /** Where each agent CLI resolves to — one request covers every adapter. */
   cliPaths: () => ['settings', 'cli-paths'] as const,
@@ -44,6 +45,14 @@ export function useClaudeToggles() {
   return useQuery({
     queryKey: settingsKeys.claudeToggles(),
     queryFn: () => api.claudeTogglesGet(),
+  })
+}
+
+/** Operon's Codex switches; saving writes the server's answer back. */
+export function useCodexToggles() {
+  return useQuery({
+    queryKey: settingsKeys.codexToggles(),
+    queryFn: () => api.codexTogglesGet(),
   })
 }
 

@@ -20,5 +20,5 @@ export function TitlebarRow({
     return extra > 0 ? `max(${defaultPadding}, ${extra}px)` : defaultPadding
   })
 
-  return <motion.div {...props} style={clearSidebarToggle ? { ...style, paddingLeft } : style} />
+  return <motion.div {...props} style={{ ...style, paddingLeft }} />
 }

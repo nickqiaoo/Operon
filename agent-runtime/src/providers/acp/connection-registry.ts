@@ -36,6 +36,7 @@ export interface AcpLease {
 }
 
 interface Entry {
+  providerId: string
   connection: AcpConnection
   initialize: Promise<acp.InitializeResponse>
   refCount: number
@@ -77,6 +78,7 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
       },
     })
     entry = {
+      providerId: options.providerId,
       connection,
       // Handshake once per process, not once per conversation.
       initialize: connection.agent.request('initialize', {
@@ -92,6 +94,27 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
     )
   }
 
+  return leaseEntry(key, entry)
+}
+
+/**
+ * A lease on an agent process this provider already has running, or null —
+ * never spawns. For reads that are only worth making while the agent is up
+ * anyway (account quota), so that asking cannot start a process of its own.
+ */
+export async function leaseRunningAcpConnection(providerId: string): Promise<AcpLease | null> {
+  for (const [key, entry] of connections) {
+    if (entry.providerId !== providerId || entry.refCount <= 0) continue
+    try {
+      return await leaseEntry(key, entry)
+    } catch {
+      // That one failed its handshake; another may not have.
+    }
+  }
+  return null
+}
+
+async function leaseEntry(key: string, entry: Entry): Promise<AcpLease> {
   const held = entry
   held.refCount += 1
   let released = false
@@ -101,6 +124,7 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
     held.refCount -= 1
     if (held.refCount > 0) return
     if (connections.get(key) === held) connections.delete(key)
+    retired.delete(held.connection)
     void held.connection.dispose()
   }
 
@@ -114,8 +138,24 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
   }
 }
 
+// Existing turns keep their process until their session next connects.
+const retired = new Set<AcpConnection>()
+export function retireAcpConnections(providerId: string): void {
+  for (const [key, entry] of connections) {
+    if (entry.providerId !== providerId) continue
+    connections.delete(key)
+    retired.add(entry.connection)
+  }
+}
+
+export function isRetiredConnection(connection: AcpConnection): boolean {
+  return retired.has(connection)
+}
+
 /** Drops every connection without waiting for its holders: runtime disposal (app shutdown), and tests. */
 export function disposeAllAcpConnections(): void {
+  for (const connection of retired) void connection.dispose()
+  retired.clear()
   for (const [key, entry] of connections) {
     connections.delete(key)
     void entry.connection.dispose()

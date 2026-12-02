@@ -6,8 +6,9 @@ import { ConfigEditor } from "./ConfigEditor"
 import { CliPathSetting } from "./CliPathSetting"
 import { CliAutoUpdateSettings } from "./CliAutoUpdateSettings"
 import { ClaudeTogglesSettings } from "./ClaudeTogglesSettings"
+import { CodexTogglesSettings } from "./CodexTogglesSettings"
 import { AcpAgentInstaller } from "./AcpAgentInstaller"
-import { AntigravityAuthStatus } from "./AntigravityAuthStatus"
+import { AntigravityAccountActions } from "./AntigravityAccountActions"
 import { WebToolSettings } from "./WebToolSettings"
 import { AutoReviewSettings } from "./AutoReviewSettings"
 import { SshEnvironmentSettings } from "./SshEnvironmentSettings"
@@ -96,6 +97,7 @@ export const AGENT_SETTINGS: readonly AgentSettingsEntry[] = [
                 {cliPath("codex", "Codex", "/usr/local/bin/codex")}
                 <CodexAccountsSettings />
                 <CliAutoUpdateSettings adapterId="codex" name="Codex" />
+                <CodexTogglesSettings />
                 <ConfigEditor configDir=".codex" files={CODEX_FILES} />
             </>
         ),
@@ -148,7 +150,7 @@ export const AGENT_SETTINGS: readonly AgentSettingsEntry[] = [
         content: () => (
             <>
                 <AcpAgentInstaller agentId="antigravity" />
-                <AntigravityAuthStatus />
+                <AntigravityAccountActions />
                 <CliPathSetting
                     adapterId="antigravity"
                     label={<FormattedMessage id="settings.cli.antigravityPathLabel" defaultMessage="Antigravity ACP Server Path" />}

@@ -260,6 +260,30 @@ export interface TurnSettingsUpdateParams {
   serviceTier?: ProtocolServiceTier | null;
 }
 
+/**
+ * One model response on top of a finished thread (experimental, Codex 0.164+):
+ * it reads the thread's history and prompt cache and is not added to it. The
+ * source must be a persistent root thread and the turn its latest finished one.
+ */
+export interface ThreadSampleParams {
+  threadId: string;
+  expectedTurnId: string;
+  prompt: string;
+  effort?: string | null;
+  /** Labels the request; ours says it came from Operon. */
+  threadSource?: string | null;
+  disableMcp?: boolean;
+}
+
+export interface ThreadSampleResult {
+  sourceTurnId: string;
+  /** Null when the model tried to call a tool, or answered nothing. */
+  text: string | null;
+  inputTokens?: number | null;
+  cachedInputTokens?: number | null;
+  outputTokens?: number | null;
+}
+
 export interface TurnSettingsUpdateResult {
   /** `targetUnavailable`: the turn already ended (or never existed). */
   status: 'applied' | 'targetUnavailable';

@@ -2,6 +2,7 @@ import type * as acp from '@agentclientprotocol/sdk/unstable'
 import type { RuntimeContext } from '../../context.js'
 import { createRuntimeLogger } from '../../logger.js'
 import type { ProviderDescriptor } from '../../types.js'
+import { AcpReplyCollector, captureAcpAccountUsage, trackAcpProbe } from './account-usage.js'
 import { toSlashCommands } from './commands.js'
 import { configValues, findConfigOption, thinkingConfig } from './config-options.js'
 import { ACP_PROTOCOL_VERSION, AcpConnection } from './connection.js'
@@ -95,7 +96,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
  * deep as `config.modelProbe` requires, then tear the process down. Returns an
  * empty context on failure so callers fall back to static defaults.
  */
-export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderConfig): Promise<AcpDiscoveryContext> {
+export function probeAcpModels(ctx: RuntimeContext, config: AcpProviderConfig): Promise<AcpDiscoveryContext> {
+  const probe = runProbe(ctx, config)
+  return config.accountUsage ? trackAcpProbe(config.providerId, probe) : probe
+}
+
+async function runProbe(ctx: RuntimeContext, config: AcpProviderConfig): Promise<AcpDiscoveryContext> {
   const empty: AcpDiscoveryContext = { initialize: null, session: null, commands: null }
   // Commands only exist inside a session, so wanting them forces the deeper probe.
   const needsSession = config.modelProbe === 'session' || config.probeCommands === true
@@ -117,6 +123,7 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
   // The push can in principle beat the newSession response, so capture it from
   // the first notification rather than starting to listen once newSession returns.
   let commands: acp.AvailableCommand[] | null = null
+  const replies = new AcpReplyCollector()
   let onCommands: (() => void) | null = null
   const commandsPushed = new Promise<void>((resolve) => {
     onCommands = resolve
@@ -170,6 +177,7 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
       // connection buffers those and replays them on registration.
       connection.registerSession(session.sessionId, {
         onSessionUpdate: (params) => {
+          replies.onUpdate(params.update)
           if (params.update.sessionUpdate === 'config_option_update') {
             if (session) session.configOptions = params.update.configOptions
             return
@@ -193,6 +201,8 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
         )
       }
     }
+    // The probe holds a session anyway; a quota reading on it costs no process.
+    if (session) await captureAcpAccountUsage(config, connection, session.sessionId, replies)
     return { initialize, session, commands }
   } catch (error) {
     const tail = stderrTail.length > 0 ? `\n${stderrTail.join('\n')}` : ''
@@ -242,6 +252,9 @@ export function buildAcpDescriptor(
     currentModelId: model?.currentValue ?? resolved.currentModelId,
     currentModeId: mode?.currentValue ?? resolved.currentModeId,
     ...thinkingConfig(ctx?.session?.configOptions ?? []),
-    features: { ...config.features, steer: false, followup: true, ...(options.length > 0 ? { dynamicSwitch: true } : {}) },
+    // Every ACP session has a Session panel: its MCP servers come from what we
+    // handed the agent (see `AcpRuntimeSession.native`), the context gauge from
+    // `usage_update`.
+    features: { ...config.features, steer: false, followup: true, sessionPanel: true, ...(options.length > 0 ? { dynamicSwitch: true } : {}) },
   }
 }

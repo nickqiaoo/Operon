@@ -58,6 +58,8 @@ describe('probeAcpModels sign-in parking', () => {
   const config: AcpProviderConfig = {
     ...ANTIGRAVITY_CONFIG,
     providerId: 'login-probe-test',
+    modelProbe: 'session',
+    accountUsage: undefined,
     agentArgs: ['-e', AGENT_SCRIPT],
     patchEnv: undefined,
   }

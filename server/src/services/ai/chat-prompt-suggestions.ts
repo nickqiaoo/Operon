@@ -1,5 +1,6 @@
-// Each conversation's "what you might type next", as Claude Code last guessed it.
+// Each conversation's "what you might type next", as its agent last guessed it.
 //
+// Codex's guesses come from codex-prompt-suggestions.ts; Claude Code's work like this.
 // With `promptSuggestions` on, the Claude Code CLI predicts the user's next prompt
 // after every turn (not the first one, not in plan mode, not near the usage
 // limit). The composer shows it as grey placeholder text that Tab fills in. It
@@ -39,6 +40,11 @@ export function subscribePromptSuggestions(listener: (change: PromptSuggestionCh
   return () => {
     listeners.delete(listener)
   }
+}
+
+/** Whether a client is connected to show one. */
+export function hasPromptSuggestionSubscribers(): boolean {
+  return listeners.size > 0
 }
 
 /** Every chat holding a suggestion, for a stream's connect-time snapshot. */

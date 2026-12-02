@@ -306,11 +306,11 @@ export function useRecentDerivedState<TTodoPart>({
     }
     // promptTokens from provider is authoritative; otherwise inputTokens
     // is already the total (noCacheInput + cacheRead + cacheWrite) in the AI SDK
-    const estimatedTokens = meta.contextUsage?.promptTokens ?? (usage?.inputTokens ?? 0)
+    const estimatedTokens = usage?.inputTokens ?? 0
     return {
       usage,
       maxTokens: meta.contextUsage?.contextWindow,
-      usedTokens: estimatedTokens > 0 ? estimatedTokens : undefined,
+      usedTokens: meta.contextUsage?.promptTokens ?? (estimatedTokens > 0 ? estimatedTokens : undefined),
     }
   }, [latestContextMetadata])
 

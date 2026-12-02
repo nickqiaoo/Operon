@@ -59,6 +59,8 @@ export interface ProviderModelsResponse {
     dynamicSwitch?: boolean
     contextUsage?: boolean
     sideChat?: boolean
+    /** Context and quota live in the Session panel, not over the composer. */
+    sessionPanel?: boolean
   }
   configOptions?: ProviderConfigOptionResponse[]
   // Set by the backend SWR cache when the provider's model list isn't ready yet
@@ -73,6 +75,8 @@ export const providerKeys = {
   models: (providerId: string, nodeId?: string) =>
     nodeId ? ['providers', 'models', providerId, nodeId] as const : ['providers', 'models', providerId] as const,
   decisionModels: () => ['providers', 'decision-models'] as const,
+  configs: () => ['providers', 'configs'] as const,
+  antigravityAuth: () => ['providers', 'antigravity-auth'] as const,
 }
 
 // Availability flips when a CLI is installed or a key is saved; the save paths
@@ -231,6 +235,16 @@ export function useProviderEffortOptions(providerId: string | undefined, modelId
     const model = data.configOptions?.find((c) => c.category === 'model')?.options.find((o) => o.value === modelId)
     return effortOptionsForModel(levels.map((o) => ({ value: o.value, label: o.name })), modelId, model?.supportedEffortLevels)
   }, [data, modelId])
+}
+
+/** The model providers Settings can set up, and what is saved for each. */
+export function useProviderConfigs() {
+  return useQuery({ queryKey: providerKeys.configs(), queryFn: () => api.providerConfigGetAll() })
+}
+
+/** Antigravity's local sign-in state. Always re-read on mount: a chat can sign in too. */
+export function useAntigravityAuthStatus() {
+  return useQuery({ queryKey: providerKeys.antigravityAuth(), queryFn: () => api.antigravityAuthStatus(), staleTime: 0 })
 }
 
 /**

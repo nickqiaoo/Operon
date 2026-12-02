@@ -37,7 +37,8 @@ import { PendingInputSync } from "@/components/editor/components/PendingInputSyn
 import { ExternalAgentsSync } from "@/components/editor/components/ExternalAgentsSync"
 import { RemoteNodeFeeds } from "@/components/editor/components/RemoteNodeFeeds"
 import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
-import { machineDisplayName, useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
+import { useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
+import { machineDisplayName } from "@/lib/machine-device"
 import { useMobileMachineTrees } from "./remote-machines"
 import { setAnalyticsScreen } from "@/lib/analytics"
 

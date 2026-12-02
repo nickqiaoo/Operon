@@ -9,6 +9,7 @@ import { latestUserInput, normalizeUiMessagesFileAttachments } from './message-u
 import { isAgentOwnedChat } from '../channel/agent-orchestrator.js'
 import { RuntimeInjectionUnavailableError, type AgentInput, type InputDeliveryReceipt } from '@operon/agent-runtime'
 import type { AccountRateLimitsReadResult } from '@operon/agent-runtime/codex'
+import type { AcpAccountUsage } from '@operon/agent-runtime/acp'
 import type {
   DetailedContextUsage,
   SessionPatch,
@@ -266,6 +267,28 @@ export async function getCodexUsageLimits(options?: { force?: boolean }): Promis
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[AI] getCodexUsageLimits failed:', message)
+    return { success: false, error: message }
+  }
+}
+
+/**
+ * Read Antigravity quota. ACP has no quota method, so the runtime runs the
+ * agent's own `/usage` command and parses its report (never the agent's
+ * credentials against its backend). Fresh only while an Antigravity process is
+ * up; otherwise the last reading, and null before the first one — which is not
+ * an error, just nothing to show yet.
+ */
+export async function getAntigravityUsageLimits(options?: { force?: boolean }): Promise<{
+  success: boolean
+  data?: AcpAccountUsage | null
+  error?: string
+}> {
+  try {
+    const data = await getRuntime().native('antigravity').accountUsage(options?.force ? { force: true } : undefined)
+    return { success: true, data }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[AI] getAntigravityUsageLimits failed:', message)
     return { success: false, error: message }
   }
 }

@@ -26,6 +26,8 @@ export interface McpServerDTO {
     | 'needs-auth'
     | 'needs-client-registration'
     | 'cancelled'
+    /** Handed to an agent that never reports how its servers are doing (ACP). */
+    | 'configured'
   error?: string
 }
 

@@ -2,9 +2,10 @@ import type { CodexAccountsView, CodexResetOutcome } from '@operon/agent-runtime
 import type { WorkspaceTask } from '@/stores/project-store'
 import type { KeyedProvider, WebToolSettings, WebToolUpdate } from '@shared/web-tools'
 import type { ClaudeToggles } from '@shared/claude-toggles'
+import type { CodexToggles } from '@shared/codex-toggles'
 import type { CliAutoUpdateAdapterId, CliAutoUpdateState, CliAutoUpdateStatus } from '@shared/cli-auto-update'
 import type { SubagentTranscript } from '@shared/background-tasks'
-import type { BuiltinProviderInfo, CustomProviderInfo } from '@shared/provider-config'
+import type { BuiltinProviderInfo, CustomProviderInfo, ProviderConfigState } from '@shared/provider-config'
 import { asRecord, createHttpClient, localTransport, requestVia, transportFor, type ApiTransport } from './api-client.js'
 import { terminalClientFor } from './terminal-ws.js'
 import type { CronjobTask, CronjobUpsertInput, CronjobExecutionHistoryItem } from '@/types/cronjob'
@@ -23,8 +24,9 @@ import type { FileUIPart, UIMessage } from 'ai'
 import type {
   DelegationMachine, DirectInfo, DirectLinkStatus, DirectRouteMode, IncomingDelegation, MachinePairingCode, MachinePairingCodeStatus, MachinePeer,
 } from '@shared/delegations'
+import type { MacFamily } from '@shared/mac-family'
 import type { DetailedContextUsage } from '@/types/context-usage'
-import type { ClaudeRateLimits, CodexRateLimits } from '@/components/editor/utils/chatMetadata'
+import type { AcpAccountUsage, ClaudeRateLimits, CodexRateLimits } from '@/components/editor/utils/chatMetadata'
 import type { CodexGoal } from '@/types/goal'
 import type { ExtensionMarketplaceDTO, ExtensionSettingsDTO, ExtensionSettingsIssue, OperonExtensionDTO } from '@/types/extension'
 import type { PeersRosterDTO } from '@/types/peers'
@@ -126,13 +128,6 @@ export interface AcpAgentEntry {
   installed: { version: string; cmd: string; installedAt: string } | null
   resolvedPath?: string
   progress: AcpInstallProgress
-}
-
-export interface AntigravityAuthStatus {
-  state: 'ready' | 'needs-login' | 'incomplete' | 'not-configured'
-  authType?: 'oauth-personal' | 'gemini-api-key' | 'oauth-business' | 'agent-platform'
-  settingsPath: string
-  detail?: string
 }
 
 export interface ChromeUseFailure {
@@ -419,6 +414,8 @@ export function createApi(transport: ApiTransport) {
 
   return {
       delegationMachines: () => get<{ machines: DelegationMachine[] }>('/delegations/local/machines'),
+      /** The OS's picture of a kind of Mac; null where it has none. */
+      macIcon: (family: MacFamily) => get<{ icon: string | null }>(`/mac-icons/${family}`),
       delegationSettings: () => get<{ enabled: boolean; recent: IncomingDelegation[] }>('/delegations/local/settings'),
       setDelegationSettings: (enabled: boolean) => post<{ enabled: boolean; recent: IncomingDelegation[] }>('/delegations/local/settings', { enabled }),
       /** Machines this one is paired with (and those it revoked). */
@@ -615,6 +612,10 @@ export function createApi(transport: ApiTransport) {
         softGet<{ success: boolean; data?: CodexRateLimits; error?: string }>(
           `/ai/codex-usage${force ? '?force=1' : ''}`,
         ),
+      aiGetAntigravityUsage: (force = false) =>
+        softGet<{ success: boolean; data?: AcpAccountUsage | null; error?: string }>(
+          `/ai/antigravity-usage${force ? '?force=1' : ''}`,
+        ),
       aiGetGoal: (chatId: number) =>
         softGet<{ success: boolean; goal?: CodexGoal | null; error?: string }>(`/ai/goal/${chatId}`),
       aiClearGoal: (chatId: number) =>
@@ -628,13 +629,13 @@ export function createApi(transport: ApiTransport) {
 
       // --- Provider Configs (HTTP) ---
       providerConfigGetAll: () =>
-        get<{ providers: BuiltinProviderInfo[]; configs: Record<string, { hasApiKey: boolean; apiKey?: string; baseUrl?: string; enabled: boolean; manualModels?: string[]; custom?: CustomProviderInfo }> }>('/provider-configs'),
-      providerConfigSave: (providerId: string, config: { apiKey?: string; baseUrl?: string; enabled?: boolean; manualModels?: string[]; custom?: CustomProviderInfo }) =>
+        get<{ providers: BuiltinProviderInfo[]; configs: Record<string, ProviderConfigState> }>('/provider-configs'),
+      providerConfigSave: (providerId: string, config: { apiKey?: string; baseUrl?: string; enabled?: boolean; manualModels?: string[]; custom?: CustomProviderInfo; authMethod?: string; env?: Record<string, string> }) =>
         put<{ success: boolean }>(`/provider-configs/${encodeURIComponent(providerId)}`, config),
       /** Only `custom-*` providers can be removed. */
       providerConfigDelete: (providerId: string) =>
         del<{ success: boolean }>(`/provider-configs/${encodeURIComponent(providerId)}`),
-      providerConfigFetchModels: (providerId: string, config?: { apiKey?: string; baseUrl?: string; custom?: CustomProviderInfo }) =>
+      providerConfigFetchModels: (providerId: string, config?: { apiKey?: string; baseUrl?: string; custom?: CustomProviderInfo; authMethod?: string; env?: Record<string, string> }) =>
         softPost<{ models?: Array<{ id: string; name: string; description?: string }>; error?: string }>(
           `/provider-configs/${encodeURIComponent(providerId)}/models`,
           config ?? {}
@@ -764,11 +765,10 @@ export function createApi(transport: ApiTransport) {
         post<{ started?: boolean; error?: string }>(`/acp-agents/${encodeURIComponent(id)}/install`, {}),
       acpAgentProgress: (id: string) =>
         get<AcpInstallProgress>(`/acp-agents/${encodeURIComponent(id)}/progress`),
-      /** Sign-in readiness — checked before spawning so a login page never appears unannounced. */
       antigravityAuthStatus: () =>
-        get<AntigravityAuthStatus>('/acp-agents/antigravity/auth'),
-      antigravityAuthSet: (type: string) =>
-        put<AntigravityAuthStatus>('/acp-agents/antigravity/auth', { type }),
+        get<{ signedIn: boolean; authType: string | null }>('/acp-agents/antigravity/auth'),
+      antigravityAuthAction: (action: 'login' | 'logout' | 'switch') =>
+        post<{ success: true }>('/acp-agents/antigravity/auth', { action }),
       acpAgentUninstall: (id: string) =>
         del<{ success: boolean }>(`/acp-agents/${encodeURIComponent(id)}`),
 
@@ -1057,6 +1057,10 @@ export function createApi(transport: ApiTransport) {
       // --- Claude Code switches (Settings → Claude Code), injected into Claude sessions as env vars ---
       claudeTogglesGet: () => get<ClaudeToggles>('/claude-toggles'),
       claudeTogglesSave: (patch: Partial<ClaudeToggles>) => put<ClaudeToggles>('/claude-toggles', patch),
+
+      // --- Codex switches (Settings → Codex) ---
+      codexTogglesGet: () => get<CodexToggles>('/codex-toggles'),
+      codexTogglesSave: (patch: Partial<CodexToggles>) => put<CodexToggles>('/codex-toggles', patch),
 
       // --- Diff Preview (HTTP) — shared across all gateway providers ---
       diffPreviewGetConfig: () =>

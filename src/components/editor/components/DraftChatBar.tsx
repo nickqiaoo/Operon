@@ -26,7 +26,8 @@ import { mainWorkspaceOf } from '@/lib/workspace-actions';
 import { useDraftChatStore } from '@/stores/draft-chat-store';
 import { useEditorStore } from '@/stores/editor-store';
 import { projectsOn, useProjectStore, type Project, type Workspace } from '@/stores/project-store';
-import { machineDisplayName, useOtherMachines, useThisMachineLabel } from '@/components/project/RemoteMachineTrees';
+import { useOtherMachines, useThisMachineLabel } from '@/components/project/RemoteMachineTrees';
+import { machineDisplayName } from '@/lib/machine-device';
 import { EnvironmentPicker } from './EnvironmentPicker';
 import type { SshEnvironmentRef } from '@shared/ssh-environment';
 

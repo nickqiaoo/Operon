@@ -75,7 +75,7 @@ import { useCacheExpiryNotice } from './hooks/useCacheExpiryNotice';
 import { useChatSessionControls } from './hooks/useChatSessionControls';
 import { MessagesList } from './components/MessagesList';
 import { ChatDbIdContext, ChatProviderIdContext } from './components/chat-db-id-context';
-import { useTurnDiffs } from '@/lib/chat-queries';
+import { useAntigravityUsage, useTurnDiffs } from '@/lib/chat-queries';
 import { ChatComposer } from './components/ChatComposer';
 import { DraftChatBar } from './components/DraftChatBar';
 import { EnvironmentPicker } from './components/EnvironmentPicker';
@@ -111,6 +111,7 @@ import { isCanvasChatId } from '@/lib/canvas-utils';
 import { trackEvent } from '@/lib/analytics';
 import { ChatWaitingIndicator } from './components/ChatWaitingIndicator';
 import { CodexRateLimitsDetails } from './components/CodexRateLimitsButton';
+import { AcpQuotaDetails } from './components/AcpQuotaDetails';
 import { ClaudeRateLimitsDetails } from './components/ClaudeRateLimitsButton';
 import { useChatNotifications } from '@/hooks/useNotification';
 import { useVisibleChatInboxRead } from '@/hooks/useVisibleChatInboxRead';
@@ -361,7 +362,7 @@ function ChatPanelContent({
     model, setModel, availableModels, selectedModel,
     modeOptions, currentMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, catalogPending,
     slashCommands, supportsInjection, supportsGoal,
-    supportsDynamicSwitch, supportsContextUsage,
+    supportsDynamicSwitch, supportsContextUsage, supportsSessionPanel,
   } = modelManagement;
   const { sendToAvailableModels, loadGlobalModels } = useSendToModels({
     providerId,
@@ -638,11 +639,7 @@ function ChatPanelContent({
         detailedContextUsage: polledContextUsage,
       }
     : contextUsage, [polledContextUsage, contextUsage]);
-  // The object exists long before it holds anything, and some agents never fill
-  // it at all — Antigravity's ACP server sends no usage on any message, so the
-  // badge sat there claiming a confident "0 tokens". Show it once there is a
-  // real number to show; a provider that reports nothing gets no badge rather
-  // than a wrong one.
+  // Hide the badge until the provider reports a token count or a window size.
   const hasContextUsageData =
     !!displayedContextUsage &&
     ((displayedContextUsage.maxTokens ?? 0) > 0 ||
@@ -679,7 +676,10 @@ function ChatPanelContent({
           ? 'opencode'
           : isQoderProvider
             ? 'qoder'
-            : undefined;
+            // Providers that declare one (every ACP agent) rather than by name.
+            : supportsSessionPanel
+              ? (providerId ?? selectedModel?.providerId)
+              : undefined;
 
   // The Session cards are toggled from the window's top bar (TopBarControls), which
   // only offers the button while the visible chat has claimed it.
@@ -701,6 +701,8 @@ function ChatPanelContent({
   // or the conversation's native bar (phone). Only a provider without a panel
   // keeps its context pill; every quota-reporting provider has one.
   const metricsInSessionPanel = sessionPanelProviderId != null;
+  // Antigravity's quota (its `/usage` report), the same cache slot the rail ring reads.
+  const { data: antigravityUsage } = useAntigravityUsage(sessionPanelProviderId === 'antigravity');
   // Memoized (with the facts and callbacks below) so the memo'd Session panel
   // skips the re-render every streamed chunk would otherwise give it.
   const sessionUsageCards = useMemo(() => {
@@ -734,9 +736,17 @@ function ChatPanelContent({
         content: <CodexRateLimitsDetails account={codexUsageDetails.account} rateLimits={codexUsageDetails.rateLimits} />,
       });
     }
+    if (sessionPanelProviderId === 'antigravity' && antigravityUsage && antigravityUsage.buckets.length > 0) {
+      cards.push({
+        key: 'antigravity-quota',
+        icon: Gauge,
+        title: <FormattedMessage id="editor.antigravity.quotaTitle" defaultMessage="Quota" />,
+        content: <AcpQuotaDetails usage={antigravityUsage} />,
+      });
+    }
   }
   return cards;
-  }, [metricsInSessionPanel, showContextUsage, displayedContextUsage, dbChatId, displayedClaudeRateLimits, showCodexRateLimits, codexUsageDetails]);
+  }, [metricsInSessionPanel, showContextUsage, displayedContextUsage, dbChatId, displayedClaudeRateLimits, showCodexRateLimits, codexUsageDetails, sessionPanelProviderId, antigravityUsage]);
   const closeSessionPanel = useCallback(() => setSessionPanelOpen(false), [setSessionPanelOpen]);
   // A skill picked in the panel arrives as a chip in the composer — the same state a
   // `/` pick produces — rather than as text or as a message sent on your behalf.

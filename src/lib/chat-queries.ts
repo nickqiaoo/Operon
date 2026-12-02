@@ -6,6 +6,7 @@ import { request } from './api-client'
 import { api } from './api'
 import { apiOn, onNode, useChatApi, useChatNodeId, useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
+import type { AcpAccountUsage } from '@/components/editor/utils/chatMetadata'
 
 /**
  * TanStack Query layer for the per-workspace conversation lists (the desktop
@@ -48,7 +49,51 @@ export const chatHistoryKeys = {
 export const aiUsageKeys = {
   claude: (node = 'local') => ['ai', 'claude-usage', node] as const,
   codex: (node = 'local') => ['ai', 'codex-usage', node] as const,
+  antigravity: (node = 'local') => ['ai', 'antigravity-usage', node] as const,
   context: (chatId: number, node = 'local') => ['ai', 'context-usage', node, chatId] as const,
+}
+
+/** Antigravity quota polls; account-level, so as slow as the other quota reads. */
+const ANTIGRAVITY_USAGE_POLL_MS = 120_000
+
+export function orderAntigravityUsage(usage: AcpAccountUsage | null): AcpAccountUsage | null {
+  if (!usage) return null
+  const groups = new Map<string, AcpAccountUsage['buckets']>()
+  for (const bucket of usage.buckets) {
+    const group = groups.get(bucket.group)
+    if (group) group.push(bucket)
+    else groups.set(bucket.group, [bucket])
+  }
+  const fiveHourFirst = (bucket: AcpAccountUsage['buckets'][number]) =>
+    bucket.label.toLowerCase() === 'five hour limit remaining' ? 0 : 1
+  const buckets = [...groups.values()].flatMap(group => group.sort((a, b) => fiveHourFirst(a) - fiveHourFirst(b)))
+  return { ...usage, buckets }
+}
+
+/**
+ * Antigravity quota, from the agent's own `/usage` report (the runtime runs it
+ * only while an Antigravity process is up, so polling never spawns one). At
+ * startup the request stays pending until the probe has its reading; null when
+ * there is none. Shared by the rail ring and the Session panel card,
+ * so both read one cache slot.
+ */
+export function useAntigravityUsage(enabled = true) {
+  return useQuery({
+    queryKey: aiUsageKeys.antigravity(),
+    select: orderAntigravityUsage,
+    queryFn: async (): Promise<AcpAccountUsage | null> => {
+      const result = await api.aiGetAntigravityUsage()
+      // Throw rather than resolve to null: React Query keeps the last good reading.
+      if (!result.success) throw new Error(result.error ?? 'Antigravity usage unavailable')
+      return result.data ?? null
+    },
+    enabled,
+    retry: 2,
+    retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
+    staleTime: ANTIGRAVITY_USAGE_POLL_MS,
+    refetchInterval: ANTIGRAVITY_USAGE_POLL_MS,
+    refetchIntervalInBackground: false,
+  })
 }
 
 /** Keeps the first row per id when an update moves a chat across a page boundary. */

@@ -214,9 +214,9 @@ interface ProjectStore {
 
 const NO_PROJECTS: Project[] = []
 
-/** A fold preference in another machine's tree: the machine group, a project or a workspace. */
-export function remoteFoldKey(kind: "machine" | "project" | "workspace", nodeId: string, id?: number): string {
-  return kind === "machine" ? `m:${nodeId}` : `${kind === "project" ? "p" : "w"}:${nodeId}:${id}`
+/** A fold preference in another machine's tree: a project or a workspace. */
+export function remoteFoldKey(kind: "project" | "workspace", nodeId: string, id: number): string {
+  return `${kind === "project" ? "p" : "w"}:${nodeId}:${id}`
 }
 
 /** Drop one machine's project / workspace keys its fresh tree no longer has. Same array when nothing goes. */
