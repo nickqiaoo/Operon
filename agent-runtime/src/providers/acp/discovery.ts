@@ -1,12 +1,12 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
 import type { RuntimeContext } from '../../context.js'
 import { createRuntimeLogger } from '../../logger.js'
-import type { ProviderDescriptor } from '../../types.js'
-import { AcpReplyCollector, captureAcpAccountUsage, trackAcpProbe } from './account-usage.js'
+import type { Model, ProviderDescriptor, ThinkingLevel } from '../../types.js'
+import { byEffort } from '../../utils/effort-level.js'
 import { toSlashCommands } from './commands.js'
 import { configValues, findConfigOption, thinkingConfig } from './config-options.js'
 import { ACP_PROTOCOL_VERSION, AcpConnection } from './connection.js'
-import type { AcpDiscoveryContext, AcpProviderConfig } from './types.js'
+import type { AcpDiscoveryContext, AcpModelEfforts, AcpNewSessionResponse, AcpProviderConfig } from './types.js'
 
 const logger = createRuntimeLogger('acp-discovery')
 
@@ -17,12 +17,13 @@ const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 const COMMAND_PROBE_TIMEOUT_MS = 5000
 /** How long the descriptor waits on `session/new` before falling back to static models. */
 const NEW_SESSION_TIMEOUT_MS = 12000
+const MODEL_EFFORTS_TIMEOUT_MS = 3000
 /**
  * How long a probe whose `session/new` outlived the descriptor wait is kept alive.
  *
  * A slow `session/new` is usually the agent waiting on an interactive sign-in:
- * Antigravity opens a browser login page when its stored credentials are
- * rejected, and the OAuth callback lands on a local listener inside that very
+ * an agent may open a browser login page when its stored credentials are
+ * rejected, with the OAuth callback landing on a local listener inside that very
  * process. Killing it at the descriptor timeout made the login impossible to
  * finish — and the next probe opened yet another page.
  */
@@ -96,12 +97,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
  * deep as `config.modelProbe` requires, then tear the process down. Returns an
  * empty context on failure so callers fall back to static defaults.
  */
-export function probeAcpModels(ctx: RuntimeContext, config: AcpProviderConfig): Promise<AcpDiscoveryContext> {
-  const probe = runProbe(ctx, config)
-  return config.accountUsage ? trackAcpProbe(config.providerId, probe) : probe
-}
-
-async function runProbe(ctx: RuntimeContext, config: AcpProviderConfig): Promise<AcpDiscoveryContext> {
+export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderConfig): Promise<AcpDiscoveryContext> {
   const empty: AcpDiscoveryContext = { initialize: null, session: null, commands: null }
   // Commands only exist inside a session, so wanting them forces the deeper probe.
   const needsSession = config.modelProbe === 'session' || config.probeCommands === true
@@ -123,7 +119,6 @@ async function runProbe(ctx: RuntimeContext, config: AcpProviderConfig): Promise
   // The push can in principle beat the newSession response, so capture it from
   // the first notification rather than starting to listen once newSession returns.
   let commands: acp.AvailableCommand[] | null = null
-  const replies = new AcpReplyCollector()
   let onCommands: (() => void) | null = null
   const commandsPushed = new Promise<void>((resolve) => {
     onCommands = resolve
@@ -177,7 +172,6 @@ async function runProbe(ctx: RuntimeContext, config: AcpProviderConfig): Promise
       // connection buffers those and replays them on registration.
       connection.registerSession(session.sessionId, {
         onSessionUpdate: (params) => {
-          replies.onUpdate(params.update)
           if (params.update.sessionUpdate === 'config_option_update') {
             if (session) session.configOptions = params.update.configOptions
             return
@@ -201,8 +195,13 @@ async function runProbe(ctx: RuntimeContext, config: AcpProviderConfig): Promise
         )
       }
     }
-    // The probe holds a session anyway; a quota reading on it costs no process.
-    if (session) await captureAcpAccountUsage(config, connection, session.sessionId, replies)
+    if (session && config.probeModelEfforts) {
+      // Selecting models changes the session's options (and pushes updates for
+      // them); the descriptor reports the ones it opened with.
+      const opened = { ...session }
+      const modelEfforts = await probeModelEfforts(connection, opened)
+      return { initialize, session: opened, commands, modelEfforts }
+    }
     return { initialize, session, commands }
   } catch (error) {
     const tail = stderrTail.length > 0 ? `\n${stderrTail.join('\n')}` : ''
@@ -213,6 +212,44 @@ async function runProbe(ctx: RuntimeContext, config: AcpProviderConfig): Promise
   } finally {
     await connection?.dispose()
   }
+}
+
+async function probeModelEfforts(
+  connection: AcpConnection,
+  session: AcpNewSessionResponse,
+): Promise<Map<string, AcpModelEfforts>> {
+  const efforts = new Map<string, AcpModelEfforts>()
+  const model = findConfigOption(session.configOptions ?? [], 'model')
+  if (!model) return efforts
+  const readAll = async () => {
+    for (const { value } of configValues(model)) {
+      const { configOptions } = await connection.agent.request('session/set_config_option', {
+        sessionId: session.sessionId,
+        configId: model.id,
+        value,
+      })
+      efforts.set(value, thinkingConfig(configOptions))
+    }
+  }
+  // Whatever was read by then still helps; never fail the model list over it.
+  await withTimeout(readAll(), MODEL_EFFORTS_TIMEOUT_MS, 'reading model efforts').catch((error: unknown) => {
+    logger.warn(`Failed to read every model's efforts: ${error instanceof Error ? error.message : String(error)}`)
+  })
+  return efforts
+}
+
+function modelEffortFields(efforts: AcpModelEfforts | undefined): Pick<Model, 'supportedEffortLevels' | 'defaultEffort'> {
+  if (!efforts) return {}
+  return {
+    supportedEffortLevels: efforts.thinkingLevels.map((level) => level.id),
+    defaultEffort: efforts.currentThinkingLevel,
+  }
+}
+
+/** Every level some model offers; each model narrows it down to its own. */
+function allThinkingLevels(efforts: ReadonlyMap<string, AcpModelEfforts>): ThinkingLevel[] {
+  const levels = new Map([...efforts.values()].flatMap((entry) => entry.thinkingLevels).map((level) => [level.id, level]))
+  return [...levels.values()].sort((a, b) => byEffort(a.id, b.id))
 }
 
 /**
@@ -233,6 +270,8 @@ export function buildAcpDescriptor(
   const options = ctx?.session?.configOptions ?? []
   const model = findConfigOption(options, 'model')
   const mode = findConfigOption(options, 'mode')
+  // Unprobed, a session still says what its own model offers; the others stay unknown.
+  const ownEfforts = findConfigOption(options, 'thought_level') ? thinkingConfig(options) : undefined
   return {
     id: config.providerId,
     label: config.label,
@@ -245,13 +284,15 @@ export function buildAcpDescriptor(
       providerId: config.providerId,
       providerLabel: config.label,
       providerLogo: config.logo,
+      ...modelEffortFields(ctx?.modelEfforts?.get(entry.value) ?? (entry.value === model.currentValue ? ownEfforts : undefined)),
     })) : resolved.models,
     modes: mode ? configValues(mode).map((entry) => ({ id: entry.value, name: entry.name, description: entry.description ?? undefined })) : config.modes,
     commands: [],
     slashCommands: discovered.length > 0 ? discovered : FALLBACK_SLASH_COMMANDS,
     currentModelId: model?.currentValue ?? resolved.currentModelId,
     currentModeId: mode?.currentValue ?? resolved.currentModeId,
-    ...thinkingConfig(ctx?.session?.configOptions ?? []),
+    ...thinkingConfig(options),
+    ...(ctx?.modelEfforts?.size ? { thinkingLevels: allThinkingLevels(ctx.modelEfforts) } : {}),
     // Every ACP session has a Session panel: its MCP servers come from what we
     // handed the agent (see `AcpRuntimeSession.native`), the context gauge from
     // `usage_update`.

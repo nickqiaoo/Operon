@@ -51,6 +51,7 @@ test('Spec appears and updates in project navigation without opening the Board',
   })).json() as { task: { id: number } }
 
   await page.reload()
+  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   const unrelatedRenders = () => page.evaluate((id) =>
     (window as unknown as { __sidebarProjectRenders?: Record<string, number> }).__sidebarProjectRenders?.[id] ?? 0, unrelated.project.id)
   await expect.poll(unrelatedRenders).toBeGreaterThan(0)

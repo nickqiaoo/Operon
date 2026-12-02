@@ -1,81 +1,155 @@
-import type { AcpQuotaBucket } from '../acp/index.js'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import type { RuntimeContext } from '../../context.js'
+import { createRuntimeLogger } from '../../logger.js'
+import { hasRunningAcpConnection } from '../acp/connection-registry.js'
+import { ANTIGRAVITY_CONFIG as config } from './config.js'
 
 /**
- * Antigravity's `/usage` reply → quota buckets.
+ * Antigravity account quota, from the CLI's own `agy usage --json`.
  *
- * The ACP server answers `/usage` itself (no model turn, no tokens) with a
- * Markdown report. Its quota half, as of agy_acp_server 1.5.2:
+ * Not over ACP: the protocol has no quota method, and `agy acp` hands `/usage`
+ * to the model as an ordinary prompt — a full turn that spends the very quota
+ * it was asked about. The subcommand runs no turn and, signed out, fails
+ * instead of opening a login page.
  *
- *     ### Quota Limits
- *     - **Gemini Models**
- *       *(Models within this group: Gemini 4 Hydrogen)*
- *       - **Weekly Limit Remaining:** 74% remaining (resets Dec 08, 2026, 06:31 UTC)
- *
- * A bucket line may instead read `Disabled[: why]`, `N units remaining` or
- * `Available`, and the section may hold a single status line in place of
- * groups ("Not applicable for current authentication method.", "No quota
- * limits reported.", "Unable to retrieve quota status (…)", "data not
- * available yet"). This is a report for people, not an API — if the format
- * moves, this is the one place to follow it.
+ * Each read starts a process, so beyond the first one it only re-reads while a
+ * conversation holds the agent: with nobody spending quota from operon, the
+ * last reading stands.
  */
 
-const MONTHS: Record<string, number> = {
-  Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
+/** One quota bucket, as the CLI reports it (e.g. "Weekly Limit Remaining" of "Gemini Models"). */
+export interface AcpQuotaBucket {
+  /** The model group the bucket belongs to. */
+  group: string
+  /** The agent's own name for the window. */
+  label: string
+  /** 0-100; absent when the agent reports no fraction. */
+  remainingPercent?: number
+  /** Epoch ms. */
+  resetsAt?: number
+  disabled?: boolean
 }
 
-/** "Dec 08, 2026, 06:31 UTC" (the agent's own format), or the raw ISO stamp it falls back to. */
-export function parseResetTime(text: string): number | undefined {
-  const match = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{4}), (\d{1,2}):(\d{2}) UTC$/.exec(text.trim())
-  if (match) {
-    const month = MONTHS[match[1]]
-    if (month === undefined) return undefined
-    return Date.UTC(Number(match[3]), month, Number(match[2]), Number(match[4]), Number(match[5]))
+export interface AcpAccountUsage {
+  buckets: AcpQuotaBucket[]
+  /** Epoch ms of the read. */
+  fetchedAt: number
+}
+
+const execFileAsync = promisify(execFile)
+const logger = createRuntimeLogger('antigravity-usage')
+
+/** How long a reading is served while the agent is running and could be spending. */
+const FRESH_MS = 2 * 60_000
+const COMMAND_TIMEOUT_MS = 30_000
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * The report's tab-separated text half, as "group\tbucket" → percent. Only a
+ * fallback: the JSON half drops `remaining_fraction` when it is empty, which
+ * would hide exactly the bucket that has run out.
+ */
+function percentsFromText(text: unknown): Map<string, number> {
+  const percents = new Map<string, number>()
+  if (typeof text !== 'string') return percents
+  for (const line of text.split('\n')) {
+    const [group, bucket, percent] = line.split('\t')
+    const value = /^(\d+(?:\.\d+)?)%$/.exec(percent?.trim() ?? '')?.[1]
+    if (value) percents.set(`${group}\t${bucket}`, Number(value))
   }
-  const iso = Date.parse(text.trim())
-  return Number.isFinite(iso) ? iso : undefined
+  return percents
 }
 
-const GROUP_LINE = /^- \*\*(.+?)\*\*\s*$/
-const BUCKET_LINE = /^\s+- \*\*(.+?):\*\*\s*(.*)$/
-/** Status lines that mean "there is nothing to show", as opposed to "could not read". */
-const NO_QUOTA_LINE = /^- (Not applicable for current authentication method|No quota limits reported)/
+/** `agy usage --json` output → buckets; null when it is not a report we can read. */
+export function parseAntigravityUsage(output: string): AcpQuotaBucket[] | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(output)
+  } catch {
+    return null
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.command) || !isRecord(parsed.command.data)) return null
+  const { groups } = parsed.command.data
+  if (!Array.isArray(groups)) return null
 
-export function parseAntigravityUsage(reply: string): AcpQuotaBucket[] | null {
-  const lines = reply.split(/\r?\n/)
-  const start = lines.findIndex((line) => /^###\s+Quota Limits\s*$/.test(line))
-  if (start < 0) return null
-
-  const buckets: AcpQuotaBucket[] = []
-  let group: string | undefined
-  let noQuota = false
-  for (const line of lines.slice(start + 1)) {
-    if (/^#{1,6}\s/.test(line)) break
-    if (NO_QUOTA_LINE.test(line)) {
-      noQuota = true
-      continue
-    }
-    const groupMatch = GROUP_LINE.exec(line)
-    if (groupMatch) {
-      group = groupMatch[1].trim()
-      continue
-    }
-    const bucketMatch = BUCKET_LINE.exec(line)
-    if (!bucketMatch || !group) continue
-    const label = bucketMatch[1].trim()
-    const status = bucketMatch[2].trim()
-    if (/^Disabled\b/.test(status)) {
-      buckets.push({ group, label, disabled: true })
-      continue
-    }
-    const percent = /(\d+(?:\.\d+)?)% remaining/.exec(status)
-    const reset = /\(resets (.+)\)\s*$/.exec(status)
-    buckets.push({
-      group,
-      label,
-      ...(percent ? { remainingPercent: Math.max(0, Math.min(100, Number(percent[1]))) } : {}),
-      ...(reset ? { resetsAt: parseResetTime(reset[1]) } : {}),
+  const textPercents = percentsFromText(parsed.response)
+  return groups.filter(isRecord).flatMap((group) => {
+    const groupName = typeof group.name === 'string' ? group.name : ''
+    const buckets: unknown[] = Array.isArray(group.buckets) ? group.buckets : []
+    return buckets.filter(isRecord).flatMap((bucket): AcpQuotaBucket[] => {
+      if (typeof bucket.name !== 'string') return []
+      const percent = typeof bucket.remaining_fraction === 'number'
+        ? bucket.remaining_fraction * 100
+        : textPercents.get(`${groupName}\t${bucket.name}`)
+      // An untouched window has no reset yet and reports the Unix epoch.
+      const resetsAt = typeof bucket.reset_time === 'string' ? Date.parse(bucket.reset_time) : 0
+      return [{
+        group: groupName,
+        label: bucket.name,
+        ...(percent !== undefined ? { remainingPercent: Math.max(0, Math.min(100, percent)) } : {}),
+        ...(resetsAt > 0 ? { resetsAt } : {}),
+        ...(bucket.disabled === true ? { disabled: true } : {}),
+      }]
     })
+  })
+}
+
+export type AntigravityUsageReader = ReturnType<typeof createAntigravityUsage>
+
+export function createAntigravityUsage(ctx: RuntimeContext) {
+  let cached: AcpAccountUsage | null = null
+  let attemptedAt = 0
+  let inFlight: Promise<AcpAccountUsage | null> | null = null
+  /** Bumped by `clear`, so a read started for the previous account cannot land. */
+  let account = 0
+
+  async function refresh(): Promise<AcpAccountUsage | null> {
+    const startedFor = account
+    const command = ctx.resolveBinary(config.cliId)
+    if (!command) return null
+    try {
+      const { stdout } = await execFileAsync(command, ['usage', '--json'], {
+        env: config.patchEnv ? await config.patchEnv(ctx.env()) : ctx.env(),
+        timeout: COMMAND_TIMEOUT_MS,
+      })
+      if (startedFor !== account) return cached
+      const buckets = parseAntigravityUsage(stdout)
+      if (!buckets) logger.warn('agy usage printed a report that could not be read')
+      // Keep the last reading over an unreadable one; an empty report clears it.
+      else cached = buckets.length > 0 ? { buckets, fetchedAt: Date.now() } : null
+    } catch (error) {
+      if (startedFor !== account) return cached
+      const detail = error instanceof Error ? error.message : String(error)
+      if (/sign in/i.test(detail)) cached = null
+      else logger.warn(`agy usage failed: ${detail}`)
+    }
+    return cached
   }
-  if (buckets.length > 0) return buckets
-  return noQuota ? [] : null
+
+  return {
+    /** The last reading when fresh, otherwise a new one; null when there is none. `force` always re-reads. */
+    async read(options?: { force?: boolean }): Promise<AcpAccountUsage | null> {
+      if (inFlight) return inFlight
+      const fresh = Date.now() - attemptedAt < FRESH_MS || !hasRunningAcpConnection(config.providerId)
+      if (!options?.force && attemptedAt > 0 && fresh) return cached
+      attemptedAt = Date.now()
+      const read = refresh()
+      inFlight = read
+      try {
+        return await read
+      } finally {
+        if (inFlight === read) inFlight = null
+      }
+    },
+    /** Forget the account: it signed out, or another one signed in. */
+    clear(): void {
+      account += 1
+      cached = null
+      attemptedAt = 0
+      inFlight = null
+    },
+  }
 }

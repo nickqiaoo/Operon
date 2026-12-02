@@ -71,10 +71,9 @@ export function orderAntigravityUsage(usage: AcpAccountUsage | null): AcpAccount
 }
 
 /**
- * Antigravity quota, from the agent's own `/usage` report (the runtime runs it
- * only while an Antigravity process is up, so polling never spawns one). At
- * startup the request stays pending until the probe has its reading; null when
- * there is none. Shared by the rail ring and the Session panel card,
+ * Antigravity quota, from the CLI's own `agy usage` (after the first reading the
+ * runtime re-runs it only while an Antigravity process is up). Null when there is
+ * none. Shared by the rail ring and the Session panel card,
  * so both read one cache slot.
  */
 export function useAntigravityUsage(enabled = true) {

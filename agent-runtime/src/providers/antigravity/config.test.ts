@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_CONFIG, ANTIGRAVITY_DEFAULT_MODEL_ID } from './config.js'
+import { ANTIGRAVITY_CONFIG, antigravityToolTitle, ANTIGRAVITY_DEFAULT_MODEL_ID, parseSystemHttpsProxy } from './config.js'
 import type { AcpDiscoveryContext } from '../acp/index.js'
 
 /** The shape Antigravity actually returns from `session/new`, trimmed. */
@@ -50,8 +50,6 @@ describe('ANTIGRAVITY_CONFIG.extractModels', () => {
   })
 
   it('never keeps a preferred id the agent does not advertise', () => {
-    // `gemini-3.1-pro-high` is what `agy models` calls it; over ACP that model
-    // is `gemini-pro-agent`, so the CLI id names nothing and must be dropped.
     const { currentModelId } = ANTIGRAVITY_CONFIG.extractModels(
       sessionCtx([{ modelId: 'gemini-pro-agent' }, { modelId: 'gemini-3.7-flash-high' }], 'gemini-3.7-flash-high'),
       'gemini-3.1-pro-high',
@@ -90,49 +88,60 @@ describe('ANTIGRAVITY_CONFIG.patchEnv', () => {
     }
   })
 
-  it('leaves the environment alone when there is no system SOCKS proxy to dodge', async () => {
-    // On CI (and any machine without a system SOCKS proxy) this is a no-op —
-    // the patch exists only to stop Python resolving to a SOCKS proxy it cannot
-    // speak without `python-socks`.
-    const env = { PATH: '/usr/bin' }
-    const patched = await patch(env)
-    // Either untouched, or an http:// proxy was substituted — never socks.
-    expect(patched.HTTP_PROXY ?? 'http://').toMatch(/^http:\/\//)
-    expect(patched.HTTPS_PROXY ?? 'http://').toMatch(/^http:\/\//)
+  it('only ever adds an http proxy, and keeps local servers off it', async () => {
+    const patched = await patch({ PATH: '/usr/bin' })
     expect(patched.PATH).toBe('/usr/bin')
+    if (patched.HTTPS_PROXY === undefined) return
+    expect(patched.HTTPS_PROXY).toMatch(/^http:\/\//)
+    expect(patched.NO_PROXY).toContain('127.0.0.1')
+  })
+
+  it('reads the system HTTPS proxy from scutil', () => {
+    const scutil = (enabled: 0 | 1) =>
+      `<dictionary> {\n  HTTPSEnable : ${enabled}\n  HTTPSPort : 7890\n  HTTPSProxy : 127.0.0.1\n  SOCKSEnable : 1\n}`
+    expect(parseSystemHttpsProxy(scutil(1))).toBe('http://127.0.0.1:7890')
+    expect(parseSystemHttpsProxy(scutil(0))).toBeNull()
+    expect(parseSystemHttpsProxy('')).toBeNull()
   })
 })
 
 describe('ANTIGRAVITY_CONFIG shape', () => {
-  it('spawns the binary with no subcommand', () => {
-    // `agy_acp_server` IS the agent; unlike grok ('agent stdio') or cursor
-    // ('acp') there is no subcommand to select an ACP mode.
-    expect(ANTIGRAVITY_CONFIG.agentArgs).toEqual([])
-  })
-
-  it('has no fallbackCommand, so a missing install shows as unavailable', () => {
-    // The binary is a ~765MB manual download that never lands on PATH; guessing
-    // a command name would spawn something that isn't there.
-    expect(ANTIGRAVITY_CONFIG.fallbackCommand).toBeUndefined()
+  it('shares one process between the conversations of a workspace', () => {
+    expect(ANTIGRAVITY_CONFIG.agentArgs).toEqual(['acp'])
   })
 
   it('discovers models through a temporary ACP session', () => {
     expect(ANTIGRAVITY_CONFIG.modelProbe).toBe('session')
   })
 
-  it('exposes the three modes the agent advertises', () => {
-    expect(ANTIGRAVITY_CONFIG.modes.map((m) => m.id)).toEqual(['default', 'auto_edit', 'yolo'])
+  it('exposes the modes the agent advertises', () => {
+    expect(ANTIGRAVITY_CONFIG.modes.map((m) => m.id)).toEqual(['default', 'accept-edits', 'auto', 'plan'])
     expect(ANTIGRAVITY_CONFIG.defaultModeId).toBe('default')
+  })
+
+  it('maps the old ACP server’s modes onto ones that exist', () => {
+    const modes = ANTIGRAVITY_CONFIG.modes.map((m) => m.id)
+    for (const id of ['auto_edit', 'yolo']) expect(modes).toContain(ANTIGRAVITY_CONFIG.modeAliases?.[id])
   })
 })
 
-describe('ANTIGRAVITY_CONFIG usage reporting', () => {
-  it('reports no usage, because the agent sends none', () => {
-    // The agent sends no usage over ACP (measured: no `_meta` anywhere). The
-    // figures exist in its debug log, but scraping that was declined — see the
-    // note in config.ts. A fabricated 0 reads as a broken badge.
-    expect(ANTIGRAVITY_CONFIG.parseUsage).toBeUndefined()
-    expect(ANTIGRAVITY_CONFIG.parseContextTokens).toBeUndefined()
+describe('antigravityToolTitle', () => {
+  const servers = ['docs', 'docs_api', 'visual', 'external_agent']
+
+  it('names MCP calls the way every other agent does', () => {
+    expect(antigravityToolTitle('Run mcp_visual_html_render', servers)).toBe('mcp__visual__html_render')
+    expect(antigravityToolTitle('mcp_external_agent_workspace_create', servers)).toBe('mcp__external_agent__workspace_create')
+    expect(antigravityToolTitle('Run mcp_docs_api_search', servers)).toBe('mcp__docs_api__search')
+  })
+
+  it('drops the suffix given to another conversation’s server of the same name', () => {
+    expect(antigravityToolTitle('Run mcp_visual_689c86ad_html_render', servers)).toBe('mcp__visual__html_render')
+  })
+
+  it('leaves everything else alone', () => {
+    for (const title of ['Run npm test', 'Run mcp_own_server_tool', 'Read a.txt', 'mcp_visual_']) {
+      expect(antigravityToolTitle(title, servers)).toBe(title)
+    }
   })
 })
 

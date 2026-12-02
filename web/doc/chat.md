@@ -11,7 +11,7 @@ Choose an agent and model above the input. Operon currently integrates nine agen
 - **Operon** — uses Operon’s built-in Agent Harness with [AI Providers](providers), tools, skills, MCP, and memory. Its permission modes are Manual, Workspace, Auto, and YOLO.
 - **Claude Code** — Default, Auto, Accept Edits, Plan, Bypass, and Don't Ask modes, with model-dependent thinking controls.
 - **Codex** — Request Approval, Approve for Me, Full Access, and Plan modes, plus sandboxed execution and Goal mode.
-- **Antigravity** — Google's agent over ACP, with Default, Auto Edit, and YOLO modes. Install its server and check sign-in in **Settings > Antigravity**.
+- **Antigravity** — Google's agent over ACP, with Default, Accept edits, Auto, and Plan modes. Install the `agy` CLI and check sign-in in **Settings > Antigravity**.
 - **GitHub Copilot** — Normal, Plan, and Autopilot modes, with account-specific models and reasoning controls.
 - **Grok** — ACP integration with Default, Plan, Auto, and Full Access modes.
 - **Cursor** — ACP integration with Agent, Plan, and Ask modes.

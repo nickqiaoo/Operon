@@ -3,7 +3,6 @@ import type {
   ApprovalsReviewer,
   CodexAppServerSettings,
   PermissionProfileId,
-  ReasoningEffort,
   SandboxMode,
 } from './sdk/types/settings.js'
 import type {
@@ -11,15 +10,7 @@ import type {
   ProtocolApprovalPolicy,
   ProtocolSandboxMode,
   ProtocolSandboxPolicy,
-  TurnStartParams,
 } from './sdk/protocol/index.js'
-
-export const REASONING_EFFORT_MAP: Record<string, ReasoningEffort> = {
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  xhigh: 'xhigh',
-}
 
 export const CODEX_MODE_IDS = ['requestApproval', 'approveForMe', 'fullAccess', 'plan'] as const
 export type CodexModeId = typeof CODEX_MODE_IDS[number]
@@ -131,11 +122,6 @@ export function toSandboxPolicy(mode: ProtocolSandboxMode, writableRoots: readon
     case 'danger-full-access':
       return { type: 'dangerFullAccess' }
   }
-}
-
-export function mapReasoningEffort(effort?: ReasoningEffort): TurnStartParams['effort'] {
-  if (!effort || effort === 'none') return undefined
-  return effort
 }
 
 export function buildDeveloperInstructions(

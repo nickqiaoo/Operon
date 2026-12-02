@@ -25,6 +25,10 @@ let _storage: StorageAdapter | null = null
 
 export function initCliPathConfigService(storage: StorageAdapter): void {
   _storage = storage
+  // Antigravity used to run on a separate `agy_acp_server` binary. A path saved
+  // for it would win over the `agy` on PATH, and it takes none of its arguments.
+  const antigravity = getCliPathConfig('antigravity')
+  if (antigravity && /(?:^|[\\/])agy_acp_server(?:\.\w+)?$/.test(antigravity)) setCliPathConfig('antigravity', undefined)
 }
 
 export function isCliAdapterId(value: string): value is CliAdapterId {

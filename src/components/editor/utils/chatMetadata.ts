@@ -81,8 +81,7 @@ export type ClaudeRateLimits = {
 };
 
 /**
- * Quota an ACP agent reports through its own slash command (Antigravity's
- * `/usage`), one bucket per window per model group.
+ * Antigravity quota (`agy usage`), one bucket per window per model group.
  */
 export type AcpAccountUsage = {
   buckets: Array<{

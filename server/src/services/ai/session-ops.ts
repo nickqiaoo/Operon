@@ -272,11 +272,10 @@ export async function getCodexUsageLimits(options?: { force?: boolean }): Promis
 }
 
 /**
- * Read Antigravity quota. ACP has no quota method, so the runtime runs the
- * agent's own `/usage` command and parses its report (never the agent's
- * credentials against its backend). Fresh only while an Antigravity process is
- * up; otherwise the last reading, and null before the first one — which is not
- * an error, just nothing to show yet.
+ * Read Antigravity quota. ACP has no quota method, so the runtime runs the CLI's
+ * own `agy usage` (never the agent's credentials against its backend). Re-read
+ * only while an Antigravity process is up; otherwise the last reading. Null
+ * (signed out, not installed) is not an error, just nothing to show.
  */
 export async function getAntigravityUsageLimits(options?: { force?: boolean }): Promise<{
   success: boolean

@@ -11,7 +11,7 @@
 - **Operon** — 使用 Operon 内置的 Agent Harness，支持 [AI Providers](providers)、工具、技能、MCP 和记忆。权限模式为 Manual、Workspace、Auto、YOLO。
 - **Claude Code** — 提供 Default、Auto、Accept Edits、Plan、Bypass、Don't Ask 模式，思考控制取决于模型。
 - **Codex** — 提供 Request Approval、Approve for Me、Full Access、Plan 模式，以及沙箱执行和 Goal 模式。
-- **Antigravity** — Google 的 ACP Agent，提供 Default、Auto Edit、YOLO 模式。在 **Settings > Antigravity** 安装服务端并检查登录。
+- **Antigravity** — Google 的 ACP Agent，提供 Default、Accept edits、Auto、Plan 模式。安装 `agy` CLI 后在 **Settings > Antigravity** 检查登录。
 - **GitHub Copilot** — 提供 Normal、Plan、Autopilot 模式，模型和推理控制取决于账户。
 - **Grok** — ACP 接入，提供 Default、Plan、Auto、Full Access 模式。
 - **Cursor** — ACP 接入，提供 Agent、Plan、Ask 模式。

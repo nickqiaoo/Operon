@@ -72,8 +72,11 @@ export interface Model {
   providerId?: string
   providerLabel?: string
   providerLogo?: string
-  /** Effort (thinking) levels this model supports. Empty array = no thinking. */
-  supportedEffortLevels?: EffortLevel[]
+  /**
+   * Effort (thinking) levels this model supports, in the provider's own words: what is shown is
+   * what is sent back. Empty array = no thinking; absent = unknown, so nothing is offered.
+   */
+  supportedEffortLevels?: string[]
   defaultEffort?: string
   /** Total context window in tokens, when the provider advertises one. */
   contextWindow?: number

@@ -229,17 +229,22 @@ export class FakeRuntimeProvider implements RuntimeProviderFactory {
   readonly providerInfo = FakeRuntimeProvider.providerInfo
 
   async getDescriptor(): Promise<ProviderDescriptor> {
+    const thinkingLevels = [
+      { id: 'low', name: 'Low' },
+      { id: 'medium', name: 'Medium' },
+      { id: 'high', name: 'High' },
+    ]
     return {
       id: 'fake',
       label: 'Fake',
       logo: 'fake',
-      models: [{ id: 'fake-1', name: 'Fake 1' }],
+      models: [{
+        id: 'fake-1',
+        name: 'Fake 1',
+        supportedEffortLevels: thinkingLevels.map((level) => level.id),
+      }],
       modes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }],
-      thinkingLevels: [
-        { id: 'low', name: 'Low' },
-        { id: 'medium', name: 'Medium' },
-        { id: 'high', name: 'High' },
-      ],
+      thinkingLevels,
       commands: [],
       slashCommands: [
         { name: 'compact', description: 'Compact context', type: 'command' },

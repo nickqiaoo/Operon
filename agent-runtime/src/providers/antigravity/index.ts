@@ -1,9 +1,10 @@
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
 import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
-import { AcpRuntimeSession, buildAcpDescriptor, getAcpAccountUsage, probeAcpModels, type AcpAccountUsage } from '../acp/index.js'
+import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
 import { createAntigravityAuth, createAntigravityAuthStatus, type AntigravityAuthStatus } from './auth.js'
 import { ANTIGRAVITY_CONFIG } from './config.js'
+import { createAntigravityUsage, type AcpAccountUsage } from './usage.js'
 
 export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
   static readonly providerInfo: ProviderInfo = {
@@ -38,30 +39,32 @@ export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
 }
 
 /** Modes known today; an ACP agent may announce others at runtime. */
-export type AntigravityMode = 'default' | 'auto_edit' | 'yolo' | (string & {})
+export type AntigravityMode = 'default' | 'accept-edits' | 'auto' | 'plan' | (string & {})
 
 /** Antigravity extras that need no session. */
 export interface AntigravityNative {
   auth: ReturnType<typeof createAntigravityAuth>
-  /** Inspect local Antigravity sign-in state without starting the ACP server. */
+  /** Whether the agent is signed in, asked of a short-lived agent process. */
   authStatus(): Promise<AntigravityAuthStatus>
   /**
-   * Account quota from the agent's `/usage` report; null before the first
-   * reading. Fresh only while an Antigravity process is running — reading it
-   * never starts one (see `providers/acp/account-usage.ts`).
+   * Account quota from `agy usage`; null when there is none to show. Re-read only
+   * while an Antigravity process is running (see ./usage.ts).
    */
   accountUsage(options?: { force?: boolean }): Promise<AcpAccountUsage | null>
 }
 
-/** Antigravity, driven over ACP (`agy_acp_server`). */
+/** Antigravity, driven over ACP (`agy acp`). */
 export const antigravity = () =>
   defineProvider<'antigravity', { mode: AntigravityMode; effort: string; native: AntigravityNative }>({
     id: 'antigravity',
     info: AntigravityRuntimeProvider.providerInfo,
     create: (ctx) => new AntigravityRuntimeProvider(ctx),
-    native: (ctx) => ({
-      auth: createAntigravityAuth(ctx),
-      authStatus: createAntigravityAuthStatus(ctx),
-      accountUsage: (options) => getAcpAccountUsage(ANTIGRAVITY_CONFIG, options),
-    }),
+    native: (ctx) => {
+      const usage = createAntigravityUsage(ctx)
+      return {
+        auth: createAntigravityAuth(ctx, () => usage.clear()),
+        authStatus: createAntigravityAuthStatus(ctx),
+        accountUsage: (options) => usage.read(options),
+      }
+    },
   })

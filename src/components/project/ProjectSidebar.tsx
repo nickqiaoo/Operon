@@ -116,9 +116,10 @@ const ProjectItem = memo(function ProjectItem({
   onOpenSpec,
 }: ProjectItemProps) {
   const pinned = project.pinnedAt != null
-  const collapsed = useProjectStore((s) => s.collapsedProjectIds.includes(project.id))
+  const expanded = useProjectStore((s) => s.expandedProjectIds.includes(project.id))
+  const collapsed = !expanded
   const ProjectIcon = collapsed ? Folder : FolderOpen
-  const setProjectCollapsed = useProjectStore((s) => s.setProjectCollapsed)
+  const setProjectExpanded = useProjectStore((s) => s.setProjectExpanded)
   const containsActiveWorkspace = project.workspaces.some((workspace) => workspace.id === activeWorkspaceId) || project.specs?.some((spec) => spec.id === activeSpecId) || project.workspaces.some((workspace) => workspace.task?.id === activeSpecId)
   const pinLabel = pinned ? "Unpin" : "Pin to top"
   const hiddenSpecIds = useProjectStore((s) => s.hiddenSpecIds)
@@ -126,8 +127,8 @@ const ProjectItem = memo(function ProjectItem({
   const entries = projectSidebarEntries(project, shownSpecIds, hiddenSpecIds)
   return (
     <Collapsible
-      open={!collapsed}
-      onOpenChange={(open) => setProjectCollapsed(project.id, !open)}
+      open={expanded}
+      onOpenChange={(open) => setProjectExpanded(project.id, open)}
       // An 8px inset, not 16: chat titles need the width more than the margin does.
       className="px-2"
     >
@@ -236,18 +237,18 @@ export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectI
   onNewChatInWorkspace: ProjectItemProps["onNewChatInWorkspace"]
   onOpenChat: ProjectItemProps["onOpenChat"]
 }) {
-  // Folding is persisted by workspace id on this machine, and by
+  // Expansion is persisted by workspace id on this machine, and by
   // `<nodeId>:<workspaceId>` on another (ids are only unique per machine).
-  const collapsed = useProjectStore((s) =>
+  const expanded = useProjectStore((s) =>
     nodeId
-      ? s.collapsedRemoteKeys.includes(remoteFoldKey("workspace", nodeId, workspace.id))
-      : s.collapsedWorkspaceIds.includes(workspace.id))
-  const setStoredCollapsed = useProjectStore((s) => s.setWorkspaceCollapsed)
-  const setRemoteCollapsed = useProjectStore((s) => s.setRemoteCollapsed)
-  const setWorkspaceCollapsed = useCallback((id: number, value: boolean) => {
-    if (nodeId) setRemoteCollapsed(remoteFoldKey("workspace", nodeId, id), value)
-    else setStoredCollapsed(id, value)
-  }, [nodeId, setStoredCollapsed, setRemoteCollapsed])
+      ? s.expandedRemoteKeys.includes(remoteFoldKey("workspace", nodeId, workspace.id))
+      : s.expandedWorkspaceIds.includes(workspace.id))
+  const setStoredExpanded = useProjectStore((s) => s.setWorkspaceExpanded)
+  const setRemoteExpanded = useProjectStore((s) => s.setRemoteExpanded)
+  const setWorkspaceExpanded = useCallback((id: number, value: boolean) => {
+    if (nodeId) setRemoteExpanded(remoteFoldKey("workspace", nodeId, id), value)
+    else setStoredExpanded(id, value)
+  }, [nodeId, setStoredExpanded, setRemoteExpanded])
   // This machine's +N/-N come in as `stats`; another machine's are read here.
   const { data: remoteStats } = useRemoteWorkspaceDiffStat(nodeId, workspace.worktreePath)
   const rowStats = nodeId ? remoteStats ?? undefined : stats
@@ -259,25 +260,25 @@ export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectI
         label={workspace.name}
         title={workspace.worktreePath}
         isActive={isActive}
-        expanded={!collapsed}
+        expanded={expanded}
         stats={rowStats}
         onSelect={() => {
           // A click on the workspace you are in folds / unfolds its conversations;
           // on another one it goes there, unfolding it if it was folded.
           if (isActive) {
-            setWorkspaceCollapsed(workspace.id, !collapsed)
+            setWorkspaceExpanded(workspace.id, !expanded)
             return
           }
-          if (collapsed) setWorkspaceCollapsed(workspace.id, false)
+          if (!expanded) setWorkspaceExpanded(workspace.id, true)
           onSelectWorkspace(workspace.id, projectId)
         }}
         onNewChat={() => {
           // A new chat lands in this list, so show it.
-          if (collapsed) setWorkspaceCollapsed(workspace.id, false)
+          if (!expanded) setWorkspaceExpanded(workspace.id, true)
           onNewChatInWorkspace(workspace.id, projectId)
         }}
       />
-      {!collapsed && <WorkspaceChats workspaceId={workspace.id} nodeId={nodeId} onOpenChat={onOpenChat} />}
+      {expanded && <WorkspaceChats workspaceId={workspace.id} nodeId={nodeId} onOpenChat={onOpenChat} />}
     </>
   )
 })
@@ -1185,7 +1186,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
             "flex min-h-0 flex-col outline-none",
             collapsed
               ? cn(railFlyoutClassName, "py-2")
-              : cn("sidebar-label-fade flex-1", bottomInset),
+              : cn("flex-1", bottomInset, treeShown && "sidebar-label-fade"),
             !treeShown && "invisible pointer-events-none opacity-0",
             // Kept mounted (scroll and folders stay) but out of the column while
             // the channel list has the panel.
@@ -1328,7 +1329,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
             "flex min-h-0 flex-col outline-none",
             collapsed
               ? cn(railFlyoutClassName, "py-2")
-              : cn("sidebar-label-fade flex-1", bottomInset),
+              : cn("flex-1", bottomInset, channelListShown && "sidebar-label-fade"),
             !channelListShown && "invisible pointer-events-none opacity-0",
             !collapsed && !channelListShown && cn("absolute inset-x-0 bottom-0", panelTop),
             floatingChannels && railFlyoutEnterClassName,

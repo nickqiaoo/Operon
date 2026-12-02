@@ -21,7 +21,7 @@ Operon 是一个 macOS 桌面应用，把 AI Agent 和个人助理放在同一�
 
 本机装好的 CLI Agent（Claude Code、Codex、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code），Operon 会自己找到。要是没找着，去 **Settings** 手动填一下 CLI 路径。
 
-Antigravity 通过 **Settings > Antigravity** 安装 ACP 服务端并检查登录。Operon Agent 的模型访问在 **Settings > AI Providers** 配置。
+Antigravity 需先安装 `agy` CLI，再到 **Settings > Antigravity** 检查登录。Operon Agent 的模型访问在 **Settings > AI Providers** 配置。
 
 ## 第一次对话
 

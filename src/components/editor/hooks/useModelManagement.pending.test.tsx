@@ -54,4 +54,40 @@ describe('remembered chat options', () => {
     });
     expect(container.textContent).toBe('auto');
   });
+
+  it('checks a saved effort only against a model the loaded list has', async () => {
+    const seen: Array<string[] | undefined> = [];
+    function Efforts({ model }: { model: string }) {
+      seen.push(useModelManagement(model, 'codex', { preserveModel: true }).thinkingEffortValues);
+      return null;
+    }
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } } });
+    const render = async (model: string) => {
+      await act(async () => {
+        root.render(<QueryClientProvider client={client}><Efforts key={model} model={model} /></QueryClientProvider>);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      return seen.at(-1);
+    };
+
+    client.setQueryData(providerKeys.models('codex'), { modelsPending: true } satisfies ProviderModelsResponse);
+    expect(await render('sol')).toBeUndefined();
+
+    await act(async () => {
+      client.setQueryData(providerKeys.models('codex'), {
+        configOptions: [
+          { category: 'model', options: [{ value: 'sol', name: 'Sol', supportedEffortLevels: ['high', 'ultra'] }, { value: 'silent', name: 'Silent' }] },
+          { category: 'thought_level', options: [{ value: 'high', name: 'High' }, { value: 'ultra', name: 'Ultra' }] },
+        ],
+      } satisfies ProviderModelsResponse);
+    });
+    expect(await render('sol')).toEqual(['high', 'ultra']);
+    // The provider doesn't say: nothing to offer, so nothing is sent.
+    expect(await render('silent')).toEqual([]);
+    // A saved model the list lacks keeps the effort saved with it.
+    expect(await render('unlisted')).toBeUndefined();
+  });
 });

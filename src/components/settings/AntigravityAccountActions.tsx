@@ -38,6 +38,9 @@ export function AntigravityAccountActions() {
     return (
         <section className="space-y-2 border-t border-border/40 pt-5">
             <h2 className="text-sm font-semibold">Google account</h2>
+            <p className="text-xs text-muted-foreground">
+                <FormattedMessage id="settings.antigravity.sharedSignIn" defaultMessage="Shared with the agy CLI: signing in or out here also applies in your terminal." />
+            </p>
             {status.data ? (
                 <div className="flex flex-wrap gap-2" aria-busy={pending}>
                     {status.data.signedIn ? (
@@ -45,8 +48,7 @@ export function AntigravityAccountActions() {
                     ) : (
                         <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("login")}>Sign in with Google</Button>
                     )}
-                    {/* Another method (API key, business…) can be signed out of as well. */}
-                    {(status.data.signedIn || (status.data.authType !== null && status.data.authType !== "oauth-personal")) && (
+                    {status.data.signedIn && (
                         <Button size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => changeAccount("logout")}>Sign out</Button>
                     )}
                 </div>

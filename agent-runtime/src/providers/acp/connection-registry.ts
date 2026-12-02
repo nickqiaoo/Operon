@@ -97,21 +97,12 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
   return leaseEntry(key, entry)
 }
 
-/**
- * A lease on an agent process this provider already has running, or null —
- * never spawns. For reads that are only worth making while the agent is up
- * anyway (account quota), so that asking cannot start a process of its own.
- */
-export async function leaseRunningAcpConnection(providerId: string): Promise<AcpLease | null> {
-  for (const [key, entry] of connections) {
-    if (entry.providerId !== providerId || entry.refCount <= 0) continue
-    try {
-      return await leaseEntry(key, entry)
-    } catch {
-      // That one failed its handshake; another may not have.
-    }
+/** Whether a conversation holds an agent process of this provider right now. */
+export function hasRunningAcpConnection(providerId: string): boolean {
+  for (const entry of connections.values()) {
+    if (entry.providerId === providerId && entry.refCount > 0) return true
   }
-  return null
+  return false
 }
 
 async function leaseEntry(key: string, entry: Entry): Promise<AcpLease> {

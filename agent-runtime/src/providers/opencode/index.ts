@@ -1,4 +1,5 @@
 import { defineProvider } from '../../runtime.js'
+import { byEffort, effortLevelName } from '../../utils/effort-level.js'
 import type { EffortLevel, Model, ProviderDescriptor, RuntimeProviderFactory, SessionOptions } from '../../types.js'
 import type { ProviderInfo } from '../../types.js'
 import type { RuntimeContext } from '../../context.js'
@@ -69,7 +70,7 @@ export class OpencodeRuntimeProvider
       label: 'OpenCode',
       logo: 'opencode',
       models,
-      thinkingLevels: ([...new Set(models.flatMap((model) => model.supportedEffortLevels ?? []))] as EffortLevel[]).map((id) => ({ id, name: id === 'xhigh' ? 'Extra High' : id[0].toUpperCase() + id.slice(1) })),
+      thinkingLevels: [...new Set(models.flatMap((model) => model.supportedEffortLevels ?? []))].sort(byEffort).map((id) => ({ id, name: effortLevelName(id) })),
       modes: [
         { id: 'build', name: 'Build', description: 'Building with approval requests' },
         { id: 'plan', name: 'Plan', description: 'Planning and analysis' },

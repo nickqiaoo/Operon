@@ -347,12 +347,12 @@ function UnpairedMachine({ machine, onPaired }: { machine: DelegationMachine; on
 
 const trimSlash = (p: string) => p.replace(/[\\/]+$/, "")
 
-/** Open / set-open for a persisted fold in another machine's tree (open unless folded). */
+/** Open / set-open for a persisted fold in another machine's tree (collapsed unless expanded). */
 function useRemoteFold(key: string): [boolean, (open: boolean) => void] {
-  const folded = useProjectStore((s) => s.collapsedRemoteKeys.includes(key))
-  const setRemoteCollapsed = useProjectStore((s) => s.setRemoteCollapsed)
-  const setOpen = useCallback((open: boolean) => setRemoteCollapsed(key, !open), [key, setRemoteCollapsed])
-  return [!folded, setOpen]
+  const open = useProjectStore((s) => s.expandedRemoteKeys.includes(key))
+  const setRemoteExpanded = useProjectStore((s) => s.setRemoteExpanded)
+  const setOpen = useCallback((next: boolean) => setRemoteExpanded(key, next), [key, setRemoteExpanded])
+  return [open, setOpen]
 }
 
 function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: {

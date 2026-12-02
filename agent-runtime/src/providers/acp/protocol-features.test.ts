@@ -1,11 +1,9 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRuntimeContext } from '../../context.js'
 import type { RuntimeStreamPart } from '../../types.js'
-import { getAcpAccountUsage, resetAcpAccountUsageForTests } from './account-usage.js'
-import { probeAcpModels } from './discovery.js'
 import { disposeAllAcpConnections } from './connection-registry.js'
 import { AcpRuntimeSession } from './session.js'
 import type { AcpProviderConfig } from './types.js'
@@ -39,26 +37,30 @@ const AGENT = `
       method,
       sessionId: params?.sessionId,
       systemPrompt: params?.systemPrompt,
+      modeId: params?.modeId,
       meta: params?._meta,
       text: params?.prompt?.map((block) => block.text).join(''),
     })
     if (method === 'initialize') {
       const sessionCapabilities = {
         ...(process.env.ACP_RESUME ? { resume: {} } : {}),
+        ...(process.env.ACP_CLOSE ? { close: {} } : {}),
         ...(process.env.ACP_SYSTEM_PROMPT ? { systemPrompt: {} } : {}),
       }
       send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities } } })
+    } else if (method === 'session/new' && process.env.ACP_AUTH_FILE && !fs.existsSync(process.env.ACP_AUTH_FILE)) {
+      send({ id, error: { code: -32000, message: 'Authentication required' } })
+    } else if (method === 'session/close') {
+      send({ id, result: {} })
+    } else if (method === 'session/set_mode') {
+      send({ id, result: {} })
     } else if (method === 'session/new') {
       send({ id, result: { sessionId: 'session-' + ++sessions } })
     } else if (method === 'session/load' || method === 'session/resume') {
       send({ id, result: {} })
     } else if (method === 'session/prompt') {
       const text = params.prompt.map((block) => block.text).join('')
-      if (text === '/usage') {
-        update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '### Quota\\n' } })
-        update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '- 42% left' } })
-        send({ id, result: { stopReason: 'end_turn' } })
-      } else if (text === 'ask') {
+      if (text === 'ask') {
         update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 'q1', title: 'Pick a color', status: 'pending', rawInput: {} })
         const requestId = nextRequest++
         waiting.set(requestId, (result) => {
@@ -115,6 +117,7 @@ interface LoggedCall {
   method: string
   sessionId?: string
   systemPrompt?: unknown
+  modeId?: string
   meta?: unknown
   text?: string
 }
@@ -124,7 +127,6 @@ const textOf = (parts: RuntimeStreamPart[]) =>
 
 afterEach(() => {
   disposeAllAcpConnections()
-  resetAcpAccountUsageForTests()
 })
 
 describe('permission requests with several options of one kind', () => {
@@ -200,52 +202,53 @@ describe('restoring a conversation', () => {
   })
 })
 
-describe('account usage through a slash command', () => {
-  const withUsage = config({
-    accountUsage: {
-      command: '/usage',
-      parse: (reply) => {
-        const match = /(\d+)% left/.exec(reply)
-        return match ? [{ group: 'All', label: 'Weekly', remainingPercent: Number(match[1]) }] : null
-      },
-    },
+describe('signing in between messages', () => {
+  it('says so, and works once signed in without a new session object', async () => {
+    const authFile = join(mkdtempSync(join(tmpdir(), 'acp-auth-')), 'signed-in')
+    const { ctx, cwd } = setup({ ACP_AUTH_FILE: authFile })
+    const session = new AcpRuntimeSession({ cwd }, config(), ctx)
+    const send = async () => { for await (const part of session.send('hello')) void part }
+    try {
+      await expect(send()).rejects.toThrow('Scripted is not signed in')
+      writeFileSync(authFile, '')
+      await expect(send()).resolves.toBeUndefined()
+    } finally {
+      await session.close()
+    }
+  })
+})
+
+describe('closing a conversation', () => {
+  // A second conversation keeps the shared process alive to read the close.
+  async function closeOne(env: Record<string, string>) {
+    const { ctx, methods, cwd } = setup(env)
+    const [first, second] = [0, 1].map(() => new AcpRuntimeSession({ cwd }, config(), ctx))
+    for await (const part of first.send('hello')) void part
+    for await (const part of second.send('hello')) void part
+    await first.close()
+    // Round trip on the same pipe: the close was written before it.
+    for await (const part of second.send('again')) void part
+    await second.close()
+    return methods().filter((entry) => entry.method === 'session/close').map((entry) => entry.sessionId)
+  }
+
+  it('closes its session when the agent can', async () => {
+    expect(await closeOne({ ACP_CLOSE: '1' })).toEqual(['session-1'])
   })
 
-  it('never starts the agent just to read it', async () => {
-    expect(await getAcpAccountUsage(withUsage)).toBeNull()
+  it('sends nothing to an agent that cannot', async () => {
+    expect(await closeOne({})).toEqual([])
   })
+})
 
-  it('waits for the reading of a probe that is already running', async () => {
-    const { ctx } = setup()
-    const probe = probeAcpModels(ctx, { ...withUsage, modelProbe: 'session' })
-    const usage = await getAcpAccountUsage(withUsage)
-    expect(usage?.buckets).toEqual([{ group: 'All', label: 'Weekly', remainingPercent: 42 }])
-    await probe
-  })
-
-  it('has nothing once a probe ends without a reading', async () => {
-    const { ctx } = setup()
-    const broken = { ...withUsage, modelProbe: 'session' as const, agentArgs: ['-e', 'process.exit(1)'] }
-    const probe = probeAcpModels(ctx, broken)
-    expect(await getAcpAccountUsage(withUsage)).toBeNull()
-    await probe
-  })
-
-  it('reads it on a session of its own while a conversation holds the agent', async () => {
-    const { ctx, methods, cwd } = setup({ ACP_RESUME: '1' })
-    const session = new AcpRuntimeSession({ cwd }, withUsage, ctx)
+describe('mode ids the agent has renamed', () => {
+  it('maps a saved id, at connect and on a later switch', async () => {
+    const { ctx, methods, cwd } = setup()
+    const session = new AcpRuntimeSession({ cwd, mode: 'old-edit' }, config({ modeAliases: { 'old-edit': 'edit', 'old-all': 'all' } }), ctx)
     try {
       for await (const part of session.send('hello')) void part
-      const usage = await getAcpAccountUsage(withUsage)
-      expect(usage?.buckets).toEqual([{ group: 'All', label: 'Weekly', remainingPercent: 42 }])
-
-      const log = methods()
-      const usagePrompt = log.find((entry) => entry.method === 'session/prompt' && entry.sessionId !== 'session-1')
-      // Its own session, not the conversation's.
-      expect(usagePrompt?.sessionId).toBe('session-2')
-      // Served from cache inside the freshness window: no second command.
-      await getAcpAccountUsage(withUsage)
-      expect(methods().filter((entry) => entry.sessionId === 'session-2' && entry.method === 'session/prompt')).toHaveLength(1)
+      await session.set({ mode: 'old-all' })
+      expect(methods().filter((entry) => entry.method === 'session/set_mode').map((entry) => entry.modeId)).toEqual(['edit', 'all'])
     } finally {
       await session.close()
     }

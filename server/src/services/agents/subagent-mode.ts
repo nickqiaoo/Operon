@@ -44,8 +44,9 @@ const SUBAGENT_MODE: Record<string, string> = {
   grok: 'bypassPermissions',
   // default | auto | acceptEdits | plan | bypassPermissions   (providers/qoder/config.ts)
   qoder: 'bypassPermissions',
-  // default | auto_edit | yolo                                (providers/antigravity/config.ts)
-  antigravity: 'yolo',
+  // default | accept-edits | auto | plan                      (providers/antigravity/config.ts)
+  // No never-ask mode; `auto` runs edits and commands itself and asks for MCP tools.
+  antigravity: 'auto',
 }
 
 /**
@@ -89,8 +90,7 @@ const ASSISTANT_AGENT_MODE: Record<string, string> = {
   kimi: 'auto',
   grok: 'auto',
   qoder: 'auto',
-  // Edits go ahead, commands ask: its nearest to an auto tier.
-  antigravity: 'auto_edit',
+  antigravity: 'auto',
   // No auto tier: ask, answered on the card.
   opencode: 'build',
   copilot: 'interactive',

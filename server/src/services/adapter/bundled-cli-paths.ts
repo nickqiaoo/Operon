@@ -1,4 +1,3 @@
-import { getOperonHome } from '../../../../shared/operon-home.js'
 import { execFile } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -29,29 +28,20 @@ const ADAPTER_COMMANDS: Record<CliAdapterId, readonly [string, ...string[]]> = {
   // Matches CURSOR_BIN in agent-runtime/src/providers/cursor/config.ts.
   cursor: ['cursor-agent'],
   copilot: ['copilot'],
-  // Never actually on PATH — see ADAPTER_PATH_CANDIDATES. Kept as the display
-  // name for the Settings row and error messages.
-  antigravity: ['agy_acp_server.par'],
+  antigravity: ['agy'],
 }
 
 /**
- * Absolute locations to try for adapters whose binary PATH will never find.
- *
- * Antigravity's ACP agent is a ~765MB file the user installs out of the ACP
- * registry; it lands wherever the installer put it and is never linked into
- * PATH, so the usual `resolveCommandFromShellPath` sweep cannot see it. These
- * are the paths operon's own installer writes to — a manually configured path
- * still wins, and anything installed elsewhere is reachable that way.
+ * Absolute locations to try after PATH: where a CLI's official installer puts
+ * it, for when that directory is not on PATH (yet).
  */
 const ADAPTER_PATH_CANDIDATES: Partial<Record<CliAdapterId, readonly string[]>> = {
   // The official installer (qoder.com/install) links qodercli into ~/.local/bin
   // and asks the user to restart their shell; until they do, or if their login
   // shell never adds that dir, PATH alone misses it.
   qoder: [join(homedir(), '.local', 'bin', 'qodercli')],
-  antigravity: [
-    join(getOperonHome(), 'acp-agents', 'antigravity', 'agy_acp_server.par'),
-    join(getOperonHome(), 'acp-agents', 'antigravity', 'agy_acp_server.exe'),
-  ],
+  // Same story for Antigravity's installer.
+  antigravity: [join(homedir(), '.local', 'bin', 'agy')],
 }
 
 const execFileAsync = promisify(execFile)
@@ -213,10 +203,7 @@ export function getCopilotCliPath(): string | undefined {
 }
 
 /**
- * Resolve the Antigravity ACP server binary (`agy_acp_server`).
- *
- * Note this is NOT the `agy` CLI: that one has no ACP mode at all. The ACP
- * agent ships as a separate download from the ACP registry.
+ * Resolve the Antigravity CLI (`agy`).
  */
 export function getAntigravityCliPath(): string | undefined {
   return getCliPathInfo('antigravity').resolvedPath
@@ -243,6 +230,9 @@ const CLI_MIN_TESTED_VERSIONS: Partial<Record<CliAdapterId, string>> = {
   // carries its own runtime instead and checks the CLI by SDK protocol version (3); a
   // 1.0.83 CLI handshakes with SDK 1.0.22.
   copilot: '1.0.73',
+  // `agy acp` is public since 1.5.0; this is the version the ACP behaviour operon
+  // relies on (HTTP MCP servers, configOptions, Auto mode) was checked against.
+  antigravity: '1.5.22',
 }
 
 /** -1 / 0 / 1, comparing dotted numeric versions. Missing parts count as 0. */
@@ -297,7 +287,7 @@ async function runVersionProbe(adapterId: CliAdapterId): Promise<CliVersionInfo>
   const command = ADAPTER_COMMANDS[adapterId][0]
   const resolvedPath = getCliPathInfo(adapterId).resolvedPath
   if (!resolvedPath) {
-    // Adapters with absolute-path candidates are never expected on PATH, so
+    // Adapters with absolute-path candidates were looked for beyond PATH too, so
     // saying "not on your PATH" would send the user looking in the wrong place.
     return ADAPTER_PATH_CANDIDATES[adapterId]
       ? { error: `\`${command}\` is not installed. Install it, or set its path in Settings.` }

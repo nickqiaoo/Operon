@@ -1,16 +1,16 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRuntimeContext } from '../../context.js'
-import { createAntigravityAuth, readAntigravityAuthStatus } from './auth.js'
+import { createAntigravityAuth, createAntigravityAuthStatus } from './auth.js'
 import { AntigravityRuntimeProvider } from './index.js'
 
 let dir: string
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'agy-auth-')) })
 afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
-async function fixture(failLogout = false) {
+async function fixture(failLogout = false, listError?: { code: number; message: string }) {
   const command = join(dir, 'agent')
   const log = join(dir, 'requests')
   await writeFile(command, `#!${process.execPath}
@@ -24,12 +24,15 @@ lines.on('line', line => {
     currentValue: 'pro', options: [{ value: 'pro', name: 'Pro' }, { value: 'flash', name: 'Flash' }] }] }
   const response = method === 'logout' && ${failLogout}
     ? { error: { code: -32603, message: 'logout failed' } }
+    : method === 'session/list' && ${JSON.stringify(listError ?? null)}
+    ? { error: ${JSON.stringify(listError ?? null)} }
+    : method === 'session/list' ? { result: { sessions: [] } }
     : { result: method === 'initialize' ? init : method === 'session/new' ? session : method === 'session/prompt' ? { stopReason: 'end_turn' } : {} }
   console.log(JSON.stringify({ jsonrpc: '2.0', id, ...response }))
 })
 `, { mode: 0o700 })
   const ctx = createRuntimeContext({ resolveBinary: () => command })
-  return { ctx, auth: createAntigravityAuth(ctx), calls: () => readFile(log, 'utf8') }
+  return { ctx, status: createAntigravityAuthStatus(ctx), auth: createAntigravityAuth(ctx), calls: () => readFile(log, 'utf8') }
 }
 
 describe('Antigravity ACP account actions', () => {
@@ -57,50 +60,25 @@ describe('Antigravity ACP account actions', () => {
   })
 })
 
-describe('Antigravity local sign-in state', () => {
-  async function write(name: string, content: string) {
-    await mkdir(join(dir, 'antigravity-acp'), { recursive: true })
-    await writeFile(join(dir, 'antigravity-acp', name), content)
-  }
-  // Never the real Keychain: it is per user, not per GEMINI_HOME.
-  const status = (keychain = false) => readAntigravityAuthStatus({ GEMINI_HOME: dir }, async () => keychain)
-  const settings = (type: string) => write('settings.json', JSON.stringify({ auth: { type } }))
-
-  it('is signed out when nothing is configured', async () => {
-    expect(await status()).toEqual({ signedIn: false, authType: null })
+describe('Antigravity sign-in state', () => {
+  it('is signed in when the agent lists its sessions, and starts none', async () => {
+    const { status, calls } = await fixture()
+    expect(await status()).toEqual({ signedIn: true })
+    expect(await calls()).toBe('initialize\nsession/list\n')
   })
 
-  it('is signed in when Google is the method and the token file exists', async () => {
-    await settings('oauth-personal')
-    await write('acp_token.json', '{}')
-    expect(await status()).toEqual({ signedIn: true, authType: 'oauth-personal' })
+  it('is signed out when the agent answers auth_required', async () => {
+    const { status } = await fixture(false, { code: -32000, message: 'Authentication required' })
+    expect(await status()).toEqual({ signedIn: false })
   })
 
-  it('is signed in when the token is in the Keychain instead of a file', async () => {
-    await settings('oauth-personal')
-    expect(await status(true)).toEqual({ signedIn: true, authType: 'oauth-personal' })
+  it('does not mistake another failure for signed out', async () => {
+    const { status } = await fixture(false, { code: -32603, message: 'disk full' })
+    await expect(status()).rejects.toThrow('disk full')
   })
 
-  it('is signed out when there is no token anywhere', async () => {
-    await settings('oauth-personal')
-    expect(await status()).toEqual({ signedIn: false, authType: 'oauth-personal' })
-  })
-
-  it('is signed out when logout cleared the method but left a token', async () => {
-    await write('settings.json', '{}')
-    await write('acp_token.json', '{}')
-    expect(await status(true)).toEqual({ signedIn: false, authType: null })
-  })
-
-  it('reports another method without calling it a Google sign-in', async () => {
-    await settings('gemini-api-key')
-    await write('acp_token.json', '{}')
-    expect(await status(true)).toEqual({ signedIn: false, authType: 'gemini-api-key' })
-  })
-
-  it('treats a malformed settings file as signed out', async () => {
-    await write('settings.json', '{')
-    await write('acp_token.json', '{}')
-    expect(await status()).toEqual({ signedIn: false, authType: null })
+  it('says what is missing when the CLI is not installed', async () => {
+    const status = createAntigravityAuthStatus(createRuntimeContext({ resolveBinary: () => undefined }))
+    await expect(status()).rejects.toThrow(/Install the Antigravity CLI/)
   })
 })

@@ -1,4 +1,5 @@
 import type { Model, ProviderDescriptor } from '../../types.js'
+import { effortLevelName } from '../../utils/effort-level.js'
 import type { ModelInfo } from './sdk/protocol/messages.js'
 
 export const getModelDisplayName = (model: ModelInfo): string => {
@@ -10,12 +11,6 @@ export const getModelDisplayName = (model: ModelInfo): string => {
 
 const getSupportedEffortLevels = (model: ModelInfo): NonNullable<Model['supportedEffortLevels']> =>
   (model.supportedReasoningEfforts ?? []).map((option) => option.reasoningEffort)
-
-const formatReasoningEffortName = (effort: string): string =>
-  effort
-    .replace(/^x(?=high$)/i, 'extra-')
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase())
 
 export const mapModelInfoToDescriptor = (model: ModelInfo): Model => ({
   id: model.id,
@@ -34,7 +29,7 @@ export const buildThinkingLevelsFromModelInfo = (
     for (const option of model.supportedReasoningEfforts ?? []) {
       const effort = option.reasoningEffort
       if (!levels.has(effort)) {
-        levels.set(effort, { id: effort, name: formatReasoningEffortName(effort) })
+        levels.set(effort, { id: effort, name: effortLevelName(effort) })
       }
     }
   }

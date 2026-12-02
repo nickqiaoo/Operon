@@ -10,13 +10,13 @@ import { AntigravityAccountActions } from "./AntigravityAccountActions"
 vi.mock("@/lib/api", () => ({ api: { antigravityAuthStatus: vi.fn(), antigravityAuthAction: vi.fn() } }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-const SIGNED_OUT = { signedIn: false, authType: null }
-const SIGNED_IN = { signedIn: true, authType: "oauth-personal" }
+const SIGNED_OUT = { signedIn: false }
+const SIGNED_IN = { signedIn: true }
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
-let status: { signedIn: boolean; authType: string | null }
+let status: { signedIn: boolean }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 const buttons = () => [...container.querySelectorAll("button")].map((b) => b.textContent)
@@ -49,10 +49,8 @@ afterEach(async () => {
 })
 
 it.each([
-    ["nothing configured", SIGNED_OUT, ["Sign in with Google"]],
-    ["Google without a token", { signedIn: false, authType: "oauth-personal" }, ["Sign in with Google"]],
-    ["Google signed in", SIGNED_IN, ["Switch account", "Sign out"]],
-    ["another method", { signedIn: false, authType: "gemini-api-key" }, ["Sign in with Google", "Sign out"]],
+    ["signed out", SIGNED_OUT, ["Sign in with Google"]],
+    ["signed in", SIGNED_IN, ["Switch account", "Sign out"]],
 ])("offers the actions for: %s", async (_name, next, expected) => {
     status = next
     await render()

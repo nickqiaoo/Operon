@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai'
 import type { RuntimeContext } from '../../context.js'
-import type { ProviderDescriptor } from '../../types.js'
+import type { Model, ProviderDescriptor } from '../../types.js'
+import { byEffort, effortLevelName } from '../../utils/effort-level.js'
 
 /** Explicit process-level override, highest priority. Mainly for development. */
 export const COPILOT_CLI_PATH = process.env.COPILOT_CLI_PATH || undefined
@@ -139,36 +140,11 @@ export function copilotModeAsksApproval(modeId?: string): boolean {
   return copilotAgentMode(modeId) === 'interactive'
 }
 
-/**
- * Reasoning-effort levels offered in the picker. The SDK's `ReasoningEffort` has
- * only these four (no 'max', unlike claude). Which of them a given model actually
- * accepts is plan/model-specific (ModelInfo.supportedReasoningEfforts), so the
- * session only passes an effort the selected model lists — see session.ts.
- */
-export const COPILOT_THINKING_LEVELS: ProviderDescriptor['thinkingLevels'] = [
-  { id: 'low', name: 'Low' },
-  { id: 'medium', name: 'Medium' },
-  { id: 'high', name: 'High' },
-  { id: 'xhigh', name: 'xHigh' },
-]
-
-export type CopilotReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh'
-
-/**
- * Validate a UI thinking-level id into an SDK `reasoningEffort`. Returns
- * undefined for unset/unknown levels (including claude's 'max', which Copilot
- * doesn't support) so the caller omits the field rather than sending a bad value.
- */
-export function resolveReasoningEffort(level?: string): CopilotReasoningEffort | undefined {
-  switch (level) {
-    case 'low':
-    case 'medium':
-    case 'high':
-    case 'xhigh':
-      return level
-    default:
-      return undefined
-  }
+/** Every level some model lists; the picker narrows it down to the selected model's own. */
+export function copilotThinkingLevels(models: readonly Model[]): ProviderDescriptor['thinkingLevels'] {
+  return [...new Set(models.flatMap((model) => model.supportedEffortLevels ?? []))]
+    .sort(byEffort)
+    .map((id) => ({ id, name: effortLevelName(id) }))
 }
 
 /**

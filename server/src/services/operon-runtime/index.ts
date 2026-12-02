@@ -132,6 +132,7 @@ const THINKING_LEVELS: ThinkingLevel[] = [
   { id: 'medium', name: 'Medium' },
   { id: 'high', name: 'High' },
   { id: 'xhigh', name: 'Extra High' },
+  { id: 'max', name: 'Max' },
 ]
 
 /**

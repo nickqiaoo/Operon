@@ -23,14 +23,14 @@ This is the distinction worth getting straight, because the two are configured i
 | Codex | `codex` |
 | GitHub Copilot | `copilot` |
 | Cursor | `cursor-agent` |
-| Antigravity | `agy_acp_server.par` (managed ACP server) |
+| Antigravity | `agy` |
 | OpenCode | `opencode` |
 | Kimi Code | `kimi` |
 | Grok | `grok` |
 
-Use each CLI's own authentication. Operon discovers installed binaries through your login shell and supports path overrides where offered. For Antigravity, open **Settings > Antigravity** to install its ACP server and check authentication before chatting.
+Use each CLI's own authentication. Operon discovers installed binaries through your login shell and supports path overrides where offered. For Antigravity, you can also sign in from **Settings > Antigravity**; the sign-in is shared with `agy`.
 
-The [terminal](terminal) menu can launch interactive CLIs too. Antigravity uses `agy` there, which is separate from its managed ACP server.
+The [terminal](terminal) menu can launch interactive CLIs too.
 
 ## Supported API providers
 

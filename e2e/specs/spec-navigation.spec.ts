@@ -169,6 +169,7 @@ test('Spec conversations share the original chat, files and terminal workbench',
   await expect.poll(() => page.evaluate(() => window.__operon?.panels?.().right.tabs[0]?.type)).toBe('workspace-browser')
   const originalFilesId = await page.evaluate(() => window.__operon?.panels?.().right.tabs[0]?.tabId)
 
+  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   await page.getByTestId('sidebar-spec-100').click()
   const task = page.getByTestId('spec-page')
   await expect(task).toBeVisible()
@@ -238,6 +239,7 @@ test('Board keeps its original task detail while the sidebar opens the dedicated
 
   // The panel makes way on the Board; the tree floats out of the rail's Projects.
   await page.getByRole('button', { name: 'Projects', exact: true }).hover()
+  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   await page.getByTestId('sidebar-spec-100').click()
   await expect(page.getByTestId('spec-page')).toBeVisible()
   await page.getByRole('button', { name: 'Board', exact: true }).click()
@@ -249,6 +251,7 @@ test('Board keeps its original task detail while the sidebar opens the dedicated
 test('completed Spec logs remain accessible after all execution worktrees are removed', async ({ page }) => {
   fakeOnly()
   const { main, spec } = await installSpec(page, true)
+  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   await page.getByTestId('sidebar-spec-100').click()
   const task = page.getByTestId('spec-page')
   await task.getByRole('tab', { name: 'sessions', exact: false }).click()

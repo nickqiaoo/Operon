@@ -59,19 +59,34 @@ function withDynamicState(
   const patch = getProviderDescriptorPatch(providerId)
   if (!patch) return base
 
-  const options = patch.thinkingLevels === undefined
+  // A session only knows its own model's levels: they fill in that model where the catalog says
+  // nothing, and never narrow the shared list, which would hide the other models' levels.
+  const levels = patch.thinkingLevels?.map((level) => ({ value: level.id, name: level.name }))
+  const listed = base.configOptions.find((option) => option.category === 'thought_level')?.options ?? []
+  const effortsPerModel = base.configOptions.some((option) =>
+    option.category === 'model' && option.options.some((model) => model.supportedEffortLevels))
+  const shared = levels && effortsPerModel
+    ? [...listed, ...levels.filter((level) => !listed.some((item) => item.value === level.value))]
+    : levels
+  const options = shared === undefined
     ? base.configOptions
     : [
         ...base.configOptions.filter((option) => option.category !== 'thought_level'),
-        ...(patch.thinkingLevels.length > 0 ? [{
+        ...(shared.length > 0 ? [{
           category: 'thought_level' as const,
           currentValue: patch.currentThinkingLevel,
-          options: patch.thinkingLevels.map((level) => ({ value: level.id, name: level.name })),
+          options: shared,
         }] : []),
       ]
   const configOptions = options.map((option) => {
     if (option.category === 'model' && patch.currentModelId !== undefined) {
-      return { ...option, currentValue: patch.currentModelId }
+      return {
+        ...option,
+        currentValue: patch.currentModelId,
+        options: option.options.map((model) => levels && model.value === patch.currentModelId && !model.supportedEffortLevels
+          ? { ...model, supportedEffortLevels: levels.map((level) => level.value) }
+          : model),
+      }
     }
     if (option.category === 'mode' && patch.currentModeId !== undefined) {
       return { ...option, currentValue: patch.currentModeId }

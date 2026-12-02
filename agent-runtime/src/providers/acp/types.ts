@@ -1,5 +1,5 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import type { Model, Mode, ProviderFeatures, RuntimeTextStreamPart } from '../../types.js'
+import type { Model, Mode, ProviderFeatures, RuntimeTextStreamPart, ThinkingLevel } from '../../types.js'
 
 /** The AI-SDK `finish-step` usage shape the mapper reports for a turn. */
 export type AcpUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['usage']
@@ -35,26 +35,14 @@ export interface AcpDiscoveryContext {
    * Null when not requested, unsupported, or the push never arrived.
    */
   commands: acp.AvailableCommand[] | null
+  /** Each model's own reasoning efforts, when `probeModelEfforts` is set and they could be read. */
+  modelEfforts?: ReadonlyMap<string, AcpModelEfforts>
 }
 
-/** One quota bucket, as an agent reports it (e.g. "Weekly Limit Remaining" of "Gemini Models"). */
-export interface AcpQuotaBucket {
-  /** The model group the bucket belongs to. */
-  group: string
-  /** The agent's own name for the window. */
-  label: string
-  /** 0-100; absent when the agent reports no fraction (an absolute count, "Available"). */
-  remainingPercent?: number
-  /** Epoch ms. */
-  resetsAt?: number
-  disabled?: boolean
-}
-
-/** Account quota read through the agent (see `AcpProviderConfig.accountUsage`). */
-export interface AcpAccountUsage {
-  buckets: AcpQuotaBucket[]
-  /** Epoch ms of the read. */
-  fetchedAt: number
+/** The reasoning efforts one model offers; no levels = it has no such choice. */
+export interface AcpModelEfforts {
+  thinkingLevels: ThinkingLevel[]
+  currentThinkingLevel: string | undefined
 }
 
 /** How far the descriptor probe goes to discover a provider's model list. */
@@ -90,6 +78,12 @@ export interface AcpProviderConfig {
   /** UI modes surfaced in the descriptor; each `id` must be a valid ACP `modeId`. */
   readonly modes: Mode[]
   readonly defaultModeId: string
+  /**
+   * Mode ids the agent used to have → the ones that replaced them. Chats, agents
+   * and queued messages keep the mode they were saved with, and sending an id
+   * the agent no longer knows fails the turn.
+   */
+  readonly modeAliases?: Readonly<Record<string, string>>
   readonly defaultModelId: string
   readonly features: ProviderFeatures
   /**
@@ -108,8 +102,20 @@ export interface AcpProviderConfig {
    * returns. Leave unset for agents whose commands aren't worth that.
    */
   readonly probeCommands?: boolean
+  /**
+   * Read every model's reasoning efforts during the descriptor probe, for agents
+   * where they differ by model. ACP only says what the *current* model offers, so
+   * this selects each in turn on the throwaway session — set it only for agents
+   * that answer locally and don't save the selection as the user's default.
+   */
+  readonly probeModelEfforts?: boolean
   /** Resolve the model list from a completed handshake (see AcpDiscoveryContext). */
   extractModels(ctx: AcpDiscoveryContext, preferredModelId?: string): AcpModelDiscovery
+  /**
+   * Rewrite a tool call's title, which names the tool in the UI. For agents that
+   * spell MCP calls their own way; `mcpServers` are the names this session passed.
+   */
+  toolTitle?(title: string, mcpServers: readonly string[]): string
   /** Agent-specific fallback when the prompt response omits its optional usage field. */
   parseUsage?(meta: Record<string, unknown> | undefined): AcpUsage | undefined
   /**
@@ -141,19 +147,4 @@ export interface AcpProviderConfig {
    * the instructions fall back to a preamble on the first prompt.
    */
   systemPromptMeta?(instructions: string, initialize: acp.InitializeResponse): Record<string, unknown> | undefined
-  /**
-   * Read account quota by running one of the agent's own slash commands.
-   *
-   * ACP has no quota method, and an agent's credentials are its own — operon
-   * never uses them to call the agent's backend. An agent that reports quota
-   * does it as a command reply meant for people (Antigravity's `/usage`), so the
-   * shared layer runs `command` on a session of its own and hands the reply
-   * text to `parse`. Return `[]` when the reply says there is no quota to show
-   * (signed in a way that has none) — that clears the last reading — and null
-   * when it cannot be read, which keeps it.
-   */
-  readonly accountUsage?: {
-    readonly command: string
-    parse(reply: string): AcpQuotaBucket[] | null
-  }
 }
