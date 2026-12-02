@@ -10,9 +10,9 @@ import { settingsKeys, useClaudeToggles } from "@/lib/settings-queries"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
 
 /**
- * Operon's Claude Code switches. Each is passed to every Claude session as the
- * environment variable that decides it, which outranks Claude Code's settings
- * files — so the switch is what runs, whatever those files say.
+ * Operon's Claude Code switches. On passes every Claude session the environment
+ * variable that forces the feature on, which outranks Claude Code's settings
+ * files. Off passes nothing, so those files decide.
  */
 export function ClaudeTogglesSettings() {
   const { data, isLoading, error } = useClaudeToggles()
@@ -38,7 +38,7 @@ export function ClaudeTogglesSettings() {
       description={
         <FormattedMessage
           id="settings.claudeToggles.desc"
-          defaultMessage="Applied to every Claude session as environment variables, so they override Claude Code's own settings files. Takes effect from the next message."
+          defaultMessage="On forces the feature on in every Claude session, overriding Claude Code's own settings. Off leaves it to those settings. Takes effect from the next message."
         />
       }
     >

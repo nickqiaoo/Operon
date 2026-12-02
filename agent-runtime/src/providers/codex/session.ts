@@ -51,6 +51,13 @@ import { cleanupTempFiles, convertPrompt, isCompactCommand } from './message-map
 import { SIDE_CHAT_BOUNDARY_PROMPT } from '../../side-chat-prompt.js'
 import { SIDE_CHAT_EXPIRED_MESSAGE } from './side-chat-prompt.js'
 import { NotificationRouter } from './notification-router.js'
+import {
+  isNearUsageLimit,
+  parsePromptSuggestion,
+  PROMPT_SUGGESTION_PROMPT,
+  PROMPT_SUGGESTION_SOURCE,
+  PROMPT_SUGGESTION_TIMEOUT_MS,
+} from './prompt-suggestion.js'
 import { CodexBackgroundSubagents, readCodexSubagentTranscript, type CodexSubagentTranscript } from './background-subagents.js'
 import { listModels } from './sdk/discovery.js'
 import type { AppServerClient } from './sdk/app-server-client.js'
@@ -1283,7 +1290,49 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     }
   }
 
+  /** Ends with the session, taking any guess still being made with it. */
+  private readonly closing = new AbortController()
+
+  /**
+   * Guess the user's next message with one extra response on the finished thread
+   * (`thread/sample`), which spends usage like any request. Null when there is
+   * nothing to offer or nothing to sample: Plan mode, a side chat's ephemeral
+   * fork, a thread not loaded here, or a Codex without the API.
+   */
+  async suggestPrompt(signal?: AbortSignal): Promise<string | null> {
+    const { client, codexSession: session } = this
+    if (!client || !session?.turnId || session.isActive()) return null
+    if (this.forkFrom || this.currentModeId === CODEX_PLAN_MODE_ID) return null
+    if (this.accountGeneration !== codexAccounts(this.ctx).generation) return null
+    const ended = AbortSignal.any([
+      this.closing.signal,
+      AbortSignal.timeout(PROMPT_SUGGESTION_TIMEOUT_MS),
+      ...(signal ? [signal] : []),
+    ])
+    try {
+      if (isNearUsageLimit(await client.readRateLimits())) return null
+      const result = await client.sampleThread({
+        threadId: session.threadId,
+        expectedTurnId: session.turnId,
+        prompt: PROMPT_SUGGESTION_PROMPT,
+        effort: 'low',
+        threadSource: PROMPT_SUGGESTION_SOURCE,
+        disableMcp: true,
+      }, ended)
+      this.logger.info(
+        `Prompt suggestion used ${result.inputTokens ?? '?'} input (${result.cachedInputTokens ?? '?'} cached), ${result.outputTokens ?? '?'} output tokens`,
+      )
+      return ended.aborted ? null : parsePromptSuggestion(result.text)
+    } catch (error) {
+      if (!ended.aborted) {
+        this.logger.info(`No prompt suggestion: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      return null
+    }
+  }
+
   async close(): Promise<void> {
+    this.closing.abort()
     this.followups.cancel()
     this.abort()
     this.activeRouter = null

@@ -23,6 +23,8 @@ import type {
   TurnSteerParams,
   TurnSettingsUpdateParams,
   TurnSettingsUpdateResult,
+  ThreadSampleParams,
+  ThreadSampleResult,
   TurnInterruptParams,
   ModelListParams,
   ModelListResult,
@@ -275,8 +277,12 @@ export class AppServerClient {
   /**
    * Send a request without checking ensureStarted (for internal use during init)
    */
-  private sendRequest<T>(method: string, params?: unknown, timeoutMs = DEFAULT_REQUEST_TIMEOUT): Promise<T> {
-    const id = randomUUID();
+  private sendRequest<T>(
+    method: string,
+    params?: unknown,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT,
+    id: string = randomUUID(),
+  ): Promise<T> {
     const message: JSONRPCRequest = { id, method };
     if (params !== undefined) {
       message.params = params as Record<string, unknown>;
@@ -626,6 +632,27 @@ export class AppServerClient {
   /** Change the running turn's reviewer / model / effort / tier (experimental API). */
   async updateTurnSettings(params: TurnSettingsUpdateParams): Promise<TurnSettingsUpdateResult> {
     return this.request<TurnSettingsUpdateResult>('turn/settings/update', params);
+  }
+
+  /**
+   * One response on top of a finished thread, outside its history. Aborting asks
+   * Codex to cancel it, which rejects the request. Never starts a stopped
+   * app-server: the thread would not be loaded in it.
+   */
+  async sampleThread(params: ThreadSampleParams, signal: AbortSignal): Promise<ThreadSampleResult> {
+    signal.throwIfAborted();
+    if (!this.initialized || this.retired) throw new Error('App server is not running');
+    const id = randomUUID();
+    const cancel = () => {
+      if (!this.initialized) return;
+      void this.sendRequest('thread/sample/cancel', { requestId: id }, 5000).catch(() => {});
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+      return await this.sendRequest<ThreadSampleResult>('thread/sample', params, DEFAULT_REQUEST_TIMEOUT, id);
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
   }
 
   /**

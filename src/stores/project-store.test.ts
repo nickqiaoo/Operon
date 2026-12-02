@@ -268,7 +268,6 @@ describe("folding in other machines' trees", () => {
   const ws = (id: number) => remoteFoldKey("workspace", NODE, id)
 
   it("keys each fold by machine, so the same ids on two machines fold separately", () => {
-    expect(remoteFoldKey("machine", NODE)).toBe("m:node-b")
     expect(remoteFoldKey("project", NODE, 1)).toBe("p:node-b:1")
     expect(remoteFoldKey("workspace", NODE, 10)).toBe("w:node-b:10")
     expect(remoteFoldKey("workspace", "node-c", 10)).not.toBe(ws(10))
@@ -289,14 +288,13 @@ describe("folding in other machines' trees", () => {
 
   it("prunes a machine's folds its fresh tree no longer has, and only that machine's", async () => {
     const store = useProjectStore.getState()
-    for (const key of [remoteFoldKey("machine", NODE), remoteFoldKey("project", NODE, 1), ws(12), ws(99), remoteFoldKey("workspace", "node-c", 99)]) {
+    for (const key of [remoteFoldKey("project", NODE, 1), ws(12), ws(99), remoteFoldKey("workspace", "node-c", 99)]) {
       store.setRemoteCollapsed(key, true)
     }
     remoteProjectList.mockResolvedValue({ projects: remoteTree })
     await useProjectStore.getState().loadRemoteProjects(NODE)
 
     expect(useProjectStore.getState().collapsedRemoteKeys).toEqual([
-      "m:node-b",
       "p:node-b:1",
       "w:node-b:12",
       "w:node-c:99",
@@ -304,7 +302,7 @@ describe("folding in other machines' trees", () => {
   })
 
   it("keeps the same array when nothing is pruned", () => {
-    const keys = [ws(10), remoteFoldKey("machine", NODE)]
+    const keys = [ws(10), remoteFoldKey("project", NODE, 1)]
     expect(pruneRemoteFoldKeys(keys, NODE, remoteTree)).toBe(keys)
   })
 

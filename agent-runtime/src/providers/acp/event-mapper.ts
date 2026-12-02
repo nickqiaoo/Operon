@@ -3,6 +3,7 @@ import type * as acp from '@agentclientprotocol/sdk/unstable'
 import { buildStreamMessageMetadata } from '../../stream-message-metadata.js'
 import type { RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
+import { CHOICE_QUESTION_ID, CHOICE_TOOL_NAME, choiceQuestionInput, isChoiceRequest } from './permission-choice.js'
 
 type FinishReason = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['finishReason']
 type RuntimeUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['usage']
@@ -137,6 +138,46 @@ function toolContentToText(content: acp.ToolCallContent[] | null | undefined): s
 }
 
 /**
+ * ACP `PromptResponse.usage` → the AI-SDK usage shape.
+ *
+ * The protocol says only "total input tokens", and agents read that two ways:
+ * some count cache reads inside `inputTokens`, others (Antigravity) report the
+ * uncached remainder and the cache beside it. Likewise for whether
+ * `outputTokens` already includes `thoughtTokens`. `totalTokens` settles both:
+ * whichever reading adds up to it is the one the agent meant. AI SDK wants
+ * `inputTokens` to include the cache and `outputTokens` the reasoning.
+ */
+export function acpUsageToRuntime(usage: NonNullable<acp.PromptResponse['usage']>): RuntimeUsage {
+  const cacheRead = usage.cachedReadTokens ?? 0
+  const cacheWrite = usage.cachedWriteTokens ?? 0
+  const thought = usage.thoughtTokens ?? 0
+  const cache = cacheRead + cacheWrite
+  const total = usage.totalTokens
+  const inputExcludesCache =
+    cache > 0 &&
+    (usage.inputTokens + cache + usage.outputTokens === total ||
+      usage.inputTokens + cache + usage.outputTokens + thought === total)
+  const outputExcludesThought =
+    thought > 0 && usage.inputTokens + (inputExcludesCache ? cache : 0) + usage.outputTokens + thought === total
+  const inputTokens = inputExcludesCache ? usage.inputTokens + cache : usage.inputTokens
+  const outputTokens = outputExcludesThought ? usage.outputTokens + thought : usage.outputTokens
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: total,
+    inputTokenDetails: {
+      noCacheTokens: cache > 0 ? Math.max(0, inputTokens - cache) : undefined,
+      cacheReadTokens: usage.cachedReadTokens ?? undefined,
+      cacheWriteTokens: usage.cachedWriteTokens ?? undefined,
+    },
+    outputTokenDetails: {
+      textTokens: usage.thoughtTokens != null ? Math.max(0, outputTokens - thought) : undefined,
+      reasoningTokens: usage.thoughtTokens ?? undefined,
+    },
+  }
+}
+
+/**
  * Maps a single ACP session's `session/update` notifications and permission
  * requests into the AI-SDK `RuntimeStreamPart` shapes the UI already renders,
  * mirroring the output contract of the other runtime providers.
@@ -152,6 +193,8 @@ export class AcpEventMapper {
   private latestUsage: RuntimeUsage = zeroUsage()
   /** Live context size from the last `session/update` that carried one. */
   private latestContextTokens: number | undefined
+  /** Cumulative session cost from the last `usage_update` that carried one. */
+  private latestCost: acp.Cost | undefined
 
   constructor(
     private readonly sessionId: string,
@@ -160,7 +203,7 @@ export class AcpEventMapper {
     private readonly parseUsage?: (meta: Record<string, unknown> | undefined) => RuntimeUsage | undefined,
     private readonly parseContextTokens?: (meta: Record<string, unknown> | undefined) => number | undefined,
     /** The current model's advertised context window, when the agent reports one. */
-    private readonly contextWindow?: number,
+    private contextWindow?: number,
   ) {}
 
   getCurrentModeId(): string | undefined {
@@ -172,13 +215,16 @@ export class AcpEventMapper {
     if (this.currentModeId) acpMeta.modeId = this.currentModeId
     // Context occupancy — deliberately the live gauge, never the turn's usage.
     // See `parseContextTokens` in ./types.ts for why inputTokens is unusable here.
-    if (this.latestContextTokens != null && this.latestContextTokens > 0) {
+    if (this.latestContextTokens != null && this.latestContextTokens >= 0) {
       const contextUsage: Record<string, number> = { promptTokens: this.latestContextTokens }
       if (this.contextWindow != null && this.contextWindow > 0) {
         contextUsage.contextWindow = this.contextWindow
         contextUsage.percentUsed = this.latestContextTokens / this.contextWindow
       }
       acpMeta.contextUsage = contextUsage
+    }
+    if (this.latestCost) {
+      acpMeta.cost = { amount: this.latestCost.amount, currency: this.latestCost.currency }
     }
     return { acp: acpMeta }
   }
@@ -238,7 +284,8 @@ export class AcpEventMapper {
   private getOrCreateToolState(toolCallId: string, toolName: string): ToolState {
     const existing = this.toolStates.get(toolCallId)
     if (existing) {
-      if (toolName) existing.toolName = toolName
+      // A call turned into a question stays one; the agent's later updates name it by its title.
+      if (toolName && existing.toolName !== CHOICE_TOOL_NAME) existing.toolName = toolName
       return existing
     }
     const created: ToolState = {
@@ -373,6 +420,12 @@ export class AcpEventMapper {
     const contextTokens = this.parseContextTokens?.(notificationMeta)
     if (contextTokens != null) this.latestContextTokens = contextTokens
     switch (update.sessionUpdate) {
+      case 'usage_update':
+        this.latestContextTokens = update.used
+        this.contextWindow = update.size
+        if (update.cost) this.latestCost = update.cost
+        this.emitMessageMetadata(parts)
+        return parts
       case 'agent_message_chunk':
         this.appendText(parts, blockToText(update.content))
         return parts
@@ -383,14 +436,11 @@ export class AcpEventMapper {
         return parts
       case 'tool_call': {
         const toolName = update.title || update.kind || 'tool'
-        const hasInput = update.rawInput !== undefined
-        this.ensureToolCall(
-          parts,
-          update.toolCallId,
-          toolName,
-          hasInput ? toJsonString(update.rawInput) : undefined,
-          hasInput,
-        )
+        const input = update.rawInput !== undefined ? toJsonString(update.rawInput) : undefined
+        // An empty `{}` says as little as no input at all: the arguments (or a
+        // permission request that turns this call into a question) may still
+        // follow, so don't freeze the call on it. The result finalizes it anyway.
+        this.ensureToolCall(parts, update.toolCallId, toolName, input, input !== undefined && input !== '{}')
         this.emitToolResult(parts, update.toolCallId, toolName, update.status, update.content, update.rawOutput)
         return parts
       }
@@ -427,8 +477,23 @@ export class AcpEventMapper {
   }
 
   /** Synthesize a tool-call for a permission request and emit the approval part. */
-  handlePermissionRequest(approvalId: string, toolCall: acp.ToolCallUpdate): RuntimeStreamPart[] {
+  handlePermissionRequest(
+    approvalId: string,
+    toolCall: acp.ToolCallUpdate,
+    options: readonly acp.PermissionOption[] = [],
+  ): RuntimeStreamPart[] {
     const parts: RuntimeStreamPart[] = []
+    if (isChoiceRequest(options)) {
+      // Asked as a question (see ./permission-choice.ts). Reuse the agent's own
+      // tool call when it hasn't been committed yet, so the question takes its
+      // place; otherwise ask beside it — a shipped call keeps its name and input.
+      const committed = this.toolStates.get(toolCall.toolCallId)?.callEmitted === true
+      const questionId = committed ? `${toolCall.toolCallId}:${CHOICE_QUESTION_ID}` : toolCall.toolCallId
+      const input = toJsonString(choiceQuestionInput(toolCall, options))
+      const synthesized = this.ensureToolCall(parts, questionId, CHOICE_TOOL_NAME, input, true)
+      parts.push({ type: 'tool-approval-request', approvalId, toolCall: synthesized })
+      return parts
+    }
     const toolName = toolCall.title || toolCall.kind || 'Permission'
     const input = toJsonString(toolCall.rawInput ?? { title: toolCall.title, kind: toolCall.kind })
     const synthesized = this.ensureToolCall(parts, toolCall.toolCallId, toolName, input, true)
@@ -436,7 +501,35 @@ export class AcpEventMapper {
     return parts
   }
 
-  finalize(stopReason: StopReason | undefined, resultMeta?: Record<string, unknown>): RuntimeStreamPart[] {
+  /**
+   * Settle a question asked through `handlePermissionRequest` with the answer
+   * the user picked (undefined when they cancelled). The agent's own update for
+   * the call usually follows, but carries no answer — this one does, and the
+   * first result wins.
+   */
+  resolveChoice(toolCallId: string, answer: string | undefined): RuntimeStreamPart[] {
+    const parts: RuntimeStreamPart[] = []
+    const questionId = this.toolStates.get(`${toolCallId}:${CHOICE_QUESTION_ID}`)
+      ? `${toolCallId}:${CHOICE_QUESTION_ID}`
+      : toolCallId
+    const state = this.toolStates.get(questionId)
+    if (!state || state.toolName !== CHOICE_TOOL_NAME || state.resultEmitted) return parts
+    const toolCall = this.ensureToolCall(parts, questionId, CHOICE_TOOL_NAME, undefined, true)
+    // Same shape as Codex's question results: a cancel is an empty answer set.
+    parts.push({
+      type: 'tool-result',
+      toolCallId: questionId,
+      toolName: CHOICE_TOOL_NAME,
+      input: toolCall.input,
+      output: { answers: answer === undefined ? {} : { [CHOICE_QUESTION_ID]: answer } },
+      providerExecuted: true,
+      dynamic: true,
+    })
+    state.resultEmitted = true
+    return parts
+  }
+
+  finalize(stopReason: StopReason | undefined, resultMeta?: Record<string, unknown>, usage?: acp.PromptResponse['usage']): RuntimeStreamPart[] {
     const parts: RuntimeStreamPart[] = []
     const finishReason = mapStopReason(stopReason)
     this.closeOpenContent(parts)
@@ -459,11 +552,11 @@ export class AcpEventMapper {
       state.resultEmitted = true
     }
 
-    // ACP carries no standard usage; agents that report it put a breakdown on the
-    // prompt response's `_meta`. Parse it here (provider-specific shape) so the
-    // finish-step/finish parts below carry real token counts instead of zeros.
-    const parsedUsage = this.parseUsage?.(resultMeta)
-    if (parsedUsage) this.latestUsage = parsedUsage
+    if (usage) {
+      this.latestUsage = acpUsageToRuntime(usage)
+    } else {
+      this.latestUsage = this.parseUsage?.(resultMeta) ?? this.latestUsage
+    }
 
     if (this.stepStarted) {
       this.emitMessageMetadata(parts)

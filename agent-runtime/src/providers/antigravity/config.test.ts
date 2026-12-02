@@ -116,7 +116,7 @@ describe('ANTIGRAVITY_CONFIG shape', () => {
     expect(ANTIGRAVITY_CONFIG.fallbackCommand).toBeUndefined()
   })
 
-  it('probes a session, because models are only advertised there', () => {
+  it('discovers models through a temporary ACP session', () => {
     expect(ANTIGRAVITY_CONFIG.modelProbe).toBe('session')
   })
 
@@ -133,5 +133,23 @@ describe('ANTIGRAVITY_CONFIG usage reporting', () => {
     // note in config.ts. A fabricated 0 reads as a broken badge.
     expect(ANTIGRAVITY_CONFIG.parseUsage).toBeUndefined()
     expect(ANTIGRAVITY_CONFIG.parseContextTokens).toBeUndefined()
+  })
+})
+
+describe('ANTIGRAVITY_CONFIG.systemPromptMeta', () => {
+  const initialize = (meta?: Record<string, unknown>) =>
+    ({ protocolVersion: 1, agentCapabilities: { ...(meta ? { _meta: meta } : {}) } }) as Parameters<
+      NonNullable<typeof ANTIGRAVITY_CONFIG.systemPromptMeta>
+    >[1]
+
+  it('uses _meta.antigravity.systemPrompt when the server advertises it', () => {
+    expect(
+      ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize({ antigravity: { tier: true, systemPrompt: { append: true } } })),
+    ).toEqual({ antigravity: { systemPrompt: { append: 'Be brief.' } } })
+  })
+
+  it('leaves an older server to the first-prompt preamble', () => {
+    expect(ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize())).toBeUndefined()
+    expect(ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize({ antigravity: { tier: true } }))).toBeUndefined()
   })
 })

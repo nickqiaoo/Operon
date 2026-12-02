@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { subscribeEvents } from '@/lib/event-stream';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { aiUsageKeys } from '@/lib/chat-queries';
+import { aiUsageKeys, useAntigravityUsage } from '@/lib/chat-queries';
 import { useCodexUsagePolling } from '@/components/editor/hooks/useCodexUsagePolling';
-import type { ClaudeRateLimits, CodexRateLimits, RateLimitSnapshot } from '@/components/editor/utils/chatMetadata';
+import type { AcpAccountUsage, ClaudeRateLimits, CodexRateLimits, RateLimitSnapshot } from '@/components/editor/utils/chatMetadata';
 
 /**
  * Account quota polls for the window's top bar. Both are account-scoped, so
@@ -34,6 +34,12 @@ export interface ProviderUsage {
   plan?: string;
   /** Codex credits on top of the plan, when the account has any. */
   credits?: { unlimited: boolean; balance?: string };
+  /**
+   * Rows for the details popover, when the provider's budgets don't fit the
+   * two headline windows (Antigravity: one weekly budget per model group).
+   * Replaces the 5-hour / weekly rows there; the ring still shows the windows.
+   */
+  details?: Array<{ group: string; windowLabel?: string; usedPercent?: number; resetsAt?: number; disabled?: boolean }>;
 }
 
 /**
@@ -109,9 +115,56 @@ const codexUsage = (limits: CodexRateLimits | null): ProviderUsage | null => {
   };
 };
 
+/**
+ * Antigravity reports a budget per model group ("Gemini Models", "Claude and
+ * GPT models"), each with its own window — weekly, today. The ring has one
+ * short and one long arc, so each takes the tightest budget of its length:
+ * that is the one that stops you. The popover lists every group.
+ */
+export const antigravityUsage = (usage: AcpAccountUsage | null): ProviderUsage | null => {
+  if (!usage) return null;
+  const buckets = usage.buckets.filter((bucket) => !bucket.disabled && bucket.remainingPercent !== undefined);
+  const isShort = (label: string) => /hour|day|daily/i.test(label) && !/week/i.test(label);
+  const tightest = (short: boolean) =>
+    buckets
+      .filter((bucket) => isShort(bucket.label) === short)
+      .reduce<(typeof buckets)[number] | undefined>(
+        (worst, bucket) => (!worst || bucket.remainingPercent! < worst.remainingPercent! ? bucket : worst),
+        undefined,
+      );
+  const short = tightest(true);
+  const long = tightest(false);
+  // Same rule as the others: no percentage, no ring.
+  if (!short && !long) return null;
+  const groups = new Map<string, number>();
+  for (const bucket of usage.buckets) groups.set(bucket.group, (groups.get(bucket.group) ?? 0) + 1);
+  return {
+    providerId: 'antigravity',
+    shortPercent: short ? toPercent(100 - short.remainingPercent!) : undefined,
+    longPercent: long ? toPercent(100 - long.remainingPercent!) : undefined,
+    shortResetsAt: short?.resetsAt,
+    longResetsAt: long?.resetsAt,
+    details: usage.buckets.map((bucket) => ({
+      // A group with one budget is named by the group alone; more, and each says which.
+      group: bucket.group,
+      windowLabel: (groups.get(bucket.group) ?? 0) > 1 ? bucket.label : undefined,
+      usedPercent: bucket.remainingPercent === undefined ? undefined : toPercent(100 - bucket.remainingPercent),
+      resetsAt: bucket.resetsAt,
+      disabled: bucket.disabled,
+    })),
+  };
+};
+
+/**
+ * Waiting on the first answer. Not plain `isLoading`: a provider that is not
+ * signed in has no data, so every later poll would count as loading again.
+ */
+const firstLoad = (query: { isLoading: boolean; isFetched: boolean }) => query.isLoading && !query.isFetched;
+
 export function useAccountUsage(): {
   providers: ProviderUsage[];
-  loadingCodex: boolean;
+  /** Providers whose first reading is still on its way. */
+  loading: Record<'claude-code' | 'codex' | 'antigravity', boolean>;
 } {
   const claude = useQuery({
     queryKey: aiUsageKeys.claude(),
@@ -130,6 +183,8 @@ export function useAccountUsage(): {
     refetchIntervalInBackground: false,
   });
 
+  const antigravity = useAntigravityUsage();
+
   const codex = useCodexUsagePolling();
   const client = useQueryClient();
   useEffect(() => {
@@ -147,11 +202,22 @@ export function useAccountUsage(): {
   // A provider with nothing to report is left out rather than shown empty: not
   // signed in, no CLI, or a plan without limits are all "there is no number
   // here", and a placeholder would only take space in the title bar.
-  const providers = [claudeUsage(claude.data ?? null), codexUsage(codex.data ?? null)].filter(
+  const providers = [
+    claudeUsage(claude.data ?? null),
+    codexUsage(codex.data ?? null),
+    antigravityUsage(antigravity.data ?? null),
+  ].filter(
     (usage) => usage != null,
   );
 
   // No manual refresh: both windows poll every two minutes, which is finer
   // than a 5-hour / weekly budget moves.
-  return { providers, loadingCodex: codex.isLoading };
+  return {
+    providers,
+    loading: {
+      'claude-code': firstLoad(claude),
+      codex: firstLoad(codex),
+      antigravity: firstLoad(antigravity),
+    },
+  };
 }

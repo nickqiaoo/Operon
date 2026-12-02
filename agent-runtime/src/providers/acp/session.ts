@@ -6,6 +6,8 @@ import { createRuntimeLogger } from '../../logger.js'
 import type {
   AgentInput,
   AgentSession,
+  McpServerInfo,
+  McpStatusControl,
   PermissionDecision,
   SessionState,
   RuntimeMcpServers,
@@ -22,14 +24,18 @@ import { AsyncQueue } from './async-queue.js'
 import { toSlashCommands } from './commands.js'
 import { configValues, findConfigOption, thinkingConfig } from './config-options.js'
 import type { AcpConnection, AcpSessionCallbacks } from './connection.js'
-import { acquireAcpConnection, disposeAllAcpConnections } from './connection-registry.js'
+import { acquireAcpConnection, disposeAllAcpConnections, isRetiredConnection } from './connection-registry.js'
 import { AcpEventMapper } from './event-mapper.js'
 import { convertToAcpPrompt, prependTextToPrompt } from './message-mapper.js'
+import { choiceAnswer, isChoiceRequest, selectChoiceOption } from './permission-choice.js'
 import type { AcpProviderConfig } from './types.js'
 
 interface PendingDecision {
   resolve: (response: acp.RequestPermissionResponse) => void
   options: acp.PermissionOption[]
+  toolCallId: string
+  /** Asked as a question rather than Allow/Deny (see ./permission-choice.ts). */
+  choice: boolean
 }
 
 /** Convert the host's transport-agnostic MCP map into ACP `McpServer[]`. */
@@ -98,7 +104,13 @@ export function normalizeAcpError(error: unknown): Error {
   return error instanceof Error ? error : new Error(describeError(error))
 }
 
-export class AcpRuntimeSession implements AgentSession {
+/** What only ACP sessions offer, beside the common session surface. */
+export interface AcpSessionNative {
+  /** The MCP servers handed to the agent (see `listMcpServers`). */
+  readonly mcp: McpStatusControl
+}
+
+export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private readonly logger
   private readonly cwd: string
   private readonly env: Record<string, string>
@@ -120,7 +132,11 @@ export class AcpRuntimeSession implements AgentSession {
   private activeQueue: AsyncQueue<RuntimeStreamPart> | null = null
   private activeMapper: AcpEventMapper | null = null
   private didPrependInstructions = false
+  /** The instructions went with the session request (system prompt), not the first prompt. */
+  private instructionsInSession = false
   private readonly pendingDecisions = new Map<string, PendingDecision>()
+  /** The agent can publish its window before the first turn, or while switching models. */
+  private latestUsageUpdate?: Extract<acp.SessionNotification['update'], { sessionUpdate: 'usage_update' }>
   /** Advertised context window per model id, read off the initialize handshake. */
   private contextWindows = new Map<string, number>()
   /** Latest `available_commands_update`, surfaced through getDescriptorPatch. */
@@ -147,6 +163,26 @@ export class AcpRuntimeSession implements AgentSession {
 
   get id(): string | undefined {
     return this.sessionId
+  }
+
+  readonly native: AcpSessionNative = {
+    mcp: { list: () => this.listMcpServers() },
+  }
+
+  /**
+   * The MCP servers this session handed the agent on `session/new` (or resume).
+   *
+   * ACP has no way to ask an agent how its servers are doing — the agent
+   * connects them itself and never reports back — so each is listed as
+   * `configured`, which says exactly what we know: it was passed along.
+   */
+  private async listMcpServers(): Promise<McpServerInfo[]> {
+    if (!this.connection || !this.sessionId) throw new Error('No active session')
+    return this.mcpServers.map((server) => ({
+      name: server.name,
+      status: 'configured',
+      transport: 'type' in server && typeof server.type === 'string' ? server.type : 'stdio',
+    }))
   }
 
   state(): SessionState {
@@ -181,17 +217,18 @@ export class AcpRuntimeSession implements AgentSession {
     if (conversion.warnings.length > 0) {
       for (const warning of conversion.warnings) this.logger.warn(`[message-mapper] ${warning.message}`)
     }
-    // ACP has no system-prompt channel, so session instructions ride as a
-    // preamble on the first prompt — that puts them in the agent's own history,
-    // so they survive its session persistence without re-sending.
+    // Session instructions go to the agent as a system prompt when it takes one
+    // (`sessionInstructions`, sent with session/new|resume|load). Otherwise they
+    // ride as a preamble on the first prompt — that puts them in the agent's own
+    // history, so they survive its session persistence without re-sending.
     //
-    // A resumed session re-sends it anyway (this flag is per-instance, and a
-    // resume builds a new one). That is the deliberate choice: the duplicate
-    // costs a few hundred tokens of identical instructions, while skipping it
-    // would silently drop the persona whenever an agent's `session/load`
-    // restores visible turns but not the preamble — and would also pin the chat
-    // to the persona it was created with, ignoring later edits.
-    if (!this.didPrependInstructions) {
+    // A resumed session re-sends the preamble anyway (this flag is per-instance,
+    // and a resume builds a new one). That is the deliberate choice: the
+    // duplicate costs a few hundred tokens of identical instructions, while
+    // skipping it would silently drop the persona whenever an agent's
+    // `session/load` restores visible turns but not the preamble — and would
+    // also pin the chat to the persona it was created with, ignoring later edits.
+    if (!this.didPrependInstructions && !this.instructionsInSession) {
       if (this.instructions) conversion.prompt = prependTextToPrompt(conversion.prompt, this.instructions)
       this.didPrependInstructions = true
     }
@@ -210,6 +247,10 @@ export class AcpRuntimeSession implements AgentSession {
 
     queue.push({ type: 'start' })
     for (const part of mapper.startStep()) queue.push(part)
+
+    if (this.latestUsageUpdate) {
+      for (const part of mapper.handleUpdate(this.latestUsageUpdate)) queue.push(part)
+    }
 
     const handleAbort = () => this.abort()
     signal?.addEventListener('abort', handleAbort, { once: true })
@@ -242,7 +283,7 @@ export class AcpRuntimeSession implements AgentSession {
     try {
       this.logger.info(`Prompting ${this.config.providerId} session ${this.sessionId} (model=${this.currentModelId}, mode=${this.currentModeId})`)
       const result = await connection.agent.request('session/prompt', { sessionId: this.sessionId, prompt })
-      for (const part of mapper.finalize(result.stopReason, result._meta ?? undefined)) queue.push(part)
+      for (const part of mapper.finalize(result.stopReason, result._meta ?? undefined, result.usage)) queue.push(part)
     } catch (error) {
       this.logger.error(`Prompt failed for ${this.config.providerId} session ${this.sessionId}: ${describeError(error)}`)
       queue.push({ type: 'error', error: normalizeAcpError(error) })
@@ -250,6 +291,11 @@ export class AcpRuntimeSession implements AgentSession {
   }
 
   private async ensureConnected(): Promise<void> {
+    if (this.connection && isRetiredConnection(this.connection)) {
+      this.detachConnection()
+      this.initPromise = null
+      this.latestUsageUpdate = undefined
+    }
     if (this.initPromise) return this.initPromise
     if (this.connection && this.sessionId) return
     if (!this.initPromise) this.initPromise = this.connect()
@@ -294,6 +340,7 @@ export class AcpRuntimeSession implements AgentSession {
             this.updateConfigOptions(params.update.configOptions)
             return
           }
+          if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
           if (!this.activeMapper || !this.activeQueue) return
           for (const part of this.activeMapper.handleUpdate(params.update, params._meta ?? undefined)) {
             this.activeQueue.push(part)
@@ -317,7 +364,11 @@ export class AcpRuntimeSession implements AgentSession {
 
     const resumed = await this.tryLoadSession(connection, lease.initialize, sessionCallbacks)
     if (!resumed) {
-      const newSession = await connection.agent.request('session/new', { cwd: this.cwd, mcpServers: this.mcpServers })
+      const newSession = await connection.agent.request('session/new', {
+        cwd: this.cwd,
+        mcpServers: this.mcpServers,
+        ...this.sessionInstructions(lease.initialize),
+      })
       this.sessionId = newSession.sessionId
       this.updateConfigOptions(newSession.configOptions)
       this.unregisterSession = connection.registerSession(this.sessionId, sessionCallbacks)
@@ -340,15 +391,19 @@ export class AcpRuntimeSession implements AgentSession {
    *
    * This is what makes history survive a restart. `convertToAcpPrompt` sends
    * only the latest user message — every earlier turn lives in the agent
-   * process, not in our prompt — so without `session/load` a restarted app
-   * began each chat from zero context while still showing the full transcript.
+   * process, not in our prompt — so without it a restarted app began each chat
+   * from zero context while still showing the full transcript.
    *
-   * Callbacks are registered *before* the load because the agent replays the
-   * whole conversation as `session/update` notifications while it restores.
-   * That replay is deliberately discarded: `onSessionUpdate` bails when there
-   * is no active mapper, and during connect there isn't one — operon already
-   * holds the transcript, so re-emitting it would duplicate every message. The
-   * one part worth keeping is `available_commands_update`, handled above that
+   * `session/resume` is preferred when advertised: it restores the context
+   * without replaying the conversation. `session/load` replays every turn as
+   * `session/update` notifications, which operon has no use for — it already
+   * holds the transcript — so on a long chat it was pure cost.
+   *
+   * Callbacks are registered *before* the request either way, because a load
+   * replays while it restores. That replay is deliberately discarded:
+   * `onSessionUpdate` bails when there is no active mapper, and during connect
+   * there isn't one — re-emitting it would duplicate every message. The one
+   * part worth keeping is `available_commands_update`, handled above that
    * guard, which fills the slash menu without waiting for the first prompt.
    */
   private async tryLoadSession(
@@ -358,19 +413,28 @@ export class AcpRuntimeSession implements AgentSession {
   ): Promise<boolean> {
     const sessionId = this.sessionId
     if (!sessionId) return false
-    if (initialize.agentCapabilities?.loadSession !== true) {
+    const capabilities = initialize.agentCapabilities
+    const method = capabilities?.sessionCapabilities?.resume != null
+      ? 'session/resume'
+      : capabilities?.loadSession === true ? 'session/load' : undefined
+    if (!method) {
       this.logger.debug(
-        `${this.config.label} does not advertise session/load; starting a new session`,
+        `${this.config.label} advertises neither session/resume nor session/load; starting a new session`,
       )
       return false
     }
 
     const unregister = connection.registerSession(sessionId, callbacks)
     try {
-      const loaded = await connection.agent.request('session/load', { sessionId, cwd: this.cwd, mcpServers: this.mcpServers })
-      this.updateConfigOptions(loaded?.configOptions)
+      // The agent rebuilds the session from these, so the instructions travel
+      // again — current ones, which also picks up an edited persona.
+      const instructions = this.sessionInstructions(initialize)
+      const response = method === 'session/resume'
+        ? (await connection.agent.request('session/resume', { sessionId, cwd: this.cwd, mcpServers: this.mcpServers, ...instructions }))
+        : (await connection.agent.request('session/load', { sessionId, cwd: this.cwd, mcpServers: this.mcpServers, ...instructions }))
+      this.updateConfigOptions(response?.configOptions)
       this.unregisterSession = unregister
-      this.logger.info(`${this.config.label} session resumed: ${sessionId}`)
+      this.logger.info(`${this.config.label} session restored via ${method}: ${sessionId}`)
       return true
     } catch (error) {
       // Expired, pruned, or recorded on another machine — all recoverable by
@@ -378,6 +442,7 @@ export class AcpRuntimeSession implements AgentSession {
       // the host overwrites the stale record with the new id when the turn ends,
       // so the chat self-heals instead of failing on every message.
       unregister()
+      this.latestUsageUpdate = undefined
       this.sessionId = undefined
       this.logger.warn(
         `${this.config.label} could not resume session ${sessionId} ` +
@@ -385,6 +450,28 @@ export class AcpRuntimeSession implements AgentSession {
       )
       return false
     }
+  }
+
+  /**
+   * How this session's instructions reach the agent on a session request:
+   * ACP's standard `systemPrompt` when the agent advertises it, else the
+   * provider's `_meta` for agents that predate it, else nothing — and the first
+   * prompt carries them as a preamble instead (see `runTurn`).
+   */
+  private sessionInstructions(initialize: acp.InitializeResponse): { systemPrompt?: acp.SystemPrompt; _meta?: Record<string, unknown> } {
+    const text = this.instructions
+    this.instructionsInSession = false
+    if (!text) return {}
+    if (initialize.agentCapabilities?.sessionCapabilities?.systemPrompt != null) {
+      this.instructionsInSession = true
+      return { systemPrompt: { mode: 'append', content: [{ type: 'text', text }] } }
+    }
+    const meta = this.config.systemPromptMeta?.(text, initialize)
+    if (meta) {
+      this.instructionsInSession = true
+      return { _meta: meta }
+    }
+    return {}
   }
 
   /** Model id → advertised context window, for providers that report one. */
@@ -482,13 +569,22 @@ export class AcpRuntimeSession implements AgentSession {
         : { outcome: { outcome: 'cancelled' } }
     }
 
-    for (const part of this.activeMapper.handlePermissionRequest(approvalId, params.toolCall)) {
+    const choice = isChoiceRequest(params.options)
+    for (const part of this.activeMapper.handlePermissionRequest(approvalId, params.toolCall, params.options)) {
       this.activeQueue.push(part)
     }
-    this.logger.info(`[approval] enqueue ${approvalId} (${params.toolCall.title ?? params.toolCall.kind ?? 'tool'})`)
+    this.logger.info(
+      `[approval] enqueue ${approvalId} (${params.toolCall.title ?? params.toolCall.kind ?? 'tool'}` +
+        `${choice ? `, ${params.options.length} choices` : ''})`,
+    )
 
     return new Promise<acp.RequestPermissionResponse>((resolve) => {
-      this.pendingDecisions.set(approvalId, { resolve, options: params.options })
+      this.pendingDecisions.set(approvalId, {
+        resolve,
+        options: params.options,
+        toolCallId: params.toolCall.toolCallId,
+        choice,
+      })
     })
   }
 
@@ -497,7 +593,14 @@ export class AcpRuntimeSession implements AgentSession {
     if (!pending) return false
     this.pendingDecisions.delete(approvalId)
 
-    const optionId = selectPermissionOption(pending.options, decision)
+    const optionId = pending.choice
+      ? selectChoiceOption(pending.options, decision)
+      : selectPermissionOption(pending.options, decision)
+    if (pending.choice && this.activeMapper && this.activeQueue) {
+      const answer = pending.options.find((option) => option.optionId === optionId)
+      const answered = answer && choiceAnswer(decision) ? answer.name : undefined
+      for (const part of this.activeMapper.resolveChoice(pending.toolCallId, answered)) this.activeQueue.push(part)
+    }
     this.logger.info(`Resolving approval ${approvalId} with ${decision.type} → optionId=${optionId ?? 'cancelled'}`)
     pending.resolve(
       optionId ? { outcome: { outcome: 'selected', optionId } } : { outcome: { outcome: 'cancelled' } },
@@ -537,6 +640,10 @@ export class AcpRuntimeSession implements AgentSession {
     }
     this.pendingDecisions.clear()
     this.activeQueue?.close()
+    this.detachConnection()
+  }
+
+  private detachConnection(): void {
     // The process is shared, so detach and hand back the lease rather than
     // killing it — it exits once the last conversation lets go.
     this.unregisterSession?.()

@@ -5,6 +5,7 @@ import { usageLevel } from '@/components/editor/components/rate-limit-tone';
 import { ArrowUpRight, Loader2 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatAcpQuotaLabel } from '@/i18n/acp-quota';
 import { CLOCK_24H } from '@/lib/format';
 import { openExternalUrl } from '@/lib/open-external';
 import { cn } from '@/lib/utils';
@@ -119,6 +120,7 @@ function Arc({ d, used, drawn, state }: { d: string; used: number | undefined; d
 const PROVIDER_NAME: Record<string, string> = {
   'claude-code': 'Claude',
   codex: 'Codex',
+  antigravity: 'Antigravity',
 };
 
 /** Where each provider lets you see and buy more of the same budget. */
@@ -167,7 +169,7 @@ function DetailRow({ label, value, hint }: { label: string; value: string; hint?
     <div className="px-3.5 py-1.5">
       <div className="flex items-baseline justify-between gap-4 text-sm">
         <span>{label}</span>
-        <span className="tabular-nums">{value}</span>
+        <span className="whitespace-nowrap tabular-nums">{value}</span>
       </div>
       {hint ? <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">{hint}</div> : null}
     </div>
@@ -194,14 +196,30 @@ function UsageDetails({ usage, onNavigate }: { usage: ProviderUsage; onNavigate:
           : name}
       </div>
       <div className="border-t border-border/40 py-1.5">
-        {usage.shortPercent !== undefined && (
+        {usage.details?.map((row, index) => (
+          <DetailRow
+            key={`${row.group}-${index}`}
+            label={row.windowLabel
+              ? `${formatAcpQuotaLabel(intl, row.group, 'rail')} · ${formatAcpQuotaLabel(intl, row.windowLabel, 'rail')}`
+              : formatAcpQuotaLabel(intl, row.group, 'rail')}
+            value={
+              row.disabled
+                ? intl.formatMessage({ id: 'usageRail.disabled', defaultMessage: 'Disabled' })
+                : row.usedPercent === undefined
+                  ? intl.formatMessage({ id: 'usageRail.available', defaultMessage: 'Available' })
+                  : percentLeft(row.usedPercent)
+            }
+            hint={resetLabel(row.resetsAt)}
+          />
+        ))}
+        {!usage.details && usage.shortPercent !== undefined && (
           <DetailRow
             label={intl.formatMessage({ id: 'usageRail.shortTitle', defaultMessage: '5-hour limit' })}
             value={percentLeft(usage.shortPercent)}
             hint={resetLabel(usage.shortResetsAt)}
           />
         )}
-        {usage.longPercent !== undefined && (
+        {!usage.details && usage.longPercent !== undefined && (
           <DetailRow
             label={intl.formatMessage({ id: 'usageRail.longTitle', defaultMessage: 'Weekly limit' })}
             value={percentLeft(usage.longPercent)}
@@ -365,20 +383,32 @@ function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
   );
 }
 
+const RAIL_ORDER = ['claude-code', 'codex', 'antigravity'] as const;
+
 /**
  * Account quota for every signed-in provider, at the head of the rail's bottom
  * group: one split ring per provider, its logo in the middle. It is the app's,
  * not a conversation's, so it sits with the app-level chrome.
  */
 export function AccountUsageRail({ className }: { className?: string }) {
-  const { providers, loadingCodex } = useAccountUsage();
-  if (!loadingCodex && providers.length === 0) return null;
+  const { providers, loading } = useAccountUsage();
+  const slots = RAIL_ORDER.flatMap((id) => {
+    const usage = providers.find((provider) => provider.providerId === id);
+    return usage || loading[id] ? [{ id, usage }] : [];
+  });
+  if (slots.length === 0) return null;
   return (
     <div data-testid="rail-usage" className={cn('flex flex-col', className)}>
-      {loadingCodex && <Loader2 role="progressbar" aria-label="Codex" className="mx-auto my-1 size-4 animate-spin text-muted-foreground" />}
-      {providers.map((usage) => (
-        <ProviderUsageRing key={usage.providerId} usage={usage} />
-      ))}
+      {slots.map(({ id, usage }) =>
+        usage ? (
+          <ProviderUsageRing key={id} usage={usage} />
+        ) : (
+          // The ring's own cell, so the ring replaces the spinner in place.
+          <span key={id} className="flex size-10 items-center justify-center self-center">
+            <Loader2 role="progressbar" aria-label={PROVIDER_NAME[id]} className="size-4 animate-spin text-muted-foreground" />
+          </span>
+        ),
+      )}
     </div>
   );
 }

@@ -14,8 +14,10 @@ import { SessionManager } from './session-manager.js'
 import { resolveHostApproval } from './host-approval-broker.js'
 import { resolveDetachedApproval } from '../agents/detached-approvals.js'
 import { handleRuntimeBackgroundEvent } from './background-events.js'
-import { setChatPromptSuggestion } from './chat-prompt-suggestions.js'
+import { hasPromptSuggestionSubscribers, setChatPromptSuggestion } from './chat-prompt-suggestions.js'
+import { startCodexPromptSuggestions } from './codex-prompt-suggestions.js'
 import { claudeToggleEnv } from '../claude-toggles.js'
+import { getCodexToggles } from '../codex-toggles.js'
 import { onChatTurnStatus } from './chat-turn-lifecycle.js'
 import { operonAgent } from '../operon-runtime/index.js'
 import { resolvePassiveApproval } from '../operon-runtime/passive-observer.js'
@@ -112,6 +114,13 @@ export function getSessionManager(): SessionManager {
     // is stale, whoever started that turn.
     onChatTurnStatus((status) => {
       if (status.active) setChatPromptSuggestion(status.chatId, null)
+    })
+    startCodexPromptSuggestions({
+      enabled: () => getCodexToggles().promptSuggestions,
+      hasViewers: hasPromptSuggestionSubscribers,
+      chatKind: (chatId) => chatHistoryService?.getChatMeta(chatId)?.tp,
+      session: (chatId) => sessionManager?.get(chatId),
+      publish: setChatPromptSuggestion,
     })
   }
   return sessionManager

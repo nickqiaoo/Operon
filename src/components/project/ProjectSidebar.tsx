@@ -40,8 +40,9 @@ import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
 import { useRailFlyout } from "./use-rail-flyout"
 import { ChannelList } from "@/components/channel/ChannelList"
 import { projectSidebarEntries } from "./workspace-groups"
+import type { DelegationMachine } from "@shared/delegations"
 import { chatRefFromTabId, chatRefOf, chatRefOfTab, chatTabId, localChat, sameChat, sameNode, workspaceBucketKey } from "@/lib/chat-ref"
-import { MachineHeader, RemoteMachineTrees, useOtherMachines, useThisMachineLabel } from "./RemoteMachineTrees"
+import { MachineStrip, RemoteMachinesSync, RemoteMachineTree, useMachinePages, useOtherMachines, useThisMachineLabel } from "./RemoteMachineTrees"
 
 type GitWorktreeEntry = {
   path: string
@@ -828,6 +829,25 @@ function ChannelsRailButton(props: Omit<SidebarNavItemProps, "icon" | "count" | 
   return <SidebarNavItem icon={Hash} count={count} actionCount={attention} {...props} />
 }
 
+const NO_MACHINE_PAGES: DelegationMachine[] = []
+
+/** One machine's page in the sidebar: beside the others, scrolling on its own. */
+function MachinePage({ shown, children }: { shown: boolean; children: ReactNode }) {
+  return (
+    <div
+      inert={!shown}
+      aria-hidden={!shown}
+      // Never `visible`: that would show the page inside a hidden panel. The
+      // transition keeps the leaving page drawn while it slides out.
+      className={cn("flex min-h-0 w-full shrink-0 flex-col transition-[visibility] duration-200 motion-reduce:transition-none", !shown && "invisible")}
+    >
+      <ScrollArea className="flex-1 min-h-0 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
+        <div className="space-y-0.5 pb-3 pt-0">{children}</div>
+      </ScrollArea>
+    </div>
+  )
+}
+
 export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, collapsed = false, width = LEFT_SIDEBAR_DEFAULT_WIDTH, maxWidth }: ProjectSidebarProps) {
   const intl = useIntl()
   const machine = useContext(MachineActionsContext)
@@ -858,7 +878,20 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
   const activeNodeId = useProjectStore((s) => s.activeNodeId)
   const otherMachines = useOtherMachines()
   const thisMachineLabel = useThisMachineLabel()
-  const [localTreeOpen, setLocalTreeOpen] = useState(true)
+  const machinePages = useMachinePages(otherMachines)
+  // Whose tree shows (null: this machine's). Looking at another machine's does
+  // not make it current; the current workspace changing brings its machine's into view.
+  const [pickedNodeId, setPickedNodeId] = useState(activeNodeId)
+  const activeKey = activeWorkspaceId == null ? null : workspaceBucketKey(activeWorkspaceId, activeNodeId)
+  const [followedKey, setFollowedKey] = useState(activeKey)
+  if (followedKey !== activeKey) {
+    setFollowedKey(activeKey)
+    setPickedNodeId(activeNodeId)
+  }
+  const pages = sidebarFocus ? NO_MACHINE_PAGES : machinePages
+  // 0 is this machine, also while the picked one has no page (went offline).
+  const pageIndex = pages.findIndex((machine) => machine.nodeId === pickedNodeId) + 1
+  const shownNodeId = pageIndex === 0 ? null : pickedNodeId
   const addProject = useProjectStore((s) => s.addProject)
   const setActiveWorkspace = useProjectStore((s) => s.setActiveWorkspace)
   const setProjectPinned = useProjectStore((s) => s.setProjectPinned)
@@ -1181,7 +1214,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
               >
                 <ListFilter className="h-4 w-4" />
               </Button>
-              {canAddProject && !sidebarFocus && (
+              {canAddProject && !sidebarFocus && shownNodeId == null && (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1199,73 +1232,85 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, col
               </Button>
             </div>
           </div>
-          <ScrollArea className="flex-1 min-h-0 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
-            <div className="space-y-0.5 pb-3 pt-0">
-              {/* With other machines on the account, each machine heads its own tree. */}
-              {!sidebarFocus && otherMachines.length > 0 && (
-                <MachineHeader
-                  label={thisMachineLabel ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })}
-                  open={localTreeOpen}
-                  onToggle={() => setLocalTreeOpen(!localTreeOpen)}
-                />
-              )}
-              {sidebarFocus ? (
-                <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={closeAfterNavigate} />
-              ) : otherMachines.length > 0 && !localTreeOpen ? null : projects.length === 0 && !projectsLoaded ? (
-                // First load with nothing cached. Without this the empty state
-                // shows while the fetch is still out — a lie on web, where it can
-                // take a second.
-                <WorkspaceListSkeleton />
-              ) : projects.length === 0 ? (
-                <div className="mx-4 mt-6 rounded-xl border border-border/60 bg-muted/30 px-4 py-4 text-sm text-muted-foreground">
-                  No projects yet.
-                </div>
-              ) : (
-                projects.map((project, i) => (
-                  <Fragment key={project.id}>
-                    {/* A hairline where the pinned ones end. */}
-                    {i > 0 && projects[i - 1].pinnedAt != null && project.pinnedAt == null && (
-                      <div className="mx-3 my-1 border-t border-border/40" />
+          {!sidebarFocus && <RemoteMachinesSync machines={otherMachines} />}
+          {/* With other machines to show, each is a page beside this one's. */}
+          {pages.length > 0 && (
+            <MachineStrip
+              machines={[
+                { nodeId: null, label: thisMachineLabel ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" }) },
+                ...pages,
+              ]}
+              selected={shownNodeId}
+              onSelect={setPickedNodeId}
+            />
+          )}
+          {/* clip, not hidden: nothing may scroll it sideways off its page. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-clip">
+            <div
+              data-testid="machine-pages"
+              className={cn("flex min-h-0 flex-1 motion-reduce:transition-none", pages.length > 0 && "transition-transform duration-200 ease-out")}
+              style={{ transform: pageIndex > 0 ? `translateX(-${pageIndex * 100}%)` : undefined }}
+            >
+              <MachinePage shown={pageIndex === 0}>
+                {sidebarFocus ? (
+                  <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={closeAfterNavigate} />
+                ) : projects.length === 0 && !projectsLoaded ? (
+                  // First load with nothing cached. Without this the empty state
+                  // shows while the fetch is still out — a lie on web, where it can
+                  // take a second.
+                  <WorkspaceListSkeleton />
+                ) : projects.length === 0 ? (
+                  <div className="mx-4 mt-6 rounded-xl border border-border/60 bg-muted/30 px-4 py-4 text-sm text-muted-foreground">
+                    No projects yet.
+                  </div>
+                ) : (
+                  projects.map((project, i) => (
+                    <Fragment key={project.id}>
+                      {/* A hairline where the pinned ones end. */}
+                      {i > 0 && projects[i - 1].pinnedAt != null && project.pinnedAt == null && (
+                        <div className="mx-3 my-1 border-t border-border/40" />
+                      )}
+                      <ProjectItem
+                        project={project}
+                        onSelectWorkspace={handleSelectWorkspace}
+                        onNewChatInWorkspace={handleNewChatInWorkspace}
+                        onOpenChat={handleOpenChat}
+                        // Only one place is "current": while the Assistant is showing, no workspace is.
+                        activeWorkspaceId={assistantActive || boardActive || channelsActive || activeSpecId != null || activeNodeId != null ? null : activeWorkspaceId}
+                        onTogglePin={handleTogglePin}
+                        error={projectErrors[String(project.id)] ?? null}
+                        workspaceDiffStats={workspaceDiffStats}
+                        activeSpecId={activeSpecId}
+                        onOpenSpec={handleOpenSpec}
+                      />
+                    </Fragment>
+                  ))
+                )}
+                {/* Below the tree, this machine's conversations in play across projects. */}
+                {!sidebarFocus && <RecentConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={closeAfterNavigate} />}
+              </MachinePage>
+              {pages.map((machine) => (
+                <MachinePage key={machine.nodeId} shown={machine.nodeId === shownNodeId}>
+                  <RemoteMachineTree
+                    machine={machine}
+                    activeWorkspaceId={assistantActive || boardActive || channelsActive || activeSpecId != null || activeNodeId !== machine.nodeId ? null : activeWorkspaceId}
+                    renderWorkspace={(nodeId, workspace, projectId, isActive) => (
+                      <WorkspaceEntry
+                        key={workspace.id}
+                        workspace={workspace}
+                        projectId={projectId}
+                        nodeId={nodeId}
+                        isActive={isActive}
+                        onSelectWorkspace={(workspaceId, id) => handleSelectRemoteWorkspace(nodeId, workspaceId, id)}
+                        onNewChatInWorkspace={(workspaceId, id) => handleNewChatInRemoteWorkspace(nodeId, workspaceId, id)}
+                        onOpenChat={(chat, workspaceId) => handleOpenRemoteChat(nodeId, chat, workspaceId, projectId)}
+                      />
                     )}
-                    <ProjectItem
-                      project={project}
-                      onSelectWorkspace={handleSelectWorkspace}
-                      onNewChatInWorkspace={handleNewChatInWorkspace}
-                      onOpenChat={handleOpenChat}
-                      // Only one place is "current": while the Assistant is showing, no workspace is.
-                      activeWorkspaceId={assistantActive || boardActive || channelsActive || activeSpecId != null || activeNodeId != null ? null : activeWorkspaceId}
-                      onTogglePin={handleTogglePin}
-                      error={projectErrors[String(project.id)] ?? null}
-                      workspaceDiffStats={workspaceDiffStats}
-                      activeSpecId={activeSpecId}
-                      onOpenSpec={handleOpenSpec}
-                    />
-                  </Fragment>
-                ))
-              )}
-              {!sidebarFocus && otherMachines.length > 0 && (
-                <RemoteMachineTrees
-                  machines={otherMachines}
-                  activeNodeId={activeNodeId}
-                  activeWorkspaceId={assistantActive || boardActive || channelsActive || activeSpecId != null ? null : activeWorkspaceId}
-                  renderWorkspace={(nodeId, workspace, projectId, isActive) => (
-                    <WorkspaceEntry
-                      key={workspace.id}
-                      workspace={workspace}
-                      projectId={projectId}
-                      nodeId={nodeId}
-                      isActive={isActive}
-                      onSelectWorkspace={(workspaceId, id) => handleSelectRemoteWorkspace(nodeId, workspaceId, id)}
-                      onNewChatInWorkspace={(workspaceId, id) => handleNewChatInRemoteWorkspace(nodeId, workspaceId, id)}
-                      onOpenChat={(chat, workspaceId) => handleOpenRemoteChat(nodeId, chat, workspaceId, projectId)}
-                    />
-                  )}
-                />
-              )}
-              {/* Below the tree, every conversation in play across projects. */}
-              {!sidebarFocus && <RecentConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={closeAfterNavigate} />}
+                  />
+                </MachinePage>
+              ))}
             </div>
-          </ScrollArea>
+          </div>
         </div>
 
         {/* The channel list: the panel's content on Channels, and what floats

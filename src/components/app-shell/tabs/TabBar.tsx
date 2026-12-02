@@ -97,7 +97,6 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
         // the strip from the content, so a tint on top of it is a second
         // divider doing the same job — it just reads as a mismatched patch.
         "flex h-10 shrink-0 items-center gap-1 border-b border-border/50 bg-background pr-2",
-        !titlebarInset && "pl-2",
         // Drop-target feedback is an interaction state, so a fill is right here.
         isOver && "bg-muted/40",
         dragRegion && "drag-region",

@@ -158,6 +158,12 @@ export interface ProviderFeatures {
    * a per-category breakdown of the context window instead of raw token counts.
    */
   contextUsage?: boolean
+  /**
+   * Sessions have a desktop Session panel: the context window and account
+   * quota are read there (with whatever `native.mcp` reports), instead of as a
+   * pill over the composer.
+   */
+  sessionPanel?: boolean
 }
 
 /** Provider-agnostic view of a thread goal surfaced to routes/clients. */
@@ -525,6 +531,12 @@ export interface AgentSession<Native = unknown> {
    * Without a listener a provider drops that output. Returns the unsubscribe.
    */
   onBackground?(listener: (event: RuntimeBackgroundEvent) => void): () => void
+  /**
+   * Guess the user's next message, between turns, with an extra model request —
+   * for providers that only guess when asked (others push `prompt-suggestion`).
+   * Null when there is nothing to offer; never throws.
+   */
+  suggestPrompt?(signal?: AbortSignal): Promise<string | null>
   /** What only this provider can do — MCP server control, sub-agent transcripts, … */
   readonly native?: Native
 }

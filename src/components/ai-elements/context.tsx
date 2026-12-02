@@ -388,7 +388,7 @@ export const ContextDetailedContent = ({
   // right next to it — 31.9% vs 6% off the same state. Fall back to the billed
   // total only when the provider reports no prompt count at all.
   const contextTokens = usedTokens ?? inputTotal;
-  const hasPercent = maxTokens != null && maxTokens > 0 && contextTokens > 0;
+  const hasPercent = maxTokens != null && maxTokens > 0 && (usedTokens != null || contextTokens > 0);
 
   return (
     <div className={cn("space-y-2 p-3", className)} {...props}>

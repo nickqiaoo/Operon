@@ -8,11 +8,7 @@ import {
   registryPlatformKey,
   uninstallAcpAgent,
 } from '../services/acp-agent-install.js'
-import {
-  getAntigravityAuthStatus,
-  setAntigravityAuthType,
-  type AntigravityAuthType,
-} from '../services/antigravity-auth.js'
+import { antigravityAuth, antigravityAuthStatus } from '../services/antigravity-auth.js'
 import { getCliPathInfo } from '../services/adapter/bundled-cli-paths.js'
 import { isCliAdapterId } from '../services/cli-path-config.js'
 
@@ -39,19 +35,22 @@ export function acpAgentRoutes() {
     return c.json({ agents })
   })
 
-  /**
-   * Whether Antigravity can be spawned without an unexplained browser window.
-   * Its own, because sign-in is per agent — no other installable agent has one.
-   */
-  router.get('/antigravity/auth', async (c) => c.json(await getAntigravityAuthStatus()))
+  router.get('/antigravity/auth', async (c) => {
+    return c.json(await antigravityAuthStatus())
+  })
 
-  router.put('/antigravity/auth', async (c) => {
-    const body = await c.req.json<{ type?: string }>()
-    const allowed: AntigravityAuthType[] = ['oauth-personal', 'gemini-api-key', 'oauth-business', 'agent-platform']
-    if (!allowed.includes(body.type as AntigravityAuthType)) {
-      return c.json({ error: `type must be one of: ${allowed.join(', ')}` }, 400)
+  router.post('/antigravity/auth', async (c) => {
+    const body = await c.req.json<{ action?: string; methodId?: string }>()
+    const { action, methodId } = body
+    if (action !== 'login' && action !== 'logout' && action !== 'switch') {
+      return c.json({ error: 'Unknown account action.' }, 400)
     }
-    return c.json(await setAntigravityAuthType(body.type as AntigravityAuthType))
+    try {
+      await antigravityAuth(action, methodId)
+      return c.json({ success: true })
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : String(error) }, 502)
+    }
   })
 
   router.get('/:id/progress', (c) => {

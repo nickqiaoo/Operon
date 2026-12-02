@@ -1,25 +1,29 @@
-import { useCallback, useContext, useEffect, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useIntl } from "react-intl"
-import { ChevronRight, Folder, FolderOpen, KeyRound, Monitor } from "lucide-react"
+import { Folder, FolderOpen, KeyRound } from "lucide-react"
 import { MachineActionsContext } from "@/components/web/MachineSwitcher"
 import { cn } from "@/lib/utils"
 import { subscribeEvents } from "@/lib/event-stream"
 import { delegationMachinesQuery } from "@/lib/delegation-queries"
+import { machineDisplayName, machineShortNames } from "@/lib/machine-device"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { remoteFoldKey, useProjectStore, type Project, type Workspace } from "@/stores/project-store"
+import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
+import { MachineDeviceIcon } from "./MachineDeviceIcon"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatHistoryKeys } from "@/lib/chat-queries"
 import { providersQueryFor } from "@/lib/provider-queries"
-import { nodeChatIds } from "@/lib/chat-ref"
+import { LOCAL_NODE, nodeChatIds, nodeEntries } from "@/lib/chat-ref"
 import type { DelegationMachine } from "@shared/delegations"
 
 /**
- * The account's other machines, each with its own project tree, under this
- * machine's tree in the sidebar. A workspace belongs to one machine; picking a
- * remote one makes that machine current for the workbench (chats, files, git,
- * terminal). With no other machine on the account, nothing here renders and
- * the sidebar looks as it always did.
+ * The account's other machines, each with its own project tree: a page beside
+ * this machine's in the sidebar, picked from the icons over them
+ * (`MachineStrip`). A workspace belongs to one machine; picking a remote one
+ * makes that machine current for the workbench (chats, files, git, terminal).
+ * With no other machine to show, there are no icons and the sidebar looks as it
+ * always did.
  *
  * A remote workspace row is the same row as this machine's (`renderWorkspace`):
  * its latest conversations, the pen for a new chat, folding. A machine shows
@@ -50,76 +54,122 @@ export function remoteTreeRetryDelay(attempt: number): number {
   return Math.min(30_000 * 2 ** attempt, 5 * 60_000)
 }
 
-/** Space above each machine after the first: the same in every group. */
-export const MACHINE_GROUP_GAP = "pt-3"
-
-/** This machine's label, for the header over the local tree once there are others. */
+/** This machine's label, for its icon's name once there are others. */
 export function useThisMachineLabel(): string | null {
   const { data } = useQuery({ ...delegationMachinesQuery(undefined), refetchInterval: 30_000 })
   return data?.machines.find((machine) => machine.current)?.label ?? null
 }
 
-/** A hostname as people say it: `mac-mini.local` → `mac-mini`. */
-export function machineDisplayName(label: string): string {
-  return label.replace(/\.local\.?$/i, "")
+/**
+ * The other machines that have a page in the sidebar: online and answered, or
+ * (web) waiting for this browser to pair. One that is offline, still connecting,
+ * turned receiving off or runs an older version would be a page you cannot use;
+ * a tree loaded earlier stays cached for when it is back.
+ */
+export function useMachinePages(machines: DelegationMachine[]): DelegationMachine[] {
+  const canPair = useContext(MachineActionsContext) != null
+  const shown = useProjectStore((s) => machines
+    .filter(({ nodeId, online }) => {
+      const tree = s.remoteProjects[nodeId]
+      return online && tree?.loaded === true && (tree.error == null || (canPair && tree.needsPairing === true))
+    })
+    .map((machine) => machine.nodeId)
+    .join("\n"))
+  return useMemo(() => {
+    const ids = new Set(shown.split("\n"))
+    return machines.filter((machine) => ids.has(machine.nodeId))
+  }, [machines, shown])
+}
+
+/** One machine in the strip. `nodeId` null: this one. */
+export interface MachineChoice {
+  nodeId: string | null
+  label: string
 }
 
 /**
- * Header row over one machine's tree. Folding it hides the whole tree. Same
- * height and inset as a project row, in the muted tier: it groups projects, it
- * is not one. Hostnames keep their case (no `heading-section` caps): a long
- * one in capitals was the heaviest thing in the panel.
+ * One picture per machine, side by side over the trees, then the shown one's
+ * name. The name comes after the pictures, not inside the selected one, so none
+ * moves when another is picked; the selection slides as the trees do.
  */
-export function MachineHeader({ label, offline, foldable = true, open, onToggle, trailing }: {
-  label: string
-  offline?: boolean
-  /** False when there is nothing under it to show (offline, unreachable). */
-  foldable?: boolean
-  open: boolean
-  onToggle: () => void
-  trailing?: ReactNode
+export function MachineStrip({ machines, selected, onSelect }: {
+  machines: MachineChoice[]
+  selected: string | null
+  onSelect: (nodeId: string | null) => void
 }) {
+  const intl = useIntl()
+  const names = machineShortNames(machines.map((machine) => machine.label))
+  const index = machines.findIndex((machine) => machine.nodeId === selected)
   return (
-    <div className="px-2">
-      <button
-        type="button"
-        onClick={foldable ? onToggle : undefined}
-        aria-expanded={foldable ? open : undefined}
-        aria-disabled={!foldable || undefined}
-        title={label}
-        className={cn(
-          "group/machine mb-0.5 flex w-full min-w-0 items-center gap-1.5 rounded-lg py-1 pl-2 pr-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2",
-          !foldable && "cursor-default hover:bg-transparent hover:text-muted-foreground",
-          offline && "opacity-60",
-        )}
+    // pl-2: the selection starts where the rows' does.
+    <div data-testid="machine-strip" className="flex shrink-0 items-center gap-2.5 pb-1.5 pl-2 pr-4">
+      <div
+        role="group"
+        aria-label={intl.formatMessage({ id: "sidebar.machine.list", defaultMessage: "Machines" })}
+        className="relative flex min-w-0 overflow-x-auto [scrollbar-width:none]"
       >
-        <Monitor className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-        <span className="min-w-0 flex-1 truncate">{machineDisplayName(label)}</span>
-        {trailing}
-        {/* Folded shows always; open only on hover, like the rest of the tree's controls. */}
-        {foldable && <ChevronRight
-          className={cn(
-            "size-3 shrink-0 transition-transform",
-            open && "rotate-90 opacity-0 group-hover/machine:opacity-100 group-focus-visible/machine:opacity-100 [@media(hover:none)]:opacity-100",
-          )}
-          strokeWidth={1.75}
-          aria-hidden
-        />}
-      </button>
+        {index >= 0 && (
+          <span
+            aria-hidden
+            className="absolute inset-y-0 left-0 w-10 rounded-lg bg-row-selected transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{ transform: `translateX(${index * 100}%)` }}
+          />
+        )}
+        {machines.map((machine, i) => (
+          <MachineIcon
+            key={machine.nodeId ?? LOCAL_NODE}
+            machine={machine}
+            name={names[i]}
+            selected={i === index}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
+      {/* With more than three there is no room left for a name worth reading: hover has it. */}
+      {index >= 0 && machines.length <= 3 && (
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground/85" title={machineDisplayName(machines[index].label)}>
+          {names[index]}
+        </span>
+      )}
     </div>
+  )
+}
+
+function MachineIcon({ machine, name, selected, onSelect }: {
+  machine: MachineChoice
+  name: string
+  selected: boolean
+  onSelect: (nodeId: string | null) => void
+}) {
+  // Its tree is out of sight, so a chat there waiting on the user shows here.
+  const waiting = useChatPendingInputStore((s) =>
+    !selected && nodeEntries(s.pendingByChat, machine.nodeId ?? LOCAL_NODE).size > 0)
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(machine.nodeId)}
+      aria-pressed={selected}
+      aria-label={name}
+      title={machineDisplayName(machine.label)}
+      className={cn(
+        "group/machine relative flex h-9 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-11",
+        selected ? "text-foreground" : "hover:bg-row-hover",
+      )}
+    >
+      <MachineDeviceIcon
+        label={machine.label}
+        className={cn("transition-opacity", !selected && "opacity-70 group-hover/machine:opacity-100 group-focus-visible/machine:opacity-100")}
+      />
+      {waiting && <span data-testid="machine-waiting" aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-warm" />}
+    </button>
   )
 }
 
 /** One workspace row of another machine, drawn by the sidebar the way it draws its own. */
 export type RenderRemoteWorkspace = (nodeId: string, workspace: Workspace, projectId: number, isActive: boolean) => ReactNode
 
-export function RemoteMachineTrees({ machines, activeNodeId, activeWorkspaceId, renderWorkspace }: {
-  machines: DelegationMachine[]
-  /** The current workspace's machine (null: this one). */
-  activeNodeId: string | null
-  activeWorkspaceId: number | null
-  renderWorkspace: RenderRemoteWorkspace
-}) {
+/** Keeps the other machines' trees loaded and fresh, whichever page shows. Renders nothing. */
+export function RemoteMachinesSync({ machines }: { machines: DelegationMachine[] }) {
   const dropRemoteProjects = useProjectStore((s) => s.dropRemoteProjects)
   // Forget the tree of a machine that left the account.
   const nodeIds = machines.map((machine) => machine.nodeId).join("\n")
@@ -130,30 +180,15 @@ export function RemoteMachineTrees({ machines, activeNodeId, activeWorkspaceId, 
     }
   }, [nodeIds, dropRemoteProjects])
 
-  return (
-    <>
-      {machines.filter((machine) => machine.online).map((machine) => (
-        <RemoteMachineTree
-          key={machine.nodeId}
-          machine={machine}
-          activeWorkspaceId={activeNodeId === machine.nodeId ? activeWorkspaceId : null}
-          renderWorkspace={renderWorkspace}
-        />
-      ))}
-    </>
-  )
+  return machines
+    .filter((machine) => machine.online)
+    .map((machine) => <RemoteMachineSync key={machine.nodeId} machine={machine} />)
 }
 
 type ProjectTreeFrame = { type: "ready" } | { type: "tree_changed"; projectId: number }
 
-function RemoteMachineTree({ machine, activeWorkspaceId, renderWorkspace }: {
-  machine: DelegationMachine
-  activeWorkspaceId: number | null
-  renderWorkspace: RenderRemoteWorkspace
-}) {
-  const intl = useIntl()
+function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
   const { nodeId, online } = machine
-  const [open, setOpen] = useRemoteFold(remoteFoldKey("machine", nodeId))
   const tree = useProjectStore((s) => s.remoteProjects[nodeId])
   const loadRemoteProjects = useProjectStore((s) => s.loadRemoteProjects)
   const reachable = tree?.loaded === true && tree.error == null
@@ -245,42 +280,46 @@ function RemoteMachineTree({ machine, activeWorkspaceId, renderWorkspace }: {
     })
   }, [queryClient, nodeId, runningKey])
 
-  const projects = tree?.projects ?? []
-  // Web: this browser has not paired with that machine yet. Unlike a refusal,
-  // this one you can fix from here.
-  if (online && failed && tree.needsPairing) {
+  return null
+}
+
+const NO_PROJECTS: Project[] = []
+
+/** One machine's page: its projects, or (web) the way to pair this browser with it. */
+export function RemoteMachineTree({ machine, activeWorkspaceId, renderWorkspace }: {
+  machine: DelegationMachine
+  /** The current workspace, when it is on this machine. */
+  activeWorkspaceId: number | null
+  renderWorkspace: RenderRemoteWorkspace
+}) {
+  const intl = useIntl()
+  const { nodeId } = machine
+  const projects = useProjectStore((s) => s.remoteProjects[nodeId]?.projects ?? NO_PROJECTS)
+  const needsPairing = useProjectStore((s) => {
+    const tree = s.remoteProjects[nodeId]
+    return tree?.error != null && tree.needsPairing === true
+  })
+  const loadRemoteProjects = useProjectStore((s) => s.loadRemoteProjects)
+  if (needsPairing) {
     return <UnpairedMachine machine={machine} onPaired={() => void loadRemoteProjects(nodeId)} />
   }
-  // Only a machine that is online and answered: one that is offline, still
-  // connecting, turned receiving off or runs an older version would be a row
-  // you cannot use. A tree loaded earlier stays cached for when it is back.
-  if (!online || !reachable) return null
 
   return (
-    <div data-testid={`machine-tree-${nodeId}`} className={MACHINE_GROUP_GAP}>
-      <MachineHeader
-        label={machine.label}
-        open={open}
-        onToggle={() => setOpen(!open)}
-      />
-      {open && (
-        <div>
-          {projects.length === 0 && (
-            <div className="px-6 py-1 text-xs text-muted-foreground">
-              {intl.formatMessage({ id: "sidebar.machine.empty", defaultMessage: "No projects yet." })}
-            </div>
-          )}
-          {projects.map((project) => (
-            <RemoteProject
-              key={project.id}
-              nodeId={nodeId}
-              project={project}
-              activeWorkspaceId={activeWorkspaceId}
-              renderWorkspace={renderWorkspace}
-            />
-          ))}
+    <div data-testid={`machine-tree-${nodeId}`}>
+      {projects.length === 0 && (
+        <div className="px-4 py-1 text-xs text-muted-foreground">
+          {intl.formatMessage({ id: "sidebar.machine.empty", defaultMessage: "No projects yet." })}
         </div>
       )}
+      {projects.map((project) => (
+        <RemoteProject
+          key={project.id}
+          nodeId={nodeId}
+          project={project}
+          activeWorkspaceId={activeWorkspaceId}
+          renderWorkspace={renderWorkspace}
+        />
+      ))}
     </div>
   )
 }
@@ -291,20 +330,17 @@ function UnpairedMachine({ machine, onPaired }: { machine: DelegationMachine; on
   const actions = useContext(MachineActionsContext)
   if (!actions) return null
   return (
-    <div data-testid={`machine-unpaired-${machine.nodeId}`} className={MACHINE_GROUP_GAP}>
-      <MachineHeader label={machine.label} foldable={false} open={false} onToggle={() => {}} />
-      <div className="px-2">
-        <button
-          type="button"
-          onClick={() => actions.onPairMachine({ nodeId: machine.nodeId, label: machineDisplayName(machine.label), onPaired })}
-          className="flex w-full min-w-0 items-center gap-1.5 rounded-lg py-1 pl-2 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2"
-        >
-          <KeyRound className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
-          <span className="min-w-0 flex-1 truncate">
-            {intl.formatMessage({ id: "sidebar.machine.pairBrowser", defaultMessage: "Pair this browser" })}
-          </span>
-        </button>
-      </div>
+    <div data-testid={`machine-unpaired-${machine.nodeId}`} className="px-2">
+      <button
+        type="button"
+        onClick={() => actions.onPairMachine({ nodeId: machine.nodeId, label: machineDisplayName(machine.label), onPaired })}
+        className="flex w-full min-w-0 items-center gap-1.5 rounded-lg py-1 pl-2 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2"
+      >
+        <KeyRound className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">
+          {intl.formatMessage({ id: "sidebar.machine.pairBrowser", defaultMessage: "Pair this browser" })}
+        </span>
+      </button>
     </div>
   )
 }

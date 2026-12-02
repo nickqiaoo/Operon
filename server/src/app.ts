@@ -48,6 +48,8 @@ import { initCliAutoUpdateService } from './services/cli-auto-update.js'
 import { diffPreviewConfigRoutes } from './routes/diff-preview-config.js'
 import { claudeTogglesRoutes } from './routes/claude-toggles.js'
 import { initClaudeTogglesService } from './services/claude-toggles.js'
+import { codexTogglesRoutes } from './routes/codex-toggles.js'
+import { initCodexTogglesService } from './services/codex-toggles.js'
 import { initDiffPreviewConfigService, getDiffPreviewConfig } from './services/diff-preview-config.js'
 import { commitMessageConfigRoutes } from './routes/commit-message-config.js'
 import { initCommitMessageConfigService } from './services/commit-message-config.js'
@@ -113,6 +115,7 @@ import type { MobilePairingSummary } from './types/mobile.js'
 import { createApiTokenMiddleware } from './services/api-token.js'
 import type { RemoteE2EEMode } from '@shared/e2ee/protocol'
 import { delegationRoutes } from './routes/delegations.js'
+import { macIconRoutes } from './routes/mac-icons.js'
 import { remoteMachineRoutes } from './routes/remote-machines.js'
 import { initRemoteAgents } from './services/remote-agents.js'
 import { DELEGATED_AGENT_EVENTS_PATH, MACHINE_PEER_SYNC_PATH } from '@shared/delegations'
@@ -222,6 +225,7 @@ export async function createApp(deps: AppDeps) {
   initCliAutoUpdateService(deps.storage)
   initDiffPreviewConfigService(deps.storage)
   initClaudeTogglesService(deps.storage)
+  initCodexTogglesService(deps.storage)
   initCommitMessageConfigService(deps.storage)
   initWebTools(deps.storage)
   initAutoReviewConfigService(deps.storage)
@@ -414,6 +418,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/assistant-mcp', assistantMcpRoutes())
   app.route('/api/external-agents', externalAgents)
   app.route('/api/delegations', delegationRoutes(delegationHost))
+  app.route('/api/mac-icons', macIconRoutes())
   app.route('/api/remote', remoteMachineRoutes(upgradeWebSocket))
   app.route('/api/workflow-mcp', workflowMcpRoutes())
   app.route('/api/provider-configs', providerConfigRoutes())
@@ -424,6 +429,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/acp-agents', acpAgentRoutes())
   app.route('/api/diff-preview', diffPreviewConfigRoutes())
   app.route('/api/claude-toggles', claudeTogglesRoutes())
+  app.route('/api/codex-toggles', codexTogglesRoutes())
   app.route('/api/commit-message', commitMessageConfigRoutes())
   app.route('/api/operon-web-tools', webToolRoutes())
   app.route('/api/auto-review', autoReviewConfigRoutes())

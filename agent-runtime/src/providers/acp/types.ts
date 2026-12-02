@@ -37,6 +37,26 @@ export interface AcpDiscoveryContext {
   commands: acp.AvailableCommand[] | null
 }
 
+/** One quota bucket, as an agent reports it (e.g. "Weekly Limit Remaining" of "Gemini Models"). */
+export interface AcpQuotaBucket {
+  /** The model group the bucket belongs to. */
+  group: string
+  /** The agent's own name for the window. */
+  label: string
+  /** 0-100; absent when the agent reports no fraction (an absolute count, "Available"). */
+  remainingPercent?: number
+  /** Epoch ms. */
+  resetsAt?: number
+  disabled?: boolean
+}
+
+/** Account quota read through the agent (see `AcpProviderConfig.accountUsage`). */
+export interface AcpAccountUsage {
+  buckets: AcpQuotaBucket[]
+  /** Epoch ms of the read. */
+  fetchedAt: number
+}
+
 /** How far the descriptor probe goes to discover a provider's model list. */
 export type AcpModelProbe = 'none' | 'initialize' | 'session'
 
@@ -90,12 +110,7 @@ export interface AcpProviderConfig {
   readonly probeCommands?: boolean
   /** Resolve the model list from a completed handshake (see AcpDiscoveryContext). */
   extractModels(ctx: AcpDiscoveryContext, preferredModelId?: string): AcpModelDiscovery
-  /**
-   * Parse a turn's token usage from the `_meta` on the `prompt` response. ACP has
-   * no standard usage field, so agents that report it do so through `_meta` in an
-   * agent-specific shape — only those providers implement this hook; the rest
-   * report zero usage. Return undefined when `meta` carries no usage.
-   */
+  /** Agent-specific fallback when the prompt response omits its optional usage field. */
   parseUsage?(meta: Record<string, unknown> | undefined): AcpUsage | undefined
   /**
    * Read the *current context size* off a `session/update` notification's `_meta`.
@@ -116,4 +131,29 @@ export interface AcpProviderConfig {
    * entry as a plain command; omit the hook to classify every entry that way.
    */
   classifyCommand?(command: acp.AvailableCommand): 'skill' | 'command' | undefined
+  /**
+   * `_meta` that hands session instructions to an agent predating ACP's
+   * standard `systemPrompt` (Antigravity's `_meta.antigravity.systemPrompt`).
+   *
+   * Only consulted when the agent does not advertise
+   * `sessionCapabilities.systemPrompt`; return undefined when this agent (or
+   * this version of it, judging by `initialize`) cannot take them either, and
+   * the instructions fall back to a preamble on the first prompt.
+   */
+  systemPromptMeta?(instructions: string, initialize: acp.InitializeResponse): Record<string, unknown> | undefined
+  /**
+   * Read account quota by running one of the agent's own slash commands.
+   *
+   * ACP has no quota method, and an agent's credentials are its own — operon
+   * never uses them to call the agent's backend. An agent that reports quota
+   * does it as a command reply meant for people (Antigravity's `/usage`), so the
+   * shared layer runs `command` on a session of its own and hands the reply
+   * text to `parse`. Return `[]` when the reply says there is no quota to show
+   * (signed in a way that has none) — that clears the last reading — and null
+   * when it cannot be read, which keeps it.
+   */
+  readonly accountUsage?: {
+    readonly command: string
+    parse(reply: string): AcpQuotaBucket[] | null
+  }
 }

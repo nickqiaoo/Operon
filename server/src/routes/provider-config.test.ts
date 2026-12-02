@@ -9,7 +9,10 @@ vi.mock('../services/provider-config.js', () => ({
   setProviderConfig: vi.fn(),
   deleteProviderConfig: vi.fn(),
   fetchProviderModels: vi.fn(),
+  isProviderUsable: () => true,
   normalizeManualModels: (models: string[]) => models,
+  normalizeProviderConfig: (_id: string, config: object) => config,
+  parseEnv: () => undefined,
   PROVIDER_META: {},
 }))
 

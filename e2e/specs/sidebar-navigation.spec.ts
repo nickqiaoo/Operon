@@ -445,3 +445,76 @@ test('project preview fits the minimum desktop window in light and dark modes', 
     await page.keyboard.press('Escape')
   }
 })
+
+test('each machine is an icon over the tree, and picking one slides its tree in', async ({ page }, testInfo) => {
+  const project = await seededProject(page)
+  const remoteProject: Project = {
+    ...project, id: 901, name: 'Air Project', rootPath: '/air', pinnedAt: null,
+    workspaces: [{ ...project.workspaces[0], id: 902, name: 'air-main', branch: 'air-main', worktreePath: '/air' } as Workspace],
+  }
+  let airOnline = true
+  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
+    { nodeId: 'mini', label: 'nickdeMac-mini.local', online: true, current: true },
+    { nodeId: 'air', label: 'Nicks-MacBook-Air.local', online: airOnline, current: false, paired: true },
+    { nodeId: 'gone', label: 'gone.local', online: false, current: false, paired: true },
+  ] } }))
+  await page.route('**/api/remote/air/**', route => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/projects')) return route.fulfill({ json: { projects: [remoteProject] } })
+    return route.fulfill({ status: 404, json: { error: 'not mocked' } })
+  })
+  await page.reload()
+
+  const tree = page.getByTestId('project-tree')
+  const strip = tree.getByTestId('machine-strip')
+  const icons = strip.getByRole('button')
+  await expect(icons).toHaveCount(2)
+  const mini = strip.getByRole('button', { name: 'Mac mini', exact: true })
+  const air = strip.getByRole('button', { name: 'MacBook Air', exact: true })
+  await expect(mini).toHaveAttribute('aria-pressed', 'true')
+  const local = tree.getByRole('button', { name: /^(Collapse|Expand) Test Project$/ })
+  const remote = tree.getByRole('button', { name: 'Collapse Air Project', exact: true })
+  await expect(local).toBeVisible()
+  await expect(remote).toBeHidden()
+  const before = await Promise.all([mini.boundingBox(), air.boundingBox()])
+  expect(before[0]!.y).toBe(before[1]!.y)
+  // The selection starts where the rows' does.
+  const folderX = (await local.locator('svg').first().boundingBox())!.x
+  expect(Math.abs(before[0]!.x - (await local.boundingBox())!.x)).toBeLessThan(0.1)
+  await expect(mini.locator('[data-device="macmini"]')).toBeVisible()
+  await expect(air.locator('[data-device="macbook-air"]')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('machine-local.png') })
+
+  await air.click()
+  await page.waitForTimeout(80)
+  await page.screenshot({ path: testInfo.outputPath('machine-sliding.png') })
+  await expect(remote).toBeVisible()
+  await expect(local).toBeHidden()
+  await expect(air).toHaveAttribute('aria-pressed', 'true')
+  await expect(strip).toContainText('MacBook Air')
+  // Nothing moved under the pointer, and the tree took the local one's place.
+  expect(await Promise.all([mini.boundingBox(), air.boundingBox()])).toEqual(before)
+  await expect.poll(async () => (await remote.locator('svg').first().boundingBox())!.x).toBe(folderX)
+  await expect(tree.getByRole('button', { name: 'Add repository', exact: true })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('machine-remote.png') })
+
+  await mini.click()
+  await expect(local).toBeVisible()
+  await expect(remote).toBeHidden()
+
+  // Focus has no machines; coming back, the icons are there again.
+  await air.click()
+  await page.getByTestId('sidebar-focus-button').click()
+  await expect(strip).toHaveCount(0)
+  await page.getByTestId('sidebar-focus-button').click()
+  await expect(remote).toBeVisible()
+
+  // The other machine leaving brings this one's tree back, with no icons over it.
+  airOnline = false
+  await page.evaluate(async () => {
+    const { queryClient } = await import('/src/lib/query-client.ts' as string)
+    await queryClient.invalidateQueries({ queryKey: ['delegations'] })
+  })
+  await expect(strip).toHaveCount(0)
+  await expect(local).toBeVisible()
+})

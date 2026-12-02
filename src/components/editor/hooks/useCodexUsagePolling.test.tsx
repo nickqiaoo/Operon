@@ -15,9 +15,9 @@ vi.mock('@/lib/api', () => ({ api: { aiGetCodexUsage: vi.fn(), aiGetClaudeUsage:
 vi.mock('@/lib/event-stream', () => ({ subscribeEvents: vi.fn(() => ({ close: vi.fn() })) }));
 
 function RailValues() {
-  const { providers, loadingCodex } = useAccountUsage();
+  const { providers, loading } = useAccountUsage();
   const current = providers.find(p => p.providerId === 'codex');
-  return <span>{loadingCodex ? 'loading' : current?.plan + ':' + current?.shortPercent}</span>;
+  return <span>{loading.codex ? 'loading' : current?.plan + ':' + current?.shortPercent}</span>;
 }
 
 const rateLimits: CodexRateLimits = { rateLimits: {

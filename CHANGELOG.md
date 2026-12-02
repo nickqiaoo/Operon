@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.6.8] - 2026-12-02
+
+### Added
+
+- Show Antigravity account usage and let you sign in or out of Google from provider settings.
+- Offer optional Codex follow-up suggestions after replies.
+- Configure Vertex AI with an API key and set up more cloud providers in Settings.
+
+### Changed
+
+- Improve ACP session events and permission prompts.
+- Show Mac device icons in the workspace sidebar and improve navigation between local and remote projects.
+- Update the Operon Agent runtime and bundled model catalog.
+
 ## [1.6.7] - 2026-12-01
 
 ### Changed

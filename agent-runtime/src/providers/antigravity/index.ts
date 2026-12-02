@@ -1,7 +1,8 @@
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
 import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
-import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
+import { AcpRuntimeSession, buildAcpDescriptor, getAcpAccountUsage, probeAcpModels, type AcpAccountUsage } from '../acp/index.js'
+import { createAntigravityAuth, createAntigravityAuthStatus, type AntigravityAuthStatus } from './auth.js'
 import { ANTIGRAVITY_CONFIG } from './config.js'
 
 export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
@@ -39,10 +40,28 @@ export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
 /** Modes known today; an ACP agent may announce others at runtime. */
 export type AntigravityMode = 'default' | 'auto_edit' | 'yolo' | (string & {})
 
+/** Antigravity extras that need no session. */
+export interface AntigravityNative {
+  auth: ReturnType<typeof createAntigravityAuth>
+  /** Inspect local Antigravity sign-in state without starting the ACP server. */
+  authStatus(): Promise<AntigravityAuthStatus>
+  /**
+   * Account quota from the agent's `/usage` report; null before the first
+   * reading. Fresh only while an Antigravity process is running — reading it
+   * never starts one (see `providers/acp/account-usage.ts`).
+   */
+  accountUsage(options?: { force?: boolean }): Promise<AcpAccountUsage | null>
+}
+
 /** Antigravity, driven over ACP (`agy_acp_server`). */
 export const antigravity = () =>
-  defineProvider<'antigravity', { mode: AntigravityMode; effort: string }>({
+  defineProvider<'antigravity', { mode: AntigravityMode; effort: string; native: AntigravityNative }>({
     id: 'antigravity',
     info: AntigravityRuntimeProvider.providerInfo,
     create: (ctx) => new AntigravityRuntimeProvider(ctx),
+    native: (ctx) => ({
+      auth: createAntigravityAuth(ctx),
+      authStatus: createAntigravityAuthStatus(ctx),
+      accountUsage: (options) => getAcpAccountUsage(ANTIGRAVITY_CONFIG, options),
+    }),
   })

@@ -1,13 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Switch } from "@/components/ui/switch"
 import { api } from '@/lib/api'
-import { invalidateProviderQueries } from '@/lib/provider-queries'
+import { invalidateProviderQueries, useProviderConfigs } from '@/lib/provider-queries'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Check, Eye, EyeOff, Loader2, RefreshCw, AlertCircle, Plus, Trash2, X } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CUSTOM_PROVIDER_APIS, customProviderId, isCustomProviderApi, type CustomProviderApi, type CustomProviderInfo } from '@shared/provider-config'
+import { CUSTOM_PROVIDER_APIS, customProviderId, isCustomProviderApi, type CustomProviderApi, type CustomProviderInfo, type ProviderConfigState } from '@shared/provider-config'
+import { cloudAuthMethod, cloudProvider, isCloudProviderReady } from '@shared/cloud-providers'
+import { CloudAuthMethodSelect, CloudProviderFields } from './CloudProviderFields'
 import { ModelIcon } from '@/components/icons/ProviderLabel'
 import { providerLogoSrc } from '@/lib/provider-logos'
 import { cn } from '@/lib/utils'
@@ -17,15 +19,6 @@ import endpointLogo from '@/assets/logos/endpoint.svg'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 
 interface ProviderModel { id: string; name: string }
-
-interface ProviderState {
-  hasApiKey: boolean
-  apiKey?: string
-  baseUrl?: string
-  enabled: boolean
-  manualModels?: string[]
-  custom?: CustomProviderInfo
-}
 
 interface ProviderMeta {
   id: string
@@ -85,12 +78,12 @@ function ProviderLogo({ src, size = 18 }: { src: string; size?: number }) {
 // ---------------------------------------------------------------------------
 function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameChange }: {
   provider: ProviderMeta
-  saved: ProviderState | undefined
+  saved: ProviderConfigState | undefined
   /** Every saved provider id, so a new custom one gets an id of its own. */
   takenIds: ReadonlySet<string>
   /** `createdId` is set when a custom provider was just added, so it can be selected. */
-  onSaved: (createdId?: string) => void | Promise<void>
-  onDeleted: () => void | Promise<void>
+  onSaved: (createdId?: string) => void
+  onDeleted: () => void
   /** A custom provider's name as it is typed, for its row in the list. */
   onNameChange?: (name: string) => void
 }) {
@@ -101,6 +94,8 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [apiKey, setApiKey] = useState(saved?.apiKey ?? '')
   const [baseUrl, setBaseUrl] = useState(saved?.baseUrl ?? '')
+  const [authMethod, setAuthMethod] = useState(saved?.authMethod)
+  const [env, setEnv] = useState<Record<string, string>>(saved?.env ?? {})
   const [manualModels, setManualModels] = useState<string[]>(saved?.manualModels ?? [])
   const [newModelId, setNewModelId] = useState('')
   const [showKey, setShowKey] = useState(false)
@@ -118,6 +113,8 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
   useEffect(() => {
     setApiKey(saved?.apiKey ?? '')
     setBaseUrl(saved?.baseUrl ?? '')
+    setAuthMethod(saved?.authMethod)
+    setEnv(saved?.env ?? {})
     setManualModels(saved?.manualModels ?? [])
     setNewModelId('')
     setShowKey(false)
@@ -126,24 +123,35 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     setName(provider.custom?.name ?? '')
     setCustomApi(provider.custom?.api ?? 'openai-completions')
     setConfirmDelete(false)
-  }, [provider.id, provider.custom?.name, provider.custom?.api, saved?.apiKey, saved?.baseUrl, saved?.manualModels])
+  }, [provider.id, provider.custom?.name, provider.custom?.api, saved?.apiKey, saved?.baseUrl, saved?.manualModels, saved?.authMethod, saved?.env])
 
   // A custom endpoint is reachable with just its address; a key is optional there.
-  const hasCredential = isCustom ? !!baseUrl.trim() : !!apiKey.trim()
-  const isConfigured = isCustom ? !!saved?.baseUrl : hasCredential
+  const cloud = isCustom ? undefined : cloudProvider(provider.id)
+  const method = cloud && cloudAuthMethod(cloud, authMethod)
+  const takesKey = !method || method.apiKey
+  const hasCredential = cloud
+    ? isCloudProviderReady(cloud, { apiKey, authMethod, env })
+    : isCustom ? !!baseUrl.trim() : !!apiKey.trim()
+  const isConfigured = saved?.usable ?? false
   const isEnabled = saved?.enabled ?? false
   const manualModelsDirty =
     manualModels.length !== savedManualModels.length ||
     manualModels.some((m, i) => m !== savedManualModels[i])
   const customDirty =
     isCustom && (name.trim() !== (provider.custom?.name ?? '') || customApi !== provider.custom?.api)
+  const cloudDirty = !!cloud && !!method && (
+    method.id !== cloudAuthMethod(cloud, saved?.authMethod).id ||
+    method.fields.some((field) => (env[field.env] ?? '').trim() !== (saved?.env?.[field.env] ?? ''))
+  )
   const isDirty =
-    apiKey.trim() !== (saved?.apiKey ?? '') ||
+    (takesKey && apiKey.trim() !== (saved?.apiKey ?? '')) ||
     baseUrl.trim() !== (saved?.baseUrl ?? '') ||
     manualModelsDirty ||
-    customDirty
-  // A custom provider needs a name and an address before there is anything to save.
-  const canSave = isDirty && (!isCustom || (!!name.trim() && !!baseUrl.trim()))
+    customDirty ||
+    cloudDirty
+  // A custom provider needs a name and an address before there is anything to save,
+  // a cloud one everything its sign-in method requires.
+  const canSave = isDirty && (!isCustom || (!!name.trim() && !!baseUrl.trim())) && (!cloud || hasCredential)
   const customInfo: CustomProviderInfo | undefined = isCustom ? { name: name.trim(), api: customApi } : undefined
 
   function addManualModel() {
@@ -166,12 +174,14 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
         baseUrl: baseUrl.trim() || undefined,
         manualModels,
         ...(customInfo ? { custom: customInfo } : {}),
+        ...(method ? { authMethod: method.id, env } : {}),
         // Adding one is asking to use it.
         ...(isNew ? { enabled: true } : {}),
       })
       flashSavedOk()
-      void invalidateProviderQueries()
-      await onSaved(isNew ? id : undefined)
+      // Reload first: a new id must be in the list before it can be selected.
+      await invalidateProviderQueries()
+      onSaved(isNew ? id : undefined)
     } catch {
       flashSaveErr()
     } finally { setSaving(false) }
@@ -182,8 +192,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     setToggling(true)
     try {
       await api.providerConfigSave(provider.id, { enabled: next })
-      onSaved()
-      void invalidateProviderQueries()
+      await invalidateProviderQueries()
     } finally { setToggling(false) }
   }
 
@@ -197,6 +206,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
         apiKey: apiKey.trim() || undefined,
         baseUrl: baseUrl,
         ...(customInfo ? { custom: customInfo } : {}),
+        ...(method ? { authMethod: method.id, env } : {}),
       })
       // The HTTP helper resolves on non-2xx too, returning { error } with no
       // models — so guard instead of trusting res.models to be an array.
@@ -214,8 +224,8 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     // Two clicks rather than a dialog: removing one is cheap to undo by adding it again.
     if (!confirmDelete) { setConfirmDelete(true); return }
     await api.providerConfigDelete(provider.id)
-    void invalidateProviderQueries()
-    await onDeleted()
+    await invalidateProviderQueries()
+    onDeleted()
   }
 
   const inputCn = 'w-full px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/60 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40'
@@ -296,8 +306,11 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
         </div>
       )}
 
+      {/* ── Sign-in method (cloud providers) ── */}
+      {cloud && method && <CloudAuthMethodSelect provider={cloud} method={method} onChange={setAuthMethod} />}
+
       {/* ── API Key ── */}
-      <div className="space-y-1.5">
+      {takesKey && <div className="space-y-1.5">
         <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.apiKey" defaultMessage="API Key" /></div>
         <div className="relative">
           <input
@@ -325,10 +338,20 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
               ? <FormattedMessage id="settings.providers.clickSaveToUpdate" defaultMessage="Click Save to update." />
               : <FormattedMessage id="settings.providers.apiKeyRequired" defaultMessage="Required to use this provider." />}
         </p>
-      </div>
+      </div>}
+
+      {/* ── Region, project, account… (cloud providers) ── */}
+      {method && (
+        <CloudProviderFields
+          method={method}
+          values={env}
+          onChange={(key, value) => setEnv((prev) => ({ ...prev, [key]: value }))}
+          inputClassName={inputCn}
+        />
+      )}
 
       {/* ── Base URL ── */}
-      <div className="space-y-1.5">
+      {(!cloud || cloud.baseUrl) && <div className="space-y-1.5">
         <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.baseUrl" defaultMessage="Base URL" /></div>
         <Textarea
           aria-label="Base URL"
@@ -344,7 +367,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
             ? <FormattedMessage id="settings.providers.customBaseUrlHint" defaultMessage="Required. The base URL from the provider's docs — OpenAI-compatible ones usually end in /v1." />
             : <FormattedMessage id="settings.providers.baseUrlHint" defaultMessage="Leave blank to use the default endpoint. Override for proxies or self-hosted deployments." />}
         </p>
-      </div>
+      </div>}
 
       {/* ── Custom model IDs ── */}
       <div className="space-y-2">
@@ -462,7 +485,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
 // ---------------------------------------------------------------------------
 function ProviderItem({ provider, state, selected, onClick }: {
   provider: ProviderMeta
-  state: ProviderState | undefined
+  state: ProviderConfigState | undefined
   selected: boolean
   onClick: () => void
 }) {
@@ -488,7 +511,7 @@ function ProviderItem({ provider, state, selected, onClick }: {
           </span>
           <span className={cn(
             'h-1.5 w-1.5 rounded-full flex-shrink-0',
-            state?.enabled ? 'bg-accent-green' : state?.hasApiKey ? 'bg-accent-warm' : 'bg-muted-foreground/20'
+            state?.enabled ? 'bg-accent-green' : state?.usable ? 'bg-accent-warm' : 'bg-muted-foreground/20'
           )} />
         </button>
       </TooltipTrigger>
@@ -504,23 +527,14 @@ function ProviderItem({ provider, state, selected, onClick }: {
 // ---------------------------------------------------------------------------
 export function ProvidersTab() {
   const [selectedId, setSelectedId] = useState('anthropic')
-  const [providers, setProviders] = useState<ProviderMeta[]>([])
-  const [configs, setConfigs] = useState<Record<string, ProviderState>>({})
+  const { data } = useProviderConfigs()
+  const configs: Record<string, ProviderConfigState> = data?.configs ?? {}
+  const providers = useMemo<ProviderMeta[]>(() => (data?.providers ?? []).map((provider) => ({
+    ...provider,
+    logo: providerLogoSrc(provider.logo) ?? endpointLogo,
+    placeholder: 'API key…',
+  })), [data?.providers])
   const [draftName, setDraftName] = useState('')
-
-  async function loadConfigs() {
-    try {
-      const res = await api.providerConfigGetAll()
-      setConfigs(res.configs)
-      setProviders(res.providers.map((provider) => ({
-        ...provider,
-        logo: providerLogoSrc(provider.logo) ?? endpointLogo,
-        placeholder: 'API key…',
-      })))
-    } catch { /* ignore */ }
-  }
-
-  useEffect(() => { loadConfigs() }, [])
 
   const customProviders = Object.entries(configs).flatMap(([id, cfg]) =>
     cfg.custom ? [customProviderMeta(id, cfg.custom)] : [],
@@ -528,7 +542,7 @@ export function ProvidersTab() {
   const configPriority = (id: string): number => {
     const config = configs[id]
     if (config?.enabled) return 2
-    return config && (config.hasApiKey || config.baseUrl || config.manualModels?.length || config.custom) ? 1 : 0
+    return config && (config.usable || config.hasApiKey || config.baseUrl || config.manualModels?.length || config.custom) ? 1 : 0
   }
   const sortedProviders = [...providers, ...customProviders].sort(
     (a, b) => configPriority(b.id) - configPriority(a.id),
@@ -541,14 +555,11 @@ export function ProvidersTab() {
     providers[0] ?? customProviders[0]
   const takenIds = new Set(Object.keys(configs))
 
-  async function handleSaved(createdId?: string) {
-    // Load first: the new id must be in `configs` before it can be selected.
-    await loadConfigs()
+  function handleSaved(createdId?: string) {
     if (createdId) setSelectedId(createdId)
   }
 
-  async function handleDeleted() {
-    await loadConfigs()
+  function handleDeleted() {
     setSelectedId(providers[0]?.id ?? 'anthropic')
   }
 
@@ -596,7 +607,7 @@ export function ProvidersTab() {
         <div className="mt-4 shrink-0 pt-3 px-2 space-y-1.5 border-t border-border/40">
           {[
             { dot: 'bg-accent-green', key: 'enabled', label: <FormattedMessage id="settings.providers.legendEnabled" defaultMessage="Enabled" /> },
-            { dot: 'bg-accent-warm', key: 'keySaved', label: <FormattedMessage id="settings.providers.legendKeySaved" defaultMessage="Key saved" /> },
+            { dot: 'bg-accent-warm', key: 'configured', label: <FormattedMessage id="settings.providers.configured" defaultMessage="Configured" /> },
             { dot: 'bg-muted-foreground/20', key: 'notConfigured', label: <FormattedMessage id="settings.providers.legendNotConfigured" defaultMessage="Not configured" /> },
           ].map(({ dot, key, label }) => (
             <div key={key} className="flex items-center gap-2 text-[10px] text-muted-foreground">

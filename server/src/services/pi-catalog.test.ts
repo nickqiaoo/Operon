@@ -5,15 +5,16 @@ import { fetchProviderModels, PROVIDER_META } from './provider-config.js'
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Pi provider catalog', () => {
-  it('exposes key-based providers with models and keeps special setup out of the form', () => {
+  it('exposes every provider with models that does not need an OAuth sign-in', () => {
     const providers = apiKeyCatalogProviders()
     const ids = providers.map((provider) => provider.id)
     expect(ids).toEqual(expect.arrayContaining([
       'qwen-token-plan', 'qwen-token-plan-cn', 'qwen-token-plan-individual', 'qwen-token-plan-individual-cn',
     ]))
-    for (const id of ['azure', 'amazon-bedrock', 'google-vertex', 'cloudflare-workers-ai', 'cloudflare-ai-gateway', 'openai-codex']) {
-      expect(ids).not.toContain(id)
-    }
+    expect(ids).toEqual(expect.arrayContaining([
+      'azure', 'amazon-bedrock', 'google-vertex', 'cloudflare-workers-ai', 'cloudflare-ai-gateway',
+    ]))
+    expect(ids).not.toContain('openai-codex')
     for (const provider of providers) {
       expect(provider.auth.apiKey).toBeDefined()
       expect(piCatalog.getModels(provider.id).length).toBeGreaterThan(0)

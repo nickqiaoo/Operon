@@ -1,10 +1,8 @@
 // Operon's Claude Code switches (shared/claude-toggles.ts), stored in the KV
-// store and applied to every Claude session as environment variables.
-//
-// An env var is the one layer above all of Claude Code's settings files, so
-// injecting it makes the switch authoritative without reading or writing those
-// files. Both states are injected: "off" must force off too, or a project file
-// could turn the feature back on behind a switch that says otherwise.
+// store. A switch that is on is applied to every Claude session as an environment
+// variable, the one layer above all of Claude Code's settings files, so it forces
+// the feature on without reading or writing those files. A switch that is off
+// injects nothing: Claude Code's own settings and defaults decide.
 //
 // The variables join the session's `env`, which is part of the session's
 // structural key — flipping a switch rebuilds a live Claude session on its next
@@ -37,12 +35,12 @@ export function setClaudeToggles(patch: Partial<ClaudeToggles>): ClaudeToggles {
   return next
 }
 
-/** The variables a Claude session is started with. */
+/** The variables a Claude session is started with; a switch that is off adds none. */
 export function claudeToggleEnv(toggles: ClaudeToggles = getClaudeToggles()): Record<string, string> {
   return {
     // =1 also keeps suggestions on when the account nears its usage limit.
-    CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: toggles.promptSuggestions ? '1' : '0',
-    // DISABLE=0 forces auto memory on; =1 turns it off.
-    CLAUDE_CODE_DISABLE_AUTO_MEMORY: toggles.autoMemory ? '0' : '1',
+    ...(toggles.promptSuggestions ? { CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: '1' } : {}),
+    // DISABLE=0 forces auto memory on.
+    ...(toggles.autoMemory ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '0' } : {}),
   }
 }

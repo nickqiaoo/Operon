@@ -5,12 +5,15 @@ import {
   setProviderConfig,
   deleteProviderConfig,
   fetchProviderModels,
+  isProviderUsable,
   normalizeManualModels,
+  normalizeProviderConfig,
+  parseEnv,
   PROVIDER_META,
   type ProviderConfig,
 } from '../services/provider-config.js'
 import { invalidateProviderModels } from '../services/ai.js'
-import { isCustomProviderApi, isCustomProviderId, type CustomProviderInfo } from '../../../shared/provider-config.js'
+import { isCustomProviderApi, isCustomProviderId, type CustomProviderInfo, type ProviderConfigState } from '../../../shared/provider-config.js'
 
 /**
  * Drop the cached models a provider's config feeds. Operon's own agent (`custom`) lists the models
@@ -44,27 +47,30 @@ export function providerConfigRoutes() {
   // GET /api/provider-configs — return all configs with raw API keys
   router.get('/', (c) => {
     const configs = getProviderConfigs()
-    const result: Record<string, { hasApiKey: boolean; apiKey?: string; baseUrl?: string; enabled: boolean; manualModels?: string[]; custom?: CustomProviderInfo }> = {}
+    const result: Record<string, ProviderConfigState> = {}
 
     const customIds = Object.keys(configs).filter((id) => isCustomProviderId(id) && configs[id]?.custom)
     for (const providerId of [...Object.keys(PROVIDER_META), ...customIds]) {
       const cfg = configs[providerId] ?? {}
       result[providerId] = {
         hasApiKey: !!cfg.apiKey,
+        usable: isProviderUsable(providerId, cfg),
         apiKey: cfg.apiKey || undefined,
         baseUrl: cfg.baseUrl,
         enabled: cfg.enabled ?? false,
         manualModels: cfg.manualModels,
         custom: cfg.custom,
+        authMethod: cfg.authMethod,
+        env: cfg.env,
       }
     }
     return c.json({ configs: result, providers: Object.entries(PROVIDER_META).map(([id, meta]) => ({ id, ...meta })) })
   })
 
-  // PUT /api/provider-configs/:providerId — save apiKey, baseUrl, and/or enabled
+  // PUT /api/provider-configs/:providerId — save any of the fields; the ones left out stay as they are
   router.put('/:providerId', async (c) => {
     const providerId = c.req.param('providerId')
-    const body = await c.req.json<{ apiKey?: string; baseUrl?: string; enabled?: boolean; manualModels?: string[]; custom?: unknown }>()
+    const body = await c.req.json<{ apiKey?: string; baseUrl?: string; enabled?: boolean; manualModels?: string[]; custom?: unknown; authMethod?: string; env?: unknown }>()
 
     const existing = getProviderConfig(providerId)
     let custom = existing.custom
@@ -89,8 +95,10 @@ export function providerConfigRoutes() {
         ? normalizeManualModels(body.manualModels)
         : existing.manualModels,
       ...(custom ? { custom } : {}),
+      authMethod: body.authMethod ?? existing.authMethod,
+      env: parseEnv(body.env) ?? existing.env,
     }
-    setProviderConfig(providerId, updated)
+    setProviderConfig(providerId, normalizeProviderConfig(providerId, updated))
     // Drop the cached descriptor so the model picker reflects the new config
     // (apiKey / baseUrl / manualModels / enabled) on next read.
     dropCachedModels(providerId)
@@ -122,7 +130,7 @@ export function providerConfigRoutes() {
   // POST /api/provider-configs/:providerId/models — fetch using current unsaved form values
   router.post('/:providerId/models', async (c) => {
     const providerId = c.req.param('providerId')
-    const body = await c.req.json<{ apiKey?: string; baseUrl?: string; custom?: unknown }>()
+    const body = await c.req.json<{ apiKey?: string; baseUrl?: string; custom?: unknown; authMethod?: string; env?: unknown }>()
     // A custom provider being added has no saved config yet: its API comes with the form.
     let custom: CustomProviderInfo | undefined
     if (isCustomProviderId(providerId)) {
@@ -131,7 +139,13 @@ export function providerConfigRoutes() {
       custom = parsed
     }
     try {
-      return c.json(await fetchModels(providerId, { apiKey: body.apiKey, baseUrl: body.baseUrl, ...(custom ? { custom } : {}) }))
+      return c.json(await fetchModels(providerId, {
+        apiKey: body.apiKey,
+        baseUrl: body.baseUrl,
+        authMethod: body.authMethod,
+        env: parseEnv(body.env),
+        ...(custom ? { custom } : {}),
+      }))
     } catch (err) {
       return c.json(
         { error: err instanceof Error ? err.message : 'Failed to fetch models' },

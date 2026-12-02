@@ -108,6 +108,30 @@ describe('/api/provider-configs', () => {
     expect(body.configs.deepseek.enabled).toBe(true)
   })
 
+  it('saves how a cloud provider signs in, and drops the key when switching to a method without one', async () => {
+    const save = (body: object) => ctx.request('/api/provider-configs/amazon-bedrock', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const read = async () => {
+      const body = await (await ctx.request('/api/provider-configs')).json() as {
+        configs: Record<string, { usable: boolean; apiKey?: string; authMethod?: string; env?: Record<string, string>; enabled: boolean }>
+      }
+      return body.configs['amazon-bedrock']
+    }
+    await save({ apiKey: 'k', authMethod: 'api-key', env: { AWS_REGION: 'us-east-1' } })
+    expect(await read()).toMatchObject({ usable: true, apiKey: 'k', authMethod: 'api-key', env: { AWS_REGION: 'us-east-1' } })
+
+    const profile = { authMethod: 'aws-profile', env: { AWS_PROFILE: 'dev', AWS_REGION: 'us-west-2' } }
+    await save(profile)
+    expect(await read()).toMatchObject({ usable: true, ...profile })
+    expect((await read())?.apiKey).toBeUndefined()
+
+    await save({ enabled: true })
+    expect(await read()).toMatchObject({ usable: true, enabled: true, ...profile })
+  })
+
   it('GET /:providerId/models without an API key returns 400', async () => {
     const res = await ctx.request('/api/provider-configs/anthropic/models')
     expect(res.status).toBe(400)

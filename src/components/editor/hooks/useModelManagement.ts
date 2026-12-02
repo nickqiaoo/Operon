@@ -46,6 +46,8 @@ interface ProviderConfig {
   supportsDynamicSwitch: boolean;
   /** Provider reports a per-category context-window breakdown for the usage panel. */
   supportsContextUsage: boolean;
+  /** Provider declares a Session panel (`features.sessionPanel`; every ACP agent). */
+  supportsSessionPanel: boolean;
 }
 
 export interface InitialModelOptions {
@@ -122,6 +124,7 @@ function deriveProviderCatalog(providerId: string, data: ProviderModelsResponse)
     supportsGoal: data.features?.goal === true,
     supportsDynamicSwitch: data.features?.dynamicSwitch === true,
     supportsContextUsage: data.features?.contextUsage === true,
+    supportsSessionPanel: data.features?.sessionPanel === true,
   };
 
   // provider info comes back from the models endpoint in each option
@@ -292,6 +295,7 @@ export function useModelManagement(
   const supportsGoal = currentProviderConfig?.supportsGoal ?? false;
   const supportsDynamicSwitch = currentProviderConfig?.supportsDynamicSwitch ?? false;
   const supportsContextUsage = currentProviderConfig?.supportsContextUsage ?? false;
+  const supportsSessionPanel = currentProviderConfig?.supportsSessionPanel ?? false;
 
   const setModel = useCallback((newModel: string) => { setModelState(newModel); }, []);
 
@@ -338,6 +342,7 @@ export function useModelManagement(
     supportsGoal,
     supportsDynamicSwitch,
     supportsContextUsage,
+    supportsSessionPanel,
     refetch,
   };
 }

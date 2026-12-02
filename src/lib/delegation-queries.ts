@@ -1,4 +1,5 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { queryOptions, skipToken, useQuery } from '@tanstack/react-query'
+import type { MacFamily } from '@shared/mac-family'
 import { api } from './api'
 import { getBaseUrlSync } from './api-client'
 import { apiOn, onNode, useChatNodeId } from './chat-api-context'
@@ -8,6 +9,7 @@ export const delegationKeys = {
   all: ['delegations'] as const,
   // Scoped by backend: the web shell can switch which machine it talks to.
   machines: () => ['delegations', getBaseUrlSync(), 'machines'] as const,
+  macIcon: (family: MacFamily | null) => ['delegations', getBaseUrlSync(), 'mac-icon', family] as const,
   settings: () => ['delegations', getBaseUrlSync(), 'settings'] as const,
 }
 
@@ -38,6 +40,21 @@ export function useMachineStatus(nodeId: string | undefined): { label?: string; 
   const { data } = useQuery({ ...delegationMachinesQuery(undefined), enabled: !!nodeId, refetchInterval: 30_000 })
   const machine = nodeId ? data?.machines.find((m) => m.nodeId === nodeId) : undefined
   return machine ? { label: machine.label, online: machine.online } : {}
+}
+
+/**
+ * The picture of a kind of Mac, from this machine's OS (undefined while it
+ * loads). Null: it has none, or the server is too old to say.
+ */
+export function useMacIcon(family: MacFamily | null): string | null | undefined {
+  const { data, isError } = useQuery({
+    queryKey: delegationKeys.macIcon(family),
+    queryFn: family ? () => api.macIcon(family) : skipToken,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  })
+  return family == null || isError ? null : data?.icon
 }
 
 export function useDelegationSettings() {

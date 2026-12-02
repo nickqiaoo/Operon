@@ -38,6 +38,7 @@ export {
   getContextUsage,
   getClaudeUsageLimits,
   getCodexUsageLimits,
+  getAntigravityUsageLimits,
   getChatGoal,
   clearChatGoal,
   setChatGoalStatus,

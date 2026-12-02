@@ -1,5 +1,6 @@
 import { apiKeyCatalogProviders, piCatalog } from './pi-catalog.js'
 import type { StorageAdapter } from '../storage/interface.js'
+import { cloudProvider, cloudProviderSettings, isCloudProviderReady } from '../../../shared/cloud-providers.js'
 import { customProviderBaseUrl, type CustomProviderInfo } from '../../../shared/provider-config.js'
 
 const KV_KEY = 'ai:provider_configs'
@@ -8,6 +9,9 @@ export interface ProviderConfig {
   apiKey?: string
   baseUrl?: string
   enabled?: boolean
+  /** How a cloud provider signs in, and the settings that method needs. See `shared/cloud-providers.ts`. */
+  authMethod?: string
+  env?: Record<string, string>
   /**
    * Model IDs entered by hand. Used for providers whose API has no "list models"
    * endpoint — these are merged into the chat model picker so the user can still
@@ -16,6 +20,14 @@ export interface ProviderConfig {
   manualModels?: string[]
   /** Set on user-added providers only (`custom-*`): their name and wire API. */
   custom?: CustomProviderInfo
+}
+
+/** The string entries of a request body's `env`, or undefined when it has none. */
+export function parseEnv(input: unknown): Record<string, string> | undefined {
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) return undefined
+  return Object.fromEntries(
+    Object.entries(input).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+  )
 }
 
 /** Trim, drop blanks, and dedupe a hand-entered model-id list (order preserved). */
@@ -100,18 +112,22 @@ export function getProviderMeta(providerId: string): ProviderMeta {
   return PROVIDER_META[providerId] ?? { label: providerId, defaultBaseUrl: '', logo: '' }
 }
 
-/** Custom endpoints need an address; built-in providers need an API key. */
+/** Custom endpoints need an address, cloud providers their sign-in settings, the rest an API key. */
 export function isProviderUsable(providerId: string, config: ProviderConfig): boolean {
   if (config.custom) return Boolean(config.baseUrl)
+  const cloud = cloudProvider(providerId)
+  if (cloud) return isCloudProviderReady(cloud, config)
   return Boolean(PROVIDER_META[providerId] && config.apiKey)
 }
 
-function normalizeProviderConfig(config: ProviderConfig): ProviderConfig {
+/** A config as it is saved: trimmed, and for a cloud provider only what its sign-in method uses. */
+export function normalizeProviderConfig(providerId: string, config: ProviderConfig): ProviderConfig {
+  const cloud = cloudProvider(providerId)
   return {
+    ...config,
     apiKey: config.apiKey?.trim() || undefined,
     baseUrl: config.baseUrl?.trim() || undefined,
-    enabled: config.enabled,
-    custom: config.custom,
+    ...(cloud ? cloudProviderSettings(cloud, config) : { authMethod: undefined, env: undefined }),
   }
 }
 
@@ -123,9 +139,7 @@ export async function fetchProviderModels(
   providerId: string,
   configOverride?: ProviderConfig
 ): Promise<ProviderModel[]> {
-  const config = configOverride
-    ? normalizeProviderConfig(configOverride)
-    : normalizeProviderConfig(getProviderConfig(providerId))
+  const config = normalizeProviderConfig(providerId, configOverride ?? getProviderConfig(providerId))
   const apiKey = config.apiKey
 
   if (config.custom) {
@@ -135,6 +149,12 @@ export async function fetchProviderModels(
     return config.custom.api === 'anthropic-messages'
       ? fetchAnthropicModels(apiKey ?? '', base)
       : listOpenAiCompatibleModels(`${base}/models`, apiKey ?? '', config.custom.name)
+  }
+
+  // Their own list endpoints need signed requests, or list what the account has not deployed.
+  if (cloudProvider(providerId)) {
+    if (!isProviderUsable(providerId, config)) throw new Error(`${getProviderMeta(providerId).label} is not fully configured`)
+    return catalogModels(providerId)
   }
 
   if (!apiKey) {
@@ -151,6 +171,10 @@ export async function fetchProviderModels(
     const base = customProviderBaseUrl('openai-completions', config.baseUrl)
     return listOpenAiCompatibleModels(`${base}/models`, apiKey, PROVIDER_META[providerId].label)
   }
+  return catalogModels(providerId)
+}
+
+function catalogModels(providerId: string): ProviderModel[] {
   return piCatalog.getModels(providerId).map((model) => ({ id: model.id, name: model.name }))
 }
 
