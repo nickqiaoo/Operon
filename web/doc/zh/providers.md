@@ -23,14 +23,14 @@
 | Codex | `codex` |
 | GitHub Copilot | `copilot` |
 | Cursor | `cursor-agent` |
-| Antigravity | `agy_acp_server.par`（托管 ACP 服务端） |
+| Antigravity | `agy` |
 | OpenCode | `opencode` |
 | Kimi Code | `kimi` |
 | Grok | `grok` |
 
-各 CLI 使用自己的认证。Operon 通过登录 shell 发现已安装的二进制，并在提供相应设置时支持路径覆盖。Antigravity 请到 **Settings > Antigravity** 安装 ACP 服务端，在聊天前检查认证。
+各 CLI 使用自己的认证。Operon 通过登录 shell 发现已安装的二进制，并在提供相应设置时支持路径覆盖。Antigravity 也可以在 **Settings > Antigravity** 登录，登录与 `agy` 共用。
 
-[终端](terminal)菜单也能启动交互式 CLI。Antigravity 在那里使用 `agy`，与托管的 ACP 服务端分开。
+[终端](terminal)菜单也能启动交互式 CLI。
 
 ## 支持的 API 提供商
 

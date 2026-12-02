@@ -157,16 +157,16 @@ interface ProjectStore {
   activeNodeId: string | null
   /** Other machines' trees, by node id. In memory only, refetched while shown. */
   remoteProjects: Record<string, RemoteProjectTree>
-  /** Local sidebar preference; omitted ids stay expanded. */
-  collapsedProjectIds: number[]
-  /** Local sidebar preference: workspaces whose conversations are folded away. */
-  collapsedWorkspaceIds: number[]
+  /** Local sidebar preference; omitted ids stay collapsed. */
+  expandedProjectIds: number[]
+  /** Local sidebar preference: workspaces whose conversations are expanded; omitted ids stay collapsed. */
+  expandedWorkspaceIds: number[]
   /**
    * The same preferences for other machines' trees, as {@link remoteFoldKey}s:
-   * their ids are only unique per machine. Kept across launches; a machine's
-   * keys are pruned when its tree loads.
+   * their ids are only unique per machine. Omitted keys stay collapsed. Kept
+   * across launches; a machine's keys are pruned when its tree loads.
    */
-  collapsedRemoteKeys: string[]
+  expandedRemoteKeys: string[]
   /** Local display preference, independent of task status and archiving. */
   hiddenSpecIds: number[]
   /** Explicitly shown specs can appear even without a workspace. */
@@ -194,9 +194,9 @@ interface ProjectStore {
   removeProject: (id: number) => Promise<void>
   /** Pin to / unpin from the top of the list. Moves it at once; puts it back if the server refuses. */
   setProjectPinned: (id: number, pinned: boolean) => Promise<void>
-  setProjectCollapsed: (id: number, collapsed: boolean) => void
-  setWorkspaceCollapsed: (id: number, collapsed: boolean) => void
-  setRemoteCollapsed: (key: string, collapsed: boolean) => void
+  setProjectExpanded: (id: number, expanded: boolean) => void
+  setWorkspaceExpanded: (id: number, expanded: boolean) => void
+  setRemoteExpanded: (key: string, expanded: boolean) => void
   setSpecHidden: (taskId: number, hidden: boolean) => void
   setWorkspaceTaskArchived: (taskId: number, archivedAt: number | null) => void
   setActiveProject: (id: number | null) => void
@@ -261,9 +261,9 @@ export const useProjectStore = create<ProjectStore>()(
       activeWorkspaceId: null,
       activeNodeId: null,
       remoteProjects: {},
-      collapsedProjectIds: [],
-      collapsedWorkspaceIds: [],
-      collapsedRemoteKeys: [],
+      expandedProjectIds: [],
+      expandedWorkspaceIds: [],
+      expandedRemoteKeys: [],
       hiddenSpecIds: [],
       shownSpecIds: [],
       projectsLoaded: false,
@@ -277,9 +277,9 @@ export const useProjectStore = create<ProjectStore>()(
           activeWorkspaceId: null,
           activeNodeId: null,
           remoteProjects: {},
-          collapsedProjectIds: [],
-          collapsedWorkspaceIds: [],
-          collapsedRemoteKeys: [],
+          expandedProjectIds: [],
+          expandedWorkspaceIds: [],
+          expandedRemoteKeys: [],
           hiddenSpecIds: [],
           shownSpecIds: [],
           projectsLoaded: false,
@@ -329,24 +329,23 @@ export const useProjectStore = create<ProjectStore>()(
             ? state.activeWorkspaceId
             : activeProject?.workspaces[0]?.id ?? null
 
-          // Keep the array reference when nothing was dropped: ProjectItem
-          // subscribes to collapsedWorkspaceIds whole, and a fresh-but-equal
-          // array re-renders every project row on each tree refresh.
-          const collapsedProjectIds = state.collapsedProjectIds.filter((id) =>
+          // Keep the array reference when nothing was dropped so tree rows do not
+          // re-render on each refresh.
+          const expandedProjectIds = state.expandedProjectIds.filter((id) =>
             fullProjects.some((project) => project.id === id)
           )
-          const collapsedWorkspaceIds = state.collapsedWorkspaceIds.filter((id) =>
+          const expandedWorkspaceIds = state.expandedWorkspaceIds.filter((id) =>
             fullProjects.some((project) => project.workspaces.some((workspace) => workspace.id === id))
           )
           return {
             // A live task refresh must not replace unchanged projects or rows.
             projects: replaceEqualDeep(state.projects, fullProjects),
-            collapsedProjectIds: collapsedProjectIds.length === state.collapsedProjectIds.length
-              ? state.collapsedProjectIds
-              : collapsedProjectIds,
-            collapsedWorkspaceIds: collapsedWorkspaceIds.length === state.collapsedWorkspaceIds.length
-              ? state.collapsedWorkspaceIds
-              : collapsedWorkspaceIds,
+            expandedProjectIds: expandedProjectIds.length === state.expandedProjectIds.length
+              ? state.expandedProjectIds
+              : expandedProjectIds,
+            expandedWorkspaceIds: expandedWorkspaceIds.length === state.expandedWorkspaceIds.length
+              ? state.expandedWorkspaceIds
+              : expandedWorkspaceIds,
             activeProjectId: nextActiveProjectId,
             activeWorkspaceId: nextActiveWorkspaceId,
             projectsLoaded: true,
@@ -360,7 +359,7 @@ export const useProjectStore = create<ProjectStore>()(
           const { projects } = await apiFor(nodeId).projectListWithWorkspaces()
           const fresh = projects.map(({ workspaces, ...project }) => ({ ...project, workspaces }))
           set((state) => ({
-            collapsedRemoteKeys: pruneRemoteFoldKeys(state.collapsedRemoteKeys, nodeId, fresh),
+            expandedRemoteKeys: pruneRemoteFoldKeys(state.expandedRemoteKeys, nodeId, fresh),
             remoteProjects: {
               ...state.remoteProjects,
               [nodeId]: {
@@ -415,11 +414,19 @@ export const useProjectStore = create<ProjectStore>()(
 
       removeProject: async (id) => {
         await api.projectDelete(id)
-        set((state) => ({
-          projects: state.projects.filter((p) => p.id !== id),
-          collapsedProjectIds: state.collapsedProjectIds.filter((projectId) => projectId !== id),
-          activeProjectId: state.activeNodeId == null && state.activeProjectId === id ? null : state.activeProjectId,
-        }))
+        set((state) => {
+          const removedWorkspaceIds = new Set(
+            state.projects.find((p) => p.id === id)?.workspaces.map((w) => w.id) ?? []
+          )
+          return {
+            projects: state.projects.filter((p) => p.id !== id),
+            expandedProjectIds: state.expandedProjectIds.filter((projectId) => projectId !== id),
+            expandedWorkspaceIds: removedWorkspaceIds.size > 0
+              ? state.expandedWorkspaceIds.filter((workspaceId) => !removedWorkspaceIds.has(workspaceId))
+              : state.expandedWorkspaceIds,
+            activeProjectId: state.activeNodeId == null && state.activeProjectId === id ? null : state.activeProjectId,
+          }
+        })
       },
 
       setProjectPinned: async (id, pinned) => {
@@ -439,34 +446,38 @@ export const useProjectStore = create<ProjectStore>()(
         }
       },
 
-      setProjectCollapsed: (id, collapsed) => {
-        set((state) => ({
-          collapsedProjectIds: collapsed
-            ? state.collapsedProjectIds.includes(id)
-              ? state.collapsedProjectIds
-              : [...state.collapsedProjectIds, id]
-            : state.collapsedProjectIds.filter((projectId) => projectId !== id),
-        }))
-      },
-
-      setWorkspaceCollapsed: (id, collapsed) => {
-        set((state) => ({
-          collapsedWorkspaceIds: collapsed
-            ? state.collapsedWorkspaceIds.includes(id)
-              ? state.collapsedWorkspaceIds
-              : [...state.collapsedWorkspaceIds, id]
-            : state.collapsedWorkspaceIds.filter((workspaceId) => workspaceId !== id),
-        }))
-      },
-
-      setRemoteCollapsed: (key, collapsed) => {
+      setProjectExpanded: (id, expanded) => {
         set((state) => {
-          const has = state.collapsedRemoteKeys.includes(key)
-          if (has === collapsed) return state
+          const has = state.expandedProjectIds.includes(id)
+          if (has === expanded) return state
           return {
-            collapsedRemoteKeys: collapsed
-              ? [...state.collapsedRemoteKeys, key]
-              : state.collapsedRemoteKeys.filter((k) => k !== key),
+            expandedProjectIds: expanded
+              ? [...state.expandedProjectIds, id]
+              : state.expandedProjectIds.filter((projectId) => projectId !== id),
+          }
+        })
+      },
+
+      setWorkspaceExpanded: (id, expanded) => {
+        set((state) => {
+          const has = state.expandedWorkspaceIds.includes(id)
+          if (has === expanded) return state
+          return {
+            expandedWorkspaceIds: expanded
+              ? [...state.expandedWorkspaceIds, id]
+              : state.expandedWorkspaceIds.filter((workspaceId) => workspaceId !== id),
+          }
+        })
+      },
+
+      setRemoteExpanded: (key, expanded) => {
+        set((state) => {
+          const has = state.expandedRemoteKeys.includes(key)
+          if (has === expanded) return state
+          return {
+            expandedRemoteKeys: expanded
+              ? [...state.expandedRemoteKeys, key]
+              : state.expandedRemoteKeys.filter((k) => k !== key),
           }
         })
       },
@@ -525,7 +536,9 @@ export const useProjectStore = create<ProjectStore>()(
       addWorkspace: async (projectId, workspaceData) => {
         const { workspace } = await api.workspaceCreate(projectId, workspaceData)
         set((state) => ({
-          collapsedProjectIds: state.collapsedProjectIds.filter((id) => id !== projectId),
+          expandedProjectIds: state.expandedProjectIds.includes(projectId)
+            ? state.expandedProjectIds
+            : [...state.expandedProjectIds, projectId],
           projects: state.projects.map((p) =>
             p.id === projectId
               ? { ...p, workspaces: [...p.workspaces, workspace], updatedAt: Date.now() }
@@ -543,6 +556,7 @@ export const useProjectStore = create<ProjectStore>()(
               ? { ...p, workspaces: p.workspaces.filter((w) => w.id !== workspaceId) }
               : p
           ),
+          expandedWorkspaceIds: state.expandedWorkspaceIds.filter((id) => id !== workspaceId),
           activeWorkspaceId: state.activeNodeId == null && state.activeWorkspaceId === workspaceId ? null : state.activeWorkspaceId,
         }))
       },
@@ -607,9 +621,9 @@ export const useProjectStore = create<ProjectStore>()(
         projects: state.projects,
         activeProjectId: state.activeProjectId,
         activeWorkspaceId: state.activeWorkspaceId,
-        collapsedProjectIds: state.collapsedProjectIds,
-        collapsedWorkspaceIds: state.collapsedWorkspaceIds,
-        collapsedRemoteKeys: state.collapsedRemoteKeys,
+        expandedProjectIds: state.expandedProjectIds,
+        expandedWorkspaceIds: state.expandedWorkspaceIds,
+        expandedRemoteKeys: state.expandedRemoteKeys,
         hiddenSpecIds: state.hiddenSpecIds,
         shownSpecIds: state.shownSpecIds,
         cacheNodeId: state.cacheNodeId,
@@ -625,9 +639,9 @@ export const useProjectStore = create<ProjectStore>()(
           ...current,
           ...saved,
           projects: stale ? [] : saved.projects ?? [],
-          collapsedProjectIds: stale ? [] : saved.collapsedProjectIds ?? [],
-          collapsedWorkspaceIds: stale ? [] : saved.collapsedWorkspaceIds ?? [],
-          collapsedRemoteKeys: stale ? [] : saved.collapsedRemoteKeys ?? [],
+          expandedProjectIds: stale ? [] : saved.expandedProjectIds ?? [],
+          expandedWorkspaceIds: stale ? [] : saved.expandedWorkspaceIds ?? [],
+          expandedRemoteKeys: stale ? [] : saved.expandedRemoteKeys ?? [],
           hiddenSpecIds: stale ? [] : saved.hiddenSpecIds ?? [],
           shownSpecIds: stale ? [] : saved.shownSpecIds ?? [],
         }

@@ -104,6 +104,43 @@ describe('provider models cache', () => {
     expect(helpersMock.getProviderBaseDescriptor).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps every model’s effort levels while a session runs a model without any', async () => {
+    helpersMock.getProviderBaseDescriptor.mockResolvedValue({
+      ...descriptor('antigravity', []),
+      models: [
+        { id: 'neon', name: 'Neon', supportedEffortLevels: ['low', 'high'] },
+        { id: 'orchestrator', name: 'Orchestrator', supportedEffortLevels: [] },
+      ],
+      thinkingLevels: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }],
+      currentThinkingLevel: 'high',
+    })
+    helpersMock.getProviderDescriptorPatch.mockReturnValue({
+      currentModelId: 'orchestrator', thinkingLevels: [], currentThinkingLevel: undefined,
+    })
+    const result = await getProviderModelsCached('antigravity')
+    expect(result.configOptions.find((option) => option.category === 'thought_level')?.options.map((o) => o.value)).toEqual(['low', 'high'])
+  })
+
+  it('gives a session’s levels to its own model when the catalog has none for it', async () => {
+    helpersMock.getProviderBaseDescriptor.mockResolvedValue({
+      ...descriptor('grok', []),
+      models: [
+        { id: 'a', name: 'A', supportedEffortLevels: ['low'] },
+        { id: 'b', name: 'B' },
+        { id: 'c', name: 'C' },
+      ],
+      thinkingLevels: [{ id: 'low', name: 'Low' }],
+      currentThinkingLevel: 'low',
+    })
+    helpersMock.getProviderDescriptorPatch.mockReturnValue({
+      currentModelId: 'b', thinkingLevels: [{ id: 'deep', name: 'Deep' }], currentThinkingLevel: 'deep',
+    })
+    const result = await getProviderModelsCached('grok')
+    const options = (category: string) => result.configOptions.find((option) => option.category === category)?.options
+    expect(options('model')?.map((model) => model.supportedEffortLevels)).toEqual([['low'], ['deep'], undefined])
+    expect(options('thought_level')?.map((level) => level.value)).toEqual(['low', 'deep'])
+  })
+
   it('returns stale data immediately and revalidates it in the background', async () => {
     helpersMock.getProviderBaseDescriptor
       .mockResolvedValueOnce(descriptor('copilot', ['old-model']))

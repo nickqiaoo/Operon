@@ -1,5 +1,5 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import type { EffortLevel, Model } from '../../types.js'
+import type { Model } from '../../types.js'
 import type { AcpDiscoveryContext, AcpModelDiscovery, AcpProviderConfig, AcpUsage } from '../acp/index.js'
 
 /**
@@ -44,7 +44,7 @@ function extractGrokModels(ctx: AcpDiscoveryContext, preferredModelId?: string):
       const contextWindow = num(entryMeta?.totalContextTokens)
       const efforts = Array.isArray(entryMeta?.reasoningEfforts)
         ? entryMeta.reasoningEfforts.filter(isRecord).map((effort) => effort.value).filter(
-            (value): value is EffortLevel => value === 'low' || value === 'medium' || value === 'high' || value === 'xhigh' || value === 'max',
+            (value): value is string => typeof value === 'string',
           )
         : undefined
       return {

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.6.9] - 2026-12-02
+
+### Changed
+
+- Run Antigravity through the installed `agy` CLI, with its Auto and Plan modes and full model list; no separate server download.
+
+### Fixed
+
+- Reconnect a conversation when its ACP agent process exits unexpectedly.
+- Offer each model only the reasoning efforts it supports, including Antigravity and the Operon Agent.
+- Run Codex at Max and Ultra when they are picked, instead of High.
+
 ## [1.6.8] - 2026-12-02
 
 ### Added

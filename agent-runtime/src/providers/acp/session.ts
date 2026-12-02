@@ -104,6 +104,15 @@ export function normalizeAcpError(error: unknown): Error {
   return error instanceof Error ? error : new Error(describeError(error))
 }
 
+/**
+ * ACP's `auth_required` error: the agent has no usable sign-in. The code alone
+ * is not enough — -32000 is also JSON-RPC's generic server error.
+ */
+export function isAuthRequired(error: unknown): boolean {
+  return !!error && typeof error === 'object' && 'code' in error && error.code === -32000
+    && /auth/i.test(describeError(error))
+}
+
 /** What only ACP sessions offer, beside the common session surface. */
 export interface AcpSessionNative {
   /** The MCP servers handed to the agent (see `listMcpServers`). */
@@ -118,7 +127,8 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private currentModelId: string
   private currentModeId: string
   private configOptions: acp.SessionConfigOption[] | undefined
-  private readonly initialOptions: Pick<SessionOptions, 'model' | 'mode' | 'effort'>
+  /** What the host last selected; (re)applied whenever the agent session is opened. */
+  private readonly selected: Pick<SessionOptions, 'model' | 'mode' | 'effort'>
   /** Session instructions (persona) from the host — prepended to the first prompt. */
   private readonly instructions: string | undefined
 
@@ -127,6 +137,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private unregisterSession: (() => void) | null = null
   /** Releases this session's hold on the shared agent process. */
   private connectionLease: (() => void) | null = null
+  private canCloseSession = false
   private sessionId: string | undefined
   private initPromise: Promise<void> | null = null
   private activeQueue: AsyncQueue<RuntimeStreamPart> | null = null
@@ -148,12 +159,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     private readonly ctx: RuntimeContext,
   ) {
     this.logger = createRuntimeLogger(`${config.providerId}-runtime`)
-    this.initialOptions = { model: params.model, mode: params.mode, effort: params.effort }
+    this.selected = { model: params.model, mode: this.resolveMode(params.mode), effort: params.effort }
     this.cwd = params.cwd
     this.env = ctx.env(params.env)
     this.mcpServers = toAcpMcpServers(params.mcpServers)
     this.currentModelId = params.model ?? config.defaultModelId
-    this.currentModeId = params.mode ?? config.defaultModeId
+    this.currentModeId = this.selected.mode ?? config.defaultModeId
     this.instructions = params.instructions?.trim() || undefined
     // The host stores whatever `getSessionId()` reported for a chat and hands it
     // back here on the next run. Holding it before `connect()` is what lets the
@@ -298,7 +309,15 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     }
     if (this.initPromise) return this.initPromise
     if (this.connection && this.sessionId) return
-    if (!this.initPromise) this.initPromise = this.connect()
+    // A failed connect must not stick: signing in, or installing the CLI, has to
+    // be enough for the next message to work.
+    this.initPromise = this.connect().catch((error: unknown) => {
+      this.initPromise = null
+      this.detachConnection()
+      throw isAuthRequired(error)
+        ? new UserFacingRuntimeError(`${this.config.label} is not signed in. Sign in from its CLI or in Settings, then send your message again.`)
+        : error
+    })
     await this.initPromise
   }
 
@@ -323,6 +342,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     })
     const connection = lease.connection
     this.connectionLease = lease.release
+    this.canCloseSession = lease.initialize.agentCapabilities?.sessionCapabilities?.close != null
     const sessionCallbacks = {
         onSessionUpdate: (params: acp.SessionNotification) => {
           // Commands arrive right after `session/new` — before any prompt, so
@@ -342,7 +362,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
           }
           if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
           if (!this.activeMapper || !this.activeQueue) return
-          for (const part of this.activeMapper.handleUpdate(params.update, params._meta ?? undefined)) {
+          for (const part of this.activeMapper.handleUpdate(this.withToolTitle(params.update), params._meta ?? undefined)) {
             this.activeQueue.push(part)
           }
         },
@@ -354,6 +374,13 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
             this.activeQueue?.push({ type: 'error', error })
           }
           this.activeQueue?.close()
+          // Let go of the dead process, so the next message starts another and
+          // resumes there instead of failing for as long as the chat is open.
+          if (this.connection !== connection) return
+          this.canCloseSession = false
+          this.detachConnection()
+          this.initPromise = null
+          this.latestUsageUpdate = undefined
         },
     }
     this.connection = connection
@@ -377,10 +404,14 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
     // Apply explicit selections after reading the agent's actual defaults. A
     // model change can replace the effort options, so effort always goes last.
-    const { model, mode, effort } = this.initialOptions
+    const { model, mode, effort } = this.selected
     if (model && (model !== this.currentModelId || (!this.configOptions && model !== this.config.defaultModelId))) await this.applyModel(model)
     if (mode && (mode !== this.currentModeId || (!this.configOptions && mode !== this.config.defaultModeId))) await this.applyMode(mode)
-    if (effort && !await this.applyEffort(effort)) {
+    // Saved effort outlives the model it was picked for (an agent's settings, a
+    // scheduled task). The model's own default is better than no answer.
+    if (effort && !this.offersEffort(effort)) {
+      this.logger.warn(`${this.config.label} ${this.currentModelId} does not offer reasoning effort ${effort}; using its default`)
+    } else if (effort && !await this.applyEffort(effort)) {
       throw new UserFacingRuntimeError(`${this.config.label} did not apply reasoning effort: ${effort}`)
     }
   }
@@ -519,6 +550,11 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     return findConfigOption(this.configOptions ?? [], category)?.currentValue === value
   }
 
+  private offersEffort(value: string): boolean {
+    const option = findConfigOption(this.configOptions ?? [], 'thought_level')
+    return option != null && configValues(option).some((entry) => entry.value === value)
+  }
+
   private async applyEffort(value: string): Promise<boolean> {
     if (!findConfigOption(this.configOptions ?? [], 'thought_level')) {
       throw new UserFacingRuntimeError(`${this.config.label} does not offer reasoning effort for this model`)
@@ -544,6 +580,10 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     }
   }
 
+  private resolveMode(mode: string | undefined): string | undefined {
+    return mode && (this.config.modeAliases?.[mode] ?? mode)
+  }
+
   private async applyMode(value: string): Promise<boolean> {
     if (!this.connection || !this.sessionId) return false
     if (findConfigOption(this.configOptions ?? [], 'mode')) return this.applyConfig('mode', value)
@@ -555,6 +595,13 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.logger.warn(`Failed to set ${this.config.label} mode ${value}: ${describeError(error)}`)
       return false
     }
+  }
+
+  private withToolTitle<T extends acp.SessionNotification['update'] | acp.ToolCallUpdate>(update: T): T {
+    if (!this.config.toolTitle || !('title' in update) || typeof update.title !== 'string') return update
+    // A session title (`session_info_update`) is not a tool's.
+    if (!('toolCallId' in update)) return update
+    return { ...update, title: this.config.toolTitle(update.title, this.mcpServers.map((server) => server.name)) }
   }
 
   private async handlePermissionRequest(
@@ -570,11 +617,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     }
 
     const choice = isChoiceRequest(params.options)
-    for (const part of this.activeMapper.handlePermissionRequest(approvalId, params.toolCall, params.options)) {
+    const toolCall = this.withToolTitle(params.toolCall)
+    for (const part of this.activeMapper.handlePermissionRequest(approvalId, toolCall, params.options)) {
       this.activeQueue.push(part)
     }
     this.logger.info(
-      `[approval] enqueue ${approvalId} (${params.toolCall.title ?? params.toolCall.kind ?? 'tool'}` +
+      `[approval] enqueue ${approvalId} (${toolCall.title ?? toolCall.kind ?? 'tool'}` +
         `${choice ? `, ${params.options.length} choices` : ''})`,
     )
 
@@ -625,11 +673,32 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   }
 
   async set(patch: SessionPatch): Promise<SessionPatchApplied> {
+    const mode = this.resolveMode(patch.mode)
+    if (!this.connection) {
+      // Opening with the old selection first would fail again on the very choice
+      // this one replaces.
+      if (patch.model) this.selected.model = patch.model
+      if (mode) this.selected.mode = mode
+      if (patch.effort) this.selected.effort = patch.effort
+    }
     await this.ensureConnected()
     const applied: SessionPatchApplied = []
-    if (patch.model && await this.applyModel(patch.model)) applied.push('model')
-    if (patch.mode && await this.applyMode(patch.mode)) applied.push('mode')
-    if (patch.effort && await this.applyEffort(patch.effort)) applied.push('effort')
+    if (patch.model && await this.applyModel(patch.model)) {
+      applied.push('model')
+      this.selected.model = patch.model
+    }
+    if (mode && await this.applyMode(mode)) {
+      applied.push('mode')
+      this.selected.mode = mode
+    }
+    if (patch.effort && (!patch.model || this.offersEffort(patch.effort)) && await this.applyEffort(patch.effort)) {
+      applied.push('effort')
+      this.selected.effort = patch.effort
+    }
+    // An agent may reset effort to the new model's default, while the host
+    // believes its last choice still stands.
+    const { effort } = this.selected
+    if (patch.model && !patch.effort && effort && this.offersEffort(effort)) await this.applyEffort(effort)
     return applied
   }
 
@@ -644,6 +713,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   }
 
   private detachConnection(): void {
+    // The process may outlive this conversation, and agents hold on to a session
+    // (and the dev servers it left running) until told it is done. `close` frees
+    // it; the conversation stays in the agent's history and can be resumed.
+    if (this.connection && this.sessionId && this.unregisterSession && this.canCloseSession) {
+      void this.connection.agent.request('session/close', { sessionId: this.sessionId }).catch(() => {})
+    }
     // The process is shared, so detach and hand back the lease rather than
     // killing it — it exits once the last conversation lets go.
     this.unregisterSession?.()

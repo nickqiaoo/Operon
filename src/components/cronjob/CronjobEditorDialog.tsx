@@ -3,6 +3,7 @@ import { useIntl } from "react-intl"
 import { XIcon } from "lucide-react"
 import type { CronjobSchedule, CronjobTask, CronjobTaskType, CronjobUpsertInput } from "@/types/cronjob"
 import { useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
+import { pickEffort } from "@/lib/effort-levels"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -103,7 +104,7 @@ export function CronjobEditorDialog({
 
   const intl = useIntl()
   const modelManagement = useModelManagement(initial?.modelId ?? "", providerId || undefined)
-  const { model, setModel, availableModels, selectedModel, modeOptions, currentMode, setMode, thinkingEffortOptions } = modelManagement
+  const { model, setModel, availableModels, selectedModel, modeOptions, currentMode, setMode, thinkingEffortOptions, thinkingEffortValues } = modelManagement
 
   const [thinkingLevel, setThinkingLevel] = useState<string>(initial?.thinkingLevel ?? "")
 
@@ -146,10 +147,11 @@ export function CronjobEditorDialog({
   }, [selectedProject, workspaces, workspaceId])
 
   useEffect(() => {
-    if (thinkingEffortOptions.length === 0) return
-    if (thinkingLevel && thinkingEffortOptions.some((opt) => opt.value === thinkingLevel)) return
-    setThinkingLevel(thinkingEffortOptions[0]?.value ?? "")
-  }, [thinkingEffortOptions, thinkingLevel])
+    // A model without levels clears it, so the task isn't saved with one it can't use.
+    if (!thinkingEffortValues) return
+    const next = pickEffort(thinkingEffortValues, thinkingLevel || "high", selectedModel?.defaultEffort) ?? ""
+    if (next !== thinkingLevel) setThinkingLevel(next)
+  }, [thinkingEffortValues, thinkingLevel, selectedModel?.defaultEffort])
 
   const scheduleError = getScheduleValidationError(dailyTime, dailyEndTime, dailyRepeat)
   const isSubmitDisabled = Boolean(scheduleError) || (

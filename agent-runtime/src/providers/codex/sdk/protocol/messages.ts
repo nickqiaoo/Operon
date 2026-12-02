@@ -233,7 +233,7 @@ export interface TurnStartParams {
   sandboxPolicy?: ProtocolSandboxPolicy;
   model?: string;
   serviceTier?: ProtocolServiceTier;
-  effort?: 'low' | 'medium' | 'high' | 'xhigh';
+  effort?: string;
   outputSchema?: Record<string, unknown>;
   collaborationMode?: CollaborationMode;
 }
@@ -532,7 +532,7 @@ export interface ModelListParams {
 }
 
 export interface ReasoningEffortOption {
-  reasoningEffort: 'low' | 'medium' | 'high' | 'xhigh';
+  reasoningEffort: string;
   description: string;
 }
 

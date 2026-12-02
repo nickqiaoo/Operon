@@ -15,6 +15,8 @@ vi.mock('../provider-config.js', () => ({
   isProviderUsable: () => true,
 }))
 
+const { getSupportedThinkingLevels } = await import('@earendil-works/pi-ai')
+const { piCatalog } = await import('../pi-catalog.js')
 const { DecisionModel, ChatModel } = await import('operon-agents/advanced')
 const { getModelCapabilities, listDecisionModels, modelRef, resolveModel, resolveReviewModel, syncModelProvider, syncModelProviders } = await import('./resolve-model.js')
 
@@ -131,7 +133,16 @@ describe('provider sync', () => {
 describe('getModelCapabilities', () => {
   it('offers only the thinking levels the catalog does not mark as unsupported', () => {
     expect(getModelCapabilities('mistral/mistral-large-4').effortLevels).toEqual(['low', 'medium', 'high'])
-    expect(getModelCapabilities('mistral/zai-glm-5-3').effortLevels).toEqual(['low', 'high'])
+    expect(getModelCapabilities('mistral/zai-glm-5-3').effortLevels).toEqual(['low', 'high', 'max'])
+  })
+
+  it('agrees with pi on every catalogued model', () => {
+    for (const { id } of piCatalog.getProviders()) {
+      for (const model of piCatalog.getModels(id)) {
+        const expected = getSupportedThinkingLevels(model).filter((level) => level !== 'off' && level !== 'minimal')
+        expect(getModelCapabilities(`${id}/${model.id}`).effortLevels, `${id}/${model.id}`).toEqual(expected)
+      }
+    }
   })
 
   it('offers no levels for a model without thinking', () => {

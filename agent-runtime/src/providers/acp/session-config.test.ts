@@ -50,7 +50,7 @@ function harness(options: acp.SessionConfigOption[] | null = defaults()) {
     },
     initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true } }, release: vi.fn(),
   })
-  return { setConfig, request, prompt, update: (next: acp.SessionConfigOption[]) => callbacks?.onSessionUpdate({
+  return { setConfig, request, prompt, exit: () => callbacks?.onExit(new Error('crashed')), update: (next: acp.SessionConfigOption[]) => callbacks?.onSessionUpdate({
     sessionId: 's', update: { sessionUpdate: 'config_option_update', configOptions: next },
   }) }
 }
@@ -117,6 +117,52 @@ describe('ACP session configuration', () => {
     expect(h.prompt).not.toHaveBeenCalled()
   })
 
+  it('falls back to the model’s own effort when the saved one is not offered', async () => {
+    const h = harness()
+    const session = new AcpRuntimeSession({ cwd: '/tmp', model: 'model-b', effort: 'xhigh' }, config, ctx)
+    for await (const _part of session.send('hello')) { /* drain */ }
+    expect(h.prompt).toHaveBeenCalledOnce()
+    expect(session.state()).toMatchObject({ currentModelId: 'model-b', currentThinkingLevel: 'low' })
+  })
+
+  it('prompts a model without effort choices even when one is saved', async () => {
+    const h = harness([select('model', 'model', 'model-a', ['model-a'])])
+    const session = new AcpRuntimeSession({ cwd: '/tmp', effort: 'high' }, config, ctx)
+    for await (const _part of session.send('hello')) { /* drain */ }
+    expect(h.prompt).toHaveBeenCalledOnce()
+    expect(h.setConfig).not.toHaveBeenCalled()
+  })
+
+  it('switches model but reports an effort it does not offer as not applied', async () => {
+    harness()
+    const session = new AcpRuntimeSession({ cwd: '/tmp' }, config, ctx)
+    expect(await session.set({ model: 'model-b', effort: 'xhigh' })).toEqual(['model'])
+  })
+
+  it('keeps the chosen effort across a model switch that resets it', async () => {
+    harness()
+    const session = new AcpRuntimeSession({ cwd: '/tmp', effort: 'high' }, config, ctx)
+    expect(await session.set({ model: 'model-b' })).toEqual(['model'])
+    expect(session.state().currentThinkingLevel).toBe('high')
+  })
+
+  it('lets a new selection replace one the session could not open with', async () => {
+    harness([select('mode', 'mode', 'default', ['default', 'plan'])])
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'gone' }, config, ctx)
+    await expect(session.set({})).rejects.toThrow('Unsupported')
+    expect(await session.set({ mode: 'plan' })).toEqual(['mode'])
+    expect(session.state().currentModeId).toBe('plan')
+  })
+
+  it('reopens with the last selection after the agent process exits', async () => {
+    const h = harness()
+    const session = new AcpRuntimeSession({ cwd: '/tmp', model: 'model-a' }, config, ctx)
+    await session.set({ model: 'model-b' })
+    h.exit()
+    await session.set({})
+    expect(session.state().currentModelId).toBe('model-b')
+  })
+
   it('loads config state on resume before applying the requested effort', async () => {
     const h = harness()
     const session = new AcpRuntimeSession({ cwd: '/tmp', resume: 's', effort: 'low' }, config, ctx)
@@ -135,6 +181,23 @@ describe('ACP session configuration', () => {
     expect(await session.set({ model: 'legacy-model' })).toEqual(['model'])
     expect(h.request).toHaveBeenCalledWith('session/set_model', { sessionId: 's', modelId: 'legacy-model' })
     await expect(session.set({ effort: 'high' })).rejects.toThrow('does not offer reasoning effort')
+  })
+
+  it('lists each model’s own efforts when they were probed', () => {
+    const level = (id: string) => ({ id, name: id })
+    const descriptor = buildAcpDescriptor(config, { models: [], currentModelId: 'model-a', currentModeId: 'default' }, {
+      initialize: null, session: { sessionId: 's', configOptions: defaults() }, commands: null,
+      modelEfforts: new Map([
+        ['model-a', { thinkingLevels: ['low', 'high'].map(level), currentThinkingLevel: 'high' }],
+        ['model-b', { thinkingLevels: [], currentThinkingLevel: undefined }],
+      ]),
+    })
+    expect(descriptor.models.map((model) => [model.id, model.supportedEffortLevels, model.defaultEffort])).toEqual([
+      ['model-a', ['low', 'high'], 'high'],
+      ['model-b', [], undefined],
+    ])
+    expect(descriptor.thinkingLevels?.map((entry) => entry.id)).toEqual(['low', 'high'])
+    expect(descriptor.currentModelId).toBe('model-a')
   })
 
   it('exposes discovered effort choices to the existing model endpoint', () => {

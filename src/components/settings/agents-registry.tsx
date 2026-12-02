@@ -7,7 +7,6 @@ import { CliPathSetting } from "./CliPathSetting"
 import { CliAutoUpdateSettings } from "./CliAutoUpdateSettings"
 import { ClaudeTogglesSettings } from "./ClaudeTogglesSettings"
 import { CodexTogglesSettings } from "./CodexTogglesSettings"
-import { AcpAgentInstaller } from "./AcpAgentInstaller"
 import { AntigravityAccountActions } from "./AntigravityAccountActions"
 import { WebToolSettings } from "./WebToolSettings"
 import { AutoReviewSettings } from "./AutoReviewSettings"
@@ -149,14 +148,11 @@ export const AGENT_SETTINGS: readonly AgentSettingsEntry[] = [
         id: "antigravity", legacyTabId: "antigravity", label: "Antigravity", icon: AntigravityIcon, cliAdapterId: "antigravity",
         content: () => (
             <>
-                <AcpAgentInstaller agentId="antigravity" />
+                {cliPath(
+                    "antigravity", "Antigravity", "~/.local/bin/agy",
+                    <FormattedMessage id="settings.cli.antigravityPathDesc" defaultMessage="Operon uses the Antigravity CLI you installed. Get it with `curl -fsSL https://antigravity.google/cli/install.sh | bash`." />,
+                )}
                 <AntigravityAccountActions />
-                <CliPathSetting
-                    adapterId="antigravity"
-                    label={<FormattedMessage id="settings.cli.antigravityPathLabel" defaultMessage="Antigravity ACP Server Path" />}
-                    description={<FormattedMessage id="settings.cli.antigravityPathDesc" defaultMessage="Override only if you installed the server yourself." />}
-                    placeholder="~/.operon/acp-agents/antigravity/agy_acp_server.par"
-                />
             </>
         ),
     },

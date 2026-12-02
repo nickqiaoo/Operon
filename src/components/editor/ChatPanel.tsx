@@ -17,6 +17,7 @@ import {
 } from '@/components/ai-elements/conversation';
 import { useNavigationStore } from '@/stores/navigation-store';
 import { buildChatNavigatorEntries, ChatNavigator } from './components/ChatNavigator';
+import { pickEffort } from '@/lib/effort-levels';
 import { nativePlatform, nativeTopBarTakesSpace } from '@/lib/native';
 import { getSelectedNodeId } from '@/lib/web-auth';
 import { useConversationScroll } from '@/components/ai-elements/conversation';
@@ -360,7 +361,7 @@ function ChatPanelContent({
   );
   const {
     model, setModel, availableModels, selectedModel,
-    modeOptions, currentMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, catalogPending,
+    modeOptions, currentMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, thinkingEffortValues,
     slashCommands, supportsInjection, supportsGoal,
     supportsDynamicSwitch, supportsContextUsage, supportsSessionPanel,
   } = modelManagement;
@@ -400,7 +401,8 @@ function ChatPanelContent({
     forcedModeId: tab?.options?.modeId,
     currentServiceTier,
     thinkingEffort,
-    thinkingEffortValues: thinkingEffortOptions.map((o) => o.value),
+    thinkingEffortValues,
+    defaultThinkingEffort: selectedModel?.defaultEffort,
     currentWorkspaceId,
     draftLocalDir: tab?.additionalSshEnvironments?.find(env => env.id === 'local')?.cwd,
     draftAdditionalSshEnvironmentIds: tab?.additionalSshEnvironments?.map(env => env.id),
@@ -492,12 +494,9 @@ function ChatPanelContent({
   }, [api, canDynamicSwitch, chatNodeId, dbChatIdRef, rememberRecentOptions, tab?.isSubAgent, thinkingEffortOptions]);
 
   useEffect(() => {
-    // Wait for the real catalog: the stand-in one has no model picked, so its
-    // effort list is not this model's and would reset a remembered xhigh / max.
-    if (catalogPending || !thinkingEffortOptions.length) return;
-    if (thinkingEffortOptions.some((option) => option.value === thinkingEffort)) return;
-    setThinkingEffort(thinkingEffortOptions[0].value);
-  }, [catalogPending, thinkingEffortOptions, thinkingEffort]);
+    const next = pickEffort(thinkingEffortValues ?? [], thinkingEffort, selectedModel?.defaultEffort);
+    if (next && next !== thinkingEffort) setThinkingEffort(next);
+  }, [thinkingEffortValues, thinkingEffort, selectedModel?.defaultEffort]);
 
   useEffect(() => {
     if (selectedModel) updateTabProvider(chatId, selectedModel.provider);
@@ -701,7 +700,7 @@ function ChatPanelContent({
   // or the conversation's native bar (phone). Only a provider without a panel
   // keeps its context pill; every quota-reporting provider has one.
   const metricsInSessionPanel = sessionPanelProviderId != null;
-  // Antigravity's quota (its `/usage` report), the same cache slot the rail ring reads.
+  // Antigravity's quota (`agy usage`), the same cache slot the rail ring reads.
   const { data: antigravityUsage } = useAntigravityUsage(sessionPanelProviderId === 'antigravity');
   // Memoized (with the facts and callbacks below) so the memo'd Session panel
   // skips the re-render every streamed chunk would otherwise give it.

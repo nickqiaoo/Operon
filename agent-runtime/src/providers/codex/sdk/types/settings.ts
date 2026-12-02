@@ -45,9 +45,9 @@ export type PermissionProfileId =
   | (string & {});
 
 /**
- * Reasoning effort level
+ * Reasoning effort level: whichever ones the model lists, sent as they are.
  */
-export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
+export type ReasoningEffort = string;
 
 /**
  * Codex service tier

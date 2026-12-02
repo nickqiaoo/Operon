@@ -8,6 +8,7 @@ import { normalizeOutboundMessagePaths } from '../utils/chatMetadata'
 import { mergeServerTail, TAIL_SYNC_SIZE } from '../utils/merge-server-tail'
 import { normalizeHistoryMessages } from './useChatHistory'
 import { trackEvent } from '@/lib/analytics'
+import { pickEffort } from '@/lib/effort-levels'
 import { turnSettingsSaved } from '@/lib/turn-settings-saves'
 
 /** Upper bound on how long a Stop may hold back transcript reconciliation. */
@@ -61,6 +62,7 @@ export function useChatRuntime({
   currentServiceTier,
   thinkingEffort,
   thinkingEffortValues,
+  defaultThinkingEffort,
   currentWorkspaceId,
   draftSshEnvironmentId,
   draftAdditionalSshEnvironmentIds,
@@ -89,7 +91,9 @@ export function useChatRuntime({
   currentServiceTier: string
   thinkingEffort: string
   /** Effort levels valid for the selected model (capability-filtered). */
+  /** Levels the selected model has; undefined when that isn't known yet, and the effort goes as it is. */
   thinkingEffortValues?: string[]
+  defaultThinkingEffort?: string
   currentWorkspaceId: number | null
   draftLocalDir?: string
   draftAdditionalSshEnvironmentIds?: string[]
@@ -160,11 +164,8 @@ export function useChatRuntime({
   // ChatPanel. When the model has no effort levels (e.g. Haiku), send nothing.
   const normalizedThinkingLevel = (() => {
     if (!thinkingEffort) return undefined
-    if (thinkingEffortValues && thinkingEffortValues.length > 0) {
-      return thinkingEffortValues.includes(thinkingEffort) ? thinkingEffort : thinkingEffortValues[0]
-    }
-    if (thinkingEffortValues && thinkingEffortValues.length === 0) return undefined
-    return thinkingEffort
+    if (!thinkingEffortValues) return thinkingEffort
+    return pickEffort(thinkingEffortValues, thinkingEffort, defaultThinkingEffort)
   })()
 
   chatBodyRef.current = {

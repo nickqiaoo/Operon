@@ -258,7 +258,12 @@ test('a workspace lists its latest chats in the tree, and Recent lists them acro
   await chat.sendMessage(page, 'Sidebar tree chat')
   await waitForStreamIdle(page)
   const tree = page.getByTestId('project-tree')
+  // Projects and workspace chats start collapsed; expanding reveals them.
+  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeHidden()
+  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   const rows = tree.getByTestId(`workspace-chats-${main.id}`)
+  await expect(rows).toBeHidden()
+  await tree.getByRole('button', { name: 'main', exact: true }).click()
   await expect(rows.getByRole('button')).not.toHaveCount(0)
   const row = rows.getByRole('button').first()
   await expect(row).toHaveAttribute('aria-current', 'page')
@@ -274,7 +279,8 @@ test('a workspace lists its latest chats in the tree, and Recent lists them acro
 })
 
 test('project preview toggles and dismisses without resizing or changing the workspace', async ({ page }) => {
-  await expect(page.getByTestId('project-tree').getByRole('button', { name: 'main', exact: true })).toBeVisible()
+  await expect(page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true })).toBeVisible()
+  await expect(page.getByTestId('project-tree').getByRole('button', { name: 'main', exact: true })).toBeHidden()
   const workspace = await page.evaluate(() => window.__operon?.workspace?.())
   await collapseSidebar(page)
   const trigger = page.getByRole('button', { name: 'Projects', exact: true })
@@ -284,10 +290,11 @@ test('project preview toggles and dismisses without resizing or changing the wor
   await trigger.click()
   await expect(tree).toBeVisible()
   expect(await contentX()).toBe(before)
-  await tree.getByRole('button', { name: 'Collapse Test Project', exact: true }).click()
-  await expect(tree).toBeVisible()
-  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeHidden()
   await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
+  await expect(tree).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeVisible()
+  await tree.getByRole('button', { name: 'Collapse Test Project', exact: true }).click()
+  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(tree).toBeHidden()
   await expect(trigger).toBeFocused()
@@ -315,7 +322,7 @@ test('resting on the rail projects button floats the tree until the pointer leav
   await expect(tree).toBeVisible()
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   // Reaching the panel crosses the gap beside the rail without closing it.
-  await tree.getByRole('button', { name: 'main', exact: true }).hover()
+  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).hover()
   await page.waitForTimeout(500)
   await expect(tree).toBeVisible()
   await expect(tree).not.toBeFocused()
@@ -346,6 +353,29 @@ test('closing the project preview hides its add button on the next frame', async
   expect(stillVisible).toBe(false)
 })
 
+test('switching from projects to channels hides the project tree on the next frame', async ({ page }) => {
+  const tree = page.getByTestId('project-tree')
+  const addButton = tree.locator('button[aria-label="Add repository"]')
+  const projectButton = tree.getByRole('button', { name: 'Expand Test Project', exact: true })
+  await expect(addButton).toBeVisible()
+  await expect(projectButton).toBeVisible()
+
+  await page.getByTestId('left-sidebar').getByRole('button', { name: 'Channels', exact: true }).click()
+  const visibility = await tree.evaluate(element => new Promise<{ treeOpacity: string; addVisible: boolean; rowVisible: boolean }>(resolve => {
+    requestAnimationFrame(() => {
+      const add = element.querySelector('button[aria-label="Add repository"]')
+      const row = Array.from(element.querySelectorAll('button')).find(btn => btn.textContent?.trim() === 'Test Project')
+      resolve({
+        treeOpacity: getComputedStyle(element).opacity,
+        addVisible: add ? add.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : false,
+        rowVisible: row ? row.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : false,
+      })
+    })
+  }))
+  expect(visibility).toEqual({ treeOpacity: '0', addVisible: false, rowVisible: false })
+  await expect(page.getByTestId('channel-list')).toBeVisible()
+})
+
 test('selecting a workspace from the preview switches it and closes only the preview', async ({ page }) => {
   const project = await seededProject(page)
   const response = await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
@@ -356,7 +386,9 @@ test('selecting a workspace from the preview switches it and closes only the pre
   await page.reload()
   await collapseSidebar(page)
   await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Projects' }).getByRole('button', { name: 'feature/sidebar', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Projects' })
+  await dialog.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
+  await dialog.getByRole('button', { name: 'feature/sidebar', exact: true }).click()
   await expect(page.getByTestId('project-tree')).toBeHidden()
   await expect.poll(() => page.evaluate(() => window.__operon?.workspace?.()?.workspaceId)).toBe(workspace.id)
   await expect.poll(async () => (await page.getByTestId('left-sidebar').boundingBox())?.width).toBe(52)
@@ -372,7 +404,7 @@ test('project tree keeps its node, scroll and folder state when the preview beco
   await page.route('**/api/projects?include=workspaces', route => route.fulfill({ json: { projects } }))
   await page.reload()
   const tree = page.getByTestId('project-tree')
-  await tree.getByRole('button', { name: 'Collapse Test Project', exact: true }).click()
+  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   const viewport = tree.locator('[data-slot="scroll-area-viewport"]')
   await viewport.evaluate(element => {
     element.scrollTop = 140
@@ -390,8 +422,8 @@ test('project tree keeps its node, scroll and folder state when the preview beco
   await expect(viewport).toHaveAttribute('data-preserved-node', 'yes')
   expect(await viewport.evaluate(element => element.scrollTop)).toBe(140)
   await viewport.evaluate(element => { element.scrollTop = 0 })
-  await expect(tree.getByRole('button', { name: 'Expand Test Project', exact: true })).toBeVisible()
-  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeHidden()
+  await expect(tree.getByRole('button', { name: 'Collapse Test Project', exact: true })).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('expanded.png') })
   await collapseSidebar(page)
   await expect(tree).toBeHidden()
@@ -404,6 +436,7 @@ test('selecting a Spec closes the preview and retains its selected state', async
   const response = await page.request.post(`${apiUrl}/test/spec-run`, { data: { taskId: task.id, stage: 'stopped' } })
   expect(response.ok()).toBe(true)
   await page.reload()
+  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   await expect(page.getByTestId(`sidebar-spec-${task.id}`)).toBeVisible()
   await collapseSidebar(page)
   await page.getByRole('button', { name: 'Projects', exact: true }).click()
@@ -434,7 +467,7 @@ test('project preview fits the minimum desktop window in light and dark modes', 
     await expect(page.locator('html')).toHaveClass(new RegExp(colorScheme))
     await page.getByRole('button', { name: 'Projects', exact: true }).click()
     const tree = page.getByRole('dialog', { name: 'Projects', exact: true })
-    await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeVisible()
+    await expect(tree.getByRole('button', { name: 'Expand Test Project', exact: true })).toBeVisible()
     const rect = await tree.boundingBox()
     expect(rect).not.toBeNull()
     expect(rect!.x).toBeGreaterThanOrEqual(52)
@@ -473,7 +506,7 @@ test('each machine is an icon over the tree, and picking one slides its tree in'
   const air = strip.getByRole('button', { name: 'MacBook Air', exact: true })
   await expect(mini).toHaveAttribute('aria-pressed', 'true')
   const local = tree.getByRole('button', { name: /^(Collapse|Expand) Test Project$/ })
-  const remote = tree.getByRole('button', { name: 'Collapse Air Project', exact: true })
+  const remote = tree.getByRole('button', { name: 'Expand Air Project', exact: true })
   await expect(local).toBeVisible()
   await expect(remote).toBeHidden()
   const before = await Promise.all([mini.boundingBox(), air.boundingBox()])
@@ -489,6 +522,7 @@ test('each machine is an icon over the tree, and picking one slides its tree in'
   await page.waitForTimeout(80)
   await page.screenshot({ path: testInfo.outputPath('machine-sliding.png') })
   await expect(remote).toBeVisible()
+  await expect(tree.getByRole('button', { name: 'air-main', exact: true })).toBeHidden()
   await expect(local).toBeHidden()
   await expect(air).toHaveAttribute('aria-pressed', 'true')
   await expect(strip).toContainText('MacBook Air')

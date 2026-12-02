@@ -31,13 +31,11 @@ import { readStreamAsAsyncIterable } from '../../utils/read-stream.js'
 import {
   COPILOT_DEFAULT_MODE,
   COPILOT_DEFAULT_MODEL,
-  type CopilotReasoningEffort,
   buildPrompt,
   copilotAgentMode,
   copilotModeAsksApproval,
   copilotRuntimeEnv,
   resolveCopilotCliPath,
-  resolveReasoningEffort,
 } from './config.js'
 import { CopilotMessageMapper } from './message-mapper.js'
 import type { CopilotSessionEvent } from './types.js'
@@ -172,8 +170,8 @@ export class CopilotRuntimeSession implements AgentSession {
    * Only set when the picked level is one the selected model actually accepts —
    * the SDK throws if you pass effort to a model that doesn't support it.
    */
-  private resolveEffort(): CopilotReasoningEffort | undefined {
-    const effort = resolveReasoningEffort(this.thinkingLevel)
+  private resolveEffort(): string | undefined {
+    const effort = this.thinkingLevel
     return effort && this.supportedEffortLevels.includes(effort) ? effort : undefined
   }
 

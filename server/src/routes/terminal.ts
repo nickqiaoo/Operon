@@ -27,6 +27,7 @@ import {
   sealRemoteEnvelope,
 } from '../services/remote-e2ee.js'
 import {
+  getAntigravityCliPath,
   getClaudeCliPath,
   getCodexBinaryPath,
   getKimiCliPath,
@@ -43,11 +44,9 @@ function resolveLaunchCommand(launch: string | undefined): string | undefined {
     case 'kimi': return getKimiCliPath() ?? 'kimi'
     case 'grok': return getGrokCliPath() ?? 'grok'
     case 'qodercli': return getQoderCliPath() ?? 'qodercli'
+    case 'agy': return getAntigravityCliPath() ?? 'agy'
     case 'cursor-agent':
-    case 'copilot':
-    // Resolved from PATH on purpose: the configured antigravity path points at
-    // the ACP server, which is not the interactive CLI.
-    case 'agy': return launch
+    case 'copilot': return launch
     default: return undefined
   }
 }

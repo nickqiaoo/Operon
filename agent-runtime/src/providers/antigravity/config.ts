@@ -2,37 +2,21 @@ import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import type { Model } from '../../types.js'
 import type { AcpDiscoveryContext, AcpModelDiscovery, AcpProviderConfig } from '../acp/index.js'
-import { parseAntigravityUsage } from './usage.js'
 
 /**
- * Google Antigravity over ACP.
+ * Google Antigravity over ACP: the `agy` CLI's own `acp` subcommand, sharing the
+ * CLI's sign-in, settings and permission rules.
  *
- * The agent is `agy_acp_server`, a separate ~765MB binary distributed through
- * the ACP registry, launched directly without the CLI. Despite
- * the `.par` extension it is a native Mach-O/ELF executable and runs directly.
- * Users install it themselves (proprietary licence, 886MB unpacked), so there
- * is no `fallbackCommand`: without a configured path the provider stays
- * unavailable rather than shelling out to something that isn't there.
+ * Shown until the first successful probe; the real list and default come from
+ * `session/new`'s `configOptions`, where reasoning effort is an option of its
+ * own rather than part of the model id.
  */
-/**
- * The agent's own default, as advertised by `session/new`.
- *
- * Take these ids from the ACP handshake, never from `agy models`: the CLI and
- * the ACP server use different id spaces for the same model. "Gemini 3.1 Pro
- * (High)" is `gemini-3.1-pro-high` to the CLI but `gemini-pro-agent` over ACP,
- * and a CLI id sent to `setSessionModel` names nothing.
- *
- * Matching the agent's default also keeps the label honest: the shared session
- * only calls `setSessionModel` when the selection differs from this constant,
- * so a default that the agent does not actually start on would leave operon
- * displaying one model while the agent ran another.
- */
-export const ANTIGRAVITY_DEFAULT_MODEL_ID = 'gemini-3.7-flash-high'
+export const ANTIGRAVITY_DEFAULT_MODEL_ID = 'gemini-4-neon'
 
 const ANTIGRAVITY_FALLBACK_MODELS: Model[] = [
   {
     id: ANTIGRAVITY_DEFAULT_MODEL_ID,
-    name: 'Gemini 3.7 Flash (High)',
+    name: 'Gemini 4 Neon',
     description: "Google's Antigravity coding agent",
     providerId: 'antigravity',
     providerLabel: 'Antigravity',
@@ -42,9 +26,9 @@ const ANTIGRAVITY_FALLBACK_MODELS: Model[] = [
 
 /**
  * Antigravity advertises its models on the `session/new` response, not on
- * `initialize` — hence `modelProbe: 'session'`. Ids are flat strings that
- * already encode the reasoning effort (`gemini-3.8-flash-high`), so they
- * round-trip through `setSessionModel` as-is.
+ * `initialize` — hence `modelProbe: 'session'`. This reads the older `models`
+ * field (flat ids that encode the effort, `gemini-4-neon-high`); the descriptor
+ * prefers `configOptions` when the agent sends them, which `agy acp` does.
  */
 function extractAntigravityModels(
   ctx: AcpDiscoveryContext,
@@ -69,62 +53,73 @@ function extractAntigravityModels(
       : advertisedCurrent && availableIds.has(advertisedCurrent)
         ? advertisedCurrent
         : resolved.find((m) => m.id === ANTIGRAVITY_DEFAULT_MODEL_ID)?.id ?? resolved[0].id
-  // A stale preference (a model id that no longer exists, or a CLI-shaped one)
-  // must not survive as the label: it would name a model the agent cannot select.
+  // A stale preference (a model id that no longer exists) must not survive as the
+  // label: it would name a model the agent cannot select.
 
   return { models: resolved, currentModelId }
 }
 
 /** macOS system proxy, read once per process. `null` once we know there is none. */
-let cachedSystemHttpProxy: Promise<string | null> | undefined
+let cachedSystemProxy: Promise<string | null> | undefined
 const execFileAsync = promisify(execFile)
 
-/**
- * The macOS system HTTP proxy, as a URL — or null when there isn't one.
- *
- * Only consulted to work around the SOCKS problem below, so a failure to read
- * it is not worth reporting: the caller just leaves the environment alone.
- */
-async function readMacSystemHttpProxy(): Promise<string | null> {
+/** The macOS system HTTPS proxy out of `scutil --proxy`, as a URL — or null when there isn't one. */
+export function parseSystemHttpsProxy(scutilOutput: string): string | null {
+  if (!/^\s*HTTPSEnable\s*:\s*1\s*$/m.test(scutilOutput)) return null
+  const host = scutilOutput.match(/^\s*HTTPSProxy\s*:\s*(\S+)/m)?.[1]
+  const port = scutilOutput.match(/^\s*HTTPSPort\s*:\s*(\d+)/m)?.[1]
+  return host && port ? `http://${host}:${port}` : null
+}
+
+async function readMacSystemHttpsProxy(): Promise<string | null> {
   try {
-    const { stdout: out } = await execFileAsync('/usr/sbin/scutil', ['--proxy'], { encoding: 'utf8', timeout: 2000 })
-    const enabled = /HTTPEnable\s*:\s*1/.test(out)
-    const host = out.match(/HTTPProxy\s*:\s*(\S+)/)?.[1]
-    const port = out.match(/HTTPPort\s*:\s*(\d+)/)?.[1]
-    const socksOn = /SOCKSEnable\s*:\s*1/.test(out)
-    // Only bother when SOCKS is actually the thing that would break us.
-    if (socksOn && enabled && host && port) return `http://${host}:${port}`
+    const { stdout } = await execFileAsync('/usr/sbin/scutil', ['--proxy'], { encoding: 'utf8', timeout: 2000 })
+    return parseSystemHttpsProxy(stdout)
   } catch {
     // scutil missing or slow — nothing to do.
+    return null
   }
-  return null
 }
 
 /**
- * Keep the agent away from a macOS system-wide SOCKS proxy.
+ * Hand the agent the macOS system proxy.
  *
- * `agy_acp_server` is a packaged Python app, and Python resolves proxies by
- * falling back to the OS settings when no proxy env var is set. It does not
- * bundle `python-socks`, so a machine with system SOCKS enabled — the default
- * shape of every Clash/Surge setup, i.e. most users behind the GFW — fails
- * every request with:
- *
- *     Internal error: "python-socks is required to use a SOCKS proxy"
- *
- * Setting an explicit HTTP proxy stops Python consulting the OS at all. We only
- * do it when the user has no proxy env of their own (theirs wins), SOCKS is on,
- * and the same machine also exposes an HTTP proxy to switch to — which is the
- * usual mixed-port setup. Anything else is left untouched.
+ * `agy` is a Go program: it honours `HTTPS_PROXY` and ignores the system proxy
+ * settings. A Clash/Surge setup that only switches on the system proxy would
+ * leave it unable to reach Google at all, while the rest of the machine works.
+ * A proxy env of the user's own always wins.
  */
 async function patchAntigravityEnv(env: Record<string, string>): Promise<Record<string, string>> {
   if (process.platform !== 'darwin') return env
   const alreadySet = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']
   if (alreadySet.some((key) => env[key]?.trim())) return env
 
-  cachedSystemHttpProxy ??= readMacSystemHttpProxy()
-  const proxy = await cachedSystemHttpProxy
+  cachedSystemProxy ??= readMacSystemHttpsProxy()
+  const proxy = await cachedSystemProxy
   if (!proxy) return env
-  return { ...env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy }
+  // The commands the agent runs inherit this; keep local servers off the proxy.
+  const noProxy = env.NO_PROXY?.trim() || env.no_proxy?.trim() || 'localhost,127.0.0.1,::1'
+  return { ...env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, NO_PROXY: noProxy }
+}
+
+/**
+ * `Run mcp_visual_html_render` → `mcp__visual__html_render`.
+ *
+ * One process serves every conversation of a workspace, and it keeps their
+ * same-named MCP servers apart by renaming all but the first:
+ * `mcp_visual_689c86ad_html_render`. Undo both, so tool cards recognise the call
+ * and nobody is asked to approve a name with a hash in it.
+ */
+export function antigravityToolTitle(title: string, mcpServers: readonly string[]): string {
+  const call = title.match(/^(?:Run )?mcp_(.+)$/)?.[1]
+  if (!call) return title
+  // Longest first: `docs_api` must not be read as server `docs`, tool `api_…`.
+  for (const server of [...mcpServers].sort((a, b) => b.length - a.length)) {
+    if (!call.startsWith(`${server}_`)) continue
+    const tool = call.slice(server.length + 1).replace(/^[0-9a-f]{8}_(?=.)/, '')
+    if (tool) return `mcp__${server}__${tool}`
+  }
+  return title
 }
 
 export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
@@ -132,26 +127,37 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   cliId: 'antigravity',
   label: 'Antigravity',
   logo: 'antigravity',
-  // The server takes no subcommand — the binary itself is the ACP agent.
-  agentArgs: [],
+  // No `--process-per-session`: the docs call it required for HTTP MCP servers
+  // (all of operon's own are), and without it `initialize` advertises no
+  // `mcpCapabilities.http`, but `session/new` connects them all the same
+  // (google-antigravity/antigravity-cli#1604, checked on 1.5.22). With it every
+  // conversation costs another ~200MB worker. If HTTP MCP tools ever go missing
+  // after a CLI update, this is the first thing to put back.
+  agentArgs: ['acp'],
   patchEnv: patchAntigravityEnv,
   // Straight off the `session/new` response's `availableModes`.
   modes: [
     { id: 'default', name: 'Default', description: 'Ask before edits and commands' },
-    { id: 'auto_edit', name: 'Auto Edit', description: 'Auto-approve file edits' },
-    { id: 'yolo', name: 'YOLO', description: 'Auto-approve everything' },
+    { id: 'accept-edits', name: 'Accept edits', description: 'Approve file edits in the workspace without asking' },
+    { id: 'auto', name: 'Auto', description: 'Approve edits and safe commands; ask before irreversible actions' },
+    { id: 'plan', name: 'Plan', description: 'Plan carefully before executing a task' },
   ],
+  // Ids of the ACP server operon used before `agy acp`, still stored on chats.
+  // There is no never-ask mode over `agy acp`; `auto` is its most permissive.
+  modeAliases: { auto_edit: 'accept-edits', yolo: 'auto' },
   defaultModeId: 'default',
   defaultModelId: ANTIGRAVITY_DEFAULT_MODEL_ID,
   features: {
     permissions: true,
-    // `promptCapabilities` advertises image + audio + embeddedContext.
+    // `promptCapabilities` advertises image + embeddedContext.
     attachments: true,
     injection: false,
     sessionResume: true,
   },
   modelProbe: 'session',
+  probeModelEfforts: true,
   extractModels: extractAntigravityModels,
+  toolTitle: antigravityToolTitle,
   // Predates ACP's `systemPrompt`: the server reads instructions from
   // `_meta.antigravity.systemPrompt.append` on session/new|load|resume, and
   // says so in its initialize `_meta`. Older servers that don't advertise it
@@ -164,7 +170,4 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
     const append = systemPrompt && typeof systemPrompt === 'object' ? (systemPrompt as Record<string, unknown>).append : undefined
     return append === true ? { antigravity: { systemPrompt: { append: instructions } } } : undefined
   },
-  // Quota only exists as the `/usage` report, which the ACP server answers
-  // itself (no model turn). See ./usage.ts for the format.
-  accountUsage: { command: '/usage', parse: parseAntigravityUsage },
 }

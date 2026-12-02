@@ -32,10 +32,8 @@ import {
   type CodexModeId,
   DEFAULT_THREAD_MODE,
   mapApprovalMode,
-  mapReasoningEffort,
   mapSandboxMode,
   materializeCollaborationMode,
-  REASONING_EFFORT_MAP,
   resolveCodexModeConfig,
   type CodexOptions,
   type CodexSessionOptions,
@@ -211,7 +209,8 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private clientUnsubscribers: Array<() => void> = []
   private currentModelId: string
   private currentModeId: CodexModeId
-  private currentThinkingLevel = 'high'
+  /** Unset = the model's own default. */
+  private currentThinkingLevel: string | undefined
   private currentServiceTier: CodexServiceTier | undefined
   private cwd: string
   private readonly env: Record<string, string>
@@ -290,7 +289,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       ...(memoryInstructions ? { baseInstructions: memoryInstructions } : {}),
       ...(codexMcp ? { mcpServers: codexMcp } : {}),
       ...(this.currentServiceTier ? { serviceTier: this.currentServiceTier } : {}),
-      reasoningEffort: REASONING_EFFORT_MAP[this.currentThinkingLevel] ?? 'high',
+      reasoningEffort: this.currentThinkingLevel,
       resume: this.threadId,
       verbose: !!process.env.OPERON_VERBOSE,
       logger: this.logger,
@@ -786,7 +785,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         serviceTier: effectiveSettings.serviceTier,
       }
 
-      const effort = mapReasoningEffort(effectiveSettings.reasoningEffort)
+      const effort = effectiveSettings.reasoningEffort
       if (effort) turnParams.effort = effort
       const collaborationMode = materializeCollaborationMode(this.getCollaborationMode(), {
         model: this.currentModelId,
@@ -919,7 +918,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     const threadMode = settings.threadMode ?? DEFAULT_THREAD_MODE
     const { resolved: resolvedMcpServers, sdkServers } = await resolveSdkMcpServers(settings.mcpServers)
     this.activeSdkServers = [...this.activeSdkServers.filter((server) => !sdkServers.includes(server)), ...sdkServers]
-    const goalEffort = mapReasoningEffort(settings.reasoningEffort)
+    const goalEffort = settings.reasoningEffort
     const effectiveSettings: CodexAppServerSettings = {
       ...settings,
       mcpServers: resolvedMcpServers as Record<string, CodexSdkMcpServerConfig>,
@@ -1477,8 +1476,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     if (patch.effort) {
       this.currentThinkingLevel = patch.effort
       applied.push('effort')
-      const effort = mapReasoningEffort(REASONING_EFFORT_MAP[patch.effort])
-      if (effort) live.effort = effort
+      live.effort = patch.effort
     }
     // Presence, not truthiness: `serviceTier: undefined` is fast mode being turned
     // off, and a truthiness check would drop it and leave the session fast forever.
@@ -1518,7 +1516,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   state(): {
     currentModelId: string
     currentModeId: string
-    currentThinkingLevel: string
+    currentThinkingLevel: string | undefined
     currentServiceTier: CodexServiceTier | undefined
   } {
     return {

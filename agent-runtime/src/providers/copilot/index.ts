@@ -1,9 +1,8 @@
 import { defineProvider } from '../../runtime.js'
-import type { CopilotAgentMode, CopilotReasoningEffort } from './config.js'
+import type { CopilotAgentMode } from './config.js'
 import type { RuntimeContext } from '../../context.js'
 import { CopilotClient, RuntimeConnection } from '@github/copilot-sdk'
 import type {
-  EffortLevel,
   Model,
   ProviderDescriptor,
   ProviderInfo,
@@ -17,7 +16,7 @@ import {
   COPILOT_DEFAULT_MODE,
   COPILOT_DEFAULT_MODEL,
   COPILOT_MODES,
-  COPILOT_THINKING_LEVELS,
+  copilotThinkingLevels,
   copilotRuntimeEnv,
   resolveCopilotCliPath,
 } from './config.js'
@@ -34,17 +33,6 @@ const logger = createRuntimeLogger('copilot')
 let sharedModels: Model[] | null = null
 let sharedSlashCommands: SlashCommandItem[] | null = null
 let sharedFetchPromise: Promise<void> | null = null
-
-const EFFORT_LEVELS = new Set<EffortLevel>(['low', 'medium', 'high', 'xhigh', 'max'])
-
-// Always returns an array (never undefined): models that don't support effort
-// must report `[]`, not absence, so the frontend's per-model gate fires. With
-// `undefined` the picker falls back to a heuristic and wrongly shows effort
-// options (e.g. for `auto`); with `[]` it filters to nothing and hides them.
-function toEffortLevels(efforts: readonly string[] | undefined): EffortLevel[] {
-  if (!efforts?.length) return []
-  return efforts.filter((e): e is EffortLevel => EFFORT_LEVELS.has(e as EffortLevel))
-}
 
 /**
  * Reasoning-effort levels the given model accepts, from the cached live list.
@@ -154,7 +142,8 @@ async function doFetchModels(ctx: RuntimeContext): Promise<void> {
     const discoveredModels = models.map((m) => ({
       id: m.id,
       name: m.name,
-      supportedEffortLevels: toEffortLevels(m.supportedReasoningEfforts),
+      // `[]`, not absence: a model without the field takes no effort.
+      supportedEffortLevels: m.supportedReasoningEfforts ?? [],
     }))
     const discoveredSlashCommands = await discoverSlashCommands(client)
 
@@ -217,7 +206,7 @@ export class CopilotRuntimeProvider implements RuntimeProviderFactory {
       models,
       modelsPending: sharedModels === null,
       modes: COPILOT_MODES,
-      thinkingLevels: COPILOT_THINKING_LEVELS,
+      thinkingLevels: copilotThinkingLevels(sharedModels ?? []),
       commands: [],
       slashCommands: sharedSlashCommands ?? [],
       currentModelId: this.currentModelId,
@@ -251,7 +240,7 @@ export class CopilotRuntimeProvider implements RuntimeProviderFactory {
 
 /** GitHub Copilot, driven through `@github/copilot-sdk`. */
 export const copilot = () =>
-  defineProvider<'copilot', { mode: CopilotAgentMode; effort: CopilotReasoningEffort }>({
+  defineProvider<'copilot', { mode: CopilotAgentMode; effort: string }>({
     id: 'copilot',
     info: CopilotRuntimeProvider.providerInfo,
     create: (ctx) => new CopilotRuntimeProvider(ctx),

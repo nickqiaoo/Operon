@@ -264,37 +264,72 @@ describe("active workspace on another machine", () => {
   })
 })
 
-describe("folding in other machines' trees", () => {
+describe("folding in local and other machines' trees", () => {
   const ws = (id: number) => remoteFoldKey("workspace", NODE, id)
 
-  it("keys each fold by machine, so the same ids on two machines fold separately", () => {
+  it("defaults projects and workspaces to collapsed on load", async () => {
+    projectListWithWorkspaces.mockResolvedValue({ projects: tree })
+    remoteProjectList.mockResolvedValue({ projects: remoteTree })
+
+    await useProjectStore.getState().loadProjects()
+    await useProjectStore.getState().loadRemoteProjects(NODE)
+
+    const state = useProjectStore.getState()
+    expect(state.expandedProjectIds).toEqual([])
+    expect(state.expandedWorkspaceIds).toEqual([])
+    expect(state.expandedRemoteKeys).toEqual([])
+  })
+
+  it("keys each fold by machine, so the same ids on two machines expand separately", () => {
     expect(remoteFoldKey("project", NODE, 1)).toBe("p:node-b:1")
     expect(remoteFoldKey("workspace", NODE, 10)).toBe("w:node-b:10")
     expect(remoteFoldKey("workspace", "node-c", 10)).not.toBe(ws(10))
   })
 
-  it("folds and unfolds without touching this machine's folds", () => {
+  it("expands and collapses without touching the other machine's state", () => {
     const store = useProjectStore.getState()
-    store.setWorkspaceCollapsed(10, true)
-    store.setRemoteCollapsed(ws(10), true)
-    store.setRemoteCollapsed(ws(10), true)
-    expect(useProjectStore.getState().collapsedRemoteKeys).toEqual([ws(10)])
-    expect(useProjectStore.getState().collapsedWorkspaceIds).toEqual([10])
+    store.setProjectExpanded(1, true)
+    store.setProjectExpanded(1, true)
+    store.setWorkspaceExpanded(10, true)
+    store.setRemoteExpanded(ws(10), true)
+    store.setRemoteExpanded(ws(10), true)
+    expect(useProjectStore.getState().expandedProjectIds).toEqual([1])
+    expect(useProjectStore.getState().expandedWorkspaceIds).toEqual([10])
+    expect(useProjectStore.getState().expandedRemoteKeys).toEqual([ws(10)])
 
-    store.setRemoteCollapsed(ws(10), false)
-    expect(useProjectStore.getState().collapsedRemoteKeys).toEqual([])
-    expect(useProjectStore.getState().collapsedWorkspaceIds).toEqual([10])
+    store.setRemoteExpanded(ws(10), false)
+    expect(useProjectStore.getState().expandedRemoteKeys).toEqual([])
+    expect(useProjectStore.getState().expandedWorkspaceIds).toEqual([10])
   })
 
-  it("prunes a machine's folds its fresh tree no longer has, and only that machine's", async () => {
+  it("prunes local expanded ids that disappear on refresh and keeps references when unchanged", async () => {
+    const store = useProjectStore.getState()
+    store.setProjectExpanded(1, true)
+    store.setProjectExpanded(99, true)
+    store.setWorkspaceExpanded(10, true)
+    store.setWorkspaceExpanded(99, true)
+
+    projectListWithWorkspaces.mockResolvedValue({ projects: tree })
+    await useProjectStore.getState().loadProjects()
+    expect(useProjectStore.getState().expandedProjectIds).toEqual([1])
+    expect(useProjectStore.getState().expandedWorkspaceIds).toEqual([10])
+
+    const prevProjects = useProjectStore.getState().expandedProjectIds
+    const prevWorkspaces = useProjectStore.getState().expandedWorkspaceIds
+    await useProjectStore.getState().loadProjects()
+    expect(useProjectStore.getState().expandedProjectIds).toBe(prevProjects)
+    expect(useProjectStore.getState().expandedWorkspaceIds).toBe(prevWorkspaces)
+  })
+
+  it("prunes a machine's expanded keys its fresh tree no longer has, and only that machine's", async () => {
     const store = useProjectStore.getState()
     for (const key of [remoteFoldKey("project", NODE, 1), ws(12), ws(99), remoteFoldKey("workspace", "node-c", 99)]) {
-      store.setRemoteCollapsed(key, true)
+      store.setRemoteExpanded(key, true)
     }
     remoteProjectList.mockResolvedValue({ projects: remoteTree })
     await useProjectStore.getState().loadRemoteProjects(NODE)
 
-    expect(useProjectStore.getState().collapsedRemoteKeys).toEqual([
+    expect(useProjectStore.getState().expandedRemoteKeys).toEqual([
       "p:node-b:1",
       "w:node-b:12",
       "w:node-c:99",
@@ -306,10 +341,10 @@ describe("folding in other machines' trees", () => {
     expect(pruneRemoteFoldKeys(keys, NODE, remoteTree)).toBe(keys)
   })
 
-  it("does not prune folds when the tree fails to load", async () => {
-    useProjectStore.getState().setRemoteCollapsed(ws(99), true)
+  it("does not prune expanded keys when the tree fails to load", async () => {
+    useProjectStore.getState().setRemoteExpanded(ws(99), true)
     remoteProjectList.mockRejectedValue(new Error("offline"))
     await useProjectStore.getState().loadRemoteProjects(NODE)
-    expect(useProjectStore.getState().collapsedRemoteKeys).toEqual([ws(99)])
+    expect(useProjectStore.getState().expandedRemoteKeys).toEqual([ws(99)])
   })
 })

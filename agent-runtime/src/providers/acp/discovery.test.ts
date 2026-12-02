@@ -8,8 +8,7 @@ import { probeAcpModels } from './discovery.js'
 import type { AcpProviderConfig } from './types.js'
 
 /**
- * A stand-in agent whose `session/new` hangs the way Antigravity's does while
- * a browser sign-in is open. It appends its pid to $MARKER on receiving
+ * A stand-in agent whose `session/new` hangs while a browser sign-in is open. It appends its pid to $MARKER on receiving
  * `session/new`, and only answers it on SIGUSR2 — "the user finished logging in".
  */
 const AGENT_SCRIPT = `
@@ -59,7 +58,6 @@ describe('probeAcpModels sign-in parking', () => {
     ...ANTIGRAVITY_CONFIG,
     providerId: 'login-probe-test',
     modelProbe: 'session',
-    accountUsage: undefined,
     agentArgs: ['-e', AGENT_SCRIPT],
     patchEnv: undefined,
   }

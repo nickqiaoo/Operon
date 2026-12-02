@@ -117,6 +117,20 @@ describe('Codex mid-turn switch', () => {
     expect(updateTurnSettings).toHaveBeenCalledWith({ threadId: 'thread-1', turnId: 'turn-1', model: 'gpt-5.4', effort: 'xhigh', serviceTier: null })
   })
 
+  it.each(['max', 'ultra'])('sends the level as the model lists it: %s', async (effort) => {
+    const { session, updateTurnSettings } = liveSession()
+    await session.set({ effort })
+    expect(updateTurnSettings).toHaveBeenCalledWith({ threadId: 'thread-1', turnId: 'turn-1', effort })
+    const settings = (session as unknown as { buildSettings(): { reasoningEffort?: string } }).buildSettings()
+    expect(settings.reasoningEffort).toBe(effort)
+  })
+
+  it('leaves the effort to the model when none is picked', () => {
+    const { session } = liveSession()
+    const settings = (session as unknown as { buildSettings(): { reasoningEffort?: string } }).buildSettings()
+    expect(settings.reasoningEffort).toBeUndefined()
+  })
+
   it('only stores the switch between turns, and survives Codex refusing it', async () => {
     const idle = liveSession()
     idle.turn._setInactive()

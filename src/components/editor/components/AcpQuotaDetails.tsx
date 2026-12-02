@@ -8,8 +8,7 @@ import type { AcpAccountUsage } from '../utils/chatMetadata';
 type Bucket = AcpAccountUsage['buckets'][number];
 
 /**
- * Account quota an ACP agent reports through its own slash command, for the
- * Session panel: each model group, each of its windows, as the Codex card lays
+ * Account quota an ACP agent's CLI reports, for the Session panel: each model group, each of its windows, as the Codex card lays
  * out its limits. The reading only refreshes while the agent runs, so its age is
  * stated rather than implied.
  */

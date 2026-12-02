@@ -145,7 +145,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
   }
 
   const modelManagement = useModelManagement(form.model, form.provider || undefined)
-  const { model, setModel, availableModels, selectedModel, modeOptions, currentMode, thinkingEffortOptions } = modelManagement
+  const { model, setModel, availableModels, selectedModel, modeOptions, currentMode, thinkingEffortOptions, thinkingEffortValues } = modelManagement
 
   useEffect(() => {
     if (!form.provider || modeOptions.length === 0) return
@@ -170,10 +170,9 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
 
   // A model that doesn't offer the saved effort falls back to the provider's default.
   useEffect(() => {
-    if (!form.thinkingLevel || thinkingEffortOptions.length === 0) return
-    if (thinkingEffortOptions.some((opt) => opt.value === form.thinkingLevel)) return
+    if (!form.thinkingLevel || !thinkingEffortValues || thinkingEffortValues.includes(form.thinkingLevel)) return
     setForm((f) => ({ ...f, thinkingLevel: '' }))
-  }, [form.thinkingLevel, thinkingEffortOptions])
+  }, [form.thinkingLevel, thinkingEffortValues])
 
   const openCreate = () => {
     setEditing(null)

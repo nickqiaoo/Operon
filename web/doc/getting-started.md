@@ -21,7 +21,7 @@ You can add multiple workspaces and switch between them at any time. Each worksp
 
 Operon automatically discovers locally installed CLI agents (Claude Code, Codex, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code). If auto-discovery fails, you can manually configure the CLI path in the **Settings** page.
 
-For Antigravity, use **Settings > Antigravity** to install its ACP server and check sign-in. For Operon Agent, configure model access in **Settings > AI Providers**.
+For Antigravity, install the `agy` CLI and check sign-in in **Settings > Antigravity**. For Operon Agent, configure model access in **Settings > AI Providers**.
 
 ## Your First Conversation
 

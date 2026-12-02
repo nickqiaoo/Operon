@@ -8,11 +8,9 @@ import { getProviderConfig, getProviderConfigs, isProviderUsable, type ProviderC
 import { cloudProvider, cloudProviderSettings } from '../../../../shared/cloud-providers.js'
 import { customProviderBaseUrl } from '../../../../shared/provider-config.js'
 
-// Thinking effort levels operon offers in the picker. Subset of pi's
-// ThinkingLevel ("minimal"|"low"|"medium"|"high"|"xhigh") that overlaps operon's
-// EffortLevel union — sent straight back as `setThinking(level)`. ("minimal" is
-// dropped: not in EffortLevel and rarely useful in the UI.)
-export const OPERON_EFFORT_LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh']
+// Thinking effort levels operon offers in the picker: pi's levels, sent straight back as
+// `setThinking(level)`, without "off" and "minimal" (rarely useful in the UI).
+export const OPERON_EFFORT_LEVELS: readonly EffortLevel[] = ['low', 'medium', 'high', 'xhigh', 'max']
 
 export interface ModelCapabilities {
   /** Thinking effort levels this model supports (∩ operon's selectable set). */
@@ -89,12 +87,14 @@ export function getModelCapabilities(modelId: string): ModelCapabilities {
   const { providerId, model } = splitModelId(modelId)
   const known = modelManager.models.getModel(providerId, model)
   if (known) {
-    // A `null` level is one the model does not support; pi would clamp it to another.
-    const levels = Object.entries(known.thinkingLevelMap ?? {})
-      .filter(([, value]) => value !== null)
-      .map(([level]) => level)
+    // pi's own rule (its `getSupportedThinkingLevels`), so what is offered is what it won't clamp:
+    // a `null` level is unsupported, and the two highest exist only where the model names them.
+    const supports = (level: EffortLevel): boolean => {
+      const mapped = known.thinkingLevelMap?.[level]
+      return level === 'xhigh' || level === 'max' ? mapped != null : mapped !== null
+    }
     return {
-      effortLevels: OPERON_EFFORT_LEVELS.filter((l) => levels.includes(l)),
+      effortLevels: known.reasoning ? OPERON_EFFORT_LEVELS.filter(supports) : [],
       vision: known.input?.includes('image') ?? false,
     }
   }

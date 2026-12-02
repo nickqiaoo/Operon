@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copilotAgentMode, copilotModeAsksApproval, resolveReasoningEffort } from './config.js'
+import { copilotAgentMode, copilotModeAsksApproval, copilotThinkingLevels } from './config.js'
 
 describe('copilotAgentMode', () => {
   it('maps the three picker modes to SDK agentModes', () => {
@@ -26,18 +26,16 @@ describe('copilotModeAsksApproval', () => {
   })
 })
 
-describe('resolveReasoningEffort', () => {
-  it('accepts the four SDK levels', () => {
-    expect(resolveReasoningEffort('low')).toBe('low')
-    expect(resolveReasoningEffort('medium')).toBe('medium')
-    expect(resolveReasoningEffort('high')).toBe('high')
-    expect(resolveReasoningEffort('xhigh')).toBe('xhigh')
-  })
-
-  it("returns undefined for unset, unknown, or claude-only 'max'", () => {
-    expect(resolveReasoningEffort('max')).toBeUndefined()
-    expect(resolveReasoningEffort(undefined)).toBeUndefined()
-    expect(resolveReasoningEffort('')).toBeUndefined()
-    expect(resolveReasoningEffort('ultra')).toBeUndefined()
+describe('copilotThinkingLevels', () => {
+  it('offers every level the models list, weakest first', () => {
+    expect(copilotThinkingLevels([
+      { id: 'auto', name: 'Auto', supportedEffortLevels: [] },
+      { id: 'a', name: 'A', supportedEffortLevels: ['max', 'low'] },
+      { id: 'b', name: 'B', supportedEffortLevels: ['low', 'xhigh'] },
+    ])).toEqual([
+      { id: 'low', name: 'Low' },
+      { id: 'xhigh', name: 'Extra High' },
+      { id: 'max', name: 'Max' },
+    ])
   })
 })

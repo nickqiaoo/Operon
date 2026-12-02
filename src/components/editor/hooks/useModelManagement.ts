@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { effortOptionsForModel, useProviderModels, type ProviderModelsResponse } from '@/lib/provider-queries';
+import { effortOptionsForModel } from '@/lib/effort-levels';
+import { useProviderModels, type ProviderModelsResponse } from '@/lib/provider-queries';
 
 export interface DynamicModel {
   id: string;
@@ -9,6 +10,7 @@ export interface DynamicModel {
   group: string;
   hasThinking: boolean;
   supportedEffortLevels?: string[];
+  defaultEffort?: string;
   supportsAutoMode?: boolean;
   supportsFastMode?: boolean;
   supportsAdaptiveThinking?: boolean;
@@ -96,7 +98,6 @@ function deriveProviderCatalog(providerId: string, data: ProviderModelsResponse)
   const effortConfig = data.configOptions?.find((c) => c.category === 'thought_level');
   const modeConfigOpt = data.configOptions?.find((c) => c.category === 'mode');
   const serviceTierConfigOpt = data.configOptions?.find((c) => c.category === 'service_tier');
-  const hasThinking = !!effortConfig;
 
   const modes = modeConfigOpt?.options?.length
     ? modeConfigOpt.options.map((o) => ({ value: o.value, label: o.name, description: o.description }))
@@ -134,17 +135,14 @@ function deriveProviderCatalog(providerId: string, data: ProviderModelsResponse)
   const models: DynamicModel[] = [];
   if (modelConfigOpt?.options?.length) {
     for (const opt of modelConfigOpt.options) {
-      // Prefer per-model effort info when the provider supplies it.
-      const modelHasThinking = opt.supportedEffortLevels
-        ? opt.supportedEffortLevels.length > 0
-        : hasThinking;
       models.push({
         id: opt.value, label: opt.name,
         providerId,
         provider: opt.providerLogo ?? providerLogo,
         group: opt.providerLabel ?? providerLabel,
-        hasThinking: modelHasThinking,
+        hasThinking: !!opt.supportedEffortLevels?.length,
         supportedEffortLevels: opt.supportedEffortLevels,
+        defaultEffort: opt.defaultEffort,
         supportsAutoMode: opt.supportsAutoMode,
         supportsFastMode: opt.supportsFastMode,
         supportsAdaptiveThinking: opt.supportsAdaptiveThinking,
@@ -191,8 +189,8 @@ export function useModelManagement(
   const availableModels = catalog?.models ?? NO_MODELS;
   // Not loaded yet, or the agent is still starting (the server answers
   // `modelsPending` with an empty model list). Saved selections must not be
-  // checked against this stand-in catalog: with no model picked the effort list
-  // drops xhigh / max, and the mode list may be the bare default, so a
+  // checked against this stand-in catalog: with no model picked there is no
+  // effort list, and the mode list may be the bare default, so a
   // remembered choice read as invalid and was replaced for good.
   const catalogPending = !modelsData || modelsData.modelsPending === true;
   const providerConfigs = useMemo(
@@ -285,9 +283,15 @@ export function useModelManagement(
   const currentServiceTier = currentProviderId ? (currentServiceTiers[currentProviderId] ?? '') : '';
   const thinkingEffortOptions = useMemo(() => effortOptionsForModel(
     currentProviderConfig?.thinkingEfforts ?? [],
-    selectedModel?.id,
     selectedModel?.supportedEffortLevels,
-  ), [currentProviderConfig?.thinkingEfforts, selectedModel?.id, selectedModel?.supportedEffortLevels]);
+  ), [currentProviderConfig?.thinkingEfforts, selectedModel?.supportedEffortLevels]);
+  // What a saved effort may be checked against. Undefined while the list loads, and for a model
+  // that isn't in it: there the saved effort is all there is to go by.
+  const modelListed = availableModels.some((item) => item.id === selectedModel?.id);
+  const thinkingEffortValues = useMemo(
+    () => catalogPending || !modelListed ? undefined : thinkingEffortOptions.map((option) => option.value),
+    [catalogPending, modelListed, thinkingEffortOptions],
+  );
   const commands = currentProviderConfig?.commands ?? [];
   const skills = currentProviderConfig?.skills ?? [];
   const slashCommands = currentProviderConfig?.slashCommands ?? NO_SLASH_COMMANDS;
@@ -331,7 +335,7 @@ export function useModelManagement(
     currentProviderConfig,
     modeOptions, currentMode,
     serviceTierOptions, currentServiceTier,
-    thinkingEffortOptions,
+    thinkingEffortOptions, thinkingEffortValues,
     catalogPending,
     setMode,
     setServiceTier, toggleFastMode,
