@@ -81,3 +81,21 @@ func TestDelegationPublicKeyRegistrationFormat(t *testing.T) {
 		t.Fatal("invalid delegation key validation")
 	}
 }
+
+func TestValidNodeDevice(t *testing.T) {
+	for _, d := range []string{
+		"macmini", "macbook-air", "macbook-pro", "macbook-neo", "macbook",
+		"imac", "macstudio", "macpro", "server",
+		"windows-laptop", "windows-desktop", "linux-laptop", "linux-desktop",
+		"laptop", "computer",
+	} {
+		if !validNodeDevice(d) {
+			t.Fatalf("expected %q to be valid", d)
+		}
+	}
+	for _, d := range []string{"", "Mac16,10", "server ", "unknown", "../etc"} {
+		if validNodeDevice(d) {
+			t.Fatalf("expected %q to be invalid", d)
+		}
+	}
+}

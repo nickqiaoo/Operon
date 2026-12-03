@@ -1,11 +1,14 @@
 import { QueuedFollowup } from '../../queued-followup.js'
 import { randomUUID } from 'node:crypto'
+import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import type * as acp from '@agentclientprotocol/sdk/unstable'
 import type { RuntimeContext } from '../../context.js'
 import { createRuntimeLogger } from '../../logger.js'
 import type {
   AgentInput,
   AgentSession,
+  InjectOptions,
+  InputDeliveryReceipt,
   McpServerInfo,
   McpStatusControl,
   PermissionDecision,
@@ -18,8 +21,8 @@ import type {
   SessionPatchApplied,
   SlashCommandItem,
 } from '../../types.js'
-import { UserFacingRuntimeError } from '../../types.js'
-import { toUserMessages } from '../../utils/agent-input.js'
+import { RuntimeInjectionUnavailableError, UserFacingRuntimeError } from '../../types.js'
+import { inputText, toUserMessages } from '../../utils/agent-input.js'
 import { AsyncQueue } from './async-queue.js'
 import { toSlashCommands } from './commands.js'
 import { configValues, findConfigOption, thinkingConfig } from './config-options.js'
@@ -28,7 +31,8 @@ import { acquireAcpConnection, disposeAllAcpConnections, isRetiredConnection } f
 import { AcpEventMapper } from './event-mapper.js'
 import { convertToAcpPrompt, prependTextToPrompt } from './message-mapper.js'
 import { choiceAnswer, isChoiceRequest, selectChoiceOption } from './permission-choice.js'
-import type { AcpProviderConfig } from './types.js'
+import { SteerReadTracker } from './steer-read-tracker.js'
+import type { AcpProviderConfig, AcpSteering } from './types.js'
 
 interface PendingDecision {
   resolve: (response: acp.RequestPermissionResponse) => void
@@ -36,6 +40,41 @@ interface PendingDecision {
   toolCallId: string
   /** Asked as a question rather than Allow/Deny (see ./permission-choice.ts). */
   choice: boolean
+}
+
+/**
+ * How long a steer sent as a second `session/prompt` waits to hear that the agent
+ * took it (the earlier prompt is answered) or refused it, before it counts as taken.
+ */
+const STEER_ACK_WAIT_MS = 1_000
+
+/** How long a turn stays open for the one an agent is about to start itself (`AcpSteering.ownTurn`). */
+const OWN_TURN_WAIT_MS = 2_000
+
+type PromptOutcome =
+  | { ok: true; stopReason: acp.StopReason; meta?: Record<string, unknown>; usage?: acp.PromptResponse['usage'] }
+  | { ok: false; error: Error }
+
+interface ActiveTurn {
+  queue: AsyncQueue<RuntimeStreamPart>
+  mapper: AcpEventMapper
+  reads: SteerReadTracker
+  /** What keeps the turn open: prompts, deliveries and the agent's own turns not over yet. */
+  inFlight: number
+  /** Prompts (ours or the agent's own) still running, out of `inFlight`. */
+  prompts: number
+  /** How the latest prompt to end did; the turn ends that way once nothing is in flight. */
+  outcome: PromptOutcome | undefined
+  aborted: boolean
+  /** FIFO waiters notified when an earlier prompt resolves (turn handoff). */
+  handoffWaiters: Array<() => void>
+  ownTurns: Set<string>
+  /** How many of those ever started. */
+  ownTurnCount: number
+  /** Set while the turn is held open for the agent's own turn to start. */
+  ownTurnTimer: ReturnType<typeof setTimeout> | undefined
+  settled: Promise<void>
+  resolveSettled: () => void
 }
 
 /** Convert the host's transport-agnostic MCP map into ACP `McpServer[]`. */
@@ -140,8 +179,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private canCloseSession = false
   private sessionId: string | undefined
   private initPromise: Promise<void> | null = null
-  private activeQueue: AsyncQueue<RuntimeStreamPart> | null = null
-  private activeMapper: AcpEventMapper | null = null
+  private activeTurn: ActiveTurn | null = null
   private didPrependInstructions = false
   /** The instructions went with the session request (system prompt), not the first prompt. */
   private instructionsInSession = false
@@ -152,6 +190,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private contextWindows = new Map<string, number>()
   /** Latest `available_commands_update`, surfaced through getDescriptorPatch. */
   private slashCommands: SlashCommandItem[] = []
+
+  readonly steer?: (input: AgentInput, options?: InjectOptions) => Promise<InputDeliveryReceipt>
+  readonly inject?: (text: string, options?: InjectOptions) => Promise<void>
 
   constructor(
     params: SessionOptions,
@@ -170,6 +211,12 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     // back here on the next run. Holding it before `connect()` is what lets the
     // session resume the agent's own history instead of starting a blank one.
     this.sessionId = params.resume
+    // Only expose `steer` on providers that genuinely support non-interrupting
+    // mid-turn steering — hosts inspect `session.steer` to choose steer vs followup.
+    if (config.features.steer && config.steering) {
+      this.steer = (input, options) => this.sendSteer(input, options)
+      this.inject = async (text, options) => { await this.sendSteer(text, options) }
+    }
   }
 
   get id(): string | undefined {
@@ -200,7 +247,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     return {
       ...(this.configOptions !== undefined ? thinkingConfig(this.configOptions) : {}),
       currentModelId: this.currentModelId,
-      currentModeId: findConfigOption(this.configOptions ?? [], 'mode')?.currentValue ?? this.activeMapper?.getCurrentModeId() ?? this.currentModeId,
+      currentModeId: findConfigOption(this.configOptions ?? [], 'mode')?.currentValue ?? this.activeTurn?.mapper.getCurrentModeId() ?? this.currentModeId,
       // Only override the descriptor's static list once the agent has actually
       // told us its commands; an empty patch would blank the menu.
       ...(this.slashCommands.length > 0 ? { slashCommands: this.slashCommands } : {}),
@@ -209,7 +256,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
   private readonly followups = new QueuedFollowup()
 
-  async followup(text: AgentInput, options?: import('../../types.js').InjectOptions) {
+  async followup(text: AgentInput, options?: InjectOptions) {
     return this.followups.accept(text, options)
   }
 
@@ -217,8 +264,145 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     return this.followups.run(input, options, (next, opts) => this.runTurn(next, opts?.signal))
   }
 
+  private async sendSteer(input: AgentInput, options?: InjectOptions): Promise<InputDeliveryReceipt> {
+    const turn = this.activeTurn
+    const { connection, sessionId } = this
+    if (!turn || turn.aborted || !connection || !sessionId) {
+      throw new RuntimeInjectionUnavailableError(`No active ${this.config.label} turn to steer`)
+    }
+
+    const id = options?.id ?? randomUUID()
+    const conversion = convertToAcpPrompt(toUserMessages(input))
+    for (const warning of conversion.warnings) this.logger.warn(`[message-mapper] ${warning.message}`)
+
+    const { deliver } = this.config.steering ?? {}
+    const texts = conversion.prompt.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    // An agent's own steering method takes text; anything else waits for the turn to end.
+    if (deliver && texts.length < conversion.prompt.length) return this.followup(input, options)
+
+    // Only a caller that named the message can match the marker to it.
+    if (options?.id) turn.reads.accept({ id, text: inputText(input) })
+    if (deliver) await this.steerWith(deliver, turn, connection, { sessionId, text: texts.join('\n\n'), id })
+    else await this.steerWithPrompt(turn, conversion.prompt, id, input, options)
+
+    return { delivery: 'accepted', mode: 'steer', ...(options?.id ? { id: options.id } : {}) }
+  }
+
+  private async steerWith(
+    deliver: NonNullable<AcpSteering['deliver']>,
+    turn: ActiveTurn,
+    connection: AcpConnection,
+    message: { sessionId: string; text: string; id: string },
+  ): Promise<void> {
+    // Held open until the agent answers: the prompt may end meanwhile.
+    turn.inFlight += 1
+    const ownTurnsBefore = turn.ownTurnCount
+    try {
+      await deliver((method, params) => connection.agent.request<unknown>(method, params), message)
+      // Taken once the turn's prompt had already ended, it gets a turn of its own.
+      if (turn.prompts === 0 && turn.ownTurnCount === ownTurnsBefore) this.awaitOwnTurn(turn)
+    } catch (error) {
+      turn.reads.forget(message.id)
+      throw this.steerRefusal(error)
+    } finally {
+      this.release(turn)
+    }
+  }
+
+  private async steerWithPrompt(
+    turn: ActiveTurn,
+    prompt: acp.ContentBlock[],
+    id: string,
+    input: AgentInput,
+    options?: InjectOptions,
+  ): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
+      let waiting = true
+      const stopWaiting = (): boolean => {
+        if (!waiting) return false
+        waiting = false
+        clearTimeout(timer)
+        turn.handoffWaiters = turn.handoffWaiters.filter((waiter) => waiter !== onTaken)
+        return true
+      }
+      const onTaken = (): void => {
+        if (stopWaiting()) resolve()
+      }
+      const timer = setTimeout(onTaken, STEER_ACK_WAIT_MS)
+      timer.unref?.()
+      turn.handoffWaiters.push(onTaken)
+
+      this.dispatchPrompt(turn, prompt, (outcome) => {
+        if (outcome.ok) {
+          if (!waiting) return false
+          onTaken()
+          return true
+        }
+        if (stopWaiting()) {
+          turn.reads.forget(id)
+          reject(this.steerRefusal(outcome.error))
+          return true
+        }
+        // Refused after it was reported as taken, with the turn still going: the
+        // agent has not run it, so it follows this turn rather than disappear.
+        if (turn.inFlight <= 1 || turn.aborted || !(outcome.error instanceof RequestError)) return false
+        turn.reads.forget(id)
+        try {
+          this.followups.accept(input, options)
+          this.logger.warn(`${this.config.label} refused a steer late; it runs after this turn: ${outcome.error.message}`)
+        } catch {
+          turn.queue.push({ type: 'error', error: outcome.error })
+        }
+        return true
+      })
+    })
+  }
+
+  /** A JSON-RPC error is the agent saying no: nothing was delivered, so the host may retry or queue it. */
+  private steerRefusal(error: unknown): Error {
+    if (error instanceof RuntimeInjectionUnavailableError || !(error instanceof RequestError)) return normalizeAcpError(error)
+    return new RuntimeInjectionUnavailableError(`${this.config.label} did not take the message: ${describeError(error)}`, { cause: error })
+  }
+
+  /** Keep the turn open until the agent's own turn starts, so its output lands in this stream. */
+  private awaitOwnTurn(turn: ActiveTurn): void {
+    if (turn.aborted || turn.ownTurnTimer || !this.config.steering?.ownTurn) return
+    turn.inFlight += 1
+    turn.ownTurnTimer = setTimeout(() => {
+      this.logger.warn(`${this.config.label} started no turn for a message sent as the last one ended`)
+      this.stopAwaitingOwnTurn(turn)
+    }, OWN_TURN_WAIT_MS)
+    turn.ownTurnTimer.unref?.()
+  }
+
+  private stopAwaitingOwnTurn(turn: ActiveTurn): void {
+    if (!turn.ownTurnTimer) return
+    clearTimeout(turn.ownTurnTimer)
+    turn.ownTurnTimer = undefined
+    this.release(turn)
+  }
+
+  private handleExtNotification(method: string, params: Record<string, unknown>): void {
+    const turn = this.activeTurn
+    const event = turn && this.config.steering?.ownTurn?.(method, params)
+    if (!event) return
+    if (event.type === 'started') {
+      if (turn.ownTurns.has(event.id)) return
+      turn.ownTurns.add(event.id)
+      turn.ownTurnCount += 1
+      turn.inFlight += 1
+      turn.prompts += 1
+      this.stopAwaitingOwnTurn(turn)
+      return
+    }
+    if (!turn.ownTurns.delete(event.id)) return
+    this.endPrompt(turn, event.error !== undefined
+      ? { ok: false, error: new Error(event.error) }
+      : { ok: true, stopReason: event.stopReason, ...(event.meta ? { meta: event.meta } : {}) })
+  }
+
   private async *runTurn(input: AgentInput, signal: AbortSignal | undefined): AsyncIterable<RuntimeStreamPart> {
-    if (this.activeQueue) {
+    if (this.activeTurn) {
       throw new Error(`A ${this.config.label} turn is already in progress`)
     }
 
@@ -253,8 +437,24 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.config.parseContextTokens,
       this.contextWindows.get(this.currentModelId),
     )
-    this.activeQueue = queue
-    this.activeMapper = mapper
+    let resolveSettled!: () => void
+    const settled = new Promise<void>((resolve) => { resolveSettled = resolve })
+    const turn: ActiveTurn = {
+      queue,
+      mapper,
+      reads: new SteerReadTracker(this.config.steering ?? {}),
+      inFlight: 0,
+      prompts: 0,
+      outcome: undefined,
+      aborted: false,
+      handoffWaiters: [],
+      ownTurns: new Set(),
+      ownTurnCount: 0,
+      ownTurnTimer: undefined,
+      settled,
+      resolveSettled,
+    }
+    this.activeTurn = turn
 
     queue.push({ type: 'start' })
     for (const part of mapper.startStep()) queue.push(part)
@@ -266,39 +466,82 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const handleAbort = () => this.abort()
     signal?.addEventListener('abort', handleAbort, { once: true })
 
-    const promptPromise = this.runPrompt(conversion.prompt, mapper, queue).finally(() => {
+    this.dispatchPrompt(turn, conversion.prompt)
+    const turnDone = turn.settled.finally(() => {
       signal?.removeEventListener('abort', handleAbort)
-      if (this.activeQueue === queue) this.activeQueue = null
-      if (this.activeMapper === mapper) this.activeMapper = null
+      if (this.activeTurn === turn) this.activeTurn = null
       queue.close()
     })
 
     try {
       for await (const part of queue) yield part
-      await promptPromise
+      await turnDone
     } finally {
       signal?.removeEventListener('abort', handleAbort)
     }
   }
 
-  private async runPrompt(
+  /**
+   * Send a `session/prompt` as part of `turn`. `onSettled` sees the answer first;
+   * returning true means it dealt with it and the turn should not.
+   */
+  private dispatchPrompt(
+    turn: ActiveTurn,
     prompt: acp.ContentBlock[],
-    mapper: AcpEventMapper,
-    queue: AsyncQueue<RuntimeStreamPart>,
-  ): Promise<void> {
-    const connection = this.connection
-    if (!connection || !this.sessionId) {
-      queue.push({ type: 'error', error: new Error(`${this.config.label} runtime is not initialized`) })
-      return
+    onSettled?: (outcome: PromptOutcome) => boolean,
+  ): void {
+    const { connection, sessionId } = this
+    turn.inFlight += 1
+    turn.prompts += 1
+    this.logger.info(`Prompting ${this.config.providerId} session ${sessionId} (model=${this.currentModelId}, mode=${this.currentModeId})`)
+    const answer: Promise<acp.PromptResponse> = connection && sessionId
+      ? connection.agent.request('session/prompt', { sessionId, prompt })
+      : Promise.reject(new Error(`${this.config.label} runtime is not initialized`))
+    void answer.then(
+      (result) => {
+        const outcome: PromptOutcome = {
+          ok: true,
+          stopReason: result.stopReason,
+          ...(result._meta ? { meta: result._meta } : {}),
+          ...(result.usage ? { usage: result.usage } : {}),
+        }
+        // A steer answered while still unconfirmed confirms itself; any other
+        // answer hands the turn over to the next steer in line.
+        if (!onSettled?.(outcome)) turn.handoffWaiters.shift()?.()
+        this.endPrompt(turn, outcome)
+      },
+      (reason: unknown) => {
+        const error = normalizeAcpError(reason)
+        this.logger.error(`Prompt failed for ${this.config.providerId} session ${sessionId}: ${describeError(reason)}`)
+        // A refused steer does not decide how the turn it was meant for ends.
+        if (onSettled?.({ ok: false, error })) {
+          turn.prompts -= 1
+          this.release(turn)
+          return
+        }
+        this.endPrompt(turn, { ok: false, error })
+      },
+    )
+  }
+
+  private endPrompt(turn: ActiveTurn, outcome: PromptOutcome): void {
+    turn.prompts -= 1
+    turn.outcome = outcome
+    if (outcome.ok) turn.mapper.recordPromptUsage(outcome.meta, outcome.usage)
+    this.release(turn)
+  }
+
+  /** One thing less in flight; the last one ends the turn. */
+  private release(turn: ActiveTurn): void {
+    turn.inFlight -= 1
+    if (turn.inFlight > 0) return
+    const { outcome } = turn
+    if (outcome?.ok) {
+      for (const part of turn.mapper.finalize(outcome.stopReason)) turn.queue.push(part)
+    } else if (outcome) {
+      turn.queue.push({ type: 'error', error: outcome.error })
     }
-    try {
-      this.logger.info(`Prompting ${this.config.providerId} session ${this.sessionId} (model=${this.currentModelId}, mode=${this.currentModeId})`)
-      const result = await connection.agent.request('session/prompt', { sessionId: this.sessionId, prompt })
-      for (const part of mapper.finalize(result.stopReason, result._meta ?? undefined, result.usage)) queue.push(part)
-    } catch (error) {
-      this.logger.error(`Prompt failed for ${this.config.providerId} session ${this.sessionId}: ${describeError(error)}`)
-      queue.push({ type: 'error', error: normalizeAcpError(error) })
-    }
+    turn.resolveSettled()
   }
 
   private async ensureConnected(): Promise<void> {
@@ -361,19 +604,27 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
             return
           }
           if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
-          if (!this.activeMapper || !this.activeQueue) return
-          for (const part of this.activeMapper.handleUpdate(this.withToolTitle(params.update), params._meta ?? undefined)) {
-            this.activeQueue.push(part)
+          const turn = this.activeTurn
+          if (!turn) return
+          const meta = params._meta ?? undefined
+          for (const read of turn.reads.before(params.update, meta)) {
+            for (const part of turn.mapper.injectedInput(read.id, read.text)) turn.queue.push(part)
           }
+          for (const part of turn.mapper.handleUpdate(this.withToolTitle(params.update), meta)) {
+            turn.queue.push(part)
+          }
+          turn.reads.after(params.update, turn.mapper.hasRunningTools())
         },
+        onExtNotification: (method: string, params: Record<string, unknown>) => this.handleExtNotification(method, params),
         onRequestPermission: (params: acp.RequestPermissionRequest) =>
           this.handlePermissionRequest(params),
         onExit: (error?: Error) => {
           if (error) {
             this.logger.error(`${this.config.label} agent exited: ${describeError(error)}`)
-            this.activeQueue?.push({ type: 'error', error })
+            this.activeTurn?.queue.push({ type: 'error', error })
           }
-          this.activeQueue?.close()
+          this.activeTurn?.queue.close()
+          this.activeTurn?.resolveSettled()
           // Let go of the dead process, so the next message starts another and
           // resumes there instead of failing for as long as the chat is open.
           if (this.connection !== connection) return
@@ -608,7 +859,8 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     params: acp.RequestPermissionRequest,
   ): Promise<acp.RequestPermissionResponse> {
     const approvalId = randomUUID()
-    if (!this.activeMapper || !this.activeQueue) {
+    const turn = this.activeTurn
+    if (!turn) {
       this.logger.warn(`[approval] auto-reject ${approvalId} — no active turn`)
       const optionId = selectPermissionOption(params.options, { type: 'deny' })
       return optionId
@@ -618,8 +870,8 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
     const choice = isChoiceRequest(params.options)
     const toolCall = this.withToolTitle(params.toolCall)
-    for (const part of this.activeMapper.handlePermissionRequest(approvalId, toolCall, params.options)) {
-      this.activeQueue.push(part)
+    for (const part of turn.mapper.handlePermissionRequest(approvalId, toolCall, params.options)) {
+      turn.queue.push(part)
     }
     this.logger.info(
       `[approval] enqueue ${approvalId} (${toolCall.title ?? toolCall.kind ?? 'tool'}` +
@@ -644,10 +896,11 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const optionId = pending.choice
       ? selectChoiceOption(pending.options, decision)
       : selectPermissionOption(pending.options, decision)
-    if (pending.choice && this.activeMapper && this.activeQueue) {
+    const turn = this.activeTurn
+    if (pending.choice && turn) {
       const answer = pending.options.find((option) => option.optionId === optionId)
       const answered = answer && choiceAnswer(decision) ? answer.name : undefined
-      for (const part of this.activeMapper.resolveChoice(pending.toolCallId, answered)) this.activeQueue.push(part)
+      for (const part of turn.mapper.resolveChoice(pending.toolCallId, answered)) turn.queue.push(part)
     }
     this.logger.info(`Resolving approval ${approvalId} with ${decision.type} → optionId=${optionId ?? 'cancelled'}`)
     pending.resolve(
@@ -665,7 +918,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       }
       this.pendingDecisions.clear()
     }
-    if (!this.activeQueue) return
+    if (!this.activeTurn) return
+    this.activeTurn.aborted = true
+    this.stopAwaitingOwnTurn(this.activeTurn)
     this.logger.info(`Abort requested for ${this.config.providerId} session ${this.sessionId}`)
     void this.connection.agent.notify('session/cancel', { sessionId: this.sessionId }).catch((error) => {
       this.logger.warn(`Failed to cancel ${this.config.label} turn: ${describeError(error)}`)
@@ -708,7 +963,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       pending.resolve({ outcome: { outcome: 'cancelled' } })
     }
     this.pendingDecisions.clear()
-    this.activeQueue?.close()
+    this.activeTurn?.queue.close()
+    this.activeTurn?.resolveSettled()
+    this.activeTurn = null
     this.detachConnection()
   }
 

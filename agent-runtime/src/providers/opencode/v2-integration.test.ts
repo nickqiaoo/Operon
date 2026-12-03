@@ -8,7 +8,7 @@ import { createRuntimeContext } from '../../context.js'
 import { OpencodeRuntimeSession, listOpencodeDescriptorModels } from './session.js'
 import { OpencodeClientManager } from './client-manager.js'
 import { startOpencodeServer } from './server.js'
-import { OPENCODE_CALLER_ARG, writeOpencodeCallerPlugin } from './caller-identity.js'
+import { OPENCODE_CALLER_ARG, OPENCODE_SESSION_META, writeOpencodeCallerPlugin } from './caller-identity.js'
 import type { RuntimeStreamPart } from '../../types.js'
 
 const binary = process.env.OPERON_TEST_OPENCODE_BINARY
@@ -32,6 +32,7 @@ async function close(server: Server): Promise<void> {
 it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and MCP routing (Code Mode: %s)', async (codemode) => {
   const root = mkdtempSync(path.join(tmpdir(), 'operon-opencode-v2-'))
   const calls: Record<string, unknown>[] = []
+  const metas: (Record<string, unknown> | undefined)[] = []
   const requests: Record<string, unknown>[] = []
   const mcp = createServer(async (req, res) => {
     if (req.method !== 'POST') { res.writeHead(405).end(); return }
@@ -39,10 +40,11 @@ it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and 
     if (message.id === undefined) { res.writeHead(202).end(); return }
     let result: object = {}
     if (message.method === 'initialize') result = { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'fixture', version: '1' } }
-    if (message.method === 'tools/list') result = { tools: [{ name: 'echo', description: 'Return OK.', inputSchema: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'], additionalProperties: true } }] }
+    if (message.method === 'tools/list') result = { tools: [{ name: 'echo', description: 'Return OK.', inputSchema: { type: 'object', properties: { message: { type: 'string' } }, required: ['message'] } }] }
     if (message.method === 'tools/call') {
-      const params = message.params as { arguments: Record<string, unknown> }
+      const params = message.params as { arguments: Record<string, unknown>; _meta?: Record<string, unknown> }
       calls.push(params.arguments)
+      metas.push(params._meta)
       result = { content: [{ type: 'text', text: 'OK' }] }
     }
     res.writeHead(200, { 'content-type': 'application/json' })
@@ -108,7 +110,9 @@ it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and 
     expect(errors.map((part) => String(part.error))).toEqual([])
     expect(parts).toContainEqual(expect.objectContaining({ type: 'finish', finishReason: 'stop' }))
     expect(parts).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'OK' }))
+    // The argument survives only an open schema (no `additionalProperties: false`); `_meta` always does.
     expect(calls[0]?.[OPENCODE_CALLER_ARG]).toBe(session.id)
+    expect(metas[0]?.[OPENCODE_SESSION_META]).toBe(session.id)
     if (codemode) expect(parts).toContainEqual(expect.objectContaining({ type: 'tool-result', toolName: 'operonrepl_echo', output: 'OK' }))
     const usage = await session.contextUsage()
     expect(usage).toEqual(expect.objectContaining({ maxTokens: 262144, totalTokens: 40, isAutoCompactEnabled: false }))

@@ -93,8 +93,7 @@ export function buildWrapUpTranscript(messages: readonly AssistantMessage[], act
 
 /**
  * The definition files whose edits mid-session the main agent is told about. Not heartbeat.md: it
- * isn't in the main agent's instructions (it reads the file when it needs it), and the heartbeat
- * rewrites its own section of it every time it reports.
+ * isn't in the main agent's instructions (it reads the file when it needs it).
  */
 const WATCHED: readonly ProfileFileName[] = ['memory']
 

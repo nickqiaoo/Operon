@@ -46,8 +46,6 @@ export interface HeartbeatArgs {
   findings: Array<{ text: string; urgent: boolean }>
   /** Checklist sections (by heading) that could not be done this time, and why. */
   unchecked?: Array<{ check: string; reason: string }>
-  /** The "Already told" section of heartbeat.md as it should be after this check, without its heading. Absent: left as it is. */
-  told?: string
 }
 
 /** The schedule tools' view of the assistant (schedule.ts does the work). */
@@ -794,7 +792,7 @@ const scheduleList = defineTool({
 const scheduleCreate = defineTool({
   name: 'schedule_create',
   description:
-    'Set up something to do at set times and report on — a morning brief, a weekly summary. Each run is a helper working on its own with `prompt`, and you get its result to pass on. Not for "tell me if X happens": that goes under "In progress" in memory.md, which the background check watches.',
+    'Set up something to do at set times and report on — a morning brief, a weekly summary. Each run is a helper working on its own with `prompt`, and you get its result to pass on. Not for "tell me if X happens": that is a section in heartbeat.md, which the background check works through.',
   parameters: z.object({
     name: z.string().describe("Short name in the user's language, shown in their schedule list"),
     prompt: z.string().describe('Complete instructions for each run; the helper cannot see this conversation'),
@@ -878,16 +876,16 @@ const finishTask = defineTool({
 const heartbeatDone = defineTool({
   name: 'heartbeat_finish',
   description:
-    'Background checks only: call exactly once, at the end of the check. List only what is worth interrupting the user for now — an empty list is the usual, right answer.',
+    'Background checks only: call exactly once, at the end of the check. List what the checklist says is worth telling and is so now — an empty list is the usual, right answer.',
   parameters: z.object({
     findings: z
       .array(
         z.object({
-          text: z.string().describe("One or two sentences in the user's language, with the specifics: who, what, when"),
+          text: z.string().describe("One or two sentences in the user's language, with the specifics: who, what, since when (an alert: its rule, machine, severity and start time). The assistant has only this to tell the same thing from a new one"),
           urgent: z.boolean().describe('The user needs it within the hour: a security alert, something due today, something about to be gone'),
         }),
       )
-      .describe('Empty when there is nothing new worth saying'),
+      .describe('Empty when nothing is'),
     unchecked: z
       .array(
         z.object({
@@ -897,9 +895,6 @@ const heartbeatDone = defineTool({
       )
       .optional()
       .describe('Checklist sections you could not do this time. Never leave one out: an empty findings list alone reads as "nothing new"'),
-    told: z
-      .string()
-      .describe('The "Already told" section as it should be now, without its heading — the whole of it, every time, even unchanged. Empty only when nothing told is still so and nothing waits for quiet hours'),
   }),
   roles: ['heartbeat'],
   run: (args, caller, host) => (host.heartbeatDone(caller.id ?? '', args) ? 'Recorded. Stop now.' : failure('No check is running in this session.')),

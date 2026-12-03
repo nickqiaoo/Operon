@@ -151,9 +151,14 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
     permissions: true,
     // `promptCapabilities` advertises image + embeddedContext.
     attachments: true,
-    injection: false,
+    injection: true,
+    steer: true,
     sessionResume: true,
   },
+  // A second `session/prompt` mid-turn steers: agy answers the first one and
+  // carries on with the same run, tools included. It refuses one while a
+  // permission or question is waiting (checked on 1.5.22).
+  steering: { usageEndsResponse: true },
   modelProbe: 'session',
   probeModelEfforts: true,
   extractModels: extractAntigravityModels,

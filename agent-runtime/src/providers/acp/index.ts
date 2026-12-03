@@ -1,5 +1,7 @@
 export type {
   AcpProviderConfig,
+  AcpSteering,
+  AcpOwnTurnEvent,
   AcpModelDiscovery,
   AcpDiscoveryContext,
   AcpModelProbe,

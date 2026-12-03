@@ -3,6 +3,7 @@ import type * as acp from '@agentclientprotocol/sdk/unstable'
 import { buildStreamMessageMetadata } from '../../stream-message-metadata.js'
 import type { RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
+import { addUsage } from '../../utils/add-usage.js'
 import { CHOICE_QUESTION_ID, CHOICE_TOOL_NAME, choiceQuestionInput, isChoiceRequest } from './permission-choice.js'
 
 type FinishReason = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['finishReason']
@@ -191,6 +192,7 @@ export class AcpEventMapper {
   private readonly toolStates = new Map<string, ToolState>()
   private currentModeId: string | undefined
   private latestUsage: RuntimeUsage = zeroUsage()
+  private hasRecordedUsage = false
   /** Live context size from the last `session/update` that carried one. */
   private latestContextTokens: number | undefined
   /** Cumulative session cost from the last `usage_update` that carried one. */
@@ -529,6 +531,38 @@ export class AcpEventMapper {
     return parts
   }
 
+  /**
+   * Fold usage from a settled `session/prompt` response into this turn's total.
+   *
+   * Mid-turn steering can settle more than one `session/prompt` inside a single
+   * turn (e.g. Antigravity resolves the earlier prompt with its partial usage
+   * when handing ownership to the steer prompt, then reports the remainder on
+   * the final prompt). Summing each response keeps the turn's reported usage
+   * accurate without changing single-prompt turns.
+   */
+  recordPromptUsage(resultMeta?: Record<string, unknown>, usage?: acp.PromptResponse['usage']): void {
+    const resolved = usage ? acpUsageToRuntime(usage) : this.parseUsage?.(resultMeta)
+    if (!resolved) return
+    this.latestUsage = this.hasRecordedUsage ? addUsage(this.latestUsage, resolved) : resolved
+    this.hasRecordedUsage = true
+  }
+
+  /** The model read a steered message here: what streamed before it was written without it. */
+  injectedInput(id: string, text: string): RuntimeStreamPart[] {
+    const parts: RuntimeStreamPart[] = []
+    this.closeOpenContent(parts)
+    parts.push({ type: 'injected-input', id, text })
+    return parts
+  }
+
+  /** A tool call that has not come back yet. */
+  hasRunningTools(): boolean {
+    for (const state of this.toolStates.values()) {
+      if (state.inputStarted && !state.resultEmitted) return true
+    }
+    return false
+  }
+
   finalize(stopReason: StopReason | undefined, resultMeta?: Record<string, unknown>, usage?: acp.PromptResponse['usage']): RuntimeStreamPart[] {
     const parts: RuntimeStreamPart[] = []
     const finishReason = mapStopReason(stopReason)
@@ -552,11 +586,7 @@ export class AcpEventMapper {
       state.resultEmitted = true
     }
 
-    if (usage) {
-      this.latestUsage = acpUsageToRuntime(usage)
-    } else {
-      this.latestUsage = this.parseUsage?.(resultMeta) ?? this.latestUsage
-    }
+    this.recordPromptUsage(resultMeta, usage)
 
     if (this.stepStarted) {
       this.emitMessageMetadata(parts)

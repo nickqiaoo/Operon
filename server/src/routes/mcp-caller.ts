@@ -13,7 +13,7 @@
  */
 import type { HttpBindings } from '@hono/node-server'
 import type { Context } from 'hono'
-import { OPENCODE_CALLER_ARG, resolveOpencodeCaller } from '@operon/agent-runtime/opencode'
+import { OPENCODE_CALLER_ARG, OPENCODE_SESSION_META, resolveOpencodeCaller } from '@operon/agent-runtime/opencode'
 import { readJsonBody } from './mcp-http.js'
 import {
   ASSISTANT_KEY_PARAM,
@@ -33,25 +33,37 @@ export type McpCallerResolution =
   | { ok: true; chatId: number | null; body: unknown; assistantWorker?: string }
   | { ok: false; response: Response }
 
-type JsonRpcMessage = { id?: unknown; method?: unknown; params?: { arguments?: unknown } }
+type JsonRpcMessage = { id?: unknown; method?: unknown; params?: { arguments?: unknown; _meta?: unknown } }
 
 function parseChatId(raw: string | undefined): number | null {
   const value = Number(raw ?? '')
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-/** Remove the caller argument from every tools/call in the body; return its value and the call id. */
+function sessionFromMeta(meta: unknown): string | undefined {
+  if (!meta || typeof meta !== 'object') return undefined
+  const value = (meta as Record<string, unknown>)[OPENCODE_SESSION_META]
+  return typeof value === 'string' && value ? value : undefined
+}
+
+/**
+ * Remove the caller argument from every tools/call in the body; return its value and the call id.
+ * Without the argument, the session OpenCode names in `_meta` stands in for it.
+ */
 export function takeCallerArg(body: unknown): { caller?: string; requestId?: unknown } {
   const messages = Array.isArray(body) ? body : [body]
   let found: { caller?: string; requestId?: unknown } = {}
   for (const message of messages as JsonRpcMessage[]) {
     if (!message || typeof message !== 'object' || message.method !== 'tools/call') continue
     const args = message.params?.arguments
-    if (!args || typeof args !== 'object' || !(OPENCODE_CALLER_ARG in args)) continue
-    const record = args as Record<string, unknown>
-    const value = record[OPENCODE_CALLER_ARG]
-    delete record[OPENCODE_CALLER_ARG]
-    if (found.caller === undefined) found = { caller: typeof value === 'string' ? value : '', requestId: message.id }
+    let caller = sessionFromMeta(message.params?._meta)
+    if (args && typeof args === 'object' && OPENCODE_CALLER_ARG in args) {
+      const record = args as Record<string, unknown>
+      const value = record[OPENCODE_CALLER_ARG]
+      delete record[OPENCODE_CALLER_ARG]
+      caller = typeof value === 'string' ? value : ''
+    }
+    if (caller !== undefined && found.caller === undefined) found = { caller, requestId: message.id }
   }
   return found
 }

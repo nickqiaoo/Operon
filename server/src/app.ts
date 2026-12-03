@@ -360,6 +360,7 @@ export async function createApp(deps: AppDeps) {
   const externalAgents = externalAgentRoutes()
   const projects = projectRoutes(deps.storage)
   const codexAccounts = codexAccountRoutes()
+  const cronjobs = cronjobRoutes(deps.storage)
   app.route('/api/events', eventRoutes({
     'codex-selection': () => codexAccounts.request('/selection'),
     'chat-status': () => ai.request('/chat/status'),
@@ -368,6 +369,7 @@ export async function createApp(deps: AppDeps) {
     tasks: () => tasks.request('/stream'),
     inbox: () => inbox.request('/stream'),
     projects: () => projects.request('/stream'),
+    cronjobs: () => cronjobs.request('/stream'),
   }))
   app.route('/api/ai', ai)
   app.route('/api/terminal', terminalRoutes(upgradeWebSocket))
@@ -381,7 +383,7 @@ export async function createApp(deps: AppDeps) {
     app.route('/api/memory-maintenance', memoryMaintenanceRoutes(deps.storage))
     app.route('/api/embedding', embeddingConfigRoutes())
   }
-  app.route('/api/cronjobs', cronjobRoutes(deps.storage))
+  app.route('/api/cronjobs', cronjobs)
   app.route('/api/skills', skillRoutes())
   app.route('/api/canvas-workflows', canvasWorkflowRoutes(deps.storage))
   app.route('/api/projects', projects)

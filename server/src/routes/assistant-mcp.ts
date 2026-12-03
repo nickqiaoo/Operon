@@ -27,8 +27,12 @@ export function callerFromQuery(role: string | undefined, id: string | undefined
   return undefined
 }
 
+/**
+ * `io: 'input'` leaves out `additionalProperties: false`. OpenCode drops arguments a closed schema
+ * doesn't name, and the calling session it adds (caller-identity.ts) is one of those.
+ */
 function inputSchema(parameters: z.ZodObject<z.ZodRawShape>): Tool['inputSchema'] {
-  const { $schema: _schema, ...schema } = z.toJSONSchema(parameters) as Record<string, unknown>
+  const { $schema: _schema, ...schema } = z.toJSONSchema(parameters, { io: 'input' }) as Record<string, unknown>
   return schema as Tool['inputSchema']
 }
 

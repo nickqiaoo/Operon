@@ -157,7 +157,6 @@ export function MobileAssistantScreen({
               busy={busy}
               tab={panelTab}
               onTabChange={setPanelTab}
-              onEditIdentity={() => push({ kind: "file", name: "identity" })}
               onClose={pop}
             >
               {!tabReady && <PanelTabLoading />}

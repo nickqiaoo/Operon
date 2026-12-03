@@ -26,6 +26,12 @@ import { pathToFileURL } from 'node:url'
 export const OPENCODE_CALLER_ARG = '__operon_opencode_session'
 
 /**
+ * Where OpenCode itself (2.3.0 on) puts the calling session in a tools/call's `_meta`. Not the
+ * root: a sub-agent's call names the child session. The fallback for when the argument is lost.
+ */
+export const OPENCODE_SESSION_META = 'ai.opencode/sessionID'
+
+/**
  * MCP servers whose tools get the argument. OpenCode names an MCP tool
  * `<server>_<tool>`, so the plugin matches on the server prefix. Other servers
  * (including the user's own) never see it.

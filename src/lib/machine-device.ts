@@ -1,7 +1,6 @@
-import type { MacFamily } from "@shared/mac-family"
+import { isMachineDevice, type MacFamily, type MachineDevice } from "@shared/machine-device"
 
-/** What a machine is, as far as its hostname says. */
-export type MachineDevice = MacFamily | "laptop" | "server" | "computer"
+export type { MachineDevice }
 
 const MACS: Array<{ family: MacFamily; pattern: RegExp; name: string }> = [
   { family: "macmini", pattern: /mac[-_ ]?mini/i, name: "Mac mini" },
@@ -29,6 +28,11 @@ export function machineDevice(label: string): MachineDevice {
   if (mac) return mac.family
   if (SERVER.test(host)) return "server"
   return LAPTOP.test(host) ? "laptop" : "computer"
+}
+
+/** Prefer the machine's self-reported device kind; fall back to hostname inference for older nodes. */
+export function resolveMachineDevice(label: string, reported?: MachineDevice): MachineDevice {
+  return isMachineDevice(reported) ? reported : machineDevice(label)
 }
 
 /**

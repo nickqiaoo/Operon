@@ -678,7 +678,7 @@ export function createApi(transport: ApiTransport) {
 
       // --- Cronjobs (HTTP) ---
       cronjobList: () =>
-        get<{ cronjobs: CronjobTask[] }>('/cronjobs'),
+        get<{ cronjobs: CronjobTask[]; runningJobIds?: number[] }>('/cronjobs'),
       cronjobCreate: (input: CronjobUpsertInput) =>
         post<{ cronjob: CronjobTask }>('/cronjobs', input),
       cronjobUpdate: (id: number, input: CronjobUpsertInput) =>
@@ -686,7 +686,7 @@ export function createApi(transport: ApiTransport) {
       cronjobDelete: (id: number) =>
         del<{ success: boolean }>(`/cronjobs/${id}`),
       cronjobRun: (id: number) =>
-        softPost<{ success: boolean; cronjob?: CronjobTask; error?: string }>(`/cronjobs/${id}/run`, {}),
+        softPost<{ success: boolean; started?: boolean; chatId?: number; cronjob?: CronjobTask; error?: string }>(`/cronjobs/${id}/run`, {}),
       cronjobHistory: (id: number) =>
         get<{ history: CronjobExecutionHistoryItem[] }>(`/cronjobs/${id}/history`),
 

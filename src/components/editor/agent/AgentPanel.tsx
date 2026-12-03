@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ChevronRight,
   Clock,
-  Cpu,
   ExternalLink,
   Folder,
   GitBranch,
@@ -31,12 +30,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
+import { ModelIcon } from '@/components/icons/ProviderLabel'
 import { useRemoteMachine } from '@/lib/machine-reachability'
 import { MachineActionsContext } from '@/components/web/MachineSwitcher'
 import { openExternalUrl } from '@/lib/open-external'
 import { openPluginsPage, openSettingsTab } from '@/lib/open-settings'
 
-import { useGitStatus } from '@/lib/git-queries'
+import { useGitDiffStat, useGitStatus, type WorkspaceDiffStat } from '@/lib/git-queries'
 import { NO_SESSION, useAgentSessionState, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
 import { formatDuration } from '@/lib/format'
 import { useChatTasks } from '@/stores/chat-background-task-store'
@@ -98,7 +98,7 @@ interface AgentPanelProps {
 export interface SessionFacts {
   /** The workspace's worktree; its live branch is read from git, not the name it was created with. */
   cwd?: string | null
-  model?: string
+  model?: { id: string; label: string; provider: string }
   effort?: string
   /** Another machine of the account the chat runs on; absent = this one. */
   nodeId?: string | null
@@ -252,10 +252,15 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   // The branch can change under the chat (a checkout in the terminal), so read it
   // from git while the panel is up instead of trusting the workspace record.
   const cwd = facts?.cwd ?? null
-  const git = useGitStatus(cwd ?? '', { enabled: open && live && cwd != null, refetchInterval: open && live ? GIT_POLL_MS : undefined })
+  const gitOptions = { enabled: open && live && cwd != null, refetchInterval: open && live ? GIT_POLL_MS : undefined }
+  const git = useGitStatus(cwd ?? '', gitOptions)
+  const diffStat = useGitDiffStat(cwd ?? '', gitOptions)
 
   const reloadAll = useCallback(() => {
-    if (cwd != null) void git.refetch()
+    if (cwd != null) {
+      void git.refetch()
+      void diffStat.refetch()
+    }
     mcp.reload()
     if (fullSessionInspector) {
       tasks.reload()
@@ -266,7 +271,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
       extensions.reload()
       peers.reload()
     }
-  }, [cwd, git, fullSessionInspector, mcp, tasks, subagents, skills, cron, plugins, extensions, peers])
+  }, [cwd, git, diffStat, fullSessionInspector, mcp, tasks, subagents, skills, cron, plugins, extensions, peers])
 
   const refreshing =
     mcp.loading ||
@@ -298,7 +303,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         )}
       </div>
       {/* Workspace facts first: they hold before the first message, too. */}
-      <SessionFactRows cwd={facts?.sshCwd ?? cwd} git={git.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} />
+      <SessionFactRows cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} />
       {noSession ? (
         <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
           <div className="font-medium text-foreground/80"><FormattedMessage id="editor.session.none" defaultMessage="No active session" /></div>
@@ -321,7 +326,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
               {fullSessionInspector ? (
                 <>
                   <Stat><FormattedMessage id="editor.session.stat.skills" defaultMessage="{count, plural, one {# skill} other {# skills}}" values={{ count: skillList.length }} /></Stat>
-                  {runningTasks > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count} running" values={{ count: runningTasks }} /></Stat>}
+                  {runningTasks > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count, plural, one {# background task} other {# background tasks}} running" values={{ count: runningTasks }} /></Stat>}
                   {runningAgents > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.subagents" defaultMessage="{count, plural, one {# subagent} other {# subagents}}" values={{ count: runningAgents }} /></Stat>}
                   {runningMembers > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.teammates" defaultMessage="{count, plural, one {# teammate} other {# teammates}} working" values={{ count: runningMembers }} /></Stat>}
                   {teamPaused && <Stat tone="warn"><FormattedMessage id="editor.session.stat.teamPaused" defaultMessage="team paused" /></Stat>}
@@ -334,7 +339,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
                 </>
               ) : (
                 <>
-                  {claudeRunning > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count} running" values={{ count: claudeRunning }} /></Stat>}
+                  {claudeRunning > 0 && <Stat tone="info"><FormattedMessage id="editor.session.stat.running" defaultMessage="{count, plural, one {# background task} other {# background tasks}} running" values={{ count: claudeRunning }} /></Stat>}
                   {mcpProblems > 0 && (
                     <Stat tone="danger">
                       <FormattedMessage id="editor.session.stat.attention" defaultMessage="{count} need attention" values={{ count: mcpProblems }} />
@@ -488,6 +493,7 @@ function shortPath(path: string): string {
 function SessionFactRows({
   cwd,
   git,
+  diffStat,
   model,
   effort,
   nodeId,
@@ -495,7 +501,8 @@ function SessionFactRows({
 }: {
   cwd: string | null
   git?: { current: string | null; ahead: number; behind: number; files: unknown[] }
-  model?: string
+  diffStat?: WorkspaceDiffStat
+  model?: SessionFacts['model']
   effort?: string
   nodeId?: string
   sshName?: string
@@ -523,6 +530,13 @@ function SessionFactRows({
               · <FormattedMessage id="editor.session.uncommitted" defaultMessage="{count} uncommitted" values={{ count: git.files.length }} />
             </span>
           )}
+          {/* Only beside an uncommitted count: the two are read separately, and a commit can land between them. */}
+          {git.files.length > 0 && diffStat && (diffStat.additions > 0 || diffStat.deletions > 0) && (
+            <span className="shrink-0 tabular-nums">
+              {diffStat.additions > 0 && <span className="text-diff-add">+{diffStat.additions}</span>}
+              {diffStat.deletions > 0 && <span className="ml-0.5 text-diff-remove">-{diffStat.deletions}</span>}
+            </span>
+          )}
         </div>
       )}
       {cwd && (
@@ -533,8 +547,9 @@ function SessionFactRows({
       )}
       {model && (
         <div className={row}>
-          <Cpu className={icon} />
-          <span className="truncate">{effort ? `${model} · ${effort}` : model}</span>
+          {/* The same logo as the composer's model picker, dimmed to the line icons above it. */}
+          <span className="shrink-0 opacity-60"><ModelIcon model={model.id} provider={model.provider} size={12} /></span>
+          <span className="truncate">{effort ? `${model.label} · ${effort}` : model.label}</span>
         </div>
       )}
     </div>

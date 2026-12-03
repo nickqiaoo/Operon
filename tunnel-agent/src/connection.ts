@@ -30,6 +30,8 @@ export interface AgentOptions {
   localToken?: string
   delegationTunnelToken?: string
   delegationPublicKey?: string
+  /** Hardware/OS device kind reported to Broker (e.g. `macmini`, `server`). */
+  device?: string | (() => Promise<string | undefined>)
   /**
    * The broker refused this token — it is revoked, or was minted by a different
    * broker than the one this build talks to. Reconnecting cannot fix either, so
@@ -178,6 +180,9 @@ export function startAgent(opts: AgentOptions): AgentHandle {
 
     try {
       // 1) Open the SSE downlink.
+      const device = typeof opts.device === 'function'
+        ? await opts.device().catch(() => undefined)
+        : opts.device
       const downRes = await fetch(
         `${opts.brokerUrl}/agent/down?v=${TUNNEL_PROTOCOL}&label=${encodeURIComponent(opts.label)}`,
         {
@@ -186,6 +191,7 @@ export function startAgent(opts: AgentOptions): AgentHandle {
             authorization: `Bearer ${opts.secret}`,
             accept: 'text/event-stream',
             ...(opts.delegationPublicKey ? { 'x-operon-delegation-public-key': opts.delegationPublicKey } : {}),
+            ...(device ? { 'x-operon-device': device } : {}),
           },
           signal: ac.signal,
         },

@@ -1,7 +1,7 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
 import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, Network, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, Network, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { projectsOn, remoteFoldKey, useProjectStore, Project, Workspace, WorkspaceTask, WorkspaceDiffStat } from "@/stores/project-store"
-import { useRemoteWorkspaceDiffStat } from "@/lib/git-queries"
+import { projectsOn, remoteFoldKey, useProjectStore, Project, Workspace, WorkspaceTask } from "@/stores/project-store"
+import { useWorkspaceDiffStat, type WorkspaceDiffStat } from "@/lib/git-queries"
 import { useWorkspaceDiffStats } from "@/hooks/useWorkspaceDiffStats"
 import { panelOfView, type SidebarPanelKind, isWorkspaceView, useAppShellStore } from "@/stores/app-shell-store"
 import { useEditorStore } from "@/stores/editor-store"
@@ -44,7 +44,7 @@ import { ChannelList } from "@/components/channel/ChannelList"
 import { projectSidebarEntries } from "./workspace-groups"
 import type { DelegationMachine } from "@shared/delegations"
 import { chatRefFromTabId, chatRefOf, chatRefOfTab, chatTabId, localChat, sameChat, sameNode, workspaceBucketKey } from "@/lib/chat-ref"
-import { MachineStrip, RemoteMachinesSync, RemoteMachineTree, useMachinePages, useOtherMachines, useThisMachineLabel } from "./RemoteMachineTrees"
+import { MachineStrip, RemoteMachinesSync, RemoteMachineTree, useMachinePages, useOtherMachines, useThisMachine } from "./RemoteMachineTrees"
 
 type GitWorktreeEntry = {
   path: string
@@ -61,7 +61,6 @@ interface ProjectItemProps {
   activeWorkspaceId?: number | null
   onTogglePin: (project: Project) => void
   error?: string | null
-  workspaceDiffStats?: Record<string, WorkspaceDiffStat>
   activeSpecId?: number | null
   onOpenSpec?: (taskId: number, projectId: number) => void
 }
@@ -113,7 +112,6 @@ const ProjectItem = memo(function ProjectItem({
   activeWorkspaceId,
   onTogglePin,
   error,
-  workspaceDiffStats,
   activeSpecId,
   onOpenSpec,
 }: ProjectItemProps) {
@@ -200,7 +198,6 @@ const ProjectItem = memo(function ProjectItem({
                   workspace={workspace}
                   projectId={project.id}
                   isActive={activeWorkspaceId === workspace.id}
-                  stats={workspaceDiffStats?.[workspace.worktreePath]}
                   onSelectWorkspace={onSelectWorkspace}
                   onNewChatInWorkspace={onNewChatInWorkspace}
                   onOpenChat={onOpenChat}
@@ -228,13 +225,12 @@ const ProjectItem = memo(function ProjectItem({
  * flag (a boolean), so folding one workspace re-renders just this entry rather
  * than every project in the tree.
  */
-export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectId, nodeId, isActive, stats, onSelectWorkspace, onNewChatInWorkspace, onOpenChat }: {
+export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectId, nodeId, isActive, onSelectWorkspace, onNewChatInWorkspace, onOpenChat }: {
   workspace: Workspace
   projectId: number
   /** The workspace's machine (undefined: this one). */
   nodeId?: string
   isActive: boolean
-  stats?: WorkspaceDiffStat
   onSelectWorkspace: ProjectItemProps["onSelectWorkspace"]
   onNewChatInWorkspace: ProjectItemProps["onNewChatInWorkspace"]
   onOpenChat: ProjectItemProps["onOpenChat"]
@@ -251,9 +247,7 @@ export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectI
     if (nodeId) setRemoteExpanded(remoteFoldKey("workspace", nodeId, id), value)
     else setStoredExpanded(id, value)
   }, [nodeId, setStoredExpanded, setRemoteExpanded])
-  // This machine's +N/-N come in as `stats`; another machine's are read here.
-  const { data: remoteStats } = useRemoteWorkspaceDiffStat(nodeId, workspace.worktreePath)
-  const rowStats = nodeId ? remoteStats ?? undefined : stats
+  const { data: stats } = useWorkspaceDiffStat(nodeId, workspace.worktreePath)
   return (
     <>
       <WorkspaceRow
@@ -263,7 +257,7 @@ export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectI
         title={workspace.worktreePath}
         isActive={isActive}
         expanded={expanded}
-        stats={rowStats}
+        stats={stats}
         onSelect={() => {
           // A click on the workspace you are in folds / unfolds its conversations;
           // on another one it goes there, unfolding it if it was folded.
@@ -354,7 +348,7 @@ function WorkspaceRow({ workspaceId, nodeId, label, title, isActive, expanded, s
         streaming && 'animate-shimmer-sweep',
       )}
     >
-      <GitBranch className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+      <FolderGit2 className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className={cn('min-w-0 flex-1 truncate text-sm', isActive ? 'font-semibold text-foreground' : 'font-medium text-foreground/70')}>{fileCitationsToText(label)}</span>
         {stats && (stats.additions > 0 || stats.deletions > 0) && (
@@ -553,7 +547,7 @@ function AgentRow({ agent, parentWorkspaceId, current }: {
     }
     return undefined
   })
-  const stats = useProjectStore((s) => (workspace ? s.workspaceDiffStats[workspace.worktreePath] : undefined))
+  const { data: stats } = useWorkspaceDiffStat(agent.nodeId, workspace?.worktreePath)
   const finished = agent.state === "done" || agent.state === "stopped"
   const title = fileCitationsToText(agent.title) || "Agent"
   // Started on another machine: it lives there, and opens only while that machine is reachable.
@@ -871,7 +865,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
   // The current workspace's machine: this tree's ids mean nothing on another one.
   const activeNodeId = useProjectStore((s) => s.activeNodeId)
   const otherMachines = useOtherMachines()
-  const thisMachineLabel = useThisMachineLabel()
+  const thisMachine = useThisMachine()
   const machinePages = useMachinePages(otherMachines)
   // Whose tree shows (null: this machine's). Looking at another machine's does
   // not make it current; the current workspace changing brings its machine's into view.
@@ -889,7 +883,6 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
   const addProject = useProjectStore((s) => s.addProject)
   const setActiveWorkspace = useProjectStore((s) => s.setActiveWorkspace)
   const setProjectPinned = useProjectStore((s) => s.setProjectPinned)
-  const workspaceDiffStats = useProjectStore((s) => s.workspaceDiffStats)
   const [projectErrors, setProjectErrors] = useState<Record<string, string | null>>({})
 
   const clearUnseen = useStreamingStore((s) => s.clearUnseen)
@@ -1267,7 +1260,11 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
           {pages.length > 0 && (
             <MachineStrip
               machines={[
-                { nodeId: null, label: thisMachineLabel ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" }) },
+                {
+                  nodeId: null,
+                  label: thisMachine.label ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" }),
+                  device: thisMachine.device,
+                },
                 ...pages,
               ]}
               selected={shownNodeId}
@@ -1309,7 +1306,6 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
                         activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId != null ? null : activeWorkspaceId}
                         onTogglePin={handleTogglePin}
                         error={projectErrors[String(project.id)] ?? null}
-                        workspaceDiffStats={workspaceDiffStats}
                         activeSpecId={activeSpecId}
                         onOpenSpec={handleOpenSpec}
                       />

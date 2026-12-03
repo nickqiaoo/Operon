@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { ArrowLeft, CalendarClock, Plus, RefreshCw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { useCronjobActions, useCronjobs } from "@/lib/cronjob-queries"
+import { useCronjobActions, useCronjobEvents, useCronjobs } from "@/lib/cronjob-queries"
 import { useProviders, type ProviderSummary } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
 import type { CronjobTask, CronjobUpsertInput } from "@/types/cronjob"
@@ -31,6 +31,7 @@ export function MobileCronjobScreen({ onBack }: MobileCronjobScreenProps) {
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
   const activeWorkspaceId = useProjectStore((s) => s.activeWorkspaceId)
 
+  useCronjobEvents()
   const cronjobsQuery = useCronjobs()
   const providersQuery = useProviders()
   const cronjobs = cronjobsQuery.data ?? NO_CRONJOBS

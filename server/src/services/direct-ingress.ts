@@ -2,6 +2,7 @@ import http, { type IncomingHttpHeaders, type IncomingMessage, type ServerRespon
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { DELEGATION_NODE_ID, DIRECT_PING_PATH, MACHINE_PAIR_CLAIM_PATH, type DirectPing } from '@shared/delegations'
+import type { MachineDevice } from '@shared/machine-device'
 import {
   DELEGATION_PUBLIC_KEY_HEADER, DELEGATION_SOURCE_HEADER, DELEGATION_SOURCE_LABEL_HEADER, DELEGATION_TUNNEL_HEADER,
   E2EE_DEVICE_HEADER, PAIRING_HEADER, REMOTE_TUNNEL_HEADER,
@@ -45,6 +46,8 @@ export interface DirectIngressOptions {
   selfNodeId: () => string | null
   /** What this machine calls itself, in the ping (finding machines on the tailnet). */
   selfLabel?: () => string | null
+  /** Hardware/OS device kind reported in the ping. */
+  selfDevice?: () => MachineDevice | undefined
   /** A machine this one trusts, or null. */
   trustedPeer: (nodeId: string) => { label: string | null } | null
   /** A phone or browser paired with this machine (a confirmed device). */
@@ -173,7 +176,8 @@ function handleRequest(options: DirectIngressOptions, req: IncomingMessage, res:
     const nodeId = options.selfNodeId()
     if (!nodeId) return sendJson(res, 503, { error: 'not_connected' })
     const label = options.selfLabel?.()
-    const ping: DirectPing = { v: 1, nodeId, ...(label ? { label } : {}) }
+    const device = options.selfDevice?.()
+    const ping: DirectPing = { v: 1, nodeId, ...(label ? { label } : {}), ...(device ? { device } : {}) }
     return sendJson(res, 200, ping)
   }
   const port = options.localPort()

@@ -510,6 +510,7 @@ func (s *Server) listUserNodes(w http.ResponseWriter, r *http.Request, uid strin
 		Label   string `json:"label"`
 		Online  bool   `json:"online"`
 		Revoked bool   `json:"revoked"`
+		Device  string `json:"device,omitempty"`
 	}
 	out := []nodeView{}
 	for _, n := range rows {
@@ -524,7 +525,7 @@ func (s *Server) listUserNodes(w http.ResponseWriter, r *http.Request, uid strin
 		if !online && s.dir.enabled() {
 			online = s.dir.nodeOnline(r.Context(), uid, n.ID)
 		}
-		out = append(out, nodeView{NodeID: n.ID, Label: n.Label, Online: online, Revoked: n.RevokedAt != 0})
+		out = append(out, nodeView{NodeID: n.ID, Label: n.Label, Online: online, Revoked: n.RevokedAt != 0, Device: n.Device})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

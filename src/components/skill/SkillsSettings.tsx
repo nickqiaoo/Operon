@@ -9,7 +9,7 @@ import {
   ChevronRight,
   Download,
   FileText,
-  FolderGit2,
+  Folder,
   Globe,
   Loader2,
   Package,
@@ -473,7 +473,7 @@ function ScopeSwitcher({
       }}
     >
       <SelectTrigger size="sm" className="w-auto max-w-56 gap-1.5 border-border/50 bg-muted/20 text-xs shadow-none">
-        {scope === "global" ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <FolderGit2 className="h-3.5 w-3.5 shrink-0" />}
+        {scope === "global" ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="end" sideOffset={6}>
@@ -499,7 +499,7 @@ function ProjectScopeHint({ path }: { path: string }) {
   const intl = useIntl()
   return (
     <div className="flex items-start gap-2 rounded-lg border border-border/40 bg-muted/20 p-3 text-xs text-muted-foreground">
-      <FolderGit2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <Folder className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span className="min-w-0 break-words">
         <code className="font-mono text-foreground">{path}/.agents/skills</code>{" "}
         {intl.formatMessage({
@@ -899,7 +899,7 @@ function InstallButton({
             {otherScope === "global" ? (
               <Globe className="h-3.5 w-3.5" />
             ) : (
-              <FolderGit2 className="h-3.5 w-3.5" />
+              <Folder className="h-3.5 w-3.5" />
             )}
             {otherScope === "global"
               ? intl.formatMessage({ id: "skill.installGlobal", defaultMessage: "Install globally" })
@@ -1022,7 +1022,7 @@ function SkillDetailView({
             variant="outline"
             className="gap-1 border-border/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
           >
-            {scope === "global" ? <Globe className="h-3 w-3" /> : <FolderGit2 className="h-3 w-3" />}
+            {scope === "global" ? <Globe className="h-3 w-3" /> : <Folder className="h-3 w-3" />}
             {scope === "global"
               ? intl.formatMessage({ id: "skill.scope.global", defaultMessage: "Global" })
               : scopeProjectName ?? intl.formatMessage({ id: "skill.scope.project", defaultMessage: "Project" })}

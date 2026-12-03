@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { ChevronRightIcon, GitBranch } from 'lucide-react'
+import { ChevronRightIcon, FolderGit2 } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { activateWorkspace, ensureWorkspaceKnown } from '@/lib/workspace-nav'
@@ -45,7 +45,7 @@ export function WorkspaceCreatedRenderer({ workspace }: { workspace: CreatedWork
     <Trace>
       <button type="button" onClick={() => void activateWorkspace(workspace.workspaceId)} aria-label={openLabel} title={openLabel}>
         <TraceLine>
-          <TraceIcon><GitBranch /></TraceIcon>
+          <TraceIcon><FolderGit2 /></TraceIcon>
           <TraceTitle>
             <FormattedMessage
               id="editor.workspaceCreated.title"

@@ -4,7 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { Hono } from 'hono'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { OPENCODE_CALLER_ARG } from '@operon/agent-runtime/opencode'
+import { OPENCODE_CALLER_ARG, OPENCODE_SESSION_META } from '@operon/agent-runtime/opencode'
 import { bindOpencodeCaller } from '../../../agent-runtime/src/providers/opencode/caller-identity.js'
 import { assistantConversationId, assistantKeyQuery } from '../services/assistant/node-repl-bridge.js'
 import { setAssistantToolHost, type AssistantToolHost } from '../services/assistant/tools.js'
@@ -80,6 +80,27 @@ describe('the assistant MCP route', () => {
     const client = await connect(`${assistantKeyQuery()}&role=worker&id=w5`)
     await client.callTool({ name: 'helper_finish', arguments: { title: 't', summary: 's', status: 'done', [OPENCODE_CALLER_ARG]: 'oc-77' } })
     expect(finish).toHaveBeenLastCalledWith('w77')
+    await client.close()
+  })
+
+  it('leaves its schemas open, so OpenCode keeps the calling session it adds', async () => {
+    const client = await connect(`${assistantKeyQuery()}&role=heartbeat&id=h5`)
+    const schema = (await client.listTools()).tools[0]!.inputSchema
+    expect(schema.additionalProperties).toBeUndefined()
+    expect(schema.required).toEqual(['findings'])
+    await client.close()
+  })
+
+  it("falls back on OpenCode's own session when the argument is lost, not on the URL", async () => {
+    bindOpencodeCaller('oc-78', assistantConversationId({ role: 'worker', id: 'w78' }))
+    const client = await connect(`${assistantKeyQuery()}&role=worker&id=w5`)
+    const args = { title: 't', summary: 's', status: 'done' }
+    await client.callTool({ name: 'helper_finish', arguments: args, _meta: { [OPENCODE_SESSION_META]: 'oc-78' } })
+    expect(finish).toHaveBeenLastCalledWith('w78')
+    finish.mockClear()
+    const unknown = await client.callTool({ name: 'helper_finish', arguments: args, _meta: { [OPENCODE_SESSION_META]: 'oc-nobody' } })
+    expect(unknown.isError).toBe(true)
+    expect(finish).not.toHaveBeenCalled()
     await client.close()
   })
 

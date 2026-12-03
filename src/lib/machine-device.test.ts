@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { machineDevice, machineModelName, machineShortNames } from "./machine-device"
+import { machineDevice, machineModelName, machineShortNames, resolveMachineDevice } from "./machine-device"
 
 describe("machineDevice", () => {
   it.each([
@@ -17,6 +17,20 @@ describe("machineDevice", () => {
     ["DESKTOP-8F2K1", "computer"],
     ["Mac.local", "computer"],
   ])("%s is a %s", (label, device) => expect(machineDevice(label)).toBe(device))
+})
+
+describe("resolveMachineDevice", () => {
+  it("prefers reported device over hostname heuristic", () => {
+    expect(resolveMachineDevice("home-box", "macmini")).toBe("macmini")
+    expect(resolveMachineDevice("workstation", "server")).toBe("server")
+    expect(resolveMachineDevice("thinkpad", "linux-laptop")).toBe("linux-laptop")
+    expect(resolveMachineDevice("office-pc", "windows-desktop")).toBe("windows-desktop")
+  })
+
+  it("falls back to hostname heuristic when reported device is absent", () => {
+    expect(resolveMachineDevice("qiaoyingjiedeMac-mini.local", undefined)).toBe("macmini")
+    expect(resolveMachineDevice("ip-10-0-3-7")).toBe("server")
+  })
 })
 
 describe("machineModelName", () => {

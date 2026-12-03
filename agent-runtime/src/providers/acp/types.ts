@@ -147,4 +147,37 @@ export interface AcpProviderConfig {
    * the instructions fall back to a preamble on the first prompt.
    */
   systemPromptMeta?(instructions: string, initialize: acp.InitializeResponse): Record<string, unknown> | undefined
+  /**
+   * How this agent takes a message into the turn it is running. Required for
+   * `features.steer`: agents disagree on what a second `session/prompt` does
+   * (steer, queue, reject), so there is no default to assume.
+   */
+  readonly steering?: AcpSteering
+}
+
+/** A turn the agent runs without a `session/prompt` of ours behind it. */
+export type AcpOwnTurnEvent =
+  | { type: 'started'; id: string }
+  | { type: 'ended'; id: string; stopReason: acp.StopReason; meta?: Record<string, unknown>; error?: string }
+
+export interface AcpSteering {
+  /**
+   * Hand the message over through a method of the agent's own; resolves once the
+   * agent has accepted it and throws when it refuses. Without this, a second
+   * `session/prompt` steers (the agent answers the earlier one and carries on).
+   * Text only: input with images waits for the turn to end instead.
+   */
+  deliver?(
+    request: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+    message: { sessionId: string; text: string; id: string },
+  ): Promise<void>
+  /**
+   * Recognize, among the agent's private notifications, the turn it starts by
+   * itself for a message `deliver` handed over just as the running turn ended.
+   */
+  ownTurn?(method: string, params: Record<string, unknown>): AcpOwnTurnEvent | undefined
+  /** Which model response a `session/update` belongs to, when its `_meta` says. */
+  responseId?(meta: Record<string, unknown> | undefined): string | undefined
+  /** The agent reports `usage_update` at the end of every model response. */
+  readonly usageEndsResponse?: boolean
 }

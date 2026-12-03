@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [1.6.11] - 2026-12-03
+
+### Added
+
+- Send a message to Grok or Antigravity while the agent is still responding.
+- Show device-specific icons for connected machines as they report their device type.
+
+### Changed
+
+- Browse schedules and run history in a redesigned Schedules view on desktop and mobile.
+- Show model and workspace icons in session details, and share Git change counts with the workspace sidebar.
+- Refresh the product screenshots on the website.
+- Edit the Assistant profile from its Profile tab.
+
+### Fixed
+
+- The Assistant's background checks and helpers report their results again when they run on OpenCode.
+- The Assistant now decides and remembers itself what it has told you from background checks, so a check can no longer mark something as told before you have heard it.
+- Keep schedule running indicators in sync when a run starts or finishes, including after switching to its chat.
+- Keep ACP replies in sync when a message arrives near the end of a turn.
+
 ## [1.6.10] - 2026-12-03
 
 ### Changed

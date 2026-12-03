@@ -1,16 +1,17 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { queryOptions, useQuery, useMutation, useMutationState } from '@tanstack/react-query'
 import type { CronjobTask, CronjobUpsertInput } from '@/types/cronjob'
 import { toUpsertInput } from '@/components/cronjob/cronjobUtils'
 import { api } from './api'
+import { subscribeEvents } from './event-stream'
 import { queryClient } from './query-client'
+import type { SseSubscription } from './sse'
 
 /**
  * TanStack Query layer for scheduled tasks. The desktop page and the mobile
- * screen used to each keep their own copy of the list plus an identical set of
- * save / delete / toggle / run handlers; both now read `useCronjobs()` and
- * write through `useCronjobActions()`, which patch the one cached list in place
- * so the UI updates without a refetch.
+ * screen share one cached list and live-update via the shared `/api/events`
+ * `cronjobs` SSE channel (plus `chat-status` for per-chat streaming &
+ * approval-waiting state) — no polling required.
  */
 
 export const cronjobKeys = {
@@ -22,16 +23,87 @@ export const cronjobKeys = {
 
 type CronjobListResponse = Awaited<ReturnType<typeof api.cronjobList>>
 
+type CronjobEventFrame =
+  | { type: 'sync'; runningJobIds: number[] }
+  | { type: 'changed'; jobId: number; runningJobIds: number[] }
+
+let serverRunningJobIds: number[] = []
+const runningListeners = new Set<() => void>()
+let eventSubscription: SseSubscription | null = null
+let syncedOnce = false
+
+function setServerRunningJobIds(next: number[]) {
+  if (
+    next.length === serverRunningJobIds.length &&
+    next.every((id, index) => id === serverRunningJobIds[index])
+  ) {
+    return
+  }
+  serverRunningJobIds = next
+  for (const listener of runningListeners) listener()
+}
+
+function subscribeRunningJobIds(listener: () => void): () => void {
+  runningListeners.add(listener)
+  return () => {
+    runningListeners.delete(listener)
+  }
+}
+
+function getServerRunningJobIds(): number[] {
+  return serverRunningJobIds
+}
+
+/**
+ * Keep the shared `/api/events` `cronjobs` listener attached once opened.
+ * `event-stream.ts` keeps a joined channel on the wire even after its last
+ * subscriber leaves (dropping frames in the meantime and skipping reconnect on
+ * re-subscribe), so detaching when the user navigates into a run's chat tab
+ * caused the "run ended" frame to be dropped and left stale running dots.
+ */
+function ensureCronjobEventStream() {
+  if (eventSubscription) return
+  eventSubscription = subscribeEvents<CronjobEventFrame>('cronjobs', {
+    onEvent: (frame) => {
+      if (frame.type === 'sync') {
+        setServerRunningJobIds(frame.runningJobIds)
+        if (syncedOnce) {
+          void queryClient.invalidateQueries({ queryKey: cronjobKeys.all })
+        }
+        syncedOnce = true
+        return
+      }
+      if (frame.type === 'changed') {
+        setServerRunningJobIds(frame.runningJobIds)
+        void queryClient.invalidateQueries({ queryKey: cronjobKeys.list() })
+        void queryClient.invalidateQueries({ queryKey: cronjobKeys.history(frame.jobId) })
+      }
+    },
+  })
+}
+
+/** Subscribe to real-time schedule lifecycle updates on the shared `/api/events` stream. */
+export function useCronjobEvents(enabled = true) {
+  useEffect(() => {
+    if (!enabled) return
+    ensureCronjobEventStream()
+  }, [enabled])
+}
+
 export const cronjobsQuery = queryOptions({
   queryKey: cronjobKeys.list(),
-  queryFn: () => api.cronjobList(),
+  queryFn: async () => {
+    const res = await api.cronjobList()
+    if (res.runningJobIds) setServerRunningJobIds(res.runningJobIds)
+    return res
+  },
 })
 
 const selectCronjobs = (res: CronjobListResponse) => res.cronjobs
 
 /** Every scheduled task, unsorted (callers sort for their own layout). */
-export function useCronjobs(enabled = true, refetchInterval: number | false = false) {
-  return useQuery({ ...cronjobsQuery, enabled, refetchInterval, select: selectCronjobs })
+export function useCronjobs(enabled = true) {
+  return useQuery({ ...cronjobsQuery, enabled, select: selectCronjobs })
 }
 
 /** Run history of one task. Keyed by id, so switching tasks never shows the previous one's runs. */
@@ -55,7 +127,7 @@ function replaceJob(job: CronjobTask) {
 
 /** Writes for scheduled tasks; each one patches the cached list with the server's answer. */
 export function useCronjobActions() {
-  const runningIds = new Set(useRunningSchedules())
+  const startingIds = new Set(useStartingSchedules())
 
   const create = useCallback(async (input: CronjobUpsertInput) => {
     const { cronjob } = await api.cronjobCreate(input)
@@ -90,12 +162,22 @@ export function useCronjobActions() {
     },
   })
 
-  return { create, update, remove, setEnabled, run, runningIds }
+  return { create, update, remove, setEnabled, run, runningIds: startingIds }
 }
 
-export function useRunningSchedules() {
+/** Schedules whose manual "Run now" launch request is currently in flight. */
+function useStartingSchedules() {
   return useMutationState({
-    filters: { mutationKey: cronjobKeys.run, status: "pending" },
-    select: mutation => (mutation.state.variables as CronjobTask).id,
+    filters: { mutationKey: cronjobKeys.run, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as CronjobTask).id,
   })
+}
+
+/** Schedules currently executing in the background (server-reported + just-clicked). */
+export function useRunningSchedules() {
+  const starting = useStartingSchedules()
+  const activeOnServer = useSyncExternalStore(subscribeRunningJobIds, getServerRunningJobIds)
+  if (starting.length === 0) return activeOnServer
+  if (activeOnServer.length === 0) return starting
+  return [...new Set([...activeOnServer, ...starting])]
 }

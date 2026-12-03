@@ -5,7 +5,9 @@ import {
 } from '@shared/delegations'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import { getApiToken, isApiTokenAuthDisabled } from './api-token.js'
+import { isMachineDevice, type MachineDevice } from '@shared/machine-device'
 import { createDirectIngress } from './direct-ingress.js'
+import { detectLocalMachineDevice, getCachedLocalMachineDevice } from './machine-device.js'
 import { delegationTunnelToken } from './delegation-tunnel.js'
 import { getMachinePeerLabel, isTrustedPeer, trustedPeerIds } from './machine-peers.js'
 import { getConfirmedRemoteDeviceKeys, getRemoteE2EEMode } from './remote-e2ee.js'
@@ -195,12 +197,14 @@ function selfLabel(): string | null {
 }
 
 function ingress(): http.Server {
+  void detectLocalMachineDevice()
   return createDirectIngress({
     localPort,
     localToken: () => (isApiTokenAuthDisabled() ? undefined : getApiToken()),
     delegationTunnelToken,
     selfNodeId,
     selfLabel,
+    selfDevice: getCachedLocalMachineDevice,
     trustedPeer: (nodeId) => (isTrustedPeer(nodeId) ? { label: getMachinePeerLabel(nodeId) } : null),
     pairedDevice: (deviceId) => getConfirmedRemoteDeviceKeys(deviceId) !== null,
     e2eeRequired: () => getRemoteE2EEMode() === 'required',
@@ -472,6 +476,7 @@ export function markDirectFailed(nodeId: string, base: string, error = 'The dire
 export interface DiscoveredMachine {
   nodeId: string
   label?: string
+  device?: MachineDevice
   address: string
 }
 
@@ -497,10 +502,11 @@ export async function discoverMachines(options: { fresh?: boolean } = {}): Promi
       try {
         const response = await fetch(`${address}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS), redirect: 'error' })
         if (!response.ok) return null
-        const body = await response.json() as { nodeId?: unknown; label?: unknown }
+        const body = await response.json() as { nodeId?: unknown; label?: unknown; device?: unknown }
         if (typeof body.nodeId !== 'string' || !DELEGATION_NODE_ID.test(body.nodeId) || body.nodeId === self) return null
         const label = typeof body.label === 'string' ? body.label.slice(0, 120) : undefined
-        return { nodeId: body.nodeId, address, ...(label ? { label } : {}) }
+        const device = isMachineDevice(body.device) ? body.device : undefined
+        return { nodeId: body.nodeId, address, ...(label ? { label } : {}), ...(device ? { device } : {}) }
       } catch {
         return null
       }

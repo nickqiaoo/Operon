@@ -2,6 +2,8 @@ import { BROKER_URL } from '../gateway/saas/broker.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import crypto from 'node:crypto'
 import { DELEGATION_NODE_ID, MACHINE_PAIR_CLAIM_PATH, type DelegationMachine } from '@shared/delegations'
+import { isMachineDevice } from '@shared/machine-device'
+import { detectLocalMachineDevice } from './machine-device.js'
 import { deriveDelegationKeys, open, seal, type RemoteDirectionKeys } from '@shared/e2ee/crypto'
 import {
   E2EE_CONTEXT_HEADER, E2EE_DEVICE_HEADER, E2EE_FRAMING_HEADER, E2EE_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER,
@@ -138,29 +140,43 @@ async function readText(response: Response): Promise<string> {
 export async function listDelegationNodes(): Promise<DelegationMachine[]> {
   const self = selfNodeId()
   const byId = new Map<string, Omit<DelegationMachine, 'current' | 'paired'>>()
-  const [fromBroker, onTailnet] = await Promise.all([
+  const [fromBroker, onTailnet, selfDevice] = await Promise.all([
     brokerUsable() ? brokerMachines().catch((error: unknown) => error) : Promise.resolve([]),
     discoverMachines().catch(() => []),
+    detectLocalMachineDevice().catch(() => undefined),
   ])
   if (fromBroker instanceof Error) {
     // Broker was the only way to see anyone: say why the list is empty.
     if (!onTailnet.length) throw fromBroker
   } else {
-    for (const node of fromBroker as Array<Omit<DelegationMachine, 'current'>>) byId.set(node.nodeId, { nodeId: node.nodeId, label: node.label, online: node.online })
+    for (const node of fromBroker as Array<Omit<DelegationMachine, 'current'>>) {
+      const device = isMachineDevice(node.device) ? node.device : undefined
+      byId.set(node.nodeId, { nodeId: node.nodeId, label: node.label, online: node.online, ...(device ? { device } : {}) })
+    }
   }
   for (const machine of onTailnet) {
     const known = byId.get(machine.nodeId)
+    const device = known?.device ?? machine.device
     byId.set(machine.nodeId, {
       nodeId: machine.nodeId,
       label: known?.label || getMachinePeerLabel(machine.nodeId) || machine.label || machine.nodeId.slice(0, 8),
       online: true,
+      ...(device ? { device } : {}),
     })
   }
   for (const nodeId of trustedPeerIds()) {
     if (!byId.has(nodeId)) byId.set(nodeId, { nodeId, label: getMachinePeerLabel(nodeId) || nodeId.slice(0, 8), online: false })
   }
-  if (!byId.has(self)) {
-    byId.set(self, { nodeId: self, label: getSaasConfig().label || getDesktopIdentity().desktopName, online: true })
+  const existingSelf = byId.get(self)
+  if (!existingSelf) {
+    byId.set(self, {
+      nodeId: self,
+      label: getSaasConfig().label || getDesktopIdentity().desktopName,
+      online: true,
+      ...(selfDevice ? { device: selfDevice } : {}),
+    })
+  } else if (selfDevice) {
+    byId.set(self, { ...existingSelf, device: selfDevice })
   }
   return [...byId.values()].map((node) => ({
     ...node, current: node.nodeId === self,

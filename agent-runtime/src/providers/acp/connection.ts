@@ -80,6 +80,8 @@ function createNotificationFilter(): Transform {
 export interface AcpSessionCallbacks {
   onSessionUpdate(params: acp.SessionNotification): void
   onRequestPermission(params: acp.RequestPermissionRequest): Promise<acp.RequestPermissionResponse>
+  /** A notification outside the protocol (`_vendor/…`) about this session. */
+  onExtNotification?(method: string, params: Record<string, unknown>): void
   /** The agent process went away, taking this session with it. */
   onExit(error?: Error): void
 }
@@ -199,6 +201,12 @@ export class AcpConnection {
           return { outcome: { outcome: 'cancelled' } }
         }
         return session.onRequestPermission(params)
+      })
+      // Fallback: only what no handler above took.
+      .onNotification('*', ({ method, params }) => {
+        if (typeof params !== 'object' || params === null || !('sessionId' in params)) return
+        if (typeof params.sessionId !== 'string') return
+        this.sessions.get(params.sessionId)?.onExtNotification?.(method, params as Record<string, unknown>)
       })
   }
 

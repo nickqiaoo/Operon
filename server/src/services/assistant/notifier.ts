@@ -31,9 +31,9 @@ export interface AssistantNotifierDeps {
  * and are presumably waiting. A turn's messages are collected and sent once at the end of
  * the turn, so a reply in several parts buzzes once with the whole thing.
  *
- * Quiet hours keep the row but not the buzz, with one exception: a heartbeat finding. The
- * heartbeat is already held to urgent-only in quiet hours, so whatever it still says is
- * the thing quiet hours were meant to let through.
+ * Quiet hours keep the row but not the buzz, with one exception: a heartbeat finding. The main
+ * agent is told it is quiet hours along with it, so whatever it still says is the thing quiet
+ * hours were meant to let through.
  */
 export class AssistantNotifier {
   private pending: AssistantMessage[] = []

@@ -1,6 +1,6 @@
 import { AssistantAvatar, useAvatarPreference } from "./AssistantAvatar"
 import { useEffect } from "react"
-import { Clock, Fingerprint, Folder, List, Loader2, Pencil, ShieldCheck, X } from "lucide-react"
+import { Clock, Fingerprint, Folder, List, Loader2, ShieldCheck, X } from "lucide-react"
 import { defineMessages, FormattedMessage, useIntl, type MessageDescriptor } from "react-intl"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -65,7 +65,6 @@ interface AssistantSidePanelProps {
   busy: boolean
   tab: SidePanelTab
   onTabChange: (tab: SidePanelTab) => void
-  onEditIdentity: () => void
   /**
    * The phone's full-screen page: bigger throughout, a floating close button,
    * room for the status bar and home indicator, and no heading over the tab.
@@ -78,11 +77,11 @@ interface AssistantSidePanelProps {
 }
 
 /** Right rail: who the assistant is, then Activity / Files / Audit / Schedule / Profile. */
-export function AssistantSidePanel({ name, busy, tab, onTabChange, onEditIdentity, large, onClose, headerAction, children }: AssistantSidePanelProps) {
+export function AssistantSidePanel({ name, busy, tab, onTabChange, large, onClose, headerAction, children }: AssistantSidePanelProps) {
   const intl = useIntl()
   if (large) {
     return (
-      <LargePanel name={name} busy={busy} tab={tab} onTabChange={onTabChange} onEditIdentity={onEditIdentity} onClose={onClose}>
+      <LargePanel name={name} busy={busy} tab={tab} onTabChange={onTabChange} onClose={onClose}>
         {children}
       </LargePanel>
     )
@@ -137,7 +136,7 @@ export function AssistantSidePanel({ name, busy, tab, onTabChange, onEditIdentit
 }
 
 /** The phone's version: the same parts at the size of a page of its own. */
-function LargePanel({ name, busy, tab, onTabChange, onEditIdentity, onClose, children }: Omit<AssistantSidePanelProps, "large" | "headerAction">) {
+function LargePanel({ name, busy, tab, onTabChange, onClose, children }: Omit<AssistantSidePanelProps, "large" | "headerAction">) {
   const intl = useIntl()
   const avatar = useAvatarPreference((s) => s.avatar)
   return (
@@ -155,18 +154,8 @@ function LargePanel({ name, busy, tab, onTabChange, onEditIdentity, onClose, chi
       )}
 
       <div className="flex flex-col items-center px-4 pb-5" style={{ paddingTop: "calc(env(safe-area-inset-top) + 1rem)" }}>
-        <div className="relative">
-          <div className="size-16 rounded-full bg-popover shadow-card">
-            <AssistantAvatar avatar={avatar} working={busy} />
-          </div>
-          <button
-            type="button"
-            onClick={onEditIdentity}
-            aria-label={intl.formatMessage({ id: "assistant.editIdentity", defaultMessage: "Edit identity" })}
-            className="liquid-glass absolute -bottom-0.5 -right-0.5 flex size-9 items-center justify-center rounded-full text-foreground/80 transition-transform active:scale-[0.94]"
-          >
-            <Pencil className="size-4" />
-          </button>
+        <div className="size-16 rounded-full bg-popover shadow-card">
+          <AssistantAvatar avatar={avatar} working={busy} />
         </div>
         <div className="mt-3 text-2xl font-bold">{name}</div>
         <div className="mt-1 flex items-center gap-2 text-[15px] text-muted-foreground">

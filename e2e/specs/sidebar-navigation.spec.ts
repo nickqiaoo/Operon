@@ -623,8 +623,11 @@ test('schedule suggestions open a fresh prefilled form and Escape in search keep
   await expect(name).toHaveValue('Morning repository summary')
   await expect(dialog.locator('textarea')).toHaveValue(/Summarize commits/)
   await name.fill('My draft')
-  await dialog.getByText('Advanced', {exact:true}).click()
+  const repeat = dialog.getByRole('switch', { name: 'Repeat within day' })
+  await repeat.click()
+  await expect(repeat).toBeChecked()
   await expect(name).toHaveValue('My draft')
+  await repeat.click()
   let release!: () => void
   const pending = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/cronjobs', async route => {

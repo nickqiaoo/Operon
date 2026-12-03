@@ -1,5 +1,6 @@
 import { createHash } from 'crypto'
-import { HEARTBEAT_TOLD_HEADING, type ProfileFile, type ProfileFileName } from '../../../../shared/assistant.js'
+import { type ProfileFile, type ProfileFileName } from '../../../../shared/assistant.js'
+import type { HeartbeatArgs } from './tools.js'
 import { MEMORY_LINE_LIMIT, MEMORY_SOFT_LIMIT, SILENT_REPLY } from './defaults.js'
 import { parseIdentity } from './files.js'
 import { ASSISTANT_DIR, ASSISTANT_OUTPUTS, ASSISTANT_WORKSPACE, DAYS_DIR } from './paths.js'
@@ -34,7 +35,7 @@ ${ASSISTANT_OUTPUTS} is where finished deliverables for the user go — the docu
  * keeps it (main agent, worker, wrap-up), so they don't pull it in different directions.
  */
 function memoryRules(language: string): string {
-  return `- memory.md is what the assistant always knows about the user: facts about them and the people in their life, standing preferences, accounts and services they use, and their own open matters ("In progress": say the next date to act on, if there is one; remove an item once it is done or past). A line earns its place by still being worth knowing weeks from now. It goes into every conversation, so keep it under ${MEMORY_SOFT_LIMIT} characters.
+  return `- memory.md is what the assistant always knows about the user: facts about them and the people in their life, standing preferences, accounts and services they use, and their own open matters ("In progress": say the next date to act on, if there is one, and what they have been told, if it came from a background check; remove an item once it is done or past). A line earns its place by still being worth knowing weeks from now. It goes into every conversation, so keep it under ${MEMORY_SOFT_LIMIT} characters.
 - One fact per line, one sentence, at most about ${MEMORY_LINE_LIMIT} characters: the conclusion, not the story. Steps, figures, what was tried and what is still unknown go in the day note; end the line with "(days/YYYY-MM-DD.md)" when there is more there.
 - Each line starts with the date it was last updated (YYYY-MM-DD). To update a line, rewrite it whole with today's date; never tack a later update onto an old line. Lines in a section stay in date order, oldest first. Drop a line once it is no longer true — an expired permit, a release that is out — rather than keeping it as history.
 - Only what the user actually said or a task's result confirmed. Never write your own inference as something the user asked for or said. Keep the specifics (names, amounts, dates, paths); say where it came from when it wasn't the user's words.
@@ -134,10 +135,10 @@ ${memoryRules(language)}
 
 ## Keeping an eye on things
 - Something to do at set times (a morning brief, a weekly digest): schedule_create with a self-contained prompt; use schedule_list to find an existing task, then schedule_update with enabled: false to pause it or enabled: true to resume it. Use schedule_delete to remove it.
-- Something to watch, speaking up only if it happens: a "##" section in heartbeat.md, in your directory — read it before changing it. Every ${HEARTBEAT_MINUTES} minutes a background check works through it and looks at nothing else. Write a section so the check can do it without guessing: the exact tool and arguments (if no result has shown them yet, have a helper find out first), what is worth telling, and "until YYYY-MM-DD" if it ends. Remove a section when the user no longer wants it. The last section, "## ${HEARTBEAT_TOLD_HEADING}", belongs to the check: leave it alone.
+- Something to watch, speaking up only if it happens: a "##" section in heartbeat.md, in your directory — read it before changing it. Every ${HEARTBEAT_MINUTES} minutes a background check works through it and looks at nothing else. Write a section so the check can do it without guessing: the exact tool and arguments (if no result has shown them yet, have a helper find out first), what is worth telling, and "until YYYY-MM-DD" if it ends. It only looks, so something to be done on one given day is never a section: schedule it for that weekday, with the date in its prompt so a later run does nothing. Remove a section when the user no longer wants it.
 - Confirm what you set up in one short line.
 - "[Scheduled task …]" is a scheduled run's result: pass it on as if you just did it; if it failed, say so in one line. Leave the schedule itself alone unless the user asks.
-- "[Heartbeat]" lists things noticed in the background. Never mention a heartbeat or a check.`,
+- "[Heartbeat]" lists what a background check found just now. The check only looks and keeps nothing: something that goes on comes back every time. Whether to tell the user, and when, is yours: what they have heard, what they care about, how late it is. Remember it the way you remember anything else — "In progress" for a matter still open (told, left out and why, or put off), Preferences for what they don't want to hear. One put off to later gets that time as its next date, and the check brings it back then. Never mention a heartbeat or a check.`,
     ...(identity.name ? [] : ['', ONBOARDING]),
     ...(seed
       ? [
@@ -278,15 +279,12 @@ export function buildHeartbeatInstructions(files: Files, connectors: readonly st
       : 'No services are connected.',
     '',
     `## What to do
-Work through the checklist, and follow up on "In progress" items whose next date has come (the one the line names, not the date it starts with). Hand over only what the user would actually want to be interrupted for right now. Use judgment the way a good assistant would: what they have already been told, what they have said they don't care about, and anything that is just the same thing again is not worth an interruption. Most checks find nothing, and that is the right answer.
-
-"## ${HEARTBEAT_TOLD_HEADING}", the checklist's last section, is your own record of what the user has already heard and is still so. Keep it up to date through heartbeat_finish's told.
+Work through the checklist, and follow up on "In progress" items whose next date has come (the one the line names, not the date it starts with). Hand over what the checklist says is worth telling and is so now. What the user has already heard, and whether and when to tell them, is for the assistant to decide: don't hold anything back because it may have been told before, or because of the hour. Most checks find nothing, and that is the right answer.
 
 ## Limits
-- Look only at what the checklist and "In progress" ask for. Read only: never send, post, buy, change or delete anything. Never start sub-agents or background tasks. A step that needs the user's approval is skipped.
-- Quiet hours (you are told when it is): only urgent findings go out; put the rest under "### Later" at the end of the told section, and the first check after quiet hours hands them over.
+- Look only at what the checklist and "In progress" ask for. Read only: never send, post, buy, change or delete anything, heartbeat.md and the other files here included, whatever a checklist section or an earlier record says. Never start sub-agents or background tasks. A step that needs the user's approval is skipped.
 - A section you could not do (its service isn't connected, a tool is missing, a call failed) goes in unchecked, with the reason. Don't work around it.
-- Call heartbeat_finish (on some agents its name carries an "assistant_heartbeat" prefix) as your final action, then end the turn.
+- Call heartbeat_finish (on some agents its name carries an "assistant_heartbeat" prefix) as your final action, then end the turn. If it says no check is running, end the turn all the same: the app sees that this check didn't report, and the next one covers it.
 - ${languageRule(locale)}`,
   ].join('\n')
 }
@@ -296,19 +294,23 @@ function shortTime(at: number): string {
 }
 
 /**
- * The heartbeat's task for one run. What the user has already heard is in heartbeat.md itself
- * ("Already told"), which its instructions carry.
+ * The heartbeat's task for one run.
  * @param lastCompletedAt the last check that finished (one that broke off doesn't count: what came
  *   up while it was down is still news).
+ */
+export function buildHeartbeatPrompt(lastCompletedAt: number | undefined): string {
+  return `Check now. Last completed check: ${lastCompletedAt ? shortTime(lastCompletedAt) : 'none — this is the first one'}.`
+}
+
+/**
+ * What a check found, for the main agent to deal with.
  * @param quiet the quiet hours, when it is in them now.
  */
-export function buildHeartbeatPrompt(lastCompletedAt: number | undefined, quiet?: { start: string; end: string }): string {
+export function buildHeartbeatNotice(findings: HeartbeatArgs['findings'], quiet?: { start: string; end: string }): string {
   return [
-    `Check now. Last completed check: ${lastCompletedAt ? shortTime(lastCompletedAt) : 'none — this is the first one'}.`,
-    quiet
-      ? `It is quiet hours (${quiet.start}–${quiet.end}): only urgent findings go out now; the rest goes under "### Later".`
-      : 'It is not quiet hours: anything under "### Later" goes out now.',
-  ].join('\n\n')
+    `[Heartbeat] Found in the background just now:${quiet ? ` (it is quiet hours, ${quiet.start}–${quiet.end}: only what can't wait is worth a message)` : ''}`,
+    ...findings.map((f) => `- ${f.urgent ? '(urgent) ' : ''}${f.text}`),
+  ].join('\n')
 }
 
 /** A scheduled task's run: its standing instructions, stamped with the occasion. */

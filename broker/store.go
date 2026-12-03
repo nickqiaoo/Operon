@@ -28,6 +28,7 @@ type NodeRow struct {
 	LastSeen            int64
 	RevokedAt           int64 // 0 = active
 	DelegationPublicKey string
+	Device              string
 }
 
 type RefreshSessionRotation struct {
@@ -88,6 +89,7 @@ func (s *Store) migrate() error {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_nodes_user ON nodes(user_id)`,
 		`ALTER TABLE nodes ADD COLUMN IF NOT EXISTS delegation_public_key TEXT`,
+		`ALTER TABLE nodes ADD COLUMN IF NOT EXISTS device TEXT`,
 		`CREATE TABLE IF NOT EXISTS refresh_sessions (
 				id         TEXT PRIMARY KEY,
 				user_id    TEXT NOT NULL,
@@ -473,8 +475,8 @@ func (s *Store) GetNode(nodeID string) (NodeRow, bool, error) {
 	var label sql.NullString
 	var lastSeen, revoked sql.NullInt64
 	err := s.db.QueryRow(
-		`SELECT id, user_id, label, created_at, last_seen, revoked_at, COALESCE(delegation_public_key, '') FROM nodes WHERE id = $1`, nodeID,
-	).Scan(&n.ID, &n.UserID, &label, &n.CreatedAt, &lastSeen, &revoked, &n.DelegationPublicKey)
+		`SELECT id, user_id, label, created_at, last_seen, revoked_at, COALESCE(delegation_public_key, ''), COALESCE(device, '') FROM nodes WHERE id = $1`, nodeID,
+	).Scan(&n.ID, &n.UserID, &label, &n.CreatedAt, &lastSeen, &revoked, &n.DelegationPublicKey, &n.Device)
 	if err == sql.ErrNoRows {
 		return NodeRow{}, false, nil
 	}
@@ -493,10 +495,16 @@ func (s *Store) setDelegationPublicKey(ctx context.Context, node NodeRow, key st
 	return err
 }
 
+func (s *Store) SetNodeDevice(ctx context.Context, nodeID, userID, device string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE nodes SET device = $1
+		WHERE id = $2 AND user_id = $3 AND revoked_at IS NULL`, device, nodeID, userID)
+	return err
+}
+
 // ListNodes returns a user's nodes (revoked included, flagged).
 func (s *Store) ListNodes(userID string) ([]NodeRow, error) {
 	rows, err := s.db.Query(
-		`SELECT id, user_id, label, created_at, last_seen, revoked_at FROM nodes WHERE user_id = $1 ORDER BY created_at`, userID,
+		`SELECT id, user_id, label, created_at, last_seen, revoked_at, COALESCE(device, '') FROM nodes WHERE user_id = $1 ORDER BY created_at`, userID,
 	)
 	if err != nil {
 		return nil, err
@@ -507,7 +515,7 @@ func (s *Store) ListNodes(userID string) ([]NodeRow, error) {
 		var n NodeRow
 		var label sql.NullString
 		var lastSeen, revoked sql.NullInt64
-		if err := rows.Scan(&n.ID, &n.UserID, &label, &n.CreatedAt, &lastSeen, &revoked); err != nil {
+		if err := rows.Scan(&n.ID, &n.UserID, &label, &n.CreatedAt, &lastSeen, &revoked, &n.Device); err != nil {
 			return nil, err
 		}
 		n.Label = label.String

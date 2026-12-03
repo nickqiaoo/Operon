@@ -16,6 +16,7 @@ import { chatHistoryKeys } from "@/lib/chat-queries"
 import { providersQueryFor } from "@/lib/provider-queries"
 import { LOCAL_NODE, nodeChatIds, nodeEntries } from "@/lib/chat-ref"
 import type { DelegationMachine } from "@shared/delegations"
+import type { MachineDevice } from "@shared/machine-device"
 
 /**
  * The account's other machines, each with its own project tree: a page beside
@@ -54,10 +55,16 @@ export function remoteTreeRetryDelay(attempt: number): number {
   return Math.min(30_000 * 2 ** attempt, 5 * 60_000)
 }
 
+/** This machine's label and reported device, for its icon once there are others. */
+export function useThisMachine(): { label: string | null; device?: MachineDevice } {
+  const { data } = useQuery({ ...delegationMachinesQuery(undefined), refetchInterval: 30_000 })
+  const current = data?.machines.find((machine) => machine.current)
+  return { label: current?.label ?? null, device: current?.device }
+}
+
 /** This machine's label, for its icon's name once there are others. */
 export function useThisMachineLabel(): string | null {
-  const { data } = useQuery({ ...delegationMachinesQuery(undefined), refetchInterval: 30_000 })
-  return data?.machines.find((machine) => machine.current)?.label ?? null
+  return useThisMachine().label
 }
 
 /**
@@ -85,6 +92,7 @@ export function useMachinePages(machines: DelegationMachine[]): DelegationMachin
 export interface MachineChoice {
   nodeId: string | null
   label: string
+  device?: MachineDevice
 }
 
 /**
@@ -158,6 +166,7 @@ function MachineIcon({ machine, name, selected, onSelect }: {
     >
       <MachineDeviceIcon
         label={machine.label}
+        device={machine.device}
         className={cn("transition-opacity", !selected && "opacity-70 group-hover/machine:opacity-100 group-focus-visible/machine:opacity-100")}
       />
       {waiting && <span data-testid="machine-waiting" aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-accent-warm" />}

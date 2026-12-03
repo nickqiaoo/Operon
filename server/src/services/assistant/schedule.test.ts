@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PROFILE_FILES } from './defaults.js'
-import { heartbeatChecks, heartbeatTold, withHeartbeatTold, type AssistantScheduleRun } from '../../../../shared/assistant.js'
+import { heartbeatChecks, type AssistantScheduleRun } from '../../../../shared/assistant.js'
 import type { CronjobTask } from '../../types/cronjob.js'
 import { AssistantSchedules, cadenceOf, heartbeatHasWork, inQuietHours } from './schedule.js'
-import { buildHeartbeatInstructions, buildHeartbeatPrompt } from './prompts.js'
+import { withoutToldSection } from './files.js'
+import { buildHeartbeatInstructions, buildHeartbeatNotice, buildHeartbeatPrompt } from './prompts.js'
 
 const daily = (time: string, days: number[]) => ({ type: 'daily' as const, time, days })
 
@@ -85,56 +86,30 @@ describe('heartbeatChecks', () => {
   })
 })
 
-describe('the heartbeat\'s "Already told" section', () => {
-  const checklist = '# Heartbeat\n\n## Grafana\n- list alerts\n'
-
-  it('is not a check', () => {
-    expect(heartbeatChecks(`${checklist}\n## Already told\n\n- Saturation critical on broker-host, since Oct 13 16:22\n`)).toEqual(['Grafana'])
-  })
-
-  it('is added at the end, and replaced in place without touching the checklist', () => {
-    const once = withHeartbeatTold(checklist, '- Saturation critical on broker-host, since Oct 13 16:22')
-    expect(once).toBe('# Heartbeat\n\n## Grafana\n- list alerts\n\n## Already told\n\n- Saturation critical on broker-host, since Oct 13 16:22\n')
-    expect(heartbeatTold(once)).toBe('- Saturation critical on broker-host, since Oct 13 16:22')
-
-    // A section the user (or the assistant) added below it meanwhile stays, and so does its own text.
-    const edited = `${once}\n## PostHog\n- errors\n`
-    const twice = withHeartbeatTold(edited, '- PostHog: TypeError in checkout, first seen Oct 15 09:10\n\n### Later\n- Invoice due Friday')
-    expect(heartbeatChecks(twice)).toEqual(['Grafana', 'PostHog'])
-    expect(twice).toContain('## PostHog\n- errors')
-    expect(heartbeatTold(twice)).toBe('- PostHog: TypeError in checkout, first seen Oct 15 09:10\n\n### Later\n- Invoice due Friday')
-    expect(twice).not.toContain('Saturation')
-  })
-
-  it('goes away when nothing told is still so', () => {
-    expect(withHeartbeatTold(withHeartbeatTold(checklist, '- x'), '')).toBe(checklist)
-    expect(heartbeatTold(checklist)).toBe('')
-  })
-
-  it('stays one section when told comes back with its own heading', () => {
-    const once = withHeartbeatTold(checklist, '## Already told\n\n- Saturation critical on broker-host')
-    expect(once).toBe('# Heartbeat\n\n## Grafana\n- list alerts\n\n## Already told\n\n- Saturation critical on broker-host\n')
-    expect(heartbeatTold(once)).toBe('- Saturation critical on broker-host')
-  })
-
-  it('reads every stacked-up section, and writes them back as one in place of the first', () => {
-    const stacked = `${checklist}\n## Already told\n\n## Already told\n- 11:30 still firing\n\n## Already told\n\n- 10:30 still firing\n\n## PostHog\n- errors\n`
-    expect(heartbeatTold(stacked)).toBe('- 11:30 still firing\n\n- 10:30 still firing')
-    expect(heartbeatChecks(stacked)).toEqual(['Grafana', 'PostHog'])
-
-    const merged = withHeartbeatTold(stacked, '- 12:00 still firing')
-    expect(merged).toBe('# Heartbeat\n\n## Grafana\n- list alerts\n\n## Already told\n\n- 12:00 still firing\n\n## PostHog\n- errors\n')
-    expect(withHeartbeatTold(stacked, '')).toBe(`${checklist}\n## PostHog\n- errors\n`)
+describe('withoutToldSection', () => {
+  it('takes out every section older builds left, and nothing else', () => {
+    const checklist = '# Heartbeat\n\n## Grafana\n- list alerts\n'
+    expect(withoutToldSection(checklist)).toBe(checklist)
+    expect(withoutToldSection(`${checklist}\n## Already told\n\n- a\n\n### Later\n- b\n\n## Already told\n- c\n`)).toBe(checklist)
+    expect(withoutToldSection(`${checklist}\n## Already told\n- a\n\n## PostHog\n- errors\n`)).toBe(`${checklist}\n## PostHog\n- errors\n`)
   })
 })
 
 describe('buildHeartbeatPrompt', () => {
-  it('says when the last finished check was and whether it is quiet hours', () => {
-    const quiet = buildHeartbeatPrompt(new Date(2026, 9, 15, 2, 0).getTime(), { start: '23:00', end: '08:00' })
-    expect(quiet).toMatch(/Last completed check: Oct 15, 02:00/)
-    expect(quiet).toContain('quiet hours (23:00–08:00)')
+  it('says when the last finished check was', () => {
+    expect(buildHeartbeatPrompt(new Date(2026, 9, 15, 2, 0).getTime())).toMatch(/Last completed check: Oct 15, 02:00/)
     expect(buildHeartbeatPrompt(undefined)).toContain('none — this is the first one')
-    expect(buildHeartbeatPrompt(undefined)).toContain('not quiet hours')
+  })
+})
+
+describe('buildHeartbeatNotice', () => {
+  const findings = [{ text: 'OOM Kill on broker-host', urgent: true }, { text: 'New error', urgent: false }]
+
+  it('hands over every finding, in quiet hours too', () => {
+    expect(buildHeartbeatNotice(findings)).toBe('[Heartbeat] Found in the background just now:\n- (urgent) OOM Kill on broker-host\n- New error')
+    const quiet = buildHeartbeatNotice(findings, { start: '23:00', end: '08:00' })
+    expect(quiet).toContain('quiet hours, 23:00–08:00')
+    expect(quiet).toContain('- New error')
   })
 })
 
@@ -143,11 +118,10 @@ describe('buildHeartbeatInstructions', () => {
     Object.entries(DEFAULT_PROFILE_FILES).map(([name, content]) => [name, { name, content, updatedAt: 0, updatedBy: 'user' }]),
   ) as Parameters<typeof buildHeartbeatInstructions>[0]
 
-  it('carries the checklist and the contract the runtime parses (told section, Later, heartbeat_finish)', () => {
+  it('carries the checklist and the contract the runtime parses (heartbeat_finish)', () => {
     const instructions = buildHeartbeatInstructions(files, [])
     expect(instructions).toContain('<heartbeat.md>')
-    expect(instructions).toContain('## Already told')
-    expect(instructions).toContain('### Later')
+    expect(instructions).not.toContain('Already told')
     expect(instructions).toContain('heartbeat_finish')
   })
 })

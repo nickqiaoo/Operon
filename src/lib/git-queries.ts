@@ -43,33 +43,56 @@ export const gitKeys = {
   branches: (root: string) => ['git', root, 'branches'] as const,
   // One commit's changed files with their patches (parent → commit), as the phone renders them.
   commitFiles: (root: string, sha: string) => ['git', root, 'commit-files', sha] as const,
-  // The working tree's +N/-N against HEAD, for a sidebar workspace row.
+  // The working tree's +N/-N against HEAD (sidebar rows, the Session panel).
   diffStat: (root: string) => ['git', root, 'diff-stat'] as const,
 }
 
+export type WorkspaceDiffStat = { additions: number; deletions: number }
+
 /**
- * Another machine's workspace row +N/-N (this machine's come from
- * `useWorkspaceDiffStats`, which reads every row at once). Working tree against
- * HEAD: what the agent changed and nobody committed yet. A worktree that is
- * gone or not a repo shows no count. `nodeId` undefined: disabled.
+ * A worktree's uncommitted +N/-N: the working tree against HEAD (untracked files
+ * don't count). A worktree that is gone or not a repo errors and shows no count;
+ * one failed refresh keeps the last numbers. One entry per worktree, so the
+ * sidebar row and the Session panel always show the same numbers. Kept for the
+ * session: a folded project's rows unmount and would lose theirs.
  */
-export function useRemoteWorkspaceDiffStat(nodeId: string | undefined, root: string | undefined) {
-  return useQuery({
-    queryKey: onNode(gitKeys.diffStat(root ?? ''), nodeId),
-    queryFn: async () => {
-      try {
-        const files = await apiOn(nodeId).gitDiffRange(root ?? '', 'HEAD', null)
-        return files.reduce(
-          (sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }),
-          { additions: 0, deletions: 0 },
-        )
-      } catch {
-        return null
-      }
+export function diffStatQuery(root: string, nodeId?: string) {
+  return queryOptions({
+    queryKey: onNode(gitKeys.diffStat(root), nodeId),
+    queryFn: async (): Promise<WorkspaceDiffStat> => {
+      const files = await apiOn(nodeId).gitDiffRange(root, 'HEAD', null)
+      return files.reduce(
+        (sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }),
+        { additions: 0, deletions: 0 },
+      )
     },
-    enabled: !!nodeId && !!root,
     staleTime: 30_000,
+    gcTime: Infinity,
+    retry: false,
+  })
+}
+
+/**
+ * A sidebar row's +N/-N. This machine's are only read from the cache here —
+ * `useWorkspaceDiffStats` loads every row, a few at a time; another machine's
+ * are fetched by the row itself.
+ */
+export function useWorkspaceDiffStat(nodeId: string | undefined, root: string | undefined) {
+  return useQuery({
+    ...diffStatQuery(root ?? '', nodeId),
+    enabled: !!nodeId && !!root,
     refetchOnWindowFocus: true,
+  })
+}
+
+/** The +N/-N of the repo the current chat runs in, kept fresh by polling (the Session panel). */
+export function useGitDiffStat(root: string, options?: { enabled?: boolean; refetchInterval?: number }) {
+  const nodeId = useChatNodeId()
+  return useQuery({
+    ...diffStatQuery(root, nodeId),
+    staleTime: FIVE_SECONDS,
+    enabled: options?.enabled,
+    refetchInterval: options?.refetchInterval,
   })
 }
 

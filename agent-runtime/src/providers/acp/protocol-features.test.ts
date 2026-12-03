@@ -3,8 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRuntimeContext } from '../../context.js'
-import type { RuntimeStreamPart } from '../../types.js'
+import type { AgentInput, RuntimeStreamPart } from '../../types.js'
+import { RuntimeInjectionUnavailableError } from '../../types.js'
+import { ANTIGRAVITY_CONFIG } from '../antigravity/config.js'
+import { CURSOR_CONFIG } from '../cursor/config.js'
+import { GROK_CONFIG } from '../grok/config.js'
+import { KIMI_CONFIG } from '../kimi/config.js'
 import { disposeAllAcpConnections } from './connection-registry.js'
+import { buildAcpDescriptor } from './discovery.js'
 import { AcpRuntimeSession } from './session.js'
 import type { AcpProviderConfig } from './types.js'
 
@@ -24,6 +30,10 @@ const AGENT = `
   let sessions = 0
   let nextRequest = 1000
   const waiting = new Map()
+  let activePromptId = null
+  let activeSessionId = null
+  let steerMode = null
+  let steeredTexts = []
   lines.on('line', (line) => {
     const message = JSON.parse(line)
     if (message.id != null && !message.method) {
@@ -58,8 +68,106 @@ const AGENT = `
       send({ id, result: { sessionId: 'session-' + ++sessions } })
     } else if (method === 'session/load' || method === 'session/resume') {
       send({ id, result: {} })
+    } else if (method === 'session/cancel') {
+      if (activePromptId != null) {
+        const cancelledId = activePromptId
+        activePromptId = null
+        send({ id: cancelledId, result: { stopReason: 'cancelled' } })
+      }
+    } else if (method === '_test/interject') {
+      // Vendor steering: the running prompt goes on and reads the message itself.
+      if (steerMode === 'interject-refused') {
+        send({ id, error: { code: -32601, message: 'Method not found' } })
+        update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ':finished' } })
+        send({ id: activePromptId, result: { stopReason: 'end_turn' } })
+      } else if (steerMode === 'interject') {
+        send({ id, result: {} })
+        update(params.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't1', title: 'Run sleep', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'tool-ok' } }] })
+        update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'after:' + params.text } })
+        send({ id: activePromptId, result: { stopReason: 'end_turn', usage: { inputTokens: 40, outputTokens: 10, totalTokens: 50 } } })
+      } else if (steerMode === 'interject-late') {
+        // The prompt ends before the agent even answers; the message gets a turn of its own.
+        send({ id: activePromptId, result: { stopReason: 'end_turn', usage: { inputTokens: 40, outputTokens: 10, totalTokens: 50 } } })
+        setTimeout(() => {
+          send({ id, result: {} })
+          setTimeout(() => {
+            send({ method: '_test/own-turn', params: { sessionId: params.sessionId, type: 'started', id: 'own-1' } })
+            update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'own:' + params.text } })
+            send({ method: '_test/own-turn', params: { sessionId: params.sessionId, type: 'ended', id: 'own-1', stopReason: 'end_turn' } })
+          }, 20)
+        }, 20)
+      }
+      activePromptId = null
     } else if (method === 'session/prompt') {
       const text = params.prompt.map((block) => block.text).join('')
+      if (activePromptId != null) {
+        if (steerMode === 'handoff') {
+          const prev = activePromptId
+          activePromptId = id
+          steeredTexts.push(text)
+          const partialUsage = steeredTexts.length === 1
+            ? { inputTokens: 80, outputTokens: 20, totalTokens: 100 }
+            : undefined
+          send({ id: prev, result: { stopReason: 'end_turn', ...(partialUsage ? { usage: partialUsage } : {}) } })
+          if (steeredTexts.length >= Number(process.env.ACP_STEER_FINISH_AFTER || '2')) {
+            setTimeout(() => {
+              if (activePromptId !== id) return
+              update(activeSessionId, { sessionUpdate: 'tool_call_update', toolCallId: 't1', title: 'Run sleep', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'tool-ok' } }] })
+              update(activeSessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'after:' + steeredTexts.join('+') } })
+              activePromptId = null
+              send({ id, result: { stopReason: 'end_turn', usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 } } })
+            }, 10)
+          }
+          return
+        }
+        if (steerMode === 'early-ack') {
+          steeredTexts.push(text)
+          // Acknowledge the steer prompt immediately while prompt #1 keeps owning the turn.
+          send({ id, result: { stopReason: 'end_turn' } })
+          setTimeout(() => {
+            if (activePromptId == null) return
+            update(activeSessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ack:' + steeredTexts.join('+') } })
+            const owner = activePromptId
+            activePromptId = null
+            send({ id: owner, result: { stopReason: 'end_turn', usage: { inputTokens: 40, outputTokens: 10, totalTokens: 50 } } })
+          }, 15)
+          return
+        }
+        if (steerMode === 'late-reject') {
+          const owner = activePromptId
+          setTimeout(() => {
+            send({ id, error: { code: -32000, message: 'too busy' } })
+            setTimeout(() => {
+              activePromptId = null
+              steerMode = null
+              send({ id: owner, result: { stopReason: 'end_turn' } })
+            }, 20)
+          }, 1100)
+          return
+        }
+        if (steerMode === 'reject') {
+          send({ id, error: { code: -32000, message: 'turn.agent_busy' } })
+          setTimeout(() => {
+            if (activePromptId == null) return
+            update(activeSessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: ':finished' } })
+            const owner = activePromptId
+            activePromptId = null
+            send({ id: owner, result: { stopReason: 'end_turn' } })
+          }, 15)
+          return
+        }
+      }
+      if (text.startsWith('steer:')) {
+        steerMode = text.slice('steer:'.length)
+        steeredTexts = []
+        activePromptId = id
+        activeSessionId = params.sessionId
+        update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'before' } })
+        if (steerMode === 'handoff' || steerMode === 'interject') {
+          update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Run sleep', status: 'in_progress', rawInput: { cmd: 'sleep 3' } })
+        }
+        return
+      }
       if (text === 'ask') {
         update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 'q1', title: 'Pick a color', status: 'pending', rawInput: {} })
         const requestId = nextRequest++
@@ -347,5 +455,240 @@ describe('MCP servers in the Session panel', () => {
     } finally {
       await session.close()
     }
+  })
+})
+
+describe('mid-turn steering over ACP', () => {
+  const steerConfig = (overrides: Partial<AcpProviderConfig> = {}) =>
+    config({
+      features: { permissions: true, attachments: true, injection: true, steer: true, sessionResume: true },
+      steering: {},
+      ...overrides,
+    })
+
+  const interjecting = () =>
+    steerConfig({
+      steering: {
+        deliver: async (request, message) => { await request('_test/interject', message) },
+        ownTurn: (method, params) =>
+          method !== '_test/own-turn' || typeof params.id !== 'string' ? undefined
+          : params.type === 'started' ? { type: 'started', id: params.id }
+          : { type: 'ended', id: params.id, stopReason: 'end_turn' },
+      },
+    })
+
+  /** Run a turn, steering once when its first 'before' text shows up. */
+  async function steerOnce(cfg: AcpProviderConfig, prompt: string, input: AgentInput, env?: Record<string, string>) {
+    const { ctx, methods, cwd } = setup(env)
+    const session = new AcpRuntimeSession({ cwd }, cfg, ctx)
+    const parts: RuntimeStreamPart[] = []
+    let steered = false
+    let receipt: Awaited<ReturnType<NonNullable<typeof session.steer>>> | undefined
+    let steerError: unknown
+    try {
+      for await (const part of session.send(prompt)) {
+        parts.push(part)
+        if (steered || part.type !== 'text-delta' || !part.text.includes('before')) continue
+        steered = true
+        await session.steer!(input, { id: 's-1' }).then((r) => { receipt = r }, (error: unknown) => { steerError = error })
+      }
+    } finally {
+      await session.close()
+    }
+    return { parts, methods, receipt, steerError }
+  }
+  const injected = (parts: RuntimeStreamPart[]) => parts.filter((part) => part.type === 'injected-input')
+
+  it('omits steer on providers that do not declare steer support', () => {
+    const { ctx, cwd } = setup()
+    const plain = new AcpRuntimeSession({ cwd }, config(), ctx)
+    expect(plain.steer).toBeUndefined()
+    expect(plain.inject).toBeUndefined()
+
+    const steerable = new AcpRuntimeSession({ cwd }, steerConfig(), ctx)
+    expect(typeof steerable.steer).toBe('function')
+    expect(typeof steerable.inject).toBe('function')
+  })
+
+  it('rejects steering when no turn is active', async () => {
+    const { ctx, cwd } = setup()
+    const session = new AcpRuntimeSession({ cwd }, steerConfig(), ctx)
+    try {
+      await expect(session.steer!('too early')).rejects.toBeInstanceOf(RuntimeInjectionUnavailableError)
+      for await (const part of session.send('hello')) void part
+      await expect(session.steer!('too late')).rejects.toBeInstanceOf(RuntimeInjectionUnavailableError)
+    } finally {
+      await session.close()
+    }
+  })
+
+  it('keeps the stream open across Antigravity-style prompt handoffs and sums usage', async () => {
+    const { ctx, cwd } = setup({ ACP_STEER_FINISH_AFTER: '2' })
+    const session = new AcpRuntimeSession({ cwd }, steerConfig(), ctx)
+    const parts: RuntimeStreamPart[] = []
+    let steered = false
+    let receipts: Array<Awaited<ReturnType<NonNullable<typeof session.steer>>>> = []
+    try {
+      for await (const part of session.send('steer:handoff')) {
+        parts.push(part)
+        if (!steered && part.type === 'text-delta' && part.text === 'before') {
+          steered = true
+          const r1 = await session.steer!('MANGO', { id: 's-1' })
+          const r2 = await session.steer!('KIWI', { id: 's-2' })
+          receipts = [r1, r2]
+        }
+      }
+    } finally {
+      await session.close()
+    }
+
+    expect(receipts).toEqual([
+      { delivery: 'accepted', mode: 'steer', id: 's-1' },
+      { delivery: 'accepted', mode: 'steer', id: 's-2' },
+    ])
+    expect(textOf(parts)).toBe('beforeafter:MANGO+KIWI')
+    // Ongoing tool call from before the steer finishes cleanly rather than cancelling.
+    expect(parts.filter((part) => part.type === 'tool-result')).toHaveLength(1)
+    expect(parts.filter((part) => part.type === 'tool-error')).toHaveLength(0)
+    expect(parts.filter((part) => part.type === 'finish-step')).toHaveLength(1)
+    expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+    expect(parts.find((part) => part.type === 'finish-step')).toMatchObject({
+      usage: { inputTokens: 180, outputTokens: 70, totalTokens: 250 },
+    })
+  })
+
+  it('handles an agent that answers the steer prompt at once', async () => {
+    const { parts, receipt } = await steerOnce(steerConfig(), 'steer:early-ack', 'Focus on tests')
+    expect(receipt).toEqual({ delivery: 'accepted', mode: 'steer', id: 's-1' })
+    expect(textOf(parts)).toBe('beforeack:Focus on tests')
+    expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+  })
+
+  it('marks where the model read the message, after the tool it was running', async () => {
+    for (const [cfg, prompt, env] of [
+      [steerConfig(), 'steer:handoff', { ACP_STEER_FINISH_AFTER: '1' }],
+      [interjecting(), 'steer:interject', {}],
+    ] as const) {
+      const { parts, receipt } = await steerOnce(cfg, prompt, 'MANGO', env)
+      expect(receipt).toEqual({ delivery: 'accepted', mode: 'steer', id: 's-1' })
+      expect(injected(parts)).toEqual([{ type: 'injected-input', id: 's-1', text: 'MANGO' }])
+      const at = (type: string) => parts.findIndex((part) => part.type === type)
+      expect(at('tool-result')).toBeGreaterThan(-1)
+      expect(at('injected-input')).toBeGreaterThan(at('tool-result'))
+      expect(textOf(parts.slice(at('injected-input')))).toBe('after:MANGO')
+      expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+    }
+  })
+
+  it('steers through the agent’s own method without a second prompt', async () => {
+    const { methods, parts } = await steerOnce(interjecting(), 'steer:interject', 'MANGO')
+    expect(methods().filter((entry) => entry.method === 'session/prompt')).toHaveLength(1)
+    expect(parts.filter((part) => part.type === 'tool-error')).toHaveLength(0)
+  })
+
+  it('stays open for the turn an agent starts itself when the message came too late', async () => {
+    const { parts, receipt } = await steerOnce(interjecting(), 'steer:interject-late', 'MANGO')
+    expect(receipt?.mode).toBe('steer')
+    expect(textOf(parts)).toBe('beforeown:MANGO')
+    expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+    expect(parts.find((part) => part.type === 'finish')).toMatchObject({ totalUsage: { totalTokens: 50 } })
+  })
+
+  it('an agent without its steering method refuses, and the turn goes on', async () => {
+    const { parts, steerError } = await steerOnce(interjecting(), 'steer:interject-refused', 'MANGO')
+    expect(steerError).toBeInstanceOf(RuntimeInjectionUnavailableError)
+    expect(textOf(parts)).toBe('before:finished')
+    expect(injected(parts)).toEqual([])
+  })
+
+  it('queues images behind a turn the agent can only steer with text', async () => {
+    const { ctx, methods, cwd } = setup()
+    const session = new AcpRuntimeSession({ cwd }, interjecting(), ctx)
+    const image: AgentInput = [{ type: 'text', text: 'look' }, { type: 'image', image: 'aGk=', mediaType: 'image/png' }]
+    let receipt: Awaited<ReturnType<NonNullable<typeof session.steer>>> | undefined
+    try {
+      for await (const part of session.send('steer:interject')) {
+        if (receipt || part.type !== 'text-delta' || part.text !== 'before') continue
+        receipt = await session.steer!(image, { id: 's-1' })
+        session.abort()
+      }
+    } finally {
+      await session.close()
+    }
+    expect(receipt).toEqual({ delivery: 'accepted', mode: 'followup', id: 's-1' })
+    expect(methods().some((entry) => entry.method === '_test/interject')).toBe(false)
+  })
+
+  it('runs a steer refused late after the turn instead of losing it', async () => {
+    const { parts, receipt, methods } = await steerOnce(steerConfig(), 'steer:late-reject', 'hello')
+    expect(receipt?.mode).toBe('steer')
+    expect(methods().filter((entry) => entry.method === 'session/prompt').map((entry) => entry.text))
+      .toEqual(['steer:late-reject', 'hello', 'hello'])
+    expect(injected(parts)).toEqual([{ type: 'injected-input', id: 's-1', text: 'hello' }])
+    expect(parts.filter((part) => part.type === 'error')).toHaveLength(0)
+    expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+  })
+
+  it('surfaces an immediate steer rejection without breaking the running turn', async () => {
+    const { ctx, cwd } = setup()
+    const session = new AcpRuntimeSession({ cwd }, steerConfig(), ctx)
+    const parts: RuntimeStreamPart[] = []
+    let steered = false
+    let steerError: unknown
+    try {
+      for await (const part of session.send('steer:reject')) {
+        parts.push(part)
+        if (!steered && part.type === 'text-delta' && part.text === 'before') {
+          steered = true
+          try {
+            await session.steer!('rejected')
+          } catch (error) {
+            steerError = error
+          }
+        }
+      }
+    } finally {
+      await session.close()
+    }
+
+    // A definite refusal: the host may retry it, or queue it behind the turn.
+    expect(steerError).toBeInstanceOf(RuntimeInjectionUnavailableError)
+    expect((steerError as Error).message).toContain('turn.agent_busy')
+    expect(textOf(parts)).toBe('before:finished')
+    expect(parts.filter((part) => part.type === 'error')).toHaveLength(0)
+    expect(parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+  })
+
+  it('aborts cleanly after a mid-turn steer handoff', async () => {
+    const { ctx, methods, cwd } = setup({ ACP_STEER_FINISH_AFTER: '99' })
+    const session = new AcpRuntimeSession({ cwd }, steerConfig(), ctx)
+    const parts: RuntimeStreamPart[] = []
+    let steered = false
+    try {
+      for await (const part of session.send('steer:handoff')) {
+        parts.push(part)
+        if (!steered && part.type === 'text-delta' && part.text === 'before') {
+          steered = true
+          await session.steer!('keep going')
+          session.abort()
+          await expect(session.steer!('after abort')).rejects.toBeInstanceOf(RuntimeInjectionUnavailableError)
+        }
+      }
+    } finally {
+      await session.close()
+    }
+
+    expect(methods().some((entry) => entry.method === 'session/cancel')).toBe(true)
+    expect(parts.find((part) => part.type === 'finish')).toMatchObject({ rawFinishReason: 'cancelled' })
+  })
+
+  it('publishes steer feature flags only for Antigravity and Grok descriptors', () => {
+    const descriptorOf = (cfg: AcpProviderConfig) =>
+      buildAcpDescriptor(cfg, { models: [], currentModelId: cfg.defaultModelId, currentModeId: cfg.defaultModeId })
+
+    expect(descriptorOf(ANTIGRAVITY_CONFIG).features).toMatchObject({ injection: true, steer: true, followup: true })
+    expect(descriptorOf(GROK_CONFIG).features).toMatchObject({ injection: true, steer: true, followup: true })
+    expect(descriptorOf(CURSOR_CONFIG).features).toMatchObject({ injection: false, steer: false, followup: true })
+    expect(descriptorOf(KIMI_CONFIG).features).toMatchObject({ injection: false, steer: false, followup: true })
   })
 })

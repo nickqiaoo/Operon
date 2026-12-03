@@ -1,7 +1,7 @@
 import "./assistant-details.css"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { AlertCircle, Loader2, Pencil, Settings } from "lucide-react"
+import { AlertCircle, Loader2, Settings } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -156,16 +156,6 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
                 {busy && !detailsOpen && <span className="pb-1 text-[11px] font-normal leading-tight text-muted-foreground">Working</span>}
               </span>
             </button>
-            {detailsOpen && (
-              <button
-                type="button"
-                onClick={() => openProfileFile("identity")}
-                aria-label={intl.formatMessage({ id: "assistant.editIdentity", defaultMessage: "Edit identity" })}
-                className="absolute left-[calc(50%+10px)] top-10 flex size-6 items-center justify-center rounded-full border border-border/50 bg-popover text-muted-foreground hover:text-foreground"
-              >
-                <Pencil className="size-3" />
-              </button>
-            )}
           </div>
           <main className="assistant-thread flex min-w-0 flex-1 flex-col">
             {!loaded ? (
@@ -225,7 +215,6 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
                 setDetailsOpen(false)
                 identityButton.current?.focus({ preventScroll: true })
               }}
-              onEditIdentity={() => openProfileFile("identity")}
               headerAction={tab === "files" && filesDir ? <RevealFolderButton dir={filesDir} /> : undefined}
             >
               {!tabReady && <PanelTabLoading />}

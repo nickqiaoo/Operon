@@ -41,7 +41,7 @@ export interface CronjobExecutionHistoryItem {
   jobId: number
   timestamp: number
   title: string
-  status: 'success' | 'error' | 'unknown'
+  status: 'running' | 'success' | 'error' | 'unknown'
   providerId?: string
   model?: string
 }

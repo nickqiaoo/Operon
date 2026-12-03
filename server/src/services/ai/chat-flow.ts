@@ -277,12 +277,18 @@ async function startChat(
 
   const persistResponseMessage = async (responseMessage: UIMessage): Promise<void> => {
     try {
-      if (
-        chatHistoryService && chatId > 0 &&
-        hasPersistableAssistantMessage(mergeAssistantMetadata(responseMessage, options?.assistantMetadata))
-      ) {
-        const result = replyWriter.save(responseMessage, sessionIdRef.value)
-        if (!result.saved) turnError = 'Failed to save the assistant response'
+      if (chatHistoryService && chatId > 0) {
+        // The SDK masks a stream error behind a generic notice and drops it from
+        // the assembled message; without this a failed model call saves only the
+        // user's prompt and looks like the model never responded.
+        const toPersist: UIMessage =
+          turnError && !request.abortController.signal.aborted && !hasCheckpointContent(responseMessage)
+            ? { ...responseMessage, parts: [...responseMessage.parts, { type: 'text', text: `Error: ${turnError}` }] }
+            : responseMessage
+        if (hasPersistableAssistantMessage(mergeAssistantMetadata(toPersist, options?.assistantMetadata))) {
+          const result = replyWriter.save(toPersist, sessionIdRef.value)
+          if (!result.saved) turnError = 'Failed to save the assistant response'
+        }
       }
     } catch (err) {
       turnError = err instanceof Error ? err.message : String(err)

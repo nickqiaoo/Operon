@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { createIntl } from "react-intl"
 import zh from "@/i18n/locales/zh-CN.json"
-import { describeSchedule, formatDateTime, getScheduleValidationError, resolveCronjobEditorLocation } from "./cronjobUtils"
+import { cleanRunTitle, describeSchedule, formatDateTime, getScheduleValidationError, resolveCronjobEditorLocation } from "./cronjobUtils"
 
 const projects = [
   { id: 1, workspaces: [{ id: 11 }, { id: 12 }] },
@@ -58,5 +58,16 @@ describe("localized schedules", () => {
     const date = Date.UTC(2025, 0, 2, 15, 0)
     expect(formatDateTime(cn, date)).toContain("15:00")
     expect(formatDateTime(cn, date)).not.toBe(formatDateTime(en, date))
+  })
+})
+
+describe("cleanRunTitle", () => {
+  it("strips markdown headings, emphasis, code ticks, and extra whitespace", () => {
+    const raw = "已检查状态： ### 1. 定时任务已存在 - 任务ID `5`：**每天早上8点检查**\n状态: `enabled=true`"
+    expect(cleanRunTitle(raw)).toBe("已检查状态： 1. 定时任务已存在 - 任务ID 5：每天早上8点检查 状态: enabled=true")
+  })
+
+  it("keeps plain titles intact", () => {
+    expect(cleanRunTitle("Execution")).toBe("Execution")
   })
 })

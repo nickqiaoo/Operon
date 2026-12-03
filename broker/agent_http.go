@@ -74,6 +74,21 @@ func (t *ConnTable) Count() int {
 // room for JSON escaping and headers.
 const maxUpBytes = 4 << 20
 
+const nodeDeviceHeader = "x-operon-device"
+
+// Must stay in sync with shared/machine-device.ts MACHINE_DEVICES.
+var validNodeDevices = map[string]struct{}{
+	"macmini": {}, "macbook-air": {}, "macbook-pro": {}, "macbook-neo": {},
+	"macbook": {}, "imac": {}, "macstudio": {}, "macpro": {},
+	"server": {}, "windows-laptop": {}, "windows-desktop": {},
+	"linux-laptop": {}, "linux-desktop": {}, "laptop": {}, "computer": {},
+}
+
+func validNodeDevice(device string) bool {
+	_, ok := validNodeDevices[device]
+	return ok
+}
+
 // requireNode verifies a node JWT (RS256, offline) from the Authorization header.
 func (s *Server) requireNode(r *http.Request) (*Claims, error) {
 	authz := r.Header.Get("Authorization")
@@ -127,6 +142,11 @@ func (s *Server) handleAgentDown(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.setDelegationPublicKey(r.Context(), node, key); err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "delegation_key_registration_failed"})
 			return
+		}
+	}
+	if dev := strings.TrimSpace(r.Header.Get(nodeDeviceHeader)); dev != "" && dev != node.Device && validNodeDevice(dev) {
+		if err := s.store.SetNodeDevice(r.Context(), node.ID, node.UserID, dev); err != nil {
+			slog.Warn("set node device failed", "nodeId", node.ID, "err", err)
 		}
 	}
 	userID := claims.Subject

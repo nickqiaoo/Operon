@@ -88,6 +88,26 @@ export function writeProfileFile(name: ProfileFileName, content: string, by: 'as
   return readProfileFile(name)
 }
 
+/**
+ * Take out the "## Already told" section older builds had the heartbeat keep at the end of
+ * heartbeat.md. What the user has heard is the main agent's to know (memory.md).
+ */
+export function dropOldToldSection(): void {
+  const file = readProfileFile('heartbeat', false)
+  const next = withoutToldSection(file.content)
+  if (next !== file.content) writeProfileFile('heartbeat', next, file.updatedBy)
+}
+
+export function withoutToldSection(heartbeat: string): string {
+  let inTold = false
+  const kept = heartbeat.split('\n').filter((l) => {
+    if (/^##\s/.test(l)) inTold = /^##\s+already told\b/i.test(l)
+    return !inTold
+  })
+  const text = kept.join('\n')
+  return text === heartbeat ? heartbeat : `${text.trimEnd()}\n`
+}
+
 export { parseIdentity } from '../../../../shared/assistant.js'
 
 /**

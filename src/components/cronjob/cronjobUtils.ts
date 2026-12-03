@@ -154,3 +154,20 @@ export const toUpsertInput = (job: CronjobTask): CronjobUpsertInput => ({
 })
 
 export const clampNumber = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+
+/**
+ * Strip inline markdown syntax and collapse whitespace so a run's chat title
+ * (which may come from an assistant's opening paragraph) reads cleanly in a
+ * single-line history row.
+ */
+export function cleanRunTitle(raw: string): string {
+  const cleaned = raw
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/(\*\*|__)(.*?)\1/g, "$2")
+    .replace(/(^|\s)#{1,6}\s+/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim()
+  return cleaned || raw.trim()
+}

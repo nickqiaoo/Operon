@@ -4,6 +4,8 @@
  * a conversation on one machine can start an external agent on another.
  */
 
+import type { MachineDevice } from './machine-device'
+
 export const DELEGATION_NODE_ID = /^[0-9a-f]{32}$/
 export const DELEGATION_PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
@@ -14,6 +16,8 @@ export interface DelegationMachine {
   current: boolean
   /** Paired with this machine (see `MachinePeer`): only then can the two reach each other. */
   paired?: boolean
+  /** Reported hardware/OS kind; absent for older machines (UI falls back to hostname). */
+  device?: MachineDevice
 }
 
 // ── Pairing between machines ────────────────────────────────────────────────
@@ -165,6 +169,7 @@ export interface DirectPing {
   v: 1
   nodeId: string
   label?: string
+  device?: MachineDevice
 }
 
 /**

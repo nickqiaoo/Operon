@@ -77,7 +77,6 @@ export interface WorkspaceChat {
   title: string
 }
 
-export type WorkspaceDiffStat = { additions: number; deletions: number }
 
 export interface Project {
   id: number
@@ -180,7 +179,6 @@ interface ProjectStore {
   projectsLoaded: boolean
   /** Node the persisted `projects` belong to — see {@link currentCacheNodeId}. */
   cacheNodeId: string | null
-  workspaceDiffStats: Record<string, WorkspaceDiffStat>
 
   // Actions
   loadProjects: () => Promise<void>
@@ -205,7 +203,6 @@ interface ProjectStore {
   addWorkspace: (projectId: number, workspace: Omit<Workspace, "id">) => Promise<Workspace>
   removeWorkspace: (projectId: number, workspaceId: number) => Promise<void>
   setProjectWorkspaces: (projectId: number, workspaces: Workspace[]) => void
-  setWorkspaceDiffStats: (stats: Record<string, WorkspaceDiffStat>) => void
 
   // Getters
   getActiveProject: () => Project | null
@@ -268,7 +265,6 @@ export const useProjectStore = create<ProjectStore>()(
       shownSpecIds: [],
       projectsLoaded: false,
       cacheNodeId: null,
-      workspaceDiffStats: {},
 
       resetProjects: () => {
         set({
@@ -284,7 +280,6 @@ export const useProjectStore = create<ProjectStore>()(
           shownSpecIds: [],
           projectsLoaded: false,
           cacheNodeId: null,
-          workspaceDiffStats: {},
         })
       },
 
@@ -577,22 +572,6 @@ export const useProjectStore = create<ProjectStore>()(
                 : workspaces[0]?.id ?? null
               : state.activeWorkspaceId
           }
-        })
-      },
-
-      setWorkspaceDiffStats: (stats) => {
-        set((state) => {
-          // Refreshed on every turn start/end and window focus, almost always with
-          // the same numbers: keep the existing object then, so the sidebar that
-          // reads it doesn't re-render for nothing.
-          let next: Record<string, WorkspaceDiffStat> | null = null
-          for (const [path, stat] of Object.entries(stats)) {
-            const current = state.workspaceDiffStats[path]
-            if (current && current.additions === stat.additions && current.deletions === stat.deletions) continue
-            next ??= { ...state.workspaceDiffStats }
-            next[path] = stat
-          }
-          return next ? { workspaceDiffStats: next } : state
         })
       },
 

@@ -296,6 +296,12 @@ export function buildAcpDescriptor(
     // Every ACP session has a Session panel: its MCP servers come from what we
     // handed the agent (see `AcpRuntimeSession.native`), the context gauge from
     // `usage_update`.
-    features: { ...config.features, steer: false, followup: true, sessionPanel: true, ...(options.length > 0 ? { dynamicSwitch: true } : {}) },
+    features: {
+      ...config.features,
+      steer: config.features.steer === true && config.steering !== undefined,
+      followup: true,
+      sessionPanel: true,
+      ...(options.length > 0 ? { dynamicSwitch: true } : {}),
+    },
   }
 }

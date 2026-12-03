@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { UIMessage } from 'ai'
+import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
 import type {
   CronjobSchedule,
@@ -9,6 +10,7 @@ import type {
   CronjobExecutionHistoryItem,
 } from '../types/cronjob.js'
 import { runChatTurn, getSessionManager, type ChatTurn } from './ai.js'
+import { isErrorFinish } from './ai/agent-turn.js'
 import { startCanvasWorkflowExecution } from './canvas-workflow/index.js'
 import { ChatHistoryService } from './chat-history.js'
 
@@ -17,6 +19,43 @@ const MAX_OUTPUT_CHARS = 8000
 const HISTORY_TITLE_MAX_CHARS = 160
 const WORKFLOW_POLL_INTERVAL_MS = 2000
 const WORKFLOW_POLL_TIMEOUT_MS = 30 * 60_000 // 30 minutes
+
+/** Live in-progress runs keyed by a per-run token, surfaced at the top of execution history. */
+const activeRuns = new Map<string, CronjobExecutionHistoryItem>()
+
+export type CronjobEvent =
+  | { type: 'sync'; runningJobIds: number[] }
+  | { type: 'changed'; jobId: number; runningJobIds: number[] }
+
+type CronjobEventListener = (event: Extract<CronjobEvent, { type: 'changed' }>) => void
+const eventListeners = new Set<CronjobEventListener>()
+
+export function getRunningCronjobIds(): number[] {
+  return [...new Set([...activeRuns.values()].map((item) => item.jobId))]
+}
+
+export function subscribeCronjobEvents(listener: CronjobEventListener): () => void {
+  eventListeners.add(listener)
+  return () => {
+    eventListeners.delete(listener)
+  }
+}
+
+function emitCronjobChanged(jobId: number): void {
+  if (eventListeners.size === 0) return
+  const event: Extract<CronjobEvent, { type: 'changed' }> = {
+    type: 'changed',
+    jobId,
+    runningJobIds: getRunningCronjobIds(),
+  }
+  for (const listener of eventListeners) {
+    try {
+      listener(event)
+    } catch (err) {
+      console.error('[Cronjob] event listener failed:', err)
+    }
+  }
+}
 export type CronjobStorage = CronjobStorageAdapter & ChatStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
 
 const isValidTime = (value: string): boolean => /^([01]\d|2[0-3]):([0-5]\d)$/.test(value)
@@ -251,6 +290,7 @@ export const createCronjob = (storage: CronjobStorage, input: CronjobUpsertInput
 
     job.nextRunAt = computeNextRunAtForJob(job, now)
     storage.upsertCronjob(job)
+    emitCronjobChanged(job.id)
     return job
   }
 
@@ -280,6 +320,7 @@ export const createCronjob = (storage: CronjobStorage, input: CronjobUpsertInput
 
   job.nextRunAt = computeNextRunAtForJob(job, now)
   storage.upsertCronjob(job)
+  emitCronjobChanged(job.id)
   return job
 }
 
@@ -318,6 +359,7 @@ export const updateCronjob = (
 
     nextJob.nextRunAt = computeNextRunAtForJob(nextJob, now)
     storage.upsertCronjob(nextJob)
+    emitCronjobChanged(nextJob.id)
     return nextJob
   }
 
@@ -347,12 +389,15 @@ export const updateCronjob = (
 
   nextJob.nextRunAt = computeNextRunAtForJob(nextJob, now)
   storage.upsertCronjob(nextJob)
+  emitCronjobChanged(nextJob.id)
   return nextJob
 }
 
 export const deleteCronjob = (storage: CronjobStorage, id: number): boolean => {
   if (!getEditableCronjob(storage, id)) return false
-  return storage.deleteCronjobById(id)
+  const deleted = storage.deleteCronjobById(id)
+  if (deleted) emitCronjobChanged(id)
+  return deleted
 }
 
 /** Runs an `assistant` job; registered by the assistant runtime's host at startup. */
@@ -412,7 +457,18 @@ export const setCronjobNextRunAt = (
 export const getCronjobExecutionHistory = (
   storage: CronjobStorage,
   jobId: number
-): CronjobExecutionHistoryItem[] => storage.listCronjobRuns(jobId)
+): CronjobExecutionHistoryItem[] => {
+  const persisted = storage.listCronjobRuns(jobId)
+  const active = [...activeRuns.values()]
+    .filter((item) => item.jobId === jobId)
+    .sort((a, b) => b.timestamp - a.timestamp)
+  if (active.length === 0) return persisted
+  const activeChatIds = new Set(active.map((item) => item.chatId).filter((chatId): chatId is number => chatId != null))
+  const filtered = activeChatIds.size > 0
+    ? persisted.filter((item) => item.chatId == null || !activeChatIds.has(item.chatId))
+    : persisted
+  return [...active, ...filtered]
+}
 
 const pollWorkflowRun = async (
   storage: CronjobStorage,
@@ -535,30 +591,74 @@ const executeCanvasWorkflowCronjob = async (
   }
 }
 
-export const executeCronjob = async (
+export interface CronjobExecutionResult {
+  success: boolean
+  cronjob?: CronjobTask
+  error?: string
+  chatId?: number
+}
+
+export interface StartedCronjobExecution extends CronjobExecutionResult {
+  done: Promise<CronjobExecutionResult>
+}
+
+export const startCronjobExecution = async (
   storage: CronjobStorage,
   id: number
-): Promise<{ success: boolean; cronjob?: CronjobTask; error?: string }> => {
+): Promise<StartedCronjobExecution> => {
   const job = getCronjob(storage, id)
-  if (!job) return { success: false, error: 'Cronjob not found' }
+  if (!job) {
+    const res: CronjobExecutionResult = { success: false, error: 'Cronjob not found' }
+    return { ...res, done: Promise.resolve(res) }
+  }
+
+  const runKey = randomUUID()
 
   if (job.taskType === 'canvas-workflow') {
-    return executeCanvasWorkflowCronjob(storage, job)
+    const startedAt = Date.now()
+    activeRuns.set(runKey, {
+      jobId: id,
+      timestamp: startedAt,
+      title: 'Running…',
+      status: 'running',
+    })
+    emitCronjobChanged(id)
+    const done = executeCanvasWorkflowCronjob(storage, job).finally(() => {
+      activeRuns.delete(runKey)
+      emitCronjobChanged(id)
+    })
+    return { success: true, cronjob: job, done }
   }
 
   if (job.taskType === 'assistant') {
-    return executeAssistantCronjob(storage, job)
+    const done = executeAssistantCronjob(storage, job)
+    return { success: true, cronjob: job, done }
   }
 
-  if (!job.prompt.trim()) return { success: false, error: 'Cronjob prompt is empty' }
+  if (!job.prompt.trim()) {
+    const res: CronjobExecutionResult = { success: false, error: 'Cronjob prompt is empty' }
+    return { ...res, done: Promise.resolve(res) }
+  }
 
   const startedAt = Date.now()
   const userMessage = createUserMessage(job.prompt)
   let chatCtx: ChatTurn | undefined
+  let finishedWithError = false
+  let streamError: string | undefined
+
+  const onPart = (part: RuntimeStreamPart): void => {
+    if (part.type === 'finish' && isErrorFinish((part as { finishReason?: unknown }).finishReason)) {
+      finishedWithError = true
+    }
+    if (part.type === 'error') {
+      const err = (part as { error?: unknown }).error
+      streamError = err instanceof Error ? err.message : String(err ?? 'Agent execution failed')
+    }
+  }
 
   try {
     chatCtx = await runChatTurn({
-      requestId: `cronjob-${job.id}-${randomUUID()}`,
+      requestId: `cronjob-${job.id}-${runKey}`,
       messages: [userMessage],
       providerId: job.providerId,
       modelId: job.modelId,
@@ -567,40 +667,10 @@ export const executeCronjob = async (
       workspaceId: job.workspaceId,
       tp: 'cronjob',
       skipSnapshot: true,
+    }, {
+      onPart,
+      notifyInbox: true,
     })
-
-    const { message: assistantMessage } = await chatCtx.ended
-
-    const messages = assistantMessage ? [userMessage, assistantMessage] : [userMessage]
-    const output = truncateText(extractAssistantText(messages))
-    const finishedAt = Date.now()
-    const lastResult: CronjobRunResult = {
-      status: 'success',
-      output,
-      finishedAt,
-      durationMs: finishedAt - startedAt,
-    }
-
-    const updated: CronjobTask = {
-      ...job,
-      lastRunAt: startedAt,
-      lastResult,
-      updatedAt: finishedAt,
-    }
-    updated.nextRunAt = computeNextRunAtForJob(updated, finishedAt)
-    replaceCronjob(storage, updated)
-
-    persistCronjobRun(storage, {
-      chatId: chatCtx.chatId,
-      jobId: job.id,
-      timestamp: startedAt,
-      title: toHistoryTitle(output, 'Execution'),
-      status: 'success',
-      providerId: job.providerId,
-      model: job.modelId,
-    })
-
-    return { success: true, cronjob: updated }
   } catch (err) {
     const finishedAt = Date.now()
     const message = err instanceof Error ? err.message : 'Cronjob execution failed'
@@ -610,41 +680,151 @@ export const executeCronjob = async (
       finishedAt,
       durationMs: finishedAt - startedAt,
     }
+    const current = storage.getCronjobById(job.id) ?? job
     const updated: CronjobTask = {
-      ...job,
+      ...current,
       lastRunAt: startedAt,
       lastResult,
       updatedAt: finishedAt,
     }
     updated.nextRunAt = computeNextRunAtForJob(updated, finishedAt)
     replaceCronjob(storage, updated)
-
-    if (chatCtx) {
-      await chatCtx.ended
-      persistCronjobRun(storage, {
-        chatId: chatCtx.chatId,
-        jobId: job.id,
-        timestamp: startedAt,
-        title: toHistoryTitle(`Error: ${message}`, 'Error'),
-        status: 'error',
-        providerId: job.providerId,
-        model: job.modelId,
-      })
-    } else {
-      persistCronjobRun(storage, {
-        jobId: job.id,
-        timestamp: startedAt,
-        title: toHistoryTitle(`Error: ${message}`, 'Error'),
-        status: 'error',
-        providerId: job.providerId,
-        model: job.modelId,
-      })
-    }
-
-    return { success: false, cronjob: updated, error: message }
-  } finally {
-    if (chatCtx) {
-      await getSessionManager().destroy(chatCtx.chatId)
-    }
+    persistCronjobRun(storage, {
+      jobId: job.id,
+      timestamp: startedAt,
+      title: toHistoryTitle(`Error: ${message}`, 'Error'),
+      status: 'error',
+      providerId: job.providerId,
+      model: job.modelId,
+    })
+    emitCronjobChanged(job.id)
+    const res: CronjobExecutionResult = { success: false, cronjob: updated, error: message }
+    return { ...res, done: Promise.resolve(res) }
   }
+
+  const startedChat = chatCtx
+  activeRuns.set(runKey, {
+    chatId: startedChat.chatId,
+    jobId: job.id,
+    timestamp: startedAt,
+    title: 'Running…',
+    status: 'running',
+    providerId: job.providerId,
+    model: job.modelId,
+  })
+  emitCronjobChanged(job.id)
+
+  const done = (async (): Promise<CronjobExecutionResult> => {
+    try {
+      const completion = await startedChat.ended
+      const messages = completion.message ? [userMessage, completion.message] : [userMessage]
+      const output = truncateText(extractAssistantText(messages))
+      const failed =
+        completion.status === 'failed'
+        || completion.status === 'cancelled'
+        || Boolean(streamError)
+        || finishedWithError
+      const finishedAt = Date.now()
+      const current = storage.getCronjobById(job.id) ?? job
+
+      if (failed) {
+        const errorMessage =
+          completion.error
+          ?? streamError
+          ?? (completion.status === 'cancelled' ? 'Execution cancelled' : output || 'Cronjob execution failed')
+        const lastResult: CronjobRunResult = {
+          status: 'error',
+          error: errorMessage,
+          finishedAt,
+          durationMs: finishedAt - startedAt,
+        }
+        const updated: CronjobTask = {
+          ...current,
+          lastRunAt: startedAt,
+          lastResult,
+          updatedAt: finishedAt,
+        }
+        updated.nextRunAt = computeNextRunAtForJob(updated, finishedAt)
+        replaceCronjob(storage, updated)
+        persistCronjobRun(storage, {
+          chatId: startedChat.chatId,
+          jobId: job.id,
+          timestamp: startedAt,
+          title: toHistoryTitle(`Error: ${errorMessage}`, 'Error'),
+          status: 'error',
+          providerId: job.providerId,
+          model: job.modelId,
+        })
+        return { success: false, cronjob: updated, error: errorMessage, chatId: startedChat.chatId }
+      }
+
+      const lastResult: CronjobRunResult = {
+        status: 'success',
+        output,
+        finishedAt,
+        durationMs: finishedAt - startedAt,
+      }
+      const updated: CronjobTask = {
+        ...current,
+        lastRunAt: startedAt,
+        lastResult,
+        updatedAt: finishedAt,
+      }
+      updated.nextRunAt = computeNextRunAtForJob(updated, finishedAt)
+      replaceCronjob(storage, updated)
+      persistCronjobRun(storage, {
+        chatId: startedChat.chatId,
+        jobId: job.id,
+        timestamp: startedAt,
+        title: toHistoryTitle(output, 'Execution'),
+        status: 'success',
+        providerId: job.providerId,
+        model: job.modelId,
+      })
+      return { success: true, cronjob: updated, chatId: startedChat.chatId }
+    } catch (err) {
+      const finishedAt = Date.now()
+      const message = err instanceof Error ? err.message : 'Cronjob execution failed'
+      const lastResult: CronjobRunResult = {
+        status: 'error',
+        error: message,
+        finishedAt,
+        durationMs: finishedAt - startedAt,
+      }
+      const current = storage.getCronjobById(job.id) ?? job
+      const updated: CronjobTask = {
+        ...current,
+        lastRunAt: startedAt,
+        lastResult,
+        updatedAt: finishedAt,
+      }
+      updated.nextRunAt = computeNextRunAtForJob(updated, finishedAt)
+      replaceCronjob(storage, updated)
+      persistCronjobRun(storage, {
+        chatId: startedChat.chatId,
+        jobId: job.id,
+        timestamp: startedAt,
+        title: toHistoryTitle(`Error: ${message}`, 'Error'),
+        status: 'error',
+        providerId: job.providerId,
+        model: job.modelId,
+      })
+      return { success: false, cronjob: updated, error: message, chatId: startedChat.chatId }
+    } finally {
+      activeRuns.delete(runKey)
+      emitCronjobChanged(job.id)
+      await getSessionManager().destroy(startedChat.chatId)
+    }
+  })()
+
+  return { success: true, cronjob: job, chatId: startedChat.chatId, done }
+}
+
+export const executeCronjob = async (
+  storage: CronjobStorage,
+  id: number
+): Promise<CronjobExecutionResult> => {
+  const started = await startCronjobExecution(storage, id)
+  if (!started.success) return { success: false, cronjob: started.cronjob, error: started.error }
+  return started.done
 }

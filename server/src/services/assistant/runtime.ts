@@ -18,7 +18,7 @@ import type {
   ProfileFileName,
 } from '../../../../shared/assistant.js'
 import type { ApprovalIcon, AssistantSchedule, AssistantTrigger, AuditRecord } from '../../../../shared/assistant.js'
-import { activitySummaryOf, heartbeatTold, INTERRUPTED_SUMMARY, NOTHING_TO_CHECK_NOTE, withHeartbeatTold } from '../../../../shared/assistant.js'
+import { activitySummaryOf, INTERRUPTED_SUMMARY, NOTHING_TO_CHECK_NOTE } from '../../../../shared/assistant.js'
 import type { AssistantBlockerReason } from '../../../../shared/assistant.js'
 import type { AssistantStorageAdapter, CronjobStorageAdapter, StorageAdapter } from '../../storage/interface.js'
 import type { CronjobTask } from '../../types/cronjob.js'
@@ -53,13 +53,14 @@ import { AssistantNotifier } from './notifier.js'
 import { getNotificationStorage } from '../ai/state.js'
 import { isAssistantBeingViewed } from '../chat-viewers.js'
 import { buildUserInput } from './attachments.js'
-import { ensureProfileFiles, listProfileFiles, parseIdentity, peekProfileFile, readProfileFile, watchProfileFiles, writeProfileFile } from './files.js'
+import { dropOldToldSection, ensureProfileFiles, listProfileFiles, parseIdentity, peekProfileFile, readProfileFile, watchProfileFiles, writeProfileFile } from './files.js'
 import { bareToolName, isAssistantTool, stepLabel } from './labels.js'
 import { setAssistantElicitationHandler, type AssistantRole } from './node-repl-bridge.js'
 import { ASSISTANT_DIR, ASSISTANT_OUTPUTS, ASSISTANT_WORKSPACE, ASSISTANT_WRAPUP_DIR, DAYS_DIR } from './paths.js'
 import { ASK_USER_TOOL, AssistantProjector, record, summaryLine, type Cause } from './projector.js'
 import {
   buildHeartbeatInstructions,
+  buildHeartbeatNotice,
   buildHeartbeatPrompt,
   buildMainInstructions,
   MAIN_PROMPT_REVISION,
@@ -110,7 +111,7 @@ const WORKER_SESSIONS_KEPT = 300
 const LOCALE_KEY = 'assistant:ui_locale'
 /**
  * Left by older builds: what the heartbeat had told the user and what it held for quiet hours (now
- * its own "Already told" section of heartbeat.md), and the services it had marked "can't check"
+ * the main agent's to remember), and the services it had marked "can't check"
  * (now heartbeat.md says what to check).
  */
 const OLD_HEARTBEAT_KEYS = ['assistant:heartbeat_told', 'assistant:heartbeat_held', 'assistant:heartbeat_limits']
@@ -442,6 +443,7 @@ export class AssistantRuntime {
     )
 
     for (const key of OLD_HEARTBEAT_KEYS) storage.delete(key)
+    dropOldToldSection()
     this.schedules = new AssistantSchedules(storage, (schedules) => this.emit({ type: 'schedules', schedules: this.withSignInState(schedules) }))
     // The heartbeat starts with the assistant's first use, and is always on from then on.
     this.schedules.ensureHeartbeat()
@@ -1085,10 +1087,10 @@ export class AssistantRuntime {
   // ---------------------------------------------------------------------------
 
   /** One due run of the heartbeat or a scheduled task. Resolves when the run is over. */
-  readonly runSchedule: AssistantCronRunner = (job) => this.schedules.run(job, async (startedAt) => {
+  readonly runSchedule: AssistantCronRunner = (job) => this.schedules.run(job, async () => {
     const blocker = await this.blocker()
     if (blocker) return { outcome: 'failed', note: blocker.blocker }
-    return this.schedules.isHeartbeat(job.id) ? this.runHeartbeat(job, startedAt) : this.runScheduled(job)
+    return this.schedules.isHeartbeat(job.id) ? this.runHeartbeat(job) : this.runScheduled(job)
   })
 
   /**
@@ -1099,25 +1101,21 @@ export class AssistantRuntime {
       .find((r) => r.outcome !== 'failed' && r.note !== NOTHING_TO_CHECK_NOTE)?.at
   }
 
-  private async runHeartbeat(job: CronjobTask, startedAt: number): Promise<ScheduleResult> {
-    const config = this.getConfig()
-    const quiet = inQuietHours(new Date(startedAt), config.quietStart, config.quietEnd)
+  /**
+   * One check. What it found goes to the main agent as it is: whether and when the user hears of it,
+   * and what to remember about it, is the main agent's to decide.
+   */
+  private async runHeartbeat(job: CronjobTask): Promise<ScheduleResult> {
     const files = filesRecord()
 
-    // Nothing under the checklist's own headings and nothing in progress — but what waits under
-    // "Later" still has to go out once quiet hours end, so that alone is work too.
-    const told = heartbeatTold(files.heartbeat.content)
-    if (!heartbeatHasWork(files.memory.content, files.heartbeat.content) && !(told.includes('### Later') && !quiet)) {
+    if (!heartbeatHasWork(files.memory.content, files.heartbeat.content)) {
       return { outcome: 'silent', note: NOTHING_TO_CHECK_NOTE, output: NOTHING_TO_CHECK_NOTE }
     }
 
     const { id, done } = await this.workers.start({
       kind: 'heartbeat',
       title: 'Heartbeat',
-      prompt: buildHeartbeatPrompt(
-        this.lastCompletedCheck(job),
-        quiet ? { start: config.quietStart, end: config.quietEnd } : undefined,
-      ),
+      prompt: buildHeartbeatPrompt(this.lastCompletedCheck(job)),
       unattended: true,
       visible: false,
     })
@@ -1133,17 +1131,6 @@ export class AssistantRuntime {
       return { outcome: 'failed', note }
     }
 
-    // Its record of what the user has been told, as it says it is now. Read the file again first:
-    // the checklist above may have been edited while it ran, and only its own section is replaced.
-    if (typeof args.told === 'string') {
-      const current = readProfileFile('heartbeat').content
-      const next = withHeartbeatTold(current, args.told)
-      if (next !== current) {
-        writeProfileFile('heartbeat', next, 'assistant')
-        this.emit({ type: 'file', file: readProfileFile('heartbeat') })
-      }
-    }
-
     const findings = args.findings.map((f) => ({ ...f, text: f.text.trim() })).filter((f) => f.text)
     // Reported under the checklist section's heading, which is already what the user reads.
     const uncheckedNote = args.unchecked
@@ -1151,9 +1138,7 @@ export class AssistantRuntime {
       .filter(({ check }) => check)
       .map(({ check, reason }) => reason ? `${check} (${reason})` : check)
       .join(', ')
-    // Quiet hours: the check was told to keep all but the urgent for later; hold it to that.
-    const sayNow = quiet ? findings.filter((f) => f.urgent) : findings
-    const [first] = sayNow
+    const [first] = findings
     if (!first) {
       // Nothing worth continuing: the run log line is the whole record.
       this.forgetWorkerSession(id)
@@ -1163,20 +1148,16 @@ export class AssistantRuntime {
     }
     const activity = outcome.activity
     activity.title = summaryLine(first.text).slice(0, 80) || 'Heartbeat'
-    activity.summary = sayNow.map((f) => f.text).join(' · ')
-    activity.report = sayNow.map((f) => `- ${f.urgent ? '(urgent) ' : ''}${f.text}`).join('\n')
+    activity.summary = findings.map((f) => f.text).join(' · ')
+    activity.report = findings.map((f) => `- ${f.urgent ? '(urgent) ' : ''}${f.text}`).join('\n')
     this.saveActivity(activity)
-    this.tellMain(
-      [
-        '[Heartbeat] Noticed in the background, worth telling the user now:',
-        ...sayNow.map((f) => `- ${f.urgent ? '(urgent) ' : ''}${f.text}`),
-      ].join('\n'),
-      { kind: 'heartbeat', activityId: id },
-    )
+    const { quietStart: start, quietEnd: end } = this.getConfig()
+    const quiet = inQuietHours(new Date(), start, end) ? { start, end } : undefined
+    this.tellMain(buildHeartbeatNotice(findings, quiet), { kind: 'heartbeat', activityId: id })
     return {
       outcome: 'found',
       note: uncheckedNote ? `${first.text} · couldn't check ${uncheckedNote}` : first.text,
-      output: sayNow.map((f) => f.text).join('\n'),
+      output: findings.map((f) => f.text).join('\n'),
       activityId: id,
     }
   }

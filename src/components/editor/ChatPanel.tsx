@@ -797,12 +797,12 @@ function ChatPanelContent({
   const thinkingEffortLabel = thinkingEffortOptions.find((option) => option.value === thinkingEffort)?.label;
   const sessionFacts = useMemo(() => ({
     cwd: reviewCwd,
-    model: selectedModel?.label,
+    model: selectedModel ? { id: selectedModel.id, label: selectedModel.label, provider: selectedModel.provider } : undefined,
     effort: thinkingEffortLabel,
     nodeId: chatNodeId,
     sshName: sshEnvironment?.name,
     sshCwd: sshEnvironment?.cwd,
-  }), [reviewCwd, selectedModel?.label, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd]);
+  }), [reviewCwd, selectedModel, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd]);
   const openTab = useTabsStore((s) => s.openTab);
   const setRightPanelOpen = useAppShellStore((s) => s.setRightPanelOpen);
   const turnDiffs = useTurnDiffs(dbChatId, reviewCwd, status, nodeTurnActive);
