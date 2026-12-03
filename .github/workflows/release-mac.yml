@@ -121,11 +121,6 @@ jobs:
         env:
           SKIP_ELECTRON_REBUILD: '1'
 
-      # Type checking does not depend on the architecture; once is enough.
-      - name: TypeScript check
-        if: matrix.arch == 'arm64'
-        run: npx tsc
-
       - name: Build, sign and notarize
         env:
           NODE_OPTIONS: --max-old-space-size=4096

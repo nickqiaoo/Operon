@@ -40,6 +40,10 @@ jobs:
         env:
           SKIP_ELECTRON_REBUILD: '1'
 
+      - name: TypeScript check
+        if: matrix.suite == 'App'
+        run: npx tsc
+
       - name: Rebuild better-sqlite3 for system Node
         if: matrix.suite == 'App'
         run: npm rebuild better-sqlite3
