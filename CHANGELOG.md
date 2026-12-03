@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.6.12] - 2026-12-03
+
+### Added
+
+- Move a running command, sub-agent, or program to the background in Operon agent chats.
+
+### Fixed
+
+- Machines that were offline when a new machine was paired now recognize it as soon as they reconnect.
+
 ## [1.6.11] - 2026-12-03
 
 ### Added

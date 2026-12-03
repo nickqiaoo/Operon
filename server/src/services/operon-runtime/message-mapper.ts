@@ -118,6 +118,12 @@ export class OperonStreamMapper {
    * "No tool invocation found".
    */
   private readonly emittedToolCalls = new Set<string>()
+  /** Calls the Auto-mode judge is deciding on. */
+  private readonly reviewing = new Set<string>()
+  /** Running calls that can be moved to the background. */
+  private readonly detachable = new Set<string>()
+  /** Calls a Code Mode program made: their result is the program's, so they stay with it. */
+  private readonly programCalls = new Set<string>()
   /** Arguments of calls still running. The engine's approval and question requests carry none. */
   private readonly runningToolInputs = new Map<string, unknown>()
 
@@ -224,6 +230,21 @@ export class OperonStreamMapper {
     }
 
     switch (event.type) {
+      case 'tool.review.started':
+      case 'tool.review.ended':
+        this.mapReview(push, event)
+        break
+
+      case 'tool.detachable':
+        if (this.programCalls.has(event.toolCallId) || this.detachable.has(event.toolCallId)) break
+        this.detachable.add(event.toolCallId)
+        this.pushDetachable(push)
+        break
+
+      case 'tool.suspended':
+        this.endDetachable(push, event.toolCallId)
+        break
+
       case 'turn.step.retrying':
         this.retrying = true
         push({
@@ -320,6 +341,7 @@ export class OperonStreamMapper {
         // A Code Mode program's nested call (`parentToolCallId` at the top level) is an ordinary
         // part of its own, so its card and approval render as for a direct call; the tag only
         // records which program made it (the OpenCode provider tags its nested calls the same way).
+        if (event.parentToolCallId) this.programCalls.add(event.toolCallId)
         this.emitToolCallOnce(push, event.toolCallId, event.toolName, event.args, callTag(event.parentToolCallId, this.environmentMeta(event.environment)))
         break
 
@@ -354,6 +376,7 @@ export class OperonStreamMapper {
       }
 
       case 'tool.result': {
+        this.endDetachable(push, event.toolCallId)
         // Ensure the tool-call exists before its result (covers a stream we joined mid-flight) —
         // never emit an orphan result.
         this.emitToolCallOnce(push, event.toolCallId, event.toolName, undefined, callTag(undefined, this.environmentMeta(event.environment)))
@@ -412,6 +435,15 @@ export class OperonStreamMapper {
       }
 
       case 'turn.ended':
+        // A turn cut short mid-review may never hear how it ended.
+        if (this.reviewing.size > 0) {
+          this.reviewing.clear()
+          push({ type: 'message-metadata', metadata: { reviewing: [] } })
+        }
+        if (this.detachable.size > 0) {
+          this.detachable.clear()
+          this.pushDetachable(push)
+        }
         if (event.reason === 'failed' && event.error && !this.errorSent) {
           this.errorSent = true
           push({ type: 'error', error: event.error } as RuntimeStreamPart)
@@ -431,6 +463,23 @@ export class OperonStreamMapper {
     }
 
     return out
+  }
+
+  private mapReview(
+    push: (part: RuntimeStreamPart) => void,
+    event: Extract<AgentEvent, { type: 'tool.review.started' | 'tool.review.ended' }>,
+  ): void {
+    if (event.type === 'tool.review.started') this.reviewing.add(event.toolCallId)
+    else if (!this.reviewing.delete(event.toolCallId)) return
+    push({ type: 'message-metadata', metadata: { reviewing: [...this.reviewing] } })
+  }
+
+  private endDetachable(push: (part: RuntimeStreamPart) => void, toolCallId: string): void {
+    if (this.detachable.delete(toolCallId)) this.pushDetachable(push)
+  }
+
+  private pushDetachable(push: (part: RuntimeStreamPart) => void): void {
+    push({ type: 'message-metadata', metadata: { detachable: [...this.detachable] } })
   }
 
   /** Close any open text / thinking block at a step boundary. */
@@ -464,6 +513,11 @@ export class OperonStreamMapper {
     const push = (part: RuntimeStreamPart): void => void out.push(part)
 
     switch (event.type) {
+      case 'tool.review.started':
+      case 'tool.review.ended':
+        this.mapReview(push, event)
+        break
+
       case 'tool.call.delta':
         // Stream the sub-agent's tool arguments as a child part under the parent task.
         if (event.toolName !== undefined && !this.startedInputs.has(event.toolCallId)) {

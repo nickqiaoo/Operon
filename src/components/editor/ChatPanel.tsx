@@ -64,7 +64,9 @@ import {
 import { useAnnotationSendStore } from '@/stores/annotation-send-store';
 import { prepareOutgoingMessage, useChatActions } from './hooks/useChatActions';
 import { useRecentDerivedState } from './hooks/useRecentDerivedState';
-import { extractContextCompaction, extractContextUsage, extractRetry } from './utils/chatMetadata';
+import { extractContextCompaction, extractContextUsage, extractDetachable, extractRetry, extractReviewing } from './utils/chatMetadata';
+import { ToolReviewContext } from './components/tool-review-context';
+import { ToolDetachContext } from './components/tool-detach-context';
 import { useChatIndexState } from './hooks/useChatIndexState';
 import { useRewindController } from './hooks/useRewindController';
 import { useChatPanelEffects } from './hooks/useChatPanelEffects';
@@ -428,6 +430,12 @@ function ChatPanelContent({
   const setStreaming = useStreamingStore((s) => s.setStreaming);
   const clearUnseen = useStreamingStore((s) => s.clearUnseen);
   const isClaudeCode = providerId === 'claude-code' || selectedModel?.providerId === 'claude-code';
+  // Keyed by the ids, so a streaming reply doesn't hand every tool row a new set.
+  const reviewingKey = status === 'submitted' || status === 'streaming' ? extractReviewing(messages.at(-1)).join('\n') : '';
+  const detachableKey = status === 'submitted' || status === 'streaming' ? extractDetachable(messages.at(-1)).join('\n') : '';
+  const detachableToolIds = useMemo(() => new Set(detachableKey ? detachableKey.split('\n') : []), [detachableKey]);
+  const reviewingToolIds = useMemo(() => new Set(reviewingKey ? reviewingKey.split('\n') : []), [reviewingKey]);
+
   // Quota pushed onto the live stream by `rate_limit_event`, which lands the
   // moment usage steps 1% instead of on the next poll.
   //
@@ -1418,6 +1426,8 @@ function ChatPanelContent({
           {messages.length > 0 && (
             <ChatDbIdContext.Provider value={dbChatId}>
             <ChatProviderIdContext.Provider value={sessionPanelProviderId}>
+            <ToolReviewContext.Provider value={reviewingToolIds}>
+            <ToolDetachContext.Provider value={detachableToolIds}>
             <MessagesList
               messages={messages}
               status={status}
@@ -1437,10 +1447,12 @@ function ChatPanelContent({
               questionAnswers={questionAnswers}
               liveSteerAttachments={sentSteerFiles}
             />
+            </ToolDetachContext.Provider>
+            </ToolReviewContext.Provider>
             </ChatProviderIdContext.Provider>
             </ChatDbIdContext.Provider>
           )}
-          <ChatWaitingIndicator active={(status === 'submitted' || status === 'streaming')} chatId={dbChatId} retry={extractRetry(messages.at(-1))} />
+          <ChatWaitingIndicator active={(status === 'submitted' || status === 'streaming')} chatId={dbChatId} retry={extractRetry(messages.at(-1))} reviewing={reviewingToolIds.size > 0} />
         </ConversationContent>
         {chatLoadingMore && (
           <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground">

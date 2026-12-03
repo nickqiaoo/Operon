@@ -22,6 +22,9 @@ import { toolEnvironment } from '../toolEnvironment';
 import { ReadImageLarge, imageReadPathOf } from '../ReadImages';
 import { getToolDisplayName, getToolDescription, formatToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '../toolName';
 import { normalizeToolState } from '../toolState';
+import { useToolReviewing } from '../tool-review-context';
+import { movedToBackground, useToolDetachable } from '../tool-detach-context';
+import { BackgroundTail, MoveToBackground } from '../ToolBackground';
 import { hasPatchChanges, ToolInputDiff, useToolInputDiffStats } from '../ToolInputDiff';
 import { extractPermissionOptions, type PermissionOutcome } from '../permission-utils';
 import { getOptimisticPermissionOutcome, type OptimisticPermissionDecision } from '../optimisticPermission';
@@ -68,6 +71,10 @@ export function CompactToolCall({
     : serverState;
 
   const needsApproval = state === 'approval-requested';
+  const reviewing = useToolReviewing(toolPart.toolCallId) && toolTraceStatus(state) === 'running';
+
+  // A call that can still be moved is running, whatever the output it has streamed makes its state say.
+  const detachable = useToolDetachable(toolPart.toolCallId);
 
   const baseApproval: ConfirmationProps['approval'] =
     toolPart.approval ?? (approvalId ? { id: approvalId } : undefined);
@@ -112,9 +119,13 @@ export function CompactToolCall({
     icon: isMonitor ? <RadarIcon className="shrink-0" /> : <ToolIcon toolName={toolName} />,
     name: environment ? formatToolDisplayName(toolName) + ' · ' + environment.environment : formatToolDisplayName(toolName),
     description: commandDescription,
-    status: toolTraceStatus(state),
-    trailing: state === 'output-denied' ? (
+    status: detachable ? 'running' as const : toolTraceStatus(state),
+    trailing: reviewing ? (
+      <TraceDescription className="shrink-0"><FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" /></TraceDescription>
+    ) : state === 'output-denied' ? (
       <TraceDescription><FormattedMessage id="editor.confirm.denied" defaultMessage="Denied" /></TraceDescription>
+    ) : movedToBackground(output) ? (
+      <BackgroundTail toolCallId={toolPart.toolCallId} />
     ) : diffStats && (diffStats.additions > 0 || diffStats.deletions > 0) ? (
       <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums">
         {diffStats.additions > 0 && <span className="text-diff-add">+{diffStats.additions}</span>}
@@ -131,7 +142,10 @@ export function CompactToolCall({
   const card = (
     <div className="flex min-w-0 flex-col gap-2">
       <Tool data-tool-state={state}>
-        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+        <div className="flex min-w-0 items-center gap-1">
+          <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+          <MoveToBackground toolCallId={toolPart.toolCallId} />
+        </div>
         <ToolContent>
           {shouldUseDiffView ? (
             <ToolInputDiff toolName={toolName} input={previewInput} />

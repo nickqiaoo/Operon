@@ -24,6 +24,9 @@ import type { ToolPart } from '@/components/ai-elements/tool';
 import { standsOutOfProgram } from './compact-tool/isCompactEligible';
 import type { ToolPartLike } from './toolName';
 import { normalizeToolState } from './toolState';
+import { useToolReviewing } from './tool-review-context';
+import { movedToBackground, useToolDetachable } from './tool-detach-context';
+import { BackgroundTail, MoveToBackground } from './ToolBackground';
 
 type ProgramPart = ToolPartLike & {
   state?: string;
@@ -64,6 +67,8 @@ export function CodeProgramRenderer<TChild extends ProgramPart>({ toolPart, chil
 
   const prominent = childParts.filter(standsOutOfProgram);
   const routine = childParts.filter((child) => !standsOutOfProgram(child));
+  const reviewing = useToolReviewing(toolPart.toolCallId) && toolTraceStatus(state) === 'running';
+  const detachable = useToolDetachable(toolPart.toolCallId);
   const needsApproval = childParts.some((child) => normalizeToolState(child.state) === 'approval-requested');
   const output = toolPart.result ?? toolPart.output;
   const codeLines = code ? code.split('\n').length : 0;
@@ -71,26 +76,35 @@ export function CodeProgramRenderer<TChild extends ProgramPart>({ toolPart, chil
   return (
     <Trace>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
-        <TraceCollapsibleTrigger>
-          <TraceLine status={toolTraceStatus(state)}>
-            <TraceIcon><Code2Icon /></TraceIcon>
-            <TraceTitle>{title}</TraceTitle>
-            {childParts.length > 0 && (
-              <TraceDescription>
-                <FormattedMessage
-                  id="editor.codeProgram.calls"
-                  defaultMessage="{count, plural, one {# call} other {# calls}}"
-                  values={{ count: childParts.length }}
-                />
-              </TraceDescription>
-            )}
-            {needsApproval && (
-              <TraceDescription className="text-status-warn">
-                <FormattedMessage id="editor.codeProgram.needsApproval" defaultMessage="Needs approval" />
-              </TraceDescription>
-            )}
-          </TraceLine>
-        </TraceCollapsibleTrigger>
+        <div className="flex min-w-0 items-center gap-1">
+          <TraceCollapsibleTrigger>
+            <TraceLine status={detachable ? 'running' : toolTraceStatus(state)}>
+              <TraceIcon><Code2Icon /></TraceIcon>
+              <TraceTitle>{title}</TraceTitle>
+              {childParts.length > 0 && (
+                <TraceDescription>
+                  <FormattedMessage
+                    id="editor.codeProgram.calls"
+                    defaultMessage="{count, plural, one {# call} other {# calls}}"
+                    values={{ count: childParts.length }}
+                  />
+                </TraceDescription>
+              )}
+              {reviewing && (
+                <TraceDescription>
+                  <FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" />
+                </TraceDescription>
+              )}
+              {needsApproval && (
+                <TraceDescription className="text-status-warn">
+                  <FormattedMessage id="editor.codeProgram.needsApproval" defaultMessage="Needs approval" />
+                </TraceDescription>
+              )}
+              {movedToBackground(output) && <BackgroundTail toolCallId={toolPart.toolCallId} />}
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <MoveToBackground toolCallId={toolPart.toolCallId} />
+        </div>
         <TraceCollapsibleContent>
           <Trace>
             {code && (

@@ -20,6 +20,8 @@ import type { PermissionOutcome } from './permission-utils';
 import { useSubagentTranscript } from '@/lib/chat-queries';
 import { useBackgroundTask } from '@/stores/chat-background-task-store';
 import { useChatDbId } from './chat-db-id-context';
+import { MoveToBackground } from './ToolBackground';
+import { movedToBackground } from './tool-detach-context';
 import { useChatRef } from '@/lib/chat-api-context';
 
 export type ToolInvocationPart = ToolPartLike & {
@@ -76,7 +78,8 @@ export function SubAgentRenderer({
   // whether its transcript ends in a final report.
   const rawInput = (toolPart.args || toolPart.input || {}) as { run_in_background?: unknown };
   const task = useBackgroundTask(chatRef, toolPart.toolCallId);
-  const isBackground = rawInput.run_in_background === true || task != null;
+  const isBackground = rawInput.run_in_background === true || task != null
+    || movedToBackground(toolPart.result ?? toolPart.output);
 
   const [userOpen, setUserOpen] = useState<boolean>();
   const transcript = useSubagentTranscript(
@@ -160,7 +163,10 @@ export function SubAgentRenderer({
   return (
     <Trace key={`${messageId}-${partIndex}`}>
       <TraceCollapsible open={open} onOpenChange={setUserOpen}>
-        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+        <div className="flex min-w-0 items-center gap-1">
+          <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
+          {!isBackground && <MoveToBackground toolCallId={toolPart.toolCallId} />}
+        </div>
         <TraceCollapsibleContent>
           <Trace>
             {steps.length === 0 && isStreaming && (

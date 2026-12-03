@@ -9,6 +9,8 @@ import type { RuntimeGoal, RuntimeUsageLimits, StreamMessageMetadata } from '@op
  */
 export type UiMessageMetadata = {
   retry?: StreamMessageMetadata['retry']
+  reviewing?: StreamMessageMetadata['reviewing']
+  detachable?: StreamMessageMetadata['detachable']
   usage?: LanguageModelUsage
   contextUsage?: Record<string, number>
   compacted?: Record<string, unknown>

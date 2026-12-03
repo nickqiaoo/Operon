@@ -69,6 +69,14 @@ export interface MachinePeerSync {
    */
   direct?: string | null
 }
+/**
+ * The answer: the same from the receiver, so a machine that was away when a
+ * change was sent around learns it from its own first sync. Builds that predate
+ * this answer without `peers`.
+ */
+export interface MachinePeerSyncAnswer extends Partial<MachinePeerSync> {
+  changed: boolean
+}
 export const MACHINE_PEER_SYNC_PATH = '/api/delegations/peers/sync'
 
 // ── Direct connections between machines (Tailscale) ─────────────────────────

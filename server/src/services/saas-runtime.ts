@@ -8,6 +8,7 @@ import { getDelegationKeypair } from './mobile/identity.js'
 import { bytesToBase64 } from '@shared/e2ee/protocol'
 import { brokerEnabled } from './direct-link.js'
 import { detectLocalMachineDevice } from './machine-device.js'
+import { schedulePeerSync } from './machine-pairing.js'
 
 // Runs the tunnel agent IN-PROCESS (Electron main) so that once the user has signed
 // in, this machine is reachable from the web app with zero manual steps. The agent
@@ -41,6 +42,8 @@ export function startSaasRuntime(): boolean {
     delegationTunnelToken,
     delegationPublicKey: bytesToBase64(getDelegationKeypair().publicKey),
     device: detectLocalMachineDevice,
+    // Back from being offline or asleep: catch up with the paired machines.
+    onConnected: () => schedulePeerSync(),
     // A refused token is worthless — revoked, or minted by a broker this build
     // no longer talks to — and the agent has already given up. Throw it away so
     // the machine reads as disconnected, which is the truth, instead of holding

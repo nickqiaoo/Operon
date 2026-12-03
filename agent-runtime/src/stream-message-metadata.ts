@@ -19,6 +19,10 @@ export type StreamMessageMetadata = {
     retryAt: number
     reason?: string
   } | null
+  /** Tool calls the permission judge is deciding on; none of them has started. The whole list each time. */
+  reviewing?: string[]
+  /** Running tool calls that can go on in the background instead. The whole list each time. */
+  detachable?: string[]
   usage?: LanguageModelUsage
   contextUsage?: Record<string, number>
   compacted?: Record<string, unknown>
