@@ -7,8 +7,9 @@ import { ReplayGuard, parseE2EETime } from './replay-guard.js'
 import { initMachinePeers, isTrustedPeer, listMachinePeers, mergePeerRecords, pinPairedPeer, revokePeer } from './machine-peers.js'
 import {
   answerPairingClaim, decodePairingCode, encodePairingCode, machinePairingTestUtils, pairingAad, pairingCodeStatus,
-  pairingSecrets, startPairingCode,
+  pairingSecrets, pushPeerSync, receivePeerSync, startPairingCode,
 } from './machine-pairing.js'
+import { delegationRequest } from './delegation-transport.js'
 
 const self = 'a'.repeat(32)
 const ownKey = createDeviceKeypair()
@@ -19,6 +20,10 @@ vi.mock('../gateway/saas/config.js', () => ({
 vi.mock('./mobile/identity.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('./mobile/identity.js')>(),
   getDelegationKeypair: () => ({ ...ownKey, fingerprint: fingerprintPublicKey(ownKey.publicKey) }),
+}))
+vi.mock('./delegation-transport.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./delegation-transport.js')>(),
+  delegationRequest: vi.fn(),
 }))
 
 class MemoryPeers implements MachinePeerStorageAdapter {
@@ -200,5 +205,56 @@ describe('what paired machines tell each other', () => {
       record(third, thirdKey.publicKey, 'trusted', Date.now() + 7 * 24 * 60 * 60_000),
     ])).toBe(false)
     expect(peers.rows.has(third)).toBe(false)
+  })
+})
+
+describe('syncing with paired machines', () => {
+  const friend = machine('b')
+  const third = machine('c')
+  const thirdKey = createDeviceKeypair()
+  const request = vi.mocked(delegationRequest)
+
+  beforeEach(() => {
+    request.mockReset()
+    pinPairedPeer({ nodeId: friend, publicKey: createDeviceKeypair().publicKey, label: 'Friend', at: 1_000 })
+  })
+
+  it('learns from the answer what it missed while it was away', async () => {
+    request.mockResolvedValue({ changed: false, peers: [record(third, thirdKey.publicKey, 'trusted', 2_000)], direct: null })
+    await pushPeerSync()
+    expect(listMachinePeers().find((p) => p.nodeId === third)).toMatchObject({ status: 'trusted', source: 'introduced', introducedBy: friend })
+  })
+
+  it('learns a revocation it missed', async () => {
+    mergePeerRecords(friend, self, [record(third, thirdKey.publicKey, 'trusted', 2_000)])
+    request.mockImplementation(async (target) => {
+      if (target !== friend) throw new Error('offline')
+      return { changed: false, peers: [record(third, thirdKey.publicKey, 'revoked', 3_000)] }
+    })
+    await pushPeerSync()
+    expect(isTrustedPeer(third)).toBe(false)
+  })
+
+  it('takes nothing from a machine revoked while it was answering', async () => {
+    request.mockImplementation(async () => {
+      revokePeer(friend)
+      return { changed: false, peers: [record(third, thirdKey.publicKey, 'trusted', 2_000)] }
+    })
+    await pushPeerSync()
+    expect(isTrustedPeer(third)).toBe(false)
+  })
+
+  it('accepts the answer of a build that returns no records', async () => {
+    request.mockResolvedValue({ changed: true })
+    await pushPeerSync()
+    expect([...peers.rows.keys()]).toEqual([friend])
+  })
+
+  it('answers a sync with its own records', () => {
+    pinPairedPeer({ nodeId: third, publicKey: thirdKey.publicKey, label: 'Third', at: 2_000 })
+    const answer = receivePeerSync(friend, { peers: [] })
+    expect(answer.changed).toBe(false)
+    expect(answer.peers).toContainEqual(expect.objectContaining({ nodeId: third, status: 'trusted', changedAt: 2_000 }))
+    expect(() => receivePeerSync(friend, {})).toThrow('Invalid request')
   })
 })

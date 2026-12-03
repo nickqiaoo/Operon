@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai';
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { FormattedMessage } from 'react-intl';
 import { ListTreeIcon } from 'lucide-react';
 import {
   Trace,
@@ -17,6 +18,7 @@ import type { ToolPart } from '@/components/ai-elements/tool';
 import { isToolPart } from '../toolParentUtils';
 import type { ToolPartLike } from '../toolName';
 import { normalizeToolState } from '../toolState';
+import { ToolReviewContext } from '../tool-review-context';
 import { buildToolGroupSummary } from './buildToolGroupSummary';
 import { CompactToolCall } from './CompactToolCall';
 import type { PermissionOutcome } from '../permission-utils';
@@ -123,6 +125,7 @@ export function ToolCallGroup({
 }: ToolCallGroupProps) {
   const toolParts = parts.filter(isToolPart) as ToolInvocationPart[];
   const states = toolParts.map((p) => normalizeToolState(p.state));
+  const reviewingIds = useContext(ToolReviewContext);
   // Which approvals are waiting right now. A new one opens the group; it does
   // not hold the group open, see the note on ToolGroupCollapsible.
   const approvalKey = [
@@ -166,7 +169,9 @@ export function ToolCallGroup({
   }
 
   const reasoningCount = parts.filter(isReasoningPart).length;
-  const running = states.some((s) => s === 'input-streaming' || s === 'input-available');
+  const isRunning = (s: (typeof states)[number]) => s === 'input-streaming' || s === 'input-available';
+  const running = states.some(isRunning);
+  const reviewing = toolParts.some((p, i) => isRunning(states[i]) && p.toolCallId !== undefined && reviewingIds.has(p.toolCallId));
   const failed = states.filter((s) => s === 'output-error').length;
   const summary = buildGroupSummary(toolParts, reasoningCount);
   // Images the group read or produced stay in view while it is folded: small
@@ -181,6 +186,9 @@ export function ToolCallGroup({
           <TraceLine status={running ? 'running' : undefined}>
             <TraceIcon><ListTreeIcon /></TraceIcon>
             <TraceTitle>{summary}</TraceTitle>
+            {reviewing && (
+              <TraceDescription><FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" /></TraceDescription>
+            )}
             {failed > 0 && !running && (
               <TraceDescription className="text-status-error">{failed} failed</TraceDescription>
             )}

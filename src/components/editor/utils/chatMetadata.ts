@@ -17,6 +17,18 @@ export const extractRetry = (message: UIMessage | undefined): NonNullable<Stream
   };
 };
 
+/** Tool calls the Auto-mode judge is deciding on, while the reply streams. */
+export const extractReviewing = (message: UIMessage | undefined): string[] => toolCallIds(message, 'reviewing');
+
+/** Running tool calls that can be moved to the background, while the reply streams. */
+export const extractDetachable = (message: UIMessage | undefined): string[] => toolCallIds(message, 'detachable');
+
+const toolCallIds = (message: UIMessage | undefined, key: 'reviewing' | 'detachable'): string[] => {
+  if (message?.role !== 'assistant' || !isRecord(message.metadata)) return [];
+  const value = message.metadata[key];
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+};
+
 export type AuthMode = 'apikey' | 'chatgpt' | 'chatgptAuthTokens';
 
 export type PlanType =

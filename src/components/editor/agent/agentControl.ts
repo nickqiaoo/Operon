@@ -142,6 +142,9 @@ export const tasksOutput = (chat: ChatRef, taskId: string) =>
   call<{ output: string | null }>(chat, 'tasks.output', { taskId })
 export const tasksStop = (chat: ChatRef, taskId: string, reason?: string) =>
   call<{ task?: OperonBackgroundTaskDTO | null }>(chat, 'tasks.stop', { taskId, reason })
+/** Operon: let a running tool call go on as a background task. `moved` is false when it had already ended. */
+export const tasksDetach = (chat: ChatRef, toolCallId: string) =>
+  call<{ moved: boolean }>(chat, 'tasks.detach', { toolCallId })
 /** Claude Code: drop the finished entries from the session's task list. */
 export const tasksClearFinished = (chat: ChatRef) => call<{ ok: true }>(chat, 'tasks.clearFinished')
 

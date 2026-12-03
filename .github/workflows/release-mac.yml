@@ -2,18 +2,10 @@ name: Release macOS
 
 # Builds, signs and notarizes both macOS architectures in parallel, one runner each.
 #
-# Called from test.yml on every push to main WITHOUT waiting for the tests, so the
-# ~10 min build overlaps them. test.yml publishes (release-mac-publish.yml) only
-# once both the tests and this build have passed; a build whose tests fail is
-# simply never published.
-#
-# workflow_dispatch rebuilds a version by hand and publishes it right away.
+# Protected main accepts up-to-date PRs after all four test suites pass.
 on:
-  workflow_call:
-    outputs:
-      version:
-        description: Desktop version that was built, or empty when there is nothing to release
-        value: ${{ jobs.version.outputs.version }}
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_version:
@@ -93,6 +85,9 @@ jobs:
 
   build:
     name: Build and sign macOS ${{ matrix.arch }}
+    concurrency:
+      group: release-macos-${{ matrix.arch }}-${{ github.event_name == 'push' && 'main' || github.run_id }}
+      cancel-in-progress: true
     needs: version
     if: needs.version.outputs.version != ''
     runs-on: macos-26
@@ -174,6 +169,9 @@ jobs:
   # desktop version, so it is built and published alongside it.
   node-package:
     name: Build headless node package
+    concurrency:
+      group: release-node-${{ github.event_name == 'push' && 'main' || github.run_id }}
+      cancel-in-progress: true
     needs: version
     if: needs.version.outputs.version != ''
     runs-on: ubuntu-latest
@@ -227,8 +225,7 @@ jobs:
   publish:
     name: Publish
     needs: [version, build, node-package]
-    # From test.yml the caller publishes after the tests; here only the manual path.
-    if: github.event_name == 'workflow_dispatch' && needs.version.outputs.version != ''
+    if: needs.version.outputs.version != ''
     permissions:
       contents: write
     uses: ./.github/workflows/release-mac-publish.yml

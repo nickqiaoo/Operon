@@ -3,6 +3,7 @@ import { readUIMessageStream } from 'ai'
 import { toUIMessageStream } from '@operon/agent-runtime/ai-sdk'
 import type { AgentEvent } from 'operon-agents'
 import { OperonStreamMapper, planReviewToolCallPart } from './message-mapper.js'
+import { toUiMessageMetadata } from '../ai/ui-metadata.js'
 
 // --- minimal AgentEvent builders -------------------------------------------
 
@@ -458,5 +459,79 @@ describe('OperonStreamMapper model errors', () => {
       ...mapper.map(ev('main', { type: 'turn.ended', reason: 'completed' })),
     ]
     expect(parts.some((p) => p.type === 'error')).toBe(false)
+  })
+})
+
+describe('OperonStreamMapper move to background', () => {
+  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName })
+  const result = (id: string) => ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
+  const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachable: ids } })
+
+  it('lists a call from when it can be moved until it answers', () => {
+    const m = new OperonStreamMapper()
+    expect(m.map(offered('a'))).toContainEqual(detachable('a'))
+    expect(m.map(offered('b', 'Agent'))).toEqual([detachable('a', 'b')])
+    expect(m.map(result('a'))).toContainEqual(detachable('b'))
+    expect(m.map(ev('main', { type: 'tool.suspended', toolCallId: 'b', toolName: 'Agent' }))).toEqual([detachable()])
+    expect(m.map(result('b'))).not.toContainEqual(detachable())
+  })
+
+  it('leaves out a call a Code Mode program waits on', () => {
+    const m = new OperonStreamMapper()
+    m.map(ev('main', { type: 'tool.call.started', toolCallId: 'p:code:1', toolName: 'Bash', args: {}, parentToolCallId: 'p' }))
+    expect(m.map(offered('p:code:1'))).toEqual([])
+    expect(m.map(offered('p', 'RunCode'))).toEqual([detachable('p')])
+  })
+
+  it('clears what the turn ended with', () => {
+    const m = new OperonStreamMapper()
+    m.map(offered('a'))
+    expect(m.map(ev('main', { type: 'turn.ended' }))).toContainEqual(detachable())
+  })
+})
+
+describe('OperonStreamMapper Auto review', () => {
+  const review = (address: string, phase: 'started' | 'ended', id: string) =>
+    ev(address, { type: `tool.review.${phase}`, toolCallId: id, toolName: 'Bash' })
+  const reviewing = (...ids: string[]) => ({ type: 'message-metadata', metadata: { reviewing: ids } })
+
+  it('names the calls under review, sub-agents included, until each is decided', () => {
+    const m = new OperonStreamMapper()
+    expect(m.map(review('main', 'started', 'a'))).toContainEqual(reviewing('a'))
+    m.map(agentStart('main/agent-1', 'coder', 'task'))
+    expect(m.map(review('main/agent-1', 'started', 'b'))).toEqual([reviewing('a', 'b')])
+    expect(m.map(review('main', 'ended', 'a'))).toEqual([reviewing('b')])
+    expect(m.map(review('main/agent-1', 'ended', 'b'))).toEqual([reviewing()])
+  })
+
+  it('reaches the message as the current list, not a merge of every list sent', async () => {
+    const m = new OperonStreamMapper()
+    const parts = ['a', 'b'].flatMap((id) => m.map(review('main', 'started', id)))
+      .concat(['a', 'b'].flatMap((id) => m.map(review('main', 'ended', id))))
+    const chunks = parts.filter((part) => part.type === 'message-metadata')
+      .map((part) => ({ type: 'message-metadata' as const, messageMetadata: toUiMessageMetadata(part.metadata) }))
+    const seen: unknown[] = []
+    for await (const message of readUIMessageStream({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue({ type: 'start', messageId: 'reply' })
+          for (const chunk of chunks) controller.enqueue(chunk)
+          controller.close()
+        },
+      }),
+      terminateOnError: true,
+    })) seen.push((message.metadata as { reviewing?: string[] } | undefined)?.reviewing)
+    expect(seen.slice(-4)).toEqual([['a'], ['a', 'b'], ['b'], []])
+  })
+
+  it('clears a review the turn ended in the middle of, once', () => {
+    const m = new OperonStreamMapper()
+    m.map(review('main', 'started', 'a'))
+    expect(m.map(ev('main', { type: 'turn.ended' }))).toEqual([reviewing()])
+    expect(m.map(review('main', 'ended', 'a'))).toEqual([])
+  })
+
+  it('ignores a background sub-agent, whose calls this reply does not show', () => {
+    expect(new OperonStreamMapper().map(review('main/agent-9', 'started', 'x'))).toEqual([])
   })
 })

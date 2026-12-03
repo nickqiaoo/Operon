@@ -15,6 +15,8 @@ const isReasoningPart = (part: MessagePart) => part.type === 'reasoning';
 const isBlankTextPart = (part: MessagePart) =>
   part.type === 'text' && (part as { text?: string }).text?.trim().length === 0;
 
+const NO_IDS: ReadonlySet<string> = new Set();
+
 /**
  * Groups message parts into segments for rendering.
  *
@@ -29,12 +31,15 @@ const isBlankTextPart = (part: MessagePart) =>
  *
  * `activeIndex` (the actively-streaming tail part, or -1 when not streaming) is
  * always kept as its own `single` segment, so the live tool/thought render and
- * steer injection keep working while the turn is still in flight.
+ * steer injection keep working while the turn is still in flight. So is a call
+ * in `standalone` (tool call ids): one that can be moved to the background has a
+ * button on its row, which a folded group would hide.
  */
 export function segmentMessageParts(
   parts: MessagePart[],
   childIndices: Set<number>,
   activeIndex = -1,
+  standalone: ReadonlySet<string> = NO_IDS,
 ): Segment[] {
   const segments: Segment[] = [];
   let workRun: number[] = [];
@@ -73,6 +78,7 @@ export function segmentMessageParts(
 
     const isWork =
       i !== activeIndex &&
+      !(isToolPart(part) && standalone.has((part as { toolCallId?: string }).toolCallId ?? '')) &&
       ((isToolPart(part) && (isRoutineProgram(part) || isCompactEligible(part as ToolPartLike & { state?: string }))) ||
         isReasoningPart(part));
 

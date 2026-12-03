@@ -32,6 +32,8 @@ export interface AgentOptions {
   delegationPublicKey?: string
   /** Hardware/OS device kind reported to Broker (e.g. `macmini`, `server`). */
   device?: string | (() => Promise<string | undefined>)
+  /** The tunnel is up, the first time or again. */
+  onConnected?: () => void
   /**
    * The broker refused this token — it is revoked, or was minted by a different
    * broker than the one this build talks to. Reconnecting cannot fix either, so
@@ -121,6 +123,7 @@ export function startAgent(opts: AgentOptions): AgentHandle {
           delegationTunnelToken: opts.delegationTunnelToken,
         },
       }
+      opts.onConnected?.()
     }
 
     const dispatch = (f: InboundFrame): void => {

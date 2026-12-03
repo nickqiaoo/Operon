@@ -10,7 +10,13 @@ import { useChatRef } from '@/lib/chat-api-context';
 import { chatKey } from '@/lib/chat-ref';
 
 
-export function ChatWaitingIndicator({ active, chatId, retry }: { active: boolean; chatId?: number; retry?: StreamMessageMetadata['retry'] }) {
+export function ChatWaitingIndicator({ active, chatId, retry, reviewing = false }: {
+  active: boolean;
+  chatId?: number;
+  retry?: StreamMessageMetadata['retry'];
+  /** The Auto-mode judge is deciding on a tool call. */
+  reviewing?: boolean;
+}) {
   const chat = useChatRef(chatId);
   const key = chat ? chatKey(chat) : undefined;
   const needsInput = useChatPendingInputStore((s) =>
@@ -58,7 +64,9 @@ export function ChatWaitingIndicator({ active, chatId, retry }: { active: boolea
       <MarkerContent className="shimmer">
         {retry
           ? `${retrySeconds > 0 ? `Retrying in ${retrySeconds}s` : 'Retrying'} (${retry.attempt}/${retry.maxAttempts})`
-          : <FormattedMessage id="editor.waiting.working" defaultMessage="Working" />}
+          : reviewing
+            ? <FormattedMessage id="editor.waiting.reviewing" defaultMessage="Reviewing action" />
+            : <FormattedMessage id="editor.waiting.working" defaultMessage="Working" />}
       </MarkerContent>
       <span className="tabular-nums text-muted-foreground/70">{formatElapsed(elapsedMs)}</span>
     </Marker>

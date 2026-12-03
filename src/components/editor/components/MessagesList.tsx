@@ -1,9 +1,10 @@
 import { ConversationItem } from '@/components/ai-elements/conversation';
 import { cn } from '@/lib/utils';
 import type { FileUIPart, UIMessage } from 'ai';
-import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { CornerDownRight } from 'lucide-react';
+import { ToolDetachContext } from './tool-detach-context';
 import { Message, MessageContent, MessageResponse, PHONE_REPLY_TEXT_MD } from '@/components/ai-elements/message';
 import { Checkpoint, CheckpointIcon, CheckpointTrigger } from '@/components/ai-elements/checkpoint';
 import { TurnDiffCard, type TurnDiffFile } from './TurnDiffCard';
@@ -226,6 +227,8 @@ interface MessageItemProps {
    * Undo: rewinding to its start reverts this turn and nothing else.
    */
   isLatestChangedTurn: boolean;
+  /** Running calls with a Move to background button; only the streaming reply has any. */
+  detachableIds: ReadonlySet<string>;
   /** A user message whose checkpoint can be rewound to (its turn changed files). */
   canRewindHere: boolean;
   /** This turn's changed files; rendered as a card at the end of the round. */
@@ -279,6 +282,7 @@ function ArchivedSteers({ messages }: { messages: readonly UIMessage[] }) {
 }
 
 const NO_TOOL_IMAGES: ToolImage[] = [];
+const NO_DETACHABLE: ReadonlySet<string> = new Set();
 
 const MessageItem = memo(function MessageItem({
   message,
@@ -294,6 +298,7 @@ const MessageItem = memo(function MessageItem({
   precedingUserMessageId,
   isRewindedCheckpoint,
   isLatestChangedTurn,
+  detachableIds,
   canRewindHere,
   turnDiffFiles,
   turnDiffOverlapped,
@@ -496,7 +501,7 @@ const MessageItem = memo(function MessageItem({
     >
       {sortedParts.length > 0 ? (
         (() => {
-          const segments = segmentMessageParts(sortedParts, childIndices, activeStreamingPartIndex);
+          const segments = segmentMessageParts(sortedParts, childIndices, activeStreamingPartIndex, detachableIds);
           const renderSegment = (segment: Segment, segIdx: number) => {
             if (segment.type === 'tool-group') {
               return (
@@ -615,6 +620,7 @@ export const MessagesList = memo(function MessagesList({
   questionAnswers,
   liveSteerAttachments,
 }: MessagesListProps) {
+  const detachableIds = useContext(ToolDetachContext);
   // Guard against duplicate message ids in the source array (a history + live
   // merge can produce them). Dedupe by id — keeping each id's first position
   // with its latest content — so React doesn't warn or drop/duplicate rows.
@@ -811,6 +817,7 @@ export const MessagesList = memo(function MessagesList({
       scrollAnchor={message.id === scrollAnchorId}
       archivedSteers={archivedPresentation.steersByUserMessageId.get(message.id)}
       isStreamingMessage={status === 'streaming' && index === lastMessageIndex}
+      detachableIds={index === lastMessageIndex ? detachableIds : NO_DETACHABLE}
       isLastAssistantInRound={lastAssistantInRoundIds.has(message.id)}
       isAutomatedTurn={triggerOfReplyAt(index) !== undefined}
       automatedRail={triggerOfReplyAt(index) === 'notice'}

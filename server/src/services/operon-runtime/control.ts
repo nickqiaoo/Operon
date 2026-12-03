@@ -185,6 +185,9 @@ export async function operonAgentControl(
       // The framework returns a bounded snapshot (content + size/truncation metadata);
       // this control channel only surfaces the window itself.
       return { output: (await requireBackground(harness).readOutput(readString(params, 'taskId'), 16 * 1024)).content }
+    case 'tasks.detach':
+      // False when the call ended before the request got here.
+      return { moved: requireBackground(harness).detach(readString(params, 'toolCallId')) }
     case 'tasks.stop': {
       const task = await requireBackground(harness).stop(
         readString(params, 'taskId'),

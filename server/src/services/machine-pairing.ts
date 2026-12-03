@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import {
   DELEGATION_NODE_ID, MACHINE_PEER_SYNC_PATH,
   type MachinePairHello, type MachinePairingCode, type MachinePairingCodeStatus, type MachinePeer, type MachinePeerSync,
+  type MachinePeerSyncAnswer,
 } from '@shared/delegations'
 import { open, seal } from '@shared/e2ee/crypto'
 import { base64ToBytes, bytesToBase64, decodeEnvelope, utf8, type SealedEnvelope } from '@shared/e2ee/protocol'
@@ -26,9 +27,11 @@ import { selfNodeId } from './local-identity.js'
  * beyond guessing offline. Both seals also bind which machine is claiming and
  * which is answering, so Broker cannot redirect a claim either.
  *
- * Joining one member is enough: after a pairing, and every so often, each
- * machine sends the others what it knows of the group (`MachinePeerSync`),
- * along with where it can be reached directly over Tailscale, if it can.
+ * Joining one member is enough: after a pairing, whenever it connects to Broker,
+ * and every so often, each machine sends the others what it knows of the group
+ * (`MachinePeerSync`), along with where it can be reached directly over
+ * Tailscale, if it can. They answer with the same, so one that was away catches
+ * up from its own first sync instead of waiting for theirs.
  */
 
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
@@ -232,29 +235,46 @@ export function schedulePeerSync(delayMs = SYNC_DEBOUNCE_MS): void {
   syncTimer.unref?.()
 }
 
-/** Best effort: a machine that is offline now hears it on the next round. */
+function ownPeerSync(): MachinePeerSync {
+  return { peers: peerRecords(), direct: ownDirectAddress() }
+}
+
+/** Best effort: a machine that is offline now asks when it is back. */
 export async function pushPeerSync(): Promise<void> {
   try {
     const targets = trustedPeerIds()
     if (!targets.length) return
-    const body: MachinePeerSync = { peers: peerRecords(), direct: ownDirectAddress() }
-    await Promise.all(targets.map((target) => delegationRequest(target, MACHINE_PEER_SYNC_PATH, body).catch(() => undefined)))
+    const body = ownPeerSync()
+    await Promise.all(targets.map(async (target) => {
+      let answer: MachinePeerSyncAnswer
+      try { answer = await delegationRequest<MachinePeerSyncAnswer>(target, MACHINE_PEER_SYNC_PATH, body) } catch { return }
+      takePeerSync(target, answer)
+    }))
   } catch (error) {
     console.error('[machine-pairing] peer sync failed:', error)
   }
 }
 
-/** What a trusted machine sent; passed on when it taught this machine something. */
-export function receivePeerSync(source: string, body: unknown): { changed: boolean } {
+/**
+ * What a trusted machine sent or answered; passed on when it taught this machine
+ * something. Null when it holds no records.
+ */
+function takePeerSync(from: string, body: unknown): boolean | null {
   const peers = body && typeof body === 'object' && Array.isArray((body as { peers?: unknown }).peers)
     ? (body as { peers: unknown[] }).peers
     : null
-  if (!peers) throw new DelegationHttpError(400, 'Invalid request')
+  if (!peers) return null
   // Only about the sender itself: a machine says where it listens, never where another does.
-  if ('direct' in (body as object)) recordPeerAddress(source, (body as { direct?: unknown }).direct)
-  const changed = mergePeerRecords(source, selfNodeId(), peers)
+  if ('direct' in (body as object)) recordPeerAddress(from, (body as { direct?: unknown }).direct)
+  const changed = mergePeerRecords(from, selfNodeId(), peers)
   if (changed) schedulePeerSync()
-  return { changed }
+  return changed
+}
+
+export function receivePeerSync(source: string, body: unknown): MachinePeerSyncAnswer {
+  const changed = takePeerSync(source, body)
+  if (changed === null) throw new DelegationHttpError(400, 'Invalid request')
+  return { changed, ...ownPeerSync() }
 }
 
 export function startPeerSync(): () => void {
