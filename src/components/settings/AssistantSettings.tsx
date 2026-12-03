@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
+import { AssistantAvatar, avatarStyles, useAvatarPreference } from "@/components/assistant/AssistantAvatar"
 import { ModelCombobox } from "./ModelCombobox"
 
 /** The agents the assistant can run on (server: services/assistant/agents.ts). */
@@ -44,6 +45,7 @@ function sameChoice(a: AssistantAgentChoice | null, b: AssistantAgentChoice | nu
  */
 export function AssistantSettings() {
   const intl = useIntl()
+  const { avatar, select } = useAvatarPreference()
   const [error, setError] = useState<string | null>(null)
   const providersQuery = useProviders()
   const configQuery = useAssistantConfig()
@@ -89,6 +91,28 @@ export function AssistantSettings() {
 
   return (
     <div className="space-y-4">
+      <fieldset className="settings-section">
+        <legend className="sr-only">Assistant avatar</legend>
+        <div aria-hidden="true" className="mb-3 text-sm font-semibold">Assistant avatar</div>
+        <div className="flex flex-wrap gap-2">
+          {avatarStyles.map((style) => (
+            <label key={style.id} className="assistant-avatar-option cursor-pointer">
+              <input
+                className="peer sr-only"
+                type="radio"
+                name="assistant-avatar"
+                value={style.id}
+                checked={avatar === style.id}
+                onChange={() => select(style.id)}
+              />
+              <span className="flex w-20 flex-col items-center gap-1 rounded-xl border border-border/40 py-2 text-xs hover:bg-muted/50 peer-checked:border-tint/50 peer-checked:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring">
+                <span className="size-11"><AssistantAvatar avatar={style.id} working={false} /></span>
+                {style.label}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="space-y-4 settings-section">
         <div className="flex items-start gap-3">
           <div>

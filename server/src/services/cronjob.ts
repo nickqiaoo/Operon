@@ -306,7 +306,7 @@ export const updateCronjob = (
     const nextJob: CronjobTask = {
       ...current,
       name,
-      enabled: input.enabled ?? true,
+      enabled: input.enabled ?? current.enabled,
       taskType,
       canvasWorkflowId,
       workspaceId,
@@ -332,7 +332,7 @@ export const updateCronjob = (
   const nextJob: CronjobTask = {
     ...current,
     name,
-    enabled: input.enabled ?? true,
+    enabled: input.enabled ?? current.enabled,
     taskType: 'chat',
     canvasWorkflowId: undefined,
     workspaceId: input.workspaceId,

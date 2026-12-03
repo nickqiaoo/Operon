@@ -1,0 +1,22 @@
+.assistant-glyph, .assistant-glyph-eyes {
+  transform-origin: 32px 32px;
+}
+
+:is(.assistant-avatar-icon[data-working="true"], .assistant-avatar-option:hover, .assistant-avatar-option:has(:focus-visible)) .assistant-glyph {
+  transform: rotate(7deg);
+}
+
+:is(.assistant-avatar-icon[data-working="true"], .assistant-avatar-option:hover, .assistant-avatar-option:has(:focus-visible)) .assistant-glyph-eyes {
+  transform: translateX(1px) skewX(-12deg) scaleY(.8);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.assistant-avatar-icon[data-working="true"], .assistant-avatar-option:hover, .assistant-avatar-option:has(:focus-visible)) .assistant-glyph {
+    animation: assistant-glyph-tilt 2s ease-in-out infinite;
+  }
+}
+
+@keyframes assistant-glyph-tilt {
+  0%, 100% { transform: rotate(3deg); }
+  50% { transform: rotate(10deg); }
+}

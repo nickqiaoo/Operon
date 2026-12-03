@@ -109,7 +109,7 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
           onClose={() => setSidebarCollapsed(true)}
         >
           <ProjectSidebar onOpenSpec={onOpenSpec} onOpenNotification={onOpenNotification} onOpenChat={onOpenChat}
-            collapsed={rail} width={width} maxWidth={panelMaxWidth} />
+            panelShown={panelShown} collapsed={rail} width={width} maxWidth={panelMaxWidth} />
         </LeftSidebar>
         {children}
       </div>

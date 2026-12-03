@@ -224,12 +224,11 @@ export function useLocationLabel() {
 }
 
 /** One line per conversation, to keep the list short; the project and workspace are in its tooltip. */
-function ActiveRow({ entry, current, location, showLocation = false, onOpen }: {
+function ActiveRow({ entry, current, location, view, onOpen }: {
   entry: ActiveEntry
   current: boolean
   location: string
-  /** Name the project at the row's end (the Focus view, where nothing else says where it is). */
-  showLocation?: boolean
+  view: "recent" | "focus"
   onOpen: (entry: ActiveEntry) => void
 }) {
   const intl = useIntl()
@@ -246,14 +245,18 @@ function ActiveRow({ entry, current, location, showLocation = false, onOpen }: {
       className={cn(
         "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg pl-2 pr-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
         current && "bg-row-selected hover:bg-row-selected",
-        entry.group === "running" && "animate-shimmer-sweep",
+        view === "focus" && entry.group === "running" && "animate-shimmer-sweep",
       )}
     >
       <AgentIcon providerId={entry.providerId} group={entry.group} />
-      <span className={cn("min-w-0 flex-1 sidebar-title-fade text-sm", wantsYou ? "font-medium text-foreground" : "text-foreground/70")}>
+      <span className={cn(
+        "min-w-0 flex-1 sidebar-title-fade text-sm",
+        wantsYou ? "font-medium text-foreground" : "text-foreground/70",
+        view === "recent" && entry.group === "running" && "shimmer",
+      )}>
         {title}
       </span>
-      {showLocation ? location && (
+      {view === "focus" ? location && (
         <span className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground/60">
           {location.split(" / ")[0]}
         </span>
@@ -304,6 +307,7 @@ export function RecentConversations({ onOpenNotification, onOpenChat, onNavigate
       {entries.map((entry) => (
         <ActiveRow
           key={entry.key}
+          view="recent"
           entry={entry}
           location={locationOf(entry)}
           current={onWorkbench && entry.tab != null &&
@@ -421,7 +425,7 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
     onNavigate?.()
   }
   const row = (entry: ActiveEntry) => (
-    <ActiveRow key={entry.key} entry={entry} location={locationOf(entry)} showLocation current={isCurrent(entry)} onOpen={handleOpen} />
+    <ActiveRow key={entry.key} entry={entry} location={locationOf(entry)} view="focus" current={isCurrent(entry)} onOpen={handleOpen} />
   )
   const markAllReadLabel = intl.formatMessage(messages.markAllRead)
 

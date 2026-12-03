@@ -80,7 +80,10 @@ export function putAttachment(
     filename: meta.filename,
     sizeBytes: data.byteLength,
   }
-  fs.writeFileSync(metaPathFor(hash), JSON.stringify(stored))
+  // Without a name there is nothing to add to a description already there.
+  if (meta.filename !== undefined || !fs.existsSync(metaPathFor(hash))) {
+    fs.writeFileSync(metaPathFor(hash), JSON.stringify(stored))
+  }
 
   return { ...stored, hash, url: attachmentUrlFor(hash) }
 }

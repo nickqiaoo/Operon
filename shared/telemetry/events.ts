@@ -139,11 +139,11 @@ export const PRODUCT_TELEMETRY_EVENTS = {
     properties: { platform: 'navigator.platform — OS family only' },
   }),
   page_opened: defineEvent<PageOpened>({
-    comment: 'A full-screen page was opened from the shell.',
+    comment: 'A tracked shell destination was opened.',
     properties: { page: 'Which page: settings, cronjob, plugins, canvas, inbox, board, channels' },
   }),
   page_closed: defineEvent<PageClosed>({
-    comment: 'A full-screen page was closed via its back action.',
+    comment: 'The user left Plugins or closed Settings.',
     properties: { page: 'Which page: settings, plugins' },
   }),
   project_added: defineEvent<ProjectAdded>({

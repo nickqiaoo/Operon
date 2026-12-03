@@ -11,7 +11,7 @@ const COPY = {
     titleA: 'One conversation. ',
     titleB: 'All of your projects.',
     lead: 'An assistant that sits above every workspace. Tell it what you want done; it hands the work to the right coding agent, keeps an eye on it, and only interrupts you when it matters. It runs on Codex, Claude Code, OpenCode or Operon — on your desktop and on your phone.',
-    alt: 'The Operon assistant reporting a Codex code review of a rate-limit change, with its activity list beside it',
+    alt: 'The Operon assistant explains a race condition found by Codex during a rate-limit review. The user asks for a regression test.',
     features: [
       {
         title: 'Runs your coding work',
@@ -44,7 +44,7 @@ const COPY = {
     titleA: '哪些项目',
     titleB: '还在等我处理？',
     lead: '问助理就能知道各个项目的进度。它可以把任务交给指定的 Agent，也会把待审批的操作和需要你回答的问题放进收件箱。',
-    alt: 'Operon 助理汇报 Codex 对一次限流改动的代码审查结果，旁边是它的活动列表',
+    alt: 'Operon 助理解释 Codex 在限流改动中发现的并发问题，用户请它安排一次回归测试。',
     features: [
       {
         title: '帮你推进开发',

@@ -1,8 +1,8 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
-	"fmt"
 	"io"
 	"net/http"
 	"regexp"
@@ -56,7 +56,7 @@ var sseKeepalive = []byte(": keepalive\n\n")
 // handleProxy is THE catch-all that makes the transparent tunnel work: it forwards
 // ANY /u/<uid>/n/<nid>/api/<rest...> request to the addressed agent and streams the
 // response back. It is path-agnostic — adding endpoints to the app changes nothing
-// here. See protocol §2.2–§2.5.
+// here.
 func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 	uid := r.PathValue("uid")
 	nid := r.PathValue("nid")
@@ -118,21 +118,11 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		query = "?" + r.URL.RawQuery
 	}
 
-	var body, enc string
-	if r.Body != nil {
-		reader := io.Reader(r.Body)
-		if source.ID != "" {
-			// A turn's input carries its attachments (images up to 10MB each, base64 and encrypted).
-			reader = http.MaxBytesReader(w, r.Body, 32<<20)
-		}
-		b, err := io.ReadAll(reader)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request_body"})
-			return
-		}
-		if len(b) > 0 {
-			body, enc = encodeBytes(b)
-		}
+	frame := &Frame{ID: conn.nextID(), Method: r.Method, Path: path, Query: query}
+	pulled, err := splitRequestBody(w, r, frame)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request_body"})
+		return
 	}
 	headers := sanitizeReqHeaders(r.Header)
 	if source.ID != "" {
@@ -143,40 +133,103 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	id := conn.nextID()
-	p := conn.startRequest(&Frame{
-		T:       FrameReq,
-		ID:      id,
-		Method:  r.Method,
-		Path:    path,
-		Query:   query,
-		Headers: headers,
-		Body:    body,
-		Enc:     enc,
-	})
+	frame.Headers = headers
+	st := conn.openRequest(frame, pulled)
+	serveStream(w, r, conn, st)
+}
 
-	flusher, _ := w.(http.Flusher)
+const (
+	// maxInlineBody is the largest request body carried in the `req` frame itself.
+	// Anything bigger is fetched by the node over its own request, so the control
+	// channel only ever carries small frames.
+	maxInlineBody = 64 << 10
+	// maxRequestBody is the largest body the tunnel carries: a chat turn's input with
+	// its attachments (images up to 10MB each, base64 and encrypted).
+	maxRequestBody = 32 << 20
+)
+
+// bodyPullTimeout is how long a node may take to come for a request body.
+var bodyPullTimeout = 60 * time.Second
+
+// splitRequestBody puts a small body into the frame, or returns the body for the node
+// to pull. A body known to be large is not read here at all.
+func splitRequestBody(w http.ResponseWriter, r *http.Request, f *Frame) (*pulledBody, error) {
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil, nil
+	}
+	src := http.MaxBytesReader(w, r.Body, maxRequestBody)
+	var head []byte
+	if r.ContentLength >= 0 && r.ContentLength <= maxInlineBody || r.ContentLength < 0 {
+		var err error
+		head, err = io.ReadAll(io.LimitReader(src, maxInlineBody+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(head) <= maxInlineBody {
+			if len(head) > 0 {
+				f.Body, f.Enc = encodeBytes(head)
+			}
+			return nil, nil
+		}
+	}
+	rc := http.NewResponseController(w)
+	// The node may answer (a refusal, say) before it read the whole body. Without
+	// this, net/http would drain the rest of the upload out from under the copy.
+	_ = rc.EnableFullDuplex()
+	// net/http cannot reuse a full-duplex connection whose body went partly unread (it
+	// panics reading the next request), and the node may well leave some.
+	w.Header().Set("Connection", "close")
+	body := newPulledBody(io.MultiReader(bytes.NewReader(head), src), r.ContentLength)
+	body.onAbort(func() { _ = rc.SetReadDeadline(time.Now()) })
+	return body, nil
+}
+
+// serveStream copies one stream's response to the browser until either side ends it.
+// It is the only goroutine that ever waits for this browser.
+func serveStream(w http.ResponseWriter, r *http.Request, conn *AgentConn, st *stream) {
+	reason := "client_disconnected"
+	defer func() { conn.finish(st, reason) }()
+	if st.body != nil {
+		defer st.body.release()
+	}
+	out := newBrowserWriter(w)
+	defer out.clear()
+
 	headWritten := false
-	// isEventStream gates keepalives: only inject into SSE responses, where a
-	// comment line is a safe no-op. JSON/binary responses finish promptly and
-	// must not have stray bytes spliced in.
+	// Keepalives go into SSE responses only, where a comment line is a safe no-op.
+	// JSON/binary responses must not have stray bytes spliced in.
 	isEventStream := false
-
-	// Fixed-cadence keepalive; the comment is a no-op even if it lands between
-	// real chunks, so a ticker (vs a per-write reset timer) is simplest and safe.
 	keepalive := time.NewTicker(streamKeepaliveInterval)
 	defer keepalive.Stop()
+	var pullTimer <-chan time.Time
+	if st.body != nil {
+		t := time.NewTimer(bodyPullTimeout)
+		defer t.Stop()
+		pullTimer = t.C
+	}
 
-	defer p.cancel()
-
-	for {
-		select {
-		case ev := <-p.events:
+	// truncate cuts the response off so the browser sees a failed request, never a
+	// clean end to part of a body.
+	truncate := func(why string) {
+		reason = why
+		panic(http.ErrAbortHandler)
+	}
+	// drain writes everything queued; done means the response is complete.
+	drain := func() (done bool) {
+		wrote := false
+		for {
+			ev, ok := st.next()
+			if !ok {
+				break
+			}
 			switch ev.kind {
 			case evHead:
+				if headWritten {
+					continue
+				}
 				writeHead(w, ev.frame)
-				headWritten = true
-				flush(flusher)
+				headWritten, wrote = true, true
+				firstByteSeconds.Observe(time.Since(st.opened).Seconds())
 				isEventStream = strings.Contains(
 					strings.ToLower(headerValue(ev.frame.Headers, "Content-Type")),
 					"text/event-stream",
@@ -186,46 +239,76 @@ func (s *Server) handleProxy(w http.ResponseWriter, r *http.Request) {
 					w.WriteHeader(http.StatusOK)
 					headWritten = true
 				}
-				_, _ = w.Write(ev.data)
-				flush(flusher) // flush every chunk or SSE buffers until the end
-			case evEnd:
-				return
-			case evError:
-				if !headWritten {
-					status := ev.frame.Status
-					if status == 0 {
-						status = http.StatusBadGateway
-					}
-					http.Error(w, fmt.Sprintf(`{"error":%q}`, ev.frame.Code), status)
+				if err := out.write(ev.data); err != nil {
+					truncate(writeFailure(err))
 				}
-				// mid-stream error: head already sent, just stop (truncated stream)
+				wrote = true
+				st.consumed(len(ev.data))
+			case evEnd:
+				if !headWritten {
+					w.WriteHeader(http.StatusOK)
+				}
+				_ = out.flush()
+				return true
+			case evError:
+				if headWritten {
+					truncate("node_error")
+				}
+				status := ev.frame.Status
+				if status == 0 {
+					status = http.StatusBadGateway
+				}
+				writeBrokerError(w, status, firstNonEmpty(ev.frame.Code, "node_error"), ev.frame.Message)
+				return true
+			}
+		}
+		// One flush per burst: enough for live text, without a syscall per token.
+		if wrote {
+			if err := out.flush(); err != nil {
+				truncate(writeFailure(err))
+			}
+		}
+		return false
+	}
+
+	for {
+		select {
+		case <-st.notify:
+			if drain() {
 				return
 			}
 		case <-keepalive.C:
-			// Nudge the connection so idle intermediaries don't drop it mid-turn.
-			// Only SSE streams (headers seen, event-stream) get the comment.
 			if headWritten && isEventStream {
-				if _, err := w.Write(sseKeepalive); err != nil {
-					return
+				err := out.write(sseKeepalive)
+				if err == nil {
+					err = out.flush()
 				}
-				flush(flusher)
+				if err != nil {
+					truncate(writeFailure(err))
+				}
 			}
-		case <-p.ctx.Done():
-			// The tunnel died under us (node reconnecting, instance draining, …), so no
-			// further chunks are coming. Without this case the handler would sit here
-			// forever — silently for a plain request, or emitting keepalives into an SSE
-			// stream that never ends. The node's local turn is unaffected and keeps
-			// running (server/src/routes/ai.ts deliberately ignores the request signal),
-			// so a chat client recovers the rest from GET …/api/ai/chat/stream/{chatId}.
+		case <-pullTimer:
+			pullTimer = nil
+			if !st.body.isTaken() && !headWritten {
+				reason = "body_not_pulled"
+				writeBrokerError(w, http.StatusGatewayTimeout, "node_timeout", "The machine did not pick up the request in time.")
+				return
+			}
+		case <-st.ctx.Done():
+			// The tunnel died under us. What already arrived is still delivered — the
+			// response may well be complete. The node's local turn is unaffected; a
+			// chat client re-attaches at GET …/api/ai/chat/stream/{chatId}.
+			if drain() {
+				return
+			}
 			if !headWritten {
 				writeNodeOffline(w)
+				return
 			}
-			return
+			truncate("tunnel_lost")
 		case <-r.Context().Done():
-			// Browser disconnected: cancel the node's request too. That only ends the
-			// browser's subscription: the chat turn keeps running on the node, and a
-			// reconnecting client attaches again at /api/ai/chat/stream/{chatId}.
-			conn.cancelRequest(id, "client_disconnected")
+			// Browser gone. That only ends its subscription: the chat turn keeps
+			// running on the node.
 			return
 		}
 	}
@@ -245,12 +328,6 @@ func headerValue(h map[string][]string, key string) string {
 		}
 	}
 	return ""
-}
-
-func flush(f http.Flusher) {
-	if f != nil {
-		f.Flush()
-	}
 }
 
 // writeHead copies the agent's response head to the browser response, dropping

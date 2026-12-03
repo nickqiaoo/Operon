@@ -70,8 +70,8 @@ interface SecureWebSocketState {
   responseKey: Uint8Array
   receiveSeq: number
   sendSeq: number
-  /** v2 connections: bound into every frame, and refused if seen before. */
-  session?: { value: string; nonce: string }
+  /** Bound into every frame, and refused if seen before. */
+  session: { value: string; nonce: string; time: number }
 }
 
 export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket']) {
@@ -98,14 +98,13 @@ export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket
         : source ? delegationKeysFor(source, deviceId, keyId)
           : getConfirmedRemoteDeviceKeys(deviceId, keyId)
       if (!deviceId || !keyId || !keys) return c.json({ error: 'e2ee_device_untrusted' }, 403)
-      // Another machine always opens a v2 connection; phones that predate it a v1 one.
       const time = parseE2EETime(c.req.query(WEBSOCKET_TIME_PARAM))
       const nonce = c.req.query(WEBSOCKET_NONCE_PARAM)
-      if ((source || time !== undefined || nonce) && (time === undefined || !nonce || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce))) {
-        return c.json({ error: 'e2ee_time_required', message: 'Update Operon on the machine that opened this terminal' }, 400)
+      if (time === undefined || !nonce || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) {
+        return c.json({ error: 'e2ee_time_required', message: 'Update Operon on the device that opened this terminal' }, 400)
       }
-      if (time !== undefined && (!Number.isSafeInteger(time) || Math.abs(Date.now() - time) > E2EE_FRESHNESS_MS)) {
-        return c.json({ error: 'e2ee_stale', message: 'The connection is too old, or the two clocks differ by more than 5 minutes' }, 401)
+      if (!Number.isSafeInteger(time) || Math.abs(Date.now() - time) > E2EE_FRESHNESS_MS) {
+        return c.json({ error: 'e2ee_stale', message: 'The connection is too old, or the two clocks differ by more than 5 minutes' }, 409)
       }
       secure = {
         deviceId,
@@ -114,7 +113,7 @@ export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket
         responseKey: keys.response,
         receiveSeq: 0,
         sendSeq: 0,
-        ...(time !== undefined && nonce ? { session: { value: webSocketSession(time, nonce), nonce } } : {}),
+        session: { value: webSocketSession(time, nonce), nonce, time },
       }
     }
 
@@ -135,15 +134,15 @@ export function terminalRoutes(upgradeWebSocket: NodeWebSocket['upgradeWebSocket
                 deviceId: secure.deviceId,
                 keyId: secure.keyId,
                 seq: frame.seq,
-                session: secure.session?.value,
+                session: secure.session.value,
               }),
             ))
             // The time was checked before the upgrade; the nonce on the first frame
             // that opens, so only an authenticated connection is remembered. A
             // recorded connection replayed within the window is refused here, a
             // later one by the time check.
-            if (secure.receiveSeq === 0 && secure.session &&
-                remoteReplayGuard.check(`ws:${secure.deviceId}:${secure.session.nonce}`) !== 'fresh') {
+            if (secure.receiveSeq === 0 &&
+                remoteReplayGuard.check(`ws:${secure.deviceId}:${secure.session.nonce}`, secure.session.time) !== 'fresh') {
               refused = true
               ws.close(1008, 'Connection replayed')
               return
@@ -187,7 +186,7 @@ function createSender(ws: WSContext<WebSocket>, secure: SecureWebSocketState | n
             deviceId: secure.deviceId,
             keyId: secure.keyId,
             seq,
-            session: secure.session?.value,
+            session: secure.session.value,
           }),
         ),
         seq,

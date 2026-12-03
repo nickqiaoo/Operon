@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react"
 import { HOVER_CARD_CLOSE_DELAY_MS, HOVER_CARD_OPEN_DELAY_MS } from "@/components/ui/hover-card"
 
-export type RailFlyoutKind = "projects" | "channels"
+import type { SidebarPanelKind } from "@/stores/app-shell-store"
+export type RailFlyoutKind = SidebarPanelKind
 
 interface RailFlyout {
   kind: RailFlyoutKind

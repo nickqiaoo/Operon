@@ -24,6 +24,7 @@ export default defineConfig({
       'src/**/*.{test,spec}.tsx',
       'shared/**/*.{test,spec}.ts',
       'agent-runtime/src/**/*.{test,spec}.ts',
+      'tunnel-agent/src/**/*.{test,spec}.ts',
       'server/src/**/*.{test,spec}.ts',
       'server/tests/**/*.{test,spec}.ts',
       'packages/*/**/*.{test,spec}.ts',

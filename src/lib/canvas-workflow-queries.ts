@@ -11,6 +11,7 @@ import { queryClient } from './query-client'
 
 export const canvasWorkflowKeys = {
   all: ['canvas-workflows'] as const,
+  document: (id: number) => ["canvas-workflows", "document", id] as const,
   list: () => ['canvas-workflows', 'list'] as const,
   runs: (workflowId: number) => ['canvas-workflows', 'runs', workflowId] as const,
   run: (runId: number) => ['canvas-workflows', 'run', runId] as const,
@@ -30,8 +31,16 @@ export const canvasWorkflowsQuery = queryOptions({
 
 const selectWorkflows = (res: CanvasWorkflowListResponse) => res.workflows
 
-export function useCanvasWorkflows(options?: { enabled?: boolean }) {
-  const query = useQuery({ ...canvasWorkflowsQuery, select: selectWorkflows, enabled: options?.enabled })
+export function useCanvasWorkflows(options?: { enabled?: boolean; poll?: boolean }) {
+  const query = useQuery({
+    ...canvasWorkflowsQuery,
+    select: selectWorkflows,
+    enabled: options?.enabled,
+    refetchInterval: (q) =>
+      options?.enabled && options.poll && q.state.data?.workflows.some((w) => w.lastRun?.status === "running")
+        ? RUN_POLL_MS
+        : false,
+  })
   return { ...query, workflows: query.data ?? NO_WORKFLOWS }
 }
 
@@ -60,10 +69,14 @@ export const isTerminalRun = (run: CanvasWorkflowRun | undefined) =>
   run?.status === 'success' || run?.status === 'error'
 
 /** A run that was just started, polled every 2s until it finishes (or the poll fails). */
+export const canvasRunQuery = (runId: number) => queryOptions({
+  queryKey: canvasWorkflowKeys.run(runId),
+  queryFn: async () => (await api.canvasWorkflowGetRun(runId)).run,
+})
+
 export function useCanvasWorkflowRun(runId: number | null) {
   return useQuery({
-    queryKey: canvasWorkflowKeys.run(runId ?? 0),
-    queryFn: async () => (await api.canvasWorkflowGetRun(runId!)).run,
+    ...canvasRunQuery(runId ?? 0),
     enabled: runId != null,
     // A failed poll ends the watch rather than retrying behind the user's back.
     retry: false,
@@ -82,5 +95,46 @@ export function useCanvasWorkflowCallers(workflowId: number | undefined) {
     queryKey: canvasWorkflowKeys.callers(workflowId ?? 0),
     queryFn: async () => (await api.canvasWorkflowCallers(workflowId!)).callers,
     enabled: !!workflowId,
+  })
+}
+
+// A reopened editor waits for the old editor’s final write before reading its buffer.
+const pendingWrites = new Map<number, Promise<unknown>>()
+const deleted = new Set<number>()
+export const isWorkflowDeleted = (id: number) => deleted.has(id)
+
+export function queueWorkflowWrite<T>(id: number, write: () => Promise<T>): Promise<T> {
+  const result = (pendingWrites.get(id) ?? Promise.resolve()).catch(() => {}).then(write)
+  pendingWrites.set(id, result)
+  const clear = () => { if (pendingWrites.get(id) === result) pendingWrites.delete(id) }
+  void result.then(clear, clear)
+  return result
+}
+
+export function loadWorkflowDocument(id: number) {
+  return queryClient.fetchQuery({
+    queryKey: canvasWorkflowKeys.document(id),
+    queryFn: async () => {
+      await pendingWrites.get(id)?.catch(() => {})
+      return (await api.canvasWorkflowGet(id)).workflow
+    },
+    staleTime: 0,
+  })
+}
+
+export function saveWorkflowDocument(id: number, input: Parameters<typeof api.canvasWorkflowUpdate>[1]) {
+  return queueWorkflowWrite(id, async () => {
+    if (deleted.has(id)) return
+    const result = await api.canvasWorkflowUpdate(id, input)
+    if (!result.workflow) throw new Error("Failed to save workflow")
+    void invalidateCanvasWorkflowList()
+  })
+}
+
+export function deleteWorkflowDocument(id: number) {
+  return queueWorkflowWrite(id, async () => {
+    await api.canvasWorkflowDelete(id)
+    deleted.add(id)
+    patchCanvasWorkflowList(items => items.filter(item => item.id !== id))
   })
 }

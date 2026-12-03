@@ -1,12 +1,11 @@
-# operon-broker (PoC)
+# operon-broker
 
 Cloud relay between the web client and on-machine agents. A **transparent reverse
 proxy**: one catch-all forwards any `/api/*` request over a per-node tunnel; it never
-runs app logic. The tunnel protocol is documented alongside the implementation
-in this directory.
+runs app logic. The protocol is `docs/remote-tunnel/protocol.md`.
 
 ```
-browser ──HTTPS──► broker ──SSE/NDJSON frames──► agent ──► 127.0.0.1/api
+browser ──HTTPS──► broker ◄──SSE down · POSTs up──► agent ──► 127.0.0.1/api
 ```
 
 ## Run
@@ -42,7 +41,8 @@ LISTEN_ADDR=:8080 DATABASE_URL=postgres://operon:dev@127.0.0.1:5433/operon?sslmo
 | `POST /admin/drain` | stop accepting new node/proxy work and drain current work |
 | `POST /admin/undrain` | return a drained live instance to accepting state |
 | `GET /agent/down` | agent SSE downlink (welcome → broker→node frames) |
-| `POST /agent/up?connId=` | agent streaming-POST uplink (node→broker frames, NDJSON) |
+| `POST /agent/up?connId=` | agent uplink (node→broker frames, in per-stream parcels) |
+| `GET /agent/body?connId=&id=` | a request body too large for a downlink frame, pulled once by the agent |
 | `ANY /u/{uid}/n/{nid}/api/{rest...}` | transparent proxy to that node's local backend |
 | `GET /integrations/status` | Linear/GitHub install + link state for the signed-in user |
 | `PUT /integrations/routes` | desktop claims the sticky rows it owns (issue it published, PR it opened) → node |
@@ -57,14 +57,11 @@ LISTEN_ADDR=:8080 DATABASE_URL=postgres://operon:dev@127.0.0.1:5433/operon?sslmo
 |---|---|
 | `frames.go` | wire frame struct + body enc/dec |
 | `registry.go` | `Map<userId, Map<nodeId, conn>>` |
-| `agent_conn.go` | per-agent writer/reader (SSE/NDJSON), request multiplexing, cancel |
-| `agent_http.go` | `/agent/down` + `/agent/up` handshake + lifecycle |
+| `stream.go` | one request or WebSocket: queue, sequence, flow-control window, pulled body |
+| `agent_conn.go` | per-agent downlink writer, stream table, liveness |
+| `agent_http.go` | `/agent/down`, `/agent/up`, `/agent/body` |
+| `browser_writer.go` | writes to the browser with a per-write deadline |
+| `ws_proxy.go` | browser WebSocket ↔ stream |
 | `http_proxy.go` | the catch-all HTTP↔frame bridge |
 | `nodes.go` | node listing |
 | `main.go` | wiring + CORS |
-
-## PoC scope
-
-Single hardcoded user (`dev`), shared-secret auth, no TLS. Streaming + cancel +
-multi-node routing work. Out of scope for now: JWT auth, account and node pairing,
-the terminal WebSocket tunnel, request-body streaming, and reconnect replay.

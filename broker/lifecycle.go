@@ -32,14 +32,16 @@ type Lifecycle struct {
 }
 
 type BrokerStatus struct {
-	State             string `json:"state"`
-	Ready             bool   `json:"ready"`
-	Instance          string `json:"instance,omitempty"`
-	DrainingSince     string `json:"drainingSince,omitempty"`
-	LiveConns         int    `json:"liveConns"`
-	OpenConns         int    `json:"openConns"`
-	PendingRequests   int    `json:"pendingRequests"`
-	WSStreams         int    `json:"wsStreams"`
+	State           string `json:"state"`
+	Ready           bool   `json:"ready"`
+	Instance        string `json:"instance,omitempty"`
+	DrainingSince   string `json:"drainingSince,omitempty"`
+	LiveConns       int    `json:"liveConns"`
+	OpenConns       int    `json:"openConns"`
+	PendingRequests int    `json:"pendingRequests"`
+	WSStreams       int    `json:"wsStreams"`
+	QueuedBytes     int    `json:"queuedBytes"`
+	MaxQueuedBytes  int    `json:"maxQueuedBytes"`
 }
 
 func NewLifecycle(dir *Directory, adminToken string) *Lifecycle {
@@ -135,12 +137,14 @@ func (s *Server) statusSnapshot() BrokerStatus {
 	state, since := s.lifecycle.snapshot()
 	stats := s.reg.Stats()
 	out := BrokerStatus{
-		State:             string(state),
-		Ready:             state != lifecycleDraining,
-		LiveConns:         stats.LiveConns,
-		OpenConns:         s.conns.Count(),
-		PendingRequests:   stats.PendingRequests,
-		WSStreams:         stats.WSStreams,
+		State:           string(state),
+		Ready:           state != lifecycleDraining,
+		LiveConns:       stats.LiveConns,
+		OpenConns:       s.conns.Count(),
+		PendingRequests: stats.PendingRequests,
+		WSStreams:       stats.WSStreams,
+		QueuedBytes:     stats.QueuedBytes,
+		MaxQueuedBytes:  stats.MaxQueuedBytes,
 	}
 	if s.dir != nil {
 		out.Instance = routeAddr(s.dir.self)

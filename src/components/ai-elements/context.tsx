@@ -8,6 +8,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import type { DetailedContextUsage, DetailedContextUsageCategory } from "@/types/context-usage";
@@ -69,17 +70,14 @@ export const Context = ({
   </ContextContext.Provider>
 );
 
-const ContextIcon = () => {
-  const { usedTokens, maxTokens } = useContextValue();
+const ContextIcon = ({ fraction, className, strokeWidth = ICON_STROKE_WIDTH }: { fraction?: number; className?: string; strokeWidth?: number }) => {
   const circumference = 2 * Math.PI * ICON_RADIUS;
-  const hasPercent = usedTokens != null && maxTokens != null && maxTokens > 0;
-  const usedPercent = hasPercent ? usedTokens / maxTokens : 0;
-  const dashOffset = circumference * (1 - usedPercent);
+  const dashOffset = circumference * (1 - Math.min(1, Math.max(0, fraction ?? 0)));
 
   return (
     <svg
       aria-label="Model context usage"
-      className="size-3.5 shrink-0"
+      className={cn("size-3.5 shrink-0", className)}
       role="img"
       style={{ color: "currentcolor" }}
       viewBox={`0 0 ${ICON_VIEWBOX} ${ICON_VIEWBOX}`}
@@ -91,9 +89,9 @@ const ContextIcon = () => {
         opacity="0.25"
         r={ICON_RADIUS}
         stroke="currentColor"
-        strokeWidth={ICON_STROKE_WIDTH}
+        strokeWidth={strokeWidth}
       />
-      {hasPercent && (
+      {fraction != null && fraction > 0 && (
         <circle
           cx={ICON_CENTER}
           cy={ICON_CENTER}
@@ -104,13 +102,33 @@ const ContextIcon = () => {
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={dashOffset}
           strokeLinecap="round"
-          strokeWidth={ICON_STROKE_WIDTH}
+          strokeWidth={strokeWidth}
           style={{ transformOrigin: "center", transform: "rotate(-90deg)" }}
         />
       )}
     </svg>
   );
 };
+
+export function ContextUsageIndicator({ fraction }: { fraction: number }) {
+  if (!Number.isFinite(fraction)) return null;
+  const label = `Context window: ${formatPercent(Math.max(0, Math.min(1, fraction)))} used`;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span role="img" tabIndex={0} aria-label={label}
+          className="group/context inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground focus-visible:outline-ring">
+          <ContextIcon
+            fraction={fraction}
+            strokeWidth={3.5}
+            className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:group-hover/context:scale-110 motion-safe:group-focus-visible/context:scale-110"
+          />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export type ContextTriggerProps = ComponentProps<typeof Button>;
 
@@ -139,7 +157,7 @@ export const ContextTrigger = ({ children, ...props }: ContextTriggerProps) => {
           <span className="font-mono text-xs text-muted-foreground">
             {label}
           </span>
-          <ContextIcon />
+          <ContextIcon fraction={hasPercent ? usedTokens / maxTokens : undefined} />
         </Button>
       )}
     </HoverCardTrigger>

@@ -1,3 +1,5 @@
+import type { SkillScope } from "@/types/skill"
+import type { CronjobSchedule } from "@/types/cronjob"
 import { create } from "zustand"
 import type { BoardPageView } from "@/components/channel/BoardPage"
 
@@ -10,12 +12,14 @@ import type { BoardPageView } from "@/components/channel/BoardPage"
  *
  * Two layers:
  * - `main` — what fills the area right of the sidebar. Exactly one at a time.
- * - `pages` — full-screen pages over everything (Settings, Plugins…), a stack:
- *   Plugins opened from inside Settings sits on top, and Back lands on Settings.
+ * - `pages` — the Settings overlay above the main view and sidebar.
  */
 export type MainView =
   /** The editor: the workspace's chat / terminal tabs. */
   | { kind: "workbench" }
+  | { kind: "schedule" }
+  | { kind: "plugins" }
+  | { kind: "canvas" }
   | { kind: "assistant" }
   /** Board and Channels are one page with two views, so they share state. */
   | { kind: "board"; view: BoardPageView }
@@ -27,15 +31,21 @@ export type MainViewKind = MainView["kind"]
 export type FullPage =
   /** `tab`: the Settings tab to land on when something deep-linked in. */
   | { kind: "settings"; tab?: string }
-  /** `pluginId`: open straight onto that plugin's detail (from a skill / MCP server it provides). */
-  | { kind: "plugins"; pluginId?: string }
-  | { kind: "canvas" }
-  /** `cronjobId`: the task to select (from the card a `schedule_create` call renders). */
-  | { kind: "schedule"; cronjobId?: number }
 
+export type PluginsView = { section: "plugins"; pluginId: string | null } | { section: "skills"; skill: { name: string; scope: SkillScope } | null }
+export type ScheduleTemplate = { name: string; prompt: string; schedule: CronjobSchedule }
+export type ScheduleEditor = { kind: "new"; template?: ScheduleTemplate } | { kind: "edit"; id: number }
 export type FullPageKind = FullPage["kind"]
 
 interface NavigationStore {
+  scheduleJobId: number | null
+  workflowId: number | null
+  pluginsView: PluginsView
+  scheduleEditor: ScheduleEditor | null
+  selectSchedule: (id: number | null) => void
+  selectWorkflow: (id: number | null) => void
+  selectPlugins: (view: PluginsView) => void
+  setScheduleEditor: (editor: ScheduleEditor | null) => void
   main: MainView
   /** Full-screen pages, bottom to top. The last one is what the user sees. */
   pages: readonly FullPage[]
@@ -64,9 +74,17 @@ interface NavigationStore {
   closePage: (kind: FullPageKind) => void
 }
 
-export const useNavigationStore = create<NavigationStore>()((set) => ({
+export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   main: { kind: "workbench" },
   pages: [],
+  workflowId: null,
+  scheduleJobId: null,
+  scheduleEditor: null,
+  pluginsView: { section: "plugins", pluginId: null },
+  selectSchedule: (scheduleJobId) => { set({ scheduleJobId }); get().showMain({ kind: "schedule" }) },
+  selectWorkflow: (workflowId) => { set({ workflowId }); get().showMain({ kind: "canvas" }) },
+  selectPlugins: (pluginsView) => { set({ pluginsView }); get().showMain({ kind: "plugins" }) },
+  setScheduleEditor: (scheduleEditor) => { set({ scheduleEditor }); if (scheduleEditor) get().showMain({ kind: "schedule" }) },
   visited: new Set<MainViewKind>(["workbench"]),
   lastBoardView: null,
   boardTaskId: null,

@@ -355,7 +355,7 @@ describe('pairing between machines', () => {
     expect((await relay('/echo/a', { method: 'POST', body: 'once' })).status).toBe(201)
     const sent = forwarded.find((f) => f.to === target)!
     const again = await onTarget.run(true, () => apps[target].request(sent.url, { ...sent.init, headers: sent.headers }))
-    expect(again.status).toBe(401)
+    expect(again.status).toBe(409)
     expect(await again.json()).toMatchObject({ error: 'e2ee_replayed' })
     expect(seen).toHaveLength(1)
   })

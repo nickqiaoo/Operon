@@ -48,8 +48,9 @@ export function useInstalledPlugins({ enabled = true }: { enabled?: boolean } = 
   })
 }
 
-export function useMarketplace() {
+export function useMarketplace(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: pluginKeys.marketplace(),
     queryFn: async () => unwrap(await api.pluginsMarketplace()),
     staleTime: MARKETPLACE_STALE_MS,

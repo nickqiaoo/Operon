@@ -18,14 +18,10 @@ import {
   type XYPosition,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import {
-  Link2,
-  Trash2,
-  Copy,
-  LayoutGrid,
-  Maximize,
-} from "lucide-react"
+import { Copy, LayoutGrid, Link2, Maximize, Plus, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { NodePalette } from "./NodePalette"
+import { usePageVisible } from "@/lib/page-visibility"
 import { InputNodeComponent } from "./nodes/InputNode"
 import { AINodeComponent } from "./nodes/AINode"
 import { AISessionNodeComponent } from "./nodes/AISessionNode"
@@ -51,6 +47,7 @@ interface ContextMenuState {
 }
 
 interface CanvasEditorProps {
+  onAddNode: (type: CreatableNodeType) => void
   nodes: CanvasNode[]
   edges: Edge[]
   onNodesChange: OnNodesChange<CanvasNode>
@@ -71,6 +68,7 @@ interface CanvasEditorProps {
 }
 
 function CanvasEditorInner({
+  onAddNode,
   nodes,
   edges,
   onNodesChange,
@@ -194,15 +192,28 @@ function CanvasEditorInner({
     setContextMenu(null)
   }, [onAutoLayout])
 
+  const visible = usePageVisible()
+  const paletteTrigger = useRef<HTMLButtonElement>(null)
+  const [palette, setPalette] = useState(nodes.length === 0)
+  const [focused, setFocused] = useState(false)
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        !visible ||
+        !(e.target instanceof HTMLElement) ||
+        !containerRef.current?.contains(e.target) ||
+        e.target.closest("input,textarea,select,[contenteditable],[role=dialog]")
+      )
+        return
+      if (e.key === "Escape" && palette) {
+        e.preventDefault()
+        setPalette(false)
+        paletteTrigger.current?.focus({ preventScroll: true })
+        return
+      }
       const isModKey = e.metaKey || e.ctrlKey
       if (!isModKey) return
-
-      // Don't intercept if typing in an input
-      const tag = (e.target as HTMLElement)?.tagName
-      if (tag === "INPUT" || tag === "TEXTAREA") return
 
       if (e.key === "a") {
         // Select all nodes
@@ -226,7 +237,7 @@ function CanvasEditorInner({
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [nodes, onNodesChange, onDuplicateNodes])
+  }, [visible, palette, containerRef, nodes, onNodesChange, onDuplicateNodes])
 
   // Check if the context menu node can have "Continue Session"
   const showContinueSession =
@@ -236,7 +247,20 @@ function CanvasEditorInner({
     !hasSessionChild?.(contextMenu.nodeId)
 
   return (
-    <div className="h-full w-full relative" ref={containerRef}>
+    <div
+      className="h-full w-full relative"
+      ref={containerRef}
+      tabIndex={-1}
+      onFocus={(e) =>
+        setFocused(
+          e.currentTarget.contains(e.target) &&
+            !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable],[role=dialog]"),
+        )
+      }
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false)
+      }}
+    >
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -250,6 +274,8 @@ function CanvasEditorInner({
         }}
         onPaneClick={() => {
           dismissContextMenu()
+          setPalette(false)
+          containerRef.current?.focus({ preventScroll: true })
           onPaneClick?.()
         }}
         onNodeDragStop={(event, node) => onNodeDragStop?.(event, node)}
@@ -258,7 +284,7 @@ function CanvasEditorInner({
         proOptions={{ hideAttribution: true }}
         nodeTypes={nodeTypes}
         fitView
-        deleteKeyCode={["Backspace", "Delete"]}
+        deleteKeyCode={visible && focused ? ["Backspace", "Delete"] : null}
         panOnScroll
         panOnScrollMode={PanOnScrollMode.Free}
         zoomActivationKeyCode="Meta"
@@ -284,6 +310,21 @@ function CanvasEditorInner({
 
       {/* Floating toolbar */}
       <div className="absolute top-3 left-3 z-10 flex items-center gap-1 rounded-lg border border-border/40 bg-background/80 backdrop-blur-sm shadow-card px-1 py-1">
+        <button
+          type="button"
+          ref={paletteTrigger}
+          className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-row-hover"
+          aria-expanded={palette}
+          onClick={() => setPalette(!palette)}
+        >
+          <Plus className="size-3.5" />
+          {intl.formatMessage({ id: "canvas.palette.title", defaultMessage: "Add node" })}
+        </button>
+        {palette && (
+          <div className="absolute left-0 top-full mt-1 max-h-[60vh] w-max min-w-48 overflow-auto rounded-xl border border-border/60 bg-popover p-1 shadow-float dark:border-border/35">
+            <NodePalette onAddNode={onAddNode} />
+          </div>
+        )}
         <button
           className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
           onClick={() => onAutoLayout?.()}

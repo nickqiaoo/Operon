@@ -7,14 +7,13 @@ export type ReplayVerdict = 'fresh' | 'stale' | 'replayed'
  * sends again. Sealing does not stop that on its own: the same ciphertext opens
  * with the same key every time.
  *
- * A timed request is accepted within `windowMs` of this machine's clock, once:
- * its nonce is remembered until its time leaves the window, after which the
- * time check refuses it anyway. An untimed (v1) request can only be checked
- * against the nonces of the last two windows.
+ * A request is accepted within `windowMs` of this machine's clock, once: its
+ * nonce is remembered until its time leaves the window, after which the time
+ * check refuses it anyway.
  *
  * Only call it after the envelope opened, so nothing unauthenticated fills it.
  * Memory only: a restart forgets the nonces, which leaves a replay window of
- * `windowMs` for timed requests right after a restart.
+ * `windowMs` right after one.
  */
 export class ReplayGuard {
   private readonly seen = new Map<string, number>()
@@ -25,13 +24,13 @@ export class ReplayGuard {
     private readonly now: () => number = Date.now,
   ) {}
 
-  check(key: string, time?: number): ReplayVerdict {
+  check(key: string, time: number): ReplayVerdict {
     const now = this.now()
-    if (time !== undefined && (!Number.isSafeInteger(time) || Math.abs(now - time) > this.windowMs)) return 'stale'
+    if (!Number.isSafeInteger(time) || Math.abs(now - time) > this.windowMs) return 'stale'
     this.sweep(now)
     const expires = this.seen.get(key)
     if (expires !== undefined && expires > now) return 'replayed'
-    this.seen.set(key, (time ?? now) + this.windowMs * (time === undefined ? 2 : 1))
+    this.seen.set(key, time + this.windowMs)
     return 'fresh'
   }
 

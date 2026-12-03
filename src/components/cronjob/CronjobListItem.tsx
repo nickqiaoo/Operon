@@ -64,12 +64,12 @@ export function CronjobListItem({
           <div className="flex flex-col gap-0.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <CalendarClock className="h-3 w-3 opacity-70" />
-              <span className="font-medium">{describeSchedule(job.schedule)}</span>
+              <span className="font-medium">{describeSchedule(intl, job.schedule)}</span>
             </div>
             {job.nextRunAt && (
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground/70">
                 <Play className="h-3 w-3 opacity-70" />
-                <span>{intl.formatMessage({ id: "cronjob.listItem.next", defaultMessage: "Next: {time}" }, { time: formatDateTime(job.nextRunAt) })}</span>
+                <span>{intl.formatMessage({ id: "cronjob.listItem.next", defaultMessage: "Next: {time}" }, { time: formatDateTime(intl, job.nextRunAt) })}</span>
               </div>
             )}
           </div>

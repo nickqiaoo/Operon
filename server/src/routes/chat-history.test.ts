@@ -51,6 +51,23 @@ describe('GET /chat-history/:chatId', () => {
   })
 })
 
+describe('GET /chat-history/:chatId with known messages', () => {
+  const message = (id: string, text: string) => ({ id, role: 'assistant', parts: [{ type: 'text', text }] })
+  const read = async (messages: unknown[], known = '') => {
+    const routes = chatHistoryRoutes({ ...storage, getChatMessages: () => ({ messages, total: messages.length, hasMore: false }) } as unknown as Storage)
+    return await (await routes.request(`/7?limit=20&known=${known}`)).json() as { messages: unknown[]; digests: string[] }
+  }
+
+  it('leaves out the ones the client holds, and sends one that changed', async () => {
+    const first = await read([message('a', 'one'), message('b', 'two')])
+    expect(first.messages).toEqual([message('a', 'one'), message('b', 'two')])
+    const again = await read([message('a', 'one'), message('b', 'two, longer'), message('c', 'three')], first.digests.join(','))
+    expect(again.messages).toEqual([null, message('b', 'two, longer'), message('c', 'three')])
+    expect(again.digests[0]).toBe(first.digests[0])
+    expect(new Set(again.digests).size).toBe(3)
+  })
+})
+
 describe('GET /chat-history/search', () => {
   it('searches instead of reading "search" as a chat id', async () => {
     const searchChats = vi.fn(() => [{ chatId: 3, title: 'Found' }])

@@ -1,22 +1,17 @@
-import { handleReq } from './forward.js'
-import { Uploader } from './uploader.js'
+import { handleReq, type ForwardContext } from './forward.js'
+import { Uplink } from './uplink.js'
+import { LocalWS } from './wsForward.js'
 import {
-  closeAllWS,
-  handleWSClose,
-  handleWSMsg,
-  handleWSOpen,
-  type LocalWS,
-} from './wsForward.js'
-import type {
-  CancelFrame,
-  CloseFrame,
-  InboundFrame,
-  OutboundFrame,
-  ReqFrame,
-  WelcomeFrame,
-  WSCloseFrame,
-  WSMsgFrame,
-  WSOpenFrame,
+  TUNNEL_PROTOCOL,
+  type CancelFrame,
+  type CloseFrame,
+  type InboundFrame,
+  type ReqFrame,
+  type WelcomeFrame,
+  type WindowFrame,
+  type WSCloseFrame,
+  type WSMsgFrame,
+  type WSOpenFrame,
 } from './frames.js'
 
 export interface AgentOptions {
@@ -51,7 +46,7 @@ const MAX_BACKOFF_MS = 15_000
  * proxy or CDN between us and the broker kept the client side open after the
  * origin went away (seen when the broker restarts behind a local proxy: the node
  * sat "connected" while the broker had no record of it). Tear it down and
- * reconnect; the uplink keepalive alone takes minutes to notice.
+ * reconnect.
  */
 const DOWNLINK_STALL_MS = 60_000
 const DOWNLINK_CHECK_MS = 15_000
@@ -61,14 +56,14 @@ export interface AgentHandle {
   stop(): void
 }
 
-// startAgent keeps the node↔broker tunnel up over HTTP — an SSE downlink for frames
-// from the broker, and discrete batched POSTs for frames back — reconnecting with
-// backoff. (No WebSocket: proxies mangle the upgrade. No streaming uplink body
-// either: CDNs buffer request bodies whole, so an endless one never arrives.)
+// startAgent keeps the node↔broker tunnel up over HTTP — an SSE downlink for small
+// frames from the broker, a POST per stream for frames back (uplink.ts), and a GET for
+// each request body too large for a frame — reconnecting with backoff. (No WebSocket:
+// proxies mangle the upgrade.)
 //
-// Each attempt owns a fresh in-flight map, so a drop releases the previous attempt's
-// requests. Their ids belong to a dead connection and their output has nowhere to go,
-// but the LOCAL work continues — see the note in teardown().
+// Each attempt owns its streams, so a drop releases the previous attempt's requests.
+// Their ids belong to a dead connection and their output has nowhere to go, but the
+// LOCAL work continues — see the note in teardown().
 export function startAgent(opts: AgentOptions): AgentHandle {
   let stopped = false
   let backoff = 500
@@ -77,18 +72,8 @@ export function startAgent(opts: AgentOptions): AgentHandle {
   const connect = async (): Promise<void> => {
     const ac = new AbortController()
     current = ac
-    const inflight = new Map<string, AbortController>()
-    const wsStreams = new Map<string, LocalWS>()
-
-    // Uplink: discrete batched POSTs (see uploader.ts). It only exists once `welcome`
-    // hands us a connId, so frames produced before then wait in `preWelcome` — in
-    // practice nothing does, since work only arrives in response to broker frames.
-    let uploader: Uploader | null = null
-    const preWelcome: OutboundFrame[] = []
-    const send = (f: OutboundFrame): void => {
-      if (uploader) uploader.enqueue(f)
-      else preWelcome.push(f)
-    }
+    let live: { uplink: Uplink; ctx: ForwardContext } | null = null
+    const sockets = new Map<string, LocalWS>()
 
     let torn = false
     let stallTimer: ReturnType<typeof setInterval> | null = null
@@ -97,87 +82,104 @@ export function startAgent(opts: AgentOptions): AgentHandle {
       torn = true
       if (stallTimer) clearInterval(stallTimer)
       stallTimer = null
-      // Aborting the local fetches stops US reading them; it does not kill the work
-      // behind them. Chat turns in particular run to completion and persist locally
-      // (server/src/routes/ai.ts deliberately ignores the request signal), so a
-      // tunnel drop costs a re-attach, never a lost turn.
-      for (const a of inflight.values()) a.abort()
-      inflight.clear()
-      closeAllWS(wsStreams)
-      uploader?.stop()
-      uploader = null
-      try {
-        ac.abort()
-      } catch {
-        // ignore
+      // Dropping the streams aborts the local fetches: it stops US reading them, it
+      // does not kill the work behind them. Chat turns in particular run to completion
+      // and persist locally (server/src/routes/ai.ts deliberately ignores the request
+      // signal), so a tunnel drop costs a re-attach, never a lost turn.
+      live?.uplink.stop()
+      live = null
+      sockets.clear()
+      ac.abort()
+    }
+
+    const welcome = (w: WelcomeFrame): void => {
+      if (w.protocol !== TUNNEL_PROTOCOL) {
+        throw new Error(`broker speaks tunnel protocol ${w.protocol}, this build ${TUNNEL_PROTOCOL}`)
+      }
+      if (live || !w.connId) return
+      backoff = 500
+      console.log(`[agent] connected as user=${w.userId} node=${w.nodeId}`)
+      // The front router (OpenResty) sends every request naming this connId to the
+      // instance that holds its downlink.
+      live = {
+        uplink: new Uplink({
+          brokerUrl: opts.brokerUrl,
+          secret: opts.secret,
+          connId: w.connId,
+          window: w.window,
+          signal: ac.signal,
+          onFatal: teardown,
+        }),
+        ctx: {
+          brokerUrl: opts.brokerUrl,
+          secret: opts.secret,
+          connId: w.connId,
+          localBase: opts.localBase,
+          localToken: opts.localToken,
+          delegationTunnelToken: opts.delegationTunnelToken,
+        },
       }
     }
 
     const dispatch = (f: InboundFrame): void => {
+      if (f.t === 'welcome') {
+        welcome(f as WelcomeFrame)
+        return
+      }
+      if (f.t === 'close') {
+        const c = f as CloseFrame
+        console.warn(`[agent] broker closed: ${c.code} ${c.message ?? ''}`)
+        if (
+          c.code === 'superseded' ||
+          c.code === 'unauthorized' ||
+          c.code === 'unsupported_version' ||
+          c.code === 'revoked'
+        ) {
+          stopped = true
+          if (c.code === 'unauthorized' || c.code === 'revoked') opts.onAuthRejected?.()
+        }
+        return
+      }
+      if (!live) return
+      const { uplink, ctx } = live
       switch (f.t) {
-        case 'ping':
-          // No reply. The ping's job is to force a periodic write on the broker's SSE
-          // downlink so a dead socket surfaces; uplink liveness rides on the batches
-          // themselves, including the uploader's idle keepalive (see IDLE_KEEPALIVE_MS).
-          break
-        case 'req':
-          void handleReq(f as ReqFrame, send, opts.localBase, inflight, opts.localToken, opts.delegationTunnelToken)
-          break
-        case 'cancel': {
-          const id = (f as CancelFrame).id
-          inflight.get(id)?.abort()
-          inflight.delete(id)
+        case 'req': {
+          const req = f as ReqFrame
+          void handleReq(req, uplink.open(req.id), ctx)
           break
         }
-        case 'ws-open':
-          handleWSOpen(f as WSOpenFrame, send, opts.localBase, wsStreams, opts.localToken, opts.delegationTunnelToken)
+        case 'cancel':
+          uplink.drop((f as CancelFrame).id)
           break
+        case 'window': {
+          const w = f as WindowFrame
+          uplink.grant(w.id, w.bytes)
+          break
+        }
+        case 'ws-open': {
+          const open = f as WSOpenFrame
+          const forget = (): void => { sockets.delete(open.id) }
+          sockets.set(open.id, new LocalWS(open, uplink.open(open.id), ctx, forget))
+          break
+        }
         case 'ws-msg': {
           const m = f as WSMsgFrame
-          handleWSMsg(m.id, m.data, m.enc, wsStreams)
+          sockets.get(m.id)?.receive(m)
           break
         }
         case 'ws-close':
-          handleWSClose((f as WSCloseFrame).id, wsStreams)
+          uplink.drop((f as WSCloseFrame).id)
           break
-        case 'close': {
-          const c = f as CloseFrame
-          console.warn(`[agent] broker closed: ${c.code} ${c.message ?? ''}`)
-          if (
-            c.code === 'superseded' ||
-            c.code === 'unauthorized' ||
-            c.code === 'unsupported_version' ||
-            c.code === 'revoked'
-          ) {
-            stopped = true
-            if (c.code === 'unauthorized' || c.code === 'revoked') opts.onAuthRejected?.()
-          }
-          break
-        }
         default:
+          // `ping` included: it only has to arrive, so a dead socket surfaces.
           break
       }
-    }
-
-    // The front router (OpenResty) routes every uplink POST to the instance holding
-    // this connId's downlink. onFatal fires only for statuses that mean the
-    // connection is gone (403/404/409) — transient failures are retried forever
-    // inside the uploader rather than surfacing here.
-    const startUp = (connId: string): void => {
-      uploader = new Uploader({
-        brokerUrl: opts.brokerUrl,
-        secret: opts.secret,
-        connId,
-        signal: ac.signal,
-        onFatal: () => teardown(),
-      })
-      for (const f of preWelcome.splice(0)) uploader.enqueue(f)
     }
 
     try {
       // 1) Open the SSE downlink.
       const downRes = await fetch(
-        `${opts.brokerUrl}/agent/down?label=${encodeURIComponent(opts.label)}`,
+        `${opts.brokerUrl}/agent/down?v=${TUNNEL_PROTOCOL}&label=${encodeURIComponent(opts.label)}`,
         {
           method: 'GET',
           headers: {
@@ -195,10 +197,8 @@ export function startAgent(opts: AgentOptions): AgentHandle {
         }
         throw new Error(`downlink failed: ${downRes.status}`)
       }
-      backoff = 500
 
       // 2) Read SSE events; the first is `welcome` (carries connId) → open the uplink.
-      let upStarted = false
       const reader = downRes.body.getReader()
       const decoder = new TextDecoder('utf-8')
       let buf = ''
@@ -225,15 +225,6 @@ export function startAgent(opts: AgentOptions): AgentHandle {
           try {
             f = JSON.parse(data) as InboundFrame
           } catch {
-            continue
-          }
-          if (f.t === 'welcome') {
-            const w = f as WelcomeFrame
-            console.log(`[agent] connected as user=${w.userId} node=${w.nodeId}`)
-            if (w.connId && !upStarted) {
-              upStarted = true
-              startUp(w.connId)
-            }
             continue
           }
           dispatch(f)

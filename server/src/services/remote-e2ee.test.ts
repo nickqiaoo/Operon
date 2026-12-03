@@ -7,6 +7,8 @@ import {
   E2EE_INNER_CONTENT_TYPE_HEADER,
   E2EE_KEY_HEADER,
   E2EE_PROOF_HEADER,
+  E2EE_FRAME_BYTES,
+  E2EE_TIME_HEADER,
   REMOTE_TUNNEL_HEADER,
   base64ToBytes,
   bytesToBase64,
@@ -85,12 +87,14 @@ describe('remote E2EE middleware', () => {
 
     const keys = deriveRemoteDirectionKeys(pairing)
     const apiPath = '/api/echo?test=1'
+    const time = Date.now()
     const aad = requestAad({
       method: 'POST',
       apiPath,
       deviceId: pairing.deviceId,
       keyId: pairing.keyId,
       innerContentType: 'application/json',
+      time,
     })
     const envelope = seal(utf8(JSON.stringify({ secret: 'broker cannot read this' })), keys.request, aad)
     const context = responseContext({ method: 'POST', apiPath, requestNonce: envelope.nonce })
@@ -102,6 +106,7 @@ describe('remote E2EE middleware', () => {
         [E2EE_DEVICE_HEADER]: pairing.deviceId,
         [E2EE_KEY_HEADER]: pairing.keyId,
         [E2EE_INNER_CONTENT_TYPE_HEADER]: 'application/json',
+        [E2EE_TIME_HEADER]: String(time),
         'content-type': 'application/json',
       },
       body: JSON.stringify(envelope),
@@ -146,12 +151,14 @@ describe('remote E2EE middleware', () => {
 
     const keys = deriveRemoteDirectionKeys(pairing)
     const apiPath = '/api/blob'
+    const time = Date.now()
     const envelope = seal(new Uint8Array(), keys.request, requestAad({
       method: 'GET',
       apiPath,
       deviceId: pairing.deviceId,
       keyId: pairing.keyId,
       innerContentType: '',
+      time,
     }))
     const context = responseContext({ method: 'GET', apiPath, requestNonce: envelope.nonce })
     const response = await app.request(`http://localhost${apiPath}`, {
@@ -160,6 +167,7 @@ describe('remote E2EE middleware', () => {
         [E2EE_HEADER]: 'v1',
         [E2EE_DEVICE_HEADER]: pairing.deviceId,
         [E2EE_KEY_HEADER]: pairing.keyId,
+        [E2EE_TIME_HEADER]: String(time),
         [E2EE_PROOF_HEADER]: encodeEnvelope(envelope),
       },
     })
@@ -181,6 +189,103 @@ describe('remote E2EE middleware', () => {
       final: frame.final,
     }))))
     expect(plaintext).toEqual(bytes)
+  })
+
+  describe('a request Broker handles', () => {
+    const post = (path: string, body: string, time: number | null = Date.now(), sealedAt = time ?? 0) => {
+      const envelope = seal(utf8(body), deriveRemoteDirectionKeys(pairing).request, requestAad({
+        method: 'POST', apiPath: path, deviceId: pairing.deviceId, keyId: pairing.keyId, innerContentType: 'application/json', time: sealedAt,
+      }))
+      return {
+        body: encodeEnvelope(envelope),
+        headers: {
+          [REMOTE_TUNNEL_HEADER]: '1',
+          [E2EE_HEADER]: 'v1',
+          [E2EE_DEVICE_HEADER]: pairing.deviceId,
+          [E2EE_KEY_HEADER]: pairing.keyId,
+          [E2EE_INNER_CONTENT_TYPE_HEADER]: 'application/json',
+          ...(time === null ? {} : { [E2EE_TIME_HEADER]: String(time) }),
+        } as Record<string, string>,
+      }
+    }
+    const setup = () => {
+      initRemoteE2EE({ storage, mode: 'required' })
+      const seen: string[] = []
+      const app = new Hono()
+      app.use('/api/*', createRemoteE2EEMiddleware())
+      app.post('/api/*', async (c) => { seen.push(await c.req.text()); return c.json({ ok: true }) })
+      return { seen, send: (path: string, r: { body: string; headers: Record<string, string> }) => app.request(path, { method: 'POST', ...r }) }
+    }
+    const big = JSON.stringify({ image: 'x'.repeat(200_000) })
+
+    it('is refused when a byte of it changed', async () => {
+      const { seen, send } = setup()
+      const r = post('/api/a', big)
+      const envelope = JSON.parse(r.body) as { ciphertext: string }
+      const at = 100_000
+      const flipped = envelope.ciphertext[at] === 'A' ? 'B' : 'A'
+      const body = JSON.stringify({ ...envelope, ciphertext: envelope.ciphertext.slice(0, at) + flipped + envelope.ciphertext.slice(at + 1) })
+      expect((await send('/api/a', { ...r, body })).status).toBe(400)
+      expect(seen).toEqual([])
+    })
+
+    it('is refused when it was cut short', async () => {
+      const { seen, send } = setup()
+      const r = post('/api/a', big)
+      expect((await send('/api/a', { ...r, body: r.body.slice(0, -1000) })).status).toBe(400)
+      const envelope = JSON.parse(r.body) as { ciphertext: string }
+      const body = JSON.stringify({ ...envelope, ciphertext: envelope.ciphertext.slice(0, -400) })
+      expect((await send('/api/a', { ...r, body })).status).toBe(400)
+      expect(seen).toEqual([])
+    })
+
+    it('is refused when its body was swapped for that of another path, or its time changed', async () => {
+      const { seen, send } = setup()
+      expect((await send('/api/b', post('/api/a', big))).status).toBe(400)
+      expect((await send('/api/a', post('/api/a', big, Date.now(), Date.now() - 1000))).status).toBe(400)
+      expect(seen).toEqual([])
+    })
+
+    it('is refused a second time, when old, and without a time', async () => {
+      const { seen, send } = setup()
+      const r = post('/api/a', '1')
+      expect((await send('/api/a', r)).status).toBe(200)
+      const again = await send('/api/a', r)
+      expect(again.status).toBe(409)
+      expect(await again.json()).toMatchObject({ error: 'e2ee_replayed' })
+      const old = await send('/api/a', post('/api/a', '2', Date.now() - 6 * 60_000))
+      expect(old.status).toBe(409)
+      expect(await old.json()).toMatchObject({ error: 'e2ee_stale' })
+      const untimed = await send('/api/a', post('/api/a', '3', null))
+      expect(untimed.status).toBe(400)
+      expect(await untimed.json()).toMatchObject({ error: 'e2ee_time_required' })
+      expect(seen).toEqual(['1'])
+    })
+  })
+
+  it('splits a large response into frames that open one by one', async () => {
+    initRemoteE2EE({ storage, mode: 'required' })
+    const bytes = new Uint8Array(E2EE_FRAME_BYTES * 3 + 5).map((_, i) => i % 251)
+    const app = new Hono()
+    app.use('/api/*', createRemoteE2EEMiddleware())
+    app.get('/api/large', (c) => c.body(bytes.buffer, 200, { 'Content-Type': 'application/json' }))
+    const keys = deriveRemoteDirectionKeys(pairing)
+    const time = Date.now()
+    const envelope = seal(new Uint8Array(), keys.request, requestAad({
+      method: 'GET', apiPath: '/api/large', deviceId: pairing.deviceId, keyId: pairing.keyId, innerContentType: '', time,
+    }))
+    const response = await app.request('/api/large', { headers: {
+      [REMOTE_TUNNEL_HEADER]: '1', [E2EE_HEADER]: 'v1', [E2EE_DEVICE_HEADER]: pairing.deviceId, [E2EE_KEY_HEADER]: pairing.keyId,
+      [E2EE_TIME_HEADER]: String(time), [E2EE_PROOF_HEADER]: encodeEnvelope(envelope),
+    } })
+    const context = responseContext({ method: 'GET', apiPath: '/api/large', requestNonce: envelope.nonce })
+    const parts = (await response.text()).trim().split('\n').map(decodeStreamFrame).map((frame) => open(frame, keys.response, responseFrameAad({
+      deviceId: pairing.deviceId, keyId: pairing.keyId, context, status: 200, framing: 'ndjson',
+      innerContentType: 'application/json', seq: frame.seq, final: frame.final,
+    })))
+    expect(parts.every((part) => part.length <= E2EE_FRAME_BYTES)).toBe(true)
+    expect(parts).toHaveLength(5)
+    expect(concat(parts)).toEqual(bytes)
   })
 
   it('rejects plaintext remote requests in required mode but permits them in developer off mode', async () => {
@@ -258,11 +363,12 @@ describe('a paired phone through the direct listener', () => {
   function sealed(method: string, apiPath: string, body?: unknown) {
     const keys = deriveRemoteDirectionKeys(pairing)
     const innerContentType = body === undefined ? '' : 'application/json'
-    const aad = requestAad({ method, apiPath, deviceId: pairing.deviceId, keyId: pairing.keyId, innerContentType })
+    const time = Date.now()
+    const aad = requestAad({ method, apiPath, deviceId: pairing.deviceId, keyId: pairing.keyId, innerContentType, time })
     const envelope = seal(body === undefined ? new Uint8Array() : utf8(JSON.stringify(body)), keys.request, aad)
     const headers: Record<string, string> = {
       [E2EE_HEADER]: 'v1', [E2EE_DEVICE_HEADER]: pairing.deviceId, [E2EE_KEY_HEADER]: pairing.keyId,
-      [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType,
+      [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType, [E2EE_TIME_HEADER]: String(time),
     }
     if (body === undefined) headers[E2EE_PROOF_HEADER] = encodeEnvelope(envelope)
     else headers['content-type'] = 'application/json'

@@ -62,8 +62,13 @@ interface SkillListItem {
   managedBy?: SkillManagedBy
 }
 
-/** Settings → Skills. Settings supplies the page title and the reading-width column. */
-export function SkillsSettings() {
+type SkillSelection = { name: string; scope: SkillScope }
+
+/** Settings supplies its own title. The Plugins page controls selection from its sidebar. */
+export function SkillsSettings({
+  selection,
+  onSelect,
+}: { selection?: SkillSelection | null; onSelect?: (skill: SkillSelection | null) => void } = {}) {
   const intl = useIntl()
   // Project scope targets the repository root, not the active worktree: a skill is a
   // property of the project, not of whichever branch happens to be checked out, and
@@ -91,7 +96,14 @@ export function SkillsSettings() {
   const [updatingNames, setUpdatingNames] = useState<Set<string>>(new Set())
   const [actionError, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [localSelected, setLocalSelected] = useState<string | null>(null)
+  const inPlugins = selection !== undefined
+  const selected = selection === undefined ? localSelected : selection?.name ?? null
+  if (selection && selection.scope !== scope && (selection.scope === "global" || projectPath)) setScope(selection.scope)
+  const setSelected = (name: string | null) => {
+    if (onSelect) onSelect(name ? { name, scope } : null)
+    else setLocalSelected(name)
+  }
   const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
   const error =
     actionError ??
@@ -281,6 +293,11 @@ export function SkillsSettings() {
           detail view; leaving Skills altogether is Settings' job. */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5 text-sm">
+          {inPlugins && !selected && (
+            <h1 className="text-xl font-semibold">
+              {intl.formatMessage({ id: "settings.tab.skills", defaultMessage: "Skills" })}
+            </h1>
+          )}
           {selected && (
             <>
               <Button
@@ -299,7 +316,8 @@ export function SkillsSettings() {
             </>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {inPlugins && !selected && <FilterInput value={filter} onChange={setFilter} compact />}
           <ScopeSwitcher
             scope={scope}
             projectId={scopeProjectId}
@@ -365,7 +383,7 @@ export function SkillsSettings() {
               </div>
             )}
 
-            <FilterInput value={filter} onChange={setFilter} />
+            {!inPlugins && <FilterInput value={filter} onChange={setFilter} />}
 
             <SkillSection
               title={intl.formatMessage({ id: "skill.installed.title", defaultMessage: "Installed" })}
@@ -454,7 +472,7 @@ function ScopeSwitcher({
         else onChange("project", Number(next.slice("project:".length)))
       }}
     >
-      <SelectTrigger className="h-8 w-auto max-w-56 gap-1.5 border-border/50 bg-muted/20 text-xs shadow-none">
+      <SelectTrigger size="sm" className="w-auto max-w-56 gap-1.5 border-border/50 bg-muted/20 text-xs shadow-none">
         {scope === "global" ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <FolderGit2 className="h-3.5 w-3.5 shrink-0" />}
         <SelectValue />
       </SelectTrigger>
@@ -495,7 +513,15 @@ function ProjectScopeHint({ path }: { path: string }) {
 }
 
 // ── Filter: page-level, narrows both Installed and Library ───────────────────
-function FilterInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function FilterInput({
+  value,
+  onChange,
+  compact,
+}: {
+  value: string
+  onChange: (value: string) => void
+  compact?: boolean
+}) {
   const intl = useIntl()
   return (
     <div className="relative">
@@ -507,7 +533,7 @@ function FilterInput({ value, onChange }: { value: string; onChange: (value: str
           id: "skill.filter.placeholder",
           defaultMessage: "Filter installed and library skills…",
         })}
-        className="h-9 border-border/50 bg-background pl-9 text-sm shadow-none"
+        className={cn("border-border/50 bg-background pl-9 text-sm shadow-none", compact ? "h-8" : "h-9")}
       />
     </div>
   )

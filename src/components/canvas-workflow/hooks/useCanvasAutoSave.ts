@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react"
-import { api } from "@/lib/api"
+import { useIntl } from "react-intl"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  loadWorkflowDocument,
+  saveWorkflowDocument,
+  invalidateCanvasWorkflowList,
+  isWorkflowDeleted,
+} from "@/lib/canvas-workflow-queries"
 import { toast } from "sonner"
-import type {
-  CanvasWorkflow,
-  CanvasNodeDef,
-  CreateCanvasWorkflowInput,
-} from "@/types/canvas-workflow"
+import type { CanvasWorkflow, CanvasNodeDef } from "@/types/canvas-workflow"
 import {
   fromReactFlowNodes,
   fromReactFlowEdges,
@@ -16,6 +18,7 @@ import {
 } from "@/components/canvas-workflow/utils/canvasConversions"
 
 interface UseCanvasAutoSaveParams {
+  revision: React.RefObject<number>
   workflowId?: number
   nodes: CanvasNode[]
   edges: CanvasEdge[]
@@ -52,6 +55,7 @@ function validateUniqueNodeNames(nodes: CanvasNodeDef[]): string | null {
 
 export function useCanvasAutoSave({
   workflowId,
+  revision,
   nodes,
   edges,
   setNodes,
@@ -59,102 +63,101 @@ export function useCanvasAutoSave({
   dirty,
   setDirty,
 }: UseCanvasAutoSaveParams) {
+  const intl = useIntl()
+  const loadFailed = intl.formatMessage({ id: "workflow.loadFailed", defaultMessage: "Failed to load workflow" })
+  const saveFailed = intl.formatMessage({ id: "workflow.saveFailed", defaultMessage: "Failed to save workflow" })
+  const failureLabels = useRef({ loadFailed, saveFailed })
+  failureLabels.current = { loadFailed, saveFailed }
   const [workflow, setWorkflow] = useState<CanvasWorkflow | null>(null)
   const [saving, setSaving] = useState(false)
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latest = useRef({ workflow, nodes, edges, dirty })
+  const mounted = useRef(false)
+  const writes = useRef(0)
+  const nameRef = useRef("")
+  useLayoutEffect(() => {
+    latest.current = { workflow, nodes, edges, dirty }
+  })
 
-  // Load the workflow into the editor. The document is an editing buffer (React
-  // Flow owns it from here on), so this is a one-shot load per id, not a cached
-  // query. Switching workflows mid-request drops the late answer.
   useEffect(() => {
     if (!workflowId) return
     let cancelled = false
-    api.canvasWorkflowGet(workflowId)
-      .then(({ workflow: data }) => {
+    loadWorkflowDocument(workflowId)
+      .then((data) => {
         if (cancelled) return
+        nameRef.current = data.name
         setWorkflow(data)
         setNodes(toReactFlowNodes(data.nodes))
         setEdges(toReactFlowEdges(data.edges, data.nodes))
         setDirty(false)
-        setLastSavedAt(null)
       })
       .catch((error: unknown) => {
-        if (cancelled) return
-        toast.error("Failed to load workflow", { description: error instanceof Error ? error.message : String(error) })
+        if (!cancelled) toast.error(failureLabels.current.loadFailed, { description: String(error) })
       })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+    }
   }, [workflowId, setNodes, setEdges, setDirty])
 
-  // Save workflow
-  const save = useCallback(async (name?: string, options?: SaveOptions) => {
-    setSaving(true)
-    try {
-      const convertedNodes = fromReactFlowNodes(nodes)
-      const nameError = validateUniqueNodeNames(convertedNodes)
-      if (nameError) {
-        throw new Error(nameError)
+  const save = useCallback(
+    async (name?: string, options?: SaveOptions) => {
+      const snapshot = latest.current
+      if (!snapshot.workflow) throw new Error("Workflow has not loaded")
+      if (name !== undefined) {
+        nameRef.current = name
+        setDirty(true)
+        setWorkflow({ ...snapshot.workflow, name })
       }
-
-      const payload: CreateCanvasWorkflowInput = {
-        name: name || workflow?.name || "Untitled",
-        nodes: convertedNodes,
-        edges: fromReactFlowEdges(edges),
-      }
-
-      if (workflow?.id) {
-        const result = await api.canvasWorkflowUpdate(workflow.id, payload) as { workflow?: CanvasWorkflow; error?: string }
-        if (!result.workflow) {
-          throw new Error(result.error || "Failed to save workflow")
+      const version = revision.current
+      writes.current++
+      if (mounted.current) setSaving(true)
+      try {
+        const documentNodes = fromReactFlowNodes(snapshot.nodes)
+        const error = validateUniqueNodeNames(documentNodes)
+        if (error) throw new Error(error)
+        await saveWorkflowDocument(snapshot.workflow.id, {
+          name: nameRef.current,
+          nodes: documentNodes,
+          edges: fromReactFlowEdges(snapshot.edges),
+        })
+        if (mounted.current) {
+          if (revision.current === version) setDirty(false)
+          setSaveError(null)
+          setLastSavedAt(new Date())
         }
-        const updated = result.workflow
-        if (updated) setWorkflow(updated)
-      } else {
-        const result = await api.canvasWorkflowCreate(payload) as { workflow?: CanvasWorkflow; error?: string }
-        if (!result.workflow) {
-          throw new Error(result.error || "Failed to create workflow")
-        }
-        const created = result.workflow
-        setWorkflow(created)
+      } catch (error) {
+        const description = error instanceof Error ? error.message : String(error)
+        if (mounted.current) setSaveError(description)
+        if (!options?.fromAutoSave || !mounted.current) toast.error(failureLabels.current.saveFailed, { description })
+        throw error
+      } finally {
+        writes.current--
+        if (mounted.current) setSaving(writes.current > 0)
       }
-      setDirty(false)
-      setLastSavedAt(new Date())
-      setSaveError(null)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error"
-      setSaveError(message)
-      if (!options?.fromAutoSave) {
-        toast.error("Failed to save workflow", { description: message })
-      }
-      throw error
-    } finally {
-      setSaving(false)
+    },
+    [revision, setDirty],
+  )
+
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (latest.current.workflow && !isWorkflowDeleted(latest.current.workflow.id) && latest.current.dirty)
+        void save().catch(() => {})
+      if (workflowId) void invalidateCanvasWorkflowList()
     }
-  }, [workflow, nodes, edges, setDirty])
-
-  // Auto-save: debounce 2 seconds after changes
+  }, [save, workflowId])
   useEffect(() => {
-    if (!dirty || !workflow?.id || saving) return
-
-    if (autoSaveTimerRef.current) {
-      clearTimeout(autoSaveTimerRef.current)
-    }
-
-    autoSaveTimerRef.current = setTimeout(() => {
+    if (!dirty || !workflow) return
+    const timer = setTimeout(() => {
       void save(undefined, { fromAutoSave: true }).catch(() => {})
     }, 2000)
-
-    return () => {
-      if (autoSaveTimerRef.current) {
-        clearTimeout(autoSaveTimerRef.current)
-      }
-    }
-  }, [dirty, workflow?.id, saving, save])
+    return () => clearTimeout(timer)
+  }, [dirty, nodes, edges, workflow, save])
 
   return {
     workflow,
-    setWorkflow,
     saving,
     lastSavedAt,
     saveError,

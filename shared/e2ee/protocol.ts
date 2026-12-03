@@ -18,12 +18,17 @@ export const DELEGATION_TUNNEL_HEADER = 'X-Operon-Delegation-Tunnel'
 /**
  * When the request was sealed (ms since epoch), bound into its AAD. With the
  * envelope nonce it lets the receiver refuse a replayed request: too old, or a
- * nonce it already saw inside the window. Required between machines; phones and
- * the web client that predate it still send v1 requests without one.
+ * nonce it already saw inside the window. Every encrypted request carries one.
  */
 export const E2EE_TIME_HEADER = 'X-Operon-E2EE-Time'
 /** How far a request's time may be from the receiver's clock, either way. */
 export const E2EE_FRESHNESS_MS = 5 * 60_000
+/**
+ * Most plaintext in one response frame. A frame opens only as a whole, so this bounds
+ * how long decrypting one holds up the page, and how much of a response has to arrive
+ * before any of it can be used.
+ */
+export const E2EE_FRAME_BYTES = 64 * 1024
 
 export type RemoteE2EEMode = 'off' | 'required'
 export type EncryptedResponseFraming = 'ndjson' | 'sse'
@@ -99,13 +104,13 @@ export function requestAad(input: {
   deviceId: string
   keyId: string
   innerContentType: string
-  /** `E2EE_TIME_HEADER`; absent only for v1 requests. */
-  time?: number
+  /** `E2EE_TIME_HEADER` */
+  time: number
 }): Uint8Array {
-  const fields = `${input.method.toUpperCase()}\n${input.apiPath}\n${input.deviceId}\n${input.keyId}\n${input.innerContentType}`
-  return utf8(input.time === undefined
-    ? `operon.remote.request.v1\n${fields}`
-    : `operon.remote.request.v2\n${fields}\n${input.time}`)
+  return utf8(
+    `operon.remote.request.v2\n${input.method.toUpperCase()}\n${input.apiPath}\n${input.deviceId}`
+    + `\n${input.keyId}\n${input.innerContentType}\n${input.time}`,
+  )
 }
 
 export function responseFrameAad(input: {
@@ -141,18 +146,16 @@ export function webSocketFrameAad(input: {
   seq: number
   /**
    * `webSocketSession` of this connection. Frames of one connection then do
-   * not open on another, so a recorded connection cannot be replayed. Absent
-   * only for v1 connections.
+   * not open on another, so a recorded connection cannot be replayed.
    */
-  session?: string
+  session: string
 }): Uint8Array {
-  const fields = `${input.direction}\n${input.deviceId}\n${input.keyId}`
-  return utf8(input.session === undefined
-    ? `operon.remote.websocket.v1\n${fields}\n${input.seq}`
-    : `operon.remote.websocket.v2\n${fields}\n${input.session}\n${input.seq}`)
+  return utf8(
+    `operon.remote.websocket.v2\n${input.direction}\n${input.deviceId}\n${input.keyId}\n${input.session}\n${input.seq}`,
+  )
 }
 
-/** Query parameters a v2 WebSocket opens with: when, and a nonce for this connection. */
+/** Query parameters an encrypted WebSocket opens with: when, and a nonce for this connection. */
 export const WEBSOCKET_TIME_PARAM = 'ts'
 export const WEBSOCKET_NONCE_PARAM = 'cn'
 
@@ -220,39 +223,47 @@ export function utf8(value: string): Uint8Array {
   return new TextEncoder().encode(value)
 }
 
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const BASE64_CODES = utf8(BASE64_ALPHABET)
+const BASE64_PAD = 0x3d
+const BASE64_INVALID = 0xff
+const BASE64_VALUES = new Uint8Array(128).fill(BASE64_INVALID)
+BASE64_CODES.forEach((code, value) => { BASE64_VALUES[code] = value })
+
 export function bytesToBase64(bytes: Uint8Array): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  let out = ''
+  const out = new Uint8Array(Math.ceil(bytes.length / 3) * 4)
+  let o = 0
   for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i] ?? 0
-    const hasB = i + 1 < bytes.length
-    const hasC = i + 2 < bytes.length
-    const b = bytes[i + 1] ?? 0
-    const c = bytes[i + 2] ?? 0
-    const block = (a << 16) | (b << 8) | c
-    out += alphabet[(block >>> 18) & 63]
-    out += alphabet[(block >>> 12) & 63]
-    out += hasB ? alphabet[(block >>> 6) & 63] : '='
-    out += hasC ? alphabet[block & 63] : '='
+    const left = bytes.length - i
+    const block = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
+    out[o++] = BASE64_CODES[block >>> 18] ?? 0
+    out[o++] = BASE64_CODES[(block >>> 12) & 63] ?? 0
+    out[o++] = left > 1 ? BASE64_CODES[(block >>> 6) & 63] ?? 0 : BASE64_PAD
+    out[o++] = left > 2 ? BASE64_CODES[block & 63] ?? 0 : BASE64_PAD
   }
-  return out
+  return new TextDecoder().decode(out)
 }
 
 export function base64ToBytes(value: string): Uint8Array {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-  const clean = value.replace(/\s+/g, '').replace(/=+$/, '')
-  const out: number[] = []
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === BASE64_PAD) end -= 1
+  const out = new Uint8Array(Math.floor((end * 3) / 4))
+  let o = 0
   let bits = 0
   let buffer = 0
-  for (const char of clean) {
-    const index = alphabet.indexOf(char)
-    if (index < 0) throw new Error('Invalid base64')
-    buffer = (buffer << 6) | index
+  for (let i = 0; i < end; i++) {
+    const digit = BASE64_VALUES[value.charCodeAt(i)] ?? BASE64_INVALID
+    if (digit === BASE64_INVALID) {
+      const clean = value.replace(/\s+/g, '')
+      if (clean.length === value.length) throw new Error('Invalid base64')
+      return base64ToBytes(clean)
+    }
+    buffer = ((buffer << 6) | digit) & 0xffffff
     bits += 6
     if (bits >= 8) {
       bits -= 8
-      out.push((buffer >>> bits) & 0xff)
+      out[o++] = (buffer >>> bits) & 0xff
     }
   }
-  return Uint8Array.from(out)
+  return out
 }

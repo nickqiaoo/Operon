@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { queryOptions, useQuery, useMutation, useMutationState } from '@tanstack/react-query'
 import type { CronjobTask, CronjobUpsertInput } from '@/types/cronjob'
 import { toUpsertInput } from '@/components/cronjob/cronjobUtils'
 import { api } from './api'
@@ -15,6 +15,7 @@ import { queryClient } from './query-client'
 
 export const cronjobKeys = {
   all: ['cronjobs'] as const,
+  run: ['cronjobs', 'run'] as const,
   list: () => ['cronjobs', 'list'] as const,
   history: (id: number) => ['cronjobs', 'history', id] as const,
 }
@@ -29,13 +30,14 @@ export const cronjobsQuery = queryOptions({
 const selectCronjobs = (res: CronjobListResponse) => res.cronjobs
 
 /** Every scheduled task, unsorted (callers sort for their own layout). */
-export function useCronjobs() {
-  return useQuery({ ...cronjobsQuery, select: selectCronjobs })
+export function useCronjobs(enabled = true, refetchInterval: number | false = false) {
+  return useQuery({ ...cronjobsQuery, enabled, refetchInterval, select: selectCronjobs })
 }
 
 /** Run history of one task. Keyed by id, so switching tasks never shows the previous one's runs. */
-export function useCronjobHistory(id: number) {
+export function useCronjobHistory(id: number, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: cronjobKeys.history(id),
     queryFn: async () => (await api.cronjobHistory(id)).history,
   })
@@ -53,7 +55,7 @@ function replaceJob(job: CronjobTask) {
 
 /** Writes for scheduled tasks; each one patches the cached list with the server's answer. */
 export function useCronjobActions() {
-  const [runningIds, setRunningIds] = useState<ReadonlySet<number>>(new Set())
+  const runningIds = new Set(useRunningSchedules())
 
   const create = useCallback(async (input: CronjobUpsertInput) => {
     const { cronjob } = await api.cronjobCreate(input)
@@ -78,20 +80,22 @@ export function useCronjobActions() {
     [update],
   )
 
-  const run = useCallback(async (job: CronjobTask) => {
-    setRunningIds((prev) => new Set(prev).add(job.id))
-    try {
+  const { mutateAsync: run } = useMutation({
+    mutationKey: cronjobKeys.run,
+    mutationFn: async (job: CronjobTask) => {
       const result = await api.cronjobRun(job.id)
       if (result.cronjob) replaceJob(result.cronjob)
       void queryClient.invalidateQueries({ queryKey: cronjobKeys.history(job.id) })
-    } finally {
-      setRunningIds((prev) => {
-        const next = new Set(prev)
-        next.delete(job.id)
-        return next
-      })
-    }
-  }, [])
+      return result
+    },
+  })
 
   return { create, update, remove, setEnabled, run, runningIds }
+}
+
+export function useRunningSchedules() {
+  return useMutationState({
+    filters: { mutationKey: cronjobKeys.run, status: "pending" },
+    select: mutation => (mutation.state.variables as CronjobTask).id,
+  })
 }

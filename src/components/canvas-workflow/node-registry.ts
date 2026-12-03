@@ -1,3 +1,4 @@
+import { defineMessage, type MessageDescriptor } from "react-intl"
 import type { LucideIcon } from "lucide-react"
 import { Brain, Code2, FileInput, FileText, Flag, GitBranch, Globe, Link2, Repeat, RotateCw, Terminal, UserCheck, Workflow } from "lucide-react"
 import type { CanvasNodeDef } from "@/types/canvas-workflow"
@@ -13,8 +14,7 @@ export interface NodeTypeMeta {
   /** Panel header title. */
   title: string
   /** Palette label; undefined keeps the type out of the palette. */
-  paletteLabel?: string
-  paletteMessageId?: string
+  paletteLabel?: MessageDescriptor
   icon: LucideIcon
   /** Icon tint class shared by the node card and the config panel. */
   iconClass: string
@@ -49,8 +49,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "ai": {
     rfType: "aiNode",
     title: "AI Node",
-    paletteLabel: "AI node",
-    paletteMessageId: "canvas.palette.aiNode",
+    paletteLabel: defineMessage({ id: "canvas.palette.aiNode", defaultMessage: "AI node" }),
     icon: Brain,
     iconClass: "text-purple-500",
     minimapColor: "rgb(168 85 247 / 0.5)",
@@ -66,7 +65,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "shell": {
     rfType: "shellNode",
     title: "Shell Node",
-    paletteLabel: "Shell node",
+    paletteLabel: defineMessage({ id: "canvas.palette.shellNode", defaultMessage: "Shell node" }),
     icon: Terminal,
     iconClass: "text-status-ok",
     minimapColor: "var(--color-status-ok)",
@@ -75,7 +74,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "template": {
     rfType: "templateNode",
     title: "Template Node",
-    paletteLabel: "Template node",
+    paletteLabel: defineMessage({ id: "canvas.palette.templateNode", defaultMessage: "Template node" }),
     icon: FileText,
     iconClass: "text-muted-foreground",
     minimapColor: "var(--color-muted-foreground)",
@@ -84,7 +83,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "code": {
     rfType: "codeNode",
     title: "Code Node",
-    paletteLabel: "Code node",
+    paletteLabel: defineMessage({ id: "canvas.palette.codeNode", defaultMessage: "Code node" }),
     icon: Code2,
     iconClass: "text-status-info",
     minimapColor: "var(--color-status-info)",
@@ -93,7 +92,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "if": {
     rfType: "ifNode",
     title: "If/Else Node",
-    paletteLabel: "If/Else node",
+    paletteLabel: defineMessage({ id: "canvas.palette.ifNode", defaultMessage: "If/Else node" }),
     icon: GitBranch,
     iconClass: "text-status-warn",
     minimapColor: "var(--color-status-warn)",
@@ -102,7 +101,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "http": {
     rfType: "httpNode",
     title: "HTTP Node",
-    paletteLabel: "HTTP node",
+    paletteLabel: defineMessage({ id: "canvas.palette.httpNode", defaultMessage: "HTTP node" }),
     icon: Globe,
     iconClass: "text-status-info",
     minimapColor: "var(--color-status-info)",
@@ -114,7 +113,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "iteration": {
     rfType: "iterationNode",
     title: "Iteration",
-    paletteLabel: "Iteration node",
+    paletteLabel: defineMessage({ id: "canvas.palette.iterationNode", defaultMessage: "Iteration node" }),
     icon: Repeat,
     iconClass: "text-status-warn",
     minimapColor: "var(--color-status-warn)",
@@ -124,7 +123,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "loop": {
     rfType: "loopNode",
     title: "Loop",
-    paletteLabel: "Loop node",
+    paletteLabel: defineMessage({ id: "canvas.palette.loopNode", defaultMessage: "Loop node" }),
     icon: RotateCw,
     iconClass: "text-status-warn",
     minimapColor: "var(--color-status-warn)",
@@ -134,7 +133,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "subworkflow": {
     rfType: "subworkflowNode",
     title: "Sub-workflow",
-    paletteLabel: "Sub-workflow node",
+    paletteLabel: defineMessage({ id: "canvas.palette.subworkflowNode", defaultMessage: "Sub-workflow node" }),
     icon: Workflow,
     iconClass: "text-purple-500",
     minimapColor: "rgb(168 85 247 / 0.5)",
@@ -143,7 +142,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "approval": {
     rfType: "approvalNode",
     title: "Approval",
-    paletteLabel: "Approval node",
+    paletteLabel: defineMessage({ id: "canvas.palette.approvalNode", defaultMessage: "Approval node" }),
     icon: UserCheck,
     iconClass: "text-status-warn",
     minimapColor: "var(--color-status-warn)",
@@ -152,7 +151,7 @@ export const NODE_TYPES: Record<CanvasNodeType, NodeTypeMeta> = {
   "end": {
     rfType: "endNode",
     title: "End Node",
-    paletteLabel: "End node",
+    paletteLabel: defineMessage({ id: "canvas.palette.endNode", defaultMessage: "End node" }),
     icon: Flag,
     iconClass: "text-foreground/70",
     minimapColor: "var(--color-foreground)",

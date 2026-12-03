@@ -8,6 +8,7 @@ import {
   E2EE_KEY_HEADER, E2EE_PROOF_HEADER, E2EE_TIME_HEADER, REMOTE_E2EE_VERSION, WEBSOCKET_NONCE_PARAM, WEBSOCKET_TIME_PARAM,
   decodeStreamFrame, requestAad, responseContext, responseFrameAad, utf8, webSocketSession,
 } from '@shared/e2ee/protocol'
+import { RecordReader } from '@shared/e2ee/records'
 import { getDelegationKeypair } from './mobile/identity.js'
 import {
   DirectRouteError, brokerUsable, discoverMachines, discoveredAddress, markDirectFailed, noteRoute, routeTo, type MachineRoute,
@@ -321,32 +322,16 @@ async function* decryptFrames(
 ): AsyncGenerator<Uint8Array> {
   const reader = body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  const records = new RecordReader(framing)
   let seq = 0
   let idle: ReturnType<typeof setTimeout> | undefined
   const read = () => new Promise<Awaited<ReturnType<typeof reader.read>>>((resolve, reject) => {
     idle = setTimeout(() => reject(new DelegationHttpError(504, 'The machine stopped responding', 'node_unreachable')), idleMs)
     reader.read().then(resolve, () => reject(new DelegationHttpError(503, 'The connection to the machine was lost', 'node_unreachable')))
   }).finally(() => clearTimeout(idle))
-  const take = (): string | null => {
-    if (framing === 'ndjson') {
-      const end = buffer.indexOf('\n')
-      if (end < 0) return null
-      const line = buffer.slice(0, end).trim()
-      buffer = buffer.slice(end + 1)
-      return line || take()
-    }
-    const end = buffer.indexOf('\n\n')
-    if (end < 0) return null
-    const block = buffer.slice(0, end)
-    buffer = buffer.slice(end + 2)
-    // Keepalives (Broker's, or the direct listener's) are comment lines with no data.
-    const data = block.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n')
-    return data || take()
-  }
   try {
     for (;;) {
-      const record = take()
+      const record = records.next()
       if (record !== null) {
         const frame = decodeStreamFrame(record)
         if (frame.seq !== seq) throw new DelegationHttpError(502, 'Invalid encrypted response sequence')
@@ -358,7 +343,7 @@ async function* decryptFrames(
       }
       const { value, done } = await read()
       if (done) throw new DelegationHttpError(503, 'The connection to the machine was lost', 'node_unreachable')
-      buffer += decoder.decode(value, { stream: true })
+      records.push(decoder.decode(value, { stream: true }))
     }
   } finally {
     void reader.cancel().catch(() => undefined)

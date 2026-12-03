@@ -6,6 +6,7 @@ import {
   E2EE_INNER_CONTENT_TYPE_HEADER,
   E2EE_KEY_HEADER,
   E2EE_PROOF_HEADER,
+  E2EE_TIME_HEADER,
   PAIRING_HEADER,
   REMOTE_E2EE_VERSION,
   apiPathFromBrokerUrl,
@@ -15,11 +16,13 @@ import {
   responseFrameAad,
   responseContext,
 } from '@shared/e2ee/protocol'
+import { RecordReader } from '@shared/e2ee/records'
 import { deriveRemoteDirectionKeys, open, seal } from '@shared/e2ee/crypto'
 import { getRemotePairing, removeRemotePairing } from './device-store'
 import { DIRECT_TURNED_AWAY, DirectRouteError, isDirectOnlyUrl, markDirectFailed, noteRoute, routeFor, type ClientRoute } from '../remote-route'
 
-const encoder = new TextEncoder()
+/** How long decrypting may hold the page before it lets it draw. */
+const DECRYPT_SLICE_MS = 8
 export const E2EE_PAIRING_REQUIRED_EVENT = 'operon:e2ee-pairing-required'
 
 export async function secureBrokerFetch(
@@ -55,21 +58,23 @@ export async function secureBrokerFetch(
   const method = request.method.toUpperCase()
   const apiPath = apiPathFromBrokerUrl(request.url)
   const innerContentType = headers.get('content-type') ?? ''
-  const aad = requestAad({
+  const hasBody = method !== 'GET' && method !== 'HEAD'
+  const plaintext = hasBody ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array()
+  const time = Date.now()
+  const envelope = seal(plaintext, keys.request, requestAad({
     method,
     apiPath,
     deviceId: pairing.deviceId,
     keyId: pairing.keyId,
     innerContentType,
-  })
-  const hasBody = method !== 'GET' && method !== 'HEAD'
-  const plaintext = hasBody ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array()
-  const envelope = seal(plaintext, keys.request, aad)
+    time,
+  }))
   const context = responseContext({ method, apiPath, requestNonce: envelope.nonce })
   headers.set(E2EE_HEADER, REMOTE_E2EE_VERSION)
   headers.set(E2EE_DEVICE_HEADER, pairing.deviceId)
   headers.set(E2EE_KEY_HEADER, pairing.keyId)
   headers.set(E2EE_INNER_CONTENT_TYPE_HEADER, innerContentType)
+  headers.set(E2EE_TIME_HEADER, String(time))
   headers.delete('content-length')
   if (hasBody) headers.set('content-type', 'application/json')
   else headers.set(E2EE_PROOF_HEADER, encodeEnvelope(envelope))
@@ -130,20 +135,11 @@ export async function secureBrokerFetch(
     }
     throw new Error('The machine returned an unencrypted response')
   }
-  const responseBinding = response.headers.get(E2EE_CONTEXT_HEADER)
-  const resumeChatId = apiPath.match(/^\/api\/ai\/chat\/resume\/([^/?]+)/)?.[1]
-  const expectedContext = resumeChatId
-    ? loadChatContext(remote.nodeId, decodeURIComponent(resumeChatId))
-    : context
-  if (!responseBinding || responseBinding !== expectedContext) {
-    throw new Error('Encrypted response does not belong to this request')
-  }
-  const chatId = response.headers.get('X-Chat-Id')
-  if (chatId && !resumeChatId) saveChatContext(remote.nodeId, chatId, responseBinding)
+  if (response.headers.get(E2EE_CONTEXT_HEADER) !== context) throw new Error('Encrypted response does not belong to this request')
   const onLost = route.kind === 'direct'
     ? (() => { const base = route.base; return () => markDirectFailed(remote.nodeId, base) })()
     : undefined
-  return decryptResponse(response, keys.response, pairing.deviceId, pairing.keyId, responseBinding, onLost)
+  return decryptResponse(response, keys.response, pairing.deviceId, pairing.keyId, context, onLost)
 }
 
 async function turnedAway(response: Response): Promise<string | null> {
@@ -198,14 +194,15 @@ function decryptResponse(
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  const records = new RecordReader(framing)
+  let sliceStart = performance.now()
   let expectedSeq = 0
   let sawFinal = false
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         while (!sawFinal) {
-          const record = takeRecord()
+          const record = records.next()
           if (record !== null) {
             const frame = decodeStreamFrame(record)
             if (frame.seq !== expectedSeq) throw new Error('Encrypted response frame is out of order')
@@ -221,15 +218,18 @@ function decryptResponse(
             }))
             expectedSeq += 1
             sawFinal = frame.final
-            if (plaintext.length > 0) {
-              controller.enqueue(plaintext)
-              return
-            }
+            if (plaintext.length > 0) controller.enqueue(plaintext)
             if (sawFinal) controller.close()
-            continue
+            if (plaintext.length === 0) continue
+            // Buffered frames would otherwise all open within one task, however many.
+            if (performance.now() - sliceStart > DECRYPT_SLICE_MS) {
+              await nextTask()
+              sliceStart = performance.now()
+            }
+            return
           }
           const { value, done } = await reader.read()
-          buffer += decoder.decode(value, { stream: !done })
+          records.push(decoder.decode(value, { stream: !done }))
           if (done) {
             if (!sawFinal) throw new Error('Encrypted response ended before its final frame')
             controller.close()
@@ -246,38 +246,17 @@ function decryptResponse(
     },
   })
 
-  function takeRecord(): string | null {
-    if (framing === 'ndjson') {
-      const end = buffer.indexOf('\n')
-      if (end < 0) return null
-      const record = buffer.slice(0, end).trim()
-      buffer = buffer.slice(end + 1)
-      return record || takeRecord()
-    }
-    const end = buffer.indexOf('\n\n')
-    if (end < 0) return null
-    const block = buffer.slice(0, end)
-    buffer = buffer.slice(end + 2)
-    const data = block.split(/\r?\n/)
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart())
-      .join('\n')
-    return data || takeRecord()
-  }
-
   return new Response(body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export const secureFetchTestUtils = { parseRemoteApiUrl, encoder }
-
-function chatContextKey(nodeId: string, chatId: string): string {
-  return `operon.e2ee.chat-context.${nodeId}.${chatId}`
-}
-
-function saveChatContext(nodeId: string, chatId: string, context: string): void {
-  try { localStorage.setItem(chatContextKey(nodeId, chatId), context) } catch {}
-}
-
-function loadChatContext(nodeId: string, chatId: string): string | null {
-  try { return localStorage.getItem(chatContextKey(nodeId, chatId)) } catch { return null }
+/** A macrotask boundary. Not setTimeout: background pages throttle that to a second. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => {
+      port1.close()
+      resolve()
+    }
+    port2.postMessage(null)
+  })
 }

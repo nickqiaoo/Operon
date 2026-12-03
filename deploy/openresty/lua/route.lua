@@ -1,14 +1,15 @@
 -- route.lua — front-router logic for a multi-instance operon-broker cluster.
 --
--- A node's tunnel (SSE downlink + streaming-POST uplink) is pinned to ONE broker
+-- A node's tunnel (SSE downlink + uplink POSTs + body pulls) is pinned to ONE broker
 -- instance (the owner). The owner publishes its routes to Redis:
 --     route:node:<uid>:<nid>  -> http://<owner>:<port>   (web + terminal traffic)
---     route:conn:<connId>     -> http://<owner>:<port>   (the node's own uplink)
+--     route:conn:<connId>     -> http://<owner>:<port>   (the node's own requests)
 --     drain:instance:<host:port> -> 1                    (skip for new RR traffic)
 -- We read those and `set_current_peer` straight to the owner — no broker→broker hop.
 --
 --   * GET  /agent/down            -> no owner yet → round-robin (it becomes the owner)
 --   * POST /agent/up?connId=...   -> route:conn:<connId>
+--   * GET  /agent/body?connId=... -> route:conn:<connId>
 --   * /u/<uid>/n/<nid>/...        -> route:node:<uid>:<nid>  (incl. terminal WS)
 --   * everything else (auth/etc.) -> round-robin (state is shared in Redis/Postgres)
 --
@@ -168,7 +169,7 @@ function _M.route()
   local uid, nid = uri:match("^/u/([^/]+)/n/([^/]+)/")
   if uid then
     key = "route:node:" .. uid .. ":" .. nid
-  elseif uri == "/agent/up" then
+  elseif uri == "/agent/up" or uri == "/agent/body" then
     local cid = ngx.var.arg_connId
     if cid and cid ~= "" then
       key = "route:conn:" .. cid

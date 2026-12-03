@@ -14,6 +14,8 @@ type RegistryStats struct {
 	LiveConns       int
 	PendingRequests int
 	WSStreams       int
+	QueuedBytes     int
+	MaxQueuedBytes  int
 }
 
 // NodeInfo is the public shape returned by GET /u/<uid>/nodes (the picker source).
@@ -91,6 +93,8 @@ func (r *Registry) Stats() RegistryStats {
 		stats := c.Stats()
 		out.PendingRequests += stats.PendingRequests
 		out.WSStreams += stats.WSStreams
+		out.QueuedBytes += stats.QueuedBytes
+		out.MaxQueuedBytes = max(out.MaxQueuedBytes, stats.MaxQueuedBytes)
 	}
 	return out
 }

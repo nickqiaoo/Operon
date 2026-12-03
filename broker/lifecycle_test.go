@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +9,7 @@ import (
 
 func TestAgentConnDrainWaitsForInFlightRequest(t *testing.T) {
 	c := newAgentConn("conn-1", "user-1", "node-1", "node", "sess")
-	p := c.startRequest(&Frame{T: FrameReq, ID: "req-1"})
+	st := c.openRequest(&Frame{ID: "req-1"}, nil)
 
 	if c.closeIfIdleForDrain() {
 		t.Fatal("busy connection should not close during drain")
@@ -21,8 +20,7 @@ func TestAgentConnDrainWaitsForInFlightRequest(t *testing.T) {
 	default:
 	}
 
-	c.cancelRequest("req-1", "test_done")
-	p.cancel()
+	c.finish(st, "test_done")
 	if !c.closeIfIdleForDrain() {
 		t.Fatal("idle connection should close during drain")
 	}
@@ -35,15 +33,13 @@ func TestAgentConnDrainWaitsForInFlightRequest(t *testing.T) {
 
 func TestAgentConnDrainWaitsForWebSocketStream(t *testing.T) {
 	c := newAgentConn("conn-1", "user-1", "node-1", "node", "sess")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	c.openWS(ctx, "ws-1", "/api/terminal/ws", "", nil)
+	st := c.openWS("ws-1", "/api/terminal/ws", "", nil)
 
 	if c.closeIfIdleForDrain() {
 		t.Fatal("connection with ws stream should not close during drain")
 	}
 
-	c.closeWS("ws-1", 1000, "done")
+	c.finish(st, "done")
 	if !c.closeIfIdleForDrain() {
 		t.Fatal("connection should close after ws stream is gone")
 	}
@@ -53,7 +49,7 @@ func TestRegistryStatsAndDrainClose(t *testing.T) {
 	reg := NewRegistry()
 	busy := newAgentConn("busy", "user-1", "node-1", "busy", "sess-a")
 	idle := newAgentConn("idle", "user-1", "node-2", "idle", "sess-b")
-	busy.startRequest(&Frame{T: FrameReq, ID: "req-1"})
+	busy.openRequest(&Frame{ID: "req-1"}, nil)
 	reg.Register("user-1", "node-1", busy)
 	reg.Register("user-1", "node-2", idle)
 

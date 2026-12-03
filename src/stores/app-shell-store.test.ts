@@ -13,7 +13,7 @@ const localStorage = {
 vi.stubGlobal("window", { localStorage })
 vi.stubGlobal("localStorage", localStorage)
 
-const { useAppShellStore } = await import("./app-shell-store")
+const { useAppShellStore, panelOfView, sidebarPanelShown } = await import("./app-shell-store")
 const { useSessionPanelStore } = await import("./session-panel-store")
 
 describe("right panel and session panel", () => {
@@ -270,3 +270,12 @@ describe("sidebar panel follows the view", async () => {
     expect(useAppShellStore.getState().sidebarCollapsed).toBe(true)
   })
 })
+
+it.each([["schedule", "schedule"], ["plugins", "plugins"], ["canvas", "workflow"]] as const)(
+  "%s owns the %s panel and follows the shared collapse preference", (kind, panel) => {
+    expect(panelOfView({kind})).toBe(panel)
+    for (const sidebarCollapsed of [false,true]) {
+      expect(sidebarPanelShown({sidebarCollapsed, sidebarPeekView:null}, {kind})).toBe(!sidebarCollapsed)
+    }
+  },
+)
