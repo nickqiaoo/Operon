@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -488,30 +489,50 @@ func (s *Server) deliverWebhook(userID, nodeID, deliveryID, path string, headers
 // did process it after all). Retries ride the maintenance tick, not a fresh
 // notice, so a wedged node is not hammered.
 func (s *Server) pushWebhook(conn *AgentConn, userID, nodeID, deliveryID, path string, headers map[string][]string, body []byte) {
-	f := webhookFrame(conn, path, headers, body)
-	p := conn.startRequest(f)
-	defer p.cancel()
+	f := &Frame{ID: conn.nextID(), Method: http.MethodPost, Path: path, Headers: headers}
+	var pulled *pulledBody
+	if len(body) > maxInlineBody {
+		pulled = newPulledBody(bytes.NewReader(body), int64(len(body)))
+	} else if len(body) > 0 {
+		f.Body, f.Enc = encodeBytes(body)
+	}
+	st := conn.openRequest(f, pulled)
+	defer conn.finish(st, "webhook done")
 	timer := time.NewTimer(webhookAckTimeout)
 	defer timer.Stop()
-	var why string
-	select {
-	case ev := <-p.events:
+	why, acked := "", false
+	for why == "" {
+		ev, ok := st.next()
+		if !ok {
+			select {
+			case <-st.notify:
+			case <-timer.C:
+				why = "no reply within " + webhookAckTimeout.String()
+			case <-st.ctx.Done():
+				why = "connection closed"
+			}
+			if acked && why != "" {
+				return // accepted; only the rest of the reply was still on its way
+			}
+			continue
+		}
+		if acked {
+			if ev.kind == evEnd || ev.kind == evError {
+				return
+			}
+			continue
+		}
 		switch {
 		case ev.kind == evHead && ev.frame.Status < 500:
 			slog.Info("webhook forwarded", "user", userID, "node", nodeID, "path", path, "delivery", deliveryID, "status", ev.frame.Status)
-			return
+			acked = true
 		case ev.kind == evHead:
 			why = "status " + strconv.Itoa(ev.frame.Status)
-		case ev.kind == evError && ev.frame != nil:
+		case ev.kind == evError:
 			why = firstNonEmpty(ev.frame.Message, ev.frame.Code, "res-error")
 		default:
 			why = "ended without a response"
 		}
-	case <-timer.C:
-		conn.cancelRequest(f.ID, "webhook ack timeout")
-		why = "no reply within " + webhookAckTimeout.String()
-	case <-p.ctx.Done():
-		why = "connection closed"
 	}
 	slog.Warn("webhook not acknowledged; queued for retry", "user", userID, "node", nodeID, "delivery", deliveryID, "why", why)
 	s.queueWebhook(userID, nodeID, deliveryID, path, headers, body, false)
@@ -536,23 +557,6 @@ func (s *Server) queueWebhook(userID, nodeID, deliveryID, path string, headers m
 	slog.Info("webhook queued (node offline)", "user", userID, "node", nodeID, "delivery", deliveryID)
 	// "Offline" here means "not on this instance": the owner may be a peer.
 	s.dir.notifyWebhookQueued(context.Background(), userID, nodeID)
-}
-
-func webhookFrame(conn *AgentConn, path string, headers map[string][]string, body []byte) *Frame {
-	enc := ""
-	b := ""
-	if len(body) > 0 {
-		b, enc = encodeBytes(body)
-	}
-	return &Frame{
-		T:       FrameReq,
-		ID:      conn.nextID(),
-		Method:  http.MethodPost,
-		Path:    path,
-		Headers: headers,
-		Body:    b,
-		Enc:     enc,
-	}
 }
 
 // drainWebhookQueue sends whatever waited for a node that just came online.

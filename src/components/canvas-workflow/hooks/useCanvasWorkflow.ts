@@ -12,7 +12,12 @@ import { useCanvasAutoSave } from "./useCanvasAutoSave"
 export function useCanvasWorkflow(workflowId?: number) {
   const [nodes, setNodes, rawOnNodesChange] = useNodesState<CanvasNode>([])
   const [edges, setEdges, rawOnEdgesChange] = useEdgesState<CanvasEdge>([])
-  const [dirty, setDirty] = useState(false)
+  const [dirty, markDirty] = useState(false)
+  const revision = useRef(0)
+  const setDirty = useCallback((value: boolean) => {
+    if (value) revision.current++
+    markDirty(value)
+  }, [])
   const reactFlowInstanceRef = useRef<ReactFlowInstance | null>(null)
   // The flow's wrapper element: where "the middle of the visible canvas" is measured.
   const flowContainerRef = useRef<HTMLDivElement | null>(null)
@@ -31,13 +36,12 @@ export function useCanvasWorkflow(workflowId?: number) {
   // Auto-save and workflow loading
   const {
     workflow,
-    setWorkflow,
     saving,
     lastSavedAt,
     saveError,
     save,
   } = useCanvasAutoSave({
-    workflowId,
+    workflowId, revision,
     nodes,
     edges,
     setNodes,
@@ -104,7 +108,6 @@ export function useCanvasWorkflow(workflowId?: number) {
     updateNodeData,
     updateNodeStatuses,
     onNodeDragStop,
-    setWorkflow,
     setReactFlowInstance,
     flowContainerRef,
   }

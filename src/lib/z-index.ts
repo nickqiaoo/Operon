@@ -5,10 +5,7 @@
  * - `HOST_SURFACE` (40): the Electron `<webview>` and xterm containers. They sit
  *   over in-tree placeholders, and must stay under every host overlay so a menu
  *   or dialog covers them through plain stacking (no "hide on overlay" hack).
- * - `FULL_PAGE` (41…49): Settings / Plugins / Canvas / Schedule, each `+ index`
- *   of the page stack. Above the host surfaces they cover, and **below** the
- *   overlay layer: a dialog, select or menu opened from any page — including one
- *   stacked on top of another — must paint over it.
+ * - `FULL_PAGE` (41): Settings, above host surfaces and below its dialogs.
  * - 50: Radix overlays (dialog, popover, select, dropdown, tooltip, hover card),
  *   set as `z-50` in `src/components/ui/*`. Several of them open from inside a
  *   dialog; equal z-index plus later portal order puts the newer one on top, so

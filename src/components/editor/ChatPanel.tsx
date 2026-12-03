@@ -639,6 +639,12 @@ function ChatPanelContent({
       }
     : contextUsage, [polledContextUsage, contextUsage]);
   // Hide the badge until the provider reports a token count or a window size.
+  const contextFraction = displayedContextUsage?.detailedContextUsage
+    ? displayedContextUsage.detailedContextUsage.percentage / 100
+    : displayedContextUsage?.usedTokens != null && displayedContextUsage.maxTokens && displayedContextUsage.maxTokens > 0
+      ? displayedContextUsage.usedTokens / displayedContextUsage.maxTokens
+      : undefined;
+
   const hasContextUsageData =
     !!displayedContextUsage &&
     ((displayedContextUsage.maxTokens ?? 0) > 0 ||
@@ -1712,6 +1718,7 @@ function ChatPanelContent({
           serviceTierOptions={serviceTierOptions}
           currentServiceTier={currentServiceTier}
           toggleFastMode={handleToggleFastMode}
+          contextFraction={isMobile ? undefined : contextFraction}
           goalSupported={supportsGoal}
           goalArmed={goalArmed}
           onToggleGoal={handleToggleGoal}

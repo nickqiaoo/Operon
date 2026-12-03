@@ -50,7 +50,7 @@ const record = (nodeId: string, key: Uint8Array, status: MachinePeerRecord['stat
   ({ nodeId, publicKey: bytesToBase64(key), status, changedAt })
 
 describe('ReplayGuard', () => {
-  it('takes a timed request once, and refuses one outside the window', () => {
+  it('takes a request once, and refuses one outside the window', () => {
     let now = 1_000_000
     const guard = new ReplayGuard(60_000, () => now)
     expect(guard.check('n1', now)).toBe('fresh')
@@ -63,14 +63,6 @@ describe('ReplayGuard', () => {
     guard.check('other', now)
     expect(guard.size).toBe(1)
     expect(guard.check('n1', now - 120_000)).toBe('stale')
-  })
-
-  it('remembers an untimed request for two windows', () => {
-    let now = 1_000_000
-    const guard = new ReplayGuard(60_000, () => now)
-    expect(guard.check('legacy')).toBe('fresh')
-    now += 119_000
-    expect(guard.check('legacy')).toBe('replayed')
   })
 
   it('reads the time header strictly', () => {

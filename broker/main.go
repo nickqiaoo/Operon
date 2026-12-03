@@ -173,10 +173,12 @@ func main() {
 	mux.HandleFunc("POST /webhooks/linear", s.handleLinearWebhook)
 	mux.HandleFunc("POST /webhooks/github", s.handleGitHubWebhook)
 
-	// Tunnel — node leg is an SSE downlink + discrete batched POSTs for the uplink
-	// (proxy- and CDN-friendly; neither a WS upgrade nor an endless request body).
+	// Tunnel — node leg is an SSE control channel, concurrent POSTs for response data
+	// and GETs for large request bodies (proxy- and CDN-friendly; no WS upgrade, no
+	// endless request body). See docs/remote-tunnel/protocol.md.
 	mux.HandleFunc("GET /agent/down", s.handleAgentDown)
 	mux.HandleFunc("POST /agent/up", s.handleAgentUp)
+	mux.HandleFunc("GET /agent/body", s.handleAgentBody)
 	mux.HandleFunc("POST /agent/push", s.handleAgentPush)
 	mux.HandleFunc("GET /agent/delegation-nodes", s.handleDelegationNodes)
 	mux.HandleFunc("POST /agent/enroll", s.handleCreateEnrollCode)

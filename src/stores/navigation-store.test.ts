@@ -10,27 +10,28 @@ beforeEach(() => {
 const kinds = () => useNavigationStore.getState().pages.map((page) => page.kind)
 
 describe("full-screen page stack", () => {
-  it("stacks a page opened from another on top, and Back lands on the one below", () => {
-    const { openPage, closePage } = useNavigationStore.getState()
-    openPage({ kind: "settings", tab: "skills" })
-    openPage({ kind: "plugins" })
-    expect(kinds()).toEqual(["settings", "plugins"])
-
-    closePage("plugins")
-    expect(useNavigationStore.getState().pages).toEqual([{ kind: "settings", tab: "skills" }])
+  it("reopens Settings at another tab without duplicating the overlay", () => {
+    initial.openPage({ kind: "settings" })
+    initial.openPage({ kind: "settings", tab: "skills" })
+    expect(kinds()).toEqual(["settings"])
+    expect(useNavigationStore.getState().pages[0]).toMatchObject({ tab: "skills" })
   })
 
-  it("moves a page already open to the top with its new target", () => {
-    const { openPage } = useNavigationStore.getState()
-    openPage({ kind: "settings" })
-    openPage({ kind: "plugins" })
-    openPage({ kind: "settings", tab: "extensions" })
-    expect(useNavigationStore.getState().pages).toEqual([{ kind: "plugins" }, { kind: "settings", tab: "extensions" }])
+  it("keeps selections across views and records every destination", () => {
+    initial.selectSchedule(7)
+    initial.selectPlugins({ section: "skills", skill: { name: "example", scope: "global" } })
+    initial.selectWorkflow(9)
+    initial.setScheduleEditor({ kind: "edit", id: 7 })
+    expect(useNavigationStore.getState()).toMatchObject({
+      main: { kind: "schedule" }, workflowId: 9, scheduleJobId: 7, scheduleEditor: { kind: "edit", id: 7 },
+      pluginsView: { section: "skills", skill: { name: "example", scope: "global" } },
+    })
+    expect([...useNavigationStore.getState().visited]).toEqual(["workbench", "schedule", "plugins", "canvas"])
   })
 
   it("leaves the state untouched when closing a page that is not open", () => {
     const before = useNavigationStore.getState()
-    before.closePage("canvas")
+    before.closePage("settings")
     expect(useNavigationStore.getState()).toBe(before)
   })
 })

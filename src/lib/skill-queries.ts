@@ -1,3 +1,4 @@
+import { usePageVisible } from "./page-visibility"
 import { useQuery } from '@tanstack/react-query'
 import type { SkillScope } from '@/types/skill'
 import { skillsList } from '@/components/editor/agent/agentControl'
@@ -30,17 +31,19 @@ function unwrap<T extends { error?: string }>(res: T): T {
   return res
 }
 
-export function useInstalledSkills(scope: SkillScope, projectPath: string | undefined) {
+export function useInstalledSkills(scope: SkillScope, projectPath: string | undefined, enabled = true) {
+  const visible = usePageVisible()
   return useQuery({
-    queryKey: skillKeys.installed(scope, projectPath),
+    enabled: visible && enabled, queryKey: skillKeys.installed(scope, projectPath),
     queryFn: async () => unwrap(await api.skillListInstalled(scope, projectPath)).skills ?? [],
     retry: false,
   })
 }
 
 export function useAvailableSkills(source: string) {
+  const enabled = usePageVisible()
   return useQuery({
-    queryKey: skillKeys.available(source),
+    enabled, queryKey: skillKeys.available(source),
     queryFn: async () => unwrap(await api.skillListAvailable(source)).skills ?? [],
     retry: false,
   })
@@ -63,8 +66,9 @@ export function useSkillDetail(
   workspacePath: string | undefined,
   installed: boolean,
 ) {
+  const enabled = usePageVisible()
   return useQuery({
-    queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
+    enabled, queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
     queryFn: async () => unwrap(await api.skillDetail(name, source, scope, workspacePath)).detail ?? null,
     retry: false,
   })

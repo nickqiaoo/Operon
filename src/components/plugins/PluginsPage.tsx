@@ -1,43 +1,35 @@
 import { FormattedMessage } from "react-intl"
-import { ArrowLeft } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { SkillsSettings } from "@/components/skill/SkillsSettings"
 import { PluginsSettings } from "@/components/settings/PluginsSettings"
+import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
+import { useNavigationStore, type PluginsView } from "@/stores/navigation-store"
+import { usePageVisible } from "@/lib/page-visibility"
 
-interface PluginsPageProps {
-  /** The navigation entry that opened (or re-raised) this page. */
-  request?: { pluginId?: string }
-  onBack: () => void
-}
-
-/** Full-screen Plugins page, opened from the sidebar (and from plugin deep links). */
-export function PluginsPage({ request, onBack }: PluginsPageProps) {
+export function PluginsPage() {
+  const view = useNavigationStore((s) => s.pluginsView)
+  function select(next: PluginsView) {
+    const nav = useNavigationStore.getState()
+    if (nav.pluginsView !== view) return
+    if (nav.main.kind === "plugins") nav.selectPlugins(next)
+    else useNavigationStore.setState({ pluginsView: next })
+  }
+  const visible = usePageVisible()
   return (
-    <div className="h-screen w-screen flex flex-col bg-background text-foreground">
-      <div className="h-10 drag-region shrink-0 bg-background" />
-
-      <div className="h-14 shrink-0 flex items-center px-6 bg-background/80 backdrop-blur-md">
-        <div className="flex min-w-0 items-center gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 h-8 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:text-foreground"
-            onClick={onBack}
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span className="text-sm font-medium">
-              <FormattedMessage id="common.back" defaultMessage="Back" />
-            </span>
-          </Button>
-          <div className="h-4 w-px bg-border/60" />
-          <span className="text-sm font-semibold tracking-tight">
-            <FormattedMessage id="plugins.title" defaultMessage="Plugins" />
-          </span>
-        </div>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-auto code-scrollbar scroll-fade-y">
+    <div className="flex h-full min-h-0 flex-col">
+      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center text-xs text-muted-foreground">
+        <FormattedMessage id="plugins.title" defaultMessage="Plugins" />
+      </TitlebarRow>
+      <div className="min-h-0 flex-1 overflow-auto scroll-fade-y">
         <div className="mx-auto max-w-4xl px-8 py-7">
-          <PluginsSettings request={request} />
+          {view.section === "plugins" ? (
+            <PluginsSettings
+              selectedId={view.pluginId}
+              setSelectedId={(pluginId) => select({ section: "plugins", pluginId })}
+              visible={visible}
+            />
+          ) : (
+            <SkillsSettings selection={view.skill} onSelect={(skill) => select({ section: "skills", skill })} />
+          )}
         </div>
       </div>
     </div>

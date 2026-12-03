@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useIntl } from "react-intl"
 import { ReactFlowProvider, type Node } from "@xyflow/react"
-import { ArrowLeft, ChevronRight, Play, RefreshCw, ListChecks, X, Loader2, Pencil, Check, AlertCircle, FolderGit2 } from "lucide-react"
+import { ChevronRight, Play, ListChecks, X, Loader2, Pencil, Check, AlertCircle, FolderGit2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api } from "@/lib/api"
-import { invalidateCanvasWorkflowList, patchCanvasWorkflowList, useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
+import { useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
 import { useProviders } from "@/lib/provider-queries"
-import { WorkflowLibrary } from "./WorkflowLibrary"
-import { NodePalette } from "./NodePalette"
+import { RecentWorkflows } from "./RecentWorkflows"
+import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
+import { usePageVisible } from "@/lib/page-visibility"
+import { useNavigationStore } from "@/stores/navigation-store"
+import { createWorkflow, WORKFLOW_FILTER } from "./WorkflowList"
 import { CanvasEditor } from "./CanvasEditor"
 import { NodeConfigPanel } from "./NodeConfigPanel"
 import { RunResultPanel } from "./RunResultPanel"
@@ -21,33 +24,68 @@ import { ProjectFilterSelect, useProjectFilter } from "@/components/project/Proj
 import { parseCanvasChatId } from "@/lib/canvas-utils"
 
 interface CanvasPageProps {
-  onBack: () => void
   onOpenChat?: (chatId: number, title?: string, providerId?: string) => void
-}
-
-/**
- * The workspace a new workflow in this project runs in: the repository checkout
- * itself when it's registered, else the project's first workspace.
- */
-function homeWorkspaceId(project: Project): number | undefined {
-  return (project.workspaces.find((w) => w.worktreePath === project.rootPath) ?? project.workspaces[0])?.id
 }
 
 const NO_PROVIDERS: { id: string; label: string; logo: string }[] = []
 
 type RightPanel = "none" | "config" | "results" | "preview"
 
-export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
+export function CanvasPage(props: CanvasPageProps) {
+  const workflowId = useNavigationStore((s) => s.workflowId)
+  return workflowId === null ? (
+    <WorkflowLanding />
+  ) : (
+    <WorkflowEditor key={workflowId} selectedWorkflowId={workflowId} {...props} />
+  )
+}
+
+function WorkflowLanding() {
   const intl = useIntl()
   const projects = useProjectStore((s) => s.projects)
-  const [projectFilter, setProjectFilter] = useProjectFilter("operon.workflowProjectFilter")
-  // Every workspace's: the page is one place for all of them, filtered by project here.
-  const workflowsQuery = useCanvasWorkflows()
-  const allWorkflows = workflowsQuery.workflows
-  const providersQuery = useProviders()
+  const [filter, setFilter] = useProjectFilter(WORKFLOW_FILTER)
+  const { workflows } = useCanvasWorkflows({ enabled: usePageVisible() })
+  const owners = workspaceOwnersOf(projects)
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center justify-between pr-3">
+        <span className="text-xs text-muted-foreground">
+          {intl.formatMessage({ id: "canvas.workflows", defaultMessage: "Workflows" })}
+        </span>
+        <ProjectFilterSelect value={filter} onChange={setFilter} />
+      </TitlebarRow>
+      <RecentWorkflows
+        workflows={
+          filter == null
+            ? workflows
+            : workflows.filter((w) => w.workspaceId != null && owners.get(w.workspaceId)?.project.id === filter)
+        }
+        projectFilter={filter}
+        workspaceLabelOf={(id) => owners.get(id)?.label ?? null}
+        onOpen={useNavigationStore.getState().selectWorkflow}
+        onNew={(id) => {
+          const project = projects.find((p) => p.id === id)
+          if (project) void createWorkflow(project, intl)
+        }}
+      />
+    </div>
+  )
+}
+
+function workspaceOwnersOf(projects: Project[]) {
+  const map = new Map<number, { project: Project; label: string }>()
+  for (const project of projects)
+    for (const ws of project.workspaces) map.set(ws.id, { project, label: `${project.name} / ${ws.name}` })
+  return map
+}
+
+function WorkflowEditor({ selectedWorkflowId, onOpenChat }: CanvasPageProps & { selectedWorkflowId: number }) {
+  const visible = usePageVisible()
+  const intl = useIntl()
+  const projects = useProjectStore((s) => s.projects)
+  const workspaceOwners = useMemo(() => workspaceOwnersOf(projects), [projects])
+  const providersQuery = useProviders({ enabled: visible })
   const providers = providersQuery.data ?? NO_PROVIDERS
-  const loading = workflowsQuery.isPending
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState<number | undefined>()
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [rightPanel, setRightPanel] = useState<RightPanel>("none")
   const [previewChatId, setPreviewChatId] = useState<number | null>(null)
@@ -59,33 +97,10 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
   const canvasChatIdCacheRef = useRef<Map<string, number>>(new Map())
 
   const canvasState = useCanvasWorkflow(selectedWorkflowId)
-  const execution = useCanvasExecution(canvasState.workflow?.id)
+  const execution = useCanvasExecution(selectedWorkflowId)
 
-  const { refetch: refetchWorkflows } = workflowsQuery
-  const { refetch: refetchProviders } = providersQuery
-  const refresh = useCallback(() => {
-    void refetchWorkflows()
-    void refetchProviders()
-  }, [refetchWorkflows, refetchProviders])
-
-  // Each workflow runs in a workspace; which project and workspace that is, by id.
-  const workspaceOwners = useMemo(() => {
-    const map = new Map<number, { project: Project; label: string }>()
-    for (const project of projects) {
-      for (const ws of project.workspaces) map.set(ws.id, { project, label: `${project.name} / ${ws.name}` })
-    }
-    return map
-  }, [projects])
-  const workflows = useMemo(
-    () =>
-      projectFilter == null
-        ? allWorkflows
-        : allWorkflows.filter((wf) => wf.workspaceId != null && workspaceOwners.get(wf.workspaceId)?.project.id === projectFilter),
-    [allWorkflows, projectFilter, workspaceOwners],
-  )
-
-  // No auto-select: the page opens on the library. Picking workflows[0] for the
-  // user hid both the rest of the list and the workspace it was filtered to.
+  const [canvasMounted, setCanvasMounted] = useState(false)
+  if (!canvasMounted && visible && canvasState.workflow) setCanvasMounted(true)
 
   useEffect(() => {
     if (!canvasState.workflow) {
@@ -103,123 +118,121 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
     workflowNameInputRef.current?.select()
   }, [isRenamingWorkflow])
 
-  const resolveCanvasNodeChatId = useCallback(async (runId: number, nodeId: string): Promise<number | null> => {
-    const cacheKey = `${runId}:${nodeId}`
-    const cachedId = canvasChatIdCacheRef.current.get(cacheKey)
-    if (cachedId !== undefined) return cachedId
+  const resolveCanvasNodeChatId = useCallback(
+    async (runId: number, nodeId: string): Promise<number | null> => {
+      const cacheKey = `${runId}:${nodeId}`
+      const cachedId = canvasChatIdCacheRef.current.get(cacheKey)
+      if (cachedId !== undefined) return cachedId
 
-    const items = await api.chatHistoryList(canvasState.workflow?.workspaceId ?? undefined, "canvas")
-    const matched = items.find((item) =>
-      item.metadata?.runId === runId && item.metadata?.nodeId === nodeId
-    )
+      const items = await api.chatHistoryList(canvasState.workflow?.workspaceId ?? undefined, "canvas")
+      const matched = items.find((item) => item.metadata?.runId === runId && item.metadata?.nodeId === nodeId)
 
-    if (!matched) return null
-    canvasChatIdCacheRef.current.set(cacheKey, matched.id)
-    return matched.id
-  }, [canvasState.workflow?.workspaceId])
+      if (!matched) return null
+      canvasChatIdCacheRef.current.set(cacheKey, matched.id)
+      return matched.id
+    },
+    [canvasState.workflow?.workspaceId],
+  )
 
-  const handleOpenCanvasChat = useCallback(async (chatRef: string, title?: string, providerId?: string) => {
-    const parsed = parseCanvasChatId(chatRef)
-    if (!parsed || !onOpenChat) return
+  const handleOpenCanvasChat = useCallback(
+    async (chatRef: string, title?: string, providerId?: string) => {
+      const parsed = parseCanvasChatId(chatRef)
+      if (!parsed || !onOpenChat) return
 
-    try {
-      const resolvedChatId = await resolveCanvasNodeChatId(parsed.runId, parsed.nodeId)
-      if (resolvedChatId !== null) {
-        onOpenChat(resolvedChatId, title, providerId)
+      try {
+        const resolvedChatId = await resolveCanvasNodeChatId(parsed.runId, parsed.nodeId)
+        if (resolvedChatId !== null) {
+          onOpenChat(resolvedChatId, title, providerId)
+        }
+      } catch (error) {
+        console.error("[Canvas] Failed to open node chat:", error)
       }
-    } catch (error) {
-      console.error("[Canvas] Failed to open node chat:", error)
-    }
-  }, [onOpenChat, resolveCanvasNodeChatId])
+    },
+    [onOpenChat, resolveCanvasNodeChatId],
+  )
 
   // Sync execution status to canvas nodes (inject runId + onOpenChat for AI nodes)
   useEffect(() => {
     const runId = execution.selectedRun?.id
-    canvasState.updateNodeStatuses(execution.nodeStatusMap, { runId, onOpenChat: handleOpenCanvasChat }, execution.nodeProgressMap)
-  }, [canvasState.updateNodeStatuses, execution.nodeStatusMap, execution.nodeProgressMap, execution.selectedRun?.id, handleOpenCanvasChat])
+    canvasState.updateNodeStatuses(
+      execution.nodeStatusMap,
+      { runId, onOpenChat: handleOpenCanvasChat },
+      execution.nodeProgressMap,
+    )
+  }, [
+    canvasState.updateNodeStatuses,
+    execution.nodeStatusMap,
+    execution.nodeProgressMap,
+    execution.selectedRun?.id,
+    handleOpenCanvasChat,
+  ])
 
   // Selected ReactFlow node
   const selectedNode = useMemo(
     () => canvasState.nodes.find((n) => n.id === selectedNodeId) ?? null,
-    [canvasState.nodes, selectedNodeId]
+    [canvasState.nodes, selectedNodeId],
   )
 
-  // Handlers
-  // A workflow's agent steps run in its workspace's directory, so it is made in a project.
-  const handleNewWorkflow = useCallback(async (projectId: number) => {
-    const project = projects.find((p) => p.id === projectId)
-    if (!project) return
-    const { workflow } = await api.canvasWorkflowCreate({
-      name: intl.formatMessage({ id: "canvas.untitledWorkflow", defaultMessage: "Untitled Workflow" }),
-      workspaceId: homeWorkspaceId(project),
-      nodes: [],
-      edges: [],
-    })
-    patchCanvasWorkflowList((prev) => [workflow, ...prev])
-    setSelectedWorkflowId(workflow.id)
-  }, [projects, intl])
-
-  const handleDeleteWorkflow = useCallback(async (id: number) => {
-    await api.canvasWorkflowDelete(id)
-    patchCanvasWorkflowList((prev) => prev.filter((w) => w.id !== id))
-    if (selectedWorkflowId === id) {
-      setSelectedWorkflowId(undefined)
-    }
-  }, [selectedWorkflowId])
-
-  /**
-   * Back to the library. Re-lists on the way out so the row that was just
-   * edited shows its new name, node count and run — the editor is exactly
-   * what makes the cached list stale.
-   */
-  const handleBackToLibrary = useCallback(() => {
-    setSelectedWorkflowId(undefined)
+  if (rightPanel === "config" && !selectedNode) {
     setSelectedNodeId(null)
     setRightPanel("none")
-    void invalidateCanvasWorkflowList()
-  }, [])
+  }
 
+  const executeLock = useRef(false)
+  const [preparingRun, setPreparingRun] = useState(false)
   const handleExecute = useCallback(async () => {
-    await canvasState.save()
-    execution.execute()
-    setRightPanel("results")
+    if (executeLock.current || !canvasState.workflow) return
+    executeLock.current = true
+    setPreparingRun(true)
+    try {
+      await canvasState.save()
+      if (await execution.execute()) setRightPanel("results")
+    } catch {
+      // save() reports the failure and the run must not start.
+    } finally {
+      executeLock.current = false
+      setPreparingRun(false)
+    }
   }, [canvasState, execution])
 
-  const handleNodeSelect = useCallback((_event: React.MouseEvent, node: Node) => {
-    setSelectedNodeId(node.id)
-    const nodeStatus = execution.nodeStatusMap[node.id]
-    const currentRunId = execution.run?.id
+  const handleNodeSelect = useCallback(
+    (_event: React.MouseEvent, node: Node) => {
+      setSelectedNodeId(node.id)
+      const nodeStatus = execution.nodeStatusMap[node.id]
+      const currentRunId = execution.run?.id
 
-    if (nodeStatus === 'running' && currentRunId && (node.type === 'aiNode' || node.type === 'aiSessionNode')) {
-      // Running AI/session node → open live preview
-      // For session nodes, the chat is stored under the root AI node's chatId
-      let chatNodeId = node.id
-      if (node.type === 'aiSessionNode') {
-        const nodeData = node.data as Record<string, unknown>
-        const sessionData = nodeData.nodeData as { parentNodeId?: string } | undefined
-        if (sessionData?.parentNodeId) {
-          chatNodeId = sessionData.parentNodeId
+      if (nodeStatus === "running" && currentRunId && (node.type === "aiNode" || node.type === "aiSessionNode")) {
+        // Running AI/session node → open live preview
+        // For session nodes, the chat is stored under the root AI node's chatId
+        let chatNodeId = node.id
+        if (node.type === "aiSessionNode") {
+          const nodeData = node.data as Record<string, unknown>
+          const sessionData = nodeData.nodeData as { parentNodeId?: string } | undefined
+          if (sessionData?.parentNodeId) {
+            chatNodeId = sessionData.parentNodeId
+          }
         }
-      }
-      void resolveCanvasNodeChatId(currentRunId, chatNodeId)
-        .then((chatId) => {
-          if (chatId === null) {
+        void resolveCanvasNodeChatId(currentRunId, chatNodeId)
+          .then((chatId) => {
+            if (chatId === null) {
+              setPreviewChatId(null)
+              setRightPanel("config")
+              return
+            }
+            setPreviewChatId(chatId)
+            setRightPanel("preview")
+          })
+          .catch((error) => {
+            console.error("[Canvas] Failed to resolve preview chat:", error)
             setPreviewChatId(null)
             setRightPanel("config")
-            return
-          }
-          setPreviewChatId(chatId)
-          setRightPanel("preview")
-        })
-        .catch((error) => {
-          console.error("[Canvas] Failed to resolve preview chat:", error)
-          setPreviewChatId(null)
-          setRightPanel("config")
-        })
-    } else {
-      setRightPanel("config")
-    }
-  }, [execution.nodeStatusMap, execution.run?.id, resolveCanvasNodeChatId])
+          })
+      } else {
+        setRightPanel("config")
+      }
+    },
+    [execution.nodeStatusMap, execution.run?.id, resolveCanvasNodeChatId],
+  )
 
   const handlePaneClick = useCallback(() => {
     setSelectedNodeId(null)
@@ -240,15 +253,7 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
     }
   }, [rightPanel])
 
-  const hasRuns = execution.runs.length > 0 || execution.run !== null
-
-  /**
-   * Two views behind one page: the library, and the editor for one workflow.
-   * Keyed off the selected id rather than the loaded workflow so the editor
-   * shell stays put while that workflow is being fetched — keying off
-   * `canvasState.workflow` would flash the library on every open.
-   */
-  const editing = selectedWorkflowId !== undefined
+  const hasRuns = execution.executing || execution.runs.length > 0 || execution.run !== null
 
   const startRenameWorkflow = useCallback(() => {
     if (!canvasState.workflow) return
@@ -266,7 +271,9 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
 
     savingWorkflowNameRef.current = true
 
-    const nextName = workflowNameDraft.trim() || intl.formatMessage({ id: "canvas.untitledWorkflow", defaultMessage: "Untitled Workflow" })
+    const nextName =
+      workflowNameDraft.trim() ||
+      intl.formatMessage({ id: "canvas.untitledWorkflow", defaultMessage: "Untitled Workflow" })
     const currentName = canvasState.workflow.name
     setIsRenamingWorkflow(false)
 
@@ -278,12 +285,7 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
 
     setSavingWorkflowName(true)
     try {
-      const { workflow: updated } = await api.canvasWorkflowUpdate(canvasState.workflow.id, { name: nextName })
-      if (updated) {
-        canvasState.setWorkflow(updated)
-        patchCanvasWorkflowList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
-        setWorkflowNameDraft(updated.name)
-      }
+      await canvasState.save(nextName)
     } catch {
       setWorkflowNameDraft(currentName)
     } finally {
@@ -293,36 +295,16 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
   }, [canvasState, workflowNameDraft])
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-background text-foreground">
-      <div className="h-10 drag-region shrink-0 bg-background" />
-
-      {/* Top bar: a breadcrumb, so the workspace the list is filtered to, the
-          current position, and the way back are all readable at once. */}
-      <div className="h-14 flex items-center justify-between px-6 bg-background sticky top-0 z-10 no-drag">
-        <div className="flex min-w-0 items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 h-8 gap-1.5 rounded-lg px-2.5 text-muted-foreground hover:text-foreground"
-            onClick={onBack}
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
+      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center justify-between pr-3">
+        <div className="no-drag flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => useNavigationStore.getState().selectWorkflow(null)}
+            className="-ml-1.5 shrink-0 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
           >
-            <ArrowLeft className="h-4 w-4" />
-            <span className="text-sm font-medium">{intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}</span>
-          </Button>
-          <div className="h-4 w-px bg-border/60" />
-          {editing ? (
-            <button
-              type="button"
-              onClick={handleBackToLibrary}
-              className="shrink-0 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
-            >
-              {intl.formatMessage({ id: "canvas.workflows", defaultMessage: "Workflows" })}
-            </button>
-          ) : (
-            <span className="text-sm font-semibold text-foreground">
-              {intl.formatMessage({ id: "canvas.workflows", defaultMessage: "Workflows" })}
-            </span>
-          )}
+            {intl.formatMessage({ id: "canvas.workflows", defaultMessage: "Workflows" })}
+          </button>
           {canvasState.workflow && (
             <>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
@@ -362,34 +344,21 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
         {/* Editing acts on one workflow; the library acts on the set. Only the
             actions that apply to the current view are shown. */}
         <div className="flex items-center gap-2 no-drag">
-          {!editing && <ProjectFilterSelect value={projectFilter} onChange={setProjectFilter} className="h-8" />}
           {/* An open workflow says where it runs: its agent steps work in that checkout. */}
-          {editing && canvasState.workflow?.workspaceId != null && workspaceOwners.get(canvasState.workflow.workspaceId) && (
+          {canvasState.workflow?.workspaceId != null && workspaceOwners.get(canvasState.workflow.workspaceId) && (
             <span className="flex max-w-56 items-center gap-1.5 truncate text-xs text-muted-foreground">
               <FolderGit2 className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{workspaceOwners.get(canvasState.workflow.workspaceId)?.label}</span>
             </span>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            onClick={refresh}
-            title={intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" })}
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-
           {/* Results button */}
-          {editing && hasRuns && (
+          {hasRuns && (
             <Button
               variant={rightPanel === "results" ? "secondary" : "ghost"}
               size="sm"
               className={cn(
-                "gap-1.5 relative",
-                rightPanel === "results"
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
+                "h-7 gap-1.5 relative",
+                rightPanel === "results" ? "text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               onClick={toggleResults}
             >
@@ -400,15 +369,13 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
               )}
               {intl.formatMessage({ id: "canvas.results", defaultMessage: "Results" })}
               {execution.runs.length > 0 && (
-                <span className="text-[10px] bg-muted/60 px-1.5 py-0.5 rounded-full">
-                  {execution.runs.length}
-                </span>
+                <span className="text-[10px] bg-muted/60 px-1.5 py-0.5 rounded-full">{execution.runs.length}</span>
               )}
             </Button>
           )}
 
           {/* Auto-save status */}
-          <div className={cn("flex items-center gap-1.5 px-2 text-xs text-muted-foreground", !editing && "hidden")}>
+          <div className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
             {canvasState.saving ? (
               <>
                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -434,55 +401,28 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
               </>
             ) : null}
           </div>
-          {editing && (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="gap-1.5"
-              onClick={handleExecute}
-              disabled={execution.executing || !canvasState.workflow}
-            >
-              <Play className="h-3.5 w-3.5" />
-              {execution.executing ? intl.formatMessage({ id: "canvas.running", defaultMessage: "Running..." }) : intl.formatMessage({ id: "canvas.execute", defaultMessage: "Execute" })}
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-7 gap-1.5"
+            onClick={handleExecute}
+            disabled={preparingRun || execution.executing || !canvasState.workflow}
+          >
+            <Play className="h-3.5 w-3.5" />
+            {execution.executing
+              ? intl.formatMessage({ id: "canvas.running", defaultMessage: "Running..." })
+              : intl.formatMessage({ id: "canvas.execute", defaultMessage: "Execute" })}
+          </Button>
         </div>
-      </div>
+      </TitlebarRow>
 
-      {/* Content */}
-      {loading ? (
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3 animate-pulse">
-            <div className="size-8 rounded-full bg-muted" />
-            <div className="text-sm text-muted-foreground">{intl.formatMessage({ id: "common.loading", defaultMessage: "Loading..." })}</div>
-          </div>
-        </div>
-      ) : !editing ? (
-        <div className="flex-1 min-h-0">
-          <WorkflowLibrary
-            workflows={workflows}
-            projectFilter={projectFilter}
-            workspaceLabelOf={(id) => workspaceOwners.get(id)?.label ?? null}
-            onOpen={setSelectedWorkflowId}
-            onNew={handleNewWorkflow}
-            onDelete={handleDeleteWorkflow}
-          />
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 relative">
-          <div className="flex h-full">
-            {/* Left rail, editor-only: just the node palette. The workflow list
-                used to live here too, which put navigation ("which workflow?")
-                and editing ("add a node") in one column and cost canvas width
-                for a list nobody reads mid-edit. Navigation is the breadcrumb
-                now, and this rail holds one job. */}
-            <div className="w-52 shrink-0 border-r border-border/50 bg-sidebar">
-              <NodePalette onAddNode={canvasState.addNode} />
-            </div>
-
-            <div className="min-w-0 flex-1 bg-background">
-              <ReactFlowProvider>
+      <div className="flex-1 min-h-0 relative">
+        <div className="flex h-full">
+          <div className="min-w-0 flex-1 bg-background">
+            <ReactFlowProvider>
+              {canvasMounted && (
                 <CanvasEditor
+                  onAddNode={canvasState.addNode}
                   nodes={canvasState.nodes}
                   edges={canvasState.edges}
                   onNodesChange={canvasState.onNodesChange}
@@ -500,60 +440,55 @@ export function CanvasPage({ onBack, onOpenChat }: CanvasPageProps) {
                   onNodeDragStop={canvasState.onNodeDragStop}
                   onAutoLayout={canvasState.autoLayout}
                 />
-              </ReactFlowProvider>
-            </div>
-          </div>
-
-          {/* Floating slide-out panel from right */}
-          <div
-            className={cn(
-              "absolute top-0 right-0 h-full w-[360px] z-20 bg-background border-l border-border/50 shadow-drawer transition-transform duration-300 ease-in-out",
-              rightPanel !== "none" ? "translate-x-0" : "translate-x-full"
-            )}
-          >
-            {/* Close button */}
-            {rightPanel !== "none" && rightPanel !== "config" && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="absolute -left-9 top-2 h-7 w-7 rounded-full bg-background border border-border/50 shadow-card z-10 hover:bg-accent-hover"
-                onClick={handleClosePanel}
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            )}
-
-            {rightPanel === "config" && (
-              <NodeConfigPanel
-                workflowId={canvasState.workflow?.id}
-                nodes={canvasState.nodes}
-                edges={canvasState.edges}
-                lastRun={execution.selectedRun ?? execution.runs[0] ?? null}
-                node={selectedNode}
-                providers={providers}
-                onUpdate={canvasState.updateNodeData}
-                onClose={handleClosePanel}
-              />
-            )}
-
-            {rightPanel === "results" && (
-              <RunResultPanel
-                run={execution.selectedRun}
-                runs={execution.runs}
-                selectedRunId={execution.selectedRunId}
-                onSelectRun={execution.selectRun}
-              />
-            )}
-
-            {rightPanel === "preview" && (
-              <ChatPreview
-                chatId={previewChatId}
-                isRunning={execution.executing}
-              />
-            )}
+              )}
+            </ReactFlowProvider>
           </div>
         </div>
-      )}
+
+        {/* Floating slide-out panel from right */}
+        <div
+          className={cn(
+            "absolute top-0 right-0 h-full w-[360px] z-20 bg-background border-l border-border/50 shadow-drawer transition-transform duration-300 ease-in-out",
+            rightPanel !== "none" ? "translate-x-0" : "translate-x-full",
+          )}
+        >
+          {/* Close button */}
+          {rightPanel !== "none" && rightPanel !== "config" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute -left-9 top-2 h-7 w-7 rounded-full bg-background border border-border/50 shadow-card z-10 hover:bg-accent-hover"
+              onClick={handleClosePanel}
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+
+          {rightPanel === "config" && (
+            <NodeConfigPanel
+              workflowId={canvasState.workflow?.id}
+              nodes={canvasState.nodes}
+              edges={canvasState.edges}
+              lastRun={execution.selectedRun ?? execution.runs[0] ?? null}
+              node={selectedNode}
+              providers={providers}
+              onUpdate={canvasState.updateNodeData}
+              onClose={handleClosePanel}
+            />
+          )}
+
+          {rightPanel === "results" && (
+            <RunResultPanel
+              run={execution.selectedRun}
+              runs={execution.runs}
+              selectedRunId={execution.selectedRunId}
+              onSelectRun={execution.selectRun}
+            />
+          )}
+
+          {rightPanel === "preview" && <ChatPreview chatId={previewChatId} isRunning={execution.executing} />}
+        </div>
+      </div>
     </div>
   )
 }

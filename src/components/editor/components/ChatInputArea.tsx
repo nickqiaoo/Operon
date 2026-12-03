@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom';
+import { ContextUsageIndicator } from '@/components/ai-elements/context';
 import { canScheduleAt } from '@shared/scheduled-messages';
 import { scheduleText } from './schedule-messages';
 import { SchedulePicker, type SendTime } from './SchedulePicker';
@@ -68,6 +69,7 @@ interface ChatInputAreaProps {
   toggleFastMode: () => void;
   /** Whether the active provider supports thread goals (codex). */
   goalSupported?: boolean;
+  contextFraction?: number;
   /** Whether goal mode is armed — the next sent message starts a goal. */
   goalArmed?: boolean;
   /** Toggle goal mode on/off (does not send). */
@@ -190,6 +192,7 @@ export function ChatInputArea({
   currentServiceTier,
   toggleFastMode,
   goalSupported = false,
+  contextFraction,
   goalArmed = false,
   onToggleGoal,
   slashCommands,
@@ -822,6 +825,7 @@ export function ChatInputArea({
             </PromptInputButton>
           )}
 
+          {contextFraction != null && <ContextUsageIndicator fraction={contextFraction} />}
         </PromptInputTools>
         <div className="flex shrink-0 items-center gap-1.5">
           <SchedulePicker value={sendTime} open={scheduleOpen} setOpen={setScheduleOpen} select={setSendTime} focusInput={() => textareaContainerRef.current?.querySelector('textarea')?.focus()} quotaAt={quotaAt} />

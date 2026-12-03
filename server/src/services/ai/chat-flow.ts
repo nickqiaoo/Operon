@@ -44,6 +44,7 @@ import {
 } from './persistence.js'
 import { runAgentTurn } from './agent-turn.js'
 import { TurnStream } from './turn-stream.js'
+import { linkChunkImages } from '../chat-images.js'
 import { recordUsageSample } from '../analytics/cache-monitor.js'
 import {
   isUserFacingRuntimeError,
@@ -780,7 +781,7 @@ export function turnStreamResponse(stream: TurnStream, options: { chatId?: numbe
   const headers: Record<string, string> = { 'X-Turn-Id': stream.turnId }
   if (stream.messageId) headers['X-Message-Id'] = stream.messageId
   if (options.chatId !== undefined) headers['X-Chat-Id'] = String(options.chatId)
-  return createUIMessageStreamResponse({ stream: stream.subscribe(), headers })
+  return createUIMessageStreamResponse({ stream: stream.subscribe().pipeThrough(linkChunkImages()), headers })
 }
 
 /**

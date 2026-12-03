@@ -398,9 +398,10 @@ export function useCanvasNodeOperations({
       })
     )
 
+    setDirty(true)
     // React Flow queues a fitView until the nodes above have been applied.
     void reactFlowInstanceRef.current?.fitView({ padding: 0.2, duration: 300 })
-  }, [edges, setNodes, nodesRef, reactFlowInstanceRef])
+  }, [edges, setNodes, nodesRef, reactFlowInstanceRef, setDirty])
 
   // Update node status for execution visualization
   const updateNodeStatuses = useCallback((statusMap: Record<string, string>, extraData?: Record<string, unknown>, progressMap?: Record<string, string>) => {

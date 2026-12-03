@@ -1,9 +1,11 @@
+import crypto from 'node:crypto'
 import { Hono } from 'hono'
 import { ChatHistoryService } from '../services/chat-history.js'
 import type { ChatStorageAdapter } from '../storage/interface.js'
 import type { ChatType, StoredChatMessage } from '../types/chat.js'
 import type { SshEnvironmentRef } from '../../../shared/ssh-environment.js'
 import { getOperonHarness, loadedOperonSession } from '../services/operon-runtime/index.js'
+import { linkMessageImages } from '../services/chat-images.js'
 import { getSshEnvironment } from '../services/ssh-environments.js'
 
 async function sshEnvironmentForHistory(ref: SshEnvironmentRef | undefined, sessionId: string | undefined) {
@@ -19,6 +21,11 @@ async function sshEnvironmentForHistory(ref: SshEnvironmentRef | undefined, sess
   } catch {
     return ref
   }
+}
+
+/** Identifies a message's content, so a client can say which ones it already has. */
+function messageDigest(message: unknown): string {
+  return crypto.createHash('sha256').update(JSON.stringify(message)).digest('base64url').slice(0, 16)
 }
 
 export function chatHistoryRoutes(storage: ChatStorageAdapter) {
@@ -87,10 +94,16 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter) {
       const before = beforeStr ? parseInt(beforeStr, 10) : undefined
       const result = storage.getChatMessages(chatId, { before, limit })
       if (!result) return c.json({ messages: [], total: 0, hasMore: false })
+      // Messages the client already holds (by digest) go as a placeholder: the
+      // client reads the tail again on every reconnect, and it rarely changed.
+      const known = new Set((c.req.query('known') ?? '').split(',').filter(Boolean))
+      const messages = result.messages.map(linkMessageImages)
+      const digests = messages.map(messageDigest)
       // Include chat meta for the first page
       const meta = storage.getChatMeta(chatId)
       return c.json({
-        messages: result.messages,
+        messages: messages.map((message, i) => known.has(digests[i] ?? '') ? null : message),
+        digests,
         total: result.total,
         hasMore: result.hasMore,
         nextCursor: result.nextCursor,

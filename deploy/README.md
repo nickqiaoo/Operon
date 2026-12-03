@@ -1,9 +1,9 @@
 # Multi-instance operon broker (OpenResty front router)
 
-Run several broker instances behind OpenResty. A node's tunnel (SSE downlink +
-streaming-POST uplink) is pinned to ONE broker instance — the **owner** — and every
+Run several broker instances behind OpenResty. A node's tunnel (SSE downlink,
+uplink POSTs, request-body pulls) is pinned to ONE broker instance — the **owner** — and every
 request for that node (web API, chat resume/cancel, terminal WebSocket, and the
-node's own uplink) must reach the owner. OpenResty does that routing.
+node's own requests) must reach the owner. OpenResty does that routing.
 
 ## How routing works
 
@@ -30,7 +30,7 @@ finish.
 | Request | Routed by |
 |---|---|
 | `GET /agent/down` | round-robin (the picked instance becomes the owner) |
-| `POST /agent/up?connId=` | `route:conn:<connId>` |
+| `POST /agent/up?connId=`, `GET /agent/body?connId=` | `route:conn:<connId>` |
 | `/u/<uid>/n/<nid>/…` (web + terminal WS) | `route:node:<uid>:<nid>` |
 | `/auth/*`, `/health`, `/ready`, … | round-robin (state is shared: Redis + Postgres) |
 

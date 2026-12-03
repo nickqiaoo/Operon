@@ -6,29 +6,29 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
-// agent_http.go is the node↔broker tunnel transport: one long-lived SSE downlink
-// (broker→node frames) plus discrete JSON POSTs for the uplink (node→broker frames),
-// correlated by a broker-minted connId:
+// agent_http.go is the node↔broker transport: a control channel plus independent
+// requests, correlated by a broker-minted connId.
 //
-//   1. GET  /agent/down       — authenticate, mint connId, register the conn, emit
-//                               `welcome` (carries connId), then run the write loop.
-//   2. POST /agent/up?connId= — authenticate, look the conn up, apply one ordered
-//                               batch of frames, return. Repeated for the conn's life.
+//   1. GET  /agent/down?v=2        — authenticate, mint connId, register, emit `welcome`,
+//                                    then stream small control frames.
+//   2. POST /agent/up?connId=      — parcels of response data. Many at once; one parcel
+//                                    per stream in flight. Never waits on a browser.
+//   3. GET  /agent/body?connId=&id= — one large request body, straight from the
+//                                    browser's upload. Independent of everything else.
 //
-// The downlink alone defines the connection's lifetime: it opening is what makes the
-// node reachable, and it closing is what tears everything down. The uplink is
-// stateless by comparison — any single POST may fail and be retried without
-// consequence, which is the point. An earlier revision streamed the uplink as one
-// never-ending POST body; CDNs and proxies buffer request bodies whole, so such a
-// body never reaches the origin at all.
+// The downlink alone defines the connection's lifetime. The other two may fail and
+// affect only the streams they carry.
 //
-// Node auth is a normal Bearer header on both legs, not a hello frame.
+// Node auth is a normal Bearer header on all three.
 
 // ConnTable indexes live conns by connId so each uplink POST can find its
 // connection. Note this is a lookup, not a take: a conn is added when its downlink
@@ -70,18 +70,9 @@ func (t *ConnTable) Count() int {
 	return len(t.m)
 }
 
-// upBatch is the uplink wire envelope: one POST carries an ordered run of frames
-// plus a monotonic sequence number. `events` may be empty — that is the node's idle
-// keepalive, and the only evidence the broker gets that a quiet uplink still works.
-type upBatch struct {
-	Seq    uint64  `json:"seq"`
-	Events []Frame `json:"events"`
-}
-
-// maxUpBatchBytes caps one uplink POST. A single frame can legitimately be large (a
-// buffered file response, a big base64 chunk) and the node never splits a frame, so
-// this sits well above the node's own batch target rather than near it.
-const maxUpBatchBytes = 64 << 20
+// maxUpBytes caps one uplink POST. The node aims for 256 KB of payload; this leaves
+// room for JSON escaping and headers.
+const maxUpBytes = 4 << 20
 
 // requireNode verifies a node JWT (RS256, offline) from the Authorization header.
 func (s *Server) requireNode(r *http.Request) (*Claims, error) {
@@ -105,6 +96,10 @@ func (s *Server) handleAgentDown(w http.ResponseWriter, r *http.Request) {
 	claims, err := s.requireNode(r)
 	if err != nil {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
+		return
+	}
+	if r.URL.Query().Get("v") != strconv.Itoa(tunnelProtocol) {
+		writeBrokerError(w, http.StatusUpgradeRequired, "unsupported_version", "Update Operon on this machine to connect.")
 		return
 	}
 	if s.lifecycle.IsDraining() {
@@ -153,7 +148,7 @@ func (s *Server) handleAgentDown(w http.ResponseWriter, r *http.Request) {
 	defer c.cancel()
 
 	if old := s.reg.Register(userID, nodeID, c); old != nil {
-		old.send(&Frame{T: FrameClose, Code: "superseded", Message: "another agent connected for this node"})
+		old.sendUrgent(&Frame{T: FrameClose, Code: "superseded", Message: "another agent connected for this node"})
 		old.cancel()
 	}
 	defer s.reg.Unregister(userID, nodeID, c)
@@ -164,11 +159,10 @@ func (s *Server) handleAgentDown(w http.ResponseWriter, r *http.Request) {
 	// A newer conn for this node on ANOTHER instance supersedes this one the same way a
 	// local reconnect does (Register above); see Directory.heartbeatRoutes.
 	supersede := func() {
-		c.send(&Frame{T: FrameClose, Code: "superseded", Message: "another agent connected for this node"})
+		c.sendUrgent(&Frame{T: FrameClose, Code: "superseded", Message: "another agent connected for this node"})
 		c.cancel()
 	}
 	go s.dir.heartbeatRoutes(c.ctx, userID, nodeID, connID, supersede, c.cancel)
-	go c.runDispatchLoop()
 
 	// The node dropping the SSE stream cancels the whole connection (so the write loop
 	// unblocks even with no frame pending).
@@ -184,16 +178,19 @@ func (s *Server) handleAgentDown(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
-	// welcome carries the connId the node needs to open the uplink.
-	c.send(&Frame{
-		T:             FrameWelcome,
-		ConnID:        connID,
-		SessionID:     c.sessionID,
-		UserID:        userID,
-		NodeID:        nodeID,
-		HeartbeatMs:   15000,
-		MaxInlineBody: 1 << 20,
-	})
+	// Written before the loop starts, so it precedes any request already queued.
+	if err := writeSSEFrame(w, http.NewResponseController(w), &Frame{
+		T:           FrameWelcome,
+		Protocol:    tunnelProtocol,
+		ConnID:      connID,
+		SessionID:   c.sessionID,
+		UserID:      userID,
+		NodeID:      nodeID,
+		HeartbeatMs: 15000,
+		Window:      streamWindow,
+	}); err != nil {
+		return
+	}
 	go c.heartbeat()
 	slog.Info("broker: agent online", "user", userID, "node", nodeID, "label", label, "session", c.sessionID)
 	// Webhooks that arrived while this node was offline.
@@ -208,51 +205,118 @@ func validDelegationPublicKey(key string) bool {
 	return err == nil && len(raw) == 32 && base64.StdEncoding.EncodeToString(raw) == key
 }
 
-// handleAgentUp: POST /agent/up?connId= — one uplink batch. Authenticates, finds the
-// conn, applies the batch, returns. Deliberately thin and non-streaming: the node
-// may retry any POST indefinitely, so this must be cheap and idempotent.
-func (s *Server) handleAgentUp(w http.ResponseWriter, r *http.Request) {
+// nodeConn authenticates a node request against the connection it names. It writes
+// the refusal itself; every one of them tells the node to reconnect.
+func (s *Server) nodeConn(w http.ResponseWriter, r *http.Request) *AgentConn {
 	claims, err := s.requireNode(r)
 	if err != nil {
 		http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
-		return
+		return nil
 	}
-	connID := r.URL.Query().Get("connId")
-	c := s.conns.get(connID)
+	c := s.conns.get(r.URL.Query().Get("connId"))
 	if c == nil {
-		// OpenResty routes each uplink POST to the instance holding the downlink (by
-		// connId, via the Redis directory). A miss means the conn is gone or the route
-		// is stale — either way the node must reconnect, so this is terminal for it.
+		// OpenResty routes by connId to the instance holding the downlink. A miss
+		// means the conn is gone or the route is stale.
 		http.Error(w, `{"error":"unknown_conn"}`, http.StatusNotFound)
-		return
+		return nil
 	}
 	// The token must match the conn's owner — connId alone is not enough.
 	if c.userID != claims.Subject || c.nodeID != claims.NodeID {
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
+		return nil
+	}
+	return c
+}
+
+// handleAgentUp: POST /agent/up?connId= — parcels of response data (or none, the
+// node's keepalive). Admitting them never blocks, so this returns as soon as the
+// bytes are in; the node may retry any POST, and parcels dedup by sequence number.
+func (s *Server) handleAgentUp(w http.ResponseWriter, r *http.Request) {
+	c := s.nodeConn(w, r)
+	if c == nil {
 		return
 	}
-
-	var batch upBatch
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxUpBatchBytes))
-	if err := dec.Decode(&batch); err != nil {
+	start := time.Now()
+	body := &activityReader{r: http.MaxBytesReader(w, r.Body, maxUpBytes), conn: c}
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		// Cut short (or over the cap): the node retries a short one under the same seqs.
+		http.Error(w, `{"error":"bad_request"}`, http.StatusRequestTimeout)
+		return
+	}
+	var req upRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
 		http.Error(w, `{"error":"bad_batch"}`, http.StatusBadRequest)
 		return
 	}
+	c.touch()
+	uplinkBytes.Observe(float64(len(raw)))
+	uplinkSeconds.Observe(time.Since(start).Seconds())
+	writeJSON(w, http.StatusOK, upResponse{Gone: c.applyParcels(req.Parcels)})
+}
 
-	c.upInflight.Add(1)
-	err = c.applyBatch(batch.Seq, batch.Events)
-	c.upInflight.Add(-1)
-	switch {
-	case errors.Is(err, errSeqGap):
-		slog.Warn("broker: uplink sequence gap, dropping conn",
-			"node", c.nodeID, "conn", connID, "got", batch.Seq)
-		c.cancel()
-		http.Error(w, `{"error":"seq_gap"}`, http.StatusConflict)
-	case err != nil:
-		// Connection died mid-apply; the node will notice via the downlink.
-		http.Error(w, `{"error":"conn_closed"}`, http.StatusNotFound)
-	default:
-		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+// activityReader counts every byte off an uplink POST as a sign of life, so a slow
+// upload is never mistaken for a silent node.
+type activityReader struct {
+	r    io.Reader
+	conn *AgentConn
+}
+
+func (a *activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		a.conn.touch()
+	}
+	return n, err
+}
+
+// handleAgentBody: GET /agent/body?connId=&id= — hands the node a request body too
+// large for a `req` frame, copying straight from the browser's upload. It can be
+// claimed once. A broken copy is cut off, never ended cleanly, so the node cannot
+// mistake part of a body for the whole.
+func (s *Server) handleAgentBody(w http.ResponseWriter, r *http.Request) {
+	c := s.nodeConn(w, r)
+	if c == nil {
+		return
+	}
+	st := c.getStream(r.URL.Query().Get("id"))
+	if st == nil || st.body == nil {
+		http.Error(w, `{"error":"unknown_body"}`, http.StatusGone)
+		return
+	}
+	rc := http.NewResponseController(w)
+	if !st.body.take(func() { _ = rc.SetWriteDeadline(time.Now()) }) {
+		http.Error(w, `{"error":"body_taken"}`, http.StatusGone)
+		return
+	}
+	defer st.body.finish()
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	if st.body.size >= 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(st.body.size, 10))
+	}
+	w.WriteHeader(http.StatusOK)
+	_ = rc.Flush() // the node learns the claim succeeded even if the browser uploads slowly
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := st.body.src.Read(buf)
+		if n > 0 {
+			_ = rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				panic(http.ErrAbortHandler)
+			}
+			if rc.Flush() != nil {
+				panic(http.ErrAbortHandler)
+			}
+		}
+		if err == io.EOF {
+			_ = rc.SetWriteDeadline(time.Time{})
+			return
+		}
+		if err != nil {
+			panic(http.ErrAbortHandler)
+		}
 	}
 }
 

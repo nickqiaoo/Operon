@@ -19,6 +19,7 @@ import {
   DELEGATION_TUNNEL_HEADER,
   E2EE_DEVICE_HEADER,
   E2EE_CONTEXT_HEADER,
+  E2EE_FRAME_BYTES,
   E2EE_FRAMING_HEADER,
   E2EE_HEADER,
   E2EE_INNER_CONTENT_TYPE_HEADER,
@@ -388,11 +389,9 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       c.res = c.json({ error: 'e2ee_invalid', message: 'Missing E2EE device identity' }, 400)
       return
     }
-    // Phones and web clients that predate request times still send untimed (v1)
-    // requests; another machine always times its requests.
     const time = parseE2EETime(c.req.header(E2EE_TIME_HEADER))
-    if (source && time === undefined) {
-      return c.json({ error: 'e2ee_time_required', message: 'Update Operon on the machine that sent this request' }, 400)
+    if (time === undefined) {
+      return c.json({ error: 'e2ee_time_required', message: 'Update Operon on the device that sent this request' }, 400)
     }
     let keys: DirectionKeys
     let desktopId: string | undefined
@@ -427,9 +426,10 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
       // Only now, so nothing unauthenticated is remembered.
       const verdict = remoteReplayGuard.check(`${deviceId}:${envelope.nonce}`, time)
       if (verdict !== 'fresh') {
+        // Not 401: that would send the client off to refresh a sign-in that is fine.
         c.res = c.json(verdict === 'stale'
           ? { error: 'e2ee_stale', message: 'The request is too old, or the two clocks differ by more than 5 minutes' }
-          : { error: 'e2ee_replayed', message: 'This request was already received' }, 401)
+          : { error: 'e2ee_replayed', message: 'This request was already received' }, 409)
         return
       }
       const headers = new Headers(raw.headers)
@@ -547,12 +547,18 @@ function encryptResponse(
   }
   const source = response.body.getReader()
   let seq = 0
+  let pending = new Uint8Array()
   const encrypted = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { value, done } = await source.read()
-        const final = done
-        const plaintext = value ?? new Uint8Array()
+        let final = false
+        while (pending.length === 0 && !final) {
+          const { value, done } = await source.read()
+          if (done) final = true
+          else pending = value
+        }
+        const plaintext = pending.subarray(0, E2EE_FRAME_BYTES)
+        pending = pending.subarray(plaintext.length)
         const aad = responseFrameAad({
           ...identity,
           status: response.status,
@@ -564,7 +570,7 @@ function encryptResponse(
         const frame = { ...sealRemoteEnvelope(plaintext, key, aad), seq, final }
         controller.enqueue(utf8(encodeStreamFrame(frame, framing)))
         seq += 1
-        if (done) controller.close()
+        if (final) controller.close()
       } catch (error) {
         controller.error(error)
       }

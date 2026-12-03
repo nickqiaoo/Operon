@@ -34,6 +34,34 @@ var (
 		Help:    "Latency of short (non-streaming) endpoints.",
 		Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5},
 	}, []string{"route", "code"})
+
+	// Tunnel health. Between them these tell the three kinds of "slow" apart: the node's
+	// uplink (uplink_seconds), the browser's link (stalled_streams, queued_bytes), and
+	// the node or the downlink itself (first_byte_seconds with the other two quiet).
+	tunnelBuckets = []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 45, 90}
+	uplinkSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "operon_broker_uplink_seconds",
+		Help:    "Time to receive one uplink POST from a node.",
+		Buckets: tunnelBuckets,
+	})
+	uplinkBytes = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "operon_broker_uplink_bytes",
+		Help:    "Size of one uplink POST.",
+		Buckets: prometheus.ExponentialBuckets(256, 4, 8),
+	})
+	firstByteSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name:    "operon_broker_first_byte_seconds",
+		Help:    "From accepting a proxied request to its response head.",
+		Buckets: tunnelBuckets,
+	})
+	stalledStreams = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "operon_broker_stalled_streams_total",
+		Help: "Streams dropped because their browser stopped reading.",
+	})
+	uplinkStallDrops = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "operon_broker_uplink_stall_drops_total",
+		Help: "Tunnels dropped because the node went silent.",
+	})
 )
 
 // registerMetrics builds a private registry (no global state) with the broker's own
@@ -45,6 +73,11 @@ func registerMetrics(s *Server) *prometheus.Registry {
 	reg.MustRegister(
 		httpRequests,
 		httpDuration,
+		uplinkSeconds,
+		uplinkBytes,
+		firstByteSeconds,
+		stalledStreams,
+		uplinkStallDrops,
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		&statsCollector{s: s},
@@ -60,17 +93,21 @@ func metricsHandler(reg *prometheus.Registry) http.Handler {
 type statsCollector struct{ s *Server }
 
 var (
-	descLiveConns  = prometheus.NewDesc("operon_broker_live_conns", "Live agent tunnels.", nil, nil)
-	descPending    = prometheus.NewDesc("operon_broker_pending_requests", "In-flight proxied requests.", nil, nil)
-	descWSStreams  = prometheus.NewDesc("operon_broker_ws_streams", "Active terminal WebSocket streams.", nil, nil)
-	descOpenConns  = prometheus.NewDesc("operon_broker_open_conns", "Tunnels with an open downlink.", nil, nil)
-	descDraining   = prometheus.NewDesc("operon_broker_draining", "1 if this instance is draining, else 0.", nil, nil)
+	descLiveConns = prometheus.NewDesc("operon_broker_live_conns", "Live agent tunnels.", nil, nil)
+	descPending   = prometheus.NewDesc("operon_broker_pending_requests", "In-flight proxied requests.", nil, nil)
+	descWSStreams = prometheus.NewDesc("operon_broker_ws_streams", "Active terminal WebSocket streams.", nil, nil)
+	descQueued    = prometheus.NewDesc("operon_broker_queued_bytes", "Response bytes waiting for browsers.", nil, nil)
+	descMaxQueued = prometheus.NewDesc("operon_broker_max_queued_bytes", "Largest backlog of one stream.", nil, nil)
+	descOpenConns = prometheus.NewDesc("operon_broker_open_conns", "Tunnels with an open downlink.", nil, nil)
+	descDraining  = prometheus.NewDesc("operon_broker_draining", "1 if this instance is draining, else 0.", nil, nil)
 )
 
 func (c *statsCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- descLiveConns
 	ch <- descPending
 	ch <- descWSStreams
+	ch <- descQueued
+	ch <- descMaxQueued
 	ch <- descOpenConns
 	ch <- descDraining
 }
@@ -83,6 +120,8 @@ func (c *statsCollector) Collect(ch chan<- prometheus.Metric) {
 	g(descLiveConns, float64(st.LiveConns))
 	g(descPending, float64(st.PendingRequests))
 	g(descWSStreams, float64(st.WSStreams))
+	g(descQueued, float64(st.QueuedBytes))
+	g(descMaxQueued, float64(st.MaxQueuedBytes))
 	g(descOpenConns, float64(st.OpenConns))
 	if st.Ready {
 		g(descDraining, 0)
@@ -163,12 +202,15 @@ func withMetrics(next http.Handler) http.Handler {
 		route := routeLabel(r.URL.Path)
 		rec := &statusRecorder{ResponseWriter: w, code: http.StatusOK}
 		start := time.Now()
+		// Deferred: a truncated response ends its handler with http.ErrAbortHandler.
+		defer func() {
+			code := strconv.Itoa(rec.code)
+			httpRequests.WithLabelValues(route, r.Method, code).Inc()
+			// Long-lived streams (proxy / terminal WS) are counted but not timed.
+			if route != "proxy" && route != "agent_tunnel" && route != "metrics" {
+				httpDuration.WithLabelValues(route, code).Observe(time.Since(start).Seconds())
+			}
+		}()
 		next.ServeHTTP(rec, r)
-		code := strconv.Itoa(rec.code)
-		httpRequests.WithLabelValues(route, r.Method, code).Inc()
-		// Long-lived streams (proxy / terminal WS) are counted but not timed.
-		if route != "proxy" && route != "agent_tunnel" && route != "metrics" {
-			httpDuration.WithLabelValues(route, code).Observe(time.Since(start).Seconds())
-		}
 	})
 }

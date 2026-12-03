@@ -211,7 +211,7 @@ export function AssistantChat({
     <div ref={chatRoot} className="relative flex h-full min-h-0 flex-col">
       <Conversation positionKey={positionKey} turnActive={typing}>
         <ConversationContent
-          fadeEdges
+          fadeEdges={compact}
           scrollClassName={compact ? undefined : "[scrollbar-gutter:stable_both-edges]"}
           className={cn("mx-auto w-full gap-3", compact ? "max-w-3xl px-3 pt-4 pb-4" : [DESKTOP_CHAT_COLUMN, "pt-8 pb-10"])}
           style={{

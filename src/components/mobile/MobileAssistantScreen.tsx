@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { createPortal } from "react-dom"
 import { AlertCircle, ArrowLeft, Loader2, Settings } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { useAssistantStore } from "@/stores/assistant-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { NativeShell } from "@/lib/native"
+import { AssistantAvatar, useAvatarPreference } from "@/components/assistant/AssistantAvatar"
 import { SettingsPage } from "@/components/settings/SettingsPage"
 import { AssistantChat } from "@/components/assistant/AssistantChat"
 import { AssistantSidePanel, PanelTabLoading, usePanelTabReady, type SidePanelTab } from "@/components/assistant/AssistantSidePanel"
@@ -38,15 +38,6 @@ type Layer =
   | { kind: "workspaceFile"; file: OpenAssistantFile }
   | { kind: "settings" }
 
-/** What the header shows, for the shell to mirror in the native bar (iOS). */
-export interface AssistantHeader {
-  title: string
-  subtitle: string
-  busy: boolean
-  /** A page is pushed over the thread; the bar must get out of its way. */
-  covered: boolean
-}
-
 function reportError(error: unknown): void {
   toast.error(error instanceof Error ? error.message : String(error))
 }
@@ -55,13 +46,6 @@ interface MobileAssistantScreenProps {
   keyboardOpen?: boolean
   /** How much of the top the status bar covers; the header sits below it. */
   topInset?: string
-  /**
-   * The header is the native bar (iOS) and this is its height. It floats over
-   * the thread like the web one would, so the page only leaves room for it.
-   * `null`: no native bar for this — the page draws the header itself.
-   */
-  nativeBarHeight?: number | null
-  onHeaderChange?: (header: AssistantHeader | null) => void
   /** Open a coding agent's conversation (the Chats tab, in its workspace). */
   onOpenChat: (target: ChatTarget) => void
 }
@@ -75,13 +59,12 @@ interface MobileAssistantScreenProps {
 export function MobileAssistantScreen({
   keyboardOpen = false,
   topInset = "0px",
-  nativeBarHeight = null,
-  onHeaderChange,
   onOpenChat,
 }: MobileAssistantScreenProps) {
   // Rendered only while its tab is selected (MobileApp), so being here means it is on screen.
   useVisibleAssistantInboxRead(true)
   const intl = useIntl()
+  const avatar = useAvatarPreference((s) => s.avatar)
   const open = useAssistantStore((s) => s.open)
   const loaded = useAssistantStore((s) => s.loaded)
   const loadError = useAssistantStore((s) => s.error)
@@ -147,33 +130,6 @@ export function MobileAssistantScreen({
 
   // Android back / the iOS top bar's back pops one page at a time.
   useBackHandler(layers.length > 0, pop)
-
-  const native = nativeBarHeight != null
-  const covered = layers.length > 0
-  // Nothing until the first load lands: the name comes with it (identity.md), and showing the
-  // default "Assistant" first read as the name changing a moment later.
-  useEffect(() => {
-    onHeaderChange?.(
-      loaded
-        ? {
-            title: assistantName,
-            subtitle: status,
-            busy,
-            covered,
-          }
-        : null,
-    )
-  }, [onHeaderChange, loaded, assistantName, status, busy, covered])
-  useEffect(() => () => onHeaderChange?.(null), [onHeaderChange])
-
-  // The native bar's taps.
-  useEffect(() => {
-    if (!native) return
-    const handle = NativeShell.addListener("topBarAction", ({ action }) => {
-      if (action === "assistantProfile") openPanel("activity")
-    })
-    return () => void handle.then((h) => h.remove()).catch(() => {})
-  }, [native, openPanel])
 
   // The floating header's height, so the thread starts below it. Measured, not
   // fixed: the safe-area inset and the setup notice both change it.
@@ -337,57 +293,34 @@ export function MobileAssistantScreen({
           )}
         </div>
 
-        {/* The header floats over the thread, which scrolls up under it and the
-            status bar — more of the conversation fits, and the glass shows it
-            frosted. On iOS the header itself is the native bar (real Liquid
-            Glass) and this only holds its place; elsewhere the page draws it.
-            Only the controls take touches; the gaps let a drag through. */}
+        {/* Messages scroll under this header. Only its controls intercept touches. */}
         <div
           ref={headerRef}
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 px-3 pb-2"
-          style={{
-            paddingTop: `calc(${topInset} + ${native ? nativeBarHeight : 0}px + 0.5rem)`,
-          }}
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center gap-2 px-3 pb-2"
+          style={{ paddingTop: `calc(${topInset} + 6px)` }}
         >
-          {/* Keeps the status bar and the header legible over what scrolls behind. */}
           <div
             aria-hidden
-            className="absolute inset-x-0 top-0 bg-gradient-to-b from-background via-background/70 to-transparent"
-            style={{
-              height: `calc(${topInset} + ${native ? nativeBarHeight : 24}px)`,
-            }}
+            className="absolute inset-x-0 top-0 bg-gradient-to-b from-background to-transparent"
+            style={{ height: `calc(${topInset} + 32px)` }}
           />
-          {!native && (
-            /* The capsule is the only way into the assistant's page, which opens
-               on its Activity list. */
-            <div className="relative flex justify-center">
-              <button
-                type="button"
-                onClick={() => openPanel("activity")}
-                aria-label={`${assistantName}, ${status}`}
-                // Held invisible (not removed) until the first load, so it comes in with the real
-                // name and the thread below doesn't shift when it does.
-                className={cn(
-                  "liquid-glass pointer-events-auto flex h-11 min-w-0 max-w-full items-center gap-2.5 rounded-full py-1.5 pl-1.5 pr-4 text-left transition-transform active:scale-[0.97]",
-                  loaded ? "animate-in fade-in-0 duration-200" : "invisible",
-                )}
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-muted to-secondary text-[13px] font-semibold text-foreground/80">
-                  {assistantName.slice(0, 1).toUpperCase()}
-                </span>
-                {/* Idle is the usual state and says nothing worth a label: the name then.
-                    Only while it works does the capsule show a status. */}
-                {busy ? (
-                  <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-muted-foreground">
-                    <span className="size-2 shrink-0 rounded-full bg-accent-warm" />
-                    <span className="truncate">{status}</span>
-                  </span>
-                ) : (
-                  <span className="truncate text-sm font-semibold text-foreground/85">{assistantName}</span>
-                )}
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => openPanel("activity")}
+            aria-label={`${assistantName}, ${status}`}
+            className={cn(
+              "pointer-events-auto relative flex max-w-full flex-col items-center rounded-xl active:scale-[0.97]",
+              !loaded && "invisible",
+            )}
+          >
+            <span className="size-[52px] rounded-full bg-popover shadow-card">
+              <AssistantAvatar avatar={avatar} working={busy} />
+            </span>
+            <span className="-mt-px flex max-w-full flex-col items-center rounded-2xl bg-popover px-2.5 text-[13px] font-semibold leading-[22px] shadow-card">
+              <span className="max-w-full truncate">{assistantName}</span>
+              {busy && <span className="pb-1 text-[11px] font-normal leading-tight text-muted-foreground">{status}</span>}
+            </span>
+          </button>
           {loaded && blocker && (
             <div className="liquid-glass pointer-events-auto relative flex items-center gap-3 rounded-xl px-3 py-2.5">
               <AlertCircle className="h-4 w-4 shrink-0 text-status-warn" />
@@ -434,6 +367,8 @@ function MobileLayer({
   children: React.ReactNode
 }) {
   const intl = useIntl()
+  const reducedMotion = useReducedMotion()
+  const transition = reducedMotion ? { duration: 0 } : LAYER_TRANSITION
   // The native tab bar is a real view above the web page; it has to step aside.
   useNativeShellOverlay(true)
 
@@ -446,7 +381,7 @@ function MobileLayer({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={LAYER_TRANSITION}
+          transition={transition}
           onClick={onBack}
         />
         <DetentSheet onClose={onBack}>{children}</DetentSheet>
@@ -464,14 +399,14 @@ function MobileLayer({
         initial={{ opacity: 0 }}
         animate={{ opacity: 0.5 }}
         exit={{ opacity: 0 }}
-        transition={LAYER_TRANSITION}
+        transition={transition}
       />
       <motion.div
         className="fixed inset-0 z-50 flex flex-col bg-background shadow-drawer"
         initial={{ x: "100%" }}
         animate={{ x: 0 }}
         exit={{ x: "100%" }}
-        transition={LAYER_TRANSITION}
+        transition={transition}
         style={
           variant === "page"
             ? {

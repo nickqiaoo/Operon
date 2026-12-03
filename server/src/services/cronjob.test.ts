@@ -93,3 +93,18 @@ describe('canvas workflow cronjob workspace ownership', () => {
     })).toThrow('Canvas workflow not found: 999')
   })
 })
+
+describe('schedule activation', () => {
+  it.each<CronjobUpsertInput>([
+    { name: 'Chat', taskType: 'chat', providerId: 'operon', prompt: 'Check status', schedule },
+    { name: 'Workflow', taskType: 'canvas-workflow', canvasWorkflowId: workflow.id, schedule },
+  ])('preserves a paused $taskType schedule when editing', (input) => {
+    const job = createCronjob(createStorage().storage, input)
+    expect(job.enabled).toBe(true)
+
+    const { storage } = createStorage({ ...job, enabled: false })
+    const edited = updateCronjob(storage, job.id, { ...input, name: 'Renamed' })
+    expect(edited?.enabled).toBe(false)
+    expect(edited?.nextRunAt).toBeUndefined()
+  })
+})

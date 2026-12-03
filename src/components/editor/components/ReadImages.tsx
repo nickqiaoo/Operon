@@ -3,6 +3,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { ImageViewer, type ImageViewerNav } from '@/components/ai-elements/image-viewer';
 import { normalizeToolOutputBlocks } from '@/components/ai-elements/tool';
+import { useAttachmentSrc, useSeen } from '@/hooks/useAttachmentSrc';
 import { useAuthedObjectUrl } from '@/hooks/useAuthedObjectUrl';
 import { useIsMobileShell } from '@/hooks/useIsMobile';
 import { getImageMediaType } from '@/lib/file-preview';
@@ -213,20 +214,22 @@ function imageName(image: ToolImage): string {
 }
 
 /**
- * Where to load an image from: inline images as they are; files read again from
- * disk by their path. `unavailable`: the file is gone since, or this surface
- * can't read files.
+ * Where to load an image from: inline images as they are, stored ones from the
+ * attachment store; files read again from disk by their path. `unavailable`: the
+ * file is gone since, or this surface can't read files. Nothing is downloaded
+ * until it is `seen`.
  */
-function useToolImageSrc(image: ToolImage) {
+function useToolImageSrc(image: ToolImage, seen = true) {
   const { path = null } = image;
   const openFile = useFileOpenHandler();
   const { data: stat, isError: statFailed } = useFileStat(openFile && path ? path : null);
   const { data: url = null, isError: urlFailed } = useFileUrl(stat?.isFile && path ? path : null);
   // The web client's image URLs need the bearer header; desktop's carry the token.
-  const authedUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' ? url : null);
+  const authedUrl = useAuthedObjectUrl(__APP_TARGET__ === 'web' && seen ? url : null);
+  const imageSrc = useAttachmentSrc(image.src ?? null, seen);
   const fileSrc = __APP_TARGET__ === 'web' ? authedUrl : url;
   const unavailable = path !== null && (!openFile || statFailed || urlFailed || stat?.isFile === false);
-  return { src: image.src ?? fileSrc, unavailable, statLoaded: stat !== undefined };
+  return { src: image.src !== undefined ? imageSrc : fileSrc, unavailable, statLoaded: stat !== undefined };
 }
 
 /** The viewer for one image of a set, stepping through the others with ← / → or a swipe. */
@@ -264,7 +267,8 @@ function ReadImageThumb({
   more?: number;
 }) {
   const { path = null } = image;
-  const { src, unavailable, statLoaded } = useToolImageSrc(image);
+  const [buttonRef, seen] = useSeen();
+  const { src, unavailable, statLoaded } = useToolImageSrc(image, seen);
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const name = imageName(image);
@@ -279,6 +283,7 @@ function ReadImageThumb({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <button
+          ref={buttonRef}
           type="button"
           aria-label={more > 0 ? `Preview ${name} and ${more - 1} more` : `Preview ${name}`}
           title={more > 0 ? `${more - 1} more` : name}

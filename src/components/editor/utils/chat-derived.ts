@@ -292,7 +292,7 @@ export const findLatestContextMetadataBefore = (messages: UIMessage[], endIndex:
     const message = messages[index]
     if (message.role !== 'assistant') continue
     const metadata = extractContextUsage(message)
-    if (metadata?.usage) {
+    if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
       return { metadata, messageId: message.id }
     }
   }
@@ -359,7 +359,7 @@ export const buildRecentDerivedState = (
 
     if (!state.latestContextMetadata?.usage) {
       const metadata = extractContextUsage(message)
-      if (metadata?.usage) {
+      if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
         state.latestContextMetadata = metadata
         sources.contextMessageId = message.id
       }

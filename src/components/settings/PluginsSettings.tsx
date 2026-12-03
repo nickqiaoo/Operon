@@ -12,14 +12,15 @@ import {
   Loader2,
   RefreshCw,
   Search,
-  Store,
+  Plus,
   Trash2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogFooter, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
+import { usePageVisible } from "@/lib/page-visibility"
 import { api } from "@/lib/api"
 import {
   invalidateAfterPluginChange,
@@ -51,43 +52,46 @@ import type {
  * gallery). Operon's built-in registries are browsed automatically
  * on open; entries are grouped into Featured + category shelves. Both installed apps and marketplace
  * entries open the SAME detail view — enable/disable, per-MCP toggles, and install all live there.
- * Direct install from a github / zip / path source lives at the bottom.
+ * The Add dialog accepts a github / zip / local path source.
  */
 const NO_PLUGINS: OperonPluginDTO[] = []
 const NO_BROWSE_ERRORS: Array<{ source: string; message: string }> = []
 
 const errorMessage = (e: unknown): string | null => (e == null ? null : e instanceof Error ? e.message : String(e))
 
-/**
- * `request` is the navigation entry that opened the page. A new one (a deep link
- * while the page is already up) switches to the plugin it names.
- */
-export function PluginsSettings({ request }: { request?: { pluginId?: string } } = {}) {
-  // Installed plugins (the local store).
-  const installedQuery = useInstalledPlugins()
-  const installed = installedQuery.data ?? NO_PLUGINS
-  const loadingInstalled = installedQuery.isFetching
-  const installedError = errorMessage(installedQuery.error)
-
-  // Marketplace browse state: the configured registries are browsed on open.
-  const marketplaceQuery = useMarketplace()
+export function usePluginCatalog(enabled: boolean) {
+  const installedQuery = useInstalledPlugins({ enabled })
+  const marketplaceQuery = useMarketplace(enabled)
   const entries = marketplaceQuery.isError ? null : marketplaceQuery.data?.entries ?? null
+  const details = useMarketplaceDetails(enabled ? entries : null)
+  return { installedQuery, marketplaceQuery, entries, details }
+}
+
+export function PluginsSettings({
+  selectedId,
+  setSelectedId,
+  visible,
+}: {
+  selectedId: string | null
+  setSelectedId: (id: string | null) => void
+  visible: boolean
+}) {
+  const { installedQuery, marketplaceQuery, entries, details } = usePluginCatalog(visible)
+  const installed = installedQuery.data ?? NO_PLUGINS
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
   const browsing = marketplaceQuery.isFetching
   const browseError = errorMessage(marketplaceQuery.error)
-  // Lazily enrich entries with logo/description, in chunks so they appear progressively.
-  const details = useMarketplaceDetails(entries)
+  const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState("")
 
   // Install / navigation state.
   const [installing, setInstalling] = useState<string | null>(null)
   const [installError, setInstallError] = useState<string | null>(null)
-  // A deep link from a plugin-provided skill or MCP server opens straight onto that plugin.
-  const [selectedId, setSelectedId] = useState<string | null>(request?.pluginId ?? null)
-  const [seenRequest, setSeenRequest] = useState(request)
-  if (request !== seenRequest) {
-    setSeenRequest(request)
-    if (request?.pluginId) setSelectedId(request.pluginId)
+  const sourceSession = useRef(0)
+  function changeAdding(open: boolean) {
+    sourceSession.current++
+    setInstallError(null)
+    setAdding(open)
   }
 
   // Plugins feed skills and MCP servers to every agent: refresh those along with the list.
@@ -102,15 +106,17 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
   const install = useCallback(
     async (src: string, key: string, onDone?: () => void) => {
       if (!src) return
+      const session = sourceSession.current
+      const current = () => key !== "__source__" || session === sourceSession.current
       setInstalling(key)
       setInstallError(null)
       try {
         const res = await api.pluginsInstall(src)
         if (res.error) throw new Error(res.error)
-        onDone?.()
+        if (current()) onDone?.()
         await reloadInstalled()
       } catch (e) {
-        setInstallError(e instanceof Error ? e.message : String(e))
+        if (current()) setInstallError(e instanceof Error ? e.message : String(e))
       } finally {
         setInstalling(null)
       }
@@ -121,6 +127,12 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
   // A marketplace entry is installed when an installed plugin shares its id (install rewrites the
   // source path into the local store, so ids — not sources — are the reliable join key).
   const installedIds = useMemo(() => new Set(installed.map((p) => p.id)), [installed])
+
+  const previousInstalled = useRef(installedIds)
+  useEffect(() => {
+    if (selectedId && previousInstalled.current.has(selectedId) && !installedIds.has(selectedId)) setSelectedId(null)
+    previousInstalled.current = installedIds
+  }, [installedIds, selectedId, setSelectedId])
 
   const views = useMemo<MarketEntryView[]>(
     () => (entries ?? []).map((e) => toView(e, details[e.source], installedIds.has(e.id))),
@@ -145,6 +157,7 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
   if (selectedId) {
     return (
       <PluginDetail
+        key={selectedId}
         id={selectedId}
         marketView={selectedView}
         installed={installed}
@@ -160,26 +173,8 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
 
   return (
     <div className="space-y-8">
-      <p className="text-xs text-muted-foreground">
-        <FormattedMessage
-          id="settings.plugins.scopeNote"
-          defaultMessage="Plugins add skills and MCP servers to <b>every agent</b> — Operon, Claude Code, Codex, OpenCode and the rest. Sign in to a plugin once here and all of them can use it."
-          values={{
-            b: (chunks: ReactNode) => <span className="font-medium text-foreground/80">{chunks}</span>,
-          }}
-        />
-      </p>
-
-      <InstalledStrip
-        plugins={installed}
-        logoById={logoById}
-        loading={loadingInstalled}
-        error={installedError}
-        onReload={reloadInstalled}
-        onOpen={setSelectedId}
-      />
-
       <MarketplaceGallery
+        onAdd={() => changeAdding(true)}
         views={shownViews}
         query={query}
         onQueryChange={setQuery}
@@ -192,91 +187,22 @@ export function PluginsSettings({ request }: { request?: { pluginId?: string } }
         onInstall={install}
       />
 
-      <InstallFromSource installing={installing} installError={installError} onInstall={install} />
+      {installError && !adding && <p className="text-sm text-status-error">{installError}</p>}
+      <Dialog open={visible && adding} onOpenChange={changeAdding}>
+        <DialogContent>
+          <InstallFromSource
+            installing={installing}
+            installError={installError}
+            onInstall={(source) => install(source, "__source__", () => changeAdding(false))}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
 
-// ── Installed: clickable icon strip ──────────────────────────────────────────
-function InstalledStrip({
-  plugins,
-  logoById,
-  loading,
-  error,
-  onReload,
-  onOpen,
-}: {
-  plugins: OperonPluginDTO[]
-  logoById: Map<string, { logoUrl?: string; brandColor?: string }>
-  loading: boolean
-  error: string | null
-  onReload: () => void
-  onOpen: (id: string) => void
-}) {
-  return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold">
-            <FormattedMessage id="settings.plugins.installed" defaultMessage="Installed" />
-          </h2>
-          {plugins.length > 0 && <span className="text-xs text-muted-foreground">{plugins.length}</span>}
-        </div>
-        <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={onReload} disabled={loading}>
-          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          <FormattedMessage id="settings.plugins.refresh" defaultMessage="Refresh" />
-        </Button>
-      </div>
-
-      {error && (
-        <div className="flex items-center gap-2 text-xs text-destructive">
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {error}
-        </div>
-      )}
-
-      {!error && plugins.length === 0 && !loading && (
-        <div className="rounded-lg border border-dashed border-border/50 p-4 text-center text-xs text-muted-foreground">
-          <FormattedMessage
-            id="settings.plugins.noneInstalled"
-            defaultMessage="No plugins installed yet. Browse the marketplace below to add one."
-          />
-        </div>
-      )}
-
-      {plugins.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {plugins.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onOpen(p.id)}
-              title={p.displayName}
-              className="flex w-16 flex-col items-center gap-1.5 rounded-lg p-1.5 transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-            >
-              <div className="relative">
-                <PluginLogo url={logoById.get(p.id)?.logoUrl} name={p.displayName} color={logoById.get(p.id)?.brandColor} size="lg" />
-                {!p.enabled && (
-                  <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-muted px-1 text-[9px] leading-[1.4] text-muted-foreground ring-2 ring-background">
-                    <FormattedMessage id="settings.plugins.badgeOff" defaultMessage="off" />
-                  </span>
-                )}
-                {p.hasErrors && (
-                  <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-accent-warm ring-2 ring-background">
-                    <AlertTriangle className="h-2 w-2 text-white" />
-                  </span>
-                )}
-              </div>
-              <span className="w-full truncate text-center text-[10px] text-muted-foreground">{p.displayName}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
-
-// ── Marketplace gallery: Featured + category shelves ─────────────────────────
 function MarketplaceGallery({
+  onAdd,
   views,
   query,
   onQueryChange,
@@ -288,6 +214,7 @@ function MarketplaceGallery({
   onOpen,
   onInstall,
 }: {
+  onAdd: () => void
   views: MarketEntryView[]
   query: string
   onQueryChange: (query: string) => void
@@ -309,29 +236,52 @@ function MarketplaceGallery({
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Store className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">
-            <FormattedMessage id="settings.plugins.marketplace" defaultMessage="Marketplace" />
-          </h2>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-48 flex-1 space-y-2">
+          <h1 className="text-xl font-semibold">
+            <FormattedMessage id="plugins.title" defaultMessage="Plugins" />
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            <FormattedMessage
+              id="settings.plugins.scopeNote"
+              defaultMessage="Plugins add skills and MCP servers to <b>every agent</b> — Operon, Claude Code, Codex, OpenCode and the rest. Sign in to a plugin once here and all of them can use it."
+              values={{
+                b: (chunks: ReactNode) => <span className="font-medium text-foreground/80">{chunks}</span>,
+              }}
+            />
+          </p>
         </div>
-        <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={onRefresh} disabled={browsing}>
-          {browsing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          <FormattedMessage id="settings.plugins.refresh" defaultMessage="Refresh" />
-        </Button>
-      </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
+            <Input
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              placeholder={intl.formatMessage({
+                id: "settings.plugins.search.placeholder",
+                defaultMessage: "Search plugins…",
+              })}
+              className="h-8 border-border/50 bg-background pl-9 text-sm shadow-none"
+            />
+          </div>
 
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-        <Input
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder={intl.formatMessage({ id: "settings.plugins.search.placeholder", defaultMessage: "Search plugins…" })}
-          className="h-9 border-border/50 bg-background pl-9 text-sm shadow-none"
-        />
-      </div>
-
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-8"
+            onClick={onRefresh}
+            disabled={browsing}
+            aria-label={intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" })}
+          >
+            {browsing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          </Button>
+          <Button type="button" size="sm" variant="secondary" className="h-8 gap-1.5" onClick={onAdd}>
+            <Plus className="h-3.5 w-3.5" />
+            <FormattedMessage id="plugins.add" defaultMessage="Add" />
+          </Button>
+        </div>
+      </header>
       {browseError && (
         <div className="flex items-start gap-2 text-xs text-destructive">
           <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" /> {browseError}
@@ -420,14 +370,14 @@ function PluginCard({
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault()
           onOpen()
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center gap-3 rounded-xl border border-border/50 bg-popover/95 px-3 py-2.5 text-left",
-        "shadow-card transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+        "group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left",
+        "transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
       )}
     >
       <PluginLogo url={view.logoUrl} name={view.name} color={view.brandColor} size="lg" />
@@ -444,7 +394,7 @@ function PluginCard({
       {view.installed ? (
         <span className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-status-ok">
           <Check className="h-3.5 w-3.5" />{" "}
-          <FormattedMessage id="settings.plugins.installedBadge" defaultMessage="Installed" />
+          <span className="sr-only"><FormattedMessage id="settings.plugins.installedBadge" defaultMessage="Installed" /></span>
         </span>
       ) : (
         <Button
@@ -458,8 +408,8 @@ function PluginCard({
             onInstall()
           }}
         >
-          {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-          <FormattedMessage id="settings.plugins.install" defaultMessage="Install" />
+          {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+          <span className="sr-only"><FormattedMessage id="settings.plugins.install" defaultMessage="Install" /></span>
         </Button>
       )}
     </div>
@@ -492,7 +442,8 @@ function PluginDetail({
   const installedPlugin = installed.find((p) => p.id === id) ?? null
   const isInstalled = installedPlugin !== null
 
-  const infoQuery = usePluginInfo(id, isInstalled)
+  const visible = usePageVisible()
+  const infoQuery = usePluginInfo(id, visible && isInstalled)
   const info = isInstalled ? infoQuery.data ?? null : null
   const infoLoading = isInstalled && infoQuery.isFetching
   const [busy, setBusy] = useState<string | null>(null)
@@ -501,7 +452,7 @@ function PluginDetail({
   // Not-installed: the full detail (example prompts / MCP servers / skills / developer) read straight
   // from the cached marketplace repo, so a plugin can be inspected before installing.
   const marketSource = marketView?.entry.source
-  const marketInfoQuery = useMarketplacePluginInfo(marketSource, !isInstalled)
+  const marketInfoQuery = useMarketplacePluginInfo(marketSource, visible && !isInstalled)
   const marketInfo = !isInstalled && marketSource ? marketInfoQuery.data ?? null : null
   const marketInfoLoading = !isInstalled && !!marketSource && marketInfoQuery.isPending
 
@@ -517,7 +468,7 @@ function PluginDetail({
       if (res.error) throw new Error(res.error)
       await onChanged()
       if (opts?.reloadInfo) await loadInfo()
-      if (opts?.back) onBack()
+      if (opts?.back && !connectCancelled.current) onBack()
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -529,7 +480,7 @@ function PluginDetail({
   const [connecting, setConnecting] = useState<string | null>(null)
   const [connectError, setConnectError] = useState<string | null>(null)
   const connectCancelled = useRef(false)
-  useEffect(() => () => { connectCancelled.current = true }, [])
+  useEffect(() => { connectCancelled.current = false; return () => { connectCancelled.current = true } }, [])
 
   const connectServer = async (server: string) => {
     setConnectError(null)
@@ -1242,7 +1193,7 @@ function heroBackground(brand?: string): CSSProperties {
   return { backgroundImage: `linear-gradient(120deg, ${c}40 0%, ${c}1f 42%, ${c}0a 100%)` }
 }
 
-// ── Install from a raw source (bottom) ───────────────────────────────────────
+// ── Install from a raw source ───────────────────────────────────────
 function InstallFromSource({
   installing,
   installError,
@@ -1250,18 +1201,18 @@ function InstallFromSource({
 }: {
   installing: string | null
   installError: string | null
-  onInstall: (source: string, key: string, onDone?: () => void) => void
+  onInstall: (source: string) => void
 }) {
   const intl = useIntl()
   const [source, setSource] = useState("")
   return (
-    <section className="space-y-3 rounded-xl border border-border/40 bg-muted/10 p-5">
+    <>
       <div className="flex items-start gap-3">
         <Download className="h-5 w-5 mt-0.5 text-muted-foreground shrink-0" />
         <div className="flex-1">
-          <h2 className="text-sm font-semibold mb-1">
+          <DialogTitle>
             <FormattedMessage id="settings.plugins.installFromSource" defaultMessage="Install from a source" />
-          </h2>
+          </DialogTitle>
           <p className="text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.plugins.installFromSourceDesc"
@@ -1270,36 +1221,36 @@ function InstallFromSource({
           </p>
         </div>
       </div>
-      <div className="flex items-center gap-2">
-        <Input
-          value={source}
-          onChange={(e) => setSource(e.target.value)}
-          placeholder={intl.formatMessage({
-            id: "settings.plugins.sourcePlaceholder",
-            defaultMessage: "github / zip URL / absolute path",
-          })}
-          className="h-8 border-border/50 text-xs"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && source.trim()) onInstall(source.trim(), "__source__", () => setSource(""))
-          }}
-        />
-        <Button
-          size="sm"
-          variant="secondary"
-          className="h-8 gap-1.5 shrink-0"
-          onClick={() => onInstall(source.trim(), "__source__", () => setSource(""))}
-          disabled={installing !== null || !source.trim()}
-        >
-          {installing === "__source__" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-          <FormattedMessage id="settings.plugins.install" defaultMessage="Install" />
-        </Button>
-      </div>
+      <Input
+        value={source}
+        onChange={(e) => setSource(e.target.value)}
+        placeholder={intl.formatMessage({
+          id: "settings.plugins.sourcePlaceholder",
+          defaultMessage: "github / zip URL / absolute path",
+        })}
+        className="h-8 border-border/50 text-xs"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !installing && source.trim()) onInstall(source.trim())
+        }}
+      />
       {installError && installing === null && (
         <div className="flex items-start gap-2 text-xs text-destructive">
           <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" /> {installError}
         </div>
       )}
-    </section>
+      <DialogFooter>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="h-8 gap-1.5 shrink-0"
+          onClick={() => onInstall(source.trim())}
+          disabled={installing !== null || !source.trim()}
+        >
+          {installing === "__source__" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          <FormattedMessage id="settings.plugins.install" defaultMessage="Install" />
+        </Button>
+      </DialogFooter>
+    </>
   )
 }
 
@@ -1323,7 +1274,7 @@ function GallerySkeleton() {
 }
 
 // Plugin logo: the manifest image when available, otherwise a brand-coloured initial fallback.
-function PluginLogo({
+export function PluginLogo({
   url,
   name,
   color,

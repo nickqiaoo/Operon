@@ -2,7 +2,7 @@ import { contextProjectGroups } from './context-projects'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Toaster } from "sonner"
 import { useIntl } from "react-intl"
-import { hasNativeAssistantBar, hasNativeHeaderBar, hasNativeTabBar, NativeShell, nativePlatform, nativeTopBarTakesSpace, type NativeMenuNode, type NativeTopBarHeader } from "@/lib/native"
+import { hasNativeHeaderBar, hasNativeTabBar, NativeShell, nativePlatform, nativeTopBarTakesSpace, type NativeMenuNode, type NativeTopBarHeader } from "@/lib/native"
 import { observeIosKeyboard } from "@/lib/ios-keyboard"
 import { useNativeShellFullscreenCount, useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
 import { dispatchBack, useAndroidBackButton } from "@/hooks/useAndroidBackButton"
@@ -31,7 +31,7 @@ import { MobileSpecScreen } from "./MobileSpecScreen"
 import { MobileChannelScreen } from "./MobileChannelScreen"
 import { MobileReviewScreen } from "./MobileReviewScreen"
 import { MobileMoreScreen } from "./MobileMoreScreen"
-import { MobileAssistantScreen, type AssistantHeader } from "./MobileAssistantScreen"
+import { MobileAssistantScreen } from "./MobileAssistantScreen"
 import { InstallPrompt } from "@/components/web/InstallPrompt"
 import { PendingInputSync } from "@/components/editor/components/PendingInputSync"
 import { ExternalAgentsSync } from "@/components/editor/components/ExternalAgentsSync"
@@ -152,11 +152,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   // the bar is showing so nothing ends up underneath.
   const nativeTabBar = useMemo(() => hasNativeTabBar(), [])
   const [nativeTabBarHeight, setNativeTabBarHeight] = useState(0)
-  // iOS: the assistant's header is the native bar too (real Liquid Glass). The
-  // page reports what it shows; the bar floats over the thread, so the page
-  // pads by the bar's height itself (44 until the shell reports the real one).
-  const nativeAssistantBar = useMemo(() => hasNativeAssistantBar(), [])
-  const [assistantHeader, setAssistantHeader] = useState<AssistantHeader | null>(null)
   const [nativeTopBarHeight, setNativeTopBarHeight] = useState(44)
   const overlayCount = useNativeShellOverlayCount()
   const fullscreenOverlayCount = useNativeShellFullscreenCount()
@@ -655,27 +650,9 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const topBarSubtitle = specTitle ?? activeInfo?.workspace.name
   useEffect(() => {
     if (!nativeTabBar) return
-    // A whole-screen overlay (image viewer) draws its own controls where the bar would be.
-    if (fullscreenOverlayCount > 0) {
+    // The assistant and full-screen overlays draw their own controls at the top.
+    if (fullscreenOverlayCount > 0 || tab === "assistant") {
       void NativeShell.setTopBar({ mode: "hidden", title: topBarTitle, unread: false, interactive: true }).catch(() => {})
-      return
-    }
-    if (tab === "assistant") {
-      // Off while one of its pages is pushed: those are web pages over the
-      // whole screen, and the bar would float on top of them.
-      const header = nativeAssistantBar && assistantHeader && !assistantHeader.covered ? assistantHeader : null
-      void NativeShell.setTopBar(
-        header
-          ? {
-              mode: "assistant",
-              title: header.title,
-              subtitle: header.subtitle,
-              busy: header.busy,
-              unread: false,
-              interactive: overlayCount === 0,
-            }
-          : { mode: "hidden", title: topBarTitle, unread: false, interactive: true },
-      ).catch(() => {})
       return
     }
     const spec = nativeHeader && headerKey != null ? headerRef.current?.spec ?? null : null
@@ -719,18 +696,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           ]
         : [],
     }).catch(() => {})
-  }, [nativeTabBar, nativeAssistantBar, nativeHeader, tab, assistantHeader, hideTopBar, immersive, topBarTitle, topBarSubtitle, focusAttention, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, showBell, intl])
+  }, [nativeTabBar, nativeHeader, tab, hideTopBar, immersive, topBarTitle, topBarSubtitle, focusAttention, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, showBell, intl])
 
-  // On iOS the top safe-area inset already includes the native navigation
-  // bar, so list screens just pad by it; immersive screens carry their own
-  // inset (see MobileChatsScreen). Android needs none of this: its shell
-  // moves the web view below the bars instead of drawing over it, so the
-  // space is already gone, and padding again would double it. Without the
-  // web top bar (the assistant) the page takes the status-bar inset itself.
-  const topInset =
-    (nativeTabBar && !immersive && !nativeTopBarTakesSpace()) || (!nativeTabBar && hideTopBar)
-      ? "env(safe-area-inset-top)"
-      : "0px"
   // With no bar above it, a page's own top clears the status bar — except on
   // Android, whose shell already keeps the web view below it (and below its
   // header bar while that is up).
@@ -831,9 +798,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         )}
         {tab === "assistant" && <MobileAssistantScreen
             keyboardOpen={keyboardOpen}
-            topInset={topInset}
-            nativeBarHeight={nativeAssistantBar ? nativeTopBarHeight : null}
-            onHeaderChange={setAssistantHeader}
+            topInset={headerInset}
             onOpenChat={(target) => handleOpenNotification(target)}
           />}
         {tab === "channel" && (

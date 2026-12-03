@@ -196,7 +196,7 @@ export function useRecentDerivedState<TTodoPart>({
       updateState((draft) => {
         draft.lastAssistant = message
         draft.compactedInfo = compacted
-        if (metadata?.usage || metadata?.detailedContextUsage) {
+        if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
           const prev = draft.latestContextMetadata
           draft.latestContextMetadata = {
             ...metadata,
@@ -235,7 +235,7 @@ export function useRecentDerivedState<TTodoPart>({
         draft.lastAssistant = lastMessage
         draft.compactedInfo = compacted
 
-        if (metadata?.usage || metadata?.detailedContextUsage) {
+        if (metadata?.usage || metadata?.contextUsage || metadata?.detailedContextUsage) {
           const prev = draft.latestContextMetadata
           draft.latestContextMetadata = {
             ...metadata,
@@ -292,7 +292,7 @@ export function useRecentDerivedState<TTodoPart>({
   const latestContextMetadata = recentDerivedState.latestContextMetadata
   const contextUsage = useMemo((): ContextUsageView => {
     const meta = latestContextMetadata
-    if (!meta?.usage && !meta?.detailedContextUsage) return null
+    if (!meta?.usage && !meta?.contextUsage && !meta?.detailedContextUsage) return null
     const usage = meta.usage
     const detailed = meta.detailedContextUsage
     // Prefer detailed context usage (pushed via metadata) over simple contextUsage

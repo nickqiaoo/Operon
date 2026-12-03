@@ -14,11 +14,12 @@ export function openSettingsTab(tab: string): void {
 
 /**
  * Open the Plugins page, optionally on one plugin's detail view (e.g. from a skill or MCP server a
- * plugin provides). It opens on top of Settings when called from there, so Back lands where the
- * user came from. Already open, it is brought to the top and switches to that plugin.
+ * plugin provides). Deep links dismiss Settings so the destination is visible.
  */
 export function openPluginsPage(pluginId?: string): void {
-  useNavigationStore.getState().openPage({ kind: "plugins", pluginId })
+  const nav = useNavigationStore.getState()
+  nav.closePage("settings")
+  nav.selectPlugins({ section: "plugins", pluginId: pluginId ?? null })
 }
 
 /**
@@ -26,5 +27,7 @@ export function openPluginsPage(pluginId?: string): void {
  * `schedule_create` call renders in a chat).
  */
 export function openSchedulePage(cronjobId?: number): void {
-  useNavigationStore.getState().openPage({ kind: "schedule", cronjobId })
+  const nav = useNavigationStore.getState()
+  nav.closePage("settings")
+  nav.selectSchedule(cronjobId ?? null)
 }

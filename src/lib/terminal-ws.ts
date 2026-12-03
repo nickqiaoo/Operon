@@ -1,6 +1,6 @@
 import { getApiTokenSync, localTransport, type ApiTransport } from './api-client.js'
 import { ensureAccessToken, getBrokerWsProtocols, getSelectedNodeId, notifyNodeOffline } from './web-auth.js'
-import { decodeWebSocketFrame, utf8, webSocketFrameAad } from '@shared/e2ee/protocol'
+import { WEBSOCKET_NONCE_PARAM, WEBSOCKET_TIME_PARAM, decodeWebSocketFrame, utf8, webSocketFrameAad, webSocketSession } from '@shared/e2ee/protocol'
 import { deriveRemoteDirectionKeys, open, seal } from '@shared/e2ee/crypto'
 import { getRemotePairing } from './e2ee/device-store'
 import { DirectRouteError, isAccountless, markDirectFailed, noteRoute, routeFor } from './remote-route'
@@ -46,6 +46,8 @@ interface SecureSocketState {
   keyId: string
   requestKey: Uint8Array
   responseKey: Uint8Array
+  /** Bound into every frame's AAD, so frames of one connection open on no other. */
+  session: string
   sendSeq: number
   receiveSeq: number
 }
@@ -136,6 +138,7 @@ export function createTerminalClient(transport: ApiTransport) {
             deviceId: secureSocket.deviceId,
             keyId: secureSocket.keyId,
             seq: frame.seq,
+            session: secureSocket.session,
           }),
         ))
         secureSocket.receiveSeq += 1
@@ -217,17 +220,22 @@ export function createTerminalClient(transport: ApiTransport) {
           }
           noteRoute(nodeId, route.kind)
           const keys = deriveRemoteDirectionKeys(pairing)
+          const time = Date.now()
+          const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
           secureSocket = {
             deviceId: pairing.deviceId,
             keyId: pairing.keyId,
             requestKey: keys.request,
             responseKey: keys.response,
+            session: webSocketSession(time, nonce),
             sendSeq: 0,
             receiveSeq: 0,
           }
           wsUrl.searchParams.set('e2ee', 'v1')
           wsUrl.searchParams.set('deviceId', pairing.deviceId)
           wsUrl.searchParams.set('keyId', pairing.keyId)
+          wsUrl.searchParams.set(WEBSOCKET_TIME_PARAM, String(time))
+          wsUrl.searchParams.set(WEBSOCKET_NONCE_PARAM, nonce)
         } else {
           secureSocket = null
         }
@@ -364,6 +372,7 @@ export function createTerminalClient(transport: ApiTransport) {
           deviceId: secureSocket.deviceId,
           keyId: secureSocket.keyId,
           seq,
+          session: secureSocket.session,
         }),
       ),
       seq,

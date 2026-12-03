@@ -1,12 +1,14 @@
+import "./assistant-details.css"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
-import { useCallback, useEffect, useState } from "react"
-import { AlertCircle, Loader2, Settings } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { AlertCircle, Loader2, Pencil, Settings } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { FileOpenProvider } from "@/lib/file-open-context"
 import { openPluginsPage, openSettingsTab } from "@/lib/open-settings"
 import { useAssistantStore } from "@/stores/assistant-store"
+import { AssistantAvatar, useAvatarPreference } from "./AssistantAvatar"
 import { AssistantChat } from "./AssistantChat"
 import { AssistantSidePanel, PanelTabLoading, usePanelTabReady, type SidePanelTab } from "./AssistantSidePanel"
 import { ActivityDrawer } from "./ActivityDrawer"
@@ -71,6 +73,9 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
   const { send, loadOlder, settleAtBottom, stopActivity, decide, followUp, saveFile, setScheduleEnabled, deleteSchedule, runSchedule } = useAssistantStore.getState()
 
   const intl = useIntl()
+  const avatar = useAvatarPreference((s) => s.avatar)
+  const identityButton = useRef<HTMLButtonElement>(null)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [tab, setTab] = useState<SidePanelTab>("activity")
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null)
   /** The definition file open in the drawer. Only one drawer shows at a time. */
@@ -86,7 +91,7 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
   const assistantName = identity.name ?? intl.formatMessage({ id: "assistant.defaultName", defaultMessage: "Assistant" })
   // Its own turn counts as working too, not only the workers it sent off.
   const busy = typing || activities.some((a) => a.status === "running" || a.status === "waiting")
-  const tabReady = usePanelTabReady(tab)
+  const tabReady = usePanelTabReady(detailsOpen ? tab : null)
 
   const openActivity = (id: string) => {
     setOpenFile(null)
@@ -123,9 +128,9 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
   )
 
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div className="assistant-layout relative flex h-full flex-col overflow-hidden bg-background" data-details-open={detailsOpen}>
       {/* TitlebarRow clears the fixed sidebar toggle while the sidebar is narrow. */}
-      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-2 bg-background pr-4">
+      <TitlebarRow className="drag-region relative z-[1] flex h-10 w-full shrink-0 items-center gap-2 pr-4">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           <FormattedMessage id="mobile.tab.assistant" defaultMessage="Assistant" />
         </span>
@@ -133,7 +138,36 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
 
       <FileOpenProvider value={openFileRef}>
         <div className="relative flex min-h-0 flex-1">
-          <main className="flex min-w-0 flex-1 flex-col">
+          <div className="assistant-identity no-drag absolute z-10 flex -translate-x-1/2 flex-col items-center">
+            <button
+              type="button"
+              ref={identityButton}
+              aria-expanded={detailsOpen}
+              aria-controls="assistant-details"
+              aria-label={`${detailsOpen ? "Hide" : "Show"} details for ${assistantName}`}
+              onClick={() => setDetailsOpen((open) => !open)}
+              className="flex max-w-full flex-col items-center rounded-xl focus-visible:outline-ring"
+            >
+              <span className="assistant-avatar flex items-center justify-center rounded-full bg-popover shadow-card">
+                <AssistantAvatar avatar={avatar} working={busy} />
+              </span>
+              <span className="assistant-name flex max-w-full flex-col items-center font-semibold">
+                <span className="max-w-full truncate">{assistantName}</span>
+                {busy && !detailsOpen && <span className="pb-1 text-[11px] font-normal leading-tight text-muted-foreground">Working</span>}
+              </span>
+            </button>
+            {detailsOpen && (
+              <button
+                type="button"
+                onClick={() => openProfileFile("identity")}
+                aria-label={intl.formatMessage({ id: "assistant.editIdentity", defaultMessage: "Edit identity" })}
+                className="absolute left-[calc(50%+10px)] top-10 flex size-6 items-center justify-center rounded-full border border-border/50 bg-popover text-muted-foreground hover:text-foreground"
+              >
+                <Pencil className="size-3" />
+              </button>
+            )}
+          </div>
+          <main className="assistant-thread flex min-w-0 flex-1 flex-col">
             {!loaded ? (
               <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="mobile.assistant.loading" defaultMessage="Loading…" />
@@ -156,8 +190,9 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
                     </div>
                   </div>
                 )}
-                <div className="min-h-0 flex-1">
+                <div className={blocker ? "min-h-0 flex-1" : "assistant-transcript min-h-0 flex-1"}>
                   <AssistantChat
+                    insetTop={blocker ? undefined : detailsOpen ? 40 : 64}
                     messages={messages}
                     typing={typing}
                     assistantName={identity.name}
@@ -180,12 +215,16 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
             )}
           </main>
 
-          <aside className="w-[340px] shrink-0 border-l border-border/50 bg-sidebar">
+          <aside id="assistant-details" inert={!detailsOpen} className="assistant-details absolute inset-y-0 right-0 overflow-hidden border-l border-border/50 bg-sidebar">
             <AssistantSidePanel
               name={assistantName}
               busy={busy}
               tab={tab}
               onTabChange={setTab}
+              onClose={() => {
+                setDetailsOpen(false)
+                identityButton.current?.focus({ preventScroll: true })
+              }}
               onEditIdentity={() => openProfileFile("identity")}
               headerAction={tab === "files" && filesDir ? <RevealFolderButton dir={filesDir} /> : undefined}
             >

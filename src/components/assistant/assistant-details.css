@@ -1,0 +1,84 @@
+@property --assistant-travel {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.assistant-layout {
+  container-type: inline-size;
+  --avatar-top: 6px;
+  --avatar-size: 3.25rem;
+  --details-width: min(340px, 100cqw);
+  --details-motion: 480ms cubic-bezier(.32, 0, .18, 1);
+}
+
+.assistant-identity {
+  --p: var(--assistant-travel);
+  max-width: min(280px, 85cqw);
+  left: calc(50% + (50% - var(--details-width) / 2) * var(--p));
+  top: calc((var(--avatar-top) - 2.5rem) * (1 - var(--p)) + 16px * var(--p) + 32px * sin(var(--p) * 180deg));
+  transition: --assistant-travel var(--details-motion);
+}
+
+.assistant-avatar {
+  width: calc(var(--avatar-size) + (4rem - var(--avatar-size)) * var(--p));
+  aspect-ratio: 1;
+
+}
+
+.assistant-name {
+  margin-top: calc(-1px + 9px * var(--p));
+  padding: 0 .625rem;
+  border-radius: 1rem;
+  font-size: calc(.8125rem + .0625rem * var(--p));
+  line-height: 1.375rem;
+}
+
+.assistant-layout[data-details-open="false"] .assistant-name {
+  background: var(--color-popover);
+  box-shadow: var(--shadow-card);
+}
+
+.assistant-transcript {
+  margin-top: -2.5rem;
+}
+
+.assistant-transcript [data-conversation-scroller] {
+  mask-image: linear-gradient(to bottom, transparent, black calc(var(--avatar-top) + var(--avatar-size) / 2));
+}
+
+.assistant-details {
+  top: -2.5rem;
+  padding-top: 2rem;
+  width: var(--details-width);
+  transform: translateX(100%);
+  transition: transform var(--details-motion);
+}
+
+.assistant-thread {
+  transition: margin-right var(--details-motion);
+}
+
+.assistant-layout[data-details-open="true"] .assistant-identity {
+  --assistant-travel: 1;
+}
+
+.assistant-layout[data-details-open="true"] .assistant-details {
+  transform: translateX(0);
+}
+
+.assistant-layout[data-details-open="true"] .assistant-thread {
+  margin-right: var(--details-width);
+}
+
+@container (max-width: 620px) {
+  .assistant-layout[data-details-open="true"] .assistant-thread {
+    margin-right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-identity, .assistant-thread, .assistant-details {
+    transition: none;
+  }
+}

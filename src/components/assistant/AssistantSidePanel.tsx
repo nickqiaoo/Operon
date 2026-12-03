@@ -1,3 +1,4 @@
+import { AssistantAvatar, useAvatarPreference } from "./AssistantAvatar"
 import { useEffect } from "react"
 import { Clock, Fingerprint, Folder, List, Loader2, Pencil, ShieldCheck, X } from "lucide-react"
 import { defineMessages, FormattedMessage, useIntl, type MessageDescriptor } from "react-intl"
@@ -87,22 +88,18 @@ export function AssistantSidePanel({ name, busy, tab, onTabChange, onEditIdentit
     )
   }
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-col items-center px-4 pb-4 pt-6">
-        <div className="relative">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-muted to-secondary text-2xl font-semibold text-foreground/80 shadow-card">
-            {name.slice(0, 1).toUpperCase()}
-          </div>
-          <button
-            type="button"
-            onClick={onEditIdentity}
-            title={intl.formatMessage({ id: "assistant.editIdentity", defaultMessage: "Edit identity" })}
-            className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-border/60 bg-popover text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground dark:border-border/35"
-          >
-            <Pencil className="h-3 w-3" />
-          </button>
-        </div>
-        <div className="mt-2.5 text-base font-semibold">{name}</div>
+    <div className="relative flex h-full min-h-0 flex-col">
+      {onClose && (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={intl.formatMessage({ id: "assistant.close", defaultMessage: "Close" })}
+          className="absolute right-2 top-2 flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary-hover hover:text-foreground focus-visible:outline-ring"
+        >
+          <X className="size-4" />
+        </button>
+      )}
+      <div className="flex flex-col items-center px-4 pb-4 pt-[120px]">
         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
           <span className={cn("h-1.5 w-1.5 rounded-full", busy ? "bg-accent-warm" : "bg-accent-green")} />
           {busyLabel(intl, busy)}
@@ -142,6 +139,7 @@ export function AssistantSidePanel({ name, busy, tab, onTabChange, onEditIdentit
 /** The phone's version: the same parts at the size of a page of its own. */
 function LargePanel({ name, busy, tab, onTabChange, onEditIdentity, onClose, children }: Omit<AssistantSidePanelProps, "large" | "headerAction">) {
   const intl = useIntl()
+  const avatar = useAvatarPreference((s) => s.avatar)
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {onClose && (
@@ -149,7 +147,7 @@ function LargePanel({ name, busy, tab, onTabChange, onEditIdentity, onClose, chi
           type="button"
           onClick={onClose}
           aria-label={intl.formatMessage({ id: "assistant.close", defaultMessage: "Close" })}
-          className="liquid-glass absolute left-4 z-10 flex size-11 items-center justify-center rounded-full text-foreground/80 transition-transform active:scale-[0.94]"
+          className="liquid-glass absolute right-4 z-10 flex size-11 items-center justify-center rounded-full text-foreground/80 transition-transform active:scale-[0.94]"
           style={{ top: "calc(env(safe-area-inset-top) + 0.5rem)" }}
         >
           <X className="size-5" />
@@ -158,8 +156,8 @@ function LargePanel({ name, busy, tab, onTabChange, onEditIdentity, onClose, chi
 
       <div className="flex flex-col items-center px-4 pb-5" style={{ paddingTop: "calc(env(safe-area-inset-top) + 1rem)" }}>
         <div className="relative">
-          <div className="flex size-24 items-center justify-center rounded-full bg-gradient-to-br from-muted to-secondary text-4xl font-semibold text-foreground/80 shadow-card">
-            {name.slice(0, 1).toUpperCase()}
+          <div className="size-16 rounded-full bg-popover shadow-card">
+            <AssistantAvatar avatar={avatar} working={busy} />
           </div>
           <button
             type="button"

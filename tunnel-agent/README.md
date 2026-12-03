@@ -1,11 +1,11 @@
-# @xui/tunnel-agent (PoC)
+# operon tunnel agent
 
-The on-machine peer of the broker. Dials the cloud broker over one WebSocket and
-forwards each tunneled request to the local operon backend, streaming the response
-back. The tunnel protocol is documented alongside the broker implementation.
+The on-machine peer of the broker. Dials the cloud broker over HTTP and forwards
+each tunneled request to the local operon backend, streaming the response back. The
+protocol is `docs/remote-tunnel/protocol.md`.
 
 ```
-broker ──WS frames──► tunnel-agent ──fetch──► 127.0.0.1/api (server/)
+broker ◄──SSE down · POSTs up──► tunnel-agent ──fetch──► 127.0.0.1/api (server/)
 ```
 
 > **Not how a server joins operon.** This standalone entry is for developing
@@ -24,8 +24,9 @@ BROKER_URL=http://127.0.0.1:8080 SECRET=dev NODE_ID=dev \
   npx tsx tunnel-agent/src/index.ts
 ```
 
-The node leg is plain HTTP: an SSE downlink (`GET /agent/down`) plus a streaming-POST
-uplink (`POST /agent/up`), correlated by a broker-minted `connId`.
+The node leg is plain HTTP: an SSE downlink (`GET /agent/down`), uplink POSTs of
+per-stream parcels (`POST /agent/up`), and a pull for each large request body
+(`GET /agent/body`), correlated by a broker-minted `connId`.
 
 | Env | Default | Meaning |
 |---|---|---|
@@ -41,12 +42,9 @@ uplink (`POST /agent/up`), correlated by a broker-minted `connId`.
 |---|---|
 | `src/index.ts` | entry: config + resolve local base + start |
 | `src/localPort.ts` | resolve local backend origin (`LOCAL_BASE` or `~/.operon/plugin-server.json`) |
-| `src/connection.ts` | WS client: hello/welcome/ping, dispatch, reconnect backoff |
-| `src/forward.ts` | `handleReq`: local fetch → stream res-head/chunk/end; cancel → abort |
-| `src/frames.ts` | wire frame types + body decode (mirrors the Go broker) |
-
-## PoC scope
-
-Streaming responses + cancel propagation work end to end. Out of scope (later):
-JWT/account login, terminal WS (`ws-*`), streamed request bodies. Embeddable into
-the Electron main process later via `startAgent()`; PoC runs headless via tsx.
+| `src/connection.ts` | SSE downlink: dispatch, stall detection, reconnect backoff |
+| `src/uplink.ts` | per-stream queues, flow control, POST scheduling, retries, heartbeat |
+| `src/post.ts` | the POST itself, over kept-alive sockets |
+| `src/forward.ts` | one request: local fetch → stream the response back; large body pull |
+| `src/wsForward.ts` | one WebSocket ↔ the local backend's |
+| `src/frames.ts` | wire frame types + encoding (mirrors the Go broker) |

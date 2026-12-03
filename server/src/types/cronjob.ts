@@ -49,7 +49,7 @@ export interface CronjobExecutionHistoryItem {
 
 export interface CronjobUpsertInput {
   name: string
-  enabled: boolean
+  enabled?: boolean
   taskType?: CronjobTaskType
   canvasWorkflowId?: number
   workspaceId?: number

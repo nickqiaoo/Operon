@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.6.10] - 2026-12-03
+
+### Changed
+
+- Upgrade remote connections to stream uploads and responses independently. Update desktop, headless nodes, and remote clients together to keep remote access working.
+- Refresh the workspace sidebar, Assistant, workflow canvas, schedules, and plugin settings, including their mobile layouts.
+
+### Fixed
+
+- Resume encrypted chat streams with a fresh request binding and reject expired signed requests.
+- Preserve chat image attachments in history and load them securely on remote devices.
+- Keep canvas changes and run results in sync while switching workflows.
+
 ## [1.6.9] - 2026-12-02
 
 ### Changed

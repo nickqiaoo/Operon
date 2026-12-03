@@ -351,6 +351,10 @@ export interface InboxListPage {
  * this; the named exports at the bottom are the local instance for the few
  * modules that import a function directly.
  */
+/** How much of the conversations read last `chatHistoryGet` keeps to compare against. */
+const MAX_HELD_TAILS = 4
+const MAX_HELD_MESSAGES = 40
+
 export function createHttpClient(transport: ApiTransport) {
   // Same names as the module-level helpers, bound to `transport`, so the
   // endpoint bodies below read exactly as they would against the local server.
@@ -677,14 +681,41 @@ export function createHttpClient(transport: ApiTransport) {
 
   // --- Chat History ---
 
-  function chatHistoryGet(chatId: number, opts?: { before?: number; limit?: number }) {
+  /** The newest page of the chats read last, by message digest; see `chatHistoryGet`. */
+  const heldTails = new Map<number, Map<string, UIMessage>>()
+
+  /**
+   * One page of a chat. The newest page is read again on every reconnect, so the
+   * node is told which of its messages this client holds and leaves those out.
+   */
+  async function chatHistoryGet(chatId: number, opts?: { before?: number; limit?: number }) {
+    const isTail = opts?.limit !== undefined && opts.before === undefined
+    const held = isTail ? heldTails.get(chatId) : undefined
     const params = new URLSearchParams()
     if (opts?.limit !== undefined) params.set('limit', String(opts.limit))
     if (opts?.before !== undefined) params.set('before', String(opts.before))
+    if (held?.size) params.set('known', [...held.keys()].join(','))
     const qs = params.toString() ? `?${params.toString()}` : ''
-    return request<{ messages: UIMessage[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef }>(
+    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef }>(
       `/chat-history/${chatId}${qs}`
     )
+    const messages = page.messages.flatMap((message, i) => message ?? held?.get(digests?.[i] ?? '') ?? [])
+    if (isTail && digests) {
+      const tail = new Map<string, UIMessage>()
+      messages.forEach((message, i) => tail.set(digests[i], message))
+      // A shorter page (a preview's) must not throw away what a longer one brought.
+      for (const [digest, message] of held ?? []) {
+        if (tail.size >= MAX_HELD_MESSAGES) break
+        if (!tail.has(digest)) tail.set(digest, message)
+      }
+      heldTails.delete(chatId)
+      heldTails.set(chatId, tail)
+      for (const oldest of heldTails.keys()) {
+        if (heldTails.size <= MAX_HELD_TAILS) break
+        heldTails.delete(oldest)
+      }
+    }
+    return { ...page, messages }
   }
 
 

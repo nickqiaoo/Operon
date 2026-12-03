@@ -16,6 +16,8 @@ import {
   type TraceStatus,
   TraceTitle,
 } from "@/components/ui/trace";
+import { useAttachmentSrc } from "@/hooks/useAttachmentSrc";
+import { isAttachmentUrl } from "@/lib/attachments";
 import { cn } from "@/lib/utils";
 import type { DynamicToolUIPart, ToolUIPart } from "ai";
 import type { ComponentProps, ReactNode } from "react";
@@ -273,7 +275,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function safeImageSource(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  return /^(?:data:image\/|https?:\/\/|blob:)/iu.test(value) ? value : undefined;
+  return /^(?:data:image\/|https?:\/\/|blob:)/iu.test(value) || isAttachmentUrl(value) ? value : undefined;
 }
 
 function contentBlock(value: unknown): ToolOutputBlock | undefined {
@@ -372,6 +374,13 @@ const ToolTextBlock = ({ text }: { text: string }) => {
   return <TextBlock text={text} />;
 };
 
+const ToolOutputImage = ({ src: source }: { src: string }) => {
+  const src = useAttachmentSrc(source);
+  // Holds the space while a stored image loads, so the output doesn't jump.
+  if (src === null) return <div className="h-40 w-56 animate-pulse rounded-lg bg-muted" />;
+  return <img alt="Tool output" className="h-auto max-w-full rounded-lg bg-muted object-contain" src={src} />;
+};
+
 const ToolOutputBody = ({ output }: { output: ToolPart["output"] }) => {
   const blocks = normalizeToolOutputBlocks(output);
   if (blocks != null) {
@@ -380,12 +389,7 @@ const ToolOutputBody = ({ output }: { output: ToolPart["output"] }) => {
         {blocks.map((block, index) => {
           if (block.kind === "image") {
             return (
-              <img
-                alt="Tool output"
-                className="h-auto max-w-full rounded-lg bg-muted object-contain"
-                key={`${block.src.slice(0, 48)}-${index}`}
-                src={block.src}
-              />
+              <ToolOutputImage key={`${block.src.slice(-48)}-${index}`} src={block.src} />
             );
           }
           if (block.kind === "text") {

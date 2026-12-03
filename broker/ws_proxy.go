@@ -25,7 +25,7 @@ func isWebSocketUpgrade(r *http.Request) bool {
 // handleWSProxy tunnels a browser WebSocket (e.g. /api/terminal/ws) to the addressed
 // agent's local backend over the agent's existing connection. The browser WS becomes
 // a logical stream keyed by a fresh request id; ws-open / ws-msg / ws-close frames
-// carry it. See protocol §2.7.
+// carry it.
 func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request, uid, nid, rest string) {
 	// Auth: the token rides in the Sec-WebSocket-Protocol subprotocol (browsers can't
 	// set Authorization on a WS). Same multi-tenant gate as the HTTP path: the token's
@@ -84,7 +84,7 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request, uid, nid,
 	if err != nil {
 		return
 	}
-	bws.SetReadLimit(16 << 20)
+	bws.SetReadLimit(maxWSMessage)
 	defer bws.CloseNow()
 
 	id := conn.nextID()
@@ -104,45 +104,76 @@ func (s *Server) handleWSProxy(w http.ResponseWriter, r *http.Request, uid, nid,
 		headers[delegationSourceHeader] = []string{source.ID}
 		headers[delegationPublicKeyHeader] = []string{source.DelegationPublicKey}
 	}
-	st := conn.openWS(ctx, id, path, query, headers)
+	st := conn.openWS(id, path, query, headers)
+	defer conn.finish(st, "client_disconnected")
 	slog.Debug("broker: ws tunnel open", "user", uid, "node", nid, "id", id, "path", path)
-	defer conn.closeWS(id, int(websocket.StatusNormalClosure), "")
 
 	// browser → agent: read browser frames, forward as ws-msg.
 	go func() {
 		defer cancel()
 		for {
-			_, data, err := bws.Read(ctx)
+			typ, data, err := bws.Read(ctx)
 			if err != nil {
 				return
 			}
-			conn.sendWSMsg(id, data)
+			conn.sendWSMsg(st, data, typ == websocket.MessageBinary)
 		}
 	}()
 
 	// agent → browser: drain stream events, write to the browser WS. Single writer.
+	var partial []byte
 	for {
-		select {
-		case ev := <-st.events:
-			switch ev.kind {
-			case wsEvAck:
-				if !ev.ok {
-					bws.Close(websocket.StatusBadGateway, "agent rejected ws")
-					return
-				}
-			case wsEvMsg:
-				if err := bws.Write(ctx, websocket.MessageText, ev.data); err != nil {
-					return
-				}
-			case wsEvClose:
-				code := websocket.StatusCode(ev.wsCode)
-				if code == 0 {
-					code = websocket.StatusNormalClosure
-				}
-				bws.Close(code, truncateReason(ev.reason))
+		ev, ok := st.next()
+		if !ok {
+			select {
+			case <-st.notify:
+				continue
+			case <-st.ctx.Done():
+				return
+			case <-ctx.Done():
 				return
 			}
-		case <-ctx.Done():
+		}
+		switch ev.kind {
+		case evWSAck:
+			if ev.frame.OK != nil && !*ev.frame.OK {
+				bws.Close(websocket.StatusBadGateway, "agent rejected ws")
+				return
+			}
+		case evWSMsg:
+			// Granted on receipt, not on the final write: a message larger than the
+			// window could otherwise never finish arriving.
+			st.consumed(len(ev.data))
+			if len(partial)+len(ev.data) > maxWSMessage {
+				bws.Close(websocket.StatusMessageTooBig, "message too large")
+				return
+			}
+			if ev.more || len(partial) > 0 {
+				partial = append(partial, ev.data...)
+				if ev.more {
+					continue
+				}
+				ev.data, partial = partial, nil
+			}
+			typ := websocket.MessageText
+			if ev.bin {
+				typ = websocket.MessageBinary
+			}
+			wctx, done := context.WithTimeout(ctx, streamWriteTimeout)
+			err := bws.Write(wctx, typ, ev.data)
+			done()
+			if err != nil {
+				writeFailure(err)
+				return
+			}
+		case evWSClose, evError:
+			code := websocket.StatusCode(ev.frame.WSCode)
+			if ev.kind == evError {
+				code = websocket.StatusInternalError
+			} else if code == 0 {
+				code = websocket.StatusNormalClosure
+			}
+			bws.Close(code, truncateReason(firstNonEmpty(ev.frame.Reason, ev.frame.Code)))
 			return
 		}
 	}

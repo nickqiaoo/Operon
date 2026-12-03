@@ -47,9 +47,9 @@ import type { SpecChatRef } from '@shared/spec'
 import { localChat, workspaceBucketKey } from "@/lib/chat-ref"
 
 /** Full-screen pages in the order they are rendered; which is on top comes from the stack, by z-index. */
-const FULL_PAGE_ORDER: readonly FullPageKind[] = ["settings", "plugins", "canvas", "schedule"]
-/** Their names in analytics (the Schedule page predates its name). */
-const FULL_PAGE_ANALYTICS = { settings: "settings", plugins: "plugins", canvas: "canvas", schedule: "cronjob" } as const satisfies Record<FullPageKind, string>
+const FULL_PAGE_ORDER: readonly FullPageKind[] = ["settings"]
+/** Analytics names for overlays. */
+const FULL_PAGE_ANALYTICS = { settings: "settings" } as const satisfies Record<FullPageKind, string>
 
 /**
  * A workspace a task dispatch just provisioned is not in the cached tree yet:
@@ -209,14 +209,13 @@ export default function App() {
   )
   useNativePushNotifications(handleOpenNotification)
 
-  // A full-screen page that opens a chat (a workflow node's, a scheduled run's) closes itself and
-  // lands on that chat's tab; the tab change brings the editor back.
-  const openChatFromPage = useCallback((page: FullPageKind, chatId: number, title?: string, providerId?: string) => {
-    closePage(page)
+  // Reopening the active tab does not trigger the tab-change effect.
+  const openChatFromPage = useCallback((chatId: number, title?: string, providerId?: string) => {
     const tabId = `chat:${chatId}`
     openChatTab(tabId, title, undefined, providerId)
     setTabChatId(tabId, chatId)
-  }, [closePage, openChatTab, setTabChatId])
+    showWorkbench()
+  }, [showWorkbench, openChatTab, setTabChatId])
 
   // Browser Use: let the main-process IAB backend open/close browser tabs.
   // The tabs store only exists here, so main has to ask us. See
@@ -301,43 +300,35 @@ export default function App() {
   const analyticsScreen = topPage ? FULL_PAGE_ANALYTICS[topPage.kind]
     : mainView.kind === 'board' ? mainView.view
     : mainView.kind === 'workbench' ? activeTab?.type ?? 'home'
-    : mainView.kind
+    : mainView.kind === "schedule" ? "cronjob" : mainView.kind
   useEffect(() => { setAnalyticsScreen(analyticsScreen) }, [analyticsScreen])
 
-  // page_opened for the full-screen pages, whichever entry opened them (sidebar, a deep link
-  // from a chat card, Settings → Plugins); page_closed is only defined for Settings and Plugins.
   const trackedPagesRef = useRef<ReadonlySet<FullPageKind>>(new Set())
   useEffect(() => {
     const before = trackedPagesRef.current
     const after = new Set(pages.map((page) => page.kind))
     for (const kind of after) if (!before.has(kind)) trackEvent('page_opened', { page: FULL_PAGE_ANALYTICS[kind] })
     for (const kind of before) {
-      if (!after.has(kind) && (kind === 'settings' || kind === 'plugins')) trackEvent('page_closed', { page: kind })
+      if (!after.has(kind) && kind === 'settings') trackEvent('page_closed', { page: kind })
     }
     trackedPagesRef.current = after
   }, [pages])
+
+  const previousMain = useRef(mainView.kind)
+  useEffect(() => {
+    const kind = mainView.kind
+    if (previousMain.current === kind) return
+    if (previousMain.current === "plugins") trackEvent("page_closed", { page: "plugins" })
+    if (kind === "schedule" || kind === "canvas" || kind === "plugins") {
+      trackEvent("page_opened", { page: kind === "schedule" ? "cronjob" : kind })
+    }
+    previousMain.current = kind
+  }, [mainView.kind])
 
   const renderFullPage = (page: FullPage) => {
     switch (page.kind) {
       case 'settings':
         return <SettingsPage initialTab={page.tab} onBack={() => closePage('settings')} />
-      case 'plugins':
-        return <PluginsPage request={page} onBack={() => closePage('plugins')} />
-      case 'canvas':
-        return (
-          <CanvasPage
-            onBack={() => closePage('canvas')}
-            onOpenChat={(chatId, title, providerId) => openChatFromPage('canvas', chatId, title, providerId)}
-          />
-        )
-      case 'schedule':
-        return (
-          <CronjobPage
-            request={page}
-            onBack={() => closePage('schedule')}
-            onOpenChat={(chatId, title, providerId) => openChatFromPage('schedule', chatId, title, providerId)}
-          />
-        )
     }
   }
 
@@ -381,6 +372,15 @@ export default function App() {
           {/* The Assistant and the Board take over center + right. Like the editor,
               each stays mounted once opened, so switching back keeps its state; the browser
               webview hides itself once its placeholder has no size. */}
+          <KeepAliveView mounted={visited.has('schedule')} active={mainView.kind === 'schedule'} visible={mainView.kind === 'schedule' && !isPageOpen}>
+            <CronjobPage onOpenChat={openChatFromPage} />
+          </KeepAliveView>
+          <KeepAliveView mounted={visited.has('canvas')} active={mainView.kind === 'canvas'} visible={mainView.kind === 'canvas' && !isPageOpen}>
+            <CanvasPage onOpenChat={openChatFromPage} />
+          </KeepAliveView>
+          <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>
+            <PluginsPage />
+          </KeepAliveView>
           <KeepAliveView mounted={visited.has('assistant')} active={mainView.kind === 'assistant'} visible={mainView.kind === 'assistant' && !isPageOpen}>
             <AssistantPage onOpenChat={openChat} />
           </KeepAliveView>
