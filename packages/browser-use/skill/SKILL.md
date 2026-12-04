@@ -19,39 +19,25 @@ Read `await agent.documentation.get("<name>")` only when one of these topics app
 
 ## Connect
 
-Run all browser setup and browser API calls through the `operonrepl` MCP `js` tool. Its visible name may be namespaced, such as `mcp__operonrepl__js`. Do not replace this path with standalone Playwright, shell-launched browsers, or Computer Use.
+Run all browser API calls through the `operonrepl` MCP `js` tool. Its visible name may be namespaced, such as `mcp__operonrepl__js`. Do not replace this path with standalone Playwright, shell-launched browsers, or Computer Use.
 
-`agent` is already installed in every `operonrepl` session before your first line of code runs. Do not import the browser client or write a setup guard; if `agent` is somehow missing, the first tool result of the session says why.
+`cua` and `agent` are already installed in every `operonrepl` session before your first line of code runs. Do not import the browser client or write a setup guard; if they are somehow missing, the first tool result of the session says why.
 
-Bind the in-app browser once, then print and read its complete documentation before the first interaction:
+Open the page, as the only thing in the first call:
 
 ```js
-if (globalThis.iab == null) {
-  globalThis.iab = await agent.browsers.get("iab");
-  nodeRepl.write(await iab.documentation());
-}
+let tab = await cua.createBrowserTab("iab", "http://localhost:3000", { visible: false });
 ```
 
-Before trying to interact with the in-app browser for the first time, you MUST emit and read
-the complete documentation returned by `iab.documentation()` in one go. For the initial
-documentation read, run the exact direct `nodeRepl.write(await iab.documentation());` call
-shown above. Do not assign the documentation to a variable, inspect its length, slice it,
-truncate it, summarize it, or emit only an excerpt. Do not proactively split the
-documentation into pages or chunks. Only if the tool output itself explicitly reports that it
-was truncated may you emit and read smaller chunks until you have read the documentation in
-its entirety.
+The result shows the complete browser documentation, which you must read before the first interaction, and then the page's DOM snapshot. Leave out the URL for an empty tab. Pass `visible: true` when the user wants to see the page. For a tab that is already open, use `cua.listTabs({ browser: "iab" })` and `cua.getTab(id, { browser: "iab" })`.
 
-Once the browser connection is established, reuse `globalThis.iab` across later turns and do
-not reread this skill. Once you have read the browser's complete documentation, do not read it
-again unless you select a different browser. A new user turn does not invalidate the browser
-binding or require another selection or documentation call.
+If the tool output itself explicitly reports that the documentation was truncated, print `await (await agent.browsers.get("iab")).documentation()` in smaller chunks until you have read it in its entirety. Once you have read it, do not read it again unless you select a different browser. A new user turn does not invalidate the browser or the tab.
 
-A tab binding is separate from the browser binding; if a tab was closed or became stale,
-obtain or create another tab without rebuilding the browser runtime.
+`tab` is a normal tab of that documentation: use its Playwright locators, `goto`, `screenshot` and the rest. Three methods are added: `tab.getAXState()` shows the DOM snapshot, `tab.getScreenshot()` shows a screenshot, and `tab.getAXStateAndScreenshot()` shows both. They show their result themselves, so do not write it again. For the browser object itself, such as for `browser.tabs.finalize(...)`, use `let browser = await cua.getBrowser({ id: "iab" })`.
 
-An empty `iab.tabs.list()` or `iab.user.openTabs()` result is normal after tab cleanup and does not invalidate the browser binding. Never call `agent.browsers.get*` merely to recover a tab. Only an explicit browser-disconnected error invalidates `globalThis.iab`; reconnect it once, then obtain a fresh tab.
+If a tab was closed or became stale, open or get another one. An empty tab list is normal after cleanup. Only an explicit browser-disconnected error means the browser has to be selected again.
 
-If discovery or selection fails after setup, read `bootstrap-troubleshooting` before resetting the JavaScript session or trying another browser-control mechanism.
+If discovery or selection fails, read `bootstrap-troubleshooting` before resetting the JavaScript session or trying another browser-control mechanism.
 
 ## Operate
 

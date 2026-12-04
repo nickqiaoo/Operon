@@ -84,6 +84,14 @@ function canConnect(socketPath: string, timeoutMs: number): Promise<boolean> {
   });
 }
 
+/**
+ * How long the agent cursor takes to reach its target. A click waits for it to
+ * arrive, so at the driver's own pace (about 300 ms) the animation was most of
+ * what a click cost. Set here because it applies to every connection; the tool
+ * that changes it later only reaches named sessions, which we do not use.
+ */
+const CURSOR_GLIDE_MS = 80;
+
 export class CuaDriverService {
   readonly binaryPath: string;
   readonly socketPath: string;
@@ -151,7 +159,8 @@ export class CuaDriverService {
     rmSync(this.socketPath, { force: true });
 
     const args = ["serve", "--embedded", "--socket", this.socketPath];
-    if (!this.cursorOverlay) args.push("--no-overlay");
+    if (this.cursorOverlay) args.push("--glide-ms", String(CURSOR_GLIDE_MS));
+    else args.push("--no-overlay");
 
     const child = spawn(this.binaryPath, args, {
       // stdin stays a pipe on purpose: it is the daemon's liveness signal.

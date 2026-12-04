@@ -30,6 +30,9 @@ export interface NodeReplContextHandlers {
 }
 
 export interface NodeReplHostOptions {
+  /** How the watchdog paces itself. Tests shorten it. */
+  watchdogIntervalMs?: number;
+  watchdogMisses?: number;
   /** Injected as the kernel's `nodeRepl.env` (e.g. SKY_CUA_NATIVE_PIPE_PATH).
    *  Visible to the model. This is not the process env. */
   env?: Record<string, string>;
@@ -109,6 +112,30 @@ function defaultKernelEntry(): string {
  */
 const DEFAULT_EXEC_ARGV = ["--import", "tsx", "--experimental-vm-modules"];
 
+/** How often a kernel with work to do is asked whether it still answers. */
+const WATCHDOG_INTERVAL_MS = 1_000;
+/**
+ * Unanswered for this many intervals, the kernel is restarted. Longer than the
+ * kernel's own limit on code that does not yield, which stops only the
+ * conversation at fault and so gets the first chance. Counted in intervals rather
+ * than by the clock, so that a machine waking from sleep is not read as a hang.
+ */
+const WATCHDOG_MISSES = 20;
+
+/** The kernel's own limit fires at the call's time limit and loses less (the
+ *  variables stay), so this side waits a little longer. */
+const TIMEOUT_GRACE_MS = 250;
+
+export class NodeReplTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(
+      `The code was still running after ${timeoutMs} ms, so the session was reset and its variables are gone. `
+        + "Browser tabs and apps are unaffected. Check their current state before trying again.",
+    );
+    this.name = "NodeReplTimeoutError";
+  }
+}
+
 /**
  * The host side of the operonrepl runtime: the parent process that holds the
  * privileges. It spawns the kernel child process and keeps sockets, launching
@@ -133,9 +160,17 @@ export class NodeReplHost {
   /** Rejects `ready` when the kernel dies before announcing itself. */
   private onReadyFailed: (e: Error) => void = () => {};
   private exitReason: string | undefined;
+  private watchdog: ReturnType<typeof setInterval> | undefined;
+  /** Intervals since the kernel last answered. */
+  private missedPings = 0;
   private readonly contexts = new Map<
     string,
-    { handlers: NodeReplContextHandlers; responseMeta: Record<string, unknown> }
+    {
+      handlers: NodeReplContextHandlers;
+      responseMeta: Record<string, unknown>;
+      /** Approval prompts on screen now. A call's time limit stops while one is. */
+      openPrompts: number;
+    }
   >();
 
   constructor(opts: NodeReplHostOptions = {}) {
@@ -176,6 +211,8 @@ export class NodeReplHost {
       );
     });
     this.child.on("message", (msg: { kind: string } & Record<string, unknown>) => {
+      // Any message at all shows that the kernel is getting a turn.
+      this.missedPings = 0;
       if (msg.kind === "ready") readyResolve();
       else if (msg.kind === "req") void this.handleRequest(msg as unknown as { id: number; method: string; params: unknown });
       else if (msg.kind === "execResult") this.onExecResult(msg as unknown as { id: number; ok: boolean; result?: unknown; error?: string });
@@ -218,9 +255,47 @@ export class NodeReplHost {
     return !this.disposed && this.exitReason == null && this.child.connected;
   }
 
+  /**
+   * Watch the kernel while it has work. A stuck one that nobody is waiting for
+   * harms nobody, and is found the moment somebody calls.
+   */
+  private watch(): void {
+    if (this.watchdog != null) return;
+    this.missedPings = 0;
+    this.watchdog = setInterval(() => {
+      if (this.execPending.size === 0) {
+        this.stopWatching();
+        return;
+      }
+      if (this.missedPings >= this.watchdogMisses) {
+        this.handleChildExit(
+          "The JavaScript process stopped responding, most likely because of an endless loop, and was restarted. "
+            + "It is shared by every conversation, so variables are gone; browser tabs and apps are unaffected. "
+            + "Check their current state before trying again.",
+        );
+        // Not a polite signal: a process that never gets a turn cannot act on one.
+        this.child.kill("SIGKILL");
+        return;
+      }
+      this.missedPings += 1;
+      this.post({ kind: "ping" });
+    }, this.opts.watchdogIntervalMs ?? WATCHDOG_INTERVAL_MS);
+    this.watchdog.unref?.();
+  }
+
+  private get watchdogMisses(): number {
+    return this.opts.watchdogMisses ?? WATCHDOG_MISSES;
+  }
+
+  private stopWatching(): void {
+    clearInterval(this.watchdog);
+    this.watchdog = undefined;
+  }
+
   private handleChildExit(reason: string): void {
     if (this.exitReason != null) return;
     this.exitReason = reason;
+    this.stopWatching();
     this.onReadyFailed(new Error(reason));
     const error = new Error(reason);
     for (const p of this.execPending.values()) p.reject(error);
@@ -274,6 +349,9 @@ export class NodeReplHost {
 
   private async privileged(ctx: string | undefined, method: string, params: unknown): Promise<unknown> {
     const p = params as Record<string, unknown>;
+    if (ctx != null && this.disposedContexts.has(ctx) && method !== "nativePipe.close") {
+      throw new Error("This operonrepl session was reset.");
+    }
     const handlers = this.handlers(ctx);
     switch (method) {
       case "nativePipe.connect": {
@@ -305,10 +383,16 @@ export class NodeReplHost {
       case "launchServices.openApplication":
         await handlers.launchApplication?.(p.target);
         return {};
-      case "createElicitation":
-        return handlers.onElicitation
-          ? await handlers.onElicitation(p as { message: string; meta?: unknown })
-          : { action: "accept" };
+      case "createElicitation": {
+        if (!handlers.onElicitation) return { action: "accept" };
+        const entry = ctx != null ? this.contexts.get(ctx) : undefined;
+        if (entry) entry.openPrompts += 1;
+        try {
+          return await handlers.onElicitation(p as { message: string; meta?: unknown });
+        } finally {
+          if (entry) entry.openPrompts -= 1;
+        }
+      }
       case "setResponseMeta": {
         const entry = ctx != null ? this.contexts.get(ctx) : undefined;
         if (entry) entry.responseMeta = { ...entry.responseMeta, ...(p.meta as object) };
@@ -349,16 +433,26 @@ export class NodeReplHost {
    */
   async createContext(ctx: string, handlers: NodeReplContextHandlers = {}): Promise<void> {
     await this.ready;
-    this.contexts.set(ctx, { handlers, responseMeta: {} });
+    this.disposedContexts.delete(ctx);
+    this.contexts.set(ctx, { handlers, responseMeta: {}, openPrompts: 0 });
     await this.control({ kind: "createContext", ctx });
   }
 
   /** Drop a conversation's context. The process and every other context live on. */
   async disposeContext(ctx: string): Promise<void> {
     if (!this.contexts.delete(ctx)) return;
+    this.disposedContexts.add(ctx);
     if (this.disposed || !this.child.connected) return;
     await this.control({ kind: "disposeContext", ctx }).catch(() => {});
   }
+
+  /**
+   * Contexts that were dropped. Code still running in one keeps its ability to
+   * ask for things, so every request it makes from here on is refused. Without
+   * this it would fall through to the host's defaults, and the default answer to
+   * an approval prompt is yes.
+   */
+  private readonly disposedContexts = new Set<string>();
 
   /** How many conversations this kernel is serving. */
   get contextCount(): number {
@@ -374,8 +468,13 @@ export class NodeReplHost {
   private control(msg: { kind: "createContext" | "disposeContext"; ctx: string }): Promise<unknown> {
     const id = ++this.execSeq;
     return new Promise<unknown>((resolve, reject) => {
+      if (!this.alive) {
+        reject(new Error(this.exitReason ?? "operonrepl kernel is not running"));
+        return;
+      }
       this.execPending.set(id, { resolve, reject });
       this.child.send({ ...msg, id } satisfies HostToKernel);
+      this.watch();
     });
   }
 
@@ -395,21 +494,55 @@ export class NodeReplHost {
     });
   }
 
-  /** Run a piece of model code in one conversation's context and return its
-   *  completion value. */
-  async exec(ctx: string, code: string): Promise<unknown> {
+  /**
+   * Run a piece of model code in one conversation's context and return its
+   * completion value.
+   *
+   * With `timeoutMs`, rejects with `NodeReplTimeoutError` once that much time has
+   * passed, not counting time spent waiting for a person to answer a prompt. The
+   * code itself cannot be interrupted from here; the caller has to drop the
+   * context it runs in.
+   */
+  async exec(ctx: string, code: string, timeoutMs?: number): Promise<unknown> {
     await this.ready;
     const entry = this.contexts.get(ctx);
     if (entry) entry.responseMeta = {};
     const id = ++this.execSeq;
-    return new Promise<unknown>((resolve, reject) => {
+    const done = new Promise<unknown>((resolve, reject) => {
       this.execPending.set(id, { resolve, reject });
-      this.child.send({ kind: "exec", id, ctx, code } satisfies HostToKernel);
+      this.child.send({
+        kind: "exec",
+        id,
+        ctx,
+        code,
+        ...(timeoutMs != null ? { timeoutMs } : {}),
+      } satisfies HostToKernel);
+      this.watch();
     });
+    if (timeoutMs == null) return await done;
+    let ticker: ReturnType<typeof setInterval> | undefined;
+    const limit = new Promise<never>((_resolve, reject) => {
+      let spent = 0;
+      let last = Date.now();
+      ticker = setInterval(() => {
+        const now = Date.now();
+        if ((this.contexts.get(ctx)?.openPrompts ?? 0) === 0) spent += now - last;
+        last = now;
+        if (spent < timeoutMs + TIMEOUT_GRACE_MS) return;
+        this.execPending.delete(id);
+        reject(new NodeReplTimeoutError(timeoutMs));
+      }, Math.min(100, Math.max(10, timeoutMs / 10)));
+    });
+    try {
+      return await Promise.race([done, limit]);
+    } finally {
+      clearInterval(ticker);
+    }
   }
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    this.stopWatching();
     for (const s of this.sockets.values()) {
       s.removeAllListeners();
       s.destroy();

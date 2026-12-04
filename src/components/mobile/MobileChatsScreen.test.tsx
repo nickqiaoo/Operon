@@ -9,13 +9,17 @@ import { MobileChatsScreen } from "./MobileChatsScreen"
 
 const fixtures = vi.hoisted(() => ({
   editor: {
-    tabs: [], currentWorkspaceId: 1, currentNodeId: "headless", createChatTab: vi.fn(() => "draft"), setActiveTab: vi.fn(),
+    tabs: [] as { id: string; type: "chat"; title: string; chatId: number }[], currentWorkspaceId: 1, currentNodeId: "headless", createChatTab: vi.fn(() => "draft"), setActiveTab: vi.fn(),
   },
   localProviders: vi.fn(),
   remoteProviders: vi.fn(),
   remoteModels: vi.fn(),
   presentAgentSheet: vi.fn(async () => {}),
   native: false,
+  ios: false,
+  swipe: undefined as ((event: { id: string; gesture: string; phase: "begin" | "cancel" | "commit" }) => void) | undefined,
+  setChatSwipeTarget: vi.fn(async () => {}),
+  finishChatSwipe: vi.fn(async () => {}),
   onAgentPicked: undefined as ((event: { id: string }) => void) | undefined,
 }))
 
@@ -29,11 +33,18 @@ vi.mock("@/stores/editor-store", () => ({
   }),
 }))
 vi.mock("@/lib/native", () => ({
+  nativePlatform: () => fixtures.ios ? "ios" : "web",
   hasNativeTabBar: () => fixtures.native,
   NativeShell: {
     presentAgentSheet: fixtures.presentAgentSheet,
-    addListener: async (_name: string, listener: typeof fixtures.onAgentPicked) => {
-      fixtures.onAgentPicked = listener
+    setChatSwipeTarget: fixtures.setChatSwipeTarget,
+    finishChatSwipe: fixtures.finishChatSwipe,
+    addListener: async (name: string, listener: typeof fixtures.onAgentPicked | typeof fixtures.swipe) => {
+      if (name === "chatSwipe") {
+        fixtures.swipe = listener as typeof fixtures.swipe
+        return { remove: async () => { fixtures.swipe = undefined } }
+      }
+      fixtures.onAgentPicked = listener as typeof fixtures.onAgentPicked
       return { remove: async () => { fixtures.onAgentPicked = undefined } }
     },
   },
@@ -41,7 +52,7 @@ vi.mock("@/lib/native", () => ({
 vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: () => ({ items: [] }) }))
 vi.mock("@/lib/spec-queries", () => ({ specKeys: {} }))
 vi.mock("@/hooks/useAndroidBackButton", () => ({ useBackHandler: () => {} }))
-vi.mock("@/components/editor/ChatPanel", () => ({ ChatPanel: () => null }))
+vi.mock("@/components/editor/ChatPanel", () => ({ ChatPanel: () => <textarea aria-label="Draft" /> }))
 vi.mock("@/components/editor/components/ModelSelectorPanel", () => ({ ProviderIcon: () => null }))
 vi.mock("./MobileSpecChatsList", () => ({ MobileSpecChatsList: () => null }))
 vi.mock("./MobileSheet", () => ({ MobileSheet: ({ open, children }: { open: boolean; children: ReactNode }) => open ? children : null }))
@@ -54,6 +65,8 @@ let container: HTMLDivElement
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   vi.clearAllMocks()
+  fixtures.ios = false
+  fixtures.editor.tabs = []
   fixtures.native = false
   fixtures.remoteProviders.mockResolvedValue([
     { id: "codex", label: "Codex", logo: "codex", available: false },
@@ -105,4 +118,36 @@ it("passes availability to the native picker and rejects a disabled agent event"
   await act(async () => button("New chat").click())
   await act(async () => fixtures.onAgentPicked?.({ id: "custom" }))
   expect(fixtures.editor.createChatTab).toHaveBeenCalledWith("custom", "Chat")
+})
+
+it("reveals the existing list, preserves the chat on cancellation, and leaves on commit", async () => {
+  fixtures.ios = true
+  fixtures.native = true
+  fixtures.editor.tabs = [{ id: "chat:1", type: "chat", title: "First chat", chatId: 1 }]
+  await act(async () => root.render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en"><MobileChatsScreen onOpenSpecChat={() => {}} /></IntlProvider>
+    </QueryClientProvider>,
+  ))
+  const row = button("First chat")
+  await act(async () => row.click())
+  const draft = container.querySelector("textarea")!
+  draft.value = "Keep this draft"
+  const swipe = async (gesture: string, phase: "begin" | "cancel" | "commit") => {
+    await act(async () => fixtures.swipe?.({ id: "chat:1", gesture, phase }))
+  }
+  expect(fixtures.setChatSwipeTarget).toHaveBeenCalledWith({ id: "chat:1" })
+  await swipe("first", "begin")
+  expect(row.closest("[inert]")).toBeNull()
+  expect(draft.closest("[inert]")).not.toBeNull()
+  await swipe("first", "cancel")
+  expect(container.querySelector("textarea")).toBe(draft)
+  expect(draft.value).toBe("Keep this draft")
+  expect(draft.closest("[inert]")).toBeNull()
+  await swipe("second", "begin")
+  await swipe("first", "commit")
+  expect(container.querySelector("textarea")).toBe(draft)
+  await swipe("second", "commit")
+  expect(container.querySelector("textarea")).toBeNull()
+  expect(button("First chat")).toBe(row)
 })

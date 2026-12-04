@@ -192,7 +192,7 @@ export function buildMcpServersForCli(
   // being gated on embedding config above.
   //
   // Note this is an OR, not one MCP per feature. operonrepl is a single server
-  // exposing `js` and `js_reset`, and Computer Use (`computer.*`), Browser Use and
+  // exposing `js` and `js_reset`, and Computer Use (`cua.getApp`), Browser Use and
   // Chrome (both `agent.browsers`, differing only in backend) all live inside the
   // same kernel. There is no such thing as "the Computer Use MCP": if any one of
   // them is on, operonrepl has to be mounted, or that feature's skill will tell the

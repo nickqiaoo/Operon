@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createNodeReplFacade, type SendRequest } from "./facade.ts";
+import { persistBindings } from "./persist-bindings.ts";
 import type { HostToKernel, KernelInit, PrivilegedMethod } from "../ipc.ts";
 
 // Entry point for the kernel child process: model code runs inside a
@@ -148,21 +149,23 @@ function createContext(id: string): ContextState {
     // a gated `require` is still outstanding).
   });
 
-  // This global used to have a different name. A bare ReferenceError tells the
-  // model nothing, and its context may still carry skill text using the old name,
-  // so raise an error it can correct itself from rather than keeping the old name
-  // alive.
-  Object.defineProperty(sandbox, "sky", {
-    configurable: true,
-    get() {
-      throw new Error(
-        "`sky` no longer exists — Operon's Computer Use client is `computer` "
-          + "(e.g. computer.get_app_state({ app: \"Safari\" })).",
-      );
-    },
-  });
-
-  applyComputerClient(sandbox);
+  // Globals the API used to go by. A bare ReferenceError tells the model nothing,
+  // and its context may still carry instructions that name the old one, so using
+  // it raises an error it can correct itself from. An object rather than a
+  // throwing accessor: the vm swallows what an accessor on its global throws and
+  // reports the name as undefined. It can be assigned over like any variable.
+  for (const name of ["computer", "sky"]) {
+    sandbox[name] = new Proxy(Object.create(null) as object, {
+      get(_target, property) {
+        // Probes by the runtime itself (awaiting, printing), not uses of the API.
+        if (typeof property === "symbol" || property === "then" || property === "toJSON") return undefined;
+        throw new Error(
+          `\`${name}\` no longer exists. Get an app with \`let app = await cua.getApp("Safari")\` and call its methods, `
+            + "such as app.getAXState() and app.click(42). The first cua call shows the documentation.",
+        );
+      },
+    });
+  }
 
   const state: ContextState = { id, sandbox, requestMeta: init.requestMeta };
   contexts.set(id, state);
@@ -239,7 +242,21 @@ function assertTrustedImport(specifier: string): void {
   );
 }
 
-async function exec(id: number, ctxId: string, code: string) {
+/**
+ * How long model code may run without yielding. Every conversation shares this
+ * thread, so for that long nobody else's code runs either.
+ *
+ * It covers the code up to its first `await`, which is where an endless loop
+ * usually is. One that starts later, after an `await` or in a timer, cannot be
+ * interrupted from in here; the host's watchdog restarts the process for that.
+ */
+const SYNC_LIMIT_MS = 10_000;
+
+function isSyncTimeout(error: unknown): boolean {
+  return (error as { code?: unknown } | null)?.code === "ERR_SCRIPT_EXECUTION_TIMEOUT";
+}
+
+async function exec(id: number, ctxId: string, code: string, timeoutMs?: number) {
   const state = contexts.get(ctxId);
   if (!state) {
     process.send!({
@@ -250,8 +267,15 @@ async function exec(id: number, ctxId: string, code: string) {
     });
     return;
   }
+  const syncLimit = Math.min(SYNC_LIMIT_MS, Math.max(1, Math.ceil(timeoutMs ?? SYNC_LIMIT_MS)));
   try {
-    const src = `(async () => {\n${code}\n})()`;
+    const { source, names } = persistBindings(code);
+    // Declared before anything runs, so an assignment reaches the global even
+    // from strict code, and a name whose initialiser fails is still defined.
+    for (const name of names) {
+      if (!(name in state.sandbox)) state.sandbox[name] = undefined;
+    }
+    const src = `(async () => {\n${source}\n})()`;
     const script = new vm.Script(src, {
       filename: "node-repl.js",
       // `import(x)` in model code lands here: check the allowlist first, then let
@@ -275,7 +299,7 @@ async function exec(id: number, ctxId: string, code: string) {
     // Everything downstream — `send`, `requestMeta`, socket scopes — reads the
     // store this establishes. It survives the awaits inside model code.
     const value = await currentCtx.run(state, async () => {
-      const v = await script.runInContext(state.sandbox);
+      const v = await script.runInContext(state.sandbox, { timeout: syncLimit });
       await runAfterSubmittedCodeHooks(state);
       return v;
     });
@@ -285,9 +309,20 @@ async function exec(id: number, ctxId: string, code: string) {
       kind: "execResult",
       id,
       ok: false,
-      error: formatNodeReplError(e),
+      error: isSyncTimeout(e)
+        ? `The code ran for ${syncLimit} ms without yielding, so it was stopped; check it for an endless loop. Variables are kept.`
+        : formatNodeReplError(e),
     });
   }
+}
+
+// Model code can leave promises and timers behind, and a call that ran out of time
+// leaves everything it was doing. One of those failing with nobody awaiting it
+// must not end the process: it is every other conversation's kernel too.
+for (const event of ["unhandledRejection", "uncaughtException"] as const) {
+  process.on(event, (error: unknown) => {
+    process.stderr.write(`operonrepl: ${event} in model code: ${formatNodeReplError(error)}\n`);
+  });
 }
 
 process.on("message", (msg: HostToKernel) => {
@@ -304,7 +339,10 @@ process.on("message", (msg: HostToKernel) => {
       dispatchConnectionEvent(msg);
       break;
     case "exec":
-      void exec(msg.id, msg.ctx, msg.code);
+      void exec(msg.id, msg.ctx, msg.code, msg.timeoutMs);
+      break;
+    case "ping":
+      process.send!({ kind: "pong" });
       break;
     case "createContext": {
       if (!contexts.has(msg.ctx)) createContext(msg.ctx);
@@ -332,61 +370,5 @@ function safeStringify(x: unknown): string {
   }
 }
 
-// Preload the Mac window client and inject it into the vm sandbox so the model
-// can call `computer.*`. The skill's bootstrap check
-// `if (!globalThis.computer) {...}` short-circuits as a result.
-//
-// Since 2026-07-17 this is our own `../computer/` implementation rather than a
-// vendored bundle. The reason was legal, not aesthetic: the vendored package is
-// proprietary and its NOTICE forbids redistributing it with a product. Our
-// implementation was validated frame by frame against the reference
-// (sky-differential: 50 frames, zero differences, matching return
-// values), and the vendored copy is kept only as a test oracle, never on the
-// product path.
-//
-// Note the client runs in the kernel realm, here, and reads the full nodeRepl
-// from globalThis, nativePipe included. Model code sits in the vm sandbox with
-// the restricted object. That privilege split does not loosen just because the
-// code became ours.
-/**
- * The Mac window client, loaded once for the whole process and injected into
- * every context as `computer`.
- *
- * Loading it per context would be waste, not safety: it is a stateless façade
- * over the shared Swift engine and reads its session from `requestMeta`, which
- * already resolves per context.
- *
- * Note the client runs in the kernel realm, here, and reads the full nodeRepl
- * from globalThis, nativePipe included. Model code sits in the vm sandbox with
- * the restricted object. That privilege split does not loosen just because the
- * code became ours.
- *
- * Since 2026-07-17 this is our own `../computer/` implementation rather than a
- * vendored bundle. The reason was legal, not aesthetic: the vendored package is
- * proprietary and its NOTICE forbids redistributing it with a product. Our
- * implementation was validated frame by frame against the reference
- * (sky-differential: 50 frames, zero differences, matching return values), and
- * the vendored copy is kept only as a test oracle, never on the product path.
- */
-let computerClient: unknown;
-let computerLoadError: string | undefined;
-
-/** Give one context its `computer`, or the reason it has none. A load failure
- *  must not block the runtime; the model gets a clear error when it calls it. */
-function applyComputerClient(sandbox: Record<string, unknown>): void {
-  if (computerLoadError != null) sandbox.__computerLoadError = computerLoadError;
-  else sandbox.computer = computerClient;
-}
-
-void (async () => {
-  try {
-    const mod = await import("../computer/index.ts");
-    computerClient = mod.computer;
-  } catch (e) {
-    computerLoadError = e instanceof Error ? (e.stack ?? e.message) : String(e);
-  } finally {
-    // The host waits for this before creating any context, so every context
-    // built afterwards sees a settled client.
-    process.send!({ kind: "ready" });
-  }
-})();
+// The host waits for this before creating any context.
+process.send!({ kind: "ready" });

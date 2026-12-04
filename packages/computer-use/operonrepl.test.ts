@@ -18,19 +18,21 @@ describe("operonrepl public tool contract", () => {
       expect(client.getServerVersion()?.name).toBe("operonrepl");
       const { tools } = await client.listTools();
       expect(tools.map((tool) => tool.name)).toEqual(["js", "js_reset"]);
+      expect(Object.keys(tools[0]!.inputSchema.properties!)).toEqual(["code", "title", "timeout_ms"]);
       for (const tool of tools) {
         expect(tool.description).toContain("operonrepl");
         expect(tool.description).not.toContain("node_repl");
       }
-      await client.callTool({ name: "js", arguments: { source: 'globalThis.saved = "retained";' } });
-      const before = await client.callTool({ name: "js", arguments: { source: "nodeRepl.write(globalThis.saved);" } });
+      await client.callTool({ name: "js", arguments: { code: 'let saved = "retained";', title: "Saving" } });
+      const before = await client.callTool({ name: "js", arguments: { code: "nodeRepl.write(saved);" } });
       expect(before.isError).not.toBe(true);
       expect(before.content).toEqual([{ type: "text", text: "retained" }]);
       const reset = await client.callTool({ name: "js_reset", arguments: {} });
       expect(reset.isError).not.toBe(true);
       expect(reset.content).toEqual([{ type: "text", text: "operonrepl session reset. Browser tabs and apps are unaffected." }]);
-      const after = await client.callTool({ name: "js", arguments: { source: "return typeof globalThis.saved;" } });
+      const after = await client.callTool({ name: "js", arguments: { source: "return typeof saved;" } });
       expect(after.isError).not.toBe(true);
+      // `source` is the argument's old name, still accepted.
       expect(after.content).toEqual([{ type: "text", text: "undefined" }]);
     } finally {
       await client.close();

@@ -15,7 +15,7 @@ import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
 import { ChatPanel } from "@/components/editor/ChatPanel"
-import { hasNativeTabBar, NativeShell } from "@/lib/native"
+import { hasNativeTabBar, NativeShell, nativePlatform } from "@/lib/native"
 import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
 import { providerLogoName } from "@/lib/provider-logos"
 import { AgentAvatar } from "@/components/icons/AgentAvatar"
@@ -24,6 +24,8 @@ import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChat
 import { formatRelativeTime } from "@/lib/format"
 import { specKeys } from "@/lib/spec-queries"
 import { PullToRefresh } from "./PullToRefresh"
+import { useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
+import { PageVisibleContext } from "@/lib/page-visibility"
 import { getChatDraft } from "@/lib/chat-drafts"
 
 const OPERON_PROVIDER_ID = "custom"
@@ -111,6 +113,9 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   })
   const providers = providersQuery.isSuccess ? providersQuery.data : []
   const operonModels = operonModelsQuery.isSuccess ? operonModelsQuery.data : undefined
+  const ios = nativePlatform() === "ios"
+  const overlays = useNativeShellOverlayCount()
+  const [previewId, setPreviewId] = useState<string | null>(null)
   const nativePickerRequested = useRef(false)
   const emptyPickerText = (failed: boolean) => failed
     ? intl.formatMessage({ id: "mobile.chats.agentsLoadFailed", defaultMessage: "Could not load agents." })
@@ -137,7 +142,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     nodeId,
     tp: currentWorkspaceId == null ? "chat" : undefined,
     pageSize: CHATS_PAGE_SIZE,
-    enabled: specId == null && openId === null,
+    enabled: specId == null && (openId === null || previewId === openId),
     staleTime: 0,
   })
 
@@ -171,7 +176,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
 
   // Tell the shell to go chrome-less while a conversation is open, and to come
   // back when we leave it — including via unmount (switching bottom tabs).
-  const immersive = openTab !== null
+  const immersive = openTab !== null && previewId !== openTab.id
   useEffect(() => {
     onImmersiveChange?.(immersive)
   }, [immersive, onImmersiveChange])
@@ -202,6 +207,44 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
 
   // Android back leaves the conversation instead of the app.
   useBackHandler(immersive, leaveChat)
+
+  // A native snapshot follows the finger. Reveal the list underneath without
+  // unmounting the transcript or discarding an unsent draft on cancellation.
+  const swipeTarget = ios && !pickerOpen && overlays === 0 ? openTab?.id : undefined
+  useEffect(() => {
+    if (!swipeTarget) return
+    let active = true
+    let gesture: string | undefined
+    const listener = NativeShell.addListener("chatSwipe", (event) => {
+      if (!active || event.id !== swipeTarget || openIdRef.current !== swipeTarget) return
+      if (event.phase === "begin") {
+        gesture = event.gesture
+        setPreviewId(swipeTarget)
+      } else if (gesture === event.gesture) {
+        gesture = undefined
+        setPreviewId(null)
+        if (event.phase === "commit") {
+          discardRef.current(swipeTarget)
+          setOpenId(null)
+        } else {
+          // Give WebKit a frame to paint the restored chat before UIKit
+          // removes its cover. A stale acknowledgement cannot end a new drag.
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            void NativeShell.finishChatSwipe({ gesture: event.gesture }).catch(() => {})
+          }))
+        }
+      }
+    })
+    void listener.then(() => {
+      if (active) return NativeShell.setChatSwipeTarget({ id: swipeTarget })
+    }).catch(() => {})
+    return () => {
+      active = false
+      setPreviewId(null)
+      void NativeShell.setChatSwipeTarget({ id: null }).catch(() => {})
+      void listener.then((handle) => handle.remove()).catch(() => {})
+    }
+  }, [swipeTarget])
 
   // Inbox deep-link: open the target chat's conversation directly (mirrors
   // openHistory). ChatPanel loads the transcript from the DB chat id. One-shot —
@@ -348,86 +391,83 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     </MobileSheet>
   )
 
-  if (openTab) {
-    const floatingButton =
-      "absolute z-30 grid size-9 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-muted/60"
-    return (
-      <div className="relative flex h-full flex-col">
-        {/* Dim, don't cover: the transcript stays visible under the status
-            bar (as in ChatGPT), just pressed towards the page color so the
-            clock and the floating back button read over it. */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-20"
-          style={{
-            height: "calc(env(safe-area-inset-top) + 2.5rem)",
-            background:
-              "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 82%, transparent) 0%, color-mix(in srgb, var(--color-background) 55%, transparent) env(safe-area-inset-top), transparent 100%)",
-          }}
-        />
-        {/* In the packaged apps the back button is the native top bar's (see
-            MobileApp / NativeShell); it reaches us through the back-handler
-            stack registered above. */}
-        {!hasNativeTabBar() && (
+  const floatingButton =
+    "absolute z-30 grid size-9 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-muted/60"
+  const conversation = openTab && (
+    <div className={cn("absolute inset-0 flex flex-col bg-background", !immersive && "invisible")} inert={!immersive}>
+      {/* Dim, don't cover: the transcript stays visible under the status
+          bar (as in ChatGPT), just pressed towards the page color so the
+          clock and the floating back button read over it. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 z-20"
+        style={{
+          height: "calc(env(safe-area-inset-top) + 2.5rem)",
+          background:
+            "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 82%, transparent) 0%, color-mix(in srgb, var(--color-background) 55%, transparent) env(safe-area-inset-top), transparent 100%)",
+        }}
+      />
+      {/* In the packaged apps the back button is the native top bar's (see
+          MobileApp / NativeShell); it reaches us through the back-handler
+          stack registered above. */}
+      {!hasNativeTabBar() && (
+      <button
+        type="button"
+        onClick={leaveChat}
+        aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
+        // Same translucent treatment as the metrics pills above the composer:
+        // `bg-background/70`, no backdrop blur, so every floating control in
+        // the conversation reads the same way over the transcript.
+        className={cn(floatingButton, "left-2")}
+        style={{ top: "calc(env(safe-area-inset-top) + 0.25rem)" }}
+      >
+        <ArrowLeft className="size-5" />
+      </button>
+      )}
+      {/* On the right, as in ChatGPT: New chat, then the Session panel (which
+          holds the context and quota read-outs too), sharing one capsule.
+          The apps put both in the native bar. */}
+      {!hasNativeTabBar() && (
+      <div
+        className="absolute right-2 z-30 flex h-9 items-center rounded-full border border-border/50 bg-background/70 px-0.5 text-muted-foreground"
+        style={{ top: "calc(env(safe-area-inset-top) + 0.25rem)" }}
+      >
+        {specId == null && (
         <button
           type="button"
-          onClick={leaveChat}
-          aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
-          // Same translucent treatment as the metrics pills above the composer:
-          // `bg-background/70`, no backdrop blur, so every floating control in
-          // the conversation reads the same way over the transcript.
-          className={cn(floatingButton, "left-2")}
-          style={{ top: "calc(env(safe-area-inset-top) + 0.25rem)" }}
+          onClick={newChatFromOpenChat}
+          aria-label={intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })}
+          className="grid size-8 place-items-center rounded-full active:bg-muted/60"
         >
-          <ArrowLeft className="size-5" />
+          <SquarePen className="size-[18px]" />
         </button>
         )}
-        {/* On the right, as in ChatGPT: New chat, then the Session panel (which
-            holds the context and quota read-outs too), sharing one capsule.
-            The apps put both in the native bar. */}
-        {!hasNativeTabBar() && (
-        <div
-          className="absolute right-2 z-30 flex h-9 items-center rounded-full border border-border/50 bg-background/70 px-0.5 text-muted-foreground"
-          style={{ top: "calc(env(safe-area-inset-top) + 0.25rem)" }}
+        {sessionPanelOffered && (
+        <button
+          type="button"
+          onClick={() => setSessionPanelOpen(true)}
+          aria-label={intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" })}
+          className="grid size-8 place-items-center rounded-full active:bg-muted/60"
         >
-          {specId == null && (
-          <button
-            type="button"
-            onClick={newChatFromOpenChat}
-            aria-label={intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })}
-            className="grid size-8 place-items-center rounded-full active:bg-muted/60"
-          >
-            <SquarePen className="size-[18px]" />
-          </button>
-          )}
-          {sessionPanelOffered && (
-          <button
-            type="button"
-            onClick={() => setSessionPanelOpen(true)}
-            aria-label={intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" })}
-            className="grid size-8 place-items-center rounded-full active:bg-muted/60"
-          >
-            <SessionPanelIcon className="size-[18px]" />
-          </button>
-          )}
-        </div>
+          <SessionPanelIcon className="size-[18px]" />
+        </button>
         )}
-        <div className="min-h-0 flex-1">
-          {/* Keyed like the desktop tabs (App.tsx): starting a new chat from
-              inside one (the native compose button) must mount a fresh panel.
-              Reused, it kept the old chat's state and never restored the
-              last-used mode / effort, which is read once, on mount. */}
-          <ChatPanel
-            key={openTab.mountRev ? `${openTab.id}#${openTab.mountRev}` : openTab.id}
-            chatId={openTab.id}
-            providerId={openTab.providerId}
-            mobileKeyboardOpen={keyboardOpen}
-          />
-        </div>
-        {pickerSheet}
       </div>
-    )
-  }
+      )}
+      <div className="min-h-0 flex-1">
+        {/* Keyed like the desktop tabs (App.tsx): starting a new chat from
+            inside one (the native compose button) must mount a fresh panel.
+            Reused, it kept the old chat's state and never restored the
+            last-used mode / effort, which is read once, on mount. */}
+        <ChatPanel
+          key={openTab.mountRev ? `${openTab.id}#${openTab.mountRev}` : openTab.id}
+          chatId={openTab.id}
+          providerId={openTab.providerId}
+          mobileKeyboardOpen={keyboardOpen}
+        />
+      </div>
+    </div>
+  )
 
   const isEmpty = specId == null && !loading && liveTabs.length === 0 && history.length === 0
 
@@ -438,8 +478,8 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       ? queryClient.refetchQueries({ queryKey: specKeys.view(specId) })
       : refreshHistory()
 
-  return (
-    <div className="flex h-full flex-col">
+  const list = (ios || !openTab) && (
+    <div className={cn("flex h-full flex-col", immersive && "invisible")} inert={immersive}>
       <MobileHeader
         actions={specId != null ? [] : [{
           id: "new",
@@ -522,6 +562,13 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
         </PullToRefresh>
       )}
 
+    </div>
+  )
+
+  return (
+    <div className="relative h-full">
+      {list}
+      <PageVisibleContext value={immersive}>{conversation}</PageVisibleContext>
       {pickerSheet}
     </div>
   )

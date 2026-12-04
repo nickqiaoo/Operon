@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CuaDaemonTransport } from "./daemon.ts";
-import { CuaDriverBackend } from "./backend.ts";
+import { CuaDriverBackend, translateDriverMessage } from "./backend.ts";
 import type { NativePipeConnection } from "../wire.ts";
 
 /** A NativePipeConnection whose peer is a scripted responder. */
@@ -242,10 +242,15 @@ function backendWith(
         return;
       }
       calls.push({ name: request.name, args: request.args });
+      const scripted = script(request.name, request.args);
+      if (scripted instanceof Error) {
+        peer.reply({ ok: true, result: { isError: true, content: [{ type: "text", text: scripted.message }] } });
+        return;
+      }
       peer.reply({
         ok: true,
         result: {
-          structuredContent: script(request.name, request.args),
+          structuredContent: scripted,
           ...(request.name === "get_window_state" && image ? { content: [{ type: "image", ...image }] } : {}),
         },
       });
@@ -331,6 +336,28 @@ describe("CuaDriverBackend app resolution", () => {
     expect(calls.some((c) => c.name === "click" || c.name === "get_window_state")).toBe(false);
   });
 
+  it("addresses the frontmost of several windows, where a higher z_index is nearer", async () => {
+    const own = (window_id: number, z_index: number | null, extra: Record<string, unknown> = {}) =>
+      ({ pid: 42, window_id, is_on_screen: true, layer: 0, z_index, ...extra });
+    const { backend, calls } = backendWith((name) => {
+      if (name === "list_apps") return APPS;
+      if (name === "list_windows") {
+        return {
+          windows: [
+            own(1, 0),
+            own(2, 5),
+            own(3, null),
+            own(4, 9, { kind: "window_sharing_indicator" }),
+          ],
+        };
+      }
+      return {};
+    });
+    await backend.getAppState({ app: "Calculator" });
+    const read = calls.find((c) => c.name === "get_window_state");
+    expect(read?.args).toMatchObject({ pid: 42, window_id: 2 });
+  });
+
   it("launches an installed app that is not running, like the Swift engine does", async () => {
     let launched = false;
     const { backend, calls } = backendWith((name, args) => {
@@ -399,109 +426,34 @@ function withSnapshot(name: string): unknown {
 }
 
 describe("CuaDriverBackend action mapping", () => {
-  it("addresses the resolved window's pid and passes the element as a token", async () => {
+  it("addresses the window that was read and passes the element as a token", async () => {
     const { backend, calls } = backendWith(withSnapshot);
-    await backend.click({ app: "com.apple.calculator", elementIndex: 3 });
-    const click = calls.find((c) => c.name === "click");
-    expect(click?.args).toMatchObject({ pid: 42, element_token: "s00000001:3", button: "left", count: 1 });
-  });
-
-  it("passes an AX action straight through to click, no translation table", async () => {
-    for (const action of ["press", "show_menu", "pick", "confirm", "cancel", "open"] as const) {
-      const { backend, calls } = backendWith(withSnapshot);
-      await backend.click({ app: "Calculator", elementIndex: 1, action });
-      expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ action });
-    }
-  });
-
-  it("refuses an AX action addressed by coordinates, which the daemon cannot honour", async () => {
-    const { backend, calls } = backendWith((name) => (name === "list_apps" ? APPS : WINDOWS));
-    await expect(
-      backend.click({ app: "Calculator", x: 10, y: 10, action: "show_menu" }),
-    ).rejects.toThrow(/requires element_index/);
-    expect(calls.some((c) => c.name === "click")).toBe(false);
-  });
-
-  it("raises a window through bring_to_front, its own method now", async () => {
-    const { backend, calls } = backendWith((name) => (name === "list_apps" ? APPS : WINDOWS));
-    await backend.bringToFront({ app: "Calculator" });
-    expect(calls.some((c) => c.name === "click")).toBe(false);
-    expect(calls.find((c) => c.name === "bring_to_front")?.args).toMatchObject({ pid: 42, window_id: 7 });
-  });
-
-  it("normalises mouse buttons and scroll directions to the driver's spelling", async () => {
-    const { backend, calls } = backendWith(withSnapshot);
-    await backend.click({ app: "Calculator", elementIndex: 1, mouseButton: "r" });
-    await backend.scroll({ app: "Calculator", direction: "d", elementIndex: 1, pages: 2 });
-    expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ button: "right" });
-    expect(calls.find((c) => c.name === "scroll")?.args).toMatchObject({ direction: "down", amount: 2, by: "page" });
-  });
-
-  it("rejects a click with neither an element nor a point", async () => {
-    const { backend } = backendWith((name) => (name === "list_apps" ? APPS : WINDOWS));
-    await expect(backend.click({ app: "Calculator" })).rejects.toThrow(/element_index or x and y/);
-  });
-
-  it("carries the snapshot in the token on element-indexed actions", async () => {
-    // The driver refuses a token from a superseded snapshot. That refusal is what
-    // stands in for the automatic intervention detection this migration drops.
-    const { backend, calls } = backendWith((name) => {
-      if (name === "list_apps") return APPS;
-      if (name === "list_windows") return WINDOWS;
-      return { snapshot_id: "sdeadbeef", elements: [{ element_index: 0, role: "AXWindow" }] };
-    });
     await backend.getAppState({ app: "Calculator" });
-    await backend.click({ app: "Calculator", elementIndex: 2 });
-    expect(calls.find((c) => c.name === "click")?.args).toMatchObject({
-      pid: 42,
-      window_id: 7,
-      element_token: "sdeadbeef:2",
-    });
+    await backend.click({ app: "Calculator", elementIndex: 3 });
+    expect(calls.find((c) => c.name === "click")?.args)
+      .toMatchObject({ pid: 42, window_id: 7, element_token: "s00000001:3", button: "left" });
   });
 
-  it("sends only the token: the driver rejects element_index and snapshot_id as unknown", async () => {
+  it("does not wait after an action: the read that follows does", async () => {
     const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
     await backend.click({ app: "Calculator", elementIndex: 1 });
-    await backend.scroll({ app: "Calculator", direction: "d", elementIndex: 1 });
+    await backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2 });
+    await backend.pressKey({ app: "Calculator", key: "a" });
+    await backend.pressKey({ app: "Calculator", key: "super+a" });
+    await backend.typeText({ app: "Calculator", text: "x" });
+    await backend.scroll({ app: "Calculator", direction: "down", elementIndex: 1 });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
-    await backend.hotkey({ app: "Calculator", keys: ["cmd", "c"], elementIndex: 1 });
-    await backend.doubleClick({ app: "Calculator", elementIndex: 1 });
-    await backend.rightClick({ app: "Calculator", elementIndex: 1 });
-    for (const name of ["click", "scroll", "set_value", "hotkey", "double_click", "right_click"]) {
-      const args = calls.find((c) => c.name === name)?.args;
-      expect(args, name).toHaveProperty("element_token");
-      expect(args, name).not.toHaveProperty("element_index");
-      expect(args, name).not.toHaveProperty("snapshot_id");
+    await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
+    for (const name of ["click", "double_click", "press_key", "hotkey", "type_text", "scroll", "set_value", "drag"]) {
+      expect(calls.find((c) => c.name === name)?.args, name).toMatchObject({ post_action_wait: "none" });
     }
   });
 
-  it("refuses an element action when the window yields no snapshot to address it in", async () => {
-    const { backend, calls } = backendWith((name) => (name === "list_apps" ? APPS : WINDOWS));
-    await expect(backend.click({ app: "Calculator", elementIndex: 1 })).rejects.toThrow(/no snapshot/);
-    expect(calls.some((c) => c.name === "click")).toBe(false);
-  });
-
-  it("asks for both tree formats and the input route report", async () => {
-    const { backend, calls } = backendWith(withSnapshot);
-    await backend.getAppState({ app: "Calculator" });
-    expect(calls.find((c) => c.name === "get_window_state")?.args)
-      .toMatchObject({ tree_format: "both", verbose: true });
-  });
-
-  it("takes a snapshot first when an element action arrives without one", async () => {
-    const { backend, calls } = backendWith((name) => {
-      if (name === "list_apps") return APPS;
-      if (name === "list_windows") return WINDOWS;
-      return { snapshot_id: "s00000001", elements: [] };
-    });
-    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
-    // Mirrors the Swift engine's currentSnapshot: an action that follows no
-    // explicit get_app_state still works.
-    expect(calls.map((c) => c.name)).toContain("get_window_state");
-    expect(calls.find((c) => c.name === "set_value")?.args).toMatchObject({ element_token: "s00000001:1" });
-  });
-
-  it("drops the snapshot after an action, because the index map is now stale", async () => {
+  it("keeps using the snapshot the model read, however many actions follow", async () => {
+    // A token is good until the window is read again. Reading between two clicks
+    // would cost a tree walk and, worse, apply the second index to a tree the
+    // model has not seen.
     let snapshots = 0;
     const { backend, calls } = backendWith((name) => {
       if (name === "list_apps") return APPS;
@@ -512,40 +464,258 @@ describe("CuaDriverBackend action mapping", () => {
     });
     await backend.getAppState({ app: "Calculator" });
     await backend.click({ app: "Calculator", elementIndex: 1 });
+    await backend.click({ app: "Calculator", elementIndex: 2 });
+    expect(calls.filter((c) => c.name === "click").map((c) => c.args.element_token))
+      .toEqual(["s00000001:1", "s00000001:2"]);
+    expect(snapshots).toBe(1);
+  });
+
+  it("stays with the window that was read when another one comes to the front", async () => {
+    let front = WINDOWS;
+    const { backend, calls } = backendWith((name) => {
+      if (name === "list_apps") return APPS;
+      if (name === "list_windows") return front;
+      return { snapshot_id: "s00000001", elements: [] };
+    });
+    await backend.getAppState({ app: "Calculator" });
     await backend.click({ app: "Calculator", elementIndex: 1 });
-    const clicks = calls.filter((c) => c.name === "click");
-    expect(clicks[0]?.args).toMatchObject({ element_token: "s00000001:1" });
-    // The second click re-snapshotted rather than reusing a map the first click
-    // invalidated.
-    expect(clicks[1]?.args).toMatchObject({ element_token: "s00000002:1" });
+    front = { windows: [{ ...WINDOWS.windows[0]!, window_id: 8, z_index: 9 }] };
+    await backend.click({ app: "Calculator", elementIndex: 2 });
+    await backend.click({ app: "Calculator", x: 5, y: 6 });
+    await backend.pressKey({ app: "Calculator", key: "Return" });
+    expect(calls.filter((c) => c.name === "click").map((c) => c.args.window_id)).toEqual([7, 7, 7]);
+    // Keys go to whatever is in front.
+    expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ window_id: 8 });
+  });
+
+  it("refuses an element action before anything was read", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await expect(backend.click({ app: "Calculator", elementIndex: 1 })).rejects.toThrow(/getAXState/);
+    expect(calls.some((c) => c.name === "click")).toBe(false);
+  });
+
+  it("sends only the token: the driver rejects element_index and snapshot_id as unknown", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", elementIndex: 1 });
+    await backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2 });
+    await backend.scroll({ app: "Calculator", direction: "d", elementIndex: 1 });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
+    await backend.performAction({ app: "Calculator", elementIndex: 1, action: "showmenu" });
+    for (const name of ["click", "scroll", "set_value", "double_click"]) {
+      const args = calls.find((c) => c.name === name)?.args;
+      expect(args, name).toHaveProperty("element_token");
+      expect(args, name).not.toHaveProperty("element_index");
+      expect(args, name).not.toHaveProperty("snapshot_id");
+    }
+  });
+
+  it("maps click counts and buttons onto the tool that takes them", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", elementIndex: 1, mouseButton: "r" });
+    await backend.click({ app: "Calculator", x: 1, y: 2, clickCount: 3 });
+    expect(calls.filter((c) => c.name === "click").map((c) => c.args))
+      .toMatchObject([{ button: "right" }, { count: 3, x: 1, y: 2 }]);
+    await expect(backend.click({ app: "Calculator", elementIndex: 1, clickCount: 3 })).rejects.toThrow(/point/);
+    await expect(backend.click({ app: "Calculator" })).rejects.toThrow(/element index or a point/);
+  });
+
+  it("passes an element's own action by the name its row lists", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
+    await backend.performAction({ app: "Calculator", elementIndex: 1, action: "Remove from Toolbar" });
+    expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ action: "Remove from Toolbar" });
+  });
+
+  it("raises through bring_to_front, which click has no action for", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
+    await backend.performAction({ app: "Calculator", elementIndex: 0, action: "raise" });
+    expect(calls.some((c) => c.name === "click")).toBe(false);
+    expect(calls.find((c) => c.name === "bring_to_front")?.args).toMatchObject({ pid: 42, window_id: 7 });
+  });
+
+  it("sends a chord to hotkey and a single key to press_key", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.pressKey({ app: "Calculator", key: "super+shift+z" });
+    await backend.pressKey({ app: "Calculator", key: "Page_Down" });
+    expect(calls.find((c) => c.name === "hotkey")?.args).toMatchObject({ keys: ["cmd", "shift", "z"] });
+    expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ key: "Page_Down" });
   });
 
   it("does not attach a snapshot to a coordinate action", async () => {
-    const { backend, calls } = backendWith((name) => {
-      if (name === "list_apps") return APPS;
-      if (name === "list_windows") return WINDOWS;
-      return { snapshot_id: "sabcdef01", elements: [] };
-    });
+    const { backend, calls } = backendWith(withSnapshot);
     await backend.click({ app: "Calculator", x: 10, y: 20 });
     const click = calls.find((c) => c.name === "click");
     expect(click?.args).toMatchObject({ x: 10, y: 20, window_id: 7 });
     expect(click?.args).not.toHaveProperty("element_token");
-    // A pixel click needs no index map, so it must not trigger a tree walk.
     expect(calls.some((c) => c.name === "get_window_state")).toBe(false);
   });
 
   it("addresses a window, not just a process", async () => {
-    const { backend, calls } = backendWith((name) => {
-      if (name === "list_apps") return APPS;
-      if (name === "list_windows") return WINDOWS;
-      return { snapshot_id: "s11111111", elements: [] };
-    });
+    const { backend, calls } = backendWith(withSnapshot);
     await backend.pressKey({ app: "Calculator", key: "a" });
     await backend.typeText({ app: "Calculator", text: "hi" });
     await backend.drag({ app: "Calculator", fromX: 1, fromY: 2, toX: 3, toY: 4 });
     for (const name of ["press_key", "type_text", "drag"]) {
       expect(calls.find((c) => c.name === name)?.args, name).toMatchObject({ pid: 42, window_id: 7 });
     }
+  });
+});
+
+describe("driver messages", () => {
+  it.each([
+    ["element_token is stale or unknown; call get_window_state again to refresh (a current token names its own pid)", /^That element is not in the latest state/],
+    ["element_token s00000015:9999 is out of range: snapshot s00000015 has rows [0] to [33] only\nNext: Use element_token exactly", /^That element is not in the latest state/],
+    ["No screenshot frame for window 2892: call get_window_state(pid:1, window_id:2)", /getScreenshot\(\) first/],
+    ["the page ignored it. retry with delivery_mode:\"foreground\" if allowed\nNext: do something", /^the page ignored it\. retry with bringToFront\(\) first if allowed$/],
+    ["plain failure", /^plain failure$/],
+  ])("%s", (message, expected) => {
+    expect(translateDriverMessage(message)).toMatch(expected);
+    expect(translateDriverMessage(message)).not.toMatch(/get_window_state|element_token|delivery_mode/);
+  });
+});
+
+describe("CuaDriverBackend reads", () => {
+  /** A daemon whose tree is whatever `tree()` returns when it is read. */
+  function withTree(tree: () => string, elements: () => unknown[] = () => []) {
+    let snapshots = 0;
+    return backendWith((name, args) => {
+      if (name === "list_apps") return APPS;
+      if (name === "list_windows") return WINDOWS;
+      if (name !== "get_window_state") return {};
+      if (args.include_accessibility_tree === false) return { snapshot_id: `s0000000${snapshots}` };
+      snapshots += 1;
+      return { snapshot_id: `s0000000${snapshots}`, tree_markdown: tree(), elements: elements() };
+    });
+  }
+  const tree = (value: string) => [
+    '- [0] AXWindow "Calculator"',
+    `  - AXStaticText = "${value}"`,
+    ...Array.from({ length: 20 }, (_, i) => `  - [${i + 1}] AXButton (key ${i + 1}) [actions=[press]]`),
+  ].join("\n");
+
+  it("asks for both tree formats and the input route report, and no screenshot", async () => {
+    const { backend, calls } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator" });
+    expect(calls.filter((c) => c.name === "get_window_state").map((c) => c.args))
+      .toMatchObject([{ tree_format: "both", verbose: true, include_screenshot: false }]);
+  });
+
+  it("shows the whole tree first and what changed after that", async () => {
+    let value = "0";
+    const { backend } = withTree(() => tree(value));
+    const first = await backend.getAppState({ app: "Calculator" });
+    expect(first.skyshot.text).toBe(tree("0"));
+    value = "5";
+    const second = await backend.getAppState({ app: "Calculator" });
+    expect(second.skyshot.text).toContain('~ AXStaticText = "5"');
+    expect(second.skyshot.text).not.toContain("key 3");
+    const third = await backend.getAppState({ app: "Calculator" });
+    expect(third.skyshot.text).toMatch(/^No accessibility changes/);
+    const full = await backend.getAppState({ app: "Calculator", disableDiff: true });
+    expect(full.skyshot.text).toBe(tree("5"));
+  });
+
+  it("reports a row that only became selected", async () => {
+    let selected = false;
+    const { backend } = withTree(() => tree("0"), () => [{ element_index: 4, selected }]);
+    await backend.getAppState({ app: "Calculator" });
+    selected = true;
+    const state = await backend.getAppState({ app: "Calculator" });
+    expect(state.skyshot.text).toContain("~ [4] AXButton (selected) (key 4)");
+  });
+
+  it("does not take a filtered read as what the next one is compared with", async () => {
+    const { backend } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator" });
+    const filtered = await backend.getAppState({ app: "Calculator", query: "key" });
+    expect(filtered.skyshot.text).toBe(tree("0"));
+    const next = await backend.getAppState({ app: "Calculator" });
+    expect(next.skyshot.text).toMatch(/^No accessibility changes/);
+  });
+
+  it("starts again from whole trees once told to forget them", async () => {
+    const { backend } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator" });
+    backend.forgetTrees();
+    const state = await backend.getAppState({ app: "Calculator" });
+    expect(state.skyshot.text).toBe(tree("0"));
+  });
+
+  it("reads again after an action until the UI stops changing", async () => {
+    const values = ["0", "1", "12", "123", "123", "123"];
+    let reads = 0;
+    const { backend } = withTree(() => tree(values[Math.min(reads++, values.length - 1)]!));
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", elementIndex: 1 });
+    const state = await backend.getAppState({ app: "Calculator" });
+    expect(state.skyshot.text).toContain('"123"');
+  });
+
+  it("sends keys to the next window when the one in front has just closed", async () => {
+    let windows = WINDOWS;
+    const { backend, calls } = backendWith((name, args) => {
+      if (name === "list_apps") return APPS;
+      if (name === "list_windows") return windows;
+      if (name === "press_key" && args.window_id === 7) {
+        windows = { windows: [{ ...WINDOWS.windows[0]!, window_id: 8 }] };
+        return new Error("Background input refused (window_not_found): WindowServer has no record of window 7");
+      }
+      return {};
+    });
+    await backend.pressKey({ app: "Calculator", key: "a" });
+    expect(calls.filter((c) => c.name === "press_key").map((c) => c.args.window_id)).toEqual([7, 8]);
+  });
+
+  it("does not wait for an action a read has already waited for", async () => {
+    let reads = 0;
+    const { backend } = withTree(() => {
+      reads += 1;
+      return tree(reads > 1 ? "1" : "0");
+    });
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", elementIndex: 1 });
+    await backend.getAppState({ app: "Calculator" });
+    const settled = reads;
+    await backend.getAppState({ app: "Calculator" });
+    expect(reads).toBe(settled + 1);
+  });
+
+  it("reads once when nothing was done since the last action settled", async () => {
+    const { backend, calls } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator" });
+    await backend.getAppState({ app: "Calculator" });
+    expect(calls.filter((c) => c.name === "get_window_state")).toHaveLength(2);
+  });
+
+  it("takes a screenshot without a tree walk, and leaves the indexes valid", async () => {
+    const { backend, calls } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator" });
+    await backend.getAppState({ app: "Calculator", includeTree: false });
+    expect(calls.filter((c) => c.name === "get_window_state")[1]?.args)
+      .toMatchObject({ include_accessibility_tree: false, include_screenshot: true });
+    await backend.click({ app: "Calculator", elementIndex: 2 });
+    expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ element_token: "s00000001:2" });
+  });
+
+  it("looks again when the window it resolved is gone", async () => {
+    let windows = WINDOWS;
+    let failed = false;
+    const { backend } = backendWith((name, args) => {
+      if (name === "list_apps") return APPS;
+      if (name === "list_windows") return windows;
+      if (name === "get_window_state" && args.window_id === 7) {
+        failed = true;
+        windows = { windows: [{ ...WINDOWS.windows[0]!, window_id: 8 }] };
+        return new Error("window_id 7 has no matching AXWindow");
+      }
+      return { snapshot_id: "s00000001", tree_markdown: "- [0] AXWindow", elements: [] };
+    });
+    const state = await backend.getAppState({ app: "Calculator" });
+    expect(failed).toBe(true);
+    expect(state.skyshot.text).toBe("- [0] AXWindow");
   });
 
   it("reads the screenshot path from whichever key the driver used", async () => {
@@ -561,7 +731,7 @@ describe("CuaDriverBackend action mapping", () => {
         if (name === "list_windows") return WINDOWS;
         return { elements: [], ...structured };
       });
-      const state = await backend.getAppState({ app: "Calculator" });
+      const state = await backend.getAppState({ app: "Calculator", includeScreenshot: true });
       expect(state.skyshot?.screenshot?.url).toBe("file:///tmp/a.png");
     }
   });
@@ -576,9 +746,11 @@ describe("CuaDriverBackend action mapping", () => {
       },
       { data: png, mimeType: "image/png" },
     );
-    const state = await backend.getAppState({ app: "Calculator" });
+    const state = await backend.getAppState({ app: "Calculator", includeScreenshot: true });
     expect(state.skyshot?.screenshot?.url).toBe(`data:image/png;base64,${png}`);
-    expect(calls.find((call) => call.name === "get_window_state")?.args).toMatchObject({ include_screenshot: true });
+    // Taken apart from the tree, which would otherwise be walked again for it.
+    expect(calls.filter((call) => call.name === "get_window_state")[1]?.args)
+      .toMatchObject({ include_screenshot: true, include_accessibility_tree: false });
   });
 
   it("gives the model the markdown, with selection filled in from the elements", async () => {

@@ -143,7 +143,7 @@ export function computerUseRoutes() {
       await syncComputerUseSkill(enabled)
       updateComputerUseConfig({ enabled })
       // Turning it *on* also has to clear them: an old kernel has no socket path
-      // in its env, so without a rebuild `computer.*` still cannot connect.
+      // in its env, so without a rebuild apps still cannot be controlled.
       await disposeAllNodeReplSessions()
       logger.info(`computer use ${enabled ? 'enabled' : 'disabled'}`)
       return c.json({ ok: true })

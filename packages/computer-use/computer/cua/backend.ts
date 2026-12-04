@@ -1,11 +1,9 @@
 /**
  * `ComputerUseBackend` on top of the cua-driver daemon.
  *
- * The shapes above this file do not move: the model still calls `computer.*`,
- * still gets an accessibility tree whose rows begin with an `element_index`, and
- * still addresses an app by bundle id or path. This file is where that vocabulary
- * is translated into cua-driver's, which is pid plus window id plus an element
- * token from a snapshot.
+ * Above this file an app is named by bundle id or path and an element by the
+ * index its row has in the last tree. cua-driver addresses a pid, a window id
+ * and an element token from one snapshot; this file translates.
  *
  * Two translations carry the weight:
  *
@@ -22,7 +20,6 @@
  */
 import type {
   AppIdentifier,
-  ClickAction,
   ClipboardContents,
   ComputerUseBackend,
   DirectionName,
@@ -37,16 +34,48 @@ import type {
 } from "../backend.ts";
 import { SkyComputerUseError, SkyComputerUseTransportError, type NativePipeConnection } from "../wire.ts";
 import { CuaDaemonTransport, type CuaToolResult } from "./daemon.ts";
+import { parseKey } from "./keys.ts";
+import { diffTrees } from "./tree-diff.ts";
 
 /** How long a resolved (app -> pid, window) mapping is trusted. */
 const RESOLUTION_TTL_MS = 1_500;
 
-/** The window an action should address: frontmost (lowest z) of the ordinary,
- *  on-screen ones, falling back to any window when none is on screen. */
+/**
+ * Actions return as soon as their input is delivered; the wait for the UI to
+ * react belongs to the read that follows, and is paid once however many actions
+ * came before it. The driver's own wait is up to 300 ms per action.
+ */
+const NO_ACTION_WAIT = { post_action_wait: "none" };
+
+/** A read this long after the last action is trusted as it is. */
+const SETTLE_MS = 350;
+/** Nothing at all changed yet: give a slow reaction (a window opening) longer. */
+const SETTLE_UNCHANGED_MS = 600;
+/** Stop waiting for a UI that keeps changing (a progress bar, a clock). */
+const SETTLE_LIMIT_MS = 1_500;
+const SETTLE_POLL_MS = 100;
+/** A tree that takes this long to walk is read once, after the settle time:
+ *  confirming it with a second walk would cost more than it saves. */
+const SLOW_WALK_MS = 200;
+
+/** How long a window that was closed can still be listed. */
+const WINDOW_CLOSE_MS = 400;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Ordinary windows, and the modal panels (alerts, open and save dialogs) an app
+ *  puts above them. Menus, tooltips and palettes are on other layers. */
+const WINDOW_LAYERS = new Set([0, 8]);
+
+/** The window an action should address: frontmost of the ordinary, on-screen
+ *  ones, falling back to any window when none is on screen. `z_index` grows
+ *  toward the front, and is null when the driver cannot tell the stacking. The
+ *  indicator macOS attaches to an app being captured is never a target. */
 function pickWindow(windows: CuaWindow[]): CuaWindow | undefined {
-  const onScreen = windows.filter((w) => w.is_on_screen && (w.layer ?? 0) === 0);
-  const pool = onScreen.length > 0 ? onScreen : windows;
-  return [...pool].sort((a, b) => (a.z_index ?? 0) - (b.z_index ?? 0))[0];
+  const own = windows.filter((w) => w.kind !== "window_sharing_indicator");
+  const onScreen = own.filter((w) => w.is_on_screen && WINDOW_LAYERS.has(w.layer ?? 0));
+  const pool = onScreen.length > 0 ? onScreen : own;
+  return [...pool].sort((a, b) => (b.z_index ?? -1) - (a.z_index ?? -1))[0];
 }
 
 interface CuaApp {
@@ -68,7 +97,8 @@ interface CuaWindow {
   title?: string;
   is_on_screen?: boolean;
   layer?: number;
-  z_index?: number;
+  z_index?: number | null;
+  kind?: string;
 }
 
 interface CuaElement {
@@ -82,19 +112,33 @@ interface Resolved {
   windowId: number;
   bundleId: string;
   at: number;
-  /**
-   * Handle from the last `get_window_state`, in cua-driver's `s########` form.
-   *
-   * Every element-indexed action carries it as `<snapshot_id>:<element_index>`,
-   * the `element_token` the driver addresses elements by; it accepts nothing
-   * else, and a token from a superseded snapshot fails closed. That is the guard
-   * against the failure Operon otherwise has no protection for now that
-   * automatic intervention detection is out of scope: the user touches the app
-   * between the snapshot and the action, the index map no longer describes the
-   * screen, and the click lands on the wrong thing. With the token the driver
-   * refuses instead, and says to re-snapshot.
-   */
+}
+
+/**
+ * What the model last saw of an app: the window its element indexes and
+ * screenshot coordinates refer to.
+ *
+ * Separate from `Resolved`, which is only a short-lived guess at which window is
+ * in front. An element-indexed action goes to the window and snapshot the index
+ * was read from, however long ago that was and whatever opened since, carried as
+ * `<snapshot_id>:<element_index>`, the `element_token` the driver addresses
+ * elements by. The token stays good until the window is read again and then
+ * fails closed, so a click planned from an old tree is refused rather than
+ * landing on whatever now has that number.
+ */
+interface Observation {
+  pid: number;
+  windowId: number;
   snapshotId?: string;
+  /** The last unfiltered tree shown, which the next diff is made against. */
+  tree?: string;
+}
+
+/** One `get_window_state` reply, as text. */
+interface TreeRead {
+  snapshotId?: string;
+  text: string;
+  screenshot: { url: string } | null;
 }
 
 export interface CuaDriverBackendOptions {
@@ -111,6 +155,11 @@ export class CuaDriverBackend implements ComputerUseBackend {
   private transport: CuaDaemonTransport | undefined;
   private connecting: Promise<CuaDaemonTransport> | undefined;
   private readonly resolutions = new Map<string, Resolved>();
+  private readonly observations = new Map<string, Observation>();
+  /** When the last action on an app was delivered, and how long its tree last
+   *  took to walk; together they decide how a read settles. */
+  private readonly lastActionAt = new Map<string, number>();
+  private readonly lastWalkMs = new Map<string, number>();
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(options: CuaDriverBackendOptions) {
@@ -153,7 +202,14 @@ export class CuaDriverBackend implements ComputerUseBackend {
 
   private call(name: string, args: Record<string, unknown>, options?: RequestOptions) {
     const timeoutMs = options?.timeoutSeconds != null ? options.timeoutSeconds * 1000 : undefined;
-    return this.run((t) => t.call(name, args, timeoutMs));
+    return this.run(async (t) => {
+      try {
+        return await t.call(name, args, timeoutMs);
+      } catch (error) {
+        if (error instanceof SkyComputerUseError) error.message = translateDriverMessage(error.message);
+        throw error;
+      }
+    });
   }
 
   // ------------------------------ resolution -------------------------------
@@ -230,6 +286,12 @@ export class CuaDriverBackend implements ComputerUseBackend {
   private async resolve(app: AppIdentifier): Promise<Resolved> {
     const cached = this.resolutions.get(app);
     if (cached && Date.now() - cached.at < RESOLUTION_TTL_MS) return cached;
+    if (cached) {
+      // Same process, possibly a different window in front: no need to list
+      // every installed app again to find that out.
+      const front = await this.windowFor(cached.pid);
+      if (front) return this.remember(app, front, cached.bundleId);
+    }
 
     const find = async () => {
       const apps = await this.listCuaApps();
@@ -249,7 +311,9 @@ export class CuaDriverBackend implements ComputerUseBackend {
     let best = match.pid ? await this.windowFor(match.pid) : undefined;
     if (!best) {
       // Not running, or running with no addressable window yet (a just-launched
-      // app answers `list_apps` before its window exists).
+      // app answers `list_apps` before its window exists). Launching counts as an
+      // action: the first read waits for the window to fill in.
+      this.lastActionAt.set(app, Date.now());
       const launched = await this.call(
         "launch_app",
         match.bundle_id ? { bundle_id: match.bundle_id } : { name: match.name ?? app },
@@ -281,37 +345,37 @@ export class CuaDriverBackend implements ComputerUseBackend {
         requestType: "resolve",
       });
     }
-    const resolved: Resolved = { pid: best.pid, windowId: best.window_id, bundleId, at: Date.now() };
+    return this.remember(app, best, bundleId);
+  }
+
+  private remember(app: AppIdentifier, window: CuaWindow, bundleId: string): Resolved {
+    const resolved: Resolved = { pid: window.pid, windowId: window.window_id, bundleId, at: Date.now() };
     this.resolutions.set(app, resolved);
     return resolved;
   }
 
-  /**
-   * An action changed the UI, so the index map from the last snapshot is gone.
-   * The window itself usually is not, so only the snapshot handle is dropped;
-   * the pid and window id keep their own short TTL. Re-resolving those on every
-   * action would cost two extra round trips for nothing.
-   */
-  private invalidateSnapshot(app: AppIdentifier): void {
+  /** Record a delivered action. The window in front may be another one now, so
+   *  the resolution is re-checked; the snapshot the model is working from stays
+   *  valid until it reads again. */
+  private acted(app: AppIdentifier): void {
+    this.lastActionAt.set(app, Date.now());
     const resolved = this.resolutions.get(app);
-    if (resolved) resolved.snapshotId = undefined;
+    if (resolved) resolved.at = 0;
   }
 
-  /**
-   * The snapshot handle for `app`, taking one if there is none.
-   *
-   * Mirrors the Swift engine's `currentSnapshot`, which also takes a fresh tree
-   * when a call arrives without one, so an action that follows no explicit
-   * `get_app_state` keeps working.
-   */
-  private async ensureSnapshot(app: AppIdentifier): Promise<Resolved> {
-    const resolved = await this.resolve(app);
-    if (resolved.snapshotId != null) return resolved;
-    // Deliberately unfiltered: this snapshot backs an action addressed by an
-    // index the model already holds, and a `query`-scoped walk would produce a
-    // different index map.
-    await this.getAppState({ app });
-    return await this.resolve(app);
+  /** Deliver an action. Everything that changes the UI goes through here. */
+  private async act(
+    app: AppIdentifier,
+    name: string,
+    args: Record<string, unknown>,
+    options?: RequestOptions,
+  ): Promise<CuaToolResult> {
+    try {
+      return await this.call(name, args, options);
+    } finally {
+      // Also after a failure: a refused click can still have opened a menu.
+      this.acted(app);
+    }
   }
 
   // ------------------------------- tree text -------------------------------
@@ -378,7 +442,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       bundleIdentifier: app.bundle_id,
       displayName: app.name,
       isFrontmost: app.active === true,
-      isRunning: app.kind === "desktop" ? undefined : undefined,
+      isRunning: app.running === true,
       lastUsedDate: app.last_used ?? null,
     }));
   }
@@ -424,75 +488,208 @@ export class CuaDriverBackend implements ComputerUseBackend {
     };
   }
 
+  /** One read of a window. `tree` and `screenshot` choose what it captures. */
+  private async readWindow(
+    target: { pid: number; windowId: number },
+    want: { tree: boolean; screenshot: boolean; query?: string; maxElements?: number; maxDepth?: number },
+    options?: RequestOptions,
+  ): Promise<TreeRead> {
+    const request: Record<string, unknown> = {
+      pid: target.pid,
+      window_id: target.windowId,
+      include_screenshot: want.screenshot,
+    };
+    if (want.screenshot) request.screenshot_format = "jpeg";
+    if (want.tree) {
+      // `both` because the markdown does not say which rows are selected, and
+      // `verbose` because the report of refused input routes is dropped without it.
+      request.tree_format = "both";
+      request.verbose = true;
+      if (want.query != null && want.query !== "") request.query = want.query;
+      if (want.maxElements != null) request.max_elements = want.maxElements;
+      if (want.maxDepth != null) request.max_depth = want.maxDepth;
+    } else {
+      // Keeps the current snapshot's tokens valid.
+      request.include_accessibility_tree = false;
+    }
+    const result = await this.call("get_window_state", request, options);
+    const structured = result.structuredContent ?? {};
+    const elements = Array.isArray(structured.elements) ? (structured.elements as CuaElement[]) : [];
+    const markdown = typeof structured.tree_markdown === "string" ? structured.tree_markdown : "";
+    const notes = CuaDriverBackend.renderTreeNotes(structured, request.query != null);
+    const tree = CuaDriverBackend.renderTree(markdown, elements);
+    return {
+      snapshotId: typeof structured.snapshot_id === "string" ? structured.snapshot_id : undefined,
+      text: notes === "" ? tree : `${notes}\n${tree}`,
+      screenshot: want.screenshot ? screenshotUrl(result) : null,
+    };
+  }
+
+  /**
+   * Read the tree once the UI has stopped reacting to the last action.
+   *
+   * Settled means two reads in a row agree, or the read began late enough after
+   * the action. A window whose tree is slow to walk is read once, after the
+   * settle time: the walk itself is a wait, and a second one would double it.
+   */
+  private async settledTree(
+    app: AppIdentifier,
+    read: () => Promise<TreeRead>,
+    before: string | undefined,
+  ): Promise<TreeRead> {
+    const actedAt = this.lastActionAt.get(app);
+    const sinceAction = () => (actedAt == null ? Infinity : Date.now() - actedAt);
+    const timed = async (): Promise<TreeRead> => {
+      const started = Date.now();
+      const result = await read();
+      this.lastWalkMs.set(app, Date.now() - started);
+      return result;
+    };
+    if (sinceAction() < SETTLE_MS && (this.lastWalkMs.get(app) ?? 0) > SLOW_WALK_MS) {
+      await delay(SETTLE_MS - sinceAction());
+    }
+    let startedAt = sinceAction();
+    let current = await timed();
+    for (;;) {
+      const enough = current.text === before ? SETTLE_UNCHANGED_MS : SETTLE_MS;
+      if (startedAt >= enough || sinceAction() >= SETTLE_LIMIT_MS) break;
+      await delay(SETTLE_POLL_MS);
+      startedAt = sinceAction();
+      const next = await timed();
+      const same = next.text === current.text;
+      current = next;
+      if (same && current.text !== before) break;
+    }
+    // Waited out: the next read does not wait for this action again.
+    if (this.lastActionAt.get(app) === actedAt) this.lastActionAt.delete(app);
+    return current;
+  }
+
   async getAppState(
     args: {
       app: AppIdentifier;
+      /** Always the whole tree, even when little changed since the last one. */
       disableDiff?: boolean;
-      /**
-       * Case-insensitive filter: matching actionable rows plus their actionable
-       * ancestors. The reason this is worth having is scale — a Chrome window
-       * reports over 1500 nodes, and rendering all of them costs the model far
-       * more context than finding the one row it was looking for.
-       */
+      /** Default true. */
+      includeTree?: boolean;
+      /** Default false. */
+      includeScreenshot?: boolean;
       query?: string;
-      /** Cap on nodes walked (daemon default 250, or its full 2000 with `query`). */
       maxElements?: number;
-      /** Cap on walk depth (daemon default 25). */
       maxDepth?: number;
     },
     options?: RequestOptions,
   ): Promise<MacWindowAppState> {
-    const resolved = await this.resolve(args.app);
-    const request: Record<string, unknown> = {
-      pid: resolved.pid,
-      window_id: resolved.windowId,
-      include_screenshot: true,
-      // `both` because the markdown does not say which rows are selected, and
-      // `verbose` because the report of refused input routes is dropped without it.
-      tree_format: "both",
-      verbose: true,
-    };
-    if (args.query != null && args.query !== "") request.query = args.query;
-    if (args.maxElements != null) request.max_elements = args.maxElements;
-    if (args.maxDepth != null) request.max_depth = args.maxDepth;
-    const result = await this.call("get_window_state", request, options);
-    const structured = result.structuredContent ?? {};
-    // Present only when the window scope resolved; an observation-only reply has
-    // no index map, so there is nothing to hand a later action.
-    resolved.snapshotId = typeof structured.snapshot_id === "string" ? structured.snapshot_id : undefined;
-    const elements = (structured.elements ?? []) as CuaElement[];
-    const markdown = typeof structured.tree_markdown === "string" ? structured.tree_markdown : "";
-    const notes = CuaDriverBackend.renderTreeNotes(structured, request.query != null);
-    const tree = CuaDriverBackend.renderTree(markdown, elements);
-    const text = notes === "" ? tree : `${notes}\n${tree}`;
-    const screenshot = screenshotUrl(result);
-    return {
-      app: { bundleIdentifier: resolved.bundleId, pid: resolved.pid },
-      skyshot: { text, screenshot },
-    };
+    try {
+      return await this.readAppState(args, options);
+    } catch (error) {
+      // The window went away between being resolved and being read: an app that
+      // rebuilt its window, or a dialog that closed. Resolve afresh, once.
+      if (!isMissingWindow(error)) throw error;
+      await this.forgetWindow(args.app);
+      return await this.readAppState(args, options);
+    }
   }
 
-  /** Address one window and, when `elementIndex` is given, that element in the
-   *  snapshot its index came from. */
-  private async targetArgs(app: AppIdentifier, elementIndex?: number): Promise<Record<string, unknown>> {
-    if (elementIndex == null) {
-      const resolved = await this.resolve(app);
-      return { pid: resolved.pid, window_id: resolved.windowId };
+  /** The window this app was being addressed by is gone. A closing window stays
+   *  listed for a moment, so looking for another one waits that moment out. */
+  private async forgetWindow(app: AppIdentifier): Promise<void> {
+    this.resolutions.delete(app);
+    this.observations.delete(app);
+    await delay(WINDOW_CLOSE_MS);
+  }
+
+  private async readAppState(
+    args: Parameters<CuaDriverBackend["getAppState"]>[0],
+    options?: RequestOptions,
+  ): Promise<MacWindowAppState> {
+    const includeTree = args.includeTree !== false;
+    const includeScreenshot = args.includeScreenshot === true;
+    const resolved = await this.resolve(args.app);
+    const { pid, windowId } = resolved;
+    const app = { bundleIdentifier: resolved.bundleId, pid };
+    const previous = this.observations.get(args.app);
+    const sameWindow = previous?.pid === pid && previous.windowId === windowId ? previous : undefined;
+
+    if (!includeTree) {
+      const acted = this.lastActionAt.get(args.app);
+      if (acted != null && Date.now() - acted < SETTLE_MS) await delay(SETTLE_MS - (Date.now() - acted));
+      const shot = await this.readWindow({ pid, windowId }, { tree: false, screenshot: true }, options);
+      // The screenshot's coordinates belong to this window; a tree of another
+      // one stops being what element indexes refer to.
+      this.observations.set(args.app, sameWindow ?? { pid, windowId });
+      return { app, skyshot: { text: "", screenshot: shot.screenshot } };
     }
-    const resolved = await this.ensureSnapshot(app);
-    if (resolved.snapshotId == null) {
-      throw new SkyComputerUseError({
-        code: -32_000,
-        message: `Computer Use has no snapshot of '${app}' to address element ${elementIndex} in. Call get_app_state and try again.`,
-        request: { app, elementIndex },
-        requestType: "resolve",
-      });
-    }
-    return {
-      pid: resolved.pid,
-      window_id: resolved.windowId,
-      element_token: `${resolved.snapshotId}:${elementIndex}`,
+
+    const filtered = (args.query != null && args.query !== "") || args.maxElements != null || args.maxDepth != null;
+    const want = {
+      tree: true,
+      screenshot: false,
+      query: args.query,
+      maxElements: args.maxElements,
+      maxDepth: args.maxDepth,
     };
+    const read = await this.settledTree(
+      args.app,
+      () => this.readWindow({ pid, windowId }, want, options),
+      filtered ? undefined : sameWindow?.tree,
+    );
+    const screenshot = includeScreenshot
+      ? (await this.readWindow({ pid, windowId }, { tree: false, screenshot: true }, options)).screenshot
+      : null;
+    const change = filtered || args.disableDiff === true || sameWindow?.tree == null
+      ? undefined
+      : diffTrees(sameWindow.tree, read.text);
+    this.observations.set(args.app, {
+      pid,
+      windowId,
+      snapshotId: read.snapshotId,
+      // A filtered read shows part of the window, so it is not a baseline.
+      tree: filtered ? sameWindow?.tree : read.text,
+    });
+    return { app, skyshot: { text: change ?? read.text, screenshot } };
+  }
+
+  /** Make the next read of every app a whole tree, for a model that no longer
+   *  has the earlier ones in front of it. */
+  forgetTrees(): void {
+    for (const observation of this.observations.values()) observation.tree = undefined;
+  }
+
+  /** The window the model is looking at, or the one in front when it has not looked. */
+  private async windowTarget(app: AppIdentifier): Promise<Record<string, unknown>> {
+    const seen = this.observations.get(app) ?? (await this.resolve(app));
+    return { pid: seen.pid, window_id: seen.windowId };
+  }
+
+  /** Deliver an action to the window in front, which is where keys go. Refused
+   *  because that window has just gone, it is delivered to the next one: the
+   *  driver checks before it sends anything, so nothing happens twice. */
+  private async actInFront(
+    app: AppIdentifier,
+    name: string,
+    args: Record<string, unknown>,
+    options?: RequestOptions,
+  ): Promise<void> {
+    const send = async () => {
+      const front = await this.resolve(app);
+      await this.act(app, name, { pid: front.pid, window_id: front.windowId, ...args }, options);
+    };
+    try {
+      await send();
+    } catch (error) {
+      if (!isMissingWindow(error)) throw error;
+      await this.forgetWindow(app);
+      await send();
+    }
+  }
+
+  private elementTarget(app: AppIdentifier, elementIndex: number): Record<string, unknown> {
+    const seen = this.observations.get(app);
+    if (seen?.snapshotId == null) {
+      throw refusal("resolve", `There is no accessibility state of '${app}' to find element ${elementIndex} in. Call getAXState() first.`, { app, elementIndex });
+    }
+    return { pid: seen.pid, window_id: seen.windowId, element_token: `${seen.snapshotId}:${elementIndex}` };
   }
 
   async click(
@@ -500,138 +697,138 @@ export class CuaDriverBackend implements ComputerUseBackend {
       app: AppIdentifier;
       clickCount?: number;
       elementIndex?: number;
-      mouseButton?: MouseButtonName | number;
-      /**
-       * The AX action to invoke instead of an ordinary press.
-       *
-       * This is the daemon's own model: one `click` tool with an action
-       * parameter, whose values are a closed set. The daemon refuses a name
-       * outside it.
-       */
-      action?: ClickAction;
+      mouseButton?: MouseButtonName;
       x?: number;
       y?: number;
     },
     options?: RequestOptions,
   ): Promise<void> {
-    const byElement = args.elementIndex != null;
-    if (args.action != null && !byElement) {
-      throw new SkyComputerUseError({
-        code: -32_000,
-        message: "click action requires element_index: an AX action is sent to an element, not a point.",
-        request: args,
-        requestType: "click",
-      });
+    const count = args.clickCount ?? 1;
+    const button = normalizeButton(args.mouseButton);
+    if (!Number.isInteger(count) || count < 1 || count > 3) {
+      throw refusal("click", "clickCount must be 1, 2 or 3.", args);
     }
-    const payload: Record<string, unknown> = {
-      ...(await this.targetArgs(args.app, args.elementIndex)),
-      count: args.clickCount ?? 1,
-      button: normalizeButton(args.mouseButton),
-    };
-    if (args.action != null) payload.action = args.action;
-    if (!byElement) {
-      if (args.x == null || args.y == null) {
-        throw new SkyComputerUseError({
-          code: -32_000,
-          message: "click needs either element_index or x and y.",
-          request: args,
-          requestType: "click",
-        });
+    if (args.elementIndex != null) {
+      const target = this.elementTarget(args.app, args.elementIndex);
+      if (count === 1) {
+        await this.act(args.app, "click", { ...target, button, ...NO_ACTION_WAIT }, options);
+      } else if (count === 2 && button === "left") {
+        await this.act(args.app, "double_click", { ...target, ...NO_ACTION_WAIT }, options);
+      } else {
+        throw refusal(
+          "click",
+          `Clicking an element ${count} times${button === "left" ? "" : ` with the ${button} button`} is not available. Take a screenshot and click a point instead.`,
+          args,
+        );
       }
-      payload.x = args.x;
-      payload.y = args.y;
+      return;
     }
-    await this.call("click", payload, options);
-    this.invalidateSnapshot(args.app);
+    if (args.x == null || args.y == null) {
+      throw refusal("click", "click needs an element index or a point.", args);
+    }
+    await this.act(
+      args.app,
+      "click",
+      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...NO_ACTION_WAIT },
+      options,
+    );
+  }
+
+  /**
+   * Invoke an action an element lists in the tree: one of the standard ones
+   * (`press`, `showmenu`, `pick`, …) or a name from its `custom_actions`.
+   *
+   * `raise` is the one listed name the driver's click does not take; it means
+   * bringing the window forward, which is its own tool.
+   */
+  async performAction(
+    args: { app: AppIdentifier; elementIndex: number; action: string },
+    options?: RequestOptions,
+  ): Promise<void> {
+    const target = this.elementTarget(args.app, args.elementIndex);
+    if (args.action.trim().toLowerCase() === "raise") {
+      await this.bringToFront({ app: args.app }, options);
+      return;
+    }
+    try {
+      await this.act(args.app, "click", { ...target, action: args.action, ...NO_ACTION_WAIT }, options);
+    } catch (error) {
+      if (!(error instanceof Error) || !/unknown action/iu.test(error.message)) throw error;
+      throw refusal(
+        "performSecondaryAction",
+        `Element ${args.elementIndex} does not take the action "${args.action}". Use one of the actions or custom_actions its row lists, other than increment, decrement, delete and zoomwindow. For a slider, stepper or text field use setValue(); to delete, select the item and press a key.`,
+        args,
+      );
+    }
   }
 
   async pressKey(args: { app: AppIdentifier; key: string }, options?: RequestOptions): Promise<void> {
-    await this.call("press_key", { ...(await this.targetArgs(args.app)), key: args.key }, options);
-    this.invalidateSnapshot(args.app);
+    const { modifiers, key } = parseKey(args.key);
+    // A chord goes through `hotkey`, which also runs a menu item's shortcut
+    // while the app is in the background.
+    if (modifiers.length > 0) {
+      await this.actInFront(args.app, "hotkey", { keys: [...modifiers, key], ...NO_ACTION_WAIT }, options);
+    } else {
+      await this.actInFront(args.app, "press_key", { key, ...NO_ACTION_WAIT }, options);
+    }
   }
 
   async typeText(args: { app: AppIdentifier; text: string }, options?: RequestOptions): Promise<void> {
-    await this.call("type_text", { ...(await this.targetArgs(args.app)), text: args.text }, options);
-    this.invalidateSnapshot(args.app);
+    await this.actInFront(args.app, "type_text", { text: args.text, ...NO_ACTION_WAIT }, options);
   }
 
   async scroll(
     args: { app: AppIdentifier; direction: DirectionName; elementIndex?: number; x?: number; y?: number; pages?: number },
     options?: RequestOptions,
   ): Promise<void> {
-    const byElement = args.elementIndex != null;
+    const target = args.elementIndex != null
+      ? this.elementTarget(args.app, args.elementIndex)
+      : await this.windowTarget(args.app);
     const payload: Record<string, unknown> = {
-      ...(await this.targetArgs(args.app, args.elementIndex)),
+      ...target,
       direction: normalizeDirection(args.direction),
       by: "page",
       amount: args.pages ?? 1,
+      ...NO_ACTION_WAIT,
     };
-    if (!byElement && args.x != null && args.y != null) { payload.x = args.x; payload.y = args.y; }
-    await this.call("scroll", payload, options);
-    this.invalidateSnapshot(args.app);
+    if (args.elementIndex == null && args.x != null && args.y != null) {
+      payload.x = args.x;
+      payload.y = args.y;
+    }
+    await this.act(args.app, "scroll", payload, options);
   }
 
   async setValue(
     args: { app: AppIdentifier; elementIndex: number; value: string },
     options?: RequestOptions,
   ): Promise<void> {
-    await this.call(
+    await this.act(
+      args.app,
       "set_value",
-      { ...(await this.targetArgs(args.app, args.elementIndex)), value: args.value },
+      { ...this.elementTarget(args.app, args.elementIndex), value: args.value, ...NO_ACTION_WAIT },
       options,
     );
-    this.invalidateSnapshot(args.app);
   }
 
   async drag(
     args: { app: AppIdentifier; fromX: number; fromY: number; toX: number; toY: number },
     options?: RequestOptions,
   ): Promise<void> {
-    await this.call(
+    await this.act(
+      args.app,
       "drag",
       {
-        ...(await this.targetArgs(args.app)),
+        ...(await this.windowTarget(args.app)),
         from_x: args.fromX, from_y: args.fromY, to_x: args.toX, to_y: args.toY,
+        ...NO_ACTION_WAIT,
       },
       options,
     );
-    this.invalidateSnapshot(args.app);
   }
 
   /** Raise the app's window without clicking in it. */
   async bringToFront(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void> {
-    await this.call("bring_to_front", await this.targetArgs(args.app), options);
-    this.invalidateSnapshot(args.app);
-  }
-
-  // ---------------------------------------------------------------------
-  // Capabilities the Swift-shaped interface used to hide. See backend.ts.
-  // ---------------------------------------------------------------------
-
-  async hotkey(
-    args: { app: AppIdentifier; keys: readonly string[]; elementIndex?: number; x?: number; y?: number },
-    options?: RequestOptions,
-  ): Promise<void> {
-    if (args.keys.length === 0) {
-      throw new SkyComputerUseError({
-        code: -32_000,
-        message: "hotkey needs at least one key, e.g. ['cmd', 'c'].",
-        request: args,
-        requestType: "hotkey",
-      });
-    }
-    const byElement = args.elementIndex != null;
-    const payload: Record<string, unknown> = {
-      ...(await this.targetArgs(args.app, args.elementIndex)),
-      keys: [...args.keys],
-    };
-    if (!byElement && args.x != null && args.y != null) {
-      payload.x = args.x;
-      payload.y = args.y;
-    }
-    await this.call("hotkey", payload, options);
-    // A chord is the most likely thing in this file to have rearranged the UI.
-    this.invalidateSnapshot(args.app);
+    await this.act(args.app, "bring_to_front", await this.windowTarget(args.app), options);
   }
 
   async invokeMenu(
@@ -639,86 +836,23 @@ export class CuaDriverBackend implements ComputerUseBackend {
     options?: RequestOptions,
   ): Promise<void> {
     if (args.path.length === 0) {
-      throw new SkyComputerUseError({
-        code: -32_000,
-        message: "invoke_menu needs a path, e.g. ['File', 'Save'].",
-        request: args,
-        requestType: "invoke_menu",
-      });
+      throw refusal("invokeMenu", "invokeMenu needs a path, e.g. ['File', 'Save'].", args);
     }
     // Menu targeting is window-scoped but never element-scoped: the menu bar is
     // not inside the window, so a snapshot handle would mean nothing here.
-    await this.call(
-      "invoke_menu",
-      { ...(await this.targetArgs(args.app)), path: [...args.path] },
-      options,
-    );
-    this.invalidateSnapshot(args.app);
-  }
-
-  async doubleClick(
-    args: { app: AppIdentifier; elementIndex?: number; x?: number; y?: number },
-    options?: RequestOptions,
-  ): Promise<void> {
-    const byElement = args.elementIndex != null;
-    const payload: Record<string, unknown> = await this.targetArgs(args.app, args.elementIndex);
-    if (!byElement) {
-      if (args.x == null || args.y == null) {
-        throw new SkyComputerUseError({
-          code: -32_000,
-          message: "double_click needs either element_index or x and y.",
-          request: args,
-          requestType: "double_click",
-        });
-      }
-      payload.x = args.x;
-      payload.y = args.y;
-    }
-    await this.call("double_click", payload, options);
-    this.invalidateSnapshot(args.app);
-  }
-
-  async rightClick(
-    args: { app: AppIdentifier; elementIndex?: number; x?: number; y?: number; modifiers?: readonly string[] },
-    options?: RequestOptions,
-  ): Promise<void> {
-    const byElement = args.elementIndex != null;
-    const payload: Record<string, unknown> = await this.targetArgs(args.app, args.elementIndex);
-    if (!byElement) {
-      if (args.x == null || args.y == null) {
-        throw new SkyComputerUseError({
-          code: -32_000,
-          message: "right_click needs either element_index or x and y.",
-          request: args,
-          requestType: "right_click",
-        });
-      }
-      payload.x = args.x;
-      payload.y = args.y;
-    }
-    // The daemon accepts modifiers on the pixel path only.
-    if (args.modifiers?.length && !byElement) payload.modifier = [...args.modifiers];
-    await this.call("right_click", payload, options);
-    this.invalidateSnapshot(args.app);
+    await this.actInFront(args.app, "invoke_menu", { path: [...args.path] }, options);
   }
 
   async setWindowFrame(
     args: { app: AppIdentifier; x: number; y: number; width: number; height: number },
     options?: RequestOptions,
   ): Promise<WindowFrame> {
-    const result = await this.call(
+    const result = await this.act(
+      args.app,
       "set_window_frame",
-      {
-        ...(await this.targetArgs(args.app)),
-        x: args.x,
-        y: args.y,
-        width: args.width,
-        height: args.height,
-      },
+      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, width: args.width, height: args.height },
       options,
     );
-    // Resizing re-lays-out the window, so every cached element index is stale.
-    this.invalidateSnapshot(args.app);
     const structured = result.structuredContent ?? {};
     const frame = (structured.frame ?? structured) as Record<string, unknown>;
     return {
@@ -735,13 +869,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
   ): Promise<{ screenshot: { url?: string | null; mimeType?: string | null } | null }> {
     const result = await this.call(
       "zoom",
-      {
-        ...(await this.targetArgs(args.app)),
-        x1: args.x1,
-        y1: args.y1,
-        x2: args.x2,
-        y2: args.y2,
-      },
+      { ...(await this.windowTarget(args.app)), x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2 },
       options,
     );
     return { screenshot: screenshotUrl(result) };
@@ -750,8 +878,9 @@ export class CuaDriverBackend implements ComputerUseBackend {
   async killApp(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void> {
     const resolved = await this.resolve(args.app);
     await this.call("kill_app", { pid: resolved.pid }, options);
-    // The pid is gone; a cached resolution pointing at it would address nothing.
+    // The pid is gone; anything remembered about it would address nothing.
     this.resolutions.delete(args.app);
+    this.observations.delete(args.app);
   }
 
   async verifyState(
@@ -760,32 +889,25 @@ export class CuaDriverBackend implements ComputerUseBackend {
       expect: readonly unknown[];
       timeoutMs?: number;
       stableSamples?: number;
-      includeScreenshot?: boolean;
     },
     options?: RequestOptions,
   ): Promise<VerifyStateResult> {
     if (args.expect.length === 0 || args.expect.length > 8) {
-      throw new SkyComputerUseError({
-        code: -32_000,
-        message: "verify_state takes one to eight predicates, combined with AND.",
-        request: args,
-        requestType: "verify_state",
-      });
+      throw refusal("verifyState", "verifyState takes one to eight predicates, combined with AND.", args);
     }
     const payload: Record<string, unknown> = {
-      ...(await this.targetArgs(args.app)),
+      ...(await this.windowTarget(args.app)),
       expect: [...args.expect],
+      include_screenshot: false,
     };
     if (args.timeoutMs != null) payload.timeout_ms = args.timeoutMs;
     if (args.stableSamples != null) payload.stable_samples = args.stableSamples;
-    if (args.includeScreenshot != null) payload.include_screenshot = args.includeScreenshot;
     const result = await this.call("verify_state", payload, options);
     const structured = result.structuredContent ?? {};
     return {
       // `unknown` is the honest default: absence of evidence is never success.
       status: typeof structured.status === "string" ? structured.status : "unknown",
       results: Array.isArray(structured.results) ? structured.results : undefined,
-      screenshot: screenshotUrl(result),
     };
   }
 
@@ -837,12 +959,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     if (args.filePath != null) payload.file_path = args.filePath;
     // The daemon replaces the clipboard with exactly one value.
     if (Object.keys(payload).length !== 1) {
-      throw new SkyComputerUseError({
-        code: -32_000,
-        message: "clipboard_write takes exactly one of text, imagePath or filePath.",
-        request: args,
-        requestType: "clipboard_write",
-      });
+      throw refusal("clipboardWrite", "clipboardWrite takes exactly one of text, imagePath or filePath.", args);
     }
     const structured = (await this.call("clipboard_write", payload, options)).structuredContent ?? {};
     return {
@@ -856,7 +973,46 @@ export class CuaDriverBackend implements ComputerUseBackend {
     this.transport?.end();
     this.transport = undefined;
     this.resolutions.clear();
+    this.observations.clear();
+    this.lastActionAt.clear();
+    this.lastWalkMs.clear();
   }
+}
+
+function refusal(requestType: string, message: string, request: unknown): SkyComputerUseError {
+  return new SkyComputerUseError({ code: -32_000, message, request, requestType });
+}
+
+/** The driver says the window it was given is not there (any more). */
+function isMissingWindow(error: unknown): boolean {
+  return error instanceof Error
+    && /window_id_not_found|window_not_found|not a live window|no record of window|no matching AXWindow|window_owner_pid_mismatch/iu
+      .test(error.message);
+}
+
+/**
+ * A driver message in the words of the API the model is using.
+ *
+ * The driver writes for a caller of its own tools: it says to call
+ * `get_window_state`, to send an `element_token`, to pass `delivery_mode`. None
+ * of those exist here, and a model told to use them goes looking for them.
+ */
+export function translateDriverMessage(message: string): string {
+  if (/element_token.*(?:stale|out of range|unknown)|stale.*element_token/iu.test(message)) {
+    return "That element is not in the latest state of the app. Call getAXState() and use an index from what it returns.";
+  }
+  if (/No screenshot frame/iu.test(message)) {
+    return "Points are in pixels of the latest screenshot of this window, and there is none. Call getScreenshot() first.";
+  }
+  return message
+    .split("\n")
+    .filter((line) => !/^\s*Next:/u.test(line))
+    .join("\n")
+    .replace(/\b(?:re-?)?call (?:`)?get_window_state(?:`)?(?:\([^)]*\))?/giu, "call getAXState()")
+    .replace(/`?get_window_state`?(?:\([^)]*\))?/gu, "getAXState()")
+    .replace(/`?delivery_mode:?\s*"?foreground"?`?/gu, "bringToFront() first")
+    .replace(/\s*Call list_windows for current window_ids\./gu, "")
+    .trim();
 }
 
 function numberOr(value: unknown, fallback: number): number {
@@ -891,9 +1047,8 @@ function screenshotUrl(result: CuaToolResult): { url: string } | null {
   return null;
 }
 
-function normalizeButton(button: MouseButtonName | number | undefined): string {
+function normalizeButton(button: MouseButtonName | undefined): "left" | "right" | "middle" {
   if (button == null) return "left";
-  if (typeof button === "number") return button === 1 ? "right" : button === 2 ? "middle" : "left";
   const value = button.toLowerCase();
   if (value === "r" || value === "right") return "right";
   if (value === "m" || value === "middle") return "middle";

@@ -148,7 +148,7 @@ export function AssistantPage({ onOpenChat }: AssistantPageProps) {
               onClick={() => setDetailsOpen((open) => !open)}
               className="flex max-w-full flex-col items-center rounded-xl focus-visible:outline-ring"
             >
-              <span className="assistant-avatar flex items-center justify-center rounded-full bg-popover shadow-card">
+              <span className="assistant-avatar flex items-center justify-center">
                 <AssistantAvatar avatar={avatar} working={busy} />
               </span>
               <span className="assistant-name flex max-w-full flex-col items-center font-semibold">

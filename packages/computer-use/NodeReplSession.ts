@@ -1,4 +1,4 @@
-import { NodeReplHost, type NodeReplContextHandlers } from "./NodeReplHost.ts";
+import { NodeReplHost, NodeReplTimeoutError, type NodeReplContextHandlers } from "./NodeReplHost.ts";
 import { randomUUID } from "node:crypto";
 import type { ComputerUseIntegration } from "./integration.ts";
 import type { CodexTurnMetadata, EmittedImage } from "./ipc.ts";
@@ -83,7 +83,7 @@ export class NodeReplSession {
    *  shared one outlives the session and is only asked to drop its context. */
   private ownsHost = false;
   /** This session's vm context inside the kernel. */
-  private readonly ctx = randomUUID();
+  private ctx: string = randomUUID();
   /** In-flight context creation, so two concurrent `run`s do not both build one. */
   private starting: Promise<NodeReplHost> | null = null;
   private output = "";
@@ -148,6 +148,9 @@ export class NodeReplSession {
     });
     this.ownsHost = provided == null;
     await host.createContext(this.ctx, this.buildHandlers());
+    // A new context, whether in the first kernel or in one that replaced a dead
+    // one: nothing the banner installed is in it.
+    this.bannerExecuted = false;
     this.host = host;
     return host;
   }
@@ -163,13 +166,26 @@ export class NodeReplSession {
    * - The Computer Use client tolerates their absence and sends null, which the
    *   server accepts, so a Computer-Use-only integration can skip it.
    */
-  async run(code: string, turnMetadata?: CodexTurnMetadata): Promise<NodeReplRunResult> {
+  async run(
+    code: string,
+    turnMetadata?: CodexTurnMetadata,
+    options: { timeoutMs?: number } = {},
+  ): Promise<NodeReplRunResult> {
     const host = await this.ensureHost();
     if (turnMetadata) host.setTurnMetadata(this.ctx, turnMetadata, this.opts.requestMeta);
     const bannerOutput = await this.ensureBanner(host);
     this.output = "";
     this.images = [];
-    const result = await host.exec(this.ctx, code);
+    let result: unknown;
+    try {
+      result = await host.exec(this.ctx, code, options.timeoutMs);
+    } catch (error) {
+      // Nothing can stop the code itself. Dropping its context closes the
+      // connections it drives apps and browsers through, and keeps what it
+      // writes from turning up in a later call's output.
+      if (error instanceof NodeReplTimeoutError) await this.reset();
+      throw error;
+    }
     return {
       result,
       // Setup diagnostics ride in front of the model's own output rather than
@@ -220,8 +236,19 @@ export class NodeReplSession {
     // On a shared one that is the whole point — resetting one conversation must
     // not disturb the others — and it costs microseconds instead of a ~115 ms
     // fork even when the kernel is this session's own.
+    //
+    // Under a new id: code still running in the old one (a call that timed out)
+    // is cut off by name, and cannot write into what replaces it.
     await host.disposeContext(this.ctx).catch(() => {});
-    await host.createContext(this.ctx, this.buildHandlers());
+    this.ctx = randomUUID();
+    try {
+      await host.createContext(this.ctx, this.buildHandlers());
+    } catch (error) {
+      // The kernel died meanwhile (a call that hung it): the next call gets a new
+      // one. With a live kernel this is a real failure.
+      if (host.alive) throw error;
+      this.host = null;
+    }
   }
 
   async dispose(): Promise<void> {

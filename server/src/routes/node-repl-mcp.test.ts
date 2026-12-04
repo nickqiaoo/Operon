@@ -126,7 +126,7 @@ describe('operonrepl caller-routed endpoint', () => {
     let finishCall!: () => void
     const gate = new Promise<void>((resolve) => { finishCall = resolve })
     beforeCallReturns.mockReturnValueOnce(gate)
-    const call = agent.callTool({ name: 'js', arguments: { source: 'first' } })
+    const call = agent.callTool({ name: 'js', arguments: { code: 'first' } })
     try {
       await vi.waitFor(() => expect(built[0]?.calls).toHaveLength(1))
       const inspector = await connect(url)
@@ -136,7 +136,7 @@ describe('operonrepl caller-routed endpoint', () => {
       finishCall()
     }
     expect(text(await call)).toContain('ran in 42')
-    expect(text(await agent.callTool({ name: 'js', arguments: { source: 'next' } }))).toContain('ran in 42')
+    expect(text(await agent.callTool({ name: 'js', arguments: { code: 'next' } }))).toContain('ran in 42')
     expect(built).toHaveLength(1)
     expect(built[0].hasHostElicitation).toBe(true)
   })

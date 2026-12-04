@@ -99,7 +99,7 @@ describe.skipIf(!fs.existsSync(CHROME))("injection cache across navigation", () 
     const http = await import("node:http");
     httpServer = http.createServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(`<!doctype html><html><body><div id="log">ready</div></body></html>`);
+      res.end(`<!doctype html><html><body><div id="log">ready</div><p>${_req.url}</p></body></html>`);
     });
     await new Promise<void>((r) => httpServer.listen(0, "127.0.0.1", () => r()));
     const addr = httpServer.address() as { port: number };
@@ -179,6 +179,21 @@ describe.skipIf(!fs.existsSync(CHROME))("injection cache across navigation", () 
     // Second use: on HEAD the stale cache skips re-injection and this times out
     // with "injected helper is missing"; with the fix it re-injects and passes.
     expect(await tab.playwright.locator("#log").textContent({ timeout: 5000 })).toBe("ready");
+  }, 60_000);
+
+  it("works again after the page navigates by itself, with nothing called on the tab", async () => {
+    // What a clicked link or a submitted form does. Nothing in the SDK runs, so
+    // only the browser's own event can say the helper went with the document.
+    expect(await tab.playwright.locator("#log").textContent({ timeout: 5000 })).toBe("ready");
+    const follow = async (to: string) => {
+      const { evaluateOrThrow } = await import("./sdk/internals.ts");
+      await evaluateOrThrow(tab, `void setTimeout(() => { location.href = ${JSON.stringify(to)} }, 50)`);
+      await new Promise((r) => setTimeout(r, 800));
+    };
+    await follow("/two");
+    expect(await tab.playwright.locator("#log").textContent({ timeout: 5000 })).toBe("ready");
+    await follow("/three");
+    expect(await tab.playwright.domSnapshot()).toContain("/three");
   }, 60_000);
 
   it("locator works again after reload", async () => {

@@ -144,6 +144,12 @@ type MessageScrollerButtonProps = UseRenderComponentProps<
   direction?: MessageScrollerButtonDirection
 }
 
+// [operon] A place in the transcript: a block, and how far down it (0 to 1).
+type MessageScrollerReadingPoint = {
+  block: Element
+  fraction: number
+}
+
 // Minimal external store backing useMessageScrollerScrollable, consumed via
 // useSyncExternalStore.
 type MessageScrollerStore<T> = {
@@ -242,6 +248,7 @@ export type {
   MessageScrollerMode,
   MessageScrollerProps,
   MessageScrollerProviderProps,
+  MessageScrollerReadingPoint,
   MessageScrollerRegisterMessage,
   MessageScrollerScrollAlign,
   MessageScrollerScrollOptions,

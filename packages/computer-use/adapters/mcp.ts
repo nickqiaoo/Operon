@@ -43,8 +43,8 @@ import { formatNodeReplError } from "../error-format.ts";
 //   - Screenshots and text are pushed to the client *during* a tools/call via
 //     `notifications/message`, using standard logging notifications so any MCP
 //     host can receive them.
-//   - The `js` tool takes a second `description` argument, used as the live UI
-//     title for that call.
+//   - The `js` tool takes a `title` argument, used as the live UI title for that
+//     call.
 //   - Elicitation is bridged to MCP's `elicitation/create`.
 
 /**
@@ -54,22 +54,36 @@ import { formatNodeReplError } from "../error-format.ts";
  */
 const ELICITATION_TIMEOUT_MS = 5 * 60 * 1000;
 
+/**
+ * Time limit of a call that names none. Long enough for the slow things that are
+ * legitimate here (a download, a transcript, a page that takes its time); what it
+ * ends is a call that waits for something that will never come.
+ */
+const DEFAULT_TIMEOUT_MS = 5 * 60 * 1000;
+
 const jsTool = (surfaces: readonly NodeReplSurface[]) => ({
   name: "js",
   description: buildNodeReplToolDescription(surfaces),
   inputSchema: {
     type: "object" as const,
     properties: {
-      source: {
+      code: {
         type: "string",
-        description: "JavaScript to run in the persistent Computer Use session (top-level await ok).",
+        description: "JavaScript to run in the persistent operonrepl session (top-level await ok).",
       },
-      description: {
+      title: {
         type: "string",
-        description: "Short user-facing description of what this code block is doing (a few words).",
+        description:
+          "Short user-facing description of what this code is doing. A few words in present-progressive form, such as 'Checking the mobile layout'.",
+      },
+      timeout_ms: {
+        type: "integer",
+        minimum: 1,
+        description:
+          "Optional time limit in milliseconds, not counting time spent waiting for the user to approve something. Defaults to 300000 (5 minutes). When it passes, the session is reset.",
       },
     },
-    required: ["source"],
+    required: ["code"],
   },
 });
 
@@ -217,8 +231,18 @@ export async function buildNodeReplMcpServer(
     if (req.params.name !== "js") {
       return { content: [{ type: "text", text: `Unknown tool: ${req.params.name}` }], isError: true };
     }
-    const args = (req.params.arguments ?? {}) as { source?: string; code?: string; description?: string };
-    const source = args.source ?? args.code ?? "";
+    // `source` and `description` are what the arguments used to be called; a
+    // conversation that listed the tools before an upgrade still sends them.
+    const args = (req.params.arguments ?? {}) as {
+      code?: string;
+      title?: string;
+      timeout_ms?: number;
+      source?: string;
+      description?: string;
+    };
+    const code = args.code ?? args.source ?? "";
+    const title = args.title ?? args.description;
+    const timeoutMs = typeof args.timeout_ms === "number" && args.timeout_ms > 0 ? args.timeout_ms : DEFAULT_TIMEOUT_MS;
 
     // Bind the live push channel for this request.
     const send = extra.sendNotification as undefined | ((n: { method: string; params: Record<string, unknown> }) => Promise<void>);
@@ -235,8 +259,8 @@ export async function buildNodeReplMcpServer(
         : undefined;
 
     try {
-      if (args.description) streamMessage({ type: "title", text: args.description }); // live title
-      const { result, output, images, responseMeta } = await session.run(source, turnMetadata);
+      if (title) streamMessage({ type: "title", text: title }); // live title
+      const { result, output, images, responseMeta } = await session.run(code, turnMetadata, { timeoutMs });
       const text = clampNodeReplOutput(
         output + (result !== undefined ? (output ? "\n" : "") + safeJson(result) : ""),
         outputTokenLimit,

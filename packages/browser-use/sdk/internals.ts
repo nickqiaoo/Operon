@@ -122,6 +122,10 @@ export interface TabCore {
     defaultPrompt?: string;
   };
   consoleUnsubscribe?: () => void;
+  /** Watches for the page navigating by itself; see `watchNavigation`. */
+  navigationUnsubscribe?: () => void;
+  /** Counts the documents the tab has shown since watching began. */
+  documents?: number;
   consoleLogs: Array<{
     level: "debug" | "info" | "log" | "warn" | "error";
     message: string;
@@ -349,6 +353,9 @@ export async function oopifTargetIdForMarker(
 export async function injectPlaywright(tab: object): Promise<void> {
   const core = tabCore(tab);
   if (core.playwrightInjected) return;
+  // Before injecting, so that a navigation during it is not missed.
+  await watchNavigation(tab);
+  const document = core.documents;
   const expression = playwrightInjectExpression();
   const expressionCacheKey = playwrightCacheKey(expression);
   const commandParams: Record<string, unknown> = { awaitPromise: true, returnByValue: true };
@@ -372,7 +379,36 @@ export async function injectPlaywright(tab: object): Promise<void> {
     });
   }
   sentCachedExpressions.add(expressionCacheKey);
-  core.playwrightInjected = true;
+  // Injected into a document that has already been replaced is not injected.
+  core.playwrightInjected = core.documents === document;
+}
+
+/**
+ * Clear the injection record when the page moves on by itself.
+ *
+ * `goto`, `reload` and history navigation clear it where they complete, but a
+ * clicked link, a submitted form or a script changes the document with nothing
+ * called here. The record then described a page that was gone, and every
+ * snapshot and locator on the tab failed from there on.
+ *
+ * Started with the first injection, because there is nothing to forget before
+ * it. `Page.enable` is what makes the browser send the event; it is idempotent,
+ * and `goto` has usually sent it already.
+ */
+async function watchNavigation(tab: object): Promise<void> {
+  const core = tabCore(tab);
+  if (core.navigationUnsubscribe != null) return;
+  core.navigationUnsubscribe = onTabCdpEvent(tab, (event) => {
+    if (event.method !== "Page.frameNavigated") return;
+    // A frame's own document: its targets and contexts have keys of their own.
+    if (event.source.sessionId != null || event.source.targetId != null) return;
+    if ((event.params as { frame?: { parentId?: string } } | undefined)?.frame?.parentId != null) return;
+    core.documents = (core.documents ?? 0) + 1;
+    forgetPlaywrightInjection(tab);
+  });
+  await cdp(tab, "Page.enable").catch(() => {
+    // Without the event there is still what `goto` and `reload` clear.
+  });
 }
 
 /**

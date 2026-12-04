@@ -22,10 +22,12 @@ import Capacitor
 ///
 /// See `src/lib/native.ts` for the JS side.
 @objc(NativeShellPlugin)
-public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin {
+public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerDelegate {
     public let identifier = "NativeShellPlugin"
     public let jsName = "NativeShell"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setChatSwipeTarget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "finishChatSwipe", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "configure", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "selectTab", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTabBarVisible", returnType: CAPPluginReturnPromise),
@@ -58,6 +60,99 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             body(shell)
+        }
+    }
+
+    // UIKit moves a snapshot of the entire conversation (including the native
+    // composer and navigation bar). React paints the live list behind it.
+    private var chatTarget: String?
+    private var edgePan: UIScreenEdgePanGestureRecognizer?
+    private var swipeID: String?
+    private var cover: UIView?
+    private var foreground: UIView?
+
+    @objc func setChatSwipeTarget(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let root = self.presenter, root.traitCollection.userInterfaceIdiom == .phone else {
+                call.resolve()
+                return
+            }
+            if self.edgePan == nil {
+                let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(self.panChat(_:)))
+                pan.delegate = self
+                pan.edges = .left
+                root.view.addGestureRecognizer(pan)
+                self.edgePan = pan
+            }
+            let target = call.getString("id")
+            if self.chatTarget != target {
+                self.clearSwipe()
+                self.chatTarget = target
+            }
+            self.edgePan?.isEnabled = target != nil
+            call.resolve()
+        }
+    }
+
+    @objc func finishChatSwipe(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.swipeID == call.getString("gesture") { self.clearSwipe() }
+            call.resolve()
+        }
+    }
+
+    private func clearSwipe() {
+        swipeID = nil
+        cover?.removeFromSuperview()
+        cover = nil
+        foreground = nil
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIScreenEdgePanGestureRecognizer else { return true }
+        let velocity = pan.velocity(in: pan.view)
+        return chatTarget != nil && swipeID == nil && presenter?.presentedViewController == nil &&
+            velocity.x > abs(velocity.y)
+    }
+
+    @objc private func panChat(_ pan: UIScreenEdgePanGestureRecognizer) {
+        guard let host = pan.view, let target = chatTarget, host.bounds.width > 0 else { return }
+        let width = host.bounds.width
+        let distance = min(width, max(0, pan.translation(in: host).x))
+        switch pan.state {
+        case .began:
+            guard swipeID == nil, presenter?.presentedViewController == nil,
+                  let snapshot = host.snapshotView(afterScreenUpdates: false) else { return }
+            let id = UUID().uuidString
+            let shield = UIView(frame: host.bounds)
+            shield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            snapshot.frame = shield.bounds
+            shield.addSubview(snapshot)
+            host.addSubview(shield)
+            host.endEditing(true)
+            foreground = snapshot
+            cover = shield
+            swipeID = id
+            notifyListeners("chatSwipe", data: ["id": target, "gesture": id, "phase": "begin"])
+        case .changed:
+            foreground?.transform = CGAffineTransform(translationX: distance, y: 0)
+        case .ended, .cancelled, .failed:
+            guard let snapshot = foreground, let id = swipeID else { return }
+            let velocity = pan.velocity(in: host).x
+            let commit = pan.state == .ended && velocity > -250 &&
+                (distance > width * 0.5 || (distance > 20 && velocity > 550))
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2,
+                           delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                snapshot.transform = CGAffineTransform(translationX: commit ? width : 0, y: 0)
+            } completion: { [weak self] _ in
+                guard let self, self.swipeID == id else { return }
+                self.notifyListeners("chatSwipe", data: ["id": target, "gesture": id, "phase": commit ? "commit" : "cancel"])
+                // Recover even if WebKit reloads before acknowledging the gesture.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                    if self?.swipeID == id { self?.clearSwipe() }
+                }
+            }
+        default: break
         }
     }
 

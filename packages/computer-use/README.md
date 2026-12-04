@@ -9,8 +9,9 @@
 
 
 A self-contained module that gives a model a persistent `operonrepl` JavaScript
-session, a privileged `globalThis.nodeRepl` surface, and a Computer Use client
-(`computer/`) that drives the `cua-driver` daemon to control macOS applications.
+session, a privileged `globalThis.nodeRepl` surface, and the `cua` API, which drives
+the `cua-driver` daemon to control macOS applications and `packages/browser-use` to
+control browsers.
 
 > **On the engine.** This package used to ship its own Swift engine
 > (`native/computer-use`, spoken to over `CodexComputerUseIPC-2`) and select
@@ -19,42 +20,75 @@ session, a privileged `globalThis.nodeRepl` surface, and a Computer Use client
 > step. Sections below that describe the Swift side are history, kept because
 > they record why the contract has the shape it does.
 
-## Naming
+## The `cua` API
 
-The model-facing global is `computer` (`computer.click(...)`), and the directory
-is `computer/`, matching the Computer Use feature in the product.
+What the model uses is one global, `cua` (`cua/`): `cua.getApp("Safari")` returns
+an app to call methods on, `cua.createBrowserTab(...)` and `cua.getTab(...)` a
+browser tab, `cua.getState()` an inventory of both. The names and shapes follow the
+API of ChatGPT's computer use, so what a model knows of one carries over. The code
+and the documentation text are ours.
 
-Some wire-level names keep an older spelling on purpose: the `skyshot` field,
-`ComputerUseIPCAppGetSkyshotRequest`, `SKY_CUA_NATIVE_PIPE_PATH`. Those are the
-shapes the contract is defined in, and the sky-wire-oracle recordings validate them
-against a recorded oracle. Renaming them would throw away the comparability the
-tests depend on.
+- **Results show themselves.** Getting an app or a tab, and reading its state, writes
+  the result into the tool output. `{ emit: false }` turns that off.
+- **The documentation comes with the first result** (`cua/output.ts`), and each
+  browser's with the first use of that browser, so a conversation that uses neither
+  carries none of it. `cua.rewriteDocumentation()` shows it again, for a conversation
+  whose history was summarised.
+- **A state is a diff** against the last one the conversation read, when that is
+  shorter (`computer/cua/tree-diff.ts`). It is made here rather than by cua-driver,
+  whose own diff does not see which rows are selected.
+- **Actions do not wait; reads do.** An action returns once its input is delivered,
+  and the next read waits until the UI has stopped reacting. An element index stays
+  good for the snapshot it was read from until the next read, and is refused after.
+- **What the engine cannot do says so.** `selectText`, `paste`, held keys and clicks
+  exist only as errors that name the alternative, and are not in the documentation.
+- **Extras**, beyond the common API: `app.invokeMenu`, `setWindowFrame`, `zoom`,
+  `verifyState`, `bringToFront`, `kill`, the `query` option of `getAXState`, and
+  `cua.computer` for what is not about one app.
+- **Tabs** are the SDK's own (`packages/browser-use`) with `getAXState`,
+  `getScreenshot` and `getAXStateAndScreenshot` added. Acting on a page goes through
+  Playwright locators. `cua` only shows the browsers the session was given.
 
-## The client is ours; the vendored copy is a test oracle only
-
-What the model sees as `computer.*` comes from `computer/`, written in
-TypeScript. It used to be a vendored bundle, which was proprietary and could not
-be redistributed with a product.
-
-The acceptance criterion for replacing it was differential testing, not
-confidence: the sky-differential suite runs both implementations through the same
-sequence of calls against the same recording server and requires zero difference
-across 50 frames, with matching return values. That establishes the wire and
-client contract. The Swift side — accessibility, background launching, focus
-behaviour — is covered by native tests and on-device smoke runs, and cannot be
-substituted by frame comparison.
-
-`vendor/oai-sky` therefore must not be deleted: removing it removes the baseline
-the client contract is checked against. It is gitignored and never ships.
+`computer` and `sky`, the global's earlier names, raise an error that points here.
 
 ```
-computer/wire.ts     Framing (4-byte LE uint32 + UTF-8 JSON), JSON-RPC, a
-                     long-lived transport, and the ping handshake
-computer/client.ts   Low-level Mac client: requestType dispatch and action
-                     encoding, with every shape taken from recordings
-computer/index.ts    Public window API: validate, apply policy, ask for
-                     approval, substitute appPath, map the response
+cua/                   The model's API and its documentation
+computer/index.ts      Policy layer: validate, apply policy, ask for approval,
+                       substitute appPath. Every call of every app goes through it
+computer/backend.ts    The engine seam: vocabulary + backend selection
+computer/cua/          The cua-driver backend, its daemon transport, key names, diffs
+computer/wire.ts       Errors and the shape of a native pipe connection
 ```
+
+### Variables outlive a call
+
+Each call runs in an async function, so that it can `await`. `kernel/persist-bindings.ts`
+turns the declarations at its top level into assignments to the context's global
+object, so `let app = …` is there in the next call, can be declared again, and
+survives an error further down. Blocks, loops and functions keep their own scope.
+
+`js` takes `code`, `title` and `timeout_ms`. A call that runs out of time cannot be
+interrupted, so its context is dropped and replaced: its connections close, and
+whatever it still asks for is refused. Time spent on an approval prompt does not count.
+Over MCP the limit is five minutes unless the call names one.
+
+### One conversation cannot take the others down
+
+They share a process and its one thread (see "One kernel, many contexts").
+`kernel-stuck.test.ts` pins what each kind of mistake costs:
+
+| what a conversation does | it | the others |
+|---|---|---|
+| leaves a rejection or a throwing timer unhandled | nothing | nothing |
+| does not yield for 10 s (or its own limit) | that call fails, variables stay | wait until then |
+| stops yielding after an `await` or in a timer | variables are lost | variables are lost |
+
+The second is V8's own timeout on the script. It ends at the first `await`, so the
+third is caught from outside: the host pings a kernel that has work to do, and one
+that does not answer for 20 s is killed. The next call of every conversation gets
+the replacement, with its runtime installed again.
+
+## The Swift engine's contract (history)
 
 ### Read this before changing the wire
 
@@ -226,8 +260,8 @@ no changes to its own tool system:
 }
 ```
 
-The model can then call `tools/call js { source, description }`, where
-`description` is a few words used as a live UI title.
+The model can then call `tools/call js { code, title?, timeout_ms? }`, where
+`title` is a few words used as a live UI title.
 
 Operon's built-in HTTP mount uses `/api/operonrepl-mcp`, with the same server
 name on every provider, including Codex and assistant workers. There are no old
@@ -240,8 +274,8 @@ both ordinary chats and assistant workers. Operon does not disable them when its
 own browser or computer tools are enabled.
 
 **The synchronous display stream**: during a single `tools/call`, text from
-`nodeRepl.write`, screenshots from `nodeRepl.emitImage`, and the `description`
-title are all pushed to the client through `notifications/message`
+`nodeRepl.write`, screenshots from `nodeRepl.emitImage`, and the `title`
+are all pushed to the client through `notifications/message`
 (`params.data.type` is `text`, `image` — a data URL or base64 — or `title`),
 without waiting for the tool to return. A host that renders those notifications
 gets a live stream.
@@ -293,20 +327,21 @@ a default session.
 integration.ts         Host integration contract, framework-agnostic
 createComputerUse.ts   Top-level factory
 CuaDriverService.ts    cua-driver daemon lifecycle
-computer/backend.ts    The engine seam: vocabulary + backend selection
-computer/cua/          The cua-driver backend and its daemon transport
+cua/                   The model's API and its documentation
+computer/              Policy layer, engine seam and the cua-driver backend
 NodeReplSession.ts     Persistent session
 NodeReplHost.ts        Host side: the parent process holding socket, launch and elicitation
 ipc.ts                 host <-> kernel message protocol
 kernel/entry.ts        Kernel child process: a vm context per conversation, process denied
+kernel/persist-bindings.ts  Top-level declarations that outlive their call
 kernel/facade.ts       The globalThis.nodeRepl surface
 banner.ts              Runtime setup run once per kernel, before the model's first line
 adapters/tool.ts       zod tool adapter, plus the per-surface `js` description and output clamp
 adapters/mcp.ts        MCP server adapter: operonrepl as an MCP server with `js` and `js_reset`
 adapters/mcp-server.ts Executable stdio entry point, referenced from mcp.json
 skill/                 The Computer Use skill (SKILL.md, computer-use-node-repl.md)
-runtime.ts             Idempotent setupComputerUseRuntime bootstrap
-package.json           @operon/computer-use (workspace package; deps: zod)
+runtime.ts             setupCuaRuntime, run by the banner in each conversation
+package.json           @operon/computer-use (workspace package; deps: acorn, zod)
 ```
 
 ## External artefacts

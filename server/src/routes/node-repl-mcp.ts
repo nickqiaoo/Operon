@@ -3,13 +3,14 @@ import { isDevelopmentProfile } from '../../../shared/operon-home.js'
  * operonrepl MCP server: a JavaScript kernel the model drives Computer Use and
  * Browser Use from.
  *
- *   `await import(OPERON_BROWSER_CLIENT_PATH)` -> `setupBrowserRuntime({globals: globalThis})`
- *   -> `agent.browsers.get("iab")` -> the main process's IabBackend, found over a socket
+ * The banner installs `agent` (browsers) and `cua` (apps, and the same browsers)
+ * into each conversation before its first line of code; see
+ * packages/computer-use/banner.ts.
  *
  * ## Why one route per session rather than a single shared server
  *
  * The kernel keeps `globalThis` alive across turns, which is exactly how
- * `agent.browsers` gets reused. Two conversations sharing one JavaScript world
+ * an app or a tab gets reused. Two conversations sharing one JavaScript world
  * would therefore see each other's variables. So each sessionId gets its own
  * `NodeReplSession`, meaning its own vm context. The route itself is shared and
  * reads identity from the URL, the same shape as workspace-chat, task-board and
@@ -152,7 +153,7 @@ const COMPUTER_USE_PKG_DIR = (() => {
   }
 })()
 
-/** Model-side Computer Use bootstrap used by the Codex-aligned managed skill. */
+/** The module that installs `cua`, imported by the banner. */
 const COMPUTER_USE_CLIENT_PATH = PACKAGED_RUNTIME_DIR
   ? path.join(PACKAGED_RUNTIME_DIR, 'computer-use-client.js')
   : COMPUTER_USE_PKG_DIR
@@ -236,7 +237,7 @@ const inFlight = new Map<string, Promise<Entry>>()
 const IDLE_MS = 30 * 60 * 1000
 
 /**
- * The shared cua-driver daemon that backs `computer.*`. Exactly one per process.
+ * The shared cua-driver daemon that backs `cua.getApp`. Exactly one per process.
  *
  * It cannot be per-session: the socket path is derived from the pid, so every
  * session in this process computes the same one and N sessions would mean N
@@ -477,8 +478,8 @@ function buildCallerRoutedServer(
 
 async function buildEntry(sessionId: string): Promise<Entry> {
   // Only start the daemon when Computer Use is on. With it off, a model calling
-  // `computer.*` fails to reach the socket and gets an error, while Browser Use,
-  // which does not need it, keeps working.
+  // session has no `cua.getApp`, while Browser Use, which does not need the daemon,
+  // keeps working.
   const socketPath = await ensureComputerUseService()
   // The surfaces this session gets, from the same three toggles mcp-config gates
   // the mount on. They decide two things the model sees directly: which globals
@@ -589,7 +590,7 @@ export function nodeReplMcpRoutes() {
       return serveMcpOverHono(c, buildCallerRoutedServer(sessionKey), caller.body)
     }
     // Existing sessions used to bypass ensureComputerUseService entirely. Check
-    // on every MCP request so a daemon crash heals before the next computer.* call.
+    // on every MCP request so a daemon crash heals before the next action.
     await ensureComputerUseService()
     const entry = await entryFor(sessionId)
     // Codex status polls initialize a second MCP client while the agent is running.

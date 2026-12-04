@@ -312,7 +312,7 @@ export function MobileAssistantScreen({
               !loaded && "invisible",
             )}
           >
-            <span className="size-[52px] rounded-full bg-popover shadow-card">
+            <span className="size-[52px]">
               <AssistantAvatar avatar={avatar} working={busy} />
             </span>
             <span className="-mt-px flex max-w-full flex-col items-center rounded-2xl bg-popover px-2.5 text-[13px] font-semibold leading-[22px] shadow-card">

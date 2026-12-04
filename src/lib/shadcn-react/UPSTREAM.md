@@ -69,10 +69,12 @@ gh api "repos/shadcn-ui/ui/contents/packages/react/src/message-scroller/<file>?r
    heights (content-visibility), insets changing. Restored on resize, on row
    insertion/removal and on scroll; skipped while a smooth programmatic scroll
    animates (until `scrollend`). This replaces upstream's viewport-offset
-   prepend restore while reading, so the viewport sets `overflow-anchor: none`
-   (native anchoring would apply the same shift twice). Gated by the existing
-   `preserveScrollOnPrepend` prop. (`captureReadingAnchor`,
-   `restoreReadingAnchor`, `handleScrollEnd`)
+   prepend restore while reading. A width change (a side panel opening) also
+   rewraps the row itself, so there the innermost block at the top edge, and the
+   fraction of it scrolled past, is what stays put. The viewport sets
+   `overflow-anchor: none` (native anchoring would apply the same shift twice).
+   Gated by the existing `preserveScrollOnPrepend` prop. (`captureReadingAnchor`,
+   `restoreReadingAnchor`, `getReadingPoint`, `handleScrollEnd`)
 7. **`stopFollowing()`** on `useMessageScroller()`: leave following as a gesture
    would, without moving the viewport.
 

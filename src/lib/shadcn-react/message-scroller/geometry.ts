@@ -4,6 +4,7 @@ import {
   SCROLL_POSITION_EPSILON,
 } from "./types"
 import type {
+  MessageScrollerReadingPoint,
   MessageScrollerScrollable,
   MessageScrollerScrollAlign,
   MessageScrollerVisibilityState,
@@ -271,6 +272,58 @@ function getElementTop(element: HTMLElement, viewport: HTMLElement) {
   return elementRect.top - viewportRect.top + viewport.scrollTop
 }
 
+// [operon] The innermost block at the viewport's top edge, and how far into it
+// the edge falls. A fraction survives the block rewrapping at another width, and
+// works the same for text, images and cards. A row starting below the edge is
+// its own block, at its top.
+function getReadingPoint(
+  row: HTMLElement,
+  viewport: HTMLElement
+): MessageScrollerReadingPoint {
+  const edge = viewport.getBoundingClientRect().top
+  let block: Element = row
+  let rect = row.getBoundingClientRect()
+
+  while (rect.top < edge) {
+    const children = Array.from(block.children)
+    const isBlock = (child: Element) =>
+      child.getBoundingClientRect().height > 0 &&
+      !getComputedStyle(child).display.startsWith("inline")
+    // Past the last child there is only trailing space: measure from its end.
+    const child =
+      children.find(
+        (candidate) =>
+          candidate.getBoundingClientRect().bottom > edge && isBlock(candidate)
+      ) ?? children.reverse().find(isBlock)
+
+    if (!child) {
+      break
+    }
+
+    block = child
+    rect = child.getBoundingClientRect()
+  }
+
+  const fraction = rect.height > 0 ? (edge - rect.top) / rect.height : 0
+
+  return { block, fraction: Math.min(1, Math.max(0, fraction)) }
+}
+
+// The point's offset from the viewport's top edge, or null once its block is
+// removed or hidden.
+function getReadingPointTop(
+  { block, fraction }: MessageScrollerReadingPoint,
+  viewport: HTMLElement
+) {
+  const { top, height } = block.getBoundingClientRect()
+
+  if (!block.isConnected || height === 0) {
+    return null
+  }
+
+  return top + height * fraction - viewport.getBoundingClientRect().top
+}
+
 function getElementViewportTop(element: HTMLElement, viewport: HTMLElement) {
   return (
     element.getBoundingClientRect().top - viewport.getBoundingClientRect().top
@@ -381,6 +434,8 @@ export {
   getMessageScrollerScrollable,
   getMessageScrollerVisibilityState,
   getNewScrollAnchor,
+  getReadingPoint,
+  getReadingPointTop,
   getTailSpacerHeight,
   getUnanchoredScrollAnchor,
   hasMultipleNewScrollAnchors,

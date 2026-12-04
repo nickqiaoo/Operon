@@ -154,7 +154,7 @@ function LargePanel({ name, busy, tab, onTabChange, onClose, children }: Omit<As
       )}
 
       <div className="flex flex-col items-center px-4 pb-5" style={{ paddingTop: "calc(env(safe-area-inset-top) + 1rem)" }}>
-        <div className="size-16 rounded-full bg-popover shadow-card">
+        <div className="size-16">
           <AssistantAvatar avatar={avatar} working={busy} />
         </div>
         <div className="mt-3 text-2xl font-bold">{name}</div>
