@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildNodeReplBanner } from "./banner.ts";
 import { NodeReplSession } from "./NodeReplSession.ts";
 
 /**
@@ -105,34 +106,35 @@ describe("defence 2: the import allowlist", () => {
     expect(result).toBe("trusted-ok");
   });
 
-  it("the Computer Use bootstrap can run repeatedly and reuses the same client", async () => {
+  it("the cua runtime is installed from a trusted path, and stays the same object between calls", async () => {
     const clientPath = fileURLToPath(new URL("./runtime.ts", import.meta.url));
-    const packageDir = path.dirname(clientPath);
     const session = new NodeReplSession({
       socketPath: SOCK,
       env: { OPERON_COMPUTER_USE_CLIENT_PATH: clientPath },
-      processEnv: { NODE_REPL_TRUSTED_CODE_PATHS: packageDir },
+      processEnv: { NODE_REPL_TRUSTED_CODE_PATHS: path.dirname(clientPath) },
+      banner: buildNodeReplBanner(["computer"]),
     });
-    const bootstrap = `
-      if (!globalThis.computer) {
-        const clientPath = nodeRepl.env?.OPERON_COMPUTER_USE_CLIENT_PATH;
-        const { setupComputerUseRuntime } = await import(clientPath);
-        await setupComputerUseRuntime({ globals: globalThis });
-      }
-    `;
     try {
-      const first = await session.run(
-        `delete globalThis.computer; ${bootstrap} globalThis.__firstClient = computer; return computer.target;`,
-        { session_id: "s", turn_id: "t1" },
-      );
-      const second = await session.run(
-        `${bootstrap} return globalThis.__firstClient === computer;`,
-        { session_id: "s", turn_id: "t2" },
-      );
+      const first = await session.run(`globalThis.__first = cua; return cua.computer.target;`, { session_id: "s", turn_id: "t1" });
+      const second = await session.run(`return globalThis.__first === cua;`, { session_id: "s", turn_id: "t2" });
+      expect(first.output).toBe("");
       expect(first.result).toBe("mac");
       expect(second.result).toBe(true);
     } finally {
       await session.dispose();
+    }
+  });
+
+  it("the name the API used to have says what replaced it, and is free to reuse", async () => {
+    const s = new NodeReplSession({ socketPath: SOCK });
+    try {
+      await expect(s.run(`await computer.click({ app: "Safari", element_index: 1 });`)).rejects.toThrow(/cua\.getApp/);
+      expect((await s.run(`return typeof computer`)).result).toBe("object");
+      const { result } = await s.run(`let computer = 3; return computer;`);
+      expect(result).toBe(3);
+      expect((await s.run(`return computer + 1;`)).result).toBe(4);
+    } finally {
+      await s.dispose();
     }
   });
 

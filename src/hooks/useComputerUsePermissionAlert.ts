@@ -32,7 +32,7 @@ const COPY: Record<PermissionKind, { title: string; description: string }> = {
  *
  * Silence was the original bug: a missing grant made screenshots and the live
  * preview vanish with no message anywhere. Accessibility is worse — without it
- * `get_app_state` returns no tree at all, so the agent just fails — yet it had
+ * reading an app's state returns no tree at all, so the agent just fails — yet it had
  * no user-facing prompt. The engine is the honest reporter (it is what actually
  * captures, and it caches grants per process), hence `computerUseGetPermissions`.
  */

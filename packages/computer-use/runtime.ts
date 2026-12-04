@@ -1,34 +1,28 @@
-import { computer as packagedClient, type WindowComputerUseClient } from "./computer/index.ts";
+import { createCua, type Cua } from "./cua/index.ts";
+import type { BrowserType, SdkBrowsers } from "./cua/browsers.ts";
 
-const COMPUTER_USE_RUNTIME_KEY = Symbol.for("operon.computer-use.runtime");
+/** The global the model calls (`cua.getApp(...)`). The documentation must match. */
+export const CUA_GLOBAL = "cua";
 
-/** The global the model calls (`computer.click(...)`). Skill docs must match. */
-export const COMPUTER_USE_GLOBAL = "computer";
-
-export interface SetupComputerUseRuntimeOptions {
-  globals?: Record<string, unknown>;
+export interface SetupCuaRuntimeOptions {
+  /** The conversation's `globalThis`. */
+  globals: Record<string, unknown>;
+  /** Whether Mac apps can be controlled in this session. */
+  computer: boolean;
+  /** Which kinds of browser this session may use. */
+  browserTypes: readonly BrowserType[];
 }
 
 /**
- * Install the Computer Use client into an operonrepl JavaScript realm.
+ * Install `cua` into one conversation's JavaScript realm. Run by the banner,
+ * after the browser runtime, whose `agent` it builds on when there is one.
  *
- * This mirrors Codex's plugin wrapper: initialization is idempotent within a
- * persistent session, while every fresh session can safely run the same guard.
+ * A new object per conversation: it remembers which documentation that
+ * conversation has been shown.
  */
-export async function setupComputerUseRuntime(
-  { globals = globalThis as Record<string, unknown> }: SetupComputerUseRuntimeOptions = {},
-): Promise<WindowComputerUseClient> {
-  const cached = Reflect.get(globalThis, COMPUTER_USE_RUNTIME_KEY) as
-    | WindowComputerUseClient
-    | undefined;
-  const runtime = cached ?? Object.freeze(packagedClient);
-
-  if (cached == null) {
-    Reflect.set(globalThis, COMPUTER_USE_RUNTIME_KEY, runtime);
-  }
-  // Model-facing name. Codex calls this global `sky`; ours is `computer`, to
-  // match the feature name the user sees in Settings.
-  Reflect.set(globalThis, COMPUTER_USE_GLOBAL, runtime);
-  Reflect.set(globals, COMPUTER_USE_GLOBAL, runtime);
-  return runtime;
+export function setupCuaRuntime({ globals, computer, browserTypes }: SetupCuaRuntimeOptions): Cua {
+  const browsers = (globals.agent as { browsers?: SdkBrowsers } | undefined)?.browsers;
+  const cua = createCua({ computer, browserTypes, ...(browsers != null ? { browsers } : {}) });
+  globals[CUA_GLOBAL] = cua;
+  return cua;
 }

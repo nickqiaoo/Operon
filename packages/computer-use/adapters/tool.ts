@@ -10,7 +10,7 @@ import type { NodeReplSession, NodeReplRunResult } from "../NodeReplSession.ts";
 export const nodeReplInputSchema = z.object({
   code: z
     .string()
-    .describe("JavaScript to run in the persistent Computer Use operonrepl session (top-level await ok)"),
+    .describe("JavaScript to run in the persistent operonrepl session (top-level await ok)"),
 });
 
 /**
@@ -27,37 +27,65 @@ export const ALL_NODE_REPL_SURFACES: readonly NodeReplSurface[] = [
 ];
 
 const BASE_DESCRIPTION =
-  "Run JavaScript in Operon's persistent `operonrepl` MCP session (`mcp__operonrepl__js`). " +
-  "Use `mcp__operonrepl__js_reset` to reset it. `globalThis` and anything assigned to it " +
-  "survive across calls; bindings declared with const/let do not, because each call runs in its " +
-  "own function scope. Top-level await is supported.";
+  "Control native apps and browsers on the user's Mac by reading and operating their UI, in Operon's " +
+  "persistent `operonrepl` JavaScript session (`mcp__operonrepl__js`). Prefer a purpose-built skill, " +
+  "connector, API or CLI when one can do the task. Top-level `await` works, and variables declared at " +
+  "the top level keep their values between calls. Use `mcp__operonrepl__js_reset` to start over.";
+
+const PLAIN_DESCRIPTION =
+  "Run JavaScript in Operon's persistent `operonrepl` session (`mcp__operonrepl__js`). Top-level " +
+  "`await` works, and variables declared at the top level keep their values between calls. Use " +
+  "`mcp__operonrepl__js_reset` to start over.";
+
+/**
+ * Shown ahead of the entry points. The documentation comes with the first result
+ * rather than in this description, so that a conversation that never touches an
+ * app or a page does not carry it.
+ */
+const FIRST_CALL_DESCRIPTION =
+  "The `cua` API is already initialized; do not import or set up a client yourself. The first `cua` " +
+  "call of a session shows the documentation in its result, along with the state of the app or tab it " +
+  "returned. Make that first call exactly one of those below, with no other calls, waits or snapshots, " +
+  "and read the result before continuing. Use only APIs described here or in that documentation.\n\n" +
+  "For an inventory of running apps, browsers and tabs: `await cua.getState();`. Skip it when you already " +
+  "know what to use.";
 
 const OUTPUT_DESCRIPTION =
-  "Use `nodeRepl.write(value)` for text output and `await nodeRepl.emitImage(image)` for images. " +
-  "Wrap objects in `JSON.stringify(...)` to read them whole.";
+  "`cua` calls that return state show it in the result by themselves; do not write their results again. " +
+  "To show anything else, use `nodeRepl.write(value)` for text (wrap objects in `JSON.stringify(...)`) " +
+  "and `await nodeRepl.emitImage(image)` for images.\n\n" +
+  "If your context begins with a summary of earlier work that used `cua`, call " +
+  "`await cua.rewriteDocumentation()` before continuing it.";
 
 /**
  * Per-surface paragraph, or the line that says the surface is off.
  *
  * Saying "disabled" out loud matters more than saying nothing. operonrepl is
  * mounted when *any* of the three toggles is on, so a Browser-only session used
- * to advertise `computer.*` — an API that did not exist in it — and the model
- * would burn a turn discovering that by ReferenceError.
+ * to advertise app control that did not exist in it, and the model would burn a
+ * turn discovering that.
  */
 const SURFACE_DESCRIPTIONS: Record<NodeReplSurface, string> = {
   computer:
-    "`computer.*` drives local Mac apps (reading and operating their UI). See the " +
-    "operon-computer-use skill for the workflow and confirmation policy.",
+    "To use a Mac app, get it by name, bundle id or path:\n\n" +
+    "```js\nlet app = await cua.getApp(\"Example App\");\n```",
   browser:
-    "`agent.browsers.get(\"iab\")` binds Operon's in-app browser, for localhost and throwaway " +
-    "navigation. See the operon-browser-use skill.",
+    "To open a URL in Operon's in-app browser (id `\"iab\"`; for localhost and pages that need no login). " +
+    "`visible: true` shows it to the user, `false` keeps it in the background:\n\n" +
+    "```js\nlet tab = await cua.createBrowserTab(\"iab\", url, { visible: false });\n```",
   chrome:
-    "`agent.browsers.get(\"extension\")` binds the user's own Chrome, with their real logins and " +
-    "history. See the operon-chrome skill.",
+    "To open a URL in the user's own Chrome (id `\"extension\"`; their real logins, tabs and history). " +
+    "Pass a short `sessionName` that starts with an emoji when starting a task:\n\n" +
+    "```js\nlet tab = await cua.createBrowserTab(\"extension\", url, { sessionName: \"🔎 Task\" });\n```",
 };
 
+const BROWSER_COMMON =
+  "For a tab that is already open, by id or exact URL: `await cua.getTab(tabId, { browser })` or " +
+  "`await cua.getTab({ url }, { browser })`. To pick a browser for a URL when the user named none: " +
+  "`await cua.getBrowser({ url })`. `agent.browsers` gives the same browsers directly.";
+
 const SURFACE_DISABLED: Record<NodeReplSurface, string> = {
-  computer: "Computer Use is disabled in this session; `computer` is not defined.",
+  computer: "Control of Mac apps is disabled in this session; `cua.getApp` does not exist.",
   browser: "The in-app browser is disabled in this session.",
   chrome: "Chrome control is disabled in this session.",
 };
@@ -77,23 +105,16 @@ export function buildNodeReplToolDescription(
     // Nothing to drive. Say so once rather than listing three absences: this
     // session is a plain JavaScript sandbox.
     return [
-      BASE_DESCRIPTION,
-      "No Computer Use or browser surface is enabled in this session, so neither `computer` nor " +
-        "`agent` exists. This is a plain JavaScript sandbox.",
-      OUTPUT_DESCRIPTION,
+      PLAIN_DESCRIPTION,
+      "No app or browser surface is enabled in this session, so `cua` and `agent` do not exist.",
+      "Use `nodeRepl.write(value)` for text output and `await nodeRepl.emitImage(image)` for images.",
     ].join("\n\n");
   }
-  const globals: string[] = [];
-  if (enabled.has("computer")) globals.push("`computer`");
-  if (enabled.has("browser") || enabled.has("chrome")) globals.push("`agent`");
-  const preamble =
-    `The runtime is already initialized: ${globals.join(" and ")} ` +
-    `${globals.length > 1 ? "are" : "is"} available on the first call. ` +
-    "Do not import or set up a client yourself.";
   const lines = ALL_NODE_REPL_SURFACES.map((surface) =>
     enabled.has(surface) ? SURFACE_DESCRIPTIONS[surface] : SURFACE_DISABLED[surface],
   );
-  return [BASE_DESCRIPTION, preamble, ...lines, OUTPUT_DESCRIPTION].join("\n\n");
+  if (enabled.has("browser") || enabled.has("chrome")) lines.push(BROWSER_COMMON);
+  return [BASE_DESCRIPTION, FIRST_CALL_DESCRIPTION, ...lines, OUTPUT_DESCRIPTION].join("\n\n");
 }
 
 export const JS_RESET_TOOL_DESCRIPTION =

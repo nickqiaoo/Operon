@@ -137,7 +137,7 @@ describe('resolveMcpServersForSession', () => {
     ['Chrome alone', false, false, true],
     ['all three', true, true, true],
   ])('mounts operonrepl with %s enabled', (_label, browser, computer, chrome) => {
-    // operonrepl is ONE server hosting computer.* and both browser backends, so any feature on
+    // operonrepl is ONE server hosting app control and both browser backends, so any feature on
     // its own has to bring it up. Gating it on Browser Use alone would hand a
     // Chrome-only user a skill pointing at a tool that was never mounted.
     browserUseEnabled = browser

@@ -5,8 +5,8 @@
 /** Exposed inside nodeRepl.env so the managed skill never hard-codes an app path. */
 export const OPERON_COMPUTER_USE_CLIENT_PATH_ENV = "OPERON_COMPUTER_USE_CLIENT_PATH";
 
-export { setupComputerUseRuntime } from "./runtime.ts";
-export type { SetupComputerUseRuntimeOptions } from "./runtime.ts";
+export { setupCuaRuntime } from "./runtime.ts";
+export type { SetupCuaRuntimeOptions } from "./runtime.ts";
 
 // ---- Top-level entry point (recommended) ----
 export { createComputerUse } from "./createComputerUse.ts";

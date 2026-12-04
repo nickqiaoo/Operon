@@ -195,6 +195,10 @@ export interface NativePickerOptions {
  * growing a platform branch here.
  */
 export interface NativeShellPlugin {
+  /** iPhone conversation edge swipe. UIKit owns the moving layer. */
+  setChatSwipeTarget(options: { id: string | null }): Promise<void>
+  finishChatSwipe(options: { gesture: string }): Promise<void>
+  addListener(eventName: 'chatSwipe', listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void): Promise<PluginListenerHandle>
   configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{ tabBarInset: number }>
   selectTab(options: { tab: string }): Promise<void>
   setTabBarVisible(options: { visible: boolean }): Promise<void>

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [1.6.13] - 2026-12-04
+
+### Changed
+
+- Computer Use is about three times faster at clicking through an app, and sends the agent only what changed on screen.
+- Agents control apps and browser tabs through one interface, and no longer have to read a skill before the first action.
+- In Operon agent chats, a Bash command that reaches its time limit can continue in the background.
+
+### Fixed
+
+- Computer Use could act on an app's rearmost window when several were open.
+- A browser tab stayed unreadable to the agent after a clicked link or submitted form opened another page.
+- Opening or closing a side panel could shift the passage you were reading in a long chat.
+- An automatic approval check could leave a tool waiting indefinitely. It now asks for confirmation when the check times out.
+
 ## [1.6.12] - 2026-12-03
 
 ### Added

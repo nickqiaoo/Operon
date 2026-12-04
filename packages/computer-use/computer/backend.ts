@@ -22,29 +22,12 @@ import type { CodexMetadata } from "./wire.ts";
 
 // ---------------------------- Vocabulary ----------------------------
 //
-// The shapes `index.ts` speaks in. They were defined alongside the Swift client
-// and outlived it: the field names are the ones the model has been trained on
-// in this product, so `CuaDriverBackend` translates cua-driver's vocabulary into
-// these rather than the other way round.
+// The shapes the policy layer (`index.ts`) speaks in; `CuaDriverBackend`
+// translates cua-driver's vocabulary into these.
 
 export type AppIdentifier = string;
 export type MouseButtonName = "left" | "right" | "middle" | "l" | "r" | "m";
 export type DirectionName = "up" | "down" | "left" | "right" | "u" | "d" | "l" | "r";
-/**
- * The AX actions cua-driver's `click` accepts. A closed set, deliberately: the
- * daemon's tree does not report which actions an element exposes, so a
- * free-form name would be something the caller could only guess at.
- */
-export type ClickAction =
-  | "press"
-  | "show_menu"
-  | "pick"
-  | "confirm"
-  | "cancel"
-  | "open"
-  | "show_alternate_ui"
-  | "show_default_ui";
-
 export interface SkyDiscoveredApp {
   appPath?: string | null;
   bundleIdentifier?: string;
@@ -75,9 +58,8 @@ export interface MacWindowSkyshot {
 }
 
 export interface MacWindowAppState {
-  app: AppIdentifier | { bundleIdentifier?: string; pid?: number };
-  appSpecificInstructions?: string | null;
-  skyshot?: MacWindowSkyshot;
+  app: { bundleIdentifier?: string; pid?: number };
+  skyshot: MacWindowSkyshot;
 }
 
 export interface RequestOptions {
@@ -91,7 +73,13 @@ export interface ComputerUseBackend {
   getAppState(
     args: {
       app: AppIdentifier;
+      /** Always the whole tree. Otherwise a small change comes back as a diff
+       *  against the last tree this conversation read. */
       disableDiff?: boolean;
+      /** Default true; false captures only the screenshot. */
+      includeTree?: boolean;
+      /** Default false. */
+      includeScreenshot?: boolean;
       /** Case-insensitive filter: matching actionable rows plus their ancestors.
        *  A Chrome window reports 1500+ nodes; this is how the model asks for the
        *  few it cares about instead of paying for all of them. */
@@ -103,19 +91,25 @@ export interface ComputerUseBackend {
     },
     options?: RequestOptions,
   ): Promise<MacWindowAppState>;
+  /** Make the next read of every app a whole tree. */
+  forgetTrees(): void;
   click(
     args: {
       app: AppIdentifier;
       clickCount?: number;
       elementIndex?: number;
-      mouseButton?: MouseButtonName | number;
-      /** An AX action instead of an ordinary press. Requires `elementIndex`. */
-      action?: ClickAction;
+      mouseButton?: MouseButtonName;
       x?: number;
       y?: number;
     },
     options?: RequestOptions,
   ): Promise<void>;
+  /** Invoke an action the element's row lists, by name. */
+  performAction(
+    args: { app: AppIdentifier; elementIndex: number; action: string },
+    options?: RequestOptions,
+  ): Promise<void>;
+  /** One key or a chord, in xdotool syntax ("Return", "super+c"). */
   pressKey(args: { app: AppIdentifier; key: string }, options?: RequestOptions): Promise<void>;
   typeText(args: { app: AppIdentifier; text: string }, options?: RequestOptions): Promise<void>;
   scroll(
@@ -140,22 +134,6 @@ export interface ComputerUseBackend {
   /** Raise the app's window without clicking in it. */
   bringToFront(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void>;
 
-  // ---------------------------------------------------------------------
-  // Capabilities beyond the original eight actions.
-  //
-  // The method set above is the Swift engine's action enum, one for one. It was
-  // the right shape while two engines had to satisfy the same interface, but it
-  // capped Computer Use at whatever the Swift engine could do — cua-driver
-  // exposes 56 tools and this interface reached eleven of them. Everything below
-  // is a capability the daemon always had and the seam used to hide.
-  // ---------------------------------------------------------------------
-
-  /** A key combination (["cmd", "c"]). `pressKey` sends one key; this sends a chord. */
-  hotkey(
-    args: { app: AppIdentifier; keys: readonly string[]; elementIndex?: number; x?: number; y?: number },
-    options?: RequestOptions,
-  ): Promise<void>;
-
   /**
    * Walk an application menu by path and invoke the final item.
    *
@@ -165,16 +143,6 @@ export interface ComputerUseBackend {
    */
   invokeMenu(
     args: { app: AppIdentifier; path: readonly string[] },
-    options?: RequestOptions,
-  ): Promise<void>;
-
-  doubleClick(
-    args: { app: AppIdentifier; elementIndex?: number; x?: number; y?: number },
-    options?: RequestOptions,
-  ): Promise<void>;
-
-  rightClick(
-    args: { app: AppIdentifier; elementIndex?: number; x?: number; y?: number; modifiers?: readonly string[] },
     options?: RequestOptions,
   ): Promise<void>;
 
@@ -197,7 +165,7 @@ export interface ComputerUseBackend {
     options?: RequestOptions,
   ): Promise<{ screenshot: { url?: string | null; mimeType?: string | null } | null }>;
 
-  /** Force-terminate the app. The cooperative path (⌘Q via `hotkey`) comes first. */
+  /** Force-terminate the app. The cooperative path (⌘Q) comes first. */
   killApp(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void>;
 
   /** Check bounded predicates against the app's window, with a bounded wait. */
@@ -207,7 +175,6 @@ export interface ComputerUseBackend {
       expect: readonly unknown[];
       timeoutMs?: number;
       stableSamples?: number;
-      includeScreenshot?: boolean;
     },
     options?: RequestOptions,
   ): Promise<VerifyStateResult>;
@@ -252,15 +219,14 @@ export interface VerifyStateResult {
   /** `satisfied` / `unsatisfied` / `unknown` — unknown never implies success. */
   status: string;
   results?: unknown[];
-  screenshot?: { url?: string | null; mimeType?: string | null } | null;
 }
 
 /**
  * Environment variable naming the cua-driver daemon socket. `CuaDriverService`
  * sets it on the kernel it spawns, so the path is decided by the host, not by
  * the model or by kernel code. Its absence means Computer Use is off (or the
- * daemon failed to start), which surfaces as an error on the first `computer.*`
- * call rather than at fork time.
+ * daemon failed to start), which surfaces as an error on the first call that
+ * needs it rather than at fork time.
  */
 export const CUA_DRIVER_SOCKET_ENV = "OPERON_CUA_DRIVER_SOCKET";
 

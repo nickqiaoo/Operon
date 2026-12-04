@@ -9,11 +9,22 @@ import { EMPTY_MESSAGE_SCROLLER_SCROLLABLE } from "./types"
 import type {
   MessageScrollerDefaultScrollPosition,
   MessageScrollerMode,
+  MessageScrollerReadingPoint,
   MessageScrollerScrollable,
   MessageScrollerScrollOptions,
   MessageScrollerStore,
   MessageScrollerVisibilityStore,
 } from "./types"
+
+// `top` is the row's content offset; `point` is what a width change keeps in
+// place, at `pointTop` from the viewport's top edge.
+type ReadingAnchor = {
+  element: HTMLElement
+  top: number
+  width: number
+  point: MessageScrollerReadingPoint
+  pointTop: number
+}
 
 // Shared mutable ref bag for one MessageScroller, closed over by both the
 // controller and the commands so writes are visible across them without prop
@@ -44,10 +55,7 @@ type MessageScrollerRefs = {
     element: HTMLElement
     viewportTop: number
   } | null>
-  readingAnchorRef: React.RefObject<{
-    element: HTMLElement
-    top: number
-  } | null>
+  readingAnchorRef: React.RefObject<ReadingAnchor | null>
   smoothScrollRef: React.RefObject<boolean>
   preserveScrollOnPrependRef: React.RefObject<boolean>
   pendingDefaultScrollStore: MessageScrollerStore<boolean>
@@ -120,10 +128,7 @@ function useMessageScrollerRefs({
   // [operon] The row a free reader is looking at, by its offset in the content
   // (not the viewport: content coordinates exclude the reader's own scrolling
   // since the snapshot, which a viewport offset would undo).
-  const readingAnchorRef = React.useRef<{
-    element: HTMLElement
-    top: number
-  } | null>(null)
+  const readingAnchorRef = React.useRef<ReadingAnchor | null>(null)
   // [operon] A smooth programmatic scroll is animating; compensating under it
   // would cancel the animation.
   const smoothScrollRef = React.useRef(false)

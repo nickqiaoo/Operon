@@ -46,6 +46,7 @@ describe('installChromeUseSkill', () => {
     await installChromeUseSkill({ homeDir })
     const body = await readSkill(homeDir)
 
+    expect(body).toContain('cua.createBrowserTab("extension"')
     expect(body).toContain('agent.browsers.get("extension")')
     expect(body).toContain('`"chrome"` remains a compatibility alias')
   })
@@ -55,13 +56,11 @@ describe('installChromeUseSkill', () => {
     await installChromeUseSkill({ homeDir })
     const body = await readSkill(homeDir)
 
-    expect(body).toContain('nodeRepl.write(await chrome.documentation());')
-    expect(body).toContain('Only if the tool output itself explicitly reports that it')
-    expect(body).toContain('read smaller chunks until you have read the documentation in')
-    expect(body).toContain("Once you have read Chrome's complete documentation")
-    expect(body).toContain('do not read it')
-    expect(body).toContain('A new user turn does not invalidate the browser')
-    expect(body).toContain('or require another selection or documentation call')
+    const text = body.replace(/\s+/g, ' ')
+    expect(text).toContain('you must read before the first interaction')
+    expect(text).toContain('If the tool output itself explicitly reports')
+    expect(text).toContain('do not read it again unless you select a different browser')
+    expect(text).toContain('A new user turn does not invalidate the browser')
   })
 
   it('tells the agent to stop rather than route around a missing extension', async () => {

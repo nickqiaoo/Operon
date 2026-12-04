@@ -1,5 +1,5 @@
 # Computer Use operonrepl reference
 
-The canonical Operon Computer Use instructions live in [`SKILL.md`](./SKILL.md). The managed skill installer ships that file to every supported agent runtime.
+The canonical Operon Computer Use instructions are [`SKILL.md`](./SKILL.md), which the managed skill installer ships to every supported agent runtime, and the documentation the first `cua` call shows (`../cua/documentation.ts`, `../cua/confirmations.ts`).
 
-Keep behavior, API details, screenshot handling, and the confirmation policy in the canonical file rather than maintaining a second copy here.
+Keep behavior, API details and the confirmation policy there rather than maintaining another copy here.

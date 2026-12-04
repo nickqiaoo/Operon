@@ -13,6 +13,8 @@ import {
   getMessageScrollerScrollable,
   getMessageScrollerVisibilityState,
   getNewScrollAnchor,
+  getReadingPoint,
+  getReadingPointTop,
   getTailSpacerHeight,
   getUnanchoredScrollAnchor,
   hasMultipleNewScrollAnchors,
@@ -321,9 +323,20 @@ function useMessageScrollerController({
       viewport,
     })
 
-    readingAnchorRef.current = element
-      ? { element, top: getElementTop(element, viewport) }
-      : null
+    if (!element) {
+      readingAnchorRef.current = null
+      return
+    }
+
+    const point = getReadingPoint(element, viewport)
+
+    readingAnchorRef.current = {
+      element,
+      top: getElementTop(element, viewport),
+      width: viewport.clientWidth,
+      point,
+      pointTop: getReadingPointTop(point, viewport) ?? 0,
+    }
   }, [isReading])
 
   const restoreReadingAnchor = React.useCallback(() => {
@@ -340,7 +353,19 @@ function useMessageScrollerController({
     }
 
     const top = getElementTop(anchor.element, viewport)
-    const delta = top - anchor.top
+    let delta = top - anchor.top
+
+    // A new width rewraps the row itself and can clamp scrollTop before this
+    // runs, neither of which the row's content offset accounts for.
+    if (viewport.clientWidth !== anchor.width) {
+      const pointTop = getReadingPointTop(anchor.point, viewport)
+
+      if (pointTop !== null) {
+        delta = pointTop - anchor.pointTop
+      }
+      anchor.width = viewport.clientWidth
+      anchor.top = top
+    }
 
     if (Math.abs(delta) <= SCROLL_POSITION_EPSILON) {
       return false

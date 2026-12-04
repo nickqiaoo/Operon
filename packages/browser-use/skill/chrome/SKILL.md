@@ -16,43 +16,50 @@ drives Operon's own in-app browser and cannot touch the user's session.
 
 ## Connect
 
-Run all setup and browser API calls through the `operonrepl` MCP `js` tool. Its visible name
-may be namespaced, such as `mcp__operonrepl__js`. Do not replace this path with standalone
-Playwright, shell-launched browsers, or Computer Use.
+Run all browser API calls through the `operonrepl` MCP `js` tool. Its visible name may be
+namespaced, such as `mcp__operonrepl__js`. Do not replace this path with standalone Playwright,
+shell-launched browsers, or Computer Use.
 
-`agent` is already installed in every `operonrepl` session before your first line of code runs. Do not import the browser client or write a setup guard; if `agent` is somehow missing, the first tool result of the session says why.
+`cua` and `agent` are already installed in every `operonrepl` session before your first line of
+code runs. Do not import the browser client or write a setup guard; if they are somehow missing,
+the first tool result of the session says why.
 
-Bind Chrome once, then print and read its complete documentation before the first interaction:
+Open a tab, as the only thing in the first call. Name the task with a short `sessionName` that
+starts with an emoji:
 
 ```js
-if (globalThis.chrome == null) {
-  globalThis.chrome = await agent.browsers.get("extension");
-  nodeRepl.write(await chrome.documentation());
-}
+let tab = await cua.createBrowserTab("extension", "https://example.com", { sessionName: "🔎 Task" });
 ```
 
-Before trying to interact with Chrome for the first time, you MUST emit and read the complete
-documentation returned by `chrome.documentation()` in one go. For the initial documentation
-read, run the exact direct `nodeRepl.write(await chrome.documentation());` call shown above.
-Do not assign the documentation to a variable, inspect its length, slice it, truncate it,
-summarize it, or emit only an excerpt. Do not proactively split the documentation into pages
-or chunks. Only if the tool output itself explicitly reports that it was truncated may you
-emit and read smaller chunks until you have read the documentation in its entirety.
+To act on a page the user already has open, take that tab instead of opening a copy:
 
-Use `"extension"` when explicitly selecting Chrome. `"chrome"` remains a compatibility alias,
-but it is not the current browser-client contract used by this skill.
+```js
+await cua.listTabs({ browser: "extension" });
+```
 
-Once the browser connection is established, reuse `globalThis.chrome` across later turns and
-do not reread this skill. Once you have read Chrome's complete documentation, do not read it
-again unless you select a different browser. A new user turn does not invalidate the browser
-binding or require another selection or documentation call.
+and then `let tab = await cua.getTab(id, { browser: "extension" })`, or
+`cua.getTab({ url }, { browser: "extension" })` with its exact URL.
 
-A tab binding is separate from the browser binding. If a tab is missing, stale, closed, or no
-longer part of the current browser session, discard only that tab binding and obtain or create
-a fresh tab from `globalThis.chrome`. An empty tab list is normal after cleanup. Only an
-explicit browser-disconnected error invalidates the browser binding.
+The first of these calls shows Chrome's complete documentation, which you must read before the
+first interaction. If the tool output itself explicitly reports that it was truncated, print
+`await (await agent.browsers.get("extension")).documentation()` in smaller chunks until you have
+read it in its entirety. Once you have read it, do not read it again unless you select a
+different browser. A new user turn does not invalidate the browser or the tab.
 
-If binding fails, Chrome is not reachable: the extension may not be installed or enabled, or
+Use `"extension"` when selecting Chrome. `"chrome"` remains a compatibility alias.
+
+`tab` is a normal tab of that documentation: use its Playwright locators, `goto`, `screenshot`
+and the rest. Three methods are added: `tab.getAXState()` shows the DOM snapshot,
+`tab.getScreenshot()` shows a screenshot, and `tab.getAXStateAndScreenshot()` shows both. They
+show their result themselves, so do not write it again. For the browser object itself, such as
+for `browser.tabs.finalize(...)` or `browser.user.history(...)`, use
+`let browser = await cua.getBrowser({ id: "extension" })`.
+
+If a tab is missing, stale, closed, or no longer part of the current browser session, open or get
+another one. An empty tab list is normal after cleanup. Only an explicit browser-disconnected
+error means Chrome has to be selected again.
+
+If selecting Chrome fails, it is not reachable: the extension may not be installed or enabled, or
 Chrome may not be running. Read `await agent.documentation.get("chrome-troubleshooting")`
 before retrying. Do not fall back to AppleScript, shell commands, or any other way of driving
 the browser, and do not try to install or repair anything — Operon manages the extension and

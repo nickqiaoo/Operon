@@ -44,21 +44,7 @@ describe('installComputerUseSkill', () => {
     expect(body).not.toContain('xui')
   })
 
-  it('describes the API the kernel actually exposes', async () => {
-    // The client has no documentation() to defer to (unlike the browser client), so the skill
-    // is the only spec the model gets. Snake_case names come from the client facade; the
-    // camelCase MacComputerUseClient underneath is not what the model touches.
-    const homeDir = await tempHome()
-    await installComputerUseSkill({ homeDir })
-    const body = await readFile(path.join(homeDir, '.agents/skills/operon-computer-use/SKILL.md'), 'utf8')
-    for (const method of ['list_apps', 'get_app_state', 'click', 'type_text', 'press_key', 'set_value']) {
-      expect(body).toContain(`computer.${method}`)
-    }
-    expect(body).toContain('element_index')
-    expect(body).not.toContain('computer.getAppState')
-  })
-
-  it('covers the complete Codex Computer Use behavior surface', async () => {
+  it('sends the agent to the API that exists, and leaves its documentation to the first call', async () => {
     const homeDir = await tempHome()
     await installComputerUseSkill({ homeDir })
     const body = await readFile(path.join(homeDir, '.agents/skills/operon-computer-use/SKILL.md'), 'utf8')
@@ -66,41 +52,15 @@ describe('installComputerUseSkill', () => {
     expect(body).toContain(
       'description: Control local Mac apps through Operon Computer Use for tasks that require reading or operating app UI. Prefer purpose-built connectors, APIs, or CLIs when available.',
     )
-    expect(body).toContain('target: "mac"')
-    // The bootstrap snippet is gone on purpose: the banner installs `computer`
-    // before the model's first line, so a skill that still taught a setup guard
-    // would be teaching a wasted turn. See packages/computer-use/banner.ts.
-    expect(body).not.toContain('setupComputerUseRuntime')
-    expect(body).not.toContain('OPERON_COMPUTER_USE_CLIENT_PATH')
-    expect(body).toContain('`computer` is already installed')
-    expect(body).toContain('operonrepl` state is persistent across calls')
+    expect(body).toContain('let app = await cua.getApp("Example App");')
     expect(body).toContain('mcp__operonrepl__js_reset')
+    expect(body).toContain('cua.rewriteDocumentation()')
+    expect(body).toContain('confirmation policy')
+    // The API this replaced, and a setup the agent no longer does.
+    expect(body).not.toMatch(/\bcomputer\.\w/)
+    expect(body).not.toContain('element_index')
+    expect(body).not.toContain('OPERON_COMPUTER_USE_CLIENT_PATH')
     expect(body).not.toContain('node_repl')
-    expect(body).toContain('JSON.stringify(...)')
-    expect(body).toContain('cannot invoke global shortcuts')
-    expect(body).toContain('Do not call `list_apps` solely')
-    expect(body).toContain("bundle identifier from `list_apps()`")
-    expect(body).toContain('additional delays of up to 5 seconds')
-    expect(body).toContain('always `file://` URLs')
-    expect(body).toContain('Visiting a URL that embeds sensitive data also counts')
-    expect(body).toContain('Vague asks')
-    expect(body).toContain('expected taxes, mandatory fees, standard shipping')
-  })
-
-  it('teaches Codex-aligned text-first path and rare screenshot fallback', async () => {
-    const homeDir = await tempHome()
-    await installComputerUseSkill({ homeDir })
-    const body = await readFile(path.join(homeDir, '.agents/skills/operon-computer-use/SKILL.md'), 'utf8')
-
-    expect(body).toContain('Screenshots are not shown to you automatically')
-    expect(body).toContain('nodeRepl.write(state.text)')
-    // cua-driver returns the whole tree every time; the old diff contract is gone.
-    expect(body).toContain('never a diff against an earlier call')
-    expect(body).not.toContain('pass true for disableDiff')
-    expect(body).not.toContain('Live preview (PiP)')
-    // Rare fallback only — not the default monitoring path.
-    expect(body).toContain('fileURLToPath(state.screenshot.url)')
-    expect(body).not.toContain('mimeType: "image/jpeg"')
   })
 })
 

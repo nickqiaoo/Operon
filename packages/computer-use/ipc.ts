@@ -57,7 +57,12 @@ export interface KernelExecResult {
   error?: string;
 }
 
-export type KernelToHost = KernelRequest | KernelExecResult;
+/** kernel to host: still answering. See `HostPing`. */
+export interface KernelPong {
+  kind: "pong";
+}
+
+export type KernelToHost = KernelRequest | KernelExecResult | KernelPong;
 
 /** host to kernel: the response to a KernelRequest. */
 export interface HostResponse {
@@ -99,6 +104,18 @@ export interface HostExec {
   id: number;
   ctx: string;
   code: string;
+  /** The call's time limit, which also bounds how long it may run without
+   *  yielding; see `SYNC_LIMIT_MS` in kernel/entry.ts. */
+  timeoutMs?: number;
+}
+
+/**
+ * host to kernel: answer with `pong`. The kernel runs every conversation on one
+ * thread, so one that never yields leaves this unanswered, which is how the host
+ * finds out.
+ */
+export interface HostPing {
+  kind: "ping";
 }
 
 /**
@@ -120,6 +137,7 @@ export type HostToKernel =
   | HostResponse
   | HostEvent
   | HostExec
+  | HostPing
   | HostSetRequestMeta
   | HostCreateContext
   | HostDisposeContext;

@@ -5,60 +5,83 @@ import { buildNodeReplToolDescription, clampNodeReplOutput } from "./adapters/to
 
 /**
  * operonrepl is mounted when *any* of Computer Use, Browser Use or Chrome is on,
- * but the kernel only has the globals for the ones that are. Two things have to
- * follow from the same surface list or the model is lied to:
+ * but a session only has what its toggles gave it. Two things have to follow from
+ * the same surface list or the model is lied to:
  *
- *   - the `js` description, which used to be a compile-time constant promising
- *     `computer.*` even in a browser-only session;
+ *   - the `js` description;
  *   - the banner, which installs the runtimes the description promises.
  */
 
 const SOCK = "/tmp/opcu-surfaces-unused.sock";
 
 describe("the js description follows the enabled surfaces", () => {
-  it("a browser-only session is not told about computer.*", () => {
+  it("a browser-only session is not told how to get an app", () => {
     const description = buildNodeReplToolDescription(["browser"]);
-    expect(description).toContain("agent.browsers");
-    expect(description).toContain("Computer Use is disabled");
-    expect(description).not.toContain("drives local Mac apps");
+    expect(description).toContain('createBrowserTab("iab"');
+    expect(description).toContain("Control of Mac apps is disabled");
+    expect(description).not.toContain("let app = await cua.getApp");
   });
 
   it("a computer-only session is not told about the browser", () => {
     const description = buildNodeReplToolDescription(["computer"]);
-    expect(description).toContain("drives local Mac apps");
+    expect(description).toContain("let app = await cua.getApp");
     expect(description).toContain("in-app browser is disabled");
     expect(description).toContain("Chrome control is disabled");
+    expect(description).not.toContain("cua.getTab");
   });
 
-  it("every session is told the runtime is already installed, so it writes no bootstrap", () => {
+  it("every session is told the API is already there, so it writes no bootstrap", () => {
     expect(buildNodeReplToolDescription(["computer", "browser"])).toContain(
-      "Do not import or set up a client yourself",
+      "do not import or set up a client yourself",
     );
+  });
+
+  it("a session with nothing to drive is described as plain JavaScript", () => {
+    const description = buildNodeReplToolDescription([]);
+    expect(description).toContain("`cua` and `agent` do not exist");
+    expect(description).not.toContain("cua.getApp");
   });
 });
 
 describe("the banner follows the enabled surfaces", () => {
-  it("installs only the computer runtime for a computer-only session", () => {
+  it("installs cua alone for a computer-only session", () => {
     const banner = buildNodeReplBanner(["computer"]);
-    expect(banner).toContain("setupComputerUseRuntime");
+    expect(banner).toContain("computer: true");
     expect(banner).not.toContain("setupBrowserRuntime");
   });
 
   it("installs the browser runtime for chrome too: same agent.browsers, different backend", () => {
     const banner = buildNodeReplBanner(["chrome"]);
     expect(banner).toContain("setupBrowserRuntime");
-    expect(banner).not.toContain("setupComputerUseRuntime");
+    expect(banner).toContain("computer: false");
   });
 
-  it("emits the browser runtime once when browser and chrome are both on", () => {
-    const banner = buildNodeReplBanner(["browser", "chrome"]) ?? "";
-    // Count the chunk, not an identifier inside it: one chunk mentions the
-    // setup call and its env var more than once each.
-    expect(banner.match(/Browser \(agent\.browsers\)/g)?.length).toBe(1);
+  it("installs the browsers once, and before the cua built on them", () => {
+    const banner = buildNodeReplBanner(["browser", "chrome", "computer"]) ?? "";
+    expect(banner.match(/setupBrowserRuntime\(/g)?.length).toBe(1);
+    expect(banner.indexOf("setupBrowserRuntime(")).toBeLessThan(banner.indexOf("setupCuaRuntime("));
+  });
+
+  it("gives cua only the browsers that are switched on", () => {
+    expect(buildNodeReplBanner(["computer"])).toContain("browserTypes: []");
+    expect(buildNodeReplBanner(["browser"])).toContain('browserTypes: ["iab"]');
+    expect(buildNodeReplBanner(["chrome", "browser"])).toContain('browserTypes: ["iab","extension"]');
   });
 
   it("is undefined with no surfaces, so no setup call is made at all", () => {
     expect(buildNodeReplBanner([])).toBeUndefined();
+  });
+
+  it("leaves none of its own variables behind for the model", async () => {
+    const session = new NodeReplSession({ socketPath: SOCK, banner: buildNodeReplBanner(["computer"]) });
+    try {
+      const { result, output } = await session.run(`return typeof setupErrors;`);
+      expect(result).toBe("undefined");
+      // No client path in this session: the failure is reported, not thrown.
+      expect(output).toContain("cua: OPERON_COMPUTER_USE_CLIENT_PATH is not set");
+    } finally {
+      await session.dispose();
+    }
   });
 });
 

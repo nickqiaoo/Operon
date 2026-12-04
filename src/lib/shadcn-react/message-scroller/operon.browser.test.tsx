@@ -17,7 +17,7 @@ import { MessageScroller as M, useMessageScroller } from "."
 const ITEM_HEIGHT = 80
 const VIEWPORT_HEIGHT = 200
 
-type Item = { id: string; height?: number; anchor?: boolean }
+type Item = { id: string; height?: number; anchor?: boolean; body?: React.ReactNode }
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
@@ -75,9 +75,9 @@ function Thread({
                 key={item.id}
                 messageId={item.id}
                 scrollAnchor={item.anchor}
-                style={{ height: item.height ?? ITEM_HEIGHT, flex: "none" }}
+                style={{ height: item.body ? "auto" : item.height ?? ITEM_HEIGHT, flex: "none" }}
               >
-                {item.height === 0 ? null : item.id}
+                {item.height === 0 ? null : item.body ?? item.id}
               </M.Item>
             ))}
             {extras ? (
@@ -776,4 +776,102 @@ test("a free reader keeps their row while rows above it settle to other heights"
   rerender({ items: list })
   await settle()
   expect(offset()).toBe(before)
+})
+
+const PARAGRAPH = "这里是一段会在侧栏展开后重新换行的长回复。".repeat(8)
+
+function paragraphs(count: number, prefix: string) {
+  return Array.from({ length: count }, (_, index) => (
+    <p key={index} data-testid={`${prefix}${index}`} style={{ margin: "0 0 16px" }}>
+      {PARAGRAPH}
+    </p>
+  ))
+}
+
+function offsetFromTop(testId: string) {
+  return (
+    document.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect().top -
+    viewport().getBoundingClientRect().top
+  )
+}
+
+async function setWidth(width: number, animate: boolean) {
+  const from = viewport().clientWidth
+  const steps = animate ? 12 : 1
+  for (let step = 1; step <= steps; step += 1) {
+    viewport().style.width = `${from + ((width - from) * step) / steps}px`
+    await settle(0)
+  }
+  await settle()
+}
+
+/** Scroll as a reader would until `testId` sits `offset` below the top edge. */
+async function readAt(testId: string, offset: number) {
+  viewport().style.width = "560px"
+  await settle()
+  viewport().dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -100 }))
+  viewport().scrollTop += offsetFromTop(testId) - offset
+  await settle()
+  expect(Math.abs(offsetFromTop(testId) - offset)).toBeLessThanOrEqual(1)
+}
+
+async function expectKeptThroughSidePanel(testId: string, tolerance: number) {
+  const before = offsetFromTop(testId)
+  const scrollTop = viewport().scrollTop
+  for (const animate of [false, true]) {
+    for (let round = 0; round < 2; round += 1) {
+      await setWidth(280, animate)
+      expect(Math.abs(offsetFromTop(testId) - before)).toBeLessThanOrEqual(tolerance)
+      await setWidth(560, animate)
+      expect(Math.abs(viewport().scrollTop - scrollTop)).toBeLessThanOrEqual(1)
+    }
+  }
+}
+
+test("a side panel keeps the line being read inside a long reply", async () => {
+  await render({ items: [{ id: "reply", body: paragraphs(20, "p") }] })
+  await readAt("p9", 0)
+  await expectKeptThroughSidePanel("p9", 1)
+})
+
+test("a side panel keeps a question at the top near the end of the thread", async () => {
+  await render({
+    items: [
+      { id: "older", body: paragraphs(10, "older") },
+      { id: "question", body: <div data-testid="question">question</div> },
+      { id: "reply", body: paragraphs(3, "reply") },
+    ],
+  })
+  await readAt("question", 10)
+  // Closing the panel shrinks the content enough to clamp scrollTop.
+  expect(distanceToEnd()).toBeLessThan(300)
+  await expectKeptThroughSidePanel("question", 1)
+})
+
+test("a side panel keeps a card at the top edge of a long reply", async () => {
+  await render({
+    items: [
+      {
+        id: "reply",
+        body: [
+          ...paragraphs(8, "before"),
+          <div key="card" data-testid="card" style={{ height: 150 }} />,
+          ...paragraphs(8, "after"),
+        ],
+      },
+    ],
+  })
+  await readAt("card", -60)
+  await expectKeptThroughSidePanel("card", 1)
+})
+
+test("hiding the block being read does not move the next width change", async () => {
+  await render({ items: [{ id: "reply", body: paragraphs(20, "p") }] })
+  container!.style.paddingTop = "90px"
+  await readAt("p9", 0)
+  document.querySelector<HTMLElement>('[data-testid="p9"]')!.style.display = "none"
+  await settle()
+  const before = offsetFromTop("p10")
+  await setWidth(555, false)
+  expect(Math.abs(offsetFromTop("p10") - before)).toBeLessThanOrEqual(24)
 })

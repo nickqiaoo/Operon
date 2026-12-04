@@ -31,7 +31,7 @@ describe('installBrowserUseSkill', () => {
     await expect(readFile(agentsSkill, 'utf8')).resolves.not.toContain('node_repl')
     // Body marker, and the post-banner contract: the skill no longer teaches a
     // bootstrap, because `agent` is installed before the model's first line.
-    await expect(readFile(claudeSkill, 'utf8')).resolves.toContain('`agent` is already installed')
+    await expect(readFile(claudeSkill, 'utf8')).resolves.toContain('`cua` and `agent` are already installed')
     await expect(readFile(claudeSkill, 'utf8')).resolves.not.toContain('OPERON_BROWSER_CLIENT_PATH')
 
     const second = await installBrowserUseSkill({ homeDir })
@@ -57,13 +57,11 @@ describe('installBrowserUseSkill', () => {
       'utf8',
     )
 
-    expect(body).toContain('nodeRepl.write(await iab.documentation());')
-    expect(body).toContain('Only if the tool output itself explicitly reports that it')
-    expect(body).toContain('read smaller chunks until you have read the documentation in')
-    expect(body).toContain("Once you have read the browser's complete documentation")
-    expect(body).toContain('do not read it')
+    expect(body).toContain('cua.createBrowserTab("iab"')
+    expect(body).toContain('you must read before the first interaction')
+    expect(body).toContain('If the tool output itself explicitly reports')
+    expect(body).toContain('do not read it again unless you select a different browser')
     expect(body).toContain('A new user turn does not invalidate the browser')
-    expect(body).toContain('or require another selection or documentation call')
   })
 })
 
