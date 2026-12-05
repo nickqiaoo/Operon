@@ -35,6 +35,19 @@ describe('buildHtmlRenderDocument', () => {
     expect(buildHtmlRenderDocument('<p>', theme, { standalone: true }).startsWith(`<!doctype html>${policy}`)).toBe(true)
   })
 
+  it('expands only the CSP directives declared by an MCP App', () => {
+    const doc = buildHtmlRenderDocument('<p>', theme, {
+      appCsp: {
+        resourceDomains: ['https://viewer.example'],
+        frameDomains: ['https://editor.example', 'https://bad.example; script-src *'],
+      },
+    })
+    expect(doc).toContain('frame-src https://editor.example;')
+    expect(doc).toContain("connect-src 'none';")
+    expect(doc).toContain('img-src data: blob: https://viewer.example;')
+    expect(doc).not.toMatch(/cdn.jsdelivr.net|https:\/\/bad.example/)
+  })
+
   it('keeps the page charset and viewport', () => {
     const doc = buildHtmlRenderDocument('<head><meta charset="utf-8"><meta name="viewport" content="width=500"></head>', theme)
     expect(doc.match(/charset/g)).toHaveLength(1)

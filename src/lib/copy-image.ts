@@ -1,8 +1,15 @@
 /** Copy the full image as PNG, independently of the preview's zoom or crop. */
 async function imagePng(src: string): Promise<Blob> {
-  const response = await fetch(src);
-  if (!response.ok) throw new Error("Unable to load image");
-  const blob = await response.blob();
+  const nativeRead = window.electronAPI?.readRemoteAttachment;
+  let blob: Blob;
+  if (nativeRead && /^https?:\/\//i.test(src)) {
+    const { mime, bytes } = await nativeRead(src, 'image');
+    blob = new Blob([bytes], { type: mime });
+  } else {
+    const response = await fetch(src);
+    if (!response.ok) throw new Error('Unable to load image');
+    blob = await response.blob();
+  }
   if (blob.type === "image/png") return blob;
 
   // Clipboard APIs consistently support PNG. Decode other formats from a local

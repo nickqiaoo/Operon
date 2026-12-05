@@ -2511,5 +2511,10 @@
   "workflow.deleteNamed": "Delete {name}",
   "workflow.none": "No workflows yet.",
   "workflow.recent": "Recent",
-  "workflow.startFailed": "Could not start workflow"
+  "workflow.startFailed": "Could not start workflow",
+  "plugins.appExtensions.title": "Extensions",
+  "plugins.appExtensions.unavailable": "Marketplace unavailable.",
+  "plugins.appExtensions.subtitle": "Apps that add their own views and tools to Operon. Open them from Apps in the sidebar.",
+  "plugins.appExtensions.uninstall": "Uninstall",
+  "plugins.appExtensions.builtIn": "Built-in"
 }

@@ -1,3 +1,4 @@
+import { runFromApp } from './app-run.js'
 import { describe, it, expect } from 'vitest'
 import { executeCanvasWorkflow } from './index.js'
 import { decideApproval, getPendingApproval } from './approvals.js'
@@ -30,6 +31,11 @@ function createFakeStorage(workflows: CanvasWorkflow[]): {
       switch (prop) {
         case 'getCanvasWorkflow':
           return (id: number) => workflows.find((w) => w.id === id) ?? null
+        case 'getCanvasRun':
+          return (id: number) => {
+            const run = runs.get(id)
+            return run && { ...run, nodeResults: [...run.nodeResults.values()] }
+          }
         case 'createCanvasRun':
           return (_workflowId: number, options?: { parentRunId?: number }) => {
             const id = nextId++
@@ -150,4 +156,37 @@ describe('approval node', () => {
     expect(runs.get(1)!.nodeResults.get('gate')?.error).toContain('timed out')
     expect(getPendingApproval(1, 'gate')).toBeUndefined()
   })
+})
+
+it('resumes the same run after input and approval and refuses a reused continuation', async () => {
+  const graph = wf(
+    1,
+    'Release',
+    [
+      { id: 'subject', name: 'Subject', type: 'input', position: pos, data: { prompt: '' } },
+      { id: 'gate', name: 'Review', type: 'approval', position: pos, data: { message: 'Approve {{ Subject }}?' } },
+    ],
+    [edge('subject', 'gate')],
+  )
+  const { storage } = createFakeStorage([graph])
+  const signal = new AbortController().signal
+  const call = (state?: unknown, content?: Record<string, string>) =>
+    runFromApp(
+      storage,
+      1,
+      {},
+      state,
+      content && { form: { action: 'accept', content } },
+      { maxConcurrency: 1, approvalDefault: 'ask' },
+      signal,
+    )
+  const first = await call()
+  if (!('requestState' in first)) throw Error('Expected missing input')
+  const second = await call(first.requestState, { subject: 'Release notes' })
+  if (!('requestState' in second)) throw Error('Expected approval')
+  expect(second.requestState.runId).toBeDefined()
+  await expect(call(first.requestState, { subject: 'again' })).rejects.toThrow('expired')
+  const finished = await call(second.requestState, { decision: 'Approve', comment: 'Reviewed' })
+  expect(finished).toMatchObject({ run: { status: 'success', id: second.requestState.runId } })
+  expect(graph.nodes[0].data).toEqual({ prompt: '' })
 })

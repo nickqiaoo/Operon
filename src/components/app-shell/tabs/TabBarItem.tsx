@@ -59,6 +59,7 @@ function getTabIcon(payload: TabPayload): LucideIcon {
       return MessageSquarePlus
     case "diff":
       return FileDiff
+    case "mcp-app":
     case "workflow":
       return WorkflowIcon
     case "placeholder":

@@ -16,12 +16,14 @@ import {
 
 export interface HostElicitationRequest {
   message: string
+  form?: boolean
   meta?: unknown
 }
 
 export interface HostElicitationResult {
   action: 'accept' | 'decline' | 'cancel'
   content?: {
+    answers?: Record<string, unknown>
     persist?: 'session' | 'always'
     source?: 'computer-use-persisted-state'
   }
@@ -299,7 +301,7 @@ export function requestHostElicitation(
   // When there is none, stand the request up on its own rather than failing
   // closed — an unanswerable prompt reads to the user as "denied" for a
   // decision they were never shown.
-  const owningToolCall = approvalToolCall(stream)
+  const owningToolCall = request.form ? undefined : approvalToolCall(stream)
   const ownerAlreadyAwaitingApproval = owningToolCall !== undefined && [...pending.values()].some(
     (approval) => approval.chatId === chatId && approval.toolCallId === owningToolCall.toolCallId,
   )
@@ -359,6 +361,11 @@ export function resolveHostApproval(
     return true
   }
 
+  if (approval.request.form) {
+    closeSynthesizedCall(approval, 'allow')
+    approval.resolve({ action: 'accept', content: { answers: asRecord(decision.updatedInput?.answers) } })
+    return true
+  }
   const persist = decision.type === 'allow-always' ? 'always' : 'session'
   rememberComputerUseApproval(chatId, approval.request, persist)
   closeSynthesizedCall(approval, 'allow')

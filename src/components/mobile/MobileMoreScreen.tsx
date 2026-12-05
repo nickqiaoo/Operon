@@ -17,6 +17,8 @@ import { MobileCronjobScreen } from "./MobileCronjobScreen"
 import { MobileConnectionSetting } from "./MobileConnectionSetting"
 import { isAccountless } from "@/lib/remote-route"
 import { useClientRouteStatus } from "@/lib/remote-route-queries"
+import { AppsNav, AppsPage } from "@/components/mcp-apps/AppsNav"
+import { useNavigationStore } from "@/stores/navigation-store"
 import { MobileFilesScreen } from "./MobileFilesScreen"
 import { useMobileContentBottom, useMobileTopInset } from "./MobileHeader"
 
@@ -35,6 +37,11 @@ const THEME_LABELS = defineMessages({
  */
 export function MobileMoreScreen() {
   const intl = useIntl()
+  const main = useNavigationStore(s => s.main)
+  const appsOpen = main.kind === "apps"
+  const closeApps = () => useNavigationStore.getState().showWorkbench()
+  useNativeShellOverlay(appsOpen)
+  useBackHandler(appsOpen, closeApps)
   const topInset = useMobileTopInset()
   const contentBottom = useMobileContentBottom()
   const theme = useThemeStore((s) => s.theme)
@@ -199,6 +206,21 @@ export function MobileMoreScreen() {
           </div>
         </Section>
 
+        {appsOpen &&
+          createPortal(
+            <div className="fixed inset-0 z-50 flex flex-col bg-background" style={{ paddingTop: topInset }}>
+              <Button variant="ghost" onClick={closeApps}>
+                Back to More
+              </Button>
+              {main.selection ? <AppsPage selection={main.selection} /> : <AppsNav shown onNavigate={() => {}} />}
+            </div>,
+            document.body,
+          )}
+        <Section title="Apps">
+          <Button variant="ghost" onClick={() => useNavigationStore.getState().showMain({ kind: "apps" })}>
+            Open apps
+          </Button>
+        </Section>
         <Section title={<FormattedMessage id="mobile.more.workspace" defaultMessage="Workspace" />}>
           <button
             type="button"

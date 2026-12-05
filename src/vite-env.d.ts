@@ -16,6 +16,7 @@ type UpdateStatus =
   | { event: 'error'; message: string }
 
 interface ElectronAPI {
+  readRemoteAttachment: (url: string, kind: "image" | "text") => Promise<{ mime: string; bytes: ArrayBuffer }>
   getServerPort: () => Promise<number>
   getServerToken: () => Promise<string | null>
   selectFolder: () => Promise<string | null>
@@ -28,6 +29,8 @@ interface ElectronAPI {
   listOpenWith: () => Promise<OpenWithApp[]>
   openWith: (payload: OpenWithRequest) => Promise<OpenWithResult>
   probeLocalServers: (ports: number[]) => Promise<LocalServerProbe[]>
+  onAppEscape: (callback: () => void) => () => void
+  onAppLink: (callback: (url: string) => void) => () => void
   openExternal: (url: string) => Promise<void>
   syncAnalyticsId: (distinctId: string, optedOut: boolean) => Promise<void>
   getLogging: () => Promise<{ enabled: boolean; path: string }>

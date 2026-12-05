@@ -44,3 +44,14 @@ export function decideApproval(runId: number, nodeId: string, decision: Approval
   entry.settle(decision)
   return true
 }
+
+/** A workflow can wait on an approval inside an iteration or a child workflow. */
+export function pendingApprovalForRun(rootId: number, parentOf: (id: number) => number | undefined) {
+  for (const entry of pending.values()) {
+    let id: number | undefined = entry.runId
+    while (id !== undefined) {
+      if (id === rootId) return entry
+      id = parentOf(id)
+    }
+  }
+}

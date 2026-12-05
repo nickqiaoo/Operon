@@ -1,3 +1,4 @@
+import { preparePluginAppMounts } from '../operon-runtime/plugin-mcp.js'
 import { chatEnvironments, clearPendingEnvironments, guardEnvironmentChange } from '../chat-environments.js'
 import { randomUUID } from 'crypto'
 import { existsSync } from 'fs'
@@ -199,6 +200,7 @@ async function startChat(
   const mcpContext = chatId > 0 ? { ...payload.agentContext, chatId, cwd: sshEnvironment ? hostWorkspace : cwd } : payload.agentContext
   // Plugin MCP servers are merged in from the plugin store, which must be loaded first.
   await ensurePluginsLoaded().catch((error) => console.error('[plugins] load failed:', error))
+  if (!workflowAgent && providerId !== 'custom') await preparePluginAppMounts()
   // Workflow sub-agents retain their existing tool set.
   const mcpServers = workflowAgent ? undefined : resolveMcpServersForSession(providerId, mcpContext)
   // OperonSpec hint for a direct workspace chat (sourceChatId set): opt-in

@@ -30,7 +30,7 @@ export function EmptyPanelState({ panelId }: EmptyPanelStateProps) {
             (entry.type === "review" && reviewExists)
           return (
             <button
-              key={entry.type}
+              key={entry.label.id}
               type="button"
               data-testid={`empty-panel-card-${entry.type}`}
               disabled={disabled}

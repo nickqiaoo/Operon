@@ -12,6 +12,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Startup api token for the local server; null when auth is disabled.
   getServerToken: () => ipcRenderer.invoke('server:get-token'),
 
+  readRemoteAttachment: (url: string, kind: 'image' | 'text') =>
+    ipcRenderer.invoke('attachment:read-remote', url, kind),
+
+  onAppEscape: (callback: () => void) => {
+    const listener = () => callback()
+    ipcRenderer.send('app-frame:fullscreen', true)
+    ipcRenderer.on('app-frame:escape', listener)
+    return () => {
+      ipcRenderer.removeListener('app-frame:escape', listener)
+      ipcRenderer.send('app-frame:fullscreen', false)
+    }
+  },
+  onAppLink: (callback: (url: string) => void) => {
+    let live = true
+    const take = async () => {
+      const url = await ipcRenderer.invoke('app-link:take')
+      if (live && typeof url === 'string') callback(url)
+    }
+    ipcRenderer.on('app-link:available', take)
+    void take()
+    return () => {
+      live = false
+      ipcRenderer.removeListener('app-link:available', take)
+    }
+  },
+
   // Native folder picker dialog (cannot migrate to HTTP)
   selectFolder: () => ipcRenderer.invoke('fs:select-folder'),
 

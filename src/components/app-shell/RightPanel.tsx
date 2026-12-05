@@ -186,6 +186,7 @@ const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { e
   // "collapse once the last tab closes", which has to read the real count:
   // the filtered one would make the whole panel vanish the moment you switch
   // to a conversation that has no browser tabs.
+  const rightTabs = useTabsStore((s) => s.right.tabs)
   const { tabs: visibleTabs, activeTabId: visibleActiveTabId } = useVisiblePanelTabs("right")
 
   return (
@@ -201,20 +202,24 @@ const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { e
         className="border-b-0 pr-[84px]"
       />
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        {visibleTabs.map((tab) => {
-          const isActive = tab.tabId === visibleActiveTabId
-          return (
-            <div
-              key={tab.tabId}
-              className="absolute inset-0 overflow-hidden"
-              style={{
-                opacity: isActive ? 1 : 0,
-                zIndex: isActive ? 1 : 0,
-                pointerEvents: isActive ? "auto" : "none",
-              }}
-              aria-hidden={!isActive}
-            >
-              {/* Browser / terminal overlays hide on !isActive, which is
+        {rightTabs
+          .filter((tab) => tab.payload.type === "mcp-app" || visibleTabs.includes(tab))
+          .map((tab) => {
+            const isActive = tab.tabId === visibleActiveTabId
+            return (
+              <div
+                key={tab.tabId}
+                className="absolute inset-0 overflow-hidden"
+                style={{
+                  visibility: isActive ? "visible" : "hidden",
+                  opacity: isActive ? 1 : 0,
+                  zIndex: isActive ? 1 : 0,
+                  pointerEvents: isActive ? "auto" : "none",
+                }}
+                inert={!isActive}
+                aria-hidden={!isActive}
+              >
+                {/* Browser / terminal overlays hide on !isActive, which is
                   what unmounting used to do for them on close. */}
               <TabContent panelId="right" tab={tab} isActive={isActive && !collapsed} />
             </div>

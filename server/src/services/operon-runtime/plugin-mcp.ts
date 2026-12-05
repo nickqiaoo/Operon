@@ -1,3 +1,5 @@
+import { appClassification, classifyApp } from '../mcp-apps/host.js'
+import { getApiToken, API_TOKEN_HEADER, isApiTokenAuthDisabled } from '../api-token.js'
 import type { McpServerEntry } from '../mcp-config.js'
 import type { PluginMcpServerExport } from './codex-plugin-apps.js'
 import { gatewayNeedsAuth, gatewaySignedOut, probeGatewayGrant } from './mcp-gateway.js'
@@ -9,8 +11,7 @@ import { pluginManager } from './plugins.js'
  *
  * Computed live from the plugin manager on every session build — nothing is written to
  * `mcp-servers.json`, because the enable/disable state already lives in the plugin store and a
- * second copy would only drift. Operon itself does not use this: its harness reads the plugin
- * manager directly (and handles OAuth itself).
+ * second copy would only drift. The native projection below shares App classification and gateway routing.
  */
 export type PluginMcpMount =
   | (MountBase & { kind: 'direct'; entry: McpServerEntry })
@@ -50,11 +51,35 @@ export function listPluginMcpMounts(): PluginMcpMount[] {
   return pluginManager.mcpServerExports(hasMcpTokens).map(toMount)
 }
 
+/** Resolve unclassified direct candidates before constructing a session.
+ * A slow/unavailable server falls back to the filtered gateway for this mount.
+ */
+export async function preparePluginAppMounts(): Promise<void> {
+  const candidates = pluginManager.mcpServerExports(hasMcpTokens).filter((server) => !gatewayNeedsAuth(server))
+  const pending = candidates.filter((target) => appClassification(target) === undefined)
+  if (!pending.length) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      Promise.allSettled(pending.map(classifyApp)),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 1500)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 /**
  * Plugin servers that need a sign-in: never connected, or the provider has since rejected the
  * grant. Mounted, but all they offer is `connect_required` until the user connects in Plugins.
  */
-export function pluginMcpNeedingSignIn(): Array<{ name: string; runtimeName: string; pluginId: string; pluginName: string }> {
+export function pluginMcpNeedingSignIn(): Array<{
+  name: string
+  runtimeName: string
+  pluginId: string
+  pluginName: string
+}> {
   return pluginManager
     .mcpServerExports(hasMcpTokens)
     .filter(gatewaySignedOut)
@@ -73,7 +98,9 @@ export function pluginMcpNeedingSignIn(): Array<{ name: string; runtimeName: str
  * Requires the plugin store to be loaded.
  */
 export async function checkPluginSignIns(): Promise<void> {
-  const servers = pluginManager.mcpServerExports(hasMcpTokens).filter((server) => server.requiresOAuth && !gatewayNeedsAuth(server))
+  const servers = pluginManager
+    .mcpServerExports(hasMcpTokens)
+    .filter((server) => server.requiresOAuth && !gatewayNeedsAuth(server))
   await Promise.allSettled(servers.map((server) => probeGatewayGrant(server)))
 }
 
@@ -81,7 +108,28 @@ export async function checkPluginSignIns(): Promise<void> {
 export function findGatewayServer(name: string): PluginMcpServerExport | undefined {
   return pluginManager
     .mcpServerExports(hasMcpTokens)
-    .find((server) => pluginMcpMountName(server.runtimeName) === name && gatewayReason(server) !== undefined)
+    .find(
+      (server) =>
+        pluginMcpMountName(server.runtimeName) === name &&
+        (gatewayReason(server) !== undefined || hadGatewayMount(server)),
+    )
+}
+
+/** Only the native session projection uses this. The host and gateway keep the raw upstream config. */
+export function nativePluginConfig(server: PluginMcpServerExport): PluginMcpServerExport['config'] {
+  const classification = appClassification(server)
+  if (classification === false) return server.config
+  if (classification === undefined) provisionalMounts.set(server.runtimeName, JSON.stringify(server.config))
+  return {
+    transport: 'http',
+    url: gatewayUrl(pluginMcpMountName(server.runtimeName)),
+    ...(isApiTokenAuthDisabled() ? {} : { headers: { [API_TOKEN_HEADER]: getApiToken() } }),
+    startupTimeoutMs: server.config.startupTimeoutMs,
+    toolTimeoutMs: server.config.toolTimeoutMs,
+  }
+}
+export function gatewayUrl(mount: string, chatId?: number | string) {
+  return `http://127.0.0.1:${process.env.OPERON_PORT ?? '3100'}/api/mcp-gateway/${mount}${chatId ? '?chatId=' + encodeURIComponent(chatId) : ''}`
 }
 
 function toMount(server: PluginMcpServerExport): PluginMcpMount {
@@ -95,7 +143,11 @@ function toMount(server: PluginMcpServerExport): PluginMcpMount {
     transport: config.transport,
   }
   const reason = gatewayReason(server)
-  if (reason !== undefined) return { ...base, kind: 'gateway', reason }
+  if (reason !== undefined) {
+    if (appClassification(server) === undefined)
+      provisionalMounts.set(server.runtimeName, JSON.stringify(server.config))
+    return { ...base, kind: 'gateway', reason }
+  }
 
   if (config.transport === 'stdio') {
     if (config.command === undefined) return { ...base, kind: 'skip', reason: 'stdio server has no command' }
@@ -128,9 +180,17 @@ function toMount(server: PluginMcpServerExport): PluginMcpMount {
  * - `tool-filter`: agent CLIs have no portable way to express allowed/blocked tools;
  * - `cwd`: agent CLI MCP configs have no portable working directory.
  */
+// A CLI may retain its mount for the whole session. An unknown server initially
+// mounted behind the gateway must keep that URL usable after discovery.
+const provisionalMounts = new Map<string, string>()
+export function hadGatewayMount(server: PluginMcpServerExport): boolean {
+  return provisionalMounts.get(server.runtimeName) === JSON.stringify(server.config)
+}
 function gatewayReason(server: PluginMcpServerExport): GatewayReason | undefined {
   if (server.requiresOAuth) return 'oauth'
   if (server.config.allowedTools !== undefined || server.config.blockedTools !== undefined) return 'tool-filter'
   if (server.config.transport === 'stdio' && server.config.cwd !== undefined) return 'cwd'
+  const classification = appClassification(server)
+  if (classification !== false) return 'tool-filter'
   return undefined
 }

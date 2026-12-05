@@ -20,7 +20,7 @@ const COLLAPSED_MAX_HEIGHT = 320;
 const COLLAPSE_SLACK = 48;
 const FADE_HEIGHT = '3rem';
 
-const URL_PATTERN = /https?:\/\/[^\s<>{}|\\^`"']+/g;
+const URL_PATTERN = /(?:https?|operon):\/\/[^\s<>{}|\\^`"']+/g;
 
 /**
  * Trailing punctuation almost always ends the sentence rather than the URL.

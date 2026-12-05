@@ -204,6 +204,44 @@ describe('OperonStreamMapper sub-agent correlation', () => {
     expect(parentTag(childResult)).toBe('agent-call-1')
   })
 
+  it.each([false, true])('preserves MCP metadata and content on tool results (isError=%s)', (isError) => {
+    const mapper = new OperonStreamMapper()
+    const result = {
+      content: [{ type: 'text', text: 'diagram' }],
+      structuredContent: { count: 2 },
+      _meta: { trace: 'app' },
+      isError,
+    }
+    const parts = mapper.map(
+      ev('main', {
+        type: 'tool.result',
+        toolCallId: 'm1',
+        toolName: 'mcp__plugin__show',
+        isError,
+        result: { content: result.content, structured: result.structuredContent, details: { mcpResult: result } },
+      }),
+    )
+    expect(parts).toContainEqual(
+      expect.objectContaining({
+        ...(isError ? { type: 'tool-error', error: 'diagram' } : { type: 'tool-result', output: 'diagram' }),
+        providerMetadata: { operon: { mcpAppResult: result } },
+      }),
+    )
+  })
+
+  it('keeps a plain structured MCP result as the original text', () => {
+    const parts = new OperonStreamMapper().map(
+      ev('main', {
+        type: 'tool.result',
+        toolCallId: 'plain',
+        toolName: 'mcp__plugin__search',
+        isError: false,
+        result: { content: [{ type: 'text', text: 'matches' }], structured: { items: [1] } },
+      }),
+    )
+    expect(parts).toContainEqual(expect.objectContaining({ type: 'tool-result', output: 'matches' }))
+  })
+
   it('emits a top-level tool-result from tool.result (the spinner fix)', () => {
     // Regression: results used to ride turn.ended.toolResults (trailing-only), so a turn
     // ending on assistant text reported none → every tool spun forever. tool.result

@@ -1,4 +1,6 @@
+import { parseAppLink } from '../shared/mcp-app-link'
 import './profile.js'
+import { readRemoteAttachment } from './remote-attachment.js'
 import { readLogTail } from './log-tail.js'
 import { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, Notification, clipboard, nativeImage, nativeTheme, powerMonitor, safeStorage } from 'electron'
 import { spawn, execFile } from 'child_process'
@@ -693,6 +695,38 @@ function sendTrayCommand(command: TrayCommand) {
   }
 }
 
+let pendingAppLink: string | undefined
+function acceptAppLink(url: string) {
+  if (!parseAppLink(url)) return
+  pendingAppLink = url
+  if (mainWindow) {
+    showMainWindow()
+    mainWindow.webContents.send('app-link:available')
+  }
+}
+const primary = IS_CHROME_NATIVE_HOST || app.requestSingleInstanceLock()
+if (!primary) app.quit()
+if (primary && !IS_CHROME_NATIVE_HOST) {
+  if (app.isPackaged) app.setAsDefaultProtocolClient('operon')
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    acceptAppLink(url)
+  })
+  app.on('second-instance', (_event, argv) => {
+    const url = argv.find((arg) => arg.startsWith('operon://'))
+    if (url) acceptAppLink(url)
+    else if (mainWindow) showMainWindow()
+  })
+  const initial = process.argv.find((arg) => arg.startsWith('operon://'))
+  if (initial) acceptAppLink(initial)
+  ipcMain.handle('app-link:take', (event) => {
+    if (event.senderFrame !== mainWindow?.webContents.mainFrame) return
+    const url = pendingAppLink
+    pendingAppLink = undefined
+    return url
+  })
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     title: isDev ? 'Operon Dev' : 'Operon',
@@ -706,18 +740,32 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: false,
+      // Plugin UI runs untrusted HTML in opaque-origin sandboxed frames.
+      webSecurity: true,
       // Required so the browser sidebar can render <webview> tags.
       // Browser tabs share one persistent partition, matching Codex's separate
       // built-in-browser profile while keeping it isolated from the app session.
       webviewTag: true,
-    }
+    },
   })
   // macOS: the close button hides the window instead of destroying it, the way
   // ChatGPT and other menu-bar apps behave — the app keeps running in the menu
   // bar and the dock, and reopening is instant with the UI state intact. It also
   // has to: createWindow() registers ipcMain handlers that throw when registered
   // a second time, so the window is created exactly once per launch.
+  // Focused cross-origin editors can consume Escape before it reaches the host renderer.
+  let appFullscreen = false
+  ipcMain.on('app-frame:fullscreen', (event, value) => {
+    if (event.senderFrame !== mainWindow?.webContents.mainFrame) return
+    appFullscreen = value === true
+  })
+  mainWindow.webContents.on('did-start-navigation', (_event, _url, inPlace, main) => {
+    if (main && !inPlace) appFullscreen = false
+  })
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    if (appFullscreen && input.type === 'keyDown' && input.key === 'Escape')
+      mainWindow?.webContents.send('app-frame:escape')
+  })
   mainWindow.on('close', (event) => {
     if (process.platform !== 'darwin' || allowWindowClose) return
     event.preventDefault()
@@ -839,6 +887,17 @@ function createWindow() {
     if (win != null && !win.isDestroyed() && win.isVisible()) win.hide()
   })
 
+  ipcMain.handle('attachment:read-remote', (event, url: string, kind: 'text' | 'image') => {
+    if (
+      !mainWindow ||
+      event.sender !== mainWindow.webContents ||
+      event.senderFrame !== mainWindow.webContents.mainFrame
+    )
+      throw Error('Attachment access requires the main window')
+    if (kind !== 'image' && kind !== 'text') throw Error('Unsupported attachment')
+    return readRemoteAttachment(url, kind)
+  })
+
   // Browser toolbar: copy a page screenshot to the OS clipboard.
   ipcMain.handle('browser:screenshot-to-clipboard', (_e, dataUrl: string) => {
     try {
@@ -849,14 +908,11 @@ function createWindow() {
     }
   })
   // Browser toolbar: clear cookies / cache for a webview's partition.
-  ipcMain.handle(
-    'browser:clear-data',
-    async (_e, partition: string, kinds: Array<'cookies' | 'cache'>) => {
-      const ses = session.fromPartition(partition)
-      if (kinds.includes('cookies')) await ses.clearStorageData({ storages: ['cookies'] })
-      if (kinds.includes('cache')) await ses.clearCache()
-    }
-  )
+  ipcMain.handle('browser:clear-data', async (_e, partition: string, kinds: Array<'cookies' | 'cache'>) => {
+    const ses = session.fromPartition(partition)
+    if (kinds.includes('cookies')) await ses.clearStorageData({ storages: ['cookies'] })
+    if (kinds.includes('cache')) await ses.clearCache()
+  })
 
   // Browser Use: the renderer's body-level host registers every guest webContents,
   // independent of whether the React BrowserTab is mounted, so the IAB backend can
@@ -887,7 +943,7 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
   }
-    // Right click -> Inspect Element (dev only)
+  // Right click -> Inspect Element (dev only)
   if (isDev) {
     mainWindow.webContents.on('context-menu', (_event, params) => {
       const menu = Menu.buildFromTemplate([
@@ -917,7 +973,7 @@ function createWindow() {
 app.whenReady().then(async () => {
   // As a native messaging host we are a pipe, not the app: no window, no HTTP server, and
   // above all no second copy of the server fighting the real app for its port and database.
-  if (IS_CHROME_NATIVE_HOST) return
+  if (IS_CHROME_NATIVE_HOST || !primary) return
   // Before any window: its loading screen reads `prefers-color-scheme`.
   nativeTheme.themeSource = readThemeSource()
   // Before the server takes requests: the permission routes ask through it.
@@ -1077,10 +1133,26 @@ app.whenReady().then(async () => {
     if (patchedSessions.has(targetSession)) return
     patchedSessions.add(targetSession)
 
+    // Plugin app pages run in srcdoc frames whose CSP already limits them to the domains the
+    // app declared (draw.io's embedded editor, for one). Like browser tabs, they are content
+    // the user is looking at, not the app calling a service, so the dev block leaves them be.
+    const fromAppFrame = (frame: Electron.WebFrameMain | null | undefined) => {
+      try {
+        for (let f = frame; f; f = f.parent) if (f.url === 'about:srcdoc') return true
+      } catch {
+        // A frame that has gone away is treated as the app's own.
+      }
+      return false
+    }
+
     targetSession.webRequest.onBeforeRequest((details, callback) => {
       try {
         const url = new URL(details.url)
         if (url.protocol === 'http:' || url.protocol === 'https:') {
+          if (fromAppFrame(details.frame)) {
+            callback({ cancel: false })
+            return
+          }
           const host = url.hostname
           // Images pass too: the browser tab strip shows each page's favicon
           // from its own origin, and an image fetch can't call a service.

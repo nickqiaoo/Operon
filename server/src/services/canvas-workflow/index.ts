@@ -15,6 +15,8 @@ function describeFailures(failed: NodeFailure[]): string {
 }
 
 export interface ExecuteWorkflowOptions {
+  rejectApprovals?: boolean
+  maxConcurrency?: number
   ancestorWorkflowIds?: Set<number>
   parentRunId?: number
 }
@@ -28,7 +30,7 @@ export async function executeCanvasWorkflow(
   workflow: CanvasWorkflow,
   runId: number,
   storage: CombinedStorage,
-  options: ExecuteWorkflowOptions = {}
+  options: ExecuteWorkflowOptions = {},
 ): Promise<Record<string, string>> {
   const topLevel = workflow.nodes.filter((node) => node.parentId === undefined)
   const result = await runSubgraph(topLevel, workflow.edges, {
@@ -36,6 +38,8 @@ export async function executeCanvasWorkflow(
     workflowId: workflow.id,
     workspaceId: workflow.workspaceId,
     storage,
+    rejectApprovals: options.rejectApprovals,
+    maxConcurrency: options.maxConcurrency,
     ancestorWorkflowIds: options.ancestorWorkflowIds,
     workflow,
   })
@@ -50,13 +54,16 @@ export async function executeCanvasWorkflow(
 }
 
 export interface StartExecutionOptions {
+  inputs?: Record<string, string>
+  rejectApprovals?: boolean
+  maxConcurrency?: number
   trigger?: CanvasRunTrigger
 }
 
 export function startCanvasWorkflowExecution(
   storage: CombinedStorage,
   workflowId: number,
-  options: StartExecutionOptions = {}
+  options: StartExecutionOptions = {},
 ): { runId: number } {
   const workflow = storage.getCanvasWorkflow(workflowId)
   if (!workflow) throw new Error(`Workflow not found: ${workflowId}`)
@@ -64,7 +71,20 @@ export function startCanvasWorkflowExecution(
   const runId = storage.createCanvasRun(workflowId, { trigger: options.trigger ?? 'manual' })
 
   // Run in background (fire-and-forget)
-  executeCanvasWorkflow(workflow, runId, storage).catch((err) => {
+  const instance = options.inputs
+    ? {
+        ...workflow,
+        nodes: workflow.nodes.map((node) =>
+          node.type === 'input' && Object.hasOwn(options.inputs!, node.id)
+            ? { ...node, data: { prompt: options.inputs![node.id] } }
+            : node,
+        ),
+      }
+    : workflow
+  executeCanvasWorkflow(instance, runId, storage, {
+    maxConcurrency: options.maxConcurrency,
+    rejectApprovals: options.rejectApprovals,
+  }).catch((err) => {
     console.error(`[CanvasWorkflow] Execution failed: runId=${runId}`, err)
     storage.updateCanvasRunStatus(runId, 'error', { error: (err as Error).message })
   })

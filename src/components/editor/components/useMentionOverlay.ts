@@ -148,7 +148,7 @@ export function useMentionOverlay({ input, setInput, enabled }: UseMentionOverla
     const relativePath = mention.getRelativePath(entry);
     const before = input.slice(0, replaceStart);
     const after = input.slice(replaceEnd);
-    const insertion = `@${relativePath} `;
+    const insertion = entry.app ? `@${entry.name} (${entry.path}) ${entry.description ?? ''} ` : `@${relativePath} `;
     const newInput = before + insertion + after;
     const newCursorPos = before.length + insertion.length;
 

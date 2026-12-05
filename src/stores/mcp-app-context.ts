@@ -1,0 +1,133 @@
+import { create } from 'zustand'
+import type { ContentBlock } from '@modelcontextprotocol/sdk/types.js'
+import { record } from '@shared/mcp-apps'
+import { useEditorStore } from './editor-store'
+import { useNavigationStore } from './navigation-store'
+import { useProjectStore } from './project-store'
+import { startNewChatInWorkspace } from '@/lib/new-chat'
+
+/** Which app a context group came from, so the composer can show its logo and name. */
+export type AppContextSource = { appId?: string; nodeId?: string; appTitle?: string }
+export type ContextGroup = {
+  key: string
+  instance: string
+  title: string
+  text: string
+  hidden: boolean
+  thumbnail?: string
+} & AppContextSource
+interface AppComposerState {
+  groups: Record<string, ContextGroup[]>
+  messages: Record<string, { text: string; send: boolean }>
+}
+
+export const useAppComposer = create<AppComposerState>(() => ({ groups: {}, messages: {} }))
+export function appChatTab(chatId?: number, nodeId?: string) {
+  const editor = useEditorStore.getState()
+  return editor.tabs.find(
+    (t) =>
+      t.nodeId === nodeId && t.type === 'chat' && (chatId == null ? t.id === editor.activeTabId : t.chatId === chatId),
+  )
+}
+const contextBudget = 16 * 1024
+const truncation = '\n[App context truncated]'
+const encoder = new TextEncoder()
+function limitedText(text: string, bytes: number) {
+  const data = encoder.encode(text.slice(0, bytes))
+  if (data.length <= bytes && text.length <= bytes) return new TextDecoder().decode(data)
+  let end = bytes - encoder.encode(truncation).length
+  while (end > 0 && (data[end] & 0xc0) === 0x80) end--
+  return new TextDecoder().decode(data.subarray(0, end)) + truncation
+}
+function fitContext(groups: ContextGroup[]) {
+  let remaining = contextBudget
+  const result: ContextGroup[] = []
+  for (const [index, g] of groups.entries()) {
+    const titleBytes = encoder.encode(g.title).length
+    if (remaining < titleBytes + 64) {
+      const last = result.at(-1)
+      if (last && !last.text.endsWith(truncation)) last.text += truncation
+      break
+    }
+    const text = limitedText(g.text, remaining - titleBytes - 32)
+    remaining -= encoder.encode(text).length + titleBytes + 32
+    const thumbnail = g.thumbnail && g.thumbnail.length + 256 <= remaining ? g.thumbnail : undefined
+    remaining -= thumbnail?.length ?? 0
+    result.push({ ...g, text, thumbnail })
+    if (remaining < 256 && index + 1 < groups.length) {
+      if (!text.endsWith(truncation)) result[result.length - 1].text += truncation
+      break
+    }
+  }
+  return result
+}
+export function contextChipLabel(g: ContextGroup) {
+  return g.hidden ? 'App context attached' : g.title
+}
+export function updateAppContext(
+  tab: string,
+  instance: string,
+  blocks: readonly ContentBlock[],
+  structured?: unknown,
+  source: AppContextSource = {},
+) {
+  const groups = new Map<string, ContextGroup>()
+  for (const block of blocks) {
+    const group = record(block._meta?.['openai/group'])
+    const title = typeof group?.title === 'string' ? group.title.slice(0, 96) : 'App context'
+    const hidden = block.annotations?.audience?.length === 1 && block.annotations.audience[0] === 'assistant'
+    const key = JSON.stringify([instance, title, hidden])
+    const item = groups.get(key) ?? { ...source, instance, key, title, hidden, text: '' }
+    const text = block.type === 'text' ? block.text : block.type === 'resource_link' ? block.uri : undefined
+    if (text) item.text += (item.text ? '\n' : '') + text
+    const thumb = record(block._meta?.['openai/thumbnail'])?.src
+    if (
+      !hidden &&
+      typeof thumb === 'string' &&
+      thumb.length <= 16384 &&
+      /^data:image\/(png|jpeg|webp);base64,/.test(thumb)
+    )
+      item.thumbnail = thumb
+    if (item.text) groups.set(key, item)
+  }
+  if (structured !== undefined) {
+    const key = JSON.stringify([instance, 'structured'])
+    groups.set(key, { ...source, key, instance, title: 'App context', text: JSON.stringify(structured), hidden: true })
+  }
+  useAppComposer.setState((s) => ({
+    groups: {
+      ...s.groups,
+      [tab]: fitContext([...groups.values(), ...(s.groups[tab] ?? []).filter((g) => g.instance !== instance)]),
+    },
+  }))
+}
+export function removeAppGroup(tab: string, key: string) {
+  useAppComposer.setState((s) => ({
+    groups: { ...s.groups, [tab]: s.groups[tab]?.filter((g) => g.key !== key) ?? [] },
+  }))
+}
+export function contextFiles(tab: string) {
+  return (useAppComposer.getState().groups[tab] ?? []).map((g) => ({
+    type: 'file' as const,
+    id: g.key,
+    filename: contextChipLabel(g) + '.md',
+    mediaType: 'text/markdown',
+    url: 'data:text/markdown;charset=utf-8,' + encodeURIComponent(g.text),
+    content: g.text,
+    asText: true,
+  }))
+}
+export async function queueAppMessage(text: string, options: unknown, chatId?: number, nodeId?: string) {
+  const config = record(options)
+  let tab = appChatTab(chatId, nodeId)?.id
+  if (config?.target === 'new') {
+    const project = useProjectStore.getState()
+    if (!project.activeWorkspaceId || !project.activeProjectId || (project.activeNodeId ?? undefined) !== nodeId)
+      throw Error('Open a workspace first')
+    tab = await startNewChatInWorkspace(project.activeWorkspaceId, project.activeProjectId, nodeId)
+  }
+  if (!tab || !text.trim()) throw Error('Open a conversation first')
+  useEditorStore.getState().setActiveTab(tab)
+  useNavigationStore.getState().showWorkbench()
+  useAppComposer.setState((s) => ({ messages: { ...s.messages, [tab]: { text, send: config?.send !== false } } }))
+}

@@ -13,6 +13,8 @@ import type { CombinedStorage, NodeExecutionContext, RunSharedState } from './ty
 // ---- Public shapes ----
 
 export interface SubgraphRunOptions {
+  rejectApprovals?: boolean
+  maxConcurrency?: number
   runId: number
   workflowId: number
   workspaceId?: number
@@ -346,6 +348,7 @@ export async function runSubgraph(
     while (true) {
       settleSkips(state)
       for (const nodeId of getReadyNodes(state)) {
+        if (options.maxConcurrency && state.runningPromises.size >= options.maxConcurrency) break
         state.runningPromises.set(nodeId, executeNode(nodeId, state))
       }
       if (allSettled(state)) break

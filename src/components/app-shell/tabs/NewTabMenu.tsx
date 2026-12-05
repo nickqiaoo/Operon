@@ -44,7 +44,7 @@ export function NewTabMenu({ panelId }: NewTabMenuProps) {
             (entry.type === "review" && reviewExists)
           return (
             <DropdownMenuItem
-              key={entry.type}
+              key={entry.label.id}
               data-testid={`new-tab-item-${entry.type}`}
               disabled={disabled}
               onSelect={() => openEntry(entry)}

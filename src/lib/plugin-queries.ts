@@ -138,6 +138,7 @@ export function invalidatePluginInfo(id: string) {
  */
 export function invalidateAfterPluginChange() {
   return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['mcp-apps'] }),
     queryClient.invalidateQueries({ queryKey: pluginKeys.installed() }),
     queryClient.invalidateQueries({ queryKey: ['plugins', 'info'] }),
     queryClient.invalidateQueries({ queryKey: settingsKeys.mcpPluginServers() }),

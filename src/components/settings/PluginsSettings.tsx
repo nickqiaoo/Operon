@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { AppSettings } from "@/components/mcp-apps/AppSettings"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogFooter, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
@@ -634,6 +635,7 @@ function PluginDetail({
         </div>
       )}
 
+      {isInstalled && <AppSettings pluginId={id} />}
       {description && <p className="text-[15px] leading-relaxed text-muted-foreground">{description}</p>}
 
       {!isInstalled && connectorBlocked && marketView?.entry.connectorReason && (

@@ -1,3 +1,7 @@
+import { projectsOn, useProjectStore } from "@/stores/project-store"
+import { useQuery } from "@tanstack/react-query"
+import { appCatalog } from "@/lib/mcp-app-queries"
+import { AppEntry } from "@/components/mcp-apps/AppEntry"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { FormattedMessage, useIntl } from "react-intl"
@@ -118,13 +122,10 @@ export function FilePreviewPane({
   const isRasterImage = kind === "image"
   const [binaryPath, setBinaryPath] = useState<string | null>(null)
   const assetKind = binaryPath !== null && binaryPath === selectedPath ? "unsupported" : kind
-  const isMarkdown = useMemo(
-    () => selectedPath != null && isMarkdownPath(selectedPath),
-    [selectedPath]
-  )
+  const isMarkdown = useMemo(() => selectedPath != null && isMarkdownPath(selectedPath), [selectedPath])
   const displayPath = useMemo(
     () => (selectedPath != null ? getDisplayPath(rootPath, selectedPath) : null),
-    [rootPath, selectedPath]
+    [rootPath, selectedPath],
   )
   const commentPath = displayPath ?? selectedPath ?? ""
   const theme = useThemeStore((s) => s.theme)
@@ -132,6 +133,30 @@ export function FilePreviewPane({
   const workspaceId = useEditorStore((s) => s.currentWorkspaceId)
   const nodeId = useChatNodeId()
 
+  const fileWorkspace = useProjectStore((s) => {
+    if (!selectedPath) return undefined
+    const path = normalizePath(selectedPath)
+    return projectsOn(s, nodeId)
+      .flatMap((p) => p.workspaces)
+      .filter((w) => path.startsWith(normalizePath(w.worktreePath).replace(/\/+$/, "") + "/"))
+      .sort((a, b) => b.worktreePath.length - a.worktreePath.length)[0]
+  })
+  const apps = useQuery({ ...appCatalog(nodeId), enabled: !!rootPath && !!selectedPath && workspaceTools })
+  const match =
+    fileWorkspace &&
+    workspaceTools &&
+    rootPath &&
+    selectedPath &&
+    apps.data?.flatMap((app) =>
+      app.entrypoints
+        .filter(
+          (entry) =>
+            entry.type === "file" &&
+            entry.extensions.some((ext) => selectedPath.toLowerCase().endsWith(ext.toLowerCase())),
+        )
+        .map((entry) => ({ ...entry, id: app.id, title: app.title ?? app.id, nodeId })),
+    )[0]
+  const [original, setOriginal] = useState<string>()
   const diffEnabled = useFilePreviewDiffStore((s) => s.enabled)
   const setDiffBase = useFilePreviewDiffStore((s) => s.setBase)
   const { base: diffBase, diff } = useFileBaseDiff({
@@ -154,36 +179,42 @@ export function FilePreviewPane({
     mode: showingDiff ? "diff" : "file",
   })
   const selectionActions = useMemo<SelectionAction[]>(
-    () => !workspaceTools ? [] : [
-      {
-        key: "add-to-chat",
-        label: <FormattedMessage id="selection.addToChat" defaultMessage="Add to chat" />,
-        onSelect: ({ text, range }) => {
-          useSelectedTextStore.getState().add({
-            id: crypto.randomUUID(),
-            workspaceId,
-            nodeId,
-            path: commentPath,
-            location: lineRangeFromSelection(range),
-            text,
-            createdAt: Date.now(),
-          })
-        },
-      },
-    ],
-    [commentPath, workspaceId, nodeId, workspaceTools]
+    () =>
+      !workspaceTools
+        ? []
+        : [
+            {
+              key: "add-to-chat",
+              label: <FormattedMessage id="selection.addToChat" defaultMessage="Add to chat" />,
+              onSelect: ({ text, range }) => {
+                useSelectedTextStore.getState().add({
+                  id: crypto.randomUUID(),
+                  workspaceId,
+                  nodeId,
+                  path: commentPath,
+                  location: lineRangeFromSelection(range),
+                  text,
+                  createdAt: Date.now(),
+                })
+              },
+            },
+          ],
+    [commentPath, workspaceId, nodeId, workspaceTools],
   )
   const lineAnnotations = useMemo<LineAnnotation<CommentMeta>[]>(
-    () => !workspaceTools ? [] : entries.map((entry) => ({ lineNumber: entry.line, metadata: entry.meta })),
-    [entries, workspaceTools]
+    () => (!workspaceTools ? [] : entries.map((entry) => ({ lineNumber: entry.line, metadata: entry.meta }))),
+    [entries, workspaceTools],
   )
   const diffLineAnnotations = useMemo<DiffLineAnnotation<CommentMeta>[]>(
-    () => !workspaceTools ? [] : entries.map((entry) => ({
-      side: entry.side === "left" ? "deletions" : "additions",
-      lineNumber: entry.line,
-      metadata: entry.meta,
-    })),
-    [entries, workspaceTools]
+    () =>
+      !workspaceTools
+        ? []
+        : entries.map((entry) => ({
+            side: entry.side === "left" ? "deletions" : "additions",
+            lineNumber: entry.line,
+            metadata: entry.meta,
+          })),
+    [entries, workspaceTools],
   )
   // Phone: long lines stay whole and scroll sideways (see .pierre-hscroll).
   const isMobile = useIsMobileShell()
@@ -199,7 +230,7 @@ export function FilePreviewPane({
       onGutterUtilityClick,
       unsafeCSS: overflow === "scroll" ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
     }),
-    [themeType, overflow, onGutterUtilityClick, workspaceTools]
+    [themeType, overflow, onGutterUtilityClick, workspaceTools],
   )
   const fileOptions = useMemo(
     () => ({
@@ -211,14 +242,14 @@ export function FilePreviewPane({
       // `::highlight()` rules.
       unsafeCSS: overflow === "scroll" ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
     }),
-    [themeType, overflow, onGutterUtilityClick, workspaceTools]
+    [themeType, overflow, onGutterUtilityClick, workspaceTools],
   )
   const previewFile = useMemo(
     () => ({
       name: displayPath ?? (selectedPath != null ? basename(selectedPath) : ""),
       contents: content ?? "",
     }),
-    [content, displayPath, selectedPath]
+    [content, displayPath, selectedPath],
   )
   const showMarkdownToggle = isMarkdown && content != null && isText
 
@@ -446,11 +477,7 @@ export function FilePreviewPane({
               </div>
             )}
             {diffApplies && diffChanges != null && diffChanges.length > 0 && (
-              <ChangeNavigator
-                count={diffChanges.length}
-                activeIndex={activeChange}
-                onNavigate={goToChange}
-              />
+              <ChangeNavigator count={diffChanges.length} activeIndex={activeChange} onNavigate={goToChange} />
             )}
             {diffApplies && diffBase.base != null && rootPath != null && (
               <DiffBasePill
@@ -459,11 +486,9 @@ export function FilePreviewPane({
                 onBaseChange={(base) => setDiffBase(rootPath, base)}
               />
             )}
-            {showMarkdownToggle && (
-              <MarkdownViewToggle value={viewMode} onChange={setViewMode} capsule />
-            )}
+            {showMarkdownToggle && <MarkdownViewToggle value={viewMode} onChange={setViewMode} capsule />}
           </>,
-          toolbarSlot
+          toolbarSlot,
         )
       : null
   // Right: tools that act on the file — find, outline.
@@ -486,7 +511,7 @@ export function FilePreviewPane({
               <MarkdownToc contentRef={markdownRef} content={content} buttonClassName={TOOLBAR_ICON_BUTTON} />
             )}
           </>,
-          toolbarEndSlot
+          toolbarEndSlot,
         )
       : null
 
@@ -516,9 +541,7 @@ export function FilePreviewPane({
         <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground">
           {leftAccessory}
           <FileIcon className="h-3.5 w-3.5 shrink-0" />
-          {displayPath != null && (
-            <PathBreadcrumb path={displayPath} title={selectedPath} />
-          )}
+          {displayPath != null && <PathBreadcrumb path={displayPath} title={selectedPath} />}
           {(showMarkdownToggle || rightAccessory != null) && (
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {markdownControls}
@@ -527,7 +550,32 @@ export function FilePreviewPane({
           )}
         </div>
       )}
-      <div ref={previewRef} tabIndex={-1} className="relative min-h-0 flex-1 outline-none">
+      {match && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="self-end"
+          onClick={() => setOriginal(original === selectedPath ? undefined : selectedPath)}
+        >
+          {original === selectedPath ? "Open in " + match.title : "Original preview"}
+        </Button>
+      )}
+      {match && original !== selectedPath && rootPath && (
+        <AppEntry
+          key={selectedPath}
+          location="file"
+          selection={match}
+          filePath={selectedPath}
+          root={fileWorkspace.worktreePath}
+          workspaceId={fileWorkspace.id}
+        />
+      )}
+      <div
+        hidden={!!match && original !== selectedPath}
+        ref={previewRef}
+        tabIndex={-1}
+        className="relative min-h-0 flex-1 outline-none"
+      >
         <SelectionToolbar containerRef={previewRef} actions={selectionActions} />
         {findOpen && isText && content != null && (
           <FindBar
@@ -541,11 +589,14 @@ export function FilePreviewPane({
           />
         )}
         {assetKind !== "text" && assetKind !== "image" ? (
-          <AssetPreview key={JSON.stringify([selectedPath, nodeId, reloadNonce])} path={selectedPath} kind={assetKind} active={active} />
+          <AssetPreview
+            key={JSON.stringify([selectedPath, nodeId, reloadNonce])}
+            path={selectedPath}
+            kind={assetKind}
+            active={active}
+          />
         ) : error != null ? (
-          <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">
-            {error}
-          </div>
+          <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">{error}</div>
         ) : isRasterImage ? (
           displayedImageUrl != null ? (
             <div className="flex h-full items-center justify-center overflow-auto bg-muted/20 p-4">
@@ -571,7 +622,10 @@ export function FilePreviewPane({
             </div>
           </div>
         ) : (
-          <div ref={contentRef} className={cn("h-full w-full overflow-auto code-scrollbar", isMobile && "pierre-hscroll")}>
+          <div
+            ref={contentRef}
+            className={cn("h-full w-full overflow-auto code-scrollbar", isMobile && "pierre-hscroll")}
+          >
             {showingDiff && diff.status === "ready" ? (
               <FileDiff<CommentMeta>
                 fileDiff={diff.fileDiff}
@@ -629,7 +683,7 @@ function MarkdownViewToggle({
     <div
       className={cn(
         "flex items-center overflow-hidden [&>button]:h-full",
-        capsule ? TOOLBAR_PILL : "h-7 rounded-md border border-border/50 bg-muted/20"
+        capsule ? TOOLBAR_PILL : "h-7 rounded-md border border-border/50 bg-muted/20",
       )}
     >
       <Button
@@ -663,7 +717,12 @@ function MarkdownViewToggle({
 
 function PathBreadcrumb({ path, title }: { path: string; title: string }) {
   const parts = path.split("/").filter(Boolean)
-  if (parts.length === 0) return <span className="min-w-0 truncate" title={title}>{path}</span>
+  if (parts.length === 0)
+    return (
+      <span className="min-w-0 truncate" title={title}>
+        {path}
+      </span>
+    )
   return (
     // Pinned to the end: when it doesn't fit, the leading folders slide off the
     // left edge (as in Codex) and the file name stays whole.
@@ -674,9 +733,7 @@ function PathBreadcrumb({ path, title }: { path: string; title: string }) {
           <span key={`${part}-${index}`} className="flex shrink-0 items-center gap-1">
             <span
               className={
-                isLast
-                  ? "whitespace-nowrap font-medium text-foreground"
-                  : "whitespace-nowrap text-muted-foreground"
+                isLast ? "whitespace-nowrap font-medium text-foreground" : "whitespace-nowrap text-muted-foreground"
               }
             >
               {part}
@@ -701,11 +758,7 @@ function PathBreadcrumb({ path, title }: { path: string; title: string }) {
 function lineRangeFromSelection(range: Range): string | undefined {
   const lineOf = (node: Node | null): number | undefined => {
     const element =
-      node == null
-        ? null
-        : node.nodeType === Node.ELEMENT_NODE
-          ? (node as HTMLElement)
-          : node.parentElement
+      node == null ? null : node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement
     const raw = element?.closest<HTMLElement>("[data-line]")?.dataset.line
     if (raw == null) return undefined
     const parsed = Number(raw)

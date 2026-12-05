@@ -56,8 +56,9 @@ export type TabPayload =
    * something that HAPPENS to you, not a tool you reach for. One tab holds all
    * runs (they can start several at once, and a tab each would flood the bar).
    */
-  | { type: "workflow" }
-  | { type: "placeholder"; label: string }
+  | { type: 'workflow' }
+  | ({ type: 'mcp-app'; chatId: number } & import('@/lib/mcp-app-navigation').AppSelection)
+  | { type: 'placeholder'; label: string }
 
 export type TabType = TabPayload["type"]
 

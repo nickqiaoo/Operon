@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "canvas": {
+      "type": "http",
+      "url": "${OPERON_SERVER_URL}/api/canvas-workflow-mcp",
+      "headers": { "x-operon-token": "${OPERON_API_TOKEN}" }
+    }
+  }
+}

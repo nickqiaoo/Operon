@@ -1,3 +1,4 @@
+import { useEditorStore } from "@/stores/editor-store"
 import { useMemo } from "react"
 import { useTabsStore } from "@/stores/tabs-store"
 import { useBrowserScopeStore } from "@/stores/browser-scope-store"
@@ -29,12 +30,13 @@ export function useVisiblePanelTabs(panelId: PanelId): {
   const panel = useTabsStore((s) => s[panelId])
   const scopeChatId = useBrowserScopeStore((s) => s.chatId)
 
+  const active = useEditorStore((s) => s.tabs.find((t) => t.id === s.activeTabId))
+
   return useMemo(() => {
-    const tabs = panel.tabs.filter(
-      (t) =>
-        t.payload.type !== "browser" ||
-        t.payload.chatId == null ||
-        t.payload.chatId === scopeChatId
+    const tabs = panel.tabs.filter((t) =>
+      t.payload.type === "mcp-app"
+        ? t.payload.chatId === active?.chatId && t.payload.nodeId === active?.nodeId
+        : t.payload.type !== "browser" || t.payload.chatId == null || t.payload.chatId === scopeChatId,
     )
     // The stored active tab may belong to another conversation now. Fall back to the
     // last visible tab rather than showing an empty panel next to a full tab strip.
@@ -42,5 +44,5 @@ export function useVisiblePanelTabs(panelId: PanelId): {
       ? panel.activeTabId
       : (tabs[tabs.length - 1]?.tabId ?? null)
     return { tabs, activeTabId }
-  }, [panel, scopeChatId])
+  }, [panel, scopeChatId, active])
 }

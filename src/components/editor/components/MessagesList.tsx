@@ -1,3 +1,9 @@
+import { matchApp } from '@/components/mcp-apps/tool-part';
+import { useEditorStore } from '@/stores/editor-store';
+import { InlineApp } from '@/components/mcp-apps/InlineApp';
+import { appCatalog } from '@/lib/mcp-app-queries';
+import { useChatNodeId } from '@/lib/chat-api-context';
+import { useQuery } from '@tanstack/react-query';
 import { ConversationItem } from '@/components/ai-elements/conversation';
 import { cn } from '@/lib/utils';
 import type { FileUIPart, UIMessage } from 'ai';
@@ -318,6 +324,9 @@ const MessageItem = memo(function MessageItem({
   questionAnswer,
 }: MessageItemProps) {
   const intl = useIntl();
+  const node = useChatNodeId();
+  const appChatId = useEditorStore((s) => s.tabs.find((t) => t.id === currentChatId)?.chatId);
+  const catalog = useQuery({ ...appCatalog(node), enabled: message.parts.some(isToolPart) });
   const conciseMode = useChatDisplayStore((s) => s.conciseMode);
   // Pictures the turn's tool calls read or produced, gathered under the reply
   // (a folded turn hides the steps they came from).
@@ -363,6 +372,17 @@ const MessageItem = memo(function MessageItem({
   const lastTextPartIndex = textPartIndices[textPartIndices.length - 1];
   const lastTextPart = sortedParts[lastTextPartIndex] as TextPart | undefined;
 
+  const apps = new Map<number, NonNullable<ReturnType<typeof matchApp>>>();
+  const standalone = new Set(detachableIds);
+  sortedParts.forEach((part, i) => {
+    if (!isToolPart(part)) return;
+    const app = matchApp(part as ToolPartLike, catalog.data);
+    if (app) {
+      apps.set(i, app);
+      const id = getToolCallId(part);
+      if (id) standalone.add(id);
+    }
+  });
   const childPartsMap = new Map<string, number[]>();
   const childIndices = new Set<number>();
 
@@ -376,7 +396,7 @@ const MessageItem = memo(function MessageItem({
 
   for (let index = 0; index < sortedParts.length; index += 1) {
     const part = sortedParts[index];
-    if (!isToolPart(part)) continue;
+    if (!isToolPart(part) || apps.has(index)) continue;
 
     // A program's call stays top-level unless its program is here to hold it.
     // A published page stays top-level regardless: it is what the reader came
@@ -439,11 +459,10 @@ const MessageItem = memo(function MessageItem({
 
   const renderPart = (partIndex: number) => {
     const part = sortedParts[partIndex];
+    const app = apps.get(partIndex);
     const toolCallId = isToolPart(part) ? getToolCallId(part) : null;
     const childPartIndices = toolCallId ? childPartsMap.get(toolCallId) : undefined;
-    const childToolParts = childPartIndices
-      ? childPartIndices.map((index) => sortedParts[index])
-      : undefined;
+    const childToolParts = childPartIndices ? childPartIndices.map((index) => sortedParts[index]) : undefined;
 
     return (
       <div key={`${message.id}-${partIndex}`}>
@@ -469,6 +488,14 @@ const MessageItem = memo(function MessageItem({
           questionAnswers={questionAnswers}
           questionAnswer={questionAnswer}
         />
+        {app && (
+          <InlineApp
+            chatId={appChatId}
+            key={JSON.stringify([app.id, app.uri, toolCallId])}
+            part={part as ToolPartLike}
+            {...app}
+          />
+        )}
       </div>
     );
   };
@@ -501,7 +528,7 @@ const MessageItem = memo(function MessageItem({
     >
       {sortedParts.length > 0 ? (
         (() => {
-          const segments = segmentMessageParts(sortedParts, childIndices, activeStreamingPartIndex, detachableIds);
+          const segments = segmentMessageParts(sortedParts, childIndices, activeStreamingPartIndex, standalone);
           const renderSegment = (segment: Segment, segIdx: number) => {
             if (segment.type === 'tool-group') {
               return (
@@ -546,8 +573,9 @@ const MessageItem = memo(function MessageItem({
               : -1;
           const before = segments.filter((segment) => segmentStart(segment) < foldEnd);
           const pinned = (segment: Segment) =>
-            segment.type === 'single' && isToolPart(sortedParts[segment.partIndex])
-            && staysOutsideWorkFold(sortedParts[segment.partIndex] as ToolPartLike);
+            segment.type === 'single' &&
+            isToolPart(sortedParts[segment.partIndex]) &&
+            (apps.has(segment.partIndex) || staysOutsideWorkFold(sortedParts[segment.partIndex] as ToolPartLike));
           const folded = before.filter((segment) => !pinned(segment));
           if (folded.length === 0 || before.some(segmentAwaitsApproval)) {
             return segments.map(renderSegment);

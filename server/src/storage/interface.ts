@@ -278,6 +278,7 @@ export interface CanvasWorkflowStorageAdapter {
   getCanvasRun(runId: number): CanvasWorkflowRun | null
   /** Top-level runs only (no parent); group / sub-workflow bodies come via listCanvasChildRuns. */
   listCanvasRuns(workflowId: number, limit?: number): CanvasWorkflowRun[]
+  listRecentCanvasRuns(limit: number): Array<Pick<CanvasWorkflowRun, 'id' | 'workflowId' | 'startedAt' | 'status'>>
   listCanvasChildRuns(parentRunId: number): CanvasWorkflowRun[]
 
   // Node Results

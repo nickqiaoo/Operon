@@ -1,3 +1,6 @@
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { record } from '@shared/mcp-apps';
+import { appAction, appCatalog } from '@/lib/mcp-app-queries';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useFileMentionDir, useFileMentionSearch } from '@/lib/file-mention-queries';
@@ -9,6 +12,8 @@ export interface FileEntry {
   name: string;
   path: string;
   isDirectory: boolean;
+  app?: string;
+  description?: string;
 }
 
 interface MentionState {
@@ -103,12 +108,41 @@ export function useMentionSuggestions(input: string, cursorPos: number, enabled:
   const dirQuery = useFileMentionDir(workspacePath, dirPath, { enabled: active && !useGlobalSearch });
   const activeQuery = useGlobalSearch ? searchQuery : dirQuery;
 
-  const suggestions = useMemo<FileEntry[]>(() => {
+  const apps = useQuery({ ...appCatalog(nodeId), enabled: mentionState.isOpen });
+  const searches = useQueries({
+    queries: (apps.data ?? [])
+      .filter((a) => a.hasMentions)
+      .map((app) => ({
+        queryKey: ['mcp-apps', 'mentions', nodeId, app.id, query],
+        enabled: mentionState.isOpen,
+        queryFn: async () => {
+          const data = await appAction(app.id, 'search', { query }, nodeId);
+          return Array.isArray(data?.items)
+            ? data.items.flatMap((value) => {
+                const item = record(value);
+                if (item?.type !== 'resource_link' || typeof item.uri !== 'string' || typeof item.name !== 'string')
+                  return [];
+                return [
+                  {
+                    path: item.uri,
+                    name: typeof item.title === 'string' ? item.title : item.name,
+                    description: typeof item.description === 'string' ? item.description : undefined,
+                    isDirectory: false,
+                    app: app.title ?? app.id,
+                  },
+                ];
+              })
+            : [];
+        },
+      })),
+  });
+  const paths = useMemo<FileEntry[]>(() => {
     if (!active) return NO_ENTRIES;
     if (useGlobalSearch) return searchQuery.data ?? NO_ENTRIES;
     return dirQuery.data ? filterEntries(dirQuery.data, filter) : NO_ENTRIES;
   }, [active, useGlobalSearch, searchQuery.data, dirQuery.data, filter]);
-  const loading = active && activeQuery.isFetching;
+  const suggestions = [...paths, ...searches.flatMap((s) => s.data ?? [])];
+  const loading = (active && activeQuery.isFetching) || searches.some((s) => s.isFetching);
 
   const dismiss = useCallback(() => {
     setMentionState({ isOpen: false, query: '', triggerIndex: -1 });

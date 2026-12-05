@@ -1,0 +1,24 @@
+<!doctype html>
+<iframe id="editor" title="Draw.io" style="width:100%;height:72vh"></iframe>
+<script>
+const editor = document.querySelector('#editor')
+const xml = '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="probe" value="Operon M0" vertex="1" parent="1"><mxGeometry x="20" y="20" width="120" height="50" as="geometry"/></mxCell></root></mxGraphModel>'
+function report(stage, detail) { parent.postMessage({stage, detail}, '*') }
+addEventListener('securitypolicyviolation', e => report('policy', [e.effectiveDirective, e.blockedURI]))
+addEventListener('message', e => {
+  if (e.source !== editor.contentWindow) return
+  let msg
+  try { msg = JSON.parse(e.data) } catch { return }
+  report(msg.event, e.origin)
+  // The editor inherits the outer sandbox. An opaque target requires '*'.
+  const send = payload => e.source.postMessage(JSON.stringify(payload), e.origin === 'null' ? '*' : e.origin)
+  if (msg.event === 'init') send({action:'load', xml})
+  if (msg.event === 'load') send({action:'export', format:'xml'})
+  if (msg.event === 'export') {
+    const doc = new DOMParser().parseFromString(msg.data || msg.xml, 'application/xml')
+    report('roundtrip', !!doc.querySelector('mxCell[id="probe"][value="Operon M0"]'))
+  }
+})
+editor.onload = () => report('iframe-load', null)
+editor.src = 'https://embed.diagrams.net/?embed=1&proto=json'
+</script>

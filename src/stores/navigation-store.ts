@@ -19,6 +19,7 @@ export type MainView =
   | { kind: "workbench" }
   | { kind: "schedule" }
   | { kind: "plugins" }
+  | { kind: "apps"; selection?: import("@/lib/mcp-app-navigation").AppSelection }
   | { kind: "canvas" }
   | { kind: "assistant" }
   /** Board and Channels are one page with two views, so they share state. */
@@ -32,7 +33,7 @@ export type FullPage =
   /** `tab`: the Settings tab to land on when something deep-linked in. */
   | { kind: "settings"; tab?: string }
 
-export type PluginsView = { section: "plugins"; pluginId: string | null } | { section: "skills"; skill: { name: string; scope: SkillScope } | null }
+export type PluginsView = { section: "extensions"; extensionId: string | null } | { section: "plugins"; pluginId: string | null } | { section: "skills"; skill: { name: string; scope: SkillScope } | null }
 export type ScheduleTemplate = { name: string; prompt: string; schedule: CronjobSchedule }
 export type ScheduleEditor = { kind: "new"; template?: ScheduleTemplate } | { kind: "edit"; id: number }
 export type FullPageKind = FullPage["kind"]

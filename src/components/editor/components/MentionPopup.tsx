@@ -82,33 +82,33 @@ export function MentionPopup({
             const displayPath = getDisplayPath ? getDisplayPath(entry) : entry.path;
             const rightPathLabel = getRightPathLabel(displayPath, entry.name);
             return (
-              <button
-                key={entry.path}
-                ref={(el) => {
-                  if (el) itemRefs.current.set(index, el);
-                  else itemRefs.current.delete(index);
-                }}
-                data-testid="mention-option"
-                data-mention-path={entry.path}
-                onClick={() => onSelect(entry)}
-                onMouseEnter={() => onHover(index)}
-                className={cn(
-                  'grid w-full grid-cols-[1rem_minmax(0,0.9fr)_minmax(0,1.1fr)] items-center gap-1.5 rounded-lg px-3 py-1.5 text-left text-sm transition-colors',
-                  index === selectedIndex
-                    ? 'bg-muted/80 text-foreground'
-                    : 'hover:bg-row-hover text-foreground/80'
+              <div key={JSON.stringify([entry.app, entry.path])}>
+                {entry.app && suggestions[index - 1]?.app !== entry.app && (
+                  <div className="heading-section px-3 py-1">{entry.app}</div>
                 )}
-              >
-                <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                  {entry.isDirectory ? (
-                    <VscFolder className="size-4" />
-                  ) : (
-                    getFileIcon(entry.name, 'size-4')
+                <button
+                  ref={(el) => {
+                    if (el) itemRefs.current.set(index, el);
+                    else itemRefs.current.delete(index);
+                  }}
+                  data-testid="mention-option"
+                  data-mention-path={entry.path}
+                  onClick={() => onSelect(entry)}
+                  onMouseEnter={() => onHover(index)}
+                  className={cn(
+                    'grid w-full grid-cols-[1rem_minmax(0,0.9fr)_minmax(0,1.1fr)] items-center gap-1.5 rounded-lg px-3 py-1.5 text-left text-sm transition-colors',
+                    index === selectedIndex ? 'bg-muted/80 text-foreground' : 'hover:bg-row-hover text-foreground/80',
                   )}
-                </span>
-                <span className="min-w-0 truncate leading-5">{entry.name}</span>
-                <span className="min-w-0 truncate text-right text-[11px] leading-5 text-muted-foreground/70">{rightPathLabel}</span>
-              </button>
+                >
+                  <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+                    {entry.isDirectory ? <VscFolder className="size-4" /> : getFileIcon(entry.name, 'size-4')}
+                  </span>
+                  <span className="min-w-0 truncate leading-5">{entry.name}</span>
+                  <span className="min-w-0 truncate text-right text-[11px] leading-5 text-muted-foreground/70">
+                    {rightPathLabel}
+                  </span>
+                </button>
+              </div>
             );
           })}
           {!loading && suggestions.length === 0 && (

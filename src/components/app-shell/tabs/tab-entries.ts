@@ -1,13 +1,9 @@
+import { useQuery } from "@tanstack/react-query"
+import { appCatalog } from "@/lib/mcp-app-queries"
+import { openThreadApp } from "@/lib/mcp-app-navigation"
 import { useCallback, useMemo } from "react"
 import { defineMessages, type MessageDescriptor } from "react-intl"
-import {
-  FolderTree,
-  GitPullRequest,
-  Globe,
-  MessageSquarePlus,
-  Plus,
-  Terminal as TerminalIcon,
-} from "lucide-react"
+import { FolderTree, GitPullRequest, Globe, MessageSquarePlus, Plus, Terminal as TerminalIcon } from "lucide-react"
 import { findWorkspaceOn, projectsOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 import { useAppShellStore } from "@/stores/app-shell-store"
@@ -313,16 +309,30 @@ export function useNewTab(panelId: PanelId) {
   // Subscribed so the entry appears once the provider's catalog loads.
   const sideChatSupported = useProviderSupportsSideChat(sideChatProviderId)
 
+  const nodeId = useEditorStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.nodeId)
+  const apps = useQuery({ ...appCatalog(nodeId), enabled: panelId === "right" && !!sideChatSource })
   const ordered = useMemo(
-    () => availableEntries(panelId),
+    () => [
+      ...availableEntries(panelId),
+      ...(panelId === "right" && sideChatSource
+        ? (apps.data ?? []).flatMap((app) =>
+            app.entrypoints
+              .filter((entry) => entry.type === "thread")
+              .map((entry) => ({
+                type: "mcp-app" as const,
+                label: { id: app.id + "." + entry.tool, defaultMessage: app.title ?? app.id },
+                icon: Plus,
+                requiresWorkspace: false,
+                open: () => openThreadApp({ ...entry, title: app.title ?? app.id, id: app.id, nodeId }, sideChatSource),
+              })),
+          )
+        : []),
+    ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [panelId, sideChatSource, sideChatSupported]
+    [panelId, sideChatSource, sideChatSupported, apps.data, nodeId],
   )
 
-  const openEntry = useCallback(
-    (entry: MenuEntry) => openTabEntry(entry, panelId),
-    [panelId]
-  )
+  const openEntry = useCallback((entry: MenuEntry) => openTabEntry(entry, panelId), [panelId])
 
   return {
     rootPath,

@@ -1,3 +1,4 @@
+import { preparePluginAppMounts } from './plugin-mcp.js'
 import path from 'path'
 import { getOperonHome } from '../../../../shared/operon-home.js'
 import { mkdir, stat } from 'fs/promises'
@@ -376,10 +377,19 @@ async function buildHarness(): Promise<Harness> {
         return defaultCapabilities({ ownEnvironment: ctx.ownEnvironment, strictIsolation: ctx.strictIsolation, mcp: false })
       }
       await ensurePluginsLoaded()
+      if (ctx.config.mcp !== false) await preparePluginAppMounts()
       const localDir = remote ? remote.hostWorkspace : ctx.workDir
       const root = localDir ? await resolveProjectRoot(localDir) : undefined
       const workspaceServers = await loadWorkspaceMcpServers(root ?? getOperonHome())
       const ownMcp = ctx.config.mcp
+      const nativePlugins = pluginManager.mcpServerConfigs()
+      const schedule = ownMcp && ownMcp.servers?.schedule?.url
+      const chatId = schedule && new URL(schedule).searchParams.get('chatId')
+      if (chatId)
+        for (const [name, config] of Object.entries(nativePlugins)) {
+          if (config.url?.startsWith('http://127.0.0.1:' + process.env.OPERON_PORT + '/api/mcp-gateway/'))
+            nativePlugins[name] = { ...config, url: config.url + '?chatId=' + encodeURIComponent(chatId) }
+        }
       // Shared MCP OAuth token store — a login done from the Plugins UI is reused here, so an
       // OAuth-gated plugin MCP server (e.g. Linear) connects authenticated without re-prompting.
       const capabilities = defaultCapabilities({
@@ -395,7 +405,9 @@ async function buildHarness(): Promise<Harness> {
         // configuration carries only its own (workspaceSessionConfig); `mcp: false` means none.
         ...(ownMcp === undefined
           ? {}
-          : { mcp: ownMcp === false ? false : { servers: { ...pluginManager.mcpServerConfigs(), ...workspaceServers, ...ownMcp.servers } } }),
+          : {
+              mcp: ownMcp === false ? false : { servers: { ...nativePlugins, ...workspaceServers, ...ownMcp.servers } },
+            }),
         oauthService: mcpOAuthService,
       })
       const tools = configuredWebTools()

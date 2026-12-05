@@ -16,11 +16,11 @@ export const isWorkspaceView = (main: MainView) => main.kind === "workbench" || 
 export const isChannelsView = (main: MainView) => main.kind === "board" && main.view === "channels"
 
 /** Views whose own navigator lives in the panel, so it comes out with them. */
-export type SidebarPanelKind = "projects" | "channels" | "schedule" | "plugins" | "workflow"
+export type SidebarPanelKind = "projects" | "channels" | "schedule" | "plugins" | "workflow" | "apps"
 export function panelOfView(main: MainView): SidebarPanelKind | null {
   if (isWorkspaceView(main)) return "projects"
   if (isChannelsView(main)) return "channels"
-  if (main.kind === "schedule" || main.kind === "plugins") return main.kind
+  if (main.kind === "schedule" || main.kind === "plugins" || main.kind === "apps") return main.kind
   return main.kind === "canvas" ? "workflow" : null
 }
 const ownsSidebarPanel = (main: MainView) => panelOfView(main) !== null

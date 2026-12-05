@@ -39,6 +39,8 @@ import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
 import { useRailFlyout } from "./use-rail-flyout"
 import { WorkflowList } from "@/components/canvas-workflow/WorkflowList"
 import { ScheduleList } from "@/components/cronjob/ScheduleList"
+import { Shapes } from "lucide-react"
+import { AppsNav } from "@/components/mcp-apps/AppsNav"
 import { PluginsNav } from "@/components/plugins/PluginsNav"
 import { ChannelList } from "@/components/channel/ChannelList"
 import { projectSidebarEntries } from "./workspace-groups"
@@ -1081,6 +1083,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
       List: WorkflowList,
       label: intl.formatMessage({ id: "sidebar.workflow", defaultMessage: "Workflow" }),
     },
+    { kind: "apps", view: "apps", icon: Shapes, List: AppsNav, label: "Apps" },
   ] as const
   function panelProps(kind: SidebarPanelKind, label: string) {
     const shown = shownKind === kind
@@ -1182,6 +1185,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
                 if (mainView.kind !== view) showMain({ kind: view })
                 else if (view === "canvas") nav.selectWorkflow(null)
                 else if (view === "schedule") nav.selectSchedule(null)
+                else if (view === "apps") showMain({ kind: "apps" })
                 else nav.selectPlugins({ section: "plugins", pluginId: null })
               }} />
           ))}
