@@ -27,12 +27,9 @@ export function CanvasChatBanner({ chatId }: CanvasChatBannerProps) {
           size="sm"
           className="text-brand hover:text-brand hover:bg-brand-muted"
           onClick={async () => {
-            const nav = useNavigationStore.getState()
-            nav.closePage('settings')
-            const destination = { kind: 'canvas' } as const
-            nav.showMain(destination)
             const run = await queryClient.fetchQuery(canvasRunQuery(canvasInfo.runId)).catch(() => null)
-            if (run && useNavigationStore.getState().main === destination) nav.selectWorkflow(run.workflowId)
+            useNavigationStore.getState().closePage('settings')
+            useNavigationStore.getState().selectWorkflow(run ? run.workflowId : null, run ? { runId: run.id } : undefined)
           }}
         >
           <FormattedMessage id="editor.canvas.viewInWorkflow" defaultMessage="View in Workflow" />

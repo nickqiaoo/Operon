@@ -2,10 +2,24 @@ import { App } from '@modelcontextprotocol/ext-apps'
 import { useQuery } from '@tanstack/react-query'
 import type { CanvasWorkflowListItem, CanvasWorkflowRun } from '@/types/canvas-workflow'
 import type { ProviderModelsResponse } from '@/lib/provider-queries'
-export const app = new App({ name: 'Canvas Workflows', version: '1.0.0' }, {}, { autoResize: false })
+export const app = new App({ name: 'Canvas Workflows', version: '1.0.0' }, { tools: {} }, { autoResize: false })
+export class ToolError extends Error {
+  constructor(
+    message: string,
+    readonly data?: Record<string, unknown>,
+  ) {
+    super(message)
+  }
+}
+
 export async function invoke<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   const response = await app.callServerTool({ name, arguments: args })
-  if (response.isError || !response.structuredContent)
+  if (response.isError)
+    throw new ToolError(
+      response.content.find((c) => c.type === 'text')?.text ?? 'Workflow tool failed',
+      response.structuredContent,
+    )
+  if (!response.structuredContent)
     throw Error(response.content.find((c) => c.type === 'text')?.text ?? 'Workflow tool failed')
   return response.structuredContent as T
 }

@@ -37,7 +37,6 @@ import { formatRelativeTime } from "@/lib/format"
 import type { Notification } from "@/types/notification"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
 import { useRailFlyout } from "./use-rail-flyout"
-import { WorkflowList } from "@/components/canvas-workflow/WorkflowList"
 import { ScheduleList } from "@/components/cronjob/ScheduleList"
 import { Shapes } from "lucide-react"
 import { AppsNav } from "@/components/mcp-apps/AppsNav"
@@ -1076,15 +1075,30 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
       List: PluginsNav,
       label: intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" }),
     },
-    {
-      kind: "workflow",
-      view: "canvas",
-      icon: Network,
-      List: WorkflowList,
-      label: intl.formatMessage({ id: "sidebar.workflow", defaultMessage: "Workflow" }),
-    },
     { kind: "apps", view: "apps", icon: Shapes, List: AppsNav, label: "Apps" },
   ] as const
+  function renderDestination({ kind, view, icon, label }: (typeof destinations)[number]) {
+    return (
+      <SidebarNavItem key={kind} icon={icon} label={label} collapsed={collapsed} active={mainView.kind === view}
+        ref={el => { triggers.current[kind] = el }}
+        aria-controls={`${id}-${kind}`} aria-expanded={collapsed ? shownKind === kind : undefined}
+        aria-haspopup={collapsed ? "dialog" : undefined} tooltip={!(collapsed && shownKind === kind)} hoverTooltip={!collapsed}
+        {...(collapsed ? triggerHover(kind) : {})}
+        onClick={() => {
+          if (collapsed && mainView.kind === view) {
+            if (flyoutPinned && shownKind === kind) closeFlyout()
+            else pinFlyout(kind)
+            return
+          }
+          closeFlyout()
+          const nav = useNavigationStore.getState()
+          if (mainView.kind !== view) showMain({ kind: view })
+          else if (view === "schedule") nav.selectSchedule(null)
+          else if (view === "apps") showMain({ kind: "apps" })
+          else nav.selectPlugins({ section: "plugins", pluginId: null })
+        }} />
+    )
+  }
   function panelProps(kind: SidebarPanelKind, label: string) {
     const shown = shownKind === kind
     return {
@@ -1168,27 +1182,20 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
             }} />
           <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })} collapsed={collapsed} active={boardActive}
             onClick={() => { closeFlyout(); showMain({ kind: "board", view: "board" }); trackEvent("page_opened", { page: "board" }) }} />
-          {destinations.map(({ kind, view, icon, label }) => (
-            <SidebarNavItem key={kind} icon={icon} label={label} collapsed={collapsed} active={mainView.kind === view}
-              ref={el => { triggers.current[kind] = el }}
-              aria-controls={`${id}-${kind}`} aria-expanded={collapsed ? shownKind === kind : undefined}
-              aria-haspopup={collapsed ? "dialog" : undefined} tooltip={!(collapsed && shownKind === kind)} hoverTooltip={!collapsed}
-              {...(collapsed ? triggerHover(kind) : {})}
-              onClick={() => {
-                if (collapsed && mainView.kind === view) {
-                  if (flyoutPinned && shownKind === kind) closeFlyout()
-                  else pinFlyout(kind)
-                  return
-                }
-                closeFlyout()
-                const nav = useNavigationStore.getState()
-                if (mainView.kind !== view) showMain({ kind: view })
-                else if (view === "canvas") nav.selectWorkflow(null)
-                else if (view === "schedule") nav.selectSchedule(null)
-                else if (view === "apps") showMain({ kind: "apps" })
-                else nav.selectPlugins({ section: "plugins", pluginId: null })
-              }} />
-          ))}
+          {renderDestination(destinations[0])}
+          {renderDestination(destinations[1])}
+          <SidebarNavItem
+            icon={Network}
+            label={intl.formatMessage({ id: "sidebar.workflow", defaultMessage: "Workflow" })}
+            collapsed={collapsed}
+            active={mainView.kind === "canvas"}
+            onClick={() => {
+              closeFlyout()
+              if (mainView.kind === "canvas") useNavigationStore.getState().selectWorkflow(null)
+              else showMain({ kind: "canvas" })
+            }}
+          />
+          {renderDestination(destinations[2])}
         </nav>
 
         <div className="min-h-0 flex-1" />

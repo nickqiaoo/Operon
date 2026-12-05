@@ -116,7 +116,11 @@ function subWorkflowRefs(nodes: CanvasNode[]): number[] {
  * Follow sub-workflow references from `nodes` through stored workflows; a
  * path back to `selfId` would loop forever at run time.
  */
-function validateSubWorkflows(storage: CanvasRouteStorage, selfId: number | undefined, nodes: CanvasNode[]): string | null {
+function validateSubWorkflows(
+  storage: Pick<CanvasWorkflowStorageAdapter, 'getCanvasWorkflow'>,
+  selfId: number | undefined,
+  nodes: CanvasNode[],
+): string | null {
   const stack = [...subWorkflowRefs(nodes)]
   const seen = new Set<number>()
   while (stack.length > 0) {
@@ -129,6 +133,22 @@ function validateSubWorkflows(storage: CanvasRouteStorage, selfId: number | unde
     stack.push(...subWorkflowRefs(child.nodes))
   }
   return null
+}
+
+/** Every save-time check of a graph, in order; the first problem found, or null. */
+export function validateCanvasGraph(
+  storage: Pick<CanvasWorkflowStorageAdapter, 'getCanvasWorkflow'>,
+  workflowId: number | undefined,
+  nodes: CanvasNode[],
+  edges: CanvasEdge[],
+): string | null {
+  return (
+    validateNodeNames(nodes) ??
+    validateBranches(nodes, edges) ??
+    validateGroups(nodes, edges) ??
+    validateSubWorkflows(storage, workflowId, nodes) ??
+    validateTemplates(nodes)
+  )
 }
 
 export function canvasWorkflowRoutes(storage: CanvasRouteStorage) {
@@ -153,11 +173,7 @@ export function canvasWorkflowRoutes(storage: CanvasRouteStorage) {
   // Create workflow
   router.post('/', async (c) => {
     const input = await c.req.json<CreateCanvasWorkflowInput>()
-    const nameError = validateNodeNames(input.nodes)
-      ?? validateBranches(input.nodes, input.edges ?? [])
-      ?? validateGroups(input.nodes, input.edges ?? [])
-      ?? validateSubWorkflows(storage, undefined, input.nodes)
-      ?? validateTemplates(input.nodes)
+    const nameError = validateCanvasGraph(storage, undefined, input.nodes, input.edges ?? [])
     if (nameError) return c.json({ error: nameError }, 400)
     const workflow = storage.createCanvasWorkflow(input)
     return c.json({ workflow })
@@ -172,11 +188,7 @@ export function canvasWorkflowRoutes(storage: CanvasRouteStorage) {
       if (!existing) return c.json({ error: 'Not found' }, 404)
       const nodes = updates.nodes ?? existing.nodes
       const edges = updates.edges ?? existing.edges
-      const validationError = validateNodeNames(nodes)
-        ?? validateBranches(nodes, edges)
-        ?? validateGroups(nodes, edges)
-        ?? validateSubWorkflows(storage, id, nodes)
-        ?? validateTemplates(nodes)
+      const validationError = validateCanvasGraph(storage, id, nodes, edges)
       if (validationError) return c.json({ error: validationError }, 400)
     }
     storage.updateCanvasWorkflow(id, updates)

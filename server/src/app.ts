@@ -363,6 +363,7 @@ export async function createApp(deps: AppDeps) {
   const projects = projectRoutes(deps.storage)
   const codexAccounts = codexAccountRoutes()
   const cronjobs = cronjobRoutes(deps.storage)
+  const mcpApps = mcpAppRoutes(deps.storage)
   app.route('/api/events', eventRoutes({
     'codex-selection': () => codexAccounts.request('/selection'),
     'chat-status': () => ai.request('/chat/status'),
@@ -372,6 +373,7 @@ export async function createApp(deps: AppDeps) {
     inbox: () => inbox.request('/stream'),
     projects: () => projects.request('/stream'),
     cronjobs: () => cronjobs.request('/stream'),
+    'app-calls': () => mcpApps.request('/app-calls/stream'),
   }))
   app.route('/api/ai', ai)
   app.route('/api/terminal', terminalRoutes(upgradeWebSocket))
@@ -442,7 +444,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/saas', saasRoutes())
   app.route('/api/integrations', integrationsRoutes(deps.storage))
   app.route('/api/plugin', pluginApiRoutes(deps.storage))
-  app.route('/api/mcp-apps', mcpAppRoutes(deps.storage))
+  app.route('/api/mcp-apps', mcpApps)
   app.route('/api/plugins', pluginRoutes())
   // Plugin MCP servers that need Operon's OAuth token, proxied for non-Operon agents.
   app.route('/api/mcp-gateway', mcpGatewayRoutes())

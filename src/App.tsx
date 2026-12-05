@@ -24,7 +24,7 @@ import { useAppLinks } from "@/lib/mcp-app-navigation"
 import { PluginsPage } from "@/components/plugins/PluginsPage"
 import { BoardPage } from "@/components/channel/BoardPage"
 import { SpecPage } from "@/components/spec/SpecPage"
-import { CanvasPage } from "@/components/canvas-workflow/CanvasPage"
+import { WorkflowAppPage } from "@/components/mcp-apps/WorkflowAppPage"
 import { AssistantPage } from "@/components/assistant/AssistantPage"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
@@ -379,7 +379,7 @@ export default function App() {
             <CronjobPage onOpenChat={openChatFromPage} />
           </KeepAliveView>
           <KeepAliveView mounted={visited.has('canvas')} active={mainView.kind === 'canvas'} visible={mainView.kind === 'canvas' && !isPageOpen}>
-            <CanvasPage onOpenChat={openChatFromPage} />
+            <WorkflowAppPage />
           </KeepAliveView>
           {mainView.kind === 'apps' && <AppsPage selection={mainView.selection} />}
           <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>

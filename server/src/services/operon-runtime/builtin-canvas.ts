@@ -30,6 +30,15 @@ export async function installCanvasAssets() {
   return managed
 }
 
+function builtinCanvasUrl(): string {
+  return 'http://127.0.0.1:' + Number(process.env.OPERON_PORT ?? 3100) + '/api/canvas-workflow-mcp'
+}
+
+/** The loopback URL builtinConfig() gives the managed canvas server. Only that server may receive Operon's chat id. */
+export function isBuiltinCanvasTarget(config: McpServerConfig): boolean {
+  return config.transport === 'http' && config.url === builtinCanvasUrl()
+}
+
 export function isManagedCanvas(id: string, root: string, server: string) {
   return id === canvasPluginId && resolve(root) === resolve(managed) && server === 'canvas'
 }
@@ -44,7 +53,7 @@ export function builtinConfig(id: string, root: string, server: string, config: 
   // Reconstruct a fixed loopback destination. A plugin never chooses where this credential goes.
   return {
     transport: 'http',
-    url: 'http://127.0.0.1:' + Number(process.env.OPERON_PORT ?? 3100) + '/api/canvas-workflow-mcp',
+    url: builtinCanvasUrl(),
     headers: { 'x-operon-token': getApiToken() },
   }
 }

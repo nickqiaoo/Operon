@@ -39,6 +39,7 @@ import { DEFAULT_PERMISSION_RULES } from './default-permission-rules.js'
 import { userMcpServersForCli } from '../mcp-config.js'
 import { declareEnvironments, declaredEnvironments, sessionEnvironmentBindings, sshProfile, type DeclaredEnvironment } from '../ssh-environments.js'
 import type { SshEnvironmentProfile, SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
+import { OPERON_CHAT_META } from '../../../../shared/mcp-apps.js'
 
 const DEFAULT_MODEL_ID = 'anthropic/claude-sonnet-4-6'
 /** What Operon hands a session in `bindings.context`, for the hooks below to read. */
@@ -50,6 +51,8 @@ interface OperonBindingContext {
    * `hostWorkspace` when the chat has one.
    */
   readonly remoteRoot?: { readonly hostWorkspace?: string }
+  /** The conversation this session serves. Plugin MCP calls name it in `_meta` (OPERON_CHAT_META). */
+  readonly chatId?: number
 }
 
 function operonContext(value: unknown): OperonBindingContext | undefined {
@@ -383,13 +386,7 @@ async function buildHarness(): Promise<Harness> {
       const workspaceServers = await loadWorkspaceMcpServers(root ?? getOperonHome())
       const ownMcp = ctx.config.mcp
       const nativePlugins = pluginManager.mcpServerConfigs()
-      const schedule = ownMcp && ownMcp.servers?.schedule?.url
-      const chatId = schedule && new URL(schedule).searchParams.get('chatId')
-      if (chatId)
-        for (const [name, config] of Object.entries(nativePlugins)) {
-          if (config.url?.startsWith('http://127.0.0.1:' + process.env.OPERON_PORT + '/api/mcp-gateway/'))
-            nativePlugins[name] = { ...config, url: config.url + '?chatId=' + encodeURIComponent(chatId) }
-        }
+      const chatId = operonContext(ctx.bindings.context)?.chatId
       // Shared MCP OAuth token store — a login done from the Plugins UI is reused here, so an
       // OAuth-gated plugin MCP server (e.g. Linear) connects authenticated without re-prompting.
       const capabilities = defaultCapabilities({
@@ -400,6 +397,9 @@ async function buildHarness(): Promise<Harness> {
         // the configuration, and the pool gives the next session a fresh set for it.
         ...(!ssh && root ? { workspaceMcp: { pool: workspaceMcp, workDir: root, servers: workspaceServers } } : {}),
         ...(ctx.ownEnvironment ? { mcpRoots: root ? [root] : [] } : {}),
+        // Every MCP call names the conversation, so the plugin gateway knows whose canvas or
+        // project it acts on while the connections stay shared across chats.
+        ...(chatId !== undefined ? { mcpCallMeta: { [OPERON_CHAT_META]: chatId } } : {}),
         // What the session sees: the plugins' and the workspace's servers (borrowed from the pool
         // above) plus its own, which stay private to it and win on a name clash. A session's
         // configuration carries only its own (workspaceSessionConfig); `mcp: false` means none.
@@ -469,6 +469,8 @@ export interface OperonSessionOptions {
     tools?: readonly Tool[]
     /** Tools the session never offers, built-in or not (`Bash`, `Agent`…): `SessionConfig.disabledTools`. */
     disabledTools?: readonly string[]
+    /** The conversation this session serves, named on every plugin MCP call. */
+    chatId?: number
   }
 }
 
@@ -484,6 +486,7 @@ async function sessionSetup(config: SessionConfig, operon: OperonSessionOptions[
   const context: OperonBindingContext = {
     ...(operon?.standingPrompts === false && { skipStandingPrompts: true }),
     ...remoteRootContext(!!operon?.sshEnvironment, operon?.hostWorkspace),
+    ...(operon?.chatId !== undefined && { chatId: operon.chatId }),
   }
   const hasContext = Object.keys(context).length > 0
   return {

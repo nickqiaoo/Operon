@@ -11,6 +11,7 @@ export default defineConfig({
         find: /^@\/lib\/(api|provider-queries|canvas-workflow-queries)$/,
         replacement: resolve('src/mcp-apps/canvas-workflow/bridge.ts'),
       },
+      { find: '@shared', replacement: resolve('shared') },
       { find: '@', replacement: resolve('src') },
     ],
   },
