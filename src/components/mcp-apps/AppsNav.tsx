@@ -3,7 +3,7 @@ import { Shapes } from 'lucide-react'
 import { PanelList, panelIcon, panelRow, type PanelListProps } from '@/components/project/PanelList'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { appCatalog } from '@/lib/mcp-app-queries'
-import type { AppSelection } from '@/lib/mcp-app-navigation'
+import { WORKFLOW_PLUGIN_ID, type AppSelection } from '@/lib/mcp-app-navigation'
 import type { McpAppInfo } from '@shared/mcp-apps'
 import { TraceLine } from '@/components/ui/trace'
 import { AppEntry } from './AppEntry'
@@ -11,11 +11,13 @@ import { AppIcon } from './AppIcon'
 
 /** One row per app's global entry point: what the Apps page can open. */
 function globalApps(catalog: McpAppInfo[] | undefined) {
-  return (catalog ?? []).flatMap((app) =>
-    app.entrypoints
-      .filter((entry) => entry.type === 'global')
-      .map((entry) => ({ app, selection: { ...entry, title: app.title ?? app.id, id: app.id } as AppSelection })),
-  )
+  return (catalog ?? [])
+    .filter((app) => app.pluginId !== WORKFLOW_PLUGIN_ID)
+    .flatMap((app) =>
+      app.entrypoints
+        .filter((entry) => entry.type === 'global')
+        .map((entry) => ({ app, selection: { ...entry, title: app.title ?? app.id, id: app.id } as AppSelection })),
+    )
 }
 
 function open(selection: AppSelection) {

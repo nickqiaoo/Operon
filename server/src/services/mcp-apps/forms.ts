@@ -85,11 +85,12 @@ export async function callWithForms(
   name: string,
   args: Record<string, unknown>,
   options: { signal?: AbortSignal; timeout?: number },
+  meta?: Record<string, unknown>,
 ) {
   let response: Record<string, unknown> = {}
   for (let round = 0; round < 8; round++) {
     const r = await client.request(
-      { method: 'tools/call', params: { name, arguments: args, ...response } },
+      { method: 'tools/call', params: { name, arguments: args, ...response, ...(meta && { _meta: meta }) } },
       z.union([required, CallToolResultSchema]),
       options,
     )

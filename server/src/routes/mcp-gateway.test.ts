@@ -35,7 +35,13 @@ vi.mock('../services/operon-runtime/plugin-mcp.js', () => ({
 }))
 
 import { resetAppConnections } from '../services/mcp-apps/host.js'
-import { mcpGatewayRoutes } from './mcp-gateway.js'
+import { gatewayCallerChat, mcpGatewayRoutes } from './mcp-gateway.js'
+import { OPERON_CHAT_META } from '../../../shared/mcp-apps.js'
+import {
+  bindOpencodeCaller,
+  OPENCODE_SESSION_META,
+  unbindOpencodeCaller,
+} from '../../../agent-runtime/src/providers/opencode/caller-identity.js'
 
 const require = createRequire(import.meta.url)
 
@@ -271,5 +277,24 @@ describe('mcp gateway route', () => {
   it('404s names that are not gateway-routed plugin servers', async () => {
     const res = await fetch(`${baseUrl}/plugin_other_x`, { method: 'POST', body: '{}' })
     expect(res.status).toBe(404)
+  })
+})
+
+describe('gatewayCallerChat', () => {
+  it('prefers URL chatId over OpenCode session metadata and resolves bound sessions otherwise', () => {
+    bindOpencodeCaller('oc-1', '42')
+    try {
+      expect(gatewayCallerChat(7, { [OPENCODE_SESSION_META]: 'oc-1' })).toBe(7)
+      expect(gatewayCallerChat(undefined, { [OPENCODE_SESSION_META]: 'oc-1' })).toBe(42)
+      expect(gatewayCallerChat(undefined, { [OPENCODE_SESSION_META]: 'unbound' })).toBeUndefined()
+      expect(gatewayCallerChat(undefined, { [OPERON_CHAT_META]: 9 })).toBe(9)
+      expect(gatewayCallerChat(3, { [OPERON_CHAT_META]: 9 })).toBe(3)
+      expect(gatewayCallerChat(undefined, { [OPERON_CHAT_META]: '9' })).toBeUndefined()
+      expect(gatewayCallerChat(undefined, { [OPERON_CHAT_META]: 0 })).toBeUndefined()
+      expect(gatewayCallerChat(undefined, null)).toBeUndefined()
+      expect(gatewayCallerChat(undefined, 'not-an-object')).toBeUndefined()
+    } finally {
+      unbindOpencodeCaller('oc-1', '42')
+    }
   })
 })

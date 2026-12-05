@@ -5,7 +5,7 @@ import { useChatNodeId } from '@/lib/chat-api-context'
 import { appResource, callAppTool } from '@/lib/mcp-app-queries'
 import { TraceLine } from '@/components/ui/trace'
 
-import { appToolResult, type AppToolPart } from './tool-part'
+import { appToolResult, type AppCallState, type AppToolPart } from './tool-part'
 import { AppLoading } from './AppIcon'
 
 const Frame = lazy(() => import('./McpAppFrame'))
@@ -15,6 +15,7 @@ export function InlineApp({
   name,
   uri,
   input,
+  state,
   chatId,
 }: {
   chatId?: number
@@ -23,6 +24,7 @@ export function InlineApp({
   name: string
   uri: string
   input: Record<string, unknown>
+  state: AppCallState
 }) {
   const node = useChatNodeId()
   const instance = useId()
@@ -36,11 +38,12 @@ export function InlineApp({
       chatId,
       toolCallId: part.toolCallId ?? instance,
       input,
-      result: appToolResult(part),
+      inputPartial: state === 'streaming',
+      result: state === 'done' ? appToolResult(part) : undefined,
       callTool: (params: CallToolRequest['params']) =>
-        callAppTool(id, uri, resource.data.grant, params.name, params.arguments ?? {}, node),
+        callAppTool(id, uri, resource.data.grant, params.name, params.arguments ?? {}, node, undefined, chatId),
     }
-  }, [resource.data, part, input, node, id, uri, instance, chatId])
+  }, [resource.data, part, input, state, node, id, uri, instance, chatId])
   if (resource.error)
     return (
       <TraceLine role="alert" status="error">

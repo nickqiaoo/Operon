@@ -37,6 +37,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import { randomUUID } from 'node:crypto'
 import { createRuntimeLogger } from '@operon/agent-runtime'
+import { OPENCODE_SESSION_META, resolveOpencodeCaller } from '@operon/agent-runtime/opencode'
 import type { PluginMcpServerExport } from '../services/operon-runtime/codex-plugin-apps.js'
 import {
   gatewayCallTool,
@@ -48,6 +49,7 @@ import { onMcpAuthChanged } from '../services/operon-runtime/mcp-oauth.js'
 import { findGatewayServer, pluginMcpMountName } from '../services/operon-runtime/plugin-mcp.js'
 import { ensurePluginsLoaded } from '../services/operon-runtime/plugins.js'
 import { readJsonBody, withCodexElicitationFallback } from './mcp-http.js'
+import { OPERON_CHAT_META } from '../../../shared/mcp-apps.js'
 
 const logger = createRuntimeLogger('mcp-gateway')
 
@@ -95,6 +97,23 @@ function errorResult(text: string): CallToolResult {
 }
 
 /**
+ * The chat behind a gateway call. The URL's chat id wins (the CLIs' configs carry it). Operon's own
+ * agent shares one connection across chats and names its chat in `_meta` on every call. OpenCode's
+ * URL has none either: it names the calling session in `_meta`, which maps back to a chat while that
+ * session is bound. A sub-agent's child session is not bound, so its calls stay chat-less.
+ */
+export function gatewayCallerChat(urlChatId: number | undefined, meta: unknown): number | undefined {
+  if (urlChatId) return urlChatId
+  if (!meta || typeof meta !== 'object') return undefined
+  const own = (meta as Record<string, unknown>)[OPERON_CHAT_META]
+  if (typeof own === 'number' && Number.isSafeInteger(own) && own > 0) return own
+  const session = (meta as Record<string, unknown>)[OPENCODE_SESSION_META]
+  if (typeof session !== 'string' || !session) return undefined
+  const chatId = Number(resolveOpencodeCaller(session))
+  return Number.isSafeInteger(chatId) && chatId > 0 ? chatId : undefined
+}
+
+/**
  * One MCP server per downstream session. The target is looked up on every request, not captured:
  * the session outlives sign-in changes, and the plugin may be disabled underneath it.
  */
@@ -131,7 +150,13 @@ function buildGatewayServer(name: string, chatId?: number): Server {
       return errorResult(new GatewayNeedsAuthError(target).message)
     }
     try {
-      return (await gatewayCallTool(target, tool, args ?? null, extra.signal, chatId)) as CallToolResult
+      return (await gatewayCallTool(
+        target,
+        tool,
+        args ?? null,
+        extra.signal,
+        gatewayCallerChat(chatId, req.params._meta),
+      )) as CallToolResult
     } catch (error) {
       if (error instanceof GatewayNeedsAuthError) return errorResult(error.message)
       const message = error instanceof Error ? error.message : String(error)

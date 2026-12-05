@@ -8,12 +8,17 @@ import { useTabsStore } from '@/stores/tabs-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { parseAppLink } from '@shared/mcp-app-link'
 
+export const WORKFLOW_PLUGIN_ID = 'canvas-workflow'
+
 export interface AppSelection {
   id: string
   tool: string
   uri: string
   title: string
-  update?: Pick<import('@/components/mcp-apps/McpAppFrame').FrameContent, 'toolCallId' | 'input' | 'result'>
+  update?: Pick<
+    import('@/components/mcp-apps/McpAppFrame').FrameContent,
+    'toolCallId' | 'input' | 'result' | 'inputPartial'
+  >
   chatId?: number
   path?: string
   nodeId?: string
@@ -42,9 +47,15 @@ export async function routeAppLink(url: string, nodeId?: string, chatId?: number
     )
   if (matches.length !== 1) throw Error('App entry unavailable')
   const { app, entry } = matches[0]
-  const nativePath = link.path?.match(/^\/native\/([1-9]\d*)$/)
-  if (app.pluginId === 'canvas-workflow' && nativePath && !nodeId) {
-    useNavigationStore.getState().selectWorkflow(Number(nativePath[1]))
+  if (app.pluginId === WORKFLOW_PLUGIN_ID && entry.type === 'global' && !nodeId) {
+    const m = link.path?.match(/^\/workflows\/(\d+)(?:\/runs\/(\d+)|\/nodes\/([^/?]+))?/)
+    const nav = useNavigationStore.getState()
+    if (m)
+      nav.selectWorkflow(Number(m[1]), {
+        runId: m[2] ? Number(m[2]) : undefined,
+        nodeId: m[3] ? decodeURIComponent(m[3]) : undefined,
+      })
+    else nav.selectWorkflow(null)
     return
   }
   const selection = {

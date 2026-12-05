@@ -53,6 +53,7 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
     }
   },
 }))
+import { OPERON_CHAT_META } from '../../../../shared/mcp-apps.js'
 import { appInfo, readApp, callApp, classifyApp, resetAppConnections } from './host.js'
 const server: PluginMcpServerExport = {
   pluginId: 'a',
@@ -122,5 +123,25 @@ describe('MCP App host', () => {
     expect(() => callApp(server, 'ui://app/tool', grant, 'edit', {})).toThrow('binding')
     await callApp(server, uri, grant, 'edit', {})
     expect(callTool).toHaveBeenCalledTimes(1)
+  })
+  it('attaches operon/chatId only for the builtin canvas target', async () => {
+    const uri = 'ui://app/listed'
+    const otherGrant = (await readApp(server, uri)).grant
+    await callApp(server, uri, otherGrant, 'edit', {}, undefined, 42)
+    expect(callTool).toHaveBeenLastCalledWith({ name: 'edit', arguments: {} })
+
+    const builtin: PluginMcpServerExport = {
+      ...server,
+      pluginId: 'canvas-workflow',
+      runtimeName: 'plugin-canvas:canvas',
+      config: { transport: 'http', url: 'http://127.0.0.1:3100/api/canvas-workflow-mcp' },
+    }
+    const builtinGrant = (await readApp(builtin, uri)).grant
+    await callApp(builtin, uri, builtinGrant, 'edit', {}, undefined, 42)
+    expect(callTool).toHaveBeenLastCalledWith({
+      name: 'edit',
+      arguments: {},
+      _meta: { [OPERON_CHAT_META]: 42 },
+    })
   })
 })

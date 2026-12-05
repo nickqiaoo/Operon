@@ -20,6 +20,7 @@ import {
   qualifyMcpToolName,
 } from 'operon-agents/mcp'
 import {
+  OPERON_CHAT_META,
   appResourceUri,
   record,
   toolVisible,
@@ -27,6 +28,7 @@ import {
   type AppDisplayModes,
   type McpAppInfo,
 } from '../../../../shared/mcp-apps.js'
+import { isBuiltinCanvasTarget } from '../operon-runtime/builtin-canvas.js'
 import type { PluginMcpServerExport } from '../operon-runtime/codex-plugin-apps.js'
 import { hasMcpTokens, mcpOAuthService, onMcpAuthChanged } from '../operon-runtime/mcp-oauth.js'
 
@@ -222,11 +224,17 @@ export function callCatalogTool(
           isError: true,
         }
       }
-      if (scope) return callWithForms(client, scope, name, args ?? {}, { signal, timeout: target.config.toolTimeoutMs })
-      return client.callTool({ name, ...(args !== null && { arguments: args }) }, undefined, {
-        signal,
-        timeout: target.config.toolTimeoutMs,
-      })
+      const meta = chatId && isBuiltinCanvasTarget(target.config) ? { [OPERON_CHAT_META]: chatId } : undefined
+      if (scope)
+        return callWithForms(client, scope, name, args ?? {}, { signal, timeout: target.config.toolTimeoutMs }, meta)
+      return client.callTool(
+        { name, ...(args !== null && { arguments: args }), ...(meta && { _meta: meta }) },
+        undefined,
+        {
+          signal,
+          timeout: target.config.toolTimeoutMs,
+        },
+      )
     },
     true,
     scope,
@@ -461,6 +469,7 @@ export function callApp(
   name: string,
   args: Record<string, unknown>,
   filePath?: string,
+  chatId?: number,
 ): Promise<CallToolResult> {
   const nonce = token.split('.')[0]
   if (!/^[0-9a-f]{32}$/.test(nonce) || token !== nonce + '.' + grant(target, uri, nonce))
@@ -470,11 +479,15 @@ export function callApp(
     if (!catalog.uris.includes(uri)) throw new AppRequestError(404, 'Unknown UI resource on this server')
     checkAppTool(catalog.allowed, name)
     console.info('[mcp-apps] tools/call', target.runtimeName, name)
+    const meta = {
+      ...(filePath && { 'openai/resource': { path: filePath } }),
+      ...(chatId && isBuiltinCanvasTarget(target.config) && { [OPERON_CHAT_META]: chatId }),
+    }
     return CallToolResultSchema.parse(
       await client.callTool({
         name,
         arguments: args,
-        ...(filePath && { _meta: { 'openai/resource': { path: filePath } } }),
+        ...(Object.keys(meta).length ? { _meta: meta } : {}),
       }),
     )
   })

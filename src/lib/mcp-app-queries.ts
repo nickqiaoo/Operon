@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import type { McpAppInfo, AppCsp } from '@shared/mcp-apps'
+import type { McpAppInfo, AppCsp, AppCallOutcome } from '@shared/mcp-apps'
 import { requestVia, transportFor } from './api-client'
 
 export const mcpAppsKey = ['mcp-apps'] as const
@@ -31,7 +31,8 @@ export const callAppTool = (
   args: Record<string, unknown>,
   nodeId?: string,
   filePath?: string,
-) => post<CallToolResult>(id, 'tools/call', { uri, grant, name, arguments: args, filePath }, nodeId)
+  chatId?: number,
+) => post<CallToolResult>(id, 'tools/call', { uri, grant, name, arguments: args, filePath, chatId }, nodeId)
 
 export async function appAction(
   id: string,
@@ -82,3 +83,10 @@ export function statAppFile(file: AppFile) {
     },
   )
 }
+
+/** Posts a panel's answer to a server app call (local machine only). */
+export const answerAppCall = (id: string, outcome: AppCallOutcome) =>
+  requestVia<{ ok: true }>(transportFor(undefined), '/mcp-apps/app-calls/' + encodeURIComponent(id), {
+    method: 'POST',
+    body: JSON.stringify(outcome),
+  })

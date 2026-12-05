@@ -1,3 +1,5 @@
+export const OPERON_CHAT_META = 'operon/chatId'
+
 export type AppEntrypoint = { tool: string; uri: string } & (
   { type: 'global' | 'thread' } | { type: 'file'; extensions: string[] }
 )
@@ -42,3 +44,16 @@ export function appResourceUri(meta: unknown): string | undefined {
   const uri = record(record(meta)?.ui)?.resourceUri
   return typeof uri === 'string' && uri.startsWith('ui://') ? uri : undefined
 }
+
+/** A call the server asks an open app panel to answer (see server/src/services/mcp-apps/app-calls.ts). */
+export interface AppCallRequest {
+  id: string
+  chatId: number
+  /** Plugin id of the app, e.g. 'canvas-workflow'. The renderer maps it to its catalog entry. */
+  pluginId: string
+  /** Tool name the app handles through `oncalltool`. */
+  name: string
+  arguments: Record<string, unknown>
+}
+export type AppCallOutcome = { ok: true; data: Record<string, unknown> } | { ok: false; error: string }
+export type AppCallFrame = { type: 'sync'; calls: AppCallRequest[] } | { type: 'call'; call: AppCallRequest }

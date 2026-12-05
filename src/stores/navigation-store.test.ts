@@ -23,7 +23,7 @@ describe("full-screen page stack", () => {
     initial.selectWorkflow(9)
     initial.setScheduleEditor({ kind: "edit", id: 7 })
     expect(useNavigationStore.getState()).toMatchObject({
-      main: { kind: "schedule" }, workflowId: 9, scheduleJobId: 7, scheduleEditor: { kind: "edit", id: 7 },
+      main: { kind: "schedule" }, workflowLink: { path: "/workflows/9", seq: 1 }, scheduleJobId: 7, scheduleEditor: { kind: "edit", id: 7 },
       pluginsView: { section: "skills", skill: { name: "example", scope: "global" } },
     })
     expect([...useNavigationStore.getState().visited]).toEqual(["workbench", "schedule", "plugins", "canvas"])
@@ -62,5 +62,23 @@ describe("main view", () => {
 
     useNavigationStore.getState().clearBoardTask()
     expect(useNavigationStore.getState().boardTaskId).toBeNull()
+  })
+
+  it("builds workflow deep links and bumps seq on repeated navigation", () => {
+    const { selectWorkflow } = useNavigationStore.getState()
+    selectWorkflow(5)
+    expect(useNavigationStore.getState().workflowLink).toEqual({ path: "/workflows/5", seq: 1 })
+    expect(useNavigationStore.getState().main).toEqual({ kind: "canvas" })
+
+    selectWorkflow(5, { runId: 9 })
+    expect(useNavigationStore.getState().workflowLink).toEqual({ path: "/workflows/5/runs/9", seq: 2 })
+
+    selectWorkflow(5)
+    const firstSeq = useNavigationStore.getState().workflowLink.seq
+    selectWorkflow(5)
+    expect(useNavigationStore.getState().workflowLink).toEqual({ path: "/workflows/5", seq: firstSeq + 1 })
+
+    selectWorkflow(null)
+    expect(useNavigationStore.getState().workflowLink).toEqual({ path: "/", seq: firstSeq + 2 })
   })
 })

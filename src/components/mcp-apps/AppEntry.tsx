@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { appResource, callAppTool } from '@/lib/mcp-app-queries'
 import type { AppSelection } from '@/lib/mcp-app-navigation'
@@ -20,6 +20,9 @@ export function AppEntry({
   workspaceId?: number
 }) {
   const instance = useId()
+  // A panel opened for a call starts as its own entry, so the view first sees the entry's result
+  // (for example which screen to show), then the call is layered on top of it.
+  const [entryShown, setEntryShown] = useState(false)
   const { id, uri, path, tool, title, nodeId } = selection
   const file = useMemo(
     () =>
@@ -44,9 +47,9 @@ export function AppEntry({
   const resource = useQuery(appResource(id, uri, instance, nodeId))
   const data = resource.data
   const start = useQuery({
-    queryKey: ['mcp-apps', 'entry', instance, id, uri, nodeId, tool, path, file?.uri, data?.grant],
+    queryKey: ['mcp-apps', 'entry', instance, id, uri, nodeId, tool, file?.uri, data?.grant],
     enabled: !!data,
-    queryFn: () => callAppTool(id, uri, data!.grant, tool, input, nodeId, file?.path),
+    queryFn: () => callAppTool(id, uri, data!.grant, tool, input, nodeId, file?.path, selection.chatId),
     refetchOnWindowFocus: false,
   })
   if (start.error || resource.error)
@@ -56,6 +59,9 @@ export function AppEntry({
     <Frame
       title={title}
       mount={{ location, displayMode: 'inline' }}
+      onDelivered={(call) => {
+        if (call === instance) setEntryShown(true)
+      }}
       content={{
         ...data,
         appId: id,
@@ -66,8 +72,9 @@ export function AppEntry({
         input,
         result: start.data,
         toolCallId: instance,
-        ...selection.update,
-        callTool: (params) => callAppTool(id, uri, data.grant, params.name, params.arguments ?? {}, nodeId, file?.path),
+        ...(entryShown && selection.update),
+        callTool: (params) =>
+          callAppTool(id, uri, data.grant, params.name, params.arguments ?? {}, nodeId, file?.path, selection.chatId),
       }}
     />
   )

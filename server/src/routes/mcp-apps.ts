@@ -11,6 +11,8 @@ import type { ProjectStorageAdapter } from '../storage/interface.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { AppRequestError, appInfo, callAppAction, readApp, callApp } from '../services/mcp-apps/host.js'
+import { answerAppCall, pendingAppCalls, subscribeAppCalls } from '../services/mcp-apps/app-calls.js'
+import type { AppCallFrame } from '../../../shared/mcp-apps.js'
 import { ensurePluginsLoaded, pluginLinkId, pluginManager } from '../services/operon-runtime/plugins.js'
 import { hasMcpTokens } from '../services/operon-runtime/mcp-oauth.js'
 import { pluginMcpMountName } from '../services/operon-runtime/plugin-mcp.js'
@@ -42,11 +44,41 @@ const fileLocation = z
   })
   .strict()
 const watchKey = z.object({ connectionId: z.string().uuid(), watchId: z.string().uuid() }).strict()
+const appCallOutcome = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), data: z.record(z.string(), z.unknown()) }).strict(),
+  z.object({ ok: z.literal(false), error: z.string().min(1).max(2000) }).strict(),
+])
 export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'>) {
   const router = new Hono()
   router.onError((error, c) => {
     if (error instanceof AppRequestError) return c.json({ error: error.message }, error.status)
     return c.json({ error: 'The plugin server could not complete the request.' }, 502)
+  })
+  router.get('/app-calls/stream', (c) =>
+    streamSSE(c, async (stream) => {
+      let finish!: () => void
+      const closed = new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      stream.onAbort(finish)
+      const sync: AppCallFrame = { type: 'sync', calls: pendingAppCalls() }
+      await stream.writeSSE({ data: JSON.stringify(sync) }).catch(finish)
+      const off = subscribeAppCalls((frame) => {
+        void stream.writeSSE({ data: JSON.stringify(frame) }).catch(finish)
+      })
+      try {
+        await closed
+      } finally {
+        off()
+      }
+    }),
+  )
+  router.post('/app-calls/:id', async (c) => {
+    const body = appCallOutcome.safeParse(await c.req.json().catch(() => null))
+    if (!body.success) return c.json({ error: 'Invalid app call answer' }, 400)
+    return answerAppCall(c.req.param('id'), body.data)
+      ? c.json({ ok: true })
+      : c.json({ error: 'This call already finished' }, 404)
   })
   router.get('/extensions/market', async (c) => c.json(await appExtensionMarket()))
   router.get('/extensions/installed', async (c) => c.json(await installedAppExtensions()))
@@ -143,14 +175,15 @@ export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'
         uri: z.string(),
         grant: z.string(),
         filePath: z.string().optional(),
+        chatId: z.number().int().positive().optional(),
         name: z.string(),
         arguments: z.record(z.string(), z.unknown()),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null))
     if (!body.success) return c.json({ error: 'Invalid tool request' }, 400)
-    const { uri, grant, name, arguments: args, filePath } = body.data
-    return c.json(await callApp(target, uri, grant, name, args, filePath))
+    const { uri, grant, name, arguments: args, filePath, chatId } = body.data
+    return c.json(await callApp(target, uri, grant, name, args, filePath, chatId))
   })
   return router
 }

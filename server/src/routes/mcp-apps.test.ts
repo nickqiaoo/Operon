@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mcpAppRoutes } from './mcp-apps.js'
+import { isBuiltinCanvasTarget } from '../services/operon-runtime/builtin-canvas.js'
 import type { Workspace } from '../types/project.js'
 
 it('binds reads and writes to the workspace in storage', async () => {
@@ -73,4 +74,31 @@ it('binds watches to the SSE lifetime and exposes only workspace file metadata',
     await reader.cancel()
     await Promise.all([root, outside].map((path) => rm(path, { recursive: true, force: true })))
   }
+})
+
+it('recognizes only the builtin canvas loopback URL in isBuiltinCanvasTarget', () => {
+  expect(
+    isBuiltinCanvasTarget({
+      transport: 'http',
+      url: 'http://127.0.0.1:3100/api/canvas-workflow-mcp',
+    }),
+  ).toBe(true)
+  expect(
+    isBuiltinCanvasTarget({
+      transport: 'http',
+      url: 'https://example.com/api/canvas-workflow-mcp',
+    }),
+  ).toBe(false)
+  expect(
+    isBuiltinCanvasTarget({
+      transport: 'http',
+      url: 'http://127.0.0.1:3100/api/other',
+    }),
+  ).toBe(false)
+  expect(
+    isBuiltinCanvasTarget({
+      transport: 'stdio',
+      command: 'node',
+    }),
+  ).toBe(false)
 })

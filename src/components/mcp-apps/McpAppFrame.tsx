@@ -8,7 +8,9 @@ import { useProjectStore } from '@/stores/project-store'
 import { routeAppLink } from '@/lib/mcp-app-navigation'
 import { Z_FULL_PAGE } from '@/lib/z-index'
 import { Button } from '@/components/ui/button'
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
+import { useMotionValue, useMotionValueEvent } from 'motion/react'
+import { TitlebarClearanceContext } from '@/components/app-shell/TitlebarRow'
 import {
   AppBridge,
   PostMessageTransport,
@@ -29,6 +31,7 @@ import { isNativeApp } from '@/lib/native'
 import { version } from '../../../package.json'
 
 import { toolNotifications } from './tool-notifications'
+import { outcomeFromToolResult, registerAppCallTarget } from './app-calls'
 
 export interface FrameContent {
   /** Catalog id of the app, for its logo and name in the loading view and composer chips. */
@@ -42,7 +45,9 @@ export interface FrameContent {
   html: string
   csp?: AppCsp
   input: Record<string, unknown>
-  result: CallToolResult
+  result?: CallToolResult
+  /** The arguments are still being written: `input` is the partial JSON parsed so far. */
+  inputPartial?: boolean
   callTool: (params: CallToolRequest['params']) => Promise<CallToolResult>
 }
 type FrameMount = {
@@ -56,6 +61,7 @@ function hostContext(
   mount: FrameMount,
   locale: string,
   content: FrameContent,
+  insetLeft?: number,
 ): McpUiHostContext {
   return {
     theme: theme.appearance,
@@ -75,6 +81,8 @@ function hostContext(
       (m): m is 'inline' | 'fullscreen' => m === 'inline' || m === 'fullscreen',
     ),
     ...(content.path && { 'openai/deepLink': { url: content.path } }),
+    // Covers only the top row (the host's sidebar toggle), so apps pad their header, not the whole page.
+    ...(insetLeft !== undefined && { safeAreaInsets: { top: 0, right: 0, bottom: 0, left: insetLeft } }),
     platform: isNativeApp() ? 'mobile' : __APP_TARGET__ === 'web' ? 'web' : 'desktop',
     locale,
   }
@@ -84,10 +92,13 @@ export default function McpAppFrame({
   content,
   title,
   mount: requestedMount = inlineMount,
+  onDelivered,
 }: {
   content: FrameContent
   title: string
   mount?: FrameMount
+  /** Called once the view has been sent a call's input and result (or partial input). */
+  onDelivered?: (toolCallId: string) => void
 }) {
   const { location, displayMode } = requestedMount
   const mount = useMemo(() => ({ location, displayMode }), [location, displayMode])
@@ -132,10 +143,30 @@ export default function McpAppFrame({
   current.current = content
   const titleRef = useRef(title)
   titleRef.current = title
+  const deliveredRef = useRef(onDelivered)
+  deliveredRef.current = onDelivered
   const { html, csp } = content
   const latest = useRef(theme)
   latest.current = theme
-  const context = hostContext(theme, { ...mount, displayMode: full ? 'fullscreen' : displayMode }, locale, content)
+  const clearance = useContext(TitlebarClearanceContext)
+  const fallbackClearance = useMotionValue(0)
+  const [insetLeft, setInsetLeft] = useState(() => Math.round(clearance?.get() ?? 0))
+  const insetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useMotionValueEvent(clearance ?? fallbackClearance, 'change', (value) => {
+    if (!clearance) return
+    const next = Math.round(value)
+    clearTimeout(insetTimer.current)
+    insetTimer.current = setTimeout(() => setInsetLeft(next), 80)
+  })
+  useEffect(() => () => clearTimeout(insetTimer.current), [])
+  const safeInsetLeft = mount.location === 'global' && !full ? insetLeft : undefined
+  const context = hostContext(
+    theme,
+    { ...mount, displayMode: full ? 'fullscreen' : displayMode },
+    locale,
+    content,
+    safeInsetLeft,
+  )
   const contextRef = useRef(context)
   contextRef.current = context
   const [loaded, setLoaded] = useState(false)
@@ -272,16 +303,31 @@ export default function McpAppFrame({
   }, [html, csp, attempt, mount])
   const ready = loaded && !!initialized
   const notify = useMemo(() => initialized && toolNotifications(initialized), [initialized])
+  useEffect(() => () => notify?.dispose(), [notify])
+  useEffect(() => {
+    // Only the right-side thread panel edits for its chat; inline cards and the Workflow page never do.
+    if (!initialized || mount.location !== 'thread' || !content.chatId || !content.appId) return
+    if (!initialized.getAppCapabilities()?.tools) return
+    return registerAppCallTarget(
+      { nodeId: content.nodeId, chatId: content.chatId, appId: content.appId },
+      async (name, args) =>
+        outcomeFromToolResult(await initialized.callTool({ name, arguments: args }, { timeout: 25_000 })),
+    )
+  }, [initialized, mount.location, content.chatId, content.appId, content.nodeId])
   useEffect(() => {
     if (!notify || initialized !== bridge.current) return
-    void notify(content.toolCallId, content.input, content.result).catch((error: Error) => {
-      if (bridge.current === initialized) setError(error.message)
-    })
-  }, [initialized, notify, content.toolCallId, content.input, content.result])
+    const id = content.toolCallId
+    void notify
+      .update(id, content.input, content.result, content.inputPartial === true)
+      .then(() => deliveredRef.current?.(id))
+      .catch((error: Error) => {
+        if (bridge.current === initialized) setError(error.message)
+      })
+  }, [initialized, notify, content.toolCallId, content.input, content.result, content.inputPartial])
   useEffect(() => {
     bridge.current?.setHostContext(contextRef.current)
     frame.current?.contentWindow?.postMessage(appThemeMessage(theme), '*')
-  }, [theme, loaded, mount, full, locale, content.path, content.modes])
+  }, [theme, loaded, mount, full, locale, content.path, content.modes, safeInsetLeft])
   return (
     <>
       <div ref={slot} className={location === 'inline' ? 'my-3 w-full max-w-xl' : 'h-full min-h-0 flex-1'} />

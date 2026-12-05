@@ -1,4 +1,4 @@
-import { matchApp } from '@/components/mcp-apps/tool-part';
+import { matchApp, panelEntry } from '@/components/mcp-apps/tool-part';
 import { useEditorStore } from '@/stores/editor-store';
 import { InlineApp } from '@/components/mcp-apps/InlineApp';
 import { appCatalog } from '@/lib/mcp-app-queries';
@@ -376,8 +376,9 @@ const MessageItem = memo(function MessageItem({
   const standalone = new Set(detachableIds);
   sortedParts.forEach((part, i) => {
     if (!isToolPart(part)) return;
-    const app = matchApp(part as ToolPartLike, catalog.data);
-    if (app) {
+    const app = matchApp(part as ToolPartLike, catalog.data, { live: isStreamingMessage });
+    // Apps that prefer fullscreen open in the right-side panel (useThreadAppResults), not here.
+    if (app && !panelEntry(catalog.data, app)) {
       apps.set(i, app);
       const id = getToolCallId(part);
       if (id) standalone.add(id);

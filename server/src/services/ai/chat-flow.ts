@@ -229,7 +229,14 @@ async function startChat(
     resume: chatRecord.sessionId,
     mcpServers,
     instructions,
-    ...(sshEnvironment || additional.length ? { operon: { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace } } : {}),
+    ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)
+      ? {
+          operon: {
+            ...(sshEnvironment || additional.length ? { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace } : {}),
+            ...(providerId === 'custom' && chatId > 0 ? { chatId } : {}),
+          },
+        }
+      : {}),
     ...(approvedMcpServers.length > 0 ? { codex: { approvedMcpServers } } : {}),
     ...(chatId > 0 ? { opencode: { callerTag: String(chatId) } } : {}),
     ...resolveForkSource(chatId),
