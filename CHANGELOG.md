@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.6.15] - 2026-12-07
+
+### Added
+
+- Open Artifacts app extension: slides, UI designs, whiteboards, spreadsheets, dashboards, docs, and animations, with artifact context chips, deep links into the editor, and "Ask Agent" hand-off from inside the app.
+- App extensions can ship a `skills/` directory; the composer lists and injects those skills like any other plugin skill.
+- Dispatched agent conversations show a link back to the parent conversation in the session panel, the header, and chat history, and a dispatched worktree can be deleted from the header.
+
+### Changed
+
+- The app extension market serves archives larger than 24 MiB from R2, and the desktop download accepts archives up to 128 MiB with a longer timeout.
+- MCP Apps render with native app typography instead of the chat scale, and local stdio apps that declare `openai/ui.permissions.loopbackNetwork` may reach loopback services.
+- Updated the bundled draw.io extension to 1.0.5.
+
 ## [1.6.14] - 2026-12-07
 
 ### Added

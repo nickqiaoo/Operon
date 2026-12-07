@@ -1,6 +1,6 @@
 {
   "name": "operon",
-  "version": "1.6.14",
+  "version": "1.6.15",
   "author": "nickqiao",
   "description": "AI Vibe Coding Tool",
   "main": "dist-electron/main.js",
