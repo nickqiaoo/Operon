@@ -142,3 +142,4 @@ web/public/download/*.apk
 # Runtime artifacts written by external agent CLIs (e.g. Antigravity), not product skills.
 /skills/
 /dist-app-extension-market/
+/dist-app-extension-market-r2/

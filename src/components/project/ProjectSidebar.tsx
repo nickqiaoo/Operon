@@ -1,7 +1,7 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
 import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, Trash2, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -33,6 +33,7 @@ import { openChildChat, useChatChildren, useTaskChildChatIds } from "@/hooks/use
 import { isOnNode, useExternalAgentsStore } from "@/stores/external-agents-store"
 import { useWorkspaceLatestChats, type ChatHistoryListItem } from "@/lib/chat-queries"
 import { ChatSearchDialog } from "./ChatSearchDialog"
+import { DeleteWorktreeDialog } from "./DeleteWorktreeDialog"
 import { formatRelativeTime } from "@/lib/format"
 import type { Notification } from "@/types/notification"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
@@ -61,6 +62,7 @@ interface ProjectItemProps {
   onOpenChat: OpenTreeChat
   activeWorkspaceId?: number | null
   onTogglePin: (project: Project) => void
+  onDeleteWorktree: (project: Project, workspace: Workspace) => void
   error?: string | null
   activeSpecId?: number | null
   onOpenSpec?: (taskId: number, projectId: number) => void
@@ -112,6 +114,7 @@ const ProjectItem = memo(function ProjectItem({
   onOpenChat,
   activeWorkspaceId,
   onTogglePin,
+  onDeleteWorktree,
   error,
   activeSpecId,
   onOpenSpec,
@@ -206,6 +209,15 @@ const ProjectItem = memo(function ProjectItem({
               ))}
           </div>
         )}
+        {entries.dispatched.length > 0 && (
+          <DispatchedWorkspacesGroup
+            project={project}
+            workspaces={entries.dispatched}
+            activeWorkspaceId={activeWorkspaceId}
+            onSelectWorkspace={onSelectWorkspace}
+            onDeleteWorktree={onDeleteWorktree}
+          />
+        )}
         {entries.specs.length > 0 && (
           <div className="pb-1">
             {entries.specs.map((spec) => (
@@ -213,7 +225,7 @@ const ProjectItem = memo(function ProjectItem({
             ))}
           </div>
         )}
-        {entries.workspaces.length === 0 && entries.specs.length === 0 && (
+        {entries.workspaces.length === 0 && entries.dispatched.length === 0 && entries.specs.length === 0 && (
           <div className="px-6 py-3 text-xs text-muted-foreground">No workspaces yet.</div>
         )}
       </CollapsibleContent>
@@ -279,6 +291,142 @@ export const WorkspaceEntry = memo(function WorkspaceEntry({ workspace, projectI
     </>
   )
 })
+
+/**
+ * Worktrees created from conversations (`originChatId != null`): collapsed by
+ * default so they never crowd user-managed workspaces, while staying easy to
+ * inspect, enter, and clean up without digging into Settings.
+ */
+function DispatchedWorkspacesGroup({
+  project,
+  workspaces,
+  activeWorkspaceId,
+  onSelectWorkspace,
+  onDeleteWorktree,
+}: {
+  project: Project
+  workspaces: Workspace[]
+  activeWorkspaceId?: number | null
+  onSelectWorkspace: ProjectItemProps["onSelectWorkspace"]
+  onDeleteWorktree: ProjectItemProps["onDeleteWorktree"]
+}) {
+  const containsActive = workspaces.some((w) => w.id === activeWorkspaceId)
+  const [expanded, setExpanded] = useState(containsActive)
+  const groupId = useId()
+
+  useEffect(() => {
+    if (containsActive) setExpanded(true)
+  }, [containsActive])
+
+  return (
+    <div className="pb-1">
+      <button
+        type="button"
+        data-testid={`sidebar-dispatched-toggle-${project.id}`}
+        aria-expanded={expanded}
+        aria-controls={groupId}
+        onClick={() => setExpanded((prev) => !prev)}
+        className={cn(
+          "flex w-full min-w-0 items-center gap-2 rounded-lg py-1 pl-5 pr-3 text-left text-sm font-medium text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2",
+          !expanded && containsActive && "bg-row-selected/70 text-foreground hover:bg-row-selected/70",
+        )}
+      >
+        <GitBranch className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">Agent worktrees</span>
+      </button>
+      {expanded && (
+        <div id={groupId} role="group" data-testid={`sidebar-dispatched-list-${project.id}`} className="mt-0.5">
+          {workspaces.map((workspace) => (
+            <DispatchedWorkspaceRow
+              key={workspace.id}
+              workspace={workspace}
+              isActive={activeWorkspaceId === workspace.id}
+              onSelect={() => onSelectWorkspace(workspace.id, project.id)}
+              onDelete={() => onDeleteWorktree(project, workspace)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DispatchedWorkspaceRow({
+  workspace,
+  isActive,
+  onSelect,
+  onDelete,
+}: {
+  workspace: Workspace
+  isActive: boolean
+  onSelect: () => void
+  onDelete: () => void
+}) {
+  const { data: stats } = useWorkspaceDiffStat(undefined, workspace.missing ? undefined : workspace.worktreePath)
+  const streaming = useWorkspaceStreaming(workspace.id)
+  const label = fileCitationsToText(workspace.name)
+  const title = `${workspace.branchName} · ${workspace.worktreePath}`
+  return (
+    <div className="group/dispatched-row relative">
+      <button
+        type="button"
+        data-testid={`sidebar-dispatched-workspace-${workspace.id}`}
+        aria-current={isActive ? "page" : undefined}
+        onClick={onSelect}
+        title={title}
+        className={cn(
+          "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg pl-8 pr-2.5 text-left transition-colors hover:bg-row-hover group-hover/dispatched-row:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-9",
+          isActive && "bg-row-selected hover:bg-row-selected group-hover/dispatched-row:bg-row-selected",
+        )}
+      >
+        <GitBranch className="size-3.5 shrink-0 text-muted-foreground/75" strokeWidth={1.5} aria-hidden />
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate text-sm",
+              workspace.missing
+                ? "text-muted-foreground/70"
+                : isActive
+                  ? "font-medium text-foreground"
+                  : "text-foreground/75",
+              streaming && "shimmer",
+            )}
+          >
+            {label}
+          </span>
+          {workspace.missing ? (
+            <span className="shrink-0 text-[10px] text-muted-foreground/70">Missing</span>
+          ) : stats && (stats.additions > 0 || stats.deletions > 0) ? (
+            <span className="shrink-0 text-[11px] tabular-nums opacity-80">
+              {stats.additions > 0 && <span className="text-diff-add">+{stats.additions}</span>}
+              {stats.deletions > 0 && <span className="ml-0.5 text-diff-remove">-{stats.deletions}</span>}
+            </span>
+          ) : null}
+          <span aria-hidden className="hidden w-5 shrink-0 group-hover/dispatched-row:block group-has-[:focus-visible]/dispatched-row:block [@media(hover:none)]:block" />
+        </span>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        data-testid={`sidebar-dispatched-delete-${workspace.id}`}
+        className={cn(
+          "absolute right-2 top-1/2 size-5 -translate-y-1/2 rounded-md bg-transparent text-muted-foreground opacity-0 pointer-events-none transition-opacity hover:bg-destructive/10 hover:text-destructive",
+          "group-hover/dispatched-row:pointer-events-auto group-hover/dispatched-row:opacity-100",
+          "focus-visible:pointer-events-auto focus-visible:opacity-100",
+          "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+        )}
+        onClick={(event) => {
+          event.stopPropagation()
+          onDelete()
+        }}
+        title="Delete worktree"
+        aria-label={`Delete worktree ${label}`}
+      >
+        <Trash2 className="size-3.5" strokeWidth={1.5} />
+      </Button>
+    </div>
+  )
+}
 
 function SpecRow({ spec, active, onSelect }: { spec: WorkspaceTask; active: boolean; onSelect: () => void }) {
   const needsInput = ['awaiting_answers', 'awaiting_design', 'awaiting_signoff'].includes(spec.specStage ?? '')
@@ -885,6 +1033,10 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
   const setActiveWorkspace = useProjectStore((s) => s.setActiveWorkspace)
   const setProjectPinned = useProjectStore((s) => s.setProjectPinned)
   const [projectErrors, setProjectErrors] = useState<Record<string, string | null>>({})
+  const [deleteWorktreeTarget, setDeleteWorktreeTarget] = useState<{ project: Project; workspace: Workspace } | null>(null)
+  const handleDeleteWorktree = useCallback((project: Project, workspace: Workspace) => {
+    setDeleteWorktreeTarget({ project, workspace })
+  }, [])
 
   const clearUnseen = useStreamingStore((s) => s.clearUnseen)
   const assistantAction = useInboxStore((s) => s.counts.assistantAction ?? 0)
@@ -1135,6 +1287,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
   return (
     <div className="relative flex h-full w-full min-h-0 sidebar-surface-fade text-sidebar-foreground">
       {searchOpen && <ChatSearchDialog onClose={() => setSearchOpen(false)} onOpen={handleOpenChat} />}
+      <DeleteWorktreeDialog target={deleteWorktreeTarget} onClose={() => setDeleteWorktreeTarget(null)} />
       <WorkspaceDiffStatsSync />
 
       <div data-testid="sidebar-rail" className={cn("flex min-h-0 shrink-0 flex-col", bottomInset)} style={{ width: LEFT_SIDEBAR_RAIL_WIDTH }}>
@@ -1309,6 +1462,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
                         // Only one place is "current": while the Assistant is showing, no workspace is.
                         activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId != null ? null : activeWorkspaceId}
                         onTogglePin={handleTogglePin}
+                        onDeleteWorktree={handleDeleteWorktree}
                         error={projectErrors[String(project.id)] ?? null}
                         activeSpecId={activeSpecId}
                         onOpenSpec={handleOpenSpec}

@@ -15,6 +15,12 @@ const manifest = z.object({
   description: z.string(),
   /** Package-relative PNG/SVG path, e.g. `assets/logo.png`. */
   icon: z.string().regex(/^[\w./-]+\.(png|svg)$/).optional(),
+  /** Package-relative skills directory, e.g. `skills`. */
+  skills: z
+    .string()
+    .regex(/^[\w./-]+$/)
+    .refine((value) => !value.startsWith('/') && !value.split('/').includes('..'))
+    .optional(),
 })
 const artifact = manifest.extend({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
@@ -22,7 +28,7 @@ const artifact = manifest.extend({
     .number()
     .int()
     .positive()
-    .max(24 * 1024 * 1024),
+    .max(128 * 1024 * 1024),
   file: z.string().regex(/^[\w.-]+\.zip$/),
   // The catalog inlines each logo so the list renders without a second fetch.
   icon: z
@@ -36,8 +42,8 @@ const origin = () =>
     /\/$/,
     '',
   )
-async function download(file: string) {
-  const response = await fetch(origin() + '/' + file, { signal: AbortSignal.timeout(30000) })
+async function download(file: string, timeoutMs = 30000) {
+  const response = await fetch(origin() + '/' + file, { signal: AbortSignal.timeout(timeoutMs) })
   if (!response.ok) throw Error('App extension marketplace returned HTTP ' + response.status)
   return response
 }
@@ -91,7 +97,7 @@ async function install(id: string) {
     throw Error('Unknown app extension')
   }
   if (local?.entry.sha256 === entry.sha256) return
-  const response = await download(entry.file)
+  const response = await download(entry.file, 180000)
   const reader = response.body?.getReader()
   if (!reader) throw Error('Empty app extension archive')
   const chunks: Uint8Array[] = []
@@ -136,6 +142,7 @@ async function install(id: string) {
         description: info.description,
         interface: { displayName: info.name, ...(info.icon && { logo: './' + info.icon }) },
         mcpServers: './.mcp.json',
+        ...(info.skills && { skills: './' + info.skills.replace(/^\.?\//, '').replace(/\/+$/, '') + '/' }),
       }),
       { flag: 'wx' },
     )

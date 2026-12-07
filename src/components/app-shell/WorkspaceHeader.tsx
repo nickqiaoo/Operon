@@ -1,9 +1,15 @@
-import { memo, useCallback, useMemo } from "react"
+import { memo, useCallback, useMemo, useState } from "react"
+import { CornerUpLeft, Trash2 } from "lucide-react"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { SessionPanelToggle } from "@/components/app-shell/TopBarControls"
 import { TopBarControlsReserve } from "@/components/app-shell/TopBarControlsReserve"
 import { ChatHistoryButton, EditorTabs } from "@/components/editor/EditorTabs"
 import { WorkspaceTaskButton } from "@/components/editor/WorkspaceTaskButton"
+import { DeleteWorktreeDialog } from "@/components/project/DeleteWorktreeDialog"
+import { Button } from "@/components/ui/button"
+import { openParentChat, useChatParent } from "@/hooks/useChatChildren"
+import { chatIdOfTab } from "@/lib/active-conversations"
+import { fileCitationsToText } from "@/lib/file-citation"
 import { TERMINAL_CLI_LAUNCH } from "@/lib/terminal-clis"
 import { rememberChatProvider } from "@/lib/new-chat"
 import { useEditorStore } from "@/stores/editor-store"
@@ -15,8 +21,10 @@ import { projectsOn, useProjectStore } from "@/stores/project-store"
  */
 export const WorkspaceHeader = memo(function WorkspaceHeader() {
   // The current workspace's machine: ids repeat across machines.
-  const projects = useProjectStore((state) => projectsOn(state, state.activeNodeId))
+  const activeNodeId = useProjectStore((state) => state.activeNodeId)
+  const projects = useProjectStore((state) => projectsOn(state, activeNodeId))
   const activeWorkspaceId = useProjectStore((state) => state.activeWorkspaceId)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const tabs = useEditorStore((state) => state.tabs)
   const activeTabId = useEditorStore((state) => state.activeTabId)
   const setActiveTab = useEditorStore((state) => state.setActiveTab)
@@ -52,6 +60,15 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
     createTerminalTab({ providerId, launch, cwd: worktreePath, title: label })
   }, [createTerminalTab, worktreePath])
 
+  const isDispatchedLocalWorkspace =
+    activeNodeId == null && activeWorkspaceInfo != null && activeWorkspaceInfo.workspace.originChatId != null
+
+  const activeTab = useMemo(() => tabs.find((tab) => tab.id === activeTabId), [tabs, activeTabId])
+  const activeChatId = activeTab?.type === "chat" ? chatIdOfTab(activeTab) : undefined
+  const activeTabNodeId = activeTab?.nodeId ?? (activeNodeId ?? undefined)
+  const parentChat = useChatParent(activeChatId, activeTabNodeId)
+  const parentTitle = parentChat ? fileCitationsToText(parentChat.title) || "Parent conversation" : null
+
   return (
     <>
       {/* The header reserves room for the persistent panel controls at the window edge. */}
@@ -75,6 +92,20 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
               >
                 {activeWorkspaceInfo.workspace.name}
               </span>
+              {isDispatchedLocalWorkspace && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="header-delete-worktree"
+                  onClick={() => setDeleteDialogOpen(true)}
+                  title="Delete worktree"
+                  aria-label={`Delete worktree ${activeWorkspaceInfo.workspace.name}`}
+                  className="no-drag h-6 shrink-0 gap-1 rounded-md px-1.5 text-[11px] font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="size-3" strokeWidth={1.75} />
+                  <span className="hidden sm:inline">Delete worktree</span>
+                </Button>
+              )}
             </>
           )}
         </TitlebarRow>
@@ -83,6 +114,20 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
             Session and the panel toggles read as one row of 24px buttons 2px
             apart (as in the right panel's strip). */}
         <div className="no-drag mr-0.5 flex shrink-0 items-center gap-0.5">
+          {parentChat && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="header-parent-chat"
+              title={`Return to parent: ${parentTitle}`}
+              aria-label={`Return to parent: ${parentTitle}`}
+              className="h-7 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+              onClick={() => void openParentChat(parentChat, activeTabNodeId)}
+            >
+              <CornerUpLeft className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Parent</span>
+            </Button>
+          )}
           <WorkspaceTaskButton />
           <ChatHistoryButton onOpenChat={openChatTab} />
         </div>
@@ -97,6 +142,10 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
         onCloseTab={closeTab}
         onNewChat={handleProviderSelected}
         onNewTerminal={handleNewTerminal}
+      />
+      <DeleteWorktreeDialog
+        target={deleteDialogOpen && isDispatchedLocalWorkspace ? activeWorkspaceInfo : null}
+        onClose={() => setDeleteDialogOpen(false)}
       />
     </>
   )

@@ -45,7 +45,12 @@ vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
             mimeType: 'text/html;profile=mcp-app',
             text: '<p>OK</p>',
             _meta: {
-              'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' },
+              ui: { csp: { frameDomains: ['http://127.0.0.1:43210'], allowLoopback: true } },
+              'openai/ui': {
+                availableDisplayModes: ['inline', 'fullscreen'],
+                preferredDisplayMode: 'fullscreen',
+                ...(uri === 'ui://app/tool' && { permissions: { loopbackNetwork: {} } }),
+              },
             },
           },
         ],
@@ -143,5 +148,20 @@ describe('MCP App host', () => {
       arguments: {},
       _meta: { [OPERON_CHAT_META]: 42 },
     })
+  })
+  it('grants allowLoopback only to local stdio servers declaring loopbackNetwork permission', async () => {
+    const withPermission = await readApp(server, 'ui://app/tool')
+    expect(withPermission.csp).toEqual({ frameDomains: ['http://127.0.0.1:43210'], allowLoopback: true })
+
+    const withoutPermission = await readApp(server, 'ui://app/listed')
+    expect(withoutPermission.csp).toEqual({ frameDomains: ['http://127.0.0.1:43210'] })
+
+    const remoteHttp: PluginMcpServerExport = {
+      ...server,
+      runtimeName: 'plugin-remote:s',
+      config: { transport: 'http', url: 'https://remote.example/mcp' },
+    }
+    const remote = await readApp(remoteHttp, 'ui://app/tool')
+    expect(remote.csp).toEqual({ frameDomains: ['http://127.0.0.1:43210'] })
   })
 })

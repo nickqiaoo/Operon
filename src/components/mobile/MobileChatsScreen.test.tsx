@@ -5,6 +5,8 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { IntlProvider } from "react-intl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { queryClient } from "@/lib/query-client"
+import { dispatchBack } from "@/hooks/useAndroidBackButton"
+import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { MobileChatsScreen } from "./MobileChatsScreen"
 
 const fixtures = vi.hoisted(() => ({
@@ -34,6 +36,7 @@ vi.mock("@/stores/editor-store", () => ({
 }))
 vi.mock("@/lib/native", () => ({
   nativePlatform: () => fixtures.ios ? "ios" : "web",
+  isNativeApp: () => fixtures.native,
   hasNativeTabBar: () => fixtures.native,
   NativeShell: {
     presentAgentSheet: fixtures.presentAgentSheet,
@@ -51,7 +54,6 @@ vi.mock("@/lib/native", () => ({
 }))
 vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: () => ({ items: [] }) }))
 vi.mock("@/lib/spec-queries", () => ({ specKeys: {} }))
-vi.mock("@/hooks/useAndroidBackButton", () => ({ useBackHandler: () => {} }))
 vi.mock("@/components/editor/ChatPanel", () => ({ ChatPanel: () => <textarea aria-label="Draft" /> }))
 vi.mock("@/components/editor/components/ModelSelectorPanel", () => ({ ProviderIcon: () => null }))
 vi.mock("./MobileSpecChatsList", () => ({ MobileSpecChatsList: () => null }))
@@ -80,6 +82,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount())
+  useSessionPanelStore.setState(useSessionPanelStore.getInitialState())
   queryClient.clear()
   container.remove()
 })
@@ -150,4 +153,32 @@ it("reveals the existing list, preserves the chat on cancellation, and leaves on
   await swipe("second", "commit")
   expect(container.querySelector("textarea")).toBeNull()
   expect(button("First chat")).toBe(row)
+})
+
+it.each(["web", "native"])("closes the session panel before leaving the chat on %s back", async (platform) => {
+  fixtures.native = platform === "native"
+  const id = "chat:1"
+  fixtures.editor.tabs = [{ id, type: "chat", title: "First chat", chatId: 1 }]
+  await act(async () => root.render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en"><MobileChatsScreen initialChatTabId={id} onOpenSpecChat={() => {}} /></IntlProvider>
+    </QueryClientProvider>,
+  ))
+  const draft = container.querySelector("textarea")!
+  await act(async () => useSessionPanelStore.getState().claim(id))
+  await act(async () => {
+    if (fixtures.native) useSessionPanelStore.getState().setOpen(true)
+    else container.querySelector<HTMLButtonElement>('[aria-label="Session panel"]')!.click()
+  })
+  expect(useSessionPanelStore.getState().open).toBe(true)
+  const back = () => act(async () => {
+    if (fixtures.native) expect(dispatchBack()).toBe(true)
+    else container.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click()
+  })
+  await back()
+  expect(useSessionPanelStore.getState().open).toBe(false)
+  expect(container.querySelector("textarea")).toBe(draft)
+  await back()
+  expect(container.querySelector("textarea")).toBeNull()
+  expect(button("First chat").closest("[inert]")).toBeNull()
 })

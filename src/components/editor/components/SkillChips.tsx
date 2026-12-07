@@ -14,16 +14,17 @@ export function SkillChips({ skills, onRemove }: SkillChipsProps) {
       {skills.map((skill) => (
         <span
           key={skill.name}
-          className="inline-flex items-center gap-1 rounded-lg bg-tint-muted px-2 py-1 text-xs font-medium text-tint"
+          className="inline-flex h-6 max-w-full items-center gap-1 rounded-md px-0.5 text-base font-medium leading-6 text-status-info transition-colors hover:bg-status-info/10 md:text-sm"
         >
-          <SkillIcon className="size-3.5 shrink-0 opacity-80" />
-          <span>{skill.name}</span>
+          <SkillIcon className="size-4 shrink-0" />
+          <span className="min-w-0 max-w-[200px] truncate">{skill.name}</span>
           <button
             type="button"
             onClick={() => onRemove(skill.name)}
-            className="rounded p-0.5 hover:bg-tint/20 transition-colors"
+            aria-label={`Remove ${skill.name}`}
+            className="flex size-4 shrink-0 items-center justify-center rounded text-status-info/55 transition-colors hover:bg-status-info/15 hover:text-status-info"
           >
-            <X className="size-2.5" />
+            <X className="size-3" />
           </button>
         </span>
       ))}

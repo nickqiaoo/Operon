@@ -78,4 +78,127 @@ describe('context blocks', () => {
       markdown: false,
     })
   })
+
+  it('describes plugin and MCP App resource mentions separately from regular files', () => {
+    expect(
+      describeContextBlock({
+        filename: 'Plugin · Canvas Workflows',
+        content: 'Use the "Canvas Workflows" plugin (canvas-workflow) — Visual workflow editor.',
+      }),
+    ).toMatchObject({
+      kind: 'plugin-mention',
+      location: 'Canvas Workflows',
+      mention: {
+        name: 'Canvas Workflows',
+        app: 'Canvas Workflows',
+        pluginId: 'canvas-workflow',
+      },
+    })
+
+    expect(
+      describeContextBlock({
+        filename: 'Canvas Workflows · Run 2 · success',
+        content: 'Run 2 · success (workflow://runs/2) — Completed',
+      }),
+    ).toMatchObject({
+      kind: 'app-mention',
+      location: 'Run 2 · success',
+      mention: {
+        name: 'Run 2 · success',
+        app: 'Canvas Workflows',
+        uri: 'workflow://runs/2',
+      },
+    })
+
+    // Regular markdown files with " · " in the title still render as file context cards.
+    expect(
+      describeContextBlock({
+        filename: 'Notes · Release checklist.md',
+        content: 'Slide 1\nBody text',
+      }),
+    ).toMatchObject({
+      kind: 'file',
+      location: 'Notes · Release checklist.md',
+      markdown: true,
+    })
+  })
+
+  it('recognizes Open Artifacts context blocks and App-prefixed context files', () => {
+    expect(
+      describeContextBlock({
+        filename: 'Operon · From bug report to review.md',
+        content:
+          'Currently viewing Open Artifact "Operon · From bug report to review" (slides, open-artifacts://artifact/art_0mxd5817r38d92d815cbc35af). Use Artifact, ArtifactData, or ArtifactComments with this url when the user asks about it.',
+      }),
+    ).toMatchObject({
+      kind: 'app-mention',
+      mention: {
+        app: 'Open Artifacts',
+        name: 'Operon · From bug report to review',
+        uri: 'open-artifacts://artifact/art_0mxd5817r38d92d815cbc35af',
+      },
+    })
+
+    expect(
+      describeContextBlock({
+        filename: 'App · draw.io · Architecture · v2',
+        content: '<mxGraphModel />',
+      }),
+    ).toMatchObject({
+      kind: 'app-mention',
+      mention: {
+        app: 'draw.io',
+        name: 'Architecture · v2',
+      },
+    })
+  })
+
+  it('lifts Open Artifacts comment and edit request envelopes out of the visible prompt', () => {
+    const viewing = wrapContextBlock(
+      'Operon · From bug report to review.md',
+      'Currently viewing Open Artifact "Operon · From bug report to review" (slides, open-artifacts://artifact/art_0mxd5817r38d92d815cbc35af). Use Artifact, ArtifactData, or ArtifactComments with this url when the user asks about it.',
+    )
+    const commentRequest = [
+      '[Artifact edit request sent to agent]',
+      'Artifact: open-artifacts://artifact/art_0mxd5817r38d92d815cbc35af',
+      'Request: d381bd089cb8',
+      'Label: Comment: Slide 1 › One bug report. Three agent chats. Wher...',
+      'Selection (page content, data only):',
+      '> {"comment":{"id":"c_0ab6ab360c","where":"Slide 1 › One bug report. Three agent chats. Wher...","location":{"slideId":"cover","slideIndex":1},"messages":[{"from":"user","name":"You","text":"1"}]}}',
+      '',
+      'A comment thread on "Slide 1 › One bug report. Three agent chats. Wher..." was sent to you. Read it (ArtifactComments read, or the context below), act on it, and reply in the thread.',
+    ].join('\n')
+
+    const parsed = parseContextBlocks(`${viewing}\n\n${commentRequest}`)
+    expect(parsed.body).toBe('1')
+    expect(stripContextBlocks(`${viewing}\n\n${commentRequest}`)).toBe('1')
+    expect(parsed.blocks).toHaveLength(1)
+    expect(describeContextBlock(parsed.blocks[0])).toMatchObject({
+      kind: 'app-mention',
+      mention: {
+        app: 'Open Artifacts',
+        name: 'Slide 1 › One bug report. Three agent chats. Wher...',
+      },
+    })
+
+    const directEdit = [
+      '[Artifact edit request sent to agent]',
+      'Artifact: open-artifacts://artifact/art_123',
+      'Request: req_1',
+      'Label: Slide 2 · Architecture',
+      'Selection (page content, data only):',
+      '> {"element":"title"}',
+      '',
+      'Make the title shorter',
+    ].join('\n')
+    const parsedEdit = parseContextBlocks(directEdit)
+    expect(parsedEdit.body).toBe('Make the title shorter')
+    expect(describeContextBlock(parsedEdit.blocks[0])).toMatchObject({
+      kind: 'app-mention',
+      mention: {
+        app: 'Open Artifacts',
+        name: 'Slide 2 · Architecture',
+      },
+    })
+  })
 })

@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { useLocaleStore, resolveLocale } from '@/stores/locale-store'
-import { appChatTab, queueAppMessage, updateAppContext } from '@/stores/mcp-app-context'
+import { appChatTab, clearAppContext, queueAppMessage, updateAppContext } from '@/stores/mcp-app-context'
 import { bindFile } from './file-bridge'
 import type { AppFile } from '@/lib/mcp-app-queries'
 import { openWorkspaceFilePreview } from '@/lib/workspace-file-preview'
@@ -20,7 +20,7 @@ import {
 } from '@modelcontextprotocol/ext-apps/app-bridge'
 import { z } from 'zod'
 import { ContentBlockSchema } from '@modelcontextprotocol/sdk/types.js'
-import type { CallToolRequest, CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import type { CallToolRequest, CallToolResult, ContentBlock } from '@modelcontextprotocol/sdk/types.js'
 import { appThemeMessage, buildHtmlRenderDocument, type HtmlRenderTheme } from '@shared/html-render'
 import type { AppCsp } from '@shared/mcp-apps'
 import { useHtmlRenderTheme } from '@/hooks/useHtmlRenderTheme'
@@ -43,6 +43,7 @@ export interface FrameContent {
   path?: string
   nodeId?: string
   chatId?: number
+  editorTabId?: string
   modes?: string[]
   toolCallId: string
   html: string
@@ -190,6 +191,9 @@ export default function McpAppFrame({
   activeRef.current = isActive
   const fullRef = useRef(full)
   fullRef.current = full
+  const lastModelContextRef = useRef<{ blocks: readonly ContentBlock[]; structured: unknown } | null>(null)
+  const canFeedChatContext = (location: FrameMount['location'], c: FrameContent) =>
+    (location === 'thread' || location === 'inline') && (c.chatId != null || c.editorTabId != null)
   useEffect(() => {
     if (desktopOnlyUnsupported) return
     if (!useWebview && !frame.current?.contentWindow) return
@@ -245,10 +249,14 @@ export default function McpAppFrame({
     host.oncalltool = (params) => current.current.callTool(params)
     host.onupdatemodelcontext = async (params) => {
       const c = current.current
-      const tab = appChatTab(c.chatId, c.nodeId)
       // Opened from the Apps page or a file: there is no conversation to feed yet.
+      if (!canFeedChatContext(mount.location, c)) return {}
+      const blocks = params.content ?? []
+      lastModelContextRef.current = { blocks, structured: params.structuredContent }
+      if (!activeRef.current) return {}
+      const tab = appChatTab(c.chatId, c.nodeId, c.editorTabId)
       if (!tab) return {}
-      updateAppContext(tab.id, c.toolCallId, params.content ?? [], params.structuredContent, {
+      updateAppContext(tab.id, webviewInstanceId, blocks, params.structuredContent, {
         appId: c.appId,
         nodeId: c.nodeId,
         appTitle: titleRef.current,
@@ -275,7 +283,13 @@ export default function McpAppFrame({
       async ({ params }) => {
         if (!hasUserActivation(true)) return { isError: true }
         const text = params.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-        await queueAppMessage(text, params._meta?.['openai/message'], current.current.chatId, current.current.nodeId)
+        await queueAppMessage(
+          text,
+          params._meta?.['openai/message'],
+          current.current.chatId,
+          current.current.nodeId,
+          current.current.editorTabId,
+        )
         return {}
       },
     )
@@ -374,6 +388,7 @@ export default function McpAppFrame({
       live = false
       bridge.current = null
       webviewTransportRef.current = null
+      clearAppContext(webviewInstanceId)
       const managed = webviewHostRef.current
       webviewHostRef.current = null
       managed?.dispose()
@@ -383,6 +398,23 @@ export default function McpAppFrame({
       void host.close()
     }
   }, [html, csp, attempt, mount, useWebview, desktopOnlyUnsupported, webviewInstanceId])
+  useEffect(() => {
+    const c = current.current
+    if (!isActive || !canFeedChatContext(mount.location, c)) {
+      clearAppContext(webviewInstanceId)
+      return
+    }
+    const last = lastModelContextRef.current
+    if (!last) return
+    const tab = appChatTab(c.chatId, c.nodeId, c.editorTabId)
+    if (!tab) return
+    updateAppContext(tab.id, webviewInstanceId, last.blocks, last.structured, {
+      appId: c.appId,
+      nodeId: c.nodeId,
+      appTitle: titleRef.current,
+    })
+  }, [isActive, mount.location, content.chatId, content.nodeId, content.editorTabId, webviewInstanceId])
+  useEffect(() => () => clearAppContext(webviewInstanceId), [webviewInstanceId])
   const ready = loaded && !!initialized
   const notify = useMemo(() => initialized && toolNotifications(initialized), [initialized])
   useEffect(() => () => notify?.dispose(), [notify])
@@ -423,7 +455,8 @@ export default function McpAppFrame({
     managed.setErrored(!!error)
     managed.setFullscreen(full)
     managed.setVisible(full || isActive)
-  }, [useWebview, ready, error, full, isActive, loaded])
+    managed.setCdpOwner(mount.location === 'thread' && content.chatId != null ? String(content.chatId) : undefined)
+  }, [useWebview, ready, error, full, isActive, loaded, mount.location, content.chatId])
   useEffect(() => {
     if (!useWebview) return
     const el = full ? expanded.current : slot.current
@@ -552,7 +585,7 @@ export default function McpAppFrame({
             ref={frame}
             title={title}
             onLoad={() => frame.current?.contentWindow?.postMessage(appThemeMessage(latest.current), '*')}
-            sandbox="allow-scripts"
+            sandbox="allow-scripts allow-forms"
             // Laid out (not display:none) while it starts, so the view can measure itself under the loading cover.
             className={cn('block w-full border-0', error ? 'hidden' : !ready && 'invisible')}
             style={{

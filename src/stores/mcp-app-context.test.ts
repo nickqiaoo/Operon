@@ -3,7 +3,14 @@ vi.mock('./editor-store', () => ({ useEditorStore: {} }))
 vi.mock('./navigation-store', () => ({ useNavigationStore: {} }))
 vi.mock('./project-store', () => ({ useProjectStore: {} }))
 vi.mock('@/lib/new-chat', () => ({ startNewChatInWorkspace: vi.fn() }))
-import { contextChipLabel, contextFiles, removeAppGroup, updateAppContext, useAppComposer } from './mcp-app-context'
+import {
+  clearAppContext,
+  contextChipLabel,
+  contextFiles,
+  removeAppGroup,
+  updateAppContext,
+  useAppComposer,
+} from './mcp-app-context'
 it('caps UTF-8 context across instances per tab and marks truncation', () => {
   updateAppContext('a', 'one', [{ type: 'text', text: '🟦'.repeat(7000) }])
   updateAppContext('a', 'two', [], { detail: '图'.repeat(2600) })
@@ -28,4 +35,24 @@ it('exposes a removable generic chip for assistant-only context', () => {
   expect(contextFiles('b')[0].content).toBe('private text')
   removeAppGroup('b', group.key)
   expect(contextFiles('b')).toEqual([])
+})
+
+it('deduplicates identical app context across instances and clears on unmount', () => {
+  const block = {
+    type: 'text' as const,
+    text: 'Currently viewing Open Artifact "Deck"',
+    _meta: { 'openai/group': { title: 'Deck' } },
+  }
+  const source = { appId: 'plugin-open-artifacts:open-artifacts', appTitle: 'Open Artifacts' }
+  updateAppContext('c', 'inst-1', [block], undefined, source)
+  updateAppContext('c', 'inst-2', [block], undefined, source)
+
+  const groups = useAppComposer.getState().groups.c
+  expect(groups).toHaveLength(1)
+  expect(groups[0].instance).toBe('inst-2')
+  expect(contextFiles('c')[0].filename).toBe('App · Open Artifacts · Deck')
+
+  clearAppContext('inst-2')
+  expect(useAppComposer.getState().groups.c).toBeUndefined()
+  expect(contextFiles('c')).toEqual([])
 })

@@ -11,13 +11,14 @@ it('installs verified packages and runs them, updates in place, and uninstalls c
   vi.stubEnv('OPERON_HOME', home)
   vi.stubEnv('OPERON_DATA_DIR', join(home, 'data'))
   vi.stubEnv('OPERON_DEV', '1')
-  const manifest = { id: 'example', name: 'Example', kind: 'mcp-app', version: '1.0', description: 'Test' }
+  const manifest = { id: 'example', name: 'Example', kind: 'mcp-app', version: '1.0', description: 'Test', skills: 'skills' }
   const zip = Buffer.from(
     zipSync({
       'manifest.json': strToU8(JSON.stringify(manifest)),
       '.mcp.json': strToU8(
         JSON.stringify({ mcpServers: { example: { command: 'node', cwd: '.', args: ['server.js'] } } }),
       ),
+      'skills/example/SKILL.md': strToU8('---\nname: example\ndescription: Test skill\n---\n'),
     }),
   )
   const entry = {
@@ -53,6 +54,7 @@ it('installs verified packages and runs them, updates in place, and uninstalls c
     await changeAppExtension('example', 'install')
     expect(await installedAppExtensions()).toMatchObject([{ id: 'example', loaded: true }])
     expect(pluginManager.get('example')?.enabled).toBe(true)
+    expect(pluginManager.pluginSkillRoots().some((r) => r.plugin?.id === 'example')).toBe(true)
     const { listPluginMcpMounts } = await import('./plugin-mcp.js')
     expect(pluginManager.mcpServerConfigs()['plugin-example:example']?.url).toContain('/api/mcp-gateway/plugin_example')
     expect(listPluginMcpMounts()).toContainEqual(expect.objectContaining({ name: 'plugin_example', kind: 'gateway' }))

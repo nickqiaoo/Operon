@@ -1,8 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronRightIcon, FolderGit2 } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Trace, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { activateWorkspace, ensureWorkspaceKnown } from '@/lib/workspace-nav'
+import { useProjectStore } from '@/stores/project-store'
 import { resultText, toolNameOf } from './TaskCreatedRenderer'
 import type { ToolPartLike } from './toolName'
 
@@ -37,9 +38,50 @@ export function createdWorkspace(toolPart: ToolPartLike): CreatedWorkspace | nul
 /** A new workspace from a conversation: shows its branch, and opens it. */
 export function WorkspaceCreatedRenderer({ workspace }: { workspace: CreatedWorkspace }) {
   const intl = useIntl()
+  const [checked, setChecked] = useState(false)
   // The sidebar has not heard of it yet; nothing else tells it.
-  useEffect(() => { void ensureWorkspaceKnown(workspace.workspaceId) }, [workspace.workspaceId])
+  useEffect(() => {
+    let active = true
+    void ensureWorkspaceKnown(workspace.workspaceId).finally(() => {
+      if (active) setChecked(true)
+    })
+    return () => { active = false }
+  }, [workspace.workspaceId])
+
+  const liveWorkspace = useProjectStore((s) => {
+    for (const project of s.projects) {
+      const found = project.workspaces.find((w) => w.id === workspace.workspaceId)
+      if (found) return found
+    }
+    return undefined
+  })
+  const projectsLoaded = useProjectStore((s) => s.projectsLoaded)
+  const removed = projectsLoaded && checked && (!liveWorkspace || liveWorkspace.missing === true)
+
   const openLabel = intl.formatMessage({ id: 'editor.workspaceCreated.open', defaultMessage: 'Open workspace' })
+
+  if (removed) {
+    return (
+      <Trace>
+        <div className="opacity-65">
+          <TraceLine>
+            <TraceIcon><FolderGit2 /></TraceIcon>
+            <TraceTitle>
+              <FormattedMessage
+                id="editor.workspaceCreated.title"
+                defaultMessage="Created workspace {name}"
+                values={{ name: workspace.name }}
+              />
+            </TraceTitle>
+            <TraceDescription className="min-w-0 shrink truncate font-mono">{workspace.branch}</TraceDescription>
+            <span className="shrink-0 text-[11px] text-muted-foreground">
+              <FormattedMessage id="editor.workspaceCreated.removed" defaultMessage="Removed" />
+            </span>
+          </TraceLine>
+        </div>
+      </Trace>
+    )
+  }
 
   return (
     <Trace>

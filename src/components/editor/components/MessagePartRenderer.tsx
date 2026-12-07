@@ -48,8 +48,8 @@ import { isCodeProgramTool } from './codeProgram';
 import { UserMessageText } from './UserMessageText';
 import { PeerMessage } from './PeerMessage';
 import { extractPeerMessage } from '../utils/chatMetadata';
-import { UserContextBlocks } from './UserContextBlocks';
-import { parseContextBlocks, stripSystemReminders } from '@/lib/context-blocks';
+import { UserContextBlocks, UserMentionTags } from './UserContextBlocks';
+import { parseContextBlocks, partitionContextBlocks, stripSystemReminders } from '@/lib/context-blocks';
 import type { SendToModel } from '../SendToButton';
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import { QuestionForm } from '@/components/ai-elements/question-form';
@@ -71,9 +71,9 @@ function SkillTag({ name }: { name: string }) {
   // so it still lines up with the message text beside it (the parent row is
   // baseline-aligned, and a leading svg would otherwise set the baseline).
   return (
-    <span className="inline-flex items-baseline gap-1 rounded-md bg-tint-muted px-1.5 py-px text-sm text-tint">
-      <SkillIcon className="size-3.5 shrink-0 self-center opacity-80" />
-      <span>{name}</span>
+    <span className="inline-flex max-w-full items-baseline gap-1 text-[0.9rem] font-medium leading-relaxed text-status-info phone:text-[17px] phone:leading-[1.4]">
+      <SkillIcon className="size-4 shrink-0 self-center" />
+      <span className="min-w-0 max-w-[240px] truncate">{name}</span>
     </span>
   );
 }
@@ -602,16 +602,21 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   const { blocks: contextBlocks, body: userText } = message.role === 'user'
     ? parseContextBlocks(stripSystemReminders(displayText))
     : { blocks: [], body: displayText };
+  const { cards: contextCards, mentions: mentionTags } = message.role === 'user'
+    ? partitionContextBlocks(contextBlocks)
+    : { cards: [], mentions: [] };
   const { skills: skillTags, cleanText } = message.role === 'user'
     ? parseSkillTags(userText)
     : { skills: [], cleanText: displayText };
+  const hasInlineTags = mentionTags.length > 0 || skillTags.length > 0;
 
   return (
     <Message key={`${message.id}-${partIndex}`} from={message.role}>
       {question?.text !== '' && <MessageContent>
-        {message.role === 'user' && <UserContextBlocks blocks={contextBlocks} />}
-        {skillTags.length > 0 ? (
-          <div className="flex items-baseline flex-wrap gap-1">
+        {message.role === 'user' && <UserContextBlocks cards={contextCards} />}
+        {message.role === 'user' && hasInlineTags ? (
+          <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
+            {mentionTags.length > 0 && <UserMentionTags views={mentionTags} />}
             {skillTags.map((name) => (
               <SkillTag key={name} name={name} />
             ))}

@@ -266,7 +266,7 @@ function ChatPanelContent({
   const chatRef = useChatRef(dbChatId);
   // Claude Code's guess at what the user types next, pushed after each turn.
   const promptSuggestion = useChatPromptSuggestion(chatRef);
-  const readOnlyReason = useChatReadOnlyReason(dbChatId);
+  const contextReadOnlyReason = useChatReadOnlyReason(dbChatId);
 
   // Selection toolbar over the transcript. The container is the whole panel and
   // the targetSelector is what actually narrows it to assistant messages, so a
@@ -567,8 +567,36 @@ function ChatPanelContent({
     providerGroup: selectedModel?.group,
   });
 
-  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
+  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
   const sshEnvironment = loadedSshEnvironment ?? tab?.sshEnvironment;
+  // Track whether this chat's workspace has been seen live in the store so that
+  // deleting the worktree while the tab is open flips it to read-only immediately,
+  // without false-firing during initial tree sync for a brand-new workspace.
+  const seenWorkspaceIdRef = useRef<number | null>(null);
+  const workspaceStatus = useProjectStore((s) => {
+    if (loadedWorkspaceId == null) return 'none' as const;
+    const ws = findWorkspaceOn(s, chatNodeId, loadedWorkspaceId);
+    if (ws) return ws.missing ? ('missing' as const) : ('present' as const);
+    if (!chatNodeId && !s.projectsLoaded) return 'unknown' as const;
+    if (chatNodeId && !s.remoteProjects[chatNodeId]) return 'unknown' as const;
+    return 'absent' as const;
+  });
+  if (workspaceStatus === 'present' && loadedWorkspaceId != null) {
+    seenWorkspaceIdRef.current = loadedWorkspaceId;
+  }
+  const workspaceRemoved = !sshEnvironment && loadedWorkspaceId != null && (
+    loadedWorkspaceRemoved
+    || workspaceStatus === 'missing'
+    || (workspaceStatus === 'absent' && seenWorkspaceIdRef.current === loadedWorkspaceId)
+  );
+  const readOnlyReason = contextReadOnlyReason ?? (
+    workspaceRemoved
+      ? intl.formatMessage({
+          id: 'editor.chat.workspaceRemovedReadOnly',
+          defaultMessage: 'This worktree was removed. Conversation history is read-only.',
+        })
+      : null
+  );
   // The agent works on files of another host: nothing here can open, annotate or review them.
   // Not the case for a tab showing another machine's chat: its workspace is on
   // that machine, and so are the file browser, Review and terminal beside it.
@@ -814,7 +842,8 @@ function ChatPanelContent({
     nodeId: chatNodeId,
     sshName: sshEnvironment?.name,
     sshCwd: sshEnvironment?.cwd,
-  }), [reviewCwd, selectedModel, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd]);
+    parentChat: loadedParentChat,
+  }), [reviewCwd, selectedModel, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd, loadedParentChat]);
   const openTab = useTabsStore((s) => s.openTab);
   const setRightPanelOpen = useAppShellStore((s) => s.setRightPanelOpen);
   const turnDiffs = useTurnDiffs(dbChatId, reviewCwd, status, nodeTurnActive);

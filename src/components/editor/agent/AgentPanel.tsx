@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ChevronRight,
   Clock,
+  CornerUpLeft,
   ExternalLink,
   Folder,
   GitBranch,
@@ -40,7 +41,8 @@ import { useGitDiffStat, useGitStatus, type WorkspaceDiffStat } from '@/lib/git-
 import { NO_SESSION, useAgentSessionState, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
 import { formatDuration } from '@/lib/format'
 import { useChatTasks } from '@/stores/chat-background-task-store'
-import { useChatChildren } from '@/hooks/useChatChildren'
+import { openParentChat, useChatChildren, type ParentChatInfo } from '@/hooks/useChatChildren'
+import { fileCitationsToText } from '@/lib/file-citation'
 import { ChildrenSection } from './ChildrenSection'
 import type { BackgroundTaskSummary } from '@shared/background-tasks'
 import { useEditorStore } from '@/stores/editor-store'
@@ -105,6 +107,8 @@ export interface SessionFacts {
   /** The SSH environment the chat runs in, when it does. */
   sshName?: string
   sshCwd?: string
+  /** The parent conversation that dispatched this child agent, if any. */
+  parentChat?: ParentChatInfo | null
 }
 
 export interface SessionUsageCard {
@@ -303,7 +307,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         )}
       </div>
       {/* Workspace facts first: they hold before the first message, too. */}
-      <SessionFactRows cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} />
+      <SessionFactRows cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} parentChat={facts?.parentChat} />
       {noSession ? (
         <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
           <div className="font-medium text-foreground/80"><FormattedMessage id="editor.session.none" defaultMessage="No active session" /></div>
@@ -498,6 +502,7 @@ function SessionFactRows({
   effort,
   nodeId,
   sshName,
+  parentChat,
 }: {
   cwd: string | null
   git?: { current: string | null; ahead: number; behind: number; files: unknown[] }
@@ -506,6 +511,7 @@ function SessionFactRows({
   effort?: string
   nodeId?: string
   sshName?: string
+  parentChat?: ParentChatInfo | null
 }) {
   const row = 'flex min-w-0 items-center gap-1.5'
   const icon = 'h-3 w-3 shrink-0 text-muted-foreground/70'
@@ -551,6 +557,21 @@ function SessionFactRows({
           <span className="shrink-0 opacity-60"><ModelIcon model={model.id} provider={model.provider} size={12} /></span>
           <span className="truncate">{effort ? `${model.label} · ${effort}` : model.label}</span>
         </div>
+      )}
+      {parentChat && (
+        <button
+          type="button"
+          data-testid="session-parent-chat"
+          onClick={() => void openParentChat(parentChat, nodeId)}
+          title={`Return to parent: ${fileCitationsToText(parentChat.title) || 'Parent conversation'}`}
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <CornerUpLeft className="h-3 w-3 shrink-0 text-muted-foreground/70 group-hover:text-foreground" />
+          <span className="min-w-0 flex-1 truncate text-foreground/85 group-hover:text-foreground">
+            {fileCitationsToText(parentChat.title) || 'Parent conversation'}
+          </span>
+          <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground/70" />
+        </button>
       )}
     </div>
   )

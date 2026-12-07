@@ -16,8 +16,8 @@ import { Checkpoint, CheckpointIcon, CheckpointTrigger } from '@/components/ai-e
 import { TurnDiffCard, type TurnDiffFile } from './TurnDiffCard';
 import { AssistantMessageActions, MessagePartRenderer } from './MessagePartRenderer';
 import { UserMessageText } from './UserMessageText';
-import { UserContextBlocks } from './UserContextBlocks';
-import { parseContextBlocks } from '@/lib/context-blocks';
+import { UserContextBlocks, UserMentionTags } from './UserContextBlocks';
+import { parseContextBlocks, partitionContextBlocks } from '@/lib/context-blocks';
 import { SendToButton } from '../SendToButton';
 import { SendToChatButton } from '../SendToChatButton';
 import {
@@ -62,13 +62,21 @@ const getMessageText = (message: UIMessage) =>
     .map((part) => part.text)
     .join('');
 
-/** Fallback user bubble: attached context as cards, then the prompt. */
+/** Fallback user bubble: attached context as cards, inline mentions, then the prompt. */
 const UserMessageWithContext = ({ text }: { text: string }) => {
   const { blocks, body } = parseContextBlocks(text);
+  const { cards, mentions } = partitionContextBlocks(blocks);
   return (
     <>
-      <UserContextBlocks blocks={blocks} />
-      {body && <UserMessageText text={body} />}
+      <UserContextBlocks cards={cards} />
+      {mentions.length > 0 ? (
+        <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
+          <UserMentionTags views={mentions} />
+          {body && <UserMessageText text={body} />}
+        </div>
+      ) : (
+        body && <UserMessageText text={body} />
+      )}
     </>
   );
 };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  appThemeMessage,
   buildHtmlRenderDocument,
   readHtmlRenderContentHeight,
   readHtmlRenderImageRequest,
@@ -39,13 +40,29 @@ describe('buildHtmlRenderDocument', () => {
     const doc = buildHtmlRenderDocument('<p>', theme, {
       appCsp: {
         resourceDomains: ['https://viewer.example'],
-        frameDomains: ['https://editor.example', 'https://bad.example; script-src *'],
+        frameDomains: ['https://editor.example', 'https://bad.example; script-src *', 'http://127.0.0.1:43210'],
       },
     })
     expect(doc).toContain('frame-src https://editor.example;')
     expect(doc).toContain("connect-src 'none';")
     expect(doc).toContain('img-src data: blob: https://viewer.example;')
-    expect(doc).not.toMatch(/cdn.jsdelivr.net|https:\/\/bad.example/)
+    expect(doc).not.toMatch(/cdn.jsdelivr.net|https:\/\/bad.example|127\.0\.0\.1/)
+  })
+
+  it('allows exact loopback origins in frame-src and connect-src only when allowLoopback is set', () => {
+    const doc = buildHtmlRenderDocument('<p>', theme, {
+      appCsp: {
+        allowLoopback: true,
+        resourceDomains: ['http://127.0.0.1:43210'],
+        connectDomains: ['http://localhost:8080', 'http://evil.example:8080'],
+        frameDomains: ['http://127.0.0.1:43210', 'http://127.0.0.1', 'http://127.0.0.1:99999', 'http://evil.example'],
+      },
+    })
+    expect(doc).toContain('frame-src http://127.0.0.1:43210;')
+    expect(doc).toContain('connect-src http://localhost:8080;')
+    expect(doc).toContain('img-src data: blob:;')
+    expect(doc).not.toContain('evil.example')
+    expect(doc).not.toContain('99999')
   })
 
   it('keeps the page charset and viewport', () => {
@@ -78,6 +95,17 @@ describe('buildHtmlRenderDocument', () => {
     expect(shimIndex).toBeGreaterThan(-1)
     expect(themeScriptIndex).toBeGreaterThan(-1)
     expect(shimIndex).toBeLessThan(themeScriptIndex)
+  })
+
+  it('does not override html root font-size for MCP Apps', () => {
+    const appDoc = buildHtmlRenderDocument('<html><head></head><body></body></html>', theme, { appCsp: {} })
+    const appStyle = /<style id="operon-theme">(.*?)<\/style>/s.exec(appDoc)?.[1] ?? ''
+    expect(appStyle).not.toContain('font-size:14px')
+    expect(appThemeMessage(theme).css).not.toContain('font-size:14px')
+
+    const htmlRenderDoc = buildHtmlRenderDocument('<html><head></head><body></body></html>', theme)
+    const htmlRenderStyle = /<style id="operon-theme">(.*?)<\/style>/s.exec(htmlRenderDoc)?.[1] ?? ''
+    expect(htmlRenderStyle).toContain('font-size:14px')
   })
 })
 

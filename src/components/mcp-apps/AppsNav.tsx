@@ -65,7 +65,7 @@ export function AppsPage({ selection }: { selection?: AppSelection }) {
   const apps = globalApps(catalog.data)
   return (
     <div className="flex h-full overflow-y-auto">
-      <div className="m-auto w-full max-w-2xl px-8 py-10">
+      <div className="m-auto w-full max-w-3xl px-8 py-10">
         <div className="mb-8 flex flex-col items-center gap-2 text-center">
           <Shapes className="size-9 text-muted-foreground" />
           <h1 className="text-xl font-semibold">{intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })}</h1>

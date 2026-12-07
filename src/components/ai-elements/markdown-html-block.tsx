@@ -1,4 +1,5 @@
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
+import { parseAppLink } from "@shared/mcp-app-link";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
@@ -32,6 +33,10 @@ function onlyTags(html: string): boolean {
  * rehype-raw + rehype-sanitize; markdown written inside the block still renders.
  * HTML that would render to nothing is shown as the text it is.
  */
+function allowAppUrlTransform(url: string) {
+  return parseAppLink(url) ? url : defaultUrlTransform(url);
+}
+
 export default function MarkdownHtmlBlock({ children }: { children: string }) {
   if (onlyTags(children)) return <p>{children.trim()}</p>;
   return (
@@ -39,7 +44,7 @@ export default function MarkdownHtmlBlock({ children }: { children: string }) {
       components={components}
       remarkPlugins={[remarkGfm, remarkFileCitations]}
       rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeSlug]}
-      urlTransform={defaultUrlTransform}
+      urlTransform={allowAppUrlTransform}
     >
       {children}
     </ReactMarkdown>

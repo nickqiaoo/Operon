@@ -252,6 +252,14 @@ const BASE_CSS =
   ':focus-visible{outline:2px solid var(--ring);outline-offset:-2px}' +
   ':where(img:not(a[href] img,button img)){cursor:zoom-in}'
 
+// MCP Apps bring their own layout and typography (often rem/Tailwind-based), so
+// leave `html` at the browser default 16px instead of scaling every `rem` down.
+const APP_BASE_CSS =
+  'html{background:transparent;color:var(--foreground);font-family:var(--font-sans);line-height:1.5;' +
+  '-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}' +
+  'body{margin:0}code,kbd,pre,samp{font-family:var(--font-mono)}' +
+  ':focus-visible{outline:2px solid var(--ring);outline-offset:-2px}'
+
 /** Values are app tokens, but strip anything that could close the rule anyway. */
 function rootRule(theme: HtmlRenderTheme): string {
   const declarations = Object.entries(theme.variables)
@@ -291,7 +299,7 @@ const APP_THEME_SCRIPT = `window.addEventListener("message",function(e){
   if(style&&typeof e.data.css==="string")style.textContent=e.data.css;
 });`
 export function appThemeMessage(theme: HtmlRenderTheme) {
-  return { type: APP_THEME_MESSAGE, css: rootRule(theme) + BASE_CSS }
+  return { type: APP_THEME_MESSAGE, css: rootRule(theme) + APP_BASE_CSS }
 }
 
 /**
@@ -305,19 +313,28 @@ function blankNonMarkup(html: string): string {
   )
 }
 
-function declaredOrigins(value: unknown): string[] {
-  // Complete HTTPS origins only. CSP keywords and markup cannot come from manifest text.
+function isLoopbackOrigin(origin: string): boolean {
+  const match = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):([0-9]{1,5})$/i.exec(origin)
+  if (!match) return false
+  const port = Number(match[1])
+  return port >= 1 && port <= 65535
+}
+
+function declaredOrigins(value: unknown, allowLoopback = false): string[] {
+  // Complete HTTPS origins only by default; exact loopback origins require host-verified permission.
   if (!Array.isArray(value)) return []
   return value.filter(
     (origin): origin is string =>
-      typeof origin === 'string' && /^https:\/\/(?:\*\.)?[a-z0-9.-]+(?::[0-9]+)?$/i.test(origin),
+      typeof origin === 'string' &&
+      (/^https:\/\/(?:\*\.)?[a-z0-9.-]+(?::[0-9]+)?$/i.test(origin) || (allowLoopback && isLoopbackOrigin(origin))),
   )
 }
 
 export function appPolicy(csp: AppCsp): string {
+  const allowLoopback = csp.allowLoopback === true
   const resources = declaredOrigins(csp.resourceDomains)
-  const connect = declaredOrigins(csp.connectDomains)
-  const frames = declaredOrigins(csp.frameDomains)
+  const connect = declaredOrigins(csp.connectDomains, allowLoopback)
+  const frames = declaredOrigins(csp.frameDomains, allowLoopback)
   return HTML_RENDER_CSP.split('; ')
     .map((directive) => {
       const [name, ...sources] = directive.split(' ')
@@ -369,7 +386,7 @@ function injectHead(
   const markup = [
     /<meta\s[^>]*charset/i.test(scan.slice(0, 4096)) ? '' : '<meta charset="utf-8">',
     /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(scan) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<style id="operon-theme">${rootRule(theme)}${BASE_CSS}</style>`,
+    `<style id="operon-theme">${rootRule(theme)}${options?.appCsp ? APP_BASE_CSS : BASE_CSS}</style>`,
     options?.standalone ? '<style>html{background:var(--background)}</style>' : '',
     options?.webMcp ? `<script>${WEBMCP_SHIM_SCRIPT}</script>` : '',
     `<script>${options?.appCsp ? APP_THEME_SCRIPT : BOOTSTRAP_SCRIPT}</script>`,

@@ -310,12 +310,14 @@ export function useNewTab(panelId: PanelId) {
   // Subscribed so the entry appears once the provider's catalog loads.
   const sideChatSupported = useProviderSupportsSideChat(sideChatProviderId)
 
-  const nodeId = useEditorStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.nodeId)
-  const apps = useQuery({ ...appCatalog(nodeId), enabled: panelId === "right" && !!sideChatSource })
+  const activeNodeId = useEditorStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.nodeId)
+  const projectNodeId = useProjectStore((s) => s.activeNodeId ?? undefined)
+  const nodeId = activeNodeId ?? projectNodeId
+  const apps = useQuery({ ...appCatalog(nodeId), enabled: panelId === "right" })
   const ordered = useMemo(
     () => [
       ...availableEntries(panelId),
-      ...(panelId === "right" && sideChatSource
+      ...(panelId === "right"
         ? (apps.data ?? []).flatMap((app) =>
             app.entrypoints
               .filter((entry) => entry.type === "thread")
@@ -325,7 +327,14 @@ export function useNewTab(panelId: PanelId) {
                 icon: Shapes,
                 iconSrc: app.icon,
                 requiresWorkspace: false,
-                open: () => openThreadApp({ ...entry, title: app.title ?? app.id, id: app.id, nodeId }, sideChatSource),
+                open: () => {
+                  const editor = useEditorStore.getState()
+                  const activeTab = editor.tabs.find((t) => t.id === editor.activeTabId)
+                  const chatTab = activeTab?.type === "chat" && !activeTab.isSideChat ? activeTab : undefined
+                  const chatId = chatTab?.chatId
+                  const editorTabId = chatId == null ? chatTab?.id : undefined
+                  openThreadApp({ ...entry, title: app.title ?? app.id, id: app.id, nodeId, editorTabId }, chatId)
+                },
               })),
           )
         : []),
