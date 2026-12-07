@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.6.14] - 2026-12-07
+
+### Added
+
+- Host MCP Apps (OpenAI MCP Extensions) inline in chat, in side-panel tabs, in file previews, and in the new Apps sidebar view, with Electron webview sandboxing and live tool-call streaming.
+- Mention plugins, skills, and plugin resources directly from `@` in the chat composer, with chip context trays and Tab drill-down.
+- Built-in Canvas Workflows MCP App with live editing and WebMCP tools, plus extension install/update support for apps like draw.io.
+
+### Changed
+
+- Unified Extensions into Plugins settings and replaced the standalone Workflow sidebar entry with Apps.
+- Updated the workspace canvas chrome and unified skill icons across the composer, panels, and settings.
+
 ## [1.6.13] - 2026-12-04
 
 ### Changed
