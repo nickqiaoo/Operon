@@ -71,7 +71,7 @@ function conversationPending(): ConversationPending {
   return pending;
 }
 
-function backendName(type: BrowserDocumentationContext["browserType"]): "chrome" | "iab" | "cdp" {
+function backendName(type: BrowserDocumentationContext["browserType"]): "chrome" | "iab" | "cdp" | "mcpapps" {
   return type === "extension" ? "chrome" : type;
 }
 

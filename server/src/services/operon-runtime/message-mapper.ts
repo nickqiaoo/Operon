@@ -1,3 +1,4 @@
+import { record } from '../../../../shared/mcp-apps.js'
 import { randomUUID } from 'node:crypto'
 import { LocalEnvironment, type HarnessSession, type ApprovalRequest, type AgentEvent, type QuestionRequest, type Usage } from 'operon-agents'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
@@ -555,7 +556,11 @@ export class OperonStreamMapper {
     const text = (event.result.content as ReadonlyArray<{ type: string; text?: string }>)
       .map((c) => (c.type === 'text' ? (c.text ?? '') : ''))
       .join('')
-    const tag = meta ? { providerMetadata: meta } : {}
+    const appResult = record(event.result.details)?.mcpResult
+    const providerMetadata = appResult
+      ? { ...meta, [PROVIDER_KEY]: { ...(meta?.[PROVIDER_KEY] as object), mcpAppResult: appResult } }
+      : meta
+    const tag = providerMetadata ? { providerMetadata } : {}
     if (event.isError) {
       return { type: 'tool-error', toolCallId: event.toolCallId, error: text, dynamic: true, ...tag } as RuntimeStreamPart
     }
@@ -564,8 +569,6 @@ export class OperonStreamMapper {
       toolCallId: event.toolCallId,
       toolName: event.toolName,
       input: undefined,
-      // The UI's generic ToolOutput stringifies objects; pass the joined text so
-      // results render as plain text, not a content-part array dump.
       output: text,
       dynamic: true,
       ...tag,

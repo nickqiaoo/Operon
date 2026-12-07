@@ -144,6 +144,11 @@ jobs:
           xcrun stapler validate "${{ matrix.app }}"
           lipo "${{ matrix.app }}/Contents/MacOS/Operon" -verify_arch "${{ matrix.lipo_arch }}"
 
+      - name: Check RunAsNode in the packaged executable
+        env:
+          OPERON_PACKAGED_EXECUTABLE: ${{ matrix.app }}/Contents/MacOS/Operon
+        run: npm exec -- vitest run server/src/services/operon-runtime/plugin-launch.test.ts
+
       # arm64 uploads latest-mac-arm64.yml, x64 uploads latest-mac.yml; the
       # publish job downloads both into one folder and merges them.
       - uses: actions/upload-artifact@v6

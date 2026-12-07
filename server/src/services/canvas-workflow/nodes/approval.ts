@@ -13,6 +13,7 @@ export const approvalNode: NodeExecutorDefinition = {
   timeoutMs: (node: CanvasNode) => (node.data as CanvasApprovalNodeData).timeoutMs,
 
   execute: async (ctx) => {
+    if (ctx.options.rejectApprovals) throw new Error('Declined by workflow approval policy')
     const data = ctx.node.data as CanvasApprovalNodeData
     const message = ctx.render(data.message ?? '').trim() || `Workflow is waiting for your approval at "${ctx.node.name}".`
     const workflowName = ctx.options.workflow?.name ?? `workflow ${ctx.workflowId}`

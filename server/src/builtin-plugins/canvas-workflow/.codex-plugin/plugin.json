@@ -1,0 +1,8 @@
+{
+  "name": "canvas-workflow",
+  "version": "1.0.0",
+  "description": "Design, run and inspect Operon canvas workflows in a conversation.",
+  "interface": { "displayName": "Canvas Workflows", "category": "Productivity", "logo": "./assets/logo.svg" },
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}

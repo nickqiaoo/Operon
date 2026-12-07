@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormattedMessage, useIntl } from "react-intl"
 import {
   AlertTriangle,
@@ -17,11 +18,21 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { AppSettings } from "@/components/mcp-apps/AppSettings"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogFooter, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { usePageVisible } from "@/lib/page-visibility"
 import { api } from "@/lib/api"
+import {
+  appExtensionKeys,
+  appExtensionMarket,
+  changeAppExtension,
+  installedExtensions,
+  type AppExtension,
+} from "@/lib/app-extension-queries"
+import { appCatalog } from "@/lib/mcp-app-queries"
+import { useNavigationStore } from "@/stores/navigation-store"
 import {
   invalidateAfterPluginChange,
   invalidatePluginInfo,
@@ -76,10 +87,14 @@ export function PluginsSettings({
   setSelectedId: (id: string | null) => void
   visible: boolean
 }) {
+  const queryClient = useQueryClient()
   const { installedQuery, marketplaceQuery, entries, details } = usePluginCatalog(visible)
+  const appExtMarketQuery = useQuery({ ...appExtensionMarket, enabled: visible, retry: false })
+  const installedExtQuery = useQuery({ ...installedExtensions, enabled: visible, retry: false })
+  const catalogQuery = useQuery({ ...appCatalog(), enabled: visible })
   const installed = installedQuery.data ?? NO_PLUGINS
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
-  const browsing = marketplaceQuery.isFetching
+  const browsing = marketplaceQuery.isFetching || appExtMarketQuery.isFetching
   const browseError = errorMessage(marketplaceQuery.error)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState("")
@@ -96,12 +111,18 @@ export function PluginsSettings({
 
   // Plugins feed skills and MCP servers to every agent: refresh those along with the list.
   const reloadInstalled = useCallback(async () => {
-    await invalidateAfterPluginChange()
-  }, [])
+    await Promise.all([
+      invalidateAfterPluginChange(),
+      queryClient.invalidateQueries({ queryKey: appExtensionKeys.all }),
+    ])
+  }, [queryClient])
 
   const browse = useCallback(() => {
-    void refreshMarketplace()
-  }, [])
+    void Promise.all([
+      refreshMarketplace(),
+      queryClient.invalidateQueries({ queryKey: appExtensionKeys.all }),
+    ])
+  }, [queryClient])
 
   const install = useCallback(
     async (src: string, key: string, onDone?: () => void) => {
@@ -111,8 +132,12 @@ export function PluginsSettings({
       setInstalling(key)
       setInstallError(null)
       try {
-        const res = await api.pluginsInstall(src)
-        if (res.error) throw new Error(res.error)
+        if (src.startsWith(APP_EXTENSION_SOURCE_PREFIX)) {
+          await changeAppExtension(src.slice(APP_EXTENSION_SOURCE_PREFIX.length), "install")
+        } else {
+          const res = await api.pluginsInstall(src)
+          if (res.error) throw new Error(res.error)
+        }
         if (current()) onDone?.()
         await reloadInstalled()
       } catch (e) {
@@ -134,24 +159,73 @@ export function PluginsSettings({
     previousInstalled.current = installedIds
   }, [installedIds, selectedId, setSelectedId])
 
-  const views = useMemo<MarketEntryView[]>(
-    () => (entries ?? []).map((e) => toView(e, details[e.source], installedIds.has(e.id))),
-    [entries, details, installedIds],
-  )
+  const views = useMemo<MarketEntryView[]>(() => {
+    const marketViews = (entries ?? []).map((e) => toView(e, details[e.source], installedIds.has(e.id)))
+    const seen = new Set(marketViews.map((v) => v.entry.id))
+    const localExtById = new Map((installedExtQuery.data ?? []).map((ext) => [ext.id, ext]))
+    const extViews: MarketEntryView[] = []
+    for (const ext of appExtMarketQuery.data ?? []) {
+      if (seen.has(ext.id)) continue
+      seen.add(ext.id)
+      const localExt = localExtById.get(ext.id)
+      const isInstalled = installedIds.has(ext.id)
+      extViews.push({
+        entry: {
+          id: ext.id,
+          displayName: ext.name,
+          source: `${APP_EXTENSION_SOURCE_PREFIX}${ext.id}`,
+          tier: "featured",
+          version: ext.version,
+          description: ext.description,
+        },
+        name: ext.name,
+        description: ext.description,
+        logoUrl: ext.icon,
+        category: "Apps",
+        requiresAuth: false,
+        installed: isInstalled,
+        appExtension: ext,
+        outdated: isInstalled && !!localExt && localExt.sha256 !== ext.sha256,
+      })
+    }
+    return [...extViews, ...marketViews]
+  }, [entries, details, installedIds, appExtMarketQuery.data, installedExtQuery.data])
 
   const shownViews = useMemo(() => filterViews(views, query), [views, query])
 
-  // Logo/brand by plugin id — installed apps reuse their marketplace logo (served from the cache).
+  // Logo/brand by plugin id — installed apps reuse their marketplace logo (or own manifest logo).
   const logoById = useMemo(() => {
     const m = new Map<string, { logoUrl?: string; brandColor?: string }>()
-    for (const v of views) m.set(v.entry.id, { logoUrl: v.logoUrl, brandColor: v.brandColor })
+    for (const p of installed) {
+      if (p.logo) m.set(p.id, { logoUrl: p.logo })
+    }
+    for (const v of views) m.set(v.entry.id, { logoUrl: v.logoUrl ?? m.get(v.entry.id)?.logoUrl, brandColor: v.brandColor })
     return m
-  }, [views])
+  }, [installed, views])
 
   const selectedView = useMemo(
     () => views.find((v) => v.entry.id === selectedId) ?? null,
     [views, selectedId],
   )
+
+  const selectedApp = useMemo(
+    () => (selectedId ? (catalogQuery.data ?? []).find((a) => a.pluginId === selectedId) ?? null : null),
+    [catalogQuery.data, selectedId],
+  )
+  const selectedGlobalEntry = selectedApp?.entrypoints.find((e) => e.type === "global")
+  const handleOpenSelectedApp = useMemo(() => {
+    if (!selectedApp || !selectedGlobalEntry) return undefined
+    return () =>
+      useNavigationStore.getState().showMain({
+        kind: "apps",
+        selection: {
+          id: selectedApp.id,
+          tool: selectedGlobalEntry.tool,
+          uri: selectedGlobalEntry.uri,
+          title: selectedApp.title ?? selectedApp.id,
+        },
+      })
+  }, [selectedApp, selectedGlobalEntry])
 
   // Detail view: replaces the gallery in place (in-panel drill-down), shared by installed + market.
   if (selectedId) {
@@ -165,6 +239,8 @@ export function PluginsSettings({
         installing={installing === selectedId}
         installError={installError}
         onInstall={selectedView ? () => install(selectedView.entry.source, selectedId) : undefined}
+        onUpdate={selectedView?.outdated ? () => install(selectedView.entry.source, selectedId) : undefined}
+        onOpenApp={handleOpenSelectedApp}
         onChanged={reloadInstalled}
         onBack={() => setSelectedId(null)}
       />
@@ -391,7 +467,7 @@ function PluginCard({
         </div>
         {view.description && <div className="truncate text-xs text-muted-foreground">{view.description}</div>}
       </div>
-      {view.installed ? (
+      {view.installed && !view.outdated ? (
         <span className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-status-ok">
           <Check className="h-3.5 w-3.5" />{" "}
           <span className="sr-only"><FormattedMessage id="settings.plugins.installedBadge" defaultMessage="Installed" /></span>
@@ -408,8 +484,20 @@ function PluginCard({
             onInstall()
           }}
         >
-          {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-          <span className="sr-only"><FormattedMessage id="settings.plugins.install" defaultMessage="Install" /></span>
+          {installing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : view.outdated ? (
+            <RefreshCw className="h-3.5 w-3.5" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" />
+          )}
+          <span className="sr-only">
+            {view.outdated ? (
+              <FormattedMessage id="settings.extensions.action.update" defaultMessage="Update" />
+            ) : (
+              <FormattedMessage id="settings.plugins.install" defaultMessage="Install" />
+            )}
+          </span>
         </Button>
       )}
     </div>
@@ -425,6 +513,8 @@ function PluginDetail({
   installing,
   installError,
   onInstall,
+  onUpdate,
+  onOpenApp,
   onChanged,
   onBack,
 }: {
@@ -435,6 +525,8 @@ function PluginDetail({
   installing: boolean
   installError: string | null
   onInstall?: () => void
+  onUpdate?: () => void
+  onOpenApp?: () => void
   onChanged: () => Promise<void> | void
   onBack: () => void
 }) {
@@ -451,7 +543,8 @@ function PluginDetail({
 
   // Not-installed: the full detail (example prompts / MCP servers / skills / developer) read straight
   // from the cached marketplace repo, so a plugin can be inspected before installing.
-  const marketSource = marketView?.entry.source
+  const rawMarketSource = marketView?.entry.source
+  const marketSource = rawMarketSource?.startsWith(APP_EXTENSION_SOURCE_PREFIX) ? undefined : rawMarketSource
   const marketInfoQuery = useMarketplacePluginInfo(marketSource, visible && !isInstalled)
   const marketInfo = !isInstalled && marketSource ? marketInfoQuery.data ?? null : null
   const marketInfoLoading = !isInstalled && !!marketSource && marketInfoQuery.isPending
@@ -537,6 +630,7 @@ function PluginDetail({
     void api.pluginsMcpAuthCancel(id, server)
   }
 
+  const logoUrl = logo?.logoUrl ?? info?.logo ?? installedPlugin?.logo
   const name = marketView?.name ?? info?.displayName ?? installedPlugin?.displayName ?? id
   const tagline = marketView?.description ?? info?.tagline
   const description = info?.description ?? marketInfo?.description
@@ -568,10 +662,15 @@ function PluginDetail({
 
       {/* Header */}
       <div className="flex items-start gap-4">
-        <PluginLogo url={logo?.logoUrl} name={name} color={brand} size="xl" />
+        <PluginLogo url={logoUrl} name={name} color={brand} size="xl" />
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h2 className="text-2xl font-semibold tracking-tight">{name}</h2>
+            {installedPlugin?.builtIn && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                <FormattedMessage id="plugins.appExtensions.builtIn" defaultMessage="Built-in" />
+              </span>
+            )}
             {requiresAuth && (
               <span className="inline-flex items-center gap-1 rounded-full bg-status-warn/10 px-2 py-0.5 text-[11px] font-medium text-status-warn">
                 <KeyRound className="h-3 w-3" />{" "}
@@ -583,19 +682,44 @@ function PluginDetail({
         </div>
         {/* Primary action */}
         {isInstalled ? (
-          <div className="flex shrink-0 items-center gap-2 pt-1">
-            <Switch
-              checked={installedPlugin?.enabled ?? false}
-              disabled={busy !== null}
-              onCheckedChange={(enabled) => run("enabled", () => api.pluginsSetEnabled(id, enabled))}
-            />
-            <span className="text-xs text-muted-foreground">
-              {installedPlugin?.enabled ? (
-                <FormattedMessage id="settings.plugins.on" defaultMessage="On" />
-              ) : (
-                <FormattedMessage id="settings.plugins.off" defaultMessage="Off" />
-              )}
-            </span>
+          <div className="flex shrink-0 items-center gap-2.5 pt-1">
+            {onUpdate && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-8 shrink-0 gap-1.5 rounded-full px-3.5"
+                onClick={onUpdate}
+                disabled={installing || busy !== null}
+              >
+                {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                <FormattedMessage id="settings.extensions.action.update" defaultMessage="Update" />
+              </Button>
+            )}
+            {onOpenApp && (installedPlugin?.enabled ?? false) && (
+              <Button
+                size="sm"
+                className="h-8 shrink-0 gap-1.5 rounded-full px-3.5"
+                onClick={onOpenApp}
+              >
+                <FormattedMessage id="settings.plugins.open" defaultMessage="Open" />
+              </Button>
+            )}
+            {!installedPlugin?.builtIn && (
+              <>
+                <Switch
+                  checked={installedPlugin?.enabled ?? false}
+                  disabled={busy !== null}
+                  onCheckedChange={(enabled) => run("enabled", () => api.pluginsSetEnabled(id, enabled))}
+                />
+                <span className="text-xs text-muted-foreground">
+                  {installedPlugin?.enabled ? (
+                    <FormattedMessage id="settings.plugins.on" defaultMessage="On" />
+                  ) : (
+                    <FormattedMessage id="settings.plugins.off" defaultMessage="Off" />
+                  )}
+                </span>
+              </>
+            )}
           </div>
         ) : onInstall ? (
           <Button
@@ -620,7 +744,7 @@ function PluginDetail({
                 key={p}
                 className="flex items-center gap-3 rounded-lg border border-white/50 bg-background/75 px-4 py-3 shadow-card backdrop-blur-sm dark:border-white/10 dark:bg-background/60"
               >
-                <PluginLogo url={logo?.logoUrl} name={name} color={brand} size="sm" />
+                <PluginLogo url={logoUrl} name={name} color={brand} size="sm" />
                 <span className="shrink-0 text-sm font-semibold" style={brand ? { color: brand } : undefined}>
                   {name}
                 </span>
@@ -634,6 +758,7 @@ function PluginDetail({
         </div>
       )}
 
+      {isInstalled && <AppSettings pluginId={id} />}
       {description && <p className="text-[15px] leading-relaxed text-muted-foreground">{description}</p>}
 
       {!isInstalled && connectorBlocked && marketView?.entry.connectorReason && (
@@ -719,7 +844,7 @@ function PluginDetail({
                     key={s.name}
                     pluginId={id}
                     server={s}
-                    logoUrl={logo?.logoUrl}
+                    logoUrl={logoUrl}
                     brand={brand}
                     pluginEnabled={installedPlugin?.enabled ?? false}
                     busy={busy}
@@ -749,7 +874,7 @@ function PluginDetail({
                   <SkillRow
                     key={s}
                     skill={s}
-                    logoUrl={logo?.logoUrl}
+                    logoUrl={logoUrl}
                     brand={brand}
                     conflict={info.skillConflicts?.includes(s) ?? false}
                     origin={{ kind: 'installed', pluginId: id }}
@@ -767,24 +892,26 @@ function PluginDetail({
             <InfoList developer={developer} category={category} version={version} website={website} privacy={privacy} installedAt={info?.installedAt} />
           </DetailSection>
 
-          <div className="flex items-center justify-between border-t border-border/40 pt-5">
-            <span className="text-xs text-muted-foreground">
-              <FormattedMessage
-                id="settings.plugins.removeHint"
-                defaultMessage="Removing uninstalls the plugin for new chat sessions."
-              />
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-8 gap-1.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-              disabled={busy !== null}
-              onClick={() => run("remove", () => api.pluginsRemove(id), { back: true })}
-            >
-              {busy === "remove" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              <FormattedMessage id="settings.plugins.remove" defaultMessage="Remove" />
-            </Button>
-          </div>
+          {!installedPlugin?.builtIn && (
+            <div className="flex items-center justify-between border-t border-border/40 pt-5">
+              <span className="text-xs text-muted-foreground">
+                <FormattedMessage
+                  id="settings.plugins.removeHint"
+                  defaultMessage="Removing uninstalls the plugin for new chat sessions."
+                />
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-8 gap-1.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+                disabled={busy !== null}
+                onClick={() => run("remove", () => api.pluginsRemove(id), { back: true })}
+              >
+                {busy === "remove" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                <FormattedMessage id="settings.plugins.remove" defaultMessage="Remove" />
+              </Button>
+            </div>
+          )}
         </>
       )}
 
@@ -1319,6 +1446,8 @@ export function PluginLogo({
   )
 }
 
+const APP_EXTENSION_SOURCE_PREFIX = "app-extension:"
+
 // ── View model + grouping helpers ────────────────────────────────────────────
 interface MarketEntryView {
   entry: OperonMarketplaceEntryDTO
@@ -1329,6 +1458,8 @@ interface MarketEntryView {
   category: string
   requiresAuth: boolean
   installed: boolean
+  appExtension?: AppExtension
+  outdated?: boolean
 }
 
 function ConnectorSupportBadge({ support }: { support: NonNullable<OperonMarketplaceEntryDTO["connectorSupport"]> }) {

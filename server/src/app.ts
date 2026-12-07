@@ -1,3 +1,4 @@
+import { mcpAppRoutes } from './routes/mcp-apps.js'
 declare const __ENABLE_MEMORY__: boolean
 
 import { Hono } from 'hono'
@@ -15,6 +16,7 @@ import { terminalRoutes } from './routes/terminal.js'
 import { fsWatchRoutes } from './routes/fs-watch.js'
 import { cronjobRoutes } from './routes/cronjob.js'
 import { skillRoutes } from './routes/skill.js'
+import { canvasWorkflowMcpRoutes } from './routes/canvas-workflow-mcp.js'
 import { canvasWorkflowRoutes } from './routes/canvas-workflow.js'
 import { projectRoutes } from './routes/project.js'
 import { agentRoutes, agentBindingRoutes, channelRoutes } from './routes/channel.js'
@@ -361,6 +363,7 @@ export async function createApp(deps: AppDeps) {
   const projects = projectRoutes(deps.storage)
   const codexAccounts = codexAccountRoutes()
   const cronjobs = cronjobRoutes(deps.storage)
+  const mcpApps = mcpAppRoutes(deps.storage)
   app.route('/api/events', eventRoutes({
     'codex-selection': () => codexAccounts.request('/selection'),
     'chat-status': () => ai.request('/chat/status'),
@@ -370,6 +373,7 @@ export async function createApp(deps: AppDeps) {
     inbox: () => inbox.request('/stream'),
     projects: () => projects.request('/stream'),
     cronjobs: () => cronjobs.request('/stream'),
+    'app-calls': () => mcpApps.request('/app-calls/stream'),
   }))
   app.route('/api/ai', ai)
   app.route('/api/terminal', terminalRoutes(upgradeWebSocket))
@@ -385,6 +389,7 @@ export async function createApp(deps: AppDeps) {
   }
   app.route('/api/cronjobs', cronjobs)
   app.route('/api/skills', skillRoutes())
+  app.route('/api/canvas-workflow-mcp', canvasWorkflowMcpRoutes(deps.storage))
   app.route('/api/canvas-workflows', canvasWorkflowRoutes(deps.storage))
   app.route('/api/projects', projects)
   app.route('/api/agents', agentRoutes(deps.storage))
@@ -439,6 +444,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/saas', saasRoutes())
   app.route('/api/integrations', integrationsRoutes(deps.storage))
   app.route('/api/plugin', pluginApiRoutes(deps.storage))
+  app.route('/api/mcp-apps', mcpApps)
   app.route('/api/plugins', pluginRoutes())
   // Plugin MCP servers that need Operon's OAuth token, proxied for non-Operon agents.
   app.route('/api/mcp-gateway', mcpGatewayRoutes())

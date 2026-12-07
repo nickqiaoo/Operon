@@ -26,6 +26,7 @@ import { normalizeToolState } from './toolState';
 import type { ToolPartLike } from './toolName';
 
 interface QuestionOption {
+  thumbnail?: string;
   label: string;
   description?: string;
 }
@@ -229,14 +230,26 @@ export function AskUserQuestionRenderer({
                   <QuestionnaireDescription className="text-xs">{question.header}</QuestionnaireDescription>
                 )}
                 <QuestionnaireChoices className="gap-2">
-                  {!textOnly && (question.options ?? []).map((option, oIndex) => (
-                    <QuestionnaireChoice key={oIndex} value={option.label} className="min-h-0 px-3 py-2.5">
-                      <span className="font-medium">{option.label}</span>
-                      {option.description && (
-                        <QuestionnaireChoiceDescription className="text-xs">{option.description}</QuestionnaireChoiceDescription>
-                      )}
-                    </QuestionnaireChoice>
-                  ))}
+                  {!textOnly &&
+                    (question.options ?? []).map((option, oIndex) => (
+                      <QuestionnaireChoice key={oIndex} value={option.label} className="min-h-0 px-3 py-2.5">
+                        {option.thumbnail &&
+                          /^(https:\/\/|data:image\/(png|jpeg|webp|svg\+xml);)/i.test(option.thumbnail) && (
+                            <img
+                              alt=""
+                              src={option.thumbnail}
+                              className="size-12 rounded-lg object-contain"
+                              referrerPolicy="no-referrer"
+                            />
+                          )}
+                        <span className="font-medium">{option.label}</span>
+                        {option.description && (
+                          <QuestionnaireChoiceDescription className="text-xs">
+                            {option.description}
+                          </QuestionnaireChoiceDescription>
+                        )}
+                      </QuestionnaireChoice>
+                    ))}
                   {(textOnly || question.allowOther !== false) && (
                     <QuestionnaireInput
                       aria-label={textOnly ? question.question : otherPlaceholder}

@@ -30,6 +30,8 @@ import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScre
 import { MobileSpecScreen } from "./MobileSpecScreen"
 import { MobileChannelScreen } from "./MobileChannelScreen"
 import { MobileReviewScreen } from "./MobileReviewScreen"
+import { useNavigationStore as useAppsNavigation } from "@/stores/navigation-store"
+import { useAppLinks } from "@/lib/mcp-app-navigation"
 import { MobileMoreScreen } from "./MobileMoreScreen"
 import { MobileAssistantScreen } from "./MobileAssistantScreen"
 import { InstallPrompt } from "@/components/web/InstallPrompt"
@@ -95,6 +97,11 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     return { tab: readSavedTab() }
   })
   const [tab, setTab] = useState(entry.tab)
+  useAppLinks()
+  const appView = useAppsNavigation((s) => s.main)
+  useEffect(() => {
+    if (appView.kind === "apps") setTab("more")
+  }, [appView])
   const [initialChatTabId, setInitialChatTabId] = useState(entry.chatTabId)
   // Subsequent mounts of the Chats screen (e.g. after backing out and changing tabs) start at the list.
   useEffect(() => {

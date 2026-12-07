@@ -7,12 +7,19 @@
  * the rename, and dropping it would relabel all of those as the host agent's own.
  */
 const OPERON_TOOL_NAMES = new Set(['operonworkflow', 'runworkflow'])
+const HOST_WORKFLOW_TOOL_NAMES = new Set(['workflow', 'run_workflow'])
 
-/** Last path-ish segment, lowercased — MCP tools arrive namespaced, and variously. */
+/**
+ * Last namespace segment, lowercased — MCP tools arrive namespaced (`__`, `:`, `.`, `/`).
+ * Single `-` and `_` stay inside the identifier so kebab/snake names like
+ * `canvas-workflow` or `delete_workflow` are never misread as `workflow`, and
+ * human-readable command summaries containing spaces are rejected outright.
+ */
 function bareName(name: string): string | undefined {
+  if (!name || /\s/.test(name)) return undefined
   return name
     .replace(/^tool-/, '')
-    .split(/[_.:/-]+/)
+    .split(/(?:__|[.:/])+/)
     .filter(Boolean)
     .at(-1)
     ?.toLowerCase()
@@ -21,7 +28,7 @@ function bareName(name: string): string | undefined {
 /** Recognize both a host agent's built-in workflow tool and our own MCP tool. */
 export function isWorkflowToolName(name: string): boolean {
   const bare = bareName(name)
-  return bare === 'workflow' || (bare !== undefined && OPERON_TOOL_NAMES.has(bare))
+  return bare !== undefined && (HOST_WORKFLOW_TOOL_NAMES.has(bare) || OPERON_TOOL_NAMES.has(bare))
 }
 
 /**

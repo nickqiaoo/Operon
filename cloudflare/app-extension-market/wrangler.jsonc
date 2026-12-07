@@ -1,0 +1,5 @@
+{
+  "name": "operon-app-extensions",
+  "compatibility_date": "2026-08-06",
+  "assets": { "directory": "../../dist-app-extension-market" }
+}

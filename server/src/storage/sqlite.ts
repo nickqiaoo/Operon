@@ -1665,6 +1665,14 @@ export class SqliteStorage
     return rows.map(row => this.getCanvasRun(row.id)!).filter(Boolean)
   }
 
+  listRecentCanvasRuns(limit: number) {
+    return this.db
+      .prepare(
+        'SELECT id, workflow_id AS workflowId, started_at AS startedAt, status FROM canvas_workflow_runs WHERE parent_run_id IS NULL ORDER BY started_at DESC, id DESC LIMIT ?',
+      )
+      .all(limit) as Array<Pick<CanvasWorkflowRun, 'id' | 'workflowId' | 'startedAt' | 'status'>>
+  }
+
   listCanvasChildRuns(parentRunId: number): CanvasWorkflowRun[] {
     const rows = this.db.prepare(
       'SELECT id FROM canvas_workflow_runs WHERE parent_run_id = ? ORDER BY iteration ASC, id ASC'

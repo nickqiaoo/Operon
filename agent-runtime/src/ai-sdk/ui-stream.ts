@@ -185,6 +185,7 @@ export function writeTextStreamPart<UI_MESSAGE extends UIMessage>(
         output: part.output,
         ...(part.providerExecuted !== undefined ? { providerExecuted: part.providerExecuted } : {}),
         ...(part.preliminary !== undefined ? { preliminary: part.preliminary } : {}),
+        ...(part.providerMetadata ? { providerMetadata: part.providerMetadata } : {}),
         ...(part.dynamic !== undefined ? { dynamic: part.dynamic } : {}),
       })
       break
@@ -194,6 +195,7 @@ export function writeTextStreamPart<UI_MESSAGE extends UIMessage>(
         toolCallId: part.toolCallId,
         errorText: part.error instanceof Error ? part.error.message : String(part.error ?? 'Tool execution failed'),
         ...(part.providerExecuted !== undefined ? { providerExecuted: part.providerExecuted } : {}),
+        ...(part.providerMetadata ? { providerMetadata: part.providerMetadata } : {}),
         ...(part.dynamic !== undefined ? { dynamic: part.dynamic } : {}),
       })
       break

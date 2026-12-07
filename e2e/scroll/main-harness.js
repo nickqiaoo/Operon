@@ -4,6 +4,7 @@
   const dependency = (text, name) => text.match(new RegExp('"([^" ]*/' + name + '\\.js[^" ]*)"'))?.[1];
   const React = (await import(dependency(source, 'react'))).default;
   const { createRoot } = (await import(dependency(entry, 'react-dom_client'))).default;
+  const { QueryClient, QueryClientProvider } = await import(dependency(entry, '@tanstack_react-query'));
   const { IntlProvider } = await import(dependency(source, 'react-intl'));
   const transcriptUrl = '/src/components/editor/components/MessagesList.tsx';
   const transcriptSource = await (await fetch(transcriptUrl)).text();
@@ -20,6 +21,7 @@
   Object.assign(host.style, { position: 'fixed', inset: '60px auto auto 200px', width: '1000px', height: '540px', zIndex: '999999', display: 'flex', background: 'var(--color-background)' });
   document.body.append(host);
   const root = createRoot(host);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const message = i => ({ id: 'main-row-' + i, role: i % 2 ? 'assistant' : 'user', parts: [{ type: 'text', text: i % 2 ? '## Reply ' + i + '\n\n' + ('Readable markdown text for a long transcript. ').repeat(18) : 'Question ' + i + ': verify navigation and history.' }] });
   function Harness() {
     const initialMessages = () => Array.from({ length: 50 }, (_, i) => message(i));
@@ -40,14 +42,14 @@
       steer: () => setMessages(current => [...current, { ...message(50), metadata: { steer: true, turnMessageId: 'main-row-48' } }]),
       cleanup: () => { root.unmount(); host.remove(); delete window.__conversationScrollTest; },
     };
-    return h(IntlProvider, { locale: 'en', messages: {} }, h(Conversation, null,
+    return h(QueryClientProvider, { client: queryClient }, h(IntlProvider, { locale: 'en', messages: {} }, h(Conversation, null,
       h(ConversationContent, { className: 'gap-1 p-4', style: { width: '100%', maxWidth: 700, marginInline: 'auto' } }, h(MessagesList, {
         messages, status: delayedHistory ? 'streaming' : 'ready', currentChatId: 'ui-scroll-test', availableModels: [],
         onPermissionDecide: async () => false, onSendTo: () => {}, onSendToTab: () => {},
       }), h(ChatWaitingIndicator, { active: delayedHistory })),
       h(ChatNavigator, { entries: buildChatNavigatorEntries(messages) }),
       h(ConversationScrollButton),
-    ));
+    )));
   }
   root.render(h(Harness));
 })()

@@ -7,6 +7,7 @@ import { useNavigationStore } from "@/stores/navigation-store"
 import { ProjectSidebar } from "@/components/project/ProjectSidebar"
 import type { Notification } from "@/types/notification"
 import type { OpenChat } from "@/lib/active-conversations"
+import { cn } from "@/lib/utils"
 import { LeftSidebar } from "./LeftSidebar"
 import {
   CENTER_CONTENT_MIN_WIDTH,
@@ -98,7 +99,10 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
           switched at the end, the Board slid left with the closing panel and
           then jumped another 16px. Not eased either: a custom property on this
           root restyles the whole app on every frame (~7ms). */}
-      <div className="flex h-full w-full" style={panelShown ? undefined : { "--rail-page-gutter": "0px" } as CSSProperties}>
+      <div
+        className={cn("flex h-full w-full", panelShown ? "bg-sidebar" : "bg-background")}
+        style={panelShown ? undefined : { "--rail-page-gutter": "0px" } as CSSProperties}
+      >
         <LeftSidebar
           isOpen={panelShown}
           rail={rail}
@@ -111,7 +115,15 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
           <ProjectSidebar onOpenSpec={onOpenSpec} onOpenNotification={onOpenNotification} onOpenChat={onOpenChat}
             panelShown={panelShown} collapsed={rail} width={width} maxWidth={panelMaxWidth} />
         </LeftSidebar>
-        {children}
+        <div
+          className={cn(
+            "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
+            panelShown &&
+              "rounded-l-2xl after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-l-2xl after:border-y after:border-l after:border-border/50 dark:after:border-border/35"
+          )}
+        >
+          {children}
+        </div>
       </div>
     </TitlebarClearanceContext.Provider>
   )

@@ -45,6 +45,8 @@ export const subWorkflowNode: NodeExecutorDefinition = {
       result = await runSubgraph(topLevel, child.edges, {
         runId: childRunId,
         workflowId: child.id,
+        maxConcurrency: ctx.options.maxConcurrency,
+        rejectApprovals: ctx.options.rejectApprovals,
         workspaceId: child.workspaceId ?? ctx.workspaceId,
         storage: ctx.storage,
         scope: injected,

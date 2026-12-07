@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react"
 import { useIntl } from "react-intl"
+import { AppIcon } from "@/components/mcp-apps/AppIcon"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,13 +45,17 @@ export function NewTabMenu({ panelId }: NewTabMenuProps) {
             (entry.type === "review" && reviewExists)
           return (
             <DropdownMenuItem
-              key={entry.type}
+              key={entry.label.id}
               data-testid={`new-tab-item-${entry.type}`}
               disabled={disabled}
               onSelect={() => openEntry(entry)}
               className="gap-2 text-xs"
             >
-              <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+              {entry.type === "mcp-app" ? (
+                <AppIcon src={entry.iconSrc} className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+              )}
               <span className="min-w-0 flex-1 truncate">{intl.formatMessage(entry.label)}</span>
               <ShortcutBadge tabType={entry.type} />
             </DropdownMenuItem>

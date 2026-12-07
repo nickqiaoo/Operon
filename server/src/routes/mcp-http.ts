@@ -176,6 +176,13 @@ export async function serveMcpOverHono(
   parsedBody?: unknown,
 ): Promise<Response> {
   const { incoming, outgoing } = c.env as HttpBindings
+  // The transport writes directly to Node's response, bypassing Hono's response.
+  // Preserve the origin already validated by the app CORS middleware for renderer clients.
+  const origin = c.res.headers.get('Access-Control-Allow-Origin')
+  if (origin) {
+    outgoing.setHeader('Access-Control-Allow-Origin', origin)
+    outgoing.setHeader('Vary', 'Origin')
+  }
   // Stateless: a fresh transport per request, no session id.
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

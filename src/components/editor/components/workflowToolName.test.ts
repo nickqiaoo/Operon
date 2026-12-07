@@ -4,10 +4,12 @@ import { isOperonWorkflowTool, isWorkflowToolName } from './workflowToolName'
 describe('isWorkflowToolName', () => {
   it.each([
     'Workflow',
+    'run_workflow',
     'OperonWorkflow',
     'tool-OperonWorkflow',
     'workflow__OperonWorkflow',
     'mcp__workflow__OperonWorkflow',
+    'workflow:OperonWorkflow',
     // Pre-rename name, still in old transcripts.
     'RunWorkflow',
     'mcp__workflow__RunWorkflow',
@@ -15,8 +17,15 @@ describe('isWorkflowToolName', () => {
     expect(isWorkflowToolName(name)).toBe(true)
   })
 
-  it('does not match unrelated tools', () => {
-    expect(isWorkflowToolName('CreateWorkflow')).toBe(false)
+  it.each([
+    'CreateWorkflow',
+    'canvas-workflow',
+    'delete_workflow',
+    'src/mcp-apps/canvas-workflow',
+    'List all theme color tokens used by canvas-workflow',
+    'rg -n foo src/mcp-apps/canvas-workflow/',
+  ])('does not match unrelated tool or command title %s', (name) => {
+    expect(isWorkflowToolName(name)).toBe(false)
   })
 })
 

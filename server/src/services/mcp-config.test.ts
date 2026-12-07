@@ -33,7 +33,10 @@ vi.mock('./chrome-use-config.js', () => ({
 
 type PluginMount = import('./operon-runtime/plugin-mcp.js').PluginMcpMount
 let pluginMounts: PluginMount[] = []
-vi.mock('./operon-runtime/plugin-mcp.js', () => ({ listPluginMcpMounts: () => pluginMounts }))
+vi.mock('./operon-runtime/plugin-mcp.js', async (original) => ({
+  ...(await original<typeof import('./operon-runtime/plugin-mcp.js')>()),
+  listPluginMcpMounts: () => pluginMounts,
+}))
 
 import { resolveMcpServersForSession, saveMcpServers } from './mcp-config.js'
 
@@ -63,7 +66,7 @@ describe('resolveMcpServersForSession', () => {
     const claude = resolveMcpServersForSession('claude-code', { chatId: 42 })
     expect(claude?.plugin_linear_linear).toEqual({
       type: 'http',
-      url: 'http://127.0.0.1:3100/api/mcp-gateway/plugin_linear_linear',
+      url: 'http://127.0.0.1:3100/api/mcp-gateway/plugin_linear_linear?chatId=42',
     })
     expect(claude?.plugin_linear_docs).toEqual({ type: 'http', url: 'https://docs.test/mcp' })
     expect(claude?.plugin_linear_x).toBeUndefined()

@@ -35,6 +35,19 @@ describe('buildHtmlRenderDocument', () => {
     expect(buildHtmlRenderDocument('<p>', theme, { standalone: true }).startsWith(`<!doctype html>${policy}`)).toBe(true)
   })
 
+  it('expands only the CSP directives declared by an MCP App', () => {
+    const doc = buildHtmlRenderDocument('<p>', theme, {
+      appCsp: {
+        resourceDomains: ['https://viewer.example'],
+        frameDomains: ['https://editor.example', 'https://bad.example; script-src *'],
+      },
+    })
+    expect(doc).toContain('frame-src https://editor.example;')
+    expect(doc).toContain("connect-src 'none';")
+    expect(doc).toContain('img-src data: blob: https://viewer.example;')
+    expect(doc).not.toMatch(/cdn.jsdelivr.net|https:\/\/bad.example/)
+  })
+
   it('keeps the page charset and viewport', () => {
     const doc = buildHtmlRenderDocument('<head><meta charset="utf-8"><meta name="viewport" content="width=500"></head>', theme)
     expect(doc.match(/charset/g)).toHaveLength(1)
@@ -50,6 +63,21 @@ describe('buildHtmlRenderDocument', () => {
     const style = /<style id="operon-theme">(.*?)<\/style>/s.exec(buildHtmlRenderDocument('<p>', theme))?.[1] ?? ''
     expect(style).toContain('color-scheme:dark;--background:#0b0b0d;--foreground:red/style;')
     expect(style).not.toContain('--bad')
+  })
+
+  it('injects the WebMCP shim before the theme script only when webMcp is enabled', () => {
+    const withoutShim = buildHtmlRenderDocument('<html><head></head><body></body></html>', theme, { appCsp: {} })
+    expect(withoutShim).not.toContain("Symbol.for('operon.webmcp')")
+
+    const withShim = buildHtmlRenderDocument('<html><head></head><body></body></html>', theme, {
+      appCsp: {},
+      webMcp: true,
+    })
+    const shimIndex = withShim.indexOf("Symbol.for('operon.webmcp')")
+    const themeScriptIndex = withShim.indexOf('operon-app-theme')
+    expect(shimIndex).toBeGreaterThan(-1)
+    expect(themeScriptIndex).toBeGreaterThan(-1)
+    expect(shimIndex).toBeLessThan(themeScriptIndex)
   })
 })
 

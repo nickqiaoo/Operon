@@ -8,6 +8,7 @@ import { PanelTabsProvider } from "./tabs/PanelTabsProvider"
 import { WorkspaceApiProvider } from "./WorkspaceApiProvider"
 import { useWorkflowTab } from "./useWorkflowTab"
 import { ExternalAgentsSync } from "@/components/editor/components/ExternalAgentsSync"
+import { AppCallsSync } from "@/components/mcp-apps/AppCallsSync"
 import { RemoteNodeFeeds } from "@/components/editor/components/RemoteNodeFeeds"
 import { PendingInputSync } from "@/components/editor/components/PendingInputSync"
 import { WorkflowRunsSync } from "@/components/editor/components/WorkflowRunsSync"
@@ -50,6 +51,7 @@ export function AppShell({ children, className }: AppShellProps) {
           switch chats or close the panel. */}
       <WorkflowRunsSync />
       <ExternalAgentsSync />
+      <AppCallsSync />
       <PendingInputSync />
       <RemoteNodeFeeds />
       <WorkspaceApiProvider>

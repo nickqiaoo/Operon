@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { build, defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import electron from 'vite-plugin-electron/simple'
@@ -41,10 +41,26 @@ export default defineConfig({
     __APP_NATIVE__: isNative,
   },
   plugins: [
+    !skipElectron && {
+      name: 'operon-builtin-apps',
+      async buildStart() {
+        // The dev server exports NODE_ENV=development, which makes plugin-react emit
+        // jsxDEV calls against the production React bundled into the app (blank canvas).
+        const env = process.env.NODE_ENV
+        process.env.NODE_ENV = 'production'
+        try {
+          await build({ configFile: path.resolve('vite.mcp-apps.config.ts'), mode: 'production' })
+        } finally {
+          if (env === undefined) delete process.env.NODE_ENV
+          else process.env.NODE_ENV = env
+        }
+      },
+    },
     tailwindcss(),
     viteStaticCopy({
-      targets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map(dir => ({
-        src: `node_modules/pdfjs-dist/${dir}`, dest: 'pdf-assets',
+      targets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((dir) => ({
+        src: `node_modules/pdfjs-dist/${dir}`,
+        dest: 'pdf-assets',
       })),
     }),
     react({
@@ -172,6 +188,7 @@ export default defineConfig({
         input: {
           preload: 'electron/preload.ts',
           'webview-preload': 'electron/webview-preload.ts',
+          'mcp-app-preload': 'electron/mcp-app-preload.ts',
         },
         vite: {
           build: {

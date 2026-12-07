@@ -76,7 +76,7 @@ export function useSlashCommand({
     const q = slashMatch.query.toLowerCase();
     const selectedNames = new Set(selectedSkills.map((s) => s.name));
     return slashCommands.filter(
-      (s) => s.name.toLowerCase().includes(q) && !selectedNames.has(s.name)
+      (s) => s.type === 'command' && s.name.toLowerCase().includes(q) && !selectedNames.has(s.name)
     );
   }, [slashMatch, slashCommands, selectedSkills]);
 

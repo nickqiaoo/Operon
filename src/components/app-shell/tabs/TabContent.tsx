@@ -1,3 +1,4 @@
+import { AppEntry } from "@/components/mcp-apps/AppEntry"
 import { BrowserTab } from "../content/BrowserTab"
 import { ReviewTab } from "../content/ReviewTab"
 import { SideChatTab } from "../content/SideChatTab"
@@ -73,6 +74,8 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
           chatId={tab.payload.chatId}
         />
       )
+    case "mcp-app":
+      return <AppEntry selection={tab.payload} location="thread" isActive={isActive} />
     case "workflow":
       return <WorkflowTab />
     case "placeholder":

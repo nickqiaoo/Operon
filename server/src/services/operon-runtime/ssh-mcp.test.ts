@@ -36,7 +36,7 @@ it('opens a host workspace MCP for an SSH session on create and resume', async (
           const session = harness.getSession(resume)!
           expect(session.environment.getcwd()).toBe(remote)
           const mcp = session.core.mcp
-          expect(mcp?.list().map(entry => entry.name)).toEqual(['weather'])
+          expect(mcp?.list().map(entry => entry.name).filter(name => !name.startsWith('plugin-'))).toEqual(['weather'])
           expect(await mcp?.listTools('weather')).toContainEqual(expect.objectContaining({ name: 'get_weather' }))
         } finally {
           await runtime.close()

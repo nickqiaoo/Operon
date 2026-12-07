@@ -1,10 +1,31 @@
+import { appExtensionDir, isAppExtensionRoot } from './app-extension-path.js'
+import { canvasPluginId, installCanvasAssets, isManagedCanvas } from './builtin-canvas.js'
+import { nativePluginConfig } from './plugin-mcp.js'
+import { pluginLogo } from './plugin-logo.js'
+import { resetAppConnections } from '../mcp-apps/host.js'
 import { LocalEnvironment } from 'operon-agents'
-import { loadMarketplace, loadMarketplaceEntryDetails, materializeGithubRepo, parseGithubMarketplaceSource, type MarketplaceEntry, type MarketplaceEntryDetails, type PluginSummary } from 'operon-agents/advanced'
+import {
+  loadMarketplace,
+  loadMarketplaceEntryDetails,
+  materializeGithubRepo,
+  parseGithubMarketplaceSource,
+  type MarketplaceEntry,
+  type MarketplaceEntryDetails,
+  type PluginSummary,
+} from 'operon-agents/advanced'
 import { mcpOAuthSettings, serverFromConfig, type MCPTool, type McpOAuthClientSettings } from 'operon-agents/mcp'
 import { access, cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { HARNESS_HOME_DIR } from './paths.js'
-import { beginMcpAuth, cancelMcpAuth, disconnectMcp, hasMcpTokens, mcpAuthPending, mcpOAuthService, type BeginMcpAuthResult } from './mcp-oauth.js'
+import {
+  beginMcpAuth,
+  cancelMcpAuth,
+  disconnectMcp,
+  hasMcpTokens,
+  mcpAuthPending,
+  mcpOAuthService,
+  type BeginMcpAuthResult,
+} from './mcp-oauth.js'
 import { resolvePluginApp } from '../connectors/registry.js'
 import {
   OperonPluginManager,
@@ -31,6 +52,7 @@ export const pluginManager = new OperonPluginManager({
   environment: pluginEnvironment,
   homeDir: HARNESS_HOME_DIR,
   appResolver: resolvePluginApp,
+  nativeProjection: (target) => nativePluginConfig(target),
 })
 let loadOnce: Promise<void> | undefined
 
@@ -42,6 +64,11 @@ let loadOnce: Promise<void> | undefined
 export async function ensurePluginsLoaded(): Promise<void> {
   loadOnce ??= pluginManager
     .load()
+    .then(async () => {
+      const root = await installCanvasAssets()
+      const existing = pluginManager.get(canvasPluginId)
+      if (!existing) await pluginManager.install(root)
+    })
     .then(() => moveInstallsOutOfCache())
     .then(() => resyncPluginSkills())
   await loadOnce
@@ -59,7 +86,9 @@ async function moveInstallsOutOfCache(): Promise<void> {
     try {
       const src = (await isFile(record.root)) ? record.root : await locateInCurrentCache(record.root)
       if (src === null) {
-        console.warn(`[plugins] "${record.id}" points at a pruned marketplace cache and is no longer in the marketplace`)
+        console.warn(
+          `[plugins] "${record.id}" points at a pruned marketplace cache and is no longer in the marketplace`,
+        )
         continue
       }
       await pluginManager.install(await copyIntoStore(src))
@@ -74,12 +103,21 @@ async function locateInCurrentCache(staleRoot: string): Promise<string | null> {
   const [key, ...rest] = relative(MARKETPLACE_CACHE_ROOT, staleRoot).split(sep)
   // `<key>/<timestamp>/<repo>/<path>` since the cache was versioned; `<key>/<repo>/<path>` before.
   const inRepo = /^\d+$/.test(rest[0] ?? '') ? rest.slice(2) : rest.slice(1)
-  const gh = BUILTIN_MARKETPLACES
-    .map((source) => parseGithubMarketplaceSource(source))
-    .find((candidate) => candidate !== undefined && marketplaceCacheKey(candidate) === key)
+  const gh = BUILTIN_MARKETPLACES.map((source) => parseGithubMarketplaceSource(source)).find(
+    (candidate) => candidate !== undefined && marketplaceCacheKey(candidate) === key,
+  )
   if (gh === undefined || inRepo.length === 0) return null
   const candidate = join(await ensureMarketplaceRepo(gh), ...inRepo)
   return (await isFile(candidate)) ? candidate : null
+}
+
+export async function pluginLinkId(id: string) {
+  const root = pluginManager.get(id)?.root
+  if (!root || !resolve(root).startsWith(resolve(PLUGIN_STORE_ROOT) + sep)) return id
+  const key = relative(PLUGIN_STORE_ROOT, root).split(sep)[0]
+  const meta = JSON.parse(await readFile(join(MARKETPLACE_CACHE_ROOT, key + '.json'), 'utf8'))
+  const manifest = JSON.parse(await readFile(join(meta.root, '.agents/plugins/marketplace.json'), 'utf8'))
+  return typeof manifest.name === 'string' ? id + '@' + manifest.name : undefined
 }
 
 function isInMarketplaceCache(path: string): boolean {
@@ -119,6 +157,9 @@ export interface OperonPluginDTO {
   id: string
   displayName: string
   version?: string
+  description?: string
+  logo?: string
+  builtIn?: boolean
   enabled: boolean
   state: 'ok' | 'error'
   skillCount: number
@@ -270,9 +311,22 @@ function toEntryDTO(e: MarketplaceEntry): OperonMarketplaceEntryDTO {
 }
 
 // ── Management (session-independent) ─────────────────────────────────────────
+async function decoratePluginDTO(p: PluginSummary): Promise<OperonPluginDTO> {
+  const record = pluginManager.get(p.id)
+  const manifest = record?.manifest
+  const description = manifest?.interface?.shortDescription ?? manifest?.description
+  const logo = await pluginLogo(record?.root)
+  return {
+    ...toPluginDTO(p),
+    ...(description ? { description } : {}),
+    ...(logo ? { logo } : {}),
+    ...(p.id === canvasPluginId ? { builtIn: true } : {}),
+  }
+}
+
 export async function listPlugins(): Promise<OperonPluginDTO[]> {
   await ensurePluginsLoaded()
-  return pluginManager.summaries().map(toPluginDTO)
+  return Promise.all(pluginManager.summaries().map(decoratePluginDTO))
 }
 
 export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | null> {
@@ -285,6 +339,7 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
   const tagline = iface?.shortDescription ?? manifest?.description
   const longDesc = iface?.longDescription
   const description = longDesc && longDesc !== tagline ? longDesc : undefined
+  const logo = await pluginLogo(info.root)
   // The typed manifest only exposes a few interface fields; category / developer / brand color /
   // example prompts live in the raw Codex manifest, so read it straight from the plugin root.
   const extra = await readCodexInterface(info.root)
@@ -294,6 +349,8 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
   const mcpServers = pluginManager.mcpServerInfos(id)
   return {
     ...toPluginDTO(info),
+    ...(logo ? { logo } : {}),
+    ...(id === canvasPluginId ? { builtIn: true } : {}),
     ...(tagline ? { tagline } : {}),
     ...(description ? { description } : {}),
     ...(homepage ? { homepage } : {}),
@@ -307,9 +364,18 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
     ...(info.installedAt ? { installedAt: info.installedAt } : {}),
     ...(info.updatedAt ? { updatedAt: info.updatedAt } : {}),
     mcpServers: mcpServers.map((s) => {
-      const requiresAuth = s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http')
+      const requiresAuth =
+        !isManagedCanvas(id, info.root, s.name) &&
+        (s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http'))
       const authenticated = requiresAuth && s.url !== undefined ? hasMcpTokens(s.runtimeName, s.url) : false
-      return { name: s.name, enabled: s.enabled, transport: s.transport, requiresAuth, authenticated, pending: mcpAuthPending(id, s.name) }
+      return {
+        name: s.name,
+        enabled: s.enabled,
+        transport: s.transport,
+        requiresAuth,
+        authenticated,
+        pending: mcpAuthPending(id, s.name),
+      }
     }),
     apps: pluginManager.apps(id).map((app) => ({
       alias: app.alias,
@@ -344,7 +410,9 @@ export async function getMcpAuthStatus(id: string): Promise<OperonMcpAuthServerD
   if (info === undefined) return []
   const oauthServers = await readMcpOAuthServers(info.root)
   return pluginManager.mcpServerInfos(id).map((s) => {
-    const requiresAuth = s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http')
+    const requiresAuth =
+      !isManagedCanvas(id, info.root, s.name) &&
+      (s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http'))
     const authenticated = requiresAuth && s.url !== undefined ? hasMcpTokens(s.runtimeName, s.url) : false
     return { server: s.name, requiresAuth, authenticated, pending: mcpAuthPending(id, s.name) }
   })
@@ -382,7 +450,8 @@ export async function getMcpServerTools(id: string, server: string): Promise<Ope
   }
 }
 
-const WRITE_VERB = /^(create|update|delete|remove|add|set|move|archive|assign|close|reopen|comment|post|patch|write|upload|edit|rename|convert|send|start|stop|cancel|approve|reject|merge|link|unlink|import|export|sync|trigger|run|execute)/i
+const WRITE_VERB =
+  /^(create|update|delete|remove|add|set|move|archive|assign|close|reopen|comment|post|patch|write|upload|edit|rename|convert|send|start|stop|cancel|approve|reject|merge|link|unlink|import|export|sync|trigger|run|execute)/i
 
 function isWriteTool(tool: MCPTool): boolean {
   const ann = tool['annotations']
@@ -515,8 +584,9 @@ function extractCodexInterface(manifest: Record<string, unknown>): CodexInterfac
   const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : undefined)
   const rec = isRecord(manifest['interface']) ? manifest['interface'] : {}
   const rawPrompt = rec['defaultPrompt']
-  const examplePrompts = (Array.isArray(rawPrompt) ? rawPrompt : typeof rawPrompt === 'string' ? [rawPrompt] : [])
-    .filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
+  const examplePrompts = (
+    Array.isArray(rawPrompt) ? rawPrompt : typeof rawPrompt === 'string' ? [rawPrompt] : []
+  ).filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
   return {
     category: str(rec['category']),
     developer: str(rec['developerName']),
@@ -538,6 +608,7 @@ function skillDisplayName(p: string): string {
 export async function installPlugin(source: string): Promise<OperonPluginDTO> {
   await ensurePluginsLoaded()
   const record = await pluginManager.install(isInMarketplaceCache(source) ? await copyIntoStore(source) : source)
+  resetAppConnections()
   await resyncPluginSkills()
   const summary = pluginManager.summaries().find((p) => p.id === record.id)
   if (!summary) throw new Error(`Plugin "${record.id}" installed but missing from summaries`)
@@ -547,21 +618,28 @@ export async function installPlugin(source: string): Promise<OperonPluginDTO> {
 export async function setPluginEnabled(id: string, enabled: boolean): Promise<void> {
   await ensurePluginsLoaded()
   await pluginManager.setEnabled(id, enabled)
+  resetAppConnections()
   await resyncPluginSkills()
 }
 
 export async function setPluginMcpEnabled(id: string, server: string, enabled: boolean): Promise<void> {
   await ensurePluginsLoaded()
   await pluginManager.setMcpServerEnabled(id, server, enabled)
+  resetAppConnections()
 }
 
-export async function removePlugin(id: string): Promise<void> {
+export async function removePlugin(id: string, opts?: { keepAppExtensionDir?: boolean }): Promise<void> {
   await ensurePluginsLoaded()
+  if (id === canvasPluginId) throw new Error('Built-in plugins cannot be removed.')
   const root = pluginManager.get(id)?.root
   await pluginManager.remove(id)
+  resetAppConnections()
   // The store copy is ours; a plugin installed from any other local path is left alone.
   if (root !== undefined && resolve(root).startsWith(resolve(PLUGIN_STORE_ROOT) + sep)) {
     await rm(root, { recursive: true, force: true })
+  }
+  if (!opts?.keepAppExtensionDir && isAppExtensionRoot(root)) {
+    await rm(join(appExtensionDir, id), { recursive: true, force: true })
   }
   await resyncPluginSkills()
 }
@@ -569,6 +647,7 @@ export async function removePlugin(id: string): Promise<void> {
 export async function reloadPlugins(): Promise<void> {
   await ensurePluginsLoaded()
   await pluginManager.reload()
+  resetAppConnections()
   await resyncPluginSkills()
 }
 
@@ -580,7 +659,11 @@ export async function reloadPlugins(): Promise<void> {
  */
 export async function browseMarketplaces(
   explicitSource?: string,
-): Promise<{ sources: string[]; entries: OperonMarketplaceEntryDTO[]; errors: Array<{ source: string; message: string }> }> {
+): Promise<{
+  sources: string[]
+  entries: OperonMarketplaceEntryDTO[]
+  errors: Array<{ source: string; message: string }>
+}> {
   const sources = explicitSource ? [explicitSource] : [...BUILTIN_MARKETPLACES]
   const entries: OperonMarketplaceEntryDTO[] = []
   const errors: Array<{ source: string; message: string }> = []
@@ -640,7 +723,8 @@ async function readApiMarketplaceIds(repoDir: string): Promise<Set<string> | und
   }
   try {
     const parsed: unknown = JSON.parse(raw)
-    const plugins = typeof parsed === 'object' && parsed !== null ? (parsed as { plugins?: unknown }).plugins : undefined
+    const plugins =
+      typeof parsed === 'object' && parsed !== null ? (parsed as { plugins?: unknown }).plugins : undefined
     if (!Array.isArray(plugins)) return undefined
     const ids = new Set<string>()
     for (const plugin of plugins) {
@@ -660,11 +744,13 @@ async function assessMarketplaceApps(
   const apps = await readCodexPluginApps(root)
   if (apps.length === 0) return undefined
   const mcpServers = await readCodexDeclaredMcpServerNames(root)
-  const resolutions = await Promise.all(apps.map(async (app) => (
-    mcpServers.has(app.alias)
-      ? { support: 'supported' as const, reason: 'The plugin provides its own MCP server.' }
-      : resolvePluginApp(app)
-  )))
+  const resolutions = await Promise.all(
+    apps.map(async (app) =>
+      mcpServers.has(app.alias)
+        ? { support: 'supported' as const, reason: 'The plugin provides its own MCP server.' }
+        : resolvePluginApp(app),
+    ),
+  )
   const required = apps
     .map((app, index) => ({ app, resolution: resolutions[index]! }))
     .filter(({ app }) => app.required)
@@ -698,7 +784,10 @@ async function ensureMarketplaceRepo(gh: { owner: string; repo: string; ref?: st
   const key = marketplaceCacheKey(gh)
   let cached: { root: string; at: number } | undefined
   try {
-    const meta = JSON.parse(await readFile(join(MARKETPLACE_CACHE_ROOT, `${key}.json`), 'utf8')) as { root: string; at: number }
+    const meta = JSON.parse(await readFile(join(MARKETPLACE_CACHE_ROOT, `${key}.json`), 'utf8')) as {
+      root: string
+      at: number
+    }
     await access(meta.root)
     cached = meta
   } catch {
@@ -875,11 +964,14 @@ async function readMarketplaceMcpServers(root: string): Promise<OperonMarketplac
       const parsed: unknown = JSON.parse(await readFile(join(root, candidate), 'utf8'))
       const servers = isRecord(parsed) ? parsed['mcpServers'] : undefined
       if (!isRecord(servers)) continue
-      out.push(...Object.entries(servers).map(([name, cfg]) => {
-        const rec = isRecord(cfg) ? cfg : {}
-        const transport: 'stdio' | 'http' = rec['type'] === 'http' || typeof rec['url'] === 'string' ? 'http' : 'stdio'
-        return { name, transport, requiresAuth: 'oauth_resource' in rec || 'oauth' in rec || transport === 'http' }
-      }))
+      out.push(
+        ...Object.entries(servers).map(([name, cfg]) => {
+          const rec = isRecord(cfg) ? cfg : {}
+          const transport: 'stdio' | 'http' =
+            rec['type'] === 'http' || typeof rec['url'] === 'string' ? 'http' : 'stdio'
+          return { name, transport, requiresAuth: 'oauth_resource' in rec || 'oauth' in rec || transport === 'http' }
+        }),
+      )
       break
     } catch {
       // try next candidate

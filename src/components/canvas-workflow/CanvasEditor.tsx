@@ -65,6 +65,8 @@ interface CanvasEditorProps {
   onDuplicateNodes?: (nodeIds: string[]) => void
   onAddNodeAtPosition?: (type: CreatableNodeType, position: XYPosition) => void
   onAutoLayout?: () => void
+  /** A preview nobody edits: no toolbar, menus, shortcuts, dragging or connecting. */
+  readOnly?: boolean
 }
 
 function CanvasEditorInner({
@@ -85,6 +87,7 @@ function CanvasEditorInner({
   onAddNodeAtPosition,
   onAutoLayout,
   onNodeDragStop,
+  readOnly = false,
 }: CanvasEditorProps) {
   const nodeTypes = useMemo(
     () => ({
@@ -195,9 +198,15 @@ function CanvasEditorInner({
   const visible = usePageVisible()
   const paletteTrigger = useRef<HTMLButtonElement>(null)
   const [palette, setPalette] = useState(nodes.length === 0)
+  const hasNodes = nodes.length > 0
+  // Opened for an empty canvas; a graph that arrives after mount closes it again.
+  useEffect(() => {
+    if (hasNodes) setPalette(false)
+  }, [hasNodes])
   const [focused, setFocused] = useState(false)
   // Keyboard shortcuts
   useEffect(() => {
+    if (readOnly) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         !visible ||
@@ -237,7 +246,7 @@ function CanvasEditorInner({
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [visible, palette, containerRef, nodes, onNodesChange, onDuplicateNodes])
+  }, [readOnly, visible, palette, containerRef, nodes, onNodesChange, onDuplicateNodes])
 
   // Check if the context menu node can have "Continue Session"
   const showContinueSession =
@@ -279,16 +288,19 @@ function CanvasEditorInner({
           onPaneClick?.()
         }}
         onNodeDragStop={(event, node) => onNodeDragStop?.(event, node)}
-        onNodeContextMenu={handleNodeContextMenu}
-        onPaneContextMenu={handlePaneContextMenu}
+        onNodeContextMenu={readOnly ? undefined : handleNodeContextMenu}
+        onPaneContextMenu={readOnly ? undefined : handlePaneContextMenu}
         proOptions={{ hideAttribution: true }}
         nodeTypes={nodeTypes}
         fitView
-        deleteKeyCode={visible && focused ? ["Backspace", "Delete"] : null}
+        deleteKeyCode={!readOnly && visible && focused ? ["Backspace", "Delete"] : null}
         panOnScroll
         panOnScrollMode={PanOnScrollMode.Free}
         zoomActivationKeyCode="Meta"
-        selectionOnDrag
+        selectionOnDrag={!readOnly}
+        nodesDraggable={!readOnly}
+        nodesConnectable={!readOnly}
+        elementsSelectable={!readOnly}
         defaultEdgeOptions={{
           animated: false,
           style: { strokeWidth: 2 },
@@ -309,40 +321,42 @@ function CanvasEditorInner({
       </ReactFlow>
 
       {/* Floating toolbar */}
-      <div className="absolute top-3 left-3 z-10 flex items-center gap-1 rounded-lg border border-border/40 bg-background/80 backdrop-blur-sm shadow-card px-1 py-1">
-        <button
-          type="button"
-          ref={paletteTrigger}
-          className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-row-hover"
-          aria-expanded={palette}
-          onClick={() => setPalette(!palette)}
-        >
-          <Plus className="size-3.5" />
-          {intl.formatMessage({ id: "canvas.palette.title", defaultMessage: "Add node" })}
-        </button>
-        {palette && (
-          <div className="absolute left-0 top-full mt-1 max-h-[60vh] w-max min-w-48 overflow-auto rounded-xl border border-border/60 bg-popover p-1 shadow-float dark:border-border/35">
-            <NodePalette onAddNode={onAddNode} />
-          </div>
-        )}
-        <button
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
-          onClick={() => onAutoLayout?.()}
-          title={intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto Layout" })}
-        >
-          <LayoutGrid className="h-3.5 w-3.5" />
-          <span>{intl.formatMessage({ id: "canvas.toolbar.layout", defaultMessage: "Layout" })}</span>
-        </button>
-        <div className="w-px h-4 bg-border/40" />
-        <button
-          className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
-          onClick={() => fitView({ padding: 0.2, duration: 300 })}
-          title={intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit View" })}
-        >
-          <Maximize className="h-3.5 w-3.5" />
-          <span>{intl.formatMessage({ id: "canvas.toolbar.fit", defaultMessage: "Fit" })}</span>
-        </button>
-      </div>
+      {!readOnly && (
+        <div className="absolute top-3 left-3 z-10 flex items-center gap-1 rounded-lg border border-border/40 bg-background/80 backdrop-blur-sm shadow-card px-1 py-1">
+          <button
+            type="button"
+            ref={paletteTrigger}
+            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs hover:bg-row-hover"
+            aria-expanded={palette}
+            onClick={() => setPalette(!palette)}
+          >
+            <Plus className="size-3.5" />
+            {intl.formatMessage({ id: "canvas.palette.title", defaultMessage: "Add node" })}
+          </button>
+          {palette && (
+            <div className="absolute left-0 top-full mt-1 max-h-[60vh] w-max min-w-48 overflow-auto rounded-xl border border-border/60 bg-popover p-1 shadow-float dark:border-border/35">
+              <NodePalette onAddNode={onAddNode} />
+            </div>
+          )}
+          <button
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
+            onClick={() => onAutoLayout?.()}
+            title={intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto Layout" })}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>{intl.formatMessage({ id: "canvas.toolbar.layout", defaultMessage: "Layout" })}</span>
+          </button>
+          <div className="w-px h-4 bg-border/40" />
+          <button
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
+            onClick={() => fitView({ padding: 0.2, duration: 300 })}
+            title={intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit View" })}
+          >
+            <Maximize className="h-3.5 w-3.5" />
+            <span>{intl.formatMessage({ id: "canvas.toolbar.fit", defaultMessage: "Fit" })}</span>
+          </button>
+        </div>
+      )}
 
       {/* Context menu */}
       {contextMenu && (

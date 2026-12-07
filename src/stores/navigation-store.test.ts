@@ -20,13 +20,13 @@ describe("full-screen page stack", () => {
   it("keeps selections across views and records every destination", () => {
     initial.selectSchedule(7)
     initial.selectPlugins({ section: "skills", skill: { name: "example", scope: "global" } })
-    initial.selectWorkflow(9)
+    initial.showMain({ kind: "apps" })
     initial.setScheduleEditor({ kind: "edit", id: 7 })
     expect(useNavigationStore.getState()).toMatchObject({
-      main: { kind: "schedule" }, workflowId: 9, scheduleJobId: 7, scheduleEditor: { kind: "edit", id: 7 },
+      main: { kind: "schedule" }, scheduleJobId: 7, scheduleEditor: { kind: "edit", id: 7 },
       pluginsView: { section: "skills", skill: { name: "example", scope: "global" } },
     })
-    expect([...useNavigationStore.getState().visited]).toEqual(["workbench", "schedule", "plugins", "canvas"])
+    expect([...useNavigationStore.getState().visited]).toEqual(["workbench", "schedule", "plugins", "apps"])
   })
 
   it("leaves the state untouched when closing a page that is not open", () => {

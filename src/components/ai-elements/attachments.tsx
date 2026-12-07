@@ -6,6 +6,7 @@ import {
   AttachmentActions,
   AttachmentMedia,
 } from "@/components/ui/attachment";
+import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
 import { ImageViewer } from "@/components/ai-elements/image-viewer";
 import { cn } from "@/lib/utils";
@@ -203,7 +204,6 @@ export const AttachmentPreview = ({
 }: AttachmentPreviewProps) => {
   const { data, mediaCategory } = useAttachmentContext();
   const [imageOpen, setImageOpen] = useState(false);
-  const [textPreview, setTextPreview] = useState<string | null>(null);
   // Re-render once the base URL lands, so a stored attachment rendered before
   // the desktop port was known still gets its src.
   const [baseUrlReady, setBaseUrlReady] = useState(() => getBaseUrlSync() !== null);
@@ -237,22 +237,28 @@ export const AttachmentPreview = ({
     };
   }, [baseUrlReady]);
 
-  useEffect(() => {
-    if (mediaCategory === "document" && data.type === "file") {
-      if (typeof data.content === "string") {
-        setTextPreview(data.content.slice(0, 200));
-      } else if (
-        data.url &&
-        data.mediaType?.startsWith("text/") &&
-        !data.url.startsWith("file:")
-      ) {
-        fetch(data.url)
-          .then((res) => res.text())
-          .then((text) => setTextPreview(text.slice(0, 200))) // Limit preview length
-          .catch(() => setTextPreview(null));
+  const textFile = mediaCategory === "document" && data.type === "file" ? data : undefined;
+  const inlineText = textFile?.content;
+  const textUrl = textFile?.mediaType?.startsWith("text/") ? textFile.url : undefined;
+  const preview = useQuery({
+    queryKey: ["attachment-text-preview", transport.nodeId ?? "local", textUrl],
+    enabled: typeof inlineText !== "string" && !!textUrl && !textUrl.startsWith("file:"),
+    queryFn: async () => {
+      if (!textUrl) return "";
+      const read = window.electronAPI?.readRemoteAttachment;
+      if (read && /^https?:\/\//i.test(textUrl)) {
+        const { bytes } = await read(textUrl, "text");
+        return new TextDecoder().decode(bytes).slice(0, 200);
       }
-    }
-  }, [data, mediaCategory]);
+      await transport.baseUrl();
+      const resolved = resolveAttachmentUrl(textUrl, transport);
+      if (!resolved) throw Error("Attachment unavailable");
+      const response = await fetch(resolved);
+      if (!response.ok) throw Error("Attachment unavailable");
+      return (await response.text()).slice(0, 200);
+    },
+  });
+  const textPreview = typeof inlineText === "string" ? inlineText.slice(0, 200) : preview.data;
 
   if (mediaCategory === "image" && mediaSrc) {
     return (

@@ -1,3 +1,6 @@
+export const MAX_APP_NODE_CONCURRENCY = 16
+export const DEFAULT_APP_NODE_CONCURRENCY = 4
+
 /** Default wall-clock budget for deterministic nodes (shell / http / code). */
 export const DEFAULT_NODE_TIMEOUT_MS = 30_000
 

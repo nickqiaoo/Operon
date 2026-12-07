@@ -1,3 +1,5 @@
+import { builtinConfig } from './builtin-canvas.js'
+import { pluginLaunchConfig } from './plugin-launch.js'
 import type { McpServerConfig } from 'operon-agents'
 import { PluginManager } from 'operon-agents/advanced'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
@@ -51,6 +53,7 @@ export interface OperonPluginMcpServerInfo {
 type BasePluginManagerOptions = ConstructorParameters<typeof PluginManager>[0]
 
 export interface OperonPluginManagerOptions extends BasePluginManagerOptions {
+  nativeProjection?: (target: PluginMcpServerExport) => McpServerConfig
   appResolver?: (app: CodexPluginAppRef) => Promise<PluginAppResolution>
 }
 
@@ -62,6 +65,7 @@ const MANIFEST_CANDIDATES = ['.codex-plugin/plugin.json', 'agents.plugin.json', 
  * projects compatible App Connectors into ordinary namespaced MCP configs.
  */
 export class OperonPluginManager extends PluginManager {
+  private readonly nativeProjection: OperonPluginManagerOptions['nativeProjection']
   private readonly appResolver: (app: CodexPluginAppRef) => Promise<PluginAppResolution>
   private readonly appStatePath: string
   private appRuntime = new Map<string, PluginAppRuntime>()
@@ -69,8 +73,9 @@ export class OperonPluginManager extends PluginManager {
   private persistedStateLoaded?: Promise<void>
 
   constructor(options: OperonPluginManagerOptions) {
-    const { appResolver = resolvePluginApp, ...baseOptions } = options
+    const { appResolver = resolvePluginApp, nativeProjection, ...baseOptions } = options
     super(baseOptions)
+    this.nativeProjection = nativeProjection
     this.appResolver = appResolver
     this.appStatePath = join(options.homeDir, 'plugins', 'app-mcp-state.json')
   }
@@ -168,19 +173,11 @@ export class OperonPluginManager extends PluginManager {
   }
 
   override mcpServerConfigs(): Record<string, McpServerConfig> {
-    const out = super.mcpServerConfigs()
-    for (const id of this.blockedPluginIds()) {
-      const prefix = `plugin-${id}:`
-      for (const runtimeName of Object.keys(out)) {
-        if (runtimeName.startsWith(prefix)) delete out[runtimeName]
-      }
-    }
-    for (const record of this.list()) {
-      if (!record.enabled || record.state !== 'ok' || this.isBlocked(record.id)) continue
-      for (const [name, server] of Object.entries(this.appRuntime.get(record.id)?.dynamicMcpServers ?? {})) {
-        if (!this.isMcpServerEnabled(record.id, name)) continue
-        out[runtimeName(record.id, name)] = { ...server.config, enabled: true }
-      }
+    const out: Record<string, McpServerConfig> = {}
+    // Single-server projection applies the same launch settings for the native
+    // harness, external mounts and UI connections.
+    for (const entry of this.mcpServerExports(() => false)) {
+      out[entry.runtimeName] = { ...(this.nativeProjection?.(entry) ?? entry.config), enabled: true }
     }
     return out
   }
@@ -258,11 +255,23 @@ export class OperonPluginManager extends PluginManager {
     const declared = record.manifest?.mcpServers?.[server]
     if (declared !== undefined) {
       const enabled = record.capabilities?.mcpServers?.[server]?.enabled ?? declared.enabled !== false
-      return enabled ? { runtimeName: runtimeName(key, server), config: declared } : undefined
+      if (!enabled) return undefined
+      return {
+        runtimeName: runtimeName(key, server),
+        config: pluginLaunchConfig(
+          builtinConfig(key, record.root, server, declared),
+          record.root,
+          process.execPath,
+          !!process.versions.electron,
+        ),
+      }
     }
     const config = this.appRuntime.get(key)?.dynamicMcpServers[server]?.config
     if (config === undefined || !this.isMcpServerEnabled(key, server)) return undefined
-    return { runtimeName: runtimeName(key, server), config }
+    return {
+      runtimeName: runtimeName(key, server),
+      config: pluginLaunchConfig(config, record.root, process.execPath, !!process.versions.electron),
+    }
   }
 
   private async refreshAppRuntime(): Promise<void> {
@@ -334,10 +343,6 @@ export class OperonPluginManager extends PluginManager {
 
   private isBlocked(id: string): boolean {
     return this.appRuntime.get(normalizeId(id))?.blockedApp !== undefined
-  }
-
-  private blockedPluginIds(): string[] {
-    return [...this.appRuntime.entries()].filter(([, state]) => state.blockedApp !== undefined).map(([id]) => id)
   }
 
   private isMcpServerEnabled(id: string, server: string, config?: McpServerConfig): boolean {

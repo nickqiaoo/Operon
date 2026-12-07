@@ -20,6 +20,8 @@ export interface TurnMetadata {
   /** For a subagent, session_id is not the ownership key; see resolveSessionId. */
   thread_source?: string;
   thread_id?: string;
+  /** Operon's conversation id (chatId), augmented by node-repl-mcp so Codex matches tab owners. */
+  operon_session_id?: string;
 }
 
 interface NodeReplLike {
@@ -41,6 +43,9 @@ export function getTurnMetadata(): TurnMetadata | undefined {
  */
 export function resolveSessionId(meta: TurnMetadata | undefined = getTurnMetadata()): string | undefined {
   if (meta?.thread_source === "subagent" && typeof meta.thread_id === "string") return meta.thread_id;
+  if (typeof meta?.operon_session_id === "string" && meta.operon_session_id.length > 0) {
+    return meta.operon_session_id;
+  }
   return typeof meta?.session_id === "string" ? meta.session_id : undefined;
 }
 

@@ -1,5 +1,6 @@
 import { useIntl } from "react-intl"
-import { AlertTriangle, FileText, Loader2, Blocks, Package } from "lucide-react"
+import { AlertTriangle, Loader2, Package } from "lucide-react"
+import { SkillIcon } from "@/components/icons/SkillIcon"
 import {
   NoPanelMatches,
   PanelList,
@@ -21,7 +22,7 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
   }
   const plugins = view.section === "plugins"
   const { installedQuery, entries, details } = usePluginCatalog(shown && plugins)
-  const skills = useInstalledSkills("global", undefined, shown && !plugins)
+  const skills = useInstalledSkills("global", undefined, shown && view.section === "skills")
   const query = plugins ? installedQuery : skills
   return (
     <PanelList title={intl.formatMessage({ id: "plugins.title", defaultMessage: "Plugins" })}>
@@ -39,10 +40,10 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
           <button
             type="button"
             className={panelEntry}
-            aria-current={!plugins && !view.skill ? "page" : undefined}
+            aria-current={view.section === "skills" && !view.skill ? "page" : undefined}
             onClick={() => select({ section: "skills", skill: null })}
           >
-            <Blocks className={panelIcon} />
+            <SkillIcon className={panelIcon} />
             {intl.formatMessage({ id: "settings.tab.skills", defaultMessage: "Skills" })}
           </button>
           <h3 className="heading-section px-2 pb-1 pt-4">
@@ -79,7 +80,7 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
                       aria-current={view.pluginId === p.id ? "page" : undefined}
                       onClick={() => select({ section: "plugins", pluginId: p.id })}
                     >
-                      <PluginLogo name={p.displayName} url={detail?.logoUrl} color={detail?.brandColor} size="sm" />
+                      <PluginLogo name={p.displayName} url={detail?.logoUrl ?? p.logo} color={detail?.brandColor} size="sm" />
                       <span className="truncate">{p.displayName}</span>
                       {!p.enabled && (
                         <span className="ml-auto text-[10px] text-muted-foreground">
@@ -100,7 +101,7 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
                     aria-current={view.skill?.scope === "global" && view.skill.name === s.name ? "page" : undefined}
                     onClick={() => select({ section: "skills", skill: { name: s.name, scope: "global" } })}
                   >
-                    <FileText className={panelIcon} />
+                    <SkillIcon className={panelIcon} />
                     <span className="truncate">{s.name}</span>
                   </button>
                 ))}

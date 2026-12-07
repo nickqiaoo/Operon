@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IntlProvider } from 'react-intl';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { UIMessage } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessagesList } from './MessagesList';
@@ -31,18 +32,21 @@ const reply: UIMessage = {
 };
 
 function render(messages: UIMessage[], status = 'ready') {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return renderToStaticMarkup(
-    <IntlProvider locale="en">
-      <MessagesList
-        messages={messages}
-        status={status}
-        onPermissionDecide={async () => true}
-        onSendTo={() => undefined}
-        onSendToTab={() => undefined}
-        currentChatId="c"
-        availableModels={[]}
-      />
-    </IntlProvider>,
+    <QueryClientProvider client={client}>
+      <IntlProvider locale="en">
+        <MessagesList
+          messages={messages}
+          status={status}
+          onPermissionDecide={async () => true}
+          onSendTo={() => undefined}
+          onSendToTab={() => undefined}
+          currentChatId="c"
+          availableModels={[]}
+        />
+      </IntlProvider>
+    </QueryClientProvider>,
   );
 }
 

@@ -7,7 +7,7 @@ import { getComputerUseConfig } from './computer-use-config.js'
 import { getChromeUseConfig } from './chrome-use-config.js'
 import type { AgentMcpContext } from './ai/types.js'
 import { getApiToken, isApiTokenAuthDisabled } from './api-token.js'
-import { listPluginMcpMounts } from './operon-runtime/plugin-mcp.js'
+import { gatewayUrl, listPluginMcpMounts } from './operon-runtime/plugin-mcp.js'
 
 const DATA_DIR = process.env.OPERON_DATA_DIR || path.join(getOperonHome(), 'data')
 const MCP_CONFIG_PATH = path.join(DATA_DIR, 'mcp-servers.json')
@@ -97,9 +97,8 @@ function formatMcpServerTarget(entry: McpServerEntry): string {
  * first-party servers (memory, task board, …) go on top. Shared by chats and the assistant's
  * workers, so both see the same services under the same names.
  */
-export function userMcpServersForCli(providerId: string): McpServersConfig {
+export function userMcpServersForCli(providerId: string, chatId?: number | string): McpServersConfig {
   const servers = getMcpServers()
-  const appPort = process.env.OPERON_PORT ?? '3100'
 
   // Drop legacy first-party names even if they exist in the persisted config.
   // The old bridge names point at removed routes; task_board was superseded by
@@ -143,9 +142,8 @@ export function userMcpServersForCli(providerId: string): McpServersConfig {
       // A gateway URL never encodes sign-in state: changing it would change the session-reuse
       // fingerprint and rebuild the whole agent session on login. The gateway pushes
       // `tools/list_changed` instead (see routes/mcp-gateway.ts).
-      servers[mount.name] = mount.kind === 'direct'
-        ? mount.entry
-        : { type: 'http', url: withApiToken(`http://127.0.0.1:${appPort}/api/mcp-gateway/${mount.name}`) }
+      servers[mount.name] =
+        mount.kind === 'direct' ? mount.entry : { type: 'http', url: withApiToken(gatewayUrl(mount.name, chatId)) }
     }
   }
   return servers
@@ -164,7 +162,7 @@ export function buildMcpServersForCli(
    *  the CLI name `providerId` carries. Included in the external agent registration URL. */
   callerProviderId?: string,
 ): McpServersConfig | undefined {
-  const servers = userMcpServersForCli(providerId)
+  const servers = userMcpServersForCli(providerId, providerId === 'opencode' ? undefined : options?.chatId)
   const appPort = process.env.OPERON_PORT ?? '3100'
 
   if (getEmbeddingConfig()?.enabled) {

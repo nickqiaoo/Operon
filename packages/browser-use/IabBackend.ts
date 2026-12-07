@@ -207,6 +207,8 @@ interface LeasedTab {
 
 export interface IabBackendOptions {
   driver: CdpDriver;
+  /** Backend type advertised by `getInfo()`. Defaults to `"iab"`. */
+  type?: "iab" | "mcpapps";
   /**
    * Pin this backend to one session id. Normally leave it unset: unset means echo
    * mode, where a single backend serves every session.
@@ -353,10 +355,28 @@ export class IabBackend {
    * reaches the backend at all is by construction the right one. In echo mode
    * there is no door, so the per-tab check is the only gate there is.
    */
+  private isMcpApps(): boolean {
+    return this.opts.type === "mcpapps";
+  }
+
   private requireLeased(sessionId: string, tabId: number): void {
     if (!this.leaseOf(sessionId).has(tabId)) {
       throw new Error(`Tab ${tabId} is not part of this browser session`);
     }
+  }
+
+  private async ensureLeased(sessionId: string, tabId: number): Promise<void> {
+    if (this.leaseOf(sessionId).has(tabId)) return;
+    if (this.isMcpApps()) {
+      const owned = (await this.opts.driver.listTabs()).find(
+        (t) => t.id === tabId && t.owner === sessionId,
+      );
+      if (owned != null) {
+        this.leaseOf(sessionId).set(tabId, { origin: "user" });
+        return;
+      }
+    }
+    throw new Error(`Tab ${tabId} is not part of this browser session`);
   }
 
   /** Whether any session holds a lease on this tab, which is what decides
@@ -482,24 +502,47 @@ export class IabBackend {
     const asked = (params as { session_id?: unknown } | undefined)?.session_id;
     const operonSessionId =
       this.opts.sessionId ?? (typeof asked === "string" ? asked : undefined);
+    const backendType = this.opts.type ?? "iab";
     return {
       id: this.id,
-      name: this.opts.name ?? "operon",
-      type: "iab",
-      // Operon's browser is multi-tab by nature, so it advertises multiTab. In
-      // that mode the model-facing API funnels through Tabs.finalize();
-      // markDeliverable and markHandoff still exist on the internal class but are
-      // hidden from the API view.
-      apiSupportOverrides: {
-        "BrowserUser.claimTab": true,
-        "Tabs.content": true,
-        "Tabs.finalize": true,
-      },
-      capabilities: { browser: BROWSER_CAPABILITIES },
+      name: this.opts.name ?? (backendType === "mcpapps" ? "operon-mcp-apps" : "operon"),
+      type: backendType,
+      apiSupportOverrides:
+        backendType === "mcpapps"
+          ? {
+              "BrowserUser.claimTab": false,
+              "BrowserUser.history": false,
+              "BrowserUser.openTabs": false,
+              "Tab.back": false,
+              "Tab.close": false,
+              "Tab.forward": false,
+              "Tab.goto": false,
+              "Tab.reload": false,
+              "Tabs.content": false,
+              "Tabs.finalize": false,
+              "Tabs.new": false,
+            }
+          : {
+              "BrowserUser.claimTab": true,
+              "Tabs.content": true,
+              "Tabs.finalize": true,
+            },
+      capabilities:
+        backendType === "mcpapps"
+          ? {
+              tab: [
+                {
+                  id: "webmcp",
+                  description:
+                    "Fetch WebMCP tools registered by this app, then call them through the returned object.",
+                },
+              ],
+            }
+          : { browser: BROWSER_CAPABILITIES },
       metadata: {
         operonBuildFlavor: this.opts.buildFlavor ?? OPERON_BUILD_FLAVOR,
         ...this.opts.metadata,
-        // The ownership key. The SDK actively closes any IAB backend that does
+        // The ownership key. The SDK actively closes any IAB/mcpapps backend that does
         // not match the current session.
         ...(operonSessionId ? { operonSessionId } : {}),
       },
@@ -520,8 +563,11 @@ export class IabBackend {
     let tabId: number;
     if (target?.tabId != null) {
       tabId = reqTabId(target);
-      this.requireLeased(sessionId, tabId);
+      await this.ensureLeased(sessionId, tabId);
     } else {
+      if (this.isMcpApps()) {
+        throw new Error("executeCdp requires a tabId target");
+      }
       // Codex only auto-bootstraps a missing tab for Page.navigate with a string URL,
       // and only when this session has no selected/leased tab yet.
       const url =
@@ -650,14 +696,14 @@ export class IabBackend {
 
       attach: async (p) => {
         const tabId = reqTabId(p);
-        this.requireLeased(reqSession(p), tabId);
+        await this.ensureLeased(reqSession(p), tabId);
         await driver.attach(tabId);
         return null;
       },
       attachTarget: async (p) => {
         const sessionId = reqSession(p);
         const tabId = reqTabId(p);
-        this.requireLeased(sessionId, tabId);
+        await this.ensureLeased(sessionId, tabId);
         const targetId = reqNonEmptyString(p, "targetId", "attachTarget");
         const parentTargetId =
           isRecord(p) && typeof p.parentTargetId === "string"
@@ -736,6 +782,17 @@ export class IabBackend {
         const sessionId = reqSession(p);
         await this.waitForDisconnectedSessionRelease(sessionId);
         const lease = this.leaseOf(sessionId);
+        if (this.isMcpApps()) {
+          const owned = (await driver.listTabs()).filter((t) => t.owner === sessionId);
+          const liveIds = new Set(owned.map((t) => t.id));
+          for (const id of [...lease.keys()]) {
+            if (!liveIds.has(id)) lease.delete(id);
+          }
+          for (const tab of owned) {
+            if (!lease.has(tab.id)) lease.set(tab.id, { origin: "user" });
+          }
+          return owned;
+        }
         return (await driver.listTabs()).filter((t) => lease.has(t.id));
       },
 
@@ -750,6 +807,7 @@ export class IabBackend {
        * a single host, so the filter has to be explicit.
        */
       getUserTabs: async (p) => {
+        if (this.isMcpApps()) return [];
         const sessionId = reqSession(p);
         await this.waitForDisconnectedSessionRelease(sessionId);
         return (await driver.listTabs()).filter(
@@ -758,6 +816,9 @@ export class IabBackend {
       },
 
       createTab: async (p) => {
+        if (this.isMcpApps()) {
+          throw new Error("MCP App tabs cannot be created from the browser API");
+        }
         const sessionId = reqSession(p);
         await this.waitForDisconnectedSessionRelease(sessionId);
         const { url } = (p ?? {}) as { url?: string };
@@ -781,6 +842,9 @@ export class IabBackend {
       },
 
       closeTab: async (p) => {
+        if (this.isMcpApps()) {
+          throw new Error("MCP App tabs cannot be closed from the browser API");
+        }
         const sessionId = reqSession(p);
         const tabId = reqTabId(p);
         const lease = this.leases.get(sessionId);
@@ -909,7 +973,7 @@ export class IabBackend {
       moveMouse: async (p) => {
         const sessionId = reqSession(p);
         const tabId = reqTabId(p);
-        this.requireLeased(sessionId, tabId);
+        await this.ensureLeased(sessionId, tabId);
         if (!isRecord(p) || !isFiniteNumber(p.x) || !isFiniteNumber(p.y)) {
           throw new Error("moveMouse requires finite x and y coordinates");
         }

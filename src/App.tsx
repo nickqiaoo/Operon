@@ -19,10 +19,11 @@ import { AppShell } from "@/components/app-shell/AppShell"
 import { useGlobalShortcuts } from "@/lib/shortcuts/useGlobalShortcuts"
 import { SettingsPage } from "@/components/settings/SettingsPage"
 import { CronjobPage } from "@/components/cronjob/CronjobPage"
+import { AppsPage } from "@/components/mcp-apps/AppsNav"
+import { useAppLinks } from "@/lib/mcp-app-navigation"
 import { PluginsPage } from "@/components/plugins/PluginsPage"
 import { BoardPage } from "@/components/channel/BoardPage"
 import { SpecPage } from "@/components/spec/SpecPage"
-import { CanvasPage } from "@/components/canvas-workflow/CanvasPage"
 import { AssistantPage } from "@/components/assistant/AssistantPage"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
@@ -68,6 +69,7 @@ async function reloadAndActivateWorkspace(workspaceId: number): Promise<boolean>
 const logOpenWorkspaceError = (error: unknown) => console.error('Could not open workspace:', error)
 
 export default function App() {
+  useAppLinks()
   useTaskStream()
   useProjectTreeStream()
   useWorkspaceStoreSync(DESKTOP_WORKSPACE_SYNC)
@@ -319,7 +321,7 @@ export default function App() {
     const kind = mainView.kind
     if (previousMain.current === kind) return
     if (previousMain.current === "plugins") trackEvent("page_closed", { page: "plugins" })
-    if (kind === "schedule" || kind === "canvas" || kind === "plugins") {
+    if (kind === "schedule" || kind === "plugins") {
       trackEvent("page_opened", { page: kind === "schedule" ? "cronjob" : kind })
     }
     previousMain.current = kind
@@ -375,9 +377,7 @@ export default function App() {
           <KeepAliveView mounted={visited.has('schedule')} active={mainView.kind === 'schedule'} visible={mainView.kind === 'schedule' && !isPageOpen}>
             <CronjobPage onOpenChat={openChatFromPage} />
           </KeepAliveView>
-          <KeepAliveView mounted={visited.has('canvas')} active={mainView.kind === 'canvas'} visible={mainView.kind === 'canvas' && !isPageOpen}>
-            <CanvasPage onOpenChat={openChatFromPage} />
-          </KeepAliveView>
+          {mainView.kind === 'apps' && <AppsPage selection={mainView.selection} />}
           <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>
             <PluginsPage />
           </KeepAliveView>

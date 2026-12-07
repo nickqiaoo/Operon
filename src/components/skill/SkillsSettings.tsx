@@ -20,6 +20,7 @@ import {
 import type { InstalledSkill, SkillInfo, SkillManagedBy, SkillScope } from "@/types/skill"
 import { api } from "@/lib/api"
 import { invalidateInstalledSkills, refreshAvailableSkills, useAvailableSkills, useInstalledSkills, useSkillDetail } from "@/lib/skill-queries"
+import { SkillIcon } from "@/components/icons/SkillIcon"
 import { openPluginsPage } from "@/lib/open-settings"
 import { useProjectStore, type Project } from "@/stores/project-store"
 import { AgentBadges, AgentChips } from "./AgentBadges"
@@ -708,8 +709,8 @@ function SkillCard({
         "transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
       )}
     >
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-tint-muted text-tint">
-        <Package className="h-3.5 w-3.5" />
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/50">
+        <SkillIcon variant="color" className="h-5 w-5" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">

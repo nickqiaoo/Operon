@@ -63,7 +63,7 @@ test('navigation icons keep their size and alignment when the sidebar changes mo
   await page.setViewportSize({ width: 1280, height: 900 })
   const sidebar = page.getByTestId('left-sidebar')
   const measure = () => sidebar.evaluate(element => {
-    const labels = ['New chat', 'Assistant', 'Board', 'Channels', 'Projects', 'Workflow', 'Plugins', 'Schedule', 'Settings']
+    const labels = ['New chat', 'Assistant', 'Board', 'Channels', 'Projects', 'Apps', 'Plugins', 'Schedule', 'Settings']
     return labels.map(label => {
       const button = element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
       const icon = button.querySelector('svg')!.getBoundingClientRect()
@@ -153,7 +153,7 @@ test('sidebar labels and tooltips follow live language changes', async ({ page }
   await page.getByTestId('settings-back-button').click()
   const sidebar = page.getByTestId('left-sidebar')
   // The rail is icons in both modes: the names live in aria-label and tooltip.
-  for (const label of ['助理', '看板', '频道', '工作流', '插件', '定时任务', '设置']) {
+  for (const label of ['助理', '看板', '频道', '应用', '插件', '定时任务', '设置']) {
     await expect(sidebar.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
   await sidebar.getByRole('button', { name: '看板', exact: true }).hover()
@@ -174,7 +174,7 @@ test('sidebar labels and tooltips follow live language changes', async ({ page }
   await page.getByTestId('settings-tab-appearance').click()
   await page.getByTestId('settings-appearance-locale-en').click()
   await page.getByTestId('settings-back-button').click()
-  for (const label of ['Assistant', 'Board', 'Channels', 'Workflow', 'Plugins', 'Schedule', 'Settings']) {
+  for (const label of ['Assistant', 'Board', 'Channels', 'Apps', 'Plugins', 'Schedule', 'Settings']) {
     await expect(sidebar.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
   await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
@@ -185,7 +185,7 @@ test('collapsed sidebar keeps all navigation destinations directly accessible', 
   await page.setViewportSize({ width: 1280, height: 900 })
   await collapseSidebar(page)
   const sidebar = page.getByTestId('left-sidebar')
-  for (const name of ['Assistant', 'Board', 'Channels', 'Projects', 'Workflow', 'Plugins', 'Schedule', 'Settings']) {
+  for (const name of ['Assistant', 'Board', 'Channels', 'Projects', 'Apps', 'Plugins', 'Schedule', 'Settings']) {
     const button = sidebar.getByRole('button', { name, exact: true })
     await expect(button).toBeVisible()
     await expect(button).toHaveText('')
@@ -202,14 +202,14 @@ test('collapsed sidebar keeps all navigation destinations directly accessible', 
   await page.keyboard.press('Escape')
   // Off the workspace, expanding brings the panel out over the Assistant.
   await expandButton(page).click()
-  await expect(sidebar.getByRole('button', { name: 'Workflow', exact: true })).toHaveText('')
+  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveText('')
   await expect(page.getByTestId('project-tree')).toHaveAttribute('role', 'region')
 })
 
 test('the rail keeps one column of icons on short windows', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
   const sidebar = page.getByTestId('left-sidebar')
-  const buttons = ['Schedule', 'Plugins', 'Workflow', 'Settings'].map(name =>
+  const buttons = ['Schedule', 'Plugins', 'Apps', 'Settings'].map(name =>
     sidebar.getByRole('button', { name, exact: true }))
   const boxes = await Promise.all(buttons.map(async button => {
     await expect(button).toBeVisible()
@@ -581,15 +581,31 @@ test('each machine is an icon over the tree, and picking one slides its tree in'
 for (const [name, testId, landing] of [
   ['Schedule', 'schedule-list', 'Schedule a task'],
   ['Plugins', 'plugins-list', 'Plugins'],
-  ['Workflow', 'workflow-list', 'Workflows'],
+  ['Apps', 'apps-list', 'Apps'],
 ]) {
   test(`${name} shares the rail, supports a collapsed preview and returns to its landing page`, async ({ page }) => {
     const sidebar = page.getByTestId('left-sidebar')
     const trigger = page.getByTestId('sidebar-rail').getByRole('button', { name, exact: true })
     const panel = page.getByTestId(testId)
-    const workflow = { id: 101, name: 'Example workflow', nodes: [], edges: [], updatedAt: Date.now(), createdAt: Date.now() }
-    await page.route('**/api/canvas-workflows', route => route.fulfill({ json: { workflows: [workflow] } }))
-    await page.route('**/api/canvas-workflows/101', route => route.fulfill({ json: { workflow } }))
+    await page.route('**/api/mcp-apps', route => route.fulfill({ json: [{
+      id: 'example-app',
+      title: 'Example app',
+      mount: '/mcp-apps/example-app',
+      tools: [],
+      resources: ['ui://example/app'],
+      entrypoints: [{ type: 'global', tool: 'open', uri: 'ui://example/app' }],
+      displayModes: {},
+      declaresApp: true,
+      hasSettings: false,
+      hasMentions: false,
+      capabilities: {},
+    }] }))
+    await page.route('**/api/mcp-apps/example-app/resources/read', route => route.fulfill({
+      json: { html: '<!doctype html><html><body>Example app</body></html>', grant: 'test-grant' },
+    }))
+    await page.route('**/api/mcp-apps/example-app/tools/call', route => route.fulfill({
+      json: { content: [] },
+    }))
     await page.route('**/api/cronjobs', route => route.fulfill({ json: { cronjobs: [{
       id: 101, name: 'Example schedule', enabled: false, taskType: 'chat', prompt: 'Sample', schedule: {type: 'daily', time: '09:00', days: [1]},
     }] } }))
@@ -598,7 +614,7 @@ for (const [name, testId, landing] of [
     await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(292)
     await expect(page.getByTestId('project-tree')).toBeHidden()
     await expect(panel).toBeVisible()
-    await panel.getByRole('button', {name: name === 'Plugins' ? 'Skills' : name === 'Workflow' ? /^Example workflow$/ : /Example schedule/}).click()
+    await panel.getByRole('button', {name: name === 'Plugins' ? 'Skills' : name === 'Apps' ? /^Example app$/ : /Example schedule/}).click()
     await trigger.click()
     await expect(page.getByRole('heading', {name:landing,exact:true,level:1})).toBeVisible()
     await collapseSidebar(page)
@@ -654,89 +670,6 @@ test('schedule suggestions open a fresh prefilled form and Escape in search keep
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   await expect(trigger).toBeFocused()
-})
-
-test('workflow edits survive sidebar switching and canvas shortcuts respect focus', async ({page}) => {
-  const workflows = ['First graph','Second graph'].map((name,index) => ({
-    id:index+51,name,nodes:[],edges:[],createdAt:0,updatedAt:0,
-  }))
-  await page.route('**/api/canvas-workflows', route => route.fulfill({json:{workflows}}))
-  await page.route(/\/api\/canvas-workflows\/5[12]$/, route => {
-    const wf = workflows.find(w => route.request().url().endsWith('/'+w.id))!
-    if (route.request().method() === 'PUT') Object.assign(wf,route.request().postDataJSON())
-    return route.fulfill({json:{workflow:wf}})
-  })
-  const rail = page.getByTestId('sidebar-rail')
-  const panel = page.getByTestId('workflow-list')
-  await rail.getByRole('button',{name:'Workflow',exact:true}).click()
-  await panel.getByRole('button',{ name: 'First graph', exact: true }).click()
-  const template = page.getByRole('button', { name: 'Template node', exact: true })
-  await template.focus()
-  await page.keyboard.press('Escape')
-  await expect(template).toBeHidden()
-  await page.getByRole('button', { name: 'Add node', exact: true }).click()
-  await template.click()
-  await panel.getByRole('button',{ name: 'Second graph', exact: true }).click()
-  await panel.getByRole('button',{ name: 'First graph', exact: true }).click()
-  const nodes = page.locator('.react-flow__node')
-  await expect(nodes).toHaveCount(1)
-  await nodes.first().click()
-  await panel.getByRole('button',{name:'Search'}).click()
-  await page.keyboard.press('Control+a')
-  await page.keyboard.press('Control+d')
-  await page.keyboard.press('Delete')
-  await expect(nodes).toHaveCount(1)
-  await rail.getByRole('button',{name:'Schedule',exact:true}).click()
-  await page.keyboard.press('Backspace')
-  await rail.getByRole('button',{name:'Workflow',exact:true}).click()
-  await expect(nodes.first()).toBeVisible()
-  await nodes.first().click()
-  const drawer = page.locator('.shadow-drawer').filter({ hasText: 'Template Node' })
-  await expect(drawer).toHaveClass(/translate-x-0/)
-  await page.keyboard.press('Delete')
-  await expect(nodes).toHaveCount(0)
-  await expect(page.locator('.shadow-drawer.translate-x-0')).toHaveCount(0)
-  await page.route('**/api/canvas-workflows/51/execute', route =>
-    route.fulfill({ status: 503, json: { error: 'test start failure' } })
-  )
-  await page.getByRole('button', { name: 'Execute', exact: true }).click()
-  await expect(page.getByText('Could not start workflow', { exact: true })).toBeVisible()
-  await expect(page.locator('.shadow-drawer.translate-x-0')).toHaveCount(0)
-})
-
-test('New workflow offers the current project first and creates in the chosen project from a preview', async ({ page }) => {
-  const current = await seededProject(page)
-  const other = {
-    ...current, id: 702, name: 'Other project', rootPath: '/other',
-    workspaces: [{ ...current.workspaces[0], id: 703, worktreePath: '/other' }],
-  }
-  await page.route('**/api/projects?include=workspaces', route =>
-    route.fulfill({ json: { projects: [current, other] } })
-  )
-  const workflow = { id: 704, name: 'New graph', workspaceId: 703, nodes: [], edges: [], createdAt: 0, updatedAt: 0 }
-  await page.route('**/api/canvas-workflows', route =>
-    route.fulfill({ json: route.request().method() === 'POST' ? { workflow } : { workflows: [] } })
-  )
-  await page.route('**/api/canvas-workflows/704', route => route.fulfill({ json: { workflow } }))
-  await page.evaluate(id => localStorage.setItem('operon.workflowProjectFilter', String(id)), other.id)
-  await page.reload()
-  const rail = page.getByTestId('sidebar-rail').getByRole('button', { name: 'Workflow', exact: true })
-  await collapseSidebar(page)
-  await rail.hover()
-  const panel = page.getByTestId('workflow-list')
-  await expect(panel.getByText('No workflows yet.')).toBeVisible()
-  const trigger = panel.getByRole('button', { name: 'New workflow' })
-  await trigger.click()
-  const items = panel.getByRole('menuitem')
-  await expect(items).toHaveText([other.name, current.name])
-  await page.keyboard.press('Escape')
-  await expect(items).toHaveCount(0)
-  await expect(panel).toBeVisible()
-  await trigger.click()
-  const created = page.waitForRequest(req => req.url().endsWith('/api/canvas-workflows') && req.method() === 'POST')
-  await panel.getByRole('menuitem', { name: other.name, exact: true }).click()
-  expect((await created).postDataJSON().workspaceId).toBe(other.workspaces[0].id)
-  await expect(page.getByRole('button', { name: 'Add node', exact: true })).toBeVisible()
 })
 
 test('the Add dialog clears its install error when reopened', async ({ page }) => {

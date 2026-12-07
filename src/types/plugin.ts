@@ -5,6 +5,9 @@ export interface OperonPluginDTO {
   id: string
   displayName: string
   version?: string
+  description?: string
+  logo?: string
+  builtIn?: boolean
   enabled: boolean
   state: 'ok' | 'error'
   skillCount: number

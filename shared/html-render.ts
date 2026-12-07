@@ -1,3 +1,5 @@
+import type { AppCsp } from './mcp-apps'
+import { WEBMCP_SHIM_SCRIPT } from './webmcp-shim'
 /**
  * Visual replies: an agent publishes a self-contained HTML page with the
  * `html_render` tool (server/src/routes/visual-mcp.ts) and the chat shows it
@@ -280,6 +282,18 @@ if(window.ResizeObserver){var o=new ResizeObserver(z);o.observe(document.documen
 document.addEventListener("DOMContentLoaded",z);window.addEventListener("load",z);
 })();`
 
+/** The SDK owns the MCP Apps messages. Operon's CSS tokens use a separate
+ * message so a standard host-context update cannot clear the first-party theme. */
+const APP_THEME_MESSAGE = 'operon-app-theme'
+const APP_THEME_SCRIPT = `window.addEventListener("message",function(e){
+  if(e.source!==parent||e.data?.type!==${JSON.stringify(APP_THEME_MESSAGE)})return;
+  const style=document.getElementById("operon-theme");
+  if(style&&typeof e.data.css==="string")style.textContent=e.data.css;
+});`
+export function appThemeMessage(theme: HtmlRenderTheme) {
+  return { type: APP_THEME_MESSAGE, css: rootRule(theme) + BASE_CSS }
+}
+
 /**
  * Blanks comments and raw-text elements without shifting offsets, so the
  * `<head>` search below cannot land inside a script or a comment.
@@ -291,18 +305,45 @@ function blankNonMarkup(html: string): string {
   )
 }
 
+function declaredOrigins(value: unknown): string[] {
+  // Complete HTTPS origins only. CSP keywords and markup cannot come from manifest text.
+  if (!Array.isArray(value)) return []
+  return value.filter(
+    (origin): origin is string =>
+      typeof origin === 'string' && /^https:\/\/(?:\*\.)?[a-z0-9.-]+(?::[0-9]+)?$/i.test(origin),
+  )
+}
+
+export function appPolicy(csp: AppCsp): string {
+  const resources = declaredOrigins(csp.resourceDomains)
+  const connect = declaredOrigins(csp.connectDomains)
+  const frames = declaredOrigins(csp.frameDomains)
+  return HTML_RENDER_CSP.split('; ')
+    .map((directive) => {
+      const [name, ...sources] = directive.split(' ')
+      if (name === 'connect-src') return [name, ...(connect.length ? connect : ["'none'"])].join(' ')
+      if (name === 'frame-src') return [name, ...(frames.length ? frames : ["'none'"])].join(' ')
+      if (['script-src', 'style-src', 'img-src', 'font-src', 'media-src'].includes(name)) {
+        // html_render's fixed public CDNs serve agent-authored pages. An App declares its own.
+        return [name, ...sources.filter((source) => !source.startsWith('https:')), ...resources].join(' ')
+      }
+      return directive
+    })
+    .join('; ')
+}
+
 /**
  * The page as the iframe loads it: the stored HTML with theme and bridge injected
  * first in `<head>`. `standalone` is for a saved file, opened with no chat behind
  * its transparent background: it paints the theme's own.
  */
-export function buildHtmlRenderDocument(html: string, theme: HtmlRenderTheme, options?: { standalone?: boolean }): string {
-  return withPolicy(injectHead(html, theme, options))
+export function buildHtmlRenderDocument(
+  html: string,
+  theme: HtmlRenderTheme,
+  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean },
+): string {
+  return withPolicy(injectHead(html, theme, options), options?.appCsp ? appPolicy(options.appCsp) : HTML_RENDER_CSP)
 }
-
-const POLICY_MARKUP =
-  `<meta http-equiv="Content-Security-Policy" content="${HTML_RENDER_CSP}">` +
-  '<meta http-equiv="x-dns-prefetch-control" content="off">'
 
 /**
  * Puts the policy before anything else in the document. A meta CSP covers only
@@ -311,20 +352,27 @@ const POLICY_MARKUP =
  * page's `<html>`/`<head>` tags merge into those. Only a doctype (and comments
  * before it) stays ahead, so the page keeps standards mode.
  */
-function withPolicy(doc: string): string {
+function withPolicy(doc: string, policy: string): string {
+  const policyMarkup = `<meta http-equiv="Content-Security-Policy" content="${policy}"><meta http-equiv="x-dns-prefetch-control" content="off">`
+
   const doctype = /^(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i.exec(doc)
   const at = doctype ? doctype[0].length : 0
-  return doc.slice(0, at) + POLICY_MARKUP + doc.slice(at)
+  return doc.slice(0, at) + policyMarkup + doc.slice(at)
 }
 
-function injectHead(html: string, theme: HtmlRenderTheme, options?: { standalone?: boolean }): string {
+function injectHead(
+  html: string,
+  theme: HtmlRenderTheme,
+  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean },
+): string {
   const scan = blankNonMarkup(html)
   const markup = [
     /<meta\s[^>]*charset/i.test(scan.slice(0, 4096)) ? '' : '<meta charset="utf-8">',
     /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(scan) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<style id="operon-theme">${rootRule(theme)}${BASE_CSS}</style>`,
     options?.standalone ? '<style>html{background:var(--background)}</style>' : '',
-    `<script>${BOOTSTRAP_SCRIPT}</script>`,
+    options?.webMcp ? `<script>${WEBMCP_SHIM_SCRIPT}</script>` : '',
+    `<script>${options?.appCsp ? APP_THEME_SCRIPT : BOOTSTRAP_SCRIPT}</script>`,
   ].join('')
   const head = /<head(?:\s[^>]*)?>/i.exec(scan)
   if (head) {

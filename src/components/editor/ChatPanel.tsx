@@ -51,6 +51,7 @@ import { useProviderSupportsSideChat } from '@/lib/provider-queries';
 import { useAnnotationsStore, annotationsForWorkspace } from '@/stores/annotations-store';
 import { LineCommentTray } from './comments/LineCommentTray';
 import { SelectedTextTray } from './comments/SelectedTextTray';
+import { AppContextTray } from './comments/AppContextTray';
 import {
   useSelectedTextStore,
   selectedTextForChat,
@@ -102,6 +103,8 @@ import {
 import { GoalBanner } from './components/GoalBanner';
 import { useGoal } from './hooks/useGoal';
 import { findWorkspaceOn, projectsOn, useProjectStore } from '@/stores/project-store';
+import { contextFiles, useAppComposer } from "@/stores/mcp-app-context";
+import { useThreadAppResults } from "@/components/mcp-apps/use-thread-app-results";
 import { useTabsStore } from '@/stores/tabs-store';
 import { useReviewTurnStore } from '@/stores/review-turn-store';
 import { useAppShellStore } from '@/stores/app-shell-store';
@@ -412,6 +415,7 @@ function ChatPanelContent({
     autoRun: tab?.options?.autoRun,
     setTabChatId,
   });
+  useThreadAppResults(messages, dbChatId, chatNodeId);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
@@ -943,7 +947,7 @@ function ChatPanelContent({
     const selectedStore = useSelectedTextStore.getState();
     const selectedSnippets = runsElsewhere ? [] : selectedTextForChat(selectedStore.items, currentWorkspaceId, dbChatId, chatNodeId);
     const selectedFiles = selectedSnippets.map(selectedTextToFile);
-    const extraFiles = [...annFiles, ...lineCommentFiles, ...selectedFiles];
+    const extraFiles = [...contextFiles(chatId), ...annFiles, ...lineCommentFiles, ...selectedFiles];
     const merged = extraFiles.length > 0
       ? { ...message, files: [...message.files, ...extraFiles] as FileUIPart[] }
       : message;
@@ -1080,6 +1084,17 @@ function ChatPanelContent({
   // immediately so only one panel acts.
   const handleSubmitRef = useRef(handleSubmit);
   handleSubmitRef.current = handleSubmit;
+  const appMessage = useAppComposer((s) => s.messages[chatId]);
+  useEffect(() => {
+    if (!appMessage || !visible || useAppComposer.getState().messages[chatId] !== appMessage) return;
+    useAppComposer.setState((s) => {
+      const messages = { ...s.messages };
+      delete messages[chatId];
+      return { messages };
+    });
+    if (appMessage.send) handleSubmitRef.current({ text: appMessage.text, files: [] });
+    else setInput([getInput(), appMessage.text].filter(Boolean).join('\n'));
+  }, [appMessage, visible, chatId, setInput, getInput]);
   const handleStop = useCallback(() => { void stop(); }, [stop]);
   // Clicking the transcript moves focus out of the composer, whose form handles Escape otherwise.
   // Radix overlays opened from a message claim Escape (preventDefault) before it bubbles here.
@@ -1643,6 +1658,7 @@ function ChatPanelContent({
             <TodoQueue todos={latestTodos} live={status === 'streaming' || status === 'submitted'} />
           </div>
         ) : null}
+        <AppContextTray tabId={chatId} />
         {!runsElsewhere && (
           <>
             <AnnotationTray workspaceId={currentWorkspaceId} nodeId={chatNodeId} />

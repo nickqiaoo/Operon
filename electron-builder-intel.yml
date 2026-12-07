@@ -1,3 +1,6 @@
+protocols:
+  - name: Operon App
+    schemes: [operon]
 appId: top.chatcode.operon
 productName: Operon
 copyright: Copyright © 2026 OPERON
@@ -87,6 +90,9 @@ files:
   - "!**/prebuilds/android-*/**"
 
 extraResources:
+  - from: server/src/builtin-plugins
+    to: builtin-plugins
+    filter: ['**/*', '**/.*', '**/.codex-plugin/**']
   - from: dist-operon-runtime
     to: operon-runtime
     filter:

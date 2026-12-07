@@ -37,19 +37,19 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import { randomUUID } from 'node:crypto'
 import { createRuntimeLogger } from '@operon/agent-runtime'
+import { OPENCODE_SESSION_META, resolveOpencodeCaller } from '@operon/agent-runtime/opencode'
 import type { PluginMcpServerExport } from '../services/operon-runtime/codex-plugin-apps.js'
 import {
   gatewayCallTool,
   gatewayListTools,
-  gatewayNeedsAuth,
+  gatewaySignedOut,
   GatewayNeedsAuthError,
-  pruneGatewayUpstreams,
-  resetGatewayUpstream,
 } from '../services/operon-runtime/mcp-gateway.js'
 import { onMcpAuthChanged } from '../services/operon-runtime/mcp-oauth.js'
-import { findGatewayServer, listPluginMcpMounts, pluginMcpMountName } from '../services/operon-runtime/plugin-mcp.js'
+import { findGatewayServer, pluginMcpMountName } from '../services/operon-runtime/plugin-mcp.js'
 import { ensurePluginsLoaded } from '../services/operon-runtime/plugins.js'
 import { readJsonBody, withCodexElicitationFallback } from './mcp-http.js'
+import { OPERON_CHAT_META } from '../../../shared/mcp-apps.js'
 
 const logger = createRuntimeLogger('mcp-gateway')
 
@@ -69,7 +69,6 @@ const sessions = new Map<string, GatewaySession>()
 
 // One subscription for the process: a sign-in change reaches every session on that server.
 onMcpAuthChanged((runtimeName) => {
-  void resetGatewayUpstream(runtimeName)
   notifyToolsChanged(pluginMcpMountName(runtimeName))
 })
 
@@ -98,10 +97,27 @@ function errorResult(text: string): CallToolResult {
 }
 
 /**
+ * The chat behind a gateway call. The URL's chat id wins (the CLIs' configs carry it). Operon's own
+ * agent shares one connection across chats and names its chat in `_meta` on every call. OpenCode's
+ * URL has none either: it names the calling session in `_meta`, which maps back to a chat while that
+ * session is bound. A sub-agent's child session is not bound, so its calls stay chat-less.
+ */
+export function gatewayCallerChat(urlChatId: number | undefined, meta: unknown): number | undefined {
+  if (urlChatId) return urlChatId
+  if (!meta || typeof meta !== 'object') return undefined
+  const own = (meta as Record<string, unknown>)[OPERON_CHAT_META]
+  if (typeof own === 'number' && Number.isSafeInteger(own) && own > 0) return own
+  const session = (meta as Record<string, unknown>)[OPENCODE_SESSION_META]
+  if (typeof session !== 'string' || !session) return undefined
+  const chatId = Number(resolveOpencodeCaller(session))
+  return Number.isSafeInteger(chatId) && chatId > 0 ? chatId : undefined
+}
+
+/**
  * One MCP server per downstream session. The target is looked up on every request, not captured:
  * the session outlives sign-in changes, and the plugin may be disabled underneath it.
  */
-function buildGatewayServer(name: string): Server {
+function buildGatewayServer(name: string, chatId?: number): Server {
   const server = new Server(
     { name: `operon-gateway-${name}`, version: '1.0.0' },
     { capabilities: { tools: { listChanged: true } } },
@@ -110,7 +126,7 @@ function buildGatewayServer(name: string): Server {
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const target = findGatewayServer(name)
     if (target === undefined) return { tools: [] }
-    if (gatewayNeedsAuth(target)) return { tools: [connectRequiredTool(target)] }
+    if (gatewaySignedOut(target)) return { tools: [connectRequiredTool(target)] }
     try {
       const tools = await gatewayListTools(target)
       return {
@@ -130,11 +146,17 @@ function buildGatewayServer(name: string): Server {
     const target = findGatewayServer(name)
     if (target === undefined) return errorResult(`${name} is no longer available — its plugin was disabled or removed.`)
     const { name: tool, arguments: args } = req.params
-    if (tool === CONNECT_REQUIRED_TOOL || gatewayNeedsAuth(target)) {
+    if (tool === CONNECT_REQUIRED_TOOL || gatewaySignedOut(target)) {
       return errorResult(new GatewayNeedsAuthError(target).message)
     }
     try {
-      return (await gatewayCallTool(target, tool, args ?? null, extra.signal)) as CallToolResult
+      return (await gatewayCallTool(
+        target,
+        tool,
+        args ?? null,
+        extra.signal,
+        gatewayCallerChat(chatId, req.params._meta),
+      )) as CallToolResult
     } catch (error) {
       if (error instanceof GatewayNeedsAuthError) return errorResult(error.message)
       const message = error instanceof Error ? error.message : String(error)
@@ -146,8 +168,8 @@ function buildGatewayServer(name: string): Server {
   return withCodexElicitationFallback(server)
 }
 
-async function openSession(name: string): Promise<StreamableHTTPServerTransport> {
-  const server = buildGatewayServer(name)
+async function openSession(name: string, chatId?: number): Promise<StreamableHTTPServerTransport> {
+  const server = buildGatewayServer(name, chatId)
   let session: GatewaySession | undefined
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
@@ -183,8 +205,6 @@ export function mcpGatewayRoutes() {
     const { incoming, outgoing } = c.env as HttpBindings
     const now = Date.now()
     pruneIdleSessions(now)
-    const routed = new Set(listPluginMcpMounts().filter((m) => m.kind === 'gateway').map((m) => m.runtimeName))
-    void pruneGatewayUpstreams(routed)
 
     const sessionId = incoming.headers['mcp-session-id']
     if (typeof sessionId === 'string') {
@@ -200,7 +220,8 @@ export function mcpGatewayRoutes() {
     if (findGatewayServer(name) === undefined) return c.json({ error: 'Unknown MCP gateway server' }, 404)
     const body = incoming.method === 'POST' ? await readJsonBody(incoming) : undefined
     if (!isInitializeRequest(body)) return c.json({ error: 'Expected an initialize request' }, 400)
-    const transport = await openSession(name)
+    const chatId = Number(c.req.query('chatId'))
+    const transport = await openSession(name, Number.isSafeInteger(chatId) && chatId > 0 ? chatId : undefined)
     await transport.handleRequest(incoming, outgoing, body)
     return RESPONSE_ALREADY_SENT
   }

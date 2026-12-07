@@ -1,7 +1,9 @@
 import { FormattedMessage } from 'react-intl'
 import { LayoutDashboard } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useNavigationStore } from '@/stores/navigation-store'
+import { openWorkflowApp } from '@/lib/mcp-app-navigation'
 import { queryClient } from "@/lib/query-client"
 import { canvasRunQuery } from "@/lib/canvas-workflow-queries"
 import { parseCanvasChatId } from '@/lib/canvas-utils'
@@ -27,12 +29,11 @@ export function CanvasChatBanner({ chatId }: CanvasChatBannerProps) {
           size="sm"
           className="text-brand hover:text-brand hover:bg-brand-muted"
           onClick={async () => {
-            const nav = useNavigationStore.getState()
-            nav.closePage('settings')
-            const destination = { kind: 'canvas' } as const
-            nav.showMain(destination)
             const run = await queryClient.fetchQuery(canvasRunQuery(canvasInfo.runId)).catch(() => null)
-            if (run && useNavigationStore.getState().main === destination) nav.selectWorkflow(run.workflowId)
+            useNavigationStore.getState().closePage('settings')
+            await openWorkflowApp(run ? run.workflowId : null, run ? { runId: run.id } : undefined).catch((e) =>
+              toast.error(e instanceof Error ? e.message : String(e)),
+            )
           }}
         >
           <FormattedMessage id="editor.canvas.viewInWorkflow" defaultMessage="View in Workflow" />

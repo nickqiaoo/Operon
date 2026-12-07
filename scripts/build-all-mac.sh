@@ -27,8 +27,15 @@ trap 'exit 143' TERM
 
 # Each arch build swaps the native binaries; restore them once at the end.
 export OPERON_SKIP_DEV_RESTORE=1
+check_run_as_node() {
+  OPERON_PACKAGED_EXECUTABLE="$PWD/$1/Operon.app/Contents/MacOS/Operon" \
+    npm exec -- vitest run server/src/services/operon-runtime/plugin-launch.test.ts
+}
+
 bash scripts/build-mac-arch.sh arm64
+check_run_as_node release/mac-arm64
 bash scripts/build-mac-arch.sh x64
+check_run_as_node release/mac
 
 echo "=== Merging latest-mac.yml for both architectures ==="
 node scripts/merge-latest-mac.mjs
