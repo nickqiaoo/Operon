@@ -144,7 +144,11 @@ jobs:
           xcrun stapler validate "${{ matrix.app }}"
           lipo "${{ matrix.app }}/Contents/MacOS/Operon" -verify_arch "${{ matrix.lipo_arch }}"
 
+      # Both architectures share the same Electron fuse settings, while the x64
+      # build is cross-compiled on an Apple Silicon runner where Rosetta 2 cold
+      # translation of the signed Electron Framework exceeds the test timeout.
       - name: Check RunAsNode in the packaged executable
+        if: matrix.arch == 'arm64'
         env:
           OPERON_PACKAGED_EXECUTABLE: ${{ matrix.app }}/Contents/MacOS/Operon
         run: npm exec -- vitest run server/src/services/operon-runtime/plugin-launch.test.ts

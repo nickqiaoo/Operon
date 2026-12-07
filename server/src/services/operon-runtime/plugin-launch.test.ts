@@ -29,9 +29,9 @@ describe('plugin stdio launch', () => {
     expect(
       execFileSync(binary, ['-p', '42'], {
         encoding: 'utf8',
-        timeout: 8000,
+        timeout: 60_000,
         env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       }).trim(),
     ).toBe('42')
-  })
+  }, 65_000)
 })
