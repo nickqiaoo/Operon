@@ -22,11 +22,13 @@ interface AppComposerState {
 }
 
 export const useAppComposer = create<AppComposerState>(() => ({ groups: {}, messages: {} }))
-export function appChatTab(chatId?: number, nodeId?: string) {
+export function appChatTab(chatId?: number, nodeId?: string, editorTabId?: string) {
   const editor = useEditorStore.getState()
   return editor.tabs.find(
     (t) =>
-      t.nodeId === nodeId && t.type === 'chat' && (chatId == null ? t.id === editor.activeTabId : t.chatId === chatId),
+      t.nodeId === nodeId &&
+      t.type === 'chat' &&
+      (chatId != null ? t.chatId === chatId : editorTabId != null ? t.id === editorTabId : t.id === editor.activeTabId),
   )
 }
 const contextBudget = 16 * 1024
@@ -94,12 +96,37 @@ export function updateAppContext(
     const key = JSON.stringify([instance, 'structured'])
     groups.set(key, { ...source, key, instance, title: 'App context', text: JSON.stringify(structured), hidden: true })
   }
+  const incoming = [...groups.values()]
+  const incomingAppKeys = new Set(
+    incoming
+      .filter((g) => g.appId != null)
+      .map((g) => JSON.stringify([g.appId, g.title, g.hidden])),
+  )
   useAppComposer.setState((s) => ({
     groups: {
       ...s.groups,
-      [tab]: fitContext([...groups.values(), ...(s.groups[tab] ?? []).filter((g) => g.instance !== instance)]),
+      [tab]: fitContext([
+        ...incoming,
+        ...(s.groups[tab] ?? []).filter(
+          (g) =>
+            g.instance !== instance &&
+            !(g.appId != null && incomingAppKeys.has(JSON.stringify([g.appId, g.title, g.hidden]))),
+        ),
+      ]),
     },
   }))
+}
+export function clearAppContext(instance: string) {
+  useAppComposer.setState((s) => {
+    let changed = false
+    const next: Record<string, ContextGroup[]> = {}
+    for (const [tab, list] of Object.entries(s.groups)) {
+      const filtered = list.filter((g) => g.instance !== instance)
+      if (filtered.length !== list.length) changed = true
+      if (filtered.length > 0) next[tab] = filtered
+    }
+    return changed ? { groups: next } : s
+  })
 }
 export function removeAppGroup(tab: string, key: string) {
   useAppComposer.setState((s) => ({
@@ -107,19 +134,28 @@ export function removeAppGroup(tab: string, key: string) {
   }))
 }
 export function contextFiles(tab: string) {
-  return (useAppComposer.getState().groups[tab] ?? []).map((g) => ({
-    type: 'file' as const,
-    id: g.key,
-    filename: contextChipLabel(g) + '.md',
-    mediaType: 'text/markdown',
-    url: 'data:text/markdown;charset=utf-8,' + encodeURIComponent(g.text),
-    content: g.text,
-    asText: true,
-  }))
+  return (useAppComposer.getState().groups[tab] ?? []).map((g) => {
+    const label = contextChipLabel(g)
+    return {
+      type: 'file' as const,
+      id: g.key,
+      filename: g.appTitle ? `App · ${g.appTitle} · ${label}` : `App · ${label}`,
+      mediaType: 'text/markdown',
+      url: 'data:text/markdown;charset=utf-8,' + encodeURIComponent(g.text),
+      content: g.text,
+      asText: true,
+    }
+  })
 }
-export async function queueAppMessage(text: string, options: unknown, chatId?: number, nodeId?: string) {
+export async function queueAppMessage(
+  text: string,
+  options: unknown,
+  chatId?: number,
+  nodeId?: string,
+  editorTabId?: string,
+) {
   const config = record(options)
-  let tab = appChatTab(chatId, nodeId)?.id
+  let tab = appChatTab(chatId, nodeId, editorTabId)?.id
   if (config?.target === 'new') {
     const project = useProjectStore.getState()
     if (!project.activeWorkspaceId || !project.activeProjectId || (project.activeNodeId ?? undefined) !== nodeId)

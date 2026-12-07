@@ -27,9 +27,108 @@ export interface ParsedContextBlocks {
 
 const OPEN = /^\[File: ([^\]\n]+)\]\n/
 const CLOSE = '\n[/File]'
+const ARTIFACT_REQUEST_HEADER = '[Artifact edit request sent to agent]\n'
+const COMMENT_BOILERPLATE = /^A comment thread on ".*" was sent to you\./
 
 export const wrapContextBlock = (filename: string, content: string): string =>
   `[File: ${filename}]\n${content}${CLOSE}`
+
+interface ParsedArtifactEditRequest {
+  artifactUri?: string
+  target: string
+  body: string
+  selection: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function extractArtifactComment(selection: string): { where?: string; text?: string } | null {
+  if (!selection.startsWith('{')) return null
+  try {
+    const parsed: unknown = JSON.parse(selection)
+    if (!isRecord(parsed) || !isRecord(parsed.comment)) return null
+    const comment = parsed.comment
+    const where = typeof comment.where === 'string' && comment.where.trim() ? comment.where.trim() : undefined
+    let text: string | undefined
+    if (Array.isArray(comment.messages)) {
+      for (let i = comment.messages.length - 1; i >= 0; i -= 1) {
+        const msg = comment.messages[i]
+        if (isRecord(msg) && msg.from === 'user' && typeof msg.text === 'string' && msg.text.trim()) {
+          text = msg.text.trim()
+          break
+        }
+      }
+      if (!text) {
+        for (let i = comment.messages.length - 1; i >= 0; i -= 1) {
+          const msg = comment.messages[i]
+          if (isRecord(msg) && typeof msg.text === 'string' && msg.text.trim()) {
+            text = msg.text.trim()
+            break
+          }
+        }
+      }
+    }
+    return { where, text }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Parse an Open Artifacts `ui/message` edit/comment request envelope so the
+ * bubble shows a clean app reference and the user's actual comment/instruction
+ * instead of raw metadata JSON and model instructions.
+ */
+function parseArtifactEditRequest(text: string): ParsedArtifactEditRequest | null {
+  if (!text.startsWith(ARTIFACT_REQUEST_HEADER)) return null
+  const lines = text.slice(ARTIFACT_REQUEST_HEADER.length).split('\n')
+  let artifactUri: string | undefined
+  let label: string | undefined
+  const selectionLines: string[] = []
+  let inSelection = false
+  let bodyStart = lines.length
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line.trim() === '') {
+      bodyStart = i + 1
+      break
+    }
+    if (inSelection && line.startsWith('>')) {
+      selectionLines.push(line.replace(/^>\s?/, ''))
+      continue
+    }
+    inSelection = false
+    if (line.startsWith('Artifact:')) {
+      artifactUri = line.slice('Artifact:'.length).trim() || undefined
+    } else if (line.startsWith('Label:')) {
+      label = line.slice('Label:'.length).trim() || undefined
+    } else if (/^Selection\b.*:$/.test(line)) {
+      inSelection = true
+    } else if (line.startsWith('Request:')) {
+      continue
+    } else {
+      // Unrecognized line before any blank line: treat the rest as body.
+      bodyStart = i
+      break
+    }
+  }
+
+  const trailingBody = lines.slice(bodyStart).join('\n').trim()
+  const selection = selectionLines.join('\n').trim()
+  const comment = extractArtifactComment(selection)
+  const cleanLabel = label?.replace(/^Comment:\s*/i, '').trim()
+  const target = comment?.where ?? cleanLabel ?? ''
+
+  let body = trailingBody
+  if (comment && (!trailingBody || COMMENT_BOILERPLATE.test(trailingBody))) {
+    body = comment.text ?? ''
+  }
+
+  return { artifactUri, target, body, selection }
+}
 
 /**
  * Split leading `[File: …] … [/File]` blocks off a message. A message written
@@ -48,13 +147,50 @@ export const parseContextBlocks = (text: string): ParsedContextBlocks => {
     blocks.push({ filename: open[1], content: rest.slice(contentStart, closeAt) })
     rest = rest.slice(closeAt + CLOSE.length).replace(/^\n+/, '')
   }
+
+  const artifactRequest = parseArtifactEditRequest(rest)
+  if (artifactRequest) {
+    const targetName = artifactRequest.target || 'Open Artifact'
+    const requestBlock: ContextBlock = {
+      filename: `App · Open Artifacts · ${targetName}`,
+      content: artifactRequest.selection || artifactRequest.body,
+    }
+    const existingIndex = artifactRequest.artifactUri
+      ? blocks.findIndex((b) => describeContextBlock(b).mention?.uri === artifactRequest.artifactUri)
+      : -1
+    if (existingIndex >= 0 && artifactRequest.target) {
+      blocks[existingIndex] = requestBlock
+    } else if (existingIndex === -1) {
+      blocks.push(requestBlock)
+    }
+    rest = artifactRequest.body
+  }
+
   return { blocks, body: rest }
 }
 
 /** The user's own words, with any leading context blocks removed. */
 export const stripContextBlocks = (text: string): string => parseContextBlocks(text).body
 
-export type ContextBlockKind = 'selected-text' | 'line-comment' | 'annotation' | 'pasted-text' | 'file'
+export type ContextBlockKind =
+  | 'selected-text'
+  | 'line-comment'
+  | 'annotation'
+  | 'pasted-text'
+  | 'plugin-mention'
+  | 'app-mention'
+  | 'file'
+
+export interface ContextMentionInfo {
+  /** Display name of the mentioned plugin or resource. */
+  name: string
+  /** Owning plugin or MCP App display name (same as `name` for plugin mentions). */
+  app: string
+  /** Plugin ID when present in the serialized plugin mention. */
+  pluginId?: string
+  /** Resource URI when present in the serialized resource mention. */
+  uri?: string
+}
 
 export interface ContextBlockView {
   kind: ContextBlockKind
@@ -64,6 +200,8 @@ export interface ContextBlockView {
   content: string
   /** Whether `content` is markdown (render it) or plain text (preformat it). */
   markdown: boolean
+  /** Parsed mention metadata for `plugin-mention` and `app-mention` blocks. */
+  mention?: ContextMentionInfo
 }
 
 const headingLocation = (content: string, pattern: RegExp): { location?: string; rest: string } | null => {
@@ -107,12 +245,106 @@ export const describeContextBlock = (block: ContextBlock): ContextBlockView => {
   if (/^pasted_text_.*\.txt$/.test(filename)) {
     return { kind: 'pasted-text', content, markdown: false }
   }
+  if (filename.startsWith('Plugin · ')) {
+    const name = filename.slice('Plugin · '.length).trim()
+    if (name) {
+      const idMatch = /^Use the ".*" plugin \(([^)]+)\)/.exec(content)
+      return {
+        kind: 'plugin-mention',
+        location: name,
+        content,
+        markdown: false,
+        mention: {
+          name,
+          app: name,
+          pluginId: idMatch?.[1],
+        },
+      }
+    }
+  }
+  const openArtifactMatch = /^Currently viewing Open Artifact "([^"]+)" \(([^)]+)\)/.exec(content)
+  if (openArtifactMatch) {
+    const uriMatch = /(open-artifacts:\/\/[^\s,)]+)/.exec(openArtifactMatch[2])
+    return {
+      kind: 'app-mention',
+      location: openArtifactMatch[1],
+      content,
+      markdown: false,
+      mention: {
+        name: openArtifactMatch[1],
+        app: 'Open Artifacts',
+        uri: uriMatch?.[1],
+      },
+    }
+  }
+  if (filename.startsWith('App · ')) {
+    const rest = filename.slice('App · '.length).trim()
+    if (rest) {
+      const sep = rest.indexOf(' · ')
+      const app = sep > 0 ? rest.slice(0, sep).trim() : 'App'
+      const name = sep > 0 ? rest.slice(sep + 3).trim() : rest
+      if (name) {
+        return {
+          kind: 'app-mention',
+          location: name,
+          content,
+          markdown: false,
+          mention: { name, app },
+        }
+      }
+    }
+  }
+  const mentionSep = filename.indexOf(' · ')
+  if (mentionSep > 0 && !content.includes('\n')) {
+    const app = filename.slice(0, mentionSep).trim()
+    const name = filename.slice(mentionSep + 3).trim()
+    if (app && name && content.startsWith(`${name} (`)) {
+      const uriMatch = /^([a-z][a-z0-9+.-]*:[^\s)]+)\)(?: — .*)?$/i.exec(content.slice(name.length + 2))
+      if (uriMatch) {
+        return {
+          kind: 'app-mention',
+          location: name,
+          content,
+          markdown: false,
+          mention: {
+            name,
+            app,
+            uri: uriMatch[1],
+          },
+        }
+      }
+    }
+  }
   return {
     kind: 'file',
     location: filename,
     content,
     markdown: /\.(md|markdown)$/i.test(filename),
   }
+}
+
+export type CardBlockKind = Exclude<ContextBlockKind, 'plugin-mention' | 'app-mention'>
+export type CardBlockView = ContextBlockView & { kind: CardBlockKind }
+export type MentionBlockView = ContextBlockView & {
+  kind: 'plugin-mention' | 'app-mention'
+  mention: ContextMentionInfo
+}
+
+export function partitionContextBlocks(blocks: readonly ContextBlock[]): {
+  cards: CardBlockView[]
+  mentions: MentionBlockView[]
+} {
+  const cards: CardBlockView[] = []
+  const mentions: MentionBlockView[] = []
+  for (const block of blocks) {
+    const view = describeContextBlock(block)
+    if (view.kind === 'plugin-mention' || view.kind === 'app-mention') {
+      if (view.mention) mentions.push({ ...view, kind: view.kind, mention: view.mention })
+    } else {
+      cards.push({ ...view, kind: view.kind })
+    }
+  }
+  return { cards, mentions }
 }
 
 /**

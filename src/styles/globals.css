@@ -654,12 +654,6 @@
   --code-diff-hunk: #005cc5;
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
 :root {
   /* Elevation ladder. Light mode: short, cool-grey (slate-tinted) shadows that
      only draw the edge — structure comes from surface greys and borders, never

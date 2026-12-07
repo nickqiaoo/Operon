@@ -452,10 +452,22 @@ export async function readApp(target: Target, uri: string) {
     if (!item) throw Error('Expected an MCP App HTML resource')
     const listing = catalog.resources.find((r) => r.uri === uri)
     const uiMeta = record(item._meta?.ui) ?? record(listing?._meta?.ui)
+    const openaiMeta = record(item._meta?.['openai/ui']) ?? record(listing?._meta?.['openai/ui'])
+    const rawCsp = record(uiMeta?.csp)
+    const allowLoopback =
+      target.config.transport === 'stdio' && record(openaiMeta?.permissions)?.loopbackNetwork !== undefined
+    const csp = rawCsp
+      ? {
+          ...(rawCsp.resourceDomains !== undefined && { resourceDomains: rawCsp.resourceDomains }),
+          ...(rawCsp.connectDomains !== undefined && { connectDomains: rawCsp.connectDomains }),
+          ...(rawCsp.frameDomains !== undefined && { frameDomains: rawCsp.frameDomains }),
+          ...(allowLoopback && { allowLoopback: true }),
+        }
+      : undefined
     const nonce = randomBytes(16).toString('hex')
     return {
       html: 'text' in item ? item.text : Buffer.from(item.blob, 'base64').toString('utf8'),
-      csp: record(uiMeta?.csp),
+      csp,
       modes: catalog.displayModes[uri]?.availableDisplayModes,
       metadata: item._meta ?? listing?._meta,
       grant: nonce + '.' + grant(target, uri, nonce),

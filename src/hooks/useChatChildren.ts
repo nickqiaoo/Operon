@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { create } from 'zustand'
 import { buildChatChildren, type ChatChild } from '@/lib/chat-children'
 import { toast } from 'sonner'
 import { activateWorkspace } from '@/lib/workspace-nav'
@@ -8,6 +9,52 @@ import { useEditorStore } from '@/stores/editor-store'
 import { isOnNode, useExternalAgentsStore } from '@/stores/external-agents-store'
 import { chatTabId, nodeEntries, nodeKeyOf, type ChatRef } from '@/lib/chat-ref'
 import { useProjectStore } from '@/stores/project-store'
+
+export interface ParentChatInfo {
+  chatId: number
+  title: string
+  workspaceId: number | null
+  providerId?: string | null
+}
+
+function parentChatKey(chatId: number, nodeId?: string): string {
+  return nodeId ? `${nodeId}:${chatId}` : String(chatId)
+}
+
+/** Lightweight cache of child-chat -> parent-chat metadata loaded via chatHistoryGet. */
+export const useChatParentStore = create<{
+  parents: ReadonlyMap<string, ParentChatInfo>
+  setParent: (chatId: number, parent: ParentChatInfo | null, nodeId?: string) => void
+}>((set) => ({
+  parents: new Map(),
+  setParent: (chatId, parent, nodeId) =>
+    set((state) => {
+      const key = parentChatKey(chatId, nodeId)
+      const prev = state.parents.get(key)
+      if (parent == null) {
+        if (!prev) return state
+        const next = new Map(state.parents)
+        next.delete(key)
+        return { parents: next }
+      }
+      if (
+        prev &&
+        prev.chatId === parent.chatId &&
+        prev.title === parent.title &&
+        prev.workspaceId === parent.workspaceId &&
+        prev.providerId === parent.providerId
+      ) {
+        return state
+      }
+      const next = new Map(state.parents)
+      next.set(key, parent)
+      return { parents: next }
+    }),
+}))
+
+export function useChatParent(chatId: number | undefined, nodeId?: string): ParentChatInfo | null {
+  return useChatParentStore((s) => (chatId == null ? null : s.parents.get(parentChatKey(chatId, nodeId)) ?? null))
+}
 
 /**
  * The agents a chat started, live (see `buildChatChildren`): external agents it
@@ -113,6 +160,41 @@ export async function openChildChat(
     { modelId: child.modelId ?? 'default', ...(child.modeId ? { modeId: child.modeId } : {}) },
     child.providerId,
     true,
+  )
+  return true
+}
+
+/**
+ * Jump back from a child agent session to its parent conversation, switching
+ * workspaces first if the parent lives in another worktree.
+ */
+export async function openParentChat(parent: ParentChatInfo, nodeId?: string): Promise<boolean> {
+  const editor = useEditorStore.getState()
+  const ref: ChatRef = nodeId ? { nodeId, chatId: parent.chatId } : { chatId: parent.chatId }
+  const existing = editor.findChatTab(ref)
+  const workspaceId = existing ? existing.workspaceId : parent.workspaceId
+  const targetNodeId = existing ? existing.nodeId : nodeId
+  const here = workspaceId === editor.currentWorkspaceId && (targetNodeId ?? null) === editor.currentNodeId
+  if (workspaceId != null && !here) {
+    if (targetNodeId) {
+      if (remoteMachineNow(targetNodeId).unreachable) return notReachable(targetNodeId)
+      const switched = await Promise.race([
+        activateWorkspace(workspaceId, targetNodeId),
+        new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), REMOTE_SWITCH_WAIT_MS)),
+      ])
+      if (switched === 'timeout' || (switched === false && remoteMachineNow(targetNodeId).unreachable)) {
+        return notReachable(targetNodeId)
+      }
+    } else {
+      await activateWorkspace(workspaceId)
+    }
+  }
+  useEditorStore.getState().openChatTab(
+    existing?.tabId ?? chatTabId(ref),
+    parent.title || 'Chat',
+    undefined,
+    parent.providerId ?? undefined,
+    false,
   )
   return true
 }

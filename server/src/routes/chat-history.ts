@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { Hono } from 'hono'
 import { ChatHistoryService } from '../services/chat-history.js'
-import type { ChatStorageAdapter } from '../storage/interface.js'
+import type { ChatStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
 import type { ChatType, StoredChatMessage } from '../types/chat.js'
 import type { SshEnvironmentRef } from '../../../shared/ssh-environment.js'
 import { getOperonHarness, loadedOperonSession } from '../services/operon-runtime/index.js'
@@ -28,9 +28,35 @@ function messageDigest(message: unknown): string {
   return crypto.createHash('sha256').update(JSON.stringify(message)).digest('base64url').slice(0, 16)
 }
 
-export function chatHistoryRoutes(storage: ChatStorageAdapter) {
+export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<ProjectStorageAdapter, 'getWorkspace'>>) {
   const router = new Hono()
   const service = new ChatHistoryService(storage)
+
+  const workspaceMeta = (workspaceId: number | undefined) => ({
+    workspaceId: workspaceId ?? null,
+    ...(workspaceId != null && storage.getWorkspace && !storage.getWorkspace(workspaceId)
+      ? { workspaceRemoved: true as const }
+      : {}),
+  })
+
+  const parentChatMeta = (meta: ReturnType<ChatStorageAdapter['getChatMeta']>) => {
+    const ext = meta?.metadata?.externalAgent
+    const parentId =
+      ext && !ext.remoteParent && !ext.assistantActivityId && ext.parentChatId > 0
+        ? ext.parentChatId
+        : meta?.metadata?.workflowAgent?.parentChatId ?? null
+    if (parentId == null || parentId <= 0) return {}
+    const parent = storage.getChatMeta(parentId)
+    if (!parent) return {}
+    return {
+      parentChat: {
+        chatId: parentId,
+        title: parent.title,
+        workspaceId: parent.workspaceId ?? null,
+        providerId: parent.providerId ?? null,
+      },
+    }
+  }
 
   // GET /api/chat-history/search?q= - full-text search over this machine's chats.
   // Registered before '/:chatId' so 'search' isn't read as a chat id.
@@ -120,6 +146,8 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter) {
         // from this so a conversation reopened from history knows it went cold
         // while it was closed.
         updatedAt: meta?.updatedAt,
+        ...workspaceMeta(meta?.workspaceId),
+        ...parentChatMeta(meta),
       })
     }
 
@@ -131,6 +159,8 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter) {
       ...payload,
       modeId: meta?.metadata?.modeId,
       sshEnvironment: await sshEnvironmentForHistory(meta?.metadata?.sshEnvironment, meta?.sessionId),
+      ...workspaceMeta(meta?.workspaceId),
+      ...parentChatMeta(meta),
     })
   })
 

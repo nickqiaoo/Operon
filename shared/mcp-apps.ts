@@ -30,6 +30,8 @@ export interface AppCsp {
   resourceDomains?: string[]
   connectDomains?: string[]
   frameDomains?: string[]
+  /** Set only by the host when a local stdio app declares `openai/ui.permissions.loopbackNetwork`. */
+  allowLoopback?: boolean
 }
 
 export function record(value: unknown): Record<string, unknown> | undefined {

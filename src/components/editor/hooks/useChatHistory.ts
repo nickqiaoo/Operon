@@ -1,8 +1,9 @@
-import { useChatApi } from '@/lib/chat-api-context';
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context';
 import type { Api } from '@/lib/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UIMessage } from 'ai';
 import type { SshEnvironmentRef } from '@shared/ssh-environment';
+import { useChatParentStore, type ParentChatInfo } from '@/hooks/useChatChildren';
 
 /**
  * Deliberately small: a page is sized by bytes on the wire, not by what fits on
@@ -63,6 +64,7 @@ export function useChatHistory(
   timestamp?: number
 ) {
   const api = useChatApi();
+  const chatNodeId = useChatNodeId();
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [loadedModel, setLoadedModel] = useState<string | null>(null);
   const [loadedProviderId, setLoadedProviderId] = useState<string | null>(null);
@@ -72,6 +74,11 @@ export function useChatHistory(
   const [loadedSshEnvironment, setLoadedSshEnvironment] = useState<SshEnvironmentRef>();
   /** Server-side time of the last persisted message — survives closing the tab. */
   const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<number | null>(null);
+  /** The workspace this conversation originally belonged to, and whether it was removed. */
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<number | null>(null);
+  const [loadedWorkspaceRemoved, setLoadedWorkspaceRemoved] = useState(false);
+  /** The parent conversation that spawned this child agent, if any. */
+  const [loadedParentChat, setLoadedParentChat] = useState<ParentChatInfo | null>(null);
   /**
    * Why the first page did not load (the machine the chat lives on is offline, a
    * server error). `historyLoaded` is still set, so nothing waits on it forever;
@@ -102,6 +109,9 @@ export function useChatHistory(
     setMessagesRef.current([]);
     setHasMore(false);
     setLoadedUpdatedAt(null);
+    setLoadedWorkspaceId(null);
+    setLoadedWorkspaceRemoved(false);
+    setLoadedParentChat(null);
     setLoadedSshEnvironment(undefined);
     setLoadedModeId(null);
     setLoadError(null);
@@ -143,6 +153,11 @@ export function useChatHistory(
         if (typeof result?.updatedAt === 'number') {
           setLoadedUpdatedAt(result.updatedAt);
         }
+        setLoadedWorkspaceId(typeof result?.workspaceId === 'number' ? result.workspaceId : null);
+        setLoadedWorkspaceRemoved(Boolean(result?.workspaceRemoved));
+        const parentChat = result?.parentChat ?? null;
+        setLoadedParentChat(parentChat);
+        useChatParentStore.getState().setParent(dbChatId, parentChat, chatNodeId);
         setHistoryLoaded(true);
       })
       .catch((error: unknown) => {
@@ -194,5 +209,5 @@ export function useChatHistory(
     }
   }, [hasMore]);
 
-  return { historyLoaded, loadError, retry, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedSshEnvironment, hasMore, loadingMore, loadMore };
+  return { historyLoaded, loadError, retry, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore, loadingMore, loadMore };
 }

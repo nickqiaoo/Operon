@@ -696,7 +696,7 @@ export function createHttpClient(transport: ApiTransport) {
     if (opts?.before !== undefined) params.set('before', String(opts.before))
     if (held?.size) params.set('known', [...held.keys()].join(','))
     const qs = params.toString() ? `?${params.toString()}` : ''
-    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef }>(
+    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef; workspaceId?: number | null; workspaceRemoved?: boolean; parentChat?: { chatId: number; title: string; workspaceId: number | null; providerId: string | null } }>(
       `/chat-history/${chatId}${qs}`
     )
     const messages = page.messages.flatMap((message, i) => message ?? held?.get(digests?.[i] ?? '') ?? [])

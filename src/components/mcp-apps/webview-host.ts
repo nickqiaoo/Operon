@@ -96,7 +96,8 @@ export class ManagedMcpWebview {
   readonly container: HTMLDivElement
   readonly webview: WebviewTag
 
-  private readonly exposeToCdp: boolean
+  private exposeToCdp: boolean
+  private cdpListenersAttached = false
   private readonly meta: McpWebviewMeta
   private disposed = false
   private bounds: McpWebviewBounds = { x: 0, y: 0, width: 0, height: 0 }
@@ -156,12 +157,33 @@ export class ManagedMcpWebview {
     this.webview = webview
 
     if (this.exposeToCdp) {
-      this.webview.addEventListener('did-attach', this.handleAttachOrReady)
-      this.webview.addEventListener('dom-ready', this.handleAttachOrReady)
+      this.attachCdpListeners()
     }
 
     liveHosts.set(this.instanceId, this)
     this.applyLayout()
+  }
+
+  private attachCdpListeners(): void {
+    if (this.cdpListenersAttached) return
+    this.cdpListenersAttached = true
+    this.webview.addEventListener('did-attach', this.handleAttachOrReady)
+    this.webview.addEventListener('dom-ready', this.handleAttachOrReady)
+  }
+
+  /** Promotes a draft-opened thread webview to CDP once its chat receives a `chatId`. */
+  setCdpOwner(owner: string | undefined): void {
+    if (this.disposed) return
+    const nextExpose = owner !== undefined
+    if (this.meta.owner === owner && this.exposeToCdp === nextExpose) return
+    this.meta.owner = owner
+    this.exposeToCdp = nextExpose
+    if (nextExpose) {
+      this.attachCdpListeners()
+      this.handleAttachOrReady()
+    } else if (this.cdpListenersAttached) {
+      void window.electronAPI?.mcpApp?.unregisterTab(this.instanceId)
+    }
   }
 
   setBounds(bounds: McpWebviewBounds): void {
@@ -263,7 +285,7 @@ export class ManagedMcpWebview {
     if (this.disposed) return
     this.disposed = true
     liveHosts.delete(this.instanceId)
-    if (this.exposeToCdp) {
+    if (this.cdpListenersAttached) {
       this.webview.removeEventListener('did-attach', this.handleAttachOrReady)
       this.webview.removeEventListener('dom-ready', this.handleAttachOrReady)
       void window.electronAPI?.mcpApp?.unregisterTab(this.instanceId)

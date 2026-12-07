@@ -71,6 +71,7 @@ export function AppEntry({
         path,
         nodeId,
         chatId: selection.chatId,
+        editorTabId: selection.editorTabId,
         file,
         input,
         result: start.data,

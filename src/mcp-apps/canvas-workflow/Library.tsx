@@ -125,7 +125,7 @@ export function Library({
 
   return (
     <div className="flex h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-2xl px-8 py-10">
+      <div className="mx-auto w-full max-w-4xl px-8 py-10">
         <div className="mb-8 flex items-center gap-4">
           <img src={logo} alt="" className="size-11 rounded-xl" draggable={false} />
           <div className="min-w-0 flex-1">

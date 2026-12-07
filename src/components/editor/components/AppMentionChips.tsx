@@ -79,25 +79,23 @@ export function AppMentionChips({
               title={item.kind === 'plugin' ? item.name : `${item.app}: ${item.name}`}
               data-testid={item.kind === 'plugin' ? 'plugin-mention-chip' : 'app-mention-chip'}
               className={cn(
-                'inline-flex max-w-full items-center gap-1.5 rounded-lg border py-0.5 pl-1.5 pr-1 text-xs font-medium transition-colors',
-                isActiveScope
-                  ? 'border-tint/50 bg-tint-muted/80 text-tint'
-                  : 'border-border/50 bg-muted/40 text-foreground dark:border-border/35',
+                'inline-flex h-6 max-w-full items-center gap-1 rounded-md px-0.5 text-base font-medium leading-6 text-status-info transition-colors md:text-sm',
+                isActiveScope ? 'bg-status-info/12 px-1.5' : 'hover:bg-status-info/10',
               )}
             >
               {item.appIcon ? (
-                <AppIcon src={item.appIcon} className="size-3.5" />
+                <AppIcon src={item.appIcon} className="size-4" />
               ) : item.kind === 'plugin' ? (
-                <Package className="size-3.5 shrink-0 text-muted-foreground" />
+                <Package className="size-3.5 shrink-0" />
               ) : (
-                <AppIcon src={undefined} className="size-3.5" />
+                <AppIcon src={undefined} className="size-3.5 text-status-info" />
               )}
-              <span className="min-w-0 max-w-[180px] truncate">{item.name}</span>
+              <span className="min-w-0 max-w-[200px] truncate">{item.name}</span>
               <button
                 type="button"
                 onClick={() => onRemove(item.path)}
                 aria-label={`Remove ${item.name}`}
-                className="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
+                className="flex size-4 shrink-0 items-center justify-center rounded text-status-info/55 transition-colors hover:bg-status-info/15 hover:text-status-info"
               >
                 <X className="size-3" />
               </button>

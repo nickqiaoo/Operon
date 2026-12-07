@@ -191,7 +191,12 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     if (getChatDraft(tabId).trim()) return
     closeTab(tabId)
   }
-  const leaveChat = () => {
+  const handleChatBack = () => {
+    const panel = useSessionPanelStore.getState()
+    if (panel.open && panel.owner === openId && openId != null) {
+      panel.setOpen(false)
+      return
+    }
     if (openId) discardIfUnused(openId)
     setOpenId(null)
   }
@@ -205,8 +210,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     if (openIdRef.current) discardRef.current(openIdRef.current)
   }, [])
 
-  // Android back leaves the conversation instead of the app.
-  useBackHandler(immersive, leaveChat)
+  useBackHandler(immersive, handleChatBack)
 
   // A native snapshot follows the finger. Reveal the list underneath without
   // unmounting the transcript or discarding an unsent draft on cancellation.
@@ -413,7 +417,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       {!hasNativeTabBar() && (
       <button
         type="button"
-        onClick={leaveChat}
+        onClick={handleChatBack}
         aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
         // Same translucent treatment as the metrics pills above the composer:
         // `bg-background/70`, no backdrop blur, so every floating control in

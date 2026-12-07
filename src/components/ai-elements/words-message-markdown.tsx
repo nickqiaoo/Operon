@@ -1,12 +1,12 @@
 import { createHighlightsPlugin } from "@pierre/words/highlights";
-import { escapeHtml } from "@pierre/words/html";
+import { defaultUrlTransform, escapeHtml } from "@pierre/words/html";
 import { Markdown, type Components, type PluginConfig } from "@pierre/words/react";
 import { PIERRE_HIGHLIGHTS_THEME } from "@shared/tool-rendering/pierre-theme";
 import GithubSlugger from "github-slugger";
 import { createPortal } from "react-dom";
 import { lazy, memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CITATION_TOKEN_RE, parseCitationPath } from "@/lib/file-citation";
-import { useMarkdownLinkHandler } from "@/lib/markdown-links";
+import { encodeOperonAppHref, useMarkdownLinkHandler } from "@/lib/markdown-links";
 import { FileCitationChip } from "@/components/editor/FileCitationChip";
 import { matchGithubLink, type GithubLinkRef } from "@/lib/github-links";
 import { GithubLinkChip } from "./github-link-chip";
@@ -148,6 +148,10 @@ interface Slot {
   container: HTMLElement;
 }
 
+function allowAppUrlTransform(url: string) {
+  return encodeOperonAppHref(url) ?? defaultUrlTransform(url);
+}
+
 const Words = memo(Markdown);
 
 export default function WordsMessageMarkdown({
@@ -207,6 +211,7 @@ export default function WordsMessageMarkdown({
         {...stream}
         className={className}
         cjk math components={components}
+        urlTransform={allowAppUrlTransform}
         plugins={uiBlocks ? withUi : withoutUi}
         controls={showControls ? codeControls : false} lineNumbers={false}
       >

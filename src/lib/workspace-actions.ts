@@ -49,3 +49,26 @@ export function mainWorkspaceOf(project: Project): Workspace | undefined {
   const root = trimSlash(project.rootPath)
   return project.workspaces.find((w) => trimSlash(w.worktreePath) === root) ?? project.workspaces[0]
 }
+
+/**
+ * Remove a worktree from disk and unregister its workspace while keeping past
+ * conversations in the database (they reopen as read-only history).
+ * If this workspace is currently active, switch back to the project's main checkout.
+ */
+export async function deleteWorktreeWorkspace(project: Project, workspace: Workspace): Promise<void> {
+  if (!workspace.missing) {
+    await api.gitWorktreeRemove(project.rootPath, workspace.worktreePath, { force: true })
+  }
+  const store = useProjectStore.getState()
+  const wasActive = store.activeNodeId == null && store.activeWorkspaceId === workspace.id
+  const remaining = project.workspaces.filter((w) => w.id !== workspace.id)
+  const root = trimSlash(project.rootPath)
+  const fallback =
+    remaining.find((w) => trimSlash(w.worktreePath) === root)
+    ?? remaining.find((w) => w.originChatId == null)
+    ?? remaining[0]
+  await store.removeWorkspace(project.id, workspace.id)
+  if (wasActive && fallback) {
+    useProjectStore.getState().setActiveWorkspace(fallback.id, project.id)
+  }
+}

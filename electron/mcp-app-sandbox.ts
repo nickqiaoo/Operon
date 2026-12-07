@@ -56,7 +56,7 @@ function buildHostShellHtml(contentUrl: string): string {
     '</style>',
     '</head>',
     '<body>',
-    `<iframe id="root" sandbox="allow-scripts allow-same-origin" data-src="${safeUrl}"></iframe>`,
+    `<iframe id="root" sandbox="allow-scripts allow-same-origin allow-forms" allow="clipboard-read; clipboard-write; fullscreen" data-src="${safeUrl}"></iframe>`,
     '</body>',
     '</html>',
   ].join('')

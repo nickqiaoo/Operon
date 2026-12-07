@@ -49,6 +49,56 @@ describe('GET /chat-history/:chatId', () => {
     })
     expect(getSessionSummary).toHaveBeenCalledWith('persisted-session')
   })
+
+  it('flags when the workspace a chat belonged to has been removed', async () => {
+    const removedStorage = {
+      ...storage,
+      getChatMeta: () => ({ ...storage.getChatMeta(7)!, workspaceId: 42 }),
+      getWorkspace: () => null,
+    } as unknown as Storage
+    const removedRes = await chatHistoryRoutes(removedStorage).request('/7?limit=50')
+    expect(await removedRes.json()).toMatchObject({ workspaceId: 42, workspaceRemoved: true })
+
+    const activeStorage = {
+      ...storage,
+      getChatMeta: () => ({ ...storage.getChatMeta(7)!, workspaceId: 42 }),
+      getWorkspace: () => ({ id: 42 }),
+    } as unknown as Storage
+    const activeRes = await chatHistoryRoutes(activeStorage).request('/7?limit=50')
+    const activeBody = await activeRes.json() as Record<string, unknown>
+    expect(activeBody.workspaceId).toBe(42)
+    expect(activeBody.workspaceRemoved).toBeUndefined()
+  })
+
+  it('returns parentChat info for external-agent child sessions', async () => {
+    const parentStorage = {
+      ...storage,
+      getChatMeta: (id: number) =>
+        id === 7
+          ? {
+              ...storage.getChatMeta(7)!,
+              metadata: { externalAgent: { agentId: 'a1', parentChatId: 3, description: 'child' } },
+            }
+          : id === 3
+            ? {
+                tp: 'chat',
+                title: 'Lead conversation',
+                workspaceId: 10,
+                providerId: 'claude-code',
+                updatedAt: 1,
+              }
+            : undefined,
+    } as unknown as Storage
+    const res = await chatHistoryRoutes(parentStorage).request('/7?limit=50')
+    expect(await res.json()).toMatchObject({
+      parentChat: {
+        chatId: 3,
+        title: 'Lead conversation',
+        workspaceId: 10,
+        providerId: 'claude-code',
+      },
+    })
+  })
 })
 
 describe('GET /chat-history/:chatId with known messages', () => {
