@@ -57,6 +57,7 @@ it('installs verified packages and runs them, updates in place, and uninstalls c
     expect(pluginManager.mcpServerConfigs()['plugin-example:example']?.url).toContain('/api/mcp-gateway/plugin_example')
     expect(listPluginMcpMounts()).toContainEqual(expect.objectContaining({ name: 'plugin_example', kind: 'gateway' }))
     expect((await listPlugins()).some((p) => p.id === 'example')).toBe(false)
+    expect((await listPlugins()).some((p) => p.id === 'canvas-workflow')).toBe(false)
     // A newer catalog build replaces the running one and drops the old package.
     const oldRoot = pluginManager.get('example')?.root
     const next = { ...manifest, version: '1.1' }

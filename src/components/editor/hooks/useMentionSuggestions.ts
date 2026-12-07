@@ -13,6 +13,8 @@ export interface FileEntry {
   path: string;
   isDirectory: boolean;
   app?: string;
+  appId?: string;
+  appIcon?: string;
   description?: string;
 }
 
@@ -108,13 +110,14 @@ export function useMentionSuggestions(input: string, cursorPos: number, enabled:
   const dirQuery = useFileMentionDir(workspacePath, dirPath, { enabled: active && !useGlobalSearch });
   const activeQuery = useGlobalSearch ? searchQuery : dirQuery;
 
-  const apps = useQuery({ ...appCatalog(nodeId), enabled: mentionState.isOpen });
+  const appSearchEnabled = mentionState.isOpen && !query.includes('/');
+  const apps = useQuery({ ...appCatalog(nodeId), enabled: appSearchEnabled });
   const searches = useQueries({
     queries: (apps.data ?? [])
       .filter((a) => a.hasMentions)
       .map((app) => ({
         queryKey: ['mcp-apps', 'mentions', nodeId, app.id, query],
-        enabled: mentionState.isOpen,
+        enabled: appSearchEnabled,
         queryFn: async () => {
           const data = await appAction(app.id, 'search', { query }, nodeId);
           return Array.isArray(data?.items)
@@ -129,6 +132,8 @@ export function useMentionSuggestions(input: string, cursorPos: number, enabled:
                     description: typeof item.description === 'string' ? item.description : undefined,
                     isDirectory: false,
                     app: app.title ?? app.id,
+                    appId: app.id,
+                    appIcon: app.icon,
                   },
                 ];
               })
@@ -141,8 +146,9 @@ export function useMentionSuggestions(input: string, cursorPos: number, enabled:
     if (useGlobalSearch) return searchQuery.data ?? NO_ENTRIES;
     return dirQuery.data ? filterEntries(dirQuery.data, filter) : NO_ENTRIES;
   }, [active, useGlobalSearch, searchQuery.data, dirQuery.data, filter]);
-  const suggestions = [...paths, ...searches.flatMap((s) => s.data ?? [])];
-  const loading = (active && activeQuery.isFetching) || searches.some((s) => s.isFetching);
+  const appEntries = appSearchEnabled ? searches.flatMap((s) => s.data ?? []) : NO_ENTRIES;
+  const suggestions = [...appEntries, ...paths];
+  const loading = (active && activeQuery.isFetching) || (appSearchEnabled && searches.some((s) => s.isFetching));
 
   const dismiss = useCallback(() => {
     setMentionState({ isOpen: false, query: '', triggerIndex: -1 });

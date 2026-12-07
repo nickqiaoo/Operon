@@ -3,6 +3,7 @@ import { FormattedMessage } from 'react-intl';
 import { VscFolder } from 'react-icons/vsc';
 import { cn } from '@/lib/utils';
 import { getFileIcon } from '@/components/FileIcon';
+import { AppIcon } from '@/components/mcp-apps/AppIcon';
 import type { FileEntry } from '../hooks/useMentionSuggestions';
 import { useEffect, useRef } from 'react';
 
@@ -71,20 +72,27 @@ export function MentionPopup({
       )}
     >
       <div className="min-w-[240px] rounded-xl border border-border/40 bg-background/95 p-1 shadow-float backdrop-blur-lg">
-        <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-          <FormattedMessage id="editor.mention.paths" defaultMessage="Paths" />
-        </div>
         <div className="max-h-56 overflow-y-auto scrollbar-none">
           {loading && suggestions.length === 0 && (
             <div className="px-3 py-3 text-center text-xs text-muted-foreground"><FormattedMessage id="common.loading" defaultMessage="Loading…" /></div>
           )}
           {suggestions.map((entry, index) => {
+            const prev = suggestions[index - 1];
+            const showAppHeader = !!entry.app && prev?.app !== entry.app;
+            const showPathsHeader = !entry.app && (index === 0 || !!prev?.app);
             const displayPath = getDisplayPath ? getDisplayPath(entry) : entry.path;
-            const rightPathLabel = getRightPathLabel(displayPath, entry.name);
+            const rightLabel = entry.app ? (entry.description ?? '') : getRightPathLabel(displayPath, entry.name);
             return (
               <div key={JSON.stringify([entry.app, entry.path])}>
-                {entry.app && suggestions[index - 1]?.app !== entry.app && (
-                  <div className="heading-section px-3 py-1">{entry.app}</div>
+                {showAppHeader && (
+                  <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+                    {entry.app}
+                  </div>
+                )}
+                {showPathsHeader && (
+                  <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+                    <FormattedMessage id="editor.mention.paths" defaultMessage="Paths" />
+                  </div>
                 )}
                 <button
                   ref={(el) => {
@@ -96,17 +104,26 @@ export function MentionPopup({
                   onClick={() => onSelect(entry)}
                   onMouseEnter={() => onHover(index)}
                   className={cn(
-                    'grid w-full grid-cols-[1rem_minmax(0,0.9fr)_minmax(0,1.1fr)] items-center gap-1.5 rounded-lg px-3 py-1.5 text-left text-sm transition-colors',
+                    'grid w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-left text-sm transition-colors',
+                    rightLabel ? 'grid-cols-[1rem_minmax(0,0.9fr)_minmax(0,1.1fr)]' : 'grid-cols-[1rem_minmax(0,1fr)]',
                     index === selectedIndex ? 'bg-muted/80 text-foreground' : 'hover:bg-row-hover text-foreground/80',
                   )}
                 >
                   <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                    {entry.isDirectory ? <VscFolder className="size-4" /> : getFileIcon(entry.name, 'size-4')}
+                    {entry.app ? (
+                      <AppIcon src={entry.appIcon} className="size-4" />
+                    ) : entry.isDirectory ? (
+                      <VscFolder className="size-4" />
+                    ) : (
+                      getFileIcon(entry.name, 'size-4')
+                    )}
                   </span>
                   <span className="min-w-0 truncate leading-5">{entry.name}</span>
-                  <span className="min-w-0 truncate text-right text-[11px] leading-5 text-muted-foreground/70">
-                    {rightPathLabel}
-                  </span>
+                  {rightLabel && (
+                    <span className="min-w-0 truncate text-right text-[11px] leading-5 text-muted-foreground/70">
+                      {rightLabel}
+                    </span>
+                  )}
                 </button>
               </div>
             );

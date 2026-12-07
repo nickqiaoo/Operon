@@ -24,7 +24,6 @@ import { useAppLinks } from "@/lib/mcp-app-navigation"
 import { PluginsPage } from "@/components/plugins/PluginsPage"
 import { BoardPage } from "@/components/channel/BoardPage"
 import { SpecPage } from "@/components/spec/SpecPage"
-import { WorkflowAppPage } from "@/components/mcp-apps/WorkflowAppPage"
 import { AssistantPage } from "@/components/assistant/AssistantPage"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
@@ -322,7 +321,7 @@ export default function App() {
     const kind = mainView.kind
     if (previousMain.current === kind) return
     if (previousMain.current === "plugins") trackEvent("page_closed", { page: "plugins" })
-    if (kind === "schedule" || kind === "canvas" || kind === "plugins") {
+    if (kind === "schedule" || kind === "plugins") {
       trackEvent("page_opened", { page: kind === "schedule" ? "cronjob" : kind })
     }
     previousMain.current = kind
@@ -377,9 +376,6 @@ export default function App() {
               webview hides itself once its placeholder has no size. */}
           <KeepAliveView mounted={visited.has('schedule')} active={mainView.kind === 'schedule'} visible={mainView.kind === 'schedule' && !isPageOpen}>
             <CronjobPage onOpenChat={openChatFromPage} />
-          </KeepAliveView>
-          <KeepAliveView mounted={visited.has('canvas')} active={mainView.kind === 'canvas'} visible={mainView.kind === 'canvas' && !isPageOpen}>
-            <WorkflowAppPage />
           </KeepAliveView>
           {mainView.kind === 'apps' && <AppsPage selection={mainView.selection} />}
           <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>

@@ -1,4 +1,5 @@
 import { useIntl } from "react-intl"
+import { AppIcon } from "@/components/mcp-apps/AppIcon"
 import type { PanelId } from "./types"
 import { useNewTab } from "./tab-entries"
 import { ShortcutBadge } from "./ShortcutBadge"
@@ -37,7 +38,11 @@ export function EmptyPanelState({ panelId }: EmptyPanelStateProps) {
               onClick={() => openEntry(entry)}
               className="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             >
-              <Icon className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+              {entry.type === "mcp-app" ? (
+                <AppIcon src={entry.iconSrc} className="h-4 w-4 shrink-0" />
+              ) : (
+                <Icon className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+              )}
               <span className="min-w-0 flex-1 truncate text-sm text-foreground">
                 {intl.formatMessage(entry.label)}
               </span>

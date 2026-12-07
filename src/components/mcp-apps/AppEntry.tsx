@@ -12,12 +12,14 @@ export function AppEntry({
   filePath,
   root,
   workspaceId,
+  isActive = true,
 }: {
   selection: AppSelection
   location: 'thread' | 'global' | 'file'
   filePath?: string
   root?: string
   workspaceId?: number
+  isActive?: boolean
 }) {
   const instance = useId()
   // A panel opened for a call starts as its own entry, so the view first sees the entry's result
@@ -59,6 +61,7 @@ export function AppEntry({
     <Frame
       title={title}
       mount={{ location, displayMode: 'inline' }}
+      isActive={isActive}
       onDelivered={(call) => {
         if (call === instance) setEntryShown(true)
       }}

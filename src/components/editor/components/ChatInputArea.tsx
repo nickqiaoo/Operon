@@ -38,6 +38,12 @@ import { useFileOpenHandler } from '@/lib/file-open-context';
 import { formatSlashCommandPrefix, useSlashCommand } from './useSlashCommand';
 import { SlashCommandPopup } from './SlashCommandPopup';
 import { SkillChips } from './SkillChips';
+import {
+  AppMentionChips,
+  appMentionToFile,
+  formatAppMentionLine,
+  type AppMentionItem,
+} from './AppMentionChips';
 import { hasComposerDraft } from './chatInputState';
 import { hasNativeComposer } from '@/lib/native-composer';
 import { NativePromptComposer } from '@/components/mobile/NativeChatComposer';
@@ -217,6 +223,37 @@ export function ChatInputArea({
   const [sendTime, setSendTime] = useState<SendTime | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const localMentions = useFileOpenHandler() !== null;
+  const [selectedAppMentions, setSelectedAppMentions] = useState<AppMentionItem[]>([]);
+  const addAppMention = useCallback((entry: {
+    path: string;
+    name: string;
+    app?: string;
+    appId?: string;
+    appIcon?: string;
+    description?: string;
+  }) => {
+    if (!entry.app) return;
+    setSelectedAppMentions((prev) =>
+      prev.some((item) => item.path === entry.path)
+        ? prev
+        : [
+            ...prev,
+            {
+              path: entry.path,
+              name: entry.name,
+              app: entry.app!,
+              appId: entry.appId,
+              appIcon: entry.appIcon,
+              description: entry.description,
+            },
+          ],
+    );
+  }, []);
+  const removeAppMention = useCallback((path: string) => {
+    setSelectedAppMentions((prev) => prev.filter((item) => item.path !== path));
+  }, []);
+  const clearAppMentions = useCallback(() => setSelectedAppMentions([]), []);
+
   const {
     mentionOverlayParts,
     mentionOverlayRef,
@@ -230,7 +267,7 @@ export function ChatInputArea({
     handleTextareaSelect,
     handleTextareaScroll,
     setMentionCursor,
-  } = useMentionOverlay({ input, setInput, enabled: localMentions });
+  } = useMentionOverlay({ input, setInput, enabled: localMentions, onSelectAppMention: addAppMention });
 
   const [cursorPos, setCursorPos] = useState(0);
   const [mobileActionExpanded, setMobileActionExpanded] = useState(false);
@@ -258,17 +295,18 @@ export function ChatInputArea({
   const handleSteer = useCallback(async () => {
     if (!onSteer) return;
     const text = input.trim();
-    if (!text && attachments.files.length === 0) return;
+    if (!text && attachments.files.length === 0 && selectedAppMentions.length === 0) return;
 
-    const prefixedText = selectedSkills.length > 0
-      ? `${formatSlashCommandPrefix(selectedSkills)} ${text}`.trim()
-      : text;
+    const mentionsPrefix = selectedAppMentions.map((m) => `@${formatAppMentionLine(m)}`).join('\n');
+    const skillPrefix = selectedSkills.length > 0 ? formatSlashCommandPrefix(selectedSkills) : '';
+    const prefixedText = [skillPrefix, mentionsPrefix, text].filter(Boolean).join('\n').trim();
 
     setMobileActionExpanded(false);
     if (floating) textareaContainerRef.current?.querySelector('textarea')?.blur();
     await onSteer(prefixedText);
     clearSkills();
-  }, [attachments.files.length, clearSkills, floating, input, onSteer, selectedSkills, textareaContainerRef]);
+    clearAppMentions();
+  }, [attachments.files.length, clearAppMentions, clearSkills, floating, input, onSteer, selectedAppMentions, selectedSkills, textareaContainerRef]);
 
   // Only offered when it can be taken with a key: not on the phone composer, not
   // while a reply runs (it would answer a turn that is about to change), and not
@@ -283,7 +321,7 @@ export function ChatInputArea({
 
     if (e.key === 'Enter' && e.altKey && !e.shiftKey && (isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) {
       e.preventDefault();
-      if (changingEnvironment || e.repeat || !availableModels.length || (!input.trim() && !attachments.files.length && !selectedSkills.length && !hasPendingContext)) return;
+      if (changingEnvironment || e.repeat || !availableModels.length || (!input.trim() && !attachments.files.length && !selectedSkills.length && !selectedAppMentions.length && !hasPendingContext)) return;
       if (!canScheduleAt(quotaAt)) {
         setScheduleOpen(true);
         return;
@@ -300,7 +338,12 @@ export function ChatInputArea({
       return;
     }
 
-    // Backspace on empty input removes last skill chip
+    // Backspace on empty input removes last app mention chip, then last skill chip
+    if (e.key === 'Backspace' && !input && selectedAppMentions.length > 0) {
+      e.preventDefault();
+      removeAppMention(selectedAppMentions[selectedAppMentions.length - 1].path);
+      return;
+    }
     if (e.key === 'Backspace' && !input && selectedSkills.length > 0) {
       e.preventDefault();
       removeSkill(selectedSkills[selectedSkills.length - 1].name);
@@ -339,7 +382,7 @@ export function ChatInputArea({
     // another turn. Empty drafts and unavailable/pending injection do nothing.
     e.preventDefault();
     if (canSteer && !steerPending) void handleSteer();
-  }, [changingEnvironment, quotaAt, availableModels.length, attachments.files.length, hasPendingContext, sendTime, activeSuggestion, setInput, slashCommand, selectItem, handleMentionKeyDown, input, selectedSkills, removeSkill, isGenerating, canSteer, steerPending, handleSteer]);
+  }, [changingEnvironment, quotaAt, availableModels.length, attachments.files.length, hasPendingContext, sendTime, activeSuggestion, setInput, slashCommand, selectItem, handleMentionKeyDown, input, selectedAppMentions, removeAppMention, selectedSkills, removeSkill, isGenerating, canSteer, steerPending, handleSteer]);
 
   // On the form, not the textarea: clicking send leaves focus on the button. The / and @ menus
   // and Radix popovers have already claimed Escape (preventDefault) by the time it bubbles here.
@@ -379,16 +422,21 @@ export function ChatInputArea({
     if (floating) textarea?.blur();
     else textarea?.focus();
     const at = sendTime && ('minutes' in sendTime ? Date.now() + sendTime.minutes * 60_000 : sendTime.at);
-    const result = onSubmit(selectedSkills.length
-      ? { ...message, text: `${formatSlashCommandPrefix(selectedSkills)} ${message.text}`.trim() }
-      : message, at ?? undefined);
+    const mentionFiles = selectedAppMentions.map(appMentionToFile);
+    const outgoingMessage: PromptInputMessage = {
+      ...message,
+      text: selectedSkills.length ? `${formatSlashCommandPrefix(selectedSkills)} ${message.text}`.trim() : message.text,
+      files: mentionFiles.length ? [...message.files, ...mentionFiles] : message.files,
+    };
+    const result = onSubmit(outgoingMessage, at ?? undefined);
     const finish = () => {
       if (selectedSkills.length) clearSkills();
+      if (selectedAppMentions.length) clearAppMentions();
       if (at) setSendTime(null);
     };
     if (result instanceof Promise) return result.then(finish);
     finish();
-  }, [changingEnvironment, floating, textareaContainerRef, selectedSkills, onSubmit, sendTime, clearSkills]);
+  }, [changingEnvironment, floating, textareaContainerRef, selectedAppMentions, selectedSkills, onSubmit, sendTime, clearSkills, clearAppMentions]);
 
   const handleComposerPointerDownCapture = useCallback((event: ReactPointerEvent<HTMLFormElement>) => {
     if (!compactWhenIdle) return;
@@ -515,14 +563,14 @@ export function ChatInputArea({
   const hasDraft = hasComposerDraft({
     input,
     attachmentCount: attachments.files.length,
-    selectedSkillCount: selectedSkills.length,
+    selectedSkillCount: selectedSkills.length + selectedAppMentions.length,
     hasPendingContext,
   });
   const composerCompact = compactWhenIdle && !mobileKeyboardOpen && !mobileActionExpanded && !hasDraft && !mention.isOpen && !slashCommand.isOpen;
   const compactStopVisible = composerCompact && isGenerating;
   // Steer only shows once there is something to send; while it shows it is the
   // primary action and Stop steps back to ghost, so only one button is filled.
-  const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0);
+  const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0);
   const submitVariant = showSteer ? 'ghost' : 'brand';
   const submitDisabled = changingEnvironment || availableModels.length === 0 || (!hasDraft && !isGenerating);
   const submitTitle = availableModels.length === 0
@@ -649,21 +697,41 @@ export function ChatInputArea({
         >
           {composerCompact && <AttachmentButton compact />}
           <SkillChips skills={selectedSkills} onRemove={removeSkill} />
+          <AppMentionChips items={selectedAppMentions} onRemove={removeAppMention} />
           <div className="relative min-w-0 flex-1">
             {mentionOverlayParts.length > 0 && (
               <div
                 ref={mentionOverlayRef}
                 aria-hidden
-                className="pointer-events-none absolute inset-0 z-0 overflow-hidden text-base md:text-sm leading-6 whitespace-pre-wrap break-words"
+                className="pointer-events-none absolute inset-y-0 -inset-x-1.5 z-0 overflow-hidden px-1.5 text-base md:text-sm leading-6 whitespace-pre-wrap break-words"
               >
-                {mentionOverlayParts.map((part, index) => (
-                  <span
-                    key={`${index}-${part.text.length}`}
-                    className={part.isMention ? 'rounded bg-muted/80 text-transparent [box-shadow:inset_0_0_0_1px_var(--color-border)]' : 'text-transparent'}
-                  >
-                    {part.text}
-                  </span>
-                ))}
+                {mentionOverlayParts.map((part, index) => {
+                  if (!part.isMention) {
+                    return (
+                      <span key={`${index}-${part.text.length}`} className="text-transparent">
+                        {part.text}
+                      </span>
+                    );
+                  }
+                  const prev = mentionOverlayParts[index - 1];
+                  const next = mentionOverlayParts[index + 1];
+                  const tightLeft = prev?.text === ' ' && mentionOverlayParts[index - 2]?.isMention;
+                  const tightRight =
+                    (next?.text === ' ' && mentionOverlayParts[index + 2]?.isMention) ||
+                    (next != null && !/^\s/.test(next.text));
+                  return (
+                    <span
+                      key={`${index}-${part.text.length}`}
+                      className={cn(
+                        'rounded-md bg-tint-muted py-[1.5px] text-transparent',
+                        tightLeft ? 'pl-[1.5px] -ml-[1.5px]' : 'pl-1 -ml-1',
+                        tightRight ? 'pr-[1.5px] -mr-[1.5px]' : 'pr-1 -mr-1',
+                      )}
+                    >
+                      {part.text}
+                    </span>
+                  );
+                })}
               </div>
             )}
             <PromptInputTextarea

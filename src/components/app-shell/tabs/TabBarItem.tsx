@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   MessageSquarePlus,
   Globe,
+  Shapes,
   SquareTerminal,
   Workflow as WorkflowIcon,
   X,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { useIntl } from "react-intl"
+import { useAppInfo } from "@/components/mcp-apps/AppIcon"
 import { cn } from "@/lib/utils"
 import type { Tab, TabPayload } from "./types"
 
@@ -60,6 +62,7 @@ function getTabIcon(payload: TabPayload): LucideIcon {
     case "diff":
       return FileDiff
     case "mcp-app":
+      return Shapes
     case "workflow":
       return WorkflowIcon
     case "placeholder":
@@ -84,6 +87,11 @@ function TabIcon({ iconUrl, fallback: Fallback }: { iconUrl?: string; fallback: 
       className="h-3.5 w-3.5 shrink-0 rounded object-contain"
     />
   )
+}
+
+function McpAppTabIcon({ appId, nodeId, iconUrl }: { appId: string; nodeId?: string; iconUrl?: string }) {
+  const { icon } = useAppInfo(iconUrl ? undefined : appId, nodeId)
+  return <TabIcon iconUrl={iconUrl ?? icon} fallback={Shapes} />
 }
 
 export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemProps) {
@@ -131,7 +139,11 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
       data-dragging={isDragging}
       className={cn(panelTabClass(isActive), isDragging && "opacity-50")}
     >
-      <TabIcon iconUrl={tab.iconUrl} fallback={Icon} />
+      {tab.payload.type === "mcp-app" ? (
+        <McpAppTabIcon appId={tab.payload.id} nodeId={tab.payload.nodeId} iconUrl={tab.iconUrl} />
+      ) : (
+        <TabIcon iconUrl={tab.iconUrl} fallback={Icon} />
+      )}
       {/* Ellipsis, not a fade: a gradient that eats the last 14px of every title
           — long or short — reads as a rendering fault, not as "there's more". */}
       <span className="min-w-0 flex-1 truncate">{tab.title}</span>

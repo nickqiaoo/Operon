@@ -34,6 +34,19 @@ export function openThreadApp(selection: AppSelection, chatId: number) {
   useAppShellStore.getState().setRightPanelOpen(true)
 }
 
+let workflowLinkSeq = 0
+
+export async function openWorkflowApp(id: number | null, target?: { runId?: number; nodeId?: string }) {
+  const basePath =
+    id === null
+      ? '/'
+      : '/workflows/' +
+        id +
+        (target?.runId ? '/runs/' + target.runId : target?.nodeId ? '/nodes/' + encodeURIComponent(target.nodeId) : '')
+  const path = `${basePath}?open=${++workflowLinkSeq}`
+  await routeAppLink(`operon://plugins/${WORKFLOW_PLUGIN_ID}/app/workflow_list?path=${encodeURIComponent(path)}`)
+}
+
 export async function routeAppLink(url: string, nodeId?: string, chatId?: number) {
   const link = parseAppLink(url)
   if (!link) throw Error('Invalid app link')
@@ -47,17 +60,6 @@ export async function routeAppLink(url: string, nodeId?: string, chatId?: number
     )
   if (matches.length !== 1) throw Error('App entry unavailable')
   const { app, entry } = matches[0]
-  if (app.pluginId === WORKFLOW_PLUGIN_ID && entry.type === 'global' && !nodeId) {
-    const m = link.path?.match(/^\/workflows\/(\d+)(?:\/runs\/(\d+)|\/nodes\/([^/?]+))?/)
-    const nav = useNavigationStore.getState()
-    if (m)
-      nav.selectWorkflow(Number(m[1]), {
-        runId: m[2] ? Number(m[2]) : undefined,
-        nodeId: m[3] ? decodeURIComponent(m[3]) : undefined,
-      })
-    else nav.selectWorkflow(null)
-    return
-  }
   const selection = {
     id: app.id,
     uri: entry.uri,

@@ -6,6 +6,7 @@ import { appCatalog, appAction } from '@/lib/mcp-app-queries'
 import { SettingsSection, SettingsRow } from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 
 const value = z.union([z.string(), z.number(), z.boolean()])
@@ -76,16 +77,18 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
                 field.type === 'boolean' ? (
                   <Switch {...label} checked={current === true} onCheckedChange={change} />
                 ) : field.enum ? (
-                  <select
-                    {...label}
-                    className="h-8 rounded-lg border border-border/50 bg-background px-2 text-sm"
-                    value={String(current)}
-                    onChange={(e) => change(e.target.value)}
-                  >
-                    {field.enum.map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
+                  <Select value={String(current ?? '')} onValueChange={change} disabled={save.isPending}>
+                    <SelectTrigger size="sm" aria-label={field.title} className="min-w-28 bg-background">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper" align="end">
+                      {field.enum.map((v) => (
+                        <SelectItem key={v} value={v}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 ) : (
                   <Input
                     {...label}

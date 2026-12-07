@@ -108,9 +108,13 @@ describe('canvas workflow MCP server', () => {
       const { tools } = await client.listTools()
       expect(tools.find((t) => t.name === 'workflow_list')?._meta?.ui).toMatchObject({ visibility: ['app'] })
       expect(tools.find((t) => t.name === 'workflow_settings')?.outputSchema?.required).toContain('values')
-      expect((await client.callTool({ name: 'workflow_settings', arguments: {} })).structuredContent).toMatchObject({
+      const settingsRes = await client.callTool({ name: 'workflow_settings', arguments: {} })
+      expect(settingsRes.structuredContent).toMatchObject({
         values: { approvalDefault: 'ask', maxConcurrency: 4 },
       })
+      const schemaProps = (settingsRes.structuredContent as { schema: { properties: Record<string, unknown> } }).schema
+        .properties
+      expect(Object.keys(schemaProps).sort()).toEqual(['approvalDefault', 'maxConcurrency'])
       const result = await client.callTool({
         name: 'workflow_create',
         arguments: {

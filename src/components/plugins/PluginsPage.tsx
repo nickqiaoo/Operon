@@ -29,7 +29,10 @@ export function PluginsPage() {
               visible={visible}
             />
           ) : view.section === "extensions" ? (
-            <AppExtensionsPage selected={view.extensionId} />
+            <AppExtensionsPage
+              selected={view.extensionId}
+              onSelect={(extensionId) => select({ section: "extensions", extensionId })}
+            />
           ) : (
             <SkillsSettings selection={view.skill} onSelect={(skill) => select({ section: "skills", skill })} />
           )}

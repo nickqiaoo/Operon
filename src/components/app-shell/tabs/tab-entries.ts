@@ -3,7 +3,7 @@ import { appCatalog } from "@/lib/mcp-app-queries"
 import { openThreadApp } from "@/lib/mcp-app-navigation"
 import { useCallback, useMemo } from "react"
 import { defineMessages, type MessageDescriptor } from "react-intl"
-import { FolderTree, GitPullRequest, Globe, MessageSquarePlus, Plus, Terminal as TerminalIcon } from "lucide-react"
+import { FolderTree, GitPullRequest, Globe, MessageSquarePlus, Plus, Shapes, Terminal as TerminalIcon } from "lucide-react"
 import { findWorkspaceOn, projectsOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 import { useAppShellStore } from "@/stores/app-shell-store"
@@ -28,6 +28,7 @@ export interface MenuEntry {
   type: TabType
   label: MessageDescriptor
   icon: typeof Plus
+  iconSrc?: string
   /** True if this type needs an open workspace to make sense. */
   requiresWorkspace: boolean
   /**
@@ -321,7 +322,8 @@ export function useNewTab(panelId: PanelId) {
               .map((entry) => ({
                 type: "mcp-app" as const,
                 label: { id: app.id + "." + entry.tool, defaultMessage: app.title ?? app.id },
-                icon: Plus,
+                icon: Shapes,
+                iconSrc: app.icon,
                 requiresWorkspace: false,
                 open: () => openThreadApp({ ...entry, title: app.title ?? app.id, id: app.id, nodeId }, sideChatSource),
               })),

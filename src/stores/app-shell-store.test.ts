@@ -271,7 +271,7 @@ describe("sidebar panel follows the view", async () => {
   })
 })
 
-it.each([["schedule", "schedule"], ["plugins", "plugins"]] as const)(
+it.each([["schedule", "schedule"], ["plugins", "plugins"], ["apps", "apps"]] as const)(
   "%s owns the %s panel and follows the shared collapse preference", (kind, panel) => {
     expect(panelOfView({kind})).toBe(panel)
     for (const sidebarCollapsed of [false,true]) {
@@ -279,7 +279,3 @@ it.each([["schedule", "schedule"], ["plugins", "plugins"]] as const)(
     }
   },
 )
-
-it("gives the canvas workflow view no sidebar panel", () => {
-  expect(panelOfView({ kind: "canvas" })).toBeNull()
-})

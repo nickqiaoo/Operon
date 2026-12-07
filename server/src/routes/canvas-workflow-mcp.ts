@@ -37,18 +37,14 @@ const metadata = {
   'openai/ui': { availableDisplayModes: ['inline', 'fullscreen'], preferredDisplayMode: 'fullscreen' },
 }
 const prefs = z.object({
-  providerId: z.string(),
-  modelId: z.string(),
   maxConcurrency: z.number().int().min(1).max(MAX_APP_NODE_CONCURRENCY),
   approvalDefault: z.enum(['ask', 'reject']),
 })
-const initial = { providerId: '', modelId: '', maxConcurrency: DEFAULT_APP_NODE_CONCURRENCY, approvalDefault: 'ask' }
+const initial = { maxConcurrency: DEFAULT_APP_NODE_CONCURRENCY, approvalDefault: 'ask' }
 const key = 'mcp-app:canvas-workflow:settings'
 const settingsSchema = {
   type: 'object',
   properties: {
-    providerId: { type: 'string', title: 'Default AI provider' },
-    modelId: { type: 'string', title: 'Default AI model' },
     maxConcurrency: {
       type: 'integer',
       minimum: 1,
@@ -477,11 +473,6 @@ export function canvasWorkflowMcpServer(storage: CombinedStorage & StorageAdapte
               : { ...previous, ...rest, workspaceId: previous!.workspaceId },
           )
           validateConnections(data)
-          for (const n of data.nodes)
-            if (n.type === 'ai') {
-              n.data.providerId ||= settings.providerId
-              n.data.modelId ||= settings.modelId
-            }
           const res = await routes.request(create ? '/' : '/' + id, {
             method: create ? 'POST' : 'PUT',
             headers: { 'content-type': 'application/json' },

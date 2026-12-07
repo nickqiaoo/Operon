@@ -75,7 +75,7 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
         />
       )
     case "mcp-app":
-      return <AppEntry selection={tab.payload} location="thread" />
+      return <AppEntry selection={tab.payload} location="thread" isActive={isActive} />
     case "workflow":
       return <WorkflowTab />
     case "placeholder":

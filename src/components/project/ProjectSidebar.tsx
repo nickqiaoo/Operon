@@ -1,7 +1,7 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
 import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, Network, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -1182,20 +1182,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
             }} />
           <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })} collapsed={collapsed} active={boardActive}
             onClick={() => { closeFlyout(); showMain({ kind: "board", view: "board" }); trackEvent("page_opened", { page: "board" }) }} />
-          {renderDestination(destinations[0])}
-          {renderDestination(destinations[1])}
-          <SidebarNavItem
-            icon={Network}
-            label={intl.formatMessage({ id: "sidebar.workflow", defaultMessage: "Workflow" })}
-            collapsed={collapsed}
-            active={mainView.kind === "canvas"}
-            onClick={() => {
-              closeFlyout()
-              if (mainView.kind === "canvas") useNavigationStore.getState().selectWorkflow(null)
-              else showMain({ kind: "canvas" })
-            }}
-          />
-          {renderDestination(destinations[2])}
+          {destinations.map(renderDestination)}
         </nav>
 
         <div className="min-h-0 flex-1" />

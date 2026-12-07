@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import { installedExtensions } from "@/lib/app-extension-queries"
+import { appCatalog } from "@/lib/mcp-app-queries"
 import { AppIcon } from "@/components/mcp-apps/AppIcon"
+import { builtInAppExtensions } from "./AppExtensionsPage"
 import { useIntl } from "react-intl"
 import { AlertTriangle, FileText, Loader2, Blocks, PanelsTopLeft, Package } from "lucide-react"
 import {
@@ -26,6 +28,12 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
   const { installedQuery, entries, details } = usePluginCatalog(shown && plugins)
   const skills = useInstalledSkills("global", undefined, shown && view.section === "skills")
   const extensions = useQuery({ ...installedExtensions, enabled: shown && view.section === "extensions" })
+  const catalog = useQuery({ ...appCatalog(), enabled: shown && view.section === "extensions" })
+  const extensionItems = [
+    ...new Map(
+      [...builtInAppExtensions(catalog.data), ...(extensions.data ?? [])].map((item) => [item.id, item]),
+    ).values(),
+  ]
   const query = plugins ? installedQuery : view.section === "extensions" ? extensions : skills
   return (
     <PanelList title={intl.formatMessage({ id: "plugins.title", defaultMessage: "Plugins" })}>
@@ -72,10 +80,13 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
             !(plugins
               ? installedQuery.data?.some((p) => p.displayName.toLowerCase().includes(filter))
               : view.section === "extensions"
-                ? extensions.data?.some((e) => e.name.toLowerCase().includes(filter))
+                ? extensionItems.some((e) => e.name.toLowerCase().includes(filter))
                 : skills.data?.some((s) => s.name.toLowerCase().includes(filter))) && <NoPanelMatches />}
           {query.error && <p className="px-2 text-xs text-status-error">{query.error.message}</p>}
-          {!filter && query.data?.length === 0 && (
+          {!filter &&
+            (view.section === "extensions"
+              ? extensions.isSuccess && catalog.isSuccess && extensionItems.length === 0
+              : query.data?.length === 0) && (
             <p className="px-2 text-xs text-muted-foreground">
               {intl.formatMessage({ id: "plugins.none", defaultMessage: "Nothing installed yet." })}
             </p>
@@ -106,8 +117,8 @@ export function PluginsNav({ shown, onNavigate }: PanelListProps) {
                   )
                 })
             : view.section === "extensions"
-              ? extensions.data
-                  ?.filter((e) => e.name.toLowerCase().includes(filter))
+              ? extensionItems
+                  .filter((e) => e.name.toLowerCase().includes(filter))
                   .map((e) => (
                     <button
                       type="button"

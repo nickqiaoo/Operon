@@ -89,9 +89,11 @@ interface UseMentionOverlayOptions {
   input: string;
   setInput: (val: string) => void;
   enabled: boolean;
+  /** Called when the user picks an MCP App mention instead of a workspace path. */
+  onSelectAppMention?: (entry: FileEntry) => void;
 }
 
-export function useMentionOverlay({ input, setInput, enabled }: UseMentionOverlayOptions) {
+export function useMentionOverlay({ input, setInput, enabled, onSelectAppMention }: UseMentionOverlayOptions) {
   const mentionOverlayParts = useMemo(() => enabled ? parseMentionOverlayParts(input) : [], [input, enabled]);
   const mentionRanges = useMemo(() => enabled ? parseMentionRanges(input) : [], [input, enabled]);
 
@@ -145,9 +147,19 @@ export function useMentionOverlay({ input, setInput, enabled }: UseMentionOverla
     );
     if (replaceStart < 0 || replaceEnd < replaceStart) return;
 
-    const relativePath = mention.getRelativePath(entry);
     const before = input.slice(0, replaceStart);
     const after = input.slice(replaceEnd);
+    if (entry.app && onSelectAppMention) {
+      const cleanedAfter = before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after;
+      const newInput = before + cleanedAfter;
+      pendingCursorRef.current = before.length;
+      expectedInputRef.current = newInput;
+      setInput(newInput);
+      onSelectAppMention(entry);
+      mention.dismiss();
+      return;
+    }
+    const relativePath = mention.getRelativePath(entry);
     const insertion = entry.app ? `@${entry.name} (${entry.path}) ${entry.description ?? ''} ` : `@${relativePath} `;
     const newInput = before + insertion + after;
     const newCursorPos = before.length + insertion.length;
@@ -156,7 +168,7 @@ export function useMentionOverlay({ input, setInput, enabled }: UseMentionOverla
     expectedInputRef.current = newInput;
     setInput(newInput);
     mention.dismiss();
-  }, [input, mention, mentionRanges, setInput, cursorPos]);
+  }, [input, mention, mentionRanges, setInput, cursorPos, onSelectAppMention]);
 
   const handleMentionKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.key === 'Backspace' || e.key === 'Delete')) {

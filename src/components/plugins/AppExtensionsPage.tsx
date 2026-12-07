@@ -12,13 +12,37 @@ import {
 } from '@/lib/app-extension-queries'
 import { appCatalog, mcpAppsKey } from '@/lib/mcp-app-queries'
 import { AppIcon } from '@/components/mcp-apps/AppIcon'
+import { AppSettings } from '@/components/mcp-apps/AppSettings'
+import type { McpAppInfo } from '@shared/mcp-apps'
 
 /** Apps that ship with Operon: listed for completeness, never installed or removed. */
-const BUILT_IN = ['canvas-workflow']
+const BUILT_IN: Record<string, { description: string }> = {
+  'canvas-workflow': { description: 'Design, run and inspect canvas workflows.' },
+}
 
-type Row = AppExtension & { builtIn?: boolean }
+export type ExtensionRow = AppExtension & { builtIn?: boolean }
 
-export function AppExtensionsPage({ selected }: { selected: string | null }) {
+export function builtInAppExtensions(catalog: McpAppInfo[] | undefined): ExtensionRow[] {
+  return (catalog ?? [])
+    .filter((app) => app.pluginId && app.pluginId in BUILT_IN)
+    .map((app) => ({
+      id: app.pluginId!,
+      name: app.title ?? app.id,
+      description: BUILT_IN[app.pluginId!].description,
+      version: '',
+      sha256: '',
+      icon: app.icon,
+      builtIn: true,
+    }))
+}
+
+export function AppExtensionsPage({
+  selected,
+  onSelect,
+}: {
+  selected: string | null
+  onSelect?: (id: string) => void
+}) {
   const intl = useIntl()
   const client = useQueryClient()
   const market = useQuery(appExtensionMarket)
@@ -32,18 +56,8 @@ export function AppExtensionsPage({ selected }: { selected: string | null }) {
         client.invalidateQueries({ queryKey: mcpAppsKey }),
       ]),
   })
-  const builtIn: Row[] = (catalog.data ?? [])
-    .filter((app) => app.pluginId && BUILT_IN.includes(app.pluginId))
-    .map((app) => ({
-      id: app.pluginId!,
-      name: app.title ?? app.id,
-      description: 'Design, run and inspect canvas workflows.',
-      version: '',
-      sha256: '',
-      icon: app.icon,
-      builtIn: true,
-    }))
-  const rows = new Map<string, Row>(
+  const builtIn = builtInAppExtensions(catalog.data)
+  const rows = new Map<string, ExtensionRow>(
     [...builtIn, ...(market.data ?? []), ...(local.data ?? [])].map((entry) => [entry.id, entry]),
   )
   const visible = [...rows.values()].filter((row) => !selected || row.id === selected)
@@ -104,16 +118,37 @@ export function AppExtensionsPage({ selected }: { selected: string | null }) {
           return (
             <div key={row.id} className="py-3">
               <div className="flex items-center gap-3">
-                <AppIcon src={row.icon} className="size-10" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <span className="truncate text-sm font-medium">{row.name}</span>
-                    {(installed?.version ?? row.version) && (
-                      <span className="text-xs text-muted-foreground">{installed?.version ?? row.version}</span>
-                    )}
-                  </div>
-                  <p className="truncate text-xs text-muted-foreground">{row.description}</p>
-                </div>
+                {!selected && onSelect && (row.builtIn || running) ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(row.id)}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left transition-opacity hover:opacity-80"
+                  >
+                    <AppIcon src={row.icon} className="size-10" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2">
+                        <span className="truncate text-sm font-medium">{row.name}</span>
+                        {(installed?.version ?? row.version) && (
+                          <span className="text-xs text-muted-foreground">{installed?.version ?? row.version}</span>
+                        )}
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">{row.description}</p>
+                    </div>
+                  </button>
+                ) : (
+                  <>
+                    <AppIcon src={row.icon} className="size-10" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2">
+                        <span className="truncate text-sm font-medium">{row.name}</span>
+                        {(installed?.version ?? row.version) && (
+                          <span className="text-xs text-muted-foreground">{installed?.version ?? row.version}</span>
+                        )}
+                      </div>
+                      <p className="truncate text-xs text-muted-foreground">{row.description}</p>
+                    </div>
+                  </>
+                )}
                 {row.builtIn ? (
                   <span className="text-xs text-muted-foreground">{t.builtIn}</span>
                 ) : (
@@ -160,6 +195,11 @@ export function AppExtensionsPage({ selected }: { selected: string | null }) {
                 )}
               </div>
               {failed && <div className="mt-2 flex items-center gap-2 pl-[52px] text-xs text-destructive">{failed}</div>}
+              {selected && (row.builtIn || running) && (
+                <div className="mt-6">
+                  <AppSettings pluginId={row.id} />
+                </div>
+              )}
             </div>
           )
         })}

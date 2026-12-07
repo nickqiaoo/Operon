@@ -34,6 +34,7 @@ import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
+import { openWorkflowApp } from "@/lib/mcp-app-navigation"
 import { chatKey } from "@/lib/chat-ref"
 import { useCronjobActions, useCronjobEvents, useCronjobHistory, useCronjobs } from "@/lib/cronjob-queries"
 import { formatDuration, formatRelativeTime } from "@/lib/format"
@@ -417,7 +418,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                     <button
                       type="button"
                       className="group inline-flex max-w-full items-center gap-1 text-left text-sm font-medium text-link hover:underline underline-offset-2"
-                      onClick={() => nav.selectWorkflow(workflow.id)}
+                      onClick={() => void openWorkflowApp(workflow.id).catch((e) => toast.error(e instanceof Error ? e.message : String(e)))}
                     >
                       <span className="truncate">{workflow.name}</span>
                       <ArrowUpRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />

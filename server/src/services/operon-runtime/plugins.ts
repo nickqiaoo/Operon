@@ -309,7 +309,10 @@ function toEntryDTO(e: MarketplaceEntry): OperonMarketplaceEntryDTO {
 // ── Management (session-independent) ─────────────────────────────────────────
 export async function listPlugins(): Promise<OperonPluginDTO[]> {
   await ensurePluginsLoaded()
-  return pluginManager.summaries().filter(p => !isAppExtensionRoot(pluginManager.get(p.id)?.root)).map(toPluginDTO)
+  return pluginManager
+    .summaries()
+    .filter((p) => p.id !== canvasPluginId && !isAppExtensionRoot(pluginManager.get(p.id)?.root))
+    .map(toPluginDTO)
 }
 
 export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | null> {

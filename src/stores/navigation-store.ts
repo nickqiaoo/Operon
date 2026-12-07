@@ -20,7 +20,6 @@ export type MainView =
   | { kind: "schedule" }
   | { kind: "plugins" }
   | { kind: "apps"; selection?: import("@/lib/mcp-app-navigation").AppSelection }
-  | { kind: "canvas" }
   | { kind: "assistant" }
   /** Board and Channels are one page with two views, so they share state. */
   | { kind: "board"; view: BoardPageView }
@@ -40,11 +39,9 @@ export type FullPageKind = FullPage["kind"]
 
 interface NavigationStore {
   scheduleJobId: number | null
-  workflowLink: { path: string; seq: number }
   pluginsView: PluginsView
   scheduleEditor: ScheduleEditor | null
   selectSchedule: (id: number | null) => void
-  selectWorkflow: (id: number | null, target?: { runId?: number; nodeId?: string }) => void
   selectPlugins: (view: PluginsView) => void
   setScheduleEditor: (editor: ScheduleEditor | null) => void
   main: MainView
@@ -78,21 +75,10 @@ interface NavigationStore {
 export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   main: { kind: "workbench" },
   pages: [],
-  workflowLink: { path: '/', seq: 0 },
   scheduleJobId: null,
   scheduleEditor: null,
   pluginsView: { section: "plugins", pluginId: null },
   selectSchedule: (scheduleJobId) => { set({ scheduleJobId }); get().showMain({ kind: "schedule" }) },
-  selectWorkflow: (id, target) => {
-    const path =
-      id === null
-        ? '/'
-        : '/workflows/' +
-          id +
-          (target?.runId ? '/runs/' + target.runId : target?.nodeId ? '/nodes/' + encodeURIComponent(target.nodeId) : '')
-    set({ workflowLink: { path, seq: get().workflowLink.seq + 1 } })
-    get().showMain({ kind: "canvas" })
-  },
   selectPlugins: (pluginsView) => { set({ pluginsView }); get().showMain({ kind: "plugins" }) },
   setScheduleEditor: (scheduleEditor) => { set({ scheduleEditor }); if (scheduleEditor) get().showMain({ kind: "schedule" }) },
   visited: new Set<MainViewKind>(["workbench"]),
