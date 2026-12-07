@@ -64,6 +64,21 @@ describe('buildHtmlRenderDocument', () => {
     expect(style).toContain('color-scheme:dark;--background:#0b0b0d;--foreground:red/style;')
     expect(style).not.toContain('--bad')
   })
+
+  it('injects the WebMCP shim before the theme script only when webMcp is enabled', () => {
+    const withoutShim = buildHtmlRenderDocument('<html><head></head><body></body></html>', theme, { appCsp: {} })
+    expect(withoutShim).not.toContain("Symbol.for('operon.webmcp')")
+
+    const withShim = buildHtmlRenderDocument('<html><head></head><body></body></html>', theme, {
+      appCsp: {},
+      webMcp: true,
+    })
+    const shimIndex = withShim.indexOf("Symbol.for('operon.webmcp')")
+    const themeScriptIndex = withShim.indexOf('operon-app-theme')
+    expect(shimIndex).toBeGreaterThan(-1)
+    expect(themeScriptIndex).toBeGreaterThan(-1)
+    expect(shimIndex).toBeLessThan(themeScriptIndex)
+  })
 })
 
 describe('bridge messages', () => {

@@ -167,5 +167,23 @@
     "description": "read when the user asks for screenshots",
     "mode": "lookup",
     "name": "screenshots"
+  },
+  {
+    "mode": "included",
+    "name": "mcp-apps",
+    "when": {
+      "browserTypes": [
+        "mcpapps"
+      ]
+    }
+  },
+  {
+    "mode": "included",
+    "name": "webmcp",
+    "when": {
+      "browserTypes": [
+        "mcpapps"
+      ]
+    }
   }
 ]

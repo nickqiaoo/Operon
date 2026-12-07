@@ -35,21 +35,28 @@ interface DocumentationEntry {
 export interface BrowserDocumentationContext {
   browserId: string;
   browserName: string;
-  browserType: "iab" | "extension" | "cdp";
+  browserType: "iab" | "extension" | "cdp" | "mcpapps";
   apiSupportOverrides?: Record<string, boolean>;
   browserCapabilities?: BrowserCapability[];
   tabCapabilities?: BrowserCapability[];
 }
 
 const UNSUPPORTED_BY_DEFAULT: Readonly<Record<string, readonly string[]>> = {
-  "BrowserUser.claimTab": ["iab", "cdp"],
-  "BrowserUser.history": ["iab", "cdp"],
-  "Tabs.content": ["iab", "extension", "cdp"],
-  "Tabs.finalize": ["iab", "cdp"],
-  "Tab.markDeliverable": ["iab", "cdp"],
-  "Tab.markHandoff": ["iab", "cdp"],
-  "CUAAPI.downloadMedia": ["iab"],
-  "DomCUAAPI.downloadMedia": ["iab"],
+  "BrowserUser.claimTab": ["iab", "cdp", "mcpapps"],
+  "BrowserUser.history": ["iab", "cdp", "mcpapps"],
+  "BrowserUser.openTabs": ["mcpapps"],
+  "Tabs.new": ["mcpapps"],
+  "Tabs.content": ["iab", "extension", "cdp", "mcpapps"],
+  "Tabs.finalize": ["iab", "cdp", "mcpapps"],
+  "Tab.back": ["mcpapps"],
+  "Tab.close": ["mcpapps"],
+  "Tab.forward": ["mcpapps"],
+  "Tab.goto": ["mcpapps"],
+  "Tab.reload": ["mcpapps"],
+  "Tab.markDeliverable": ["iab", "cdp", "mcpapps"],
+  "Tab.markHandoff": ["iab", "cdp", "mcpapps"],
+  "CUAAPI.downloadMedia": ["iab", "mcpapps"],
+  "DomCUAAPI.downloadMedia": ["iab", "mcpapps"],
 };
 
 // Current browser-client keeps these runtime methods for internal compatibility,
@@ -172,8 +179,8 @@ async function readCapabilityDocuments(context: BrowserDocumentationContext): Pr
   ];
   for (const [scope, capabilities] of groups) {
     for (const capability of capabilities) {
-      // Explicitly out of scope for the current implementation.
-      if (capability.id === "browserAuth" || capability.id.toLowerCase() === "webmcp") continue;
+      // browserAuth is out of scope; webmcp is only supported as a tab capability.
+      if (capability.id === "browserAuth" || (capability.id.toLowerCase() === "webmcp" && scope !== "tab")) continue;
       try {
         documents.push(await readBrowserDocument(`capabilities/${scope}/${capability.id}`));
       } catch {
@@ -188,7 +195,7 @@ export async function readCapabilityDocumentation(
   scope: "browser" | "tab",
   capability: BrowserCapability,
 ): Promise<string> {
-  if (capability.id === "browserAuth" || capability.id.toLowerCase() === "webmcp") {
+  if (capability.id === "browserAuth" || (capability.id.toLowerCase() === "webmcp" && scope !== "tab")) {
     throw new Error(`Capability is not available: ${capability.id}`);
   }
   try {

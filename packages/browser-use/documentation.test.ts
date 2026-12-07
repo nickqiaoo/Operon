@@ -114,6 +114,8 @@ describe("Browser documentation and public API stay aligned", () => {
     );
     await expect(documentation.get("../api")).rejects.toThrow(/Invalid browser documentation name/);
     await expect(documentation.get("capabilities/tab/browserAuth")).rejects.toThrow(/not found/i);
-    await expect(documentation.get("capabilities/tab/webMcp")).rejects.toThrow(/not found/i);
+    await expect(documentation.get("capabilities/tab/webmcp")).resolves.toContain(
+      "# Tab Capability: webmcp",
+    );
   });
 });

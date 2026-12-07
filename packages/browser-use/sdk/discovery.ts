@@ -78,7 +78,7 @@ export function filterForSession(backends: DiscoveredBackend[]): DiscoveredBacke
   const kept: DiscoveredBackend[] = [];
   const dropped: DiscoveredBackend[] = [];
   for (const b of backends) {
-    if (b.info.type !== "iab") {
+    if (b.info.type !== "iab" && b.info.type !== "mcpapps") {
       kept.push(b);
       continue;
     }

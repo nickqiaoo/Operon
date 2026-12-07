@@ -104,7 +104,7 @@ export interface BrowserCapability {
 export interface BrowserInfo {
   id: string;
   name: string;
-  type: "iab" | "extension" | "cdp";
+  type: "iab" | "extension" | "cdp" | "mcpapps";
   capabilities: {
     browser?: BrowserCapability[];
     tab?: BrowserCapability[];

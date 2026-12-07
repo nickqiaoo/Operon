@@ -1,4 +1,5 @@
 import type { AppCsp } from './mcp-apps'
+import { WEBMCP_SHIM_SCRIPT } from './webmcp-shim'
 /**
  * Visual replies: an agent publishes a self-contained HTML page with the
  * `html_render` tool (server/src/routes/visual-mcp.ts) and the chat shows it
@@ -313,7 +314,7 @@ function declaredOrigins(value: unknown): string[] {
   )
 }
 
-function appPolicy(csp: AppCsp): string {
+export function appPolicy(csp: AppCsp): string {
   const resources = declaredOrigins(csp.resourceDomains)
   const connect = declaredOrigins(csp.connectDomains)
   const frames = declaredOrigins(csp.frameDomains)
@@ -339,7 +340,7 @@ function appPolicy(csp: AppCsp): string {
 export function buildHtmlRenderDocument(
   html: string,
   theme: HtmlRenderTheme,
-  options?: { standalone?: boolean; appCsp?: AppCsp },
+  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean },
 ): string {
   return withPolicy(injectHead(html, theme, options), options?.appCsp ? appPolicy(options.appCsp) : HTML_RENDER_CSP)
 }
@@ -359,13 +360,18 @@ function withPolicy(doc: string, policy: string): string {
   return doc.slice(0, at) + policyMarkup + doc.slice(at)
 }
 
-function injectHead(html: string, theme: HtmlRenderTheme, options?: { standalone?: boolean; appCsp?: AppCsp }): string {
+function injectHead(
+  html: string,
+  theme: HtmlRenderTheme,
+  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean },
+): string {
   const scan = blankNonMarkup(html)
   const markup = [
     /<meta\s[^>]*charset/i.test(scan.slice(0, 4096)) ? '' : '<meta charset="utf-8">',
     /<meta\s[^>]*name\s*=\s*["']?viewport/i.test(scan) ? '' : '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<style id="operon-theme">${rootRule(theme)}${BASE_CSS}</style>`,
     options?.standalone ? '<style>html{background:var(--background)}</style>' : '',
+    options?.webMcp ? `<script>${WEBMCP_SHIM_SCRIPT}</script>` : '',
     `<script>${options?.appCsp ? APP_THEME_SCRIPT : BOOTSTRAP_SCRIPT}</script>`,
   ].join('')
   const head = /<head(?:\s[^>]*)?>/i.exec(scan)

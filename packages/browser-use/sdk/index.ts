@@ -45,6 +45,7 @@ import {
   type BrowserDocumentationContext,
 } from "./documentation.ts";
 import { CuaApi, DomCuaApi } from "./cua.ts";
+import { createWebMcpCapability } from "./webmcp.ts";
 import { installSiteAdapterBridge } from "./adapter-bridge.ts";
 import {
   ensureFileTransferAllowed,
@@ -92,11 +93,16 @@ export { BROWSER_DOCUMENTATION } from "./documentation.ts";
  * Skipping this mapping produces `No browser matching "chrome" (found:
  * extension, iab)`, which takes out every skill that names Chrome explicitly.
  */
-const WIRE_TYPE_TO_BROWSER_ID: Record<string, string> = { cdp: "cdp", extension: "chrome", iab: "iab" };
+const WIRE_TYPE_TO_BROWSER_ID: Record<string, string> = {
+  cdp: "cdp",
+  extension: "chrome",
+  iab: "iab",
+  mcpapps: "mcpapps",
+};
 
 /** The browser id vocabulary. `extension` is the client type a skill names when
  *  it wants Chrome. */
-export const BROWSER_IDS = ["chrome", "extension", "iab", "cdp"] as const;
+export const BROWSER_IDS = ["chrome", "extension", "iab", "cdp", "mcpapps"] as const;
 
 /** The tab shape a backend returns. Note it is a bare array, not `{tabs: […]}`. */
 interface WireTabInfo {
@@ -430,30 +436,35 @@ export type JsDialog =
   | { type: "confirm"; accept(): Promise<void>; dismiss(): Promise<void> }
   | { type: "prompt"; accept(text: string): Promise<void>; dismiss(): Promise<void> };
 
-function supportedCapabilityDescriptors(descriptors: BrowserCapability[]): BrowserCapability[] {
+function supportedCapabilityDescriptors(
+  descriptors: BrowserCapability[],
+  allowWebMcp = false,
+): BrowserCapability[] {
   return descriptors.filter((descriptor) => {
     const id = descriptor.id.toLowerCase();
-    return id !== "browserauth" && id !== "webmcp";
+    return id !== "browserauth" && (id !== "webmcp" || allowWebMcp);
   });
 }
 
 function capabilityCollection(
   descriptors: BrowserCapability[],
   scope: "browser" | "tab",
+  implementations?: Record<string, () => object>,
 ): {
   list(): Promise<BrowserCapability[]>;
   get(id: string): Promise<unknown>;
 } {
-  const supported = supportedCapabilityDescriptors(descriptors);
+  const supported = supportedCapabilityDescriptors(descriptors, implementations?.webmcp != null);
   const byId = new Map(supported.map((descriptor) => [descriptor.id, descriptor]));
   return {
     list: async () => supported.map((descriptor) => ({ ...descriptor })),
     get: async (id: string) => {
       const descriptor = byId.get(id);
       if (descriptor == null) throw new Error(`Unknown browser capability "${id}"`);
-      return {
-        documentation: async () => await readCapabilityDocumentation(scope, descriptor),
-      };
+      const documentation = async () => await readCapabilityDocumentation(scope, descriptor);
+      const implementation =
+        implementations?.[descriptor.id] ?? implementations?.[descriptor.id.toLowerCase()];
+      return implementation != null ? { documentation, ...implementation() } : { documentation };
     },
   };
 }
@@ -871,7 +882,9 @@ export class Tab {
       consoleLogs: [],
     });
     registerTabResponseContext(this, conn, id, surfaceContext);
-    this.capabilities = capabilityCollection(capabilityDescriptors, "tab");
+    this.capabilities = capabilityCollection(capabilityDescriptors, "tab", {
+      webmcp: () => createWebMcpCapability(this),
+    });
     this.playwright = new PlaywrightApi(this);
     this.cua = filteredApiSurface(new CuaApi(this), "CUAAPI", surfaceContext);
     this.dom_cua = filteredApiSurface(new DomCuaApi(this), "DomCUAAPI", surfaceContext);
@@ -1296,7 +1309,7 @@ export class Tabs {
     surfaceContext?: BrowserDocumentationContext,
   ) {
     this.#conn = conn;
-    this.#tabCapabilities = supportedCapabilityDescriptors(tabCapabilities);
+    this.#tabCapabilities = supportedCapabilityDescriptors(tabCapabilities, true);
     this.#surfaceContext = surfaceContext;
   }
 
@@ -1490,8 +1503,12 @@ export class Browser {
     this.#info = backend.info;
     const browserCapabilities = supportedCapabilityDescriptors(
       backend.info.capabilities?.browser ?? [],
+      false,
     );
-    const tabCapabilities = supportedCapabilityDescriptors(backend.info.capabilities?.tab ?? []);
+    const tabCapabilities = supportedCapabilityDescriptors(
+      backend.info.capabilities?.tab ?? [],
+      true,
+    );
     this.#documentationContext = {
       browserId: backend.info.id,
       browserName: backend.info.name,
@@ -1785,9 +1802,10 @@ export class Browsers {
 const OPEN_TABS_TIMEOUT_MS = 1_000;
 
 function preferBrowser(backends: DiscoveredBackend[]): DiscoveredBackend | undefined {
-  return backends.find(({ info }) => info.type === "iab")
-    ?? backends.find(({ info }) => info.type === "extension")
-    ?? backends[0];
+  const webBackends = backends.filter(({ info }) => info.type !== "mcpapps");
+  return webBackends.find(({ info }) => info.type === "iab")
+    ?? webBackends.find(({ info }) => info.type === "extension")
+    ?? webBackends[0];
 }
 
 async function openTabUrls(backend: DiscoveredBackend): Promise<string[]> {
