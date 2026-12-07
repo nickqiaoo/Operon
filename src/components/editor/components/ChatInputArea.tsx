@@ -649,7 +649,7 @@ export function ChatInputArea({
     : null;
   const fullPlaceholder = localMentions ? intl.formatMessage({
     id: 'editor.input.placeholder',
-    defaultMessage: 'Ask anything, @ to mention, / to use commands...',
+    defaultMessage: 'Ask anything, @ to mention files, / to use commands...',
   }) : 'Ask anything, / to use commands…';
   const compactPlaceholder = intl.formatMessage({
     id: 'editor.input.compactPlaceholder',

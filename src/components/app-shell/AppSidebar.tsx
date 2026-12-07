@@ -117,8 +117,9 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
         </LeftSidebar>
         <div
           className={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
-            panelShown && "rounded-l-2xl border-y border-l border-border/50 dark:border-border/35"
+            "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
+            panelShown &&
+              "rounded-l-2xl after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-l-2xl after:border-y after:border-l after:border-border/50 dark:after:border-border/35"
           )}
         >
           {children}
