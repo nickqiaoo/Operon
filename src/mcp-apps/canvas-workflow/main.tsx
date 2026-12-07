@@ -33,18 +33,20 @@ import {
   History,
   Loader2,
   Maximize2,
-  Minimize2,
   Network,
   PanelRight,
   Play,
 } from 'lucide-react'
+import { z } from 'zod'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { canvasEditArgs, canvasReadArgs, type CanvasOpResult } from '@shared/canvas-ops'
 import { CanvasOpError, planCanvasOps, type CanvasGraph } from './graph-ops'
 import { previewFromArgs, type StreamPreview } from './stream-preview'
 import { Library, RunChip, type LibraryProject, type LibraryWorkflow } from './Library'
 import { ToolError, app, invoke } from './bridge'
+import { registerCanvasWebMcp } from './webmcp'
 import '@/styles/globals.css'
+import './theme.css'
 import '@xyflow/react/dist/style.css'
 
 const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -68,6 +70,10 @@ const message = (text: string, send: boolean) => {
   return app.sendMessage(params)
 }
 const drawingLabel = (count: number) => `Drawing… ${count} ${count === 1 ? 'node' : 'nodes'}`
+const focusNodeArgs = z.object({ nodeId: z.string().min(1) }).strict()
+const showRunArgs = z.object({ runId: z.number().int().min(1).optional() }).strict()
+const fetchWorkflowRuns = async (workflowId: number) =>
+  (await invoke<{ runs: CanvasWorkflowRun[] }>('workflow_run_list', { id: workflowId })).runs
 
 function Workspace() {
   const [payload, setPayload] = useState<Payload>({}),
@@ -239,16 +245,24 @@ function Workspace() {
       setStreamTick((n) => n + 1)
     }
     app.ontoolcancelled = () => setStream(null)
-    app.oncalltool = async (params) => {
-      const run = hostQueue.current.then(() => hostToolRef.current(params.name, params.arguments ?? {}))
-      hostQueue.current = run.catch(() => {})
-      return run
+    let active = true
+    let cleanupWebMcp: (() => void) | undefined
+    const runHostTool = (name: string, args: Record<string, unknown>) => {
+      const r = hostQueue.current.then(() => hostToolRef.current(name, args))
+      hostQueue.current = r.catch(() => {})
+      return r
     }
+    app.oncalltool = async (params) => runHostTool(params.name, params.arguments ?? {})
     app
       .connect()
-      .then(sync)
+      .then(() => {
+        sync()
+        if (active) cleanupWebMcp = registerCanvasWebMcp(runHostTool)
+      })
       .catch((e) => setError(String(e)))
     return () => {
+      active = false
+      cleanupWebMcp?.()
       void app.close()
     }
   }, [])
@@ -317,7 +331,7 @@ function Workspace() {
   const runs = useQuery({
     queryKey: ['runs', id],
     enabled: booted && !!id,
-    queryFn: async () => (await invoke<{ runs: CanvasWorkflowRun[] }>('workflow_run_list', { id })).runs,
+    queryFn: () => fetchWorkflowRuns(id!),
     refetchInterval: (q) => {
       const items = q.state.data
       const target = items?.find((r) => r.id === runId) ?? payload.run ?? items?.[0]
@@ -454,6 +468,56 @@ function Workspace() {
         const last = plan.steps[plan.steps.length - 1]
         const results: CanvasOpResult[] = plan.results
         return ok({ workflowId: args.workflowId, results, nodes: last.nodes, edges: last.edges })
+      }
+      if (name === 'focus_node') {
+        const currentId = idRef.current
+        if (!currentId) return fail('No workflow is open in this canvas.')
+        const parsed = focusNodeArgs.safeParse(rawArgs)
+        if (!parsed.success) {
+          return fail('Invalid arguments: ' + (parsed.error.issues[0]?.message ?? 'Invalid input'))
+        }
+        const { nodeId: targetNodeId } = parsed.data
+        if (!nodesRef.current.some((n) => n.id === targetNodeId)) {
+          return fail(`Node "${targetNodeId}" is not in workflow ${currentId}.`)
+        }
+        setRunPanel(false)
+        setNode(targetNodeId)
+        requestAnimationFrame(
+          () =>
+            void reactFlowInstanceRef.current?.fitView({
+              nodes: [{ id: targetNodeId }],
+              padding: 0.6,
+              maxZoom: 1.25,
+              duration: 300,
+            }),
+        )
+        return ok({ workflowId: currentId, nodeId: targetNodeId })
+      }
+      if (name === 'show_run') {
+        const currentId = idRef.current
+        if (!currentId) return fail('No workflow is open in this canvas.')
+        const parsed = showRunArgs.safeParse(rawArgs)
+        if (!parsed.success) {
+          return fail('Invalid arguments: ' + (parsed.error.issues[0]?.message ?? 'Invalid input'))
+        }
+        const runList = await queries.fetchQuery({
+          queryKey: ['runs', currentId],
+          queryFn: () => fetchWorkflowRuns(currentId),
+        })
+        let targetRunId: number
+        if (parsed.data.runId === undefined) {
+          if (runList.length === 0) return fail(`Workflow ${currentId} has no runs yet.`)
+          targetRunId = runList.reduce((max, item) => (item.id > max ? item.id : max), runList[0].id)
+        } else {
+          if (!runList.some((item) => item.id === parsed.data.runId)) {
+            return fail(`Run ${parsed.data.runId} does not belong to workflow ${currentId}.`)
+          }
+          targetRunId = parsed.data.runId
+        }
+        setNode(undefined)
+        setRun(targetRunId)
+        setRunPanel(true)
+        return ok({ workflowId: currentId, runId: targetRunId })
       }
       return fail('Unknown canvas tool: ' + name)
     } catch (error) {
@@ -748,11 +812,10 @@ function Workspace() {
                 iconBtn('Open in Workflow', <ExternalLink className="h-4 w-4" />, () =>
                   action(() => link('workflow_list', '/workflows/' + id)),
                 )}
-              {(compact || ctx?.availableDisplayModes?.includes('fullscreen')) &&
-                iconBtn(
-                  fullscreen ? 'Exit fullscreen' : 'Fullscreen',
-                  fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />,
-                  () => action(() => app.requestDisplayMode({ mode: fullscreen ? 'inline' : 'fullscreen' })),
+              {!fullscreen &&
+                (compact || ctx?.availableDisplayModes?.includes('fullscreen')) &&
+                iconBtn('Fullscreen', <Maximize2 className="h-4 w-4" />, () =>
+                  action(() => app.requestDisplayMode({ mode: 'fullscreen' })),
                 )}
             </header>
             {conflictNotice && <TraceLine>This workflow was changed elsewhere. Showing the latest version.</TraceLine>}

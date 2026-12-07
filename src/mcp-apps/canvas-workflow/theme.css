@@ -1,0 +1,53 @@
+/*
+ * Bridge the host's injected theme tokens (`<style id="operon-theme">` from
+ * shared/html-render.ts) onto Tailwind v4's `--color-*` tokens so Canvas
+ * Workflows matches any selected Operon UI theme (e.g. Catppuccin Latte,
+ * Solarized, Nord, dark/light presets) instead of falling back to the
+ * compiled defaults in globals.css.
+ */
+:root,
+:root.dark {
+  --color-canvas: var(--background);
+  --color-canvas-muted: var(--muted);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card, var(--background));
+  --color-card-foreground: var(--card-foreground, var(--foreground));
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--secondary);
+  --color-accent-foreground: var(--secondary-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-brand: var(--accent);
+  --color-brand-fg: var(--accent-foreground);
+  --color-brand-muted: color-mix(in srgb, var(--accent) 10%, transparent);
+  --color-tint: var(--tint);
+  --color-tint-fg: var(--tint-fg);
+  --color-tint-muted: color-mix(in srgb, var(--tint) 8%, transparent);
+  --color-accent-green: var(--accent-green);
+  --color-link: var(--link);
+  --color-status-ok: var(--success);
+  --color-status-warn: var(--warning);
+  --color-status-error: var(--danger);
+  --color-status-info: var(--info);
+  --color-row-hover: var(--row-hover);
+  --color-row-selected: color-mix(in srgb, var(--foreground) 7%, transparent);
+  --color-secondary-hover: color-mix(in srgb, var(--secondary) 92%, var(--foreground));
+  --color-secondary-active: color-mix(in srgb, var(--secondary) 84%, var(--foreground));
+  --color-accent-hover: color-mix(in srgb, var(--secondary) 92%, var(--foreground));
+  --color-accent-active: color-mix(in srgb, var(--secondary) 84%, var(--foreground));
+  --color-dialog: var(--popover);
+  --color-dialog-foreground: var(--popover-foreground);
+  --color-dialog-field: color-mix(in srgb, var(--background) 98%, var(--foreground) 2%);
+  --color-floating: var(--popover);
+  --color-floating-foreground: var(--popover-foreground);
+}
