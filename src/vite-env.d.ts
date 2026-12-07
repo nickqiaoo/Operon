@@ -6,6 +6,7 @@ import type { OpenWithApp, OpenWithRequest, OpenWithResult } from "@/types/open-
 import type { LocalServerProbe } from "@/types/local-server"
 import type { MobilePairingSummary } from "@/types/mobile"
 import type { TrayCommand } from "@/types/tray"
+import type { AppCsp } from "@shared/mcp-apps"
 
 type UpdateStatus =
   | { event: 'checking' }
@@ -57,6 +58,24 @@ interface ElectronAPI {
       handler: (req: { id: number; action: string; payload: unknown }) => void
     ) => () => void
     respond: (res: { id: number; ok: boolean; result?: unknown; error?: string }) => void
+  }
+  mcpApp?: {
+    registerDocument: (payload: {
+      appId?: string
+      html: string
+      csp?: AppCsp
+    }) => Promise<{ docId: string; partition: string; hostUrl: string; contentOrigin: string }>
+    unregisterDocument: (docId: string) => Promise<void>
+    registerTab: (
+      instanceId: string,
+      webContentsId: number,
+      meta: { owner?: string; appId?: string; title?: string; url?: string },
+    ) => Promise<void>
+    unregisterTab: (instanceId: string) => Promise<void>
+    onControlRequest: (
+      handler: (req: { id: number; action: string; payload: unknown }) => void,
+    ) => () => void
+    respondControl: (res: { id: number; ok: boolean; result?: unknown; error?: string }) => void
   }
 }
 

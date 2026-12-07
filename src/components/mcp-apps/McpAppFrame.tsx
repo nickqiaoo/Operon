@@ -8,7 +8,8 @@ import { useProjectStore } from '@/stores/project-store'
 import { routeAppLink } from '@/lib/mcp-app-navigation'
 import { Z_FULL_PAGE } from '@/lib/z-index'
 import { Button } from '@/components/ui/button'
-import { useContext, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
+import { Minimize2 } from 'lucide-react'
+import { useContext, useId, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { useMotionValue, useMotionValueEvent } from 'motion/react'
 import { TitlebarClearanceContext } from '@/components/app-shell/TitlebarRow'
 import {
@@ -32,6 +33,8 @@ import { version } from '../../../package.json'
 
 import { toolNotifications } from './tool-notifications'
 import { outcomeFromToolResult, registerAppCallTarget } from './app-calls'
+import { ManagedMcpWebview } from './webview-host'
+import { WebviewAppTransport } from './webview-transport'
 
 export interface FrameContent {
   /** Catalog id of the app, for its logo and name in the loading view and composer chips. */
@@ -92,23 +95,33 @@ export default function McpAppFrame({
   content,
   title,
   mount: requestedMount = inlineMount,
+  isActive = true,
   onDelivered,
 }: {
   content: FrameContent
   title: string
   mount?: FrameMount
+  /** False when hosted in an inactive/collapsed side-panel tab; parks the desktop webview. */
+  isActive?: boolean
   /** Called once the view has been sent a call's input and result (or partial input). */
   onDelivered?: (toolCallId: string) => void
 }) {
   const { location, displayMode } = requestedMount
   const mount = useMemo(() => ({ location, displayMode }), [location, displayMode])
+  const hasDesktopWebview = typeof window !== 'undefined' && !!window.electronAPI?.mcpApp
+  const useWebview = mount.location !== 'inline' && hasDesktopWebview
+  const desktopOnlyUnsupported = mount.location !== 'inline' && !hasDesktopWebview
+  const webviewInstanceId = useId()
   const locale = useLocaleStore((s) => resolveLocale(s.localeOverride))
   const [full, setFull] = useState(false)
   const [surface] = useState(() => document.createElement('div'))
   const slot = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const expanded = useRef<HTMLDivElement>(null)
+  const webviewHostRef = useRef<ManagedMcpWebview | null>(null)
+  const webviewTransportRef = useRef<WebviewAppTransport | null>(null)
   useLayoutEffect(() => {
+    if (useWebview) return
     const target = full ? expanded.current : slot.current
     if (!target) return
     if (full) dialog.current?.showModal()
@@ -121,7 +134,7 @@ export default function McpAppFrame({
     surface.className = 'relative h-full w-full'
     if (!full) dialog.current?.close()
     else dialog.current?.querySelector('button')?.focus()
-  }, [full, surface])
+  }, [full, surface, useWebview])
   useEffect(() => {
     if (!full) return
     const close = () => setFull(false)
@@ -173,10 +186,24 @@ export default function McpAppFrame({
   const [error, setError] = useState<string>()
   const [attempt, retry] = useState(0)
   const [height, setHeight] = useState(490)
+  const activeRef = useRef(isActive)
+  activeRef.current = isActive
+  const fullRef = useRef(full)
+  fullRef.current = full
   useEffect(() => {
-    const target = frame.current?.contentWindow
-    if (!target) return
+    if (desktopOnlyUnsupported) return
+    if (!useWebview && !frame.current?.contentWindow) return
     let live = true
+    let registeredDocId: string | undefined
+    const hasUserActivation = (requireFocus: boolean): boolean => {
+      if (useWebview) {
+        const wv = webviewHostRef.current?.webview
+        const focused = !requireFocus || document.activeElement === wv
+        return focused && (webviewTransportRef.current?.isUserActive === true || !!navigator.userActivation?.isActive)
+      }
+      const focused = !requireFocus || document.activeElement === frame.current
+      return focused && !!navigator.userActivation?.isActive
+    }
     const host = new AppBridge(
       null,
       { name: 'Operon', version },
@@ -199,7 +226,7 @@ export default function McpAppFrame({
           !root ||
           !params.path.startsWith(root.replace(/\/$/, '') + '/') ||
           params.path.split('/').includes('..') ||
-          !navigator.userActivation?.isActive
+          !hasUserActivation(false)
         )
           throw Error('File unavailable')
         openWorkspaceFilePreview(params.path, { rootPath: root })
@@ -246,7 +273,7 @@ export default function McpAppFrame({
         }),
       }),
       async ({ params }) => {
-        if (document.activeElement !== frame.current || !navigator.userActivation?.isActive) return { isError: true }
+        if (!hasUserActivation(true)) return { isError: true }
         const text = params.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
         await queueAppMessage(text, params._meta?.['openai/message'], current.current.chatId, current.current.nodeId)
         return {}
@@ -257,8 +284,7 @@ export default function McpAppFrame({
       const link = new URL(url)
       if (
         !['https:', 'http:', 'operon:'].includes(link.protocol) ||
-        document.activeElement !== frame.current ||
-        !navigator.userActivation?.isActive ||
+        !hasUserActivation(true) ||
         Date.now() - lastOpen < 1000
       )
         return { isError: true }
@@ -275,32 +301,88 @@ export default function McpAppFrame({
       return { mode }
     }
     host.onsizechange = ({ height: h }) => {
-      if (live && typeof h === 'number' && Number.isFinite(h)) setHeight(Math.min(1400, Math.max(80, Math.ceil(h))))
+      if (!live || typeof h !== 'number' || !Number.isFinite(h)) return
+      if (!useWebview && frame.current && frame.current.getBoundingClientRect().width <= 0) return
+      setHeight(Math.min(1400, Math.max(80, Math.ceil(h))))
     }
     host.oninitialized = () => {
       clearTimeout(timeout)
       if (live) setInitialized(host)
     }
-    // PostMessageTransport checks event.source against target and sends to the opaque origin using "*".
-    // srcdoc inherits the embedding document's CSP. A future shell CSP must also allow the
-    // resource/frame domains approved here or the intersection will block nested editors.
-    void host
-      .connect(new PostMessageTransport(target, target))
-      .then(() => {
-        if (live && frame.current) {
-          frame.current.srcdoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {} })
+
+    if (useWebview && window.electronAPI?.mcpApp) {
+      const mcpApi = window.electronAPI.mcpApp
+      const renderedDoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {}, webMcp: true })
+      void mcpApi
+        .registerDocument({ appId: current.current.appId, html: renderedDoc, csp })
+        .then(async ({ docId, partition, hostUrl, contentOrigin }) => {
+          registeredDocId = docId
+          if (!live) {
+            void mcpApi.unregisterDocument(docId)
+            return
+          }
+          const managed = new ManagedMcpWebview({
+            instanceId: `${webviewInstanceId}:${attempt}`,
+            partition,
+            hostUrl,
+            colorScheme: latest.current.appearance,
+            exposeToCdp: mount.location === 'thread' && current.current.chatId != null,
+            meta: {
+              owner: current.current.chatId != null ? String(current.current.chatId) : undefined,
+              appId: current.current.appId,
+              title: titleRef.current,
+              url: `${contentOrigin}/${docId}`,
+            },
+          })
+          webviewHostRef.current = managed
+          managed.setFullscreen(fullRef.current)
+          managed.setVisible(fullRef.current || activeRef.current)
+          const el = fullRef.current ? expanded.current : slot.current
+          if (el) {
+            const rect = el.getBoundingClientRect()
+            managed.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })
+          }
+          const transport = new WebviewAppTransport(managed.webview, {
+            onFrameLoaded: () => transport.sendRaw(appThemeMessage(latest.current)),
+          })
+          webviewTransportRef.current = transport
+          await host.connect(transport)
+          if (!live) return
+          transport.startApp()
           setLoaded(true)
-        }
-      })
-      .catch(fail)
+        })
+        .catch(fail)
+    } else {
+      const target = frame.current!.contentWindow!
+      // PostMessageTransport checks event.source against target and sends to the opaque origin using "*".
+      // srcdoc inherits the embedding document's CSP. A future shell CSP must also allow the
+      // resource/frame domains approved here or the intersection will block nested editors.
+      void host
+        .connect(new PostMessageTransport(target, target))
+        .then(() => {
+          if (live && frame.current) {
+            frame.current.srcdoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {} })
+            setLoaded(true)
+          }
+        })
+        .catch(fail)
+    }
+
     return () => {
       clearTimeout(timeout)
       releaseFile?.()
       live = false
       bridge.current = null
+      webviewTransportRef.current = null
+      const managed = webviewHostRef.current
+      webviewHostRef.current = null
+      managed?.dispose()
+      if (registeredDocId) {
+        void window.electronAPI?.mcpApp?.unregisterDocument(registeredDocId)
+      }
       void host.close()
     }
-  }, [html, csp, attempt, mount])
+  }, [html, csp, attempt, mount, useWebview, desktopOnlyUnsupported, webviewInstanceId])
   const ready = loaded && !!initialized
   const notify = useMemo(() => initialized && toolNotifications(initialized), [initialized])
   useEffect(() => () => notify?.dispose(), [notify])
@@ -326,8 +408,98 @@ export default function McpAppFrame({
   }, [initialized, notify, content.toolCallId, content.input, content.result, content.inputPartial])
   useEffect(() => {
     bridge.current?.setHostContext(contextRef.current)
-    frame.current?.contentWindow?.postMessage(appThemeMessage(theme), '*')
-  }, [theme, loaded, mount, full, locale, content.path, content.modes, safeInsetLeft])
+    if (useWebview) {
+      webviewTransportRef.current?.sendRaw(appThemeMessage(theme))
+      webviewHostRef.current?.setColorScheme(theme.appearance)
+    } else {
+      frame.current?.contentWindow?.postMessage(appThemeMessage(theme), '*')
+    }
+  }, [theme, loaded, mount, full, locale, content.path, content.modes, safeInsetLeft, useWebview])
+  useEffect(() => {
+    if (!useWebview) return
+    const managed = webviewHostRef.current
+    if (!managed) return
+    managed.setReady(ready)
+    managed.setErrored(!!error)
+    managed.setFullscreen(full)
+    managed.setVisible(full || isActive)
+  }, [useWebview, ready, error, full, isActive, loaded])
+  useEffect(() => {
+    if (!useWebview) return
+    const el = full ? expanded.current : slot.current
+    if (!el) return
+    const flush = () => {
+      const managed = webviewHostRef.current
+      if (!managed) return
+      const rect = el.getBoundingClientRect()
+      managed.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })
+    }
+    flush()
+    const targets = new Set<Element>([el])
+    const ancestor = el.closest<HTMLElement>('[data-app-shell-focus-area]')
+    if (ancestor) targets.add(ancestor)
+    const observer = new ResizeObserver(flush)
+    for (const target of targets) observer.observe(target)
+    window.addEventListener('resize', flush)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', flush)
+    }
+  }, [useWebview, full, loaded])
+  if (desktopOnlyUnsupported) {
+    return (
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+        MCP Apps are only available in the Operon desktop app.
+      </div>
+    )
+  }
+  if (useWebview) {
+    return (
+      <>
+        <div ref={slot} className="relative h-full min-h-0 flex-1">
+          {error && (
+            <TraceLine role="alert" status="error">
+              {error} <button onClick={() => retry((x) => x + 1)}>Try again</button>
+            </TraceLine>
+          )}
+          {!error && !ready && (
+            <AppLoading
+              appId={content.appId}
+              nodeId={content.nodeId}
+              title={title}
+              inline={false}
+              className="absolute inset-0 z-10 h-full"
+            />
+          )}
+        </div>
+        {full &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={title}
+              style={{ zIndex: Z_FULL_PAGE + 1 }}
+              className="fixed inset-0 flex h-full w-full flex-col bg-background text-foreground"
+            >
+              <div className="drag-region flex h-10 shrink-0 items-center justify-end px-2">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="no-drag text-muted-foreground hover:text-foreground"
+                  title="Exit fullscreen"
+                  aria-label="Exit fullscreen"
+                  onClick={() => setFull(false)}
+                >
+                  <Minimize2 className="h-4 w-4" />
+                </Button>
+              </div>
+              <div ref={expanded} className="min-h-0 flex-1" />
+            </div>,
+            document.body,
+          )}
+      </>
+    )
+  }
   return (
     <>
       <div ref={slot} className={location === 'inline' ? 'my-3 w-full max-w-xl' : 'h-full min-h-0 flex-1'} />
@@ -343,9 +515,16 @@ export default function McpAppFrame({
           className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none bg-background text-foreground"
         >
           <div className="flex h-full flex-col">
-            <div className="flex h-10 items-center justify-end px-2">
-              <Button size="sm" variant="ghost" onClick={() => setFull(false)}>
-                Close fullscreen
+            <div className="drag-region flex h-10 shrink-0 items-center justify-end px-2">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="no-drag text-muted-foreground hover:text-foreground"
+                title="Exit fullscreen"
+                aria-label="Exit fullscreen"
+                onClick={() => setFull(false)}
+              >
+                <Minimize2 className="h-4 w-4" />
               </Button>
             </div>
             <div ref={expanded} className="min-h-0 flex-1" />

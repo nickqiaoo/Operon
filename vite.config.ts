@@ -188,6 +188,7 @@ export default defineConfig({
         input: {
           preload: 'electron/preload.ts',
           'webview-preload': 'electron/webview-preload.ts',
+          'mcp-app-preload': 'electron/mcp-app-preload.ts',
         },
         vite: {
           build: {

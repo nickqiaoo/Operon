@@ -29,6 +29,13 @@ import { registerHtmlSnapshotter } from './html-snapshot.js'
 import { disposeRuntime } from '../server/src/services/ai/state.js'
 import { initAutoUpdater, checkForUpdates, installUpdate } from './updater.js'
 import { registerBrowserUseIpc, startIabBackend, stopIabBackend } from './browser-use-driver.js'
+import { registerMcpAppDriverIpc, startMcpAppsBackend, stopMcpAppsBackend } from './mcp-app-driver.js'
+import {
+  isMcpAppPartition,
+  MCP_APP_HOST_SCHEME,
+  registerMcpAppSandboxIpc,
+  registerMcpAppSchemes,
+} from './mcp-app-sandbox.js'
 import { createTray, destroyTray, watchTrayInbox } from './tray.js'
 import { runChromeNativeHost } from '../packages/browser-use/chrome-native-host-main.ts'
 
@@ -599,6 +606,7 @@ const cleanupAll = () => {
   // The IAB backend's socket file does not vanish on exit; leaving it behind makes
   // clients discover a dead backend they can't connect to.
   void stopIabBackend()
+  void stopMcpAppsBackend()
   // The agent runtime's shared processes: the Claude quota probe's idle CLI, the
   // Codex probe's app-server (when no conversation had one open), and the
   // OpenCode server we started, which would otherwise outlive us as a leaked
@@ -633,6 +641,9 @@ process.on('SIGTERM', () => {
   }
 })
 
+if (!IS_CHROME_NATIVE_HOST) {
+  registerMcpAppSchemes()
+}
 if (process.env.VITE_DEV_SERVER_URL) {
   app.commandLine.appendSwitch('remote-debugging-port', '9223')
 }
@@ -796,12 +807,20 @@ function createWindow() {
     }
   })
 
-  // Inject our runtime preload into every browser-sidebar <webview> guest.
-  // Leave sandbox at its default (on) to match the main-window preload: the
-  // plugin builds preloads as CJS (`require`), which only works in a sandboxed
-  // preload — a sandboxed preload can still use ipcRenderer and touch the guest
-  // DOM (for the annotation capture overlay), it just can't use Node builtins.
-  mainWindow.webContents.on('will-attach-webview', (_event, webPreferences) => {
+  // Inject the matching preload for browser-sidebar vs MCP App sandbox <webview> guests.
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    if (isMcpAppPartition(params.partition)) {
+      if (!params.src?.startsWith(`${MCP_APP_HOST_SCHEME}://sandbox/`)) {
+        event.preventDefault()
+        return
+      }
+      webPreferences.preload = path.join(__dirname, 'mcp-app-preload.mjs')
+      webPreferences.contextIsolation = true
+      webPreferences.nodeIntegration = false
+      webPreferences.sandbox = true
+      webPreferences.webSecurity = true
+      return
+    }
     webPreferences.preload = path.join(__dirname, 'webview-preload.mjs')
     webPreferences.contextIsolation = true
   })
@@ -918,10 +937,13 @@ function createWindow() {
   // independent of whether the React BrowserTab is mounted, so the IAB backend can
   // continue driving background conversations over CDP.
   registerBrowserUseIpc(mainWindow)
+  registerMcpAppSandboxIpc(mainWindow, () => appFullscreen)
+  registerMcpAppDriverIpc(mainWindow)
   // One global IAB backend for all sessions (echo mode). Must exist before any
   // agent asks for a browser: browser-client only ever *discovers* backends, it
   // never launches them.
   void startIabBackend()
+  void startMcpAppsBackend()
 
   if (process.env.VITE_DEV_SERVER_URL) {
     mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL)

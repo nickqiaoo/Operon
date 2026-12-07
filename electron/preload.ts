@@ -4,6 +4,7 @@ import type { OpenWithApp, OpenWithRequest, OpenWithResult } from '../src/types/
 import type { LocalServerProbe } from '../src/types/local-server.ts'
 import type { MobilePairingSummary } from '../src/types/mobile.ts'
 import type { TrayCommand } from '../src/types/tray.ts'
+import type { AppCsp } from '../shared/mcp-apps.ts'
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // Server port discovery (needed to bootstrap HTTP client)
@@ -133,6 +134,36 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     respond: (res: { id: number; ok: boolean; result?: unknown; error?: string }): void => {
       ipcRenderer.send('browser-use:response', res)
+    },
+  },
+
+  // Isolated MCP App <webview> sandbox + CDP target registration (`mcpapps` backend).
+  mcpApp: {
+    registerDocument: (payload: {
+      appId?: string
+      html: string
+      csp?: AppCsp
+    }): Promise<{ docId: string; partition: string; hostUrl: string; contentOrigin: string }> =>
+      ipcRenderer.invoke('mcp-app:register-document', payload),
+    unregisterDocument: (docId: string): Promise<void> =>
+      ipcRenderer.invoke('mcp-app:unregister-document', docId),
+    registerTab: (
+      instanceId: string,
+      webContentsId: number,
+      meta: { owner?: string; appId?: string; title?: string; url?: string },
+    ): Promise<void> => ipcRenderer.invoke('mcp-app:register-tab', instanceId, webContentsId, meta),
+    unregisterTab: (instanceId: string): Promise<void> =>
+      ipcRenderer.invoke('mcp-app:unregister-tab', instanceId),
+    onControlRequest: (
+      handler: (req: { id: number; action: string; payload: unknown }) => void,
+    ): (() => void) => {
+      const listener = (_e: unknown, req: { id: number; action: string; payload: unknown }) =>
+        handler(req)
+      ipcRenderer.on('mcp-app:control-request', listener)
+      return () => ipcRenderer.removeListener('mcp-app:control-request', listener)
+    },
+    respondControl: (res: { id: number; ok: boolean; result?: unknown; error?: string }): void => {
+      ipcRenderer.send('mcp-app:control-response', res)
     },
   },
 })
