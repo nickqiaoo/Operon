@@ -4,7 +4,7 @@ import { canScheduleAt } from '@shared/scheduled-messages';
 import { scheduleText } from './schedule-messages';
 import { SchedulePicker, type SendTime } from './SchedulePicker';
 import { isMacPlatform } from '@/lib/shortcuts/accelerator';
-import { useCallback, useEffect, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
 import { Loader2, PaperclipIcon, Shield, Target, Zap } from 'lucide-react';
@@ -34,6 +34,7 @@ import { ModelSelectorPanel, type DynamicModel } from './ModelSelectorPanel';
 import { ComposerOptionPicker } from './ComposerOptionPicker';
 import { ThinkingEffortPicker } from './ThinkingEffortPicker';
 import { useMentionOverlay } from './useMentionOverlay';
+import type { ActiveMentionScope, FileEntry, MentionSearchScope } from '../hooks/useMentionSuggestions';
 import { useFileOpenHandler } from '@/lib/file-open-context';
 import { formatSlashCommandPrefix, useSlashCommand } from './useSlashCommand';
 import { SlashCommandPopup } from './SlashCommandPopup';
@@ -81,6 +82,8 @@ interface ChatInputAreaProps {
   /** Toggle goal mode on/off (does not send). */
   onToggleGoal?: () => void;
   slashCommands: SlashCommandItem[];
+  /** Skills available to mention via `@`. */
+  mentionSkills?: SlashCommandItem[];
   /** Provider supports live model/mode updates. */
   supportsDynamicSwitch?: boolean;
   /** Allow changing turn settings while a reply is running. */
@@ -202,6 +205,7 @@ export function ChatInputArea({
   goalArmed = false,
   onToggleGoal,
   slashCommands,
+  mentionSkills,
   supportsDynamicSwitch,
   canEditTurnSettings = false,
   changingEnvironment = false,
@@ -224,51 +228,8 @@ export function ChatInputArea({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const localMentions = useFileOpenHandler() !== null;
   const [selectedAppMentions, setSelectedAppMentions] = useState<AppMentionItem[]>([]);
-  const addAppMention = useCallback((entry: {
-    path: string;
-    name: string;
-    app?: string;
-    appId?: string;
-    appIcon?: string;
-    description?: string;
-  }) => {
-    if (!entry.app) return;
-    setSelectedAppMentions((prev) =>
-      prev.some((item) => item.path === entry.path)
-        ? prev
-        : [
-            ...prev,
-            {
-              path: entry.path,
-              name: entry.name,
-              app: entry.app!,
-              appId: entry.appId,
-              appIcon: entry.appIcon,
-              description: entry.description,
-            },
-          ],
-    );
-  }, []);
-  const removeAppMention = useCallback((path: string) => {
-    setSelectedAppMentions((prev) => prev.filter((item) => item.path !== path));
-  }, []);
-  const clearAppMentions = useCallback(() => setSelectedAppMentions([]), []);
-
-  const {
-    mentionOverlayParts,
-    mentionOverlayRef,
-    textareaContainerRef,
-    mention,
-    handleMentionSelect,
-    handleMentionKeyDown,
-    handleTextareaChange,
-    handleTextareaKeyUp,
-    handleTextareaClick,
-    handleTextareaSelect,
-    handleTextareaScroll,
-    setMentionCursor,
-  } = useMentionOverlay({ input, setInput, enabled: localMentions, onSelectAppMention: addAppMention });
-
+  const [pendingTabScope, setPendingTabScope] = useState<{ chipPath: string; scope: MentionSearchScope } | null>(null);
+  const [activeScope, setActiveScope] = useState<ActiveMentionScope | null>(null);
   const [cursorPos, setCursorPos] = useState(0);
   const [mobileActionExpanded, setMobileActionExpanded] = useState(false);
   // One footer picker open at a time: the composer sits inside a container with
@@ -283,6 +244,120 @@ export function ChatInputArea({
     removeSkill,
     clearSkills,
   } = useSlashCommand({ input, setInput, cursorPos, slashCommands, inlineCommands: floating && hasNativeComposer(), initialSkills, onSkillsChange });
+
+  const selectedSkillNames = useMemo(
+    () => new Set(selectedSkills.map((s) => s.name)),
+    [selectedSkills],
+  );
+
+  const selectPluginMention = useCallback((entry: FileEntry) => {
+    setSelectedAppMentions((prev) =>
+      prev.some((item) => item.path === entry.path)
+        ? prev
+        : [
+            ...prev,
+            {
+              kind: 'plugin',
+              path: entry.path,
+              name: entry.name,
+              app: entry.name,
+              pluginId: entry.pluginId,
+              appId: entry.appId,
+              appIcon: entry.appIcon,
+              description: entry.description,
+            },
+          ],
+    );
+    setPendingTabScope(entry.mentionSubmenu ? { chipPath: entry.path, scope: entry.mentionSubmenu } : null);
+  }, []);
+
+  const selectSkillMention = useCallback((skill: SlashCommandItem) => {
+    addSkill(skill);
+    setPendingTabScope(null);
+  }, [addSkill]);
+
+  const selectScopedResource = useCallback((entry: FileEntry, scope: ActiveMentionScope) => {
+    const resourceItem: AppMentionItem = {
+      kind: 'resource',
+      path: entry.path,
+      name: entry.name,
+      app: scope.scope.title,
+      appId: scope.scope.appId,
+      appIcon: entry.appIcon ?? scope.scope.icon,
+      description: entry.description,
+    };
+    setSelectedAppMentions((prev) => {
+      const alreadyHasResource = prev.some((item) => item.path === resourceItem.path);
+      if (alreadyHasResource) {
+        return prev.filter((item) => item.path !== scope.chipPath);
+      }
+      const idx = prev.findIndex((item) => item.path === scope.chipPath);
+      if (idx === -1) return [...prev, resourceItem];
+      const next = [...prev];
+      next[idx] = resourceItem;
+      return next;
+    });
+    setActiveScope(null);
+    setPendingTabScope(null);
+  }, []);
+
+  const exitScope = useCallback(() => setActiveScope(null), []);
+
+  const removeAppMention = useCallback((path: string) => {
+    setSelectedAppMentions((prev) => prev.filter((item) => item.path !== path));
+    setPendingTabScope((prev) => (prev?.chipPath === path ? null : prev));
+    setActiveScope((prev) => (prev?.chipPath === path ? null : prev));
+  }, []);
+
+  const clearAppMentions = useCallback(() => {
+    setSelectedAppMentions([]);
+    setPendingTabScope(null);
+    setActiveScope(null);
+  }, []);
+
+  const {
+    mentionOverlayParts,
+    mentionOverlayRef,
+    textareaContainerRef,
+    mention,
+    handleMentionSelect,
+    handleMentionKeyDown,
+    handleTextareaChange,
+    handleTextareaKeyUp,
+    handleTextareaClick,
+    handleTextareaSelect,
+    handleTextareaScroll,
+    setMentionCursor,
+  } = useMentionOverlay({
+    input,
+    setInput,
+    enabled: localMentions && visible,
+    skills: mentionSkills,
+    selectedSkillNames,
+    activeScope,
+    onExitScope: exitScope,
+    onSelectPluginMention: selectPluginMention,
+    onSelectSkillMention: selectSkillMention,
+    onSelectScopedResource: selectScopedResource,
+  });
+
+  // Dismiss open popups and transient scope state whenever the tab hides
+  useEffect(() => {
+    if (visible) return;
+    mention.dismiss();
+    setActiveScope(null);
+    setPendingTabScope(null);
+    slashCommand.dismiss();
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const activatePendingScope = useCallback(() => {
+    if (!pendingTabScope) return;
+    const textarea = textareaContainerRef.current?.querySelector('textarea');
+    const pos = textarea?.selectionStart ?? cursorPos;
+    setActiveScope({ chipPath: pendingTabScope.chipPath, scope: pendingTabScope.scope, startPos: pos });
+    setPendingTabScope(null);
+    textarea?.focus();
+  }, [pendingTabScope, textareaContainerRef, cursorPos]);
 
   // A skill chosen in the session panel becomes a chip here, then is cleared upstream so
   // reopening the panel does not re-add it.
@@ -310,8 +385,8 @@ export function ChatInputArea({
 
   // Only offered when it can be taken with a key: not on the phone composer, not
   // while a reply runs (it would answer a turn that is about to change), and not
-  // over a draft or an open / or @ menu, which own Tab.
-  const activeSuggestion = !compactWhenIdle && !isGenerating && !input && !mention.isOpen && !slashCommand.isOpen
+  // over a draft or an open / or @ menu or pending Tab scope, which own Tab.
+  const activeSuggestion = !compactWhenIdle && !isGenerating && !input && !mention.isOpen && !slashCommand.isOpen && !pendingTabScope && !activeScope
     ? promptSuggestion
     : null;
 
@@ -330,6 +405,16 @@ export function ChatInputArea({
       e.currentTarget.form?.requestSubmit();
       return;
     }
+
+    // Tab immediately after picking a plugin with openai/mentions opens its scoped resource search
+    if (pendingTabScope && !mention.isOpen && !slashCommand.isOpen && e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      const pos = e.currentTarget.selectionStart ?? cursorPos;
+      setActiveScope({ chipPath: pendingTabScope.chipPath, scope: pendingTabScope.scope, startPos: pos });
+      setPendingTabScope(null);
+      return;
+    }
+
     // Tab or → takes the suggestion into the box; the user still sends it.
     if (activeSuggestion && ((e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) || e.key === 'ArrowRight')) {
       e.preventDefault();
@@ -339,12 +424,13 @@ export function ChatInputArea({
     }
 
     // Backspace on empty input removes last app mention chip, then last skill chip
-    if (e.key === 'Backspace' && !input && selectedAppMentions.length > 0) {
+    // (skip when in activeScope so Backspace exits scoped search instead of deleting the plugin chip)
+    if (!activeScope && e.key === 'Backspace' && !input && selectedAppMentions.length > 0) {
       e.preventDefault();
       removeAppMention(selectedAppMentions[selectedAppMentions.length - 1].path);
       return;
     }
-    if (e.key === 'Backspace' && !input && selectedSkills.length > 0) {
+    if (!activeScope && e.key === 'Backspace' && !input && selectedSkills.length > 0) {
       e.preventDefault();
       removeSkill(selectedSkills[selectedSkills.length - 1].name);
       return;
@@ -382,7 +468,7 @@ export function ChatInputArea({
     // another turn. Empty drafts and unavailable/pending injection do nothing.
     e.preventDefault();
     if (canSteer && !steerPending) void handleSteer();
-  }, [changingEnvironment, quotaAt, availableModels.length, attachments.files.length, hasPendingContext, sendTime, activeSuggestion, setInput, slashCommand, selectItem, handleMentionKeyDown, input, selectedAppMentions, removeAppMention, selectedSkills, removeSkill, isGenerating, canSteer, steerPending, handleSteer]);
+  }, [changingEnvironment, quotaAt, availableModels.length, attachments.files.length, hasPendingContext, sendTime, pendingTabScope, activeScope, cursorPos, mention.isOpen, activeSuggestion, setInput, slashCommand, selectItem, handleMentionKeyDown, input, selectedAppMentions, removeAppMention, selectedSkills, removeSkill, isGenerating, canSteer, steerPending, handleSteer]);
 
   // On the form, not the textarea: clicking send leaves focus on the button. The / and @ menus
   // and Radix popovers have already claimed Escape (preventDefault) by the time it bubbles here.
@@ -393,9 +479,10 @@ export function ChatInputArea({
   }, [isGenerating, onStop]);
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (pendingTabScope) setPendingTabScope(null);
     setCursorPos(e.target.selectionStart ?? e.target.value.length);
     handleTextareaChange(e);
-  }, [handleTextareaChange]);
+  }, [handleTextareaChange, pendingTabScope]);
 
   const handleKeyUp = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     setCursorPos(e.currentTarget.selectionStart ?? 0);
@@ -552,9 +639,17 @@ export function ChatInputArea({
   const steerLabel = steerPending
     ? intl.formatMessage({ id: 'editor.input.steering', defaultMessage: 'Steering...' })
     : intl.formatMessage({ id: 'editor.input.steer', defaultMessage: 'Steer' });
+  const scopedPlaceholder = activeScope
+    ? activeScope.scope.searchHint
+      ? intl.formatMessage(
+          { id: 'editor.mention.searchPlaceholderHint', defaultMessage: 'Type to search {searchHint}…' },
+          { searchHint: activeScope.scope.searchHint },
+        )
+      : intl.formatMessage({ id: 'editor.mention.searchPlaceholder', defaultMessage: 'Type to search…' })
+    : null;
   const fullPlaceholder = localMentions ? intl.formatMessage({
     id: 'editor.input.placeholder',
-    defaultMessage: 'Ask anything, @ to mention files, / to use commands...',
+    defaultMessage: 'Ask anything, @ to mention, / to use commands...',
   }) : 'Ask anything, / to use commands…';
   const compactPlaceholder = intl.formatMessage({
     id: 'editor.input.compactPlaceholder',
@@ -602,7 +697,11 @@ export function ChatInputArea({
         skills={selectedSkills.map((skill) => ({ id: skill.name, title: skill.name }))}
         suggestions={slashCommand.isOpen
           ? slashCommand.suggestions.map((item) => ({ id: `slash:${item.name}`, title: item.name, type: item.type }))
-          : mention.isOpen ? mention.suggestions.map((item) => ({ id: `mention:${item.path}`, title: item.name, subtitle: mention.getRelativePath(item) })) : []}
+          : mention.isOpen ? mention.suggestions.map((item) => ({
+            id: `mention:${item.path}`,
+            title: item.name,
+            subtitle: (item.kind ?? 'file') === 'file' ? mention.getRelativePath(item) : (item.description ?? ''),
+          })) : []}
         menuTitle={[selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
         menu={[
           { id: 'models', title: selectedModel ? `Model: ${selectedModel.label}` : 'Model', symbol: 'model', children: availableModels.map((item) => ({ id: `model:${item.id}`, title: item.label, selected: item.id === model, disabled: settingsDisabled })) },
@@ -696,8 +795,14 @@ export function ChatInputArea({
           )}
         >
           {composerCompact && <AttachmentButton compact />}
+          <AppMentionChips
+            items={selectedAppMentions}
+            activeScopePath={activeScope?.chipPath}
+            pendingTabScope={pendingTabScope ? { chipPath: pendingTabScope.chipPath, searchHint: pendingTabScope.scope.searchHint } : null}
+            onActivatePendingScope={activatePendingScope}
+            onRemove={removeAppMention}
+          />
           <SkillChips skills={selectedSkills} onRemove={removeSkill} />
-          <AppMentionChips items={selectedAppMentions} onRemove={removeAppMention} />
           <div className="relative min-w-0 flex-1">
             {mentionOverlayParts.length > 0 && (
               <div
@@ -743,7 +848,7 @@ export function ChatInputArea({
               onSelect={handleSelect}
               onScroll={handleTextareaScroll}
               value={input}
-              placeholder={activeSuggestion ?? (composerCompact ? compactPlaceholder : fullPlaceholder)}
+              placeholder={scopedPlaceholder ?? activeSuggestion ?? (composerCompact ? compactPlaceholder : fullPlaceholder)}
               aria-description={activeSuggestion ? 'Suggested prompt. Press Tab to use it.' : undefined}
               className={cn(
                 "relative z-10 self-stretch resize-none field-sizing-content bg-transparent p-0 text-base leading-6",
@@ -775,17 +880,19 @@ export function ChatInputArea({
           )}
         </div>
         <MentionPopup
-          isOpen={mention.isOpen}
+          isOpen={visible && mention.isOpen}
           suggestions={mention.suggestions}
           selectedIndex={mention.selectedIndex}
           loading={mention.loading}
+          activeScope={mention.activeScope}
           anchorRef={textareaContainerRef}
           getDisplayPath={mention.getRelativePath}
           onSelect={handleMentionSelect}
           onHover={mention.setSelectedIndex}
+          onDismiss={mention.dismiss}
         />
         <SlashCommandPopup
-          isOpen={slashCommand.isOpen}
+          isOpen={visible && slashCommand.isOpen}
           suggestions={slashCommand.suggestions}
           selectedIndex={slashCommand.selectedIndex}
           loading={slashCommand.loading}

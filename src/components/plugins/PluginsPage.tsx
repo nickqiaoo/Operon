@@ -1,5 +1,4 @@
 import { FormattedMessage } from "react-intl"
-import { AppExtensionsPage } from "./AppExtensionsPage"
 import { SkillsSettings } from "@/components/skill/SkillsSettings"
 import { PluginsSettings } from "@/components/settings/PluginsSettings"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
@@ -27,11 +26,6 @@ export function PluginsPage() {
               selectedId={view.pluginId}
               setSelectedId={(pluginId) => select({ section: "plugins", pluginId })}
               visible={visible}
-            />
-          ) : view.section === "extensions" ? (
-            <AppExtensionsPage
-              selected={view.extensionId}
-              onSelect={(extensionId) => select({ section: "extensions", extensionId })}
             />
           ) : (
             <SkillsSettings selection={view.skill} onSelect={(skill) => select({ section: "skills", skill })} />

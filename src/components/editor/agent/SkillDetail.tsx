@@ -85,7 +85,7 @@ export function SkillDetail({
           <ArrowLeft className="h-3.5 w-3.5" />
           <FormattedMessage id="editor.session.skills" defaultMessage="Skills" />
         </button>
-        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">/{skill.name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] font-medium">{skill.name}</span>
       </div>
 
       <div className="flex items-center gap-1.5 border-b border-border/40 px-3.5 py-2">

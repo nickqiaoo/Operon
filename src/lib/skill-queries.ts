@@ -1,8 +1,9 @@
 import { usePageVisible } from "./page-visibility"
-import { useQuery } from '@tanstack/react-query'
-import type { SkillScope } from '@/types/skill'
+import { queryOptions, useQuery } from '@tanstack/react-query'
+import type { InstalledSkill, SkillScope } from '@/types/skill'
 import { skillsList } from '@/components/editor/agent/agentControl'
 import { api } from './api'
+import { requestVia, transportFor } from './api-client'
 import { queryClient } from './query-client'
 import { useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
@@ -30,6 +31,21 @@ function unwrap<T extends { error?: string }>(res: T): T {
   if (res.error) throw new Error(res.error)
   return res
 }
+
+export const installedSkillsOn = (nodeId?: string, workspacePath?: string | null) =>
+  queryOptions({
+    queryKey: [...skillKeys.installed('global', workspacePath ?? undefined), nodeId ?? 'local'],
+    queryFn: async () => {
+      const qs = workspacePath ? `?scope=global&workspacePath=${encodeURIComponent(workspacePath)}` : '?scope=global'
+      const res = await requestVia<{ skills?: InstalledSkill[]; error?: string }>(
+        transportFor(nodeId),
+        `/skills${qs}`,
+      )
+      return unwrap(res).skills ?? []
+    },
+    staleTime: 60_000,
+    retry: false,
+  })
 
 export function useInstalledSkills(scope: SkillScope, projectPath: string | undefined, enabled = true) {
   const visible = usePageVisible()

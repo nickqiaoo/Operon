@@ -1,6 +1,7 @@
-import { isAppExtensionRoot } from './app-extension-path.js'
+import { appExtensionDir, isAppExtensionRoot } from './app-extension-path.js'
 import { canvasPluginId, installCanvasAssets, isManagedCanvas } from './builtin-canvas.js'
 import { nativePluginConfig } from './plugin-mcp.js'
+import { pluginLogo } from './plugin-logo.js'
 import { resetAppConnections } from '../mcp-apps/host.js'
 import { LocalEnvironment } from 'operon-agents'
 import {
@@ -156,6 +157,9 @@ export interface OperonPluginDTO {
   id: string
   displayName: string
   version?: string
+  description?: string
+  logo?: string
+  builtIn?: boolean
   enabled: boolean
   state: 'ok' | 'error'
   skillCount: number
@@ -307,12 +311,22 @@ function toEntryDTO(e: MarketplaceEntry): OperonMarketplaceEntryDTO {
 }
 
 // ── Management (session-independent) ─────────────────────────────────────────
+async function decoratePluginDTO(p: PluginSummary): Promise<OperonPluginDTO> {
+  const record = pluginManager.get(p.id)
+  const manifest = record?.manifest
+  const description = manifest?.interface?.shortDescription ?? manifest?.description
+  const logo = await pluginLogo(record?.root)
+  return {
+    ...toPluginDTO(p),
+    ...(description ? { description } : {}),
+    ...(logo ? { logo } : {}),
+    ...(p.id === canvasPluginId ? { builtIn: true } : {}),
+  }
+}
+
 export async function listPlugins(): Promise<OperonPluginDTO[]> {
   await ensurePluginsLoaded()
-  return pluginManager
-    .summaries()
-    .filter((p) => p.id !== canvasPluginId && !isAppExtensionRoot(pluginManager.get(p.id)?.root))
-    .map(toPluginDTO)
+  return Promise.all(pluginManager.summaries().map(decoratePluginDTO))
 }
 
 export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | null> {
@@ -325,6 +339,7 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
   const tagline = iface?.shortDescription ?? manifest?.description
   const longDesc = iface?.longDescription
   const description = longDesc && longDesc !== tagline ? longDesc : undefined
+  const logo = await pluginLogo(info.root)
   // The typed manifest only exposes a few interface fields; category / developer / brand color /
   // example prompts live in the raw Codex manifest, so read it straight from the plugin root.
   const extra = await readCodexInterface(info.root)
@@ -334,6 +349,8 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
   const mcpServers = pluginManager.mcpServerInfos(id)
   return {
     ...toPluginDTO(info),
+    ...(logo ? { logo } : {}),
+    ...(id === canvasPluginId ? { builtIn: true } : {}),
     ...(tagline ? { tagline } : {}),
     ...(description ? { description } : {}),
     ...(homepage ? { homepage } : {}),
@@ -611,14 +628,18 @@ export async function setPluginMcpEnabled(id: string, server: string, enabled: b
   resetAppConnections()
 }
 
-export async function removePlugin(id: string): Promise<void> {
+export async function removePlugin(id: string, opts?: { keepAppExtensionDir?: boolean }): Promise<void> {
   await ensurePluginsLoaded()
+  if (id === canvasPluginId) throw new Error('Built-in plugins cannot be removed.')
   const root = pluginManager.get(id)?.root
   await pluginManager.remove(id)
   resetAppConnections()
   // The store copy is ours; a plugin installed from any other local path is left alone.
   if (root !== undefined && resolve(root).startsWith(resolve(PLUGIN_STORE_ROOT) + sep)) {
     await rm(root, { recursive: true, force: true })
+  }
+  if (!opts?.keepAppExtensionDir && isAppExtensionRoot(root)) {
+    await rm(join(appExtensionDir, id), { recursive: true, force: true })
   }
   await resyncPluginSkills()
 }

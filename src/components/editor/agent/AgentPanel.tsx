@@ -18,7 +18,6 @@ import {
   Radar,
   Server,
   RefreshCw,
-  Sparkles,
   SquareStack,
   StopCircle,
   Trash2,
@@ -31,6 +30,7 @@ import { Input } from '@/components/ui/input'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 import { ModelIcon } from '@/components/icons/ProviderLabel'
+import { SkillIcon } from '@/components/icons/SkillIcon'
 import { useRemoteMachine } from '@/lib/machine-reachability'
 import { MachineActionsContext } from '@/components/web/MachineSwitcher'
 import { openExternalUrl } from '@/lib/open-external'
@@ -887,7 +887,7 @@ function SkillsSection({ res, onSelect }: { res: Resource<{ skills: OperonSkillD
 
   return (
     <Section
-      icon={Sparkles}
+      icon={SkillIcon}
       title={<FormattedMessage id="editor.session.skills" defaultMessage="Skills" />}
       counts={{ total: skills.length }}
       expanded={expanded}
@@ -904,7 +904,7 @@ function SkillsSection({ res, onSelect }: { res: Resource<{ skills: OperonSkillD
             title={s.description || s.source}
             className={cn(ROW, 'group -mx-1 flex w-full items-center gap-2 rounded px-1 text-left hover:bg-secondary-hover')}
           >
-            <span className="min-w-0 flex-1 truncate text-foreground/85">/{s.name}</span>
+            <span className="min-w-0 flex-1 truncate text-foreground/85">{s.name}</span>
             {s.disableModelInvocation && <span className="shrink-0 text-[11px] text-muted-foreground/60"><FormattedMessage id="editor.session.manualOnly" defaultMessage="manual" /></span>}
             <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/40 opacity-0 transition-opacity group-hover:opacity-100" />
           </button>

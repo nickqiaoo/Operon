@@ -167,7 +167,7 @@ export async function changeAppExtension(id: string, action: AppExtensionAction)
         throw Error('A plugin with this ID is already installed. Remove it from Plugins first.')
       await install(id)
       const { root } = await installed(id)
-      if (existing && existing.root !== root) await removePlugin(id)
+      if (existing && existing.root !== root) await removePlugin(id, { keepAppExtensionDir: true })
       if (pluginManager.get(id)?.root !== root) await installPlugin(root)
       if (!pluginManager.get(id)?.enabled) await setPluginEnabled(id, true)
       // Drop the packages an update left behind; the loaded one is the only one in use.

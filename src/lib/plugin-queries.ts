@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
-import type { OperonMarketplaceDetailsDTO, OperonMarketplaceEntryDTO } from '@/types/plugin'
+import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
+import type { OperonMarketplaceDetailsDTO, OperonMarketplaceEntryDTO, OperonPluginDTO } from '@/types/plugin'
 import { api } from './api'
+import { requestVia, transportFor } from './api-client'
 import { queryClient } from './query-client'
 import { providerKeys } from './provider-queries'
 import { settingsKeys } from './settings-queries'
@@ -38,6 +39,20 @@ function unwrap<T extends { error?: string }>(res: T): T {
 const DETAILS_CHUNK = 24
 // Registry entries and their decoration change rarely; refresh is explicit.
 const MARKETPLACE_STALE_MS = 10 * 60_000
+
+export const installedPluginsOn = (nodeId?: string) =>
+  queryOptions({
+    queryKey: nodeId ? [...pluginKeys.installed(), nodeId] : pluginKeys.installed(),
+    queryFn: async () => {
+      const res = await requestVia<{ plugins?: OperonPluginDTO[]; error?: string }>(
+        transportFor(nodeId),
+        '/plugins/list',
+      )
+      return unwrap(res).plugins ?? []
+    },
+    staleTime: 60_000,
+    retry: false,
+  })
 
 export function useInstalledPlugins({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({

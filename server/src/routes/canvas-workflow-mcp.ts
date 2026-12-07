@@ -323,7 +323,7 @@ export function canvasWorkflowMcpServer(storage: CombinedStorage & StorageAdapte
         resources: {},
         extensions: {
           'openai/settings': { readTool: 'workflow_settings', updateTool: 'workflow_update_settings' },
-          'openai/mentions': { searchTool: 'workflow_search' },
+          'openai/mentions': { searchTool: 'workflow_search', searchHint: 'workflows and runs' },
         },
       },
     },

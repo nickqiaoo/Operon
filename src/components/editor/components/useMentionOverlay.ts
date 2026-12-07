@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useMentionSuggestions, type FileEntry } from '../hooks/useMentionSuggestions';
+import {
+  useMentionSuggestions,
+  type ActiveMentionScope,
+  type FileEntry,
+} from '../hooks/useMentionSuggestions';
+import type { SlashCommandItem } from '../hooks/useModelManagement';
 
 const mentionOverlayPattern = /(^|\s)(@[^\s@]+)/g;
 
@@ -89,16 +94,40 @@ interface UseMentionOverlayOptions {
   input: string;
   setInput: (val: string) => void;
   enabled: boolean;
-  /** Called when the user picks an MCP App mention instead of a workspace path. */
-  onSelectAppMention?: (entry: FileEntry) => void;
+  skills?: SlashCommandItem[];
+  selectedSkillNames?: ReadonlySet<string>;
+  activeScope?: ActiveMentionScope | null;
+  onExitScope?: () => void;
+  /** Called when the user picks a plugin from the top-level @ menu. */
+  onSelectPluginMention?: (entry: FileEntry, cursorAfter: number) => void;
+  /** Called when the user picks a skill from the top-level @ menu. */
+  onSelectSkillMention?: (skill: SlashCommandItem) => void;
+  /** Called when the user picks a resource inside a scoped plugin search. */
+  onSelectScopedResource?: (entry: FileEntry, scope: ActiveMentionScope) => void;
 }
 
-export function useMentionOverlay({ input, setInput, enabled, onSelectAppMention }: UseMentionOverlayOptions) {
+export function useMentionOverlay({
+  input,
+  setInput,
+  enabled,
+  skills,
+  selectedSkillNames,
+  activeScope = null,
+  onExitScope,
+  onSelectPluginMention,
+  onSelectSkillMention,
+  onSelectScopedResource,
+}: UseMentionOverlayOptions) {
   const mentionOverlayParts = useMemo(() => enabled ? parseMentionOverlayParts(input) : [], [input, enabled]);
   const mentionRanges = useMemo(() => enabled ? parseMentionRanges(input) : [], [input, enabled]);
 
   const [cursorPos, setCursorPos] = useState(input.length);
-  const mention = useMentionSuggestions(input, cursorPos, enabled);
+  const mention = useMentionSuggestions(input, cursorPos, enabled, {
+    skills,
+    selectedSkillNames,
+    activeScope,
+    onExitScope,
+  });
   const textareaContainerRef = useRef<HTMLDivElement>(null);
   const pendingCursorRef = useRef<number | null>(null);
   const textareaElRef = useRef<HTMLTextAreaElement | null>(null);
@@ -139,6 +168,22 @@ export function useMentionOverlay({ input, setInput, enabled, onSelectAppMention
     const resolvedCursorPos = typeof selectionPos === 'number'
       ? selectionPos
       : (textareaElRef.current?.selectionStart ?? cursorPos);
+
+    // Scoped MCP App resource search: strip the typed search query and replace the plugin chip
+    if (activeScope) {
+      const start = Math.max(0, Math.min(activeScope.startPos, input.length));
+      const end = Math.max(start, Math.min(resolvedCursorPos, input.length));
+      const before = input.slice(0, start);
+      const after = input.slice(end);
+      const cleanedAfter = before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after;
+      const newInput = before + cleanedAfter;
+      pendingCursorRef.current = before.length;
+      expectedInputRef.current = newInput;
+      setInput(newInput);
+      onSelectScopedResource?.(entry, activeScope);
+      return;
+    }
+
     const replaceRange = findMentionRangeForReplace(mentionRanges, resolvedCursorPos, mention.triggerIndex);
     const replaceStart = replaceRange?.start ?? mention.triggerIndex;
     const replaceEnd = replaceRange?.end ?? Math.max(
@@ -149,18 +194,32 @@ export function useMentionOverlay({ input, setInput, enabled, onSelectAppMention
 
     const before = input.slice(0, replaceStart);
     const after = input.slice(replaceEnd);
-    if (entry.app && onSelectAppMention) {
+    const kind = entry.kind ?? (entry.app ? 'app-resource' : 'file');
+
+    if (kind === 'plugin' && onSelectPluginMention) {
       const cleanedAfter = before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after;
       const newInput = before + cleanedAfter;
       pendingCursorRef.current = before.length;
       expectedInputRef.current = newInput;
       setInput(newInput);
-      onSelectAppMention(entry);
+      onSelectPluginMention(entry, before.length);
       mention.dismiss();
       return;
     }
+
+    if (kind === 'skill' && entry.skill && onSelectSkillMention) {
+      const cleanedAfter = before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after;
+      const newInput = before + cleanedAfter;
+      pendingCursorRef.current = before.length;
+      expectedInputRef.current = newInput;
+      setInput(newInput);
+      onSelectSkillMention(entry.skill);
+      mention.dismiss();
+      return;
+    }
+
     const relativePath = mention.getRelativePath(entry);
-    const insertion = entry.app ? `@${entry.name} (${entry.path}) ${entry.description ?? ''} ` : `@${relativePath} `;
+    const insertion = `@${relativePath} `;
     const newInput = before + insertion + after;
     const newCursorPos = before.length + insertion.length;
 
@@ -168,10 +227,31 @@ export function useMentionOverlay({ input, setInput, enabled, onSelectAppMention
     expectedInputRef.current = newInput;
     setInput(newInput);
     mention.dismiss();
-  }, [input, mention, mentionRanges, setInput, cursorPos, onSelectAppMention]);
+  }, [
+    activeScope,
+    input,
+    mention,
+    mentionRanges,
+    setInput,
+    cursorPos,
+    onSelectPluginMention,
+    onSelectSkillMention,
+    onSelectScopedResource,
+  ]);
 
   const handleMentionKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.key === 'Backspace' || e.key === 'Delete')) {
+    // Scoped MCP App resource search: Backspace on empty search query exits back to the plugin chip
+    if (activeScope && e.key === 'Backspace') {
+      const selectionStart = e.currentTarget.selectionStart ?? cursorPos;
+      const selectionEnd = e.currentTarget.selectionEnd ?? selectionStart;
+      if (selectionStart === selectionEnd && selectionStart <= activeScope.startPos) {
+        e.preventDefault();
+        onExitScope?.();
+        return;
+      }
+    }
+
+    if (!activeScope && (e.key === 'Backspace' || e.key === 'Delete')) {
       const selectionStart = e.currentTarget.selectionStart;
       const selectionEnd = e.currentTarget.selectionEnd;
       if (selectionStart !== null && selectionEnd !== null && selectionStart === selectionEnd) {
@@ -199,12 +279,15 @@ export function useMentionOverlay({ input, setInput, enabled, onSelectAppMention
       if (mention.suggestions.length > 0) {
         e.preventDefault();
         handleMentionSelect(mention.suggestions[mention.selectedIndex], e.currentTarget.selectionStart ?? undefined);
+      } else if (activeScope && e.key === 'Enter') {
+        // Don't accidentally submit the message while scoped search has no matches
+        e.preventDefault();
       }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       mention.dismiss();
     }
-  }, [mention, handleMentionSelect, mentionRanges, input, setInput]);
+  }, [activeScope, cursorPos, onExitScope, mention, handleMentionSelect, mentionRanges, input, setInput]);
 
   const handleTextareaChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
     // After mention/skill selection, IME may commit composed text causing a spurious onChange.

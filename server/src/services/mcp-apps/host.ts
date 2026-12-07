@@ -410,10 +410,14 @@ async function resourceModes(client: Client, catalog: Catalog, uri: string): Pro
 
 export async function appInfo(target: Target, mount: string): Promise<McpAppInfo> {
   const c = await catalogFor(target)
+  const mentions = record(c.extensions['openai/mentions'])
+  const mentionSearchHint =
+    typeof mentions?.searchHint === 'string' && mentions.searchHint.trim() ? mentions.searchHint.trim() : undefined
   return {
     entrypoints: c.entrypoints,
     hasSettings: !!c.extensions['openai/settings'],
-    hasMentions: !!c.extensions['openai/mentions'],
+    hasMentions: !!mentions,
+    ...(mentionSearchHint && { mentionSearchHint }),
     declaresApp: c.app,
     displayModes: c.displayModes,
     id: target.runtimeName,

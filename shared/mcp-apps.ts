@@ -22,6 +22,7 @@ export interface McpAppInfo {
   declaresApp: boolean
   hasSettings: boolean
   hasMentions: boolean
+  mentionSearchHint?: string
   capabilities: Record<string, unknown>
 }
 

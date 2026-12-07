@@ -1,7 +1,8 @@
 import type { UIMessage } from 'ai';
 import { useCallback, type ReactElement } from 'react';
 import { useIntl } from 'react-intl';
-import { CheckIcon, CopyIcon, HistoryIcon, SparklesIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, HistoryIcon } from 'lucide-react';
+import { SkillIcon } from '@/components/icons/SkillIcon';
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning';
 import {
   Message,
@@ -71,7 +72,7 @@ function SkillTag({ name }: { name: string }) {
   // baseline-aligned, and a leading svg would otherwise set the baseline).
   return (
     <span className="inline-flex items-baseline gap-1 rounded-md bg-tint-muted px-1.5 py-px text-sm text-tint">
-      <SparklesIcon aria-hidden="true" className="size-3 shrink-0 self-center opacity-70" />
+      <SkillIcon className="size-3.5 shrink-0 self-center opacity-80" />
       <span>{name}</span>
     </span>
   );
