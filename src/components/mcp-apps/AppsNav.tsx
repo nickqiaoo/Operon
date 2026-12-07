@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Shapes } from 'lucide-react'
+import { useIntl } from 'react-intl'
 import { PanelList, panelIcon, panelRow, type PanelListProps } from '@/components/project/PanelList'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { appCatalog } from '@/lib/mcp-app-queries'
@@ -23,10 +24,11 @@ function open(selection: AppSelection) {
 }
 
 export function AppsNav({ shown, onNavigate }: PanelListProps) {
+  const intl = useIntl()
   const catalog = useQuery({ ...appCatalog(), enabled: shown })
   const current = useNavigationStore((s) => (s.main.kind === 'apps' ? s.main.selection : undefined))
   return (
-    <PanelList title="Apps">
+    <PanelList title={intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })}>
       {(filter) => (
         <>
           {catalog.error && <TraceLine status="error">{catalog.error.message}</TraceLine>}
@@ -57,6 +59,7 @@ export function AppsNav({ shown, onNavigate }: PanelListProps) {
 }
 
 export function AppsPage({ selection }: { selection?: AppSelection }) {
+  const intl = useIntl()
   const catalog = useQuery(appCatalog())
   if (selection) return <AppEntry key={selection.id + ':' + selection.tool} location="global" selection={selection} />
   const apps = globalApps(catalog.data)
@@ -65,7 +68,7 @@ export function AppsPage({ selection }: { selection?: AppSelection }) {
       <div className="m-auto w-full max-w-2xl px-8 py-10">
         <div className="mb-8 flex flex-col items-center gap-2 text-center">
           <Shapes className="size-9 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">Apps</h1>
+          <h1 className="text-xl font-semibold">{intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })}</h1>
           <p className="text-sm text-muted-foreground">Apps from your plugins and extensions open here.</p>
         </div>
         {catalog.isPending && <TraceLine status="running">Loading apps…</TraceLine>}

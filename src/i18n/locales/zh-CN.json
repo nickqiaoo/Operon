@@ -497,6 +497,7 @@
   "sidebar.workspaces": "工作区",
   "sidebar.addRepository": "添加仓库",
   "sidebar.workflow": "工作流",
+  "sidebar.apps": "应用",
   "sidebar.schedule": "定时任务",
   "sidebar.settings": "设置",
   "update.ready.aria": "更新 v{version} 已就绪，可安装",

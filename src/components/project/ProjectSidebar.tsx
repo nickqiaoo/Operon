@@ -1075,7 +1075,13 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
       List: PluginsNav,
       label: intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" }),
     },
-    { kind: "apps", view: "apps", icon: Shapes, List: AppsNav, label: "Apps" },
+    {
+      kind: "apps",
+      view: "apps",
+      icon: Shapes,
+      List: AppsNav,
+      label: intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" }),
+    },
   ] as const
   function renderDestination({ kind, view, icon, label }: (typeof destinations)[number]) {
     return (
