@@ -93,5 +93,14 @@ describe('MCP App host', () => {
     }
     const remote = await readApp(remoteHttp, 'ui://app/tool')
     expect(remote.csp).toEqual({ frameDomains: ['http://127.0.0.1:43210'] })
+
+    const builtinOpenArtifacts: PluginMcpServerExport = {
+      ...server,
+      pluginId: 'open-artifacts',
+      runtimeName: 'plugin-open-artifacts:open-artifacts',
+      config: { transport: 'http', url: 'http://127.0.0.1:3100/api/open-artifacts-mcp' },
+    }
+    const builtinOa = await readApp(builtinOpenArtifacts, 'ui://app/tool')
+    expect(builtinOa.csp).toEqual({ frameDomains: ['http://127.0.0.1:43210'], allowLoopback: true })
   })
 })

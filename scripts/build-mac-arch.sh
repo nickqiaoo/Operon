@@ -98,6 +98,7 @@ TARGET_ARCH="$arch" npm run build:native-addons
 # which halves it, so this is per-arch like the addons above. Skipping this
 # ships an app with no Computer Use engine.
 TARGET_ARCH="$arch" npm run fetch:cua-driver
+npm run prepare:open-artifacts
 vite build
 electron-builder --mac --config "$builder_config" --publish never
 

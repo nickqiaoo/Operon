@@ -126,7 +126,12 @@ export async function startNewChat(): Promise<void> {
  * first chat of a workspace is started, since the tab strip only offers "+"
  * once it has tabs.
  */
-export async function startNewChatInWorkspace(workspaceId: number, projectId: number, nodeId?: string): Promise<string> {
+export async function startNewChatInWorkspace(
+  workspaceId: number,
+  projectId: number,
+  nodeId?: string,
+  preferredProvider?: string,
+): Promise<string> {
   const navigation = useNavigationStore.getState()
   for (const page of navigation.pages) navigation.closePage(page.kind)
   navigation.showWorkbench()
@@ -134,7 +139,7 @@ export async function startNewChatInWorkspace(workspaceId: number, projectId: nu
   if (state.activeWorkspaceId !== workspaceId || state.activeNodeId !== (nodeId ?? null)) {
     state.setActiveWorkspace(workspaceId, projectId, nodeId)
   }
-  return openBlankChat()
+  return openBlankChat(preferredProvider)
 }
 
 async function openBlankChat(preferredProvider?: string): Promise<string> {

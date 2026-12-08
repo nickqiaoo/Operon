@@ -6,7 +6,9 @@ import GithubSlugger from "github-slugger";
 import { createPortal } from "react-dom";
 import { lazy, memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CITATION_TOKEN_RE, parseCitationPath } from "@/lib/file-citation";
-import { encodeOperonAppHref, useMarkdownLinkHandler } from "@/lib/markdown-links";
+import openArtifactsLogo from "../../../server/src/builtin-plugins/open-artifacts/assets/icon.svg";
+import { parseAppLink } from "@shared/mcp-app-link";
+import { decodeOperonAppHref, encodeOperonAppHref, useMarkdownLinkHandler } from "@/lib/markdown-links";
 import { FileCitationChip } from "@/components/editor/FileCitationChip";
 import { matchGithubLink, type GithubLinkRef } from "@/lib/github-links";
 import { GithubIcon } from "@/components/icons/GithubIcon";
@@ -102,6 +104,9 @@ function chatAnchor(html: string) {
   const anchor = /^<a\b[^>]*?\shref="([^"]*)"[^>]*>([\s\S]*)<\/a>$/.exec(html);
   if (!anchor) return html;
   const href = decodeEntities(anchor[1]);
+  const appUrl = decodeOperonAppHref(href);
+  const app = appUrl ? parseAppLink(appUrl) : undefined;
+  const artifact = app?.plugin.split("@")[0] === "open-artifacts" && app.tool === "ShowArtifact";
   const github = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull|issues)\/(\d+)(?=[/?#]|$)/.exec(href);
   const linear = /^https:\/\/linear\.app\/[\w-]+\/issue\/([a-z][a-z0-9]*-\d+)(?=[/?#]|$)/i.exec(href);
   const text = decodeEntities(anchor[2]);
@@ -110,12 +115,12 @@ function chatAnchor(html: string) {
   const tail = bare && href.startsWith("https://github.com/") ? matchGithubLink(text) : null;
   const shortLabel = tail ? (tail.ref.kind === "pull" ? "PR #" : "Issue #") + tail.ref.number
     : github ? (github[1] === "pull" ? "PR #" : "Issue #") + github[2]
-    : linear?.[1].toUpperCase();
+    : artifact ? "Open Artifact" : linear?.[1].toUpperCase();
   if (!shortLabel) return html;
   const url = tail?.rest ? tail.ref.url : href;
-  const brand = linear ? "linear" : "github";
+  const brand = artifact ? "open-artifacts" : linear ? "linear" : "github";
   const icon = '<span ' + slotAttribute + '="brand" data-slot-value="' + brand + '"></span>';
-  const label = bare ? shortLabel : anchor[2];
+  const label = bare || text === appUrl ? shortLabel : anchor[2];
   return '<a data-markdown="a" href="' + escapeHtml(url) + '" title="' + escapeHtml(url)
     + '" class="inline-flex max-w-full items-baseline gap-1 rounded bg-muted/60 px-1.5 align-baseline text-[0.92em] no-underline hover:bg-accent-hover">'
     + icon + '<span class="truncate">' + label + '</span></a>' + escapeHtml(tail?.rest ?? "");
@@ -256,6 +261,7 @@ const MarkdownSlot = memo(function MarkdownSlot({ slot, controls }: { slot: Slot
     return <FileCitationChip {...ref} />;
   }
   if (slot.kind === "brand") {
+    if (slot.value === "open-artifacts") return <img src={openArtifactsLogo} alt="" className="inline-block size-3 align-baseline" />;
     const Icon = slot.value === "linear" ? LinearIcon : GithubIcon;
     return <Icon className="inline-block size-3 align-baseline" />;
   }

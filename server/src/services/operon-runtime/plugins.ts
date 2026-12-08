@@ -1,5 +1,10 @@
 import { appExtensionDir, isAppExtensionRoot } from './app-extension-path.js'
 import { canvasPluginId, installCanvasAssets, isManagedCanvas } from './builtin-canvas.js'
+import {
+  installOpenArtifactsAssets,
+  isManagedOpenArtifacts,
+  openArtifactsPluginId,
+} from './builtin-open-artifacts.js'
 import { nativePluginConfig } from './plugin-mcp.js'
 import { pluginLogo } from './plugin-logo.js'
 import { resetAppConnections } from '../mcp-apps/host.js'
@@ -68,6 +73,16 @@ export async function ensurePluginsLoaded(): Promise<void> {
       const root = await installCanvasAssets()
       const existing = pluginManager.get(canvasPluginId)
       if (!existing) await pluginManager.install(root)
+
+      const oaRoot = await installOpenArtifactsAssets()
+      const existingOa = pluginManager.get(openArtifactsPluginId)
+      if (!existingOa || resolve(existingOa.root) !== resolve(oaRoot)) {
+        const previousRoot = existingOa?.root
+        await pluginManager.install(oaRoot)
+        if (previousRoot && isAppExtensionRoot(previousRoot)) {
+          await rm(join(appExtensionDir, openArtifactsPluginId), { recursive: true, force: true }).catch(() => {})
+        }
+      }
     })
     .then(() => moveInstallsOutOfCache())
     .then(() => resyncPluginSkills())
@@ -320,7 +335,7 @@ async function decoratePluginDTO(p: PluginSummary): Promise<OperonPluginDTO> {
     ...toPluginDTO(p),
     ...(description ? { description } : {}),
     ...(logo ? { logo } : {}),
-    ...(p.id === canvasPluginId ? { builtIn: true } : {}),
+    ...(p.id === canvasPluginId || p.id === openArtifactsPluginId ? { builtIn: true } : {}),
   }
 }
 
@@ -350,7 +365,7 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
   return {
     ...toPluginDTO(info),
     ...(logo ? { logo } : {}),
-    ...(id === canvasPluginId ? { builtIn: true } : {}),
+    ...(id === canvasPluginId || id === openArtifactsPluginId ? { builtIn: true } : {}),
     ...(tagline ? { tagline } : {}),
     ...(description ? { description } : {}),
     ...(homepage ? { homepage } : {}),
@@ -366,6 +381,7 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
     mcpServers: mcpServers.map((s) => {
       const requiresAuth =
         !isManagedCanvas(id, info.root, s.name) &&
+        !isManagedOpenArtifacts(id, info.root, s.name) &&
         (s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http'))
       const authenticated = requiresAuth && s.url !== undefined ? hasMcpTokens(s.runtimeName, s.url) : false
       return {
@@ -630,7 +646,7 @@ export async function setPluginMcpEnabled(id: string, server: string, enabled: b
 
 export async function removePlugin(id: string, opts?: { keepAppExtensionDir?: boolean }): Promise<void> {
   await ensurePluginsLoaded()
-  if (id === canvasPluginId) throw new Error('Built-in plugins cannot be removed.')
+  if (id === canvasPluginId || id === openArtifactsPluginId) throw new Error('Built-in plugins cannot be removed.')
   const root = pluginManager.get(id)?.root
   await pluginManager.remove(id)
   resetAppConnections()

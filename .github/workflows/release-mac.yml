@@ -143,6 +143,7 @@ jobs:
           codesign --verify --deep --strict "${{ matrix.app }}"
           xcrun stapler validate "${{ matrix.app }}"
           lipo "${{ matrix.app }}/Contents/MacOS/Operon" -verify_arch "${{ matrix.lipo_arch }}"
+          test -f "${{ matrix.app }}/Contents/Resources/builtin-plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs"
 
       # Both architectures share the same Electron fuse settings, while the x64
       # build is cross-compiled on an Apple Silicon runner where Rosetta 2 cold
@@ -205,6 +206,7 @@ jobs:
         run: |
           prefix="$RUNNER_TEMP/operon-node"
           npm install -g --prefix "$prefix" "$GITHUB_WORKSPACE/release/operon-node-${{ needs.version.outputs.version }}.tgz"
+          test -f "$prefix/lib/node_modules/operon-node/builtin-plugins/open-artifacts/skills/open-artifacts/scripts/open-artifacts.mjs"
           "$prefix/bin/operon" --version
           export OPERON_HOME="$RUNNER_TEMP/operon-home" OPERON_PORT=39417
           "$prefix/bin/operon" serve > "$RUNNER_TEMP/serve.log" 2>&1 &

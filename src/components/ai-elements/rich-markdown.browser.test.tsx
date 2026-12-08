@@ -4,6 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { FileOpenProvider } from '@/lib/file-open-context'
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
+import { queryClient } from '@/lib/query-client'
+import { appCatalog } from '@/lib/mcp-app-queries'
+import { useEditorStore } from '@/stores/editor-store'
+import { useTabsStore } from '@/stores/tabs-store'
 import { MessageResponse } from './message'
 import { Reasoning, ReasoningContent } from './reasoning'
 
@@ -163,4 +167,23 @@ test('renders branded chat links with short or authored labels and the original 
   expect(links.map(link => link.href)).toEqual([pr, issue, linear, other])
   expect(links[1].querySelector('strong')).not.toBeNull()
   expect(container.querySelector('code')?.textContent).toBe(issue)
+})
+
+test('renders an actionable branded Open Artifacts link with its artboard target', async () => {
+  const url = 'operon://plugins/open-artifacts/app/ShowArtifact?path=/a/art_123#artboard-main'
+  await act(async () => root.render(<MessageResponse>{'[查看海报](' + url + ')'}</MessageResponse>))
+  await expect.poll(() => container.querySelector('a[href] img')).not.toBeNull()
+  const link = container.querySelector('a')!
+  expect(link.textContent).toBe('查看海报')
+  expect(link.getAttribute('href')).toBe('#operon-app:' + encodeURIComponent(url))
+  queryClient.setQueryData(appCatalog().queryKey, [{
+    id: 'open-artifacts', pluginId: 'open-artifacts', mount: 'open-artifacts',
+    entrypoints: [{ type: 'thread', tool: 'ShowArtifact', uri: 'ui://open-artifacts/view.html' }],
+    resources: [], tools: [], displayModes: {}, declaresApp: true, hasSettings: false, hasMentions: true, capabilities: {},
+  }])
+  useEditorStore.setState({ tabs: [{ id: 'chat-7', chatId: 7, type: 'chat', title: 'Chat', closable: true }], activeTabId: 'chat-7' })
+  link.click()
+  await expect.poll(() => useTabsStore.getState().right.tabs.at(-1)?.payload).toMatchObject({
+    type: 'mcp-app', chatId: 7, path: '/a/art_123#artboard-main',
+  })
 })

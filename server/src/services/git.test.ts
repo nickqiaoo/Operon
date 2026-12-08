@@ -7,6 +7,7 @@ import {
   MergeConflictError,
   WorkspaceUnavailableError,
   getDiffRange,
+  getDiffStat,
   commit,
   diffBeyondMerge,
   filesChangedBeyondMerge,
@@ -63,6 +64,36 @@ describe('unavailable workspaces', () => {
     run(repo, 'add', '.')
     expect(await getDiffRange(repo, 'HEAD')).toMatchObject([{ path: 'a.txt', additions: 1 }])
     await expect(getDiffRange(repo, 'missing-ref')).rejects.not.toBeInstanceOf(WorkspaceUnavailableError)
+  })
+
+  it('includes untracked text files in working-tree diff stats while ignoring binary and gitignored files', async () => {
+    const repo = path.join(root, 'untracked-repo')
+    initRepo(repo)
+    writeFileSync(path.join(repo, '.gitignore'), 'ignored.txt\n')
+    writeFileSync(path.join(repo, 'base.txt'), 'hello\n')
+    run(repo, 'add', '.')
+    run(repo, 'commit', '-qm', 'initial')
+
+    writeFileSync(path.join(repo, 'new-file.ts'), 'line1\nline2\nline3')
+    writeFileSync(path.join(repo, 'binary.bin'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x0a]))
+    writeFileSync(path.join(repo, 'ignored.txt'), 'should not count\n')
+
+    const range = await getDiffRange(repo, 'HEAD', null)
+    expect(range).toEqual(
+      expect.arrayContaining([
+        { path: 'new-file.ts', status: '?', additions: 3, deletions: 0 },
+        { path: 'binary.bin', status: '?', additions: 0, deletions: 0 },
+      ]),
+    )
+    expect(range.find((f) => f.path === 'ignored.txt')).toBeUndefined()
+
+    const stat = await getDiffStat(repo)
+    expect(stat.unstaged['new-file.ts']).toEqual({ additions: 3, deletions: 0 })
+    expect(stat.unstaged['binary.bin']).toEqual({ additions: 0, deletions: 0 })
+    expect(stat.unstaged['ignored.txt']).toBeUndefined()
+
+    // Commit-to-commit range does not include untracked working-tree files.
+    expect(await getDiffRange(repo, 'HEAD', 'HEAD')).toEqual([])
   })
 })
 

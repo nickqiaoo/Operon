@@ -9,6 +9,7 @@ import { WorkspaceApiProvider } from "./WorkspaceApiProvider"
 import { useWorkflowTab } from "./useWorkflowTab"
 import { ExternalAgentsSync } from "@/components/editor/components/ExternalAgentsSync"
 import { AppCallsSync } from "@/components/mcp-apps/AppCallsSync"
+import { OpenArtifactsSync } from "@/components/mcp-apps/OpenArtifactsSync"
 import { RemoteNodeFeeds } from "@/components/editor/components/RemoteNodeFeeds"
 import { PendingInputSync } from "@/components/editor/components/PendingInputSync"
 import { WorkflowRunsSync } from "@/components/editor/components/WorkflowRunsSync"
@@ -52,6 +53,7 @@ export function AppShell({ children, className }: AppShellProps) {
       <WorkflowRunsSync />
       <ExternalAgentsSync />
       <AppCallsSync />
+      <OpenArtifactsSync />
       <PendingInputSync />
       <RemoteNodeFeeds />
       <WorkspaceApiProvider>

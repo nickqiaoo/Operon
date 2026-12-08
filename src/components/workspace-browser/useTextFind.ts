@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 export interface FindOptions {
   caseSensitive: boolean
@@ -294,4 +294,69 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
   const previous = useCallback(() => step(-1), [step])
 
   return { ...state, next, previous }
+}
+
+/** Search the backing source once per query. Only visible rows have DOM ranges. */
+export function useVirtualFileFind(
+  source: string | null, query: string, options: FindOptions,
+  getTarget: () => TextFindTarget | null, scrollToLine: (line: number) => void,
+) {
+  const owner = useRef({})
+  const search = useMemo(() => {
+    const matches: { line: number; ordinal: number }[] = []
+    let pattern: RegExp | undefined
+    let error: string | null = null
+    if (source && query) {
+      try {
+        pattern = buildFindPattern(query, options)
+        let line = 0
+        for (const text of source.split(/\r?\n/)) {
+          line++
+          const offsets = findMatchOffsets(text, pattern, MAX_MATCHES - matches.length)
+          for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ line, ordinal })
+          if (matches.length === MAX_MATCHES) break
+        }
+      } catch (err) {
+        error = err instanceof Error ? err.message : "Invalid pattern"
+      }
+    }
+    return { matches, pattern, error }
+  }, [source, query, options])
+  const [position, setPosition] = useState({ search, index: 0 })
+  if (position.search !== search) setPosition({ search, index: 0 })
+  const { matches, pattern, error } = search
+  const index = matches.length === 0 ? -1 : position.index
+  const current = matches[index]
+  const paint = useCallback(() => {
+    const target = getTarget()
+    if (!target || !pattern || !current || !highlightsSupported()) {
+      clearHighlights(owner.current)
+      return
+    }
+    const { ranges } = rangesFor(target, pattern)
+    const sameLine = ranges.filter(range =>
+      Number(range.startContainer.parentElement?.closest("[data-line]")?.getAttribute("data-line")) === current.line)
+    highlightOwner = owner.current
+    CSS.highlights.set(FIND_MATCH_HIGHLIGHT, new Highlight(...ranges))
+    const hit = sameLine[current.ordinal]
+    CSS.highlights.set(FIND_CURRENT_HIGHLIGHT, new Highlight(...(hit ? [hit] : [])))
+  }, [getTarget, pattern, current])
+  useEffect(() => {
+    if (current) scrollToLine(current.line)
+    paint()
+    const token = owner.current
+    return () => clearHighlights(token)
+  }, [current, scrollToLine, paint])
+  const step = (delta: number) => {
+    if (matches.length) setPosition(p => ({ search, index: (p.index + delta + matches.length) % matches.length }))
+  }
+  return {
+    count: matches.length,
+    truncated: matches.length === MAX_MATCHES,
+    error,
+    index,
+    next: () => step(1),
+    previous: () => step(-1),
+    paint,
+  }
 }

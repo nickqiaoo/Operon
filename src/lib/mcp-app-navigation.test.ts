@@ -98,11 +98,11 @@ describe('openThreadApp without chatId', () => {
       },
     ])
 
-    await routeAppLink('operon://plugins/open-artifacts/app/ShowArtifact?path=%2Fa%2Fart_123')
+    await routeAppLink('operon://plugins/open-artifacts/app/ShowArtifact?path=%2Fa%2Fart_123#artboard-main')
     const tab = useTabsStore.getState().right.tabs[0]
     expect(tab).toBeDefined()
     if (tab.payload.type === 'mcp-app') {
-      expect(tab.payload.path).toBe('/a/art_123')
+      expect(tab.payload.path).toBe('/a/art_123#artboard-main')
       expect(tab.payload.chatId).toBe(7)
     }
   })

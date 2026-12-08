@@ -17,6 +17,11 @@ import { fsWatchRoutes } from './routes/fs-watch.js'
 import { cronjobRoutes } from './routes/cronjob.js'
 import { skillRoutes } from './routes/skill.js'
 import { canvasWorkflowMcpRoutes } from './routes/canvas-workflow-mcp.js'
+import {
+  createOpenArtifactsRuntime,
+  openArtifactsHostRoutes,
+  openArtifactsMcpRoutes,
+} from './routes/open-artifacts-mcp.js'
 import { canvasWorkflowRoutes } from './routes/canvas-workflow.js'
 import { projectRoutes } from './routes/project.js'
 import { agentRoutes, agentBindingRoutes, channelRoutes } from './routes/channel.js'
@@ -364,6 +369,8 @@ export async function createApp(deps: AppDeps) {
   const codexAccounts = codexAccountRoutes()
   const cronjobs = cronjobRoutes(deps.storage)
   const mcpApps = mcpAppRoutes(deps.storage)
+  const openArtifactsRuntime = createOpenArtifactsRuntime(deps.storage)
+  const openArtifactsHost = openArtifactsHostRoutes(openArtifactsRuntime)
   app.route('/api/events', eventRoutes({
     'codex-selection': () => codexAccounts.request('/selection'),
     'chat-status': () => ai.request('/chat/status'),
@@ -374,6 +381,7 @@ export async function createApp(deps: AppDeps) {
     projects: () => projects.request('/stream'),
     cronjobs: () => cronjobs.request('/stream'),
     'app-calls': () => mcpApps.request('/app-calls/stream'),
+    'open-artifacts': () => openArtifactsHost.request('/actions/stream'),
   }))
   app.route('/api/ai', ai)
   app.route('/api/terminal', terminalRoutes(upgradeWebSocket))
@@ -391,6 +399,8 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/skills', skillRoutes())
   app.route('/api/canvas-workflow-mcp', canvasWorkflowMcpRoutes(deps.storage))
   app.route('/api/canvas-workflows', canvasWorkflowRoutes(deps.storage))
+  app.route('/api/open-artifacts-mcp', openArtifactsMcpRoutes(openArtifactsRuntime))
+  app.route('/api/open-artifacts', openArtifactsHost)
   app.route('/api/projects', projects)
   app.route('/api/agents', agentRoutes(deps.storage))
   app.route('/api/agent-bindings', agentBindingRoutes(deps.storage))

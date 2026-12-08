@@ -1,6 +1,6 @@
 import { exec } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { appendFile, mkdir, readFile, unlink } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import simpleGit, { type StatusResult } from 'simple-git'
@@ -352,32 +352,85 @@ function parseNumstat(output: string): DiffStatMap {
 
 const emptyDiffStat = { staged: {} as DiffStatMap, unstaged: {} as DiffStatMap }
 
+const MAX_UNTRACKED_STAT_FILES = 500
+const MAX_UNTRACKED_STAT_BYTES = 1024 * 1024
+const BINARY_SNIFF_BYTES = 8000
+
+async function countUntrackedFileLines(absPath: string): Promise<number> {
+  try {
+    const st = await lstat(absPath)
+    if (!st.isFile() || st.size === 0 || st.size > MAX_UNTRACKED_STAT_BYTES) return 0
+    const buf = await readFile(absPath)
+    if (buf.length === 0) return 0
+    if (buf.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return 0
+    let lines = 0
+    for (let i = 0; i < buf.length; i += 1) {
+      if (buf[i] === 0x0a) lines += 1
+    }
+    return buf[buf.length - 1] === 0x0a ? lines : lines + 1
+  } catch {
+    return 0
+  }
+}
+
+async function listUntrackedStats(repoPath: string, git: ReturnType<typeof simpleGit>): Promise<RangeFileEntry[]> {
+  let raw = ''
+  try {
+    raw = await git.raw(['ls-files', '--others', '--exclude-standard', '-z'])
+  } catch {
+    return []
+  }
+  const paths = raw.split('\0').filter(Boolean)
+  if (paths.length === 0) return []
+  const toCount = paths.slice(0, MAX_UNTRACKED_STAT_FILES)
+  const counts = await Promise.all(toCount.map((rel) => countUntrackedFileLines(join(repoPath, rel))))
+  return paths.map((rel, idx) => ({
+    path: rel,
+    status: '?',
+    additions: idx < counts.length ? counts[idx] : 0,
+    deletions: 0,
+  }))
+}
+
+function mergeUntrackedIntoDiffStat(unstaged: DiffStatMap, untracked: RangeFileEntry[]): DiffStatMap {
+  if (untracked.length === 0) return unstaged
+  const merged: DiffStatMap = { ...unstaged }
+  for (const entry of untracked) {
+    if (!(entry.path in merged)) {
+      merged[entry.path] = { additions: entry.additions, deletions: 0 }
+    }
+  }
+  return merged
+}
+
 export async function getDiffStat(repoPath: string): Promise<{ staged: DiffStatMap; unstaged: DiffStatMap }> {
   const git = await ensureRepo(repoPath)
   if (!git) return emptyDiffStat
-  const [stagedOutput, unstagedOutput] = await Promise.all([
+  const [stagedOutput, unstagedOutput, untracked] = await Promise.all([
     git.diff(['--cached', '--numstat']),
     git.diff(['--numstat']),
+    listUntrackedStats(repoPath, git),
   ])
   return {
     staged: parseNumstat(stagedOutput),
-    unstaged: parseNumstat(unstagedOutput),
+    unstaged: mergeUntrackedIntoDiffStat(parseNumstat(unstagedOutput), untracked),
   }
 }
 
 export async function getStatusWithDiffStat(repoPath: string): Promise<{ status: GitStatusSummary; diffStat: { staged: DiffStatMap; unstaged: DiffStatMap } }> {
   const git = await ensureRepo(repoPath)
   if (!git) return { status: emptyStatus, diffStat: emptyDiffStat }
-  const [status, stagedOutput, unstagedOutput] = await Promise.all([
+  const [status, stagedOutput, unstagedOutput, untracked] = await Promise.all([
     git.status(),
     git.diff(['--cached', '--numstat']),
     git.diff(['--numstat']),
+    listUntrackedStats(repoPath, git),
   ])
   return {
     status: buildStatusSummary(status, repoPath),
     diffStat: {
       staged: parseNumstat(stagedOutput),
-      unstaged: parseNumstat(unstagedOutput),
+      unstaged: mergeUntrackedIntoDiffStat(parseNumstat(unstagedOutput), untracked),
     },
   }
 }
@@ -645,12 +698,13 @@ export async function getDiffRange(
     nameArgs.push(headRef)
     statArgs.push(headRef)
   }
-  const [nameRaw, numstatRaw] = await Promise.all([
+  const [nameRaw, numstatRaw, untracked] = await Promise.all([
     git.raw(nameArgs),
     git.raw(statArgs),
+    headRef ? Promise.resolve<RangeFileEntry[]>([]) : listUntrackedStats(repoPath, git),
   ])
   const stats = parseNumstat(numstatRaw)
-  return parseNameStatus(nameRaw).map((entry) => {
+  const tracked = parseNameStatus(nameRaw).map((entry) => {
     const stat = stats[entry.path]
     return {
       path: entry.path,
@@ -659,6 +713,12 @@ export async function getDiffRange(
       deletions: stat?.deletions ?? 0,
     }
   })
+  if (untracked.length === 0) return tracked
+  const seen = new Set(tracked.map((entry) => entry.path))
+  for (const entry of untracked) {
+    if (!seen.has(entry.path)) tracked.push(entry)
+  }
+  return tracked
 }
 
 /**

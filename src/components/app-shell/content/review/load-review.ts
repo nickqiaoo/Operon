@@ -16,9 +16,24 @@ export async function loadRangeFiles(
     api.gitDiffRange(rootPath, baseRef, headRef),
     api.gitFileDiffRange(rootPath, undefined, baseRef, headRef).catch(() => ""),
   ])
-  const patchMap = await mapEntryPatches(entries, combined, (path) =>
-    api.gitFileDiffRange(rootPath, path, baseRef, headRef),
-  )
+  const trackedEntries = entries.filter((entry) => entry.status !== "?")
+  const untrackedEntries = headRef === null ? entries.filter((entry) => entry.status === "?") : []
+  const [patchMap, untrackedPatches] = await Promise.all([
+    mapEntryPatches(trackedEntries, combined, (path) =>
+      api.gitFileDiffRange(rootPath, path, baseRef, headRef),
+    ),
+    Promise.all(
+      untrackedEntries.map(async (entry) => {
+        try {
+          const content = await api.readFile(joinPath(rootPath, entry.path))
+          return [entry.path, buildUntrackedDiff(entry.path, content)] as const
+        } catch {
+          return [entry.path, ""] as const
+        }
+      }),
+    ),
+  ])
+  for (const [path, diff] of untrackedPatches) patchMap.set(path, diff)
   const files = entries.map((entry) => {
     const diff = patchMap.get(entry.path) ?? ""
     const fromPatch = countDiffMetrics(diff)

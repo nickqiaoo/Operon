@@ -14,6 +14,7 @@
  *   dist/storage/migrations  the SQL migrations (index.ts looks next to itself)
  *   operon-runtime/          `npm run build:operon-runtime`'s output: node-repl
  *                            kernel, browser/computer clients, skills, connectors
+ *   builtin-plugins/         bundled MCP Apps and their runtimes
  *
  * The bundle sets `process.resourcesPath` to the package root before anything
  * else runs. Every place that finds a packaged runtime file already reads
@@ -150,6 +151,14 @@ await cp(migrations, path.join(outRoot, "dist", "migrations"), { recursive: true
 await cp(runtimeDir, path.join(outRoot, "operon-runtime"), {
   recursive: true,
   filter: (src) => !MAC_ONLY.has(path.basename(src)),
+});
+execFileSync(process.execPath, [path.join(root, "scripts", "prepare-open-artifacts-runtime.mjs")], {
+  cwd: root,
+  stdio: "inherit",
+});
+await cp(path.join(root, "server", "src", "builtin-plugins"), path.join(outRoot, "builtin-plugins"), {
+  recursive: true,
+  filter: (src) => path.basename(src) !== ".gitignore",
 });
 
 await writeFile(path.join(outRoot, "package.json"), `${JSON.stringify({

@@ -85,6 +85,11 @@ function hostContext(
       (m): m is 'inline' | 'fullscreen' => m === 'inline' || m === 'fullscreen',
     ),
     ...(content.path && { 'openai/deepLink': { url: content.path } }),
+    // Identifies an unsent thread draft tab so side-panel apps can bind and receive
+    // wakes before a DB chatId exists, and detect promotion when chatId arrives (null).
+    ...(mount.location === 'thread' && {
+      'operon/draftSession': content.chatId == null ? (content.editorTabId ?? null) : null,
+    }),
     // Covers only the top row (the host's sidebar toggle), so apps pad their header, not the whole page.
     ...(insetLeft !== undefined && { safeAreaInsets: { top: 0, right: 0, bottom: 0, left: insetLeft } }),
     platform: isNativeApp() ? 'mobile' : __APP_TARGET__ === 'web' ? 'web' : 'desktop',
@@ -446,7 +451,19 @@ export default function McpAppFrame({
     } else {
       frame.current?.contentWindow?.postMessage(appThemeMessage(theme), '*')
     }
-  }, [theme, loaded, mount, full, locale, content.path, content.modes, safeInsetLeft, useWebview])
+  }, [
+    theme,
+    loaded,
+    mount,
+    full,
+    locale,
+    content.path,
+    content.modes,
+    content.chatId,
+    content.editorTabId,
+    safeInsetLeft,
+    useWebview,
+  ])
   useEffect(() => {
     if (!useWebview) return
     const managed = webviewHostRef.current

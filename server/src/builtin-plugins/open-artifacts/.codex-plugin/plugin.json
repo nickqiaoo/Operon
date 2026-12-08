@@ -1,0 +1,12 @@
+{
+  "name": "open-artifacts",
+  "version": "1.0.0",
+  "description": "Create and edit interactive slides, UI designs, whiteboards, spreadsheets, dashboards, docs, and animations locally.",
+  "interface": {
+    "displayName": "Open Artifacts",
+    "category": "Productivity",
+    "logo": "./assets/icon.svg"
+  },
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}

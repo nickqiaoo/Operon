@@ -13,8 +13,8 @@ try {
   // Require a complete app catalog before replacing the unified deployment output.
   const appsDir = path.join(root, 'dist-app-extension-market')
   const apps = JSON.parse(await readFile(path.join(appsDir, 'index.json'), 'utf8'))
-  if (!['drawio', 'open-artifacts'].every((id) => apps.extensions?.some((entry) => entry.id === id))) {
-    throw new Error('Build the app extension catalog with both draw.io and Open Artifacts before building the market')
+  if (!apps.extensions?.some((entry) => entry.id === 'drawio')) {
+    throw new Error('Build the app extension catalog with draw.io before building the market')
   }
   for (const entry of apps.extensions) {
     await access(path.join(entry.size >= 24 * 1024 * 1024 ? path.join(root, 'dist-app-extension-market-r2') : appsDir, entry.file))
