@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight, Users } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { AgentStackIcon } from '@/components/icons/AgentStackIcon'
 import { ProviderIcon } from '@/components/icons/ProviderLabel'
 import { ChildPendingInput } from '@/components/editor/components/ChildPendingInput'
 import { openChildChat } from '@/hooks/useChatChildren'
 import { childCounts, isActiveState, type ChatChild, type ChildState } from '@/lib/chat-children'
 import { cn } from '@/lib/utils'
-import { INDENT, ROW, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
+import { INDENT, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
 
 /** Finished rows shown before "Show more". */
 const FINISHED_PREVIEW = 5
@@ -29,7 +30,7 @@ export function ChildrenSection({ chatId, agents }: { chatId: number; agents: Ch
   const counts = childCounts(agents)
   return (
     <Section
-      icon={Users}
+      icon={AgentStackIcon}
       title={<FormattedMessage id="editor.session.agents" defaultMessage="Agents" />}
       counts={{ total: counts.total, active: counts.running, problems: counts.needsYou + counts.failed }}
       expanded={expanded}
@@ -40,14 +41,15 @@ export function ChildrenSection({ chatId, agents }: { chatId: number; agents: Ch
   )
 }
 
-/** In play first (needs you, failed, running), the finished ones folded under a count. */
+/** In play first (needs you, failed, running); finished ones fold only beside active work. */
 function ChatChildrenList({ agents }: { agents: ChatChild[] }) {
   const active = useMemo(() => agents.filter((a) => isActiveState(a.state)), [agents])
   const finished = useMemo(() => agents.filter((a) => !isActiveState(a.state)), [agents])
-  // With work in play, what's done is history: folded. With nothing else, it is the news.
-  const [finishedOpen, setFinishedOpen] = useState(active.length === 0)
+  const [finishedOpen, setFinishedOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const shownFinished = showAll ? finished : finished.slice(0, FINISHED_PREVIEW)
+  const foldFinished = active.length > 0
+  const showFinishedList = !foldFinished || finishedOpen
 
   return (
     <>
@@ -58,23 +60,25 @@ function ChatChildrenList({ agents }: { agents: ChatChild[] }) {
       )}
       {finished.length > 0 && (
         <>
-          <div className={cn(INDENT, 'flex h-6 items-center', active.length > 0 && 'mt-1')}>
-            <button
-              onClick={() => setFinishedOpen((v) => !v)}
-              aria-expanded={finishedOpen}
-              className="relative flex min-w-0 flex-1 items-center text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <ChevronRight className={cn('absolute -left-4 h-3 w-3 shrink-0 transition-transform', finishedOpen && 'rotate-90')} />
-              <FormattedMessage id="editor.session.agentsFinished" defaultMessage="Finished {count}" values={{ count: finished.length }} />
-            </button>
-          </div>
-          {finishedOpen && (
+          {foldFinished && (
+            <div className={cn(INDENT, 'mt-1 flex h-6 items-center')}>
+              <button
+                onClick={() => setFinishedOpen((v) => !v)}
+                aria-expanded={finishedOpen}
+                className="relative flex min-w-0 flex-1 cursor-pointer items-center text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ChevronRight className={cn('absolute -left-4 h-3 w-3 shrink-0 transition-transform', finishedOpen && 'rotate-90')} />
+                <FormattedMessage id="editor.session.agentsFinished" defaultMessage="Finished {count}" values={{ count: finished.length }} />
+              </button>
+            </div>
+          )}
+          {showFinishedList && (
             <div className={ROWS}>
               {shownFinished.map((child) => <ChildRow key={child.key} child={child} />)}
               {finished.length > shownFinished.length && (
                 <button
                   onClick={() => setShowAll(true)}
-                  className="py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                  className="cursor-pointer py-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                 >
                   <FormattedMessage id="editor.session.showMore" defaultMessage="Show more" />
                 </button>
@@ -94,23 +98,25 @@ function ChildRow({ child }: { child: ChatChild }) {
   const modelLabel = [model, child.effort].filter(Boolean).join(' · ')
 
   return (
-    <div className={ROW}>
-      <div className="flex items-center gap-2">
+    <div className="text-sm leading-5">
+      <button
+        type="button"
+        onClick={() => void openChildChat(child)}
+        title={`${openLabel}: ${child.title}`}
+        className="group/row -ml-6 -mr-1.5 flex w-[calc(100%+1.875rem)] cursor-pointer items-center gap-2 rounded-md py-[3px] pl-6 pr-1.5 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
         <RowStatus state={CHILD_STATE[child.state]} />
-        <button
-          onClick={() => void openChildChat(child)}
-          title={`${openLabel}: ${child.title}`}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-foreground/85 transition-colors hover:text-foreground"
-        >
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-foreground/85 transition-colors group-hover/row:text-foreground">
           {child.providerId && <ProviderIcon id={child.providerId} size={14} />}
           <span className={cn('truncate', child.state === 'running' && 'shimmer motion-reduce:shimmer-none')}>{child.title}</span>
-        </button>
+        </span>
         {modelLabel && (
-          <span className="min-w-0 max-w-[45%] shrink-0 truncate text-[11px] text-muted-foreground/50" title={modelLabel}>
+          <span className="min-w-0 max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground/50 group-hover/row:text-muted-foreground/75" title={modelLabel}>
             {modelLabel}
           </span>
         )}
-      </div>
+        <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/35 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground/70" />
+      </button>
       {child.detail && (
         <div className="line-clamp-2 text-xs text-status-error" title={child.detail}>
           {child.detail}

@@ -10,6 +10,7 @@
       "custom_domain": true
     }
   ],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "operon-app-extensions" }],
   "assets": {
     "directory": "../../dist-extension-market",
     "binding": "ASSETS",

@@ -1,6 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  Bot,
   ChevronRight,
   Clock,
   CornerUpLeft,
@@ -10,7 +11,6 @@ import {
   Loader2,
   MessageSquare,
   Monitor,
-  Plug,
   Plus,
   Power,
   PowerOff,
@@ -22,7 +22,6 @@ import {
   SquareStack,
   StopCircle,
   Trash2,
-  Users,
   UsersRound,
   X,
 } from 'lucide-react'
@@ -32,12 +31,14 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 import { ModelIcon } from '@/components/icons/ProviderLabel'
 import { SkillIcon } from '@/components/icons/SkillIcon'
+import { McpIcon } from '@/components/icons/McpIcon'
 import { useRemoteMachine } from '@/lib/machine-reachability'
 import { MachineActionsContext } from '@/components/web/MachineSwitcher'
 import { openExternalUrl } from '@/lib/open-external'
 import { openPluginsPage, openSettingsTab } from '@/lib/open-settings'
 
 import { useGitDiffStat, useGitStatus, type WorkspaceDiffStat } from '@/lib/git-queries'
+import { DiffStatBadges } from '@/components/app-shell/content/review/DiffStats'
 import { NO_SESSION, useAgentSessionState, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
 import { formatDuration } from '@/lib/format'
 import { useChatTasks } from '@/stores/chat-background-task-store'
@@ -51,7 +52,7 @@ import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useMobileBackBarOffset } from '@/components/mobile/MobileHeader'
 import type { PeerMemberDTO, PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
 import * as agent from './agentControl'
-import { CARD, GroupHeader, IconButton, INDENT, ROW, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
+import { CARD, IconButton, INDENT, ROW, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
 import { SkillDetail } from './SkillDetail'
 import { DisbandConfirmDialog } from './DisbandConfirmDialog'
 import type {
@@ -366,7 +367,6 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   // the first message too.
   const usage = !skillDetail && usageCards.length > 0 && (
     <>
-      <GroupHeader label={<FormattedMessage id="editor.session.usage" defaultMessage="Usage" />} />
       {usageCards.map(({ key, icon: Icon, title, content }) => (
         <section key={key} className={cn(CARD, 'shrink-0')}>
           {/* The Section header without its chevron: these are read-outs, always open. */}
@@ -407,7 +407,6 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
               saying there is nothing to see, and three of those in a row (tasks,
               subagents, schedules) is most of a screen. MCP is the exception — a
               session's servers are worth a glance even when all is well. */}
-          {(fullSessionInspector || agentsSection) && <GroupHeader label={<FormattedMessage id="editor.session.now" defaultMessage="Now" />} />}
           {/* First: the one place that says which of them need you. */}
           {agentsSection}
           {/* Running work first: it changes while you watch, the server list rarely does.
@@ -437,7 +436,6 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
               <CronSection chatId={id} res={cron} />
               {/* CAPABILITIES — what it CAN do. Static, global, and mostly managed
                   elsewhere, so it sits below the live half and starts collapsed. */}
-              <GroupHeader label={<FormattedMessage id="editor.session.capabilities" defaultMessage="Capabilities" />} />
               <SkillsSection res={skills} onSelect={setSkillDetail} />
               <PluginsSection res={plugins} />
               <ExtensionsSection res={extensions} />
@@ -532,16 +530,13 @@ function SessionFactRows({
             </span>
           )}
           {git.files.length > 0 && (
-            <span className="shrink-0 tabular-nums">
+            <span className="shrink-0 tabular-nums text-foreground/75">
               · <FormattedMessage id="editor.session.uncommitted" defaultMessage="{count} uncommitted" values={{ count: git.files.length }} />
             </span>
           )}
           {/* Only beside an uncommitted count: the two are read separately, and a commit can land between them. */}
-          {git.files.length > 0 && diffStat && (diffStat.additions > 0 || diffStat.deletions > 0) && (
-            <span className="shrink-0 tabular-nums">
-              {diffStat.additions > 0 && <span className="text-diff-add">+{diffStat.additions}</span>}
-              {diffStat.deletions > 0 && <span className="ml-0.5 text-diff-remove">-{diffStat.deletions}</span>}
-            </span>
+          {git.files.length > 0 && diffStat && (
+            <DiffStatBadges additions={diffStat.additions} deletions={diffStat.deletions} />
           )}
         </div>
       )}
@@ -564,7 +559,7 @@ function SessionFactRows({
           data-testid="session-parent-chat"
           onClick={() => void openParentChat(parentChat, nodeId)}
           title={`Return to parent: ${fileCitationsToText(parentChat.title) || 'Parent conversation'}`}
-          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <CornerUpLeft className="h-3 w-3 shrink-0 text-muted-foreground/70 group-hover:text-foreground" />
           <span className="min-w-0 flex-1 truncate text-foreground/85 group-hover:text-foreground">
@@ -708,7 +703,7 @@ function McpSection({
 
   return (
     <Section
-      icon={Plug}
+      icon={McpIcon}
       title={<FormattedMessage id="editor.session.mcp" defaultMessage="MCP servers" />}
       counts={{ total: servers.length, problems }}
       expanded={expanded}
@@ -1308,7 +1303,7 @@ function SubagentsSection({ res }: { res: Resource<{ subagents: OperonSubagentDT
 
   return (
     <Section
-      icon={Users}
+      icon={Bot}
       title={<FormattedMessage id="editor.session.subagents" defaultMessage="Subagents" />}
       counts={{ total: subagents.length, active: running, problems: errored, problemKind: 'failed' }}
       expanded={expanded}

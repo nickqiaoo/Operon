@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { projectsOn, remoteFoldKey, useProjectStore, Project, Workspace, WorkspaceTask } from "@/stores/project-store"
 import { useWorkspaceDiffStat, type WorkspaceDiffStat } from "@/lib/git-queries"
+import { DiffStatBadges } from "@/components/app-shell/content/review/DiffStats"
 import { useWorkspaceDiffStats } from "@/hooks/useWorkspaceDiffStats"
 import { panelOfView, type SidebarPanelKind, isWorkspaceView, useAppShellStore } from "@/stores/app-shell-store"
 import { useEditorStore } from "@/stores/editor-store"
@@ -380,7 +381,7 @@ function DispatchedWorkspaceRow({
         )}
       >
         <GitBranch className="size-3.5 shrink-0 text-muted-foreground/75" strokeWidth={1.5} aria-hidden />
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="flex min-w-0 flex-1 items-center gap-2">
           <span
             className={cn(
               "min-w-0 flex-1 truncate text-sm",
@@ -396,11 +397,8 @@ function DispatchedWorkspaceRow({
           </span>
           {workspace.missing ? (
             <span className="shrink-0 text-[10px] text-muted-foreground/70">Missing</span>
-          ) : stats && (stats.additions > 0 || stats.deletions > 0) ? (
-            <span className="shrink-0 text-[11px] tabular-nums opacity-80">
-              {stats.additions > 0 && <span className="text-diff-add">+{stats.additions}</span>}
-              {stats.deletions > 0 && <span className="ml-0.5 text-diff-remove">-{stats.deletions}</span>}
-            </span>
+          ) : stats ? (
+            <DiffStatBadges additions={stats.additions} deletions={stats.deletions} />
           ) : null}
           <span aria-hidden className="hidden w-5 shrink-0 group-hover/dispatched-row:block group-has-[:focus-visible]/dispatched-row:block [@media(hover:none)]:block" />
         </span>
@@ -498,14 +496,9 @@ function WorkspaceRow({ workspaceId, nodeId, label, title, isActive, expanded, s
       )}
     >
       <FolderGit2 className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
-      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
         <span className={cn('min-w-0 flex-1 truncate text-sm', isActive ? 'font-semibold text-foreground' : 'font-medium text-foreground/70')}>{fileCitationsToText(label)}</span>
-        {stats && (stats.additions > 0 || stats.deletions > 0) && (
-          <span className="shrink-0 text-[11px] tabular-nums opacity-80">
-            {stats.additions > 0 && <span className="text-diff-add">+{stats.additions}</span>}
-            {stats.deletions > 0 && <span className="ml-0.5 text-diff-remove">-{stats.deletions}</span>}
-          </span>
-        )}
+        {stats && <DiffStatBadges additions={stats.additions} deletions={stats.deletions} />}
         {/* Room for the pen while it shows, so it never covers the name. */}
         <span aria-hidden className="hidden w-5 shrink-0 group-hover/workspace-row:block group-has-[:focus-visible]/workspace-row:block [@media(hover:none)]:block" />
       </span>
@@ -739,12 +732,7 @@ function AgentRow({ agent, parentWorkspaceId, current }: {
           {intl.formatMessage({ id: "sidebar.agents.failed", defaultMessage: "Failed" })}
         </span>
       )}
-      {stats && (stats.additions > 0 || stats.deletions > 0) && (
-        <span className="shrink-0 text-[11px] tabular-nums opacity-80">
-          {stats.additions > 0 && <span className="text-diff-add">+{stats.additions}</span>}
-          {stats.deletions > 0 && <span className="ml-0.5 text-diff-remove">-{stats.deletions}</span>}
-        </span>
-      )}
+      {stats && <DiffStatBadges additions={stats.additions} deletions={stats.deletions} />}
       {agent.remote && (
         <span
           data-testid={`sidebar-agent-remote-${agent.childChatId}`}

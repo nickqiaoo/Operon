@@ -1,4 +1,4 @@
-export function AgentStackIcon({ className }: { className: string }) {
+export function AgentStackIcon({ className }: { className?: string }) {
   return (
     <svg aria-hidden="true" className={className} viewBox="0 0 24 24" fill="none"
       stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

@@ -44,7 +44,7 @@ export default {
     }
 
     const url = new URL(request.url)
-    const key = url.pathname.replace(/^\/+/, '')
+    const key = url.pathname.slice('/apps/'.length)
     if (!key || !SAFE_KEY.test(key)) {
       return new Response('Not Found', { status: 404, headers: CORS_HEADERS })
     }

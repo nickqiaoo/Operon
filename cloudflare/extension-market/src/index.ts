@@ -1,9 +1,11 @@
+import apps from './apps'
 interface AssetBinding {
   fetch(input: Request | URL | string, init?: RequestInit): Promise<Response>
 }
 
 interface Env {
   ASSETS: AssetBinding
+  BUCKET: Parameters<typeof apps.fetch>[1]['BUCKET']
 }
 
 interface StoredExtension {
@@ -74,6 +76,7 @@ export default {
 
     const url = new URL(request.url)
     try {
+      if (url.pathname.startsWith('/apps/')) return apps.fetch(request, env)
       if (url.pathname === '/' || url.pathname === '/health') {
         return json({ ok: true, service: 'operon-extension-market', version: 1 }, 200, 'no-store')
       }

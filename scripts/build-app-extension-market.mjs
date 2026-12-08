@@ -131,14 +131,15 @@ async function buildOpenArtifacts(wrapperDir, tgzPath) {
   const stage = await mkdtemp(path.join(tmpdir(), 'operon-app-ext-open-artifacts-'))
   const packDir = await mkdtemp(path.join(tmpdir(), 'operon-open-artifacts-pack-'))
   try {
-    const manifest = JSON.parse(await readFile(path.join(wrapperDir, 'manifest.json'), 'utf8'))
+    const { cliVersion } = JSON.parse(await readFile(path.join(wrapperDir, 'upstream.json'), 'utf8'))
+    if (typeof cliVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(cliVersion)) throw Error('Invalid upstream CLI version')
     for (const name of ['manifest.json', '.mcp.json', 'mcp-proxy.mjs', 'assets']) {
       await cp(path.join(wrapperDir, name), path.join(stage, name), { recursive: true })
     }
 
     let archivePath = tgzPath
     if (!archivePath) {
-      execFileSync('npm', ['pack', `@openartifactsai/cli@${manifest.version}`, '--pack-destination', packDir], {
+      execFileSync('npm', ['pack', `@openartifactsai/cli@${cliVersion}`, '--pack-destination', packDir], {
         stdio: 'inherit',
       })
       const packed = (await readdir(packDir)).find((name) => name.endsWith('.tgz'))

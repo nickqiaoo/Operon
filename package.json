@@ -1,6 +1,6 @@
 {
   "name": "operon",
-  "version": "1.6.16",
+  "version": "1.6.17",
   "author": "nickqiao",
   "description": "AI Vibe Coding Tool",
   "main": "dist-electron/main.js",
@@ -21,7 +21,7 @@
     "build:operon-runtime": "node scripts/build-operon-runtime.mjs",
     "build:app-extension-market": "node scripts/build-app-extension-market.mjs",
     "build:extension-market": "node scripts/build-extension-market.mjs",
-    "deploy:extension-market": "npm run build:extension-market && wrangler deploy --config cloudflare/extension-market/wrangler.jsonc",
+    "deploy:extension-market": "npm run build:extension-market && node scripts/deploy-extension-market.mjs",
     "build:native-addons": "node scripts/build-native-addons.mjs",
     "fetch:cua-driver": "node scripts/fetch-cua-driver.mjs",
     "deploy:web": "npm --prefix web run deploy",

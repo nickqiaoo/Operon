@@ -777,7 +777,7 @@ function ChatPanelContent({
       cards.push({
         key: 'codex-quota',
         icon: Gauge,
-        title: <FormattedMessage id="editor.codex.title" defaultMessage="Rate limits" />,
+        title: <FormattedMessage id="editor.codex.title" defaultMessage="Usage limits" />,
         content: <CodexRateLimitsDetails account={codexUsageDetails.account} rateLimits={codexUsageDetails.rateLimits} />,
       });
     }

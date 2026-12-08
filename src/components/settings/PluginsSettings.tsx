@@ -95,7 +95,11 @@ export function PluginsSettings({
   const installed = installedQuery.data ?? NO_PLUGINS
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
   const browsing = marketplaceQuery.isFetching || appExtMarketQuery.isFetching
-  const browseError = errorMessage(marketplaceQuery.error)
+  const browseError = [
+    errorMessage(marketplaceQuery.error),
+    appExtMarketQuery.error ? `App marketplace: ${errorMessage(appExtMarketQuery.error)}` : null,
+    installedExtQuery.error ? `Installed apps: ${errorMessage(installedExtQuery.error)}` : null,
+  ].filter(Boolean).join(" · ") || null
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState("")
 
@@ -164,11 +168,15 @@ export function PluginsSettings({
     const seen = new Set(marketViews.map((v) => v.entry.id))
     const localExtById = new Map((installedExtQuery.data ?? []).map((ext) => [ext.id, ext]))
     const extViews: MarketEntryView[] = []
-    for (const ext of appExtMarketQuery.data ?? []) {
+    // Installed apps remain discoverable while the remote catalog loads or is unavailable.
+    // Prefer the market record when available so version and update detection stay current.
+    const appEntries = new Map<string, AppExtension>(localExtById)
+    for (const ext of appExtMarketQuery.data ?? []) appEntries.set(ext.id, ext)
+    for (const ext of appEntries.values()) {
       if (seen.has(ext.id)) continue
       seen.add(ext.id)
       const localExt = localExtById.get(ext.id)
-      const isInstalled = installedIds.has(ext.id)
+      const isInstalled = !!localExt || installedIds.has(ext.id)
       extViews.push({
         entry: {
           id: ext.id,
@@ -643,7 +651,6 @@ function PluginDetail({
     info?.category ?? marketInfo?.category ?? (marketView && marketView.category !== "Other" ? marketView.category : undefined)
   const developer = info?.developer ?? marketInfo?.developer
   const examplePrompts = info?.examplePrompts ?? marketInfo?.examplePrompts ?? []
-  const requiresAuth = marketView?.requiresAuth ?? false
   const connectorBlocked =
     marketView?.entry.connectorSupport !== undefined && marketView.entry.connectorSupport !== "supported"
   const needsAuthServers = (info?.mcpServers ?? []).filter((s) => s.requiresAuth && !s.authenticated)
@@ -669,12 +676,6 @@ function PluginDetail({
             {installedPlugin?.builtIn && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 <FormattedMessage id="plugins.appExtensions.builtIn" defaultMessage="Built-in" />
-              </span>
-            )}
-            {requiresAuth && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-status-warn/10 px-2 py-0.5 text-[11px] font-medium text-status-warn">
-                <KeyRound className="h-3 w-3" />{" "}
-                <FormattedMessage id="settings.plugins.requiresSignIn" defaultMessage="Requires sign-in" />
               </span>
             )}
           </div>
@@ -1463,13 +1464,7 @@ interface MarketEntryView {
 }
 
 function ConnectorSupportBadge({ support }: { support: NonNullable<OperonMarketplaceEntryDTO["connectorSupport"]> }) {
-  if (support === "supported") {
-    return (
-      <span className="rounded-full bg-status-ok/10 px-1.5 py-0.5 text-[10px] font-medium text-status-ok">
-        <FormattedMessage id="settings.plugins.connectorCompatible" defaultMessage="Compatible" />
-      </span>
-    )
-  }
+  if (support === "supported") return null
   const label = support === "setup-required"
     ? <FormattedMessage id="settings.plugins.setupRequired" defaultMessage="Setup required" />
     : support === "adapter-required"

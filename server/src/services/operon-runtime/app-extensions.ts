@@ -38,7 +38,7 @@ const artifact = manifest.extend({
     .optional(),
 })
 const origin = () =>
-  (process.env.OPERON_APP_EXTENSION_MARKET_URL || 'https://operon-app-extensions.nickqiaoo.workers.dev').replace(
+  (process.env.OPERON_APP_EXTENSION_MARKET_URL || 'https://extensions.operon.chatcode.top/apps').replace(
     /\/$/,
     '',
   )

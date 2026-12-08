@@ -9,6 +9,8 @@ import { CITATION_TOKEN_RE, parseCitationPath } from "@/lib/file-citation";
 import { encodeOperonAppHref, useMarkdownLinkHandler } from "@/lib/markdown-links";
 import { FileCitationChip } from "@/components/editor/FileCitationChip";
 import { matchGithubLink, type GithubLinkRef } from "@/lib/github-links";
+import { GithubIcon } from "@/components/icons/GithubIcon";
+import { LinearIcon } from "@/components/icons/LinearIcon";
 import { GithubLinkChip } from "./github-link-chip";
 import { hasInlineMarkdownHtml, prepareMarkdownHtml, restoreInlineHtml } from "@/lib/markdown-html";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
@@ -94,17 +96,43 @@ function githubAnchor(html: string) {
   return '<span ' + slotAttribute + '="github" data-slot-value="' + data + '"></span>' + escapeHtml(match.rest);
 }
 
+// Keep a real anchor so keyboard navigation, copying the URL and the shared
+// external-link handler work the same as for an ordinary Markdown link.
+function chatAnchor(html: string) {
+  const anchor = /^<a\b[^>]*?\shref="([^"]*)"[^>]*>([\s\S]*)<\/a>$/.exec(html);
+  if (!anchor) return html;
+  const href = decodeEntities(anchor[1]);
+  const github = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull|issues)\/(\d+)(?=[/?#]|$)/.exec(href);
+  const linear = /^https:\/\/linear\.app\/[\w-]+\/issue\/([a-z][a-z0-9]*-\d+)(?=[/?#]|$)/i.exec(href);
+  const text = decodeEntities(anchor[2]);
+  const bare = text === href || text === safeDecodeUri(href);
+  // An autolink immediately followed by Chinese prose can include that prose.
+  const tail = bare && href.startsWith("https://github.com/") ? matchGithubLink(text) : null;
+  const shortLabel = tail ? (tail.ref.kind === "pull" ? "PR #" : "Issue #") + tail.ref.number
+    : github ? (github[1] === "pull" ? "PR #" : "Issue #") + github[2]
+    : linear?.[1].toUpperCase();
+  if (!shortLabel) return html;
+  const url = tail?.rest ? tail.ref.url : href;
+  const brand = linear ? "linear" : "github";
+  const icon = '<span ' + slotAttribute + '="brand" data-slot-value="' + brand + '"></span>';
+  const label = bare ? shortLabel : anchor[2];
+  return '<a data-markdown="a" href="' + escapeHtml(url) + '" title="' + escapeHtml(url)
+    + '" class="inline-flex max-w-full items-baseline gap-1 rounded bg-muted/60 px-1.5 align-baseline text-[0.92em] no-underline hover:bg-accent-hover">'
+    + icon + '<span class="truncate">' + label + '</span></a>' + escapeHtml(tail?.rest ?? "");
+}
+
 function softBreaks(html: string) {
   return html.replace(/<br\b[^>]*>\n|\n/g, (part) => part === "\n" ? "<br>\n" : part);
 }
 
 function createComponents(
-  citations: boolean, breaks: boolean, inlineHtml: boolean, githubLinks: boolean, mentions: MentionMatcher | null,
+  citations: boolean, breaks: boolean, inlineHtml: boolean, githubLinks: boolean, chatLinks: boolean, mentions: MentionMatcher | null,
 ): Components {
   const components: Components = {
     table: (html) => '<div class="markdown-table-scroll">' + html + '</div>',
   };
-  if (githubLinks) components.a = githubAnchor;
+  if (chatLinks) components.a = chatAnchor;
+  else if (githubLinks) components.a = githubAnchor;
   if (citations) components.inlineCode = citeInlineCode;
   const format = (html: string) => formatInlineText(html, citations, inlineHtml, mentions);
   if (citations || inlineHtml || mentions) {
@@ -156,7 +184,7 @@ const Words = memo(Markdown);
 
 export default function WordsMessageMarkdown({
   children, className, uiBlocks = false, citations = false, headingIds = false,
-  breaks = false, codeControls: showControls = true, githubLinks = false, mentions, ...stream
+  breaks = false, codeControls: showControls = true, githubLinks = false, chatLinks = false, mentions, ...stream
 }: RichMarkdownProps) {
   const root = useRef<HTMLDivElement>(null);
   const onClick = useMarkdownLinkHandler();
@@ -169,8 +197,8 @@ export default function WordsMessageMarkdown({
     return pattern && mentions ? { pattern, mentions } : null;
   }, [mentions]);
   const components = useMemo(
-    () => createComponents(citations, breaks, inlineHtml, githubLinks, mentionMatcher),
-    [citations, breaks, inlineHtml, githubLinks, mentionMatcher],
+    () => createComponents(citations, breaks, inlineHtml, githubLinks, chatLinks, mentionMatcher),
+    [citations, breaks, inlineHtml, githubLinks, chatLinks, mentionMatcher],
   );
 
   useLayoutEffect(() => {
@@ -193,7 +221,7 @@ export default function WordsMessageMarkdown({
       const value = host.dataset.slotValue ?? "";
       const key = kind + ":" + index;
       const old = previous[index];
-      const container = old?.key === key ? old.container : document.createElement(kind === "citation" || kind === "github" ? "span" : "div");
+      const container = old?.key === key ? old.container : document.createElement(kind === "citation" || kind === "github" || kind === "brand" ? "span" : "div");
       // Words owns the placeholder. The nested portal container is kept alive
       // when an updated pending block causes Words to replace its children.
       if (container.parentNode !== host) host.append(container);
@@ -226,6 +254,10 @@ const MarkdownSlot = memo(function MarkdownSlot({ slot, controls }: { slot: Slot
   if (slot.kind === "citation") {
     const ref = JSON.parse(slot.value) as { path: string; line: number; endLine?: number };
     return <FileCitationChip {...ref} />;
+  }
+  if (slot.kind === "brand") {
+    const Icon = slot.value === "linear" ? LinearIcon : GithubIcon;
+    return <Icon className="inline-block size-3 align-baseline" />;
   }
   if (slot.kind === "github") return <GithubLinkChip link={JSON.parse(slot.value) as GithubLinkRef} />;
   const { source, incomplete } = JSON.parse(slot.value) as { source: string; incomplete: boolean };
