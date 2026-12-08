@@ -44,6 +44,10 @@ jobs:
         if: matrix.suite == 'App'
         run: npx tsc
 
+      - name: Prepare the built-in Open Artifacts runtime
+        if: matrix.suite == 'App'
+        run: npm run prepare:open-artifacts
+
       - name: Rebuild better-sqlite3 for system Node
         if: matrix.suite == 'App'
         run: npm rebuild better-sqlite3
