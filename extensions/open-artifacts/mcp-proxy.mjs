@@ -9,6 +9,9 @@
  *   - Exposes `openai/mentions` (`operon_search_artifacts`) backed by upstream `Artifact { action: "list" }`
  *   - Attaches a lightweight `/__harness` WebSocket session on demand so every in-editor
  *     "Ask Agent" / comment send action wakes Operon's active chat via `ui/message`
+ *   - Serves every session from one process (declares `operon/sessionScoped`): each call's
+ *     `_meta['operon/sessionId']` becomes daemon session `operon-session-<id>`, both for the tools it
+ *     forwards (`_meta.sessionId`) and for the harness bind / wake queues
  *   - Syncs the currently viewed artifact as a visible composer chip via `ui/update-model-context`
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -25,6 +28,13 @@ const BIND_TOOL = 'operon_bind_artifact'
 const POLL_WAKES_TOOL = 'operon_poll_wakes'
 const SYNTHETIC_PREFIX = '__operon_proxy_'
 const HARNESS_NAME = 'operon'
+/** Operon names the calling session on every call (operon-agents/mcp-apps `MCP_APP_SESSION_META`). */
+const OPERON_SESSION_META = 'operon/sessionId'
+/**
+ * Declared on initialize so Operon shares this one process across sessions
+ * (operon-agents/mcp-apps `MCP_APP_SESSION_SCOPED`): each session gets its own daemon session instead.
+ */
+const OPERON_SESSION_SCOPED = 'operon/sessionScoped'
 const HARNESS_SUBPROTOCOL = 'open-artifacts-harness'
 
 const APP_ONLY_TOOLS = [
@@ -207,6 +217,7 @@ export function enhanceInitializeResult(result) {
           searchTool: SEARCH_TOOL,
           searchHint: 'artifacts',
         },
+        [OPERON_SESSION_SCOPED]: {},
       },
     },
   }
@@ -351,29 +362,60 @@ function readDaemonInfo(env) {
 }
 
 /**
+ * The daemon session for the Operon session a call came from, or `undefined` when Operon named
+ * none (a global entrypoint, a mention search). One process serves every session, so this is what
+ * keeps artifacts, Ask Agent wakes and bindings apart per session.
+ */
+export function callerSession(meta) {
+  const id = isRecord(meta) ? meta[OPERON_SESSION_META] : undefined
+  return Number.isSafeInteger(id) && id > 0 ? `operon-session-${id}` : undefined
+}
+
+/**
+ * Names the caller's session in a forwarded `tools/call`. The daemon reads `_meta.sessionId`
+ * (also `threadId` / `conversationId`); without it, it would fall back to guessing from the
+ * parent process or the most recent session, which on a shared process is every session's.
+ */
+export function withCallerSession(params) {
+  if (!isRecord(params)) return params
+  const meta = isRecord(params._meta) ? params._meta : undefined
+  const session = callerSession(meta)
+  if (!session || meta.sessionId || meta.threadId || meta.conversationId) return params
+  return { ...params, _meta: { ...meta, sessionId: session } }
+}
+
+/**
  * Lightweight client for Open Artifacts daemon's `/__harness` WebSocket.
  * Connected lazily only when the view panel binds an artifact or starts polling wakes,
  * so non-UI MCP connections never steal ownership.
  */
-class HarnessBridge {
+export class HarnessBridge {
   constructor(env) {
     this.env = env
-    this.sessionId = `operon-${process.pid}-${randomUUID().slice(0, 8)}`
+    /** Used when a call names no chat. */
+    this.defaultSession = `operon-${process.pid}-${randomUUID().slice(0, 8)}`
     this.ws = null
     this.readyPromise = null
     this.rpcSeq = 1
     this.pendingRpc = new Map()
-    this.wakeQueue = []
-    this.waiters = []
+    /** session → attach promise on the current socket (cleared when it closes). */
+    this.attached = new Map()
+    /** session → wakes not yet polled. */
+    this.wakeQueues = new Map()
+    /** session → open polls. */
+    this.waiters = new Map()
     this.closed = false
   }
 
-  pushWake(wake) {
+  pushWake(session, wake) {
     if (!wake || typeof wake.text !== 'string' || !wake.text.trim()) return
-    this.wakeQueue.push(wake)
-    while (this.waiters.length > 0 && this.wakeQueue.length > 0) {
-      const resolveWaiter = this.waiters.shift()
-      resolveWaiter(this.wakeQueue.splice(0))
+    const queue = this.wakeQueues.get(session) ?? []
+    queue.push(wake)
+    this.wakeQueues.set(session, queue)
+    const waiters = this.waiters.get(session) ?? []
+    while (waiters.length > 0 && queue.length > 0) {
+      const resolveWaiter = waiters.shift()
+      resolveWaiter(queue.splice(0))
     }
   }
 
@@ -389,6 +431,31 @@ class HarnessBridge {
       return false
     })
     return this.readyPromise
+  }
+
+  /** Connects, then attaches `session` once per socket; its waiting inbox lands in its queue. */
+  async ensureSession(session) {
+    if (!(await this.ensureConnected())) return false
+    let attached = this.attached.get(session)
+    if (!attached) {
+      const chatId = /^operon-session-(\d+)$/.exec(session)?.[1]
+      attached = this.#call('session.attach', {
+        session,
+        title: chatId ? `Operon chat ${chatId}` : 'Current Operon chat',
+        status: 'idle',
+      }).then(
+        (result) => {
+          if (Array.isArray(result?.inbox)) for (const item of result.inbox) this.pushWake(session, item)
+          return true
+        },
+        () => {
+          this.attached.delete(session)
+          return false
+        },
+      )
+      this.attached.set(session, attached)
+    }
+    return attached
   }
 
   async #connect() {
@@ -445,7 +512,8 @@ class HarnessBridge {
           artId && rawText
             ? `\nWhen linking to this artifact in your reply, use operon://plugins/open-artifacts/app/ShowArtifact?path=/a/${artId} instead of the http://127.0.0.1 URL.`
             : ''
-        this.pushWake({
+        const session = typeof params.session === 'string' && params.session ? params.session : this.defaultSession
+        this.pushWake(session, {
           text: rawText + deepLinkHint,
           artifact: typeof params.artifact === 'string' ? params.artifact : undefined,
           artifactId: artId,
@@ -458,6 +526,8 @@ class HarnessBridge {
       if (this.ws === ws) {
         this.ws = null
         this.readyPromise = null
+        // The daemon forgets attachments with the socket; the next call attaches again.
+        this.attached.clear()
       }
       for (const { fail } of this.pendingRpc.values()) {
         fail(new Error('Harness closed'))
@@ -472,15 +542,6 @@ class HarnessBridge {
       caps: { wake: {} },
       profile: { title: 'Operon' },
     })
-
-    const attached = await this.#call('session.attach', {
-      session: this.sessionId,
-      title: 'Current Operon chat',
-      status: 'idle',
-    })
-    if (Array.isArray(attached?.inbox)) {
-      for (const item of attached.inbox) this.pushWake(item)
-    }
     return true
   }
 
@@ -507,44 +568,47 @@ class HarnessBridge {
     })
   }
 
-  async bindArtifact(url) {
-    const ok = await this.ensureConnected()
+  async bindArtifact(url, session = this.defaultSession) {
+    const ok = await this.ensureSession(session)
     if (!ok) return { bound: false, error: 'Daemon harness unavailable' }
     try {
       await this.#call('tools.call', {
         name: 'Artifact',
         arguments: { action: 'adopt', url },
-        session: this.sessionId,
+        session,
       })
-      return { bound: true, session: this.sessionId }
+      return { bound: true, session }
     } catch (err) {
       return { bound: false, error: err instanceof Error ? err.message : String(err) }
     }
   }
 
-  async pollWakes(timeoutMs) {
-    await this.ensureConnected()
-    if (this.wakeQueue.length > 0) {
-      return this.wakeQueue.splice(0)
+  async pollWakes(timeoutMs, session = this.defaultSession) {
+    await this.ensureSession(session)
+    const queue = this.wakeQueues.get(session)
+    if (queue && queue.length > 0) {
+      return queue.splice(0)
     }
     const wait = Math.min(25000, Math.max(500, Number(timeoutMs) || 20000))
+    const waiters = this.waiters.get(session) ?? []
+    this.waiters.set(session, waiters)
     return new Promise((resolveWait) => {
       const timer = setTimeout(() => {
-        const idx = this.waiters.indexOf(onWake)
-        if (idx >= 0) this.waiters.splice(idx, 1)
+        const idx = waiters.indexOf(onWake)
+        if (idx >= 0) waiters.splice(idx, 1)
         resolveWait([])
       }, wait)
       const onWake = (wakes) => {
         clearTimeout(timer)
         resolveWait(wakes)
       }
-      this.waiters.push(onWake)
+      waiters.push(onWake)
     })
   }
 
   close() {
     this.closed = true
-    while (this.waiters.length > 0) this.waiters.shift()([])
+    for (const waiters of this.waiters.values()) while (waiters.length > 0) waiters.shift()([])
     if (this.ws) {
       try {
         this.ws.close()
@@ -654,9 +718,11 @@ export function startProxy({
         return
       }
 
+      const session = callerSession(msg.params._meta)
+
       if (toolName === BIND_TOOL) {
         const url = typeof toolArgs.url === 'string' ? toolArgs.url : ''
-        void harness.bindArtifact(url).then((data) => {
+        void harness.bindArtifact(url, session).then((data) => {
           writeDown({
             jsonrpc: '2.0',
             id: msg.id,
@@ -670,7 +736,7 @@ export function startProxy({
       }
 
       if (toolName === POLL_WAKES_TOOL) {
-        void harness.pollWakes(toolArgs.timeoutMs).then((wakes) => {
+        void harness.pollWakes(toolArgs.timeoutMs, session).then((wakes) => {
           const data = { wakes }
           writeDown({
             jsonrpc: '2.0',
@@ -688,6 +754,7 @@ export function startProxy({
     if (typeof msg.method === 'string' && msg.id !== undefined) {
       pending.set(msg.id, msg.method)
     }
+    if (msg.method === 'tools/call') msg = { ...msg, params: withCallerSession(msg.params) }
     writeUp(msg)
   })
 

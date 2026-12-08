@@ -39,7 +39,7 @@ import { DEFAULT_PERMISSION_RULES } from './default-permission-rules.js'
 import { userMcpServersForCli } from '../mcp-config.js'
 import { declareEnvironments, declaredEnvironments, sessionEnvironmentBindings, sshProfile, type DeclaredEnvironment } from '../ssh-environments.js'
 import type { SshEnvironmentProfile, SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
-import { OPERON_CHAT_META } from '../../../../shared/mcp-apps.js'
+import { OPERON_SESSION_META } from '../../../../shared/mcp-apps.js'
 
 const DEFAULT_MODEL_ID = 'anthropic/claude-sonnet-4-6'
 /** What Operon hands a session in `bindings.context`, for the hooks below to read. */
@@ -51,7 +51,7 @@ interface OperonBindingContext {
    * `hostWorkspace` when the chat has one.
    */
   readonly remoteRoot?: { readonly hostWorkspace?: string }
-  /** The conversation this session serves. Plugin MCP calls name it in `_meta` (OPERON_CHAT_META). */
+  /** The conversation this session serves. Plugin MCP calls name it in `_meta` (OPERON_SESSION_META). */
   readonly chatId?: number
 }
 
@@ -399,7 +399,7 @@ async function buildHarness(): Promise<Harness> {
         ...(ctx.ownEnvironment ? { mcpRoots: root ? [root] : [] } : {}),
         // Every MCP call names the conversation, so the plugin gateway knows whose canvas or
         // project it acts on while the connections stay shared across chats.
-        ...(chatId !== undefined ? { mcpCallMeta: { [OPERON_CHAT_META]: chatId } } : {}),
+        ...(chatId !== undefined ? { mcpCallMeta: { [OPERON_SESSION_META]: chatId } } : {}),
         // What the session sees: the plugins' and the workspace's servers (borrowed from the pool
         // above) plus its own, which stay private to it and win on a name clash. A session's
         // configuration carries only its own (workspaceSessionConfig); `mcp: false` means none.

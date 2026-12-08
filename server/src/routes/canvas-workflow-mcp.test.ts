@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { OPERON_CHAT_META, type AppCallRequest } from '../../../shared/mcp-apps.js'
+import { OPERON_SESSION_META, type AppCallRequest } from '../../../shared/mcp-apps.js'
 import { answerAppCall, resetAppCallsForTests, subscribeAppCalls } from '../services/mcp-apps/app-calls.js'
 import type { CanvasWorkflow, CanvasWorkflowRun, CreateCanvasWorkflowInput, UpdateCanvasWorkflowInput } from '../types/canvas-workflow.js'
 import type { Project, Workspace } from '../types/project.js'
@@ -135,7 +135,7 @@ describe('canvas workflow MCP server', () => {
       const res = await client.callTool({
         name: 'workflow_create',
         arguments: { name: 'From chat', nodes: [], edges: [] },
-        _meta: { [OPERON_CHAT_META]: 100 },
+        _meta: { [OPERON_SESSION_META]: 100 },
       })
       expect(res.isError).toBeFalsy()
       expect(res.structuredContent).toMatchObject({
@@ -151,7 +151,7 @@ describe('canvas workflow MCP server', () => {
       const res = await client.callTool({
         name: 'workflow_create',
         arguments: { name: 'Explicit', workspaceId: 21, nodes: [], edges: [] },
-        _meta: { [OPERON_CHAT_META]: 100 },
+        _meta: { [OPERON_SESSION_META]: 100 },
       })
       expect(res.isError).toBeFalsy()
       expect(res.structuredContent).toMatchObject({
@@ -269,7 +269,7 @@ describe('canvas workflow MCP server', () => {
       const listed = await client.callTool({
         name: 'workflow_list',
         arguments: {},
-        _meta: { [OPERON_CHAT_META]: 200 },
+        _meta: { [OPERON_SESSION_META]: 200 },
       })
       expect(listed.isError).toBeFalsy()
       expect(listed.structuredContent).toMatchObject({
@@ -334,7 +334,7 @@ describe('canvas workflow MCP server', () => {
       })
     })
 
-    it('rejects canvas_get when operon/chatId is absent', async () => {
+    it('rejects canvas_get when operon/sessionId is absent', async () => {
       const { storage } = createMemoryStorage()
       await withServer(storage, async (client) => {
         const res = await client.callTool({ name: 'canvas_get', arguments: {} })
@@ -358,7 +358,7 @@ describe('canvas workflow MCP server', () => {
         const res = await client.callTool({
           name: 'canvas_edit',
           arguments: { workflowId: 1, ops: [{ op: 'bogus' }] },
-          _meta: { [OPERON_CHAT_META]: 100 },
+          _meta: { [OPERON_SESSION_META]: 100 },
         })
         expect(res.isError).toBe(true)
         const text = (res.content as Array<{ type: string; text?: string }>)[0]?.text ?? ''
@@ -397,7 +397,7 @@ describe('canvas workflow MCP server', () => {
         const res = await client.callTool({
           name: 'canvas_edit',
           arguments: { workflowId: wfId, ops },
-          _meta: { [OPERON_CHAT_META]: 100 },
+          _meta: { [OPERON_SESSION_META]: 100 },
         })
         expect(res.isError).toBeFalsy()
         expect(calls).toHaveLength(1)
@@ -440,7 +440,7 @@ describe('canvas workflow MCP server', () => {
         const okRes = await client.callTool({
           name: 'canvas_get',
           arguments: {},
-          _meta: { [OPERON_CHAT_META]: 100 },
+          _meta: { [OPERON_SESSION_META]: 100 },
         })
         off1()
         expect(okRes.isError).toBeFalsy()
@@ -459,7 +459,7 @@ describe('canvas workflow MCP server', () => {
         const errRes = await client.callTool({
           name: 'canvas_get',
           arguments: {},
-          _meta: { [OPERON_CHAT_META]: 100 },
+          _meta: { [OPERON_SESSION_META]: 100 },
         })
         expect(errRes.isError).toBe(true)
         expect(errRes.content).toEqual([{ type: 'text', text: 'x' }])

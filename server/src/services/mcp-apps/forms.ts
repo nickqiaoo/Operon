@@ -1,6 +1,3 @@
-import { z } from 'zod'
-import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { record } from '../../../../shared/mcp-apps.js'
 import { requestHostElicitation } from '../ai/host-approval-broker.js'
 
@@ -59,49 +56,4 @@ export async function collectForm(chatId: number, params: Record<string, unknown
           : convert(String(raw))
   }
   return { action: 'accept' as const, content }
-}
-export function bindElicitation(client: Client, chatId: number) {
-  for (const method of ['elicitation/create', 'openai/elicitation/create'] as const) {
-    client.setRequestHandler(
-      z.object({ method: z.literal(method), params: z.record(z.string(), z.unknown()) }),
-      (req) => collectForm(chatId, req.params),
-    )
-  }
-}
-const required = z.object({
-  resultType: z.literal('input_required'),
-  requestState: z.unknown(),
-  inputRequests: z.record(
-    z.string(),
-    z.object({
-      method: z.enum(['elicitation/create', 'openai/elicitation/create']),
-      params: z.record(z.string(), z.unknown()),
-    }),
-  ),
-})
-export async function callWithForms(
-  client: Client,
-  chatId: number,
-  name: string,
-  args: Record<string, unknown>,
-  options: { signal?: AbortSignal; timeout?: number },
-  meta?: Record<string, unknown>,
-) {
-  let response: Record<string, unknown> = {}
-  for (let round = 0; round < 8; round++) {
-    const r = await client.request(
-      { method: 'tools/call', params: { name, arguments: args, ...response, ...(meta && { _meta: meta }) } },
-      z.union([required, CallToolResultSchema]),
-      options,
-    )
-    if (r.resultType !== 'input_required') return CallToolResultSchema.parse(r)
-    const pending = required.parse(r)
-    const inputResponses: Record<string, unknown> = {}
-    for (const [id, input] of Object.entries(pending.inputRequests)) {
-      options.signal?.throwIfAborted()
-      inputResponses[id] = await collectForm(chatId, input.params)
-    }
-    response = { inputResponses, requestState: pending.requestState }
-  }
-  throw Error('Too many app input requests')
 }

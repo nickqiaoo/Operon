@@ -1,4 +1,4 @@
-export const OPERON_CHAT_META = 'operon/chatId'
+export const OPERON_SESSION_META = 'operon/sessionId'
 
 export type AppEntrypoint = { tool: string; uri: string } & (
   { type: 'global' | 'thread' } | { type: 'file'; extensions: string[] }

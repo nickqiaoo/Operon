@@ -36,7 +36,7 @@ vi.mock('../services/operon-runtime/plugin-mcp.js', () => ({
 
 import { resetAppConnections } from '../services/mcp-apps/host.js'
 import { gatewayCallerChat, mcpGatewayRoutes } from './mcp-gateway.js'
-import { OPERON_CHAT_META } from '../../../shared/mcp-apps.js'
+import { OPERON_SESSION_META } from '../../../shared/mcp-apps.js'
 import {
   bindOpencodeCaller,
   OPENCODE_SESSION_META,
@@ -287,10 +287,10 @@ describe('gatewayCallerChat', () => {
       expect(gatewayCallerChat(7, { [OPENCODE_SESSION_META]: 'oc-1' })).toBe(7)
       expect(gatewayCallerChat(undefined, { [OPENCODE_SESSION_META]: 'oc-1' })).toBe(42)
       expect(gatewayCallerChat(undefined, { [OPENCODE_SESSION_META]: 'unbound' })).toBeUndefined()
-      expect(gatewayCallerChat(undefined, { [OPERON_CHAT_META]: 9 })).toBe(9)
-      expect(gatewayCallerChat(3, { [OPERON_CHAT_META]: 9 })).toBe(3)
-      expect(gatewayCallerChat(undefined, { [OPERON_CHAT_META]: '9' })).toBeUndefined()
-      expect(gatewayCallerChat(undefined, { [OPERON_CHAT_META]: 0 })).toBeUndefined()
+      expect(gatewayCallerChat(undefined, { [OPERON_SESSION_META]: 9 })).toBe(9)
+      expect(gatewayCallerChat(3, { [OPERON_SESSION_META]: 9 })).toBe(3)
+      expect(gatewayCallerChat(undefined, { [OPERON_SESSION_META]: '9' })).toBeUndefined()
+      expect(gatewayCallerChat(undefined, { [OPERON_SESSION_META]: 0 })).toBeUndefined()
       expect(gatewayCallerChat(undefined, null)).toBeUndefined()
       expect(gatewayCallerChat(undefined, 'not-an-object')).toBeUndefined()
     } finally {

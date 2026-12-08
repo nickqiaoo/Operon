@@ -4,7 +4,8 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { bindElicitation, callWithForms } from './forms.js'
+import { callToolWithInput, handleServerElicitation } from 'operon-agents/mcp-apps'
+import { collectForm } from './forms.js'
 import { requestHostElicitation } from '../ai/host-approval-broker.js'
 
 vi.mock('../ai/host-approval-broker.js', () => ({ requestHostElicitation: vi.fn() }))
@@ -29,7 +30,7 @@ it.each(['legacy', 'multi-round'])(
   async (mode) => {
     const server = new Server({ name: 'upstream', version: '1' }, { capabilities: { tools: {} } })
     const client = new Client({ name: 'gateway', version: '1' }, { capabilities: { elicitation: { form: {} } } })
-    bindElicitation(client, 41)
+    handleServerElicitation(client, (p) => collectForm(41, p))
     const schema = CallToolRequestSchema.extend({
       params: CallToolRequestSchema.shape.params.extend({
         requestState: z.string().optional(),
@@ -60,7 +61,7 @@ it.each(['legacy', 'multi-round'])(
         action: 'accept',
         content: { answers: { diagram: 'First' } },
       })
-      const result = await callWithForms(client, 41, 'open', {}, {})
+      const result = await callToolWithInput(client, 'open', {}, (p) => collectForm(41, p))
       expect(requestHostElicitation).toHaveBeenCalledWith(41, expect.objectContaining({ form: true }))
       expect(result.content).toEqual([
         { type: 'text', text: JSON.stringify({ action: 'accept', content: { diagram: 'drawio://1' } }) },
