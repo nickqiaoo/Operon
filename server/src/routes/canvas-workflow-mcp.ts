@@ -28,7 +28,7 @@ import {
   canvasReadArgs,
   canvasSnapshotSchema,
 } from '../../../shared/canvas-ops.js'
-import { OPERON_CHAT_META, record } from '../../../shared/mcp-apps.js'
+import { OPERON_SESSION_META, record } from '../../../shared/mcp-apps.js'
 
 const uri = 'ui://canvas-workflow/app.html'
 const mimeType = 'text/html;profile=mcp-app'
@@ -344,7 +344,7 @@ export function canvasWorkflowMcpServer(storage: CombinedStorage & StorageAdapte
     try {
       const { name } = params,
         args = params.arguments ?? {}
-      const chatId = z.number().int().positive().optional().catch(undefined).parse(params._meta?.[OPERON_CHAT_META])
+      const chatId = z.number().int().positive().optional().catch(undefined).parse(params._meta?.[OPERON_SESSION_META])
       const callerWorkspace = chatId ? storage.getChatMeta(chatId)?.workspaceId : undefined
       const projectRootWorkspace = (workspaceId: number): number | undefined => {
         if (!Number.isInteger(workspaceId) || workspaceId <= 0) return undefined

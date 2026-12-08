@@ -17,6 +17,40 @@ describe('open-artifacts mcp-proxy transforms', () => {
       searchTool: 'operon_search_artifacts',
       searchHint: 'artifacts',
     })
+    // Lets Operon share this one process across chats.
+    expect(out.capabilities.extensions['operon/sessionScoped']).toEqual({})
+  })
+
+  it('maps the calling chat to its own daemon session', () => {
+    expect(proxy.callerSession({ 'operon/sessionId': 7 })).toBe('operon-session-7')
+    expect(proxy.callerSession({ 'operon/sessionId': 'x' })).toBeUndefined()
+    expect(proxy.callerSession(undefined)).toBeUndefined()
+    expect(proxy.withCallerSession({ name: 'Artifact', _meta: { 'operon/sessionId': 7 } })).toEqual({
+      name: 'Artifact',
+      _meta: { 'operon/sessionId': 7, sessionId: 'operon-session-7' },
+    })
+    // A session the caller already named wins; a call without a chat is left alone.
+    const named = { name: 'Artifact', _meta: { 'operon/sessionId': 7, threadId: 't' } }
+    expect(proxy.withCallerSession(named)).toBe(named)
+    const bare = { name: 'Artifact' }
+    expect(proxy.withCallerSession(bare)).toBe(bare)
+  })
+
+  it('keeps wakes in the queue of the session they were delivered to', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oa-bridge-'))
+    // No daemon.json: the bridge stays offline, so only its queues are exercised.
+    const bridge = new proxy.HarnessBridge({ OPEN_ARTIFACTS_HOME: dir })
+    try {
+      bridge.pushWake('operon-session-1', { text: 'for chat 1' })
+      const waiting = bridge.pollWakes(1000, 'operon-session-2')
+      bridge.pushWake('operon-session-2', { text: 'for chat 2' })
+      expect(await waiting).toEqual([{ text: 'for chat 2' }])
+      expect(await bridge.pollWakes(1000, 'operon-session-1')).toEqual([{ text: 'for chat 1' }])
+      expect(await bridge.pollWakes(500, 'operon-session-1')).toEqual([])
+    } finally {
+      bridge.close()
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('adds openai/ui entrypoints to ShowArtifact and appends app-only helper tools', () => {
@@ -126,6 +160,8 @@ describe('open-artifacts mcp-proxy transforms', () => {
           console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { capabilities: { tools: {}, resources: {} } } }));
         } else if (msg.method === 'tools/list') {
           console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'ShowArtifact', _meta: { ui: { resourceUri: 'ui://open-artifacts/view.html' } } }] } }));
+        } else if (msg.method === 'tools/call' && msg.params.name === 'Echo') {
+          console.log(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { content: [], structuredContent: msg.params._meta } }));
         } else if (msg.method === 'tools/call' && msg.params.name === 'Artifact') {
           console.log(JSON.stringify({
             jsonrpc: '2.0',
@@ -176,7 +212,11 @@ describe('open-artifacts mcp-proxy transforms', () => {
           jsonrpc: '2.0',
           id: 4,
           method: 'tools/call',
-          params: { name: 'operon_bind_artifact', arguments: { url: 'open-artifacts://artifact/art_1' } },
+          params: {
+            name: 'operon_bind_artifact',
+            arguments: { url: 'open-artifacts://artifact/art_1' },
+            _meta: { 'operon/sessionId': 9 },
+          },
         }) + '\n',
       )
       replies.push(await nextReply())
@@ -186,6 +226,15 @@ describe('open-artifacts mcp-proxy transforms', () => {
           id: 5,
           method: 'tools/call',
           params: { name: 'operon_poll_wakes', arguments: { timeoutMs: 1000 } },
+        }) + '\n',
+      )
+      replies.push(await nextReply())
+      input.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 6,
+          method: 'tools/call',
+          params: { name: 'Echo', arguments: {}, _meta: { 'operon/sessionId': 9 } },
         }) + '\n',
       )
       replies.push(await nextReply())
@@ -209,7 +258,13 @@ describe('open-artifacts mcp-proxy transforms', () => {
         description: 'docs',
       },
     ])
-    expect(fakeHarness.bindArtifact).toHaveBeenCalledWith('open-artifacts://artifact/art_1')
+    expect(fakeHarness.bindArtifact).toHaveBeenCalledWith('open-artifacts://artifact/art_1', 'operon-session-9')
+    expect(fakeHarness.pollWakes).toHaveBeenCalledWith(1000, undefined)
+    // Forwarded calls name the chat's daemon session.
+    expect((replies[5].result as { structuredContent: unknown }).structuredContent).toEqual({
+      'operon/sessionId': 9,
+      sessionId: 'operon-session-9',
+    })
     expect((replies[4].result as { structuredContent: { wakes: unknown[] } }).structuredContent.wakes).toEqual([
       { text: 'Make slide 1 headline punchier', artifactId: 'art_1' },
     ])

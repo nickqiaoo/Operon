@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.6.16] - 2026-12-08
+
+### Changed
+
+- Updated Operon Agents to 0.1.0-alpha.45 and adopted its shared MCP Apps host for connections, app discovery, and input forms.
+
+### Fixed
+
+- Keep Open Artifacts bindings, comments, and "Ask Agent" requests in the conversation they belong to when multiple chats share the extension.
+- Pass conversation context consistently through MCP App calls and the plugin gateway, including Canvas Workflows.
+
 ## [1.6.15] - 2026-12-07
 
 ### Added

@@ -49,7 +49,7 @@ import { onMcpAuthChanged } from '../services/operon-runtime/mcp-oauth.js'
 import { findGatewayServer, pluginMcpMountName } from '../services/operon-runtime/plugin-mcp.js'
 import { ensurePluginsLoaded } from '../services/operon-runtime/plugins.js'
 import { readJsonBody, withCodexElicitationFallback } from './mcp-http.js'
-import { OPERON_CHAT_META } from '../../../shared/mcp-apps.js'
+import { OPERON_SESSION_META } from '../../../shared/mcp-apps.js'
 
 const logger = createRuntimeLogger('mcp-gateway')
 
@@ -105,7 +105,7 @@ function errorResult(text: string): CallToolResult {
 export function gatewayCallerChat(urlChatId: number | undefined, meta: unknown): number | undefined {
   if (urlChatId) return urlChatId
   if (!meta || typeof meta !== 'object') return undefined
-  const own = (meta as Record<string, unknown>)[OPERON_CHAT_META]
+  const own = (meta as Record<string, unknown>)[OPERON_SESSION_META]
   if (typeof own === 'number' && Number.isSafeInteger(own) && own > 0) return own
   const session = (meta as Record<string, unknown>)[OPENCODE_SESSION_META]
   if (typeof session !== 'string' || !session) return undefined

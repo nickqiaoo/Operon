@@ -1,65 +1,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginMcpServerExport } from '../operon-runtime/codex-plugin-apps.js'
 
-const { connect, close, callTool, notify, ping } = vi.hoisted(() => ({
-  ping: vi.fn(async () => ({})),
-  notify: new Map<string, () => void>(),
-  connect: vi.fn(async () => {}),
-  close: vi.fn(async () => {}),
-  callTool: vi.fn(async () => ({ content: [] })),
+// Connections, catalogs and chat-scoped sharing are the framework's McpAppsHost (tested there, in
+// operon-agents e2e-mcp-apps). These cover what Operon adds on top: the frame grant, App
+// visibility, which declared permissions are honoured, and what reaches the host per call.
+const { callTool, readResource } = vi.hoisted(() => ({
+  callTool: vi.fn(async (..._args: unknown[]) => ({ content: [] })),
+  readResource: vi.fn(async (_server: unknown, uri: string) => ({
+    html: '<p>OK</p>',
+    csp: { frameDomains: ['http://127.0.0.1:43210'] },
+    ...(uri === 'ui://app/tool' && { permissions: { loopbackNetwork: {} } }),
+    displayModes: { availableDisplayModes: ['inline', 'fullscreen'] },
+  })),
 }))
-vi.mock('@modelcontextprotocol/sdk/client/index.js', () => ({
-  Client: class {
-    ping = ping
-    connect = connect
-    close = close
+vi.mock('operon-agents/mcp-apps', async (original) => ({
+  ...(await original<typeof import('operon-agents/mcp-apps')>()),
+  McpAppsHost: class {
     callTool = callTool
-    setNotificationHandler(schema: { shape: { method: { value: string } } }, handler: () => void) {
-      notify.set(schema.shape.method.value, handler)
-    }
-    getServerCapabilities() {
-      return { tools: {}, resources: {}, extensions: { 'openai/settings': { readTool: 'edit' } } }
-    }
-    async listTools() {
+    readResource = readResource
+    async catalog() {
       return {
+        uris: ['ui://app/tool', 'ui://app/listed'],
         tools: [
-          {
-            name: 'show',
-            _meta: {
-              ui: { resourceUri: 'ui://app/tool', visibility: ['model'] },
-              'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.test'] }] },
-            },
-          },
+          { name: 'show', _meta: { ui: { resourceUri: 'ui://app/tool', visibility: ['model'] } } },
           { name: 'edit', _meta: { ui: { visibility: ['app'] } } },
         ],
-      }
-    }
-    async listResources() {
-      return { resources: [{ uri: 'ui://app/listed', mimeType: 'text/html;profile=mcp-app' }] }
-    }
-    async readResource({ uri }: { uri: string }) {
-      return {
-        contents: [
-          {
-            uri,
-            mimeType: 'text/html;profile=mcp-app',
-            text: '<p>OK</p>',
-            _meta: {
-              ui: { csp: { frameDomains: ['http://127.0.0.1:43210'], allowLoopback: true } },
-              'openai/ui': {
-                availableDisplayModes: ['inline', 'fullscreen'],
-                preferredDisplayMode: 'fullscreen',
-                ...(uri === 'ui://app/tool' && { permissions: { loopbackNetwork: {} } }),
-              },
-            },
-          },
-        ],
+        extensions: {},
       }
     }
   },
 }))
-import { OPERON_CHAT_META } from '../../../../shared/mcp-apps.js'
-import { appInfo, readApp, callApp, classifyApp, resetAppConnections } from './host.js'
+import { OPERON_SESSION_META } from '../../../../shared/mcp-apps.js'
+import { readApp, callApp, callCatalogTool } from './host.js'
+
 const server: PluginMcpServerExport = {
   pluginId: 'a',
   pluginName: 'A',
@@ -68,59 +41,10 @@ const server: PluginMcpServerExport = {
   config: { transport: 'stdio', command: 'node' },
   requiresOAuth: false,
 }
-afterEach(() => {
-  resetAppConnections()
-  vi.useRealTimers()
-  vi.clearAllMocks()
-})
+afterEach(() => vi.clearAllMocks())
+
 describe('MCP App host', () => {
-  it('shares a lazy connection, discovers listed and tool-only UIs and closes it after idle', async () => {
-    vi.useFakeTimers()
-    const [info] = await Promise.all([appInfo(server, 'a'), readApp(server, 'ui://app/tool')])
-    expect(info.resources).toEqual(['ui://app/tool', 'ui://app/listed'])
-    expect(info.entrypoints).toEqual([{ tool: 'show', uri: 'ui://app/tool', type: 'file', extensions: ['.test'] }])
-    expect(info.displayModes['ui://app/listed']).toEqual({
-      availableDisplayModes: ['inline', 'fullscreen'],
-      preferredDisplayMode: 'fullscreen',
-    })
-    expect(info.hasSettings).toBe(true)
-    expect(info.hasMentions).toBe(false)
-    expect(connect).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(61000)
-    expect(close).toHaveBeenCalledTimes(1)
-    await classifyApp(server)
-    await appInfo(server, 'a')
-    expect(connect).toHaveBeenCalledTimes(1)
-    await readApp(server, 'ui://app/tool')
-    notify.get('notifications/tools/list_changed')!()
-    await vi.advanceTimersByTimeAsync(61000)
-    await appInfo(server, 'a')
-    expect(connect).toHaveBeenCalledTimes(3)
-    await appInfo({ ...server, config: { ...server.config, args: ['changed'] } }, 'a')
-    expect(connect).toHaveBeenCalledTimes(4)
-  })
-  it('bounds the entire handshake, with the alpha.42 default when no timeout is configured', async () => {
-    vi.useFakeTimers()
-    for (const timeout of [undefined, 125]) {
-      connect.mockImplementationOnce(() => new Promise<void>(() => {}))
-      const target = { ...server, config: { ...server.config, startupTimeoutMs: timeout } }
-      const duration = timeout ?? 30000
-      const failure = expect(appInfo(target, 'a')).rejects.toThrow(`timed out after ${duration}ms`)
-      await vi.advanceTimersByTimeAsync(duration)
-      await failure
-    }
-  })
-  it('uses the configured keepalive and reconnects on demand after a failed ping', async () => {
-    vi.useFakeTimers()
-    const target = { ...server, config: { ...server.config, keepAliveIntervalMs: 1000, keepAliveTimeoutMs: 200 } }
-    await appInfo(target, 'a')
-    ping.mockRejectedValueOnce(new Error('disconnected'))
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(ping).toHaveBeenCalledWith({ timeout: 200 })
-    await appInfo(target, 'a')
-    expect(connect).toHaveBeenCalledTimes(2)
-  })
-  it('binds the proxy to the server and resource and enforces app visibility', async () => {
+  it('binds an App frame to its server and resource and enforces app visibility', async () => {
     const uri = 'ui://app/listed'
     const { grant } = await readApp(server, uri)
     await expect(callApp(server, uri, grant, 'show', {})).rejects.toThrow('unavailable')
@@ -129,24 +53,30 @@ describe('MCP App host', () => {
     await callApp(server, uri, grant, 'edit', {})
     expect(callTool).toHaveBeenCalledTimes(1)
   })
-  it('attaches operon/chatId only for the builtin canvas target', async () => {
+  it('passes the calling chat and the file to the host as an App call', async () => {
     const uri = 'ui://app/listed'
-    const otherGrant = (await readApp(server, uri)).grant
-    await callApp(server, uri, otherGrant, 'edit', {}, undefined, 42)
-    expect(callTool).toHaveBeenLastCalledWith({ name: 'edit', arguments: {} })
-
+    const { grant } = await readApp(server, uri)
+    await callApp(server, uri, grant, 'edit', { a: 1 }, '/x.test', 42)
+    expect(callTool).toHaveBeenLastCalledWith(
+      { key: 'plugin-a:s', config: server.config },
+      'edit',
+      { a: 1 },
+      { audience: 'app', chat: 42, meta: { 'openai/resource': { path: '/x.test' } } },
+    )
+  })
+  it('names the chat for the builtin canvas even before it is known to be an App', async () => {
+    await callCatalogTool(server, 'show', {}, undefined, 7)
+    expect(callTool).toHaveBeenLastCalledWith(expect.anything(), 'show', {}, { chat: 7 })
     const builtin: PluginMcpServerExport = {
       ...server,
       pluginId: 'canvas-workflow',
       runtimeName: 'plugin-canvas:canvas',
       config: { transport: 'http', url: 'http://127.0.0.1:3100/api/canvas-workflow-mcp' },
     }
-    const builtinGrant = (await readApp(builtin, uri)).grant
-    await callApp(builtin, uri, builtinGrant, 'edit', {}, undefined, 42)
-    expect(callTool).toHaveBeenLastCalledWith({
-      name: 'edit',
-      arguments: {},
-      _meta: { [OPERON_CHAT_META]: 42 },
+    await callCatalogTool(builtin, 'show', {}, undefined, 7)
+    expect(callTool).toHaveBeenLastCalledWith(expect.anything(), 'show', {}, {
+      chat: 7,
+      meta: { [OPERON_SESSION_META]: 7 },
     })
   })
   it('grants allowLoopback only to local stdio servers declaring loopbackNetwork permission', async () => {
