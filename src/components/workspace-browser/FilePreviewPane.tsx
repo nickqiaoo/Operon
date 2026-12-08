@@ -7,7 +7,7 @@ import { createPortal } from "react-dom"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useSelectedTextStore } from "@/stores/selected-text-store"
 import { ChevronRight, Code, Eye, FileIcon, FileSearch, Loader2 } from "lucide-react"
-import { FileDiff, File as PierreFile } from "@pierre/diffs/react"
+import { CodeView, type CodeViewHandle, FileDiff, File as PierreFile } from "@pierre/diffs/react"
 import type { DiffLineAnnotation, FileDiffOptions, LineAnnotation } from "@pierre/diffs"
 import { Button } from "@/components/ui/button"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
@@ -31,7 +31,7 @@ import { ChangeNavigator, DiffBasePill } from "./DiffControls"
 import { FindBar } from "./FindBar"
 import { TOOLBAR_ICON_BUTTON, TOOLBAR_PILL } from "@/components/ui/toolbar-styles"
 import { useFileBaseDiff } from "./useFileBaseDiff"
-import { FIND_HIGHLIGHT_CSS, useTextFind, type FindOptions, type TextFindTarget } from "./useTextFind"
+import { FIND_HIGHLIGHT_CSS, useTextFind, useVirtualFileFind, type FindOptions, type TextFindTarget } from "./useTextFind"
 
 interface FilePreviewPaneProps {
   selectedPath: string | null
@@ -74,6 +74,9 @@ interface FilePreviewPaneProps {
 }
 
 type PreviewMode = "preview" | "source"
+
+const LARGE_SOURCE_CHARS = 1024 * 1024
+const LARGE_SOURCE_LINES = 10000
 
 /**
  * File content preview — source files via pierre `<File>`, raster images via
@@ -318,6 +321,26 @@ export function FilePreviewPane({
   }, [gotoLine, gotoNonce])
 
   const showingMarkdownPreview = isMarkdown && viewMode === "preview"
+  const largeSource = useMemo(() => {
+    if (!content) return false
+    if (content.length >= LARGE_SOURCE_CHARS) return true
+    let offset = -1
+    for (let line = 0; line < LARGE_SOURCE_LINES; line++) {
+      offset = content.indexOf("\n", offset + 1)
+      if (offset < 0) return false
+    }
+    return true
+  }, [content])
+  const virtual = largeSource && !showingDiff && !showingMarkdownPreview
+  const viewer = useRef<CodeViewHandle<CommentMeta, undefined>>(null)
+  const scrollToLine = useCallback((line: number) => {
+    viewer.current?.scrollTo({ type: "line", id: "source", lineNumber: line, align: "center", behavior: "instant" })
+  }, [])
+  // Pierre requires a new item version when either content or annotations change.
+  const revision = useRef(0)
+  const virtualItems = useMemo(() => [{
+    type: "file" as const, id: "source", file: previewFile, annotations: lineAnnotations, version: ++revision.current,
+  }], [previewFile, lineAnnotations])
   const getFindTarget = useCallback((): TextFindTarget | null => {
     if (showingMarkdownPreview) {
       const root = markdownRef.current
@@ -325,20 +348,29 @@ export function FilePreviewPane({
       // Diagram labels and copy/zoom buttons aren't part of the document text.
       return { root, accept: (text) => text.parentElement?.closest("svg, button") == null }
     }
-    const root = contentRef.current?.querySelector(".pierre-diff-file-view")?.shadowRoot
+    const root = contentRef.current?.querySelector("diffs-container")?.shadowRoot
     if (root == null) return null
     // Only the code column — not the line-number gutter.
     return { root, accept: (text) => text.parentElement?.closest("[data-content]") != null }
   }, [showingMarkdownPreview])
   const findContentKey = useMemo(() => ({}), [content, viewMode, reloadNonce, showingDiff])
-  const find = useTextFind({
+  const domFind = useTextFind({
     getTarget: getFindTarget,
-    enabled: active && findOpen,
+    enabled: active && findOpen && !virtual,
     query: findQuery,
     options: findOptions,
     contentKey: findContentKey,
   })
 
+  const virtualFind = useVirtualFileFind(virtual && active && findOpen ? content : null, findQuery, findOptions, getFindTarget, scrollToLine)
+  const find = virtual ? virtualFind : domFind
+  const virtualOptions = useMemo(() => ({
+    ...fileOptions, overflow: "scroll" as const, stickyHeaders: false,
+    itemMetrics: { lineHeight: isMobile ? 20 : 17 },
+    unsafeCSS: FIND_HIGHLIGHT_CSS,
+    tokenizeMaxLength: LARGE_SOURCE_LINES,
+    onPostRender: virtualFind.paint,
+  }), [fileOptions, isMobile, virtualFind.paint])
   const openFind = useCallback(() => {
     const selection = window.getSelection()
     const selected = selection?.toString() ?? ""
@@ -397,11 +429,13 @@ export function FilePreviewPane({
     const container = contentRef.current
     if (container == null) return
 
+    if (virtual) scrollToLine(gotoLine)
+
     // The rows are rendered by Pierre inside a shadow root, after highlighting —
     // which for a large file can take a while. Watch for the row instead of
     // guessing how many frames that takes; give up quietly after a few seconds.
     const findRow = (): HTMLElement | null => {
-      const host = container.querySelector(".pierre-diff-file-view")
+      const host = container.querySelector("diffs-container")
       const root: ParentNode = host?.shadowRoot ?? container
       // In the comparison, a removed row can carry the same (old) number.
       return root.querySelector<HTMLElement>(`[data-line="${gotoLine}"]:not([data-line-type="change-deletion"])`)
@@ -416,7 +450,7 @@ export function FilePreviewPane({
       observer.observe(node, { childList: true, subtree: true })
     }
     const watchShadowRoot = () => {
-      const shadow = container.querySelector(".pierre-diff-file-view")?.shadowRoot
+      const shadow = container.querySelector("diffs-container")?.shadowRoot
       if (shadow) watch(shadow)
     }
     const stop = () => {
@@ -427,7 +461,7 @@ export function FilePreviewPane({
       const row = findRow()
       if (row == null) return false
       stop()
-      row.scrollIntoView({ block: "center" })
+      if (!virtual) row.scrollIntoView({ block: "center" })
       // A one-off flash that cleans up after itself (no inline style left behind).
       row.animate(
         [{ backgroundColor: "var(--code-line, rgba(120,150,255,0.15))" }, { backgroundColor: "transparent" }],
@@ -441,7 +475,7 @@ export function FilePreviewPane({
       watchShadowRoot()
     }
     return stop
-  }, [content, gotoLine, gotoNonce, isText, viewMode, showingDiff])
+  }, [content, gotoLine, gotoNonce, isText, viewMode, showingDiff, virtual, scrollToLine])
 
   const goToChange = (index: number) => {
     const change = diffChanges?.[index]
@@ -621,6 +655,16 @@ export function FilePreviewPane({
               <MarkdownRenderer content={content} />
             </div>
           </div>
+        ) : virtual ? (
+          <CodeView
+            ref={viewer}
+            containerRef={contentRef}
+            items={virtualItems}
+            options={virtualOptions}
+            selectedLines={selectedLines ? { id: "source", range: selectedLines } : null}
+            renderAnnotation={(...args) => renderCard(args[0].metadata)}
+            className="pierre-diff-file-view pierre-file-preview-view code-scrollbar h-full w-full overflow-auto"
+          />
         ) : (
           <div
             ref={contentRef}

@@ -1,4 +1,5 @@
 import { builtinConfig } from './builtin-canvas.js'
+import { builtinOpenArtifactsConfig } from './builtin-open-artifacts.js'
 import { pluginLaunchConfig } from './plugin-launch.js'
 import type { McpServerConfig } from 'operon-agents'
 import { PluginManager } from 'operon-agents/advanced'
@@ -259,7 +260,7 @@ export class OperonPluginManager extends PluginManager {
       return {
         runtimeName: runtimeName(key, server),
         config: pluginLaunchConfig(
-          builtinConfig(key, record.root, server, declared),
+          builtinOpenArtifactsConfig(key, record.root, server, builtinConfig(key, record.root, server, declared)),
           record.root,
           process.execPath,
           !!process.versions.electron,

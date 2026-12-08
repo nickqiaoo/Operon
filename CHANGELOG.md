@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.6.18] - 2026-12-08
+
+### Changed
+
+- Open Artifacts is now built into Operon and available without installing a marketplace extension.
+- Open Artifacts links in chat appear as compact links that open the artifact directly.
+- Large source files render progressively in the workspace preview, and Find searches the entire file.
+
+### Fixed
+
+- Keep Open Artifacts views and requests in sync with the conversation they belong to.
+- Include untracked files and their line counts in workspace changes and review.
+
 ## [1.6.17] - 2026-12-08
 
 ### Added

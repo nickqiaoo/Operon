@@ -20,7 +20,17 @@ import { transportFor } from './api-client'
 import { nodeKeyOf, type NodeKey } from './chat-ref'
 import { subscribeSse, type SseSubscription } from './sse'
 
-export type EventChannel = 'codex-selection' | 'chat-status' | 'workflow' | 'external-agents' | 'tasks' | 'inbox' | 'projects' | 'cronjobs' | 'app-calls'
+export type EventChannel =
+  | 'codex-selection'
+  | 'chat-status'
+  | 'workflow'
+  | 'external-agents'
+  | 'tasks'
+  | 'inbox'
+  | 'projects'
+  | 'cronjobs'
+  | 'app-calls'
+  | 'open-artifacts'
 
 interface Listener {
   onEvent: (data: unknown) => void

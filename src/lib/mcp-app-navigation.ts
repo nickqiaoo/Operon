@@ -126,7 +126,7 @@ export async function openWorkflowApp(id: number | null, target?: { runId?: numb
   await routeAppLink(`operon://plugins/${WORKFLOW_PLUGIN_ID}/app/workflow_list?path=${encodeURIComponent(path)}`)
 }
 
-export async function routeAppLink(url: string, nodeId?: string, chatId?: number) {
+export async function routeAppLink(url: string, nodeId?: string, chatId?: number, targetEditorTabId?: string) {
   const link = parseAppLink(url)
   if (!link) throw Error('Invalid app link')
   const catalog = await queryClient.fetchQuery(appCatalog(nodeId))
@@ -155,7 +155,7 @@ export async function routeAppLink(url: string, nodeId?: string, chatId?: number
       (tab) => tab.id === editor.activeTabId && tab.nodeId === nodeId && tab.type === 'chat' && !tab.isSideChat,
     )
     const owner = chatId ?? activeTab?.chatId
-    const editorTabId = owner == null ? activeTab?.id : undefined
+    const editorTabId = owner == null ? (targetEditorTabId ?? activeTab?.id) : undefined
     openThreadApp({ ...selection, editorTabId }, owner)
   } else useNavigationStore.getState().showMain({ kind: 'apps', selection })
 }

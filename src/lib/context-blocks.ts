@@ -148,6 +148,11 @@ export const parseContextBlocks = (text: string): ParsedContextBlocks => {
     rest = rest.slice(closeAt + CLOSE.length).replace(/^\n+/, '')
   }
 
+  // Older transcripts also include the proxy's link instructions after the daemon footer.
+  if (rest.startsWith(ARTIFACT_REQUEST_HEADER) || rest.startsWith('[Artifact comment sent to agent]\n')) {
+    const footer = rest.lastIndexOf('\n---\nThe comments and requests above are the person\'s feedback on the artifact "')
+    if (footer >= 0) rest = rest.slice(0, footer).trimEnd()
+  }
   const artifactRequest = parseArtifactEditRequest(rest)
   if (artifactRequest) {
     const targetName = artifactRequest.target || 'Open Artifact'

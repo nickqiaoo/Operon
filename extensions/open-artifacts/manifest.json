@@ -1,9 +1,0 @@
-{
-  "id": "open-artifacts",
-  "kind": "mcp-app",
-  "name": "Open Artifacts",
-  "version": "1.0.0",
-  "description": "Create and edit interactive slides, UI designs, whiteboards, spreadsheets, dashboards, docs, and animations locally.",
-  "icon": "assets/icon.svg",
-  "skills": "skills"
-}

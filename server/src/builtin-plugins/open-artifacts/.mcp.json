@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "open-artifacts": {
+      "type": "http",
+      "url": "${OPERON_SERVER_URL}/api/open-artifacts-mcp",
+      "headers": { "x-operon-token": "${OPERON_API_TOKEN}" }
+    }
+  }
+}

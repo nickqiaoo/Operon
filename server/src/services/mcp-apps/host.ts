@@ -12,6 +12,7 @@ import {
 import { OPERON_SESSION_META, record, type McpAppInfo } from '../../../../shared/mcp-apps.js'
 import { diagnoseRunAsNode } from '../operon-runtime/plugin-launch.js'
 import { isBuiltinCanvasTarget } from '../operon-runtime/builtin-canvas.js'
+import { isBuiltinOpenArtifactsTarget } from '../operon-runtime/builtin-open-artifacts.js'
 import type { PluginMcpServerExport } from '../operon-runtime/codex-plugin-apps.js'
 import { hasMcpTokens, mcpOAuthService, onMcpAuthChanged } from '../operon-runtime/mcp-oauth.js'
 import { collectForm } from './forms.js'
@@ -60,8 +61,11 @@ export function callCatalogTool(
   return host.callTool(server(target), name, args, {
     ...(chatId ? { chat: chatId } : {}),
     ...(signal && { signal }),
-    // The builtin canvas reads its chat even before it is known to be an App.
-    ...(chatId && isBuiltinCanvasTarget(target.config) && { meta: { [OPERON_SESSION_META]: chatId } }),
+    // Built-in servers read their chat even before they are classified as an App.
+    ...(chatId &&
+      (isBuiltinCanvasTarget(target.config) || isBuiltinOpenArtifactsTarget(target.config)) && {
+        meta: { [OPERON_SESSION_META]: chatId },
+      }),
   })
 }
 
@@ -129,8 +133,10 @@ function requestError(error: unknown): never {
 
 export async function readApp(target: Target, uri: string) {
   const resource = await host.readResource(server(target), uri).catch(requestError)
-  // Loopback only for a local process, and only when the App asks for it.
-  const allowLoopback = target.config.transport === 'stdio' && resource.permissions?.loopbackNetwork !== undefined
+  // Loopback only for a local process or the built-in Open Artifacts server, and only when the App asks for it.
+  const allowLoopback =
+    (target.config.transport === 'stdio' || isBuiltinOpenArtifactsTarget(target.config)) &&
+    resource.permissions?.loopbackNetwork !== undefined
   const csp = resource.csp && { ...resource.csp, ...(allowLoopback && { allowLoopback: true }) }
   const nonce = randomBytes(16).toString('hex')
   return {
