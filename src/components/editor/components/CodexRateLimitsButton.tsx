@@ -180,7 +180,7 @@ function CodexRateLimitsContent({ snapshots, showRemaining = false }: { snapshot
         ))
       ) : (
         <div className="rounded-lg bg-muted/35 px-3 py-3 text-sm text-muted-foreground">
-          {intl.formatMessage({ id: 'editor.codex.noData', defaultMessage: 'No rate limit data yet.' })}
+          {intl.formatMessage({ id: 'editor.codex.noData', defaultMessage: 'No usage limit data yet.' })}
         </div>
       )}
     </div>
@@ -229,7 +229,7 @@ export function CodexRateLimitsButton({
     >
       <HoverCardTrigger asChild>
         <Button
-          aria-label={intl.formatMessage({ id: 'editor.codex.aria', defaultMessage: 'Open account and rate limit details' })}
+          aria-label={intl.formatMessage({ id: 'editor.codex.aria', defaultMessage: 'Open account and usage limit details' })}
           className={cn(triggerClassName, className)}
           size="sm"
           type="button"
@@ -263,7 +263,7 @@ export function MobileCodexRateLimits({
   const snapshots = useMemo(() => collectSnapshots(rateLimits), [rateLimits]);
   const usedPercent = getTriggerUsedPercent(snapshots);
 
-  const title = intl.formatMessage({ id: 'editor.codex.title', defaultMessage: 'Rate limits' });
+  const title = intl.formatMessage({ id: 'editor.codex.title', defaultMessage: 'Usage limits' });
 
   const openSheet = () => {
     if (!hasNativeTabBar()) {
@@ -316,7 +316,7 @@ export function MobileCodexRateLimits({
   return (
     <>
       <Button
-        aria-label={intl.formatMessage({ id: 'editor.codex.aria', defaultMessage: 'Open account and rate limit details' })}
+        aria-label={intl.formatMessage({ id: 'editor.codex.aria', defaultMessage: 'Open account and usage limit details' })}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={cn(triggerClassName, className)}

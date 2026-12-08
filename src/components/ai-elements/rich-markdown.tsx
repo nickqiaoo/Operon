@@ -14,6 +14,8 @@ export interface RichMarkdownProps {
   codeControls?: boolean;
   /** Bare GitHub PR / issue URLs render as chips (see `GithubLinkChip`). */
   githubLinks?: boolean;
+  /** Decorate supported chat links and preserve authored link labels. */
+  chatLinks?: boolean;
   /** `@name` for these names renders highlighted (channel members). */
   mentions?: readonly MarkdownMention[];
 }

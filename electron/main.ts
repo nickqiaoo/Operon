@@ -2,7 +2,7 @@ import { parseAppLink } from '../shared/mcp-app-link'
 import './profile.js'
 import { readRemoteAttachment } from './remote-attachment.js'
 import { readLogTail } from './log-tail.js'
-import { app, BrowserWindow, ipcMain, dialog, session, shell, Menu, Notification, clipboard, nativeImage, nativeTheme, powerMonitor, safeStorage } from 'electron'
+import { type MenuItemConstructorOptions, app, BrowserWindow, ipcMain, dialog, session, shell, Menu, Notification, clipboard, nativeImage, nativeTheme, powerMonitor, safeStorage } from 'electron'
 import { spawn, execFile } from 'child_process'
 import http from 'node:http'
 import fs from 'fs'
@@ -965,30 +965,39 @@ function createWindow() {
   } else {
     mainWindow.loadFile(path.join(__dirname, '../dist/index.html'))
   }
-  // Right click -> Inspect Element (dev only)
-  if (isDev) {
-    mainWindow.webContents.on('context-menu', (_event, params) => {
-      const menu = Menu.buildFromTemplate([
-        {
-          label: 'Inspect Element',
-          click: () => {
-            if (!mainWindow) return
-
-            if (!mainWindow.webContents.isDevToolsOpened()) {
-              mainWindow.webContents.openDevTools({ mode: 'detach' })
-              mainWindow.webContents.once('devtools-opened', () => {
-                mainWindow?.webContents.inspectElement(params.x, params.y)
-              })
-            } else {
-              mainWindow.webContents.inspectElement(params.x, params.y)
-            }
-          },
+  // Native image copying works for both inline attachments and the zoomed viewer.
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    const window = mainWindow
+    if (!window || window.isDestroyed()) return
+    const contents = window.webContents
+    const items: MenuItemConstructorOptions[] = []
+    if (params.mediaType === 'image' && params.hasImageContents) {
+      items.push({
+        label: 'Copy image',
+        click: () => {
+          if (!contents.isDestroyed()) contents.copyImageAt(params.x, params.y)
         },
-      ])
-
-      menu.popup({ window: mainWindow ?? undefined })
-    })
-  }
+      })
+    }
+    if (isDev) {
+      if (items.length) items.push({ type: 'separator' })
+      items.push({
+        label: 'Inspect Element',
+        click: () => {
+          if (contents.isDestroyed()) return
+          if (!contents.isDevToolsOpened()) {
+            contents.openDevTools({ mode: 'detach' })
+            contents.once('devtools-opened', () => {
+              if (!contents.isDestroyed()) contents.inspectElement(params.x, params.y)
+            })
+          } else {
+            contents.inspectElement(params.x, params.y)
+          }
+        },
+      })
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window })
+  })
   // Cmd+Shift+I to toggle DevTools in production
 }
 

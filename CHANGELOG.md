@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.6.17] - 2026-12-08
+
+### Added
+
+- Copy images from the desktop chat and image viewer using the context menu.
+- Show compact previews for GitHub pull requests and issues and Linear issues in chat.
+
+### Changed
+
+- Refined the session panel, workspace change counts, and usage limit labels.
+- Serve MCP Apps and framework extensions from the same marketplace domain.
+
+### Fixed
+
+- Keep installed apps visible while the marketplace loads or is unavailable.
+
 ## [1.6.16] - 2026-12-08
 
 ### Changed

@@ -53,8 +53,7 @@ export type RowState = 'running' | 'done' | 'failed' | 'paused' | 'waiting' | 's
 
 const ROW_STATE_ICON: Record<RowState, { icon: React.ComponentType<{ className?: string }>; className: string }> = {
   running: { icon: Loader2, className: 'animate-spin text-status-info motion-reduce:animate-none' },
-  // Finished work is history: a quiet tick, not a green light.
-  done: { icon: Check, className: 'text-muted-foreground/50' },
+  done: { icon: Check, className: 'text-status-ok' },
   failed: { icon: X, className: 'text-status-error' },
   paused: { icon: Pause, className: 'text-status-warn' },
   waiting: { icon: CircleAlert, className: 'text-status-warn' },
@@ -144,27 +143,6 @@ function SectionStatus({ total, active = 0, problems = 0, problemKind = 'attenti
         </span>
       )}
     </span>
-  )
-}
-
-/**
- * Splits the panel in two: what is happening now, and what this session is able to do.
- *
- * They were one flat list of eight identical headers, which made a teammate blocked on an
- * approval look exactly as urgent as the count of installed plugins. The line is drawn by
- * lifetime: the top half changes while you watch, the bottom half changes when you go and
- * change it.
- */
-export function GroupHeader({ label }: { label: React.ReactNode }) {
-  return (
-    // Uppercase + letterspacing is what separates this tier from the section labels
-    // below it, which are sentence-case and darker. Two tiers of grey uppercase text
-    // would read as one.
-    // `px-3` is the cards' own padding, so the label, the overview title and every
-    // section icon start on one line.
-    <div className="px-3 pt-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/45">
-      {label}
-    </div>
   )
 }
 

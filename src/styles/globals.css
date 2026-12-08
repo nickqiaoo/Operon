@@ -162,8 +162,8 @@
   --color-status-info: #0369a1;
   /* Line counts (+N / -N) wherever a diff is summarised: review, commit, sidebar,
      turn cards. One pair so the same number reads the same green everywhere. */
-  --color-diff-add: #3f9348;
-  --color-diff-remove: #c84d4d;
+  --color-diff-add: #15803d;
+  --color-diff-remove: #c53030;
 
   /* Categorical palette for the context-window breakdown — the one place we paint
      data rather than UI. Slots are assigned in fixed order and NEVER cycled: a run
@@ -295,8 +295,8 @@
   --color-status-warn: #fcd34d;
   --color-status-error: #fca5a5;
   --color-status-info: #7dd3fc;
-  --color-diff-add: #4cae4f;
-  --color-diff-remove: #d1493f;
+  --color-diff-add: #4ade80;
+  --color-diff-remove: #f87171;
   /* Same six hues re-stepped for the dark surface (#1a1a1e popover), not an
      automatic flip — validated as its own set: all six clear 3:1 there, worst
      adjacent CVD ΔE 8.4, normal-vision ΔE 19.3. */

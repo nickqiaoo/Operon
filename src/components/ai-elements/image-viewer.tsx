@@ -374,7 +374,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
         src={src}
         draggable={false}
         className={cn(
-          "pointer-events-none absolute top-1/2 left-1/2 max-w-none",
+          "absolute top-1/2 left-1/2 max-w-none",
           mobile ? "will-change-transform" : "rounded-sm shadow-card",
           // Spring back after a cancelled dismiss / double tap; follow the fingers 1:1 otherwise.
           mobile && !gestureActive && "transition-transform duration-200 ease-out",

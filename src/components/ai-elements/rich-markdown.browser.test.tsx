@@ -149,3 +149,18 @@ test('uses Words for reasoning text', async () => {
   ))
   await expect.poll(() => container.querySelector('[data-markdown="root"] strong')?.textContent).toBe('Markdown')
 })
+
+test('renders branded chat links with short or authored labels and the original destination', async () => {
+  const pr = 'https://github.com/example/project/pull/11/files?diff=split#discussion'
+  const issue = 'https://github.com/example/project/issues/12'
+  const linear = 'https://linear.app/example/issue/eng-123/fix-login'
+  const other = 'https://example.org/report'
+  const source = [pr, '[**Review login**](' + issue + ')', linear, other, '`' + issue + '`'].join('\n\n')
+  await act(async () => root.render(<MessageResponse>{source}</MessageResponse>))
+  await expect.poll(() => container.querySelectorAll('a svg').length).toBe(3)
+  const links = Array.from(container.querySelectorAll('a'))
+  expect(links.map(link => link.textContent)).toEqual(['PR #11', 'Review login', 'ENG-123', other])
+  expect(links.map(link => link.href)).toEqual([pr, issue, linear, other])
+  expect(links[1].querySelector('strong')).not.toBeNull()
+  expect(container.querySelector('code')?.textContent).toBe(issue)
+})

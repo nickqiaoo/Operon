@@ -160,6 +160,7 @@ export const MessageResponse = memo(function MessageResponse({ className, childr
         className
       )}
       citations
+      chatLinks
       uiBlocks
     >
       {linkLocalMarkdownImages(children)}
