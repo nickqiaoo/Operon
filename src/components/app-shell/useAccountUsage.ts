@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { subscribeEvents } from '@/lib/event-stream';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { aiUsageKeys, useAntigravityUsage } from '@/lib/chat-queries';
+import { aiUsageKeys, useAntigravityUsage, useGrokUsage } from '@/lib/chat-queries';
 import { useCodexUsagePolling } from '@/components/editor/hooks/useCodexUsagePolling';
 import type { AcpAccountUsage, ClaudeRateLimits, CodexRateLimits, RateLimitSnapshot } from '@/components/editor/utils/chatMetadata';
 
@@ -121,7 +121,10 @@ const codexUsage = (limits: CodexRateLimits | null): ProviderUsage | null => {
  * short and one long arc, so each takes the tightest budget of its length:
  * that is the one that stops you. The popover lists every group.
  */
-export const antigravityUsage = (usage: AcpAccountUsage | null): ProviderUsage | null => {
+export const antigravityUsage = (usage: AcpAccountUsage | null): ProviderUsage | null =>
+  acpQuotaUsage('antigravity', usage);
+
+const acpQuotaUsage = (providerId: string, usage: AcpAccountUsage | null): ProviderUsage | null => {
   if (!usage) return null;
   const buckets = usage.buckets.filter((bucket) => !bucket.disabled && bucket.remainingPercent !== undefined);
   const isShort = (label: string) => /hour|day|daily/i.test(label) && !/week/i.test(label);
@@ -139,7 +142,7 @@ export const antigravityUsage = (usage: AcpAccountUsage | null): ProviderUsage |
   const groups = new Map<string, number>();
   for (const bucket of usage.buckets) groups.set(bucket.group, (groups.get(bucket.group) ?? 0) + 1);
   return {
-    providerId: 'antigravity',
+    providerId,
     shortPercent: short ? toPercent(100 - short.remainingPercent!) : undefined,
     longPercent: long ? toPercent(100 - long.remainingPercent!) : undefined,
     shortResetsAt: short?.resetsAt,
@@ -156,6 +159,22 @@ export const antigravityUsage = (usage: AcpAccountUsage | null): ProviderUsage |
 };
 
 /**
+ * Grok reports one budget for the whole plan (weekly on SuperGrok today, but
+ * the period is the account's), plus on-demand spending when the account has
+ * any. Each is one popover row named by its window — "Weekly limit", not the
+ * group "Grok" the ring's logo already says — under the plan header.
+ */
+export const grokUsage = (usage: AcpAccountUsage | null): ProviderUsage | null => {
+  const base = acpQuotaUsage('grok', usage);
+  if (!base || !usage) return null;
+  return {
+    ...base,
+    plan: usage.plan,
+    details: base.details?.map((row, index) => ({ ...row, group: usage.buckets[index]?.label ?? row.group, windowLabel: undefined })),
+  };
+};
+
+/**
  * Waiting on the first answer. Not plain `isLoading`: a provider that is not
  * signed in has no data, so every later poll would count as loading again.
  */
@@ -164,7 +183,7 @@ const firstLoad = (query: { isLoading: boolean; isFetched: boolean }) => query.i
 export function useAccountUsage(): {
   providers: ProviderUsage[];
   /** Providers whose first reading is still on its way. */
-  loading: Record<'claude-code' | 'codex' | 'antigravity', boolean>;
+  loading: Record<'claude-code' | 'codex' | 'antigravity' | 'grok', boolean>;
 } {
   const claude = useQuery({
     queryKey: aiUsageKeys.claude(),
@@ -184,6 +203,7 @@ export function useAccountUsage(): {
   });
 
   const antigravity = useAntigravityUsage();
+  const grok = useGrokUsage();
 
   const codex = useCodexUsagePolling();
   const client = useQueryClient();
@@ -206,6 +226,7 @@ export function useAccountUsage(): {
     claudeUsage(claude.data ?? null),
     codexUsage(codex.data ?? null),
     antigravityUsage(antigravity.data ?? null),
+    grokUsage(grok.data ?? null),
   ].filter(
     (usage) => usage != null,
   );
@@ -218,6 +239,7 @@ export function useAccountUsage(): {
       'claude-code': firstLoad(claude),
       codex: firstLoad(codex),
       antigravity: firstLoad(antigravity),
+      grok: firstLoad(grok),
     },
   };
 }

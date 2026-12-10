@@ -594,6 +594,10 @@ export function createApi(transport: ApiTransport) {
         softGet<{ success: boolean; data?: AcpAccountUsage | null; error?: string }>(
           `/ai/antigravity-usage${force ? '?force=1' : ''}`,
         ),
+      aiGetGrokUsage: (force = false) =>
+        softGet<{ success: boolean; data?: AcpAccountUsage | null; error?: string }>(
+          `/ai/grok-usage${force ? '?force=1' : ''}`,
+        ),
       aiGetGoal: (chatId: number) =>
         softGet<{ success: boolean; goal?: CodexGoal | null; error?: string }>(`/ai/goal/${chatId}`),
       aiClearGoal: (chatId: number) =>

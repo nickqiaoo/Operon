@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.6.19] - 2026-12-10
+
+### Added
+
+- Grok account quota in the usage rail and the session panel: the plan's remaining budget, when it resets, and on-demand spending.
+- Grok's context breakdown, showing what the window is spent on — skills, AGENTS.md, tool definitions, messages — and when automatic compaction kicks in.
+
+### Changed
+
+- A Grok turn that is retrying a failed model request says which attempt it is on and why, instead of looking stuck.
+- Updated Operon Agents to 0.1.0-alpha.46, whose Firecrawl provider calls Firecrawl's v2 API.
+
+### Fixed
+
+- Show what the agent actually reported when a Grok request fails, such as an exhausted usage balance, instead of a generic "Internal error".
+
 ## [1.6.18] - 2026-12-08
 
 ### Changed

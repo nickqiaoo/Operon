@@ -456,6 +456,12 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     return c.json(result, result.success ? 200 : 400)
   })
 
+  // GET /api/ai/grok-usage — account quota from the agent's own x.ai/billing
+  router.get('/grok-usage', async (c) => {
+    const result = await aiService.getGrokUsageLimits({ force: c.req.query('force') === '1' })
+    return c.json(result, result.success ? 200 : 400)
+  })
+
   // GET /api/ai/goal/:chatId — current thread goal (for banner rehydration)
   router.get('/goal/:chatId', async (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)

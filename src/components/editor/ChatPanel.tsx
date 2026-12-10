@@ -79,7 +79,7 @@ import { useCacheExpiryNotice } from './hooks/useCacheExpiryNotice';
 import { useChatSessionControls } from './hooks/useChatSessionControls';
 import { MessagesList } from './components/MessagesList';
 import { ChatDbIdContext, ChatProviderIdContext } from './components/chat-db-id-context';
-import { useAntigravityUsage, useTurnDiffs } from '@/lib/chat-queries';
+import { useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
 import { ChatComposer } from './components/ChatComposer';
 import { DraftChatBar } from './components/DraftChatBar';
 import { EnvironmentPicker } from './components/EnvironmentPicker';
@@ -748,6 +748,8 @@ function ChatPanelContent({
   const metricsInSessionPanel = sessionPanelProviderId != null;
   // Antigravity's quota (`agy usage`), the same cache slot the rail ring reads.
   const { data: antigravityUsage } = useAntigravityUsage(sessionPanelProviderId === 'antigravity');
+  // Grok's quota (`x.ai/billing`), likewise shared with the rail ring.
+  const { data: grokUsage } = useGrokUsage(sessionPanelProviderId === 'grok');
   // Memoized (with the facts and callbacks below) so the memo'd Session panel
   // skips the re-render every streamed chunk would otherwise give it.
   const sessionUsageCards = useMemo(() => {
@@ -789,9 +791,19 @@ function ChatPanelContent({
         content: <AcpQuotaDetails usage={antigravityUsage} />,
       });
     }
+    if (sessionPanelProviderId === 'grok' && grokUsage && grokUsage.buckets.length > 0) {
+      cards.push({
+        key: 'grok-quota',
+        icon: Gauge,
+        title: grokUsage.plan
+          ? <FormattedMessage id="editor.grok.quotaTitle" defaultMessage="Quota · {plan}" values={{ plan: grokUsage.plan }} />
+          : <FormattedMessage id="editor.antigravity.quotaTitle" defaultMessage="Quota" />,
+        content: <AcpQuotaDetails usage={grokUsage} />,
+      });
+    }
   }
   return cards;
-  }, [metricsInSessionPanel, showContextUsage, displayedContextUsage, dbChatId, displayedClaudeRateLimits, showCodexRateLimits, codexUsageDetails, sessionPanelProviderId, antigravityUsage]);
+  }, [metricsInSessionPanel, showContextUsage, displayedContextUsage, dbChatId, displayedClaudeRateLimits, showCodexRateLimits, codexUsageDetails, sessionPanelProviderId, antigravityUsage, grokUsage]);
   const closeSessionPanel = useCallback(() => setSessionPanelOpen(false), [setSessionPanelOpen]);
   // A skill picked in the panel arrives as a chip in the composer — the same state a
   // `/` pick produces — rather than as text or as a message sent on your behalf.

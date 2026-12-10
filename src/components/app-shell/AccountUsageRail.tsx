@@ -14,7 +14,8 @@ import { useAccountUsage, type ProviderUsage } from './useAccountUsage';
 /**
  * One ring, cut in two like a dual-SIM status bar: the short top arc is the
  * 5-hour window, the long bottom arc the week. Each arc fills with what is
- * *left*, so a whole ring is a fresh budget.
+ * *left*, so a whole ring is a fresh budget. A provider with one budget only
+ * (Grok) gets the whole circle for it instead (`FULL_RING`).
  *
  * Angles are degrees clockwise from 12 o'clock. The gaps are wide enough to
  * survive the round caps (each cap eats ~3.9° at this radius).
@@ -50,6 +51,13 @@ const arcPath = ({ from, to }: { from: number; to: number }, clockwise: boolean)
   const [start, end] = clockwise ? [from, to] : [to, from];
   return `M ${point(start)} A ${R} ${R} 0 ${to - from > 180 ? 1 : 0} ${clockwise ? 1 : 0} ${point(end)}`;
 };
+
+/**
+ * The whole circle, clockwise from 12 o'clock, for a provider with one budget
+ * (Grok: a single weekly pool). Splitting it would leave the other arc as bare
+ * track, which is exactly how a spent window looks.
+ */
+const FULL_RING = `M ${point(0)} A ${R} ${R} 0 1 1 ${point(180)} A ${R} ${R} 0 1 1 ${point(360)}`;
 
 /**
  * Quiet while there is headroom, then the accent ramp — same thresholds as
@@ -121,6 +129,7 @@ const PROVIDER_NAME: Record<string, string> = {
   'claude-code': 'Claude',
   codex: 'Codex',
   antigravity: 'Antigravity',
+  grok: 'Grok',
 };
 
 /** Where each provider lets you see and buy more of the same budget. */
@@ -348,8 +357,14 @@ function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
             >
               <span ref={ringRef} className="relative flex size-7 items-center justify-center">
                 <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0 overflow-visible" aria-hidden>
-                  <Arc d={arcPath(TOP_ARC, true)} used={usage.shortPercent} drawn={drawn} state={arcState('short')} />
-                  <Arc d={arcPath(BOTTOM_ARC, false)} used={usage.longPercent} drawn={drawn} state={arcState('long')} />
+                  {usage.shortPercent !== undefined && usage.longPercent !== undefined ? (
+                    <>
+                      <Arc d={arcPath(TOP_ARC, true)} used={usage.shortPercent} drawn={drawn} state={arcState('short')} />
+                      <Arc d={arcPath(BOTTOM_ARC, false)} used={usage.longPercent} drawn={drawn} state={arcState('long')} />
+                    </>
+                  ) : (
+                    <Arc d={FULL_RING} used={usage.shortPercent ?? usage.longPercent} drawn={drawn} state={tooltipOpen ? 'active' : 'rest'} />
+                  )}
                 </svg>
                 <span className="opacity-70">
                   <ProviderIcon id={usage.providerId} size={11} />
@@ -383,7 +398,7 @@ function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
   );
 }
 
-const RAIL_ORDER = ['claude-code', 'codex', 'antigravity'] as const;
+const RAIL_ORDER = ['claude-code', 'codex', 'antigravity', 'grok'] as const;
 
 /**
  * Account quota for every signed-in provider, at the head of the rail's bottom

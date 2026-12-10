@@ -16,6 +16,12 @@ export function formatAcpQuotaLabel(intl: IntlShape, label: string, surface: 'pa
         : intl.formatMessage({ id: 'editor.codex.hours', defaultMessage: '{count} hours' }, { count: 5 });
     case 'daily':
       return intl.formatMessage({ id: 'editor.acpQuota.daily', defaultMessage: 'Daily' });
+    case 'monthly limit':
+      return intl.formatMessage({ id: 'editor.acpQuota.monthly', defaultMessage: 'Monthly limit' });
+    case 'usage limit':
+      return intl.formatMessage({ id: 'editor.acpQuota.usageLimit', defaultMessage: 'Usage limit' });
+    case 'on-demand':
+      return intl.formatMessage({ id: 'editor.acpQuota.onDemand', defaultMessage: 'On-demand' });
     case 'credits':
       return intl.formatMessage({ id: 'usageRail.credits', defaultMessage: 'Credits' });
     default:

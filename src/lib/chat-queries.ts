@@ -50,11 +50,12 @@ export const aiUsageKeys = {
   claude: (node = 'local') => ['ai', 'claude-usage', node] as const,
   codex: (node = 'local') => ['ai', 'codex-usage', node] as const,
   antigravity: (node = 'local') => ['ai', 'antigravity-usage', node] as const,
+  grok: (node = 'local') => ['ai', 'grok-usage', node] as const,
   context: (chatId: number, node = 'local') => ['ai', 'context-usage', node, chatId] as const,
 }
 
-/** Antigravity quota polls; account-level, so as slow as the other quota reads. */
-const ANTIGRAVITY_USAGE_POLL_MS = 120_000
+/** ACP agents' quota polls (Antigravity, Grok); account-level, so as slow as the other quota reads. */
+const ACP_USAGE_POLL_MS = 120_000
 
 export function orderAntigravityUsage(usage: AcpAccountUsage | null): AcpAccountUsage | null {
   if (!usage) return null
@@ -89,8 +90,31 @@ export function useAntigravityUsage(enabled = true) {
     enabled,
     retry: 2,
     retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
-    staleTime: ANTIGRAVITY_USAGE_POLL_MS,
-    refetchInterval: ANTIGRAVITY_USAGE_POLL_MS,
+    staleTime: ACP_USAGE_POLL_MS,
+    refetchInterval: ACP_USAGE_POLL_MS,
+    refetchIntervalInBackground: false,
+  })
+}
+
+/**
+ * Grok quota, from the agent's own `x.ai/billing` (no turn spent; after the
+ * first reading the runtime re-reads it only while a Grok process is up). Null
+ * when there is none. Shared by the rail ring and the Session panel card.
+ */
+export function useGrokUsage(enabled = true) {
+  return useQuery({
+    queryKey: aiUsageKeys.grok(),
+    queryFn: async (): Promise<AcpAccountUsage | null> => {
+      const result = await api.aiGetGrokUsage()
+      // Throw rather than resolve to null: React Query keeps the last good reading.
+      if (!result.success) throw new Error(result.error ?? 'Grok usage unavailable')
+      return result.data ?? null
+    },
+    enabled,
+    retry: 2,
+    retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
+    staleTime: ACP_USAGE_POLL_MS,
+    refetchInterval: ACP_USAGE_POLL_MS,
     refetchIntervalInBackground: false,
   })
 }

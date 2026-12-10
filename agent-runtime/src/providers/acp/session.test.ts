@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import { createRuntimeContext } from '../../context.js'
 import type { RuntimeStreamPart } from '../../types.js'
 import { AcpRuntimeSession, normalizeAcpError } from './session.js'
@@ -16,6 +17,18 @@ describe('normalizeAcpError', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect(error.message).toBe(message)
+  })
+
+  it('surfaces the reason an agent puts in data.message under a generic JSON-RPC message', () => {
+    const reason = 'API error (status 402 Payment Required): Grok Build usage balance exhausted'
+    const original = new RequestError(-32603, 'Internal error', { message: reason, http_status: 402 })
+
+    const error = normalizeAcpError(original)
+
+    expect(error).toBeInstanceOf(RequestError)
+    expect(error.message).toBe(reason)
+    expect((error as RequestError).code).toBe(-32603)
+    expect(error.cause).toBe(original)
   })
 
   it('keeps native errors unchanged', () => {

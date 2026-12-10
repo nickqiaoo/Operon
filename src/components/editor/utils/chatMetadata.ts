@@ -93,7 +93,8 @@ export type ClaudeRateLimits = {
 };
 
 /**
- * Antigravity quota (`agy usage`), one bucket per window per model group.
+ * An ACP agent's account quota: Antigravity (`agy usage`, one bucket per window
+ * per model group) and Grok (`x.ai/billing`, the plan's budget plus on-demand).
  */
 export type AcpAccountUsage = {
   buckets: Array<{
@@ -105,6 +106,8 @@ export type AcpAccountUsage = {
     resetsAt?: number;
     disabled?: boolean;
   }>;
+  /** The plan the buckets come from, as the agent names it ('SuperGrok Lite'). */
+  plan?: string;
   /** Epoch ms of the reading. */
   fetchedAt: number;
 };
