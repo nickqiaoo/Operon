@@ -1,5 +1,5 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import type { Model, Mode, ProviderFeatures, RuntimeTextStreamPart, ThinkingLevel } from '../../types.js'
+import type { DetailedContextUsage, Model, Mode, ProviderFeatures, RuntimeTextStreamPart, ThinkingLevel } from '../../types.js'
 
 /** The AI-SDK `finish-step` usage shape the mapper reports for a turn. */
 export type AcpUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['usage']
@@ -153,6 +153,32 @@ export interface AcpProviderConfig {
    * (steer, queue, reject), so there is no default to assume.
    */
   readonly steering?: AcpSteering
+  /**
+   * Recognize, among the agent's private notifications about this session, the
+   * one saying its model request failed and is being retried. Return the attempt,
+   * null once the retries are over (given up, or the request went through), and
+   * undefined for every other notification. ACP has no such update; without this
+   * a turn stuck retrying looks like one that hangs.
+   */
+  retryState?(method: string, params: Record<string, unknown>): AcpRetryState | null | undefined
+  /**
+   * Where the session's context window is going, by category, asked of the agent
+   * through a method of its own (sets `features.contextUsage`). Null when the
+   * agent has nothing to report yet.
+   */
+  contextUsage?(
+    request: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+    session: { sessionId: string; modelId: string },
+  ): Promise<DetailedContextUsage | null>
+}
+
+/** One automatic retry of the model request a turn is waiting on. */
+export interface AcpRetryState {
+  attempt: number
+  maxAttempts: number
+  reason?: string
+  /** Epoch ms of the next try, when the agent says. */
+  retryAt?: number
 }
 
 /** A turn the agent runs without a `session/prompt` of ours behind it. */

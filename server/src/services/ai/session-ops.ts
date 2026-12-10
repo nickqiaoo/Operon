@@ -293,6 +293,27 @@ export async function getAntigravityUsageLimits(options?: { force?: boolean }): 
 }
 
 /**
+ * Read Grok quota through the agent's own `x.ai/billing` ACP method: no turn,
+ * no quota spent. Rides on a running Grok process when there is one, otherwise
+ * starts a short-lived one; re-read only while Grok is running. Null (signed
+ * out, not installed) is not an error, just nothing to show.
+ */
+export async function getGrokUsageLimits(options?: { force?: boolean }): Promise<{
+  success: boolean
+  data?: AcpAccountUsage | null
+  error?: string
+}> {
+  try {
+    const data = await getRuntime().native('grok').accountUsage(options?.force ? { force: true } : undefined)
+    return { success: true, data }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[AI] getGrokUsageLimits failed:', message)
+    return { success: false, error: message }
+  }
+}
+
+/**
  * Invoke a provider-supported runtime-control method on the chat's session.
  * Generic method+params in, JSON result out — the desktop Session panel drives
  * this over an HTTP route.

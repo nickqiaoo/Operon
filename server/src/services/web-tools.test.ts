@@ -52,8 +52,8 @@ it('persists independent selections, reuses saved keys and runs the two DeepSeek
         const response = await save({ search: searchProvider, fetch: fetchProvider, keys: { firecrawl: 'fixture' } })
         expect(response.status).toBe(200)
         const [searchTool, fetchTool] = configuredWebTools()
-        const searchPaths = { deepseek: '/v1/tools/search', firecrawl: '/v1/search', tavily: '/search' }
-        const fetchPaths = { deepseek: '/v1/tools/fetch', firecrawl: '/v1/scrape', tavily: '/extract' }
+        const searchPaths = { deepseek: '/v1/tools/search', firecrawl: '/v2/search', tavily: '/search' }
+        const fetchPaths = { deepseek: '/v1/tools/fetch', firecrawl: '/v2/scrape', tavily: '/extract' }
         request.mockResolvedValueOnce(Response.json({ results: [], data: [] }))
         const searchResult = await (await searchTool.resolve({ query: 'example' }, ctx)).run(ctx)
         expect(searchResult.isError).toBeFalsy()

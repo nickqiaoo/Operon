@@ -105,6 +105,18 @@ export function hasRunningAcpConnection(providerId: string): boolean {
   return false
 }
 
+/**
+ * A process of this provider a conversation is holding right now, for requests
+ * that belong to the account rather than to a session (quota). Borrowed, not
+ * leased: the caller must not keep it past the request.
+ */
+export function runningAcpConnection(providerId: string): AcpConnection | undefined {
+  for (const entry of connections.values()) {
+    if (entry.providerId === providerId && entry.refCount > 0) return entry.connection
+  }
+  return undefined
+}
+
 async function leaseEntry(key: string, entry: Entry): Promise<AcpLease> {
   const held = entry
   held.refCount += 1

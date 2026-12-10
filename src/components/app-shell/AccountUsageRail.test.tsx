@@ -9,13 +9,14 @@ import { api } from '@/lib/api';
 import { aiUsageKeys } from '@/lib/chat-queries';
 import { AccountUsageRail } from './AccountUsageRail';
 
-vi.mock('@/lib/api', () => ({ api: { aiGetCodexUsage: vi.fn(), aiGetClaudeUsage: vi.fn(), aiGetAntigravityUsage: vi.fn() } }));
+vi.mock('@/lib/api', () => ({ api: { aiGetCodexUsage: vi.fn(), aiGetClaudeUsage: vi.fn(), aiGetAntigravityUsage: vi.fn(), aiGetGrokUsage: vi.fn() } }));
 vi.mock('@/lib/event-stream', () => ({ subscribeEvents: vi.fn(() => ({ close: vi.fn() })) }));
 
 type Result<K extends keyof typeof api> = Awaited<ReturnType<Extract<(typeof api)[K], (...args: never[]) => unknown>>>;
 type Claude = Result<'aiGetClaudeUsage'>;
 type Codex = Result<'aiGetCodexUsage'>;
 type Antigravity = Result<'aiGetAntigravityUsage'>;
+type Grok = Result<'aiGetGrokUsage'>;
 
 const CLAUDE: Claude = { success: true, data: { windows: { five_hour: { status: 'allowed', utilization: 10 } } } };
 const CODEX: Codex = { success: true, data: { rateLimits: {
@@ -25,11 +26,14 @@ const CODEX: Codex = { success: true, data: { rateLimits: {
 const ANTIGRAVITY: Antigravity = { success: true, data: {
   buckets: [{ group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 97 }], fetchedAt: 1,
 } };
+const GROK: Grok = { success: true, data: {
+  buckets: [{ group: 'Grok', label: 'Weekly limit remaining', remainingPercent: 40 }], plan: 'SuperGrok Lite', fetchedAt: 1,
+} };
 
 let root: Root;
 let container: HTMLDivElement;
 let client: QueryClient;
-let finish: { claude: (r: Claude) => void; codex: (r: Codex) => void; antigravity: (r: Antigravity) => void };
+let finish: { claude: (r: Claude) => void; codex: (r: Codex) => void; antigravity: (r: Antigravity) => void; grok: (r: Grok) => void };
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const flush = async (run: () => void = () => {}) => {
@@ -47,6 +51,7 @@ beforeEach(async () => {
   vi.mocked(api.aiGetClaudeUsage).mockImplementation(() => new Promise((resolve) => { finish.claude = resolve; }));
   vi.mocked(api.aiGetCodexUsage).mockImplementation(() => new Promise((resolve) => { finish.codex = resolve; }));
   vi.mocked(api.aiGetAntigravityUsage).mockImplementation(() => new Promise((resolve) => { finish.antigravity = resolve; }));
+  vi.mocked(api.aiGetGrokUsage).mockImplementation(() => new Promise((resolve) => { finish.grok = resolve; }));
   client = new QueryClient();
   container = document.createElement('div');
   root = createRoot(container);
@@ -64,17 +69,20 @@ afterEach(async () => {
 });
 
 it('spins for each provider and swaps its ring in place as readings arrive', async () => {
-  expect(rail()).toEqual(['…Claude', '…Codex', '…Antigravity']);
+  expect(rail()).toEqual(['…Claude', '…Codex', '…Antigravity', '…Grok']);
   await flush(() => finish.antigravity(ANTIGRAVITY));
-  expect(rail()).toEqual(['…Claude', '…Codex', 'rail-usage-antigravity']);
+  expect(rail()).toEqual(['…Claude', '…Codex', 'rail-usage-antigravity', '…Grok']);
   await flush(() => finish.claude(CLAUDE));
-  expect(rail()).toEqual(['rail-usage-claude-code', '…Codex', 'rail-usage-antigravity']);
+  expect(rail()).toEqual(['rail-usage-claude-code', '…Codex', 'rail-usage-antigravity', '…Grok']);
   await flush(() => finish.codex(CODEX));
-  expect(rail()).toEqual(['rail-usage-claude-code', 'rail-usage-codex', 'rail-usage-antigravity']);
+  expect(rail()).toEqual(['rail-usage-claude-code', 'rail-usage-codex', 'rail-usage-antigravity', '…Grok']);
+  await flush(() => finish.grok(GROK));
+  expect(rail()).toEqual(['rail-usage-claude-code', 'rail-usage-codex', 'rail-usage-antigravity', 'rail-usage-grok']);
 });
 
 it('drops a provider that has nothing to report', async () => {
   await flush(() => finish.antigravity({ success: true, data: null }));
+  await flush(() => finish.grok({ success: true, data: null }));
   expect(rail()).toEqual(['…Claude', '…Codex']);
 });
 
@@ -84,5 +92,14 @@ it('does not spin again when a provider that failed is polled later', async () =
   const query = client.getQueryCache().find({ queryKey: aiUsageKeys.claude() })!;
   await flush(() => { query.setState({ ...query.state, status: 'error', error: new Error('no'), errorUpdateCount: 1, fetchStatus: 'fetching' }); });
   await flush(() => { query.setState({ ...query.state, status: 'pending', error: null }); });
-  expect(rail()).toEqual(['…Codex', '…Antigravity']);
+  expect(rail()).toEqual(['…Codex', '…Antigravity', '…Grok']);
+});
+
+it('draws one whole ring for a provider with a single budget, not a split one with a bare arc', async () => {
+  await flush(() => finish.grok(GROK));
+  await flush(() => finish.codex(CODEX));
+  const arcs = (id: string) => container.querySelectorAll(`[data-testid="rail-usage-${id}"] svg > g`).length;
+  // Grok: one weekly pool. Codex here reports only its 5-hour window — same rule.
+  expect(arcs('grok')).toBe(1);
+  expect(arcs('codex')).toBe(1);
 });

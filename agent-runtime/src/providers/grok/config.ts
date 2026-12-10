@@ -1,7 +1,7 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import type { Model } from '../../types.js'
+import type { DetailedContextUsage, DetailedContextUsageCategory, Model } from '../../types.js'
 import { RuntimeInjectionUnavailableError } from '../../types.js'
-import type { AcpDiscoveryContext, AcpModelDiscovery, AcpProviderConfig, AcpSteering, AcpUsage } from '../acp/index.js'
+import type { AcpDiscoveryContext, AcpModelDiscovery, AcpProviderConfig, AcpRetryState, AcpSteering, AcpUsage } from '../acp/index.js'
 
 /**
  * Grok's own current model, as advertised by the `initialize` handshake.
@@ -202,6 +202,101 @@ const GROK_STEERING: AcpSteering = {
   },
 }
 
+/**
+ * Grok retries a failed model request on its own (up to 50 times, checked on
+ * 1.0.106) and says so on `x.ai/session_notification`:
+ *
+ * ```json
+ * { "sessionUpdate": "retry_state", "type": "retrying", "attempt": 2, "max_retries": 50,
+ *   "reason": "request error: … tls handshake eof", "error_type": "http" }
+ * { "sessionUpdate": "retry_state", "type": "failed", "error_type": "api", "message": "API error (status 402 …)" }
+ * ```
+ *
+ * Any type other than `retrying` ends the retries; how the turn went arrives
+ * with the prompt's answer.
+ */
+export function grokRetryState(method: string, params: Record<string, unknown>): AcpRetryState | null | undefined {
+  if (method !== '_x.ai/session_notification' || !isRecord(params.update)) return undefined
+  const update = params.update
+  if (update.sessionUpdate !== 'retry_state') return undefined
+  if (update.type !== 'retrying') return null
+  const attempt = num(update.attempt)
+  const maxAttempts = num(update.max_retries)
+  if (attempt <= 0 || maxAttempts <= 0) return undefined
+  return {
+    attempt,
+    maxAttempts,
+    ...(typeof update.reason === 'string' && update.reason.trim() ? { reason: update.reason } : {}),
+  }
+}
+
+/**
+ * Grok's own context breakdown, from `x.ai/session/info` (checked on 1.0.106):
+ *
+ * ```json
+ * "context": { "used": 16964, "total": 256000, "systemPromptTokens": 1798,
+ *   "toolDefinitionsTokens": 9391, "messageTokens": 15698, "usagePct": 7,
+ *   "autoCompactThresholdPercent": 80, "compactionCount": 0,
+ *   "usageCategories": [{ "label": "Skills", "tokens": 8497, "detail": "79 skills" },
+ *                       { "label": "AGENTS.md", "tokens": 6411, "detail": "3 files" }] }
+ * ```
+ *
+ * `used` is what Grok itself reports as the window's fill (`used + free = total`,
+ * the same number as its `/context`). The parts are its estimates, and they do
+ * not add up to it — together they ran ~60% over on a real session — and the
+ * `usageCategories` (skills, AGENTS.md, …) are content *inside* `messageTokens`.
+ * So the parts are split as system prompt / tools / each category / the rest of
+ * the messages, then scaled to `used`: the rows keep Grok's proportions and add
+ * up to the header's number, instead of a bar that overflows its own total.
+ */
+export function parseGrokContextUsage(response: unknown, modelId: string): DetailedContextUsage | null {
+  const info = isRecord(response) && isRecord(response.result) ? response.result : response
+  if (!isRecord(info) || !isRecord(info.context)) return null
+  const context = info.context
+  const used = num(context.used)
+  const total = num(context.total)
+  if (total <= 0 || used <= 0) return null
+
+  const categories = Array.isArray(context.usageCategories)
+    ? context.usageCategories.filter(isRecord).flatMap((category) => {
+        const tokens = num(category.tokens)
+        return typeof category.label === 'string' && tokens > 0 ? [{ name: category.label, tokens }] : []
+      })
+    : []
+  const inMessages = categories.reduce((sum, category) => sum + category.tokens, 0)
+  const estimates = [
+    { name: 'System prompt', tokens: num(context.systemPromptTokens) },
+    { name: 'Tool definitions', tokens: num(context.toolDefinitionsTokens) },
+    ...categories,
+    { name: 'Messages', tokens: Math.max(0, num(context.messageTokens) - inMessages) },
+  ].filter((part) => part.tokens > 0)
+  const estimated = estimates.reduce((sum, part) => sum + part.tokens, 0)
+
+  const rows: DetailedContextUsageCategory[] = estimated > 0
+    ? estimates.map((part) => ({
+        name: part.name,
+        tokens: Math.round((part.tokens / estimated) * used),
+        color: part.name,
+        kind: 'used' as const,
+      }))
+    : [{ name: 'Used', tokens: used, color: 'used', kind: 'used' as const }]
+  rows.sort((a, b) => b.tokens - a.tokens)
+
+  const threshold = num(context.autoCompactThresholdPercent)
+  return {
+    categories: [...rows, { name: 'Free space', tokens: Math.max(0, total - used), color: 'free', kind: 'free' }],
+    totalTokens: used,
+    maxTokens: total,
+    rawMaxTokens: total,
+    percentage: (used / total) * 100,
+    model: typeof info.model === 'string' ? info.model : modelId,
+    memoryFiles: [],
+    isAutoCompactEnabled: threshold > 0,
+    ...(threshold > 0 ? { autoCompactThreshold: threshold } : {}),
+    apiUsage: null,
+  }
+}
+
 export const GROK_CONFIG: AcpProviderConfig = {
   providerId: 'grok',
   cliId: 'grok',
@@ -224,6 +319,10 @@ export const GROK_CONFIG: AcpProviderConfig = {
     sessionResume: true,
   },
   steering: GROK_STEERING,
+  retryState: grokRetryState,
+  async contextUsage(request, { sessionId, modelId }) {
+    return parseGrokContextUsage(await request('_x.ai/session/info', { sessionId }), modelId)
+  },
   modelProbe: 'initialize',
   // Worth the extra newSession (~1.3s): it puts Grok's 46 commands — 32 of them
   // skills — in the `/` menu before the first message instead of after it.

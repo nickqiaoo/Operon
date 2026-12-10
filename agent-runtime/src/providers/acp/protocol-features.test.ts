@@ -60,6 +60,8 @@ const AGENT = `
       send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities } } })
     } else if (method === 'session/new' && process.env.ACP_AUTH_FILE && !fs.existsSync(process.env.ACP_AUTH_FILE)) {
       send({ id, error: { code: -32000, message: 'Authentication required' } })
+    } else if (method === '_test/context') {
+      send({ id, result: { used: 42, sessionId: params.sessionId } })
     } else if (method === 'session/close') {
       send({ id, result: {} })
     } else if (method === 'session/set_mode') {
@@ -166,6 +168,18 @@ const AGENT = `
         if (steerMode === 'handoff' || steerMode === 'interject') {
           update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 't1', title: 'Run sleep', status: 'in_progress', rawInput: { cmd: 'sleep 3' } })
         }
+        return
+      }
+      if (text === 'retry') {
+        const retry = (state) => send({ method: '_test/retry', params: { sessionId: params.sessionId, ...state } })
+        // Retries are seconds apart in practice; the SDK does not keep vendor
+        // notifications in line with session/update ones sent back to back.
+        retry({ attempt: 1, max: 5, reason: 'tls handshake eof' })
+        setTimeout(() => retry({ attempt: 2, max: 5 }), 15)
+        setTimeout(() => {
+          update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'answered' } })
+          send({ id, result: { stopReason: 'end_turn' } })
+        }, 30)
         return
       }
       if (text === 'ask') {
@@ -690,5 +704,63 @@ describe('mid-turn steering over ACP', () => {
     expect(descriptorOf(GROK_CONFIG).features).toMatchObject({ injection: true, steer: true, followup: true })
     expect(descriptorOf(CURSOR_CONFIG).features).toMatchObject({ injection: false, steer: false, followup: true })
     expect(descriptorOf(KIMI_CONFIG).features).toMatchObject({ injection: false, steer: false, followup: true })
+  })
+})
+
+describe('the agent retrying a model request', () => {
+  const retryConfig = config({
+    retryState: (method, params) => method === '_test/retry'
+      ? { attempt: params.attempt as number, maxAttempts: params.max as number, ...(typeof params.reason === 'string' ? { reason: params.reason } : {}) }
+      : undefined,
+  })
+
+  it('shows each attempt as the live retry status, and clears it once the model answers', async () => {
+    const { ctx, cwd } = setup()
+    const session = new AcpRuntimeSession({ cwd, mcpServers: {} }, retryConfig, ctx)
+    const parts: RuntimeStreamPart[] = []
+    for await (const part of session.send('retry')) parts.push(part)
+
+    const retries = parts.flatMap((part) =>
+      part.type === 'message-metadata' && part.metadata && typeof part.metadata === 'object' && 'retry' in part.metadata
+        ? [(part.metadata as { retry: unknown }).retry]
+        : [])
+    expect(retries).toEqual([
+      expect.objectContaining({ attempt: 1, maxAttempts: 5, reason: 'tls handshake eof', retryAt: expect.any(Number) }),
+      expect.objectContaining({ attempt: 2, maxAttempts: 5 }),
+      null,
+    ])
+    // Cleared before the answer streams, not after it.
+    const cleared = parts.findIndex((part) => part.type === 'message-metadata' && (part.metadata as { retry?: unknown }).retry === null)
+    expect(cleared).toBeLessThan(parts.findIndex((part) => part.type === 'text-delta'))
+    expect(textOf(parts)).toBe('answered')
+    await session.close()
+  })
+})
+
+describe('context usage from the agent', () => {
+  it('asks through the provider hook on the live session, and declares the feature', async () => {
+    const { ctx, cwd } = setup()
+    const withContext = config({
+      async contextUsage(request, { sessionId, modelId }) {
+        const reply = await request('_test/context', { sessionId }) as { used: number; sessionId: string }
+        return {
+          categories: [{ name: reply.sessionId, tokens: reply.used, color: '', kind: 'used' }],
+          totalTokens: reply.used, maxTokens: 100, rawMaxTokens: 100, percentage: reply.used,
+          model: modelId, memoryFiles: [], isAutoCompactEnabled: false, apiUsage: null,
+        }
+      },
+    })
+    expect(buildAcpDescriptor(withContext, { models: [], currentModelId: 'model', currentModeId: 'default' }).features.contextUsage).toBe(true)
+    expect(buildAcpDescriptor(config(), { models: [], currentModelId: 'model', currentModeId: 'default' }).features.contextUsage).toBeUndefined()
+
+    const session = new AcpRuntimeSession({ cwd, mcpServers: {} }, withContext, ctx)
+    // Nothing to ask before the session exists.
+    expect(await session.contextUsage()).toBeNull()
+    for await (const _ of session.send('hello')) { /* drain */ }
+    const usage = await session.contextUsage()
+    expect(usage?.totalTokens).toBe(42)
+    expect(usage?.categories[0]?.name).toBe('session-1')
+    expect(usage?.model).toBe('model')
+    await session.close()
   })
 })

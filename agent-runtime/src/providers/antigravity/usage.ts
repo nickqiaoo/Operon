@@ -33,6 +33,8 @@ export interface AcpQuotaBucket {
 
 export interface AcpAccountUsage {
   buckets: AcpQuotaBucket[]
+  /** The plan the buckets come from, as the agent names it ('SuperGrok Lite'). */
+  plan?: string
   /** Epoch ms of the read. */
   fetchedAt: number
 }

@@ -7,6 +7,7 @@ import { createRuntimeLogger } from '../../logger.js'
 import type {
   AgentInput,
   AgentSession,
+  DetailedContextUsage,
   InjectOptions,
   InputDeliveryReceipt,
   McpServerInfo,
@@ -32,7 +33,7 @@ import { AcpEventMapper } from './event-mapper.js'
 import { convertToAcpPrompt, prependTextToPrompt } from './message-mapper.js'
 import { choiceAnswer, isChoiceRequest, selectChoiceOption } from './permission-choice.js'
 import { SteerReadTracker } from './steer-read-tracker.js'
-import type { AcpProviderConfig, AcpSteering } from './types.js'
+import type { AcpProviderConfig, AcpRetryState, AcpSteering } from './types.js'
 
 interface PendingDecision {
   resolve: (response: acp.RequestPermissionResponse) => void
@@ -75,7 +76,12 @@ interface ActiveTurn {
   ownTurnTimer: ReturnType<typeof setTimeout> | undefined
   settled: Promise<void>
   resolveSettled: () => void
+  /** A retry is on screen, to be cleared once the model answers again. */
+  retrying: boolean
 }
+
+/** Updates that mean the model is answering again, so a retry status is over. */
+const ANSWERING_UPDATES = new Set<string>(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan'])
 
 /** Convert the host's transport-agnostic MCP map into ACP `McpServer[]`. */
 export function toAcpMcpServers(servers?: RuntimeMcpServers): acp.McpServer[] {
@@ -123,7 +129,23 @@ function selectPermissionOption(
   return byKind('reject_once') ?? byKind('reject_always') ?? options.find((o) => o.kind.startsWith('reject'))?.optionId
 }
 
+/**
+ * The reason a JSON-RPC error carries in `data.message`. Agents answer a failed
+ * request with the generic code text ("Internal error") on top and put what
+ * actually went wrong there — Grok's spent quota arrives as
+ * `{ message: 'Internal error', data: { message: 'API error (status 402 …): Grok Build usage balance exhausted' } }`.
+ */
+function errorDataMessage(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object' || !('data' in error)) return undefined
+  const data = error.data
+  if (!data || typeof data !== 'object' || !('message' in data)) return undefined
+  const message = data.message
+  return typeof message === 'string' && message.trim() ? message : undefined
+}
+
 function describeError(error: unknown): string {
+  const detail = errorDataMessage(error)
+  if (detail) return detail
   if (error instanceof Error) return error.message
   if (error && typeof error === 'object' && 'message' in error) {
     const message = error.message
@@ -140,6 +162,13 @@ function describeError(error: unknown): string {
 }
 
 export function normalizeAcpError(error: unknown): Error {
+  const detail = errorDataMessage(error)
+  // Still a RequestError: callers tell an agent's refusal from a crash by its class.
+  if (error instanceof RequestError && detail && detail !== error.message) {
+    const surfaced = new RequestError(error.code, detail, error.data)
+    surfaced.cause = error
+    return surfaced
+  }
   return error instanceof Error ? error : new Error(describeError(error))
 }
 
@@ -383,6 +412,11 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   }
 
   private handleExtNotification(method: string, params: Record<string, unknown>): void {
+    const retry = this.config.retryState?.(method, params)
+    if (retry !== undefined) {
+      if (this.activeTurn) this.reportRetry(this.activeTurn, retry)
+      return
+    }
     const turn = this.activeTurn
     const event = turn && this.config.steering?.ownTurn?.(method, params)
     if (!event) return
@@ -399,6 +433,29 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     this.endPrompt(turn, event.error !== undefined
       ? { ok: false, error: new Error(event.error) }
       : { ok: true, stopReason: event.stopReason, ...(event.meta ? { meta: event.meta } : {}) })
+  }
+
+  /** Show (or clear, with null) the retry the turn is waiting on — the same status the Operon engine reports. */
+  private reportRetry(turn: ActiveTurn, retry: AcpRetryState | null): void {
+    if (!retry) {
+      if (!turn.retrying) return
+      turn.retrying = false
+      turn.queue.push({ type: 'message-metadata', metadata: { retry: null } })
+      return
+    }
+    turn.retrying = true
+    turn.queue.push({
+      type: 'message-metadata',
+      metadata: {
+        retry: {
+          attempt: retry.attempt,
+          maxAttempts: retry.maxAttempts,
+          // Without a schedule from the agent, "now" reads as "Retrying" rather than a countdown.
+          retryAt: retry.retryAt ?? Date.now(),
+          ...(retry.reason ? { reason: retry.reason } : {}),
+        },
+      },
+    })
   }
 
   private async *runTurn(input: AgentInput, signal: AbortSignal | undefined): AsyncIterable<RuntimeStreamPart> {
@@ -453,6 +510,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       ownTurnTimer: undefined,
       settled,
       resolveSettled,
+      retrying: false,
     }
     this.activeTurn = turn
 
@@ -606,6 +664,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
           if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
           const turn = this.activeTurn
           if (!turn) return
+          if (turn.retrying && ANSWERING_UPDATES.has(params.update.sessionUpdate)) this.reportRetry(turn, null)
           const meta = params._meta ?? undefined
           for (const read of turn.reads.before(params.update, meta)) {
             for (const part of turn.mapper.injectedInput(read.id, read.text)) turn.queue.push(part)
@@ -925,6 +984,21 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     void this.connection.agent.notify('session/cancel', { sessionId: this.sessionId }).catch((error) => {
       this.logger.warn(`Failed to cancel ${this.config.label} turn: ${describeError(error)}`)
     })
+  }
+
+  /** The agent's own context breakdown (`config.contextUsage`); null without one or before connecting. */
+  async contextUsage(): Promise<DetailedContextUsage | null> {
+    const { connection, sessionId } = this
+    if (!this.config.contextUsage || !connection || !sessionId) return null
+    try {
+      return await this.config.contextUsage(
+        (method, params) => connection.agent.request<unknown>(method, params),
+        { sessionId, modelId: this.currentModelId },
+      )
+    } catch (error) {
+      this.logger.warn(`Failed to read ${this.config.label} context usage: ${describeError(error)}`)
+      return null
+    }
   }
 
   async set(patch: SessionPatch): Promise<SessionPatchApplied> {

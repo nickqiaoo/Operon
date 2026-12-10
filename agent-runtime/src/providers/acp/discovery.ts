@@ -76,7 +76,7 @@ function parkForLogin(
   )
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
     promise.then(
@@ -301,6 +301,7 @@ export function buildAcpDescriptor(
       steer: config.features.steer === true && config.steering !== undefined,
       followup: true,
       sessionPanel: true,
+      ...(config.contextUsage ? { contextUsage: true } : {}),
       ...(options.length > 0 ? { dynamicSwitch: true } : {}),
     },
   }
