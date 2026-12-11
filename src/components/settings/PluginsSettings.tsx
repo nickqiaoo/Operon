@@ -660,6 +660,7 @@ function PluginDetail({
     <div className="space-y-8">
       <button
         type="button"
+        data-testid="plugin-detail-back"
         onClick={onBack}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >

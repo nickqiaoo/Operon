@@ -237,8 +237,7 @@ test('Board keeps its original task detail while the sidebar opens the dedicated
   await expect(page.getByText('Activity', { exact: true })).toBeVisible()
   await expect(page.getByTestId('spec-page')).toHaveCount(0)
 
-  // The panel makes way on the Board; the tree floats out of the rail's Projects.
-  await page.getByRole('button', { name: 'Projects', exact: true }).hover()
+  // The sidebar stays out on the Board, tree and all: the Spec page opens beside it.
   await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
   await page.getByTestId('sidebar-spec-100').click()
   await expect(page.getByTestId('spec-page')).toBeVisible()

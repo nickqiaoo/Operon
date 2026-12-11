@@ -39,13 +39,13 @@ export function MachineSwitcher({ machine }: { machine: MachineActions }) {
           data-testid="machine-switcher"
           aria-label={intl.formatMessage({ id: 'web.auth.currentMachine', defaultMessage: 'Current machine: {name}' }, { name: label })}
           title={label}
-          className="mx-auto mt-1 flex size-11 shrink-0 items-center justify-center rounded-xl border-4 border-transparent bg-clip-padding text-foreground/85 outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-row-hover"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-foreground/85 outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-row-hover"
         >
-          <Monitor className="size-5 shrink-0" aria-hidden />
+          <Monitor className="size-4 shrink-0" aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="right"
+        side="top"
         align="end"
         collisionPadding={12}
         className="w-64 max-w-[var(--radix-dropdown-menu-content-available-width)]"

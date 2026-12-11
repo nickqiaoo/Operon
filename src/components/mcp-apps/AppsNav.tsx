@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Shapes } from 'lucide-react'
+import { ChevronRight, Shapes } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { PanelList, panelIcon, panelRow, type PanelListProps } from '@/components/project/PanelList'
 import { useNavigationStore } from '@/stores/navigation-store'
@@ -7,6 +7,7 @@ import { appCatalog } from '@/lib/mcp-app-queries'
 import type { AppSelection } from '@/lib/mcp-app-navigation'
 import type { McpAppInfo } from '@shared/mcp-apps'
 import { TraceLine } from '@/components/ui/trace'
+import { TitlebarRow } from '@/components/app-shell/TitlebarRow'
 import { AppEntry } from './AppEntry'
 import { AppIcon } from './AppIcon'
 
@@ -91,6 +92,40 @@ export function AppsPage({ selection }: { selection?: AppSelection }) {
             Install an extension from Plugins → Extensions to add an app.
           </p>
         )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The desktop Apps page: the grid, or one app with the way back to it in the
+ * titlebar (the sidebar keeps a single Apps entry, no list).
+ */
+export function AppsView({ selection }: { selection?: AppSelection }) {
+  const intl = useIntl()
+  const title = intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {selection ? (
+          <>
+            <button
+              type="button"
+              data-testid="apps-back"
+              className="no-drag -mx-1 rounded-md px-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              onClick={() => useNavigationStore.getState().showMain({ kind: 'apps' })}
+            >
+              {title}
+            </button>
+            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
+            <span className="truncate text-foreground/85">{selection.title}</span>
+          </>
+        ) : (
+          <span>{title}</span>
+        )}
+      </TitlebarRow>
+      <div className="min-h-0 flex-1">
+        <AppsPage selection={selection} />
       </div>
     </div>
   )

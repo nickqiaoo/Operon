@@ -7,7 +7,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useChannelStore } from '@/stores/channel-store'
 import { useProjectStore } from '@/stores/project-store'
+import { usePageVisible } from '@/lib/page-visibility'
 import { ChannelChat } from './ChannelChat'
+import { ChannelList } from './ChannelList'
 
 interface ChannelsViewProps {
   /** One project's channels, or null for every project's. */
@@ -22,16 +24,16 @@ interface ChannelsViewProps {
 }
 
 /**
- * The open channel's conversation. The list of channels to pick from is the
- * sidebar's panel on this page (`ChannelList`), floating out of the rail's #
- * when the panel is collapsed. A channel still lives in a project — the agents
- * it summons work in that project's repo — so creating one names it.
+ * The channel list (`ChannelList`, every project's channels) beside the open
+ * channel's conversation. A channel still lives in a project — the agents it
+ * summons work in that project's repo — so creating one names it.
  */
 export function ChannelsView({ projectFilter, focus, onFocusConsumed, onOpenTask, newChannelOpen, onNewChannelOpenChange }: ChannelsViewProps) {
   const channels = useChannelStore((s) => s.channels)
   const activeChannelId = useChannelStore((s) => s.activeChannelId)
   const setActiveChannel = useChannelStore((s) => s.setActiveChannel)
   const [focusMessageId, setFocusMessageId] = useState<number | null>(null)
+  const visible = usePageVisible()
 
   const activeChannel = channels.find((c) => c.id === activeChannelId) ?? null
 
@@ -51,6 +53,13 @@ export function ChannelsView({ projectFilter, focus, onFocusConsumed, onOpenTask
 
   return (
     <div className="flex h-full min-h-0">
+      <nav
+        aria-label="Channels"
+        data-testid="channel-list"
+        className="flex w-60 shrink-0 flex-col border-r border-border/50 pt-1 dark:border-border/35"
+      >
+        <ChannelList shown={visible} />
+      </nav>
       <div className="min-w-0 flex-1">
         {activeChannel ? (
           <ChannelChat

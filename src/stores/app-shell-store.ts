@@ -1,7 +1,7 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import { useSessionPanelStore } from "./session-panel-store"
-import { useNavigationStore, type MainView } from "./navigation-store"
+import type { MainView } from "./navigation-store"
 import {
   BOTTOM_PANEL_DEFAULT_HEIGHT,
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
@@ -9,33 +9,18 @@ import {
   STORAGE_KEY,
 } from "@/components/app-shell/constants"
 
-/** The sidebar's panel (the project tree) belongs to the workspace views. */
+/** The sidebar's project tree belongs to the workspace views. */
 export const isWorkspaceView = (main: MainView) => main.kind === "workbench" || main.kind === "spec"
 
-/** Channels: the panel holds the channel list there instead of the project tree. */
+/** The Channels page. */
 export const isChannelsView = (main: MainView) => main.kind === "board" && main.view === "channels"
 
-/** Views whose own navigator lives in the panel, so it comes out with them. */
-export type SidebarPanelKind = "projects" | "channels" | "schedule" | "plugins" | "apps"
-export function panelOfView(main: MainView): SidebarPanelKind | null {
-  if (isWorkspaceView(main)) return "projects"
-  if (isChannelsView(main)) return "channels"
-  if (main.kind === "schedule" || main.kind === "plugins" || main.kind === "apps") return main.kind
-  return null
-}
-const ownsSidebarPanel = (main: MainView) => panelOfView(main) !== null
-
 /**
- * Whether the panel beside the icon rail is out. It is the navigator of the
- * workspace views (the project tree) and of Channels (the channel list), so on
- * the Assistant, Inbox and Board it makes way unless the user asked for it there
- * with the toggle. `sidebarCollapsed` stays the user's own choice for the views
- * that own the panel.
+ * Whether the sidebar is out. It is one column — the app's destinations on top,
+ * the project tree below — on every view; collapsed, nothing of it is left
+ * but the toggle (and a New chat button beside it) at the window's corner.
  */
-export const sidebarPanelShown = (
-  shell: Pick<AppShellState, "sidebarCollapsed" | "sidebarPeekView">,
-  main: MainView,
-) => !shell.sidebarCollapsed && (ownsSidebarPanel(main) || shell.sidebarPeekView === main)
+export const sidebarShown = (shell: Pick<AppShellState, "sidebarCollapsed">) => !shell.sidebarCollapsed
 
 interface AppShellState {
   /** Open state of the panels in the live workspace; see `switchPanelWorkspace`. */
@@ -57,12 +42,6 @@ interface AppShellState {
    * previous `useState` behaviour: every launch starts expanded).
    */
   sidebarCollapsed: boolean
-  /**
-   * The non-workspace view the toggle brought the panel out on. Compared by
-   * identity: `showMain` makes a new object, so the next navigation ends the
-   * peek without anyone having to clear it. Transient.
-   */
-  sidebarPeekView: MainView | null
   /** The "Search all chats" dialog (sidebar search button, ⌘K). Transient. */
   chatSearchOpen: boolean
   setChatSearchOpen: (open: boolean) => void
@@ -134,7 +113,7 @@ interface AppShellActions {
   stepWorkspacePreviewHistory: (tabId: string, delta: number) => string | null
   setSkipSideChatCloseConfirm: (skip: boolean) => void
   setSidebarCollapsed: (collapsed: boolean) => void
-  /** The titlebar toggle: hides or shows the panel for the view on screen. */
+  /** The titlebar toggle: hides or shows the sidebar. */
   toggleSidebar: () => void
   setSidebarFocus: (focus: boolean) => void
 }
@@ -150,7 +129,6 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       bottomPanelHeight: BOTTOM_PANEL_DEFAULT_HEIGHT,
       rightPanelExpanded: false,
       sidebarCollapsed: false,
-      sidebarPeekView: null,
       chatSearchOpen: false,
       setChatSearchOpen: (chatSearchOpen) => set({ chatSearchOpen }),
       sidebarFocus: false,
@@ -237,19 +215,8 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       setSidebarFocus: (sidebarFocus) => set({ sidebarFocus }),
       setSkipSideChatCloseConfirm: (skipSideChatCloseConfirm) =>
         set({ skipSideChatCloseConfirm }),
-      setSidebarCollapsed: (sidebarCollapsed) =>
-        set(sidebarCollapsed ? { sidebarCollapsed, sidebarPeekView: null } : { sidebarCollapsed }),
-      toggleSidebar: () => {
-        const { main } = useNavigationStore.getState()
-        const workspace = ownsSidebarPanel(main)
-        if (sidebarPanelShown(get(), main)) {
-          // Off the views that own the panel it was only peeking; the user's
-          // expanded preference for those stays as it was.
-          set(workspace ? { sidebarCollapsed: true, sidebarPeekView: null } : { sidebarPeekView: null })
-        } else {
-          set({ sidebarCollapsed: false, sidebarPeekView: workspace ? null : main })
-        }
-      },
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+      toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
     }),
     {
       name: STORAGE_KEY,
@@ -281,8 +248,7 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
   )
 )
 
-/** `sidebarPanelShown` for the view on screen, live. */
-export function useSidebarPanelShown(): boolean {
-  const main = useNavigationStore((s) => s.main)
-  return useAppShellStore((s) => sidebarPanelShown(s, main))
+/** `sidebarShown`, live. */
+export function useSidebarShown(): boolean {
+  return useAppShellStore(sidebarShown)
 }

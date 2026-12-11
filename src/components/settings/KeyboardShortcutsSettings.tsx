@@ -18,6 +18,7 @@ import {
 import { commandsBoundTo, useShortcutsStore } from "@/stores/shortcuts-store"
 
 const SECTION_LABEL: Record<ShortcutSection, React.ReactNode> = {
+  navigation: <FormattedMessage id="settings.shortcuts.section.navigation" defaultMessage="Navigation" />,
   tabs: <FormattedMessage id="settings.shortcuts.section.tabs" defaultMessage="Tabs" />,
   panels: <FormattedMessage id="settings.shortcuts.section.panels" defaultMessage="Panels" />,
 }

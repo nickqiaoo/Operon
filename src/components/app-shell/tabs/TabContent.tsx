@@ -5,6 +5,7 @@ import { SideChatTab } from "../content/SideChatTab"
 import { TerminalTab } from "../content/TerminalTab"
 import { WorkspaceBrowserTab } from "../content/WorkspaceBrowserTab"
 import { WorkflowTab } from "../content/WorkflowTab"
+import { NewTabPage } from "../content/NewTabPage"
 import type { PanelId, Tab } from "./types"
 
 interface TabContentProps {
@@ -27,6 +28,7 @@ interface TabContentProps {
  *   browser           → webview overlay (browserManager)
  *   terminal          → xterm + PTY
  *   workflow          → live runs + each sub-agent's stream
+ *   new-tab           → address bar + tiles; replaced by what it opens
  *   placeholder       → demo only
  */
 export function TabContent({ panelId, tab, isActive }: TabContentProps) {
@@ -78,6 +80,8 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
       return <AppEntry selection={tab.payload} location="thread" isActive={isActive} />
     case "workflow":
       return <WorkflowTab />
+    case "new-tab":
+      return <NewTabPage panelId={panelId} replaceTabId={tab.tabId} isActive={isActive} />
     case "placeholder":
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-6">

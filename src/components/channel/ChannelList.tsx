@@ -13,17 +13,16 @@ import { attentionOf, hasUnread, useChannelUnreadMap } from '@/lib/channel-queri
 import { UNREAD_CAP } from '@/types/channel'
 
 interface ChannelListProps {
-  /** On screen (panel out, or floating): loads the channels the first time. */
+  /** On screen: loads the channels the first time. */
   shown: boolean
-  /** A channel was picked: a floating list closes. */
+  /** A channel was picked. */
   onNavigate?: () => void
 }
 
 /**
- * Every project's channels, grouped by project — the sidebar panel's content
- * on the Channels page, and what floats out of the rail's # when the panel is
- * collapsed. A channel lives in a project (its agents work in that repo), so
- * each project heading carries its own "new channel". Narrowed by the same
+ * Every project's channels, grouped by project — the list column of the
+ * Channels page. A channel lives in a project (its agents work in that repo),
+ * so each project heading carries its own "new channel". Narrowed by the same
  * project filter as the page's header.
  */
 export function ChannelList({ shown, onNavigate }: ChannelListProps) {
@@ -40,8 +39,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
   const [creatingIn, setCreatingIn] = useState<number | null>(null)
   const unreadByChannel = useChannelUnreadMap()
 
-  // Floating out over another page, nothing may have loaded them yet. Once is
-  // enough: the Channels page reloads them on every visit.
+  // Once is enough: the Channels page reloads them on every visit.
   const loadedRef = useRef(false)
   useEffect(() => {
     if (!shown || loadedRef.current) return
@@ -74,13 +72,8 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
 
   return (
     <>
-      <div className="flex h-9 shrink-0 items-center pl-4 pr-3">
-        <span className="heading-section">
-          <FormattedMessage id="sidebar.channels" defaultMessage="Channels" />
-        </span>
-      </div>
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
-        <div className="space-y-2 pb-3">
+        <div className="space-y-2 pb-3 pt-2">
           {groups.length === 0 && (
             <div className="mx-3 mt-2 rounded-lg border border-dashed border-border/50 px-3 py-4 text-center text-xs text-muted-foreground dark:border-border/35">
               <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />
@@ -207,7 +200,6 @@ function InlineChannelName({ projectId, onDone }: { projectId: number; onDone: (
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submit()
           if (e.key === 'Escape') {
-            // The floating list closes on Escape too; this one is the input's.
             e.preventDefault()
             onDone(null)
           }

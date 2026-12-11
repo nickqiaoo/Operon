@@ -1,5 +1,6 @@
 import type { WebviewTag } from "electron"
 import { recordServerVisit } from "./serverHistory"
+import { recordHistoryFavicon, recordHistoryTitle, recordHistoryVisit } from "./browserHistory"
 import {
   BROWSER_RUNTIME_CHANNEL,
   type Anchor,
@@ -788,6 +789,7 @@ export class WebviewInstance {
     }
     this.faviconHost = favicon == null ? null : hostOf(committed)
     if (favicon !== this.state.favicon) this.updateState({ favicon })
+    if (favicon != null) recordHistoryFavicon(committed, favicon)
   }
 
   private updateState(patch: Partial<WebviewState>): void {
@@ -845,6 +847,7 @@ export class WebviewInstance {
       // Remember loopback addresses the user lands on; the title fills in via
       // page-title-updated a moment later. (No-op for non-local URLs.)
       recordServerVisit(event.url)
+      recordHistoryVisit(event.url)
     })
     this.webview.addEventListener("did-navigate-in-page", (event) => {
       this.updateState({ url: event.url })
@@ -852,6 +855,7 @@ export class WebviewInstance {
     this.webview.addEventListener("page-title-updated", (event) => {
       this.updateState({ title: event.title || this.state.url })
       recordServerVisit(this.state.url, event.title)
+      recordHistoryTitle(this.state.url, event.title)
     })
     this.webview.addEventListener("page-favicon-updated", (event) => {
       this.setFavicon(event.favicons[0] ?? null)

@@ -192,7 +192,7 @@ function capturePendingDiff(toolName: string, input: unknown): PendingDiff | und
   if (!record) return undefined
 
   if (EDIT_TOOL_NAMES.has(lower)) {
-    const filePath = String(record.file_path ?? record.filePath ?? '')
+    const filePath = String(record.file_path ?? record.filePath ?? record.path ?? '')
     const oldContent = String(record.old_string ?? record.oldString ?? '')
     const newContent = String(record.new_string ?? record.newString ?? '')
     if (!filePath || !oldContent || !newContent) return undefined
@@ -201,7 +201,7 @@ function capturePendingDiff(toolName: string, input: unknown): PendingDiff | und
     return { filePath, oldContent, newContent }
   }
   if (WRITE_TOOL_NAMES.has(lower)) {
-    const filePath = String(record.file_path ?? record.filePath ?? '')
+    const filePath = String(record.file_path ?? record.filePath ?? record.path ?? '')
     const newContent = String(record.content ?? '')
     if (!filePath || !newContent) return undefined
     if (newContent.length > MAX_DIFF_SIZE) return undefined

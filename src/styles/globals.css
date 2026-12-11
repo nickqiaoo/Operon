@@ -983,22 +983,10 @@ samp {
   mask-image: linear-gradient(to right, black calc(100% - 12px), transparent);
 }
 
-/* The sidebar panel's content (project tree / Active list, beside the icon
-   rail): fades with the open/close animation. LeftSidebar sets the variable
-   on itself. */
+/* The sidebar's content: fades with the open/close animation. LeftSidebar
+   sets the variable on itself. */
 @utility sidebar-label-fade {
   opacity: var(--sidebar-label-opacity, 1);
-}
-
-/* The sidebar's own surface: sidebar grey while expanded, canvas colour once
-   it is the icon rail, so the collapsed rail reads as part of the canvas
-   (like Codex) instead of a grey strip. Mixed per frame with the labels. */
-@utility sidebar-surface-fade {
-  background-color: color-mix(
-    in srgb,
-    var(--color-sidebar) calc(var(--sidebar-label-opacity, 1) * 100%),
-    var(--color-background)
-  );
 }
 
 

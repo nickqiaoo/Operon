@@ -17,7 +17,7 @@ import {
 import { TabBar } from "./tabs/TabBar"
 import { TabContent } from "./tabs/TabContent"
 import { useVisiblePanelTabs } from "./tabs/use-visible-tabs"
-import { EmptyPanelState } from "./tabs/EmptyPanelState"
+import { NewTabPage } from "./content/NewTabPage"
 
 interface RightPanelProps {
   className?: string
@@ -225,7 +225,9 @@ const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { e
             </div>
           )
         })}
-        {visibleTabs.length === 0 && <EmptyPanelState panelId="right" />}
+        {/* Nothing open: the new-tab page itself, so the panel is never blank.
+            Without a tab to replace, whatever it opens is a new tab. */}
+        {visibleTabs.length === 0 && <NewTabPage panelId="right" isActive={!collapsed} />}
       </div>
     </>
   )

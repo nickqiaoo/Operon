@@ -1,6 +1,8 @@
 import { defineMessages, type MessageDescriptor } from "react-intl"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useTabsStore } from "@/stores/tabs-store"
+import { useNavigationStore } from "@/stores/navigation-store"
+import { goBack, goForward, useNavigationHistory } from "@/stores/navigation-history"
 import { startNewChat } from "@/lib/new-chat"
 import {
   activeWorkspaceRoot,
@@ -72,6 +74,16 @@ const M = defineMessages({
     id: "shortcut.toggleBottomPanel.desc",
     defaultMessage: "Show or hide the bottom panel — opening it empty starts a terminal",
   },
+  navigateBackTitle: { id: "shortcut.navigateBack.title", defaultMessage: "Back" },
+  navigateBackDesc: {
+    id: "shortcut.navigateBack.desc",
+    defaultMessage: "Go back to the page, workspace or chat you were on before",
+  },
+  navigateForwardTitle: { id: "shortcut.navigateForward.title", defaultMessage: "Forward" },
+  navigateForwardDesc: {
+    id: "shortcut.navigateForward.desc",
+    defaultMessage: "Go forward again after going back",
+  },
   closeTabTitle: { id: "shortcut.closeTab.title", defaultMessage: "Close tab" },
   closeTabDesc: {
     id: "shortcut.closeTab.desc",
@@ -80,7 +92,7 @@ const M = defineMessages({
 })
 
 /** Groups the settings page renders under, in this order. */
-export const SHORTCUT_SECTIONS = ["tabs", "panels"] as const
+export const SHORTCUT_SECTIONS = ["navigation", "tabs", "panels"] as const
 export type ShortcutSection = (typeof SHORTCUT_SECTIONS)[number]
 
 export interface ShortcutCommand {
@@ -127,7 +139,49 @@ function focusedPanelWithTab(): PanelId | null {
   return useTabsStore.getState()[panelId].activeTabId == null ? null : panelId
 }
 
+/**
+ * Back / Forward stay out of the way where the key or the click already means
+ * something: ⌘[ / ⌘] indent in the code editor, and an open dialog sits on top
+ * of the page they would change.
+ */
+function navigationBlocked(): boolean {
+  if (document.activeElement?.closest?.(".cm-editor") != null) return true
+  return document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]') != null
+}
+
+const settingsOpen = () => useNavigationStore.getState().pages.length > 0
+
+/** Back from Settings closes it: it has no history of its own. */
+export function navigateBack(): void {
+  if (settingsOpen()) useNavigationStore.getState().closePage("settings")
+  else goBack()
+}
+
+export const canNavigateBack = (): boolean =>
+  !navigationBlocked() && (settingsOpen() || useNavigationHistory.getState().canGoBack)
+
+export const canNavigateForward = (): boolean =>
+  !navigationBlocked() && !settingsOpen() && useNavigationHistory.getState().canGoForward
+
 export const shortcutCommands: ShortcutCommand[] = [
+  {
+    id: "navigateBack",
+    section: "navigation",
+    title: M.navigateBackTitle,
+    description: M.navigateBackDesc,
+    defaultKeys: ["CmdOrCtrl+["],
+    isAvailable: canNavigateBack,
+    run: navigateBack,
+  },
+  {
+    id: "navigateForward",
+    section: "navigation",
+    title: M.navigateForwardTitle,
+    description: M.navigateForwardDesc,
+    defaultKeys: ["CmdOrCtrl+]"],
+    isAvailable: canNavigateForward,
+    run: goForward,
+  },
   {
     id: "searchChats",
     section: "tabs",

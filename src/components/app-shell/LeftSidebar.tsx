@@ -7,15 +7,14 @@ import {
   LEFT_SIDEBAR_DEFAULT_WIDTH,
   LEFT_SIDEBAR_MAX_WIDTH,
   LEFT_SIDEBAR_MIN_WIDTH,
-  LEFT_SIDEBAR_RAIL_WIDTH,
 } from "./constants"
 
 interface LeftSidebarProps {
   children: ReactNode
   /** Whether the sidebar should currently be open. */
   isOpen: boolean
-  /** The panel beside the rail has finished closing (only the rail is left). */
-  rail: boolean
+  /** It has finished closing: nothing of it is drawn. */
+  closed: boolean
   animatedWidth: MotionValue<number>
   maxWidth?: string
   progress: MotionValue<number>
@@ -33,11 +32,14 @@ const clampWidth = (value: number) =>
 const labelOpacity = (progress: number) =>
   Math.max(0, Math.min(1, (progress - 0.25) / 0.75))
 
-/** The icon rail plus the collapsible panel beside it; `animatedWidth` covers both. */
+/**
+ * The sidebar column. Its content keeps its full width and is clipped while
+ * `animatedWidth` runs: reflowing the tree every frame would cost a layout.
+ */
 export function LeftSidebar({
   children,
   isOpen,
-  rail,
+  closed,
   animatedWidth,
   maxWidth,
   progress,
@@ -67,28 +69,25 @@ export function LeftSidebar({
     <motion.aside
       aria-label="Main navigation"
       data-testid="left-sidebar"
+      // Closed, it is out of the tab order and the accessibility tree.
+      inert={closed}
+      aria-hidden={closed || undefined}
       className={cn(
-        "relative h-full min-h-0 min-w-0 shrink-0 overflow-visible",
+        "relative h-full min-h-0 min-w-0 shrink-0",
+        closed && "invisible",
         className
       )}
       style={style}
     >
-      <div
-        className={cn(
-          "absolute inset-y-0 left-0 flex w-full min-w-0 flex-col sidebar-surface-fade",
-          // The rail's project preview floats out past the edge.
-          !rail && "overflow-hidden"
-        )}
-      >
+      <div className="absolute inset-y-0 left-0 flex w-full min-w-0 flex-col overflow-hidden bg-sidebar">
         {children}
       </div>
       {isOpen && (
         <ResizeHandle
           edge="right"
           defaultSize={LEFT_SIDEBAR_DEFAULT_WIDTH}
-          // Docked at the viewport's left edge; the size is the panel's,
-          // right of the fixed rail.
-          getSizeFromPointer={({ x }) => x - LEFT_SIDEBAR_RAIL_WIDTH}
+          // Docked at the viewport's left edge.
+          getSizeFromPointer={({ x }) => x}
           setSize={handleResize}
         />
       )}

@@ -1,7 +1,6 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
-import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, LayoutDashboard, MessageCircle, Pin, PinOff, SquarePen, Trash2, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, LayoutDashboard, MessageCircle, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -12,22 +11,21 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { projectsOn, remoteFoldKey, useProjectStore, Project, Workspace, WorkspaceTask } from "@/stores/project-store"
 import { useWorkspaceDiffStat, type WorkspaceDiffStat } from "@/lib/git-queries"
 import { DiffStatBadges } from "@/components/app-shell/content/review/DiffStats"
 import { useWorkspaceDiffStats } from "@/hooks/useWorkspaceDiffStats"
-import { panelOfView, type SidebarPanelKind, isWorkspaceView, useAppShellStore } from "@/stores/app-shell-store"
+import { useAppShellStore } from "@/stores/app-shell-store"
 import { useEditorStore } from "@/stores/editor-store"
 import { useStreamingStore } from "@/stores/streaming-store"
-import { useInboxStore } from "@/stores/inbox-store"
-import { useNavigationStore } from "@/stores/navigation-store"
+import { useNavigationStore, type MainView } from "@/stores/navigation-store"
 import { trackEvent } from "@/lib/analytics"
 import { UpdateReadyPill } from "@/components/update/UpdateReadyPill"
 import { AccountUsageRail } from "@/components/app-shell/AccountUsageRail"
 import { MachineActionsContext, MachineSwitcher } from "@/components/web/MachineSwitcher"
-import { LEFT_SIDEBAR_DEFAULT_WIDTH, LEFT_SIDEBAR_RAIL_WIDTH } from "@/components/app-shell/constants"
-import { AgentIcon, FocusConversations, RecentConversations, useActiveAttentionCounts, useChatAttention } from "@/components/active/ActiveConversations"
+import { LEFT_SIDEBAR_DEFAULT_WIDTH } from "@/components/app-shell/constants"
+import { useAssistantAttention, useChannelsAttention } from "@/components/app-shell/use-sidebar-attention"
+import { AgentIcon, FocusConversations, RecentConversations, useChatAttention } from "@/components/active/ActiveConversations"
 import { chatIdOfTab, type ActiveGroup, type OpenChat } from "@/lib/active-conversations"
 import { childCounts, type ChatChild, type ChildState } from "@/lib/chat-children"
 import { openChildChat, useChatChildren, useTaskChildChatIds } from "@/hooks/useChatChildren"
@@ -38,12 +36,6 @@ import { DeleteWorktreeDialog } from "./DeleteWorktreeDialog"
 import { formatRelativeTime } from "@/lib/format"
 import type { Notification } from "@/types/notification"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
-import { useRailFlyout } from "./use-rail-flyout"
-import { ScheduleList } from "@/components/cronjob/ScheduleList"
-import { Shapes } from "lucide-react"
-import { AppsNav } from "@/components/mcp-apps/AppsNav"
-import { PluginsNav } from "@/components/plugins/PluginsNav"
-import { ChannelList } from "@/components/channel/ChannelList"
 import { projectSidebarEntries } from "./workspace-groups"
 import type { DelegationMachine } from "@shared/delegations"
 import { chatRefFromTabId, chatRefOf, chatRefOfTab, chatTabId, localChat, sameChat, sameNode, workspaceBucketKey } from "@/lib/chat-ref"
@@ -823,19 +815,9 @@ interface ProjectSidebarProps {
   onOpenNotification?: (notification: Notification) => void
   /** Open a conversation by id: its tab wherever it is, else a new one in its workspace. */
   onOpenChat?: OpenChat
-  panelShown: boolean
-  collapsed?: boolean
   width?: number
   maxWidth?: string
 }
-
-// Panels floating out of the collapsed rail share one placement and surface.
-// A floating surface (popover), not the sidebar grey: the rail they come out
-// of is canvas-coloured now, so a grey panel read as a stray piece of sidebar.
-// Light: white like the canvas, set off by the edge + float shadow (as Codex).
-const railFlyoutClassName = "absolute bottom-2 left-[calc(100%+8px)] top-12 z-50 rounded-xl border border-border/60 bg-popover shadow-float"
-const railFlyoutEnterClassName = "animate-in fade-in-0 slide-in-from-left-1 duration-150"
-const RAIL_FLYOUT_MAX_WIDTH = "calc(100vw - 68px)"
 
 const noop = () => {}
 
@@ -852,105 +834,51 @@ function WorkspaceDiffStatsSync() {
 interface SidebarNavItemProps extends ComponentProps<"button"> {
   icon: LucideIcon | ComponentType<{ className?: string }>
   label: string
-  /** Sidebar mode; a change dismisses an open tooltip. */
-  collapsed: boolean
   active?: boolean
+  /** Unread things: a quiet number at the row's end. */
   count?: number
+  /** Things waiting on the user: an amber pill, in place of `count`. */
   actionCount?: number
-  tooltip?: boolean
-  /** Off for buttons whose hover floats a panel: the tooltip then stays keyboard-only. */
-  hoverTooltip?: boolean
 }
 
-// One rail slot: 40px tall, its 4px transparent border insetting the
-// hover/selection fill to a 32px pill with an 8px radius.
-const navItemClassName = (active: boolean | undefined) => cn(
-  "relative flex h-10 w-full shrink-0 items-center gap-2 rounded-xl border-4 border-transparent bg-clip-padding px-1.5 text-left text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-  active ? "bg-row-selected text-foreground hover:bg-row-selected" : "text-foreground/85 hover:bg-row-hover hover:text-foreground",
-)
-
-/** A rail destination: icon only in both sidebar modes, named by its tooltip. */
-function SidebarNavItem({ icon: Icon, label, collapsed, active, count = 0, actionCount = 0, tooltip = true, hoverTooltip = true, className, ...props }: SidebarNavItemProps) {
+/** One of the app's destinations above the tree: icon and name, like the tree's rows. */
+function SidebarNavItem({ icon: Icon, label, active, count = 0, actionCount = 0, className, ...props }: SidebarNavItemProps) {
   const total = actionCount || count
-  const [tooltipOpen, setTooltipOpen] = useState(false)
-
-  useEffect(() => {
-    setTooltipOpen(false)
-  }, [collapsed, tooltip])
-
   return (
-    <Tooltip
-      key={collapsed ? "collapsed" : "expanded"}
-      delayDuration={600}
-      open={tooltip && tooltipOpen}
-      onOpenChange={(open) => setTooltipOpen(tooltip && open)}
+    <button
+      type="button"
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-10",
+        active ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground",
+        className,
+      )}
+      {...props}
     >
-      <TooltipTrigger
-        asChild
-        onPointerMove={(event) => {
-          // Radix skips its hover-to-open handler for a prevented event.
-          if (!hoverTooltip) event.preventDefault()
-        }}
-        onFocus={(event) => {
-          // Window activation restores focus without a previous DOM target.
-          if (!event.relatedTarget) {
-            event.preventDefault()
-            setTooltipOpen(false)
-          }
-        }}
-        onKeyUp={(event) => {
-          if (event.key === "Tab") setTooltipOpen(tooltip)
-        }}
-      >
-        <button
-          type="button"
-          aria-label={label}
-          aria-current={active ? "page" : undefined}
-          className={cn(navItemClassName(active), className)}
-          {...props}
-        >
-          <Icon className="size-5 shrink-0" />
-          {total > 0 && (
-            <span className={cn(
-              "absolute -right-0.5 top-0 min-w-3 shrink-0 text-center text-[10px] font-medium tabular-nums animate-in fade-in duration-150",
-              actionCount > 0 ? "rounded-full bg-accent-warm px-1 text-white" : "text-tint",
-            )}>
-              {total > 99 ? "99+" : total}
-            </span>
-          )}
-        </button>
-      </TooltipTrigger>
-      {tooltip && <TooltipContent side="right">{label}</TooltipContent>}
-    </Tooltip>
+      <Icon className="size-4 shrink-0 text-foreground/70" strokeWidth={1.75} />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {total > 0 && (
+        <span className={cn(
+          "shrink-0 text-[11px] font-medium tabular-nums animate-in fade-in duration-150",
+          actionCount > 0 ? "min-w-4 rounded-full bg-accent-warm px-1 text-center leading-4 text-white" : "text-tint",
+        )}>
+          {total > 99 ? "99+" : total}
+        </span>
+      )}
+    </button>
   )
 }
 
-/**
- * The rail's Projects button. It carries the cross-project badge (chats waiting
- * on the user or with a reply they have not read): with the panel away it is
- * the only place that says so. Its own component: the badge follows every tab,
- * turn and inbox event.
- */
-function ProjectsRailButton(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
-  const { needs, done } = useActiveAttentionCounts()
-  return <SidebarNavItem icon={Folder} count={needs + done} actionCount={needs} {...props} />
+/** Its own component: the counts follow every inbox event. */
+function AssistantNavItem(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
+  const { action, count } = useAssistantAttention()
+  return <SidebarNavItem icon={MessageCircle} count={count} actionCount={action} {...props} />
 }
 
-/**
- * The rail's Channels button, badged like Projects: amber with the number of
- * things waiting on you (approvals, a "waiting" thread you haven't read) when
- * there are any, else a tint count of channels with unread agent messages. Its
- * own component so the count's updates re-render only this button.
- */
-function ChannelsRailButton(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
-  const unread = useChannelUnreadMap()
-  let count = 0
-  let attention = 0
-  for (const u of unread.values()) {
-    if (hasUnread(u)) count += 1
-    attention += attentionOf(u)
-  }
-  return <SidebarNavItem icon={Hash} count={count} actionCount={attention} {...props} />
+/** Its own component: the counts follow every channel message. */
+function ChannelsNavItem(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
+  const { action, count } = useChannelsAttention()
+  return <SidebarNavItem icon={Hash} count={count} actionCount={action} {...props} />
 }
 
 const NO_MACHINE_PAGES: DelegationMachine[] = []
@@ -961,39 +889,38 @@ function MachinePage({ shown, children }: { shown: boolean; children: ReactNode 
     <div
       inert={!shown}
       aria-hidden={!shown}
-      // Never `visible`: that would show the page inside a hidden panel. The
-      // transition keeps the leaving page drawn while it slides out.
-      className={cn("flex min-h-0 w-full shrink-0 flex-col transition-[visibility] duration-200 motion-reduce:transition-none", !shown && "invisible")}
+      // They share the sidebar's scroll, so one that is away takes no height.
+      className={cn("flex w-full shrink-0 flex-col", !shown && "invisible max-h-0 overflow-hidden")}
     >
-      <ScrollArea className="flex-1 min-h-0 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
-        <div className="space-y-0.5 pb-3 pt-0">{children}</div>
-      </ScrollArea>
+      {children}
     </div>
   )
 }
 
-export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, panelShown, collapsed = false, width = LEFT_SIDEBAR_DEFAULT_WIDTH, maxWidth }: ProjectSidebarProps) {
+const sidebarIconButtonClassName = "h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
+
+/**
+ * The sidebar, one column like Codex's: the app's destinations on top, then
+ * the projects (each workspace with its latest conversations), then Settings
+ * and the account's usage at the foot. Pages that used to keep a list here
+ * (Schedule, Plugins, Apps, Channels) carry their own now. Collapsed, the
+ * whole column goes; the content keeps its width and is clipped meanwhile.
+ */
+export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, width = LEFT_SIDEBAR_DEFAULT_WIDTH, maxWidth }: ProjectSidebarProps) {
   const intl = useIntl()
   const machine = useContext(MachineActionsContext)
   const projectsLabel = intl.formatMessage({ id: "sidebar.projects", defaultMessage: "Projects" })
-  const channelsLabel = intl.formatMessage({ id: "sidebar.channels", defaultMessage: "Channels" })
   const focusLabel = intl.formatMessage({ id: "sidebar.focus", defaultMessage: "Focus" })
   const addRepositoryLabel = intl.formatMessage({ id: "sidebar.addRepository", defaultMessage: "Add repository" })
-  // Collapsed by the user, as opposed to the panel making way off the workspace views.
-  const userCollapsed = useAppShellStore((s) => s.sidebarCollapsed)
-  const overlayOpen = useNavigationStore(s => s.pages.length > 0)
   const mainView = useNavigationStore((s) => s.main)
   const showMain = useNavigationStore((s) => s.showMain)
   const showWorkbench = useNavigationStore((s) => s.showWorkbench)
   const openPage = useNavigationStore((s) => s.openPage)
-  const assistantActive = mainView.kind === "assistant"
   const searchOpen = useAppShellStore((s) => s.chatSearchOpen)
   const setSearchOpen = useAppShellStore((s) => s.setChatSearchOpen)
   const searchLabel = intl.formatMessage({ id: "chatSearch.title", defaultMessage: "Search all chats" })
   const sidebarFocus = useAppShellStore((s) => s.sidebarFocus)
   const setSidebarFocus = useAppShellStore((s) => s.setSidebarFocus)
-  const boardActive = mainView.kind === "board" && mainView.view === "board"
-  const channelsActive = mainView.kind === "board" && mainView.view === "channels"
   const activeSpecId = mainView.kind === "spec" ? mainView.taskId : null
   const canAddProject = __APP_TARGET__ !== "web"
   const projects = useProjectStore((s) => s.projects)
@@ -1027,76 +954,19 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
   }, [])
 
   const clearUnseen = useStreamingStore((s) => s.clearUnseen)
-  const assistantAction = useInboxStore((s) => s.counts.assistantAction ?? 0)
-  const assistantTotal = useInboxStore((s) => s.counts.assistantTotal ?? 0)
+  const root = useRef<HTMLDivElement>(null)
 
-  const panels = useRef<Partial<Record<SidebarPanelKind, HTMLDivElement | null>>>({})
-  const triggers = useRef<Partial<Record<SidebarPanelKind, HTMLButtonElement | null>>>({})
-  const id = useId()
-  const { flyout, close: closeFlyout, pin: pinFlyout, triggerHover, panelHover } = useRailFlyout()
-  const flyoutOpen = collapsed && flyout !== null
-  const flyoutPinned = flyoutOpen && flyout.pinned
-  const floating = collapsed && flyout?.kind === "projects"
-  const floatingChannels = collapsed && flyout?.kind === "channels"
-  const flyoutKind = flyout?.kind
-
-  // Escape: the floating list is about to go inert, so hand focus back to its
-  // trigger rather than drop it. Only if it is in there: a hover-opened panel
-  // must not pull focus from the composer.
-  const closePreview = useCallback(() => {
-    closeFlyout()
-    if (flyoutKind && panels.current[flyoutKind]?.contains(document.activeElement)) {
-      triggers.current[flyoutKind]?.focus({ preventScroll: true })
-    }
-  }, [closeFlyout, flyoutKind])
-
-  // A row took the user somewhere else. Focus leaves the tree instead of going
-  // to the rail's Projects button: the rail is there in both modes now, and a
-  // focused rail button opens its tooltip. Stable, so the memoized rows keep.
-  const closeAfterNavigate = useCallback(() => {
-    closeFlyout()
+  // A row took the user somewhere else: focus leaves the sidebar rather than
+  // sit on a row that is no longer what is on screen. Stable, so the memoized rows keep.
+  const afterNavigate = useCallback(() => {
     const focused = document.activeElement
-    if (focused instanceof HTMLElement && Object.values(panels.current).some(panel => panel?.contains(focused))) focused.blur()
-  }, [closeFlyout])
-
-  useEffect(() => {
-    if (!collapsed) closeFlyout()
-  }, [collapsed, closeFlyout])
-
-  useEffect(() => {
-    if (!flyoutOpen || !flyoutKind) return
-    const tree = panels.current[flyoutKind]
-    const trigger = triggers.current[flyoutKind]
-    const isInside = (target: EventTarget | null) => target instanceof Node &&
-      (tree?.contains(target) || trigger?.contains(target))
-    const dismissOutside = (event: Event) => {
-      if (!isInside(event.target)) closeFlyout()
-    }
-    const dismissEscape = (event: KeyboardEvent) => {
-      // Let an inner menu or dialog consume Escape first.
-      if (event.key !== "Escape" || event.defaultPrevented) return
-      event.preventDefault()
-      closePreview()
-    }
-    if (flyoutPinned) {
-      // Focus the current item without moving the saved scroll position.
-      const focusTarget = tree?.querySelector<HTMLElement>('[aria-current="page"]') ?? tree
-      focusTarget?.focus({ preventScroll: true })
-      document.addEventListener("focusin", dismissOutside)
-    }
-    document.addEventListener("pointerdown", dismissOutside)
-    window.addEventListener("keydown", dismissEscape)
-    return () => {
-      document.removeEventListener("pointerdown", dismissOutside)
-      document.removeEventListener("focusin", dismissOutside)
-      window.removeEventListener("keydown", dismissEscape)
-    }
-  }, [flyoutOpen, flyoutKind, flyoutPinned, closeFlyout, closePreview])
+    if (focused instanceof HTMLElement && root.current?.contains(focused)) focused.blur()
+  }, [])
 
   const handleOpenSpec = useCallback((taskId: number, projectId: number) => {
     onOpenSpec?.(taskId, projectId)
-    closeAfterNavigate()
-  }, [onOpenSpec, closeAfterNavigate])
+    afterNavigate()
+  }, [onOpenSpec, afterNavigate])
 
   // Clear unseen when user switches to a workspace. Tabs are read at click time
   // rather than subscribed: they change on every send (chat id, title, draft),
@@ -1109,8 +979,8 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
     setActiveWorkspace(workspaceId, projectId)
     // Picking a workspace leaves the Assistant / Board view.
     showWorkbench()
-    closeAfterNavigate()
-  }, [clearUnseen, setActiveWorkspace, showWorkbench, closeAfterNavigate])
+    afterNavigate()
+  }, [clearUnseen, setActiveWorkspace, showWorkbench, afterNavigate])
 
   // Another machine's workspace: that machine becomes the workbench's.
   const handleSelectRemoteWorkspace = useCallback((nodeId: string, workspaceId: number, projectId: number) => {
@@ -1122,13 +992,13 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
     if (chatTabIds.length > 0) clearUnseen(chatTabIds)
     setActiveWorkspace(workspaceId, projectId, nodeId)
     showWorkbench()
-    closeAfterNavigate()
-  }, [clearUnseen, setActiveWorkspace, showWorkbench, closeAfterNavigate])
+    afterNavigate()
+  }, [clearUnseen, setActiveWorkspace, showWorkbench, afterNavigate])
 
   const handleNewChatInRemoteWorkspace = useCallback((nodeId: string, workspaceId: number, projectId: number) => {
     void startNewChatInWorkspace(workspaceId, projectId, nodeId)
-    closeAfterNavigate()
-  }, [closeAfterNavigate])
+    afterNavigate()
+  }, [afterNavigate])
 
   // Another machine's chat opens in its workspace there, like a local one does.
   const handleOpenRemoteChat = useCallback((nodeId: string, chat: ChatHistoryListItem, workspaceId: number, projectId: number) => {
@@ -1144,21 +1014,21 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
     const tabId = useEditorStore.getState().openChatTab(existing?.tabId ?? chatTabId(ref), chat.title || "Chat",
       undefined, chat.providerId, chat.tp === "subagent" || undefined)
     useEditorStore.getState().setTabChatId(tabId, chat.id)
-    closeAfterNavigate()
-  }, [setActiveWorkspace, showWorkbench, closeAfterNavigate])
+    afterNavigate()
+  }, [setActiveWorkspace, showWorkbench, afterNavigate])
 
   const handleNewChatInWorkspace = useCallback((workspaceId: number, projectId: number) => {
     void startNewChatInWorkspace(workspaceId, projectId)
-    closeAfterNavigate()
-  }, [closeAfterNavigate])
+    afterNavigate()
+  }, [afterNavigate])
 
   const handleOpenChat = useCallback((chat: Pick<ChatHistoryListItem, "id" | "tp" | "title">, workspaceId?: number) => {
     // Coming back to a chat from the list shows its latest output.
     useNavigationStore.getState().requestChatLatest(chat.id)
     // An agent another machine's conversation started here is listed as a row of its own.
     onOpenChat?.({ chatId: chat.id, workspaceId, title: chat.title, ...(chat.tp === "subagent" ? { subAgent: true } : {}) })
-    closeAfterNavigate()
-  }, [onOpenChat, closeAfterNavigate])
+    afterNavigate()
+  }, [onOpenChat, afterNavigate])
 
   const handleTogglePin = useCallback((project: Project) => {
     void setProjectPinned(project.id, project.pinnedAt == null).catch((error: unknown) => {
@@ -1188,217 +1058,108 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
     }
   }
 
-  const onWorkspaceView = isWorkspaceView(mainView)
-  const projectsSelected = onWorkspaceView || floating
-  // Keep the outgoing list in place while the panel animates closed.
-  const currentPanel = panelOfView(mainView) ?? "projects"
-  const [panelKind, setPanelKind] = useState(currentPanel)
-  if (panelShown && panelKind !== currentPanel) setPanelKind(currentPanel)
-  const shownKind = collapsed ? flyoutKind : panelKind
-  const channelListShown = shownKind === "channels"
+  const go = (view: MainView, page?: "board" | "channels") => {
+    showMain(view)
+    if (page) trackEvent("page_opened", { page })
+  }
   const isWeb = __APP_TARGET__ === "web"
-  const panelTop = isWeb ? "top-0" : "top-10"
-  const bottomInset = "pb-[max(0.75rem,var(--ios-shell-safe-bottom,0px))]"
+  const bottomInset = "pb-[max(0.5rem,var(--ios-shell-safe-bottom,0px))]"
 
-  const destinations = [
-    {
-      kind: "schedule",
-      view: "schedule",
-      icon: CalendarClock,
-      List: ScheduleList,
-      label: intl.formatMessage({ id: "sidebar.schedule", defaultMessage: "Schedule" }),
-    },
-    {
-      kind: "plugins",
-      view: "plugins",
-      icon: Package,
-      List: PluginsNav,
-      label: intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" }),
-    },
-    {
-      kind: "apps",
-      view: "apps",
-      icon: Shapes,
-      List: AppsNav,
-      label: intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" }),
-    },
-  ] as const
-  function renderDestination({ kind, view, icon, label }: (typeof destinations)[number]) {
-    return (
-      <SidebarNavItem key={kind} icon={icon} label={label} collapsed={collapsed} active={mainView.kind === view}
-        ref={el => { triggers.current[kind] = el }}
-        aria-controls={`${id}-${kind}`} aria-expanded={collapsed ? shownKind === kind : undefined}
-        aria-haspopup={collapsed ? "dialog" : undefined} tooltip={!(collapsed && shownKind === kind)} hoverTooltip={!collapsed}
-        {...(collapsed ? triggerHover(kind) : {})}
-        onClick={() => {
-          if (collapsed && mainView.kind === view) {
-            if (flyoutPinned && shownKind === kind) closeFlyout()
-            else pinFlyout(kind)
-            return
-          }
-          closeFlyout()
-          const nav = useNavigationStore.getState()
-          if (mainView.kind !== view) showMain({ kind: view })
-          else if (view === "schedule") nav.selectSchedule(null)
-          else if (view === "apps") showMain({ kind: "apps" })
-          else nav.selectPlugins({ section: "plugins", pluginId: null })
-        }} />
-    )
-  }
-  function panelProps(kind: SidebarPanelKind, label: string) {
-    const shown = shownKind === kind
-    return {
-      ref: (el: HTMLDivElement | null) => {
-        panels.current[kind] = el
-      },
-      id: `${id}-${kind}`,
-      role: collapsed ? "dialog" : "region",
-      "aria-label": label,
-      "aria-hidden": !shown,
-      inert: !shown,
-      tabIndex: -1,
-      className: cn(
-        "flex min-h-0 flex-col outline-none",
-        collapsed ? cn(railFlyoutClassName, "py-2") : cn("flex-1", bottomInset, shown && "sidebar-label-fade"),
-        !shown && "invisible pointer-events-none opacity-0",
-        !collapsed && !shown && cn("absolute inset-x-0 bottom-0", panelTop),
-        collapsed && shown && railFlyoutEnterClassName,
-      ),
-      style: { width, maxWidth: collapsed ? RAIL_FLYOUT_MAX_WIDTH : maxWidth },
-      ...panelHover,
-    }
-  }
-  // Two columns: the icon rail, identical in both modes, and the panel beside
-  // it (the project tree or the Active list), which is what collapses. The
-  // panel's content keeps its full width and is clipped while it animates:
-  // reflowing the tree every frame would cost a layout.
   return (
-    <div className="relative flex h-full w-full min-h-0 sidebar-surface-fade text-sidebar-foreground">
+    <div
+      ref={root}
+      data-testid="sidebar"
+      className="sidebar-label-fade relative flex h-full min-h-0 flex-col text-sidebar-foreground"
+      style={{ width, maxWidth }}
+    >
       {searchOpen && <ChatSearchDialog onClose={() => setSearchOpen(false)} onOpen={handleOpenChat} />}
       <DeleteWorktreeDialog target={deleteWorktreeTarget} onClose={() => setDeleteWorktreeTarget(null)} />
       <WorkspaceDiffStatsSync />
 
-      <div data-testid="sidebar-rail" className={cn("flex min-h-0 shrink-0 flex-col", bottomInset)} style={{ width: LEFT_SIDEBAR_RAIL_WIDTH }}>
-        {/* Titlebar cell: the traffic lights and the sidebar toggle sit across it. */}
-        <div className="drag-region h-10 shrink-0" />
+      {/* Titlebar cell: the traffic lights and the sidebar toggle sit across it. */}
+      <div className={cn("h-10 shrink-0", !isWeb && "drag-region")} />
 
-        <nav aria-label="Workspace navigation" className="relative shrink-0 space-y-1 px-1.5">
-          <SidebarNavItem icon={SquarePen} label={intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })} collapsed={collapsed}
-            data-testid="sidebar-new-chat"
-            onClick={() => { closeFlyout(); void startNewChat() }} />
-          <ProjectsRailButton ref={el => { triggers.current.projects = el }} label={projectsLabel} collapsed={collapsed}
-            active={projectsSelected} data-testid="sidebar-projects-button"
-            aria-expanded={collapsed ? floating : undefined} aria-controls={`${id}-projects`} aria-haspopup={collapsed ? "dialog" : undefined}
-            tooltip={!floating} hoverTooltip={!collapsed}
-            {...(collapsed ? triggerHover("projects") : {})}
-            onClick={() => {
-              // Off the workspace views the panel only made way: going back
-              // to the workspace brings it back with it.
-              if (!onWorkspaceView && !userCollapsed) {
-                closeFlyout()
-                showWorkbench()
-              } else if (!collapsed) {
-                showWorkbench()
-              } else if (floating && flyoutPinned) {
-                // A click landing just after the hover delay must not close
-                // what just opened, so it pins; only a pinned panel toggles shut.
-                closeFlyout()
-              } else {
-                pinFlyout("projects")
-              }
-            }} />
-          <SidebarNavItem icon={MessageCircle} label={intl.formatMessage({ id: "sidebar.assistant", defaultMessage: "Assistant" })} collapsed={collapsed} active={assistantActive}
-            count={assistantTotal} actionCount={assistantAction}
-            onClick={() => { closeFlyout(); showMain({ kind: "assistant" }) }} />
-          <ChannelsRailButton ref={el => { triggers.current.channels = el }} label={channelsLabel} collapsed={collapsed} active={channelsActive || floatingChannels}
-            aria-expanded={collapsed ? floatingChannels : undefined} aria-controls={`${id}-channels`} aria-haspopup={collapsed ? "dialog" : undefined}
-            tooltip={!floatingChannels} hoverTooltip={!collapsed}
-            {...(collapsed ? triggerHover("channels") : {})}
-            onClick={() => {
-              // Elsewhere it goes to the page; on the page with the panel
-              // collapsed it floats the channel list, pinned, like Projects.
-              if (!channelsActive || !collapsed) {
-                closeFlyout()
-                showMain({ kind: "board", view: "channels" })
-                trackEvent("page_opened", { page: "channels" })
-              } else if (floatingChannels && flyoutPinned) {
-                closeFlyout()
-              } else {
-                pinFlyout("channels")
-              }
-            }} />
-          <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })} collapsed={collapsed} active={boardActive}
-            onClick={() => { closeFlyout(); showMain({ kind: "board", view: "board" }); trackEvent("page_opened", { page: "board" }) }} />
-          {destinations.map(renderDestination)}
-        </nav>
-
-        <div className="min-h-0 flex-1" />
-
-        <nav aria-label="Account usage and settings" className="relative flex shrink-0 flex-col px-1.5 pt-2">
-          {/* A pending update shows above this group, out of the layout. */}
-          <div className="absolute bottom-full left-1.5 mb-1 w-10">
-            <UpdateReadyPill variant="rail" />
-          </div>
-          {/* Account quota rings: app-level status, so it heads the app-level group. */}
-          <AccountUsageRail />
-          <SidebarNavItem icon={Settings} label={intl.formatMessage({ id: "sidebar.settings", defaultMessage: "Settings" })} collapsed={collapsed}
-            className="justify-center px-0 [&>svg]:size-6"
-            data-testid="settings-button" onClick={() => openPage({ kind: "settings" })} />
-        </nav>
-        {machine && <MachineSwitcher machine={machine} />}
+      {/* The app's name, with the tree's view switch and search beside it. */}
+      {/* gap-3: Back / Forward above use the same spacing (HISTORY_BUTTON_GAP) and line up with these. */}
+      <div className="flex h-10 shrink-0 items-center gap-3 pl-4 pr-3">
+        <span className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-tight text-foreground">Operon</span>
+        {/* Swaps the tree for what wants the user, then every chat by day. */}
+        <Button
+          variant="ghost"
+          size="icon"
+          data-testid="sidebar-focus-button"
+          className={cn(sidebarIconButtonClassName, sidebarFocus && "bg-row-selected text-foreground hover:bg-row-selected")}
+          onClick={() => setSidebarFocus(!sidebarFocus)}
+          title={focusLabel}
+          aria-label={focusLabel}
+          aria-pressed={sidebarFocus}
+        >
+          <ListFilter className="h-4 w-4" />
+        </Button>
+        <Button variant="ghost" size="icon" className={sidebarIconButtonClassName}
+          data-testid="sidebar-search-button"
+          onClick={() => setSearchOpen(true)} title={searchLabel} aria-label={searchLabel}>
+          <Search className="h-4 w-4" />
+        </Button>
       </div>
 
-      {/* The panel. Positioned and clipping only while it is (or is becoming)
-          visible: once collapsed, the tree inside floats out of the rail and
-          must be placed against the root, not cut off by a 0px column. */}
-      <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", !collapsed && "relative overflow-hidden")}>
-        {!collapsed && (
-          <>
-            {/* On desktop the window controls span both columns. */}
-            <div aria-hidden className={cn("pointer-events-none absolute bottom-0 left-0 z-10 w-px bg-border/50 sidebar-label-fade", panelTop)} />
-            {!isWeb && <div className="drag-region h-10 shrink-0" style={{ width, maxWidth }} />}
-          </>
-        )}
+      <ScrollArea
+        className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0"
+        viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]"
+      >
+        <nav aria-label="Workspace navigation" className="space-y-px px-2 pb-2 pt-1">
+          <SidebarNavItem icon={SquarePen} label={intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })}
+            data-testid="sidebar-new-chat"
+            onClick={() => void startNewChat()} />
+          <AssistantNavItem label={intl.formatMessage({ id: "sidebar.assistant", defaultMessage: "Assistant" })}
+            active={mainView.kind === "assistant"}
+            onClick={() => go({ kind: "assistant" })} />
+          <ChannelsNavItem label={intl.formatMessage({ id: "sidebar.channels", defaultMessage: "Channels" })}
+            active={mainView.kind === "board" && mainView.view === "channels"}
+            onClick={() => go({ kind: "board", view: "channels" }, "channels")} />
+          <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })}
+            active={mainView.kind === "board" && mainView.view === "board"}
+            onClick={() => go({ kind: "board", view: "board" }, "board")} />
+          <SidebarNavItem icon={CalendarClock} label={intl.formatMessage({ id: "sidebar.schedule", defaultMessage: "Schedule" })}
+            active={mainView.kind === "schedule"}
+            // From anywhere, and again from a schedule's detail, it lands on the list.
+            onClick={() => useNavigationStore.getState().selectSchedule(null)} />
+          <SidebarNavItem icon={Package} label={intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" })}
+            active={mainView.kind === "plugins"}
+            onClick={() => {
+              const nav = useNavigationStore.getState()
+              // Already there: back to the section's landing page.
+              if (mainView.kind === "plugins") {
+                const { section } = nav.pluginsView
+                nav.selectPlugins(section === "skills" ? { section, skill: null } : { section, pluginId: null })
+              }
+              else go({ kind: "plugins" })
+            }} />
+          <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
+            active={mainView.kind === "apps"}
+            onClick={() => go({ kind: "apps" })} />
+        </nav>
 
-        {/* One mounted tree: switching the sidebar mode keeps its scroll and
-            folder state. */}
-        <SidebarPanel shown {...panelProps("projects", projectsLabel)} data-testid="project-tree">
+        <section aria-label={sidebarFocus ? focusLabel : projectsLabel} data-testid="project-tree" className="pt-3">
           {/* pr-3: the action icons end where the rows' content does. */}
-          <div className="h-9 pl-4 pr-3 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2 heading-section">
-              <span>{sidebarFocus ? focusLabel : projectsLabel}</span>
-            </div>
-            <div className="flex items-center gap-0.5">
-              {/* Swaps the tree for what wants the user, then every chat by day. */}
+          <div className="group/projects-heading flex h-8 items-center justify-between pl-4 pr-3">
+            <span className="heading-section">{sidebarFocus ? focusLabel : projectsLabel}</span>
+            {canAddProject && !sidebarFocus && shownNodeId == null && (
               <Button
                 variant="ghost"
                 size="icon"
-                data-testid="sidebar-focus-button"
-                className={cn("h-6 w-6 rounded-md text-muted-foreground hover:text-foreground", sidebarFocus && "bg-row-selected text-foreground hover:bg-row-selected")}
-                onClick={() => setSidebarFocus(!sidebarFocus)}
-                title={focusLabel}
-                aria-label={focusLabel}
-                aria-pressed={sidebarFocus}
+                data-testid="sidebar-add-repository"
+                className={cn(
+                  sidebarIconButtonClassName,
+                  "opacity-0 transition-opacity focus-visible:opacity-100 group-hover/projects-heading:opacity-100 [@media(hover:none)]:opacity-100",
+                )}
+                onClick={handleAddProject}
+                title={addRepositoryLabel}
+                aria-label={addRepositoryLabel}
               >
-                <ListFilter className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
               </Button>
-              {canAddProject && !sidebarFocus && shownNodeId == null && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
-                  onClick={handleAddProject}
-                  title={addRepositoryLabel}
-                  aria-label={addRepositoryLabel}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              )}
-              <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
-                onClick={() => setSearchOpen(true)} title={searchLabel} aria-label={searchLabel}>
-                <Search className="h-4 w-4" />
-              </Button>
-            </div>
+            )}
           </div>
           {!sidebarFocus && <RemoteMachinesSync machines={otherMachines} />}
           {/* With other machines to show, each is a page beside this one's. */}
@@ -1417,93 +1178,97 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, pan
             />
           )}
           {/* clip, not hidden: nothing may scroll it sideways off its page. */}
-          <div className="flex min-h-0 flex-1 flex-col overflow-clip">
+          <div className="overflow-clip">
             <div
               data-testid="machine-pages"
-              className={cn("flex min-h-0 flex-1 motion-reduce:transition-none", pages.length > 0 && "transition-transform duration-200 ease-out")}
+              className={cn("flex items-start motion-reduce:transition-none", pages.length > 0 && "transition-transform duration-200 ease-out")}
               style={{ transform: pageIndex > 0 ? `translateX(-${pageIndex * 100}%)` : undefined }}
             >
               <MachinePage shown={pageIndex === 0}>
-                {sidebarFocus ? (
-                  <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={closeAfterNavigate} />
-                ) : projects.length === 0 && !projectsLoaded ? (
-                  // First load with nothing cached. Without this the empty state
-                  // shows while the fetch is still out — a lie on web, where it can
-                  // take a second.
-                  <WorkspaceListSkeleton />
-                ) : projects.length === 0 ? (
-                  <div className="mx-4 mt-6 rounded-xl border border-border/60 bg-muted/30 px-4 py-4 text-sm text-muted-foreground">
-                    No projects yet.
-                  </div>
-                ) : (
-                  projects.map((project, i) => (
-                    <Fragment key={project.id}>
-                      {/* A hairline where the pinned ones end. */}
-                      {i > 0 && projects[i - 1].pinnedAt != null && project.pinnedAt == null && (
-                        <div className="mx-3 my-1 border-t border-border/40" />
-                      )}
-                      <ProjectItem
-                        project={project}
-                        onSelectWorkspace={handleSelectWorkspace}
-                        onNewChatInWorkspace={handleNewChatInWorkspace}
-                        onOpenChat={handleOpenChat}
-                        // Only one place is "current": while the Assistant is showing, no workspace is.
-                        activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId != null ? null : activeWorkspaceId}
-                        onTogglePin={handleTogglePin}
-                        onDeleteWorktree={handleDeleteWorktree}
-                        error={projectErrors[String(project.id)] ?? null}
-                        activeSpecId={activeSpecId}
-                        onOpenSpec={handleOpenSpec}
-                      />
-                    </Fragment>
-                  ))
-                )}
-                {/* Below the tree, this machine's conversations in play across projects. */}
-                {!sidebarFocus && <RecentConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={closeAfterNavigate} />}
+                <div className="space-y-0.5 pb-3">
+                  {sidebarFocus ? (
+                    <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />
+                  ) : projects.length === 0 && !projectsLoaded ? (
+                    // First load with nothing cached. Without this the empty state
+                    // shows while the fetch is still out — a lie on web, where it can
+                    // take a second.
+                    <WorkspaceListSkeleton />
+                  ) : projects.length === 0 ? (
+                    <div className="mx-4 mt-2 rounded-xl border border-dashed border-border/60 px-4 py-4 text-sm text-muted-foreground dark:border-border/35">
+                      No projects yet.
+                    </div>
+                  ) : (
+                    projects.map((project, i) => (
+                      <Fragment key={project.id}>
+                        {/* A hairline where the pinned ones end. */}
+                        {i > 0 && projects[i - 1].pinnedAt != null && project.pinnedAt == null && (
+                          <div className="mx-3 my-1 border-t border-border/40" />
+                        )}
+                        <ProjectItem
+                          project={project}
+                          onSelectWorkspace={handleSelectWorkspace}
+                          onNewChatInWorkspace={handleNewChatInWorkspace}
+                          onOpenChat={handleOpenChat}
+                          // Only one place is "current": while the Assistant is showing, no workspace is.
+                          activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId != null ? null : activeWorkspaceId}
+                          onTogglePin={handleTogglePin}
+                          onDeleteWorktree={handleDeleteWorktree}
+                          error={projectErrors[String(project.id)] ?? null}
+                          activeSpecId={activeSpecId}
+                          onOpenSpec={handleOpenSpec}
+                        />
+                      </Fragment>
+                    ))
+                  )}
+                  {/* Below the tree, this machine's conversations in play across projects. */}
+                  {!sidebarFocus && <RecentConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />}
+                </div>
               </MachinePage>
               {pages.map((machine) => (
                 <MachinePage key={machine.nodeId} shown={machine.nodeId === shownNodeId}>
-                  <RemoteMachineTree
-                    machine={machine}
-                    activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId !== machine.nodeId ? null : activeWorkspaceId}
-                    renderWorkspace={(nodeId, workspace, projectId, isActive) => (
-                      <WorkspaceEntry
-                        key={workspace.id}
-                        workspace={workspace}
-                        projectId={projectId}
-                        nodeId={nodeId}
-                        isActive={isActive}
-                        onSelectWorkspace={(workspaceId, id) => handleSelectRemoteWorkspace(nodeId, workspaceId, id)}
-                        onNewChatInWorkspace={(workspaceId, id) => handleNewChatInRemoteWorkspace(nodeId, workspaceId, id)}
-                        onOpenChat={(chat, workspaceId) => handleOpenRemoteChat(nodeId, chat, workspaceId, projectId)}
-                      />
-                    )}
-                  />
+                  <div className="space-y-0.5 pb-3">
+                    <RemoteMachineTree
+                      machine={machine}
+                      activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId !== machine.nodeId ? null : activeWorkspaceId}
+                      renderWorkspace={(nodeId, workspace, projectId, isActive) => (
+                        <WorkspaceEntry
+                          key={workspace.id}
+                          workspace={workspace}
+                          projectId={projectId}
+                          nodeId={nodeId}
+                          isActive={isActive}
+                          onSelectWorkspace={(workspaceId, id) => handleSelectRemoteWorkspace(nodeId, workspaceId, id)}
+                          onNewChatInWorkspace={(workspaceId, id) => handleNewChatInRemoteWorkspace(nodeId, workspaceId, id)}
+                          onOpenChat={(chat, workspaceId) => handleOpenRemoteChat(nodeId, chat, workspaceId, projectId)}
+                        />
+                      )}
+                    />
+                  </div>
                 </MachinePage>
               ))}
             </div>
           </div>
-        </SidebarPanel>
+        </section>
+      </ScrollArea>
 
-        {/* The channel list: the panel's content on Channels, and what floats
-            out of the rail's # when the panel is collapsed. */}
-        <SidebarPanel shown {...panelProps("channels", channelsLabel)} data-testid="channel-list">
-          <ChannelList shown={channelListShown} onNavigate={closeAfterNavigate} />
-        </SidebarPanel>
-        {destinations.map(({ kind, List, label }) => (
-          <SidebarPanel key={kind} {...panelProps(kind, label)} data-testid={`${kind}-list`} shown={shownKind === kind}>
-            <List shown={!overlayOpen && shownKind === kind && (panelShown || collapsed)} onNavigate={closeAfterNavigate} />
-          </SidebarPanel>
-        ))}
-      </div>
-
+      {/* The foot: Settings, then the app-level status (a pending update, the account's quota). */}
+      <footer
+        aria-label="Account usage and settings"
+        className={cn("flex shrink-0 items-center gap-1 border-t border-border/40 px-2 pt-2", bottomInset)}
+      >
+        <button
+          type="button"
+          data-testid="settings-button"
+          onClick={() => openPage({ kind: "settings" })}
+          className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-sm text-foreground/85 transition-colors outline-none hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+        >
+          <Settings className="size-4 shrink-0 text-foreground/70" strokeWidth={1.75} />
+          <span className="truncate">{intl.formatMessage({ id: "sidebar.settings", defaultMessage: "Settings" })}</span>
+        </button>
+        <UpdateReadyPill />
+        <AccountUsageRail className="flex-row" />
+        {machine && <MachineSwitcher machine={machine} />}
+      </footer>
     </div>
   )
-}
-
-
-function SidebarPanel({ shown, children, ...props }: ComponentProps<"div"> & { shown: boolean }) {
-  const [visited, setVisited] = useState(shown)
-  if (shown && !visited) setVisited(true)
-  return <div {...props}>{visited && children}</div>
 }
