@@ -1,9 +1,13 @@
-import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { useTransform } from "motion/react"
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { motion, useTransform, type MotionValue } from "motion/react"
 import { useIntl } from "react-intl"
-import { PanelLeft } from "lucide-react"
-import { sidebarPanelShown, useAppShellStore, useSidebarPanelShown } from "@/stores/app-shell-store"
+import { ChevronLeft, ChevronRight, PanelLeft } from "lucide-react"
+import { useAppShellStore, useSidebarShown } from "@/stores/app-shell-store"
 import { useNavigationStore } from "@/stores/navigation-store"
+import { goForward, useNavigationHistory } from "@/stores/navigation-history"
+import { navigateBack } from "@/lib/shortcuts/commands"
+import { formatAccelerator } from "@/lib/shortcuts/accelerator"
+import { useShortcutsStore } from "@/stores/shortcuts-store"
 import { ProjectSidebar } from "@/components/project/ProjectSidebar"
 import type { Notification } from "@/types/notification"
 import type { OpenChat } from "@/lib/active-conversations"
@@ -11,16 +15,20 @@ import { cn } from "@/lib/utils"
 import { LeftSidebar } from "./LeftSidebar"
 import {
   CENTER_CONTENT_MIN_WIDTH,
+  HISTORY_BUTTON_GAP,
+  HISTORY_BUTTONS_MIN_LEFT,
+  HISTORY_BUTTONS_RIGHT_INSET,
+  HISTORY_BUTTONS_WIDTH,
   LEFT_SIDEBAR_CENTER_RESERVE,
   LEFT_SIDEBAR_DEFAULT_WIDTH,
   LEFT_SIDEBAR_MIN_WIDTH,
-  LEFT_SIDEBAR_RAIL_WIDTH,
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
   SIDEBAR_TOGGLE_LEFT,
   TITLEBAR_TOGGLE_CLEARANCE,
 } from "./constants"
 import { TitlebarClearanceContext } from "./TitlebarRow"
 import { usePanelAnimation } from "./use-panel-animation"
+import { useSidebarAttention } from "./use-sidebar-attention"
 
 /*
  * The sidebar's collapsed flag is read here and in SidebarToggle only, never
@@ -38,18 +46,12 @@ interface AppSidebarProps {
 }
 
 export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotification, onOpenChat, children }: AppSidebarProps) {
-  // The panel is out only on the workspace views (or when the toggle asked for
-  // it elsewhere); everywhere else the rail is all there is.
-  const panelShown = useSidebarPanelShown()
+  const shown = useSidebarShown()
   const setSidebarCollapsed = useAppShellStore((s) => s.setSidebarCollapsed)
   const [width, setWidth] = useState(LEFT_SIDEBAR_DEFAULT_WIDTH)
   const previousWindowWidth = useRef(Infinity)
-  // `width` is the panel's; the rail is always there on top of it.
   const maxWidth = __APP_TARGET__ === "electron"
-    ? `max(${LEFT_SIDEBAR_RAIL_WIDTH + LEFT_SIDEBAR_MIN_WIDTH}px, calc(100vw - ${LEFT_SIDEBAR_CENTER_RESERVE}px))`
-    : undefined
-  const panelMaxWidth = __APP_TARGET__ === "electron"
-    ? `max(${LEFT_SIDEBAR_MIN_WIDTH}px, calc(100vw - ${LEFT_SIDEBAR_CENTER_RESERVE + LEFT_SIDEBAR_RAIL_WIDTH}px))`
+    ? `max(${LEFT_SIDEBAR_MIN_WIDTH}px, calc(100vw - ${LEFT_SIDEBAR_CENTER_RESERVE}px))`
     : undefined
 
   useLayoutEffect(() => {
@@ -62,13 +64,13 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
       if (!shrinking) return
 
       const shell = useAppShellStore.getState()
-      const shown = sidebarPanelShown(shell, useNavigationStore.getState().main)
-      const sidebarWidth = LEFT_SIDEBAR_RAIL_WIDTH + (shown ? width : 0)
+      const open = !shell.sidebarCollapsed
+      const sidebarWidth = open ? width : 0
       const splitMinWidth = sidebarWidth + CENTER_CONTENT_MIN_WIDTH + RIGHT_PANEL_AUTO_CLOSE_BELOW
       if (shell.rightPanelOpen && !shell.rightPanelExpanded && windowWidth < splitMinWidth) {
         shell.setRightPanelOpen(false)
       }
-      if (shown && windowWidth < LEFT_SIDEBAR_RAIL_WIDTH + LEFT_SIDEBAR_MIN_WIDTH + LEFT_SIDEBAR_CENTER_RESERVE) {
+      if (open && windowWidth < LEFT_SIDEBAR_MIN_WIDTH + LEFT_SIDEBAR_CENTER_RESERVE) {
         shell.setSidebarCollapsed(true)
       }
     }
@@ -78,34 +80,21 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
     return () => window.removeEventListener("resize", handleWindowResize)
   }, [width])
 
-  const { progress, collapsed: rail } = usePanelAnimation({
+  const { progress, collapsed: closed } = usePanelAnimation({
     size: width,
-    isVisible: panelShown,
+    isVisible: shown,
   })
-  const animatedWidth = useTransform(progress, (value) =>
-    LEFT_SIDEBAR_RAIL_WIDTH + value * width
-  )
+  const animatedWidth = useTransform(progress, (value) => value * width)
   const titlebarClearance = useTransform(animatedWidth, (value) =>
     Math.max(0, TITLEBAR_TOGGLE_CLEARANCE - value)
   )
 
   return (
     <TitlebarClearanceContext.Provider value={titlebarClearance}>
-      {/* With only the rail left it is canvas-coloured with no edge line, so a
-          page's own left gutter reads as extra rail: the icons sat 16px from
-          the window edge but 32px from the board. Pages that run edge to edge
-          take their left padding from this (0 here; 1rem fallback elsewhere).
-          Keyed to where the panel is going, not to the end of its animation:
-          switched at the end, the Board slid left with the closing panel and
-          then jumped another 16px. Not eased either: a custom property on this
-          root restyles the whole app on every frame (~7ms). */}
-      <div
-        className={cn("flex h-full w-full", panelShown ? "bg-sidebar" : "bg-background")}
-        style={panelShown ? undefined : { "--rail-page-gutter": "0px" } as CSSProperties}
-      >
+      <div className={cn("flex h-full w-full", shown ? "bg-sidebar" : "bg-background")}>
         <LeftSidebar
-          isOpen={panelShown}
-          rail={rail}
+          isOpen={shown}
+          closed={closed}
           animatedWidth={animatedWidth}
           maxWidth={maxWidth}
           progress={progress}
@@ -113,52 +102,136 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
           onClose={() => setSidebarCollapsed(true)}
         >
           <ProjectSidebar onOpenSpec={onOpenSpec} onOpenNotification={onOpenNotification} onOpenChat={onOpenChat}
-            panelShown={panelShown} collapsed={rail} width={width} maxWidth={panelMaxWidth} />
+            width={width} maxWidth={maxWidth} />
         </LeftSidebar>
         <div
           className={cn(
             "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
-            panelShown &&
+            shown &&
               "rounded-l-2xl after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-l-2xl after:border-y after:border-l after:border-border/50 dark:after:border-border/35"
           )}
         >
           {children}
         </div>
       </div>
+      {/* After the titlebars: see TitlebarCornerControls. */}
+      <TitlebarCornerControls sidebarWidth={animatedWidth} />
     </TitlebarClearanceContext.Provider>
   )
 })
 
+const cornerButtonClassName =
+  "no-drag pointer-events-auto relative flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40"
+
 /**
- * Pinned at the window's top-left and mounted once, so it never moves or
- * remounts while the sidebar animates. Render it after every titlebar: native
- * drag hit-testing follows DOM order, so a `drag-region` placed later would
- * cover its `no-drag`.
+ * The sidebar toggle and Back / Forward, mounted once so they never remount
+ * while the sidebar animates: the toggle stays pinned at the window's top-left,
+ * Back / Forward ride the sidebar's right edge. Rendered after every titlebar:
+ * native drag hit-testing follows DOM order, so a `drag-region` placed later
+ * would cover their `no-drag`.
  */
-export function SidebarToggle() {
+function TitlebarCornerControls({ sidebarWidth }: { sidebarWidth: MotionValue<number> }) {
+  const historyLeft = useTransform(sidebarWidth, (width) =>
+    Math.max(HISTORY_BUTTONS_MIN_LEFT, width - HISTORY_BUTTONS_RIGHT_INSET - HISTORY_BUTTONS_WIDTH)
+  )
+  return (
+    <>
+      <div className="no-drag absolute top-0 z-50 flex h-10 items-center" style={{ left: SIDEBAR_TOGGLE_LEFT }}>
+        <SidebarToggle />
+      </div>
+      <motion.div
+        className="no-drag absolute top-0 z-50 flex h-10 items-center"
+        style={{ left: historyLeft, gap: HISTORY_BUTTON_GAP }}
+      >
+        <HistoryButtons />
+      </motion.div>
+    </>
+  )
+}
+
+/** "Back (⌘[)": the label, with the key bound to it now, if any. */
+function useLabelWithShortcut(commandId: string, label: string): string {
+  const key = useShortcutsStore((s) => s.keysFor(commandId)[0])
+  const shortcut = key ? formatAccelerator(key) : ""
+  return shortcut ? `${label} (${shortcut})` : label
+}
+
+function HistoryButtons() {
   const intl = useIntl()
-  const panelShown = useSidebarPanelShown()
+  const canGoBack = useNavigationHistory((s) => s.canGoBack)
+  const canGoForward = useNavigationHistory((s) => s.canGoForward)
+  // Back from Settings closes it, though the buttons are hidden under it.
+  const pageOpen = useNavigationStore((s) => s.pages.length > 0)
+  const backLabel = intl.formatMessage({ id: "titlebar.back", defaultMessage: "Back" })
+  const forwardLabel = intl.formatMessage({ id: "titlebar.forward", defaultMessage: "Forward" })
+  const backTitle = useLabelWithShortcut("navigateBack", backLabel)
+  const forwardTitle = useLabelWithShortcut("navigateForward", forwardLabel)
+
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="navigate-back"
+        aria-label={backLabel}
+        title={backTitle}
+        disabled={!canGoBack && !pageOpen}
+        onClick={navigateBack}
+        className={cornerButtonClassName}
+      >
+        <ChevronLeft className="size-4" />
+      </button>
+      <button
+        type="button"
+        data-testid="navigate-forward"
+        aria-label={forwardLabel}
+        title={forwardTitle}
+        disabled={!canGoForward || pageOpen}
+        onClick={goForward}
+        className={cornerButtonClassName}
+      >
+        <ChevronRight className="size-4" />
+      </button>
+    </>
+  )
+}
+
+/** With the sidebar collapsed it carries a dot when something in the sidebar wants the user. */
+function SidebarToggle() {
+  const intl = useIntl()
+  const shown = useSidebarShown()
   const toggleSidebar = useAppShellStore((s) => s.toggleSidebar)
-  const label = !panelShown
+  const label = !shown
     ? intl.formatMessage({ id: "app.expandSidebar", defaultMessage: "Expand sidebar" })
     : intl.formatMessage({ id: "sidebar.collapse", defaultMessage: "Collapse sidebar" })
 
   return (
-    <div
-      className="no-drag absolute top-0 z-50 flex h-10 w-6 items-center"
-      style={{ left: SIDEBAR_TOGGLE_LEFT }}
+    <button
+      type="button"
+      data-testid="toggle-sidebar"
+      aria-label={label}
+      aria-expanded={shown}
+      title={label}
+      onClick={toggleSidebar}
+      className={cornerButtonClassName}
     >
-      <button
-        type="button"
-        data-testid="toggle-sidebar"
-        aria-label={label}
-        aria-expanded={panelShown}
-        title={label}
-        onClick={toggleSidebar}
-        className="no-drag pointer-events-auto flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <PanelLeft className="size-4 -translate-y-px" />
-      </button>
-    </div>
+      <PanelLeft className="size-4 -translate-y-px" />
+      {!shown && <SidebarAttentionDot />}
+    </button>
+  )
+}
+
+/** Its own component: the counts behind it follow every turn and inbox event. */
+function SidebarAttentionDot() {
+  const attention = useSidebarAttention()
+  if (!attention) return null
+  return (
+    <span
+      data-testid="sidebar-attention-dot"
+      aria-hidden
+      className={cn(
+        "absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-background animate-in fade-in duration-150",
+        attention === "action" ? "bg-accent-warm" : "bg-tint",
+      )}
+    />
   )
 }

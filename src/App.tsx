@@ -7,7 +7,7 @@ import { createPortal } from "react-dom"
 import { Z_FULL_PAGE } from "@/lib/z-index"
 import { AnnotationEditorHost } from "@/components/browser/AnnotationEditorHost"
 
-import { AppSidebar, SidebarToggle } from "@/components/app-shell/AppSidebar"
+import { AppSidebar } from "@/components/app-shell/AppSidebar"
 import { KeepAliveView } from "@/components/app-shell/KeepAliveView"
 import { ThemeHost } from "@/components/app-shell/ThemeHost"
 import { TopBarControls } from "@/components/app-shell/TopBarControls"
@@ -19,7 +19,7 @@ import { AppShell } from "@/components/app-shell/AppShell"
 import { useGlobalShortcuts } from "@/lib/shortcuts/useGlobalShortcuts"
 import { SettingsPage } from "@/components/settings/SettingsPage"
 import { CronjobPage } from "@/components/cronjob/CronjobPage"
-import { AppsPage } from "@/components/mcp-apps/AppsNav"
+import { AppsView } from "@/components/mcp-apps/AppsNav"
 import { useAppLinks } from "@/lib/mcp-app-navigation"
 import { PluginsPage } from "@/components/plugins/PluginsPage"
 import { BoardPage } from "@/components/channel/BoardPage"
@@ -28,6 +28,7 @@ import { AssistantPage } from "@/components/assistant/AssistantPage"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
 import { useTrayCommands } from "@/hooks/useTrayCommands"
+import { useBackForwardNavigation } from "@/hooks/useBackForwardNavigation"
 import { useInboxStream } from "@/hooks/useInboxStream"
 import { useTaskStream } from "@/hooks/useTaskStream"
 import { useProjectTreeStream } from "@/hooks/useProjectTreeStream"
@@ -228,6 +229,8 @@ export default function App() {
   // (src/lib/shortcuts/commands.ts) so Settings → Keyboard shortcuts can rebind
   // them. Panel toggles, new-tab shortcuts and ⌘W all live there.
   useGlobalShortcuts()
+  // Back / Forward: the titlebar buttons, ⌘[ / ⌘] and the mouse's side buttons.
+  useBackForwardNavigation()
 
   const activeTab = useMemo(
     () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0],
@@ -377,7 +380,7 @@ export default function App() {
           <KeepAliveView mounted={visited.has('schedule')} active={mainView.kind === 'schedule'} visible={mainView.kind === 'schedule' && !isPageOpen}>
             <CronjobPage onOpenChat={openChatFromPage} />
           </KeepAliveView>
-          {mainView.kind === 'apps' && <AppsPage selection={mainView.selection} />}
+          {mainView.kind === 'apps' && <AppsView selection={mainView.selection} />}
           <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>
             <PluginsPage />
           </KeepAliveView>
@@ -488,8 +491,6 @@ export default function App() {
       >
         <TopBarControls />
       </div>
-      {/* After the titlebars: see SidebarToggle. */}
-      <SidebarToggle />
     </div>
 
     </>

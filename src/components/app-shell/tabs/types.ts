@@ -58,6 +58,12 @@ export type TabPayload =
    */
   | { type: 'workflow' }
   | ({ type: 'mcp-app' } & import('@/lib/mcp-app-navigation').AppSelection)
+  /**
+   * The new-tab page: an address bar ("search files or enter a URL") over tiles
+   * for the other tab types. It never lives long — whatever it opens takes its
+   * slot (`replaceTab`), like codex's new tab. See NewTabPage.
+   */
+  | { type: 'new-tab' }
   | { type: 'placeholder'; label: string }
 
 export type TabType = TabPayload["type"]

@@ -13,7 +13,7 @@ const localStorage = {
 vi.stubGlobal("window", { localStorage })
 vi.stubGlobal("localStorage", localStorage)
 
-const { useAppShellStore, panelOfView, sidebarPanelShown } = await import("./app-shell-store")
+const { useAppShellStore, sidebarShown } = await import("./app-shell-store")
 const { useSessionPanelStore } = await import("./session-panel-store")
 
 describe("right panel and session panel", () => {
@@ -207,75 +207,35 @@ describe("workspace preview history", () => {
   })
 })
 
-describe("sidebar panel follows the view", async () => {
-  const { sidebarPanelShown } = await import("./app-shell-store")
+describe("sidebar", async () => {
   const { useNavigationStore } = await import("./navigation-store")
-  const shown = () => sidebarPanelShown(useAppShellStore.getState(), useNavigationStore.getState().main)
+  const shown = () => sidebarShown(useAppShellStore.getState())
 
   beforeEach(() => {
-    useAppShellStore.setState({ sidebarCollapsed: false, sidebarPeekView: null })
+    useAppShellStore.setState({ sidebarCollapsed: false })
     useNavigationStore.getState().showWorkbench()
   })
 
-  it("makes way off the workspace views and comes back with them", () => {
+  it.each([
+    { kind: "assistant" },
+    { kind: "board", view: "board" },
+    { kind: "board", view: "channels" },
+    { kind: "schedule" },
+    { kind: "plugins" },
+    { kind: "apps" },
+    { kind: "spec", taskId: 1, projectId: 1 },
+  ] as const)("stays out on $kind: it is the navigation on every view", (view) => {
+    useNavigationStore.getState().showMain(view)
     expect(shown()).toBe(true)
-    useNavigationStore.getState().showMain({ kind: "board", view: "board" })
-    expect(shown()).toBe(false)
-    useNavigationStore.getState().showMain({ kind: "spec", taskId: 1, projectId: 1 })
-    expect(shown()).toBe(true)
-    // Nothing the user chose changed along the way.
-    expect(useAppShellStore.getState().sidebarCollapsed).toBe(false)
   })
 
-  it("peeks on the view the toggle was used on, until the next navigation", () => {
-    useNavigationStore.getState().showMain({ kind: "assistant" })
-    useAppShellStore.getState().toggleSidebar()
-    expect(shown()).toBe(true)
-    useNavigationStore.getState().showMain({ kind: "board", view: "board" })
-    expect(shown()).toBe(false)
-  })
-
-  it("comes out on Channels, whose channel list it holds, and collapses there with the toggle", () => {
-    useNavigationStore.getState().showMain({ kind: "board", view: "channels" })
-    expect(shown()).toBe(true)
+  it("collapses and comes back with the toggle, whatever the view", () => {
     useAppShellStore.getState().toggleSidebar()
     expect(shown()).toBe(false)
-    // The collapse is the user's standing choice, like on the workspace views.
-    expect(useAppShellStore.getState().sidebarCollapsed).toBe(true)
-    useNavigationStore.getState().showWorkbench()
-    expect(shown()).toBe(false)
-  })
-
-  it("hides a peek without collapsing the workspace's panel", () => {
-    useNavigationStore.getState().showMain({ kind: "assistant" })
-    const { toggleSidebar } = useAppShellStore.getState()
-    toggleSidebar()
-    toggleSidebar()
-    expect(shown()).toBe(false)
-    useNavigationStore.getState().showWorkbench()
-    expect(shown()).toBe(true)
-  })
-
-  it("opens from collapsed on a non-workspace view as a peek", () => {
-    useAppShellStore.setState({ sidebarCollapsed: true })
     useNavigationStore.getState().showMain({ kind: "board", view: "board" })
+    expect(shown()).toBe(false)
     useAppShellStore.getState().toggleSidebar()
     expect(shown()).toBe(true)
     expect(useAppShellStore.getState().sidebarCollapsed).toBe(false)
-  })
-
-  it("collapses on a workspace view", () => {
-    useAppShellStore.getState().toggleSidebar()
-    expect(shown()).toBe(false)
-    expect(useAppShellStore.getState().sidebarCollapsed).toBe(true)
   })
 })
-
-it.each([["schedule", "schedule"], ["plugins", "plugins"], ["apps", "apps"]] as const)(
-  "%s owns the %s panel and follows the shared collapse preference", (kind, panel) => {
-    expect(panelOfView({kind})).toBe(panel)
-    for (const sidebarCollapsed of [false,true]) {
-      expect(sidebarPanelShown({sidebarCollapsed, sidebarPeekView:null}, {kind})).toBe(!sidebarCollapsed)
-    }
-  },
-)

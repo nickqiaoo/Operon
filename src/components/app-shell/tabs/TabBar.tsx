@@ -11,6 +11,9 @@ import { CloseSideChatDialog } from "./CloseSideChatDialog"
 import type { PanelId, Tab } from "./types"
 import { TabBarItem } from "./TabBarItem"
 import { NewTabMenu } from "./NewTabMenu"
+import { openNewTabPage } from "./tab-entries"
+import { Plus } from "lucide-react"
+import { useIntl } from "react-intl"
 import { TitlebarRow } from "../TitlebarRow"
 
 interface TabBarProps {
@@ -34,13 +37,17 @@ interface TabBarProps {
 /**
  * Horizontal tab strip. Wraps tabs in a SortableContext (within-bar reorder)
  * and registers the whole strip as a droppable so cross-panel drags can land
- * here. The "+" button is a Radix DropdownMenu that lets the user pick which
- * kind of tab to open (NewTabMenu).
+ * here. On the right panel "+" opens a new-tab page (address bar + tiles, like
+ * codex); the bottom panel keeps the menu (NewTabMenu), where a shell is all
+ * anyone reaches for.
  */
 export function TabBar({ panelId, accessory, dragRegion, titlebarInset, className }: TabBarProps) {
   // Not `panel.tabs` — the browser is scoped to the active conversation, so the strip
   // shows only the pages in scope. See use-visible-tabs.ts.
+  const intl = useIntl()
   const { tabs, activeTabId } = useVisiblePanelTabs(panelId)
+  // The page "+" would open is already in front: a second "+" beside it is noise.
+  const onNewTabPage = tabs.find((t) => t.tabId === activeTabId)?.payload.type === "new-tab"
   const activateTab = useTabsStore((s) => s.activateTab)
   const closeTab = useTabsStore((s) => s.closeTab)
 
@@ -116,9 +123,26 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
           ))}
         </div>
       </SortableContext>
-      <div className="no-drag flex shrink-0 items-center">
-        <NewTabMenu panelId={panelId} />
-      </div>
+      {panelId === "right" ? (
+        !onNewTabPage && (
+          <div className="no-drag flex shrink-0 items-center">
+            <button
+              type="button"
+              aria-label={intl.formatMessage({ id: "tab.newTab", defaultMessage: "New tab" })}
+              title={intl.formatMessage({ id: "tab.newTab", defaultMessage: "New tab" })}
+              data-testid={`new-tab-trigger-${panelId}`}
+              onClick={() => openNewTabPage(panelId)}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent-hover hover:text-foreground"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )
+      ) : (
+        <div className="no-drag flex shrink-0 items-center">
+          <NewTabMenu panelId={panelId} />
+        </div>
+      )}
       {accessory && (
         <div className="no-drag ml-auto flex shrink-0 items-center">{accessory}</div>
       )}

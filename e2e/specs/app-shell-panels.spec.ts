@@ -100,9 +100,9 @@ test('right panel opens and closes from the top-bar toggle', async ({ page }) =>
   await page.getByTestId('toggle-right-panel').first().click()
   await expect.poll(async () => (await panels(page))?.right.open).toBe(true)
 
-  // An empty panel surfaces the quick-pick rows instead of a blank pane.
+  // An empty panel shows the new-tab page instead of a blank pane.
   const rightPanel = page.locator('[data-app-shell-focus-area="right-panel"]')
-  await expect(rightPanel.getByTestId('empty-panel-card-browser')).toBeVisible()
+  await expect(rightPanel.getByTestId('new-tab-address')).toBeVisible()
 
   await page.getByTestId('toggle-right-panel').first().click()
   await expect.poll(async () => (await panels(page))?.right.open).toBe(false)
@@ -165,30 +165,31 @@ test('narrowing the desktop window shrinks and closes the right panel before the
   const left = page.getByTestId('left-sidebar')
 
   await rightToggle.click()
-  await right.getByTestId('empty-panel-card-browser').click()
+  await right.getByTestId('new-tab-address').fill('about:blank')
+  await right.getByTestId('new-tab-address').press('Enter')
   const browserTab = right.getByTestId('panel-tab')
   await expect(browserTab).toBeVisible()
   await expect.poll(async () => (await right.boundingBox())?.width).toBe(720)
 
-  // 1080 - 292 (52px rail + 240px panel) - 360 center reserve.
+  // 1080 - 260 sidebar - 360 center reserve.
   await page.setViewportSize({ width: 1080, height: 820 })
-  await expect.poll(async () => (await right.boundingBox())?.width).toBe(428)
+  await expect.poll(async () => (await right.boundingBox())?.width).toBe(460)
   await expect(leftToggle).toHaveAttribute('aria-expanded', 'true')
 
   // One pixel below the sidebar, center reserve, and right-panel close threshold.
-  await page.setViewportSize({ width: 971, height: 820 })
+  await page.setViewportSize({ width: 939, height: 820 })
   await expect(rightToggle).toHaveAttribute('aria-pressed', 'false')
   await expect(browserTab).toBeHidden()
   await expect(leftToggle).toHaveAttribute('aria-expanded', 'true')
 
-  // Capped at 100vw - 420 once that is under the full 292.
-  await page.setViewportSize({ width: 710, height: 820 })
-  await expect.poll(async () => (await left.boundingBox())?.width).toBe(290)
+  // Capped at 100vw - 420 once that is under the full 260.
+  await page.setViewportSize({ width: 670, height: 820 })
+  await expect.poll(async () => (await left.boundingBox())?.width).toBe(250)
 
-  // Below rail + panel minimum + center reserve (52 + 232 + 420) it collapses.
-  await page.setViewportSize({ width: 703, height: 820 })
+  // Below the sidebar minimum + center reserve (232 + 420) it collapses, all the way.
+  await page.setViewportSize({ width: 651, height: 820 })
   await expect(leftToggle).toHaveAttribute('aria-expanded', 'false')
-  await expect.poll(async () => (await left.boundingBox())?.width).toBe(52)
+  await expect.poll(() => left.evaluate(element => element.getBoundingClientRect().width)).toBe(0)
 
   await page.setViewportSize({ width: 480, height: 820 })
   await expect(rightToggle).toHaveAttribute('aria-pressed', 'false')
@@ -208,10 +209,10 @@ test('narrowing the desktop window shrinks and closes the right panel before the
   await expect.poll(async () => (await right.boundingBox())?.width).toBe(720)
 
   await leftToggle.click()
-  await expect.poll(async () => (await left.boundingBox())?.width).toBe(292)
+  await expect.poll(async () => (await left.boundingBox())?.width).toBe(260)
   await page.setViewportSize({ width: 480, height: 820 })
   await expect(rightToggle).toHaveAttribute('aria-pressed', 'false')
-  await expect.poll(async () => (await left.boundingBox())?.width).toBe(52)
+  await expect.poll(() => left.evaluate(element => element.getBoundingClientRect().width)).toBe(0)
 })
 
 test('bottom panel toggles with the keyboard shortcut', async ({ page }) => {
@@ -241,43 +242,55 @@ test('right panel toggles with the keyboard shortcut', async ({ page }) => {
   await expect.poll(async () => (await panels(page))?.right.open).toBe(false)
 })
 
-test('empty right panel surfaces the four new-tab quick picks', async ({ page }) => {
+test('empty right panel surfaces the new-tab tiles', async ({ page }) => {
   await waitWorkspaceActive(page)
 
   await page.getByTestId('toggle-right-panel').first().click()
   await expect.poll(async () => (await panels(page))?.right.open).toBe(true)
 
   const rightPanel = page.locator('[data-app-shell-focus-area="right-panel"]')
-  for (const type of ['workspace-browser', 'review', 'browser', 'terminal']) {
+  for (const type of ['workspace-browser', 'review', 'terminal']) {
     await expect(rightPanel.getByTestId(`empty-panel-card-${type}`)).toBeVisible()
   }
+  // No browser tile: the address bar is how a browser opens.
+  await expect(rightPanel.getByTestId('empty-panel-card-browser')).toHaveCount(0)
+  await expect(rightPanel.getByTestId('new-tab-address')).toBeVisible()
 
-  // Browser + Terminal never require a workspace.
-  await expect(rightPanel.getByTestId('empty-panel-card-browser')).toBeEnabled()
+  // Terminal never requires a workspace.
   await expect(rightPanel.getByTestId('empty-panel-card-terminal')).toBeEnabled()
   // With the seeded workspace active, the workspace-gated picks are enabled too.
   await expect(rightPanel.getByTestId('empty-panel-card-workspace-browser')).toBeEnabled()
   await expect(rightPanel.getByTestId('empty-panel-card-review')).toBeEnabled()
 })
 
-test('the new-tab menu lists the available tab kinds', async ({ page }) => {
+test('"+" opens a new-tab page that becomes a browser tab on Enter', async ({ page }) => {
   await page.getByTestId('toggle-right-panel').first().click()
   await expect.poll(async () => (await panels(page))?.right.open).toBe(true)
 
   await page.getByTestId('new-tab-trigger-right').click()
+  await expect.poll(async () => (await panels(page))?.right.tabs.map((t) => t.type)).toEqual(['new-tab'])
+  // The "+" steps aside while the page it opens is in front.
+  await expect(page.getByTestId('new-tab-trigger-right')).toHaveCount(0)
 
-  // Dropdown items render in a portal; both workspace-free kinds are present.
-  await expect(page.getByTestId('new-tab-item-browser')).toBeVisible()
-  await expect(page.getByTestId('new-tab-item-terminal')).toBeVisible()
+  const rightPanel = page.locator('[data-app-shell-focus-area="right-panel"]')
+  const address = rightPanel.getByTestId('new-tab-address')
+  await expect(address).toBeFocused()
+  await address.fill('about:blank')
+  await address.press('Enter')
+
+  // Replaced in place: still one tab, now a browser.
+  await expect.poll(async () => (await panels(page))?.right.tabs.map((t) => t.type)).toEqual(['browser'])
+  await expect(page.getByTestId('new-tab-trigger-right')).toBeVisible()
 })
 
-test('opening a browser tab from the empty state adds it to the right panel', async ({ page }) => {
+test('entering an address on the empty state adds a browser tab to the right panel', async ({ page }) => {
   await page.getByTestId('toggle-right-panel').first().click()
   await expect.poll(async () => (await panels(page))?.right.open).toBe(true)
 
   const rightPanel = page.locator('[data-app-shell-focus-area="right-panel"]')
-  // Browser is the workspace-free pick, so it works without a seeded repo.
-  await rightPanel.getByTestId('empty-panel-card-browser').click()
+  // The address bar needs no workspace, so it works without a seeded repo.
+  await rightPanel.getByTestId('new-tab-address').fill('about:blank')
+  await rightPanel.getByTestId('new-tab-address').press('Enter')
 
   // The tab lands in the right panel's stack with the right payload type, and
   // the empty-state cards give way to a real tab-bar item.
@@ -285,6 +298,6 @@ test('opening a browser tab from the empty state adds it to the right panel', as
   const opened = await panels(page)
   expect(opened?.right.tabs[0]?.type).toBe('browser')
   await expect(rightPanel.getByTestId('panel-tab').first()).toBeVisible()
-  // The empty-state quick picks unmount once the panel holds a tab.
-  await expect(rightPanel.getByTestId('empty-panel-card-browser')).toHaveCount(0)
+  // The empty-state page unmounts once the panel holds a tab.
+  await expect(rightPanel.getByTestId('new-tab-page')).toHaveCount(0)
 })

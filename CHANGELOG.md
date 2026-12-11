@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.6.20] - 2026-12-11
+
+### Added
+
+- Back and Forward across the whole app — titlebar buttons beside the sidebar, ⌘[ / ⌘], and a mouse's side buttons — sharing one history across pages, workspaces, and chats.
+- A new-tab page in the right panel: type an address or a search, with suggestions from pages you have opened, or pick a tile to open that kind of tab. Whatever it opens takes the page's place.
+- The sidebar toggle carries a dot while the sidebar is collapsed, amber when something waits on you and tinted when there is something unread.
+- The Schedule page lists every scheduled task in one searchable table, and a task's page leads back to it.
+- The Plugins page has its own Plugins, Skills, and Installed sections; Installed lists every plugin with an on/off switch, including those installed from your own sources.
+- The Channels page keeps its channel list in a column beside the conversation.
+
+### Changed
+
+- The sidebar is one column — the app's destinations on top, the project tree below, Settings and account usage at the foot — and collapses away entirely instead of leaving an icon rail. Rows are named, so the tooltips are gone.
+- The in-app browser toolbar is rebuilt: navigation shares one pill, each other control is a round chip, and the address sits centred without its scheme. A bare host opens over https (http for local addresses), and anything that is not an address becomes a web search.
+- The machine switcher moved to the sidebar's foot and opens upward.
+- The session panel's background tasks card sits directly under the context and usage cards, next to what the session is spending.
+
+### Fixed
+
+- File edits and writes made by the framework's built-in tools show their file and diff in chat, whether the tool names the path as `path`, `file_path`, or `filePath`.
+
 ## [1.6.19] - 2026-12-10
 
 ### Added

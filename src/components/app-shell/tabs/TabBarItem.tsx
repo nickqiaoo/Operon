@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   MessageSquarePlus,
   Globe,
+  Plus,
   Shapes,
   SquareTerminal,
   Workflow as WorkflowIcon,
@@ -65,6 +66,8 @@ function getTabIcon(payload: TabPayload): LucideIcon {
       return Shapes
     case "workflow":
       return WorkflowIcon
+    case "new-tab":
+      return Plus
     case "placeholder":
       return SquareTerminal
   }

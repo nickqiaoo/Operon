@@ -58,6 +58,25 @@ function activeChatForSideChat(): { chat: ChatRef; providerId?: string } | null 
   return { chat: chatRefOfTab(tab) ?? { chatId: tab.chatId }, providerId: tab.providerId }
 }
 
+/**
+ * A browser tab on `url` ("" = the local-servers landing page).
+ *
+ * The browser panel is scoped to the conversation, so a page you open by hand
+ * belongs to whichever chat is active — same as codex, where the browser sidebar
+ * *is* that conversation's browser. This is also what lets its agent see the page
+ * (`browser.user.openTabs()` → `claimTab`). No active chat → ownerless: it stays
+ * yours and no agent can touch it.
+ */
+export function buildBrowserTab(url: string): Tab {
+  const id = counter()
+  return {
+    tabId: `browser:${id}`,
+    title: url === "" ? "New tab" : url,
+    isClosable: true,
+    payload: { type: "browser", instanceId: id, url, chatId: browserScopeChatId() },
+  }
+}
+
 const nextTerminalTitle = (tabs: readonly Tab[]): string => {
   const usedNumbers = new Set<number>()
   for (const tab of tabs) {
@@ -107,26 +126,8 @@ export const newTabEntries: MenuEntry[] = [
     label: M.browserLabel,
     icon: Globe,
     requiresWorkspace: false,
-    build: () => {
-      const id = counter()
-      return {
-        tabId: `browser:${id}`,
-        title: "New tab",
-        isClosable: true,
-        payload: {
-          // Empty URL → the browser opens on the local-servers landing page.
-          type: "browser",
-          instanceId: id,
-          url: "",
-          // The browser panel is scoped to the conversation, so a page you open by
-          // hand belongs to whichever chat is active — same as codex, where the
-          // browser sidebar *is* that conversation's browser. This is also what lets
-          // its agent see the page (`browser.user.openTabs()` → `claimTab`).
-          // No active chat → ownerless: it stays yours and no agent can touch it.
-          chatId: browserScopeChatId(),
-        },
-      }
-    },
+    // Empty URL → the browser opens on the local-servers landing page.
+    build: () => buildBrowserTab(""),
   },
   {
     type: "side-chat",
@@ -220,27 +221,69 @@ const openPanel = (panelId: PanelId) => {
  * the {@link useNewTab} hook, {@link toggleBottomPanelWithTerminal} calls it
  * directly (no React context there).
  */
-export function openTabEntry(entry: MenuEntry, panelId: PanelId): void {
+export function openTabEntry(
+  entry: MenuEntry,
+  panelId: PanelId,
+  /** The new-tab page this was picked from: the result takes its slot. */
+  opts?: { replaceTabId?: string }
+): void {
+  const replaceTabId = opts?.replaceTabId
+  // The new-tab page has done its job once something else is in front.
+  const dropNewTabPage = () => {
+    if (replaceTabId != null) useTabsStore.getState().closeTab(panelId, replaceTabId)
+  }
   // Never open a second instance of a singleton type — focus the existing tab
   // (in whichever panel) and open that panel instead.
   const existing = entry.type === "review" ? findExistingTab("review") : null
   if (existing != null) {
     useTabsStore.getState().activateTab(existing.panel, existing.tabId)
     openPanel(existing.panel)
+    dropNewTabPage()
     return
   }
   // Entries that must reach the server open themselves (and open the panel).
+  // Their tab lands at the end of the strip; the page goes once it is there, so
+  // the panel never sees zero tabs in between.
   if (entry.open != null) {
-    void entry.open()
+    void Promise.resolve(entry.open()).then(dropNewTabPage)
     return
   }
-  const { right, bottom, openTab } = useTabsStore.getState()
+  const { right, bottom, openTab, replaceTab } = useTabsStore.getState()
   const tab = entry.build?.({
     rootPath: activeWorkspaceRoot(),
     openTabs: [...right.tabs, ...bottom.tabs],
   })
   if (tab == null) return
-  openTab(panelId, tab)
+  if (replaceTabId != null) replaceTab(panelId, replaceTabId, tab)
+  else openTab(panelId, tab)
+  openPanel(panelId)
+}
+
+/** Opens `url` in a browser tab, in place of the new-tab page when given one. */
+export function openBrowserUrl(url: string, panelId: PanelId, replaceTabId?: string): void {
+  const tab = buildBrowserTab(url)
+  const { replaceTab, openTab } = useTabsStore.getState()
+  if (replaceTabId != null) replaceTab(panelId, replaceTabId, tab)
+  else openTab(panelId, tab)
+  openPanel(panelId)
+}
+
+/**
+ * The right panel's "+": a new-tab page, not a menu. One is enough — a second
+ * click focuses the one already open instead of stacking blank pages.
+ */
+export function openNewTabPage(panelId: PanelId): void {
+  const { openTab, activateTab } = useTabsStore.getState()
+  const existing = useTabsStore.getState()[panelId].tabs.find((t) => t.payload.type === "new-tab")
+  if (existing != null) activateTab(panelId, existing.tabId)
+  else {
+    openTab(panelId, {
+      tabId: `new-tab:${counter()}`,
+      title: "New tab",
+      isClosable: true,
+      payload: { type: "new-tab" },
+    })
+  }
   openPanel(panelId)
 }
 
@@ -343,7 +386,10 @@ export function useNewTab(panelId: PanelId) {
     [panelId, sideChatSource, sideChatSupported, apps.data, nodeId],
   )
 
-  const openEntry = useCallback((entry: MenuEntry) => openTabEntry(entry, panelId), [panelId])
+  const openEntry = useCallback(
+    (entry: MenuEntry, replaceTabId?: string) => openTabEntry(entry, panelId, { replaceTabId }),
+    [panelId]
+  )
 
   return {
     rootPath,

@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   CircleDot,
   Copy,
@@ -47,6 +48,7 @@ import { useNavigationStore } from "@/stores/navigation-store"
 import { useProjectStore } from "@/stores/project-store"
 import type { CronjobExecutionHistoryItem, CronjobTask } from "@/types/cronjob"
 import { CronjobEditorDialog } from "./CronjobEditorDialog"
+import { ScheduleTable } from "./ScheduleTable"
 import { cleanRunTitle, DEFAULT_DAYS, describeSchedule, formatDateTime, WEEKDAYS, weekdayName } from "./cronjobUtils"
 
 const titles = defineMessages({
@@ -232,8 +234,24 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center text-xs text-muted-foreground">
-        {intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })}
+      <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {/* The way back to the list, now that the sidebar keeps none. */}
+        {id !== null ? (
+          <>
+            <button
+              type="button"
+              data-testid="schedule-back"
+              className="no-drag rounded-md px-1 -mx-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              onClick={() => nav.selectSchedule(null)}
+            >
+              {intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })}
+            </button>
+            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
+            <span className="truncate text-foreground/85">{job?.name}</span>
+          </>
+        ) : (
+          intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })
+        )}
       </TitlebarRow>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto scroll-fade-y px-6 sm:px-8">
         {job ? (
@@ -713,6 +731,10 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
               loading
             )}
           </div>
+        ) : jobs.data && jobs.data.length > 0 ? (
+          <ScheduleTable jobs={jobs.data} />
+        ) : jobs.isPending ? (
+          <div className="m-auto">{loading}</div>
         ) : (
           <div className="@container m-auto w-full max-w-3xl py-10">
             <div className="text-center">

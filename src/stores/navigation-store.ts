@@ -32,7 +32,10 @@ export type FullPage =
   /** `tab`: the Settings tab to land on when something deep-linked in. */
   | { kind: "settings"; tab?: string }
 
-export type PluginsView = { section: "plugins"; pluginId: string | null } | { section: "skills"; skill: { name: string; scope: SkillScope } | null }
+/** `plugins` is the marketplace, `installed` what is installed; either opens a plugin's page by id. */
+export type PluginsView =
+  | { section: "plugins" | "installed"; pluginId: string | null }
+  | { section: "skills"; skill: { name: string; scope: SkillScope } | null }
 export type ScheduleTemplate = { name: string; prompt: string; schedule: CronjobSchedule }
 export type ScheduleEditor = { kind: "new"; template?: ScheduleTemplate } | { kind: "edit"; id: number }
 export type FullPageKind = FullPage["kind"]

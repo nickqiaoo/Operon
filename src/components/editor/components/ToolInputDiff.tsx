@@ -73,10 +73,16 @@ interface ToolInputDiffProps {
   className?: string;
 }
 
+/** The file path under any provider's key: Claude `file_path`, OpenCode `filePath`, the framework's built-in tools `path`. */
+function readFilePath(input: Record<string, unknown>): string | undefined {
+  const value = input.file_path ?? input.filePath ?? input.path;
+  return typeof value === 'string' ? value : undefined;
+}
+
 /** Normalize input fields to snake_case (handles camelCase from OpenCode etc.) */
 function normalizeEditInput(input: Record<string, unknown>): Partial<FileEditInput> {
   return {
-    file_path: (input.file_path ?? input.filePath) as string | undefined,
+    file_path: readFilePath(input),
     old_string: (input.old_string ?? input.oldString) as string | undefined,
     new_string: (input.new_string ?? input.newString) as string | undefined,
     replace_all: (input.replace_all ?? input.replaceAll) as boolean | undefined,
@@ -85,7 +91,7 @@ function normalizeEditInput(input: Record<string, unknown>): Partial<FileEditInp
 
 function normalizeWriteInput(input: Record<string, unknown>): Partial<FileWriteInput> {
   return {
-    file_path: (input.file_path ?? input.filePath) as string | undefined,
+    file_path: readFilePath(input),
     content: input.content as string | undefined,
   };
 }

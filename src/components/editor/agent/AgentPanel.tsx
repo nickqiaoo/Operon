@@ -384,6 +384,18 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
     <>
       {overview}
       {usage}
+      {/* Background work reads with the usage cards above it: what the session is
+          spending, then what it is running on your behalf. */}
+      {!skillDetail && (
+        <>
+          {providerId === 'claude-code' && claudeTasks.length > 0 && (
+            <ClaudeTasksSection key={`tasks:${sessionKey}`} chatId={id} providerId={providerId} tasks={claudeTasks} />
+          )}
+          {fullSessionInspector && (!tasks.settled || taskList.length > 0) && (
+            <TasksSection chatId={id} providerId={providerId} res={tasks} />
+          )}
+        </>
+      )}
       {skillDetail ? (
         // The skill's file gets the rest of the column as one card of its own.
         <section className={cn(CARD, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
@@ -409,11 +421,6 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
               session's servers are worth a glance even when all is well. */}
           {/* First: the one place that says which of them need you. */}
           {agentsSection}
-          {/* Running work first: it changes while you watch, the server list rarely does.
-              Its own key — a sibling sharing McpSection's would make React mix the two up. */}
-          {providerId === 'claude-code' && claudeTasks.length > 0 && (
-            <ClaudeTasksSection key={`tasks:${sessionKey}`} chatId={id} providerId={providerId} tasks={claudeTasks} />
-          )}
           <McpSection
             key={sessionKey}
             chatId={id}
@@ -431,7 +438,6 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
                   moment its first poll returns would flicker on every open. A team
                   with no teammates yet still shows: the team itself is the news. */}
               {(!peers.settled || (peers.data?.teams.length ?? 0) > 0) && <TeamSection res={peers} />}
-              {(!tasks.settled || taskList.length > 0) && <TasksSection chatId={id} providerId={providerId} res={tasks} />}
               {(!subagents.settled || subagentList.length > 0) && <SubagentsSection res={subagents} />}
               <CronSection chatId={id} res={cron} />
               {/* CAPABILITIES — what it CAN do. Static, global, and mostly managed

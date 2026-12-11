@@ -12,22 +12,29 @@ export const CENTER_CONTENT_MIN_WIDTH = 360
 // Below this drag size the panel auto-closes. Same threshold as Codex.
 export const RIGHT_PANEL_AUTO_CLOSE_BELOW = 320
 
-export const LEFT_SIDEBAR_RAIL_WIDTH = 52
-
-// The sidebar toggle is pinned at the window's top-left (App.tsx): past the
-// macOS traffic lights on desktop, inside the rail on web — centred on the
-// rail's column so it lines up with the nav icons below (16 sat 2px right of them).
+// The sidebar toggle is pinned at the window's top-left (AppSidebar.tsx): past
+// the macOS traffic lights on desktop, at the corner on web. Back / Forward sit
+// at the right end of the sidebar's titlebar cell, in line with the search
+// button below them; with the sidebar collapsed they slide in beside the toggle,
+// and titlebars beside them start their content past them.
 const SIDEBAR_TOGGLE_SIZE = 24
-export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ === "web" ? (LEFT_SIDEBAR_RAIL_WIDTH - SIDEBAR_TOGGLE_SIZE) / 2 : 80
+export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ === "web" ? 12 : 80
+const HISTORY_BUTTON_SIZE = 24
+// Codex's spacing; the sidebar's filter / search buttons below use the same
+// gap (ProjectSidebar), so the two pairs line up.
+export const HISTORY_BUTTON_GAP = 12
+export const HISTORY_BUTTONS_WIDTH = 2 * HISTORY_BUTTON_SIZE + HISTORY_BUTTON_GAP
+/** From the sidebar's right edge, as the search button's row (`pr-3`). */
+export const HISTORY_BUTTONS_RIGHT_INSET = 12
+/** Where Back / Forward start at the least: just past the toggle. */
+export const HISTORY_BUTTONS_MIN_LEFT = SIDEBAR_TOGGLE_LEFT + SIDEBAR_TOGGLE_SIZE + 8
 // Titlebar rows beside the sidebar start their content this far from the
-// window's left edge at the least. Web needs
-// none: its toggle sits inside the rail.
-export const TITLEBAR_TOGGLE_CLEARANCE =
-  __APP_TARGET__ === "web" ? 0 : SIDEBAR_TOGGLE_LEFT + SIDEBAR_TOGGLE_SIZE + 12
+// window's left edge at the least.
+export const TITLEBAR_TOGGLE_CLEARANCE = HISTORY_BUTTONS_MIN_LEFT + HISTORY_BUTTONS_WIDTH + 12
 
-// The sidebar is the icon rail (always there) plus a panel beside it that
-// collapses. These sizes are the panel's; the sidebar is RAIL + panel wide.
-export const LEFT_SIDEBAR_DEFAULT_WIDTH = 240
+// One column (actions on top, the project tree below) that collapses away
+// entirely.
+export const LEFT_SIDEBAR_DEFAULT_WIDTH = 260
 export const LEFT_SIDEBAR_MIN_WIDTH = 232
 export const LEFT_SIDEBAR_MAX_WIDTH = 480
 // Below this drag size the sidebar auto-collapses (matches the right panel).

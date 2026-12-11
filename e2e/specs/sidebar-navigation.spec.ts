@@ -5,10 +5,12 @@ import { chat } from '../helpers'
 
 const apiUrl = `http://127.0.0.1:${process.env.PW_CI_SERVER_PORT ?? 4100}/api`
 const expandButton = (page: Page) => page.getByRole('button', { name: /^(Expand sidebar|展开侧栏)$/ })
+// Collapsed it is 0 wide and invisible, which `boundingBox()` reports as null.
+const sidebarWidth = (page: Page) => page.getByTestId('left-sidebar').evaluate(element => element.getBoundingClientRect().width)
 
 async function collapseSidebar(page: Page) {
   await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
-  await expect.poll(async () => (await page.getByTestId('left-sidebar').boundingBox())?.width).toBe(52)
+  await expect.poll(() => sidebarWidth(page)).toBe(0)
 }
 
 async function seededProject(page: Page): Promise<Project> {
@@ -47,7 +49,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
   const before = await toggle.boundingBox()
   for (const name of ['Assistant', 'Board', 'Channels']) {
-    await page.getByTestId('left-sidebar').getByRole('button', { name, exact: true }).click()
+    await page.getByTestId('sidebar').getByRole('button', { name, exact: true }).click()
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
     expect(await toggle.boundingBox()).toEqual(before)
     await expect(page.getByTestId('toggle-sidebar')).toHaveCount(1)
@@ -59,221 +61,163 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
 })
 
-test('navigation icons keep their size and alignment when the sidebar changes mode', async ({ page }, testInfo) => {
+const DESTINATIONS = ['New chat', 'Assistant', 'Channels', 'Board', 'Schedule', 'Plugins', 'Apps']
+
+test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
-  const sidebar = page.getByTestId('left-sidebar')
-  const measure = () => sidebar.evaluate(element => {
-    const labels = ['New chat', 'Assistant', 'Board', 'Channels', 'Projects', 'Apps', 'Plugins', 'Schedule', 'Settings']
-    return labels.map(label => {
-      const button = element.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!
-      const icon = button.querySelector('svg')!.getBoundingClientRect()
-      return { label, x: icon.x + icon.width / 2, y: icon.y + icon.height / 2,
-        width: icon.width, height: icon.height, buttonHeight: button.getBoundingClientRect().height }
-    })
-  })
-  const expanded = await measure()
-  for (const icon of expanded) {
-    const iconSize = icon.label === 'Settings' ? 24 : 20
-    expect(icon.width).toBe(iconSize)
-    expect(icon.height).toBe(iconSize)
-    expect(icon.buttonHeight).toBe(40)
-    expect(icon.x).toBe(26)
+  const sidebar = page.getByTestId('sidebar')
+  const boxes = []
+  for (const name of DESTINATIONS) {
+    const button = sidebar.getByRole('button', { name, exact: true })
+    // Named in the row itself: no tooltips to learn them from.
+    await expect(button).toHaveText(name)
+    boxes.push((await button.boundingBox())!)
   }
-  // The tab strip keeps its row with no tabs open, so it is the reference.
-  const tabStrip = await page.getByTestId('editor-tab-strip').boundingBox()
-  expect(tabStrip).not.toBeNull()
-  expect(Math.abs(expanded[0].y - (tabStrip!.y + tabStrip!.height / 2))).toBeLessThanOrEqual(1)
-  const selectionGap = await sidebar.getByRole('button', { name: 'New chat', exact: true }).evaluate(button => {
-    const style = getComputedStyle(button)
-    const header = button.closest('nav')!.previousElementSibling!.getBoundingClientRect()
-    return { clip: style.backgroundClip, gap: button.getBoundingClientRect().top + parseFloat(style.borderTopWidth) - header.bottom }
-  })
-  expect(selectionGap).toEqual({ clip: 'padding-box', gap: 4 })
-  await page.screenshot({ path: testInfo.outputPath('expanded-aligned.png') })
+  expect(new Set(boxes.map(box => box.x)).size).toBe(1)
+  for (let index = 1; index < boxes.length; index++) expect(boxes[index].y).toBeGreaterThan(boxes[index - 1].y)
+  const tree = (await page.getByTestId('project-tree').boundingBox())!
+  expect(tree.y).toBeGreaterThan(boxes[boxes.length - 1].y)
+  await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
+  // No separate Projects destination: the tree is always there.
+  await expect(sidebar.getByRole('button', { name: 'Projects', exact: true })).toHaveCount(0)
+  const settings = (await page.getByTestId('settings-button').boundingBox())!
+  expect(settings.y + settings.height).toBeGreaterThan(900 - 56)
+  await expect.poll(() => sidebarWidth(page)).toBe(260)
+})
+
+test('collapsed, nothing of the sidebar is left but the toggle in the corner', async ({ page }) => {
   await collapseSidebar(page)
-  expect(await measure()).toEqual(expanded)
-  await page.screenshot({ path: testInfo.outputPath('collapsed-aligned.png') })
+  await expect(page.getByTestId('sidebar')).toBeHidden()
+  await expect(page.getByTestId('toggle-sidebar')).toBeVisible()
+  await expect(page.getByTestId('titlebar-new-chat')).toHaveCount(0)
   await expandButton(page).click()
-  await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(292)
-  expect(await measure()).toEqual(expanded)
+  await expect.poll(() => sidebarWidth(page)).toBe(260)
 })
 
-test('sidebar tooltips wait for hover and reset when the sidebar changes mode', async ({ page }) => {
-  const sidebar = page.getByTestId('left-sidebar')
-  await sidebar.getByRole('button', { name: 'Assistant', exact: true }).focus()
+test('the sidebar stays out on every page, and only the toggle takes it away', async ({ page }) => {
+  const sidebar = page.getByTestId('sidebar')
+  for (const name of ['Assistant', 'Board', 'Channels', 'Schedule', 'Plugins', 'Apps']) {
+    await sidebar.getByRole('button', { name, exact: true }).click()
+    await expect(sidebar.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => sidebarWidth(page)).toBe(260)
+    await expect(page.getByTestId('project-tree')).toBeVisible()
+  }
   await collapseSidebar(page)
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-
-  const assistant = sidebar.getByRole('button', { name: 'Assistant', exact: true })
-  await assistant.hover()
-  await page.waitForTimeout(200)
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-  await expect(page.getByRole('tooltip')).toHaveText('Assistant')
-
-  await sidebar.getByRole('button', { name: 'Board', exact: true }).hover()
-  await sidebar.getByRole('button', { name: 'Channels', exact: true }).hover()
-  await page.mouse.move(800, 300)
-  await page.waitForTimeout(700)
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-
-  await assistant.hover()
-  await expect(page.getByRole('tooltip')).toHaveText('Assistant')
   await expandButton(page).click()
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-  await collapseSidebar(page)
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await expect.poll(() => sidebarWidth(page)).toBe(260)
+  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
-test('restoring window focus does not reopen a sidebar tooltip', async ({ page }) => {
-  await collapseSidebar(page)
-  const sidebar = page.getByTestId('left-sidebar')
-  await sidebar.getByRole('button', { name: 'Assistant', exact: true }).click()
-  await page.keyboard.press('Tab')
-  await expect(sidebar.getByRole('button', { name: 'Channels', exact: true })).toBeFocused()
-  await expect(page.getByRole('tooltip')).toHaveText('Channels')
-
-  const channels = sidebar.getByRole('button', { name: 'Channels', exact: true })
-  // Match the focus events delivered when macOS deactivates/reactivates a window.
-  await channels.evaluate(element => {
-    element.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
-    element.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: null }))
-  })
-  await page.waitForTimeout(700)
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('tooltip')).toHaveText('Board')
-})
-
-test('sidebar labels and tooltips follow live language changes', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
+test('sidebar labels follow live language changes', async ({ page }) => {
   await page.getByTestId('settings-button').click()
   await page.getByTestId('settings-tab-appearance').click()
   await page.getByTestId('settings-appearance-locale-zh-CN').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await page.getByTestId('settings-back-button').click()
-  const sidebar = page.getByTestId('left-sidebar')
-  // The rail is icons in both modes: the names live in aria-label and tooltip.
+  const sidebar = page.getByTestId('sidebar')
   for (const label of ['助理', '看板', '频道', '应用', '插件', '定时任务', '设置']) {
     await expect(sidebar.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
-  await sidebar.getByRole('button', { name: '看板', exact: true }).hover()
-  await expect(page.getByRole('tooltip')).toHaveText('看板')
   await expect(page.getByTestId('project-tree').getByText('项目', { exact: true })).toBeVisible()
   await expect(page.getByTestId('toggle-sidebar')).toHaveAttribute('aria-label', '收起侧栏')
   await page.getByTestId('toggle-sidebar').click()
   await expect(page.getByTestId('toggle-sidebar')).toHaveAttribute('aria-label', '展开侧栏')
-  await expect(sidebar.getByRole('button', { name: '设置', exact: true })).toBeVisible()
-  await sidebar.getByRole('button', { name: '项目', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: '项目', exact: true })).toBeVisible()
-  await expect(page.getByTestId('project-tree').getByRole('button', { name: '添加仓库', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await sidebar.getByRole('button', { name: '助理', exact: true }).hover()
-  await expect(page.getByRole('tooltip')).toHaveText('助理')
   await page.getByTestId('toggle-sidebar').click()
   await page.getByTestId('settings-button').click()
   await page.getByTestId('settings-tab-appearance').click()
   await page.getByTestId('settings-appearance-locale-en').click()
   await page.getByTestId('settings-back-button').click()
-  for (const label of ['Assistant', 'Board', 'Channels', 'Apps', 'Plugins', 'Schedule', 'Settings']) {
+  for (const label of DESTINATIONS) {
     await expect(sidebar.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
-  await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
-  await expect(page.getByTestId('toggle-sidebar')).toHaveAttribute('aria-label', 'Collapse sidebar')
 })
 
-test('collapsed sidebar keeps all navigation destinations directly accessible', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await collapseSidebar(page)
-  const sidebar = page.getByTestId('left-sidebar')
-  for (const name of ['Assistant', 'Board', 'Channels', 'Projects', 'Apps', 'Plugins', 'Schedule', 'Settings']) {
-    const button = sidebar.getByRole('button', { name, exact: true })
-    await expect(button).toBeVisible()
-    await expect(button).toHaveText('')
-  }
-  await sidebar.getByRole('button', { name: 'Assistant', exact: true }).click()
-  await expect(sidebar.getByRole('button', { name: 'Assistant', exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(expandButton(page)).toBeVisible()
-  // The Focus view is a switch in the floating tree's header, and stays on.
-  await sidebar.getByRole('button', { name: 'Projects', exact: true }).click()
+test('the Focus switch and chat search sit beside the app name', async ({ page }) => {
   await page.getByTestId('sidebar-focus-button').click()
   await expect(page.getByTestId('sidebar-focus-button')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('sidebar-focus')).toBeVisible()
+  await expect(page.getByTestId('project-tree').getByText('Focus', { exact: true })).toBeVisible()
   await page.getByTestId('sidebar-focus-button').click()
-  await page.keyboard.press('Escape')
-  // Off the workspace, expanding brings the panel out over the Assistant.
-  await expandButton(page).click()
-  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveText('')
-  await expect(page.getByTestId('project-tree')).toHaveAttribute('role', 'region')
+  await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
+  await page.getByTestId('sidebar-search-button').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('the rail keeps one column of icons on short windows', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 })
-  const sidebar = page.getByTestId('left-sidebar')
-  const buttons = ['Schedule', 'Plugins', 'Apps', 'Settings'].map(name =>
-    sidebar.getByRole('button', { name, exact: true }))
-  const boxes = await Promise.all(buttons.map(async button => {
-    await expect(button).toBeVisible()
-    await expect(button).toHaveText('')
-    return (await button.boundingBox())!
+test('Channels lists its channels in the page, beside the conversation', async ({ page }) => {
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Channels', exact: true }).click()
+  const list = page.getByTestId('channel-list')
+  await expect(list).toBeVisible()
+  const listBox = (await list.boundingBox())!
+  const sidebarBox = (await page.getByTestId('left-sidebar').boundingBox())!
+  expect(listBox.x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width)
+  await expect(page.getByText('Pick a channel', { exact: true })).toBeVisible()
+})
+
+test('Schedule lists its tasks in the page, and a task leads back to the list', async ({ page }) => {
+  await page.route('**/api/cronjobs', route => route.fulfill({ json: { cronjobs: [
+    { id: 101, name: 'Example schedule', enabled: true, taskType: 'chat', prompt: 'Sample', nextRunAt: Date.now() + 3_600_000, schedule: { type: 'daily', time: '09:00', days: [1] } },
+    { id: 102, name: 'Paused schedule', enabled: false, taskType: 'chat', prompt: 'Sample', schedule: { type: 'daily', time: '10:00', days: [2] } },
+  ] } }))
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Schedule', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Schedules', exact: true, level: 1 })).toBeVisible()
+  const rows = page.locator('[data-testid^="schedule-row-"]')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Example schedule')
+  await expect(rows.nth(1)).toContainText('Paused')
+  await page.getByTestId('schedule-search').fill('paused')
+  await expect(rows).toHaveCount(1)
+  await page.getByTestId('schedule-search').fill('')
+  await page.getByTestId('schedule-row-101').click()
+  await expect(page.getByRole('heading', { name: 'Example schedule', exact: true, level: 1 })).toBeVisible()
+  await page.getByTestId('schedule-back').click()
+  await expect(rows).toHaveCount(2)
+  // The sidebar entry lands on the list from a task's page too.
+  await page.getByTestId('schedule-row-101').click()
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Schedule', exact: true }).click()
+  await expect(rows).toHaveCount(2)
+})
+
+test('Plugins switches between the marketplace, what is installed and skills from its titlebar', async ({ page }) => {
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Plugins', exact: true }).click()
+  await expect(page.getByTestId('plugins-tab-plugins')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('plugins-tab-installed').click()
+  await expect(page.getByRole('heading', { name: /^Installed/, level: 1 })).toBeVisible()
+  const installed = page.locator('[data-testid^="installed-plugin-"]:not([data-testid*="switch"])')
+  await expect(installed).not.toHaveCount(0)
+  // A plugin's page leads back to the Installed list, not the marketplace.
+  await installed.first().click()
+  await page.getByTestId('plugin-detail-back').click()
+  await expect(page.getByTestId('plugins-tab-installed')).toHaveAttribute('aria-selected', 'true')
+  await expect(installed).not.toHaveCount(0)
+  await page.getByTestId('plugins-tab-skills').click()
+  await expect(page.getByTestId('plugins-tab-skills')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: 'Skills', exact: true, level: 1 })).toBeVisible()
+  await page.getByTestId('plugins-tab-plugins').click()
+  await expect(page.getByRole('heading', { name: 'Plugins', exact: true, level: 1 })).toBeVisible()
+})
+
+test('an app leads back to the Apps page from its titlebar', async ({ page }) => {
+  await page.route('**/api/mcp-apps', route => route.fulfill({ json: [{
+    id: 'example-app',
+    title: 'Example app',
+    mount: '/mcp-apps/example-app',
+    tools: [],
+    resources: ['ui://example/app'],
+    entrypoints: [{ type: 'global', tool: 'open', uri: 'ui://example/app' }],
+    displayModes: {},
+    declaresApp: true,
+    hasSettings: false,
+    hasMentions: false,
+    capabilities: {},
+  }] }))
+  await page.route('**/api/mcp-apps/example-app/resources/read', route => route.fulfill({
+    json: { html: '<!doctype html><html><body>Example app</body></html>', grant: 'test-grant' },
   }))
-  // Top to bottom, each a 40px slot in the rail's column.
-  expect(new Set(boxes.map(box => box.x)).size).toBe(1)
-  for (let index = 1; index < boxes.length; index++) expect(boxes[index].y).toBeGreaterThan(boxes[index - 1].y)
-  for (const box of boxes) expect(box.height).toBe(40)
-  expect(boxes[boxes.length - 1].y + 40).toBeLessThanOrEqual(720)
-  await buttons[0].hover()
-  await expect(page.getByRole('tooltip')).toHaveText('Schedule')
-})
-
-test('leaving Channels for Assistant keeps the project tree hidden throughout collapse', async ({ page }) => {
-  const sidebar = page.getByTestId('left-sidebar')
-  const tree = page.getByTestId('project-tree')
-  await sidebar.getByRole('button', { name: 'Channels', exact: true }).click()
-  await expect(sidebar.getByRole('region', { name: 'Channels', exact: true })).toBeVisible()
-  await expect(tree).toHaveAttribute('aria-hidden', 'true')
-
-  const observer = await tree.evaluateHandle(element => {
-    // Keep every visibility change, including ones between Playwright assertions.
-    const changes: (string | null)[] = []
-    const observer = new MutationObserver(records => changes.push(...records.map(record => record.oldValue)))
-    observer.observe(element, { attributes: true, attributeFilter: ['aria-hidden'], attributeOldValue: true })
-    return { changes, observer }
-  })
-  await sidebar.getByRole('button', { name: 'Assistant', exact: true }).click()
-  await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(52)
-  await expect(tree).toHaveAttribute('aria-hidden', 'true')
-  expect(await observer.evaluate(({ changes, observer }) => {
-    observer.disconnect()
-    return changes
-  })).not.toContain('false')
-  await observer.dispose()
-})
-
-test('the panel makes way off the workspace views and comes back with them', async ({ page }) => {
-  const sidebar = page.getByTestId('left-sidebar')
-  const tree = page.getByTestId('project-tree')
-  const width = async () => (await sidebar.boundingBox())?.width
-  await expect(tree).toHaveAttribute('role', 'region')
-  for (const name of ['Assistant', 'Board']) {
-    await sidebar.getByRole('button', { name, exact: true }).click()
-    await expect.poll(width).toBe(52)
-    // The user's choice did not change, only the view: the toggle can bring it out.
-    await expect(page.getByTestId('toggle-sidebar')).toHaveAttribute('aria-expanded', 'false')
-  }
-  // The toggle peeks it out on this view; the next navigation ends the peek.
-  await page.getByTestId('toggle-sidebar').click()
-  await expect.poll(width).toBe(292)
-  await sidebar.getByRole('button', { name: 'Assistant', exact: true }).click()
-  await expect.poll(width).toBe(52)
-  await sidebar.getByRole('button', { name: 'Channels', exact: true }).click()
-  await expect.poll(width).toBe(292)
-  await expect(sidebar.getByRole('region', { name: 'Channels', exact: true })).toBeVisible()
-  await expect(tree).toBeHidden()
-  // Going back to the workspace (here through the rail's Projects) brings it back.
-  await sidebar.getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect.poll(width).toBe(292)
-  await expect(tree).toHaveAttribute('role', 'region')
-  await expect(sidebar.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page')
+  await page.route('**/api/mcp-apps/example-app/tools/call', route => route.fulfill({ json: { content: [] } }))
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Apps', exact: true }).click()
+  await page.getByRole('button', { name: /^Example app$/ }).click()
+  await page.getByTestId('apps-back').click()
+  await expect(page.getByRole('heading', { name: 'Apps', exact: true, level: 1 })).toBeVisible()
 })
 
 test('a workspace lists its latest chats in the tree, and Recent lists them across projects', async ({ page }) => {
@@ -295,213 +239,10 @@ test('a workspace lists its latest chats in the tree, and Recent lists them acro
   await expect(tree.getByTestId('sidebar-recent')).toBeVisible()
 
   // From another view, the row brings the chat back up in the workspace.
-  await page.getByTestId('left-sidebar').getByRole('button', { name: 'Board', exact: true }).click()
-  await page.getByRole('button', { name: 'Projects', exact: true }).hover()
-  await expect(page.getByRole('dialog', { name: 'Projects', exact: true })).toBeVisible()
-  await rows.getByRole('button').first().click()
-  await expect.poll(async () => (await page.getByTestId('left-sidebar').boundingBox())?.width).toBe(292)
-  await expect(rows.getByRole('button').first()).toHaveAttribute('aria-current', 'page')
-})
-
-test('project preview toggles and dismisses without resizing or changing the workspace', async ({ page }) => {
-  await expect(page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true })).toBeVisible()
-  await expect(page.getByTestId('project-tree').getByRole('button', { name: 'main', exact: true })).toBeHidden()
-  const workspace = await page.evaluate(() => window.__operon?.workspace?.())
-  await collapseSidebar(page)
-  const trigger = page.getByRole('button', { name: 'Projects', exact: true })
-  const tree = page.getByRole('dialog', { name: 'Projects', exact: true })
-  const contentX = () => page.getByTestId('left-sidebar').evaluate(element => element.nextElementSibling?.getBoundingClientRect().x)
-  const before = await contentX()
-  await trigger.click()
-  await expect(tree).toBeVisible()
-  expect(await contentX()).toBe(before)
-  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
-  await expect(tree).toBeVisible()
-  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeVisible()
-  await tree.getByRole('button', { name: 'Collapse Test Project', exact: true }).click()
-  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeHidden()
-  await page.keyboard.press('Escape')
-  await expect(tree).toBeHidden()
-  await expect(trigger).toBeFocused()
-  await trigger.click()
-  await trigger.click()
-  await expect(tree).toBeHidden()
-  await trigger.click()
-  await page.mouse.click(800, 300)
-  await expect(tree).toBeHidden()
-  expect(await page.evaluate(() => window.__operon?.workspace?.())).toEqual(workspace)
-})
-
-test('resting on the rail projects button floats the tree until the pointer leaves it', async ({ page }) => {
-  await collapseSidebar(page)
-  const trigger = page.getByRole('button', { name: 'Projects', exact: true })
-  const tree = page.getByRole('dialog', { name: 'Projects', exact: true })
-
-  // Passing over it is not enough.
-  await trigger.hover()
-  await page.mouse.move(800, 300)
-  await page.waitForTimeout(700)
-  await expect(tree).toBeHidden()
-
-  await trigger.hover()
-  await expect(tree).toBeVisible()
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-  // Reaching the panel crosses the gap beside the rail without closing it.
-  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).hover()
-  await page.waitForTimeout(500)
-  await expect(tree).toBeVisible()
-  await expect(tree).not.toBeFocused()
-  await page.mouse.move(800, 300)
-  await expect(tree).toBeHidden()
-
-  // A click pins it, so leaving no longer closes it.
-  await trigger.hover()
-  await expect(tree).toBeVisible()
-  await trigger.click()
-  await page.mouse.move(800, 300)
-  await page.waitForTimeout(500)
-  await expect(tree).toBeVisible()
-  await trigger.click()
-  await expect(tree).toBeHidden()
-})
-
-test('closing the project preview hides its add button on the next frame', async ({ page }) => {
-  await collapseSidebar(page)
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  const addButton = page.getByTestId('project-tree').locator('button[aria-label="Add repository"]')
-  await expect(addButton).toBeVisible()
-  await addButton.hover()
-  await page.keyboard.press('Escape')
-  const stillVisible = await addButton.evaluate(element => new Promise<boolean>(resolve => {
-    requestAnimationFrame(() => resolve(element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })))
-  }))
-  expect(stillVisible).toBe(false)
-})
-
-test('switching from projects to channels hides the project tree on the next frame', async ({ page }) => {
-  const tree = page.getByTestId('project-tree')
-  const addButton = tree.locator('button[aria-label="Add repository"]')
-  const projectButton = tree.getByRole('button', { name: 'Expand Test Project', exact: true })
-  await expect(addButton).toBeVisible()
-  await expect(projectButton).toBeVisible()
-
-  await page.getByTestId('left-sidebar').getByRole('button', { name: 'Channels', exact: true }).click()
-  const visibility = await tree.evaluate(element => new Promise<{ treeOpacity: string; addVisible: boolean; rowVisible: boolean }>(resolve => {
-    requestAnimationFrame(() => {
-      const add = element.querySelector('button[aria-label="Add repository"]')
-      const row = Array.from(element.querySelectorAll('button')).find(btn => btn.textContent?.trim() === 'Test Project')
-      resolve({
-        treeOpacity: getComputedStyle(element).opacity,
-        addVisible: add ? add.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : false,
-        rowVisible: row ? row.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : false,
-      })
-    })
-  }))
-  expect(visibility).toEqual({ treeOpacity: '0', addVisible: false, rowVisible: false })
-  await expect(page.getByTestId('channel-list')).toBeVisible()
-})
-
-test('selecting a workspace from the preview switches it and closes only the preview', async ({ page }) => {
-  const project = await seededProject(page)
-  const response = await page.request.post(`${apiUrl}/projects/${project.id}/workspaces`, {
-    data: { name: 'feature/sidebar', branchName: 'feature/sidebar', worktreePath: project.rootPath },
-  })
-  expect(response.ok()).toBe(true)
-  const { workspace } = await response.json() as { workspace: Workspace }
-  await page.reload()
-  await collapseSidebar(page)
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Projects' })
-  await dialog.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
-  await dialog.getByRole('button', { name: 'feature/sidebar', exact: true }).click()
-  await expect(page.getByTestId('project-tree')).toBeHidden()
-  await expect.poll(() => page.evaluate(() => window.__operon?.workspace?.()?.workspaceId)).toBe(workspace.id)
-  await expect.poll(async () => (await page.getByTestId('left-sidebar').boundingBox())?.width).toBe(52)
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect(page.getByTestId('project-tree').getByRole('button', { name: 'feature/sidebar', exact: true })).toHaveAttribute('aria-current', 'page')
-})
-
-test('project tree keeps its node, scroll and folder state when the preview becomes fixed', async ({ page }, testInfo) => {
-  const project = await seededProject(page)
-  const projects: Project[] = [project, ...Array.from({ length: 35 }, (_, index) => ({
-    ...project, id: index + 100, name: `Example project ${index + 1}`, specs: [], workspaces: [],
-  }))]
-  await page.route('**/api/projects?include=workspaces', route => route.fulfill({ json: { projects } }))
-  await page.reload()
-  const tree = page.getByTestId('project-tree')
-  await tree.getByRole('button', { name: 'Expand Test Project', exact: true }).click()
-  const viewport = tree.locator('[data-slot="scroll-area-viewport"]')
-  await viewport.evaluate(element => {
-    element.scrollTop = 140
-    element.setAttribute('data-preserved-node', 'yes')
-  })
-  await collapseSidebar(page)
-  await page.screenshot({ path: testInfo.outputPath('collapsed.png') })
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect(viewport).toHaveAttribute('data-preserved-node', 'yes')
-  expect(await viewport.evaluate(element => element.scrollTop)).toBe(140)
-  await page.screenshot({ path: testInfo.outputPath('preview.png') })
-  await expandButton(page).click()
-  await expect(tree).toHaveAttribute('role', 'region')
-  await expect.poll(async () => (await page.getByTestId('left-sidebar').boundingBox())?.width).toBe(292)
-  await expect(viewport).toHaveAttribute('data-preserved-node', 'yes')
-  expect(await viewport.evaluate(element => element.scrollTop)).toBe(140)
-  await viewport.evaluate(element => { element.scrollTop = 0 })
-  await expect(tree.getByRole('button', { name: 'Collapse Test Project', exact: true })).toBeVisible()
-  await expect(tree.getByRole('button', { name: 'main', exact: true })).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('expanded.png') })
-  await collapseSidebar(page)
-  await expect(tree).toBeHidden()
-})
-
-test('selecting a Spec closes the preview and retains its selected state', async ({ page }) => {
-  const project = await seededProject(page)
-  const created = await page.request.post(`${apiUrl}/tasks`, { data: { projectId: project.id, title: 'Sidebar spec' } })
-  const { task } = await created.json() as { task: { id: number } }
-  const response = await page.request.post(`${apiUrl}/test/spec-run`, { data: { taskId: task.id, stage: 'stopped' } })
-  expect(response.ok()).toBe(true)
-  await page.reload()
-  await page.getByTestId('project-tree').getByRole('button', { name: 'Expand Test Project', exact: true }).click()
-  await expect(page.getByTestId(`sidebar-spec-${task.id}`)).toBeVisible()
-  await collapseSidebar(page)
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await page.getByTestId(`sidebar-spec-${task.id}`).click()
-  await expect(page.getByTestId('project-tree')).toBeHidden()
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect(page.getByTestId(`sidebar-spec-${task.id}`)).toHaveAttribute('aria-current', 'page')
-})
-
-
-test('sidebar can expand while the right panel occupies the center', async ({ page }) => {
-  await collapseSidebar(page)
-  await page.getByTestId('toggle-right-panel').first().click()
-  await page.getByRole('button', { name: 'Expand right panel', exact: true }).click()
-  await page.getByRole('button', { name: 'Projects', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Projects', exact: true })).toBeVisible()
-  await expandButton(page).click()
-  await expect(page.getByTestId('project-tree')).toHaveAttribute('role', 'region')
-  await expect.poll(async () => (await page.getByTestId('left-sidebar').boundingBox())?.width).toBe(292)
-})
-
-test('project preview fits the minimum desktop window in light and dark modes', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 960, height: 600 })
-  await collapseSidebar(page)
-  await page.getByTestId('left-sidebar').getByRole('button', { name: 'Assistant', exact: true }).click()
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme })
-    await expect(page.locator('html')).toHaveClass(new RegExp(colorScheme))
-    await page.getByRole('button', { name: 'Projects', exact: true }).click()
-    const tree = page.getByRole('dialog', { name: 'Projects', exact: true })
-    await expect(tree.getByRole('button', { name: 'Expand Test Project', exact: true })).toBeVisible()
-    const rect = await tree.boundingBox()
-    expect(rect).not.toBeNull()
-    expect(rect!.x).toBeGreaterThanOrEqual(52)
-    expect(rect!.x + rect!.width).toBeLessThanOrEqual(960)
-    expect(rect!.y - 40).toBe(8)
-    expect(600 - rect!.y - rect!.height).toBe(8)
-    await page.screenshot({ path: testInfo.outputPath(`${colorScheme}.png`) })
-    await page.keyboard.press('Escape')
-  }
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Board', exact: true }).click()
+  await expect(row).not.toHaveAttribute('aria-current', 'page')
+  await row.click()
+  await expect(row).toHaveAttribute('aria-current', 'page')
 })
 
 test('each machine is an icon over the tree, and picking one slides its tree in', async ({ page }, testInfo) => {
@@ -578,58 +319,8 @@ test('each machine is an icon over the tree, and picking one slides its tree in'
   await expect(local).toBeVisible()
 })
 
-for (const [name, testId, landing] of [
-  ['Schedule', 'schedule-list', 'Schedule a task'],
-  ['Plugins', 'plugins-list', 'Plugins'],
-  ['Apps', 'apps-list', 'Apps'],
-]) {
-  test(`${name} shares the rail, supports a collapsed preview and returns to its landing page`, async ({ page }) => {
-    const sidebar = page.getByTestId('left-sidebar')
-    const trigger = page.getByTestId('sidebar-rail').getByRole('button', { name, exact: true })
-    const panel = page.getByTestId(testId)
-    await page.route('**/api/mcp-apps', route => route.fulfill({ json: [{
-      id: 'example-app',
-      title: 'Example app',
-      mount: '/mcp-apps/example-app',
-      tools: [],
-      resources: ['ui://example/app'],
-      entrypoints: [{ type: 'global', tool: 'open', uri: 'ui://example/app' }],
-      displayModes: {},
-      declaresApp: true,
-      hasSettings: false,
-      hasMentions: false,
-      capabilities: {},
-    }] }))
-    await page.route('**/api/mcp-apps/example-app/resources/read', route => route.fulfill({
-      json: { html: '<!doctype html><html><body>Example app</body></html>', grant: 'test-grant' },
-    }))
-    await page.route('**/api/mcp-apps/example-app/tools/call', route => route.fulfill({
-      json: { content: [] },
-    }))
-    await page.route('**/api/cronjobs', route => route.fulfill({ json: { cronjobs: [{
-      id: 101, name: 'Example schedule', enabled: false, taskType: 'chat', prompt: 'Sample', schedule: {type: 'daily', time: '09:00', days: [1]},
-    }] } }))
-    await trigger.click()
-    await expect(page.getByTestId('sidebar-rail')).toBeVisible()
-    await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(292)
-    await expect(page.getByTestId('project-tree')).toBeHidden()
-    await expect(panel).toBeVisible()
-    await panel.getByRole('button', {name: name === 'Plugins' ? 'Skills' : name === 'Apps' ? /^Example app$/ : /Example schedule/}).click()
-    await trigger.click()
-    await expect(page.getByRole('heading', {name:landing,exact:true,level:1})).toBeVisible()
-    await collapseSidebar(page)
-    await expect(panel).toBeHidden()
-    await trigger.hover()
-    await expect(panel).toBeVisible()
-    await expandButton(page).click()
-    await page.getByTestId('sidebar-projects-button').click()
-    await expect(page.getByTestId('project-tree')).toBeVisible()
-    await expect(page.getByTestId('editor-tab-strip')).toBeVisible()
-  })
-}
-
-test('schedule suggestions open a fresh prefilled form and Escape in search keeps the preview open', async ({ page }) => {
-  const sidebar = page.getByTestId('left-sidebar')
+test('schedule suggestions open a fresh prefilled form', async ({ page }) => {
+  const sidebar = page.getByTestId('sidebar')
   const trigger = sidebar.getByRole('button', {name:'Schedule',exact:true})
   await trigger.click()
   await page.getByRole('button', {name:/Morning repository summary/}).click()
@@ -659,23 +350,12 @@ test('schedule suggestions open a fresh prefilled form and Escape in search keep
   await expect(name).toHaveValue('My draft')
   await expect(create).toBeEnabled()
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await collapseSidebar(page)
-  await trigger.click()
-  const panel = page.getByTestId('schedule-list')
-  await panel.getByRole('button',{name:'Search'}).click()
-  await panel.getByRole('textbox').fill('filter')
-  await page.keyboard.press('Escape')
-  await expect(panel.getByRole('textbox')).toHaveCount(0)
-  await expect(panel).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(panel).toBeHidden()
-  await expect(trigger).toBeFocused()
 })
 
 test('the Add dialog clears its install error when reopened', async ({ page }) => {
   await page.route('**/api/plugins/marketplace', route => route.fulfill({ json: { entries: [], errors: [] } }))
   await page.route('**/api/plugins/install', route => route.fulfill({ json: { error: 'Test source unavailable' } }))
-  await page.getByTestId('sidebar-rail').getByRole('button', { name: 'Plugins', exact: true }).click()
+  await page.getByTestId('sidebar').getByRole('button', { name: 'Plugins', exact: true }).click()
   const add = page.getByRole('button', { name: 'Add', exact: true })
   await add.click()
   const dialog = page.getByRole('dialog', { name: 'Install from a source' })

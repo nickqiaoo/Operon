@@ -23,6 +23,13 @@ interface TabsState {
 interface TabsActions {
   openTab: (panel: PanelId, tab: Tab, opts?: { activate?: boolean }) => void
   closeTab: (panel: PanelId, tabId: string) => void
+  /**
+   * Swap `tabId` for `tab` in the same slot and activate it. The new-tab page
+   * turns into whatever it opens this way (a URL → a browser tab), so the strip
+   * never passes through zero tabs (which would collapse the right panel).
+   * Falls back to `openTab` when `tabId` is gone.
+   */
+  replaceTab: (panel: PanelId, tabId: string, tab: Tab) => void
   activateTab: (panel: PanelId, tabId: string) => void
   reorderTab: (panel: PanelId, fromIndex: number, toIndex: number) => void
   /**
@@ -98,6 +105,18 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
 
   closeTab: (panel, tabId) =>
     set((state) => ({ [panel]: withClosed(state[panel], tabId) }) as Partial<TabsState>),
+
+  replaceTab: (panel, tabId, tab) =>
+    set((state) => {
+      const current = state[panel]
+      const index = current.tabs.findIndex((t) => t.tabId === tabId)
+      if (index < 0) {
+        return { [panel]: { tabs: [...current.tabs, tab], activeTabId: tab.tabId } } as Partial<TabsState>
+      }
+      const tabs = current.tabs.slice()
+      tabs[index] = tab
+      return { [panel]: { tabs, activeTabId: tab.tabId } } as Partial<TabsState>
+    }),
 
   activateTab: (panel, tabId) =>
     set((state) => {

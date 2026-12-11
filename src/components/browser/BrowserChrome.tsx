@@ -5,15 +5,15 @@ import {
   ArrowLeft,
   ArrowRight,
   Columns2,
-  MessageSquarePlus,
   Minus,
   MonitorSmartphone,
-  MoreVertical,
+  MoreHorizontal,
   Plus,
   RotateCcw,
   RotateCw,
   ScanLine,
   Send,
+  SquareDashedMousePointer,
   Trash2,
   X,
 } from "lucide-react"
@@ -32,30 +32,30 @@ import {
 import { useAnnotationsStore, annotationsForInstance } from "@/stores/annotations-store"
 import { useAnnotationSendStore } from "@/stores/annotation-send-store"
 import { useEditorStore } from "@/stores/editor-store"
+import { displayUrl, normalizeUrl } from "./url"
 
 interface BrowserChromeProps {
   instance: WebviewInstance
   className?: string
 }
 
-const normalizeUrl = (input: string): string => {
-  const trimmed = input.trim()
-  if (trimmed.length === 0) return ""
-  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("about:"))
-    return trimmed
-  // Anything with a space → treat as search query.
-  if (/\s/.test(trimmed)) {
-    return `https://www.google.com/search?q=${encodeURIComponent(trimmed)}`
-  }
-  // Looks like a bare host → assume https.
-  return `https://${trimmed}`
-}
+/**
+ * The raised surface every toolbar control sits on: a pill on the popover
+ * surface with a hairline edge and the resting-card shadow, so the controls
+ * read as floating chips over the page rather than icons on a strip.
+ */
+const PILL = "h-8 rounded-full border border-border/50 bg-popover shadow-card dark:border-border/35"
 
-/** Compact navigation bar: back / forward / reload / URL input. */
+/**
+ * The browser toolbar, laid out like codex's: back / forward / reload share one
+ * pill, every other control is a round chip of its own, and the address sits
+ * in a wide pill between them, centred and without its scheme while at rest.
+ */
 export function BrowserChrome({ instance, className }: BrowserChromeProps) {
   const intl = useIntl()
   const [state, setState] = useState<WebviewState>(() => instance.getState())
   const [draft, setDraft] = useState(state.url)
+  const [editing, setEditing] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const annotationCount = useAnnotationsStore(
     (s) => annotationsForInstance(s.items, instance.instanceId).length
@@ -84,78 +84,100 @@ export function BrowserChrome({ instance, className }: BrowserChromeProps) {
   return (
     <div
       className={cn(
-        // Same rule as TabBar/EditorTabs: canvas colour, border does the dividing.
-        "flex h-10 shrink-0 items-center gap-1 border-b border-border/50 bg-background px-2",
+        // Canvas colour like the other bars; the border does the dividing.
+        "flex h-12 shrink-0 items-center gap-1.5 border-b border-border/40 bg-background px-2 dark:border-border/35",
         className
       )}
     >
-      <NavButton
-        ariaLabel={intl.formatMessage({ id: "browser.back", defaultMessage: "Back" })}
-        disabled={!state.canGoBack}
-        onClick={() => instance.back()}
+      <div className={cn(PILL, "flex shrink-0 items-center px-0.5")}>
+        <GroupButton
+          ariaLabel={intl.formatMessage({ id: "browser.back", defaultMessage: "Back" })}
+          disabled={!state.canGoBack}
+          onClick={() => instance.back()}
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </GroupButton>
+        <GroupButton
+          ariaLabel={intl.formatMessage({ id: "browser.forward", defaultMessage: "Forward" })}
+          disabled={!state.canGoForward}
+          onClick={() => instance.forward()}
+        >
+          <ArrowRight className="h-4 w-4" />
+        </GroupButton>
+        <span className="mx-0.5 h-4 w-px shrink-0 bg-border/60" aria-hidden />
+        <GroupButton
+          ariaLabel={state.isLoading ? intl.formatMessage({ id: "browser.stop", defaultMessage: "Stop" }) : intl.formatMessage({ id: "browser.reload", defaultMessage: "Reload" })}
+          onClick={() => (state.isLoading ? instance.stop() : instance.reload())}
+        >
+          {state.isLoading ? <X className="h-4 w-4" /> : <RotateCw className="h-4 w-4" />}
+        </GroupButton>
+      </div>
+      <ChipButton
+        ariaLabel={state.commentMode ? intl.formatMessage({ id: "browser.exitCommentMode", defaultMessage: "Exit comment mode" }) : intl.formatMessage({ id: "browser.addComment", defaultMessage: "Add a comment" })}
+        active={state.commentMode}
+        onClick={() => instance.setCommentMode(!state.commentMode)}
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
-      </NavButton>
-      <NavButton
-        ariaLabel={intl.formatMessage({ id: "browser.forward", defaultMessage: "Forward" })}
-        disabled={!state.canGoForward}
-        onClick={() => instance.forward()}
-      >
-        <ArrowRight className="h-3.5 w-3.5" />
-      </NavButton>
-      <NavButton
-        ariaLabel={state.isLoading ? intl.formatMessage({ id: "browser.stop", defaultMessage: "Stop" }) : intl.formatMessage({ id: "browser.reload", defaultMessage: "Reload" })}
-        onClick={() => (state.isLoading ? instance.stop() : instance.reload())}
-      >
-        {state.isLoading ? (
-          <X className="h-3.5 w-3.5" />
-        ) : (
-          <RotateCw className="h-3.5 w-3.5" />
-        )}
-      </NavButton>
-      <form onSubmit={handleSubmit} className="ml-1 flex-1">
+        <SquareDashedMousePointer className="h-4 w-4" />
+      </ChipButton>
+      <form onSubmit={handleSubmit} className="min-w-0 flex-1">
         <input
           ref={inputRef}
           type="text"
-          value={draft}
+          value={editing ? draft : displayUrl(state.url)}
           onChange={(e) => setDraft(e.target.value)}
-          onFocus={(e) => e.currentTarget.select()}
+          onFocus={(e) => {
+            // Edit the full address; show the short one again on blur.
+            setEditing(true)
+            setDraft(state.url)
+            const input = e.currentTarget
+            requestAnimationFrame(() => input.select())
+          }}
+          onBlur={() => {
+            setEditing(false)
+            setDraft(state.url)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") e.currentTarget.blur()
+          }}
           spellCheck={false}
-          className="h-6 w-full rounded-md border border-border/50 bg-background px-2 text-xs text-foreground outline-none focus:border-border"
-          placeholder="https://…"
+          aria-label={intl.formatMessage({ id: "browser.address", defaultMessage: "Address" })}
+          className={cn(
+            PILL,
+            "w-full px-4 text-[13px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-border/60",
+            editing ? "text-left" : "text-center"
+          )}
+          placeholder={intl.formatMessage({ id: "browser.address.placeholder", defaultMessage: "Search or enter a URL" })}
         />
       </form>
       {state.commentMode && annotationCount > 0 ? (
-        <>
-          <NavButton
+        <div className={cn(PILL, "flex shrink-0 items-center px-0.5")}>
+          <GroupButton
             ariaLabel={state.designPreviewAll ? intl.formatMessage({ id: "browser.showOriginal", defaultMessage: "Show original" }) : intl.formatMessage({ id: "browser.showChanges", defaultMessage: "Show changes" })}
             active={state.designPreviewAll}
             onClick={() => instance.setDesignPreviewAll(!state.designPreviewAll)}
           >
-            <Columns2 className="h-3.5 w-3.5" />
-          </NavButton>
-          <NavButton
+            <Columns2 className="h-4 w-4" />
+          </GroupButton>
+          <GroupButton
             ariaLabel={intl.formatMessage({ id: "browser.clearAnnotations", defaultMessage: "Clear all annotations" })}
             onClick={() => useAnnotationsStore.getState().clearInstance(instance.instanceId)}
           >
-            <Trash2 className="h-3.5 w-3.5" />
-          </NavButton>
-          <NavButton
+            <Trash2 className="h-4 w-4" />
+          </GroupButton>
+          <GroupButton
             ariaLabel={intl.formatMessage({ id: "browser.sendAnnotations", defaultMessage: "Send annotations to chat" })}
-            className="w-auto px-1.5"
+            className="w-auto gap-1 px-2"
             onClick={() => {
               const { currentWorkspaceId, currentNodeId } = useEditorStore.getState()
               requestSend(currentWorkspaceId, currentNodeId)
             }}
           >
-            <span className="flex items-center gap-1">
-              <Send className="h-3.5 w-3.5" />
-              <span className="text-[11px] font-medium tabular-nums">{annotationCount}</span>
-            </span>
-          </NavButton>
-        </>
+            <Send className="h-4 w-4" />
+            <span className="text-[11px] font-medium tabular-nums">{annotationCount}</span>
+          </GroupButton>
+        </div>
       ) : null}
-      <NavButton
+      <ChipButton
         ariaLabel={intl.formatMessage({ id: "browser.screenshot", defaultMessage: "Capture screenshot to clipboard" })}
         onClick={async () => {
           const ok = await instance.screenshotToClipboard()
@@ -164,15 +186,8 @@ export function BrowserChrome({ instance, className }: BrowserChromeProps) {
           )
         }}
       >
-        <ScanLine className="h-3.5 w-3.5" />
-      </NavButton>
-      <NavButton
-        ariaLabel={state.commentMode ? intl.formatMessage({ id: "browser.exitCommentMode", defaultMessage: "Exit comment mode" }) : intl.formatMessage({ id: "browser.addComment", defaultMessage: "Add a comment" })}
-        active={state.commentMode}
-        onClick={() => instance.setCommentMode(!state.commentMode)}
-      >
-        <MessageSquarePlus className="h-3.5 w-3.5" />
-      </NavButton>
+        <ScanLine className="h-4 w-4" />
+      </ChipButton>
       <BrowserMenu instance={instance} state={state} />
     </div>
   )
@@ -189,9 +204,9 @@ function BrowserMenu({ instance, state }: { instance: WebviewInstance; state: We
           type="button"
           aria-label={intl.formatMessage({ id: "browser.menu", defaultMessage: "Browser menu" })}
           title={intl.formatMessage({ id: "browser.menu", defaultMessage: "Browser menu" })}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
+          className={cn(PILL, "flex w-8 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground")}
         >
-          <MoreVertical className="h-3.5 w-3.5" />
+          <MoreHorizontal className="h-4 w-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -257,7 +272,7 @@ function BrowserMenu({ instance, state }: { instance: WebviewInstance; state: We
   )
 }
 
-interface NavButtonProps {
+interface ToolbarButtonProps {
   ariaLabel: string
   disabled?: boolean
   active?: boolean
@@ -266,7 +281,16 @@ interface NavButtonProps {
   className?: string
 }
 
-function NavButton({ ariaLabel, disabled, active, onClick, children, className }: NavButtonProps) {
+const toneClass = (active: boolean | undefined) =>
+  active
+    ? "bg-primary/15 text-primary hover:bg-primary/25"
+    : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
+
+const DISABLED_CLASS =
+  "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+
+/** A button inside a shared pill (back / forward / reload, the annotation actions). */
+function GroupButton({ ariaLabel, disabled, active, onClick, children, className }: ToolbarButtonProps) {
   return (
     <button
       type="button"
@@ -275,12 +299,32 @@ function NavButton({ ariaLabel, disabled, active, onClick, children, className }
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex h-6 w-6 items-center justify-center rounded-md transition-colors",
+        "flex h-7 w-7 items-center justify-center rounded-full transition-colors",
         className,
-        active
-          ? "bg-primary/15 text-primary hover:bg-primary/25"
-          : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
-        "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
+        toneClass(active),
+        DISABLED_CLASS
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+/** A control with a round pill of its own. */
+function ChipButton({ ariaLabel, disabled, active, onClick, children, className }: ToolbarButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        PILL,
+        "flex w-8 shrink-0 items-center justify-center transition-colors",
+        className,
+        active ? "border-primary/30 bg-primary/15 text-primary hover:bg-primary/25" : "text-muted-foreground hover:bg-accent-hover hover:text-foreground",
+        DISABLED_CLASS
       )}
     >
       {children}
