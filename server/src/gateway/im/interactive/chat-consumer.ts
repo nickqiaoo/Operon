@@ -1,4 +1,4 @@
-import type { TextStreamPart, ToolSet } from 'ai'
+import type { RuntimeTextStreamPart } from '@operon/agent-runtime'
 import type { DiffPreviewService } from '../../diff-preview-service.js'
 import type { ChannelRef, IMProvider, PendingDiff } from '../types.js'
 import type { PermissionHandler } from '../permission-handler.js'
@@ -6,7 +6,7 @@ import { forwardApprovalEvent } from '../approval-forwarder.js'
 
 const MAX_DIFF_SIZE = 200_000
 
-type FullStreamEvent = TextStreamPart<ToolSet>
+type FullStreamEvent = RuntimeTextStreamPart
 
 const EDIT_TOOL_NAMES = new Set(['edit', 'replace'])
 const WRITE_TOOL_NAMES = new Set(['write', 'write_file'])

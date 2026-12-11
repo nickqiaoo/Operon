@@ -86,7 +86,7 @@ export function applyApprovalResponseToHistory(
 
 const isPermissionOutcomeObject = (
   outcome: PermissionOutcome | unknown
-): outcome is { outcome: PermissionOutcomeKind; reason?: string; updatedInput?: Record<string, unknown> } => {
+): outcome is Exclude<PermissionOutcome, PermissionOutcomeKind> => {
   if (!outcome || typeof outcome !== 'object') return false
   const record = outcome as { outcome?: unknown }
   return record.outcome === 'allow' || record.outcome === 'deny' || record.outcome === 'allowAlways'
@@ -97,10 +97,12 @@ export function handlePermissionResponse(id: string, outcome: PermissionOutcome,
   let decision: PermissionDecision
   if (outcome === 'allow' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'allow')) {
     const updatedInput = isPermissionOutcomeObject(outcome) ? outcome.updatedInput : undefined
-    decision = { type: 'allow', updatedInput }
+    const optionId = isPermissionOutcomeObject(outcome) ? outcome.optionId : undefined
+    decision = { type: 'allow', updatedInput, ...(optionId ? { optionId } : {}) }
   } else if (outcome === 'deny' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'deny')) {
     const reason = isPermissionOutcomeObject(outcome) ? outcome.reason : undefined
-    decision = { type: 'deny', reason }
+    const optionId = isPermissionOutcomeObject(outcome) ? outcome.optionId : undefined
+    decision = { type: 'deny', reason, ...(optionId ? { optionId } : {}) }
   } else if (outcome === 'allowAlways' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'allowAlways')) {
     const updatedInput = isPermissionOutcomeObject(outcome) ? outcome.updatedInput : undefined
     decision = { type: 'allow-always', updatedInput }

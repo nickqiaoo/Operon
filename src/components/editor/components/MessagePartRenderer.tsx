@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai';
+import type { PermissionDecide } from './permission-utils';
 import { useCallback, type ReactElement } from 'react';
 import { useIntl } from 'react-intl';
 import { CheckIcon, CopyIcon, HistoryIcon } from 'lucide-react';
@@ -131,7 +132,7 @@ interface MessagePartRendererProps {
   part: MessagePart;
   partIndex: number;
   isStreamingMessage: boolean;
-  onPermissionDecide: (id: string, outcome: 'allow' | 'deny' | 'allowAlways', updatedInput?: Record<string, unknown>) => Promise<boolean>;
+  onPermissionDecide: PermissionDecide;
   onCopy: (text: string) => void;
   onSendTo: (modelId: string, providerId: string, text: string) => void;
   availableModels: SendToModel[];

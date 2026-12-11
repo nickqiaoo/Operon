@@ -6,11 +6,12 @@ import {
   useFileTree,
   useFileTreeSelection,
 } from "@pierre/trees/react"
-import type { FileTreeBatchOperation, GitStatusEntry } from "@pierre/trees"
+import type { FileTree, FileTreeChildPage, GitStatusEntry } from "@pierre/trees"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { cn } from "@/lib/utils"
 import { useFileTreeSearchStore } from "@/stores/file-tree-search-store"
+import { useFileTreeExpansionStore } from "@/stores/file-tree-expansion-store"
 import {
   isDirectoryPath,
   readDirAsTreePaths,
@@ -22,6 +23,13 @@ import {
   workspaceDirKeys,
 } from "@/lib/workspace-dir-queries"
 import { useResolvedMode } from "@/hooks/useResolvedMode"
+import {
+  LINE_STAT_CSS,
+  TREE_ICONS,
+  useLineStatRenderer,
+  useRedrawOnLineStats,
+  type LineStat,
+} from "./tree-line-stats"
 
 /**
  * Pierre rings whichever row has focus, so a mouse click leaves a dark frame on
@@ -56,10 +64,10 @@ const TREE_UNSAFE_CSS = `
   @media (hover: none) {
     [data-type='item']:hover:not([data-item-selected='true']) {
       background-color: var(--trees-bg);
-      --truncate-marker-background-overlay-color: transparent;
     }
   }
 ${TREE_NO_BOUNCE_CSS}
+${LINE_STAT_CSS}
 `
 
 /**
@@ -76,10 +84,6 @@ function treeStyle(mode: string): React.CSSProperties {
     // class); pin color-scheme to our resolved mode so colors track the
     // app theme, then match the app surface instead of Pierre's #f8f8f8.
     colorScheme: mode,
-    // The ellipsis on a long name fades in over 100ms by default. The list
-    // is virtualized, so scrolling keeps handing rows new names; for those
-    // 100ms the overflowing text shows through, which reads as flicker.
-    "--truncate-marker-fade-in-duration": "0ms",
     "--trees-bg-override": "var(--color-background)",
     "--trees-fg-override": "var(--color-foreground)",
     "--trees-selected-fg-override": "var(--color-foreground)",
@@ -94,57 +98,6 @@ function treeStyle(mode: string): React.CSSProperties {
     "--trees-item-padding-x-override": "4px",
     "--trees-item-margin-x-override": "2px",
   } as React.CSSProperties
-}
-
-/** True when `candidate` is a direct child of tree dir `treeDir` ("" = root). */
-const isImmediateChild = (treeDir: string, candidate: string): boolean => {
-  if (candidate === treeDir) return false
-  if (treeDir !== "" && !candidate.startsWith(treeDir)) return false
-  const rest = candidate.slice(treeDir.length).replace(/\/+$/, "")
-  return rest.length > 0 && !rest.includes("/")
-}
-
-/**
- * How long a directory load runs before its row shows a spinner. Local reads
- * finish well under this, so they never flash one; remote (web → tunnel) reads
- * can take long enough that an expand with no feedback looks frozen.
- */
-const DIR_LOADING_DELAY_MS = 150
-
-const DIR_LOADING_STYLE_ID = "operon-dir-loading"
-
-/**
- * Style rules that swap each loading directory's chevron for a spinner.
- *
- * Pierre has no loading state for rows and only re-renders on model changes, so
- * the indicator is a stylesheet keyed on `data-item-path` inside the tree's
- * shadow root. Being CSS, it also follows the path when the virtualized list
- * hands that row to a different DOM node mid-scroll.
- */
-const buildDirLoadingCss = (treeDirs: Iterable<string>): string => {
-  const icons = Array.from(
-    treeDirs,
-    (dir) => `[data-type='item'][data-item-path="${CSS.escape(dir)}"] > [data-item-section='icon']`
-  )
-  if (icons.length === 0) return ""
-  return `
-${icons.join(",\n")} { position: relative; }
-${icons.map((icon) => `${icon} > [data-icon-name='file-tree-icon-chevron']`).join(",\n")} { visibility: hidden; }
-${icons.map((icon) => `${icon}::after`).join(",\n")} {
-  content: "";
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  border: 1.5px solid var(--trees-fg-muted);
-  border-right-color: transparent;
-  animation: operon-dir-loading-spin 0.7s linear infinite;
-}
-@keyframes operon-dir-loading-spin { to { transform: rotate(360deg); } }
-`
 }
 
 export interface WorkspaceFileTreeHandle {
@@ -164,6 +117,8 @@ interface WorkspaceFileTreeProps {
    * one, including folders not loaded yet. Absent = no badges (mobile).
    */
   gitStatus?: readonly GitStatusEntry[] | null
+  /** Added / removed lines per changed file (tree path), shown at the end of its row. */
+  lineStats?: ReadonlyMap<string, LineStat> | null
   /**
    * Shrinks the tree's viewport from the bottom, for a bar floating over the
    * page (the iOS tab bar on mobile). Any CSS length. Must shorten the scroll
@@ -188,6 +143,7 @@ export function WorkspaceFileTree({
   onSelectFile,
   apiRef,
   gitStatus,
+  lineStats,
   bottomInset,
   className,
 }: WorkspaceFileTreeProps) {
@@ -215,13 +171,8 @@ export function WorkspaceFileTree({
         staleTime: WORKSPACE_DIR_STALE_MS,
       })
       .then((paths) => {
-        if (cancelled) return
-        // Seed the selected file; TreeInner reveals it after loading its parents.
-        const merged = new Set(paths)
-        if (selectedPath != null && selectedPath.startsWith(rootPath)) {
-          merged.add(toTreePath(rootPath, selectedPath, false))
-        }
-        setInitialPaths(Array.from(merged))
+        // TreeInner reveals the selected file by loading its parents.
+        if (!cancelled) setInitialPaths(paths)
       })
       .catch((err) => {
         if (cancelled) return
@@ -231,8 +182,6 @@ export function WorkspaceFileTree({
     return () => {
       cancelled = true
     }
-    // selectedPath isn't a dep — we don't reload the tree on every selection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rootPath, queryClient, api, nodeId])
 
   const tree =
@@ -249,6 +198,7 @@ export function WorkspaceFileTree({
         onSelectFile={onSelectFile}
         apiRef={apiRef}
         gitStatus={gitStatus}
+        lineStats={lineStats}
         className="h-full"
       />
     )
@@ -273,6 +223,7 @@ export function WorkspaceFileTree({
               selectedPath={selectedPath}
               onSelectFile={onSelectFile}
               gitStatus={gitStatus}
+              lineStats={lineStats}
             />
           </div>
         )}
@@ -335,12 +286,14 @@ function SearchResults({
   selectedPath,
   onSelectFile,
   gitStatus,
+  lineStats,
 }: {
   rootPath: string
   query: string
   selectedPath: string | null
   onSelectFile: (absolutePath: string) => void
   gitStatus?: readonly GitStatusEntry[] | null
+  lineStats?: ReadonlyMap<string, LineStat> | null
 }) {
   const api = useChatApi()
   const nodeId = useChatNodeId()
@@ -390,6 +343,7 @@ function SearchResults({
       selectedPath={selectedPath}
       onSelectFile={onSelectFile}
       gitStatus={gitStatus}
+      lineStats={lineStats}
     />
   )
 }
@@ -417,13 +371,16 @@ function ResultsTree({
   selectedPath,
   onSelectFile,
   gitStatus,
+  lineStats,
 }: {
   rootPath: string
   files: string[]
   selectedPath: string | null
   onSelectFile: (absolutePath: string) => void
   gitStatus?: readonly GitStatusEntry[] | null
+  lineStats?: ReadonlyMap<string, LineStat> | null
 }) {
+  const renderLineStats = useLineStatRenderer(lineStats)
   const selectedTreePath =
     selectedPath != null && selectedPath.startsWith(`${rootPath}/`) ? toTreePath(rootPath, selectedPath, false) : null
   const fileTreeOptions = useMemo(
@@ -432,7 +389,8 @@ function ResultsTree({
       initialExpansion: "open" as const,
       flattenEmptyDirectories: true,
       search: false,
-      icons: { set: "complete" as const, colored: true },
+      icons: TREE_ICONS,
+      renderRowDecoration: renderLineStats,
       unsafeCSS: TREE_UNSAFE_CSS,
       initialSelectedPaths: selectedTreePath != null && files.includes(selectedTreePath) ? [selectedTreePath] : undefined,
     }),
@@ -446,6 +404,7 @@ function ResultsTree({
   useEffect(() => {
     model.setGitStatus(gitStatus ?? undefined)
   }, [model, gitStatus])
+  useRedrawOnLineStats(model, lineStats)
 
   // Only a row picked here opens a file; the initial selection is the file
   // already on screen.
@@ -465,19 +424,62 @@ function ResultsTree({
 
 interface TreeInnerProps {
   rootPath: string
-  /** Already loaded — caller guarantees non-null. */
+  /** The root's listing, already loaded — caller guarantees non-null. */
   initialPaths: string[]
   selectedPath: string | null
   onSelectFile: (absolutePath: string) => void
   apiRef?: React.MutableRefObject<WorkspaceFileTreeHandle | null>
   gitStatus?: readonly GitStatusEntry[] | null
+  lineStats?: ReadonlyMap<string, LineStat> | null
   className?: string
+}
+
+/** A directory listing as a Pierre child page: every folder in it is still unloaded. */
+const childPage = (paths: readonly string[]): FileTreeChildPage => ({
+  paths,
+  unloadedDirectories: paths.filter(isDirectoryPath),
+})
+
+/** A folder's load state, or undefined when the path isn't a folder in the tree (Pierre throws then). */
+const loadStateOf = (model: FileTree, path: string) => {
+  const item = model.getItem(path)
+  return item != null && item.isDirectory() ? model.getDirectoryLoadState(path) : undefined
+}
+
+/**
+ * Resolve once `check` holds, re-checking on every model change. Resolves
+ * false if `failed` turns true first or the signal aborts.
+ */
+function waitForTree(
+  model: FileTree,
+  check: () => boolean,
+  failed: () => boolean,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (check()) return resolve(true)
+    let unsubscribe = () => {}
+    const finish = (value: boolean) => {
+      unsubscribe()
+      signal.removeEventListener("abort", onAbort)
+      resolve(value)
+    }
+    const onAbort = () => finish(false)
+    signal.addEventListener("abort", onAbort)
+    unsubscribe = model.subscribe(() => {
+      if (check()) finish(true)
+      else if (failed()) finish(false)
+    })
+  })
 }
 
 /**
  * Pierre's useFileTree creates the model exactly once with the initial options.
  * So this stays unmounted until initialPaths are ready (the parent gates it),
  * otherwise the model starts with an empty path list and never recovers.
+ *
+ * Folders load on demand through Pierre's own loader (`loadOnExpand`), which
+ * also draws each folder's loading / failed state.
  */
 function TreeInner({
   rootPath,
@@ -486,86 +488,14 @@ function TreeInner({
   onSelectFile,
   apiRef,
   gitStatus,
+  lineStats,
   className,
 }: TreeInnerProps) {
+  const intl = useIntl()
+  const renderLineStats = useLineStatRenderer(lineStats)
   const api = useChatApi()
   const nodeId = useChatNodeId()
   const queryClient = useQueryClient()
-  /** All paths currently in the model (for membership check). */
-  const knownPathsRef = useRef<Set<string>>(new Set(initialPaths))
-  /** Directories currently expanded and loaded (root "" loads with initialPaths). */
-  const loadedDirsRef = useRef<Set<string>>(new Set([""]))
-
-  const fileTreeOptions = useMemo(
-    () => ({
-      paths: initialPaths,
-      initialExpansion: "closed" as const,
-      flattenEmptyDirectories: true,
-      // Searching is ours (FileFilterInput): Pierre's only knows the folders
-      // loaded so far, and it clears itself whenever the window loses focus.
-      search: false,
-      // Pierre only renders coloured glyphs in the `complete` set.
-      icons: { set: "complete" as const, colored: true },
-      unsafeCSS: TREE_UNSAFE_CSS,
-      initialSelectedPaths:
-        selectedPath != null && selectedPath.startsWith(rootPath)
-          ? [toTreePath(rootPath, selectedPath, false)]
-          : undefined,
-    }),
-    // Pierre reads options ONLY at first render — these deps are intentionally
-    // frozen. Remounting via the `key={rootPath}` on the parent handles
-    // root changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  )
-
-  const mode = useResolvedMode()
-  const { model } = useFileTree(fileTreeOptions)
-
-  // Badges update in place: the tree, its expansion and scroll stay put.
-  useEffect(() => {
-    model.setGitStatus(gitStatus ?? undefined)
-  }, [model, gitStatus])
-
-  /** In-flight loads per directory; a count because reveal and expand can overlap. */
-  const loadingDirsRef = useRef<Map<string, number>>(new Map())
-
-  const syncDirLoadingStyle = useCallback(() => {
-    const shadowRoot = model.getFileTreeContainer()?.shadowRoot
-    if (shadowRoot == null) return
-    let style = shadowRoot.getElementById(DIR_LOADING_STYLE_ID)
-    if (style == null) {
-      style = document.createElement("style")
-      style.id = DIR_LOADING_STYLE_ID
-      shadowRoot.appendChild(style)
-    }
-    style.textContent = buildDirLoadingCss(loadingDirsRef.current.keys())
-  }, [model])
-
-  /** Show a spinner on the directory's row if its load outlasts the delay. */
-  const trackDirLoading = useCallback(
-    <T,>(treeDir: string, load: Promise<T>): Promise<T> => {
-      let shown = false
-      const timer = setTimeout(() => {
-        shown = true
-        const loading = loadingDirsRef.current
-        loading.set(treeDir, (loading.get(treeDir) ?? 0) + 1)
-        syncDirLoadingStyle()
-      }, DIR_LOADING_DELAY_MS)
-      const settle = () => {
-        clearTimeout(timer)
-        if (!shown) return
-        const loading = loadingDirsRef.current
-        const remaining = (loading.get(treeDir) ?? 1) - 1
-        if (remaining > 0) loading.set(treeDir, remaining)
-        else loading.delete(treeDir)
-        syncDirLoadingStyle()
-      }
-      load.then(settle, settle)
-      return load
-    },
-    [syncDirLoadingStyle]
-  )
 
   /** Read a directory's immediate children through the query cache. */
   const loadDir = useCallback(
@@ -581,69 +511,78 @@ function TreeInner({
     [queryClient, rootPath, api, nodeId]
   )
 
-  /** Apply a fresh child listing to the model: add new, remove vanished. */
-  const reconcile = useCallback(
-    (treeDir: string, freshPaths: string[]) => {
-      const known = knownPathsRef.current
-      const fresh = new Set(freshPaths)
-      const additions = freshPaths.filter((p) => !known.has(p))
-      const removals = Array.from(known).filter(
-        (p) => isImmediateChild(treeDir, p) && !fresh.has(p)
-      )
-      if (additions.length === 0 && removals.length === 0) return
+  /** Re-read a loaded folder and apply the listing in place (keeps what's open below it). */
+  const modelRef = useRef<FileTree | null>(null)
+  const refreshDir = useCallback(
+    (treeDir: string) =>
+      loadDir(treeDir)
+        .then((children) => modelRef.current?.replaceChildren(treeDir === "" ? null : treeDir, childPage(children)))
+        .catch((err) => console.error("WorkspaceFileTree: failed to refresh", treeDir, err)),
+    [loadDir]
+  )
+  const refreshDirRef = useRef(refreshDir)
+  refreshDirRef.current = refreshDir
 
-      const ops: FileTreeBatchOperation[] = [
-        ...additions.map((path) => ({ type: "add" as const, path })),
-        ...removals.map((path) => ({
-          type: "remove" as const,
-          path,
-          recursive: true,
-        })),
-      ]
-      model.batch(ops)
+  const setExpanded = useFileTreeExpansionStore((s) => s.setExpanded)
 
-      for (const p of additions) known.add(p)
-      for (const removed of removals) {
-        known.delete(removed)
-        loadedDirsRef.current.delete(removed)
-        if (!isDirectoryPath(removed)) continue
-        // Drop anything we tracked beneath a removed directory.
-        for (const k of Array.from(known)) {
-          if (k.startsWith(removed)) {
-            known.delete(k)
-            loadedDirsRef.current.delete(k)
-          }
+  const fileTreeOptions = useMemo(
+    () => ({
+      paths: initialPaths,
+      unloadedDirectories: initialPaths.filter(isDirectoryPath),
+      initialExpansion: "closed" as const,
+      flattenEmptyDirectories: true,
+      // Searching is ours (FileFilterInput): Pierre's only knows the folders
+      // loaded so far.
+      search: false,
+      // Pierre only renders coloured glyphs in the `complete` set.
+      icons: TREE_ICONS,
+      renderRowDecoration: renderLineStats,
+      unsafeCSS: TREE_UNSAFE_CSS,
+      labels: {
+        folderLoading: intl.formatMessage({ id: "workspaceBrowser.folderLoading", defaultMessage: "Loading…" }),
+        folderLoadError: intl.formatMessage({ id: "workspaceBrowser.folderLoadError", defaultMessage: "Couldn't load folder" }),
+      },
+      onExpandedChange: (path: string, expanded: boolean) => {
+        const model = modelRef.current
+        if (model == null) return
+        setExpanded(rootPath, model.getExpandedPaths())
+        // Pierre loads a folder once. Reopening one that is already loaded
+        // re-reads it (cache-cheap within the stale window), so outside edits
+        // show up without the refresh button — as before.
+        if (expanded && loadStateOf(model, path) === "loaded") {
+          void refreshDirRef.current(path)
         }
-      }
-    },
-    [model]
+      },
+    }),
+    // Pierre reads options ONLY at first render — these deps are intentionally
+    // frozen. Remounting via the `key={rootPath}` on the parent handles
+    // root changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   )
 
-  // Lazy-load on expand; a collapsed dir re-fetches when expanded again (the
-  // 5s staleTime keeps a quick re-expand cache-cheap).
+  const mode = useResolvedMode()
+  const { model } = useFileTree(fileTreeOptions)
+  modelRef.current = model
+
+  // Badges update in place: the tree, its expansion and scroll stay put.
   useEffect(() => {
-    const unsubscribe = model.subscribe(() => {
-      for (const path of Array.from(knownPathsRef.current)) {
-        if (!isDirectoryPath(path)) continue
-        const item = model.getItem(path)
-        const expanded =
-          item != null && "isExpanded" in item && item.isExpanded()
-        const loaded = loadedDirsRef.current.has(path)
-        if (expanded && !loaded) {
-          loadedDirsRef.current.add(path)
-          trackDirLoading(path, loadDir(path))
-            .then((children) => reconcile(path, children))
-            .catch((err) => {
-              console.error("WorkspaceFileTree: failed to load", path, err)
-              loadedDirsRef.current.delete(path)
-            })
-        } else if (!expanded && loaded) {
-          loadedDirsRef.current.delete(path)
-        }
-      }
-    })
-    return unsubscribe
-  }, [model, loadDir, reconcile, trackDirLoading])
+    model.setGitStatus(gitStatus ?? undefined)
+  }, [model, gitStatus])
+  useRedrawOnLineStats(model, lineStats)
+
+  // Load a folder's children the first time it opens.
+  useEffect(() => {
+    const connection = model.loadOnExpand(async (directory) => childPage(await loadDir(directory)))
+    return () => connection.dispose()
+  }, [model, loadDir])
+
+  // Reopen the folders that were open when this tree was last on screen.
+  // Pierre loads any of them (and their parents) that it doesn't have yet.
+  useEffect(() => {
+    const saved = useFileTreeExpansionStore.getState().expandedByRoot[rootPath]
+    if (saved != null && saved.length > 0) model.setExpandedPaths(saved)
+  }, [model, rootPath])
 
   // Surface file selections to the consumer. Declared before the reveal effect
   // below, which writes it to keep its own selection from echoing back.
@@ -652,28 +591,40 @@ function TreeInner({
 
   // Follow the file on screen, wherever it was picked — this tree, the preview's
   // file strip, back/forward, a citation in chat — and also on first mount
-  // (reopening the pane creates a closed tree). Load and expand its ancestors,
-  // including directories hidden by flattening, then select it and scroll to it.
+  // (reopening the pane creates a fresh tree). Open its parent folders, which
+  // has Pierre load them, then select it and scroll to it once it exists.
   useEffect(() => {
     if (selectedPath == null || !selectedPath.startsWith(`${rootPath}/`)) return
     const treePath = toTreePath(rootPath, selectedPath, false)
     lastSelectedRef.current = selectedPath
-    let cancelled = false
+    const abort = new AbortController()
     const reveal = async () => {
       const segments = treePath.split("/")
       for (let depth = 1; depth < segments.length; depth++) {
         const dir = `${segments.slice(0, depth).join("/")}/`
+        const exists = await waitForTree(
+          model,
+          () => model.getItem(dir) != null,
+          () => {
+            const parent = depth === 1 ? null : `${segments.slice(0, depth - 1).join("/")}/`
+            return parent != null && loadStateOf(model, parent) === "error"
+          },
+          abort.signal
+        )
+        if (!exists) return
         const item = model.getItem(dir)
-        const expanded = item != null && "isExpanded" in item && item.isExpanded()
-        if (expanded && loadedDirsRef.current.has(dir)) continue
-        const children = await trackDirLoading(dir, loadDir(dir))
-        if (cancelled) return
-        reconcile(dir, children)
-        loadedDirsRef.current.add(dir)
-        const loaded = model.getItem(dir)
-        if (loaded != null && "expand" in loaded) loaded.expand()
+        if (item != null && "expand" in item && !item.isExpanded()) item.expand()
       }
-      if (cancelled) return
+      const found = await waitForTree(
+        model,
+        () => model.getItem(treePath) != null,
+        () => {
+          const parent = `${segments.slice(0, -1).join("/")}/`
+          return segments.length > 1 && loadStateOf(model, parent) === "error"
+        },
+        abort.signal
+      )
+      if (!found) return
       for (const path of model.getSelectedPaths()) {
         if (path !== treePath) model.getItem(path)?.deselect()
       }
@@ -682,37 +633,31 @@ function TreeInner({
       model.scrollToPath(treePath, { focus: false, offset: "nearest" })
     }
     void reveal().catch((err) => {
-      if (!cancelled) console.error("WorkspaceFileTree: failed to reveal", treePath, err)
+      if (!abort.signal.aborted) console.error("WorkspaceFileTree: failed to reveal", treePath, err)
     })
-    return () => {
-      cancelled = true
-    }
-  }, [model, rootPath, selectedPath, loadDir, reconcile, trackDirLoading])
+    return () => abort.abort()
+  }, [model, rootPath, selectedPath])
 
   // Manual refresh: invalidate this root's directory cache, then re-read the
-  // root + every currently-expanded directory and reconcile in place (keeps
+  // root + every open, loaded folder and apply each listing in place (keeps
   // expansion + selection). Not watcher-driven — matches codex's file tree.
   useEffect(() => {
     if (apiRef == null) return
     const refresh = () => {
-      void queryClient.invalidateQueries({
-        queryKey: workspaceDirKeys.all(rootPath),
-      })
-      const dirs = new Set<string>([""])
-      for (const dir of loadedDirsRef.current) dirs.add(dir)
-      for (const treeDir of dirs) {
-        loadDir(treeDir)
-          .then((children) => reconcile(treeDir, children))
-          .catch((err) =>
-            console.error("WorkspaceFileTree: refresh failed", treeDir, err)
-          )
-      }
+      void queryClient
+        .invalidateQueries({ queryKey: workspaceDirKeys.all(rootPath) })
+        .then(() => {
+          void refreshDir("")
+          for (const dir of model.getExpandedPaths()) {
+            if (loadStateOf(model, dir) === "loaded") void refreshDir(dir)
+          }
+        })
     }
     apiRef.current = { refresh }
     return () => {
       if (apiRef.current?.refresh === refresh) apiRef.current = null
     }
-  }, [apiRef, queryClient, rootPath, loadDir, reconcile])
+  }, [apiRef, queryClient, rootPath, model, refreshDir])
 
   // Report only when the tree's selection itself changes. Consumers pass a fresh
   // `onSelectFile` every render; re-running on that would re-report the tree's

@@ -1,4 +1,5 @@
-import { RuntimeInjectionUnavailableError } from '../../types.js'
+import { RuntimeInjectionUnavailableError, type ApprovalOption } from '../../types.js'
+import { opencodeApprovalOptions, opencodeReply } from './approval-options.js'
 import type { McpServer, OpenCodeEvent } from '@opencode/client'
 import { NativeEventAdapter } from './native-events.js'
 import type { RuntimeContext } from '../../context.js'
@@ -372,7 +373,10 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
           this.pendingApprovalIds.add(form.id)
           for (const part of formApprovalParts(form.id, this.formQuestionsInput(form), state)) yield part
         }
-        if (native.type === 'permission.asked') this.approvalSessions.set(native.data.id, native.data.sessionID)
+        if (native.type === 'permission.asked') {
+          this.approvalSessions.set(native.data.id, native.data.sessionID)
+          this.approvalOptions.set(native.data.id, opencodeApprovalOptions({ permission: native.data.action, always: native.data.save }))
+        }
         for (const rawEvent of adapter.convert(native)) {
           if (abortController.signal.aborted) {
             if (promptError) {
@@ -1033,14 +1037,17 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
     await client.permission.reply({
       sessionID: this.approvalSessions.get(approvalId) ?? this.sessionId,
       requestID: approvalId,
-      decision: decision.type === 'deny' ? 'reject' : decision.type === 'allow-always' ? 'always' : 'once',
+      decision: opencodeReply(this.approvalOptions.get(approvalId) ?? opencodeApprovalOptions({ permission: '' }), decision),
       message: decision.type === 'deny' ? decision.reason : undefined,
     })
     this.approvalSessions.delete(approvalId)
+    this.approvalOptions.delete(approvalId)
   }
 
   private readonly pendingForms = new Map<string, Extract<OpenCodeEvent, { type: 'form.created' }>['data']['form']>()
   private readonly approvalSessions = new Map<string, string>()
+  /** What each open permission prompt offers (see ./approval-options.ts), to map the answer back. */
+  private readonly approvalOptions = new Map<string, ApprovalOption[]>()
 
   /** The form's visible fields as AskUserQuestion input; answers are keyed by these titles. */
   private formQuestionsInput(form: Extract<OpenCodeEvent, { type: 'form.created' }>['data']['form']): string {

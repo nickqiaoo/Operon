@@ -36,7 +36,6 @@ export interface PeerCountersDTO {
 
 export interface PeersBudgetDTO {
   maxWakes?: number
-  maxTotalTokens?: number
   maxTotalCost?: number
 }
 

@@ -1,5 +1,5 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
-import type { PermissionDecision } from '../../types.js'
+import type { ApprovalOption, PermissionDecision } from '../../types.js'
 
 /**
  * `session/request_permission` used as a multiple-choice question.
@@ -78,4 +78,23 @@ export function selectChoiceOption(
     options.find((option) => option.kind === 'reject_once')?.optionId ??
     options.find((option) => option.kind === 'reject_always')?.optionId
   )
+}
+
+/**
+ * The agent's own options, as the approval card shows them. Only a request that
+ * is not a choice (see `isChoiceRequest`) gets here, so each kind appears once.
+ * The protocol says an `allow_always` is remembered but not for how long or
+ * where, so it carries the agent's name for it and no scope.
+ */
+export function acpApprovalOptions(options: readonly acp.PermissionOption[]): ApprovalOption[] {
+  return options.map((option): ApprovalOption => {
+    switch (option.kind) {
+      case 'allow_once':
+        return { id: option.optionId, tone: 'allow', scope: 'once', label: option.name }
+      case 'allow_always':
+        return { id: option.optionId, tone: 'allow', label: option.name }
+      default:
+        return { id: option.optionId, tone: 'reject', label: option.name }
+    }
+  })
 }

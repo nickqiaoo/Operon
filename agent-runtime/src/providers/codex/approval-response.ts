@@ -1,40 +1,24 @@
+import { chooseApprovalOption } from '../../approval-options.js'
 import type { PermissionDecision } from '../../types.js'
-import type {
-  CommandExecutionApprovalDecision,
-  CommandExecutionRequestApprovalResponse,
-  FileChangeApprovalDecision,
-  FileChangeRequestApprovalResponse,
-  ToolRequestUserInputResponse,
-} from './sdk/protocol/messages.js'
+import type { CodexApprovalChoices } from './approval-options.js'
+import type { ToolRequestUserInputResponse } from './sdk/protocol/messages.js'
 
-export type ApprovalResolverType = 'command' | 'fileChange' | 'userInput'
-
-export function createResponseForDecision(
-  type: ApprovalResolverType,
+/**
+ * The native decision for an answer to a command or file-change prompt: the one
+ * behind the option the answer picks (see ./approval-options.ts). Every choice
+ * set holds a `decline`, so a deny always has somewhere to go.
+ */
+export function nativeApprovalDecision<Decision>(
+  choices: CodexApprovalChoices<Decision>,
   decision: PermissionDecision,
-): CommandExecutionRequestApprovalResponse | FileChangeRequestApprovalResponse | ToolRequestUserInputResponse {
-  if (type === 'command') {
-    return {
-      decision:
-        decision.type === 'deny'
-          ? ('decline' as CommandExecutionApprovalDecision)
-          : decision.type === 'allow-always'
-            ? ('acceptForSession' as CommandExecutionApprovalDecision)
-            : ('accept' as CommandExecutionApprovalDecision),
-    }
-  }
+): Decision {
+  const option = chooseApprovalOption(choices.options, decision)
+  const native = option && choices.decisionOf.get(option.id)
+  return native ?? choices.decisionOf.get('decline')!
+}
 
-  if (type === 'fileChange') {
-    return {
-      decision:
-        decision.type === 'deny'
-          ? ('decline' as FileChangeApprovalDecision)
-          : decision.type === 'allow-always'
-            ? ('acceptForSession' as FileChangeApprovalDecision)
-            : ('accept' as FileChangeApprovalDecision),
-    }
-  }
-
+/** The answers to an `item/tool/requestUserInput` question, from the card's `updatedInput`. */
+export function createUserInputResponse(decision: PermissionDecision): ToolRequestUserInputResponse {
   return {
     answers:
       decision.type === 'deny'

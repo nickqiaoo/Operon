@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
+import type { ApprovalOption, RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
 import { buildStreamMessageMetadata, type StreamMessageMetadata } from '../../stream-message-metadata.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
 import type {
@@ -397,9 +397,9 @@ export class CodexTextStreamEmitter {
     })
   }
 
-  emitApprovalRequest(itemId: string): void {
+  emitApprovalRequest(itemId: string, options?: ApprovalOption[]): void {
     const toolCall = this.emittedToolCalls.get(itemId) ?? createToolCall(itemId, 'tool', '{}', true)
-    this.enqueue({ type: 'tool-approval-request', approvalId: itemId, toolCall })
+    this.enqueue({ type: 'tool-approval-request', approvalId: itemId, toolCall, ...(options ? { options } : {}) })
   }
 
   private buildProviderMetadata(promptTokens: number): FinishStepProviderMetadata {

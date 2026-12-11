@@ -1,5 +1,5 @@
 import { CompactToolCall } from './compact-tool/CompactToolCall';
-import type { PermissionOutcome } from './permission-utils';
+import type { PermissionDecide } from './permission-utils';
 import { ReadImagesRow, type ToolImage } from './ReadImages';
 import type { ToolPartLike } from './toolName';
 
@@ -25,7 +25,7 @@ export function ImageReadRenderer({
   images: ToolImage[];
   messageId: string;
   partIndex: number;
-  onPermissionDecide: (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => Promise<boolean>;
+  onPermissionDecide: PermissionDecide;
 }) {
   return (
     <ReadImagesRow images={images}>

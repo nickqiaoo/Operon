@@ -27,6 +27,7 @@ import { toUserMessages } from '../../utils/agent-input.js'
 import { acquireCopilotClient } from './client-registry.js'
 import { createRuntimeLogger } from '../../logger.js'
 import { logProviderRaw } from '../../provider-raw-log.js'
+import { copilotApprovalChoices, copilotPermissionResult } from './approval-options.js'
 import { readStreamAsAsyncIterable } from '../../utils/read-stream.js'
 import {
   COPILOT_DEFAULT_MODE,
@@ -182,6 +183,7 @@ export class CopilotRuntimeSession implements AgentSession {
   private readonly handlePermission: PermissionHandler = async (
     request: PermissionRequest,
   ): Promise<PermissionRequestResult> => {
+    logProviderRaw('copilot', { dir: 'request', method: 'onPermissionRequest', request })
     if (!copilotModeAsksApproval(this.modeId)) return { kind: 'approve-for-session' }
     return this.requestToolPermission(request)
   }
@@ -210,9 +212,10 @@ export class CopilotRuntimeSession implements AgentSession {
     // execution_start is dropped while its completion still renders the result.
     this.activeMapper?.gateApprovedTool(toolCallId, toolName, JSON.stringify(input))
     const toolCall: ToolCallPart = { type: 'tool-call', toolCallId, toolName, input, providerExecuted: true, dynamic: true }
+    const choices = copilotApprovalChoices(request)
     emit({ type: 'tool-input-start', id: toolCallId, toolName, providerExecuted: true, dynamic: true } as RuntimeStreamPart)
     emit(toolCall)
-    emit({ type: 'tool-approval-request', approvalId, toolCall })
+    emit({ type: 'tool-approval-request', approvalId, toolCall, options: choices.options })
 
     const decision = await new Promise<PermissionDecision>((resolve) => {
       this.pendingApprovals.set(approvalId, resolve)
@@ -231,9 +234,8 @@ export class CopilotRuntimeSession implements AgentSession {
         providerExecuted: true,
         dynamic: true,
       } as RuntimeStreamPart)
-      return { kind: 'reject', feedback: decision.reason || 'User rejected this action.' }
     }
-    return decision.type === 'allow-always' ? { kind: 'approve-for-session' } : { kind: 'approve-once' }
+    return copilotPermissionResult(choices, decision)
   }
 
   // ask_user: the agent asks the user a question. Surface it as an `ask_user`

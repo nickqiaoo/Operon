@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [1.6.21] - 2026-12-11
+
+### Added
+
+- Tool approvals offer the choices the agent itself offers: allow once, allow for the rest of the chat, or a lasting rule. Each lasting one says what it covers — `Bash(npm test *)`, `all file writes`, `curl -sI *` — and where the agent keeps it, such as `.claude/settings.local.json` or `~/.codex/rules/default.rules`. Claude Code, Codex, OpenCode, Copilot, Qoder, and ACP agents all report theirs.
+- The bubble panels for Computer Use and browser prompts offer the same lasting allows, and say where they can be revoked.
+- With the sidebar collapsed, a New chat button sits beside Back / Forward in the titlebar.
+- The file tree marks changed files with `+28 -10` while the preview shows a diff, and reopens the folders that were open when the pane was last on screen.
+- The preview header folds the folders into an ellipsis (`… / name.tsx`) and shows the full path on hover.
+
+### Changed
+
+- An approval card names the tool in its title ("Allow Bash?"), shows the whole command, and puts lasting allows before the primary Allow; while it waits on you, the card takes the warn tint in the trace.
+- Every surface that answers an approval — the chat, the Inbox, Assistant activity, workflow runs, a child chat's card — offers the agent's own buttons.
+- IM channels show the same options as buttons, with the rule a lasting allow adds; an agent that offers no "always" no longer gets one.
+- Closing the sidebar hands its room to the right panel, so the chat column keeps the width the user gave it.
+- Review diffs render straight from the patch and read a file's contents only when an unchanged region is expanded.
+- The file preview and review diff render only the rows on screen, keeping long files smooth while the sidebar slides; Find searches the whole file, removed rows included, and jumps to them.
+- Updated Claude Agent SDK to 0.3.341, the OpenCode client to 2.5.1, and Pierre's trees, diffs, and highlights — diffs now compute with Pierre's WebAssembly differ.
+- Team spend fills against the cost ceiling, with its tokens shown beside it; only teammates' turns count, so your own conversations no longer use up the team's budget.
+- Markdown keeps inline `<br>`, `<kbd>`, `<mark>` and similar tags as written and drops other raw HTML.
+
+### Fixed
+
+- Approving a tool once no longer leaves behind the agent's "don't ask again" rule; only a lasting allow saves one.
+- A message you send while a background task or a monitor is running the turn lands in the reply where the agent read it, instead of appearing a second time as its own row.
+- Expanding a folder in the workspace tree shows its loading state, and a folder that fails to load says so instead of staying empty.
+
 ## [1.6.20] - 2026-12-11
 
 ### Added

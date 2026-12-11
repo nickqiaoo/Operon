@@ -1,4 +1,5 @@
 import { matchApp, panelEntry } from '@/components/mcp-apps/tool-part';
+import type { PermissionDecide } from './permission-utils';
 import { useEditorStore } from '@/stores/editor-store';
 import { InlineApp } from '@/components/mcp-apps/InlineApp';
 import { appCatalog } from '@/lib/mcp-app-queries';
@@ -46,6 +47,7 @@ import type { RewindMode } from '../hooks/useRewindController';
 import { useChatDisplayStore } from '@/stores/chat-display-store';
 import { TurnWorkFold } from './TurnWorkFold';
 import { turnDurationMs } from './turn-duration';
+import { ApprovalOptionsProvider, approvalOptionsOf } from './approval-options';
 
 type MessagePart = UIMessage['parts'][number];
 type AttachmentPart = Extract<MessagePart, { type: 'file' | 'source-document' }>;
@@ -183,7 +185,7 @@ const enqueueReveal = (reveal: () => void) => {
 interface MessagesListProps {
   messages: UIMessage[];
   status: string;
-  onPermissionDecide: (id: string, outcome: 'allow' | 'deny' | 'allowAlways', updatedInput?: Record<string, unknown>) => Promise<boolean>;
+  onPermissionDecide: PermissionDecide;
   onSendTo: (modelId: string, providerId: string, text: string) => void;
   onSendToTab: (chatId: string, text: string) => void;
   currentChatId: string;
@@ -251,7 +253,7 @@ interface MessageItemProps {
   turnDiffOverlapped?: boolean;
   onReviewTurn?: (messageUid: string) => void;
   externalAgentNotificationsByTaskId?: ReadonlyMap<string, ExternalAgentResultMetadata>;
-  onPermissionDecide: (id: string, outcome: 'allow' | 'deny' | 'allowAlways', updatedInput?: Record<string, unknown>) => Promise<boolean>;
+  onPermissionDecide: PermissionDecide;
   onCopy: (text: string) => void;
   onSendTo: (modelId: string, providerId: string, text: string) => void;
   onSendToTab: (chatId: string, text: string) => void;
@@ -355,6 +357,11 @@ const MessageItem = memo(function MessageItem({
     };
   }, [mounted]);
 
+  const sortedParts: MessagePart[] = message.parts ?? [];
+  // Above the `!mounted` return: hooks may not be skipped on the render where a
+  // deferred message mounts.
+  const approvalOptions = useMemo(() => approvalOptionsOf(sortedParts), [sortedParts]);
+
   if (!mounted) {
     // Keeps the ids the turn rail and the selection toolbar look for.
     return (
@@ -368,7 +375,6 @@ const MessageItem = memo(function MessageItem({
     );
   }
 
-  const sortedParts: MessagePart[] = message.parts ?? [];
   const attachmentParts = sortedParts.filter(isAttachmentPart);
   const firstAttachmentIndex = sortedParts.findIndex(isAttachmentPart);
   const textPartIndices = sortedParts.reduce<number[]>((indices, part, partIndex) => {
@@ -510,6 +516,7 @@ const MessageItem = memo(function MessageItem({
   };
 
   return (
+    <ApprovalOptionsProvider value={approvalOptions}>
     <ConversationItem
       messageId={message.id}
       scrollAnchor={scrollAnchor}
@@ -635,6 +642,7 @@ const MessageItem = memo(function MessageItem({
       <ArchivedSteers messages={archivedSteers} />
       {turnFooter}
     </ConversationItem>
+    </ApprovalOptionsProvider>
   );
 });
 

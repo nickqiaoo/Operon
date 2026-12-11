@@ -294,4 +294,30 @@ describe('detached sub-agent approvals', () => {
     expect(session.decisions).toEqual([{ id: 'ap-read', decision: { type: 'allow' } }])
     expect(listPendingApprovals(41)).toEqual([])
   })
+
+  it('forwards agent approval options to both onRequest and the parent inbox', () => {
+    const session = fakeSession()
+    const options = [
+      { id: 'accept', tone: 'allow' as const, scope: 'once' as const },
+      { id: 'acceptForSession', tone: 'allow' as const, scope: 'session' as const, rule: 'npm test' },
+      { id: 'decline', tone: 'reject' as const },
+    ]
+    const requested: Array<{ approvalId: string; options?: unknown }> = []
+    const { onPart, dispose } = watchDetachedApprovals({
+      session,
+      parentChatId: 7,
+      agentId: 'codex-a1',
+      onRequest: (req) => requested.push({ approvalId: req.approvalId, options: req.options }),
+    })
+    onPart({
+      type: 'tool-approval-request',
+      approvalId: 'ap-opts',
+      toolCall: { toolCallId: 'call-opts', toolName: 'Bash', input: { command: 'npm test' } },
+      options,
+    } as unknown as Parameters<typeof onPart>[0])
+
+    expect(requested).toEqual([{ approvalId: 'ap-opts', options }])
+    expect(listPendingApprovals(7).find((a) => a.approvalId === 'ap-opts')?.options).toEqual(options)
+    dispose()
+  })
 })

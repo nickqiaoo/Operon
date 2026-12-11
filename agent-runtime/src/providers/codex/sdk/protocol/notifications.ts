@@ -2,7 +2,7 @@
  * Server notification types for Codex app-server protocol
  */
 
-import type { Thread, Turn, TurnItem } from './messages.js';
+import type { CommandExecutionApprovalDecision, ExecPolicyAmendment, NetworkPolicyAmendment, Thread, Turn, TurnItem } from './messages.js';
 
 // ============ Thread Notifications ============
 
@@ -141,6 +141,13 @@ export interface CommandExecutionRequestApprovalNotification {
     command: string;
     cwd: string;
     reason?: string;
+    /** Best-effort parse of the command, for display. */
+    commandActions?: Array<{ type: string; command?: string }> | null;
+    /** A prefix rule that would let similar commands through without asking. */
+    proposedExecpolicyAmendment?: ExecPolicyAmendment | null;
+    proposedNetworkPolicyAmendments?: NetworkPolicyAmendment[] | null;
+    /** The answers Codex accepts for this prompt; absent from older servers. */
+    availableDecisions?: CommandExecutionApprovalDecision[] | null;
   };
 }
 
@@ -150,11 +157,14 @@ export interface FileChangeRequestApprovalNotification {
     threadId: string;
     turnId: string;
     itemId: string;
-    changes: Array<{
+    changes?: Array<{
       path: string;
       type: string;
       diff?: string;
     }>;
+    reason?: string | null;
+    /** [UNSTABLE] Asks to allow writes under this root for the rest of the session. */
+    grantRoot?: string | null;
   };
 }
 

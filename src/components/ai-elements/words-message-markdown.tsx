@@ -14,7 +14,7 @@ import { matchGithubLink, type GithubLinkRef } from "@/lib/github-links";
 import { GithubIcon } from "@/components/icons/GithubIcon";
 import { LinearIcon } from "@/components/icons/LinearIcon";
 import { GithubLinkChip } from "./github-link-chip";
-import { hasInlineMarkdownHtml, prepareMarkdownHtml, restoreInlineHtml } from "@/lib/markdown-html";
+import { MARKDOWN_INLINE_HTML, prepareMarkdownHtml } from "@/lib/markdown-html";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
 import type { RichMarkdownProps } from "./rich-markdown";
 import { UiBlock } from "./ui-block";
@@ -50,11 +50,10 @@ function mentionSpan(mentions: readonly MarkdownMention[], name: string) {
   return '<span data-mention class="' + escapeHtml(className) + '">&#64;' + name + '</span>';
 }
 
-function formatInlineText(html: string, citations: boolean, inlineHtml: boolean, mentions: MentionMatcher | null) {
+function formatInlineText(html: string, citations: boolean, mentions: MentionMatcher | null) {
   const hasCitations = citations && html.includes("【F:");
-  const hasHtml = inlineHtml && hasInlineMarkdownHtml(html);
   const hasMentions = mentions != null && html.includes("@");
-  if (!hasCitations && !hasHtml && !hasMentions) return html;
+  if (!hasCitations && !hasMentions) return html;
   let inLink = false;
   return html.replace(formattedTags, (part) => {
     if (part.startsWith("<")) {
@@ -62,9 +61,8 @@ function formatInlineText(html: string, citations: boolean, inlineHtml: boolean,
       else if (/^<\/a>/i.test(part)) inLink = false;
       return part;
     }
-    let content = hasCitations ? part.replace(citationPattern, citationSlot) : part;
-    if (hasMentions && !inLink) content = content.replace(mentions.pattern, (_, name: string) => mentionSpan(mentions.mentions, name));
-    return hasHtml ? restoreInlineHtml(content) : content;
+    const content = hasCitations ? part.replace(citationPattern, citationSlot) : part;
+    return hasMentions && !inLink ? content.replace(mentions.pattern, (_, name: string) => mentionSpan(mentions.mentions, name)) : content;
   });
 }
 
@@ -131,7 +129,7 @@ function softBreaks(html: string) {
 }
 
 function createComponents(
-  citations: boolean, breaks: boolean, inlineHtml: boolean, githubLinks: boolean, chatLinks: boolean, mentions: MentionMatcher | null,
+  citations: boolean, breaks: boolean, githubLinks: boolean, chatLinks: boolean, mentions: MentionMatcher | null,
 ): Components {
   const components: Components = {
     table: (html) => '<div class="markdown-table-scroll">' + html + '</div>',
@@ -139,8 +137,8 @@ function createComponents(
   if (chatLinks) components.a = chatAnchor;
   else if (githubLinks) components.a = githubAnchor;
   if (citations) components.inlineCode = citeInlineCode;
-  const format = (html: string) => formatInlineText(html, citations, inlineHtml, mentions);
-  if (citations || inlineHtml || mentions) {
+  const format = (html: string) => formatInlineText(html, citations, mentions);
+  if (citations || mentions) {
     for (const tag of textBlocks) components[tag] = format;
   }
   if (breaks) {
@@ -196,14 +194,13 @@ export default function WordsMessageMarkdown({
   const [slots, setSlots] = useState<Slot[]>([]);
   const slotsRef = useRef<Slot[]>([]);
   const source = useMemo(() => prepareMarkdownHtml(children), [children]);
-  const inlineHtml = hasInlineMarkdownHtml(source);
   const mentionMatcher = useMemo(() => {
     const pattern = mentions?.length ? mentionPattern(mentions, escapeHtml) : null;
     return pattern && mentions ? { pattern, mentions } : null;
   }, [mentions]);
   const components = useMemo(
-    () => createComponents(citations, breaks, inlineHtml, githubLinks, chatLinks, mentionMatcher),
-    [citations, breaks, inlineHtml, githubLinks, chatLinks, mentionMatcher],
+    () => createComponents(citations, breaks, githubLinks, chatLinks, mentionMatcher),
+    [citations, breaks, githubLinks, chatLinks, mentionMatcher],
   );
 
   useLayoutEffect(() => {
@@ -244,6 +241,7 @@ export default function WordsMessageMarkdown({
         {...stream}
         className={className}
         cjk math components={components}
+        allowedHtml={MARKDOWN_INLINE_HTML}
         urlTransform={allowAppUrlTransform}
         plugins={uiBlocks ? withUi : withoutUi}
         controls={showControls ? codeControls : false} lineNumbers={false}

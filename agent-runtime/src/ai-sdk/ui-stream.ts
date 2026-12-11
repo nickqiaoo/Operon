@@ -7,6 +7,7 @@ import {
 } from 'ai'
 import {
   isUserFacingRuntimeError,
+  type ApprovalOption,
   type RuntimeInjectedInputPart,
   type RuntimeStreamPart,
   type RuntimeTextStreamPart,
@@ -51,6 +52,19 @@ export interface InjectedInputData {
 export function writeInjectedInput(writer: UIMessageStreamWriter, part: RuntimeInjectedInputPart): void {
   const data: InjectedInputData = { id: part.id, text: part.text, ...(part.notice ? { notice: true as const } : {}) }
   writer.write({ type: INJECTED_INPUT_PART, id: part.id, data })
+}
+
+/**
+ * UI part name for an approval request's `options`:
+ * `{ type: 'data-approval-options', id: approvalId, data: { approvalId, options } }`.
+ * The SDK's `tool-approval-request` chunk has no room for them, so they ride
+ * beside it, keyed by the approval id.
+ */
+export const APPROVAL_OPTIONS_PART = 'data-approval-options'
+
+export interface ApprovalOptionsData {
+  approvalId: string
+  options: ApprovalOption[]
 }
 
 export function writeTextStreamPart<UI_MESSAGE extends UIMessage>(
@@ -172,6 +186,10 @@ export function writeTextStreamPart<UI_MESSAGE extends UIMessage>(
       }
       break
     case 'tool-approval-request':
+      if (part.options) {
+        const data: ApprovalOptionsData = { approvalId: part.approvalId, options: part.options }
+        ;(writer as UIMessageStreamWriter).write({ type: APPROVAL_OPTIONS_PART, id: part.approvalId, data })
+      }
       writer.write({
         type: 'tool-approval-request',
         approvalId: part.approvalId,

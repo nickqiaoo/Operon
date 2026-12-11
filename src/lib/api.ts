@@ -1,3 +1,4 @@
+import type { ApprovalOption } from '@operon/agent-runtime'
 import type { CodexAccountsView, CodexResetOutcome } from '@operon/agent-runtime/codex'
 import type { WorkspaceTask } from '@/stores/project-store'
 import type { KeyedProvider, WebToolSettings, WebToolUpdate } from '@shared/web-tools'
@@ -117,7 +118,7 @@ export interface ChromeUseFailure {
 type PermissionOutcomeKind = 'allow' | 'deny' | 'allowAlways'
 type PermissionOutcome =
   | PermissionOutcomeKind
-  | { outcome: PermissionOutcomeKind; reason?: string; updatedInput?: Record<string, unknown> }
+  | { outcome: PermissionOutcomeKind; reason?: string; updatedInput?: Record<string, unknown>; optionId?: string }
 
 export type { PermissionOutcome, PermissionOutcomeKind }
 
@@ -231,6 +232,8 @@ export interface WorkflowPendingApprovalView {
   toolName: string
   /** The asking tool's input — an AskUserQuestion's `questions`, with options. */
   toolInput?: unknown
+  /** The agent's own approval choices (allow once, allow for chat, saved rules, reject). */
+  options?: ApprovalOption[]
   requestedAt: number
 }
 
@@ -494,6 +497,8 @@ export function createApi(transport: ApiTransport) {
             inputPreview?: string
             /** The asking tool's input (AskUserQuestion questions). */
             toolInput?: unknown
+            /** The agent's own approval choices (allow once, allow for chat, saved rules, reject). */
+            options?: ApprovalOption[]
           }>
         }>(
           `/ai/pending-approvals/${chatId}`,

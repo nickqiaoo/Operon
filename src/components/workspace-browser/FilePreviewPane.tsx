@@ -6,10 +6,28 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createPortal } from "react-dom"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useSelectedTextStore } from "@/stores/selected-text-store"
-import { ChevronRight, Code, Eye, FileIcon, FileSearch, Loader2 } from "lucide-react"
+import { Code, Eye, FileIcon, FileSearch, Loader2 } from "lucide-react"
 import { CodeView, type CodeViewHandle, FileDiff, File as PierreFile } from "@pierre/diffs/react"
-import type { DiffLineAnnotation, FileDiffOptions, LineAnnotation } from "@pierre/diffs"
+import {
+  DEFAULT_VIRTUAL_FILE_METRICS,
+  VirtualizedFile,
+  VirtualizedFileDiff,
+  type DiffLineAnnotation,
+  type FileDiffMetadata,
+  type FileDiffOptions,
+  type LineAnnotation,
+  type PostRenderPhase,
+  type Virtualizer,
+} from "@pierre/diffs"
+import { TouchSafeVirtualizer } from "@/components/diff/TouchSafeVirtualizer"
 import { Button } from "@/components/ui/button"
+import {
+  HOVER_CARD_CLOSE_DELAY_MS,
+  HOVER_CARD_OPEN_DELAY_MS,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { MarkdownToc } from "@/components/ui/markdown-toc"
 import { SelectionToolbar, type SelectionAction } from "@/components/ui/selection-toolbar"
@@ -31,7 +49,15 @@ import { ChangeNavigator, DiffBasePill } from "./DiffControls"
 import { FindBar } from "./FindBar"
 import { TOOLBAR_ICON_BUTTON, TOOLBAR_PILL } from "@/components/ui/toolbar-styles"
 import { useFileBaseDiff } from "./useFileBaseDiff"
-import { FIND_HIGHLIGHT_CSS, useTextFind, useVirtualFileFind, type FindOptions, type TextFindTarget } from "./useTextFind"
+import {
+  FIND_HIGHLIGHT_CSS,
+  fileFindRows,
+  useTextFind,
+  useVirtualFileFind,
+  type FindOptions,
+  type FindRow,
+  type TextFindTarget,
+} from "./useTextFind"
 
 interface FilePreviewPaneProps {
   selectedPath: string | null
@@ -219,8 +245,33 @@ export function FilePreviewPane({
           })),
     [entries, workspaceTools],
   )
+  // The source view is virtualized (only the rows on screen are in the DOM),
+  // so a resize re-wraps a few dozen rows instead of the whole file: with every
+  // row rendered, each frame of the left sidebar sliding re-laid-out ~16k nodes
+  // of a 1,800-line diff. Pierre hands its instance to `onPostRender`; jumps go
+  // through it, and find repaints after every pass since rows come and go.
+  const sourceView = useRef<{ node: HTMLElement; instance: object } | null>(null)
+  const virtualizerRef = useRef<Virtualizer | null>(null)
+  const [sourceViewMounts, setSourceViewMounts] = useState(0)
+  const paintFindRef = useRef<() => void>(() => {})
+  const onSourcePostRender = useCallback((node: HTMLElement, instance: object, phase: PostRenderPhase) => {
+    if (phase === "unmount") {
+      if (sourceView.current?.instance === instance) sourceView.current = null
+      return
+    }
+    if (sourceView.current?.instance !== instance) {
+      sourceView.current = { node, instance }
+      setSourceViewMounts((n) => n + 1)
+    }
+    paintFindRef.current()
+  }, [])
+
   // Phone: long lines stay whole and scroll sideways (see .pierre-hscroll).
   const isMobile = useIsMobileShell()
+  const sourceMetrics = useMemo(
+    () => ({ ...DEFAULT_VIRTUAL_FILE_METRICS, lineHeight: isMobile ? 20 : 17 }),
+    [isMobile],
+  )
   const overflow = isMobile ? "scroll" : "wrap"
   const diffOptions = useMemo<FileDiffOptions<CommentMeta, undefined>>(
     () => ({
@@ -231,9 +282,10 @@ export function FilePreviewPane({
       enableGutterUtility: workspaceTools,
       lineHoverHighlight: "line" as const,
       onGutterUtilityClick,
+      onPostRender: onSourcePostRender,
       unsafeCSS: overflow === "scroll" ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
     }),
-    [themeType, overflow, onGutterUtilityClick, workspaceTools],
+    [themeType, overflow, onGutterUtilityClick, workspaceTools, onSourcePostRender],
   )
   const fileOptions = useMemo(
     () => ({
@@ -241,11 +293,12 @@ export function FilePreviewPane({
       enableGutterUtility: workspaceTools,
       lineHoverHighlight: "line" as const,
       onGutterUtilityClick,
+      onPostRender: onSourcePostRender,
       // The source view lives in a shadow root, out of reach of the document's
       // `::highlight()` rules.
       unsafeCSS: overflow === "scroll" ? FIND_HIGHLIGHT_CSS + PIERRE_HSCROLL_CSS : FIND_HIGHLIGHT_CSS,
     }),
-    [themeType, overflow, onGutterUtilityClick, workspaceTools],
+    [themeType, overflow, onGutterUtilityClick, workspaceTools, onSourcePostRender],
   )
   const previewFile = useMemo(
     () => ({
@@ -333,8 +386,37 @@ export function FilePreviewPane({
   }, [content])
   const virtual = largeSource && !showingDiff && !showingMarkdownPreview
   const viewer = useRef<CodeViewHandle<CommentMeta, undefined>>(null)
-  const scrollToLine = useCallback((line: number) => {
-    viewer.current?.scrollTo({ type: "line", id: "source", lineNumber: line, align: "center", behavior: "instant" })
+  const scrollToRow = useCallback((row: Pick<FindRow, "line" | "deletion">) => {
+    if (viewer.current != null) {
+      viewer.current.scrollTo({ type: "line", id: "source", lineNumber: row.line, align: "center", behavior: "instant" })
+      return
+    }
+    const view = sourceView.current
+    if (view == null) return
+    const { node, instance } = view
+    if (instance instanceof VirtualizedFile) {
+      instance.scrollToLine(row.line, "center", noop)
+    } else if (instance instanceof VirtualizedFileDiff) {
+      if (!row.deletion) {
+        instance.scrollToLine(row.line, "center", noop)
+        return
+      }
+      // Pierre's own jump only knows the new file's numbering; a removed row
+      // is placed by its old number on the deletions side.
+      const virtualizer = virtualizerRef.current
+      virtualizer?.scrollSpanIntoView({
+        align: "center",
+        onDone: noop,
+        resolveSpan: () => {
+          const position = instance.getLinePosition(row.line, "deletions")
+          if (position == null) return undefined
+          return {
+            top: virtualizer.getOffsetInScrollContainer(node) + position.top * instance.scale,
+            height: position.height * instance.scale,
+          }
+        },
+      })
+    }
   }, [])
   // Pierre requires a new item version when either content or annotations change.
   const revision = useRef(0)
@@ -353,24 +435,31 @@ export function FilePreviewPane({
     // Only the code column — not the line-number gutter.
     return { root, accept: (text) => text.parentElement?.closest("[data-content]") != null }
   }, [showingMarkdownPreview])
+  // Rendered markdown is all in the DOM, so it's searched there; the source
+  // views render only what's on screen, so they're searched in the text.
   const findContentKey = useMemo(() => ({}), [content, viewMode, reloadNonce, showingDiff])
   const domFind = useTextFind({
     getTarget: getFindTarget,
-    enabled: active && findOpen && !virtual,
+    enabled: active && findOpen && showingMarkdownPreview,
     query: findQuery,
     options: findOptions,
     contentKey: findContentKey,
   })
-
-  const virtualFind = useVirtualFileFind(virtual && active && findOpen ? content : null, findQuery, findOptions, getFindTarget, scrollToLine)
-  const find = virtual ? virtualFind : domFind
+  const diffFileDiff = showingDiff && diff.status === "ready" ? diff.fileDiff : null
+  const findRows = useMemo(() => {
+    if (!active || !findOpen || content == null || showingMarkdownPreview) return null
+    return diffFileDiff != null ? diffFindRows(diffFileDiff) : fileFindRows(content)
+  }, [active, findOpen, content, showingMarkdownPreview, diffFileDiff])
+  const sourceFind = useVirtualFileFind(findRows, findQuery, findOptions, getFindTarget, scrollToRow)
+  paintFindRef.current = sourceFind.paint
+  const find = showingMarkdownPreview ? domFind : sourceFind
   const virtualOptions = useMemo(() => ({
     ...fileOptions, overflow: "scroll" as const, stickyHeaders: false,
     itemMetrics: { lineHeight: isMobile ? 20 : 17 },
     unsafeCSS: FIND_HIGHLIGHT_CSS,
     tokenizeMaxLength: LARGE_SOURCE_LINES,
-    onPostRender: virtualFind.paint,
-  }), [fileOptions, isMobile, virtualFind.paint])
+    onPostRender: () => paintFindRef.current(),
+  }), [fileOptions, isMobile])
   const openFind = useCallback(() => {
     const selection = window.getSelection()
     const selected = selection?.toString() ?? ""
@@ -429,7 +518,7 @@ export function FilePreviewPane({
     const container = contentRef.current
     if (container == null) return
 
-    if (virtual) scrollToLine(gotoLine)
+    scrollToRow({ line: gotoLine, deletion: false })
 
     // The rows are rendered by Pierre inside a shadow root, after highlighting —
     // which for a large file can take a while. Watch for the row instead of
@@ -461,7 +550,6 @@ export function FilePreviewPane({
       const row = findRow()
       if (row == null) return false
       stop()
-      if (!virtual) row.scrollIntoView({ block: "center" })
       // A one-off flash that cleans up after itself (no inline style left behind).
       row.animate(
         [{ backgroundColor: "var(--code-line, rgba(120,150,255,0.15))" }, { backgroundColor: "transparent" }],
@@ -475,19 +563,16 @@ export function FilePreviewPane({
       watchShadowRoot()
     }
     return stop
-  }, [content, gotoLine, gotoNonce, isText, viewMode, showingDiff, virtual, scrollToLine])
+    // sourceViewMounts: the jump waits for Pierre's instance, which arrives after its first render.
+  }, [content, gotoLine, gotoNonce, isText, viewMode, showingDiff, virtual, scrollToRow, sourceViewMounts])
 
   const goToChange = (index: number) => {
     const change = diffChanges?.[index]
     if (change == null) return
     setActiveChange(index)
-    const root = contentRef.current?.querySelector(".pierre-diff-file-view")?.shadowRoot
     // Unified view lists a block's removed rows first, so that's where it starts.
-    const selector =
-      change.deletionLine != null
-        ? `[data-line-type="change-deletion"][data-line="${change.deletionLine}"]`
-        : `[data-line-type="change-addition"][data-line="${change.additionLine}"]`
-    root?.querySelector<HTMLElement>(selector)?.scrollIntoView({ block: "center" })
+    if (change.deletionLine != null) scrollToRow({ line: change.deletionLine, deletion: true })
+    else if (change.additionLine != null) scrollToRow({ line: change.additionLine, deletion: false })
   }
 
   const showToc = showMarkdownToggle && viewMode === "preview" && content != null
@@ -666,13 +751,18 @@ export function FilePreviewPane({
             className="pierre-diff-file-view pierre-file-preview-view code-scrollbar h-full w-full overflow-auto"
           />
         ) : (
-          <div
-            ref={contentRef}
-            className={cn("h-full w-full overflow-auto code-scrollbar", isMobile && "pierre-hscroll")}
-          >
+          <div ref={contentRef} className="h-full w-full">
+            {/* Each <FileDiff> / <File> inside finds the virtualizer through
+                context and renders only its on-screen rows (as Codex does). */}
+            <TouchSafeVirtualizer
+              instanceRef={virtualizerRef}
+              className={cn("h-full w-full overflow-auto code-scrollbar", isMobile && "pierre-hscroll")}
+              contentClassName={isMobile ? "w-max min-w-full" : undefined}
+            >
             {showingDiff && diff.status === "ready" ? (
               <FileDiff<CommentMeta>
                 fileDiff={diff.fileDiff}
+                metrics={sourceMetrics}
                 options={diffOptions}
                 lineAnnotations={diffLineAnnotations}
                 selectedLines={workspaceTools ? selectedLines : null}
@@ -682,6 +772,7 @@ export function FilePreviewPane({
             ) : (
               <PierreFile<CommentMeta>
                 file={previewFile}
+                metrics={sourceMetrics}
                 options={fileOptions}
                 lineAnnotations={lineAnnotations}
                 selectedLines={workspaceTools ? selectedLines : null}
@@ -689,11 +780,46 @@ export function FilePreviewPane({
                 className="pierre-diff-file-view pierre-file-preview-view"
               />
             )}
+            </TouchSafeVirtualizer>
           </div>
         )}
       </div>
     </div>
   )
+}
+
+function noop() {}
+
+/**
+ * The rows the unified diff shows, in order: the whole new file (it's rendered
+ * with every unchanged line expanded), each change's removed rows just before
+ * its added ones, numbered in the old file.
+ */
+function diffFindRows(fileDiff: FileDiffMetadata): FindRow[] {
+  const rows: FindRow[] = []
+  const strip = (text: string) => text.replace(/\r?\n$/, "")
+  const pushAdditions = (from: number, to: number) => {
+    for (let i = from; i < to; i++) rows.push({ text: strip(fileDiff.additionLines[i] ?? ""), line: i + 1, deletion: false })
+  }
+  let next = 0
+  for (const hunk of fileDiff.hunks) {
+    for (const block of hunk.hunkContent) {
+      if (block.additionLineIndex > next) pushAdditions(next, block.additionLineIndex)
+      if (block.type === "change") {
+        for (let i = 0; i < block.deletions; i++) {
+          const index = block.deletionLineIndex + i
+          rows.push({ text: strip(fileDiff.deletionLines[index] ?? ""), line: index + 1, deletion: true })
+        }
+        pushAdditions(block.additionLineIndex, block.additionLineIndex + block.additions)
+        next = block.additionLineIndex + block.additions
+      } else {
+        pushAdditions(block.additionLineIndex, block.additionLineIndex + block.lines)
+        next = block.additionLineIndex + block.lines
+      }
+    }
+  }
+  pushAdditions(next, fileDiff.additionLines.length)
+  return rows
 }
 
 function getDisplayPath(rootPath: string | null | undefined, selectedPath: string): string {
@@ -759,33 +885,56 @@ function MarkdownViewToggle({
   )
 }
 
+/**
+ * `… / name.tsx`, as in Codex: the folders fold into an ellipsis so the file
+ * name always has the room. Hovering or clicking the ellipsis shows the full
+ * path, selectable for copying.
+ */
 function PathBreadcrumb({ path, title }: { path: string; title: string }) {
+  const intl = useIntl()
+  const [open, setOpen] = useState(false)
   const parts = path.split("/").filter(Boolean)
-  if (parts.length === 0)
+  const name = parts.at(-1)
+  if (name == null || parts.length === 1)
     return (
-      <span className="min-w-0 truncate" title={title}>
-        {path}
+      <span className="min-w-0 truncate font-medium text-foreground" title={title}>
+        {name ?? path}
       </span>
     )
+  const folders = parts.slice(0, -1)
   return (
-    // Pinned to the end: when it doesn't fit, the leading folders slide off the
-    // left edge (as in Codex) and the file name stays whole.
-    <div className="flex min-w-0 items-center justify-end gap-1 overflow-hidden" title={title}>
-      {parts.map((part, index) => {
-        const isLast = index === parts.length - 1
-        return (
-          <span key={`${part}-${index}`} className="flex shrink-0 items-center gap-1">
-            <span
-              className={
-                isLast ? "whitespace-nowrap font-medium text-foreground" : "whitespace-nowrap text-muted-foreground"
-              }
-            >
-              {part}
-            </span>
-            {!isLast && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />}
-          </span>
-        )
-      })}
+    <div className="flex min-w-0 items-center gap-1">
+      <HoverCard
+        open={open}
+        onOpenChange={setOpen}
+        openDelay={HOVER_CARD_OPEN_DELAY_MS}
+        closeDelay={HOVER_CARD_CLOSE_DELAY_MS}
+      >
+        <HoverCardTrigger asChild>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label={intl.formatMessage({ id: "filePreview.showFullPath", defaultMessage: "Show full path" })}
+            className="-mx-1 shrink-0 rounded-md px-1 text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
+          >
+            …
+          </button>
+        </HoverCardTrigger>
+        <HoverCardContent align="start" className="w-auto max-w-md px-3 py-2">
+          <div className="select-text break-all font-mono text-xs">
+            {folders.map((folder, index) => (
+              <span key={`${folder}-${index}`} className="text-muted-foreground">
+                {folder}/
+              </span>
+            ))}
+            <span className="text-foreground">{name}</span>
+          </div>
+        </HoverCardContent>
+      </HoverCard>
+      <span className="shrink-0 text-muted-foreground/70">/</span>
+      <span className="min-w-0 truncate font-medium text-foreground" title={title}>
+        {name}
+      </span>
     </div>
   )
 }

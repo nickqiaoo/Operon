@@ -147,7 +147,13 @@ export type PermissionOutcomeKind = 'allow' | 'deny' | 'allowAlways'
 
 export type PermissionOutcome =
   | PermissionOutcomeKind
-  | { outcome: PermissionOutcomeKind; reason?: string; updatedInput?: Record<string, unknown> }
+  | {
+      outcome: PermissionOutcomeKind
+      reason?: string
+      updatedInput?: Record<string, unknown>
+      /** Which of the request's `options` the person picked (see `ApprovalOption`). */
+      optionId?: string
+    }
 
 export type FileMessagePartWithContent = Extract<UIMessage['parts'][number], { type: 'file' }> & {
   content?: string

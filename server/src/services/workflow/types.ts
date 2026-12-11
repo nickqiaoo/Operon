@@ -1,3 +1,5 @@
+import type { ApprovalOption } from '@operon/agent-runtime'
+
 /**
  * Workflow view types — the shapes the panel speaks.
  *
@@ -58,6 +60,8 @@ export interface WorkflowPendingApproval {
   toolName: string
   /** The asking tool's input — an AskUserQuestion's `questions`, with options. */
   toolInput?: unknown
+  /** The agent's own approval choices (allow once, allow for chat, saved rules, reject). */
+  options?: ApprovalOption[]
   requestedAt: number
 }
 

@@ -7,6 +7,8 @@ import { useChatApi } from "@/lib/chat-api-context"
 import { Button } from "@/components/ui/button"
 import { AskUserQuestionRenderer, type ToolInvocationPart } from "@/components/editor/components/AskUserQuestionRenderer"
 import { PlanRenderer } from "@/components/editor/components/PlanRenderer"
+import { approvalButtons, partitionApprovalButtons } from "@/components/editor/components/approval-options"
+import { ApprovalRulesHint } from "@/components/editor/components/ApprovalRulesHint"
 import { cn } from "@/lib/utils"
 import type { CodingPendingInput } from "@shared/assistant"
 
@@ -28,13 +30,20 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
   const intl = useIntl()
   const [busy, setBusy] = useState<string | null>(null)
 
-  const decide = async (approvalId: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => {
+  const decide = async (
+    approvalId: string,
+    outcome: PermissionOutcome,
+    updatedInput?: Record<string, unknown>,
+    optionId?: string,
+  ) => {
     setBusy(approvalId)
     try {
       const kind = typeof outcome === "string" ? outcome : outcome.outcome
       const res = await api.aiPermissionResponse({
         id: approvalId,
-        outcome: updatedInput ? { outcome: kind, updatedInput } : outcome,
+        outcome: updatedInput || optionId
+          ? { outcome: kind, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+          : outcome,
         chatId,
       })
       if (!res.success) {
@@ -90,42 +99,57 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
             </div>
           )
         }
+        const { rejects, allows } = partitionApprovalButtons(approvalButtons(p.options, intl))
         return (
-          <div key={p.approvalId} className="flex items-center gap-3 rounded-lg border border-border/40 bg-background/40 p-3">
-            <ShieldQuestion className="h-4 w-4 shrink-0 text-status-warn" />
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-medium">
-                <FormattedMessage
-                  id="assistant.coding.wantsTo"
-                  defaultMessage="Wants to use {tool}"
-                  values={{ tool: <span className="font-mono">{p.toolName}</span> }}
-                />
-              </div>
-              {p.preview && (
-                <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={p.preview}>
-                  {p.preview}
+          <div key={p.approvalId} className="space-y-2 rounded-lg border border-border/40 bg-background/40 p-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <ShieldQuestion className="h-4 w-4 shrink-0 text-status-warn" />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium">
+                  <FormattedMessage
+                    id="assistant.coding.wantsTo"
+                    defaultMessage="Wants to use {tool}"
+                    values={{ tool: <span className="font-mono">{p.toolName}</span> }}
+                  />
                 </div>
-              )}
+                {p.preview && (
+                  <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={p.preview}>
+                    {p.preview}
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {rejects.map((opt, i) => (
+                  <Button
+                    key={opt.optionId ?? `reject-${i}`}
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs"
+                    disabled={busy === p.approvalId}
+                    onClick={() => void decide(p.approvalId, opt.outcome, opt.updatedInput, opt.optionId)}
+                  >
+                    {opt.label}
+                  </Button>
+                ))}
+                {allows.map((opt, i, arr) => {
+                  const primary = i === arr.length - 1
+                  return (
+                    <Button
+                      key={opt.optionId ?? `allow-${i}`}
+                      size="sm"
+                      variant={primary ? "default" : "secondary"}
+                      className="h-8 gap-1.5 text-xs"
+                      disabled={busy === p.approvalId}
+                      onClick={() => void decide(p.approvalId, opt.outcome, opt.updatedInput, opt.optionId)}
+                    >
+                      {primary && busy === p.approvalId && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      {opt.label}
+                    </Button>
+                  )
+                })}
+              </div>
             </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-8"
-              disabled={busy === p.approvalId}
-              onClick={() => void decide(p.approvalId, "deny")}
-            >
-              <FormattedMessage id="assistant.coding.deny" defaultMessage="Deny" />
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              className="h-8 gap-1.5"
-              disabled={busy === p.approvalId}
-              onClick={() => void decide(p.approvalId, "allow")}
-            >
-              {busy === p.approvalId && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <FormattedMessage id="assistant.coding.allow" defaultMessage="Allow" />
-            </Button>
+            <ApprovalRulesHint options={p.options} />
           </div>
         )
       })}

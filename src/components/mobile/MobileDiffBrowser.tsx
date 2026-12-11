@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
 import { PatchDiff } from "@pierre/diffs/react"
-import { PIERRE_HSCROLL_CSS } from "@shared/tool-rendering/diff"
+import { PIERRE_HSCROLL_CSS, PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
 import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from "@shared/tool-rendering/pierre-theme"
 import { cn } from "@/lib/utils"
 import type { MobileHeaderAction } from "./MobileHeader"
@@ -114,6 +114,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
       themeType,
       theme: PIERRE_THEME,
       preferredHighlighter: PIERRE_HIGHLIGHTER,
+      parseDiffOptions: PIERRE_PARSE_DIFF_OPTIONS,
       unsafeCSS: PIERRE_HSCROLL_CSS,
     }),
     [themeType]

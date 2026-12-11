@@ -62,7 +62,7 @@ export function autoApprove(page: Page, intervalMs = 1000): AbortController {
   const ac = new AbortController()
   const btn = page
     .locator('[data-testid="confirmation"]')
-    .getByRole('button', { name: /^Allow$/i })
+    .getByRole('button', { name: /^Allow( once)?$/i })
     .first()
 
   const timer = setInterval(async () => {

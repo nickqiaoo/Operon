@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import {
   Workflow as WorkflowIcon,
   CircleDotIcon,
@@ -50,7 +50,9 @@ import {
 import { openWorkflowPanel } from '@/components/app-shell/useWorkflowTab';
 import { getSubagentProgress, type SubagentProgressData } from './gemini-subagent-utils';
 import { SubAgentChildList, type ToolInvocationPart as SubAgentChildPart } from './SubAgentRenderer';
-import { extractPermissionOptions, type PermissionOutcome } from './permission-utils';
+import type { PermissionOutcome } from './permission-utils';
+import { approvalButtons, partitionApprovalButtons, useApprovalOptions } from './approval-options';
+import { ApprovalRulesHint } from './ApprovalRulesHint';
 import {
   getOptimisticPermissionOutcome,
   type OptimisticPermissionDecision,
@@ -78,7 +80,7 @@ interface WorkflowToolRendererProps {
   partIndex: number;
   /** Sub-agent tool steps spawned by this workflow (bound via parentToolCallId), if any. */
   childParts?: SubAgentChildPart[];
-  onPermissionDecide?: (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => void;
+  onPermissionDecide?: (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>, optionId?: string) => void;
 }
 
 type WorkflowRunStatus = 'awaiting-approval' | 'launching' | 'running' | 'launched' | 'error';
@@ -154,6 +156,7 @@ function ActivityLine({ activity }: { activity: ProgressActivity }) {
 // ---------------------------------------------------------------------------
 
 export function WorkflowToolRenderer({ toolPart, messageId, partIndex, childParts, onPermissionDecide }: WorkflowToolRendererProps) {
+  const intl = useIntl();
   const [scriptOpen, setScriptOpen] = useState(false);
 
   const rawInput = (toolPart.args || toolPart.input || {}) as {
@@ -203,15 +206,16 @@ export function WorkflowToolRenderer({ toolPart, messageId, partIndex, childPart
   const approval = optimisticOutcome && baseApproval
     ? { ...baseApproval, approved: optimisticOutcome !== 'deny' }
     : baseApproval;
-  // Providers ship their own allow/deny wording on the input envelope; fall back to
-  // the shared defaults when they do not.
-  const { options: permissionOptions } = extractPermissionOptions(
-    rawInput as unknown as Record<string, unknown>,
-  );
-  const decide = (outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => {
+  const agentOptions = useApprovalOptions(approvalId);
+  const { rejects, allows } = partitionApprovalButtons(approvalButtons(agentOptions, intl));
+  const decide = (
+    outcome: PermissionOutcome,
+    updatedInput?: Record<string, unknown>,
+    optionId?: string,
+  ) => {
     if (!approvalId || !onPermissionDecide) return;
     setOptimisticDecision({ approvalId, outcome: outcome === 'deny' ? 'deny' : 'allow' });
-    onPermissionDecide(approvalId, outcome, updatedInput);
+    onPermissionDecide(approvalId, outcome, updatedInput, optionId);
   };
 
   // Status: approval first (nothing is running yet), then live progress, then the
@@ -443,30 +447,31 @@ export function WorkflowToolRenderer({ toolPart, messageId, partIndex, childPart
               <span><FormattedMessage id="editor.confirm.rejected" defaultMessage="Rejected" /></span>
             </ConfirmationRejected>
           </ConfirmationTitle>
-          <ConfirmationActions data-testid="permission-dialog">
-            {permissionOptions.filter((o) => o.tone === 'reject').map((opt, i) => (
+          <ConfirmationActions className="flex-wrap justify-end gap-1.5" data-testid="permission-dialog">
+            {rejects.map((opt, i) => (
               <ConfirmationAction
-                key={`reject-${i}`}
-                data-testid={`permission-reject-${opt.outcome}`}
+                key={opt.optionId ?? `reject-${i}`}
+                data-testid={i === 0 ? 'permission-reject-deny' : `permission-reject-${opt.optionId ?? i}`}
                 tone="reject"
                 variant="outline"
-                onClick={() => decide(opt.outcome, opt.updatedInput)}
+                onClick={() => decide(opt.outcome, opt.updatedInput, opt.optionId)}
               >
                 {opt.label}
               </ConfirmationAction>
             ))}
-            {permissionOptions.filter((o) => o.tone === 'allow').map((opt, i) => (
+            {allows.map((opt, i, arr) => (
               <ConfirmationAction
-                key={`allow-${i}`}
-                data-testid={`permission-allow-${opt.outcome}`}
+                key={opt.optionId ?? `allow-${i}`}
+                data-testid={i === arr.length - 1 ? 'permission-allow-allow' : `permission-allow-${opt.optionId ?? i}`}
                 tone="allow"
-                variant={i === 0 ? 'default' : 'secondary'}
-                onClick={() => decide(opt.outcome, opt.updatedInput)}
+                variant={i === arr.length - 1 ? 'default' : 'secondary'}
+                onClick={() => decide(opt.outcome, opt.updatedInput, opt.optionId)}
               >
                 {opt.label}
               </ConfirmationAction>
             ))}
           </ConfirmationActions>
+          <ApprovalRulesHint options={agentOptions} className="text-right" />
         </Confirmation>
       )}
     </div>

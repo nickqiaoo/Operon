@@ -85,13 +85,23 @@ test('the sidebar is one column: named destinations on top, the projects below, 
   await expect.poll(() => sidebarWidth(page)).toBe(260)
 })
 
-test('collapsed, nothing of the sidebar is left but the toggle in the corner', async ({ page }) => {
+test('collapsed, the titlebar shows New chat beside Back / Forward and hides it when expanded', async ({ page }) => {
+  await expect(page.getByTestId('titlebar-new-chat')).toHaveCount(0)
   await collapseSidebar(page)
   await expect(page.getByTestId('sidebar')).toBeHidden()
   await expect(page.getByTestId('toggle-sidebar')).toBeVisible()
-  await expect(page.getByTestId('titlebar-new-chat')).toHaveCount(0)
+  const newChat = page.getByTestId('titlebar-new-chat')
+  await expect(newChat).toBeVisible()
+  const toggleBox = (await page.getByTestId('toggle-sidebar').boundingBox())!
+  const forwardBox = (await page.getByTestId('navigate-forward').boundingBox())!
+  const newChatBox = (await newChat.boundingBox())!
+  expect(newChatBox.x).toBeGreaterThan(forwardBox.x + forwardBox.width)
+  expect(Math.abs(newChatBox.y + newChatBox.height / 2 - (toggleBox.y + toggleBox.height / 2))).toBeLessThan(0.5)
+  await newChat.click()
+  await expect(page.getByRole('textbox').first()).toBeVisible()
   await expandButton(page).click()
   await expect.poll(() => sidebarWidth(page)).toBe(260)
+  await expect(page.getByTestId('titlebar-new-chat')).toHaveCount(0)
 })
 
 test('the sidebar stays out on every page, and only the toggle takes it away', async ({ page }) => {

@@ -1,13 +1,10 @@
 import { useState } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { CheckIcon, RadarIcon, XIcon } from 'lucide-react';
+import { FormattedMessage, useIntl } from 'react-intl';
+import { RadarIcon, ShieldAlertIcon } from 'lucide-react';
 import {
   Confirmation,
-  ConfirmationAccepted,
   ConfirmationAction,
   ConfirmationActions,
-  ConfirmationRejected,
-  ConfirmationRequest,
   ConfirmationTitle,
 } from '@/components/ai-elements/confirmation';
 import type { ConfirmationProps } from '@/components/ai-elements/confirmation';
@@ -26,14 +23,16 @@ import { useToolReviewing } from '../tool-review-context';
 import { movedToBackground, useToolDetachable } from '../tool-detach-context';
 import { BackgroundTail, MoveToBackground } from '../ToolBackground';
 import { hasPatchChanges, ToolInputDiff, useToolInputDiffStats } from '../ToolInputDiff';
-import { extractPermissionOptions, type PermissionOutcome } from '../permission-utils';
+import type { PermissionDecide, PermissionOutcome } from '../permission-utils';
+import { approvalButtons, partitionApprovalButtons, useApprovalOptions } from '../approval-options';
+import { ApprovalRulesHint } from '../ApprovalRulesHint';
 import { getOptimisticPermissionOutcome, type OptimisticPermissionDecision } from '../optimisticPermission';
 
 interface CompactToolCallProps {
   toolPart: ToolInvocationPart;
   messageId: string;
   partIndex: number;
-  onPermissionDecide: (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => Promise<boolean>;
+  onPermissionDecide: PermissionDecide;
 }
 
 type ToolInvocationPart = ToolPartLike & {
@@ -49,21 +48,21 @@ export function CompactToolCall({
   toolPart,
   onPermissionDecide,
 }: CompactToolCallProps) {
+  const intl = useIntl();
   const environment = toolEnvironment(toolPart);
   const serverState = normalizeToolState(toolPart.state);
   const rawInput = (toolPart.args || toolPart.input || {}) as Record<string, unknown>;
   const output = toolPart.result ?? toolPart.output;
   const hasOutput = output !== undefined && output !== null;
   const imagePath = imageReadPathOf(toolPart);
-  // Permission options live on the outer envelope, so they are extracted before
-  // unwrapping; only the displayed name/args are unwrapped.
-  const { options, displayInput: envelopeInput } = extractPermissionOptions(rawInput);
   const { toolName, input: displayInput } = unwrapToolEnvelope(
     getToolDisplayName(toolPart),
-    envelopeInput,
+    rawInput,
   );
 
   const approvalId = toolPart.approval?.id ?? toolPart.toolCallId;
+  const agentOptions = useApprovalOptions(approvalId);
+  const { rejects, allows } = partitionApprovalButtons(approvalButtons(agentOptions, intl));
   const [optimisticDecision, setOptimisticDecision] = useState<OptimisticPermissionDecision | null>(null);
   const optimisticOutcome = getOptimisticPermissionOutcome(approvalId, optimisticDecision);
   const state = optimisticOutcome && serverState === 'approval-requested'
@@ -82,14 +81,18 @@ export function CompactToolCall({
     ? { ...baseApproval, approved: optimisticOutcome !== 'deny' }
     : baseApproval;
 
-  const handlePermissionDecide = (outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => {
+  const handlePermissionDecide = (
+    outcome: PermissionOutcome,
+    updatedInput?: Record<string, unknown>,
+    optionId?: string,
+  ) => {
     if (!approvalId) return;
     const decision: OptimisticPermissionDecision = {
       approvalId,
       outcome: outcome === 'deny' ? 'deny' : 'allow',
     };
     setOptimisticDecision(decision);
-    void onPermissionDecide(approvalId, outcome, updatedInput).then((accepted) => {
+    void onPermissionDecide(approvalId, outcome, updatedInput, optionId).then((accepted) => {
       if (accepted) return;
       setOptimisticDecision((current) => current === decision ? null : current);
     });
@@ -167,54 +170,59 @@ export function CompactToolCall({
         <Confirmation
           approval={approval}
           state={state}
-          icon={<ToolIcon toolName={toolName} className="size-4 text-muted-foreground" />}
-          size="xs"
-          className="@container flex-nowrap gap-1.5 px-2 py-1"
+          size="sm"
+          className="flex-col items-stretch gap-2.5 px-3 py-2.5"
         >
-          <ConfirmationTitle className="block w-full truncate text-xs @max-[18rem]:sr-only" title="Permission required">
-            <ConfirmationRequest>
-              {environment ? 'Approval · ' + environment.environment : 'Approval'}
-            </ConfirmationRequest>
-            <ConfirmationAccepted>
-              <CheckIcon className="size-4 text-status-ok" />
-              <span><FormattedMessage id="editor.confirm.accepted" defaultMessage="Accepted" /></span>
-            </ConfirmationAccepted>
-            <ConfirmationRejected>
-              <XIcon className="size-4 text-status-error" />
-              <span><FormattedMessage id="editor.confirm.rejected" defaultMessage="Rejected" /></span>
-            </ConfirmationRejected>
+          <ConfirmationTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
+            <ShieldAlertIcon className="size-4 shrink-0 text-status-warn" />
+            <span className="truncate">
+              <FormattedMessage
+                id="editor.confirm.allowTool"
+                defaultMessage="Allow {tool}?"
+                values={{ tool: lineProps.name }}
+              />
+            </span>
           </ConfirmationTitle>
-          <ConfirmationActions
-            className="min-w-0 flex-nowrap justify-start gap-1 overflow-x-auto p-1"
-            data-testid="permission-dialog"
-          >
-            {options.filter(o => o.tone === 'reject').map((opt, i) => (
-              <ConfirmationAction
-                key={`reject-${i}`}
-                data-testid={`permission-reject-${opt.outcome}`}
-                tone="reject"
-                variant="outline"
-                className="h-9 px-2 text-xs"
-                onClick={() => handlePermissionDecide(opt.outcome, opt.updatedInput)}
-              >
-                {opt.label}
-              </ConfirmationAction>
-            ))}
-            {options.filter(o => o.tone === 'allow').map((opt, i) => (
-              <ConfirmationAction
-                key={`allow-${i}`}
-                data-testid={`permission-allow-${opt.outcome}`}
-                tone="allow"
-                // One solid button: the plain allow. "Allow always" and the like
-                // sit beside it as secondary so the default choice reads first.
-                variant={i === 0 ? 'default' : 'secondary'}
-                className="h-9 px-2 text-xs"
-                onClick={() => handlePermissionDecide(opt.outcome, opt.updatedInput)}
-              >
-                {opt.label}
-              </ConfirmationAction>
-            ))}
-          </ConfirmationActions>
+          {/* The thing being decided on, in full: the line above truncates it. */}
+          {commandDescription && (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border/50 bg-background px-2.5 py-2 font-mono text-xs text-foreground/85 dark:border-border/35">
+              {commandDescription}
+            </pre>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <ConfirmationActions
+              className="ml-0 flex-wrap justify-end gap-1.5"
+              data-testid="permission-dialog"
+            >
+              {rejects.map((opt, i) => (
+                <ConfirmationAction
+                  key={opt.optionId ?? `reject-${i}`}
+                  data-testid={i === 0 ? 'permission-reject-deny' : `permission-reject-${opt.optionId ?? i}`}
+                  tone="reject"
+                  variant="ghost"
+                  className="h-8 px-3 text-xs"
+                  onClick={() => handlePermissionDecide(opt.outcome, opt.updatedInput, opt.optionId)}
+                >
+                  {opt.label}
+                </ConfirmationAction>
+              ))}
+              {/* Primary last, at the right edge where the eye lands: lasting allows
+                  sit before it as secondary. */}
+              {allows.map((opt, i, arr) => (
+                <ConfirmationAction
+                  key={opt.optionId ?? `allow-${i}`}
+                  data-testid={i === arr.length - 1 ? 'permission-allow-allow' : `permission-allow-${opt.optionId ?? i}`}
+                  tone="allow"
+                  variant={i === arr.length - 1 ? 'default' : 'secondary'}
+                  className="h-8 px-3 text-xs"
+                  onClick={() => handlePermissionDecide(opt.outcome, opt.updatedInput, opt.optionId)}
+                >
+                  {opt.label}
+                </ConfirmationAction>
+              ))}
+            </ConfirmationActions>
+            <ApprovalRulesHint options={agentOptions} className="text-right" />
+          </div>
         </Confirmation>
       )}
     </div>

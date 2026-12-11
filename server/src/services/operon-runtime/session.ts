@@ -19,7 +19,15 @@ import type {
 import { OperonStreamMapper } from './message-mapper.js'
 import { operonAgentControl } from './control.js'
 import { modelRef } from './resolve-model.js'
-import { markDriven, restoreIdleHandlers, unmarkDriven } from './passive-observer.js'
+import {
+  clearPendingInjections,
+  deletePendingInjection,
+  markDriven,
+  registerPendingInjection,
+  restoreIdleHandlers,
+  takePendingInjection,
+  unmarkDriven,
+} from './passive-observer.js'
 import { answerPending, cancelPending, interactiveHandlers } from './interactive-handlers.js'
 import { PartQueue } from './part-queue.js'
 import { OperonBackgroundSubagents, readOperonSubagentTranscript } from './background-subagents.js'
@@ -222,13 +230,9 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
   private readonly harness: HarnessSession
   private currentModelId: string
   private currentModeId: string
-  /** Framework steer id → the caller's id; retained across turns until consumed. */
-  private readonly pendingInjections = new Map<string, { id: string; text: string }>()
-  private readonly takeInjection = (steerId: string): { id: string; text: string } | undefined => {
-    const pending = this.pendingInjections.get(steerId)
-    this.pendingInjections.delete(steerId)
-    return pending
-  }
+  /** Framework steer id → caller's id, shared with passive turns on the same harness. */
+  private readonly takeInjection = (steerId: string): { id: string; text: string } | undefined =>
+    takePendingInjection(this.harness, steerId)
   /** Approval promises awaiting `resolvePermission(approvalId, …)`. */
   private readonly pendingApprovals = new Map<string, (response: ApprovalResponse) => void>()
   /**
@@ -457,11 +461,11 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
     if (!receipt) throw new RuntimeInjectionUnavailableError('No active Operon execution')
     if (mode === 'followup') this.followupsInTurn++
     // Register before yielding: consumption can arrive before /inject responds.
-    if (options?.id) this.pendingInjections.set(receipt.steerId, { id: options.id, text: trimmed })
+    if (options?.id) registerPendingInjection(this.harness, receipt.steerId, { id: options.id, text: trimmed })
     try {
       await receipt.journaled
     } catch (error) {
-      this.pendingInjections.delete(receipt.steerId)
+      deletePendingInjection(this.harness, receipt.steerId)
       throw error
     }
   }
@@ -562,7 +566,7 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
     this.attachmentFollowups.cancel()
     this.abort()
     await this.harness.close()
-    this.pendingInjections.clear()
+    clearPendingInjections(this.harness)
   }
 
   private rejectPending(): void {

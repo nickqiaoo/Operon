@@ -13,13 +13,15 @@
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Loader2, CheckIcon, XIcon, ChevronDownIcon, CircleAlert as CircleAlertIcon } from 'lucide-react';
-import { FormattedMessage } from 'react-intl';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { type WorkflowPendingApprovalView } from '@/lib/api';
 import { useChatApi, useChatRef } from '@/lib/chat-api-context';
 import { useWorkflowRunsStore, selectBlockedRuns } from '@/stores/workflow-runs-store';
 import { AskUserQuestionRenderer, type ToolInvocationPart } from './AskUserQuestionRenderer';
+import { approvalButtons, partitionApprovalButtons } from './approval-options';
+import { ApprovalRulesHint } from './ApprovalRulesHint';
 
 // ---------------------------------------------------------------------------
 // Blocked sub-agent — answered here, on the run the user is watching
@@ -52,17 +54,21 @@ export function WorkflowApprovalPrompt({
   chatId?: number | null;
 }) {
   const api = useChatApi();
+  const intl = useIntl();
   const [busy, setBusy] = useState(false);
   const decide = async (
     outcome: 'allow' | 'deny',
     updatedInput?: Record<string, unknown>,
+    optionId?: string,
   ) => {
     if (chatId == null) return;
     setBusy(true);
     try {
       await api.aiPermissionResponse({
         id: approval.approvalId,
-        outcome: updatedInput ? { outcome, updatedInput } : outcome,
+        outcome: updatedInput || optionId
+          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+          : outcome,
         chatId,
       });
       // No local dismissal: the server answers the sub-agent and publishes
@@ -74,6 +80,7 @@ export function WorkflowApprovalPrompt({
 
   const questionInput =
     approval.toolName === 'AskUserQuestion' ? asToolInput(approval.toolInput) : undefined;
+  const { rejects, allows } = partitionApprovalButtons(approvalButtons(approval.options, intl));
 
   return (
     <div className="space-y-2 rounded-lg border border-status-warn/25 bg-status-warn/10 p-2.5">
@@ -113,33 +120,48 @@ export function WorkflowApprovalPrompt({
           />
         </div>
       ) : (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className={cn(
-              'h-7 gap-1.5 border-status-ok/25 bg-status-ok/10 text-xs text-status-ok shadow-none',
-              'hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok',
-            )}
-            disabled={busy}
-            onClick={() => void decide('allow')}
-          >
-            {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckIcon className="h-3 w-3" />}
-            Approve
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className={cn(
-              'h-7 gap-1.5 border-status-error/25 bg-status-error/10 text-xs text-status-error shadow-none',
-              'hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error',
-            )}
-            disabled={busy}
-            onClick={() => void decide('deny')}
-          >
-            <XIcon className="h-3 w-3" />
-            Deny
-          </Button>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {rejects.map((opt, i) => (
+              <Button
+                key={opt.optionId ?? `reject-${i}`}
+                size="sm"
+                variant="outline"
+                className={cn(
+                  'h-7 gap-1.5 border-status-error/25 bg-status-error/10 text-xs text-status-error shadow-none',
+                  'hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error',
+                )}
+                disabled={busy}
+                onClick={() => void decide('deny', opt.updatedInput, opt.optionId)}
+              >
+                <XIcon className="h-3 w-3" />
+                {opt.label}
+              </Button>
+            ))}
+            {allows.map((opt, i, arr) => {
+              const primary = i === arr.length - 1;
+              return (
+                <Button
+                  key={opt.optionId ?? `allow-${i}`}
+                  size="sm"
+                  variant={primary ? 'outline' : 'secondary'}
+                  className={cn(
+                    'h-7 gap-1.5 text-xs shadow-none',
+                    primary &&
+                      'border-status-ok/25 bg-status-ok/10 text-status-ok hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok',
+                  )}
+                  disabled={busy}
+                  onClick={() => void decide('allow', opt.updatedInput, opt.optionId)}
+                >
+                  {primary ? (
+                    busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckIcon className="h-3 w-3" />
+                  ) : null}
+                  {opt.label}
+                </Button>
+              );
+            })}
+          </div>
+          <ApprovalRulesHint options={approval.options} />
         </div>
       )}
     </div>

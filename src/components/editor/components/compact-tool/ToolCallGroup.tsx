@@ -21,7 +21,7 @@ import { normalizeToolState } from '../toolState';
 import { ToolReviewContext } from '../tool-review-context';
 import { buildToolGroupSummary } from './buildToolGroupSummary';
 import { CompactToolCall } from './CompactToolCall';
-import type { PermissionOutcome } from '../permission-utils';
+import type { PermissionDecide } from '../permission-utils';
 import { isCodeProgramTool } from '../codeProgram';
 import { TodoWriteRenderer, isTodoWriteTool } from '../TodoWriteRenderer';
 import { ImageReadRenderer } from '../ImageReadRenderer';
@@ -44,7 +44,7 @@ interface ToolCallGroupProps {
   messageId: string;
   renderProgram: (partIndex: number) => ReactNode;
   hasPendingApproval?: boolean;
-  onPermissionDecide: (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) => Promise<boolean>;
+  onPermissionDecide: PermissionDecide;
 }
 
 const isReasoningPart = (part: MessagePart): part is MessagePart & { type: 'reasoning'; text: string } =>

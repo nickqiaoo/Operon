@@ -4,7 +4,7 @@ import type {
   PermissionResult,
   PermissionUpdate,
 } from '@qoder-ai/qoder-agent-sdk'
-import type { RuntimeForkSource } from '../../types.js'
+import type { ApprovalOption, RuntimeForkSource } from '../../types.js'
 
 /** Reasoning effort, as `--reasoning-effort` takes it. Each model lists the ones it supports. */
 export type QoderEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -39,6 +39,8 @@ export interface QoderPendingApproval {
   toolName: string
   input: Record<string, unknown>
   suggestions?: PermissionUpdate[]
+  /** What the approval card offers (see ../claude/approval-options.ts). */
+  options: ApprovalOption[]
   /** Set for an `mcp_call`: turns the inner tool's arguments back into its input. */
   wrapInput?: (args: Record<string, unknown>) => Record<string, unknown>
   resolve: (decision: PermissionResult) => void

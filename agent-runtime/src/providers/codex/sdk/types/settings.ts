@@ -8,6 +8,8 @@ import type {
   ToolRequestUserInputParams,
   ToolRequestUserInputResponse,
   CollaborationMode,
+  CommandExecutionRequestApprovalNotification,
+  FileChangeRequestApprovalNotification,
 } from '../protocol/index.js';
 
 /**
@@ -127,31 +129,11 @@ export interface Session {
   isActive(): boolean;
 }
 
-/**
- * Command execution approval request params
- */
-export interface CommandApprovalRequestParams {
-  threadId: string;
-  turnId: string;
-  itemId: string;
-  command: string;
-  cwd: string;
-  reason?: string;
-}
+/** Command execution approval request params, as Codex sends them. */
+export type CommandApprovalRequestParams = CommandExecutionRequestApprovalNotification['params'];
 
-/**
- * File change approval request params
- */
-export interface FileChangeApprovalRequestParams {
-  threadId: string;
-  turnId: string;
-  itemId: string;
-  changes: Array<{
-    path: string;
-    type: string;
-    diff?: string;
-  }>;
-}
+/** File change approval request params, as Codex sends them. */
+export type FileChangeApprovalRequestParams = FileChangeRequestApprovalNotification['params'];
 
 /**
  * Handler for command execution approval requests

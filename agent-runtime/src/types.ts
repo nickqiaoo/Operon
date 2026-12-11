@@ -209,10 +209,40 @@ export interface ProviderDescriptor {
   account?: ProviderAccountInfo
 }
 
+/**
+ * The answer to a `tool-approval-request`. `optionId` names one of the request's
+ * `options` (an allow for this session, a rule the agent saves…); without it,
+ * `allow` is the agent's allow-once and `deny` its plain reject. `allow-always`
+ * picks the request's first allow that outlasts the call, and is a plain allow
+ * when the agent offers none.
+ */
 export type PermissionDecision =
-  | { type: 'allow'; updatedInput?: Record<string, unknown> }
-  | { type: 'deny'; reason?: string }
+  | { type: 'allow'; optionId?: string; updatedInput?: Record<string, unknown> }
+  | { type: 'deny'; optionId?: string; reason?: string }
   | { type: 'allow-always'; updatedInput?: Record<string, unknown> }
+
+/**
+ * One answer an agent offers to a tool approval, as that agent defines it: Claude
+ * Code's "don't ask again" rule, a Codex execpolicy amendment, an ACP agent's own
+ * option. Answer with `respond(approvalId, { type, optionId: id })`.
+ */
+export interface ApprovalOption {
+  id: string
+  /** `allow` lets the call run, `reject` stops it. */
+  tone: 'allow' | 'reject'
+  /**
+   * How far an allow reaches: this call only, the rest of the session, this
+   * project, or every project. Absent when the agent doesn't say (an ACP
+   * agent's `allow_always`).
+   */
+  scope?: 'once' | 'session' | 'project' | 'user'
+  /** What it lets through after this call, in the agent's own terms: `Bash(npm test *)`, `curl -sI`. */
+  rule?: string
+  /** Where the agent keeps it, for one that outlives the session: `.claude/settings.local.json`. */
+  savedTo?: string
+  /** The agent's own name for the option, when it gives one (ACP agents do). */
+  label?: string
+}
 
 /** A single MCP server the host asks the provider to expose (transport-agnostic). */
 export type RuntimeMcpServer =
@@ -312,7 +342,20 @@ export interface InputDeliveryReceipt {
   id?: string
 }
 
-export type RuntimeTextStreamPart = TextStreamPart<ToolSet>
+type SdkTextStreamPart = TextStreamPart<ToolSet>
+
+/**
+ * The agent asks before running a tool call. `options` lists the answers the
+ * agent itself offers, allow-once and reject included; absent when the
+ * provider has nothing beyond Allow / Deny to offer.
+ */
+export type RuntimeApprovalRequestPart = Extract<SdkTextStreamPart, { type: 'tool-approval-request' }> & {
+  options?: ApprovalOption[]
+}
+
+export type RuntimeTextStreamPart =
+  | Exclude<SdkTextStreamPart, { type: 'tool-approval-request' }>
+  | RuntimeApprovalRequestPart
 
 /** Provider-neutral text-start/end metadata under providerMetadata.runtime.
  * Explicit completion distinguishes authoritative replies from synthetic block boundaries.

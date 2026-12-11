@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { TouchSafeVirtualizer } from "@/components/diff/TouchSafeVirtualizer"
 import type { FileDiffOptions } from "@pierre/diffs"
 import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from "@shared/tool-rendering/pierre-theme"
+import { PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
 import { cn } from "@/lib/utils"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { gitKeys, resolveDefaultBase, useGitRepoInvalidation, usePrForBranch, usePrRepoStatus } from "@/lib/git-queries"
@@ -102,6 +103,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
       themeType,
       theme: PIERRE_THEME,
       preferredHighlighter: PIERRE_HIGHLIGHTER,
+      parseDiffOptions: PIERRE_PARSE_DIFF_OPTIONS,
       unsafeCSS: DIFF_SCROLLBAR_CSS,
     }),
     [themeType, viewMode, wordDiff, wordWrap],
@@ -627,7 +629,6 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
                   rootPath={rootPath}
                   scope={scope}
                   refs={refs}
-                  isActive={activePath === file.path}
                   collapsed={collapsedFilePaths.has(file.path)}
                   onCollapsedChange={setFileCollapsed}
                   onFileAction={runFileAction}

@@ -571,6 +571,12 @@ export type TurnItem =
  */
 export type ExecPolicyAmendment = Array<string>;
 
+/** Allow or deny one host for future network access. */
+export interface NetworkPolicyAmendment {
+  host: string;
+  action: 'allow' | 'deny';
+}
+
 /**
  * Decision for command execution approval
  */
@@ -578,6 +584,7 @@ export type CommandExecutionApprovalDecision =
   | 'accept'
   | 'acceptForSession'
   | { acceptWithExecpolicyAmendment: { execpolicy_amendment: ExecPolicyAmendment } }
+  | { applyNetworkPolicyAmendment: { network_policy_amendment: NetworkPolicyAmendment } }
   | 'decline'
   | 'cancel';
 

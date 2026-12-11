@@ -1,13 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useMemo } from "react"
 import { useIntl } from "react-intl"
-import { useQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { FileDiff } from "@pierre/diffs/react"
 import {
   DEFAULT_VIRTUAL_FILE_METRICS,
   getSingularPatch,
-  parseDiffFromFile,
   type DiffLineAnnotation,
-  type FileDiffMetadata,
+  type FileDiffLoadedChangedFiles,
   type FileDiffOptions,
 } from "@pierre/diffs"
 import { ChevronDown, Minus, Plus, Undo2 } from "lucide-react"
@@ -64,7 +63,6 @@ export function CappedDiff({
         rootPath={rootPath}
         scope={scope}
         refs={refs}
-        isActive
         collapsed={collapsedFilePaths.has(file.path)}
         onCollapsedChange={onFileCollapsedChange}
         onFileAction={onFileAction}
@@ -88,7 +86,6 @@ export interface FileSectionProps {
   rootPath: string
   scope: DiffScope
   refs: ReviewRefs
-  isActive: boolean
   collapsed: boolean
   onCollapsedChange: (path: string, collapsed: boolean) => void
   onFileAction: (path: string, action: FileAction) => void
@@ -102,7 +99,6 @@ export const FileSection = memo(function FileSection({
   rootPath,
   scope,
   refs,
-  isActive,
   collapsed,
   onCollapsedChange,
   onFileAction,
@@ -121,27 +117,6 @@ export const FileSection = memo(function FileSection({
     }),
     [diffOptions.diffStyle],
   )
-  const sectionRef = useRef<HTMLElement | null>(null)
-  const [isNearViewport, setIsNearViewport] = useState(false)
-  useEffect(() => {
-    const section = sectionRef.current
-    if (section == null || isNearViewport) return
-    if (typeof IntersectionObserver === "undefined") {
-      setIsNearViewport(true)
-      return
-    }
-    const scrollRoot = section.closest<HTMLElement>(".code-scrollbar")
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return
-        setIsNearViewport(true)
-        observer.disconnect()
-      },
-      { root: scrollRoot, rootMargin: "800px 0px" },
-    )
-    observer.observe(section)
-    return () => observer.disconnect()
-  }, [isNearViewport])
   const workspaceId = useEditorStore((s) => scopedWorkspaceId ?? s.currentWorkspaceId)
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
@@ -157,6 +132,17 @@ export const FileSection = memo(function FileSection({
       })),
     [entries],
   )
+  // The diff renders straight from the git patch. Its unchanged regions still
+  // get expand controls: Pierre calls `loadDiffFiles` the first time one is
+  // clicked, shows its own loading / error state on that separator, and fills
+  // in the rest of the file. Nothing is fetched for files nobody expands.
+  const fullFileTooLarge =
+    file.additions + file.deletions > FULL_FILE_CHANGED_LINE_THRESHOLD ||
+    file.changedBytes > FULL_FILE_CHANGED_BYTE_THRESHOLD ||
+    file.maxChangedLineBytes > FULL_FILE_MAX_CHANGED_LINE_BYTE_THRESHOLD
+  const loadDiffFiles = useLoadReviewFiles(file, rootPath, refs)
+  const canLoadFullFiles = loadFullFilesEnabled && !fullFileTooLarge
+
   const commentDiffOptions = useMemo<FileDiffOptions<CommentMeta, undefined>>(
     () => ({
       ...diffOptions,
@@ -166,32 +152,17 @@ export const FileSection = memo(function FileSection({
       enableGutterUtility: true,
       lineHoverHighlight: "line" as const,
       onGutterUtilityClick,
+      loadDiffFiles: canLoadFullFiles ? loadDiffFiles : undefined,
     }),
-    [collapsed, diffOptions, onGutterUtilityClick],
+    [collapsed, diffOptions, onGutterUtilityClick, canLoadFullFiles, loadDiffFiles],
   )
 
   // Stage/unstage/revert only apply to working-tree scopes; range scopes
   // (branch/commit) are a read-only review of history.
   const showFileActions = scope === "unstaged" || scope === "staged"
 
-  // Fetch the old + new file contents and feed Pierre's FileDiff (which knows
-  // how to render the expand-unchanged chevrons). Without full contents, fall
-  // back to parsed patch metadata, which has no expand UI.
-  // Expansion requires a non-partial diff, which `parseDiffFromFile` produces.
-  const fullFileTooLarge =
-    file.additions + file.deletions > FULL_FILE_CHANGED_LINE_THRESHOLD ||
-    file.changedBytes > FULL_FILE_CHANGED_BYTE_THRESHOLD ||
-    file.maxChangedLineBytes > FULL_FILE_MAX_CHANGED_LINE_BYTE_THRESHOLD
-  const fullFileDiff = useFullFileDiff(
-    file,
-    rootPath,
-    refs,
-    loadFullFilesEnabled && !collapsed && !fullFileTooLarge && (isActive || isNearViewport),
-  )
-
   return (
     <section
-      ref={sectionRef}
       className="group/file-diff flex flex-col overflow-hidden rounded-lg bg-[var(--code-bg)]"
       data-review-path={file.path}
     >
@@ -211,11 +182,8 @@ export const FileSection = memo(function FileSection({
         <DiffStats additions={file.additions} deletions={file.deletions} />
       </header>
       <div className="text-sm">
-        {/* Keep the renderer mounted when full contents arrive during scroll.
-            PatchDiff uses this same parser internally, so the fallback keeps
-            its existing patch semantics without replacing the DOM instance. */}
         <FileDiff
-          fileDiff={fullFileDiff ?? patchDiff}
+          fileDiff={patchDiff}
           metrics={diffMetrics}
           className="pierre-diff-file-view"
           options={commentDiffOptions}
@@ -300,14 +268,8 @@ export function FileActionButtons({
 }
 
 /**
- * When `loadFullFilesEnabled` is on, fetch the old + new file blobs and build a
- * full-file diff via Pierre's `parseDiffFromFile`. Because the metadata is
- * generated from complete contents (`isPartial: false`), Pierre's `FileDiff`
- * renders the click-to-expand chevrons over unchanged regions. Returns `null`
- * while loading, when disabled, or on error — callers use parsed patch metadata.
- *
- * (Pierre 1.2.x removed the old `parsePatchFiles` + `oldLines`/`newLines`
- * mutation path; `parseDiffFromFile` is the supported replacement.)
+ * Read the old + new contents of a changed file, for Pierre to fill in the
+ * unchanged regions of its patch diff when one is expanded.
  *
  * Refs we read (by scope):
  *   staged   → old = HEAD,       new = INDEX (`git show :path`)
@@ -318,13 +280,13 @@ export function FileActionButtons({
  * `git show` calls return "" when the path doesn't exist at that ref
  * (added/untracked files have no prior; deleted files have no current).
  */
-export async function loadFullFileMeta(
+export async function loadReviewFileContents(
   file: FileChange,
   rootPath: string,
   refs: ReviewRefs,
   /** The machine the repo lives on; this one by default. */
   api: Api = localApi,
-): Promise<FileDiffMetadata> {
+): Promise<FileDiffLoadedChangedFiles> {
   const isUntracked = file.status === "?"
   const isDeleted = file.status === "D"
   const isAdded = file.status === "A" || isUntracked
@@ -351,36 +313,27 @@ export async function loadFullFileMeta(
         : api.readFile(joinPath(rootPath, file.path)).catch(() => "")
       : api.gitShow(rootPath, newRef, file.path).catch(() => ""),
   ])
-
-  // Generate the diff from full contents so `isPartial` is false and the
-  // expand-unchanged UI is available.
-  return parseDiffFromFile(
-    { name: file.path, contents: oldText },
-    { name: file.path, contents: newText },
-  )
+  return {
+    oldFile: { name: file.path, contents: oldText },
+    newFile: { name: file.path, contents: newText },
+  }
 }
 
-export function useFullFileDiff(
-  file: FileChange,
-  rootPath: string,
-  refs: ReviewRefs,
-  enabled: boolean,
-): FileDiffMetadata | null {
-  // The range refs are part of the key so switching base/commit refetches.
-  const variant = `${refs.oldRef ?? ""}:${refs.newRef ?? ""}`
+/** `loadDiffFiles` for one review file, read through the query cache. */
+function useLoadReviewFiles(file: FileChange, rootPath: string, refs: ReviewRefs) {
   const api = useChatApi()
   const nodeId = useChatNodeId()
-  const query = useQuery({
-    // `file.status` is part of the key: added/deleted/staged pick different
-    // old/new refs, so a status change must produce a fresh blob diff.
-    queryKey: onNode([...gitKeys.fullFile(rootPath, refs.scope, file.path, variant), file.status], nodeId),
-    queryFn: () => loadFullFileMeta(file, rootPath, refs, api),
-    enabled,
-    staleTime: 5_000,
-  })
-
-  // Preserve already loaded metadata while the query is temporarily disabled
-  // for a collapsed file, so expanding it retains full-file context.
-  return query.data ?? null
+  const queryClient = useQueryClient()
+  // The range refs are part of the key so switching base/commit refetches.
+  // `file.status` too: added/deleted/staged pick different old/new refs.
+  const variant = `${refs.oldRef ?? ""}:${refs.newRef ?? ""}`
+  return useCallback(
+    () =>
+      queryClient.fetchQuery({
+        queryKey: onNode([...gitKeys.fullFile(rootPath, refs.scope, file.path, variant), file.status], nodeId),
+        queryFn: () => loadReviewFileContents(file, rootPath, refs, api),
+        staleTime: 5_000,
+      }),
+    [queryClient, api, nodeId, rootPath, refs, variant, file],
+  )
 }
-

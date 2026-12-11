@@ -1,5 +1,5 @@
 {
-  "budget": { "maxWakes": 200, "maxTotalTokens": 5000000 },
+  "budget": { "maxWakes": 200 },
   "types": {
     "coder": {
       "title": "Coder",

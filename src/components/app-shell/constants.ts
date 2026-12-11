@@ -16,7 +16,8 @@ export const RIGHT_PANEL_AUTO_CLOSE_BELOW = 320
 // the macOS traffic lights on desktop, at the corner on web. Back / Forward sit
 // at the right end of the sidebar's titlebar cell, in line with the search
 // button below them; with the sidebar collapsed they slide in beside the toggle,
-// and titlebars beside them start their content past them.
+// a New chat button joins them on their right, and titlebars beside them start
+// their content past all four.
 const SIDEBAR_TOGGLE_SIZE = 24
 export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ === "web" ? 12 : 80
 const HISTORY_BUTTON_SIZE = 24
@@ -28,9 +29,12 @@ export const HISTORY_BUTTONS_WIDTH = 2 * HISTORY_BUTTON_SIZE + HISTORY_BUTTON_GA
 export const HISTORY_BUTTONS_RIGHT_INSET = 12
 /** Where Back / Forward start at the least: just past the toggle. */
 export const HISTORY_BUTTONS_MIN_LEFT = SIDEBAR_TOGGLE_LEFT + SIDEBAR_TOGGLE_SIZE + 8
+const NEW_CHAT_BUTTON_SIZE = 24
+/** Collapsed-sidebar New chat sits past Back / Forward, matching the toggle's gap. */
+export const NEW_CHAT_BUTTON_LEFT = HISTORY_BUTTONS_MIN_LEFT + HISTORY_BUTTONS_WIDTH + 8
 // Titlebar rows beside the sidebar start their content this far from the
 // window's left edge at the least.
-export const TITLEBAR_TOGGLE_CLEARANCE = HISTORY_BUTTONS_MIN_LEFT + HISTORY_BUTTONS_WIDTH + 12
+export const TITLEBAR_TOGGLE_CLEARANCE = NEW_CHAT_BUTTON_LEFT + NEW_CHAT_BUTTON_SIZE + 12
 
 // One column (actions on top, the project tree below) that collapses away
 // entirely.

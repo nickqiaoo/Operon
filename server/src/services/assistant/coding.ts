@@ -201,6 +201,7 @@ export class CodingAgents {
         toolName: p.toolName,
         ...(p.inputPreview ? { preview: p.inputPreview } : {}),
         ...(p.toolInput !== undefined ? { input: p.toolInput } : {}),
+        ...(p.options?.length ? { options: p.options } : {}),
       }))
       this.host.save({
         ...activity,

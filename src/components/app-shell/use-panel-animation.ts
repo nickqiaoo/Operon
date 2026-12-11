@@ -87,6 +87,11 @@ export function usePanelAnimation({
   const [isMounted, setIsMounted] = useState(
     () => isVisible || progress.get() > 0
   )
+  // Opening mounts right away, in the render that opened it. Left to the
+  // progress listener below, it re-rendered on the first frame of the slide:
+  // a long task, and one that committed this panel's new size a frame ahead of
+  // everything moving with it (the right panel taking up the left sidebar's room).
+  if (isVisible && !isMounted) setIsMounted(true)
 
   useMotionValueEvent(progress, "change", (value) => {
     const nextMounted = isVisible || value > 0

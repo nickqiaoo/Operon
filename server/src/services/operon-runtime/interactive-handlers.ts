@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
-import type { ApprovalHandler, ApprovalResponse, QuestionHandler, QuestionResult } from 'operon-agents'
-import type { PermissionDecision, RuntimeStreamPart } from '@operon/agent-runtime'
+import type { ApprovalHandler, ApprovalRequest, ApprovalResponse, QuestionHandler, QuestionResult } from 'operon-agents'
+import { chooseApprovalOption, type ApprovalOption, type PermissionDecision, type RuntimeStreamPart } from '@operon/agent-runtime'
 import { type OperonStreamMapper, planReviewToolCallPart } from './message-mapper.js'
 
 /**
@@ -75,6 +75,7 @@ export function interactiveHandlers(sink: InteractiveSink): { approval: Approval
         type: 'tool-approval-request',
         approvalId,
         toolCall: { type: 'tool-call', toolCallId: request.toolCallId, toolName: request.toolName, input: sink.mapper.toolInput(request.toolCallId) ?? {}, dynamic: true },
+        options: operonApprovalOptions(request),
       } as unknown as RuntimeStreamPart)
     })
 
@@ -116,15 +117,26 @@ export function cancelPending(sink: Pick<InteractiveSink, 'approvals' | 'questio
   sink.questions.clear()
 }
 
+const ALLOW_ONCE = 'allow-once'
+const ALLOW_SESSION = 'allow-session'
+const REJECT = 'reject'
+
+/**
+ * What the operon runtime offers: once, the rest of the session (the framework
+ * keeps the approval's rule — `approvalRule` — for the session), and reject.
+ */
+export function operonApprovalOptions(request: Pick<ApprovalRequest, 'approvalRule'>): ApprovalOption[] {
+  return [
+    { id: ALLOW_ONCE, tone: 'allow', scope: 'once' },
+    { id: ALLOW_SESSION, tone: 'allow', scope: 'session', ...(request.approvalRule ? { rule: request.approvalRule } : {}) },
+    { id: REJECT, tone: 'reject' },
+  ]
+}
+
 function toApprovalResponse(decision: PermissionDecision): ApprovalResponse {
-  switch (decision.type) {
-    case 'allow':
-      return { decision: 'approved' }
-    case 'allow-always':
-      return { decision: 'approved', scope: 'session' }
-    case 'deny':
-      return { decision: 'rejected', feedback: decision.reason }
-  }
+  if (decision.type === 'deny') return { decision: 'rejected', feedback: decision.reason }
+  const option = chooseApprovalOption(operonApprovalOptions({ approvalRule: '' }), decision)
+  return option?.id === ALLOW_SESSION ? { decision: 'approved', scope: 'session' } : { decision: 'approved' }
 }
 
 function toQuestionResult(decision: PermissionDecision): QuestionResult {

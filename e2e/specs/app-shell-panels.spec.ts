@@ -206,10 +206,14 @@ test('narrowing the desktop window shrinks and closes the right panel before the
   await expect(leftToggle).toHaveAttribute('aria-expanded', 'false')
   await rightToggle.click()
   await expect(browserTab).toBeVisible()
-  await expect.poll(async () => (await right.boundingBox())?.width).toBe(720)
+  // The sidebar is still collapsed from the narrow window, so the panel takes
+  // the room it gave up: the stored 720 + the sidebar's 260.
+  await expect.poll(async () => (await right.boundingBox())?.width).toBe(980)
 
   await leftToggle.click()
   await expect.poll(async () => (await left.boundingBox())?.width).toBe(260)
+  // The panel hands that room back to the sidebar.
+  await expect.poll(async () => (await right.boundingBox())?.width).toBe(720)
   await page.setViewportSize({ width: 480, height: 820 })
   await expect(rightToggle).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(() => left.evaluate(element => element.getBoundingClientRect().width)).toBe(0)
