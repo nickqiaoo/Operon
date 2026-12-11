@@ -84,13 +84,22 @@ describe('host approval broker', () => {
       dynamic: true,
     })
 
-    const alwaysPromise = requestHostElicitation(7, { message: 'Allow this origin?' })
+    // An asker that says it can remember for good gets an "always", and the answer back.
+    const alwaysPromise = requestHostElicitation(7, { message: 'Allow this origin?', meta: { persist: ['session', 'always'] } })
     const alwaysRequest = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
-    resolveHostApproval(7, alwaysRequest.approvalId, { type: 'allow-always' })
+    expect(alwaysRequest.options?.map((option) => option.id)).toEqual(['allow-session', 'allow-always', 'reject'])
+    resolveHostApproval(7, alwaysRequest.approvalId, { type: 'allow', optionId: 'allow-always' })
     await expect(alwaysPromise).resolves.toEqual({
       action: 'accept',
       _meta: { persist: 'always' },
     })
+
+    // One that names no persistence is offered no "always": an old caller's always is a plain allow.
+    const plainPromise = requestHostElicitation(7, { message: 'Allow this origin?' })
+    const plainRequest = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
+    expect(plainRequest.options?.map((option) => option.id)).toEqual(['allow-once', 'reject'])
+    resolveHostApproval(7, plainRequest.approvalId, { type: 'allow-always' })
+    await expect(plainPromise).resolves.toEqual({ action: 'accept', _meta: { persist: 'session' } })
 
     const denyPromise = requestHostElicitation(7, { message: 'Allow this app?' })
     const denyRequest = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>

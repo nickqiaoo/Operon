@@ -1,4 +1,4 @@
-import { useCallback, useState, type CSSProperties, type ReactNode } from "react"
+import { useCallback, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react"
 import { Virtualizer as CoreVirtualizer, type VirtualizerConfig } from "@pierre/diffs"
 import { VirtualizerContext } from "@pierre/diffs/react"
 
@@ -35,6 +35,8 @@ interface TouchSafeVirtualizerProps {
   style?: CSSProperties
   contentClassName?: string
   contentStyle?: CSSProperties
+  /** Receives the virtualizer while it is attached, for scrolls the file instances can't do alone. */
+  instanceRef?: MutableRefObject<CoreVirtualizer | null>
 }
 
 interface TouchController {
@@ -145,6 +147,7 @@ export function TouchSafeVirtualizer({
   style,
   contentClassName,
   contentStyle,
+  instanceRef,
 }: TouchSafeVirtualizerProps) {
   const [controller] = useState(() =>
     typeof window !== "undefined" ? createTouchController(config) : undefined,
@@ -155,12 +158,14 @@ export function TouchSafeVirtualizer({
       if (node != null) {
         controller.instance.setup(node)
         controller.attach(node)
+        if (instanceRef) instanceRef.current = controller.instance
       } else {
+        if (instanceRef) instanceRef.current = null
         controller.detach()
         controller.instance.cleanUp()
       }
     },
-    [controller],
+    [controller, instanceRef],
   )
 
   return (

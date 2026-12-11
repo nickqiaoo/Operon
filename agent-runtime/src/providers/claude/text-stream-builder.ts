@@ -8,7 +8,7 @@ import type {
   SDKSystemMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
-import type { RuntimeStreamPart, RuntimeTextStreamPart, RuntimeUsageLimits } from '../../types.js'
+import type { ApprovalOption, RuntimeStreamPart, RuntimeTextStreamPart, RuntimeUsageLimits } from '../../types.js'
 import { buildStreamMessageMetadata } from '../../stream-message-metadata.js'
 import type { ToolStreamState } from './types.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
@@ -519,6 +519,7 @@ export class ClaudeTextStreamBuilder {
     toolName: string,
     input: Record<string, unknown>,
     parentToolCallId?: string | null,
+    options?: ApprovalOption[],
   ): void {
     const inputText = this.serializeToolInput(input)
     const toolCall = createToolCall(approvalId, toolName, inputText, parentToolCallId)
@@ -528,6 +529,7 @@ export class ClaudeTextStreamBuilder {
       type: 'tool-approval-request',
       approvalId,
       toolCall,
+      ...(options ? { options } : {}),
     }
 
     if (state?.callEmitted) {

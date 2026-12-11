@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { ArrowLeft, ArrowRight, FileDiff, Folders, RefreshCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
+  PANEL_ANIMATION_DURATION,
   SIDE_FILE_TREE_DEFAULT_WIDTH,
   clampSideFileTreeWidth,
 } from "../constants"
@@ -25,6 +26,7 @@ import {
 import { useGitRepoInvalidation } from "@/lib/git-queries"
 import { useChangedFiles, useDiffBase } from "@/components/workspace-browser/useFileBaseDiff"
 import { useFilePreviewDiffStore } from "@/stores/file-preview-diff-store"
+import type { LineStat } from "@/components/workspace-browser/tree-line-stats"
 import {
   TOOLBAR_ICON_BUTTON,
   TOOLBAR_ICON_BUTTON_ON,
@@ -66,7 +68,7 @@ export function WorkspaceBrowserTab({
 }: WorkspaceBrowserTabProps) {
   const intl = useIntl()
   const treeApiRef = useRef<WorkspaceFileTreeHandle | null>(null)
-  const fileTreeRef = useRef<HTMLDivElement | null>(null)
+  const fileTreeRef = useRef<HTMLElement | null>(null)
   const isTreeVisible = useAppShellStore((s) => !s.workspaceTreeHidden[tabId])
   const toggleWorkspaceTree = useAppShellStore((s) => s.toggleWorkspaceTree)
   const updateTab = useTabsStore((s) => s.updateTab)
@@ -78,6 +80,8 @@ export function WorkspaceBrowserTab({
   const [fileTreeWidth, setFileTreeWidth] = useState(
     SIDE_FILE_TREE_DEFAULT_WIDTH
   )
+  // No width transition while dragging the edge, or the tree lags the pointer.
+  const [isResizingTree, setIsResizingTree] = useState(false)
   // Breadcrumb and view controls, filled by the active preview pane.
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null)
   // Find / outline buttons alongside the right-hand toolbar actions.
@@ -89,6 +93,17 @@ export function WorkspaceBrowserTab({
   const diffAvailable = useDiffBase(rootPath, true).available
   const diffEnabled = useFilePreviewDiffStore((s) => s.enabled)
   const setDiffEnabled = useFilePreviewDiffStore((s) => s.setEnabled)
+  // `+28 -10` beside changed files, only while the preview shows the diff.
+  const showLineStats = diffEnabled && diffAvailable
+  const lineStats = useMemo(() => {
+    if (!showLineStats || changedFiles == null) return null
+    const stats = new Map<string, LineStat>()
+    for (const file of changedFiles) {
+      if (file.additions == null || file.deletions == null) continue
+      stats.set(file.path, { additions: file.additions, deletions: file.deletions })
+    }
+    return stats
+  }, [showLineStats, changedFiles])
 
   const historyIndex = previewHistory?.index ?? -1
   const historyLength = previewHistory?.entries.length ?? 0
@@ -265,38 +280,56 @@ export function WorkspaceBrowserTab({
             })
           )}
         </div>
-        {isTreeVisible && (
-          <>
-            <div className="w-px shrink-0 bg-border/50" />
-            <div
-              ref={fileTreeRef}
-              className="relative flex shrink-0 flex-col"
-              style={{ width: fileTreeWidth, maxWidth: "50%" }}
-            >
-              <ResizeHandle
-                edge="left"
-                defaultSize={SIDE_FILE_TREE_DEFAULT_WIDTH}
-                getSizeFromPointer={({ x }) => {
-                  const right =
-                    fileTreeRef.current?.getBoundingClientRect().right ??
-                    window.innerWidth
-                  return right - x
-                }}
-                setSize={(next) =>
-                  setFileTreeWidth(clampSideFileTreeWidth(next))
-                }
-              />
-              <WorkspaceFileTree
-                rootPath={rootPath}
-                selectedPath={selectedPath}
-                onSelectFile={showFile}
-                apiRef={treeApiRef}
-                gitStatus={changedFiles}
-                className="min-h-0 flex-1"
-              />
-            </div>
-          </>
-        )}
+        {/* Width 0 ↔ target, like the review tab's tree: the preview narrows
+            and widens with it instead of jumping. Kept mounted while closed so
+            reopening finds its folders and scroll as they were. */}
+        <aside
+          ref={fileTreeRef}
+          className={cn(
+            "relative h-full min-h-0 min-w-0 shrink-0 overflow-hidden border-l border-border/50",
+            !isResizingTree &&
+              "transition-[width] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width]",
+            !isTreeVisible && "pointer-events-none border-l-0"
+          )}
+          style={{
+            width: isTreeVisible ? fileTreeWidth : 0,
+            maxWidth: "50%",
+            transitionDuration: isResizingTree ? "0ms" : `${PANEL_ANIMATION_DURATION * 1000}ms`,
+          }}
+          aria-hidden={!isTreeVisible}
+          inert={!isTreeVisible}
+        >
+          {/* Pinned to the right edge at full width, so closing slides the
+              tree out instead of squeezing its rows. */}
+          <div
+            className="absolute bottom-0 right-0 top-0 flex flex-col"
+            style={{ width: fileTreeWidth, minWidth: fileTreeWidth }}
+          >
+            <WorkspaceFileTree
+              rootPath={rootPath}
+              selectedPath={selectedPath}
+              onSelectFile={showFile}
+              apiRef={treeApiRef}
+              gitStatus={changedFiles}
+              lineStats={lineStats}
+              className="min-h-0 flex-1"
+            />
+          </div>
+          {isTreeVisible && (
+            <ResizeHandle
+              edge="left"
+              defaultSize={SIDE_FILE_TREE_DEFAULT_WIDTH}
+              getSizeFromPointer={({ x }) => {
+                const right =
+                  fileTreeRef.current?.getBoundingClientRect().right ??
+                  window.innerWidth
+                return right - x
+              }}
+              setSize={(next) => setFileTreeWidth(clampSideFileTreeWidth(next))}
+              onResizingChange={setIsResizingTree}
+            />
+          )}
+        </aside>
       </div>
     </div>
   )

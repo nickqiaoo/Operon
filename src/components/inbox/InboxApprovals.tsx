@@ -8,14 +8,17 @@ import {
   AskUserQuestionRenderer,
   type ToolInvocationPart,
 } from "@/components/editor/components/AskUserQuestionRenderer"
-import { FormattedMessage } from "react-intl"
+import { FormattedMessage, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
+import { approvalButtons, partitionApprovalButtons } from "@/components/editor/components/approval-options"
+import { ApprovalRulesHint } from "@/components/editor/components/ApprovalRulesHint"
 
 type Decide = (
   approvalId: string,
   outcome: "allow" | "deny",
   // Answers to an AskUserQuestion ride the same round-trip as a plain approval.
   updatedInput?: Record<string, unknown>,
+  optionId?: string,
 ) => void
 
 /** Tool inputs cross the wire as `unknown`; the renderer needs a plain object. */
@@ -41,12 +44,14 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
   const { data: approvals = [] } = useInboxChatApprovals(chatId, version)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  const decide: Decide = async (approvalId, outcome, updatedInput) => {
+  const decide: Decide = async (approvalId, outcome, updatedInput, optionId) => {
     setBusyId(approvalId)
     try {
       await api.aiPermissionResponse({
         id: approvalId,
-        outcome: updatedInput ? { outcome, updatedInput } : outcome,
+        outcome: updatedInput || optionId
+          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+          : outcome,
         chatId,
       })
       // Also when refused: a stale entry (e.g. timed out) drops out of the list.
@@ -87,55 +92,73 @@ function ToolApproval({
   busy: boolean
   onDecide: Decide
 }) {
+  const intl = useIntl()
+  const { rejects, allows } = partitionApprovalButtons(approvalButtons(approval.options, intl))
+
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border/40 bg-background/40 px-2.5 py-1.5">
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-mono text-xs text-foreground/80">{approval.toolName}</div>
-        {approval.inputPreview ? (
-          <div className="truncate font-mono text-[11px] text-muted-foreground" title={approval.inputPreview}>
-            {approval.inputPreview}
-          </div>
-        ) : null}
-        {/* The chat launched a workflow and is otherwise idle — say which
-            sub-agent is blocked, or the request reads as the chat being stuck. */}
-        {approval.origin ? (
-          <div className="truncate text-[11px] text-muted-foreground">
-            <FormattedMessage
-              id="inbox.approval.subAgent"
-              defaultMessage="Sub-agent {name}"
-              values={{ name: <span className="font-mono">{approval.origin}</span> }}
-            />
-          </div>
-        ) : null}
+    <div className="space-y-1.5 rounded-lg border border-border/40 bg-background/40 px-2.5 py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate font-mono text-xs text-foreground/80">{approval.toolName}</div>
+          {approval.inputPreview ? (
+            <div className="truncate font-mono text-[11px] text-muted-foreground" title={approval.inputPreview}>
+              {approval.inputPreview}
+            </div>
+          ) : null}
+          {/* The chat launched a workflow and is otherwise idle — say which
+              sub-agent is blocked, or the request reads as the chat being stuck. */}
+          {approval.origin ? (
+            <div className="truncate text-[11px] text-muted-foreground">
+              <FormattedMessage
+                id="inbox.approval.subAgent"
+                defaultMessage="Sub-agent {name}"
+                values={{ name: <span className="font-mono">{approval.origin}</span> }}
+              />
+            </div>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {rejects.map((opt, i) => (
+            <Button
+              key={opt.optionId ?? `reject-${i}`}
+              size="sm"
+              variant="outline"
+              className={cn(
+                "h-7 gap-1.5 border-status-error/25 bg-status-error/10 text-xs text-status-error shadow-none",
+                "hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error",
+              )}
+              disabled={busy}
+              onClick={() => onDecide(approval.approvalId, "deny", opt.updatedInput, opt.optionId)}
+            >
+              <X className="h-3.5 w-3.5" />
+              {opt.label}
+            </Button>
+          ))}
+          {allows.map((opt, i, arr) => {
+            const primary = i === arr.length - 1
+            return (
+              <Button
+                key={opt.optionId ?? `allow-${i}`}
+                size="sm"
+                variant={primary ? "outline" : "secondary"}
+                className={cn(
+                  "h-7 gap-1.5 text-xs shadow-none",
+                  primary &&
+                    "border-status-ok/25 bg-status-ok/10 text-status-ok hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok",
+                )}
+                disabled={busy}
+                onClick={() => onDecide(approval.approvalId, "allow", opt.updatedInput, opt.optionId)}
+              >
+                {primary ? (
+                  busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />
+                ) : null}
+                {opt.label}
+              </Button>
+            )
+          })}
+        </div>
       </div>
-      {/* Same size/shape for both; only the semantic colour differs, so they
-          read as two equal choices. `status-*` carry their own light/dark values. */}
-      <Button
-        size="sm"
-        variant="outline"
-        className={cn(
-          "h-7 gap-1.5 border-status-ok/25 bg-status-ok/10 text-xs text-status-ok shadow-none",
-          "hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok",
-        )}
-        disabled={busy}
-        onClick={() => onDecide(approval.approvalId, "allow")}
-      >
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-        <FormattedMessage id="inbox.approval.approve" defaultMessage="Approve" />
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        className={cn(
-          "h-7 gap-1.5 border-status-error/25 bg-status-error/10 text-xs text-status-error shadow-none",
-          "hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error",
-        )}
-        disabled={busy}
-        onClick={() => onDecide(approval.approvalId, "deny")}
-      >
-        <X className="h-3.5 w-3.5" />
-        <FormattedMessage id="inbox.approval.deny" defaultMessage="Deny" />
-      </Button>
+      <ApprovalRulesHint options={approval.options} />
     </div>
   )
 }

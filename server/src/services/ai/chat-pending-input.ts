@@ -148,6 +148,7 @@ export function observePendingInputPart(
     origin: options.origin,
     toolInput,
     inputPreview: previewOf(toolInput),
+    ...(req.options?.length ? { options: req.options } : {}),
     userFacing: options.userFacing,
   }
   entries.set(req.approvalId, approval)

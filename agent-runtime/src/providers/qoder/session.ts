@@ -46,6 +46,8 @@ import { asClaudeAssistant, asClaudeResult, asClaudeStreamEvent, asClaudeUser, a
 import { defaultQoderModelId, findQoderModel, peekQoderInitInfo } from './init-info.js'
 import { McpCallStreamUnwrapper, parseMcpCall, unwrapAssistantMcpCalls, wrapMcpCall } from './mcp-call.js'
 import type { QoderEffort, QoderMode, QoderPendingApproval, QoderRuntimeSettings } from './types.js'
+import { CLAUDE_DONT_ASK_AGAIN, claudeApprovalOptions } from '../claude/approval-options.js'
+import { chooseApprovalOption } from '../../approval-options.js'
 
 type ClaudeUserContent = ReturnType<typeof convertToClaudeMessages>['streamingContentParts']
 
@@ -184,14 +186,18 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
       canUseTool: async (toolName, input, context) =>
         new Promise<PermissionResult>((resolve) => {
           const toolCallId = context.toolUseID
+          const { signal: _signal, ...rawContext } = context
+          logProviderRaw('qoder', { dir: 'request', method: 'canUseTool', toolName, input, context: rawContext })
           // The approval card shows the MCP tool `mcp_call` stands for; an
           // edited input goes back wrapped the way qodercli expects it.
           const call = parseMcpCall(toolName, input)
+          const options = claudeApprovalOptions(context.suggestions, '.qoder')
           this.pendingApprovals.set(toolCallId, {
             toolCallId,
             toolName,
             input,
             suggestions: context.suggestions,
+            options,
             ...(call ? { wrapInput: (args: Record<string, unknown>) => ({ ...wrapMcpCall(call.toolName, args) }) } : {}),
             resolve,
           })
@@ -200,6 +206,7 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
             call?.toolName ?? toolName,
             call?.arguments ?? input,
             context.agentID ?? null,
+            options,
           )
         }),
     }
@@ -599,22 +606,24 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
         ? (pending.wrapInput?.(decision.updatedInput) ?? decision.updatedInput)
         : pending.input
 
-    switch (decision.type) {
-      case 'allow':
-        pending.resolve({ behavior: 'allow', updatedInput, toolUseID: pending.toolCallId })
-        return true
-      case 'deny':
-        pending.resolve({ behavior: 'deny', message: decision.reason ?? 'Permission denied by user', toolUseID: pending.toolCallId })
-        return true
-      case 'allow-always':
-        pending.resolve({
-          behavior: 'allow',
-          updatedInput,
-          toolUseID: pending.toolCallId,
-          updatedPermissions: pending.suggestions ?? [],
-        })
-        return true
+    if (decision.type === 'deny') {
+      pending.resolve({
+        behavior: 'deny',
+        message: decision.reason ?? 'Permission denied by user',
+        toolUseID: pending.toolCallId,
+        decisionClassification: 'user_reject',
+      })
+      return true
     }
+    const lasting = chooseApprovalOption(pending.options, decision)?.id === CLAUDE_DONT_ASK_AGAIN
+    pending.resolve({
+      behavior: 'allow',
+      updatedInput,
+      toolUseID: pending.toolCallId,
+      ...(lasting ? { updatedPermissions: pending.suggestions ?? [] } : {}),
+      decisionClassification: lasting ? 'user_permanent' : 'user_temporary',
+    })
+    return true
   }
 
   async steer(content: AgentInput, options?: InjectOptions) {

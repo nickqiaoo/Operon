@@ -217,6 +217,12 @@ export class NodeReplHost {
       else if (msg.kind === "req") void this.handleRequest(msg as unknown as { id: number; method: string; params: unknown });
       else if (msg.kind === "execResult") this.onExecResult(msg as unknown as { id: number; ok: boolean; result?: unknown; error?: string });
     });
+    // A write onto a channel that just died reports EPIPE here rather than to
+    // the caller. Unlistened, that error crashes the host process; the calls in
+    // flight are never coming back either way, so treat it like an exit.
+    this.child.on("error", (error: Error) => {
+      this.handleChildExit(`operonrepl kernel channel failed (${error.message})`);
+    });
   }
 
   /**

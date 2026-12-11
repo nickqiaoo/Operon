@@ -364,28 +364,25 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   ) : null
 
   // Not behind `noSession`: the quota is the account's, and is worth reading before
-  // the first message too.
-  const usage = !skillDetail && usageCards.length > 0 && (
-    <>
-      {usageCards.map(({ key, icon: Icon, title, content }) => (
-        <section key={key} className={cn(CARD, 'shrink-0')}>
-          {/* The Section header without its chevron: these are read-outs, always open. */}
-          <div className="flex h-9 items-center gap-1.5 px-3">
-            <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
-            <span className="flex-1 truncate text-[13px] font-semibold text-foreground/85">{title}</span>
-          </div>
-          <div className="px-3 pb-3">{content}</div>
-        </section>
-      ))}
-    </>
+  // the first message too. Context stays second (right below overview), background
+  // tasks sit third, and account quota cards follow below.
+  const renderUsageCard = ({ key, icon: Icon, title, content }: SessionUsageCard) => (
+    <section key={key} className={cn(CARD, 'shrink-0')}>
+      {/* The Section header without its chevron: these are read-outs, always open. */}
+      <div className="flex h-9 items-center gap-1.5 px-3">
+        <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+        <span className="flex-1 truncate text-[13px] font-semibold text-foreground/85">{title}</span>
+      </div>
+      <div className="px-3 pb-3">{content}</div>
+    </section>
   )
+  const contextCards = !skillDetail ? usageCards.filter((c) => c.key === 'context') : EMPTY_USAGE_CARDS
+  const quotaCards = !skillDetail ? usageCards.filter((c) => c.key !== 'context') : EMPTY_USAGE_CARDS
 
   const cards = (
     <>
       {overview}
-      {usage}
-      {/* Background work reads with the usage cards above it: what the session is
-          spending, then what it is running on your behalf. */}
+      {contextCards.map(renderUsageCard)}
       {!skillDetail && (
         <>
           {providerId === 'claude-code' && claudeTasks.length > 0 && (
@@ -396,6 +393,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
           )}
         </>
       )}
+      {quotaCards.map(renderUsageCard)}
       {skillDetail ? (
         // The skill's file gets the rest of the column as one card of its own.
         <section className={cn(CARD, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
@@ -1522,7 +1520,8 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
   const stats = roster?.stats ?? null
 
   const wakePct = stats?.budget.maxWakes ? Math.min(100, Math.round((stats.totals.wakes / stats.budget.maxWakes) * 100)) : null
-  const tokenPct = stats?.budget.maxTotalTokens ? Math.min(100, Math.round((stats.totals.totalTokens / stats.budget.maxTotalTokens) * 100)) : null
+  // The spend bar fills against the cost ceiling; tokens are shown but bound nothing.
+  const costPct = stats?.budget.maxTotalCost ? Math.min(100, Math.round((stats.totals.cost / stats.budget.maxTotalCost) * 100)) : null
 
   return (
     <Section
@@ -1633,7 +1632,7 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
           {wakePct != null && (
             <BudgetBar label={<FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" />} pct={wakePct} value={`${stats.totals.wakes} / ${stats.budget.maxWakes}`} />
           )}
-          <SpendBreakdown stats={stats} pct={tokenPct} />
+          <SpendBreakdown stats={stats} pct={costPct} />
         </div>
       )}
     </Section>
@@ -1653,7 +1652,10 @@ function SpendBreakdown({ stats, pct }: { stats: PeersStatsDTO; pct: number | nu
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const agents = stats.agents ?? []
-  const total = `${compactNumber(stats.totals.totalTokens)}${stats.budget.maxTotalTokens ? ` / ${compactNumber(stats.budget.maxTotalTokens)}` : ''}`
+  // With a cost ceiling the bar below fills against it, so say so next to the tokens.
+  const total = stats.budget.maxTotalCost
+    ? `${compactNumber(stats.totals.totalTokens)} · $${stats.totals.cost.toFixed(2)} / $${stats.budget.maxTotalCost}`
+    : compactNumber(stats.totals.totalTokens)
 
   return (
     <div className="text-[11px] text-muted-foreground">

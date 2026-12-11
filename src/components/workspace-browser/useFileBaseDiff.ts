@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { parseDiffFromFile, type FileDiffMetadata } from "@pierre/diffs"
+import { PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
 import type { GitStatusEntry } from "@pierre/trees"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { gitKeys, resolveDefaultBase } from "@/lib/git-queries"
@@ -75,10 +76,16 @@ export function useDiffBase(rootPath: string | null | undefined, enabled: boolea
  * them). Gitignored files appear in neither, so they never read as new.
  * Paths are repo-root relative, which is the workspace root.
  */
+/** A changed file's git badge, plus its line counts when git has them (not untracked files). */
+export interface ChangedFileEntry extends GitStatusEntry {
+  additions?: number
+  deletions?: number
+}
+
 export function useChangedFiles(
   rootPath: string | null | undefined,
   enabled: boolean
-): GitStatusEntry[] | null {
+): ChangedFileEntry[] | null {
   const api = useChatApi()
   const nodeId = useChatNodeId()
   const root = rootPath ?? ""
@@ -102,9 +109,11 @@ export function useChangedFiles(
   const status = statusQuery.data
   return useMemo(() => {
     if (range == null || status == null) return null
-    const entries: GitStatusEntry[] = range.map((file) => ({
+    const entries: ChangedFileEntry[] = range.map((file) => ({
       path: file.path,
       status: PIERRE_GIT_STATUS[file.status.charAt(0)] ?? "modified",
+      additions: file.additions,
+      deletions: file.deletions,
     }))
     const seen = new Set(entries.map((entry) => entry.path))
     for (const file of [...status.untracked, ...status.unstaged.filter(isUntracked)]) {
@@ -181,7 +190,7 @@ export function useFileBaseDiff({
     const name = relativePath ?? ""
     let fileDiff: FileDiffMetadata
     try {
-      fileDiff = parseDiffFromFile({ name, contents: oldText }, { name, contents })
+      fileDiff = parseDiffFromFile({ name, contents: oldText }, { name, contents }, PIERRE_PARSE_DIFF_OPTIONS)
     } catch {
       return { status: "too-large" }
     }

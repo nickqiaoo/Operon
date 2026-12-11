@@ -1,5 +1,5 @@
 import { parseDiffFromFile, type FileDiffMetadata } from '@pierre/diffs';
-import { ensureTrailingNewline, type DiffStats } from '@shared/tool-rendering/diff';
+import { ensureTrailingNewline, PIERRE_PARSE_DIFF_OPTIONS, type DiffStats } from '@shared/tool-rendering/diff';
 
 export interface DiffInput {
   filePath: string;
@@ -40,6 +40,7 @@ export function prepareDiff({ filePath, oldContent, newContent }: DiffInput): Pr
   const fileDiff = parseDiffFromFile(
     { name: filePath, contents: ensureTrailingNewline(oldContent) },
     { name: filePath, contents: ensureTrailingNewline(newContent) },
+    PIERRE_PARSE_DIFF_OPTIONS,
   );
   const stats = { additions: 0, deletions: 0 };
   for (const hunk of fileDiff.hunks) {

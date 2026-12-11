@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { BottomPanel } from "./BottomPanel"
@@ -37,13 +37,11 @@ export function AppShell({ children, className }: AppShellProps) {
   useWorkflowTab()
 
   const rightTakesCenter = rightOpen && rightExpanded
-  const centerStyle =
+  // A manually reopened split on a narrow window can share the remaining space.
+  const centerMinWidth =
     rightOpen && !rightTakesCenter
-      ? {
-          // A manually reopened split on a narrow window can share the remaining space.
-          minWidth: `min(${CENTER_CONTENT_MIN_WIDTH}px, max(50%, calc(100% - ${RIGHT_PANEL_MIN_WIDTH}px)))`,
-        }
-      : undefined
+      ? `min(${CENTER_CONTENT_MIN_WIDTH}px, max(50%, 100% - ${RIGHT_PANEL_MIN_WIDTH}px))`
+      : "0px"
 
   return (
     <PanelTabsProvider>
@@ -63,13 +61,19 @@ export function AppShell({ children, className }: AppShellProps) {
           className
         )}
       >
-        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div
+          className="relative flex min-h-0 flex-1 overflow-hidden"
+          // Published for the right panel, which caps its own width against it:
+          // its animated width renders a frame behind the sidebar's, and on that
+          // frame the row has no room for both. Pure CSS keeps them consistent.
+          style={{ "--app-shell-center-min": centerMinWidth } as CSSProperties}
+        >
           <div
             className={cn(
               "relative flex min-w-0 flex-col overflow-hidden",
               rightTakesCenter ? "w-0 flex-none" : "flex-1"
             )}
-            style={centerStyle}
+            style={{ minWidth: "var(--app-shell-center-min, 0px)" }}
             aria-hidden={rightTakesCenter}
           >
             {children}

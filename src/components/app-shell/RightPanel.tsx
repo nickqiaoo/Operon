@@ -1,12 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { flushSync } from "react-dom"
-import { motion, useMotionValueEvent } from "motion/react"
+import { memo, useCallback, useEffect, useLayoutEffect, useRef } from "react"
+import { motion, useMotionValue } from "motion/react"
 import { cn } from "@/lib/utils"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useTabsStore } from "@/stores/tabs-store"
 import { ResizeHandle } from "./ResizeHandle"
 import { usePanelAnimation } from "./use-panel-animation"
 import { rightPanelAnimatedWidth } from "./TopBarControlsReserve"
+import { leftSidebarAnimatedWidth, leftSidebarGivenWidth, leftSidebarOpenWidth } from "./sidebar-motion"
 import {
   CENTER_CONTENT_MIN_WIDTH,
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
@@ -29,7 +29,8 @@ interface RightPanelProps {
  * Outer motion.aside animates width 0 → target. Inner absolutely-positioned
  * div is pinned to the full target width so content doesn't squish during the
  * animation — the parent's overflow-hidden clips it. This produces the
- * "push open" feel matching Codex.
+ * "push open" feel matching Codex. The target itself widens as the left
+ * sidebar closes (see `width` below), keeping the chat column's width.
  *
  * Tabs are read from useTabsStore.right.
  */
@@ -37,33 +38,52 @@ export function RightPanel({ className }: RightPanelProps) {
   const containerRef = useRef<HTMLElement | null>(null)
   const isOpen = useAppShellStore((s) => s.rightPanelOpen)
   const preferredWidth = useAppShellStore((s) => s.rightPanelWidth)
-  // The room the center leaves, measured on every parent resize. The ref is
-  // always current (resize drags clamp to it); the state only changes when it
-  // changes the rendered width, so a resize that leaves the panel within its
-  // preferred width (each frame of the left sidebar's animation) re-renders
-  // nothing.
-  const maxWidthRef = useRef(RIGHT_PANEL_MAX_WIDTH)
-  const preferredWidthRef = useRef(preferredWidth)
-  preferredWidthRef.current = preferredWidth
-  const [maxWidth, setMaxWidth] = useState(RIGHT_PANEL_MAX_WIDTH)
-  // A skipped update may have left the state behind the ref; a new preferred
-  // width (a resize drag) has to clamp against the real room.
-  useLayoutEffect(() => setMaxWidth(maxWidthRef.current), [preferredWidth])
-  const width = Math.min(maxWidth, Math.max(RIGHT_PANEL_MIN_WIDTH, preferredWidth))
   const setOpen = useAppShellStore((s) => s.setRightPanelOpen)
   const setWidth = useAppShellStore((s) => s.setRightPanelWidth)
   const expanded = useAppShellStore((s) => s.rightPanelExpanded)
   const panel = useTabsStore((s) => s.right)
 
-  const { hasOpened, collapsed, opacity, animatedSize } = usePanelAnimation({
-    size: width,
+  // `rightPanelWidth` is the panel's width with the left sidebar open. Whatever
+  // room the sidebar gives up (all of it when closed, part of it mid-slide)
+  // goes to this panel, so the chat column between them keeps the width the
+  // user set instead of widening.
+  //
+  // The cap — the center keeps CENTER_CONTENT_MIN_WIDTH — comes from the parent
+  // width, measured on resize together with the sidebar width at that moment.
+  // The parent is the window minus the sidebar, so mid-slide its width follows
+  // from the sidebar's live width without waiting for a measurement: the panel
+  // is exact in the same frame as the sidebar, and the slide re-renders nothing.
+  const measuredParentWidth = useMotionValue(Number.POSITIVE_INFINITY)
+  const sidebarAtMeasure = useMotionValue(0)
+  const { hasOpened, collapsed, opacity, progress } = usePanelAnimation({
+    size: preferredWidth,
     isVisible: isOpen,
   })
-  // Headers size their reserve for the window's panel controls from this, frame by frame.
-  useMotionValueEvent(animatedSize, "change", (value) => rightPanelAnimatedWidth.set(value))
+  const width = useMotionValue(preferredWidth)
+  const animatedSize = useMotionValue(0)
+  const preferredWidthRef = useRef(preferredWidth)
+  preferredWidthRef.current = preferredWidth
+  // Computed by hand on every input change rather than with useTransform:
+  // that re-subscribes on each render, and a value set in between (the new
+  // preferred width, from a layout effect) was dropped until the next change.
+  const recomputeWidth = useCallback(() => {
+    const sidebarNow = leftSidebarAnimatedWidth.get()
+    const room = roomBesideCenter(measuredParentWidth.get() + sidebarAtMeasure.get() - sidebarNow)
+    const wanted = preferredWidthRef.current + leftSidebarGivenWidth(leftSidebarOpenWidth.get(), sidebarNow)
+    const next = Math.min(room, Math.max(RIGHT_PANEL_MIN_WIDTH, wanted))
+    const shown = Math.max(0, Math.min(1, progress.get())) * next
+    width.set(next)
+    animatedSize.set(shown)
+    // Headers size their reserve for the window's panel controls from this, frame by frame.
+    rightPanelAnimatedWidth.set(shown)
+  }, [width, animatedSize, progress, measuredParentWidth, sidebarAtMeasure])
+  useLayoutEffect(recomputeWidth, [recomputeWidth, preferredWidth])
   useLayoutEffect(() => {
-    rightPanelAnimatedWidth.set(animatedSize.get())
-  }, [animatedSize])
+    const inputs = [progress, measuredParentWidth, sidebarAtMeasure, leftSidebarOpenWidth, leftSidebarAnimatedWidth]
+    const unsubscribe = inputs.map((value) => value.on("change", recomputeWidth))
+    recomputeWidth()
+    return () => unsubscribe.forEach((stop) => stop())
+  }, [recomputeWidth, progress, measuredParentWidth, sidebarAtMeasure])
 
   // When the user closes the last tab, also collapse the panel itself.
   // Only fires on the > 0 → 0 transition so opening an empty panel stays open.
@@ -81,8 +101,13 @@ export function RightPanel({ className }: RightPanelProps) {
       setOpen(false)
       return
     }
-    setWidth(Math.max(RIGHT_PANEL_AUTO_CLOSE_BELOW, Math.min(maxWidthRef.current, next)))
-  }, [setOpen, setWidth])
+    const sidebarNow = leftSidebarAnimatedWidth.get()
+    const room = roomBesideCenter(measuredParentWidth.get() + sidebarAtMeasure.get() - sidebarNow)
+    // Stored as the width with the sidebar open: a drag while it's closed
+    // shouldn't make the panel jump by the sidebar's width when it reopens.
+    const given = leftSidebarGivenWidth(leftSidebarOpenWidth.get(), sidebarNow)
+    setWidth(Math.max(RIGHT_PANEL_AUTO_CLOSE_BELOW, Math.min(room, next)) - given)
+  }, [setOpen, setWidth, measuredParentWidth, sidebarAtMeasure])
 
   useLayoutEffect(() => {
     if (!isOpen || expanded) return
@@ -90,38 +115,20 @@ export function RightPanel({ className }: RightPanelProps) {
     const parent = containerRef.current?.parentElement
     if (parent == null) return
 
-    const measureAvailableWidth = () => {
+    const measure = () => {
       const parentWidth = parent.getBoundingClientRect().width
       // Assistant / Inbox / Board hide the mounted editor with display:none.
       // A hidden layout has no usable measurement, not a new preferred width.
       if (parentWidth <= 0) return
-      // Match the center's minimum in AppShell, including manual splits in compact windows.
-      const centerWidth = Math.min(
-        CENTER_CONTENT_MIN_WIDTH,
-        Math.max(parentWidth / 2, parentWidth - RIGHT_PANEL_MIN_WIDTH)
-      )
-      const next = Math.min(RIGHT_PANEL_MAX_WIDTH, Math.floor(parentWidth - centerWidth))
-      maxWidthRef.current = next
-      const preferred = preferredWidthRef.current
-      setMaxWidth((previous) =>
-        Math.min(previous, preferred) === Math.min(next, preferred) ? previous : next
-      )
+      sidebarAtMeasure.set(leftSidebarAnimatedWidth.get())
+      measuredParentWidth.set(parentWidth)
     }
 
-    measureAvailableWidth()
-
-    // Commit inside the observer callback, before paint. A plain setState lands a
-    // frame late, so while the left sidebar animates open the panel is still the
-    // old width every frame and its right edge pokes past the window, then snaps back.
-    const observer = new ResizeObserver(() => flushSync(measureAvailableWidth))
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(parent)
-    window.addEventListener("resize", measureAvailableWidth)
-
-    return () => {
-      observer.disconnect()
-      window.removeEventListener("resize", measureAvailableWidth)
-    }
-  }, [expanded, isOpen])
+    return () => observer.disconnect()
+  }, [expanded, isOpen, measuredParentWidth, sidebarAtMeasure])
 
   if (!hasOpened) return null
 
@@ -142,7 +149,15 @@ export function RightPanel({ className }: RightPanelProps) {
       style={
         expanded
           ? { opacity }
-          : { opacity, width: animatedSize, maxWidth: "100%" }
+          : {
+              opacity,
+              width: animatedSize,
+              // The width above renders a frame after the sidebar's, and on
+              // that frame a greedy width would stick out past the window
+              // edge. Capping against the center's CSS reserve (AppShell) holds
+              // the invariant on every frame.
+              maxWidth: "calc(100% - var(--app-shell-center-min, 0px))",
+            }
       }
     >
       {!expanded && (
@@ -159,7 +174,7 @@ export function RightPanel({ className }: RightPanelProps) {
         />
       )}
       <div className="absolute inset-0 min-h-0 min-w-0 overflow-hidden">
-        <div
+        <motion.div
           className="absolute top-0 bottom-0 left-0 flex min-w-0 flex-col border-l border-border/50 bg-background"
           style={
             expanded
@@ -168,10 +183,20 @@ export function RightPanel({ className }: RightPanelProps) {
           }
         >
           <RightPanelBody expanded={expanded} collapsed={collapsed} />
-        </div>
+        </motion.div>
       </div>
     </motion.aside>
   )
+}
+
+/** Widest the panel may be in a parent this wide: the center keeps its minimum. */
+function roomBesideCenter(parentWidth: number): number {
+  // Match the center's minimum in AppShell, including manual splits in compact windows.
+  const centerWidth = Math.min(
+    CENTER_CONTENT_MIN_WIDTH,
+    Math.max(parentWidth / 2, parentWidth - RIGHT_PANEL_MIN_WIDTH)
+  )
+  return Math.min(RIGHT_PANEL_MAX_WIDTH, Math.floor(parentWidth - centerWidth))
 }
 
 /**

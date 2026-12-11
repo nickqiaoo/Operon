@@ -56,9 +56,9 @@ process.on('uncaughtException', (err: Error & { code?: string; syscall?: string 
 const appProviders = () => [
   withAgentPrompts(claudeCode()),
   withAgentPrompts(codex()),
-  withAgentPrompts(opencode()),
-  operonAgent(),
   withAgentPrompts(antigravity()),
+  operonAgent(),
+  withAgentPrompts(opencode()),
   withAgentPrompts(grok()),
   withAgentPrompts(cursor()),
   // Copilot never got the standing prompts; kept as it was.

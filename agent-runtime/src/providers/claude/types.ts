@@ -5,7 +5,7 @@ import type {
   PermissionUpdate,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
-import type { RuntimeForkSource } from '../../types.js'
+import type { ApprovalOption, RuntimeForkSource } from '../../types.js'
 
 export type ClaudeThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -49,6 +49,8 @@ export interface PendingApproval {
   toolName: string
   input: Record<string, unknown>
   suggestions?: PermissionUpdate[]
+  /** What the approval card offers (see ./approval-options.ts). */
+  options: ApprovalOption[]
   resolve: (decision: PermissionResult) => void
 }
 

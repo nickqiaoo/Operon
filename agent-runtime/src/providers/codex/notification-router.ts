@@ -28,6 +28,7 @@ import type {
   ToolRequestUserInputHandler,
 } from './sdk/types/settings.js'
 import { safeJsonStringify } from './message-mapper.js'
+import { codexCommandApproval, codexFileChangeApproval } from './approval-options.js'
 import {
   CodexTextStreamEmitter,
   type CompletedTextDetails,
@@ -512,7 +513,7 @@ export class NotificationRouter {
             this.emitter.emitToolCall(payload.itemId, 'exec', toolInput, true)
             this.emittedToolCallIds.add(payload.itemId)
           }
-          this.emitter.emitApprovalRequest(payload.itemId)
+          this.emitter.emitApprovalRequest(payload.itemId, codexCommandApproval(payload).options)
         }
         if (this.options.onCommandApproval) return this.options.onCommandApproval(payload)
         return { decision: 'decline' }
@@ -524,14 +525,14 @@ export class NotificationRouter {
         }
         {
           if (!this.emittedToolCallIds.has(payload.itemId)) {
-            const toolInput = safeJsonStringify({ changes: payload.changes })
+            const toolInput = safeJsonStringify({ changes: payload.changes ?? [] })
             this.emitter.flushText()
             this.emitter.flushReasoning()
             this.emitter.emitToolInput(payload.itemId, 'patch', toolInput, true)
             this.emitter.emitToolCall(payload.itemId, 'patch', toolInput, true)
             this.emittedToolCallIds.add(payload.itemId)
           }
-          this.emitter.emitApprovalRequest(payload.itemId)
+          this.emitter.emitApprovalRequest(payload.itemId, codexFileChangeApproval(payload).options)
         }
         if (this.options.onFileChangeApproval) return this.options.onFileChangeApproval(payload)
         return { decision: 'decline' }

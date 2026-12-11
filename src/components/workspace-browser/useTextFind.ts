@@ -296,24 +296,42 @@ export function useTextFind({ getTarget, enabled, query, options, contentKey }: 
   return { ...state, next, previous }
 }
 
-/** Search the backing source once per query. Only visible rows have DOM ranges. */
+/**
+ * One searchable row of a virtualized view, in display order. A diff shows its
+ * removed rows too, numbered in the old file: `deletion` tells them apart from
+ * the new file's rows that can carry the same number.
+ */
+export interface FindRow {
+  text: string
+  line: number
+  deletion: boolean
+}
+
+/** The rows of a plain file, numbered from 1. */
+export function fileFindRows(source: string): FindRow[] {
+  return source.split(/\r?\n/).map((text, i) => ({ text, line: i + 1, deletion: false }))
+}
+
+/**
+ * Search the backing rows once per query, not the DOM: a virtualized view only
+ * renders the rows on screen. `paint` draws the highlights on whatever is
+ * rendered now, so call it after every render pass.
+ */
 export function useVirtualFileFind(
-  source: string | null, query: string, options: FindOptions,
-  getTarget: () => TextFindTarget | null, scrollToLine: (line: number) => void,
+  rows: FindRow[] | null, query: string, options: FindOptions,
+  getTarget: () => TextFindTarget | null, scrollToRow: (row: Pick<FindRow, "line" | "deletion">) => void,
 ) {
   const owner = useRef({})
   const search = useMemo(() => {
-    const matches: { line: number; ordinal: number }[] = []
+    const matches: { row: FindRow; ordinal: number }[] = []
     let pattern: RegExp | undefined
     let error: string | null = null
-    if (source && query) {
+    if (rows && query) {
       try {
         pattern = buildFindPattern(query, options)
-        let line = 0
-        for (const text of source.split(/\r?\n/)) {
-          line++
-          const offsets = findMatchOffsets(text, pattern, MAX_MATCHES - matches.length)
-          for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ line, ordinal })
+        for (const row of rows) {
+          const offsets = findMatchOffsets(row.text, pattern, MAX_MATCHES - matches.length)
+          for (let ordinal = 0; ordinal < offsets.length; ordinal++) matches.push({ row, ordinal })
           if (matches.length === MAX_MATCHES) break
         }
       } catch (err) {
@@ -321,7 +339,7 @@ export function useVirtualFileFind(
       }
     }
     return { matches, pattern, error }
-  }, [source, query, options])
+  }, [rows, query, options])
   const [position, setPosition] = useState({ search, index: 0 })
   if (position.search !== search) setPosition({ search, index: 0 })
   const { matches, pattern, error } = search
@@ -334,19 +352,24 @@ export function useVirtualFileFind(
       return
     }
     const { ranges } = rangesFor(target, pattern)
-    const sameLine = ranges.filter(range =>
-      Number(range.startContainer.parentElement?.closest("[data-line]")?.getAttribute("data-line")) === current.line)
+    const sameRow = ranges.filter((range) => {
+      const row = range.startContainer.parentElement?.closest("[data-line]")
+      return (
+        Number(row?.getAttribute("data-line")) === current.row.line &&
+        (row?.getAttribute("data-line-type") === "change-deletion") === current.row.deletion
+      )
+    })
     highlightOwner = owner.current
     CSS.highlights.set(FIND_MATCH_HIGHLIGHT, new Highlight(...ranges))
-    const hit = sameLine[current.ordinal]
+    const hit = sameRow[current.ordinal]
     CSS.highlights.set(FIND_CURRENT_HIGHLIGHT, new Highlight(...(hit ? [hit] : [])))
   }, [getTarget, pattern, current])
   useEffect(() => {
-    if (current) scrollToLine(current.line)
+    if (current) scrollToRow(current.row)
     paint()
     const token = owner.current
     return () => clearHighlights(token)
-  }, [current, scrollToLine, paint])
+  }, [current, scrollToRow, paint])
   const step = (delta: number) => {
     if (matches.length) setPosition(p => ({ search, index: (p.index + delta + matches.length) % matches.length }))
   }

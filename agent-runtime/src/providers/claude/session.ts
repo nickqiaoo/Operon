@@ -43,6 +43,8 @@ import { ClaudeTextStreamBuilder } from './text-stream-builder.js'
 import { ClaudeTaskTracker, isTaskMessage } from './task-tracker.js'
 import { applyClaudeUsagePush, peekClaudeAccountUsage } from './usage-probe.js'
 import type { ClaudeRuntimeSettings, PendingApproval } from './types.js'
+import { CLAUDE_DONT_ASK_AGAIN, claudeApprovalOptions } from './approval-options.js'
+import { chooseApprovalOption } from '../../approval-options.js'
 import { createRuntimeLogger } from '../../logger.js'
 import { logProviderRaw } from '../../provider-raw-log.js'
 import { SIDE_CHAT_BOUNDARY_PROMPT } from '../../side-chat-prompt.js'
@@ -224,14 +226,12 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
       async (toolName, input, context) =>
         new Promise<PermissionResult>((resolve) => {
           const toolCallId = context.toolUseID
-          this.pendingApprovals.set(toolCallId, {
-            toolCallId,
-            toolName,
-            input,
-            suggestions: context.suggestions as PermissionUpdate[] | undefined,
-            resolve,
-          })
-          this.turn?.builder.queueApprovalRequest(toolCallId, toolName, input, context.agentID ?? null)
+          const { signal: _signal, ...rawContext } = context
+          logProviderRaw('claude', { dir: 'request', method: 'canUseTool', toolName, input, context: rawContext })
+          const suggestions = context.suggestions as PermissionUpdate[] | undefined
+          const options = claudeApprovalOptions(suggestions, '.claude')
+          this.pendingApprovals.set(toolCallId, { toolCallId, toolName, input, suggestions, options, resolve })
+          this.turn?.builder.queueApprovalRequest(toolCallId, toolName, input, context.agentID ?? null, options)
         }),
       forkingNow,
     )
@@ -748,30 +748,27 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
     if (!pending) return false
     this.pendingApprovals.delete(approvalId)
 
-    switch (decision.type) {
-      case 'allow':
-        pending.resolve({
-          behavior: 'allow',
-          updatedInput: decision.updatedInput ?? pending.input,
-          toolUseID: pending.toolCallId,
-        })
-        return true
-      case 'deny':
-        pending.resolve({
-          behavior: 'deny',
-          message: decision.reason ?? 'Permission denied by user',
-          toolUseID: pending.toolCallId,
-        })
-        return true
-      case 'allow-always':
-        pending.resolve({
-          behavior: 'allow',
-          updatedInput: decision.updatedInput ?? pending.input,
-          toolUseID: pending.toolCallId,
-          updatedPermissions: pending.suggestions ?? [],
-        })
-        return true
+    // The CLI applies its own suggestions as the "don't ask again"; telling it
+    // which answer this was keeps its record of who allowed what right.
+    const option = chooseApprovalOption(pending.options, decision)
+    if (decision.type === 'deny') {
+      pending.resolve({
+        behavior: 'deny',
+        message: decision.reason ?? 'Permission denied by user',
+        toolUseID: pending.toolCallId,
+        decisionClassification: 'user_reject',
+      })
+      return true
     }
+    const lasting = option?.id === CLAUDE_DONT_ASK_AGAIN
+    pending.resolve({
+      behavior: 'allow',
+      updatedInput: decision.updatedInput ?? pending.input,
+      toolUseID: pending.toolCallId,
+      ...(lasting ? { updatedPermissions: pending.suggestions ?? [] } : {}),
+      decisionClassification: lasting ? 'user_permanent' : 'user_temporary',
+    })
+    return true
   }
 
   // -----------------------------------------------------------------------

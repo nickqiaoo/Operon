@@ -1,9 +1,8 @@
-import type { TextStreamPart, ToolSet } from 'ai'
+import type { RuntimeApprovalRequestPart } from '@operon/agent-runtime'
 import type { PermissionHandler } from './permission-handler.js'
 import type { ChannelRef, IMProvider } from './types.js'
 
-type FullStreamEvent = TextStreamPart<ToolSet>
-type ApprovalRequestEvent = Extract<FullStreamEvent, { type: 'tool-approval-request' }>
+type ApprovalRequestEvent = RuntimeApprovalRequestPart
 
 export interface ForwardApprovalEventArgs {
   event: ApprovalRequestEvent
@@ -20,7 +19,7 @@ export interface ForwardApprovalEventArgs {
  * Interactive mode (chat-consumer) and mate mode (mate-orchestrator drain)
  * both receive `tool-approval-request` events from the provider stream and
  * need identical dispatch: register pending with the handler, then render
- * Allow/Always/Deny buttons (or AskUserQuestion choices for ask_user tools).
+ * the agent's own options as buttons (or AskUserQuestion choices for ask_user tools).
  *
  * PermissionHandler itself is provider-agnostic and IM-agnostic; the only
  * mode-specific piece is picking the ChannelRef (mate reads lastWakeChannel,
@@ -44,7 +43,7 @@ export async function forwardApprovalEvent(args: ForwardApprovalEventArgs): Prom
   if (toolName === 'AskUserQuestion' || toolName === 'ask_user') {
     await handler.sendAskUserQuestion(provider, ref, approvalId, input)
   } else {
-    await handler.sendPermissionRequest(provider, ref, approvalId, toolName, input)
+    await handler.sendPermissionRequest(provider, ref, approvalId, toolName, input, event.options)
   }
 }
 

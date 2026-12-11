@@ -95,7 +95,13 @@ export const Confirmation = ({
         data-testid="confirmation"
         variant="outline"
         size="sm"
-        className={cn("not-prose gap-3 bg-background", className)}
+        className={cn(
+          "not-prose gap-3 bg-background",
+          // Waiting on the person: the one place in the trace that needs them,
+          // so it takes the warn tint instead of reading like another step.
+          state === "approval-requested" && "border-status-warn/30 shadow-card",
+          className
+        )}
         {...props}
       >
         {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
@@ -205,12 +211,24 @@ export const ConfirmationAction = ({
   variant,
   size = "sm",
   ...props
-}: ConfirmationActionProps) => (
-  <Button
-    className={cn("h-8", tone === "reject" && "text-status-error hover:text-status-error", className)}
-    size={size}
-    type="button"
-    variant={variant ?? (tone === "allow" ? "default" : "ghost")}
-    {...props}
-  />
-);
+}: ConfirmationActionProps) => {
+  const resolved = variant ?? (tone === "allow" ? "default" : "ghost");
+  return (
+    <Button
+      className={cn(
+        "h-8",
+        tone === "reject" && "text-status-error hover:text-status-error",
+        // The solid allow takes the brand fill (same as send/stop), not black and
+        // not green: green reads "safe", and this is the one click to think about.
+        // Hover mixes toward foreground: darker in light, lighter in dark.
+        tone === "allow" && resolved === "default" &&
+          "bg-brand-fill text-white hover:bg-[color-mix(in_srgb,var(--color-brand-fill)_88%,var(--color-foreground))]",
+        className
+      )}
+      size={size}
+      type="button"
+      variant={resolved}
+      {...props}
+    />
+  );
+};

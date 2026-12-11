@@ -51,6 +51,7 @@ export function useChatSessionControls({
     id: string,
     outcome: PermissionDecision,
     updatedInput?: Record<string, unknown>,
+    optionId?: string,
   ) => {
     // Every provider (incl. custom/operon) resolves approvals through the HTTP
     // permission endpoint → sessionManager.resolvePermission, which unblocks the
@@ -74,8 +75,8 @@ export function useChatSessionControls({
       return true
     }
 
-    const permissionOutcome = updatedInput
-      ? { outcome, updatedInput }
+    const permissionOutcome = updatedInput || optionId
+      ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
       : outcome
 
     try {

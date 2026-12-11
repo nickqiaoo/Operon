@@ -303,6 +303,7 @@ export const serializeFullStreamPart = (part: Record<string, unknown>): Record<s
         type: 'tool-approval-request',
         approvalId: part.approvalId,
         toolCall: part.toolCall,
+        ...(part.options ? { options: part.options } : {}),
       }
     case 'tool-output-denied':
       return { type: 'tool-output-denied' }

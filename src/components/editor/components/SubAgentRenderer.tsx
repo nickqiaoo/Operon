@@ -37,6 +37,7 @@ type PermissionDecide = (
   id: string,
   outcome: PermissionOutcome,
   updatedInput?: Record<string, unknown>,
+  optionId?: string,
 ) => Promise<boolean> | void;
 
 interface SubAgentRendererProps {
@@ -195,8 +196,8 @@ export function SubAgentChildList({
   childParts: ToolInvocationPart[];
   onPermissionDecide: PermissionDecide;
 }) {
-  const decide = (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>) =>
-    Promise.resolve(onPermissionDecide(id, outcome, updatedInput)).then((accepted) => accepted ?? true);
+  const decide = (id: string, outcome: PermissionOutcome, updatedInput?: Record<string, unknown>, optionId?: string) =>
+    Promise.resolve(onPermissionDecide(id, outcome, updatedInput, optionId)).then((accepted) => accepted ?? true);
 
   return (
     <>

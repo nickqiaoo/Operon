@@ -4,7 +4,7 @@
 export { initAiService, getSessionManager, registerAgentFinishCallback, shutdown } from './ai/state.js'
 
 // Types
-export type { AiChatRequest, CompactRequest, PermissionOutcome, StartChatOptions } from './ai/types.js'
+export type { AiChatRequest, CompactRequest, PermissionOutcome, PermissionOutcomeKind, StartChatOptions } from './ai/types.js'
 
 // Message utilities
 export { mergeConsecutiveSameRole } from './ai/message-utils.js'

@@ -1,4 +1,5 @@
 import type { SessionManager } from '../../services/ai/session-manager.js'
+import type { ApprovalOption, PermissionDecision } from '@operon/agent-runtime'
 import type { ChannelRef, Choice, IMProvider } from './types.js'
 import type { SessionConfigStore } from './interactive/session-config.js'
 
@@ -37,6 +38,7 @@ export interface PermissionHandler {
     approvalId: string,
     toolName: string,
     input: Record<string, unknown>,
+    options?: ApprovalOption[],
   ): Promise<void>
   sendAskUserQuestion(
     provider: IMProvider,
@@ -57,29 +59,24 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
 
   const resolvePermission = async (
     approvalId: string,
-    choiceId: 'allow' | 'always' | 'deny',
+    choiceId: string,
   ): Promise<void> => {
     const perm = removePending(approvalId)
     if (!perm) return
 
+    const deny = choiceId === DENY_CHOICE || choiceId.startsWith(REJECT_PREFIX)
     const sessionConfig = deps.sessionConfigStore.get(perm.channelKey)
-    const isCustom = sessionConfig?.providerId === 'custom'
-
-    if (isCustom) {
-      const approved = choiceId !== 'deny'
-      deps.runApprovalResponse(
-        perm.channelKey,
-        approvalId,
-        approved,
-        approved ? undefined : 'Denied via gateway',
-      )
+    if (sessionConfig?.providerId === 'custom') {
+      deps.runApprovalResponse(perm.channelKey, approvalId, !deny, deny ? 'Denied via gateway' : undefined)
       return
     }
 
-    const decision = choiceId === 'deny'
-      ? { type: 'deny' as const, reason: 'Denied via gateway' }
-      : { type: (choiceId === 'always' ? 'allow-always' : 'allow') as 'allow' | 'allow-always' }
-
+    // A button carries the option it stands for; the bare allow/deny pair is
+    // the agent's allow-once and plain reject.
+    const optionId = optionIdOf(choiceId)
+    const decision: PermissionDecision = deny
+      ? { type: 'deny', reason: 'Denied via gateway', ...(optionId ? { optionId } : {}) }
+      : { type: 'allow', ...(optionId ? { optionId } : {}) }
     deps.sessionManager.resolvePermission(perm.chatId, approvalId, decision)
   }
 
@@ -142,15 +139,10 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
       return false
     },
 
-    sendPermissionRequest(provider, ref, approvalId, toolName, input) {
+    sendPermissionRequest(provider, ref, approvalId, toolName, input, options) {
       const text = formatPermissionText(toolName, input)
-      const choices: Choice[] = [
-        { id: 'allow', label: '✅ Allow' },
-        { id: 'always', label: '🔒 Always' },
-        { id: 'deny', label: '❌ Deny' },
-      ]
-      provider.askChoice(ref, text, choices).then(
-        (choiceId) => { void resolvePermission(approvalId, choiceId as 'allow' | 'always' | 'deny') },
+      provider.askChoice(ref, text, permissionChoices(options)).then(
+        (choiceId) => { void resolvePermission(approvalId, choiceId) },
         (err) => {
           console.error('[Interactive:Permission] askChoice failed:', err)
           pending.delete(approvalId)
@@ -214,4 +206,52 @@ function formatPermissionText(toolName: string, input: Record<string, unknown>):
     text += `**Pattern**: \`${String(input.pattern)}\`\n`
   }
   return text
+}
+
+const ALLOW_CHOICE = 'allow'
+const DENY_CHOICE = 'deny'
+const ALLOW_PREFIX = 'opt:allow:'
+const REJECT_PREFIX = 'opt:reject:'
+
+function optionIdOf(choiceId: string): string | undefined {
+  if (choiceId.startsWith(ALLOW_PREFIX)) return choiceId.slice(ALLOW_PREFIX.length)
+  if (choiceId.startsWith(REJECT_PREFIX)) return choiceId.slice(REJECT_PREFIX.length)
+  return undefined
+}
+
+/** IM buttons hold a line at most; a long command is cut, not wrapped. */
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+/** How long an allow lasts, as a button says it. */
+function scopeLabel(option: ApprovalOption): string {
+  switch (option.scope) {
+    case 'once': return 'Allow'
+    case 'session': return 'Allow for this chat'
+    case 'project': return 'Always allow in this project'
+    case 'user': return 'Always allow'
+    default: return option.label ?? 'Allow always'
+  }
+}
+
+/**
+ * Buttons for the agent's own options: one per option, the rule a lasting allow
+ * adds written after it. Without options, Allow and Deny — no "always" the
+ * agent never offered.
+ */
+export function permissionChoices(options: readonly ApprovalOption[] | undefined): Choice[] {
+  if (!options?.length) {
+    return [
+      { id: ALLOW_CHOICE, label: '✅ Allow' },
+      { id: DENY_CHOICE, label: '❌ Deny' },
+    ]
+  }
+  return options.map((option): Choice => {
+    if (option.tone === 'reject') return { id: REJECT_PREFIX + option.id, label: `❌ ${option.label ?? 'Deny'}` }
+    const lasting = option.scope !== 'once'
+    const label = option.scope === 'once' && option.label ? option.label : scopeLabel(option)
+    const rule = lasting && option.rule ? ` · ${clip(option.rule, 40)}` : ''
+    return { id: ALLOW_PREFIX + option.id, label: `${lasting ? '🔒' : '✅'} ${label}${rule}` }
+  })
 }

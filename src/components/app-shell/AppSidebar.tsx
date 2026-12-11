@@ -1,10 +1,11 @@
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { motion, useTransform, type MotionValue } from "motion/react"
 import { useIntl } from "react-intl"
-import { ChevronLeft, ChevronRight, PanelLeft } from "lucide-react"
+import { ChevronLeft, ChevronRight, PanelLeft, SquarePen } from "lucide-react"
 import { useAppShellStore, useSidebarShown } from "@/stores/app-shell-store"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { goForward, useNavigationHistory } from "@/stores/navigation-history"
+import { startNewChat } from "@/lib/new-chat"
 import { navigateBack } from "@/lib/shortcuts/commands"
 import { formatAccelerator } from "@/lib/shortcuts/accelerator"
 import { useShortcutsStore } from "@/stores/shortcuts-store"
@@ -22,16 +23,18 @@ import {
   LEFT_SIDEBAR_CENTER_RESERVE,
   LEFT_SIDEBAR_DEFAULT_WIDTH,
   LEFT_SIDEBAR_MIN_WIDTH,
+  NEW_CHAT_BUTTON_LEFT,
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
   SIDEBAR_TOGGLE_LEFT,
   TITLEBAR_TOGGLE_CLEARANCE,
 } from "./constants"
 import { TitlebarClearanceContext } from "./TitlebarRow"
 import { usePanelAnimation } from "./use-panel-animation"
+import { leftSidebarAnimatedWidth, leftSidebarOpenWidth } from "./sidebar-motion"
 import { useSidebarAttention } from "./use-sidebar-attention"
 
 /*
- * The sidebar's collapsed flag is read here and in SidebarToggle only, never
+ * The sidebar's collapsed flag is read here and in the corner controls only, never
  * in App: App re-rendering on a toggle re-rendered every page it hosts (the
  * right panel, the Assistant's activity, the Inbox list…), a long task that
  * swallowed the first ~160ms of the open animation. Titlebars receive a
@@ -85,6 +88,19 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
     isVisible: shown,
   })
   const animatedWidth = useTransform(progress, (value) => value * width)
+  // Published for RightPanel, which takes up the room this gives (see
+  // sidebar-motion). One subscription for the component's life, so no frame of
+  // the slide can land between an unsubscribe and a resubscribe.
+  const widthRef = useRef(width)
+  widthRef.current = width
+  useLayoutEffect(() => {
+    leftSidebarOpenWidth.set(width)
+    leftSidebarAnimatedWidth.set(progress.get() * width)
+  }, [width, progress])
+  useLayoutEffect(
+    () => progress.on("change", (value) => leftSidebarAnimatedWidth.set(value * widthRef.current)),
+    [progress]
+  )
   const titlebarClearance = useTransform(animatedWidth, (value) =>
     Math.max(0, TITLEBAR_TOGGLE_CLEARANCE - value)
   )
@@ -124,11 +140,10 @@ const cornerButtonClassName =
   "no-drag pointer-events-auto relative flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40"
 
 /**
- * The sidebar toggle and Back / Forward, mounted once so they never remount
- * while the sidebar animates: the toggle stays pinned at the window's top-left,
- * Back / Forward ride the sidebar's right edge. Rendered after every titlebar:
- * native drag hit-testing follows DOM order, so a `drag-region` placed later
- * would cover their `no-drag`.
+ * The sidebar toggle, Back / Forward, and (when collapsed) New chat, rendered
+ * after every titlebar: native drag hit-testing follows DOM order, so a
+ * `drag-region` placed later would cover their `no-drag`. The toggle stays
+ * pinned at the window's top-left; Back / Forward ride the sidebar's right edge.
  */
 function TitlebarCornerControls({ sidebarWidth }: { sidebarWidth: MotionValue<number> }) {
   const historyLeft = useTransform(sidebarWidth, (width) =>
@@ -145,7 +160,39 @@ function TitlebarCornerControls({ sidebarWidth }: { sidebarWidth: MotionValue<nu
       >
         <HistoryButtons />
       </motion.div>
+      <TitlebarNewChatButton sidebarWidth={sidebarWidth} />
     </>
+  )
+}
+
+/** Shown beside Back / Forward once the sidebar is collapsed. */
+function TitlebarNewChatButton({ sidebarWidth }: { sidebarWidth: MotionValue<number> }) {
+  const intl = useIntl()
+  const shown = useSidebarShown()
+  const label = intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })
+  const title = useLabelWithShortcut("newChat", label)
+  // Fade in after the sidebar edge clears this slot so it never overlaps the
+  // sliding Back / Forward buttons while collapsing.
+  const opacity = useTransform(sidebarWidth, [0, NEW_CHAT_BUTTON_LEFT], [1, 0])
+
+  if (shown) return null
+
+  return (
+    <motion.div
+      className="no-drag absolute top-0 z-50 flex h-10 items-center"
+      style={{ left: NEW_CHAT_BUTTON_LEFT, opacity }}
+    >
+      <button
+        type="button"
+        data-testid="titlebar-new-chat"
+        aria-label={label}
+        title={title}
+        onClick={() => void startNewChat()}
+        className={cornerButtonClassName}
+      >
+        <SquarePen className="size-4" />
+      </button>
+    </motion.div>
   )
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createResponseForDecision } from './approval-response.js'
+import { nativeApprovalDecision } from './approval-response.js'
+import { codexCommandApproval, codexFileChangeApproval } from './approval-options.js'
 import { resolveCodexModeConfig, resolveCodexModeId, toSandboxPolicy } from './config.js'
 import { withLocalMcpNoProxy } from './local-mcp-env.js'
 import { buildThinkingLevelsFromModelInfo, mapModelInfoToDescriptor } from './model-info.js'
@@ -319,29 +320,50 @@ describe('Codex MCP status', () => {
   })
 })
 
-describe('createResponseForDecision', () => {
-  it('maps command approvals to the codex protocol decisions', () => {
-    expect(createResponseForDecision('command', { type: 'allow' })).toEqual({
-      decision: 'accept',
-    })
-    expect(createResponseForDecision('command', { type: 'allow-always' })).toEqual({
-      decision: 'acceptForSession',
-    })
-    expect(createResponseForDecision('command', { type: 'deny' })).toEqual({
-      decision: 'decline',
-    })
+describe('codex approval options', () => {
+  const command = {
+    threadId: 't', turnId: 'u', itemId: 'i', cwd: '/w',
+    command: "/bin/zsh -lc 'curl -sI https://example.com'",
+    commandActions: [{ type: 'unknown', command: 'curl -sI https://example.com' }],
+  }
+
+  it('offers the classic set when the server lists no decisions', () => {
+    const choices = codexCommandApproval(command)
+    expect(choices.options.map((option) => option.id)).toEqual(['accept', 'acceptForSession', 'decline'])
+    expect(choices.options[1]).toMatchObject({ scope: 'session', rule: 'curl -sI https://example.com' })
+    expect(nativeApprovalDecision(choices, { type: 'allow' })).toBe('accept')
+    expect(nativeApprovalDecision(choices, { type: 'allow-always' })).toBe('acceptForSession')
+    expect(nativeApprovalDecision(choices, { type: 'deny' })).toBe('decline')
   })
 
-  it('maps file approvals to the codex protocol decisions', () => {
-    expect(createResponseForDecision('fileChange', { type: 'allow' })).toEqual({
-      decision: 'accept',
+  it('follows availableDecisions: an execpolicy amendment, no acceptForSession (seen on 0.177)', () => {
+    const amendment = { acceptWithExecpolicyAmendment: { execpolicy_amendment: ['curl', '-sI'] } }
+    const choices = codexCommandApproval({
+      ...command,
+      proposedExecpolicyAmendment: ['curl', '-sI'],
+      availableDecisions: ['accept', amendment, 'cancel'],
     })
-    expect(createResponseForDecision('fileChange', { type: 'allow-always' })).toEqual({
-      decision: 'acceptForSession',
-    })
-    expect(createResponseForDecision('fileChange', { type: 'deny' })).toEqual({
-      decision: 'decline',
-    })
+    expect(choices.options).toEqual([
+      { id: 'accept', tone: 'allow', scope: 'once' },
+      { id: 'execpolicy', tone: 'allow', scope: 'user', rule: 'curl -sI *', savedTo: '~/.codex/rules/default.rules' },
+      { id: 'decline', tone: 'reject' },
+    ])
+    expect(nativeApprovalDecision(choices, { type: 'allow', optionId: 'execpolicy' })).toEqual(amendment)
+    // An old caller's "always" lands on what the agent offers, not on acceptForSession.
+    expect(nativeApprovalDecision(choices, { type: 'allow-always' })).toEqual(amendment)
+    expect(nativeApprovalDecision(choices, { type: 'deny' })).toBe('decline')
+  })
+
+  it('ignores an allow option id on a deny', () => {
+    const choices = codexCommandApproval(command)
+    expect(nativeApprovalDecision(choices, { type: 'deny', optionId: 'accept' })).toBe('decline')
+  })
+
+  it('maps file-change answers', () => {
+    const choices = codexFileChangeApproval({ threadId: 't', turnId: 'u', itemId: 'i' })
+    expect(nativeApprovalDecision(choices, { type: 'allow' })).toBe('accept')
+    expect(nativeApprovalDecision(choices, { type: 'allow', optionId: 'acceptForSession' })).toBe('acceptForSession')
+    expect(nativeApprovalDecision(choices, { type: 'deny' })).toBe('decline')
   })
 })
 

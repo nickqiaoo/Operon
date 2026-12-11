@@ -85,12 +85,16 @@ import type {
 import { GOAL_CONTINUE_DELAY_MS, goalStatusToFinishReason } from './goal-status.js'
 import type { SdkMcpServer } from './sdk/tools/sdk-mcp-server.js'
 import { CodexTextStreamEmitter } from './text-stream-emitter.js'
-import { createResponseForDecision, type ApprovalResolverType } from './approval-response.js'
+import { createUserInputResponse, nativeApprovalDecision } from './approval-response.js'
+import { codexCommandApproval, codexFileChangeApproval, type CodexApprovalChoices } from './approval-options.js'
 import { withLocalMcpNoProxy } from './local-mcp-env.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
 
 /** What a switch can change on a turn that is already running. */
 type LiveTurnSettingsPatch = Omit<TurnSettingsUpdateParams, 'threadId' | 'turnId'>
+
+type CommandExecutionApprovalDecision = import('./sdk/protocol/messages.js').CommandExecutionApprovalDecision
+type FileChangeApprovalDecision = import('./sdk/protocol/messages.js').FileChangeApprovalDecision
 
 type ApprovalPayload =
   | import('./sdk/protocol/messages.js').CommandExecutionRequestApprovalResponse
@@ -100,8 +104,11 @@ type ApprovalPayload =
 type ApprovalResolver = {
   resolve: (response: ApprovalPayload) => void
   reject: (error: Error) => void
-  type: ApprovalResolverType
-}
+} & (
+  | { type: 'command'; choices: CodexApprovalChoices<CommandExecutionApprovalDecision> }
+  | { type: 'fileChange'; choices: CodexApprovalChoices<FileChangeApprovalDecision> }
+  | { type: 'userInput' }
+)
 
 type CodexMcpStartupState = 'starting' | 'ready' | 'failed' | 'cancelled'
 
@@ -302,6 +309,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
             resolve: resolve as (response: ApprovalPayload) => void,
             reject,
             type: 'command',
+            choices: codexCommandApproval(params),
           })
         })) as CommandApprovalHandler,
       onFileChangeApproval: ((params: FileChangeApprovalRequestParams) =>
@@ -310,6 +318,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
             resolve: resolve as (response: ApprovalPayload) => void,
             reject,
             type: 'fileChange',
+            choices: codexFileChangeApproval(params),
           })
         })) as FileChangeApprovalHandler,
       onToolRequestUserInput: ((params: ToolRequestUserInputParams) =>
@@ -1359,7 +1368,11 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     const pending = this.pendingApprovals.get(approvalId)
     if (!pending) return false
     this.pendingApprovals.delete(approvalId)
-    pending.resolve(createResponseForDecision(pending.type, decision))
+    pending.resolve(
+      pending.type === 'userInput'
+        ? createUserInputResponse(decision)
+        : { decision: nativeApprovalDecision<CommandExecutionApprovalDecision | FileChangeApprovalDecision>(pending.choices, decision) } as ApprovalPayload,
+    )
     return true
   }
 

@@ -7,6 +7,13 @@ import { useResolvedMode } from "@/hooks/useResolvedMode"
 import type { FileChange } from "./types"
 import { PIERRE_GIT_STATUS } from "./constants"
 import { FileFilterInput, TREE_NO_BOUNCE_CSS } from "@/components/workspace-browser/WorkspaceFileTree"
+import {
+  LINE_STAT_CSS,
+  TREE_ICONS,
+  useLineStatRenderer,
+  useRedrawOnLineStats,
+  type LineStat,
+} from "@/components/workspace-browser/tree-line-stats"
 
 export interface ChangedFilesTreeProps {
   files: FileChange[]
@@ -75,6 +82,12 @@ export function ChangedFilesTree({ files: allFiles, activePath, onSelectPath, cl
     [files],
   )
 
+  const lineStats = useMemo(() => {
+    const stats = new Map<string, LineStat>()
+    for (const file of files) stats.set(file.path, { additions: file.additions, deletions: file.deletions })
+    return stats
+  }, [files])
+
   return (
     <div className={cn("flex min-h-0 flex-col", className)}>
       <FileFilterInput value={query} onChange={setQuery} />
@@ -88,6 +101,7 @@ export function ChangedFilesTree({ files: allFiles, activePath, onSelectPath, cl
             key={treeKey}
             paths={allPaths}
             gitStatus={gitStatus}
+            lineStats={lineStats}
             activePath={activePath}
             onSelectPath={onSelectPath}
           />
@@ -100,6 +114,8 @@ export function ChangedFilesTree({ files: allFiles, activePath, onSelectPath, cl
 export interface ChangedFilesTreeInnerProps {
   paths: string[]
   gitStatus: GitStatusEntry[]
+  /** Added / removed lines per file path, shown at the end of its row. */
+  lineStats?: ReadonlyMap<string, LineStat>
   activePath: string | null
   onSelectPath: (path: string | null) => void
 }
@@ -107,9 +123,11 @@ export interface ChangedFilesTreeInnerProps {
 export function ChangedFilesTreeInner({
   paths,
   gitStatus,
+  lineStats,
   activePath,
   onSelectPath,
 }: ChangedFilesTreeInnerProps) {
+  const renderLineStats = useLineStatRenderer(lineStats)
   const fileTreeOptions = useMemo(
     () => ({
       paths,
@@ -122,13 +140,15 @@ export function ChangedFilesTreeInner({
       // Pierre only ships coloured glyphs in the `complete` set; `standard`
       // ignores `colored: true`. Use `complete` to get the orange `{}` for
       // JSON, blue `TS`, green `M↓`, … that match Codex's review tree.
-      icons: { set: "complete" as const, colored: true },
+      icons: TREE_ICONS,
+      renderRowDecoration: renderLineStats,
       // Pierre tints the whole row (icon + filename + badge) with the git
       // status colour. Codex keeps filenames neutral and only colours the
       // A/M/U/R/D badge — do the same. Injected into an `unsafe` cascade
       // layer that beats Pierre's base styles.
       unsafeCSS: `
         [data-item-git-status] > [data-item-section='content'] { color: inherit; }
+        ${LINE_STAT_CSS}
         ${TREE_NO_BOUNCE_CSS}
       `,
       initialSelectedPaths: activePath != null ? [activePath] : undefined,
@@ -150,6 +170,8 @@ export function ChangedFilesTreeInner({
   useEffect(() => {
     model.setGitStatus(gitStatus)
   }, [model, gitStatus])
+
+  useRedrawOnLineStats(model, lineStats)
 
   useEffect(() => {
     if (selectedPaths.length === 0) return
@@ -174,10 +196,6 @@ export function ChangedFilesTreeInner({
           // Pierre's tree defaults to its own #f8f8f8 gray surface, which
           // reads darker than our app background. Pin it to the app surface so
           // the tree blends with the toolbar/filter row above it.
-          // The ellipsis on a long name fades in over 100ms by default. The list
-          // is virtualized, so scrolling keeps handing rows new names; for those
-          // 100ms the overflowing text shows through, which reads as flicker.
-          "--truncate-marker-fade-in-duration": "0ms",
           "--trees-bg-override": "var(--color-background)",
           "--trees-fg-override": "var(--color-foreground)",
           "--trees-selected-fg-override": "var(--color-foreground)",

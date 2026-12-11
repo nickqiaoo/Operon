@@ -105,4 +105,21 @@ describe('chat pending input', () => {
     registry.clearPendingApprovals(7)
     expect(inbox.settle).toHaveBeenLastCalledWith('chat:7', { markRead: false })
   })
+
+  it('preserves agent approval options on both pending approvals and stream summaries', () => {
+    const options = [
+      { id: 'allow-once', tone: 'allow' as const, scope: 'once' as const },
+      { id: 'dont-ask-again', tone: 'allow' as const, scope: 'project' as const, rule: 'Bash(npm test *)', savedTo: '.claude/settings.local.json' },
+      { id: 'reject', tone: 'reject' as const },
+    ]
+    const part = {
+      type: 'tool-approval-request',
+      approvalId: 'a-opts',
+      toolCall: { toolCallId: 'call-a-opts', toolName: 'Bash', input: { command: 'npm test' } },
+      options,
+    } as unknown as RuntimeStreamPart
+    registry.observePendingInputPart(7, part, { userFacing: true })
+    expect(registry.listPendingApprovals(7)[0]?.options).toEqual(options)
+    expect(registry.listChatsAwaitingInput().find((c) => c.chatId === 7)?.pending[0]?.options).toEqual(options)
+  })
 })

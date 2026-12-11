@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import * as aiService from '../services/ai.js'
-import type { PermissionOutcome } from '../services/ai.js'
+import type { PermissionOutcome, PermissionOutcomeKind } from '../services/ai.js'
 import type { ProjectStorageAdapter } from '../storage/interface.js'
 
 /**
@@ -83,13 +83,15 @@ export function pluginApiRoutes(storage: ProjectStorageAdapter) {
    * POST /api/plugin/sessions/:chatId/permissions/:approvalId
    * Resolve a pending tool approval request.
    *
-   * Body: { type: "allow" | "deny" | "allowAlways" }
+   * Body: { type: "allow" | "deny" | "allowAlways", optionId?: string }
+   * `optionId` picks one of the request's own options (see `ApprovalOption`).
    */
   router.post('/sessions/:chatId/permissions/:approvalId', async (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
     const approvalId = c.req.param('approvalId')
-    const { type: outcome } = await c.req.json<{ type: PermissionOutcome }>()
+    const { type, optionId } = await c.req.json<{ type: PermissionOutcomeKind; optionId?: string }>()
 
+    const outcome: PermissionOutcome = optionId ? { outcome: type, optionId } : type
     const result = aiService.handlePermissionResponse(approvalId, outcome, chatId)
     return c.json({ success: result })
   })

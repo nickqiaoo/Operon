@@ -108,7 +108,6 @@ export function TeamsRosterPanel() {
             <span className="font-medium">Tokens</span>
             <span>
               {roster.stats.totals.totalTokens.toLocaleString()}
-              {roster.stats.budget.maxTotalTokens ? ` / ${roster.stats.budget.maxTotalTokens.toLocaleString()}` : ""}
             </span>
             <span className="font-medium">Messages</span>
             <span>{roster.stats.totals.messagesSent}</span>

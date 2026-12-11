@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type {
-  PermissionDecision,
-  RuntimeStreamPart,
-  RuntimeTextStreamPart,
+import {
+  chooseApprovalOption,
+  type ApprovalOption,
+  type PermissionDecision,
+  type RuntimeStreamPart,
+  type RuntimeTextStreamPart,
 } from '@operon/agent-runtime'
 import {
   alwaysApproveComputerUseApp,
@@ -156,6 +158,57 @@ export function rememberComputerUseApproval(
   if (persist !== 'always' || !approval.allowAlways) return
   if (approval.kind === 'app') alwaysApproveComputerUseApp(approval.app)
   else setComputerUseCapabilityApproved(approval.capability, true)
+}
+
+const HOST_ONCE = 'allow-once'
+const HOST_SESSION = 'allow-session'
+const HOST_ALWAYS = 'allow-always'
+const HOST_REJECT = 'reject'
+
+/**
+ * A host prompt's options, from what the asker says it can remember (`persist`
+ * in its metadata): with `session`, Allow lasts the conversation; with `always`,
+ * an "always" is offered and handed back as `persist: 'always'` for the asker to
+ * keep — Computer Use keeps it in Settings › Computer Use, where it can be
+ * revoked. An asker that names neither gets Allow and Deny. Forms are questions,
+ * not approvals, and get none.
+ */
+export function hostApprovalOptions(request: HostElicitationRequest): ApprovalOption[] {
+  const computerUse = computerUseApproval(request)
+  const persistence = persistenceOf(request)
+  const allowSession = computerUse ? computerUse.allowSession : persistence.includes('session')
+  const allowAlways = computerUse ? computerUse.allowAlways : persistence.includes('always')
+  const subject = computerUse
+    ? (computerUse.kind === 'app' ? computerUse.app : computerUse.capability)
+    : subjectOf(request)
+  const rule = subject ? { rule: subject } : {}
+  return [
+    allowSession
+      ? { id: HOST_SESSION, tone: 'allow', scope: 'session', ...rule }
+      : { id: HOST_ONCE, tone: 'allow', scope: 'once' },
+    ...(allowAlways
+      ? [{
+          id: HOST_ALWAYS,
+          tone: 'allow',
+          scope: 'user',
+          ...rule,
+          ...(computerUse ? { savedTo: 'Settings › Computer Use' } : {}),
+        } satisfies ApprovalOption]
+      : []),
+    { id: HOST_REJECT, tone: 'reject' },
+  ]
+}
+
+function persistenceOf(request: HostElicitationRequest): string[] {
+  const persist = asRecord(request.meta)?.persist
+  return Array.isArray(persist) ? persist.filter((value): value is string => typeof value === 'string') : []
+}
+
+/** What a non-Computer-Use prompt is about, when its parameters name it (a browser origin). */
+function subjectOf(request: HostElicitationRequest): string | undefined {
+  const params = asRecord(asRecord(request.meta)?.tool_params)
+  const subject = params?.origin ?? params?.app
+  return typeof subject === 'string' && subject ? subject : undefined
 }
 
 /** How many conversations hold "allow for this conversation" Computer Use approvals. */
@@ -333,10 +386,12 @@ export function requestHostElicitation(
     // provider would. Skipping this makes the SDK assembler throw
     // "No tool invocation found for tool call ID" and drop the turn.
     if (synthesized) stream.emit(toolCall)
+    const options = request.form ? undefined : hostApprovalOptions(request)
     stream.emit({
       type: 'tool-approval-request',
       approvalId,
       toolCall,
+      ...(options ? { options } : {}),
     } as RuntimeTextStreamPart)
   })
 }
@@ -366,7 +421,8 @@ export function resolveHostApproval(
     approval.resolve({ action: 'accept', content: { answers: asRecord(decision.updatedInput?.answers) } })
     return true
   }
-  const persist = decision.type === 'allow-always' ? 'always' : 'session'
+  const option = chooseApprovalOption(hostApprovalOptions(approval.request), decision)
+  const persist = option?.id === HOST_ALWAYS ? 'always' : 'session'
   rememberComputerUseApproval(chatId, approval.request, persist)
   closeSynthesizedCall(approval, 'allow')
   approval.resolve({ action: 'accept', _meta: { persist } })

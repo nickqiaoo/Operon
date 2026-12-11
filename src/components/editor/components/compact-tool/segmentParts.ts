@@ -3,6 +3,7 @@ import { isToolPart } from '../toolParentUtils';
 import { isCompactEligible, standsOutOfProgram } from './isCompactEligible';
 import type { ToolPartLike } from '../toolName';
 import { isCodeProgramTool, programToolCallIdOf } from '../codeProgram';
+import { APPROVAL_OPTIONS_PART } from '../approval-options';
 
 type MessagePart = UIMessage['parts'][number];
 
@@ -72,9 +73,14 @@ export function segmentMessageParts(
 
     const part = parts[i];
 
-    // step-start and blank text parts never render — skip without breaking the
-    // run. (Keep the active streaming index as a segment so steer injection fires.)
-    if (part.type === 'step-start' || (isBlankTextPart(part) && i !== activeIndex)) continue;
+    // step-start, approval options data, and blank text parts never render —
+    // skip without breaking the run. (Keep the active streaming index as a
+    // segment so steer injection fires.)
+    if (
+      part.type === 'step-start' ||
+      part.type === APPROVAL_OPTIONS_PART ||
+      (isBlankTextPart(part) && i !== activeIndex)
+    ) continue;
 
     const isWork =
       i !== activeIndex &&

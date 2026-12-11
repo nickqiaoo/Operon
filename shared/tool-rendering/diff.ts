@@ -8,6 +8,14 @@ export interface DiffStats {
 export type PierreDiffThemeType = 'light' | 'dark' | 'system'
 export type PierreDiffStyle = 'split' | 'unified'
 
+/**
+ * Compute diffs with Pierre's WebAssembly differ: same output as jsdiff, much
+ * faster. Pierre falls back to jsdiff by itself when the wasm can't load.
+ * Pass to `parseDiffFromFile` and, as `parseDiffOptions`, to diff components
+ * (it also picks the library for word-level highlights).
+ */
+export const PIERRE_PARSE_DIFF_OPTIONS = { preferredDiffLib: '@pierre/patches' } as const
+
 export function ensureTrailingNewline(value: string): string {
   return value.length > 0 && !value.endsWith('\n') ? `${value}\n` : value
 }
@@ -59,6 +67,7 @@ export function createPierreDiffOptions(
     themeType,
     theme: PIERRE_THEME,
     preferredHighlighter: PIERRE_HIGHLIGHTER,
+    parseDiffOptions: PIERRE_PARSE_DIFF_OPTIONS,
     ...(overflow === 'scroll' ? { unsafeCSS: PIERRE_HSCROLL_CSS } : {}),
   }
 }

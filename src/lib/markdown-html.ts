@@ -5,11 +5,10 @@ import { unified } from "unified";
 import { classifyMarkdownLines } from "./reply-images";
 
 const parser = unified().use(remarkParse).use(remarkGfm);
-const possibleHtml = /<\/?[a-z][a-z\d-]*(?=[\s/>])|<!--/i;
-const inlineTag = /^<(\/?)(br|kbd|sub|sup|mark|u|s|small|span)(?:\s*\/?)>$/i;
+// An HTML block starts a line (CommonMark allows up to 3 spaces of indent).
+// Inline tags elsewhere in a line are Words' job (`MARKDOWN_INLINE_HTML`).
+const possibleHtmlBlock = /^ {0,3}(?:<\/?[a-z][a-z\d-]*(?=[\s/>])|<!--)/im;
 const groupedBlock = /^<(details|div|table)\b/i;
-const marker = "\uE000operon-html:";
-const markerPattern = /\uE000operon-html:(\/?[a-z]+)\uE001/g;
 const fence = "\x60".repeat(3);
 
 interface Replacement {
@@ -24,33 +23,24 @@ function offsets(node: RootContent) {
   return start !== undefined && end !== undefined ? { start, end } : null;
 }
 
-function collectInline(node: RootContent, replacements: Replacement[]) {
-  if (node.type === "html") {
-    const match = inlineTag.exec(node.value);
-    const position = offsets(node);
-    if (match && position) {
-      replacements.push({ ...position, value: marker + match[1] + match[2].toLowerCase() + "\uE001" });
-    }
-    return;
-  }
-  if ("children" in node) {
-    for (const child of node.children) collectInline(child, replacements);
-  }
-}
+/**
+ * Inline tags Words keeps as they are (attributes dropped); every other raw
+ * HTML tag is left out of the rendered message.
+ */
+export const MARKDOWN_INLINE_HTML: Readonly<Record<string, readonly string[]>> = {
+  br: [], kbd: [], sub: [], sup: [], mark: [], u: [], s: [], small: [], span: [],
+};
 
-/** Carry safely supported HTML through Words as ordinary block and inline slots. */
+/** Carry raw HTML blocks through Words as sanitized `operon-html` slots. */
 export function prepareMarkdownHtml(source: string) {
-  if (!possibleHtml.test(source) || !classifyMarkdownLines(source).some(({ line, prose }) => prose && possibleHtml.test(line))) {
+  if (!possibleHtmlBlock.test(source) || !classifyMarkdownLines(source).some(({ line, prose }) => prose && possibleHtmlBlock.test(line))) {
     return source;
   }
   const { children } = parser.parse(source) as Root;
   const replacements: Replacement[] = [];
   for (let index = 0; index < children.length; index++) {
     const node = children[index];
-    if (node.type !== "html") {
-      collectInline(node, replacements);
-      continue;
-    }
+    if (node.type !== "html") continue;
     const position = offsets(node);
     if (!position) continue;
     const tag = groupedBlock.exec(node.value)?.[1];
@@ -75,15 +65,4 @@ export function prepareMarkdownHtml(source: string) {
     cursor = part.end;
   }
   return result + source.slice(cursor);
-}
-
-export function hasInlineMarkdownHtml(source: string) {
-  return source.includes(marker);
-}
-
-export function restoreInlineHtml(text: string) {
-  return text.replace(markerPattern, (original, name: string) => {
-    const tag = "<" + name + ">";
-    return inlineTag.test(tag) ? tag : original;
-  });
 }

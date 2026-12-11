@@ -1,3 +1,5 @@
+import type { ApprovalOption } from '@operon/agent-runtime'
+
 /**
  * Something a conversation is blocked on until a person answers: a tool
  * approval, an AskUserQuestion, a plan review, or a detached sub-agent's request
@@ -12,6 +14,8 @@ export interface PendingInputSummary {
   origin?: string
   /** One line of what is being asked, for surfaces that approve without the transcript. */
   inputPreview?: string
+  /** The agent's own approval choices (allow once, allow for chat, saved rules, reject). */
+  options?: ApprovalOption[]
   /** Raised by a turn a person drives; background turns are tracked but not announced. */
   userFacing: boolean
 }

@@ -11,7 +11,8 @@ import {
   type NestedCallState,
   type NestedResultSource,
 } from './code-mode.js'
-import type { RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
+import type { ApprovalOption, RuntimeStreamPart, RuntimeTextStreamPart } from '../../types.js'
+import { opencodeApprovalOptions } from './approval-options.js'
 import { buildStreamMessageMetadata } from '../../stream-message-metadata.js'
 import type {
   OpencodeLogger,
@@ -257,7 +258,7 @@ export interface StreamState {
   hiddenMessageIds: Set<string>
   partsById: Map<string, Part>
   pendingPartDeltas: Map<string, string[]>
-  pendingApprovals: Map<string, { permissionId: string }>
+  pendingApprovals: Map<string, { permissionId: string; options?: ApprovalOption[] }>
   compacted: boolean
   latestAssistantPromptTokens: number | undefined
   latestStepPromptTokens: number | undefined
@@ -796,7 +797,12 @@ function handleToolPart(part: ToolPart, state: StreamState, logger?: OpencodeLog
         const toolCall = createToolCall(part.callID, toolName, input)
         parts.push(toolCall)
         streamState.callEmitted = true
-        parts.push({ type: 'tool-approval-request', approvalId: pendingApproval.permissionId, toolCall })
+        parts.push({
+          type: 'tool-approval-request',
+          approvalId: pendingApproval.permissionId,
+          toolCall,
+          ...(pendingApproval.options ? { options: pendingApproval.options } : {}),
+        })
         state.pendingApprovals.delete(part.callID)
       }
       const childSessionId = childSessionOf(part.state.metadata)
@@ -883,17 +889,18 @@ function handleToolPart(part: ToolPart, state: StreamState, logger?: OpencodeLog
 function handlePermissionAsked(event: EventPermissionAsked, state: StreamState): RuntimeStreamPart[] {
   const callId = event.properties.tool?.callID
   const approvalId = event.properties.id
+  const options = opencodeApprovalOptions(event.properties)
   if (!callId) {
     const toolCall = createToolCall(approvalId, 'Permission', '{}')
-    return [{ type: 'tool-approval-request', approvalId, toolCall }]
+    return [{ type: 'tool-approval-request', approvalId, toolCall, options }]
   }
   const toolState = state.toolStates.get(callId)
   if (toolState?.resultEmitted) return []
   if (toolState?.toolName === OPENCODE_CODE_MODE_TOOL) {
-    return handleNestedPermission(callId, approvalId, event.properties.permission, toolState, state)
+    return handleNestedPermission(callId, approvalId, event.properties.permission, toolState, state, options)
   }
   if (toolState?.callEmitted) {
-    return [{ type: 'tool-approval-request', approvalId, toolCall: createToolCall(callId, toolState.toolName, toolState.lastInput ?? '{}') }]
+    return [{ type: 'tool-approval-request', approvalId, toolCall: createToolCall(callId, toolState.toolName, toolState.lastInput ?? '{}'), options }]
   }
   if (toolState?.inputStarted && toolState.lastInput) {
     const parts: RuntimeStreamPart[] = []
@@ -902,11 +909,11 @@ function handlePermissionAsked(event: EventPermissionAsked, state: StreamState):
       toolState.inputClosed = true
     }
     const toolCall = createToolCall(callId, toolState.toolName, toolState.lastInput)
-    parts.push(toolCall, { type: 'tool-approval-request', approvalId, toolCall })
+    parts.push(toolCall, { type: 'tool-approval-request', approvalId, toolCall, options })
     toolState.callEmitted = true
     return parts
   }
-  state.pendingApprovals.set(callId, { permissionId: approvalId })
+  state.pendingApprovals.set(callId, { permissionId: approvalId, options })
   return []
 }
 
@@ -1034,12 +1041,13 @@ function handleNestedPermission(
   permission: string,
   toolState: ToolStreamState,
   state: StreamState,
+  options: ApprovalOption[],
 ): RuntimeStreamPart[] {
   const program = programOf(programCallId, state)
   const call = program.calls.find((candidate) => candidate.toolName === permission && !candidate.approvalAsked && !candidate.resultEmitted)
   if (call) {
     call.approvalAsked = true
-    return [{ type: 'tool-approval-request', approvalId, toolCall: nestedToolCall(programCallId, call) }]
+    return [{ type: 'tool-approval-request', approvalId, toolCall: nestedToolCall(programCallId, call), options }]
   }
   const parts: RuntimeStreamPart[] = []
   if (!toolState.inputClosed) {
@@ -1051,7 +1059,7 @@ function handleNestedPermission(
     parts.push(toolCall)
     toolState.callEmitted = true
   }
-  parts.push({ type: 'tool-approval-request', approvalId, toolCall })
+  parts.push({ type: 'tool-approval-request', approvalId, toolCall, options })
   return parts
 }
 

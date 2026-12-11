@@ -31,7 +31,8 @@ import type { AcpConnection, AcpSessionCallbacks } from './connection.js'
 import { acquireAcpConnection, disposeAllAcpConnections, isRetiredConnection } from './connection-registry.js'
 import { AcpEventMapper } from './event-mapper.js'
 import { convertToAcpPrompt, prependTextToPrompt } from './message-mapper.js'
-import { choiceAnswer, isChoiceRequest, selectChoiceOption } from './permission-choice.js'
+import { acpApprovalOptions, choiceAnswer, isChoiceRequest, selectChoiceOption } from './permission-choice.js'
+import { chooseApprovalOption } from '../../approval-options.js'
 import { SteerReadTracker } from './steer-read-tracker.js'
 import type { AcpProviderConfig, AcpRetryState, AcpSteering } from './types.js'
 
@@ -114,19 +115,12 @@ export function toAcpMcpServers(servers?: RuntimeMcpServers): acp.McpServer[] {
   return out
 }
 
-/** Pick the ACP permission optionId that matches an operon PermissionDecision. */
+/** The ACP optionId a decision picks among the agent's options (see `acpApprovalOptions`). */
 function selectPermissionOption(
   options: acp.PermissionOption[],
   decision: PermissionDecision,
 ): string | undefined {
-  const byKind = (kind: acp.PermissionOption['kind']) => options.find((o) => o.kind === kind)?.optionId
-  if (decision.type === 'allow') {
-    return byKind('allow_once') ?? byKind('allow_always') ?? options.find((o) => o.kind.startsWith('allow'))?.optionId
-  }
-  if (decision.type === 'allow-always') {
-    return byKind('allow_always') ?? byKind('allow_once') ?? options.find((o) => o.kind.startsWith('allow'))?.optionId
-  }
-  return byKind('reject_once') ?? byKind('reject_always') ?? options.find((o) => o.kind.startsWith('reject'))?.optionId
+  return chooseApprovalOption(acpApprovalOptions(options), decision)?.id
 }
 
 /**

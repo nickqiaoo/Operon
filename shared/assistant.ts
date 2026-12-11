@@ -1,3 +1,5 @@
+import type { ApprovalOption } from '@operon/agent-runtime'
+
 /**
  * Wire types for the personal assistant (docs/assistant/design.md), shared by the
  * server (`/api/assistant`) and the desktop UI.
@@ -162,6 +164,8 @@ export interface CodingPendingInput {
   preview?: string
   /** The asking tool's full input. */
   input?: unknown
+  /** The agent's own approval choices (allow once, allow for chat, saved rules, reject). */
+  options?: ApprovalOption[]
 }
 
 /** `taskId` of a coding agent's activity: the conversation it runs in. */

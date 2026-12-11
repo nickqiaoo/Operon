@@ -33,7 +33,7 @@
  * approve/deny inline.
  */
 
-import type { PermissionDecision, AgentSession, RuntimeStreamPart, RuntimeTextStreamPart } from '@operon/agent-runtime'
+import type { ApprovalOption, PermissionDecision, AgentSession, RuntimeStreamPart, RuntimeTextStreamPart } from '@operon/agent-runtime'
 import { observePendingInputPart, resolvePendingApproval } from '../ai/chat-pending-input.js'
 
 type ApprovalRequestPart = Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
@@ -101,6 +101,8 @@ export interface DetachedApprovalRequest {
   toolName: string
   /** The asking tool's input — an AskUserQuestion's `questions`, with options. */
   toolInput?: unknown
+  /** The agent's own approval choices (allow once, allow for chat, saved rules, reject). */
+  options?: ApprovalOption[]
   requestedAt: number
 }
 
@@ -260,6 +262,7 @@ export function watchDetachedApprovals(params: {
         agentId,
         toolName,
         toolInput,
+        ...(req.options?.length ? { options: req.options } : {}),
         requestedAt: Date.now(),
       })
     } catch (err) {

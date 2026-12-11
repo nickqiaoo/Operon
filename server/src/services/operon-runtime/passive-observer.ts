@@ -62,6 +62,11 @@ interface Observation {
   unsubscribe: () => void
 }
 
+export interface PendingInjection {
+  id: string
+  text: string
+}
+
 // Keyed by session id but checked by INSTANCE: the peers network reopens a closed session
 // (`actions.openSession` → `resumeSession`) as a new HarnessSession under the same id, and
 // that new instance needs its own subscription.
@@ -69,6 +74,48 @@ const observed = new Map<string, Observation>()
 const driven = new Set<string>()
 /** The passive turn in flight on each session, by session id. */
 const activeRuns = new Map<string, ActiveRun>()
+/**
+ * Framework steer id → caller's id & text, per live harness session. Shared between
+ * `OperonRuntimeSession` (which enqueues steers) and passive turns (which may be what
+ * consumes them when a background task or monitor woke the session).
+ */
+const pendingInjections = new WeakMap<HarnessSession, Map<string, PendingInjection>>()
+
+export function registerPendingInjection(session: HarnessSession, steerId: string, entry: PendingInjection): void {
+  let bySteer = pendingInjections.get(session)
+  if (!bySteer) {
+    bySteer = new Map()
+    pendingInjections.set(session, bySteer)
+  }
+  bySteer.set(steerId, entry)
+}
+
+export function deletePendingInjection(session: HarnessSession, steerId: string): void {
+  pendingInjections.get(session)?.delete(steerId)
+}
+
+export function hasPendingInjection(session: HarnessSession, steerId: string): boolean {
+  return pendingInjections.get(session)?.has(steerId) === true
+}
+
+export function takePendingInjection(session: HarnessSession, steerId: string): PendingInjection | undefined {
+  const bySteer = pendingInjections.get(session)
+  const entry = bySteer?.get(steerId)
+  if (entry !== undefined) bySteer?.delete(steerId)
+  return entry
+}
+
+export function clearPendingInjections(session: HarnessSession): void {
+  pendingInjections.delete(session)
+}
+
+function userSteerId(event: { message?: unknown; origin?: unknown }): string | undefined {
+  const message = event.message as { role?: unknown } | undefined
+  if (message?.role !== 'user') return undefined
+  const origin = event.origin as { kind?: unknown; steerId?: unknown } | undefined
+  if (origin?.kind !== 'user' && origin?.kind !== 'user_follow_up') return undefined
+  return typeof origin.steerId === 'string' && origin.steerId.length > 0 ? origin.steerId : undefined
+}
 
 /** The UI is streaming this session right now — the observer must not double-record. */
 export function markDriven(sessionId: string): void {
@@ -164,7 +211,7 @@ export function observeSession(session: HarnessSession, options: ObserveOptions 
       if (run) finishRun()
       run = {
         queue: new PartQueue(),
-        mapper: new OperonStreamMapper(undefined, session),
+        mapper: new OperonStreamMapper((steerId) => takePendingInjection(session, steerId), session),
         chat: resolveChat(session.id),
         approvals: new Map(),
         questions: new Map(),
@@ -178,10 +225,16 @@ export function observeSession(session: HarnessSession, options: ObserveOptions 
     // it is recorded whether or not a run is open.
     if (type === 'message.appended' && event.address === 'main') {
       const appended = event as { message?: unknown; origin?: unknown }
+      const steerId = userSteerId(appended)
+      const tracked = steerId !== undefined && hasPendingInjection(session, steerId)
+      // A tracked steer was already persisted by `injectIntoChat`. Mid-turn, `run.mapper`
+      // consumes it below to place `data-injected-input` inside the reply; between turns,
+      // no mapper is open so clear the entry here and avoid writing a duplicate user row.
+      if (tracked && !run) takePendingInjection(session, steerId)
       const text = transcriptUserText(appended)
       // A notice the agent reads while a turn runs goes in the reply, where it read it
       // (the mapper below places it); only one that wakes the agent gets a row of its own.
-      if (text && !(run && automatedNoticeText(appended))) {
+      if (text && !tracked && !(run && automatedNoticeText(appended))) {
         const chat = resolveChat(session.id)
         const from = peerSender(appended)
         if (chat) persistInjectedUserMessage(chat.chatId, userUiMessage(text, from))
