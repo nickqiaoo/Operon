@@ -710,10 +710,10 @@
   /* Dark mode: deeper black shadows are needed to lift surfaces off the dark
      canvas; a faint white hairline replaces the slate outline. */
   --elevation-card: 0 12px 30px -24px rgba(0, 0, 0, 0.9);
-  /* Same geometry as light so the composer's halo is even here too; the alpha is
-     an estimate, not a measurement — there was no dark reference to fit, and a
-     black shadow on a near-black canvas needs far more of it to register. */
-  --elevation-input: 0 2px 8px rgba(0, 0, 0, 0.6);
+  /* The input is already lifted by its lighter fill, so the shadow only hints at
+     depth: soft and spread out below. A tight, dense one (0 2px 8px / 0.6) read
+     as a black outline round the edge rather than as elevation. */
+  --elevation-input: 0 4px 16px -6px rgba(0, 0, 0, 0.35);
   --elevation-float:
     0 24px 48px -16px rgba(0, 0, 0, 0.55),
     0 0 0 1px rgba(255, 255, 255, 0.06);

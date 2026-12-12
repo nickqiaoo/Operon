@@ -19,6 +19,7 @@ import type {
 // `top` is the row's content offset; `point` is what a width change keeps in
 // place, at `pointTop` from the viewport's top edge.
 type ReadingAnchor = {
+  fallbacks: { element: HTMLElement; top: number }[]
   element: HTMLElement
   top: number
   width: number

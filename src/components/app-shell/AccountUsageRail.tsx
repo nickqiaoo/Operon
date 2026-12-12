@@ -88,7 +88,9 @@ const ARC_ACTIVE_SCALE = 1.12;
 type WindowKey = 'short' | 'long';
 
 function Arc({ d, used, drawn, state }: { d: string; used: number | undefined; drawn: boolean; state: ArcState }) {
-  const remaining = used === undefined ? 0 : Math.max(0, 100 - used);
+  // Rounded like the tooltip: a budget that reads "0% left" draws no fill, rather
+  // than a round-capped sliver that shows up as a stray dot.
+  const remaining = used === undefined ? 0 : left(used);
   return (
     <g
       className={cn(
@@ -113,8 +115,9 @@ function Arc({ d, used, drawn, state }: { d: string; used: number | undefined; d
           stroke="currentColor"
           strokeWidth={STROKE}
           strokeLinecap="round"
-          // Drawn in from empty on mount, then eased to each new reading.
-          strokeDasharray={`${drawn ? remaining : 0} 100`}
+          // Drawn in from empty on mount, then eased to each new reading. The gap
+          // is longer than the path, so the next dash can never start at its end.
+          strokeDasharray={`${drawn ? remaining : 0} 200`}
           className={cn(
             'motion-safe:transition-[stroke-dasharray,color] motion-safe:duration-700 motion-safe:ease-out',
             arcTone(used, state === 'active'),

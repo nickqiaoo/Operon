@@ -317,20 +317,27 @@ test("scroll keys typed into a field or on a control do not release following", 
   expect(distanceToEnd()).toBeLessThanOrEqual(1)
 })
 
+// Desktop WebKit exposes Touch but disallows constructing it. The handlers
+// only read touches and coordinates. Tests apply the scroll movement separately.
+function touch(target: HTMLElement, type: "touchstart" | "touchmove" | "touchend", y?: number) {
+  const points = y === undefined ? [] : [{ identifier: 1, target, clientX: 10, clientY: y }]
+  let event: Event
+  try {
+    event = new TouchEvent(type, { bubbles: true, touches: points.map((point) => new Touch(point)) })
+  } catch {
+    event = Object.assign(new Event(type, { bubbles: true }), { touches: points })
+  }
+  target.dispatchEvent(event)
+}
+
 test("a finger pushing toward the end while following does not release it", async () => {
   let list = items(6)
   await render({ items: list })
   const target = viewport()
 
-  const touchAt = (y: number) =>
-    new Touch({ identifier: 1, target, clientX: 10, clientY: y })
-  target.dispatchEvent(
-    new TouchEvent("touchstart", { bubbles: true, touches: [touchAt(150)] })
-  )
+  touch(target, "touchstart", 150)
   // Finger moves up: content would scroll toward the end, already clamped.
-  target.dispatchEvent(
-    new TouchEvent("touchmove", { bubbles: true, touches: [touchAt(90)] })
-  )
+  touch(target, "touchmove", 90)
   await settle()
   list = grow(list, 200)
   rerender({ items: list })
@@ -344,14 +351,8 @@ test("a finger pulling content down releases following", async () => {
   await render({ items: list })
   const target = viewport()
 
-  const touchAt = (y: number) =>
-    new Touch({ identifier: 1, target, clientX: 10, clientY: y })
-  target.dispatchEvent(
-    new TouchEvent("touchstart", { bubbles: true, touches: [touchAt(90)] })
-  )
-  target.dispatchEvent(
-    new TouchEvent("touchmove", { bubbles: true, touches: [touchAt(150)] })
-  )
+  touch(target, "touchstart", 90)
+  touch(target, "touchmove", 150)
   target.scrollTop -= 60
   await settle()
   const scrollTop = target.scrollTop
@@ -484,16 +485,13 @@ test("without scrollend, a finger still on the screen keeps the reader's place u
   await render({ items: list })
   const target = viewport()
   const restore = dropScrollEnd(target)
-  const touch = new Touch({ identifier: 1, target, clientX: 10, clientY: 90 })
 
   try {
     wheel(target, -60)
     target.scrollTop -= 60
     await settle()
 
-    target.dispatchEvent(
-      new TouchEvent("touchstart", { bubbles: true, touches: [touch] })
-    )
+    touch(target, "touchstart", 90)
     target.scrollTop = target.scrollHeight
     await settle()
     await afterScrollSettles()
@@ -504,9 +502,7 @@ test("without scrollend, a finger still on the screen keeps the reader's place u
 
     target.scrollTop = target.scrollHeight
     await settle()
-    target.dispatchEvent(
-      new TouchEvent("touchend", { bubbles: true, touches: [] })
-    )
+    touch(target, "touchend")
     await afterScrollSettles()
     rerender({ items: grow(list, 200) })
     await settle()
@@ -741,6 +737,27 @@ test("a settling jump keeps its row in place when an inset is measured after it"
   await settle()
 
   expect(offset()).toBe(before)
+})
+
+test("history folding away the first visible round keeps the next message in place", async () => {
+  const list = items(12)
+  await render({ items: list })
+  const target = viewport()
+  touch(target, "touchstart", 90)
+  touch(target, "touchmove", 150)
+  target.scrollTop = 20
+  await settle()
+
+  const next = target.querySelector<HTMLElement>('[data-message-id="m2"]')!
+  const before = next.getBoundingClientRect().top
+  // The finger moves another 10px in the same frame as the prepend.
+  target.scrollTop -= 10
+  // The newly loaded notices absorb m0 and m1 into a single summary.
+  rerender({
+    items: [{ id: "older", height: 300 }, { id: "summary", height: 24 }, ...list.slice(2)],
+  })
+  await settle()
+  expect(next.getBoundingClientRect().top).toBe(before + 10)
 })
 
 test("a free reader keeps their row while rows above it settle to other heights", async () => {

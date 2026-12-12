@@ -20,7 +20,7 @@ import { buildChatNavigatorEntries, ChatNavigator } from './components/ChatNavig
 import { pickEffort } from '@/lib/effort-levels';
 import { nativePlatform, nativeTopBarTakesSpace } from '@/lib/native';
 import { getSelectedNodeId } from '@/lib/web-auth';
-import { useConversationScroll } from '@/components/ai-elements/conversation';
+import { ScrollTopLoader } from './components/ScrollTopLoader';
 import {
   usePromptInputActions,
 } from '@/components/ai-elements/prompt-input';
@@ -1336,10 +1336,6 @@ function ChatPanelContent({
     });
   }, [readSteerIds]);
 
-  const handleLoadMoreHistory = useCallback(() => {
-    void chatLoadMore();
-  }, [chatLoadMore]);
-
   // Server-delivered child results do not appear in this tab's local steer tray.
   // Subscribe only to the derived flag, then reconcile history when its turn ends.
   const hasExternalChildren = useExternalAgentsStore((state) =>
@@ -1445,9 +1441,13 @@ function ChatPanelContent({
         style={isMobile ? { paddingBottom: 'var(--keyboard-height, 0px)' } : undefined}
       >
         <ScrollTopLoader
+          key={chatId}
+          messageCount={messages.length}
           hasMore={chatHasMore}
           loadingMore={chatLoadingMore}
-          onLoadMore={handleLoadMoreHistory}
+          mobile={isMobile}
+          oldestId={messages[0]?.id}
+          onLoadMore={chatLoadMore}
         />
         <ConversationContent
           readingPositionReady={historyDbChatId === undefined || (historyLoaded && messages.length > 0)}
@@ -1462,7 +1462,7 @@ function ChatPanelContent({
           // overscroll-y-contain: wheeling down at the bottom otherwise latches the
           // gesture to the viewport, so reversing straight away scrolled nothing
           // until the wheel paused and a new gesture started.
-          scrollClassName={cn("[scrollbar-gutter:stable_both-edges]", !isMobile && "overscroll-y-contain")}
+          scrollClassName={cn("[scrollbar-gutter:stable_both-edges]", !isMobile && "overscroll-y-contain", isMobile && chatHasMore && "overscroll-y-none")}
           fadeEdges={!isMobile}
           // The viewport already clears the keyboard; leave room only for the
           // composer floating over the remaining visible part of the transcript.
@@ -1848,50 +1848,6 @@ function ChatPanelContent({
     </div>
     </FileOpenProvider>
   );
-}
-
-/** Watches scroll position and triggers loadMore when user scrolls near top */
-function ScrollTopLoader({
-  hasMore,
-  loadingMore,
-  onLoadMore,
-}: {
-  hasMore: boolean;
-  loadingMore: boolean;
-  onLoadMore: () => void;
-}) {
-  const { scrollRef } = useConversationScroll();
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-
-    const handleScroll = () => {
-      // Fetch a screen and a half early, so the page is in before the reader
-      // reaches the top instead of while they wait there.
-      if (el.scrollTop < el.clientHeight * 1.5 && hasMore && !loadingMore) {
-        onLoadMore();
-      }
-    };
-
-    // A transcript shorter than the viewport never scrolls, so the handler above never
-    // runs and nothing older ever loads — a run of background rounds folded to one line
-    // can leave a page that short. Keep loading while there is nothing to scroll.
-    const fillViewport = () => {
-      if (el.scrollHeight <= el.clientHeight && hasMore && !loadingMore) onLoadMore();
-    };
-    fillViewport();
-    const resize = new ResizeObserver(fillViewport);
-    resize.observe(el);
-    for (const child of el.children) resize.observe(child);
-
-    el.addEventListener('scroll', handleScroll, { passive: true });
-    return () => {
-      resize.disconnect();
-      el.removeEventListener('scroll', handleScroll);
-    };
-  }, [scrollRef, hasMore, loadingMore, onLoadMore]);
-
-  return null;
 }
 
 // Desktop metrics pills float over the transcript. Keep the blur small: at 24px

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [1.6.22] - 2026-12-12
+
+### Changed
+
+- On phones in concise mode, older chat history loads in batches sized to the height each page actually reveals, keeping a three-screen buffer with a top loading pill when scrolling reaches the edge; older rows measure their real height before deferring off-screen painting so iOS flings stay smooth.
+- Softened the dark-mode composer shadow and aligned the sidebar footer's update icon with the usage rings.
+
+### Fixed
+
+- Timed out stream resume requests after 15 seconds without headers, replaced hung in-flight resumes on wake or manual Retry, and capped the foreground "Reconnecting…" banner at 30 seconds before offering Retry.
+- Kept the next visible message anchored in place when loading earlier history folds away the top visible notice or round.
+- Backed off failed older-history fetches instead of retrying on every scroll event.
+- Kept the iOS system sign-in sheet's PKCE verifier bound to that attempt in memory and left nothing behind when the sheet is dismissed.
+- Prevented the account usage arc from drawing a stray cap at 0% remaining, and kept compact tool approval titles on a single line.
+
 ## [1.6.21] - 2026-12-11
 
 ### Added

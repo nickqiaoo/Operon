@@ -28,7 +28,7 @@ let container: HTMLDivElement
 let runtime: Runtime
 let visibility: DocumentVisibilityState = 'visible'
 /** Answers for successive turn-stream GETs; past the end every GET fails. */
-let streamAnswers: Array<'fail' | 'empty'> = []
+let streamAnswers: Array<'fail' | 'empty' | 'hang'> = []
 const fetchMock = vi.fn<typeof fetch>()
 
 function Probe() {
@@ -66,10 +66,16 @@ beforeEach(async () => {
   visibility = 'visible'
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
   streamAnswers = []
-  fetchMock.mockImplementation(async (input) => {
+  fetchMock.mockImplementation(async (input, init) => {
     if (!String(input).includes('/ai/chat/stream/')) throw new TypeError('Load failed')
     const answer = streamAnswers[streamCalls() - 1] ?? 'fail'
     if (answer === 'fail') throw new TypeError('Load failed')
+    if (answer === 'hang') {
+      // Sent just before the app was suspended: never answered, never failed.
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+      })
+    }
     return new Response(null, { status: 204 })
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -144,5 +150,55 @@ describe('useChatRuntime reconnect after a dropped stream', () => {
     expect(streamCalls()).toBe(2)
     expect(runtime.status).toBe('ready')
     expect(runtime.reconnecting).toBe(false)
+  })
+
+  it('gives up on a resume that never answers and tries again', async () => {
+    streamAnswers = ['hang', 'empty']
+    await dropStream()
+    await advance(600)
+    expect(streamCalls()).toBe(1)
+    expect(runtime.reconnecting).toBe(true)
+
+    // No headers in 15s: a network failure, so the backoff carries on.
+    await advance(15_000)
+    await advance(2000)
+    expect(streamCalls()).toBe(2)
+    expect(runtime.status).toBe('ready')
+    expect(runtime.reconnecting).toBe(false)
+  })
+
+  it('replaces a hung resume on returning to the foreground', async () => {
+    streamAnswers = ['hang', 'empty']
+    await dropStream()
+    await advance(600)
+    expect(streamCalls()).toBe(1)
+
+    // Suspended with that request in flight, then back.
+    visibility = 'hidden'
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    visibility = 'visible'
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(streamCalls()).toBe(2)
+    expect(runtime.status).toBe('ready')
+    expect(runtime.reconnecting).toBe(false)
+    expect(runtime.reconnectFailed).toBe(false)
+
+    // The superseded request settling later changes nothing.
+    await advance(20_000)
+    expect(runtime.status).toBe('ready')
+    expect(streamCalls()).toBe(2)
+  })
+
+  it('stops showing "Reconnecting" after 30 seconds in front, whatever is pending', async () => {
+    streamAnswers = ['hang', 'hang', 'hang', 'hang']
+    await dropStream()
+    await advance(29_000)
+    expect(runtime.reconnecting).toBe(true)
+    await advance(1_000)
+    expect(runtime.reconnecting).toBe(false)
+    expect(runtime.reconnectFailed).toBe(true)
   })
 })
