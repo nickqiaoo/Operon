@@ -330,7 +330,23 @@ function useMessageScrollerController({
 
     const point = getReadingPoint(element, viewport)
 
+    // Loading earlier notices can fold the first visible notice and its
+    // replies away together. Keep the offsets of the other visible rows.
+    const fallbacks = []
+    const viewportTop = viewport.getBoundingClientRect().top
+    const scrollTop = viewport.scrollTop
+    const bottom = viewportTop + viewport.clientHeight
+    for (let row = element.nextElementSibling; row; row = row.nextElementSibling) {
+      if (!(row instanceof HTMLElement) || !row.dataset.messageId) continue
+      const rect = row.getBoundingClientRect()
+      if (rect.top >= bottom) break
+      if (rect.bottom > viewportTop) {
+        fallbacks.push({ element: row, top: rect.top - viewportTop + scrollTop })
+      }
+    }
+
     readingAnchorRef.current = {
+      fallbacks,
       element,
       top: getElementTop(element, viewport),
       width: viewport.clientWidth,
@@ -343,13 +359,16 @@ function useMessageScrollerController({
     const anchor = readingAnchorRef.current
     const viewport = viewportRef.current
 
-    if (
-      !anchor ||
-      !viewport ||
-      !anchor.element.isConnected ||
-      !isReading()
-    ) {
-      return false
+    if (!anchor || !viewport || !isReading()) return false
+
+    if (!anchor.element.isConnected) {
+      const next = anchor.fallbacks.find((row) => row.element.isConnected)
+      if (!next) return false
+      anchor.element = next.element
+      anchor.top = next.top
+      anchor.width = viewport.clientWidth
+      anchor.point = { block: next.element, fraction: 0 }
+      anchor.pointTop = next.top - viewport.scrollTop
     }
 
     const top = getElementTop(anchor.element, viewport)

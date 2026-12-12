@@ -132,6 +132,54 @@ describe('machine list failures', () => {
 })
 
 describe('PKCE verifier storage', () => {
+  it('keeps the iOS system session bound to its challenge if shared storage changes', async () => {
+    const native = await import('./native')
+    vi.spyOn(native, 'isNativeApp').mockReturnValue(true)
+    let challenge = ''
+    vi.spyOn(native, 'nativeAuthenticate').mockImplementation(async (url) => {
+      challenge = new URL(url, stubs.location.origin).searchParams.get('code_challenge') ?? ''
+      stubs.local.setItem('operon.web.pkce', 'different-attempt')
+      stubs.session.clear()
+      return { kind: 'url', url: 'operon://auth/callback?code=one-time-code' }
+    })
+    const request = vi.fn().mockResolvedValue(new Response(JSON.stringify({ access: 'tok' })))
+    vi.stubGlobal('fetch', request)
+    const { login } = await importWebAuth()
+    await login('github')
+    expect(request).toHaveBeenCalledTimes(1)
+    const body = JSON.parse(request.mock.calls[0][1].body) as { code_verifier: string }
+    const { createHash } = await import('node:crypto')
+    expect(createHash('sha256').update(body.code_verifier).digest('base64url')).toBe(challenge)
+    expect(stubs.local.getItem('operon.web.pkce')).toBe('different-attempt')
+  })
+
+  it('does not leave an iOS verifier behind when the sheet is dismissed', async () => {
+    const native = await import('./native')
+    vi.spyOn(native, 'isNativeApp').mockReturnValue(true)
+    vi.spyOn(native, 'nativeAuthenticate').mockResolvedValue({ kind: 'cancelled' })
+    const { login } = await importWebAuth()
+    await login('apple')
+    expect(stubs.local.getItem('operon.web.pkce')).toBeNull()
+    expect(stubs.session.getItem('operon.web.pkce')).toBeNull()
+  })
+
+  it('stores the verifier before opening the native browser fallback', async () => {
+    const native = await import('./native')
+    vi.spyOn(native, 'isNativeApp').mockReturnValue(true)
+    vi.spyOn(native, 'nativeAuthenticate').mockResolvedValue({ kind: 'unavailable' })
+    const open = vi.fn(async () => {
+      expect(stubs.local.getItem('operon.web.pkce')).toBeTruthy()
+    })
+    vi.doMock('@capacitor/browser', () => ({ Browser: { open } }))
+    try {
+      const { login } = await importWebAuth()
+      await login('github')
+      expect(open).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.doUnmock('@capacitor/browser')
+    }
+  })
+
   it('survives the sessionStorage wipe an installed PWA takes across the OAuth round-trip', async () => {
     const { login, handleCallback } = await importWebAuth()
 

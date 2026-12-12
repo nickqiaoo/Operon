@@ -44,6 +44,7 @@ import { foldMonitorEventRuns } from './background-notice';
 import { automatedTrigger, backgroundRunFolds, type AutomatedTrigger } from './automated-turn';
 import { BackgroundRunFold } from './BackgroundRunFold';
 import type { RewindMode } from '../hooks/useRewindController';
+import { useIsMobileShell } from '@/hooks/useIsMobile';
 import { useChatDisplayStore } from '@/stores/chat-display-store';
 import { TurnWorkFold } from './TurnWorkFold';
 import { turnDurationMs } from './turn-duration';
@@ -234,6 +235,11 @@ interface MessageItemProps {
   railContinues?: 'notice' | 'reply';
   /** Let the browser skip layout/paint while this message is out of view. */
   deferOffscreen: boolean;
+  /**
+   * Lay the row out in full before it may skip painting off screen, so its
+   * remembered height is its real one rather than the 240px fallback.
+   */
+  measureBeforeDefer: boolean;
   /** Loaded with older history: mount as a placeholder, render the message when idle. */
   deferMount: boolean;
   precedingUserMessageId?: string;
@@ -310,6 +316,7 @@ const MessageItem = memo(function MessageItem({
   automatedRail,
   railContinues,
   deferOffscreen,
+  measureBeforeDefer,
   deferMount,
   precedingUserMessageId,
   isRewindedCheckpoint,
@@ -346,6 +353,32 @@ const MessageItem = memo(function MessageItem({
     [showReplyImages, message.parts],
   );
   const [mounted, setMounted] = useState(!deferMount);
+  // Phone, folded: the row starts without `content-visibility`, so the engine
+  // lays it out and remembers its real height (`contain-intrinsic-size: auto`).
+  // Two frames later it may skip painting off screen at that height. Skipping
+  // straight away sized every row never shown at the 240px fallback, and each
+  // one snapped to its real, much shorter height as a fling reached it.
+  // Set on the element, not through state: a page lands as many rows at once,
+  // and re-rendering each of them only to change one style would cost a frame.
+  const rowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!measureBeforeDefer || !row) return;
+    if (!deferOffscreen) {
+      row.style.contentVisibility = '';
+      return;
+    }
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        row.style.contentVisibility = 'auto';
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [measureBeforeDefer, deferOffscreen, mounted]);
   useEffect(() => {
     if (mounted) return;
     let cancelled = false;
@@ -540,7 +573,8 @@ const MessageItem = memo(function MessageItem({
         railContinues === 'notice' && '-mb-1 pb-3',
         railContinues === 'reply' && '-mb-1 pb-1',
       )}
-      style={deferOffscreen ? OFFSCREEN_DEFER_STYLE : LIVE_ROW_STYLE}
+      ref={rowRef}
+      style={deferOffscreen && !measureBeforeDefer ? OFFSCREEN_DEFER_STYLE : LIVE_ROW_STYLE}
     >
       {sortedParts.length > 0 ? (
         (() => {
@@ -763,6 +797,11 @@ export const MessagesList = memo(function MessagesList({
     return triggers;
   }, [messages]);
   const conciseMode = useChatDisplayStore((s) => s.conciseMode);
+  // In a compact phone transcript, many rows are much shorter than the
+  // 240px estimate. Replacing them one at a time during an iOS fling moves
+  // the text under the finger. Lay out each page at its actual height once;
+  // rows skip painting off screen only after that (see MessageItem).
+  const measurePage = useIsMobileShell() && conciseMode;
   const foldsByStart = useMemo(() => {
     const folds = new Map<number, ReturnType<typeof backgroundRunFolds>[number]>();
     if (!conciseMode) return folds;
@@ -868,7 +907,8 @@ export const MessagesList = memo(function MessagesList({
       automatedRail={triggerOfReplyAt(index) === 'notice'}
       railContinues={railContinuesAt(index)}
       deferOffscreen={!inFold && index < lastMessageIndex - LIVE_TAIL_SIZE}
-      deferMount={!inFold && deferredMountIdsRef.current.has(message.id)}
+      measureBeforeDefer={measurePage}
+      deferMount={!measurePage && !inFold && deferredMountIdsRef.current.has(message.id)}
       precedingUserMessageId={precedingUserMessageIds[index]}
       isRewindedCheckpoint={rewindedCheckpoint?.messageId === precedingUserMessageIds[index]}
       canRewindHere={

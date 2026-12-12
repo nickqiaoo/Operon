@@ -15,6 +15,13 @@ import { useChatParentStore, type ParentChatInfo } from '@/hooks/useChatChildren
  */
 const CHAT_PAGE_SIZE = 10;
 
+/**
+ * What an older-page request came to. `skipped`: nothing was asked (no chat,
+ * no older page, one already in flight, or the chat changed meanwhile), so the
+ * caller may ask again at once; `failed` is worth waiting before retrying.
+ */
+export type HistoryPageResult = 'loaded' | 'skipped' | 'failed';
+
 /** Ids that appear more than once in a message list (for dup diagnostics). */
 const findDuplicateIds = (messages: UIMessage[]): string[] => {
   const seen = new Set<string>();
@@ -173,19 +180,19 @@ export function useChatHistory(
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  const loadMore = useCallback(async () => {
+  const loadMore = useCallback(async (limit = CHAT_PAGE_SIZE): Promise<HistoryPageResult> => {
     const chatId = dbChatIdRef.current;
-    if (!chatId || !hasMore || loadingMoreRef.current) return;
+    if (!chatId || !hasMore || loadingMoreRef.current) return 'skipped';
 
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const cursor = nextCursorRef.current;
-      const result = await api.chatHistoryGet(chatId, { before: cursor, limit: CHAT_PAGE_SIZE });
+      const result = await api.chatHistoryGet(chatId, { before: cursor, limit });
       const rawMessages: UIMessage[] = result?.messages ?? [];
       const normalized = await normalizeHistoryMessages(rawMessages, api);
       // Switched to another conversation while the page was in flight.
-      if (dbChatIdRef.current !== chatId) return;
+      if (dbChatIdRef.current !== chatId) return 'skipped';
       setHasMore(result?.hasMore ?? false);
       nextCursorRef.current = result?.nextCursor;
       // Merged into the list as it is NOW, not as the caller saw it: useChat hands
@@ -201,8 +208,10 @@ export function useChatHistory(
         }
         return olderUnique.length > 0 ? [...olderUnique, ...current] : current;
       });
+      return 'loaded';
     } catch (err) {
       console.error('[useChatHistory] Failed to load more:', err);
+      return 'failed';
     } finally {
       loadingMoreRef.current = false;
       setLoadingMore(false);

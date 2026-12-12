@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IntlProvider } from 'react-intl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -7,13 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessagesList } from './MessagesList';
 
 // Server rendering reads a zustand store's initial state, so the setting is mocked.
-const display = vi.hoisted(() => ({ conciseMode: false }));
+const display = vi.hoisted(() => ({ conciseMode: false, mobile: false }));
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobileShell: () => display.mobile }));
 vi.mock('@/stores/chat-display-store', () => ({
   useChatDisplayStore: <T,>(select: (state: { conciseMode: boolean }) => T) => select(display),
 }));
 
 vi.mock('@/components/ai-elements/conversation', () => ({
-  ConversationItem: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  ConversationItem: ({ children, style }: { children?: ReactNode; style?: CSSProperties }) => <div style={style}>{children}</div>,
 }));
 
 vi.mock('@/components/ai-elements/rich-markdown', () => ({
@@ -53,7 +54,15 @@ function render(messages: UIMessage[], status = 'ready') {
 const user: UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fix it' }] };
 
 describe('concise mode', () => {
-  afterEach(() => { display.conciseMode = false; });
+  afterEach(() => { display.conciseMode = false; display.mobile = false; });
+
+  it('lays out older compact rows at their real height on phones', () => {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ ...user, id: String(i) }));
+    display.conciseMode = true;
+    expect(render(rows)).toContain('content-visibility:auto');
+    display.mobile = true;
+    expect(render(rows)).not.toContain('content-visibility:auto');
+  });
 
   it('shows every step when off', () => {
     const html = render([user, reply]);

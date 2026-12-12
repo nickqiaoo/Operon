@@ -171,9 +171,9 @@ export function CompactToolCall({
           approval={approval}
           state={state}
           size="sm"
-          className="flex-col items-stretch gap-2.5 px-3 py-2.5"
+          className="flex-col flex-nowrap items-stretch gap-2.5 px-3 py-2.5"
         >
-          <ConfirmationTitle className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <ConfirmationTitle className="flex w-full min-w-0 flex-nowrap items-center gap-2 text-sm font-medium">
             <ShieldAlertIcon className="size-4 shrink-0 text-status-warn" />
             <span className="truncate">
               <FormattedMessage

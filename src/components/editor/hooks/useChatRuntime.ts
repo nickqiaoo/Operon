@@ -33,6 +33,50 @@ const isNetworkError = (error: unknown): boolean => {
   )
 }
 
+/**
+ * How long a turn-stream GET may take to answer with headers. A request the
+ * phone sent just before it was suspended can come back neither answered nor
+ * failed; without a limit it held the resume forever (2026-12-12: the GET never
+ * reached Broker, and the panel sat on "Reconnecting…" until the app reloaded).
+ */
+const RESUME_HEADERS_TIMEOUT_MS = 15_000
+
+/**
+ * Longest "Reconnecting…" is shown, counted while the page is in front. Past
+ * it the panel offers Retry, whatever is still pending.
+ */
+const RECONNECT_BANNER_MAX_MS = 30_000
+
+/**
+ * `fetch`, failing as a network error if no headers arrive within `timeoutMs`.
+ * A TypeError rather than an abort: the SDK takes an AbortError for a
+ * deliberate cancel and goes quietly to 'ready', which would leave a half reply
+ * on screen with nothing trying to finish it.
+ */
+async function fetchWithHeadersTimeout(input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const outer = init.signal
+  const onOuterAbort = () => controller.abort(outer?.reason)
+  if (outer?.aborted) controller.abort(outer.reason)
+  else outer?.addEventListener('abort', onOuterAbort, { once: true })
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  try {
+    return await fetch(input, { ...init, signal: controller.signal })
+  } catch (error) {
+    outer?.removeEventListener('abort', onOuterAbort)
+    if (timedOut && !outer?.aborted) throw new TypeError('Load failed: the stream did not answer in time')
+    throw error
+  } finally {
+    // Only the wait for headers is limited. The outer signal stays wired to the
+    // body: the SDK cancels a superseded or stopped stream through it.
+    clearTimeout(timer)
+  }
+}
+
 /** A network drop we wait out rather than retry into: offline or in the background. */
 const unreachable = (): boolean =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) ||
@@ -192,7 +236,10 @@ export function useChatRuntime({
       // the token on the desktop side).
       const headers = new Headers(init?.headers)
       for (const [key, value] of Object.entries(backend.authHeaders())) headers.set(key, value)
-      const response = await fetch(input, { ...init, headers })
+      const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const response = requestUrl.includes('/ai/chat/stream/')
+        ? await fetchWithHeadersTimeout(input, { ...init, headers }, RESUME_HEADERS_TIMEOUT_MS)
+        : await fetch(input, { ...init, headers })
       const chatIdHeader = response.headers.get('X-Chat-Id')
       if (chatIdHeader && dbChatIdRef.current === undefined) {
         const newChatId = Number.parseInt(chatIdHeader, 10)
@@ -417,21 +464,32 @@ export function useChatRuntime({
   }, [setMessages]) // dbChatIdRef is a stable ref
 
   const attachingRef = useRef(false)
-  const attach = useCallback(async ({ refreshHistory }: { refreshHistory: boolean }) => {
-    if (attachingRef.current || dbChatIdRef.current === undefined) return
+  /** Bumped per attach, so a superseded one cannot clear the flag of the one that replaced it. */
+  const attachGenerationRef = useRef(0)
+  /**
+   * `force`: start over even if an attach is in flight. For a wake or a manual
+   * retry, where the one in flight may be a request sent just before the app was
+   * suspended that will never settle. A new `resumeStream()` aborts the SDK's
+   * previous resume request, so the two do not race.
+   */
+  const attach = useCallback(async ({ refreshHistory, force = false }: { refreshHistory: boolean; force?: boolean }) => {
+    if ((attachingRef.current && !force) || dbChatIdRef.current === undefined) return
+    const generation = ++attachGenerationRef.current
     attachingRef.current = true
     lostTurnRef.current = false
     emptyAttachRef.current = false
     try {
       if (refreshHistory) await reloadHistoryFromServer()
       await resumeStream()
+      if (generation !== attachGenerationRef.current) return
       // Nothing running: the turn ended while we were away, and its reply is saved.
       if (emptyAttachRef.current && !refreshHistory) await reloadHistoryFromServer()
     } catch (err) {
       console.error('[chat-turn] attach failed:', err)
     } finally {
-      attachingRef.current = false
+      if (generation === attachGenerationRef.current) attachingRef.current = false
     }
+    if (generation !== attachGenerationRef.current) return
     // The node may have moved on while we attached (a newer turn started).
     reconcileRef.current()
   }, [resumeStream, reloadHistoryFromServer]) // refs are stable
@@ -535,14 +593,26 @@ export function useChatRuntime({
     return () => clearTimeout(timer)
   }, [networkDropped, chatError, requestFailures, attach])
 
+  const networkDroppedRef = useRef(networkDropped)
+  networkDroppedRef.current = networkDropped
+  /** Bumped on every wake, to restart the banner's clock below. */
+  const [wakeCount, setWakeCount] = useState(0)
+
   // Back online / in front again: pick a lost stream up now. If this attempt
   // fails too, the backoff above takes over from attempt one.
+  //
+  // A drop still on screen counts even when `lostTurnRef` is already cleared:
+  // an attempt that started just before the app was suspended cleared it, and
+  // that attempt may never settle. Forcing replaces it.
   useEffect(() => {
     const onWake = () => {
-      if (unreachable() || !lostTurnRef.current) return
+      if (unreachable()) return
+      const dropped = statusRef.current === 'error' && networkDroppedRef.current
+      if (!lostTurnRef.current && !dropped) return
       resumeAttemptsRef.current = 0
       setReconnectGaveUpOn(null)
-      if (statusRef.current === 'error') void attach({ refreshHistory: false })
+      setWakeCount((count) => count + 1)
+      if (statusRef.current === 'error') void attach({ refreshHistory: false, force: true })
       else reconcileRef.current()
     }
     window.addEventListener('online', onWake)
@@ -558,11 +628,32 @@ export function useChatRuntime({
   /** A network drop the automatic attempts could not recover; offer a manual retry. */
   const reconnectFailed = networkDropped && reconnectGaveUpOn === chatError
 
+  // However it gets stuck, "Reconnecting…" ends: past the limit the panel offers
+  // Retry. The clock runs only in front (restarted on each wake), since timers
+  // held over a suspension can fire the moment the app comes back.
+  const chatErrorRef = useRef(chatError)
+  chatErrorRef.current = chatError
+  useEffect(() => {
+    if (!reconnecting || unreachable()) return
+    const timer = setTimeout(() => {
+      resumeAttemptsRef.current = RESUME_RETRY_DELAYS_MS.length
+      setReconnectGaveUpOn(chatErrorRef.current ?? null)
+    }, RECONNECT_BANNER_MAX_MS)
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') clearTimeout(timer)
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onHide)
+    }
+  }, [reconnecting, wakeCount])
+
   /** Manual retry after the automatic attempts gave up. */
   const retryReconnect = useCallback(() => {
     resumeAttemptsRef.current = 0
     setReconnectGaveUpOn(null)
-    void attach({ refreshHistory: false })
+    void attach({ refreshHistory: false, force: true })
   }, [attach])
 
   const isGenerating = status === 'submitted' || status === 'streaming'

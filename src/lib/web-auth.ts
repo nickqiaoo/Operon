@@ -354,7 +354,6 @@ export type AuthProvider = 'github' | 'apple'
 /** Kick off PKCE login: redirect the browser to the broker's authorize endpoint. */
 export async function login(provider: AuthProvider = 'github'): Promise<void> {
   const verifier = randomVerifier()
-  storePkceVerifier(verifier)
   // Recorded before leaving, because the round-trip may come back through a
   // different surface (a system browser sheet on native) and nothing in the
   // response says which provider answered.
@@ -397,7 +396,9 @@ export async function login(provider: AuthProvider = 'github'): Promise<void> {
         deliverNativeAuthResult({ ok: false })
         return
       }
-      deliverNativeAuthResult(await exchangeAuthCode(params))
+      // The same invocation receives the system sheet's callback. Its verifier
+      // stays in memory and cannot be replaced by another sign-in attempt.
+      deliverNativeAuthResult(await exchangeAuthCode(params, verifier))
       return
     }
     // Android, or an older iOS shell predating the plugin: a system browser
@@ -405,9 +406,11 @@ export async function login(provider: AuthProvider = 'github'): Promise<void> {
     // the identity provider's real URL bar, and it keeps the app's own web view
     // (and its localStorage, holding the PKCE verifier) alive underneath
     // instead of reloading it. The result arrives via `appUrlOpen`.
+    storePkceVerifier(verifier)
     await Browser.open({ url })
     return
   }
+  storePkceVerifier(verifier)
   window.location.href = url
 }
 
@@ -540,17 +543,13 @@ export async function handleCallback(): Promise<CallbackResult> {
  * browser's `/auth/callback?code=…` navigation and the native deep link.
  * Deliberately free of any URL side effects — the caller owns those.
  */
-async function exchangeAuthCode(params: URLSearchParams): Promise<CallbackResult> {
+async function exchangeAuthCode(params: URLSearchParams, verifier = takePkceVerifier()): Promise<CallbackResult> {
   const code = params.get('code')
   // The broker redirects back with ?error=... when the provider itself failed.
   const brokerError = params.get('message') ?? params.get('error')
 
-  if (!code) {
-    clearPkceVerifier()
-    return { ok: false, reason: brokerError ?? undefined }
-  }
+  if (!code) return { ok: false, reason: brokerError ?? undefined }
 
-  const verifier = takePkceVerifier()
   const requestToken = () =>
     fetchWithTimeout(`${BROKER}/auth/token`, {
       method: 'POST',

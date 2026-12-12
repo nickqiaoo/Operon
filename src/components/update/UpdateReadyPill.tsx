@@ -70,12 +70,13 @@ export function UpdateReadyPill({ variant = "row", className }: UpdateReadyPillP
               variant === "rail"
                 // Same slot as the rail's nav items (see ProjectSidebar).
                 ? "h-10 w-full rounded-xl border-4 border-transparent bg-clip-padding px-1.5 hover:bg-row-hover"
-                : "size-9 justify-center rounded-lg hover:bg-accent-hover active:bg-accent-active",
+                // The usage rings' 40px cell beside it, so the footer reads as one row of status.
+                : "size-10 justify-center rounded-xl hover:bg-row-hover active:bg-accent-active",
               intro && "animate-in fade-in zoom-in-95 duration-300",
               className,
             )}
           >
-            <CircleArrowUp className={variant === "rail" ? "size-5" : "size-4"} />
+            <CircleArrowUp className={variant === "rail" ? "size-5" : "size-[22px]"} strokeWidth={1.75} />
           </button>
         </TooltipTrigger>
         <TooltipContent side={variant === "rail" ? "right" : "top"}>
