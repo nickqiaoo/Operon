@@ -4,10 +4,9 @@ import type { FileMessagePartWithContent } from './types.js'
 import { getAttachment, parseAttachmentUrl } from '../attachment-store.js'
 
 /**
- * Merge consecutive same-role messages into a single message. Needed because
- * buildCompactAwareView prepends a synthetic user turn (rewritten from the
- * compact summary assistant) whose neighbor may also be a user message —
- * OpenAI-compatible providers reject u/u sequences.
+ * Merge consecutive same-role messages into a single message. When a turn's
+ * messages end with user messages back to back, `latestUserInput` then hands
+ * the runtime all of them as one input rather than only the last.
  */
 export function mergeConsecutiveSameRole(messages: ModelMessage[]): ModelMessage[] {
   if (messages.length < 2) return messages

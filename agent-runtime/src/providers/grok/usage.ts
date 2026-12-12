@@ -65,10 +65,14 @@ export function parseGrokBilling(response: unknown): Omit<AcpAccountUsage, 'fetc
   const billing = response.config
   const buckets: AcpQuotaBucket[] = []
 
-  const used = billing.creditUsagePercent
+  const plan = typeof response.subscription_tier === 'string' ? response.subscription_tier.trim() : ''
+  const period = isRecord(billing.currentPeriod) ? billing.currentPeriod : undefined
+  const end = typeof period?.end === 'string' ? Date.parse(period.end) : NaN
+  // Grok omits the percentage while /usage shows 0%, even after a small request.
+  const used = billing.creditUsagePercent === undefined && plan && period?.type && end > 0
+    ? 0
+    : billing.creditUsagePercent
   if (typeof used === 'number' && Number.isFinite(used)) {
-    const period = isRecord(billing.currentPeriod) ? billing.currentPeriod : undefined
-    const end = typeof period?.end === 'string' ? Date.parse(period.end) : NaN
     buckets.push({
       group: 'Grok',
       label: periodLabel(period?.type),
@@ -84,10 +88,9 @@ export function parseGrokBilling(response: unknown): Omit<AcpAccountUsage, 'fetc
     buckets.push({ group: 'Grok', label: 'On-demand', remainingPercent: clampPercent(100 - (spent / cap) * 100) })
   }
 
-  const tier = response.subscription_tier
   return {
     buckets,
-    ...(typeof tier === 'string' && tier.trim() ? { plan: tier.trim() } : {}),
+    ...(plan ? { plan } : {}),
   }
 }
 

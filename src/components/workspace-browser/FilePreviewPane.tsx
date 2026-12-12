@@ -32,7 +32,7 @@ import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { MarkdownToc } from "@/components/ui/markdown-toc"
 import { SelectionToolbar, type SelectionAction } from "@/components/ui/selection-toolbar"
 import { useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { filePreviewKind, readFileForPreview } from "@/lib/file-preview"
+import { filePreviewKind, isMarkdownPath, readFileForPreview } from "@/lib/file-preview"
 import { ApiError } from "@/lib/api-client"
 import AssetPreview from "./AssetPreview"
 import { basename } from "@/lib/workspace-files"
@@ -833,10 +833,6 @@ function getDisplayPath(rootPath: string | null | undefined, selectedPath: strin
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, "/")
-}
-
-function isMarkdownPath(path: string): boolean {
-  return /\.(md|mdx|markdown)$/i.test(path)
 }
 
 function MarkdownViewToggle({

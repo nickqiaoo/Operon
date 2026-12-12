@@ -61,7 +61,6 @@ import {
   type ChatTurnAdmission,
   type ChatTurnFinished,
 } from './chat-turn-lifecycle.js'
-import { buildCompactAwareView } from '../compact-service.js'
 
 // A server-delivered result must retain the launching chat's MCP context and
 // instructions. Weak keys follow SessionManager's session lifetime.
@@ -114,8 +113,6 @@ async function startChat(
   const latestPayloadMessage = normalizedMessages[normalizedMessages.length - 1]
   const latestUserMessage = findLatestUserMessage(normalizedMessages)
 
-  let dbHistory: UIMessage[] | undefined
-  let messagesForModel: UIMessage[] | undefined
   let chatRecord: ChatRecordState | undefined
   let continuation: AssistantContinuationState | null = null
 
@@ -124,22 +121,18 @@ async function startChat(
   // the stream id and persistence target must identify the same message.
   if (
     chatHistoryService && (payload.chatId ?? 0) > 0 &&
-    (providerId === 'custom' || latestPayloadMessage?.role === 'assistant')
+    latestPayloadMessage?.role === 'assistant'
   ) {
     const dbEntry = chatHistoryService.getChat(payload.chatId!)
-    dbHistory = normalizeUiMessagesFileAttachments(dbEntry.messages as UIMessage[])
+    const dbHistory = normalizeUiMessagesFileAttachments(dbEntry.messages as UIMessage[])
     const meta = existingChat
     if (!meta) {
       throw new Error(`Chat history not found for chatId=${payload.chatId}`)
     }
-
-    if (latestPayloadMessage?.role !== 'user') {
-      continuation = findLastAssistantMessage(dbHistory)
-      chatRecord = {
-        chatId: payload.chatId!,
-        sessionId: meta.sessionId,
-      }
-      if (providerId === 'custom') messagesForModel = buildCompactAwareView(dbHistory)
+    continuation = findLastAssistantMessage(dbHistory)
+    chatRecord = {
+      chatId: payload.chatId!,
+      sessionId: meta.sessionId,
     }
   }
 
@@ -148,18 +141,8 @@ async function startChat(
       chatId: payload.chatId ?? 0,
       sessionId: existingChat?.sessionId,
     }
-    if (providerId === 'custom') {
-      messagesForModel = buildCompactAwareView(
-        dbHistory && latestUserMessage ? [...dbHistory, latestUserMessage] : latestUserMessage ? [latestUserMessage] : []
-      )
-    }
   } else if (!chatRecord && normalizedMessages.length > 0) {
     chatRecord = prepareChatRecord(payload, rawMessages, sshEnvironment && { id: sshEnvironment.id, name: sshEnvironment.name }, additional)
-    if (providerId === 'custom') {
-      messagesForModel = buildCompactAwareView(
-        dbHistory && latestUserMessage ? [...dbHistory, latestUserMessage] : latestUserMessage ? [latestUserMessage] : []
-      )
-    }
   } else if (!chatRecord) {
     chatRecord = {
       chatId: payload.chatId ?? 0,
@@ -249,14 +232,10 @@ async function startChat(
   }
   request.abortController.signal.addEventListener('abort', () => session.runtime.abort(), { once: true })
 
-  if (!messagesForModel && dbHistory && providerId === 'custom') {
-    messagesForModel = buildCompactAwareView(dbHistory)
-  } else if (!messagesForModel) {
-    messagesForModel = normalizedMessages
-  }
-
-  const messages = messagesForModel.length > 0
-    ? mergeConsecutiveSameRole(await convertToModelMessages(messagesForModel))
+  // Every provider keeps its own session history (Operon's own `custom` agent
+  // included), so a turn hands the runtime only its latest user message.
+  const messages = normalizedMessages.length > 0
+    ? mergeConsecutiveSameRole(await convertToModelMessages(normalizedMessages))
     : []
   const checkpointMessageUid = await captureCheckpointIfNeeded({
     chatId,

@@ -80,6 +80,13 @@ it('spins for each provider and swaps its ring in place as readings arrive', asy
   expect(rail()).toEqual(['rail-usage-claude-code', 'rail-usage-codex', 'rail-usage-antigravity', 'rail-usage-grok']);
 });
 
+it('keeps the Grok ring visible when the full weekly budget remains', async () => {
+  await flush(() => finish.grok({ success: true, data: {
+    buckets: [{ group: 'Grok', label: 'Weekly limit remaining', remainingPercent: 100 }], fetchedAt: 1,
+  } }));
+  expect(container.querySelector('[data-testid="rail-usage-grok"]')?.getAttribute('aria-label')).toContain('100% left');
+});
+
 it('drops a provider that has nothing to report', async () => {
   await flush(() => finish.antigravity({ success: true, data: null }));
   await flush(() => finish.grok({ success: true, data: null }));
