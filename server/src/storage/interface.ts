@@ -115,6 +115,7 @@ export interface ChatStorageAdapter {
   /** Chats matching a full-text query, one row per chat (see storage/chat-search.ts). */
   searchChats(query: string, limit?: number): ChatSearchResult[]
   getChatEntry(chatId: number): ChatHistoryEntry | undefined
+  getVoiceCalls?(chatId: number): unknown[]
   /** Paginated message query — returns messages and hasMore flag */
   getChatMessages(chatId: number, opts?: { before?: number; limit?: number }): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined
   /** Lightweight metadata query — no messages loaded */

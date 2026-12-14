@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.6.23] - 2026-12-14
+
+### Added
+
+- Live voice chat in desktop conversations: enable Voice chat in Settings, choose Gemini 4 Live, GPT-Live 1.1, or Qwen Live with your preferred voice, and talk in real time from any existing or draft chat while handing off, steering, or cancelling agent tasks mid-call.
+
+### Changed
+
+- Every agent provider — including Operon's built-in custom agent — keeps its own session history, so turns pass only the latest user message instead of rebuilding local compaction views.
+- Hid the Apps entry from the sidebar outside the desktop app where native MCP App webviews are not available.
+- Refreshed Antigravity account usage after a quota reset window passes even while idle, and kept the Gemini weekly pool on the usage ring instead of substituting Claude's.
+- Swept the single-pool Grok usage ring counter-clockwise from the top to match the split provider rings, and treated an omitted usage percentage on an active Grok plan as 100% remaining.
+
+### Fixed
+
+- Folded away superseded mid-stream retry drafts in ACP and Antigravity turns so cut-off text and thoughts from retried steps do not remain in the reply or history.
+- Preserved rendered Markdown previews on mobile when jumping to a file link with a line number, and removed the redundant Apps entry from the mobile More screen.
+
 ## [1.6.22] - 2026-12-12
 
 ### Changed

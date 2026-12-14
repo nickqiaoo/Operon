@@ -7,7 +7,7 @@ import { isMacPlatform } from '@/lib/shortcuts/accelerator';
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
-import { Loader2, PaperclipIcon, Shield, Target, Zap } from 'lucide-react';
+import { ArrowUp, Loader2, PaperclipIcon, Shield, Target, Zap } from 'lucide-react';
 import { SteerIcon } from '@/components/icons/SteerIcon';
 
 import {
@@ -49,7 +49,10 @@ import { hasComposerDraft } from './chatInputState';
 import { hasNativeComposer } from '@/lib/native-composer';
 import { NativePromptComposer } from '@/components/mobile/NativeChatComposer';
 
+import { VoiceSlot, type VoiceBinding } from './VoiceChat';
+
 interface ChatInputAreaProps {
+  voice?: VoiceBinding;
   input: string;
   setInput: (val: string) => void;
   attachments: ReturnType<typeof usePromptInputAttachments>;
@@ -179,6 +182,7 @@ const btnCn =
   'h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-all hover:border-border/60 hover:bg-muted hover:text-foreground dark:hover:border-border/35 @max-[440px]:gap-1 @max-[440px]:has-[>svg]:px-2';
 
 export function ChatInputArea({
+  voice,
   input,
   setInput,
   attachments,
@@ -666,6 +670,7 @@ export function ChatInputArea({
   // Steer only shows once there is something to send; while it shows it is the
   // primary action and Stop steps back to ghost, so only one button is filled.
   const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0);
+  const voiceReady = !!voice && visible && !hasDraft && !isGenerating && !showSteer && !sendTime && !goalArmed && !changingEnvironment;
   const submitVariant = showSteer ? 'ghost' : 'brand';
   const submitDisabled = changingEnvironment || availableModels.length === 0 || (!hasDraft && !isGenerating);
   const submitTitle = availableModels.length === 0
@@ -1003,7 +1008,10 @@ export function ChatInputArea({
           {contextFraction != null && <ContextUsageIndicator fraction={contextFraction} />}
         </PromptInputTools>
         <div className="flex shrink-0 items-center gap-1.5">
-          <SchedulePicker value={sendTime} open={scheduleOpen} setOpen={setScheduleOpen} select={setSendTime} focusInput={() => textareaContainerRef.current?.querySelector('textarea')?.focus()} quotaAt={quotaAt} />
+          {voice && visible && <VoiceSlot {...voice} showTrigger={voiceReady} thinking={isGenerating} />}
+          <div className={cn("order-first", !sendTime && "peer-has-[[data-in-call]]:hidden")}>
+            <SchedulePicker value={sendTime} open={scheduleOpen} setOpen={setScheduleOpen} select={setSendTime} focusInput={() => textareaContainerRef.current?.querySelector('textarea')?.focus()} quotaAt={quotaAt} />
+          </div>
           {showSteer && (
             <PromptInputButton
               data-composer-submit
@@ -1024,7 +1032,7 @@ export function ChatInputArea({
               )}
             </PromptInputButton>
           )}
-          {!compactStopVisible && (
+          {!voiceReady && !compactStopVisible && (
             <PromptInputSubmit
               data-composer-submit
               data-testid="chat-submit"
@@ -1033,7 +1041,8 @@ export function ChatInputArea({
               status={sendTime ? 'ready' : status}
               onStop={() => void onStop()}
               variant={submitVariant}
-              className="shrink-0 rounded-lg"
+              sendIcon={voice ? <ArrowUp className="size-4" /> : undefined}
+              className={voice ? "shrink-0 rounded-full" : "shrink-0 rounded-lg"}
             />
           )}
         </div>

@@ -417,6 +417,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       typeof messageId === 'string' && /^[\w-]{1,128}$/.test(messageId) ? messageId : undefined
     const result = await aiService.injectIntoChat(chatId, content, normalizedTurnMessageId, {
       messageId: normalizedMessageId,
+      userFacing: true,
       mode: mode === 'followup' ? 'followup' : 'steer',
       files: Array.isArray(files)
         ? files.filter((file): file is FileUIPart => file?.type === 'file' && typeof file.url === 'string' && typeof file.mediaType === 'string')

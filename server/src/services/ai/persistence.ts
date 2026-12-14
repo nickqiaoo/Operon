@@ -4,6 +4,7 @@ import type { ChatMeta, ChatMetadata } from '../../types/chat.js'
 import { getChatStorage, getChatHistoryService } from './state.js'
 import { findLatestUserMessage } from './helpers.js'
 import type { SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
+import { isSupersededPart, stripSupersededParts } from '../../../../shared/superseded-part.js'
 
 /**
  * Remember the permission mode the person last sent with. The composer holds it
@@ -161,6 +162,7 @@ export const persistInjectedUserMessage = (
  * open text block; a tool waiting on approval) is rewritten on every save.
  */
 export const isSettledPart = (part: UIMessage['parts'][number]): boolean => {
+  if (isSupersededPart(part)) return false
   switch (part.type) {
     case 'text':
     case 'reasoning':
@@ -205,7 +207,9 @@ export function createReplyWriter(params: {
     save(message, sessionId) {
       const chatHistoryService = getChatHistoryService()
       if (!chatHistoryService || params.chatId <= 0) return { saved: false }
-      const toSave = mergeAssistantMetadata(message, params.assistantMetadata)
+      const cleaned = stripSupersededParts(message)
+      if (cleaned !== message) stored.clear()
+      const toSave = mergeAssistantMetadata(cleaned, params.assistantMetadata)
       for (const i of stored) if (i >= toSave.parts.length) stored.delete(i)
       const changed = [...toSave.parts.keys()].filter((i) => !stored.has(i))
       const result = chatHistoryService.putMessage(params.chatId, {

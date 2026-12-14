@@ -27,7 +27,7 @@ const ANTIGRAVITY: Antigravity = { success: true, data: {
   buckets: [{ group: 'Gemini Models', label: 'Weekly Limit Remaining', remainingPercent: 97 }], fetchedAt: 1,
 } };
 const GROK: Grok = { success: true, data: {
-  buckets: [{ group: 'Grok', label: 'Weekly limit remaining', remainingPercent: 40 }], plan: 'SuperGrok Lite', fetchedAt: 1,
+  buckets: [{ group: 'Grok', label: 'Weekly limit remaining', remainingPercent: 42 }], plan: 'SuperGrok Lite', fetchedAt: 1,
 } };
 
 let root: Root;
@@ -78,6 +78,24 @@ it('spins for each provider and swaps its ring in place as readings arrive', asy
   expect(rail()).toEqual(['rail-usage-claude-code', 'rail-usage-codex', 'rail-usage-antigravity', '…Grok']);
   await flush(() => finish.grok(GROK));
   expect(rail()).toEqual(['rail-usage-claude-code', 'rail-usage-codex', 'rail-usage-antigravity', 'rail-usage-grok']);
+});
+
+it('draws the remaining 42% on the left of the weekly ring', async () => {
+  await flush(() => finish.grok(GROK));
+  const ring = container.querySelector('[data-testid="rail-usage-grok"]');
+  expect(ring?.getAttribute('aria-label')).toContain('42% left');
+  const fill = ring?.querySelector('path[stroke-dasharray]');
+  await vi.waitFor(() => expect(fill?.getAttribute('stroke-dasharray')).toBe('42 200'));
+  // Both SVG semicircles must sweep counter-clockwise from the top.
+  const arcs = fill?.getAttribute('d')?.split(' A ').slice(1);
+  expect(arcs?.map(arc => arc.split(' ')[4])).toEqual(['0', '0']);
+});
+
+it('keeps the Grok ring visible when the full weekly budget remains', async () => {
+  await flush(() => finish.grok({ success: true, data: {
+    buckets: [{ group: 'Grok', label: 'Weekly limit remaining', remainingPercent: 100 }], fetchedAt: 1,
+  } }));
+  expect(container.querySelector('[data-testid="rail-usage-grok"]')?.getAttribute('aria-label')).toContain('100% left');
 });
 
 it('drops a provider that has nothing to report', async () => {

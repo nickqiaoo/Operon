@@ -46,6 +46,7 @@ import { HtmlRenderRenderer, isHtmlRenderResult } from './HtmlRenderFrame';
 import { ImageReadRenderer, imageReadPathOf, toolImagesOf } from './ImageReadRenderer';
 import { CodeProgramRenderer } from './CodeProgramRenderer';
 import { isCodeProgramTool } from './codeProgram';
+import type { DisplayMessage } from './voice-messages';
 import { UserMessageText } from './UserMessageText';
 import { PeerMessage } from './PeerMessage';
 import { extractPeerMessage } from '../utils/chatMetadata';
@@ -55,6 +56,7 @@ import type { SendToModel } from '../SendToButton';
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import { QuestionForm } from '@/components/ai-elements/question-form';
 import { textPartQuestion, textPartQuestionAnswer } from './textPartQuestion';
+import { isSupersededPart } from '@shared/superseded-part';
 
 const skillTagPattern = /\[skill:([\w-]+)\]/g;
 
@@ -128,7 +130,7 @@ export function AssistantMessageActions({
 type MessagePart = UIMessage['parts'][number];
 
 interface MessagePartRendererProps {
-  message: UIMessage;
+  message: DisplayMessage;
   part: MessagePart;
   partIndex: number;
   isStreamingMessage: boolean;
@@ -470,6 +472,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
 
   // Handle reasoning
   if (part.type === 'reasoning') {
+    if (isSupersededPart(part)) return null;
     return (
       <Reasoning
         key={`${message.id}-${partIndex}`}
@@ -540,6 +543,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
 
   // Handle text
   if (part.type !== 'text') return null;
+  if (isSupersededPart(part)) return null;
   const displayText = part.text || '';
   if (!displayText.trim()) return null;
   const question = message.role === 'assistant' ? textPartQuestion(message.parts, partIndex) : undefined;
@@ -643,7 +647,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
       {/* Assistant action row + turn footer render at the message level (see
           MessagesList) so they stay at the bottom even when the turn ends on a
           tool call. Only the user action row is anchored to its text part. */}
-      {message.role === 'user' && partIndex === lastTextPartIndex && (
+      {message.role === 'user' && !message.voiceLine && partIndex === lastTextPartIndex && (
         <MessageActions className="flex-row-reverse">
           <CopyButton text={text} onCopy={onCopy} />
           <SendToButton

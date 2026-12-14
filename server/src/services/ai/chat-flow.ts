@@ -23,6 +23,7 @@ import type {
   AssistantContinuationState,
   StartChatOptions,
 } from './types.js'
+import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
 import { latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
 import {
   resolveProviderId,
@@ -61,7 +62,6 @@ import {
   type ChatTurnAdmission,
   type ChatTurnFinished,
 } from './chat-turn-lifecycle.js'
-import { buildCompactAwareView } from '../compact-service.js'
 
 // A server-delivered result must retain the launching chat's MCP context and
 // instructions. Weak keys follow SessionManager's session lifetime.
@@ -79,7 +79,7 @@ const userFacingStreamError = (error: unknown): string =>
 async function startChat(
   payload: AiChatRequest,
   clientSignal: AbortSignal,
-  options: StartChatOptions,
+  options: ChatTurnOptions,
   stream: TurnStream,
 ) {
   const sessionManager = getSessionManager()
@@ -114,8 +114,6 @@ async function startChat(
   const latestPayloadMessage = normalizedMessages[normalizedMessages.length - 1]
   const latestUserMessage = findLatestUserMessage(normalizedMessages)
 
-  let dbHistory: UIMessage[] | undefined
-  let messagesForModel: UIMessage[] | undefined
   let chatRecord: ChatRecordState | undefined
   let continuation: AssistantContinuationState | null = null
 
@@ -124,22 +122,18 @@ async function startChat(
   // the stream id and persistence target must identify the same message.
   if (
     chatHistoryService && (payload.chatId ?? 0) > 0 &&
-    (providerId === 'custom' || latestPayloadMessage?.role === 'assistant')
+    latestPayloadMessage?.role === 'assistant'
   ) {
     const dbEntry = chatHistoryService.getChat(payload.chatId!)
-    dbHistory = normalizeUiMessagesFileAttachments(dbEntry.messages as UIMessage[])
+    const dbHistory = normalizeUiMessagesFileAttachments(dbEntry.messages as UIMessage[])
     const meta = existingChat
     if (!meta) {
       throw new Error(`Chat history not found for chatId=${payload.chatId}`)
     }
-
-    if (latestPayloadMessage?.role !== 'user') {
-      continuation = findLastAssistantMessage(dbHistory)
-      chatRecord = {
-        chatId: payload.chatId!,
-        sessionId: meta.sessionId,
-      }
-      if (providerId === 'custom') messagesForModel = buildCompactAwareView(dbHistory)
+    continuation = findLastAssistantMessage(dbHistory)
+    chatRecord = {
+      chatId: payload.chatId!,
+      sessionId: meta.sessionId,
     }
   }
 
@@ -148,18 +142,8 @@ async function startChat(
       chatId: payload.chatId ?? 0,
       sessionId: existingChat?.sessionId,
     }
-    if (providerId === 'custom') {
-      messagesForModel = buildCompactAwareView(
-        dbHistory && latestUserMessage ? [...dbHistory, latestUserMessage] : latestUserMessage ? [latestUserMessage] : []
-      )
-    }
   } else if (!chatRecord && normalizedMessages.length > 0) {
     chatRecord = prepareChatRecord(payload, rawMessages, sshEnvironment && { id: sshEnvironment.id, name: sshEnvironment.name }, additional)
-    if (providerId === 'custom') {
-      messagesForModel = buildCompactAwareView(
-        dbHistory && latestUserMessage ? [...dbHistory, latestUserMessage] : latestUserMessage ? [latestUserMessage] : []
-      )
-    }
   } else if (!chatRecord) {
     chatRecord = {
       chatId: payload.chatId ?? 0,
@@ -249,14 +233,10 @@ async function startChat(
   }
   request.abortController.signal.addEventListener('abort', () => session.runtime.abort(), { once: true })
 
-  if (!messagesForModel && dbHistory && providerId === 'custom') {
-    messagesForModel = buildCompactAwareView(dbHistory)
-  } else if (!messagesForModel) {
-    messagesForModel = normalizedMessages
-  }
-
-  const messages = messagesForModel.length > 0
-    ? mergeConsecutiveSameRole(await convertToModelMessages(messagesForModel))
+  // Every provider keeps its own session history (Operon's own `custom` agent
+  // included), so a turn hands the runtime only its latest user message.
+  const messages = normalizedMessages.length > 0
+    ? mergeConsecutiveSameRole(await convertToModelMessages(normalizedMessages))
     : []
   const checkpointMessageUid = await captureCheckpointIfNeeded({
     chatId,
@@ -330,9 +310,14 @@ async function startChat(
   if (chatId > 0) clearPendingApprovals(chatId)
   if (checkpointEnabled) beginAssistantMessage(chatId, assistantMessageId)
   stream.messageId = assistantMessageId
+  const input = latestUserInput(messages)
+  const autoNotice = (latestUserMessage?.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults
+  const user = options.userFacing && !autoNotice && latestPayloadMessage?.role === 'user' ? latestUserMessage : undefined
+  const background = user && chatId > 0 ? withVoiceBackground(getChatStorage(), chatId, user.id, input) : undefined
+  let awaitingInput = Boolean(user)
   const { done } = runAgentTurn(session.runtime, {
     requestId,
-    input: latestUserInput(messages),
+    input: background?.input ?? input,
     signal: request.abortController.signal,
     assistantMessageId,
     originalMessages: normalizedMessages,
@@ -341,6 +326,13 @@ async function startChat(
     onChunk: (chunk) => stream.publish(chunk),
     onError: userFacingStreamError,
     onPart: (part: RuntimeStreamPart) => {
+      if (part.type === 'error' || part.type === 'abort') awaitingInput = false
+      if (awaitingInput && user && !['start', 'start-step', 'message-metadata'].includes(part.type)
+        && !request.abortController.signal.aborted) {
+        awaitingInput = false
+        background?.accepted?.()
+        notifyTypedInput(chatId, user)
+      }
       if (part.type === 'error') turnError = 'error' in part ? String(part.error) : 'Agent execution failed'
       if (chatId > 0) observePendingInputPart(chatId, part, { userFacing: options?.notifyInbox === true })
       options?.onPart?.(part)
@@ -711,6 +703,12 @@ function afterUserFacingTurn(chatId: number, workspaceId: number | undefined): v
 export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptions = {}): Promise<ChatTurn> {
   payload = { ...payload, requestId: payload.requestId ?? randomUUID() }
   const requestId = payload.requestId!
+  const last = payload.messages.at(-1)
+  if (options.userFacing && payload.chatId && last?.role === 'user' &&
+    (last.metadata as { source?: string } | undefined)?.source !== 'voice') {
+    const saving = pendingVoiceSave(payload.chatId)
+    if (saving) await saving
+  }
   const admission = options.admission ?? 'force'
   // Exists before the turn is announced, so a surface that attaches the moment
   // it hears of the turn finds its stream. A turn kept off screen (compact's
@@ -744,6 +742,7 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
       ? startOutputTurn(payload, options.output, controller.signal, options, stream)
       : await startChat(payload, controller.signal, options, stream)
   } catch (err) {
+    stream.end()
     release()
     if (payload.chatId) {
       getSessionManager().finishRequest(payload.chatId, requestId)

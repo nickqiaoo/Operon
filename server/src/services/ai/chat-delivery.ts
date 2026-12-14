@@ -70,6 +70,7 @@ export async function deliverChatMessage(chatId: number, message: UIMessage, req
     if (requestedMode !== 'auto') throw new Error(`No active execution for ${requestedMode}`)
     try {
       await runChatTurn({ chatId, requestId, messages: [message], providerId: meta.providerId, modelId: meta.model,
+        serviceTier: meta.metadata?.chatRuntimeOptions?.serviceTier === 'fast' ? 'fast' : undefined,
         modeId: meta.metadata?.modeId, thinkingLevel: meta.thinkingLevel, workspaceId: meta.workspaceId },
       { userFacing: true, notifyInbox: true, admission: 'idle-only' })
     } catch (error) {

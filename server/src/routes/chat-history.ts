@@ -166,7 +166,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
 
   // POST /api/chat-history - create a chat, optionally with its first messages
   router.post('/', async (c) => {
-    const { messages = [], tp, title, workspaceId, model, providerId, thinkingLevel } = await c.req.json<{
+    const { messages = [], tp, title, workspaceId, model, providerId, thinkingLevel, modeId } = await c.req.json<{
       messages?: unknown[]
       tp?: string
       title?: string
@@ -174,6 +174,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
       model?: string
       providerId?: string
       thinkingLevel?: string
+      modeId?: string
     }>()
 
     if (!Array.isArray(messages) || !messages.every(isStoredChatMessage)) {
@@ -187,6 +188,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
       model,
       providerId,
       thinkingLevel,
+      ...(typeof modeId === 'string' && modeId ? { metadata: { modeId } } : {}),
       messages,
     })
     return c.json({ success: true, chatId })

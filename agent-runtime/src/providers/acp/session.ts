@@ -487,6 +487,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.config.parseUsage,
       this.config.parseContextTokens,
       this.contextWindows.get(this.currentModelId),
+      this.config.supersedeUnsettledMessage === true,
     )
     let resolveSettled!: () => void
     const settled = new Promise<void>((resolve) => { resolveSettled = resolve })

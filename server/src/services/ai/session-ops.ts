@@ -4,6 +4,7 @@ import { convertToModelMessages, type FileUIPart, type UIMessage } from 'ai'
 import { getRuntime, getSessionManager, getChatStorage, getProjectStorage } from './state.js'
 import { runSessionControl, supportsSessionControl } from './session-control.js'
 import { createSteerUserMessage } from './helpers.js'
+import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
 import { persistInjectedUserMessage } from './persistence.js'
 import { latestUserInput, normalizeUiMessagesFileAttachments } from './message-utils.js'
 import { isAgentOwnedChat } from '../channel/agent-orchestrator.js'
@@ -74,6 +75,7 @@ export async function injectIntoChat(
   turnMessageId?: string,
   options?: {
     message?: UIMessage
+    userFacing?: boolean
     expectedRequestId?: string
     /** Id for the steer message, chosen by the client so it can match the reply's `data-injected-input` part to it. */
     messageId?: string
@@ -83,6 +85,8 @@ export async function injectIntoChat(
   },
 ): Promise<ChatInjectionResult> {
   const sessionManager = getSessionManager()
+  const saving = options?.userFacing && pendingVoiceSave(chatId)
+  if (saving) await saving
   const trimmed = content.trim()
   const files = options?.files ?? []
   if (!trimmed && files.length === 0) {
@@ -122,9 +126,12 @@ export async function injectIntoChat(
     const steerId = options?.message?.id ?? options?.messageId ?? randomUUID()
     const base = createSteerUserMessage(trimmed, turnMessageId, steerId, files)
     // Attachments reach the agent the way a turn's own do: images inline, other files as path notes.
-    const input: AgentInput = files.length === 0
+    const original: AgentInput = files.length === 0
       ? trimmed
       : latestUserInput(await convertToModelMessages(normalizeUiMessagesFileAttachments([base])))
+    const userInput = options?.userFacing || (options?.message?.metadata as { source?: string } | undefined)?.source === 'voice'
+    const background = userInput ? withVoiceBackground(getChatStorage(), chatId, steerId, original) : undefined
+    const input = background?.input ?? original
     try {
       const receipt: InputDeliveryReceipt | undefined = await deliver.call(session.runtime, input, { id: steerId })
       // A provider that can only steer text takes images as a followup and says so here.
@@ -136,10 +143,12 @@ export async function injectIntoChat(
       await session.runtime.followup(input, { id: steerId })
     }
     accepted = true
+    background?.accepted?.()
     const generated = { ...base, metadata: { ...(base.metadata as Record<string, unknown> | undefined), deliveryMode: mode } }
     const steerMessage = options?.message
       ? { ...options.message, metadata: { ...options.message.metadata ?? {}, ...generated.metadata ?? {} } }
       : generated
+    if (userInput) notifyTypedInput(chatId, steerMessage)
     const persistResult = persistInjectedUserMessage(chatId, steerMessage)
     if (!persistResult.success) {
       return { success: false, delivery: 'accepted', error: persistResult.error ?? 'Failed to persist steer message' }

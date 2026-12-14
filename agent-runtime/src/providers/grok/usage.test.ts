@@ -27,6 +27,29 @@ describe('parseGrokBilling', () => {
     })
   })
 
+  it('shows a full weekly budget when Grok omits zero usage', () => {
+    const config = {
+      currentPeriod: billing.config.currentPeriod,
+      onDemandCap: { val: 0 },
+      onDemandUsed: { val: 0 },
+    }
+    const report = parseGrokBilling({ ...billing, config })
+    expect(report?.buckets).toEqual([{
+      group: 'Grok',
+      label: 'Weekly limit remaining',
+      remainingPercent: 100,
+      resetsAt: Date.parse(config.currentPeriod.end),
+    }])
+    expect(parseGrokBilling({ ...billing, config: { ...config, creditUsagePercent: 0 } })).toEqual(report)
+  })
+
+  it('does not infer zero from an incomplete plan or a malformed percentage', () => {
+    const { currentPeriod } = billing.config
+    expect(parseGrokBilling({ config: { currentPeriod } })?.buckets).toEqual([])
+    expect(parseGrokBilling({ ...billing, config: {} })?.buckets).toEqual([])
+    expect(parseGrokBilling({ ...billing, config: { currentPeriod, creditUsagePercent: null } })?.buckets).toEqual([])
+  })
+
   it('adds the on-demand budget only when the account has one', () => {
     const report = parseGrokBilling({
       ...billing,

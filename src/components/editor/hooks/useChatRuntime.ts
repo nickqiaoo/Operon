@@ -1,3 +1,4 @@
+import type { VoiceDraft } from '@shared/voice'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
 import { useChat } from '@ai-sdk/react'
@@ -151,7 +152,7 @@ export function useChatRuntime({
   const nodeId = backend.nodeId
   const [historyDbChatId, setHistoryDbChatId] = useState(dbChatId)
   const dbChatIdRef = useRef<number | undefined>(dbChatId)
-  const chatBodyRef = useRef<Record<string, unknown>>({})
+  const chatBodyRef = useRef<Partial<VoiceDraft> & { skipSnapshot?: boolean }>({})
 
   // Turn bookkeeping, used by the attach rule further down.
   /** The turn whose stream this surface holds, from X-Turn-Id on the POST or GET that brought it. */
@@ -280,10 +281,9 @@ export function useChatRuntime({
       const baseUrl = await backend.baseUrl()
       // Send only the current turn (from the last user message onward), not the
       // whole history. The server is the source of truth: it persists each turn and
-      // reconstructs context itself — stateful providers (claude/codex/cursor/
-      // copilot/opencode/gemini) resume by sessionId and only read the latest user
-      // message; the direct-API "custom" provider rebuilds from its own dbHistory.
-      // So resending the full array just wastes bandwidth (acutely over the mobile/
+      // reconstructs context itself — every provider (Operon's own "custom" agent
+      // included) keeps its own session history and only reads the latest user
+      // message. So resending the full array just wastes bandwidth (acutely over the mobile/
       // web broker tunnel). We keep messages from the last user message onward (not
       // strictly the last) so persistence still sees the user message and a
       // tool-approval continuation (assistant-last) still carries its turn.

@@ -35,6 +35,10 @@ export const isRasterImageFilePath = (filePath: string): boolean => {
   return mediaType !== null && mediaType !== "image/svg+xml"
 }
 
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|mdx|markdown)$/i.test(path)
+}
+
 export function filePreviewKind(path: string) {
   const extension = getFileExtension(path)
   if (isRasterImageFilePath(path)) return "image"

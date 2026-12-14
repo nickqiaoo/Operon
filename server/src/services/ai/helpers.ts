@@ -38,7 +38,7 @@ export const findLatestUserMessage = (messages: UIMessage[]): UIMessage | undefi
 
 export const findLastAssistantMessage = (messages: UIMessage[]): AssistantContinuationState | null => {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === 'assistant') {
+    if (messages[index]?.role === 'assistant' && messages[index].parts[0]?.type !== 'data-voice-call') {
       return {
         assistantIndex: index,
         assistantMessage: messages[index],

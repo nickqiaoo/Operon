@@ -1,4 +1,3 @@
-import type { UIMessage } from 'ai'
 
 // ---------------------------------------------------------------------------
 // Compression prompts — ported verbatim from Claude Code
@@ -113,34 +112,3 @@ const NO_TOOLS_TRAILER =
 export const COMPACT_PROMPT_TEXT: string =
   NO_TOOLS_PREAMBLE + BASE_COMPACT_PROMPT + NO_TOOLS_TRAILER
 
-// ---------------------------------------------------------------------------
-// Build the model-facing view of a chat by scanning for the most recent
-// compact summary marker.
-//
-// Compact runs produce an assistant message whose `metadata.compact === true`;
-// that message holds the rolled-up summary. Walking from the end backwards,
-// we find the most recent such marker and treat it as the new conversation
-// origin: rewrite it as a `user` turn and keep everything strictly after it.
-// Messages before that marker (including any earlier marker) are dropped
-// from the model's view — the underlying chat storage still holds the full
-// history for UI/audit.
-//
-// With no marker present the input is returned unchanged.
-// ---------------------------------------------------------------------------
-
-export function buildCompactAwareView(messages: UIMessage[]): UIMessage[] {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const m = messages[i]
-    if (m?.role !== 'assistant') continue
-    const flag = (m.metadata as { compact?: boolean } | undefined)?.compact
-    if (flag !== true) continue
-
-    const summaryAsUser: UIMessage = {
-      id: `compact-${m.id ?? 'summary'}`,
-      role: 'user',
-      parts: m.parts,
-    }
-    return [summaryAsUser, ...messages.slice(i + 1)]
-  }
-  return messages
-}

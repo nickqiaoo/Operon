@@ -1,87 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import type { ModelMessage, UIMessage } from 'ai'
-import { buildCompactAwareView } from './compact-service.js'
 import { applyApprovalResponseToHistory, mergeConsecutiveSameRole } from './ai.js'
 
-const textMessage = (
-  id: string,
-  role: 'user' | 'assistant',
-  text: string,
-  metadata?: Record<string, unknown>,
-): UIMessage => ({
+const textMessage = (id: string, role: 'user' | 'assistant', text: string): UIMessage => ({
   id,
   role,
-  ...(metadata ? { metadata } : {}),
   parts: [{ type: 'text', text }],
-})
-
-describe('buildCompactAwareView', () => {
-  it('returns the input unchanged when no compact marker is present', () => {
-    const history: UIMessage[] = [
-      textMessage('m1', 'user', 'hello'),
-      textMessage('m2', 'assistant', 'hi'),
-      textMessage('m3', 'user', 'second'),
-    ]
-    expect(buildCompactAwareView(history)).toEqual(history)
-  })
-
-  it('rewrites the marked assistant message as a user turn and drops anything before', () => {
-    const history: UIMessage[] = [
-      textMessage('m1', 'user', 'hello'),
-      textMessage('m2', 'assistant', 'hi'),
-      textMessage('m3', 'user', 'earlier request'),
-      textMessage('m4', 'assistant', 'earlier answer'),
-      textMessage('m5', 'assistant', 'SUMMARY', { compact: true }),
-      textMessage('m6', 'user', 'next turn'),
-    ]
-    const result = buildCompactAwareView(history)
-    expect(result).toHaveLength(2)
-    expect(result[0].role).toBe('user')
-    expect(result[0].id).toBe('compact-m5')
-    const firstPart = result[0].parts[0]
-    expect(firstPart.type).toBe('text')
-    if (firstPart.type === 'text') {
-      expect(firstPart.text).toBe('SUMMARY')
-    }
-    expect(result[1]).toEqual(history[5])
-  })
-
-  it('picks the most recent marker when several exist', () => {
-    const history: UIMessage[] = [
-      textMessage('m1', 'user', 'hello'),
-      textMessage('m2', 'assistant', 'old summary', { compact: true }),
-      textMessage('m3', 'user', 'more talk'),
-      textMessage('m4', 'assistant', 'new summary', { compact: true }),
-      textMessage('m5', 'user', 'next turn'),
-    ]
-    const result = buildCompactAwareView(history)
-    expect(result).toHaveLength(2)
-    expect(result[0].id).toBe('compact-m4')
-    const firstPart = result[0].parts[0]
-    if (firstPart.type === 'text') {
-      expect(firstPart.text).toBe('new summary')
-    }
-    expect(result[1].id).toBe('m5')
-  })
-
-  it('returns a single summary-as-user when the marker is the final message', () => {
-    const history: UIMessage[] = [
-      textMessage('m1', 'user', 'hello'),
-      textMessage('m2', 'assistant', 'SUMMARY', { compact: true }),
-    ]
-    const result = buildCompactAwareView(history)
-    expect(result).toHaveLength(1)
-    expect(result[0].role).toBe('user')
-    expect(result[0].id).toBe('compact-m2')
-  })
-
-  it('ignores non-assistant messages even when they carry the marker by accident', () => {
-    const history: UIMessage[] = [
-      textMessage('m1', 'user', 'hello', { compact: true }),
-      textMessage('m2', 'assistant', 'hi'),
-    ]
-    expect(buildCompactAwareView(history)).toEqual(history)
-  })
 })
 
 describe('mergeConsecutiveSameRole', () => {

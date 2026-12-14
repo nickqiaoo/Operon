@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
+import { requestRows } from './voice-messages';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { openExternalUrl } from '@/lib/open-external';
 import { cn } from '@/lib/utils';
@@ -101,7 +102,9 @@ interface UserMessageTextProps {
   className?: string;
 }
 
-export function UserMessageText({ text, className }: UserMessageTextProps) {
+export function UserMessageText({ text: original, className }: UserMessageTextProps) {
+  // Inline steers can arrive before the stored handoff and its full transcript.
+  const text = requestRows(original).reverse().find(row => row.role === 'user')?.text ?? original;
   const [expanded, setExpanded] = useState(false);
   const [overflowing, setOverflowing] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);

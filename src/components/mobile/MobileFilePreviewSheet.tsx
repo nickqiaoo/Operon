@@ -1,4 +1,5 @@
 import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
+import { isMarkdownPath } from "@/lib/file-preview"
 import { basename } from "@/lib/workspace-files"
 import { MobileSheet } from "./MobileSheet"
 
@@ -12,7 +13,7 @@ export interface MobileFilePreview {
 
 /**
  * A file a chat message cites, previewed in a sheet that rises over the chat.
- * Read-only: no toolbar, find, diff or line comments — just the file, at the line.
+ * Line jumps force source mode, and this sheet has no toggle back to rendered Markdown.
  */
 export function MobileFilePreviewSheet({
   preview,
@@ -35,7 +36,7 @@ export function MobileFilePreviewSheet({
         <FilePreviewPane
           selectedPath={preview.path}
           rootPath={rootPath}
-          gotoLine={preview.line}
+          gotoLine={isMarkdownPath(preview.path) ? undefined : preview.line}
           gotoNonce={preview.nonce}
           // null (not undefined) drops the pane's own header bar and toolbar.
           toolbarSlot={null}

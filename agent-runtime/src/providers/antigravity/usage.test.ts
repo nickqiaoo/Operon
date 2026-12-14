@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRuntimeContext } from '../../context.js'
 import { createAntigravityUsage, parseAntigravityUsage } from './usage.js'
 
@@ -41,7 +41,7 @@ describe('createAntigravityUsage', () => {
   beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'agy-usage-')) })
   afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
-  async function fixture() {
+  async function fixture(resetTime?: string) {
     const command = join(dir, 'agy')
     const log = join(dir, 'runs')
     const signedOut = join(dir, 'signed-out')
@@ -49,7 +49,7 @@ describe('createAntigravityUsage', () => {
 const fs = require('node:fs')
 fs.appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n')
 if (fs.existsSync(${JSON.stringify(signedOut)})) { console.error('Error: Please sign in to view account usage.'); process.exit(1) }
-console.log(${JSON.stringify(report([{ ...WEEKLY, remaining_fraction: 0.5 }]))})
+console.log(${JSON.stringify(report([{ ...WEEKLY, remaining_fraction: 0.5, reset_time: resetTime }]))})
 `, { mode: 0o700 })
     const usage = createAntigravityUsage(createRuntimeContext({ resolveBinary: () => command }))
     const runs = async () => (await readFile(log, 'utf8')).trim().split('\n')
@@ -63,6 +63,24 @@ console.log(${JSON.stringify(report([{ ...WEEKLY, remaining_fraction: 0.5 }]))})
     expect(await runs()).toEqual(['usage --json'])
     await usage.read({ force: true })
     expect(await runs()).toHaveLength(2)
+  })
+
+  it('refreshes idle usage after a reset and throttles repeated reads', async () => {
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      const { usage, runs } = await fixture(new Date(now + 300_000).toISOString())
+      await usage.read()
+      clock.mockReturnValue(now + 240_000)
+      await usage.read()
+      expect(await runs()).toHaveLength(1)
+      clock.mockReturnValue(now + 300_000)
+      await usage.read()
+      await usage.read()
+      expect(await runs()).toHaveLength(2)
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('drops the reading when signed out', async () => {

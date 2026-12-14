@@ -371,3 +371,123 @@ describe('AcpEventMapper', () => {
     const result = parts.find((p) => p.type === 'tool-result') as { output?: { output?: string } }
     expect(result?.output?.output).toBe('from content')
   })
+
+describe('AcpEventMapper supersedeUnsettledMessage', () => {
+  const chunk = (
+    sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk',
+    text: string,
+    messageId: string,
+  ): acp.SessionNotification['update'] =>
+    ({
+      sessionUpdate,
+      messageId,
+      content: { type: 'text', text },
+    }) as acp.SessionNotification['update']
+
+  const usage = (): acp.SessionNotification['update'] =>
+    ({
+      sessionUpdate: 'usage_update',
+      used: 1200,
+      size: 1_000_000,
+    }) as acp.SessionNotification['update']
+
+  const isSuperseded = (part: { providerMetadata?: unknown }): boolean => {
+    const runtime = (part.providerMetadata as { runtime?: { superseded?: unknown } } | undefined)?.runtime
+    return runtime?.superseded === true
+  }
+
+  it('marks earlier unfinished text and thought superseded on mid-stream retry and strips leading \\n\\n', () => {
+    const mapper = new AcpEventMapper('sess-agy', 'gemini-4-neon', [], undefined, undefined, undefined, true)
+    mapper.startStep()
+
+    const p1 = mapper.handleUpdate(chunk('agent_thought_chunk', 'draft thought', 'step-10'))
+    const p2 = mapper.handleUpdate(chunk('agent_message_chunk', 'First partial answer that cut off', 'step-10'))
+    const firstThoughtId = (p1.find((p) => p.type === 'reasoning-start') as { id: string }).id
+    const firstTextId = (p2.find((p) => p.type === 'text-start') as { id: string }).id
+
+    // Mid-stream EOF retry: new step arrives without usage_update or tool_call.
+    const p3 = mapper.handleUpdate(chunk('agent_thought_chunk', 'retry thought', 'step-12'))
+    const supersededTextEnd = p3.find((p) => p.type === 'text-end') as { id: string; providerMetadata?: unknown }
+    const supersededReasoningEnd = p3.find((p) => p.type === 'reasoning-end') as { id: string; providerMetadata?: unknown }
+    expect(supersededTextEnd?.id).toBe(firstTextId)
+    expect(isSuperseded(supersededTextEnd)).toBe(true)
+    expect(supersededReasoningEnd?.id).toBe(firstThoughtId)
+    expect(isSuperseded(supersededReasoningEnd)).toBe(true)
+
+    // agy's AgentTextPrefix prepends "\n\n" on the new step's first text chunk.
+    const p4 = mapper.handleUpdate(chunk('agent_message_chunk', '\n\nSecond partial', 'step-12'))
+    const retryDelta = p4.find((p) => p.type === 'text-delta') as { id: string; text: string }
+    expect(retryDelta.id).not.toBe(firstTextId)
+    expect(retryDelta.text).toBe('Second partial')
+
+    // Another retry right after, directly emitting text without thought.
+    const p5 = mapper.handleUpdate(chunk('agent_message_chunk', '\n\nFinal clean answer.', 'step-14'))
+    const secondSupersededEnd = p5.find((p) => p.type === 'text-end') as { id: string; providerMetadata?: unknown }
+    expect(secondSupersededEnd?.id).toBe(retryDelta.id)
+    expect(isSuperseded(secondSupersededEnd)).toBe(true)
+    const finalDelta = p5.find((p) => p.type === 'text-delta') as { id: string; text: string }
+    expect(finalDelta.text).toBe('Final clean answer.')
+
+    // Final response settles with usage_update and normal finalize.
+    mapper.handleUpdate(usage())
+    const done = mapper.finalize('end_turn')
+    const finalEnd = done.find((p) => p.type === 'text-end') as { id: string; providerMetadata?: unknown }
+    expect(finalEnd?.id).toBe(finalDelta.id)
+    expect(isSuperseded(finalEnd)).toBe(false)
+  })
+
+  it('does not supersede a step that settled with usage_update, even if trailing chunks of that same step follow', () => {
+    const mapper = new AcpEventMapper('sess-agy-settled', 'gemini-4-neon', [], undefined, undefined, undefined, true)
+    mapper.startStep()
+
+    mapper.handleUpdate(chunk('agent_message_chunk', 'Part one', 'step-10'))
+    mapper.handleUpdate(usage())
+    // agy sends usage_update before flushing the step's last delta in the same snapshot.
+    mapper.handleUpdate(chunk('agent_message_chunk', ' complete.', 'step-10'))
+
+    const nextStep = mapper.handleUpdate(chunk('agent_message_chunk', '\n\nPart two.', 'step-12'))
+    const prevEnd = nextStep.find((p) => p.type === 'text-end') as { providerMetadata?: unknown }
+    expect(isSuperseded(prevEnd)).toBe(false)
+    const nextDelta = nextStep.find((p) => p.type === 'text-delta') as { text: string }
+    expect(nextDelta.text).toBe('\n\nPart two.')
+  })
+
+  it('never supersedes text emitted before a tool call, and only supersedes retries after it', () => {
+    const mapper = new AcpEventMapper('sess-agy-tool', 'gemini-4-neon', [], undefined, undefined, undefined, true)
+    mapper.startStep()
+
+    const beforeTool = mapper.handleUpdate(chunk('agent_message_chunk', 'Checking files...', 'step-10'))
+    const beforeToolId = (beforeTool.find((p) => p.type === 'text-start') as { id: string }).id
+
+    const toolParts = mapper.handleUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 't1',
+      title: 'Read',
+      kind: 'read',
+      status: 'completed',
+      rawInput: { path: 'a.ts' },
+      content: [{ type: 'content', content: { type: 'text', text: 'ok' } }],
+    } as acp.SessionNotification['update'])
+    const beforeToolEnd = toolParts.find((p) => p.type === 'text-end') as { id: string; providerMetadata?: unknown }
+    expect(beforeToolEnd?.id).toBe(beforeToolId)
+    expect(isSuperseded(beforeToolEnd)).toBe(false)
+
+    // After the tool call, step-12 drops mid-stream and step-14 retries it.
+    mapper.handleUpdate(chunk('agent_message_chunk', 'Halfway ', 'step-12'))
+    const retryParts = mapper.handleUpdate(chunk('agent_message_chunk', '\n\nClean final.', 'step-14'))
+    const retriedEnd = retryParts.find((p) => p.type === 'text-end') as { providerMetadata?: unknown }
+    expect(isSuperseded(retriedEnd)).toBe(true)
+    const retryDelta = retryParts.find((p) => p.type === 'text-delta') as { text: string }
+    expect(retryDelta.text).toBe('Clean final.')
+  })
+
+  it('leaves messageId changes untouched when supersedeUnsettledMessage is disabled', () => {
+    const mapper = new AcpEventMapper('sess-other', 'grok-4.5', [])
+    mapper.startStep()
+
+    mapper.handleUpdate(chunk('agent_message_chunk', 'First ', 'step-1'))
+    const second = mapper.handleUpdate(chunk('agent_message_chunk', 'Second', 'step-2'))
+    expect(second.some((p) => p.type === 'text-end')).toBe(false)
+    expect((second.find((p) => p.type === 'text-delta') as { text: string }).text).toBe('Second')
+  })
+})

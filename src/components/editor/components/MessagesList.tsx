@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import type { FileUIPart, UIMessage } from 'ai';
 import { memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
+import type { DisplayMessage } from './voice-messages';
 import { CornerDownRight } from 'lucide-react';
 import { ToolDetachContext } from './tool-detach-context';
 import { Message, MessageContent, MessageResponse, PHONE_REPLY_TEXT_MD } from '@/components/ai-elements/message';
@@ -49,6 +50,7 @@ import { useChatDisplayStore } from '@/stores/chat-display-store';
 import { TurnWorkFold } from './TurnWorkFold';
 import { turnDurationMs } from './turn-duration';
 import { ApprovalOptionsProvider, approvalOptionsOf } from './approval-options';
+import { isSupersededPart } from '@shared/superseded-part';
 
 type MessagePart = UIMessage['parts'][number];
 type AttachmentPart = Extract<MessagePart, { type: 'file' | 'source-document' }>;
@@ -57,7 +59,8 @@ type TextPart = Extract<MessagePart, { type: 'text' }>;
 const isAttachmentPart = (part: MessagePart): part is AttachmentPart =>
   part.type === 'file' || part.type === 'source-document';
 
-const isTextPart = (part: MessagePart): part is TextPart => part.type === 'text';
+const isTextPart = (part: MessagePart): part is TextPart =>
+  part.type === 'text' && !isSupersededPart(part);
 
 const getMessageText = (message: UIMessage) =>
   (message.parts ?? [])
@@ -214,7 +217,7 @@ interface MessagesListProps {
 }
 
 interface MessageItemProps {
-  message: UIMessage;
+  message: DisplayMessage;
   scrollAnchor: boolean;
   archivedSteers?: readonly UIMessage[];
   isStreamingMessage: boolean;
@@ -465,7 +468,7 @@ const MessageItem = memo(function MessageItem({
 
   const activeStreamingPartIndex = isStreamingMessage
     ? sortedParts.reduce((lastIndex, part, partIndex) => {
-        if (childIndices.has(partIndex) || part.type === 'step-start') {
+        if (childIndices.has(partIndex) || part.type === 'step-start' || isSupersededPart(part)) {
           return lastIndex;
         }
         return partIndex;
@@ -569,6 +572,7 @@ const MessageItem = memo(function MessageItem({
       // rows carry content-visibility, whose paint containment clips overflow.
       className={cn(
         'space-y-1 phone:space-y-3',
+        message.voiceLine && 'py-2',
         automatedRail && 'relative -mt-1 pt-1 pl-6 before:absolute before:inset-y-0 before:left-[7.5px] before:w-px before:bg-border/50 dark:before:bg-border/35',
         railContinues === 'notice' && '-mb-1 pb-3',
         railContinues === 'reply' && '-mb-1 pb-1',
@@ -576,6 +580,13 @@ const MessageItem = memo(function MessageItem({
       ref={rowRef}
       style={deferOffscreen && !measureBeforeDefer ? OFFSCREEN_DEFER_STYLE : LIVE_ROW_STYLE}
     >
+      {message.voiceReview && (
+        <div className="text-right text-xs text-amber-600 dark:text-amber-400">
+          {message.voiceReview === 'uncertain'
+            ? <FormattedMessage id="voice.unknown" defaultMessage="Delivery uncertain. Check Chat before retrying." />
+            : <FormattedMessage id="voice.unsent" defaultMessage="Not sent" />}
+        </div>
+      )}
       {sortedParts.length > 0 ? (
         (() => {
           const segments = segmentMessageParts(sortedParts, childIndices, activeStreamingPartIndex, standalone);
@@ -657,14 +668,14 @@ const MessageItem = memo(function MessageItem({
       {/* The assistant action row and the turn footer (diff card / rewound
           indicator) live here — after every part — so they always sit at the
           bottom of the turn, even when it ends on a tool call rather than a text
-          block. The action row renders under EVERY assistant message (except the
-          one actively streaming); the turn footer is turn-level, so it stays
+          block. Spoken lines, automated replies and streaming messages omit
+          the action row. The turn footer is turn-level, so it stays
           gated on isLastAssistantInRound. Order: action row hugs the response
           text, then the turn footer sits below it. */}
       {showReplyImages && (
         <ReplyImageGallery text={lastTextPart?.text ?? getMessageText(message)} toolImages={replyToolImages} />
       )}
-      {message.role === 'assistant' && !isStreamingMessage && !isAutomatedTurn && (
+      {message.role === 'assistant' && !isStreamingMessage && !isAutomatedTurn && !message.voiceLine && (
         <AssistantMessageActions
           text={getFilteredMessageText(message)}
           onCopy={onCopy}
@@ -777,7 +788,8 @@ export const MessagesList = memo(function MessagesList({
     let lastUserMessageId: string | undefined;
 
     for (let index = 0; index < messages.length; index += 1) {
-      const message = messages[index];
+      const message: DisplayMessage = messages[index];
+      if (message.voiceLine === 'transcript') continue;
       ids[index] = message.role === 'assistant' ? lastUserMessageId : undefined;
       if (message.role === 'user') {
         lastUserMessageId = message.id;
@@ -825,7 +837,8 @@ export const MessagesList = memo(function MessagesList({
     let latestAssistantInRoundFound = false;
 
     for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const message = messages[index];
+      const message: DisplayMessage = messages[index];
+      if (message.voiceLine === 'transcript') continue;
       if (message.role === 'user') {
         latestAssistantInRoundFound = false;
         continue;
@@ -873,6 +886,9 @@ export const MessagesList = memo(function MessagesList({
   }, []);
 
   const lastMessageIndex = messages.length - 1;
+  // A live transcript can grow below a still-streaming tool response.
+  let agentIndex = lastMessageIndex;
+  while (agentIndex >= 0 && (messages[agentIndex] as DisplayMessage).voiceLine === 'transcript') agentIndex--;
 
   // Messages that now sit before the one this list last rendered first were just
   // loaded from older history: those mount deferred (see PENDING_MOUNT_STYLE). The
@@ -894,14 +910,14 @@ export const MessagesList = memo(function MessagesList({
   // `content-visibility`: the fold measures its content the moment it opens, and a row
   // still waiting to mount or not yet laid out counts as its 240px placeholder, so the
   // open animation ran to the estimate and snapped back.
-  const renderItem = (message: UIMessage, index: number, inFold = false) => (
+  const renderItem = (message: DisplayMessage, index: number, inFold = false) => (
     <MessageItem
       key={message.id}
       message={message}
       scrollAnchor={message.id === scrollAnchorId}
       archivedSteers={archivedPresentation.steersByUserMessageId.get(message.id)}
-      isStreamingMessage={status === 'streaming' && index === lastMessageIndex}
-      detachableIds={index === lastMessageIndex ? detachableIds : NO_DETACHABLE}
+      isStreamingMessage={!!message.voiceStreaming || (status === 'streaming' && index === agentIndex)}
+      detachableIds={index === agentIndex ? detachableIds : NO_DETACHABLE}
       isLastAssistantInRound={lastAssistantInRoundIds.has(message.id)}
       isAutomatedTurn={triggerOfReplyAt(index) !== undefined}
       automatedRail={triggerOfReplyAt(index) === 'notice'}
@@ -940,7 +956,9 @@ export const MessagesList = memo(function MessagesList({
       onUndoRewind={onUndoRewind}
       onAnswerQuestion={onAnswerQuestion}
       questionAnswers={questionAnswers}
-      questionAnswer={index < lastMessageIndex ? (messages[index + 1].role === 'user' ? getMessageText(messages[index + 1]) : '') : undefined}
+      questionAnswer={index < lastMessageIndex && (messages[index + 1] as DisplayMessage).voiceLine !== 'transcript'
+        ? (messages[index + 1].role === 'user' ? getMessageText(messages[index + 1]) : '')
+        : undefined}
     />
   );
 
