@@ -104,6 +104,54 @@ describe('runAgentTurn checkpoints', () => {
     }
     expect(await run(true)).toEqual(await run(false))
   })
+
+  it('strips superseded retry drafts from checkpoints and the final message', async () => {
+    const session: AgentSession = {
+      id: undefined,
+      async *send(): AsyncIterable<RuntimeStreamPart> {
+        yield part({ type: 'start' })
+        yield part({ type: 'start-step', request: {}, warnings: [] })
+        yield part({ type: 'reasoning-start', id: 'r1' })
+        yield part({ type: 'reasoning-delta', id: 'r1', text: 'cut thought' })
+        yield part({ type: 'text-start', id: 't1' })
+        yield part({ type: 'text-delta', id: 't1', text: 'cut off draft' })
+        yield part({ type: 'text-end', id: 't1', providerMetadata: { runtime: { superseded: true } } })
+        yield part({ type: 'reasoning-end', id: 'r1', providerMetadata: { runtime: { superseded: true } } })
+        yield part({ type: 'text-start', id: 't2' })
+        yield part({ type: 'text-delta', id: 't2', text: 'Clean retry answer.' })
+        yield part({ type: 'text-end', id: 't2' })
+        yield part({
+          type: 'finish-step',
+          finishReason: 'stop',
+          usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+          response: { id: 'r', timestamp: new Date(0), modelId: 'm' },
+          providerMetadata: undefined,
+        })
+        yield part({ type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } })
+      },
+      abort() {},
+      async close() {},
+      respond: () => false,
+    }
+
+    const checkpoints: UIMessage[] = []
+    const { message } = await runAgentTurn(session, {
+      requestId: 'r-superseded',
+      input: '',
+      signal: new AbortController().signal,
+      assistantMessageId: 'a-superseded',
+      originalMessages: [],
+      onCheckpoint: (snapshot) => {
+        checkpoints.push(snapshot)
+      },
+    }).done
+
+    expect(message.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text)).toEqual(['Clean retry answer.'])
+    expect(message.parts.filter((p) => p.type === 'reasoning')).toEqual([])
+    for (const snapshot of checkpoints) {
+      expect(snapshot.parts.some((p) => p.type === 'text' && p.text === 'cut off draft')).toBe(false)
+    }
+  })
 })
 
 describe('runAgentTurn drives itself', () => {

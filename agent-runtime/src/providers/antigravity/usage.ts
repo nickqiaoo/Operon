@@ -13,9 +13,8 @@ import { ANTIGRAVITY_CONFIG as config } from './config.js'
  * it was asked about. The subcommand runs no turn and, signed out, fails
  * instead of opening a login page.
  *
- * Each read starts a process, so beyond the first one it only re-reads while a
- * conversation holds the agent: with nobody spending quota from operon, the
- * last reading stands.
+ * Each read starts a process. While idle, reuse the last report until a
+ * quota window resets, even if no conversation holds the agent.
  */
 
 /** One quota bucket, as the CLI reports it (e.g. "Weekly Limit Remaining" of "Gemini Models"). */
@@ -135,9 +134,13 @@ export function createAntigravityUsage(ctx: RuntimeContext) {
     /** The last reading when fresh, otherwise a new one; null when there is none. `force` always re-reads. */
     async read(options?: { force?: boolean }): Promise<AcpAccountUsage | null> {
       if (inFlight) return inFlight
-      const fresh = Date.now() - attemptedAt < FRESH_MS || !hasRunningAcpConnection(config.providerId)
-      if (!options?.force && attemptedAt > 0 && fresh) return cached
-      attemptedAt = Date.now()
+      const now = Date.now()
+      if (!options?.force && attemptedAt > 0) {
+        if (now - attemptedAt < FRESH_MS) return cached
+        const resetDue = cached?.buckets.some(({ resetsAt }) => resetsAt !== undefined && resetsAt <= now)
+        if (!resetDue && !hasRunningAcpConnection(config.providerId)) return cached
+      }
+      attemptedAt = now
       const read = refresh()
       inFlight = read
       try {

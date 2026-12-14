@@ -26,6 +26,18 @@ const storage = {
   }),
 } as unknown as Storage
 
+it('creates a voice-first chat with the selected workspace and agent settings', async () => {
+  const createChat = vi.fn(() => 23)
+  const response = await chatHistoryRoutes({ ...storage, createChat }).request('/', {
+    method: 'POST',
+    body: JSON.stringify({ workspaceId: 1, providerId: 'codex', model: 'test', modeId: 'auto', thinkingLevel: 'high' }),
+  })
+  expect(await response.json()).toEqual({ success: true, chatId: 23 })
+  expect(createChat).toHaveBeenCalledWith(expect.objectContaining({
+    tp: 'chat', workspaceId: 1, providerId: 'codex', model: 'test', metadata: { modeId: 'auto' }, thinkingLevel: 'high', messages: [],
+  }))
+})
+
 describe('GET /chat-history/:chatId', () => {
   it('returns the mode the chat last ran in, so it reopens in it', async () => {
     const response = await chatHistoryRoutes(storage).request('/7?limit=50')

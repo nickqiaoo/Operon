@@ -5,7 +5,7 @@ import { bindFile } from './file-bridge'
 import type { AppFile } from '@/lib/mcp-app-queries'
 import { openWorkspaceFilePreview } from '@/lib/workspace-file-preview'
 import { useProjectStore } from '@/stores/project-store'
-import { routeAppLink } from '@/lib/mcp-app-navigation'
+import { hasMcpAppWebview, routeAppLink } from '@/lib/mcp-app-navigation'
 import { Z_FULL_PAGE } from '@/lib/z-index'
 import { Button } from '@/components/ui/button'
 import { Minimize2 } from 'lucide-react'
@@ -114,7 +114,7 @@ export default function McpAppFrame({
 }) {
   const { location, displayMode } = requestedMount
   const mount = useMemo(() => ({ location, displayMode }), [location, displayMode])
-  const hasDesktopWebview = typeof window !== 'undefined' && !!window.electronAPI?.mcpApp
+  const hasDesktopWebview = hasMcpAppWebview()
   const useWebview = mount.location !== 'inline' && hasDesktopWebview
   const desktopOnlyUnsupported = mount.location !== 'inline' && !hasDesktopWebview
   const webviewInstanceId = useId()

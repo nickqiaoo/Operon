@@ -20,6 +20,7 @@
 // which message it is rebuilding.
 
 import type { UIMessageChunk } from 'ai'
+import { isSupersededPart } from '../../../../shared/superseded-part.js'
 
 type Field = 'delta' | 'inputTextDelta'
 
@@ -72,14 +73,39 @@ function dataPartKey(chunk: UIMessageChunk): string | undefined {
 
 type Mutable = Record<string, unknown>
 
+/** Text/reasoning part key for tracking slots that may be superseded on retry. */
+function revocablePartKey(chunk: UIMessageChunk): string | undefined {
+  switch (chunk.type) {
+    case 'text-start':
+    case 'text-delta':
+    case 'text-end':
+      return `text:${chunk.id}`
+    case 'reasoning-start':
+    case 'reasoning-delta':
+    case 'reasoning-end':
+      return `reasoning:${chunk.id}`
+    default:
+      return undefined
+  }
+}
+
 export class ChunkFold {
   /** Folded chunks in stream order; null where a chunk was superseded. Owned copies — never shared out. */
   private slots: Array<UIMessageChunk | null> = []
   private openDeltas = new Map<string, number>()
+  private partSlots = new Map<string, number[]>()
   private preliminaryOutputs = new Map<string, number>()
   private dataParts = new Map<string, number>()
 
+  private trackSlot(key: string | undefined, index: number): void {
+    if (!key) return
+    const list = this.partSlots.get(key)
+    if (list) list.push(index)
+    else this.partSlots.set(key, [index])
+  }
+
   add(chunk: UIMessageChunk): void {
+    const revocableKey = revocablePartKey(chunk)
     const delta = deltaTarget(chunk)
     if (delta) {
       const piece = (chunk as Mutable)[delta.field]
@@ -92,13 +118,26 @@ export class ChunkFold {
         if (providerMetadata != null) slot.providerMetadata = providerMetadata
         return
       }
-      this.openDeltas.set(delta.key, this.slots.length)
+      const slotIndex = this.slots.length
+      this.openDeltas.set(delta.key, slotIndex)
+      this.trackSlot(revocableKey, slotIndex)
       this.slots.push({ ...chunk })
       return
     }
 
     const boundary = boundaryKey(chunk)
     if (boundary) this.openDeltas.delete(boundary)
+
+    if ((chunk.type === 'text-end' || chunk.type === 'reasoning-end') && revocableKey) {
+      const slots = this.partSlots.get(revocableKey)
+      this.partSlots.delete(revocableKey)
+      if (isSupersededPart(chunk)) {
+        if (slots) {
+          for (const slotIndex of slots) this.slots[slotIndex] = null
+        }
+        return
+      }
+    }
 
     if (isToolOutput(chunk)) {
       const earlier = this.preliminaryOutputs.get(chunk.toolCallId)
@@ -120,6 +159,9 @@ export class ChunkFold {
       this.dataParts.set(dataKey, this.slots.length)
     }
 
+    if (chunk.type === 'text-start' || chunk.type === 'reasoning-start') {
+      this.trackSlot(revocableKey, this.slots.length)
+    }
     this.slots.push({ ...chunk })
   }
 

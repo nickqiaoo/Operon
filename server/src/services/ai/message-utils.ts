@@ -2,6 +2,7 @@ import type { ModelMessage, UIMessage } from 'ai'
 import type { AgentInput } from '@operon/agent-runtime'
 import type { FileMessagePartWithContent } from './types.js'
 import { getAttachment, parseAttachmentUrl } from '../attachment-store.js'
+import { isSupersededPart } from '../../../../shared/superseded-part.js'
 
 /**
  * Merge consecutive same-role messages into a single message. When a turn's
@@ -97,7 +98,7 @@ export function appendTurnReminder(messages: UIMessage[], reminder: string): UIM
 export function extractAssistantText(message: UIMessage): string {
   let text = ''
   for (const part of message.parts ?? []) {
-    if (part.type === 'text') text += part.text
+    if (part.type === 'text' && !isSupersededPart(part)) text += part.text
   }
   return text.trim()
 }
@@ -166,7 +167,7 @@ export function inputText(input: AgentInput): string {
 /** The reply's text, flattened and cut for a notification body. */
 export function replySnippet(message: UIMessage): string | undefined {
   const text = message.parts
-    .map((p) => (p.type === 'text' ? p.text : ''))
+    .map((p) => (p.type === 'text' && !isSupersededPart(p) ? p.text : ''))
     .join('')
     .replace(/\s+/g, ' ')
     .trim()

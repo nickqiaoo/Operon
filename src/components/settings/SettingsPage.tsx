@@ -4,6 +4,8 @@ import { openExternalUrl } from "@/lib/open-external"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { ArrowLeft, Palette, Server, Brain, Plug, Sparkles, Cpu, MessageSquare, MessageCircle, Github, Cloud, Globe, MonitorCog, Puzzle } from "lucide-react"
 import { LinearIcon } from "@/components/icons/LinearIcon"
+import { AudioLines } from "lucide-react"
+import { VoiceSettingsTab } from "./VoiceSettingsTab"
 import { ProvidersTab } from "./ProvidersTab"
 import { RepoDetail } from "./RepoDetail"
 import { McpSettings } from "./McpSettings"
@@ -82,6 +84,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             tabs: [
                 // Model access first: nothing else works until a provider is set up.
                 { id: "providers", label: <FormattedMessage id="settings.tab.providers" defaultMessage="AI Providers" />, icon: Cpu },
+                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "voice", label: <FormattedMessage id="voice.title" defaultMessage="Voice chat" />, icon: AudioLines }]),
                 { id: "appearance", label: <FormattedMessage id="settings.tab.appearance" defaultMessage="Appearance" />, icon: Palette },
                 { id: "notifications", label: <FormattedMessage id="settings.tab.notifications" defaultMessage="Notifications" />, icon: Bell },
                 { id: "shortcuts", label: <FormattedMessage id="settings.tab.shortcuts" defaultMessage="Keyboard shortcuts" />, icon: Keyboard },
@@ -270,6 +273,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                         />
                     ) : (
                         <>
+                            {activeTab === "voice" && <VoiceSettingsTab />}
                             {activeTab === "appearance" && <AppearanceTab />}
                             {activeTab === "notifications" && <NotificationTab />}
                             {activeTab === "shortcuts" && <KeyboardShortcutsSettings />}

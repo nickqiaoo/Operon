@@ -4,6 +4,7 @@ import { isCompactEligible, standsOutOfProgram } from './isCompactEligible';
 import type { ToolPartLike } from '../toolName';
 import { isCodeProgramTool, programToolCallIdOf } from '../codeProgram';
 import { APPROVAL_OPTIONS_PART } from '../approval-options';
+import { isSupersededPart } from '@shared/superseded-part';
 
 type MessagePart = UIMessage['parts'][number];
 
@@ -73,12 +74,13 @@ export function segmentMessageParts(
 
     const part = parts[i];
 
-    // step-start, approval options data, and blank text parts never render —
-    // skip without breaking the run. (Keep the active streaming index as a
-    // segment so steer injection fires.)
+    // step-start, approval options data, superseded retry drafts, and blank
+    // text parts never render — skip without breaking the run. (Keep the active
+    // streaming index as a segment so steer injection fires.)
     if (
       part.type === 'step-start' ||
       part.type === APPROVAL_OPTIONS_PART ||
+      isSupersededPart(part) ||
       (isBlankTextPart(part) && i !== activeIndex)
     ) continue;
 

@@ -133,4 +133,32 @@ describe('turn stream', () => {
     turn.publish(reply[1]!) // ignored: the turn is over
     expect(await collect(turn.subscribe())).toEqual([reply[0]])
   })
+
+  it('drops superseded text and reasoning parts from the folded snapshot', async () => {
+    const turn = new TurnStream('t1', 'm1')
+    const chunks: UIMessageChunk[] = [
+      { type: 'start', messageId: 'm1' },
+      { type: 'start-step' },
+      { type: 'reasoning-start', id: 'r1' },
+      { type: 'reasoning-delta', id: 'r1', delta: 'dropped thought' },
+      { type: 'text-start', id: 't1' },
+      { type: 'text-delta', id: 't1', delta: 'halfway answer' },
+      { type: 'text-end', id: 't1', providerMetadata: { runtime: { superseded: true } } },
+      { type: 'reasoning-end', id: 'r1', providerMetadata: { runtime: { superseded: true } } },
+      { type: 'text-start', id: 't2' },
+      { type: 'text-delta', id: 't2', delta: 'final answer' },
+      { type: 'text-end', id: 't2' },
+      { type: 'finish-step' },
+      { type: 'finish' },
+    ]
+    for (const chunk of chunks) turn.publish(chunk)
+    turn.end()
+
+    const snapshot = await collect(turn.subscribe())
+    expect(snapshot.filter((c) => c.type === 'text-delta')).toEqual([{ type: 'text-delta', id: 't2', delta: 'final answer' }])
+    expect(snapshot.filter((c) => c.type === 'reasoning-delta')).toEqual([])
+    const rebuilt = await rebuild(snapshot)
+    expect(rebuilt?.parts.filter((p) => p.type === 'text')).toEqual([{ type: 'text', text: 'final answer', state: 'done' }])
+    expect(rebuilt?.parts.filter((p) => p.type === 'reasoning')).toEqual([])
+  })
 })

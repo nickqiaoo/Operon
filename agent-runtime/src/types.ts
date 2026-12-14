@@ -364,6 +364,8 @@ export interface RuntimeOutputMetadata {
   messageId?: string
   completion?: 'explicit'
   completedText?: string
+  /** Set on text-end / reasoning-end when an unfinished response was replaced by an internal retry. */
+  superseded?: true
 }
 
 export interface RuntimeMessageMetadataPart {

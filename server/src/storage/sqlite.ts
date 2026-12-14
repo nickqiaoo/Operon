@@ -546,6 +546,18 @@ export class SqliteStorage
     return { ...meta, messages: this.assembleMessages(rows) }
   }
 
+  // Read only call records. Regular turns should never load all tool output to find pending voice context.
+  getVoiceCalls(chatId: number): unknown[] {
+    const rows = this.db.prepare(
+      `SELECT m.id, m.message_index, m.head FROM chat_messages m
+       JOIN chat_message_parts p ON p.message_id = m.id AND p.idx = 0
+       WHERE m.chat_id = ? AND m.uid GLOB 'voice-call-*'
+       AND json_array_length(p.payload, '$.data.leftover') > 0 AND json_extract(p.payload, '$.data.carriedInto') IS NULL
+       ORDER BY m.message_index`
+    ).all(chatId) as MessageHeadRow[]
+    return this.assembleMessages(rows)
+  }
+
   getChatMessages(chatId: number, opts?: { before?: number; limit?: number }): { messages: unknown[]; total: number; hasMore: boolean; nextCursor?: number } | undefined {
     const exists = this.db.prepare('SELECT 1 FROM chats WHERE id = ?').get(chatId)
     if (!exists) return undefined

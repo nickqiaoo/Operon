@@ -3,6 +3,7 @@ import { useIntl } from 'react-intl';
 import { ArrowRightLeftIcon, CheckIcon, CornerDownRightIcon, LoaderIcon, WrenchIcon, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { StructuredOrText } from './StructuredValue';
+import { isSupersededPart } from '@shared/superseded-part';
 
 // ── Shared agent-stream model ────────────────────────────────────────
 // A reducer (`reduceAgentChunk`) + presentational view (`AgentStreamView`)
@@ -25,6 +26,7 @@ export interface TimelineItem {
    */
   kind: 'text' | 'tool' | 'steer' | 'replaced';
   text?: string;
+  textId?: string;
   toolCallId?: string;
   from?: string;
   to?: string;
@@ -111,12 +113,20 @@ export function reduceAgentChunk(prev: AgentStreamState, chunk: Record<string, u
     case 'text-delta': {
       const delta = String(chunk.delta ?? '');
       if (!delta) return prev;
+      const textId = typeof chunk.id === 'string' ? chunk.id : undefined;
       const last = prev.timeline[prev.timeline.length - 1];
       const timeline: TimelineItem[] =
-        last && last.kind === 'text'
-          ? [...prev.timeline.slice(0, -1), { kind: 'text', text: (last.text ?? '') + delta }]
-          : [...prev.timeline, { kind: 'text', text: delta }];
+        last && last.kind === 'text' && last.textId === textId
+          ? [...prev.timeline.slice(0, -1), { kind: 'text', textId, text: (last.text ?? '') + delta }]
+          : [...prev.timeline, { kind: 'text', textId, text: delta }];
       return { ...prev, text: prev.text + delta, timeline };
+    }
+    case 'text-end': {
+      if (!isSupersededPart(chunk) || typeof chunk.id !== 'string') return prev;
+      const timeline = prev.timeline.filter((item) => !(item.kind === 'text' && item.textId === chunk.id));
+      if (timeline.length === prev.timeline.length) return prev;
+      const text = timeline.map((item) => (item.kind === 'text' ? (item.text ?? '') : '')).join('');
+      return { ...prev, text, timeline };
     }
     // A turn stream marks where the agent took in a steer; a saved transcript
     // sends it as `data-steer`. An automated notice is not a steer anyone sent.

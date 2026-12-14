@@ -1,3 +1,4 @@
+import type { VoiceDraft } from '@shared/voice'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
 import { useChat } from '@ai-sdk/react'
@@ -151,7 +152,7 @@ export function useChatRuntime({
   const nodeId = backend.nodeId
   const [historyDbChatId, setHistoryDbChatId] = useState(dbChatId)
   const dbChatIdRef = useRef<number | undefined>(dbChatId)
-  const chatBodyRef = useRef<Record<string, unknown>>({})
+  const chatBodyRef = useRef<Partial<VoiceDraft> & { skipSnapshot?: boolean }>({})
 
   // Turn bookkeeping, used by the attach rule further down.
   /** The turn whose stream this surface holds, from X-Turn-Id on the POST or GET that brought it. */

@@ -11,6 +11,7 @@ import { fsRoutes } from './routes/fs.js'
 import { attachmentRoutes } from './routes/attachments.js'
 import { chatHistoryRoutes } from './routes/chat-history.js'
 import { ScheduledMessages } from './services/scheduled-messages.js'
+import { voiceRoutes } from './routes/voice.js'
 import { aiRoutes, enrichChatAgentContext } from './routes/ai.js'
 import { terminalRoutes } from './routes/terminal.js'
 import { fsWatchRoutes } from './routes/fs-watch.js'
@@ -384,6 +385,7 @@ export async function createApp(deps: AppDeps) {
     'open-artifacts': () => openArtifactsHost.request('/actions/stream'),
   }))
   app.route('/api/ai', ai)
+  app.route('/api/voice', voiceRoutes(deps.storage))
   app.route('/api/terminal', terminalRoutes(upgradeWebSocket))
   if (__ENABLE_MEMORY__) {
     const { memoryMcpRoutes } = await import('./routes/memory-mcp.js')

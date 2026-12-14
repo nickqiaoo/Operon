@@ -159,6 +159,10 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   // carries on with the same run, tools included. It refuses one while a
   // permission or question is waiting (checked on 1.5.22).
   steering: { usageEndsResponse: true },
+  // Each model step carries `messageId: "step-<index>"` and ends with
+  // `usage_update` (or a tool call). Mid-stream retries start a fresh step
+  // without settling the previous one, leaving truncated prose unless replaced.
+  supersedeUnsettledMessage: true,
   modelProbe: 'session',
   probeModelEfforts: true,
   extractModels: extractAntigravityModels,

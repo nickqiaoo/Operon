@@ -1,6 +1,7 @@
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import type { Activity, ActivityStatus, ActivityStep, AssistantMessage, AssistantQuestion, AssistantTrigger } from '../../../../shared/assistant.js'
 import { MAIN_ACTIVITY_TASK_PREFIX, TURN_ERROR_PREFIX, WORKING_SUMMARY } from '../../../../shared/assistant.js'
+import { isSupersededPart } from '../../../../shared/superseded-part.js'
 import { SILENT_REPLY } from './defaults.js'
 import { assistantToolName, bareToolName, isAssistantTool, stepLabel } from './labels.js'
 import type { FinishArgs, HeartbeatArgs } from './tools.js'
@@ -120,6 +121,11 @@ class TextSegments {
         this.current += (part as { text?: string }).text ?? ''
         return undefined
       case 'text-end':
+        if (isSupersededPart(part)) {
+          this.current = ''
+          this.nativeCompletion = false
+          return undefined
+        }
         if (this.nativeCompletion) {
           const runtime = record(record(part.providerMetadata).runtime)
           const text = typeof runtime.completedText === 'string' ? runtime.completedText.trim() : ''

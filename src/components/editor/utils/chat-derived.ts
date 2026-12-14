@@ -12,6 +12,7 @@ import {
   extractContextUsage,
 } from './chatMetadata'
 import { getToolDisplayName, type ToolPartLike } from '../components/toolName'
+import { isSupersededPart } from '@shared/superseded-part'
 
 export type TodoEntry = {
   id?: string
@@ -401,7 +402,7 @@ export const getRecentDerivedMessageSignature = (message: UIMessage | undefined)
     role: message.role,
     parts: (message.parts ?? []).map((part) => {
       if (part.type === 'text' || part.type === 'reasoning') {
-        return `${part.type}:${part.text.length}`
+        return `${part.type}:${part.text.length}${isSupersededPart(part) ? ':superseded' : ''}`
       }
       if (part.type === 'dynamic-tool' || (part.type as string).startsWith('tool-')) {
         const toolPart = part as {

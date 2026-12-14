@@ -128,6 +128,8 @@ mac:
   icon: src/assets/icon/macos15-legacy/operon-legacy.icns
   category: public.app-category.developer-tools
   hardenedRuntime: true
+  extendInfo:
+    NSMicrophoneUsageDescription: Operon uses your microphone for live voice conversations in chat.
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist

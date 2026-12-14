@@ -61,7 +61,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
 })
 
-const DESTINATIONS = ['New chat', 'Assistant', 'Channels', 'Board', 'Schedule', 'Plugins', 'Apps']
+const DESTINATIONS = ['New chat', 'Assistant', 'Channels', 'Board', 'Schedule', 'Plugins']
 
 test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -80,6 +80,8 @@ test('the sidebar is one column: named destinations on top, the projects below, 
   await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
   // No separate Projects destination: the tree is always there.
   await expect(sidebar.getByRole('button', { name: 'Projects', exact: true })).toHaveCount(0)
+  // A wide browser uses the desktop layout but has no Electron MCP App webview.
+  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveCount(0)
   const settings = (await page.getByTestId('settings-button').boundingBox())!
   expect(settings.y + settings.height).toBeGreaterThan(900 - 56)
   await expect.poll(() => sidebarWidth(page)).toBe(260)
@@ -106,7 +108,7 @@ test('collapsed, the titlebar shows New chat beside Back / Forward and hides it 
 
 test('the sidebar stays out on every page, and only the toggle takes it away', async ({ page }) => {
   const sidebar = page.getByTestId('sidebar')
-  for (const name of ['Assistant', 'Board', 'Channels', 'Schedule', 'Plugins', 'Apps']) {
+  for (const name of ['Assistant', 'Board', 'Channels', 'Schedule', 'Plugins']) {
     await sidebar.getByRole('button', { name, exact: true }).click()
     await expect(sidebar.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')
     await expect.poll(() => sidebarWidth(page)).toBe(260)
@@ -115,7 +117,7 @@ test('the sidebar stays out on every page, and only the toggle takes it away', a
   await collapseSidebar(page)
   await expandButton(page).click()
   await expect.poll(() => sidebarWidth(page)).toBe(260)
-  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(sidebar.getByRole('button', { name: 'Plugins', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
 test('sidebar labels follow live language changes', async ({ page }) => {
@@ -125,7 +127,7 @@ test('sidebar labels follow live language changes', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await page.getByTestId('settings-back-button').click()
   const sidebar = page.getByTestId('sidebar')
-  for (const label of ['助理', '看板', '频道', '应用', '插件', '定时任务', '设置']) {
+  for (const label of ['助理', '看板', '频道', '插件', '定时任务', '设置']) {
     await expect(sidebar.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
   await expect(page.getByTestId('project-tree').getByText('项目', { exact: true })).toBeVisible()
@@ -207,6 +209,12 @@ test('Plugins switches between the marketplace, what is installed and skills fro
 })
 
 test('an app leads back to the Apps page from its titlebar', async ({ page }) => {
+  await page.addInitScript(() => {
+    // Only exercise navigation. Leave the native webview loading until we go back.
+    const mcpApp = { registerDocument: () => new Promise(() => {}) }
+    Object.defineProperty(window, 'electronAPI', { value: { mcpApp } })
+  })
+  await page.reload()
   await page.route('**/api/mcp-apps', route => route.fulfill({ json: [{
     id: 'example-app',
     title: 'Example app',

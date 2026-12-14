@@ -426,8 +426,7 @@ export default function App() {
                   const isActive = activeTabId === tab.id;
                   return (
                     <div
-                      // mountRev: a not-yet-sent chat remounts when its agent changes.
-                      key={tab.mountRev ? `${tab.id}#${tab.mountRev}` : tab.id}
+                      key={tab.id}
                       className="absolute inset-0 bg-background"
                       aria-hidden={!isActive}
                       inert={!isActive}
@@ -438,6 +437,7 @@ export default function App() {
                       }}
                     >
                       <ChatPanel
+                        mountRev={tab.mountRev}
                         chatId={tab.id}
                         providerId={tab.providerId}
                         visible={isActive && !isPageOpen}

@@ -154,6 +154,14 @@ export interface AcpProviderConfig {
    */
   readonly steering?: AcpSteering
   /**
+   * The agent tags each model response with a per-step `messageId` on text /
+   * thought chunks and emits `usage_update` (or a tool call) when a response
+   * finishes normally. When a new `messageId` arrives before the previous
+   * response settled, the earlier unfinished text/reasoning came from an
+   * internal retry and is marked superseded.
+   */
+  readonly supersedeUnsettledMessage?: boolean
+  /**
    * Recognize, among the agent's private notifications about this session, the
    * one saying its model request failed and is being retried. Return the attempt,
    * null once the retries are over (given up, or the request went through), and

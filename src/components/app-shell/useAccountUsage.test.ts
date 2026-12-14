@@ -3,7 +3,7 @@ import { orderAntigravityUsage } from '@/lib/chat-queries';
 import { antigravityUsage, grokUsage } from './useAccountUsage';
 
 describe('antigravityUsage', () => {
-  it('puts the tightest weekly budget on the ring and lists every group', () => {
+  it('keeps the Gemini weekly budget and reset on the ring even when Claude has less left', () => {
     const usage = antigravityUsage({
       fetchedAt: 1,
       buckets: [
@@ -11,12 +11,26 @@ describe('antigravityUsage', () => {
         { group: 'Claude and GPT models', label: 'Weekly Limit Remaining', remainingPercent: 40, resetsAt: 200 },
       ],
     });
-    expect(usage).toMatchObject({ providerId: 'antigravity', longPercent: 60, longResetsAt: 200 });
+    expect(usage).toMatchObject({ providerId: 'antigravity', longPercent: 27, longResetsAt: 100 });
     expect(usage?.shortPercent).toBeUndefined();
     expect(usage?.details).toEqual([
       { group: 'Gemini Models', usedPercent: 27, resetsAt: 100, disabled: undefined },
       { group: 'Claude and GPT models', usedPercent: 60, resetsAt: 200, disabled: undefined },
     ]);
+  });
+
+  it('does not substitute Claude for a disabled Gemini weekly limit', () => {
+    const usage = antigravityUsage({
+      fetchedAt: 1,
+      buckets: [
+        { group: 'Claude and GPT models', label: 'Weekly Limit Remaining', remainingPercent: 75 },
+        { group: 'Gemini Models', label: 'Weekly Limit Remaining', disabled: true },
+        { group: 'Gemini Models', label: 'Five Hour Limit Remaining', remainingPercent: 99 },
+      ],
+    });
+    expect(usage?.shortPercent).toBe(1);
+    expect(usage?.longPercent).toBeUndefined();
+    expect(usage?.details).toHaveLength(3);
   });
 
   it('shows the five-hour window first within each model group', () => {

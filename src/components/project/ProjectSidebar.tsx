@@ -34,6 +34,7 @@ import { useWorkspaceLatestChats, type ChatHistoryListItem } from "@/lib/chat-qu
 import { ChatSearchDialog } from "./ChatSearchDialog"
 import { DeleteWorktreeDialog } from "./DeleteWorktreeDialog"
 import { formatRelativeTime } from "@/lib/format"
+import { hasMcpAppWebview } from "@/lib/mcp-app-navigation"
 import type { Notification } from "@/types/notification"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
 import { projectSidebarEntries } from "./workspace-groups"
@@ -1135,9 +1136,11 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
               }
               else go({ kind: "plugins" })
             }} />
-          <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
-            active={mainView.kind === "apps"}
-            onClick={() => go({ kind: "apps" })} />
+          {hasMcpAppWebview() && (
+            <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
+              active={mainView.kind === "apps"}
+              onClick={() => go({ kind: "apps" })} />
+          )}
         </nav>
 
         <section aria-label={sidebarFocus ? focusLabel : projectsLabel} data-testid="project-tree" className="pt-3">

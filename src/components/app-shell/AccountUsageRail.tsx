@@ -53,11 +53,10 @@ const arcPath = ({ from, to }: { from: number; to: number }, clockwise: boolean)
 };
 
 /**
- * The whole circle, clockwise from 12 o'clock, for a provider with one budget
- * (Grok: a single weekly pool). Splitting it would leave the other arc as bare
- * track, which is exactly how a spent window looks.
+ * A single budget fills counter-clockwise from 12 o'clock so the spent
+ * stretch opens on the right, just like the split arcs.
  */
-const FULL_RING = `M ${point(0)} A ${R} ${R} 0 1 1 ${point(180)} A ${R} ${R} 0 1 1 ${point(360)}`;
+const FULL_RING = `M ${point(0)} A ${R} ${R} 0 1 0 ${point(180)} A ${R} ${R} 0 1 0 ${point(360)}`;
 
 /**
  * Quiet while there is headroom, then the accent ramp — same thresholds as

@@ -115,12 +115,7 @@ const codexUsage = (limits: CodexRateLimits | null): ProviderUsage | null => {
   };
 };
 
-/**
- * Antigravity reports a budget per model group ("Gemini Models", "Claude and
- * GPT models"), each with its own window — weekly, today. The ring has one
- * short and one long arc, so each takes the tightest budget of its length:
- * that is the one that stops you. The popover lists every group.
- */
+/** The weekly arc tracks Gemini. The popover still lists every model group. */
 export const antigravityUsage = (usage: AcpAccountUsage | null): ProviderUsage | null =>
   acpQuotaUsage('antigravity', usage);
 
@@ -136,7 +131,9 @@ const acpQuotaUsage = (providerId: string, usage: AcpAccountUsage | null): Provi
         undefined,
       );
   const short = tightest(true);
-  const long = tightest(false);
+  const long = providerId === 'antigravity'
+    ? buckets.find((bucket) => bucket.group.toLowerCase() === 'gemini models' && /week/i.test(bucket.label))
+    : tightest(false);
   // Same rule as the others: no percentage, no ring.
   if (!short && !long) return null;
   const groups = new Map<string, number>();

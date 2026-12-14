@@ -34,6 +34,7 @@ import { getSessionIdFromProviderMetadata } from '@operon/agent-runtime'
 import { createTrafficRecorder } from '@operon/agent-runtime'
 import { readStreamAsAsyncIterable } from '@operon/agent-runtime'
 import { inputText } from './message-utils.js'
+import { stripSupersededParts } from '../../../../shared/superseded-part.js'
 import {
   attachHostApprovalStream,
   observeHostApprovalStreamPart,
@@ -321,6 +322,10 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
       if (chatId != null && chatId > 0) {
         observeHostApprovalStreamPart(chatId, next.value)
       }
+      // An echoed steer is displayed and persisted as the user's message alone.
+      if (next.value.type === 'injected-input' && next.value.text.startsWith('<voice_conversation_background>\n')) {
+        next.value = { ...next.value, text: next.value.text.replace(/^<voice_conversation_background>[\s\S]*?<\/voice_conversation_background>\s*/, '') }
+      }
       logPart(next.value)
       input.onPart?.(next.value)
       let preparedPart = prepareTextStreamPart({ part: next.value, state: metaState })
@@ -361,9 +366,9 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         generateId: () => input.assistantMessageId,
         ...(input.onError ? { onError: input.onError } : {}),
         onFinish: ({ responseMessage }) => {
-          assembled = responseMessage
+          assembled = stripSupersededParts(responseMessage)
         },
-        ...(checkpoints ? { onStepEnd: ({ responseMessage }: { responseMessage: UIMessage }) => checkpoints.deliver(responseMessage) } : {}),
+        ...(checkpoints ? { onStepEnd: ({ responseMessage }: { responseMessage: UIMessage }) => checkpoints.deliver(stripSupersededParts(responseMessage)) } : {}),
         execute: async ({ writer }) => {
           const target = checkpoints ? checkpoints.attach(writer) : writer
           try {

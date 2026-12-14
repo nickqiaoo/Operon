@@ -10,6 +10,10 @@ import { parseAppLink } from '@shared/mcp-app-link'
 
 export const WORKFLOW_PLUGIN_ID = 'canvas-workflow'
 
+export function hasMcpAppWebview(): boolean {
+  return typeof window !== 'undefined' && !!window.electronAPI?.mcpApp
+}
+
 export interface AppSelection {
   id: string
   tool: string

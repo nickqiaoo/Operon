@@ -2,7 +2,7 @@
 
 import { useChatPromptSuggestion } from '@/stores/chat-prompt-suggestion-store';
 import { toast } from 'sonner';
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { isTypingTarget } from '@/lib/shadcn-react/message-scroller/components';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { FileUIPart } from 'ai';
@@ -48,6 +48,7 @@ import { AnnotationTray, annotationToFiles } from './AnnotationTray';
 import { SelectionToolbar, type SelectionAction } from '@/components/ui/selection-toolbar';
 import { openSideChat } from '@/lib/side-chat';
 import { useProviderSupportsSideChat } from '@/lib/provider-queries';
+import { useVoiceEnabled } from '@/lib/voice-queries';
 import { useAnnotationsStore, annotationsForWorkspace } from '@/stores/annotations-store';
 import { LineCommentTray } from './comments/LineCommentTray';
 import { SelectedTextTray } from './comments/SelectedTextTray';
@@ -79,7 +80,7 @@ import { useCacheExpiryNotice } from './hooks/useCacheExpiryNotice';
 import { useChatSessionControls } from './hooks/useChatSessionControls';
 import { MessagesList } from './components/MessagesList';
 import { ChatDbIdContext, ChatProviderIdContext } from './components/chat-db-id-context';
-import { useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
+import { chatHistoryKeys, useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
 import { ChatComposer } from './components/ChatComposer';
 import { DraftChatBar } from './components/DraftChatBar';
 import { EnvironmentPicker } from './components/EnvironmentPicker';
@@ -131,6 +132,9 @@ import { FileOpenProvider, useFileOpenHandler, type FileOpenHandler } from '@/li
 import { resolveCitationFile } from '@/lib/file-citation';
 import { claimChatInput, getChatDraftSkills, setChatDraftSkills } from '@/lib/chat-drafts';
 import { trackTurnSettingsSave } from '@/lib/turn-settings-saves';
+import { updateTranscript, useVoiceMessages, type LiveTranscripts } from './components/voice-messages';
+import { VoiceChat, type VoiceControls, type VoiceBinding } from './components/VoiceChat';
+import type { VoiceCall, VoiceDraftTarget } from '@/lib/voice';
 import { ChatInputProvider } from './components/ChatInputProvider';
 import {
   getRecentChatOptions,
@@ -161,6 +165,7 @@ function findTab(state: EditorState, tabId: string) {
 }
 
 interface ChatPanelProps {
+  mountRev?: number;
   chatId: string;
   providerId?: string;
   mobileKeyboardOpen?: boolean;
@@ -169,6 +174,9 @@ interface ChatPanelProps {
 
 export const ChatPanel = memo(function ChatPanel(props: ChatPanelProps) {
   const pageVisible = usePageVisible();
+  const [voiceSlot, setVoiceSlot] = useState<VoiceControls | null>(null);
+  const voiceRef = useRef<VoiceCall | null>(null);
+  const [transcripts, onTranscript] = useReducer(updateTranscript, new Map());
   // The machine the chat lives on; every request the panel makes goes there. A
   // persisted chat's tab id names it (`chat:<nodeId>:<id>`); a draft opened in
   // another machine's workspace carries it on the tab. Neither: this machine.
@@ -177,7 +185,9 @@ export const ChatPanel = memo(function ChatPanel(props: ChatPanelProps) {
   return (
     <ChatApiProvider nodeId={nodeId}>
       <ChatInputProvider chatId={props.chatId}>
-        <ChatPanelContent {...props} visible={props.visible !== false && pageVisible} />
+        <ChatPanelContent key={props.mountRev ?? 0} {...props} visible={props.visible !== false && pageVisible}
+          setVoiceSlot={setVoiceSlot} voiceRef={voiceRef} transcripts={transcripts} onTranscript={onTranscript} />
+        {voiceSlot && <VoiceChat {...voiceSlot} voiceRef={voiceRef} onTranscript={onTranscript} />}
       </ChatInputProvider>
     </ChatApiProvider>
   );
@@ -188,7 +198,16 @@ function ChatPanelContent({
   providerId,
   mobileKeyboardOpen = false,
   visible = true,
-}: ChatPanelProps) {
+  setVoiceSlot,
+  voiceRef,
+  transcripts,
+  onTranscript,
+}: ChatPanelProps & {
+  setVoiceSlot: VoiceBinding['setSlot'];
+  voiceRef: React.RefObject<VoiceCall | null>;
+  transcripts: LiveTranscripts;
+  onTranscript: (event: Parameters<typeof updateTranscript>[1]) => void;
+}) {
   const api = useChatApi();
   const chatTransport = useChatTransport();
   const intl = useIntl();
@@ -419,10 +438,13 @@ function ChatPanelContent({
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
+  const displayMessages = useVoiceMessages(messages, transcripts, onTranscript);
+
   // One rail tick per prompt, with the reply's opening line for the hover card.
-  const navigatorEntries = useMemo(() => buildChatNavigatorEntries(messages), [messages]);
+  const navigatorEntries = useMemo(() => buildChatNavigatorEntries(displayMessages), [displayMessages]);
   // Agent and workspace stay open to change until the first send.
   const [environmentChanging, setEnvironmentChanging] = useState(false);
+  const [bindingVoice, setBindingVoice] = useState(false);
   const showDraftBar =
     (!isMobile || (tab?.providerId ?? providerId) === 'custom') &&
     isDraftChatTab(tab) &&
@@ -1088,31 +1110,54 @@ function ChatPanelContent({
   // workspace (the request body takes the workspace from the render). Until the
   // worktree exists the composer keeps the text, and a failure leaves it there.
   const pendingWorktreeSendRef = useRef<{ workspaceId: number; message: { text: string; files: FileUIPart[] } } | null>(null);
-  const handleComposerSubmit = useCallback((message: { text: string; files: FileUIPart[] }, sendAt?: number): void | Promise<void> => {
+  const prepareWorktree = useCallback(async (beforeMove?: (id: number) => void) => {
     const intent = draftWorktreeIntent(chatId);
-    if (isMobile || runsElsewhere || !showDraftBar || !intent.newWorktree || intent.creating || !message.text.trim()) return handleSubmitOrGoal(message, sendAt);
-    // The worktree is cut on the draft's machine, from that machine's tree.
     const project = projectsOn(useProjectStore.getState(), chatNodeId).find((p) => p.workspaces.some((w) => w.id === currentWorkspaceId));
     const workspace = project?.workspaces.find((w) => w.id === currentWorkspaceId);
-    if (!project || !workspace) return handleSubmitOrGoal(message, sendAt);
     const draft = useDraftChatStore.getState();
+    if (intent.creating) throw Error('Worktree creation already in progress.');
     draft.setCreating(chatId, true);
-    return (async () => {
+    try {
+      if (!project || !workspace) throw Error('Workspace unavailable.');
       const base = intent.baseBranch
         ?? (await queryClient.fetchQuery(gitBranchesQuery(workspace.worktreePath, chatNodeId))).find((b) => b.current && !b.remote)?.name;
       const created = await createAutoWorkspace(project, { base }, chatNodeId);
-      if (sendAt === undefined) pendingWorktreeSendRef.current = { workspaceId: created.id, message };
+      beforeMove?.(created.id);
       draft.clear(chatId);
-      moveDraftToWorkspace(chatId, created.id, project.id, chatNodeId);
-      if (sendAt !== undefined) await handleSubmitOrGoal(message, sendAt, created.id);
-    })().catch((error: unknown) => {
+      const editor = useEditorStore.getState();
+      if (editor.activeTabId === chatId) moveDraftToWorkspace(chatId, created.id, project.id, chatNodeId);
+      else editor.moveTabToWorkspace(chatId, created.id);
+      return created.id;
+    } catch (error) {
       draft.setCreating(chatId, false);
       toast.error(intl.formatMessage({ id: 'draftChat.worktreeFailed', defaultMessage: 'Could not create the worktree' }), {
         description: error instanceof Error ? error.message : String(error),
       });
       throw error;
-    });
-  }, [chatId, isMobile, runsElsewhere, chatNodeId, showDraftBar, currentWorkspaceId, handleSubmitOrGoal, intl]);
+    }
+  }, [chatId, chatNodeId, currentWorkspaceId, intl]);
+
+  const handleComposerSubmit = useCallback((message: { text: string; files: FileUIPart[] }, sendAt?: number): void | Promise<void> => {
+    const submit = () => {
+      const intent = draftWorktreeIntent(chatId);
+      if (dbChatIdRef.current || isMobile || runsElsewhere || !showDraftBar || !intent.newWorktree || !message.text.trim()) return handleSubmitOrGoal(message, sendAt);
+      return prepareWorktree(workspaceId => {
+        if (sendAt === undefined) pendingWorktreeSendRef.current = { workspaceId, message };
+      }).then(workspaceId => {
+        if (sendAt !== undefined) return handleSubmitOrGoal(message, sendAt, workspaceId);
+      });
+    };
+    if (!voiceRef.current || dbChatIdRef.current) return submit();
+    // A keyboard submit commits the selection even if voice setup is still in flight.
+    setBindingVoice(true);
+    return voiceRef.current.beforeSend().then(id => {
+      if (id !== dbChatIdRef.current) throw Error('The active chat changed. Review your draft before sending.');
+      return submit();
+    }).catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : String(error));
+      throw error;
+    }).finally(() => setBindingVoice(false));
+  }, [chatId, isMobile, runsElsewhere, showDraftBar, prepareWorktree, handleSubmitOrGoal, voiceRef, dbChatIdRef]);
   useEffect(() => {
     const pending = pendingWorktreeSendRef.current;
     if (!pending || pending.workspaceId !== currentWorkspaceId) return;
@@ -1123,8 +1168,8 @@ function ChatPanelContent({
   // One-click "send" from the browser annotation toolbar: when its nonce bumps
   // for this workspace, the focused chat submits the queued annotations. Consume
   // immediately so only one panel acts.
-  const handleSubmitRef = useRef(handleSubmit);
-  handleSubmitRef.current = handleSubmit;
+  const handleSubmitRef = useRef<typeof handleComposerSubmit>(handleSubmit);
+  handleSubmitRef.current = (message) => voiceRef.current ? handleComposerSubmit(message) : handleSubmit(message);
   const appMessage = useAppComposer((s) => s.messages[chatId]);
   useEffect(() => {
     if (!appMessage || !visible || useAppComposer.getState().messages[chatId] !== appMessage) return;
@@ -1341,6 +1386,30 @@ function ChatPanelContent({
   const hasExternalChildren = useExternalAgentsStore((state) =>
     [...state.agents.values()].some((agent) => isOnNode(agent, tab?.nodeId) && agent.parentChatId === (tab?.chatId ?? dbChatId)),
   );
+  const canStartDraftVoice = showDraftBar && !runsElsewhere && !tab?.additionalSshEnvironments?.length;
+  // Off in Settings → Voice by default. Turning it off mid-call ends the call.
+  const voiceEnabled = useVoiceEnabled(__APP_TARGET__ !== 'web');
+  const voiceDraft = useMemo<VoiceDraftTarget>(() => ({
+    setBinding: setBindingVoice,
+    async getDraft() {
+      const { providerId, ...options } = chatBodyRef.current;
+      if (!providerId) throw Error('Select an agent first.');
+      const workspaceId = draftWorktreeIntent(chatId).newWorktree ? await prepareWorktree() : options.workspaceId;
+      return { ...options, providerId, workspaceId };
+    },
+    onBound(id) {
+      dbChatIdRef.current = id;
+      setTabChatId(chatId, id);
+      void queryClient.invalidateQueries({ queryKey: chatHistoryKeys.allLists() });
+    },
+  }), [chatBodyRef, dbChatIdRef, chatId, setTabChatId, prepareWorktree]);
+  const [voiceHost, setVoiceHost] = useState<HTMLDivElement | null>(null);
+  const [voiceRevision, setVoiceRevision] = useState(0);
+  const syncedVoiceRevision = useRef(0);
+  const refreshVoice = useCallback(() => {
+    setVoiceRevision(value => value + 1);
+    void queryClient.invalidateQueries({ queryKey: chatHistoryKeys.allLists() });
+  }, []);
   const sentSteerCount = liveSteers.reduce(
     (count, item) => count + (item.status === 'sent' && item.messageId ? 1 : 0),
     0,
@@ -1351,8 +1420,8 @@ function ChatPanelContent({
   // reconciling against that half-written tail replaces the transcript with a
   // version that is missing everything the turn had already streamed.
   useEffect(() => {
-    if (!historyLoaded || isGenerating || turnSettling) return;
-    if (sentSteerCount === 0 && !hasExternalChildren) return;
+    if (!historyLoaded || isGenerating || turnSettling || nodeTurnActive) return;
+    if (sentSteerCount === 0 && !hasExternalChildren && syncedVoiceRevision.current === voiceRevision) return;
 
     const currentChatId = tab?.chatId ?? dbChatIdRef.current;
     if (!currentChatId) return;
@@ -1365,6 +1434,7 @@ function ChatPanelContent({
         if (!active) return;
         const tail = await normalizeHistoryMessages(result?.messages ?? [], api);
         if (!active) return;
+        syncedVoiceRevision.current = voiceRevision;
         // A steer that was just sent lands at the end of the transcript, so the
         // tail page is enough to decide which ones the server has persisted —
         // this never needed the whole conversation.
@@ -1386,7 +1456,7 @@ function ChatPanelContent({
     return () => {
       active = false;
     };
-  }, [dbChatIdRef, historyLoaded, isGenerating, turnSettling, hasExternalChildren, sentSteerCount, setMessages, tab?.chatId]);
+  }, [dbChatIdRef, historyLoaded, isGenerating, turnSettling, nodeTurnActive, hasExternalChildren, sentSteerCount, voiceRevision, setMessages, tab?.chatId]);
 
   useEffect(() => {
     setLiveSteers([]);
@@ -1479,13 +1549,13 @@ function ChatPanelContent({
             isMobile && !nativeTopBarTakesSpace() && "pt-[calc(env(safe-area-inset-top)+4.25rem)]"
           )}
         >
-          {messages.length > 0 && (
+          {displayMessages.length > 0 && (
             <ChatDbIdContext.Provider value={dbChatId}>
             <ChatProviderIdContext.Provider value={sessionPanelProviderId}>
             <ToolReviewContext.Provider value={reviewingToolIds}>
             <ToolDetachContext.Provider value={detachableToolIds}>
             <MessagesList
-              messages={messages}
+              messages={displayMessages}
               status={status}
               onPermissionDecide={handlePermissionDecide}
               onSendTo={handleSendTo}
@@ -1522,10 +1592,14 @@ function ChatPanelContent({
           float in the bottom-right of this same band, and they sit above this
           button. Lift it clear of that row so the two never overlap.
         */}
-        <ConversationScrollButton
-          glass
-          style={isMobile ? { bottom: "calc(var(--composer-height, 0px) + 12px + var(--keyboard-height, 0px))" } : undefined}
-        />
+        {isMobile ? (
+          <ConversationScrollButton glass style={{ bottom: "calc(var(--composer-height, 0px) + 12px + var(--keyboard-height, 0px))" }} />
+        ) : (
+          <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2">
+            <ConversationScrollButton glass className="pointer-events-auto" style={{ bottom: '100%' }} />
+            <div ref={setVoiceHost} data-slot="voice-orb" className="pt-6 pb-1 empty:hidden [&>*]:pointer-events-auto" />
+          </div>
+        )}
       </Conversation>
 
       <div
@@ -1721,7 +1795,9 @@ function ChatPanelContent({
           />
         )}
         {showDraftBar ? (
-          <DraftChatBar onChanging={setEnvironmentChanging} tabId={chatId} providerId={tab?.providerId ?? providerId} workspaceId={currentWorkspaceId} sshEnvironment={sshEnvironment} isMobile={isMobile} />
+          <div inert={bindingVoice} className="contents">
+            <DraftChatBar onChanging={setEnvironmentChanging} tabId={chatId} providerId={tab?.providerId ?? providerId} workspaceId={currentWorkspaceId} sshEnvironment={sshEnvironment} isMobile={isMobile} />
+          </div>
         ) : dbChatId && (loadedProviderId ?? providerId) === 'custom' && !readOnlyReason && !tab?.isSubAgent && !tab?.isSideChat ? (
           <div className="mb-1.5 flex min-w-0 items-center px-1">
             <EnvironmentPicker onChanging={setEnvironmentChanging} tabId={chatId} chatId={dbChatId} selected={sshEnvironment} localDir={localWorkspaceDir}
@@ -1755,6 +1831,8 @@ function ChatPanelContent({
           {dbChatId != null && <ScheduledTray chatId={dbChatId} visible={visible} busy={isGenerating} />}
         </SteerTray>
         <ChatComposer
+          voice={__APP_TARGET__ !== 'web' && voiceEnabled && !remoteTab && !isMobile && !tab?.isSideChat && !tab?.isSubAgent && !tab?.options?.autoRun && (dbChatId || canStartDraftVoice)
+            ? { chatId: dbChatId ?? voiceDraft, setSlot: setVoiceSlot, refresh: refreshVoice, host: voiceHost } : undefined}
           // `invisible` above only hides the web composer: the packaged apps draw a native
           // one over its spacer, which keeps its box, so it has to be told to hide too.
           visible={visible && !historyLoading && !historyFailed}
@@ -1762,7 +1840,7 @@ function ChatPanelContent({
           isOperonProvider={isOperonProvider}
           dbChatId={tab?.chatId ?? dbChatIdRef.current}
           quotaAt={quotaSendTime(model, isCodex ? polledCodexRateLimits : null, displayedClaudeRateLimits)}
-          changingEnvironment={environmentChanging}
+          changingEnvironment={environmentChanging || bindingVoice}
           onSubmit={handleComposerSubmit}
           status={status}
           onStop={handleStop}

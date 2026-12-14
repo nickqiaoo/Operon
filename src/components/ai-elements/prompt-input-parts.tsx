@@ -191,6 +191,7 @@ export const PromptInputButton = ({
 
 export type PromptInputSubmitProps = ComponentProps<typeof InputGroupButton> & {
   status?: ChatStatus;
+  sendIcon?: React.ReactNode;
   onStop?: () => void;
 };
 
@@ -199,6 +200,7 @@ export const PromptInputSubmit = ({
   variant = "default",
   size = "icon-sm",
   status,
+  sendIcon,
   onStop,
   onClick,
   children,
@@ -211,7 +213,7 @@ export const PromptInputSubmit = ({
   // except once generating, where the button becomes Stop and must stay live.
   const submitting = usePromptInputSubmitting() && !isGenerating;
 
-  let Icon = <CornerDownLeftIcon className="size-4" />;
+  let Icon = sendIcon ?? <CornerDownLeftIcon className="size-4" />;
   if (status === "submitted" || status === "streaming") {
     Icon = <SquareIcon className="size-3 fill-current" />;
   } else if (submitting) {

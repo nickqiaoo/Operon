@@ -23,6 +23,7 @@ import type {
   AssistantContinuationState,
   StartChatOptions,
 } from './types.js'
+import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
 import { latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
 import {
   resolveProviderId,
@@ -78,7 +79,7 @@ const userFacingStreamError = (error: unknown): string =>
 async function startChat(
   payload: AiChatRequest,
   clientSignal: AbortSignal,
-  options: StartChatOptions,
+  options: ChatTurnOptions,
   stream: TurnStream,
 ) {
   const sessionManager = getSessionManager()
@@ -309,9 +310,14 @@ async function startChat(
   if (chatId > 0) clearPendingApprovals(chatId)
   if (checkpointEnabled) beginAssistantMessage(chatId, assistantMessageId)
   stream.messageId = assistantMessageId
+  const input = latestUserInput(messages)
+  const autoNotice = (latestUserMessage?.metadata as { externalAgentResults?: unknown } | undefined)?.externalAgentResults
+  const user = options.userFacing && !autoNotice && latestPayloadMessage?.role === 'user' ? latestUserMessage : undefined
+  const background = user && chatId > 0 ? withVoiceBackground(getChatStorage(), chatId, user.id, input) : undefined
+  let awaitingInput = Boolean(user)
   const { done } = runAgentTurn(session.runtime, {
     requestId,
-    input: latestUserInput(messages),
+    input: background?.input ?? input,
     signal: request.abortController.signal,
     assistantMessageId,
     originalMessages: normalizedMessages,
@@ -320,6 +326,13 @@ async function startChat(
     onChunk: (chunk) => stream.publish(chunk),
     onError: userFacingStreamError,
     onPart: (part: RuntimeStreamPart) => {
+      if (part.type === 'error' || part.type === 'abort') awaitingInput = false
+      if (awaitingInput && user && !['start', 'start-step', 'message-metadata'].includes(part.type)
+        && !request.abortController.signal.aborted) {
+        awaitingInput = false
+        background?.accepted?.()
+        notifyTypedInput(chatId, user)
+      }
       if (part.type === 'error') turnError = 'error' in part ? String(part.error) : 'Agent execution failed'
       if (chatId > 0) observePendingInputPart(chatId, part, { userFacing: options?.notifyInbox === true })
       options?.onPart?.(part)
@@ -690,6 +703,12 @@ function afterUserFacingTurn(chatId: number, workspaceId: number | undefined): v
 export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptions = {}): Promise<ChatTurn> {
   payload = { ...payload, requestId: payload.requestId ?? randomUUID() }
   const requestId = payload.requestId!
+  const last = payload.messages.at(-1)
+  if (options.userFacing && payload.chatId && last?.role === 'user' &&
+    (last.metadata as { source?: string } | undefined)?.source !== 'voice') {
+    const saving = pendingVoiceSave(payload.chatId)
+    if (saving) await saving
+  }
   const admission = options.admission ?? 'force'
   // Exists before the turn is announced, so a surface that attaches the moment
   // it hears of the turn finds its stream. A turn kept off screen (compact's
@@ -723,6 +742,7 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
       ? startOutputTurn(payload, options.output, controller.signal, options, stream)
       : await startChat(payload, controller.signal, options, stream)
   } catch (err) {
+    stream.end()
     release()
     if (payload.chatId) {
       getSessionManager().finishRequest(payload.chatId, requestId)

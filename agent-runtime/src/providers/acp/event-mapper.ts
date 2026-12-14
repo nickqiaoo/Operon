@@ -9,6 +9,9 @@ import { CHOICE_QUESTION_ID, CHOICE_TOOL_NAME, acpApprovalOptions, choiceQuestio
 type FinishReason = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['finishReason']
 type RuntimeUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['usage']
 type RuntimeToolCall = Extract<RuntimeTextStreamPart, { type: 'tool-call' }>
+type TextEndMetadata = NonNullable<Extract<RuntimeTextStreamPart, { type: 'text-end' }>['providerMetadata']>
+
+const SUPERSEDED_METADATA: TextEndMetadata = { runtime: { superseded: true } }
 
 type SessionUpdate = acp.SessionNotification['update']
 type StopReason = acp.PromptResponse['stopReason']
@@ -189,6 +192,9 @@ export class AcpEventMapper {
   private textStarted = false
   private reasoningId = randomUUID()
   private reasoningStarted = false
+  private activeMessageId: string | undefined
+  private activeMessageSettled = false
+  private stripNextTextPrefix = false
   private readonly toolStates = new Map<string, ToolState>()
   private currentModeId: string | undefined
   private latestUsage: RuntimeUsage = zeroUsage()
@@ -206,6 +212,8 @@ export class AcpEventMapper {
     private readonly parseContextTokens?: (meta: Record<string, unknown> | undefined) => number | undefined,
     /** The current model's advertised context window, when the agent reports one. */
     private contextWindow?: number,
+    /** Mark unfinished text/reasoning superseded when a new messageId arrives before settlement. */
+    private readonly supersedeUnsettledMessage = false,
   ) {}
 
   getCurrentModeId(): string | undefined {
@@ -240,17 +248,44 @@ export class AcpEventMapper {
     parts.push({ type: 'message-metadata', metadata })
   }
 
-  private closeOpenContent(parts: RuntimeStreamPart[]): void {
+  private closeOpenContent(parts: RuntimeStreamPart[], providerMetadata?: TextEndMetadata): void {
     if (this.textStarted) {
-      parts.push({ type: 'text-end', id: this.textId })
+      parts.push({
+        type: 'text-end',
+        id: this.textId,
+        ...(providerMetadata ? { providerMetadata } : {}),
+      })
       this.textStarted = false
       this.textId = randomUUID()
     }
     if (this.reasoningStarted) {
-      parts.push({ type: 'reasoning-end', id: this.reasoningId })
+      parts.push({
+        type: 'reasoning-end',
+        id: this.reasoningId,
+        ...(providerMetadata ? { providerMetadata } : {}),
+      })
       this.reasoningStarted = false
       this.reasoningId = randomUUID()
     }
+    this.activeMessageId = undefined
+    this.activeMessageSettled = false
+    if (!providerMetadata) this.stripNextTextPrefix = false
+  }
+
+  private handleMessageId(parts: RuntimeStreamPart[], messageId: string | null | undefined): void {
+    if (!this.supersedeUnsettledMessage || !messageId) return
+    if (this.activeMessageId === messageId) return
+    if (this.activeMessageId !== undefined) {
+      if (!this.activeMessageSettled && (this.textStarted || this.reasoningStarted)) {
+        const hadOpenText = this.textStarted
+        this.closeOpenContent(parts, SUPERSEDED_METADATA)
+        if (hadOpenText) this.stripNextTextPrefix = true
+      } else {
+        this.closeOpenContent(parts)
+      }
+    }
+    this.activeMessageId = messageId
+    this.activeMessageSettled = false
   }
 
   startStep(): RuntimeStreamPart[] {
@@ -423,15 +458,24 @@ export class AcpEventMapper {
     if (contextTokens != null) this.latestContextTokens = contextTokens
     switch (update.sessionUpdate) {
       case 'usage_update':
+        if (this.activeMessageId !== undefined) this.activeMessageSettled = true
         this.latestContextTokens = update.used
         this.contextWindow = update.size
         if (update.cost) this.latestCost = update.cost
         this.emitMessageMetadata(parts)
         return parts
-      case 'agent_message_chunk':
-        this.appendText(parts, blockToText(update.content))
+      case 'agent_message_chunk': {
+        this.handleMessageId(parts, update.messageId)
+        let text = blockToText(update.content)
+        if (this.stripNextTextPrefix && text) {
+          this.stripNextTextPrefix = false
+          if (text.startsWith('\n\n')) text = text.slice(2)
+        }
+        this.appendText(parts, text)
         return parts
+      }
       case 'agent_thought_chunk':
+        this.handleMessageId(parts, update.messageId)
         this.appendReasoning(parts, blockToText(update.content))
         return parts
       case 'user_message_chunk':

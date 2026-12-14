@@ -4,6 +4,7 @@ import path from 'path'
 import type { UIMessage } from 'ai'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SqliteStorage } from '../../storage/sqlite.js'
+import { withVoiceBackground } from '../voice/background.js'
 import { ChatHistoryService } from '../chat-history.js'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'operon-persistence-'))
@@ -109,6 +110,33 @@ describe.skipIf(!opened)('reply persistence', () => {
     createReplyWriter({ chatId }).save(continued)
     expect(upserts.map((u) => u.idx)).toEqual([0, 1])
     expect(stored()).toEqual(continued)
+  })
+
+  it('places voice records before the running reply and carries pending discussions once in call order', () => {
+    beginAssistantMessage(chatId, 'a1')
+    try {
+      const writer = createReplyWriter({ chatId })
+      writer.save(reply({ type: 'text', text: 'working', state: 'streaming' }))
+      for (const id of ['first', 'second']) {
+        expect(persistInjectedUserMessage(chatId, {
+          id: 'voice-call-' + id, role: 'assistant', parts: [{ type: 'data-voice-call', data: {
+            callId: id, leftover: [{ role: 'user', text: id }],
+          } }],
+        }).success).toBe(true)
+      }
+      const pending = withVoiceBackground(storage, chatId, 's1', 'continue')
+      expect(pending.input).toMatch(/^<voice_conversation_background>[\s\S]*first\nUser: second\n<\/voice_conversation_background>\n\ncontinue$/)
+      expect(storage.getVoiceCalls(chatId)).toHaveLength(2)
+      pending.accepted?.()
+      expect(withVoiceBackground(storage, chatId, 's2', 'next').input).toBe('next')
+      writer.save(reply({ type: 'text', text: 'finished', state: 'done' }))
+      const messages = storage.getChatEntry(chatId)!.messages as UIMessage[]
+      expect(messages.map(m => m.id)).toEqual(['u1', 'voice-call-first', 'voice-call-second', 'a1'])
+      expect(messages[1].parts[0]).toMatchObject({ data: { carriedInto: 's1' } })
+      expect(stored()?.parts[0]).toMatchObject({ text: 'finished' })
+    } finally {
+      endAssistantMessage(chatId, 'a1')
+    }
   })
 
   it('merges assistant metadata into the stored message', () => {
