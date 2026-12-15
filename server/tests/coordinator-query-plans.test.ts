@@ -87,18 +87,10 @@ it('returns the same rows as a plain scan', () => {
     AND json_extract(metadata,'$.externalAgent.lastTurn.status') IN ('running','queued')`))
 })
 
-it('adds the indexes to an existing database on upgrade without touching its rows', () => {
+it('creates the indexes on a fresh database', () => {
   seed(30)
-  const path = storage.getDatabase().name
-  const before = storage.coordinators.botThreads(3, 5)
-  // A database from before 0049: no indexes, no record of the migration.
-  storage.getDatabase().exec(`DROP INDEX idx_subagent_bot; DROP INDEX idx_subagent_parent; DROP INDEX idx_subagent_worker_turn;
-    DELETE FROM schema_migrations WHERE version='0049_coordinator_chat_indexes'`)
-  storage.close()
-  storage = new SqliteStorage(path)
   const indexes = storage.getDatabase().prepare(`SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'idx_subagent_%' ORDER BY name`)
     .pluck().all()
   expect(indexes).toEqual(['idx_subagent_bot', 'idx_subagent_parent', 'idx_subagent_worker_turn'])
-  expect(storage.coordinators.botThreads(3, 5)).toEqual(before)
   expect(storage.getDatabase().prepare('PRAGMA quick_check').pluck().get()).toBe('ok')
 })

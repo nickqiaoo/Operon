@@ -5,8 +5,9 @@ const mocks = vi.hoisted(() => ({ getChatMeta: vi.fn(), specNotice: vi.fn(), run
 vi.mock('../ai/chat-flow.js', () => ({ runChatTurn: mocks.runChatTurn }))
 vi.mock('../ai/state.js', () => ({
   getChatHistoryService: () => ({ getChatMeta: mocks.getChatMeta }),
-  getChatStorage: () => ({ coordinators: { inbox: { specNotice: mocks.specNotice } } }),
+  getChatStorage: () => ({ coordinators: {} }),
 }))
+vi.mock('../coordinator/lifecycle.js', () => ({ coordinatorInbox: () => ({ specNotice: mocks.specNotice }) }))
 vi.mock('../ai/chat-turn-lifecycle.js', () => ({ waitForChatTurnIdle: async () => true }))
 vi.mock('./store.js', () => ({ readRunResult: vi.fn() }))
 
