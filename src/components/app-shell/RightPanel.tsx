@@ -46,7 +46,13 @@ export function RightPanel({ className }: RightPanelProps) {
   const containerRef = useRef<HTMLElement | null>(null)
   const ownerKey = useTabsStore(s => s.coordinator?.key)
   const isOpen = useAppShellStore((s) => s.rightPanelOpen)
-  const layout = !ownerKey ? "tools" : ownerKey.startsWith("coordinator/bot/") ? "bot" : "project"
+  // A tool tab (browser, terminal, files...) opened beside a bot's or project's own
+  // tabs gets the tools width; the owner's tabs keep the narrower one.
+  const toolTabActive = useTabsStore(s => {
+    const active = s.right.tabs.find(t => t.tabId === s.right.activeTabId)
+    return active != null && active.payload.type !== "coordinator"
+  })
+  const layout = !ownerKey || toolTabActive ? "tools" : ownerKey.startsWith("coordinator/bot/") ? "bot" : "project"
   const preferredWidth = useAppShellStore(s => {
     if (layout === "tools") return s.rightPanelWidth
     return layout === "bot" ? s.botPanelWidth : s.coordinatorPanelWidth
