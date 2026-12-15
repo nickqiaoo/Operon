@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useIntl, type IntlShape } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarClock, ChevronRight, Plus, Play, Trash2 } from "lucide-react"
-import type { BotSchedule, BotScheduleAction, BotScheduleInput } from "@shared/coordinators"
+import type { BotSchedule, BotScheduleAction, BotScheduleInput, WorkItem } from "@shared/coordinators"
 import { FIELD_LABEL, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -16,11 +16,13 @@ import { BotHeartbeatEditor } from "./BotHeartbeatEditor"
 
 const weekdays = [1, 2, 3, 4, 5, 6, 0]
 const dayName = (intl: IntlShape, day: number) => intl.formatDate(new Date(2024, 0, 7 + day), { weekday: "short" })
-function editable({ id, name, prompt, days, time, enabled, revision }: BotScheduleInput): BotScheduleInput {
-  return { id, name, prompt, days, time, enabled, revision }
+function editable({ id, name, prompt, days, time, enabled, revision, intervalMinutes, endTime }: BotScheduleInput): BotScheduleInput {
+  return { id, name, prompt, days, time, enabled, revision, intervalMinutes, endTime }
 }
 
-export function BotSchedules({ chatId, onActivity }: { chatId: number; onActivity: (id: number) => void }) {
+export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
+  chatId: number; runs?: WorkItem[]; onOpenRun: (run: WorkItem) => void; onActivity: (id: number) => void
+}) {
   const intl = useIntl()
   const api = useChatApi()
   const nodeId = useChatNodeId()
@@ -55,7 +57,7 @@ export function BotSchedules({ chatId, onActivity }: { chatId: number; onActivit
     }
   }
   return <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pb-4" data-testid="bot-schedules">
-    <BotHeartbeatEditor chatId={chatId} />
+    <BotHeartbeatEditor chatId={chatId} runs={runs} onOpenRun={onOpenRun} />
     <section aria-label={title} className="py-3">
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-[13px] font-semibold">
@@ -80,7 +82,7 @@ export function BotSchedules({ chatId, onActivity }: { chatId: number; onActivit
           <span className="min-w-0 flex-1 space-y-0.5">
             <span className="block truncate text-[13px] font-medium">{item.name}</span>
             <span className="block truncate text-xs text-muted-foreground">
-              {item.time} · {item.days.length === 7 ? intl.formatMessage({ id: "schedule.everyDay", defaultMessage: "Every day" })
+              {item.time}{item.intervalMinutes && `–${item.endTime} · every ${item.intervalMinutes} min`} · {item.days.length === 7 ? intl.formatMessage({ id: "schedule.everyDay", defaultMessage: "Every day" })
                 : weekdays.filter(day => item.days.includes(day)).map(day => dayName(intl, day)).join(" ")}
             </span>
             <span className="block truncate text-xs text-muted-foreground">
@@ -129,6 +131,26 @@ export function BotSchedules({ chatId, onActivity }: { chatId: number; onActivit
               {intl.formatMessage({ id: "bots.scheduleTime", defaultMessage: "Run at" })}
               <Input className={`${FIELD_SURFACE} w-32`} type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
             </label>
+            <label className="flex items-center justify-between gap-2">
+              Repeat within the day
+              <Switch checked={draft.intervalMinutes != null} onCheckedChange={repeat => setDraft({
+                ...draft, intervalMinutes: repeat ? 30 : undefined, endTime: repeat ? "23:59" : undefined,
+              })} />
+            </label>
+            {draft.intervalMinutes != null && <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-2">Every
+                  <Input className={`${FIELD_SURFACE} w-20`} type="number" min={15} step={1} required
+                    value={draft.intervalMinutes || ""} onChange={e => setDraft({ ...draft, intervalMinutes: Number(e.target.value) })} />
+                  min
+                </label>
+                <label className="flex items-center gap-2">Until
+                  <Input className={`${FIELD_SURFACE} w-32`} type="time" required value={draft.endTime ?? ""}
+                    onChange={e => setDraft({ ...draft, endTime: e.target.value })} />
+                </label>
+              </div>
+              {draft.endTime && draft.endTime <= draft.time && <p role="alert" className="text-xs text-destructive">End time must be later than start time.</p>}
+            </>}
           </fieldset>
           {current?.lastChatId && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {
             setDraft(undefined)
@@ -151,7 +173,7 @@ export function BotSchedules({ chatId, onActivity }: { chatId: number; onActivit
             {deleting ? <Button type="button" variant="destructive" disabled={busy}
               onClick={() => void change({ action: "delete", id: draft.id!, revision: draft.revision })}>
               {intl.formatMessage({ id: "assistant.schedule.delete", defaultMessage: "Delete" })}
-            </Button> : <Button type="submit" disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !draft.days.length}>
+            </Button> : <Button type="submit" disabled={busy || (draft.endTime != null && draft.endTime <= draft.time) || !draft.name.trim() || !draft.prompt.trim() || !draft.days.length}>
               {intl.formatMessage({ id: "common.save", defaultMessage: "Save" })}
             </Button>}
           </DialogFooter>

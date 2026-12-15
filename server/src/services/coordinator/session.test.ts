@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
 import type { McpServersConfig } from '../mcp-config.js'
 import { scopeCoordinatorTools, type CoordinatorProfile } from './runtime.js'
-import { sessionProfileHash } from './session.js'
+import { contextNotice, parseSessionState, planSession, sessionState, type SessionState } from './session.js'
 
 const profile: CoordinatorProfile = {
   role: 'bot', owner: { kind: 'bot', botId: 3 }, cwd: '/work',
-  turn: { chatId: 42, providerId: 'opencode', messages: [] },
+  turn: { chatId: 42, providerId: 'opencode', messages: [] }, sections: {},
 }
 const mounts = (port = 5111): McpServersConfig => ({
   external_agent: { type: 'http', url: 'http://127.0.0.1:' + port + '/api/external-agent-mcp?token=' + port },
@@ -15,16 +15,52 @@ const mounts = (port = 5111): McpServersConfig => ({
 })
 
 describe('Coordinator session scope', () => {
-  it('ignores only local gateway rotation and request data when comparing profiles', () => {
-    const options = { cwd: '/work', model: 'one' }
-    const hash = sessionProfileHash(profile, 'opencode', options, mounts())
-    expect(sessionProfileHash({ ...profile, turn: { messages: [], requestId: 'new' } }, 'opencode', options, mounts(6111))).toBe(hash)
-    expect(sessionProfileHash({ ...profile, canDelegate: true }, 'opencode', options, mounts())).not.toBe(hash)
-    expect(sessionProfileHash(profile, 'opencode', { ...options, model: 'two' }, mounts())).not.toBe(hash)
-    const plugin = (port: number) => sessionProfileHash(profile, 'opencode', options, {
-      local: { type: 'http', url: 'http://127.0.0.1:' + port + '/api/custom' },
+  const memory = '<memory.md>\n- [Role](user_role.md) — what the user does\n</memory.md>'
+  const state = (patch: Partial<{ provider: string; cwd: string; instructions: string; sections: Record<string, string> }> = {}) => {
+    const sections = patch.sections ?? { 'memory.md': memory }
+    return sessionState({ provider: 'claude-code', model: 'opus', cwd: '/work', instructions: 'Rules.\n\n' + Object.values(sections).join('\n\n'), sections, ...patch })
+  }
+  const plan = (previous: SessionState | 'legacy' | undefined, next: SessionState, sessionId: string | undefined = 's1', texts: Record<string, string> = { 'memory.md': memory }) =>
+    planSession(previous, next, sessionId, texts, 'promoted')
+
+  it('continues the same session when nothing it saw changed', () => {
+    expect(plan(state(), state())).toEqual({ kind: 'continue', restart: false })
+    // Model, permission mode and effort are not part of the state at all.
+    expect(plan(state(), sessionState({ provider: 'claude-code', model: 'sonnet', cwd: '/work', instructions: 'Rules.\n\n' + memory, sections: { 'memory.md': memory } })))
+      .toEqual({ kind: 'continue', restart: false })
+  })
+
+  it('tells a resumed session once about a changed section, whole, instead of rebuilding it', () => {
+    const changed = memory.replace('</memory.md>', '- [Testing](feedback_testing.md) — run the e2e suite\n</memory.md>')
+    const next = state({ sections: { 'memory.md': changed } })
+    const result = plan(state(), next, 's1', { 'memory.md': changed })
+    expect(result).toMatchObject({ kind: 'continue', restart: false })
+    expect(result.kind === 'continue' && result.notice).toContain('feedback_testing.md')
+    // Once saved, the next turn carries nothing.
+    expect(plan(next, state({ sections: { 'memory.md': changed } }), 's1', { 'memory.md': changed })).toEqual({ kind: 'continue', restart: false })
+    expect(contextNotice([['project instructions', '']])).toContain('project instructions is now empty.')
+  })
+
+  it('restarts the process but keeps the session when the fixed instructions change', () => {
+    expect(plan(state(), state({ instructions: 'New rules.\n\n' + memory }))).toEqual({ kind: 'continue', restart: true })
+  })
+
+  it('hands over when the agent changes, and starts over only when the session cannot follow', () => {
+    expect(plan(state(), state({ provider: 'codex' }))).toEqual({
+      kind: 'handoff', from: { provider: 'claude-code', model: 'opus', cwd: '/work', sessionId: 's1' },
     })
-    expect(plugin(5111)).not.toBe(plugin(6111))
+    expect(plan(state(), state({ cwd: '/elsewhere' }))).toEqual({ kind: 'fresh' })
+    expect(planSession(state(), state({ provider: 'codex' }), undefined, {}, 'promoted')).toEqual({ kind: 'fresh' })
+  })
+
+  it('keeps sessions from before this format and from a promoted chat', () => {
+    expect(parseSessionState('9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08')).toBe('legacy')
+    expect(parseSessionState(null)).toBeUndefined()
+    expect(parseSessionState(JSON.stringify(state()))).toEqual(state())
+    expect(plan('legacy', state())).toEqual({ kind: 'continue', restart: true })
+    // Only a promoted chat continues a session it has no state for.
+    expect(planSession(undefined, state(), 'stray-fork', {})).toEqual({ kind: 'fresh' })
+    expect(plan(undefined, state())).toEqual({ kind: 'continue', restart: true, notice: 'promoted' })
   })
 
   it('pins Bot Home to its chat and restricts tools independently for each role', () => {
@@ -36,9 +72,9 @@ describe('Coordinator session scope', () => {
     scopeCoordinatorTools({ ...profile, role: 'worker' }, worker)
     expect(Object.keys(worker)).toEqual(['visual'])
     const notes = mounts()
-    scopeCoordinatorTools({ ...profile, role: 'worker', canAppendNote: true }, notes)
-    expect(Object.keys(notes).sort()).toEqual(['bot_notes', 'visual'])
-    expect(notes.bot_notes).toMatchObject({ url: expect.stringContaining('scope=bot-notes') })
+    scopeCoordinatorTools({ ...profile, role: 'worker', canReportProgress: true }, notes)
+    expect(Object.keys(notes).sort()).toEqual(['bot_progress', 'visual'])
+    expect(notes.bot_progress).toMatchObject({ url: expect.stringContaining('scope=bot-progress') })
     const thread = mounts()
     scopeCoordinatorTools({ ...profile, role: 'thread' }, thread)
     expect(thread).not.toHaveProperty('memory')

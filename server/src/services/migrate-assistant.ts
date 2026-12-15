@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { parseIdentity, type AssistantConfig } from '../../../shared/assistant.js'
 import { getOperonHome } from '../../../shared/operon-home.js'
 import type { SqliteStorage } from '../storage/sqlite.js'
-import { DEFAULT_PROFILE_FILES } from './assistant/defaults.js'
+import { LEGACY_MEMORY_TEMPLATE } from './assistant/defaults.js'
 
 const marker = 'migration:assistant-memory'
 type ImportState = { id: number; done: boolean }
@@ -35,7 +35,7 @@ export function migrateAssistantMemory(storage: SqliteStorage) {
     ? readdirSync(days, { withFileTypes: true }).filter(e => e.isFile() && /^\d{4}-\d{2}-\d{2}\.md$/.test(e.name))
     : []
   // Old builds also initialized blank profiles for users who never set up an assistant.
-  if (!previous && !identity.name && !dates.length && (!memory?.trim() || memory.trim() === DEFAULT_PROFILE_FILES.memory.trim())) return
+  if (!previous && !identity.name && !dates.length && (!memory?.trim() || memory.trim() === LEGACY_MEMORY_TEMPLATE.trim())) return
 
   const root = join(home, 'bots')
   mkdirSync(root, { recursive: true, mode: 0o700 })

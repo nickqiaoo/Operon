@@ -82,6 +82,8 @@ const buildStructuralKey = (params: HostSessionOptions): string =>
     // silently leave the agent connected to the wrong persistent kernel.
     mcpServers: params.mcpServers ?? {},
     coordinationOnly: params.coordinationOnly,
+    allowFileTools: params.allowFileTools,
+    writableDirs: params.writableDirs ?? [],
     privateMemory: params.privateMemory,
     // Each provider's own options block is baked in at creation too (Codex's
     // disabled servers and sandbox, OpenCode's caller tag).

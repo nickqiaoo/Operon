@@ -123,6 +123,8 @@ export interface ChatStorageAdapter {
   putChatMessage(chatId: number, input: PutChatMessageInput): PutChatMessageResult | undefined
   /** Set chat-row fields without touching messages or `updated_at`. */
   updateChatConfig(chatId: number, patch: ChatConfigPatch): void
+  /** Move a chat to another agent. Its effort and permission mode belonged to the previous one and are cleared. */
+  switchChatAgent(chatId: number, providerId: string, model: string | undefined): void
   deleteChatEntry(chatId: number): void
   listChatEntries(query?: ListChatEntriesQuery): ChatHistoryListItem[]
   /** Update only the session_id column */

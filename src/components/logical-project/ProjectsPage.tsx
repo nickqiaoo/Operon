@@ -1,3 +1,4 @@
+import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState } from "react"
 import { useIntl } from "react-intl"
@@ -31,6 +32,7 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
+  useNativeShellOverlay(mobile && creating, { fullscreen: true })
   const filter = query.trim().toLowerCase()
   const archived = projects.filter(p => p.archived).length
   const includeArchived = showArchived || archived === projects.length

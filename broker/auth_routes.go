@@ -351,6 +351,11 @@ func (s *Server) handleAgentPush(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "title required"})
 		return
 	}
+	// Resolve chat IDs on the authenticated machine, even after a node switch.
+	msg.NodeID = claims.NodeID
+	if msg.SourceKey != "" && msg.NodeID != "" {
+		msg.SourceKey = msg.NodeID + ":" + msg.SourceKey
+	}
 	// Answer immediately; APNs latency is not the node's problem, and the node
 	// is inside a user-facing hot path (a chat turn finishing).
 	go s.pushToUser(context.WithoutCancel(r.Context()), claims.Subject, msg)

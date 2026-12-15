@@ -1,3 +1,4 @@
+import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { BotAvatar } from "@/components/icons/BotAvatar"
@@ -44,6 +45,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
   const [form, setForm] = useState<BotForm | null>(null)
   const pinned = useCoordinatorUiStore(s => s.pinnedBots)
   const order = useCoordinatorUiStore(s => s.pinOrder)
+  useNativeShellOverlay(mobile && form != null, { fullscreen: true })
   const filter = query.trim().toLowerCase()
   const rows = bots
     .filter(({ bot, source }) => matches(source.nodeId) && (!filter ||
@@ -78,7 +80,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
             disabled={!source.online || source.chatUnsupported} onClick={() => openBotHome(bot.id, source.nodeId)}
             className="flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl p-1 text-sm active:bg-muted disabled:opacity-50">
             <BotAvatar bot={bot} className="size-12" />
-            <span className="max-w-full truncate">{bot.name}</span>
+            <span className="max-w-full wrap-anywhere">{bot.name}</span>
             {multiple && <span className="max-w-full truncate text-xs text-muted-foreground">{source.label}</span>}
           </button>)}
         </li>}
@@ -111,7 +113,7 @@ function BotRow({ bot, machine, onOpen, onEdit }: { bot: Agent; machine?: Direct
   }
   return (
     <DirectoryRow name={bot.name} testId={`bots-row-${machine?.nodeId ? machine.nodeId + "-" : ""}${bot.id}`}
-      onOpen={onOpen} machine={machine?.label} disabled={machine?.online === false} menu={machine?.online !== false && <>
+      onOpen={onOpen} disabled={machine?.online === false} menu={machine?.online !== false && <>
       <DropdownMenuItem onSelect={() => setPinned(bot.id, !pinned)} data-testid="bot-pin">
         {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
         {pinned ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
@@ -127,16 +129,21 @@ function BotRow({ bot, machine, onOpen, onEdit }: { bot: Agent; machine?: Direct
       </DropdownMenuItem>
     </>}>
       <BotAvatar bot={bot} className="size-14" />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-[15px] font-semibold">{bot.name}</span>
-          {status && <span className="shrink-0 text-xs text-muted-foreground">{status}</span>}
+      <span className="flex min-w-0 flex-1 flex-col gap-1 @2xl:contents">
+        <span className="min-w-0 @2xl:flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 @2xl:flex-nowrap">
+            <span className="wrap-anywhere text-[15px] font-semibold @2xl:truncate">{bot.name}</span>
+            {status && <span className="shrink-0 text-xs text-muted-foreground">{status}</span>}
+          </span>
+          <span className="mt-0.5 block truncate text-[13px] text-muted-foreground empty:hidden" title={botRole(bot)}>{botRole(bot)}</span>
         </span>
-        <span className="mt-0.5 block truncate text-[13px] text-muted-foreground" title={botRole(bot)}>{botRole(bot)}</span>
-      </span>
-      <span className="flex max-w-[35%] items-center gap-2 rounded-lg bg-muted/45 px-2.5 py-1 text-xs text-muted-foreground" title={bot.model}>
-        <ProviderIcon id={bot.provider} size={14} />
-        <span className="truncate">{modelName ?? intl.formatMessage({ id: "bots.defaultModel", defaultMessage: "Default model" })}</span>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground @2xl:contents">
+          <span className="flex min-w-0 items-center gap-1.5 @2xl:max-w-[35%] @2xl:gap-2 @2xl:rounded-lg @2xl:bg-muted/45 @2xl:px-2.5 @2xl:py-1" title={bot.model}>
+            <ProviderIcon id={bot.provider} size={14} />
+            <span className="truncate">{modelName ?? intl.formatMessage({ id: "bots.defaultModel", defaultMessage: "Default model" })}</span>
+          </span>
+          {machine && <span title={machine.label} className="truncate @2xl:max-w-[28%]">{machine.label}</span>}
+        </span>
       </span>
     </DirectoryRow>
   )

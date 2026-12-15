@@ -1,3 +1,4 @@
+import { coordinatorInbox } from './services/coordinator/lifecycle.js'
 import { refreshLoginShellEnv } from './services/adapter/login-shell-env.js'
 import { serve } from '@hono/node-server'
 import { getOperonHome } from '../../shared/operon-home.js'
@@ -56,6 +57,7 @@ export interface StartServerOptions {
 export interface ServerInstance {
   port: number
   storage: SqliteStorage
+  closeOpenArtifacts: () => void
 }
 
 interface PublishedServerInfo {
@@ -138,7 +140,7 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
 
   const remoteE2eeMode = options.remoteE2eeMode
     ?? (process.env.OPERON_REMOTE_E2EE === 'off' ? 'off' : 'required')
-  const { app, injectWebSocket, scheduledMessages } = await createApp({
+  const { app, injectWebSocket, scheduledMessages, closeOpenArtifacts } = await createApp({
     storage, remoteE2eeMode, secureApprovalChannel, onDevicePaired,
     sshPasswordEncryption: options.sshPasswordEncryption,
   })
@@ -222,7 +224,9 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
         // And, if turned on, the direct listener for paired machines on the tailnet.
         if (process.env.NODE_ENV !== 'test') startDirectLink()
         server.once('close', () => scheduledMessages.stop())
-        resolve({ port: info.port, storage })
+        server.once('close', closeOpenArtifacts)
+        coordinatorInbox(storage.coordinators)?.resumeInterrupted()
+        resolve({ port: info.port, storage, closeOpenArtifacts })
         // The Electron main window is created after startServer() resolves.
         // Defer provider warm-up to the next event-loop turn so model discovery
         // cannot extend the startup logo or delay the first window.

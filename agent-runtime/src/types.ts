@@ -263,6 +263,12 @@ export interface SessionOptions<Mode extends string = string, Effort extends str
   cwd: string
   /** Conversation and host coordination only. Restrict native execution tools where supported. */
   coordinationOnly?: boolean
+  /**
+   * With `coordinationOnly`, still let the agent read and edit files (its own
+   * notes, say). Claude and Qoder get only their file tools; Codex reads files
+   * through its shell, so there the shell stays on, inside its sandbox.
+   */
+  allowFileTools?: boolean
   env?: Record<string, string | undefined>
   model?: string
   /** The agent's permission mode, in its own vocabulary (`describe()` lists them). */

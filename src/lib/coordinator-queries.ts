@@ -1,7 +1,7 @@
 import { pullStage } from "@shared/project-delivery"
 import { useEffect } from "react"
 import { queryOptions, useQuery } from "@tanstack/react-query"
-import type { IntlShape } from "react-intl"
+import { useIntl, type IntlShape } from "react-intl"
 import type {
   CoordinatorOwner,
   CoordinatorWork,
@@ -123,13 +123,19 @@ export function invalidateCoordinatorWork(chatId: number, nodeId?: string): Prom
  * Bot's first open creates its Home Chat — so it is read like any query.
  */
 export function useOpenCoordinator(owner: CoordinatorOwner | null, nodeId?: string) {
-  return useQuery({
+  const { locale } = useIntl()
+  const query = useQuery({
     queryKey: owner ? coordinatorKeys.open(owner, nodeId) : ["coordinator", "open", "none"],
-    queryFn: () => apiOn(nodeId).coordinatorOpen(owner!),
+    queryFn: () => apiOn(nodeId).coordinatorOpen(owner!, locale),
     enabled: owner != null,
     staleTime: 30_000,
     retry: false,
   })
+  const { data, refetch } = query
+  useEffect(() => {
+    if (owner?.kind === "bot" && data?.locale != null && data.locale !== locale) void refetch()
+  }, [owner?.kind, locale, data?.locale, refetch])
+  return query
 }
 
 /** The Bot whose Home Chat this is, among the ones opened this session. */

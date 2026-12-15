@@ -71,7 +71,7 @@ const SURFACE_DESCRIPTIONS: Record<NodeReplSurface, string> = {
     "```js\nlet app = await cua.getApp(\"Example App\");\n```",
   browser:
     "To open a URL in Operon's in-app browser (id `\"iab\"`; for localhost and pages that need no login). " +
-    "`visible: true` shows it to the user, `false` keeps it in the background:\n\n" +
+    "For pages the user asks to see, use `visible: true` and link the page in your reply as `[Open in Operon](#operon-browser:https://example.com/)` with the actual URL. Otherwise keep it in the background:\n\n" +
     "```js\nlet tab = await cua.createBrowserTab(\"iab\", url, { visible: false });\n```",
   chrome:
     "To open a URL in the user's own Chrome (id `\"extension\"`; their real logins, tabs and history). " +

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from "lucide-react"
 import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
@@ -258,7 +258,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   // Inbox deep-link: open the target chat's conversation directly (mirrors
   // openHistory). ChatPanel loads the transcript from the DB chat id. One-shot —
   // clears the pending link so re-tapping the same notification works again.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (openChatId == null) return
     const tabId = openChatTab(chatTabId({ nodeId, chatId: openChatId }), openChatTitle || "Chat", undefined, undefined, openChatSubAgent || undefined)
     setTabChatId(tabId, openChatId)

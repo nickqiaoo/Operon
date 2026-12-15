@@ -44,6 +44,22 @@ export const DEFERRED = 'deferred'
 export class CoordinatorWakes {
   constructor(private db: Database.Database) {}
 
+  // Use only visible notices still in this chat. Session rotation and long
+  // conversations must not make a recurring issue sound new again.
+  recentHeartbeatNotices(parent: number) {
+    return this.db.prepare(`WITH notices AS (
+      SELECT id, message_index, json_extract(head, '$.metadata.turnEndedAt') AS sent
+      FROM chat_messages WHERE chat_id=? AND json_extract(head, '$.role')='assistant'
+        AND json_extract(head, '$.metadata.heartbeatNotice')=1
+      ORDER BY message_index DESC LIMIT 3
+    )
+    SELECT sent, substr(group_concat(json_extract(payload, '$.text'), ' ' ORDER BY idx), 1, 800) AS text
+    FROM notices JOIN chat_message_parts ON message_id=notices.id
+    WHERE json_extract(payload, '$.type')='text'
+      AND json_extract(payload, '$.providerMetadata.runtime.superseded') IS NOT 1
+    GROUP BY notices.id ORDER BY message_index DESC`).all(parent) as { sent: number | null; text: string }[]
+  }
+
   thread(node: string, chatId: number) {
     return this.db.prepare(`SELECT project_node_id nodeId, coordinator_chat_id parent, link_id linkId,
       chat_origin origin, logical_project_id projectId FROM logical_project_links
@@ -66,13 +82,23 @@ export class CoordinatorWakes {
       .get(node, linkId, parentChatId, target)
   }
 
-  record(node: string, report: Report) {
+  private key(node: string, report: Report) {
     const key = [node, report.parent, report.linkId, report.chatId, report.turnId, report.approvalId]
+    if (report.worker === 'heartbeat' && report.urgent) key.push('urgent')
     if (report.status === 'progress') key.push('progress', report.result)
     const target = report.targetNodeId ?? node
     if (target !== node) key.push(target)
     const hash = createHash('sha256').update(JSON.stringify(key)).digest('hex')
-    return new AgentInbox(this.db, node).enqueue('background', report.parent, 'wake/' + hash, report)
+    return 'wake/' + hash
+  }
+
+  recorded(node: string, report: Report) {
+    return !!this.db.prepare("SELECT 1 FROM agent_inbox WHERE policy='background' AND recipient_node=? AND recipient_chat_id=? AND event_key=?")
+      .get(node, report.parent, this.key(node, report))
+  }
+
+  record(node: string, report: Report) {
+    return new AgentInbox(this.db, node).enqueue('background', report.parent, this.key(node, report), report)
   }
 
   /** With `deferred`, also count reports only a user turn may take. */
@@ -104,7 +130,7 @@ export class CoordinatorWakes {
 
   interruptedWorkers() {
     return this.db.prepare(`SELECT id, json_extract(metadata,'$.externalAgent.lastTurn.turnId') AS turnId
-      FROM chats WHERE tp='subagent' AND json_extract(metadata,'$.externalAgent.worker') IN ('private','scheduled')
+      FROM chats WHERE tp='subagent' AND json_extract(metadata,'$.externalAgent.worker') = 'private'
       AND json_extract(metadata,'$.externalAgent.lastTurn.status') IN ('running','queued')`)
       .all() as { id: number; turnId: string }[]
   }

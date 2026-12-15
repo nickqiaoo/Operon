@@ -65,7 +65,7 @@ export async function connectSDK(
     const provider = storage.getIMProvider(id)
     if (
       !provider?.enabled ||
-      (provider.agentId && (!owner?.confirmed || owner.senderId !== event.user.userId || !owner.channel))
+      !owner?.confirmed || owner.senderId !== event.user.userId || !owner.channel
     )
       return
     const raw = event.raw as {
@@ -78,14 +78,7 @@ export async function connectSDK(
       }
     }
     const channel = String(raw.message?.chat?.id ?? raw.channel?.id)
-    if (
-      provider.agentId
-        ? channel !== owner?.channel
-        : provider.source === 'telegram'
-          ? channel !== event.user.userId
-          : !channel.startsWith('D')
-    )
-      return
+    if (channel !== owner.channel) return
     const thread = raw.message?.message_thread_id ?? raw.message?.thread_ts
     await action(raw.data ?? event.actionId, channel, thread ? String(thread) : undefined)
   })

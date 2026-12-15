@@ -19,8 +19,10 @@ import {
 import { useNavigationStore } from '@/stores/navigation-store';
 import { buildChatNavigatorEntries, ChatNavigator } from './components/ChatNavigator';
 import { pickEffort } from '@/lib/effort-levels';
-import { nativePlatform, nativeTopBarTakesSpace } from '@/lib/native';
+import { hasNativeComposer } from '@/lib/native-composer';
+import { hasNativeTabBar, nativePlatform, nativeTopBarTakesSpace } from '@/lib/native';
 import { getSelectedNodeId } from '@/lib/web-auth';
+import { ConversationLoading } from './components/ConversationLoading';
 import { ScrollTopLoader } from './components/ScrollTopLoader';
 import {
   usePromptInputActions,
@@ -74,6 +76,9 @@ import { useChatIndexState } from './hooks/useChatIndexState';
 import { useRewindController } from './hooks/useRewindController';
 import { useChatPanelEffects } from './hooks/useChatPanelEffects';
 import { useSendToModels } from './hooks/useSendToModels';
+import { useAgentSwitch } from './hooks/useAgentSwitch';
+import type { DynamicModel } from './hooks/useModelManagement';
+import { AgentSwitchDialog } from './components/AgentSwitchDialog';
 import { useChatRuntime } from './hooks/useChatRuntime';
 import { useClaudeUsagePolling } from './hooks/useClaudeUsagePolling';
 import { useCodexUsagePolling } from './hooks/useCodexUsagePolling';
@@ -115,7 +120,7 @@ import { TodoQueue, extractTodosFromPart, isTodoWriteTool } from './components/T
 import { CanvasChatBanner } from './components/CanvasChatBanner';
 import { isCanvasChatId } from '@/lib/canvas-utils';
 import { trackEvent } from '@/lib/analytics';
-import { ChatWaitingIndicator } from './components/ChatWaitingIndicator';
+import { BotTypingIndicator, ChatWaitingIndicator } from './components/ChatWaitingIndicator';
 import { CodexRateLimitsDetails } from './components/CodexRateLimitsButton';
 import { AcpQuotaDetails } from './components/AcpQuotaDetails';
 import { ClaudeRateLimitsDetails } from './components/ClaudeRateLimitsButton';
@@ -131,6 +136,7 @@ import { ChatDirectoryProvider, FileOpenProvider, useFileOpenHandler, type FileO
 import { resolveCitationFile } from '@/lib/file-citation';
 import { claimChatInput, getChatDraftSkills, setChatDraftSkills } from '@/lib/chat-drafts';
 import { trackTurnSettingsSave } from '@/lib/turn-settings-saves';
+import { botMessages } from './components/bot-messages';
 import { updateTranscript, useVoiceMessages, type LiveTranscripts } from './components/voice-messages';
 import { VoiceChat, type VoiceControls, type VoiceBinding } from './components/VoiceChat';
 import type { VoiceCall, VoiceDraftTarget } from '@/lib/voice';
@@ -175,6 +181,7 @@ interface ChatPanelProps {
   chatId: string;
   providerId?: string;
   mobileKeyboardOpen?: boolean;
+  floatingHeader?: boolean;
   visible?: boolean;
 }
 
@@ -209,6 +216,7 @@ function ChatPanelContent({
   chatId,
   providerId,
   mobileKeyboardOpen = false,
+  floatingHeader = false,
   visible = true,
   setVoiceSlot,
   voiceRef,
@@ -363,7 +371,7 @@ function ChatPanelContent({
     }
     return actions;
   }, [canOpenSideChat, chatRef, coordinator?.chatId, composerScope, dbChatId, sideChatProviderId, tab?.isSideChat]);
-  useVisibleChatInboxRead(dbChatId, visible);
+  useVisibleChatInboxRead(dbChatId, visible, chatNodeId);
   const [recentOptionsState] = useState(() => {
     const remember =
       tab?.isSubAgent !== true &&
@@ -443,7 +451,12 @@ function ChatPanelContent({
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
-  const displayMessages = useVoiceMessages(messages, transcripts, onTranscript);
+  const botHome = coordinator?.key?.startsWith('coordinator/bot/');
+  const transcript = useVoiceMessages(messages, transcripts, onTranscript);
+  const displayMessages = useMemo(
+    () => botHome ? botMessages(transcript, isMobile ? 'phone' : 'desktop') : transcript,
+    [botHome, isMobile, transcript],
+  );
 
   // One rail tick per prompt, with the reply's opening line for the hover card.
   const navigatorEntries = useMemo(() => buildChatNavigatorEntries(displayMessages), [displayMessages]);
@@ -659,6 +672,7 @@ function ChatPanelContent({
   // Until history resolves, neither the welcome nor the compact header belongs on screen.
   const historyReady = historyLoaded && !historyFailed;
   const hasConversation = isGenerating || displayMessages.length > 0;
+  const floatingIdentity = historyReady && hasConversation && conversationHeader;
 
   // Sits below useChatHistory because it needs that hook's loaded timestamp to
   // date a conversation reopened from history.
@@ -937,9 +951,34 @@ function ChatPanelContent({
     setMode(loadedModeId);
   }, [loadedModeId, modeOptions, setMode, tab?.options?.modeId]);
 
+  // Once per loaded value, like the mode above: re-applying it whenever the
+  // tab's provider differs would undo moving the chat to another agent.
+  const appliedLoadedProviderRef = useRef<string | null>(null);
   useEffect(() => {
-    if (loadedProviderId && providerId !== loadedProviderId) updateTabProviderId(chatId, loadedProviderId);
+    if (!loadedProviderId || appliedLoadedProviderRef.current === loadedProviderId) return;
+    appliedLoadedProviderRef.current = loadedProviderId;
+    if (providerId !== loadedProviderId) updateTabProviderId(chatId, loadedProviderId);
   }, [loadedProviderId, providerId, chatId, updateTabProviderId]);
+
+  // CoordinatorChatSurface registers main chats as hidden side tabs too.
+  const projectMainChat = !!coordinator?.key?.startsWith('coordinator/project/') &&
+    dbChatId != null && coordinator.chatId === dbChatId;
+  useEffect(() => {
+    // Native sheets take a snapshot of the items when they open.
+    if (visible && projectMainChat && (hasNativeTabBar() || hasNativeComposer())) loadGlobalModels();
+  }, [visible, projectMainChat, loadGlobalModels]);
+  const handleAgentSwitched = useCallback((next: DynamicModel) => {
+    updateTabProviderId(chatId, next.providerId);
+    setModel(next.id);
+    setThinkingEffort(next.defaultEffort ?? 'high');
+  }, [chatId, setModel, updateTabProviderId]);
+  const agentSwitch = useAgentSwitch({
+    enabled: projectMainChat,
+    chatId: dbChatId,
+    providerId,
+    models: sendToAvailableModels,
+    onSwitched: handleAgentSwitched,
+  });
 
   useChatPanelEffects({
     chatId,
@@ -1060,7 +1099,7 @@ function ChatPanelContent({
     });
   }, [attachments.files, currentWorkspaceId, composerScope, chatNodeId, dbChatId, model, providerId, selectedModel?.providerId, setInput, submitMessage, handleCompact, runsElsewhere, chatTransport, chatBodyRef, dbChatIdRef, tab?.isSubAgent, tab?.additionalSshEnvironments, tab?.sshEnvironment?.id, setTabChatId, chatId, intl]);
 
-  const botManaged = !!(coordinator?.key?.startsWith('coordinator/bot/') || loadedParentChat?.botWorker);
+  const botManaged = !!(botHome || loadedParentChat?.botWorker);
   const supportsGoal = providerSupportsGoal && !botManaged;
 
   // --- Goal (codex) ---
@@ -1506,7 +1545,6 @@ function ChatPanelContent({
         onDismiss={dismissConflicts}
         onConfirm={confirmConflicts}
       />
-      {historyReady && hasConversation && conversationHeader}
       {isCanvasChatId(chatId) && <CanvasChatBanner chatId={chatId} />}
       <SelectionToolbar
         containerRef={transcriptRef}
@@ -1523,6 +1561,7 @@ function ChatPanelContent({
         // the content leaves the viewport unchanged, so it cannot follow the end.
         style={isMobile ? { paddingBottom: 'var(--keyboard-height, 0px)' } : undefined}
       >
+        {floatingIdentity}
         {emptyState && historyReady && !hasConversation && (
           <div className="absolute inset-0 z-10">{emptyState}</div>
         )}
@@ -1548,13 +1587,17 @@ function ChatPanelContent({
           // overscroll-y-contain: wheeling down at the bottom otherwise latches the
           // gesture to the viewport, so reversing straight away scrolled nothing
           // until the wheel paused and a new gesture started.
-          scrollClassName={cn("[scrollbar-gutter:stable_both-edges]", !isMobile && "overscroll-y-contain", isMobile && chatHasMore && "overscroll-y-none")}
+          scrollClassName={cn("[scrollbar-gutter:stable_both-edges]", floatingIdentity && "[--scroll-fade-size:32px]!", !isMobile && "overscroll-y-contain", isMobile && chatHasMore && "overscroll-y-none")}
           fadeEdges={!isMobile}
           // The viewport already clears the keyboard; leave room only for the
           // composer floating over the remaining visible part of the transcript.
           style={isMobile ? { paddingBottom: "calc(var(--composer-height, 0px) + 16px)" } : undefined}
           className={cn(
-            "w-full max-w-4xl mx-auto px-4 pt-5 pb-4 gap-1",
+            "w-full mx-auto",
+            botHome
+              ? ["max-w-3xl gap-3", isMobile ? "px-3 pt-4 pb-4" : "px-6 pt-8 pb-10"]
+              : "max-w-4xl px-4 pt-5 pb-4 gap-1",
+            floatingIdentity && "pt-[88px]",
             // Phone: the transcript runs under the status bar and the floating
             // back button; start the first message just below them. Not where
             // the native top bar is a real bar above the web view (Android) —
@@ -1562,7 +1605,7 @@ function ChatPanelContent({
             // 4.25rem = the 44pt button (sitting ~4pt under the safe area) plus
             // a ~20pt gap, so the first message doesn't butt against it
             // (3rem left ~4pt, which read as cramped next to ChatGPT's ~22pt).
-            isMobile && !coordinator && !embeddedThread && !nativeTopBarTakesSpace() && "pt-[calc(env(safe-area-inset-top)+4.25rem)]"
+            isMobile && (floatingHeader || (!coordinator && !embeddedThread)) && !nativeTopBarTakesSpace() && "pt-[calc(env(safe-area-inset-top)+4.25rem)]"
           )}
         >
           {displayMessages.length > 0 && (
@@ -1582,9 +1625,9 @@ function ChatPanelContent({
               onRewindToCheckpoint={tab?.options?.autoRun ? undefined : handleRewindToCheckpoint}
               rewindedCheckpoint={tab?.options?.autoRun ? undefined : rewindedCheckpoint}
               onUndoRewind={tab?.options?.autoRun ? undefined : handleUndoRewind}
-              turnDiffs={tab?.options?.autoRun ? undefined : turnDiffs}
+              turnDiffs={botHome || tab?.options?.autoRun ? undefined : turnDiffs}
               onReviewTurn={tab?.options?.autoRun ? undefined : handleReviewTurn}
-              externalAgentNotificationsByTaskId={externalAgentNotificationsByTaskId}
+              externalAgentNotificationsByTaskId={botHome ? undefined : externalAgentNotificationsByTaskId}
               onAnswerQuestion={!isGenerating || (supportsInjection && !!(tab?.chatId ?? dbChatIdRef.current)) ? handleAnswerQuestion : undefined}
               questionAnswers={questionAnswers}
               liveSteerAttachments={sentSteerFiles}
@@ -1594,7 +1637,11 @@ function ChatPanelContent({
             </ChatProviderIdContext.Provider>
             </ChatDbIdContext.Provider>
           )}
-          <ChatWaitingIndicator active={(status === 'submitted' || status === 'streaming')} chatId={dbChatId} retry={extractRetry(messages.at(-1))} reviewing={reviewingToolIds.size > 0} />
+          {botHome ? (
+            <BotTypingIndicator active={isGenerating} lastMessage={displayMessages.at(-1)} />
+          ) : (
+            <ChatWaitingIndicator active={isGenerating} chatId={dbChatId} retry={extractRetry(messages.at(-1))} reviewing={reviewingToolIds.size > 0} />
+          )}
         </ConversationContent>
         {chatLoadingMore && (
           <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-background/90 px-3 py-1 text-xs text-muted-foreground">
@@ -1622,7 +1669,10 @@ function ChatPanelContent({
         ref={composerRef}
         style={{ '--transcript-gutter': `${transcriptGutter}px` } as CSSProperties}
         className={cn(
-          "relative w-full max-w-[min(56rem,calc(100%-2*var(--transcript-gutter,0px)))] mx-auto px-4 pb-[max(1rem,var(--ios-shell-safe-bottom,0px))] pt-0",
+          "relative w-full mx-auto pt-0",
+          botHome
+            ? "max-w-[min(48rem,calc(100%-2*var(--transcript-gutter,0px)))] px-6 pb-5"
+            : "max-w-[min(56rem,calc(100%-2*var(--transcript-gutter,0px)))] px-4 pb-[max(1rem,var(--ios-shell-safe-bottom,0px))]",
           // Phone: floats over the bottom of the transcript, which scrolls on
           // under its glass (the card itself is frosted; around it, nothing).
           // `absolute` also anchors the floating metrics row (see below).
@@ -1858,7 +1908,7 @@ function ChatPanelContent({
             ? intl.formatMessage({ id: 'project.thread.reply', defaultMessage: 'Reply directly to this thread…' })
             : coordinator?.key?.startsWith('coordinator/project/')
               ? intl.formatMessage({ id: 'project.chat.message', defaultMessage: 'Message the project…' })
-              : coordinator?.key?.startsWith('coordinator/bot/') && coordinatorTitle
+              : botHome && coordinatorTitle
                 ? intl.formatMessage({ id: 'bots.messagePlaceholder', defaultMessage: 'Message {name}…' }, { name: coordinatorTitle })
                 : undefined}
           isOperonProvider={isOperonProvider}
@@ -1875,6 +1925,9 @@ function ChatPanelContent({
           availableModels={availableModels}
           model={model}
           setModel={handleSetModelAndRemember}
+          otherAgentModels={agentSwitch.otherAgentModels}
+          onSwitchAgent={projectMainChat ? agentSwitch.requestSwitch : undefined}
+          onOpenModelPicker={projectMainChat ? loadGlobalModels : undefined}
           thinkingEffort={thinkingEffort}
           setThinkingEffort={setThinkingEffortAndRemember}
           thinkingEffortOptions={thinkingEffortOptions}
@@ -1906,16 +1959,9 @@ function ChatPanelContent({
         />
         </>}
       </div>
-      {showHistoryLoading && (
-        <div
-          role="status"
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background text-sm text-muted-foreground animate-in fade-in-0 duration-200"
-        >
-          <Loader2 className="size-6 animate-spin" />
-          <FormattedMessage id="editor.chat.loadingConversation" defaultMessage="Loading conversation…" />
-        </div>
-      )}
+      {showHistoryLoading && <ConversationLoading />}
       {historyFailed && <ChatLoadFailed nodeId={chatNodeId} error={historyLoadError} onRetry={retryHistory} />}
+      {projectMainChat && <AgentSwitchDialog {...agentSwitch.dialog} from={agentSwitch.currentAgent ?? selectedModel?.group ?? providerId ?? ''} />}
       <AgentPanel
         open={agentPanelOpen}
         live={visible}

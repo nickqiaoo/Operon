@@ -190,6 +190,9 @@ func (f *fcmConfig) send(ctx context.Context, deviceToken string, msg PushMessag
 	// FCM requires every value in `data` to be a string, unlike the APNs
 	// payload where they can be numbers.
 	data := map[string]string{}
+	if msg.NodeID != "" {
+		data["nodeId"] = msg.NodeID
+	}
 	if msg.ChatID != 0 {
 		data["chatId"] = fmt.Sprint(msg.ChatID)
 	}

@@ -6,6 +6,7 @@ import {
   type ProviderModelsResponse,
   type ProviderSummary,
 } from '@/lib/provider-queries'
+import { useChatNodeId } from '@/lib/chat-api-context'
 import type { DynamicModel } from './useModelManagement'
 
 /** Every provider's models flattened into one list; a provider with no model list becomes one entry. */
@@ -19,6 +20,7 @@ function flattenModels(entries: Array<{ provider: ProviderSummary; data: Provide
         models.push({
           id: option.value,
           label: option.name,
+          defaultEffort: option.defaultEffort,
           providerId: provider.id,
           provider: option.providerLogo ?? provider.logo,
           group: option.providerLabel ?? provider.label,
@@ -30,7 +32,7 @@ function flattenModels(entries: Array<{ provider: ProviderSummary; data: Provide
 
     if (data.models?.length) {
       for (const model of data.models) {
-        const modelId = model.id
+        const modelId = model.id ?? model.modelId
         if (!modelId) continue
         models.push({
           id: modelId,
@@ -47,6 +49,7 @@ function flattenModels(entries: Array<{ provider: ProviderSummary; data: Provide
     models.push({
       id: provider.id,
       label: provider.label,
+      providerOnly: true,
       providerId: provider.id,
       provider: provider.logo,
       group: provider.label,
@@ -75,7 +78,7 @@ export function useSendToModels({
   providerId?: string
   availableModels: DynamicModel[]
 }) {
-  // Nothing is fetched until the Send-to menu first opens (loadGlobalModels).
+  const nodeId = useChatNodeId()
   const [requested, setRequested] = useState(false)
   const enabled = requested && !!providerId
   const providers = useProviders({ enabled }).data ?? NO_PROVIDERS
@@ -83,7 +86,7 @@ export function useSendToModels({
   // One query per provider — the same cache entries the chat panels read. Null
   // until every provider has answered (a failed one counts as an empty list).
   const perProvider = useQueries({
-    queries: providers.map((provider) => ({ ...providerModelsQuery(provider.id), enabled })),
+    queries: providers.map((provider) => ({ ...providerModelsQuery(provider.id, nodeId), enabled })),
     combine: combineProviderModels,
   })
 

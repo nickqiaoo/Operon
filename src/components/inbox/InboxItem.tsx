@@ -22,6 +22,7 @@ import { formatRelativeTime } from "@/lib/format"
 
 const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   chat_complete: MessageSquare,
+  bot_message: Sparkles,
   chat_needs_input: CircleAlert,
   task_in_review: Eye,
   task_needs_input: CircleAlert,
@@ -48,6 +49,7 @@ const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
  */
 export const INBOX_KIND_SYMBOL: Record<NotificationKind, string> = {
   chat_complete: "message",
+  bot_message: "sparkles",
   chat_needs_input: "exclamationmark.circle",
   task_in_review: "eye",
   task_needs_input: "exclamationmark.circle",

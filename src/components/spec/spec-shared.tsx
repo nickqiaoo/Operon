@@ -1131,12 +1131,23 @@ export function specCardBadgeShown(task: SpecCardTask): boolean {
   return !(task.specStage === 'building' && !task.specProgress)
 }
 
-export function SpecCardBadge({ task, className }: { task: SpecCardTask; className?: string }) {
+export function SpecCardBadge({ task, className, strip = false }: {
+  task: SpecCardTask
+  className?: string
+  /**
+   * A full-width line under the card title, shaped like the Running line
+   * (`TaskExecutionIndicator`) that it stands in for. Off: a small inline chip (list rows).
+   */
+  strip?: boolean
+}) {
   const intl = useIntl()
+  const shape = strip
+    ? 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-[11px]'
+    : 'inline-flex items-center gap-1 whitespace-nowrap rounded px-1 text-[10px] font-medium'
   if (specCardBlocked(task)) {
     return (
-      <span className={cn('inline-flex items-center gap-0.5 rounded px-1 text-[10px] font-medium text-status-error bg-status-error/10', className)}>
-        <AlertCircle className="h-2.5 w-2.5" aria-hidden />
+      <span className={cn(shape, 'bg-status-error/10 text-status-error', className)}>
+        <AlertCircle className={strip ? 'h-3 w-3 shrink-0' : 'h-2.5 w-2.5'} aria-hidden />
         <FormattedMessage id="spec.card.blocked" defaultMessage="Blocked" />
       </span>
     )
@@ -1145,10 +1156,10 @@ export function SpecCardBadge({ task, className }: { task: SpecCardTask; classNa
   const progress =
     task.specStage === 'building' && task.specProgress ? ` ${task.specProgress.merged}/${task.specProgress.total}` : ''
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded px-1 text-[10px] font-medium tabular-nums', STAGE_TONE[task.specStage], className)}>
-      {isTaskRunning(task) && <RunningBars small />}
-      {stageLabel(intl, task.specStage)}
-      {progress}
+    <span className={cn(shape, 'tabular-nums', STAGE_TONE[task.specStage], className)}>
+      {isTaskRunning(task) && <RunningBars small={!strip} />}
+      {strip && !isTaskRunning(task) && task.specStage === 'failed' && <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />}
+      <span className={strip ? 'truncate' : undefined}>{stageLabel(intl, task.specStage)}{progress}</span>
     </span>
   )
 }

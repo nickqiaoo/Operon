@@ -1,3 +1,4 @@
+import type { HeartbeatResult } from './heartbeat-result.js'
 import type { CoordinatorStore } from '../../storage/coordinators.js'
 import type { CoordinatorInbox } from './inbox.js'
 
@@ -11,6 +12,7 @@ type Loop = 'pull-monitor' | 'remote-operations'
  * together, when the store closes or the runtime is disposed.
  */
 export class CoordinatorLifecycle {
+  readonly heartbeatResults = new Map<string, HeartbeatResult>()
   /** Bot schedules mid-run: job id → the chat it started, once known. */
   readonly runningSchedules = new Map<number, number | undefined>()
   private readonly loops = new Map<Loop, () => void>()

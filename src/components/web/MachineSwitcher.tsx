@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { delegationMachinesQuery } from '@/lib/delegation-queries'
 import { isAccountless } from '@/lib/remote-route'
 import { createContext } from 'react'
-import { LogOut, Monitor, RefreshCw, UserRound } from 'lucide-react'
+import { LogOut, Monitor, UserRound } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import {
   DropdownMenu,
@@ -20,22 +20,20 @@ export interface PairMachineRequest {
   onPaired: () => void
 }
 
-interface MachineActions {
-  unified?: boolean
+export interface MachineActions {
+  /** The machine this document talks to. */
   label: string
-  onSwitch: () => void
   onSignOut: () => void
-  /** Pair this browser with another machine, over the app: the selected one stays. */
+  /** Pair this browser with another machine, over the app: the one in use stays. */
   onPairMachine: (request: PairMachineRequest) => void
 }
 
 export const MachineActionsContext = createContext<MachineActions | null>(null)
 
+/** The account menu at the foot of the sidebar: pairing and sign-out. */
 export function MachineSwitcher({ machine }: { machine: MachineActions }) {
   const intl = useIntl()
-  const { label, onSwitch, onSignOut } = machine
-
-  if (machine.unified) return (
+  return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button type="button" className="flex size-8 items-center justify-center rounded-lg hover:bg-row-hover"
@@ -45,45 +43,8 @@ export function MachineSwitcher({ machine }: { machine: MachineActions }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="end">
         <PairingItems machine={machine} />
-        <DropdownMenuItem onSelect={onSignOut}>
+        <DropdownMenuItem onSelect={machine.onSignOut}>
           <LogOut />{intl.formatMessage({ id: 'web.auth.signOut', defaultMessage: 'Sign out' })}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          data-testid="machine-switcher"
-          aria-label={intl.formatMessage({ id: 'web.auth.currentMachine', defaultMessage: 'Current machine: {name}' }, { name: label })}
-          title={label}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-foreground/85 outline-none transition-colors hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-row-hover"
-        >
-          <Monitor className="size-4 shrink-0" aria-hidden />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side="top"
-        align="end"
-        collisionPadding={12}
-        className="w-64 max-w-[var(--radix-dropdown-menu-content-available-width)]"
-      >
-        <DropdownMenuLabel className="[overflow-wrap:anywhere]">
-          <span className="mb-0.5 block text-xs font-normal text-muted-foreground">
-            {intl.formatMessage({ id: 'web.auth.machineMenu.title', defaultMessage: 'Current machine' })}
-          </span>
-          <span className="block">{label}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" onSelect={onSwitch}>
-          <RefreshCw />
-          {intl.formatMessage({ id: 'web.auth.switchMachine', defaultMessage: 'Switch machine' })}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="[@media(pointer:coarse)]:min-h-11" onSelect={onSignOut}>
-          <LogOut />
-          {intl.formatMessage({ id: 'web.auth.signOut', defaultMessage: 'Sign out' })}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

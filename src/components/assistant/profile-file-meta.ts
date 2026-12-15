@@ -23,7 +23,7 @@ export const PROFILE_FILE_META: Record<ProfileFileName, { title: MessageDescript
     about: {
       id: "assistant.profile.memory.about",
       defaultMessage:
-        "What {name} knows about you for the long run: facts, the people in your life, your preferences, and your own matters it follows up on (In progress). {name} always keeps it in mind and updates it as things come up; the day's details go to its daily notes, and once a day it tidies this file. It reflects {name}'s understanding and can be out of date. Edit anything here (it sees your edits with your next message), or ask {name} to forget something.",
+        "What {name} remembers about you, your preferences, and ongoing matters. Edit this file directly or ask {name} to remember, correct, or forget something. Changes take effect on your next message.",
     },
   }),
   heartbeat: defineMessages({

@@ -39,6 +39,8 @@ export interface ActiveEntry {
   key: string
   group: ActiveGroup
   chatId?: number
+  /** The history list excludes coordinator homes and supplies the workspace, including null. */
+  fromHistory?: boolean
   /** Where the chat's tab is open, if it is. The only way in for a tab whose chat is not saved yet. */
   tab?: { workspaceId: number | null; tabId: string }
   /** The unread inbox row behind this entry: the way in for a board item, which has no chat. */
@@ -299,6 +301,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
       key: `chat:${c.chatId}`,
       group,
       chatId: c.chatId,
+      fromHistory: c.inRecent,
       tab: c.tab,
       notification: c.notification,
       ...(children?.notifications.length ? { childNotifications: children.notifications } : {}),

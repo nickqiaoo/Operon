@@ -46,3 +46,11 @@ it('does not probe accountless machines over the broker', async () => {
   expect(mocks.fetch).not.toHaveBeenCalled()
   expect(mocks.requires).not.toHaveBeenCalled()
 })
+
+it('starts from the last transport when it is still online and paired, and moves on when it is not', async () => {
+  mocks.paired.mockImplementation(async (id: string) => id === 'air' || id === 'studio')
+  expect(await bootstrapTransport([node('air'), node('studio')], 'studio')).toEqual(node('studio'))
+  expect(await bootstrapTransport([node('air'), node('studio', false)], 'studio')).toEqual(node('air'))
+  mocks.paired.mockImplementation(async (id: string) => id === 'air')
+  expect(await bootstrapTransport([node('studio'), node('air')], 'studio')).toEqual(node('air'))
+})

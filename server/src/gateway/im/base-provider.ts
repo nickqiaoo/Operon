@@ -35,7 +35,7 @@ export abstract class BaseIMProvider implements IMProvider {
 
   readonly instanceId: string
   readonly providerId: number
-  readonly agentId: number | null
+  readonly agentId: number
   readonly displayName: string
   selfUserId: string
   selfBotId: string | null

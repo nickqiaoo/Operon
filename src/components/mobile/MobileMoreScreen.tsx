@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { createPortal } from "react-dom"
-import { ArrowLeft, ChevronRight, Shield, BarChart3, CalendarClock, FolderTree, Loader2, LogOut, Monitor, RefreshCw, Settings, Trash2 } from "lucide-react"
+import { ArrowLeft, ChevronRight, Shield, BarChart3, CalendarClock, FolderTree, Loader2, LogOut, Settings, Trash2 } from "lucide-react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -11,12 +11,11 @@ import { SettingsPage } from "@/components/settings/SettingsPage"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { isAnalyticsOptedOut, setAnalyticsOptedOut } from "@/lib/analytics"
-import { clearSelectedNode, deleteAccount, fetchNodes, getSelectedNodeId, getSelectedNodeLabel, logout, type WebNode } from "@/lib/web-auth"
-import { resetNodeScopedCaches } from "@/lib/node-cache-reset"
+import { deleteAccount, getSelectedNodeId, logout } from "@/lib/web-auth"
+import { MobileMachineRows } from "./MobileMachineRows"
 import { MobileCronjobScreen } from "./MobileCronjobScreen"
 import { MobileConnectionSetting } from "./MobileConnectionSetting"
 import { isAccountless } from "@/lib/remote-route"
-import { useClientRouteStatus } from "@/lib/remote-route-queries"
 import { MobileFilesScreen } from "./MobileFilesScreen"
 import { useMobileContentBottom, useMobileTopInset } from "./MobileHeader"
 
@@ -44,15 +43,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [cronjobOpen, setCronjobOpen] = useState(false)
   const [filesOpen, setFilesOpen] = useState(false)
-  // Real machine status, fetched once when this screen mounts (i.e. each time
-  // the user opens More). Starts in "checking" until fetchNodes() resolves.
-  const [node, setNode] = useState<WebNode | null>(null)
   const accountless = __APP_TARGET__ === "web" && isAccountless()
-  const [nodeLoading, setNodeLoading] = useState(__APP_TARGET__ === "web" && !accountless)
-  // Without an account there is no machine list to ask: the machine answering over Tailscale is its status.
-  const route = useClientRouteStatus(accountless ? getSelectedNodeId() : null)
-  const [nodeError, setNodeError] = useState<string | null>(null)
-  const [nodeReloadNonce, setNodeReloadNonce] = useState(0)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [analyticsOn, setAnalyticsOn] = useState(() => !isAnalyticsOptedOut())
@@ -64,39 +55,6 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   useBackHandler(cronjobOpen, () => setCronjobOpen(false))
   useBackHandler(filesOpen, () => setFilesOpen(false))
   useBackHandler(confirmDelete && !deleting, () => setConfirmDelete(false))
-
-  useEffect(() => {
-    if (__APP_TARGET__ !== "web" || accountless) return
-    let active = true
-    const selectedId = getSelectedNodeId()
-    setNodeLoading(true)
-    setNodeError(null)
-    void fetchNodes()
-      .then((result) => {
-        if (!active) return
-        if (result.ok) {
-          setNode(result.nodes.find((n) => n.nodeId === selectedId) ?? null)
-        } else {
-          setNodeError(result.message)
-        }
-      })
-      .finally(() => {
-        if (active) setNodeLoading(false)
-      })
-    return () => {
-      active = false
-    }
-  }, [nodeReloadNonce])
-
-  // Forget the chosen node and reload — the web auth gate then shows the
-  // machine picker again (boot() sees authed + no node → picker phase).
-  const switchMachine = () => {
-    clearSelectedNode()
-    // The reload alone would not clear the persisted project tree, which is
-    // scoped to the node we are leaving.
-    resetNodeScopedCaches()
-    window.location.reload()
-  }
 
   const runDeleteAccount = async () => {
     setDeleting(true)
@@ -128,41 +86,9 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
       <div className="space-y-6 p-4">
         {!privacyOpen && <>
         {__APP_TARGET__ === "web" && (
-          <Section title={<FormattedMessage id="mobile.more.machine" defaultMessage="Machine" />}>
+          <Section title={<FormattedMessage id="mobile.more.machines" defaultMessage="Machines" />}>
             <div className="overflow-hidden rounded-lg border border-border/40 bg-muted/10">
-              <div className="flex items-center gap-3 px-4 py-3">
-                <Monitor className="size-4 text-muted-foreground/70" />
-                <span className="truncate text-base text-foreground/85">
-                  {node?.label || getSelectedNodeLabel() || intl.formatMessage({ id: "mobile.more.machineFallback", defaultMessage: "machine" })}
-                </span>
-                {accountless ? (
-                  <MachineStatusBadge
-                    loading={route.isPending}
-                    node={{ nodeId: getSelectedNodeId() ?? "", label: "", online: route.data?.route === "direct", revoked: false }}
-                    error={null}
-                  />
-                ) : (
-                  <MachineStatusBadge loading={nodeLoading} node={node} error={nodeError} />
-                )}
-              </div>
-              {nodeError && (
-                <div role="alert" className="space-y-2 border-t border-border/40 px-4 py-3 text-xs text-muted-foreground">
-                  <p>{nodeError}</p>
-                  <Button size="sm" variant="ghost" onClick={() => setNodeReloadNonce((n) => n + 1)}>
-                    Retry
-                  </Button>
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={switchMachine}
-                className="flex w-full items-center gap-3 border-t border-border/40 px-4 py-3 text-left hover:bg-row-hover"
-              >
-                <RefreshCw className="size-4 text-muted-foreground/70" />
-                <span className="text-base text-foreground/85">
-                  <FormattedMessage id="mobile.more.switchMachine" defaultMessage="Switch machine" />
-                </span>
-              </button>
+              <MobileMachineRows accountless={accountless} />
               <button
                 type="button"
                 onClick={() => logout()}
@@ -379,31 +305,6 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
           document.body
         )}
     </div>
-  )
-}
-
-function MachineStatusBadge({ loading, node, error }: { loading: boolean; node: WebNode | null; error: string | null }) {
-  const intl = useIntl()
-  // Only a successful list can establish online/offline status. Request
-  // failures leave the status unknown and show a retryable error instead.
-  const { label, className } = loading
-    ? { label: intl.formatMessage({ id: "mobile.more.status.checking", defaultMessage: "Checking…" }), className: "bg-muted text-muted-foreground" }
-    : error
-      ? { label: 'Unavailable', className: 'bg-muted text-muted-foreground' }
-      : node?.revoked
-        ? { label: intl.formatMessage({ id: "mobile.more.status.revoked", defaultMessage: "Revoked" }), className: "bg-status-error/10 text-status-error" }
-        : node?.online
-          ? { label: intl.formatMessage({ id: "mobile.more.status.online", defaultMessage: "Online" }), className: "bg-status-ok/10 text-status-ok" }
-          : { label: intl.formatMessage({ id: "mobile.more.status.offline", defaultMessage: "Offline" }), className: "bg-status-warn/10 text-status-warn" }
-  return (
-    <span
-      className={cn(
-        "ml-auto rounded-full px-2 py-0.5 text-xs font-medium uppercase tracking-wide",
-        className,
-      )}
-    >
-      {label}
-    </span>
   )
 }
 

@@ -48,25 +48,3 @@ it('recovers only unsent task claims and isolates direct deliveries across a rea
     'pending',
   ])
 })
-
-it('keeps automatic decisions distinct and paginates past 500 without cross-bot reads', () => {
-  const s = open()
-  const store = s.coordinators
-  const bot = (name: string) => store.openBot(s.createAgent({ name, provider: 'fake', model: 'fake' }).id)
-  const a = bot('A')
-  const b = bot('B')
-  store.write(() => {
-    for (let i = 0; i < 502; i++) {
-      const context = { source: 'policy', approvalId: String(i), turnId: 'turn' }
-      store.recordDecision(a, 'Read', 'auto_allowed', context)
-      store.recordDecision(a, 'Read', 'auto_allowed', context)
-    }
-  })
-  const first = store.auditPage(a)
-  expect(first.records).toHaveLength(500)
-  const last = store.auditPage(a, first.next)
-  expect(last.records).toHaveLength(2)
-  expect(last.records[0]).toMatchObject({ source: 'policy', decision: 'auto_allowed', turnId: 'turn' })
-  expect(new Set([...first.records, ...last.records].map((r) => r.id)).size).toBe(502)
-  expect(store.auditPage(b).records).toEqual([])
-})

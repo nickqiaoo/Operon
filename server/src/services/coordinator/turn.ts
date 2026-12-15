@@ -1,3 +1,5 @@
+import { SILENT_REPLY } from './bot-prompts.js'
+import { extractAssistantText } from '../ai/message-utils.js'
 import type { UIMessage } from 'ai'
 import type { CoordinatorStore } from '../../storage/coordinators.js'
 import type { ReportSource } from '../../storage/coordinator-wakes.js'
@@ -76,9 +78,10 @@ export function checkCoordinatorSend(store: CoordinatorStore | undefined, inbox:
   }
 }
 
-/** A background report turn that wrote nothing has nothing to save. */
-export function silentReport(delivery: Delivery | undefined, message: UIMessage) {
-  return !!delivery?.background && !message.parts.some(part => part.type === 'text' && part.text.trim())
+export function silentReport(delivery: Delivery | undefined, message: UIMessage, bot = false) {
+  if (!delivery?.background) return false
+  const text = extractAssistantText(message)
+  return !text || (bot && text === SILENT_REPLY)
 }
 
 /** What a reply that relayed reports records about them. */
@@ -88,6 +91,7 @@ export function coordinatorReplyMetadata(delivery: Delivery, requestId: string, 
     coordinatorRequestId: requestId,
     ...(profile?.role === 'project' && { projectThreadLinks: delivery.batch.flatMap(w => w.report.linkId ? [w.report.linkId] : []) }),
     ...(delivery.background && { coordinatorReport: true }),
+    ...(delivery.background && delivery.batch.every(w => w.report.worker === 'heartbeat') && { heartbeatNotice: true }),
   }
 }
 

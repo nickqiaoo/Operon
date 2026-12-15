@@ -30,7 +30,6 @@ export function BotConnections({ bot }: { bot: Agent }) {
   })
   const others = bots.filter(b => b.id !== bot.id)
   const connections = query.data?.filter(p => p.agentId === bot.id) ?? []
-  const legacy = query.data?.filter(p => p.agentId == null) ?? []
 
   useEffect(() => {
     if (!code) return
@@ -75,10 +74,6 @@ export function BotConnections({ bot }: { bot: Agent }) {
             <DropdownMenuItem onSelect={() => setDialog('slack')}>
               <MessagingIcon source="slack" /><FormattedMessage id="settings.bot.connectSlack" defaultMessage="Connect Slack" />
             </DropdownMenuItem>
-            {legacy.map(p => <DropdownMenuItem key={p.id} disabled={saving} onSelect={() => {
-              if (window.confirm(intl.formatMessage({ id: 'bots.linkLegacyConfirm', defaultMessage: 'Link this connection to {name}? You will need to pair the account.' }, { name: bot.name })))
-                void change(() => api.imProviderUpdate(p.id, { agentId: bot.id }))
-            }}><FormattedMessage id="bots.linkLegacy" defaultMessage="Link {name}" values={{ name: p.displayName }} /> · {p.source}</DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -1,4 +1,14 @@
-/* Only the large Home avatar moves. Keep its hit target and the chat layout still. */
+/* Soften only the text directly behind the floating identity. */
+.bot-identity::before {
+  content: "";
+  position: absolute;
+  inset: -14px -24px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse, var(--color-background) 15%, transparent 72%);
+}
+
+/* Animate the eyes inside each avatar. Keep its hit target and the chat layout still. */
 @media (prefers-reduced-motion: no-preference) {
   .bot-presence:is([data-state="working"], [data-state="replying"]) .bot-eyes {
     transform-box: fill-box;

@@ -181,7 +181,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
       if (peer.online && !isError && !entries.some(entry => entry.offline)) snapshots.current.set(peer.nodeId, entries)
     }
   })
-  return { rows, multiple: peers.length > 0, hasMore, loading: isPending || unread.some(q => q.isLoading) || recent.some(q => q.isLoading),
+  return { rows, host, multiple: peers.length > 0, hasMore, loading: isPending || unread.some(q => q.isLoading) || recent.some(q => q.isLoading),
     loadMore: () => setPages(count => count + 1) }
 }
 

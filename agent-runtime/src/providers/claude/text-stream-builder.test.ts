@@ -290,4 +290,169 @@ describe('ClaudeTextStreamBuilder', () => {
     expect(textEnds).toHaveLength(1)
     expect(textEnds[0]?.id).toBe(textStarts[0]?.id)
   })
+
+  describe('narration', () => {
+    // What the CLI sends for one thinking block in `thinking_display: 'updates'`
+    // mode: the deltas, then the block's assistant message, then its stop.
+    function streamThinking(
+      builder: ClaudeTextStreamBuilder,
+      index: number,
+      chunks: string[],
+      options: { narration?: boolean; display?: string; verdictAfterStop?: boolean } = {},
+    ) {
+      const display = options.display ?? 'updates'
+      builder.handleStreamEvent(
+        {
+          type: 'stream_event',
+          parent_tool_use_id: null,
+          thinking_display: display,
+          event: { type: 'content_block_start', index, content_block: { type: 'thinking', thinking: '', signature: '' } },
+        } as never,
+        false,
+      )
+      for (const chunk of chunks) {
+        builder.handleStreamEvent(
+          {
+            type: 'stream_event',
+            parent_tool_use_id: null,
+            thinking_display: display,
+            event: { type: 'content_block_delta', index, delta: { type: 'thinking_delta', thinking: chunk } },
+          } as never,
+          false,
+        )
+      }
+      const assistant = () =>
+        builder.handleAssistantMessage(
+          {
+            type: 'assistant',
+            parent_tool_use_id: null,
+            thinking_display: display,
+            ...(options.narration ? { narration_block_indexes: [0] } : {}),
+            message: { role: 'assistant', content: [{ type: 'thinking', thinking: chunks.join(''), signature: 's' }] },
+          } as never,
+          false,
+        )
+      if (!options.verdictAfterStop) assistant()
+      builder.handleStreamEvent(
+        { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_stop', index } } as never,
+        false,
+      )
+      if (options.verdictAfterStop) assistant()
+    }
+
+    const visible = (parts: RuntimeStreamPart[]) =>
+      parts.flatMap((part) =>
+        part.type === 'text-delta' ? [`text:${part.text}`] : part.type === 'reasoning-delta' ? [`reasoning:${part.text}`] : [],
+      )
+
+    it('shows a narration thinking block as text', () => {
+      const parts: RuntimeStreamPart[] = []
+      const builder = createBuilder(parts)
+      builder.emitStart()
+      streamThinking(builder, 0, [''])
+      streamThinking(builder, 1, ['Found 30 folders. ', 'Next I read package.json.'], { narration: true })
+
+      expect(visible(parts)).toEqual(['text:Found 30 folders. Next I read package.json.'])
+      const starts = parts.filter((part) => part.type === 'reasoning-start').map((part) => part.id)
+      const ends = parts.filter((part) => part.type === 'reasoning-end').map((part) => part.id)
+      expect(ends).toEqual(starts)
+      const textIndex = parts.findIndex((part) => part.type === 'text-start')
+      expect(parts.slice(textIndex).map((part) => part.type)).toEqual(['text-start', 'text-delta', 'text-end'])
+    })
+
+    it('keeps ordinary thinking as reasoning', () => {
+      const parts: RuntimeStreamPart[] = []
+      const builder = createBuilder(parts)
+      builder.emitStart()
+      streamThinking(builder, 0, ['weighing ', 'options'])
+
+      expect(visible(parts)).toEqual(['reasoning:weighing options'])
+      expect(parts.filter((part) => part.type === 'reasoning-end')).toHaveLength(1)
+      expect(parts.some((part) => part.type === 'text-start')).toBe(false)
+    })
+
+    it('streams thinking live outside the updates display mode', () => {
+      const parts: RuntimeStreamPart[] = []
+      const builder = createBuilder(parts)
+      builder.emitStart()
+      streamThinking(builder, 0, ['a', 'b'], { display: 'summarized' })
+
+      expect(visible(parts)).toEqual(['reasoning:a', 'reasoning:b'])
+    })
+
+    it('falls back to reasoning when no verdict arrives before the next block', () => {
+      const parts: RuntimeStreamPart[] = []
+      const builder = createBuilder(parts)
+      builder.emitStart()
+      builder.handleStreamEvent(
+        {
+          type: 'stream_event',
+          parent_tool_use_id: null,
+          thinking_display: 'updates',
+          event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+        } as never,
+        false,
+      )
+      builder.handleStreamEvent(
+        {
+          type: 'stream_event',
+          parent_tool_use_id: null,
+          event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'late' } },
+        } as never,
+        false,
+      )
+      builder.handleStreamEvent(
+        { type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_stop', index: 0 } } as never,
+        false,
+      )
+      expect(visible(parts)).toEqual([])
+      builder.handleStreamEvent(
+        {
+          type: 'stream_event',
+          parent_tool_use_id: null,
+          event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tool-1', name: 'Bash' } },
+        } as never,
+        false,
+      )
+
+      expect(visible(parts)).toEqual(['reasoning:late'])
+      const reasoningEnd = parts.findIndex((part) => part.type === 'reasoning-end')
+      const toolStart = parts.findIndex((part) => part.type === 'tool-input-start')
+      expect(reasoningEnd).toBeGreaterThan(-1)
+      expect(reasoningEnd).toBeLessThan(toolStart)
+    })
+
+    it('still shows narration whose verdict comes after the block stopped', () => {
+      const parts: RuntimeStreamPart[] = []
+      const builder = createBuilder(parts)
+      builder.emitStart()
+      streamThinking(builder, 0, ['Checking the config.'], { narration: true, verdictAfterStop: true })
+
+      expect(visible(parts)).toEqual(['text:Checking the config.'])
+      expect(parts.filter((part) => part.type === 'reasoning-end')).toHaveLength(1)
+    })
+
+    it('treats narration as text without stream events', () => {
+      const parts: RuntimeStreamPart[] = []
+      const builder = createBuilder(parts)
+      builder.emitStart()
+      builder.handleAssistantMessage(
+        {
+          type: 'assistant',
+          parent_tool_use_id: null,
+          narration_block_indexes: [1],
+          message: {
+            role: 'assistant',
+            content: [
+              { type: 'thinking', thinking: 'private', signature: 's' },
+              { type: 'thinking', thinking: 'Reading the file now.', signature: 's' },
+            ],
+          },
+        } as never,
+        false,
+      )
+
+      expect(visible(parts)).toEqual(['text:Reading the file now.'])
+    })
+  })
 })

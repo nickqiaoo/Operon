@@ -9,7 +9,7 @@ import { hasNativeTabBar, pickNative } from '@/lib/native';
 import { cn } from '@/lib/utils';
 import { ModelIcon, ProviderIcon } from '@/components/icons/ProviderLabel';
 import { providerLogoName } from '@/lib/provider-logos';
-import { Command } from '@/components/ui/command';
+import { Command, CommandSeparator } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { TruncatedText } from '@/components/ui/truncated-text';
 import { ModelSelectorInput, ModelSelectorList, ModelSelectorGroup, ModelSelectorItem, ModelSelectorEmpty } from '@/components/ai-elements/model-selector';
@@ -34,6 +34,27 @@ interface ModelSelectorPanelProps {
   disabled?: boolean;
   /** The toolbar ran out of room: icon only, the name stays in the tooltip. */
   iconOnly?: boolean;
+  /**
+   * Other agents' models, for a chat that can move to another agent. Picking
+   * one calls `onSwitchAgent` instead of `setModel`.
+   */
+  otherAgentModels?: DynamicModel[];
+  onSwitchAgent?: (model: DynamicModel) => void;
+  /** The picker is opening: a chance to load `otherAgentModels`. */
+  onOpen?: () => void;
+}
+
+const AGENT_PREFIX = 'agent:';
+const NO_MODELS: DynamicModel[] = [];
+
+function groupByLabel(models: DynamicModel[], query: string) {
+  const filtered = query
+    ? models.filter((m) => m.label.toLowerCase().includes(query) || m.id.toLowerCase().includes(query))
+    : models;
+  return filtered.reduce<Record<string, DynamicModel[]>>((groups, item) => {
+    (groups[item.group] ??= []).push(item);
+    return groups;
+  }, {});
 }
 
 export function ModelSelectorPanel({
@@ -44,6 +65,9 @@ export function ModelSelectorPanel({
   buttonClassName,
   disabled,
   iconOnly = false,
+  otherAgentModels,
+  onSwitchAgent,
+  onOpen,
 }: ModelSelectorPanelProps) {
   const intl = useIntl();
   const isMobile = useIsMobileShell();
@@ -57,7 +81,9 @@ export function ModelSelectorPanel({
 
   // Packaged apps: the picker is the native list sheet (PickerSheet.swift /
   // PickerSheet.kt); the web sheet stays for the browser and older shells.
+  const switchable = onSwitchAgent ? otherAgentModels ?? NO_MODELS : NO_MODELS;
   const openPicker = () => {
+    onOpen?.();
     if (!hasNativeTabBar()) {
       setOpen((value) => !value);
       return;
@@ -69,22 +95,20 @@ export function ModelSelectorPanel({
         ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings -> AI Providers.' })
         : intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' }),
       selectedId: model || undefined,
-      items: availableModels.map((m) => ({ id: m.id, label: m.label, group: m.group, logo: providerLogoName(m.provider) ?? undefined })),
-    }).then((id) => { if (id != null) setModel(id); }, () => setOpen((value) => !value));
+      items: [
+        ...availableModels.map((m) => ({ id: m.id, label: m.label, group: m.group, logo: providerLogoName(m.provider) ?? undefined })),
+        ...switchable.map((m) => ({ id: AGENT_PREFIX + m.providerId + ':' + m.id, label: m.label, group: m.group, logo: providerLogoName(m.provider) ?? undefined })),
+      ],
+    }).then((id) => {
+      if (id == null) return;
+      if (!id.startsWith(AGENT_PREFIX)) return setModel(id);
+      const picked = switchable.find((m) => AGENT_PREFIX + m.providerId + ':' + m.id === id);
+      if (picked) onSwitchAgent?.(picked);
+    }, () => setOpen((value) => !value));
   };
 
-  const groupedModels = useMemo(() => {
-    const query = modelSearch.toLowerCase();
-    const filtered = query
-      ? availableModels.filter(
-        (m) => m.label.toLowerCase().includes(query) || m.id.toLowerCase().includes(query)
-      )
-      : availableModels;
-    return filtered.reduce<Record<string, DynamicModel[]>>((groups, item) => {
-      (groups[item.group] ??= []).push(item);
-      return groups;
-    }, {});
-  }, [availableModels, modelSearch]);
+  const groupedModels = useMemo(() => groupByLabel(availableModels, modelSearch.toLowerCase()), [availableModels, modelSearch]);
+  const groupedAgents = useMemo(() => groupByLabel(switchable, modelSearch.toLowerCase()), [switchable, modelSearch]);
 
   const title = intl.formatMessage({ id: 'editor.model.selectTitle', defaultMessage: 'Select model' });
   const modelList = (
@@ -115,6 +139,30 @@ export function ModelSelectorPanel({
                 <ModelIcon model={item.id} provider={item.provider} />
                 <TruncatedText className="flex-1 truncate">{item.label}</TruncatedText>
                 {model === item.id && <CheckIcon className="size-3.5 shrink-0 text-tint" />}
+              </ModelSelectorItem>
+            ))}
+          </ModelSelectorGroup>
+        ))}
+        {Object.keys(groupedAgents).length > 0 && (
+          <>
+            <CommandSeparator className="my-1 bg-border/40" />
+            <div className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
+              {intl.formatMessage({ id: 'editor.model.switchAgent', defaultMessage: 'Move this chat to another agent' })}
+            </div>
+          </>
+        )}
+        {Object.entries(groupedAgents).map(([group, items]) => (
+          <ModelSelectorGroup key={AGENT_PREFIX + group} heading={
+            <span className="flex items-center gap-2">
+              <ProviderIcon id={items[0].provider} size={13} />{group}
+            </span>
+          }>
+            {items.map((item) => (
+              <ModelSelectorItem key={item.providerId + ':' + item.id} value={AGENT_PREFIX + item.providerId + ':' + item.id}
+                onSelect={() => { setOpen(false); onSwitchAgent?.(item); }}
+                className="py-2 md:py-1.5">
+                <ModelIcon model={item.id} provider={item.provider} />
+                <TruncatedText className="flex-1 truncate">{item.label}</TruncatedText>
               </ModelSelectorItem>
             ))}
           </ModelSelectorGroup>
@@ -156,7 +204,10 @@ export function ModelSelectorPanel({
   return (
     <Popover open={open} onOpenChange={(next) => {
       if (next && hasNativeTabBar()) openPicker();
-      else setOpen(next);
+      else {
+        if (next) onOpen?.();
+        setOpen(next);
+      }
     }}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent side="top" align="start" sideOffset={6} collisionPadding={8}

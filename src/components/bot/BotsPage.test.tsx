@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { BotsPage } from "./BotsPage"
+import { MobileHeaderContext, type MobileHeaderShell } from "@/components/mobile/MobileHeader"
 
 const mocks = vi.hoisted(() => ({
   online: true,
@@ -79,5 +80,34 @@ it("keeps offline rows visible without falling back to local actions", async () 
   await act(async () => button("bots-machine-filter")!.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })))
   expect(host.textContent).toContain("Unavailable · Air")
   expect(button("bots-new")?.disabled).toBe(true)
+  expect(button("bots-row-7")).toBeNull()
+})
+
+it("uses one native search field, machine menu and create action on iOS", async () => {
+  const publishHeader = vi.fn<MobileHeaderShell["publishHeader"]>()
+  const shell: MobileHeaderShell = {
+    native: true, nativeRootHeaders: true, topInset: "0px", barHeight: 44, tabBarOverlay: 83,
+    projectName: null, workspaceName: null, openContext: vi.fn(), bell: null, publishHeader, clearHeader: vi.fn(),
+  }
+  await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en">
+    <MobileHeaderContext.Provider value={shell}><BotsPage mobile /></MobileHeaderContext.Provider>
+  </IntlProvider></QueryClientProvider>))
+  const header = () => publishHeader.mock.calls.at(-1)![1]
+  const page = button("bots-page")!
+  const list = page.querySelector<HTMLElement>(".overflow-auto")!
+  expect(page.style.paddingTop).toBe("")
+  expect(page.style.paddingBottom).toBe("")
+  expect(list.style.paddingTop).toContain("44px")
+  expect(list.style.paddingBottom).toBe("83px")
+  expect(host.querySelector('input[type="search"]')).toBeNull()
+  expect(button("bots-machine-filter")).toBeNull()
+  expect(button("bots-new")).toBeNull()
+  expect(header().actions?.map(a => a.symbol)).toEqual(["plus"])
+  await act(async () => header().search?.onChange("Test"))
+  expect(button("bots-row-7")).toBeNull()
+  expect(button("bots-row-air-7")).toBeTruthy()
+  await act(async () => header().menu?.onSelect("air"))
+  expect(header().menu?.nodes).toContainEqual(expect.objectContaining({ id: "air", selected: true }))
+  await act(async () => header().search?.onChange(""))
   expect(button("bots-row-7")).toBeNull()
 })

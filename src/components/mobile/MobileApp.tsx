@@ -7,16 +7,17 @@ import { observeIosKeyboard } from "@/lib/ios-keyboard"
 import { useNativeShellFullscreenCount, useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
 import { dispatchBack, useAndroidBackButton } from "@/hooks/useAndroidBackButton"
 import { useNativePushNotifications } from "@/hooks/useNativePushNotifications"
-import { ArrowLeft, CircleUserRound, FolderOpen } from "lucide-react"
+import { ArrowLeft, FolderOpen } from "lucide-react"
 import { useActiveConversations } from "@/components/active/ActiveConversations"
 import { activeAttentionCounts, entryNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
 import { focusChatOwner, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
 import { queryClient } from "@/lib/query-client"
 import { apiOn } from "@/lib/chat-api-context"
+import { ensureWorkspaceKnown, findWorkspace } from "@/lib/workspace-nav"
 import { getSelectedNodeId } from "@/lib/web-auth"
 import { ProjectsPage } from "@/components/logical-project/ProjectsPage"
 import { BotsPage } from "@/components/bot/BotsPage"
-import { AccountButton, MobileFocus } from "./MobileFocus"
+import { MobileFocus } from "./MobileFocus"
 import { MobileCoordinator } from "./MobileCoordinator"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useInboxStream } from "@/hooks/useInboxStream"
@@ -137,9 +138,11 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const board = main.kind === "board" ? main : null
   const focus = useDesktopFocus(useActiveConversations({ includeInfo: true }))
   const pending = activeAttentionCounts(focus.rows).needs
+  const [openingChat, setOpeningChat] = useState(false)
   const request = useRef(0)
   const chooseTab = useCallback((next: MobileTab) => {
     request.current++
+    setOpeningChat(false)
     setReturnTab(undefined)
     setInitialChatTabId(undefined)
     setExtra(null)
@@ -150,7 +153,23 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     else if (next === "channel") nav.showMain({ kind: "board", view: "board" })
     else nav.showWorkbench()
   }, [])
-  const openAccount = () => setExtra("more")
+  const openAccount = () => {
+    request.current++
+    setOpeningChat(false)
+    setExtra("more")
+  }
+  const startFromFocus = useRef(false)
+  const newFocusChat = () => {
+    setSelectedSpec(null)
+    chooseTab("chats")
+    startFromFocus.current = true
+  }
+  // The Chats screen registers its agent picker when it mounts.
+  useEffect(() => {
+    if (tab !== "chats" || !startFromFocus.current) return
+    startFromFocus.current = false
+    requestNewChatFromOpenChat()
+  }, [tab])
 
   const projects = useProjectStore((s) => s.projects)
   useWorkspaceStoreSync(MOBILE_WORKSPACE_SYNC)
@@ -176,6 +195,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const [nativeTopBarHeight, setNativeTopBarHeight] = useState(44)
   const overlayCount = useNativeShellOverlayCount()
   const fullscreenOverlayCount = useNativeShellFullscreenCount()
+  const [nativeRootHeaders, setNativeRootHeaders] = useState(false)
   const [nativeTabs, setNativeTabs] = useState(false)
   const tabBarVisible = !keyboardOpen && !immersive && !coordinator && !extra
   const screen = board && (board.logicalProjectId || board.nodeId) ? "channel" : tab
@@ -190,7 +210,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       badge: id === "focus" ? pending : 0,
     }))
     void NativeShell.configure({ tabs })
-      .then(({ tabBarInset, workbenchTabs }) => {
+      .then(({ tabBarInset, workbenchTabs, nativeRootHeaders }) => {
+        if (!cancelled) setNativeRootHeaders(!!nativeRootHeaders)
         if (!cancelled) setNativeTabs(!!workbenchTabs)
         if (!cancelled && tabBarInset > 0) setNativeTabBarHeight(tabBarInset)
       })
@@ -301,6 +322,11 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   // Last resorts, after every screen has had its turn: close the context
   // sheet, then fall back to Focus, and only then let back exit the app.
   useAndroidBackButton(() => {
+    if (openingChat) {
+      request.current++
+      setOpeningChat(false)
+      return true
+    }
     if (switcherOpen) {
       setSwitcherOpen(false)
       return true
@@ -318,8 +344,9 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   })
 
   // Resolve ownership before changing the editor workspace.
-  const handleOpenNotification = useCallback(async (n: NotificationTarget) => {
+  const handleOpenNotification = useCallback(async (n: NotificationTarget, fromHistory = false) => {
     const id = ++request.current
+    setOpeningChat(tab === "focus" && n.chatId != null && n.taskId == null)
     const nodeId = n.nodeId && n.nodeId !== getSelectedNodeId() ? n.nodeId : undefined
     const nav = useNavigationStore.getState()
     if (n.taskId != null) {
@@ -332,23 +359,33 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
     if (n.chatId == null) { chooseTab("focus"); return false }
     try {
-      const owner = await focusChatOwner(n.chatId, nodeId)
+      const owner = fromHistory ? null : await focusChatOwner(n.chatId, nodeId)
       if (id !== request.current) return false
       if (owner) {
         setExtra(null)
         nav.showMain({ ...owner, nodeId })
         return true
       }
-      const workspaceId = n.workspaceId ?? (await apiOn(nodeId).chatHistoryGet(n.chatId, { limit: 1 })).workspaceId
+      const workspaceId = fromHistory || n.workspaceId != null
+        ? n.workspaceId
+        : (await apiOn(nodeId).chatHistoryGet(n.chatId, { limit: 1 })).workspaceId
       if (id !== request.current) return false
-      if (nodeId && workspaceId != null) await useProjectStore.getState().loadRemoteProjects(nodeId)
-      if (id !== request.current) return false
-      const project = projectsOn(useProjectStore.getState(), nodeId).find(p => p.workspaces.some(w => w.id === workspaceId))
-      if (workspaceId != null && !project) throw new Error("Workspace unavailable")
+      let projectId: number | null = null
+      if (workspaceId != null) {
+        let target = findWorkspace(workspaceId, nodeId)
+        if (!target) {
+          if (nodeId) await useProjectStore.getState().loadRemoteProjects(nodeId)
+          else await ensureWorkspaceKnown(workspaceId, true)
+          if (id !== request.current) return false
+          target = findWorkspace(workspaceId, nodeId)
+        }
+        if (!target) throw new Error("Workspace unavailable")
+        projectId = target.projectId
+      }
       setReturnTab(tab !== "chats" ? tab : undefined)
       setSelectedSpec(null)
       setExtra(null)
-      setActiveWorkspace(workspaceId ?? null, project?.id ?? null, nodeId)
+      setActiveWorkspace(workspaceId ?? null, projectId, nodeId)
       nav.showWorkbench()
       setTab("chats")
       setDeepLink({ ...n, nodeId })
@@ -356,6 +393,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     } catch {
       if (id === request.current) toast.error("Could not open this conversation on its machine.")
       return false
+    } finally {
+      if (id === request.current) setOpeningChat(false)
     }
   }, [chooseTab, setActiveWorkspace, tab])
 
@@ -384,7 +423,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     const opened = await handleOpenNotification({
       nodeId: entry.nodeId, chatId: entry.chatId, workspaceId: entry.workspaceId,
       title: entry.titleFromNotification ? undefined : entry.title, taskId: entry.notification?.taskId,
-    })
+    }, entry.fromHistory)
     if (opened) await readFocusNotifications(queryClient, entry.nodeId, entryNotificationIds(entry))
       .catch(() => toast.error("Could not mark this item as read."))
   }
@@ -398,14 +437,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       NativeShell.addListener("topBarAction", ({ action }) => {
         // A `header` bar's contents act on the page that described them.
         const spec = headerRef.current?.spec
-        if (action.startsWith("segment:")) spec?.segments?.onSelect(action.slice("segment:".length))
+        if (action.startsWith("search:")) spec?.search?.onChange(action.slice("search:".length))
+        else if (action.startsWith("segment:")) spec?.segments?.onSelect(action.slice("segment:".length))
         // An open conversation's bar (`back` mode) has the one button, no page spec behind it.
         else if (action === `action:${SESSION_PANEL_ACTION}`) useSessionPanelStore.getState().setOpen(true)
         else if (action === `action:${NEW_CHAT_ACTION}`) requestNewChatFromOpenChat()
         else if (action.startsWith("action:")) spec?.actions?.find((a) => a.id === action.slice("action:".length))?.onClick()
         else if (action.startsWith("menu:")) spec?.menu?.onSelect(action.slice("menu:".length))
         else if (action === "context") {
-          if (spec?.navigation) spec.navigation.onTitlePress()
+          if (spec?.navigation) spec.navigation.onTitlePress?.()
           else void openNativeContextSheet()
         }
         else if (action === "inbox") chooseTab("focus")
@@ -662,7 +702,9 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const publishHeader = useCallback((owner: object, spec: MobileHeaderSpec) => {
     headerRef.current = { owner, spec }
     setHeaderKey(JSON.stringify({
-      navigation: spec.navigation && { title: spec.navigation.title, subtitle: spec.navigation.subtitle },
+      title: spec.title,
+      search: spec.search && { placeholder: spec.search.placeholder, empty: !spec.search.query },
+      navigation: spec.navigation && { interactive: !!spec.navigation.onTitlePress, title: spec.navigation.title, subtitle: spec.navigation.subtitle },
       segments: spec.segments && { items: spec.segments.items, selected: spec.segments.selected },
       menu: spec.menu && { symbol: spec.menu.symbol, label: spec.menu.label, nodes: spec.menu.nodes },
       actions: spec.actions?.map((a) => [a.id, a.symbol, a.label]) ?? [],
@@ -685,7 +727,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const topBarSubtitle = specTitle ?? activeInfo?.workspace.name
   useEffect(() => {
     if (!nativeTabBar) return
-    if (fullscreenOverlayCount > 0 || coordinator || extra === "more" || extra === "files") {
+    if (fullscreenOverlayCount > 0 || (coordinator && !nativeRootHeaders) || extra === "more" || extra === "files") {
       void NativeShell.setTopBar({ mode: "hidden", title: topBarTitle, unread: false, interactive: true }).catch(() => {})
       return
     }
@@ -701,7 +743,12 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       header = {
         back: spec.navigation != null,
         bell: false,
-        leading: spec.navigation ? { kind: "context", title: spec.navigation.title, subtitle: spec.navigation.subtitle } : spec.segments
+        leading: spec.title ? { kind: "title", title: spec.title }
+          : spec.search ? { kind: "search", placeholder: spec.search.placeholder, query: spec.search.query }
+          : spec.navigation ? {
+              kind: spec.navigation.onTitlePress ? "context" : "title",
+              title: spec.navigation.title, subtitle: spec.navigation.subtitle,
+            } : spec.segments
           ? { kind: "segments", items: spec.segments.items.map((i) => ({ id: i.id, title: i.label })), selected: spec.segments.selected }
           : { kind: "context", title: topBarTitle, subtitle: topBarSubtitle },
         // A system pull-down, picked in place.
@@ -709,7 +756,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         actions: spec.actions?.map((a) => ({ id: a.id, symbol: a.symbol, label: a.label })) ?? [],
       }
     }
-    const mode = header ? "header" : immersive && tab === "chats" ? "back" : "hidden"
+    const mode = header ? "header" : !coordinator && immersive && tab === "chats" ? "back" : "hidden"
     void NativeShell.setTopBar({
       mode,
       title: topBarTitle,
@@ -730,7 +777,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           ]
         : [],
     }).catch(() => {})
-  }, [nativeTabBar, nativeHeader, tab, coordinator, extra, immersive, topBarTitle, topBarSubtitle, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, intl])
+  }, [nativeTabBar, nativeHeader, nativeRootHeaders, tab, coordinator, extra, immersive, topBarTitle, topBarSubtitle, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, intl])
 
   // With no bar above it, a page's own top clears the status bar — except on
   // Android, whose shell already keeps the web view below it (and below its
@@ -754,12 +801,11 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       nodes: [{ kind: "item", id: "files", label: "Files" }, { kind: "item", id: "changes", label: "Changes" }],
       onSelect: id => setExtra(id === "files" ? "files" : "changes"),
     } : undefined,
-    rootActions: board?.logicalProjectId ? [] : extra === "changes" ? [{
+    rootActions: !board?.logicalProjectId && extra === "changes" ? [{
       id: "close-changes", label: "Back", icon: <ArrowLeft className="size-5" />, symbol: "chevron.left", onClick: () => setExtra(null),
-    }] : [
-      { id: "account", label: "Account and settings", icon: <CircleUserRound className="size-5" />, symbol: "person.crop.circle", onClick: openAccount },
-    ],
+    }] : [],
     native: nativeHeader,
+    nativeRootHeaders,
     barHeight: nativeTopBarHeight,
     tabBarOverlay: tabBarFloats ? nativeTabBarHeight : 0,
     publishHeader,
@@ -802,19 +848,11 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           project={coordinator.kind === "project"} keyboardOpen={keyboardOpen}
           onOpenChat={handleOpenNotification} onBack={() => chooseTab(tab)} />}
         <div className="h-full" hidden={!!extra || !!coordinator || screen !== "focus"}>
-          <MobileFocus focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} />
+          <MobileFocus opening={openingChat} active={!extra && !coordinator && screen === "focus"} focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} onNewChat={newFocusChat} />
         </div>
         {!extra && !coordinator && <>
-          {(screen === "projects" || screen === "bots") && <div className="flex h-full flex-col"
-            style={{ paddingTop: headerInset, paddingBottom: headerShell.tabBarOverlay }}>
-            <header className="flex h-16 shrink-0 items-center justify-between px-5">
-              <h1 className="text-[28px] font-semibold tracking-tight">{screen === "projects"
-                ? intl.formatMessage({ id: "sidebar.projects", defaultMessage: "Projects" })
-                : intl.formatMessage({ id: "sidebar.bots", defaultMessage: "Bots" })}</h1>
-              <AccountButton onClick={openAccount} />
-            </header>
-            <div className="min-h-0 flex-1">{screen === "projects" ? <ProjectsPage mobile /> : <BotsPage mobile />}</div>
-          </div>}
+          {screen === "projects" && <ProjectsPage mobile />}
+          {screen === "bots" && <BotsPage mobile />}
           {screen === "chats" && selectedSpec && <MobileSpecScreen
             key={selectedSpec.id}
             taskId={selectedSpec.id}

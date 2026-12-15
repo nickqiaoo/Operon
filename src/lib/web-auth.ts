@@ -199,8 +199,9 @@ export function getAuthProvider(): AuthProvider | null {
   return stored === 'github' || stored === 'apple' ? stored : null
 }
 
-// A desktop-width Web tab owns its routing identity. Other tabs and mobile
-// pickers cannot redirect its requests by changing shared localStorage.
+// Each Web document owns its routing identity: another tab writing the shared
+// localStorage cannot redirect its requests. localStorage only remembers the
+// last one, so the next launch can start from it.
 let documentNode: Pick<WebNode, 'nodeId' | 'label'> | undefined
 export function setDocumentNode(node: Pick<WebNode, 'nodeId' | 'label'>) {
   documentNode = node

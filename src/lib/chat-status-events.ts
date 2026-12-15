@@ -30,6 +30,7 @@ import type { SseSubscription } from './sse.js'
  */
 
 export interface ChatTurnStatus {
+  botId?: number
   chatId: number
   active: boolean
   turnId: string | null
@@ -117,7 +118,7 @@ function ensureStream(node: NodeState): void {
         for (const status of frame.turns) next.set(status.chatId, status)
         const previous = node.activeByChat
         node.activeByChat = next
-        useChatRunningStore.getState().sync(key, next.keys())
+        useChatRunningStore.getState().sync(key, frame.turns)
         // A reconnect's sync is also the recovery path: tell every subscriber
         // where its chat stands now, including the ones whose turn ended while
         // the stream was down (present before, absent now → idle).
@@ -141,7 +142,7 @@ function ensureStream(node: NodeState): void {
       const { status } = frame
       if (status.active) node.activeByChat.set(status.chatId, status)
       else node.activeByChat.delete(status.chatId)
-      useChatRunningStore.getState().set(ref(status.chatId), status.active)
+      useChatRunningStore.getState().set(ref(status.chatId), status.active, status.botId)
       deliver(node, status)
     },
     onError: () => {

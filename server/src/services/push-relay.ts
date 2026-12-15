@@ -18,7 +18,7 @@ import { isDesktopUserPresent } from './desktop-presence.js'
 import { brokerUsable } from './direct-link.js'
 
 export interface PushMessage {
-  /** Gate: only 'action' — something is actually blocked on you — reaches a phone. */
+  /** Action requests and proactive assistant messages can reach a phone. */
   severity: NotificationSeverity
   /** The inbox row's coalescing key ('chat:42'); the broker reuses it as the
    *  APNs collapse-id so repeats replace the banner instead of stacking. */
@@ -47,15 +47,8 @@ const PUSH_MIN_INTERVAL_MS = 60_000
 
 const lastPushBySource = new Map<string, number>()
 
-/**
- * The one exception to "only 'action' reaches a phone": the assistant speaking up on
- * its own. Unlike a chat finishing a turn you started, it is not something you were
- * waiting on — and it is already rationed at the source (it only opens its mouth for
- * a schedule you set, a task it was given, or a heartbeat finding worth telling, and
- * holds all but the urgent during quiet hours). It stays 'info' so it doesn't light
- * the red badge; the caller drops it entirely while the assistant is on screen.
- */
-const PUSHED_INFO_KINDS: ReadonlySet<string> = new Set(['assistant_message'])
+// Proactive messages stay informational. The source checks visibility and quiet hours.
+const PUSHED_INFO_KINDS: ReadonlySet<string> = new Set(['assistant_message', 'bot_message'])
 
 /**
  * While the user is at the desktop, a push is held instead of sent: the
@@ -75,16 +68,8 @@ const deferredBySource = new Map<string, ReturnType<typeof setTimeout>>()
 /**
  * Deliver to the user's phones, if this is worth interrupting them for.
  *
- * The policy deliberately starts narrow: **only `severity: 'action'`** — the
- * agent is waiting on you, or a task wants your review. Everything else
- * ('finished responding', 'task done') is real information but has no action
- * attached, and it is also the high-frequency half: a normal hour at the desk
- * produces one chat_complete per turn. Pushing those trains users to switch
- * notifications off, at which point the ones that matter are lost too.
- *
- * Widening this later (e.g. "push chat_complete once you have been away from
- * the desktop for ten minutes") is additive. Starting wide and walking it back
- * is not — the permission is already revoked.
+ * Routine turn completions stay in the inbox. Forward actions and selected
+ * proactive messages even if there is no client connected.
  *
  * `stillPending` reports whether the event still needs the user (inbox row
  * unread, approval unanswered). It is consulted only when the push was held

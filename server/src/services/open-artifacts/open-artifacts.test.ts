@@ -25,7 +25,7 @@ import {
   stopStaleDaemonIfNeeded,
   withCallerSession,
 } from './upstream-mcp.js'
-import { openArtifactsHostRoutes } from '../../routes/open-artifacts-mcp.js'
+import { createOpenArtifactsRuntime, openArtifactsHostRoutes } from '../../routes/open-artifacts-mcp.js'
 import { LocalEnvironment } from 'operon-agents'
 import { OperonPluginManager } from '../operon-runtime/codex-plugin-apps.js'
 import { openArtifactsAssets, openArtifactsPluginId } from '../operon-runtime/builtin-open-artifacts.js'
@@ -164,6 +164,52 @@ describe('built-in open-artifacts upstream transforms', () => {
       expect(stop).toHaveBeenCalledTimes(1)
     } finally {
       await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('closes both connections once and prevents reopening on shutdown', async () => {
+    const runtime = createOpenArtifactsRuntime()
+    const disconnect = vi.spyOn(runtime.harness, 'close')
+    const stop = vi.spyOn(runtime.upstream, 'close')
+    runtime.close()
+    runtime.close()
+    expect(disconnect).toHaveBeenCalledTimes(1)
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(await runtime.harness.ensureConnected()).toBe(false)
+    await expect(runtime.upstream.ensureStarted()).rejects.toThrow('closed')
+  })
+
+  it('does not spawn MCP if shutdown happens during the daemon check', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oa-quit-'))
+    try {
+      const upstream = new UpstreamOpenArtifactsMcp({
+        args: ['-e', 'process.exit(1)'],
+        env: { OPEN_ARTIFACTS_HOME: dir },
+      })
+      const starting = upstream.ensureStarted()
+      upstream.close()
+      await expect(starting).rejects.toThrow('closed')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it.each([
+    [{}, '60000'],
+    [{ OPEN_ARTIFACTS_IDLE_MS: '0' }, '0'],
+    [{ OPEN_ARTIFACT_IDLE_MS: '120000' }, '120000'],
+  ])('passes the daemon idle timeout to MCP for %j', async (env, expected) => {
+    const fakeUpstream = `
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const { id } = JSON.parse(line)
+        if (id) console.log(JSON.stringify({ id, result: process.env.OPEN_ARTIFACTS_IDLE_MS }))
+      })
+    `
+    const upstream = new UpstreamOpenArtifactsMcp({ env, skipDaemonCheck: true, args: ['-e', fakeUpstream] })
+    try {
+      expect(await upstream.request('timeout')).toBe(expected)
+    } finally {
+      upstream.close()
     }
   })
 

@@ -11,25 +11,33 @@ import { chatKey, replaceNodeEntries, type ChatKey, type ChatRef, type NodeKey }
  */
 export const useChatRunningStore = create<{
   runningChats: ReadonlySet<ChatKey>
+  botByChat: ReadonlyMap<ChatKey, number>
   /** One machine's full list (its stream's `sync` frame). */
-  sync: (node: NodeKey, chatIds: Iterable<number>) => void
-  set: (chat: ChatRef, running: boolean) => void
+  sync: (node: NodeKey, turns: { chatId: number; botId?: number }[]) => void
+  set: (chat: ChatRef, running: boolean, botId?: number) => void
 }>((set) => ({
   runningChats: new Set(),
-  sync: (node, chatIds) =>
+  botByChat: new Map(),
+  sync: (node, turns) =>
     set((state) => {
-      const entries = [...chatIds].map((chatId): [number, true] => [chatId, true])
+      const entries = turns.map(({ chatId }): [number, true] => [chatId, true])
       const map = new Map([...state.runningChats].map((key): [ChatKey, true] => [key, true]))
-      return { runningChats: new Set(replaceNodeEntries(map, node, entries).keys()) }
+      const bots: [number, number][] = []
+      for (const turn of turns) if (turn.botId != null) bots.push([turn.chatId, turn.botId])
+      return { runningChats: new Set(replaceNodeEntries(map, node, entries).keys()),
+        botByChat: replaceNodeEntries(state.botByChat, node, bots) }
     }),
-  set: (chat, running) =>
+  set: (chat, running, botId) =>
     set((state) => {
       const key = chatKey(chat)
-      if (state.runningChats.has(key) === running) return state
+      if (state.runningChats.has(key) === running && state.botByChat.get(key) === botId) return state
+      const botByChat = new Map(state.botByChat)
+      if (running && botId != null) botByChat.set(key, botId)
+      else botByChat.delete(key)
       const next = new Set(state.runningChats)
       if (running) next.add(key)
       else next.delete(key)
-      return { runningChats: next }
+      return { runningChats: next, botByChat }
     }),
 }))
 

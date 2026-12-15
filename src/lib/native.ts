@@ -199,7 +199,7 @@ export interface NativeShellPlugin {
   setChatSwipeTarget(options: { id: string | null }): Promise<void>
   finishChatSwipe(options: { gesture: string }): Promise<void>
   addListener(eventName: 'chatSwipe', listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void): Promise<PluginListenerHandle>
-  configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{ tabBarInset: number; workbenchTabs?: boolean }>
+  configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{ tabBarInset: number; workbenchTabs?: boolean; nativeRootHeaders?: boolean }>
   selectTab(options: { tab: string }): Promise<void>
   setTabBarVisible(options: { visible: boolean }): Promise<void>
   /**
@@ -343,6 +343,7 @@ export type NativeTopBarAction =
   | 'inbox'
   | 'back'
   | 'assistantProfile'
+  | `search:${string}`
   | `segment:${string}`
   | `menu:${string}`
   | `action:${string}`
@@ -358,7 +359,8 @@ export interface NativeTopBarHeader {
   /** False drops the inbox bell (it lives on the Chats tab only). Default true. */
   bell?: boolean
   leading:
-    | { kind: 'context'; title: string; subtitle?: string }
+    | { kind: 'context' | 'title'; title: string; subtitle?: string }
+    | { kind: 'search'; placeholder: string; query: string }
     | { kind: 'segments'; items: { id: string; title: string }[]; selected: string }
   /** A pull-down (an SF Symbol button); a pick comes back as `menu:<item id>`. */
   menu?: { symbol: string; label: string; nodes: NativeMenuNode[] }

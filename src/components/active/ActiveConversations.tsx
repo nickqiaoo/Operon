@@ -215,8 +215,10 @@ export function AgentIcon({ providerId, group, ringClassName = "ring-sidebar" }:
 
 /** "Project / Workspace" for a row, from what the project store knows. */
 export function useLocationLabel() {
-  const projects = useProjectStore((s) => s.projects)
+  const local = useProjectStore((s) => s.projects)
+  const remote = useProjectStore((s) => s.remoteProjects)
   return useCallback((entry: ActiveEntry) => {
+    const projects = entry.nodeId ? remote[entry.nodeId]?.projects ?? [] : local
     const project = entry.projectId != null
       ? projects.find((p) => p.id === entry.projectId)
       : entry.workspaceId != null
@@ -224,7 +226,7 @@ export function useLocationLabel() {
         : undefined
     const workspace = entry.workspaceId != null ? project?.workspaces.find((w) => w.id === entry.workspaceId) : undefined
     return [project?.name, workspace?.name].filter(Boolean).join(" / ")
-  }, [projects])
+  }, [local, remote])
 }
 
 /** One line per conversation, to keep the list short; the project and workspace are in its tooltip. */

@@ -169,7 +169,7 @@ final class PassthroughHostView: UIView {
 /// switch swapped in a freshly attached navigation bar whose glass title and
 /// bell rendered their first frame without a backdrop — a dark flash on every
 /// switch. The tab bar never flashed for exactly the reason it is shared.
-final class ShellChromeController: UINavigationController {
+final class ShellChromeController: UINavigationController, UISearchBarDelegate {
     let tabsController = ShellTabsController()
 
     /// Fired when the user taps a tab. Wired by the plugin.
@@ -234,6 +234,10 @@ final class ShellChromeController: UINavigationController {
             topBarInset = top
             onTopBarInsetChanged?(top)
         }
+        let item = tabsController.navigationItem
+        if item.leftBarButtonItem?.customView is UISearchBar {
+            updateSearchWidth(buttons: item.rightBarButtonItems?.count ?? 0)
+        }
         let barHeight = navigationBar.frame.height
         if !isNavigationBarHidden, barHeight > 0, barHeight != reportedBarHeight {
             reportedBarHeight = barHeight
@@ -262,7 +266,9 @@ final class ShellChromeController: UINavigationController {
     /// `context`, `segment:<id>`, `menu:<id>`, `action:<id>` and `inbox`.
     struct HeaderSpec {
         enum Leading {
+            case title(String, subtitle: String?)
             case context(title: String, subtitle: String?)
+            case search(placeholder: String, query: String)
             case segments(items: [(id: String, title: String)], selected: String)
         }
         /// A choice (ticked when selected) or a group of them: a titled section
@@ -301,6 +307,44 @@ final class ShellChromeController: UINavigationController {
         return button
     }()
 
+    private lazy var directorySearch: UISearchBar = {
+        let search = UISearchBar()
+        search.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        search.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        search.searchBarStyle = .minimal
+        search.autocapitalizationType = .none
+        search.autocorrectionType = .no
+        search.delegate = self
+        return search
+    }()
+
+    private lazy var searchWidth: NSLayoutConstraint = {
+        let width = directorySearch.widthAnchor.constraint(equalToConstant: 200)
+        width.priority = .defaultHigh
+        width.isActive = true
+        return width
+    }()
+
+    private func updateSearchWidth(buttons: Int) {
+        // Reserve one slot for each trailing button, including after rotation.
+        let width = max(100, navigationBar.bounds.width - 2 * Self.barSideInset - CGFloat(buttons) * 54)
+        if searchWidth.constant != width { searchWidth.constant = width }
+    }
+
+    private lazy var searchItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(customView: directorySearch)
+        if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
+        return item
+    }()
+
+    func searchBar(_ searchBar: UISearchBar, textDidChange text: String) {
+        onTopBarAction?("search:\(text)")
+    }
+
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.resignFirstResponder()
+    }
+
     private lazy var segmentedControl: UISegmentedControl = {
         let control = UISegmentedControl()
         control.addAction(UIAction { [weak self, weak control] _ in
@@ -337,26 +381,81 @@ final class ShellChromeController: UINavigationController {
         }
     }
 
+    private func conversationTitle(_ title: String, subtitle: String?) -> UIView {
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 2
+        stack.isUserInteractionEnabled = false
+        stack.isAccessibilityElement = true
+        stack.accessibilityTraits = .header
+        stack.accessibilityLabel = [title, subtitle].compactMap { $0 }.joined(separator: ", ")
+        // Ask for the space between the buttons even when the title is short.
+        let width = stack.widthAnchor.constraint(equalToConstant: navigationBar.bounds.width)
+        width.priority = .defaultLow
+        width.isActive = true
+        for (index, text) in [title, subtitle].enumerated() {
+            guard let text, !text.isEmpty else { continue }
+            let label = UILabel()
+            label.text = text
+            label.font = index == 0 ? .systemFont(ofSize: 15, weight: .semibold) : .systemFont(ofSize: 12)
+            label.textColor = index == 0 ? .label : .secondaryLabel
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentHuggingPriority(.init(249), for: .horizontal)
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            stack.addArrangedSubview(label)
+        }
+        return stack
+    }
+
     private func applyHeader(_ spec: HeaderSpec, unread: Bool, to item: UINavigationItem) {
         item.titleView = nil
-        item.leftBarButtonItems = nil
         switch spec.leading {
+        case let .title(title, subtitle):
+            if spec.back {
+                item.titleView = conversationTitle(title, subtitle: subtitle)
+            } else {
+                let label = UILabel()
+                label.text = title
+                label.font = .systemFont(ofSize: 23, weight: .bold)
+                label.accessibilityTraits = .header
+                let heading = UIBarButtonItem(customView: label)
+                if #available(iOS 26.0, *) { heading.hidesSharedBackground = true }
+                item.leftBarButtonItem = heading
+            }
+        case let .search(placeholder, query):
+            // Keep the field mounted while machine and filter results refresh.
+            let search = directorySearch
+            if search.placeholder != placeholder {
+                search.resignFirstResponder()
+                search.placeholder = placeholder
+            }
+            if search.text != query && (query.isEmpty || !search.searchTextField.isFirstResponder) {
+                search.text = query
+            }
+            updateSearchWidth(buttons: spec.actions.count + (spec.menu == nil ? 0 : 1))
+            if item.leftBarButtonItem !== searchItem { item.leftBarButtonItem = searchItem }
         case let .context(title, subtitle):
-            var config = leadingContextButton.configuration ?? .plain()
+            let button = spec.back ? titleButton : leadingContextButton
+            var config = button.configuration ?? .plain()
             var name = AttributedString(title)
             name.font = .systemFont(ofSize: 15, weight: .semibold)
             name.foregroundColor = .label
-            if let subtitle {
-                var rest = AttributedString(" › \(subtitle)")
-                rest.font = .systemFont(ofSize: 14, weight: .regular)
+            config.attributedSubtitle = nil
+            if let subtitle, !subtitle.isEmpty {
+                var rest = AttributedString(spec.back ? subtitle : " › \(subtitle)")
+                rest.font = .systemFont(ofSize: spec.back ? 11 : 14, weight: .regular)
                 rest.foregroundColor = .secondaryLabel
-                config.attributedTitle = name + rest
-            } else {
-                config.attributedTitle = name
+                if spec.back { config.attributedSubtitle = rest }
+                else { name += rest }
             }
-            leadingContextButton.configuration = config
-            leadingContextButton.accessibilityLabel = subtitle.map { "\(title) › \($0)" } ?? title
-            item.leftBarButtonItem = UIBarButtonItem(customView: leadingContextButton)
+            config.attributedTitle = name
+            button.configuration = config
+            button.accessibilityLabel = subtitle.map { "\(title) › \($0)" } ?? title
+            if spec.back {
+                item.titleView = button
+            } else {
+                item.leftBarButtonItem = UIBarButtonItem(customView: button)
+            }
         case let .segments(items, selected):
             if segmentIds != items.map(\.id) || segmentedControl.numberOfSegments != items.count {
                 segmentedControl.removeAllSegments()
@@ -379,9 +478,6 @@ final class ShellChromeController: UINavigationController {
         }
 
         if spec.back {
-            // Reuse the context capsule as the conversation switcher. Keeping
-            // it in titleView lets UIKit truncate it between the back/action items.
-            item.titleView = leadingContextButton
             let back = UIBarButtonItem(image: UIImage(systemName: "chevron.left"), primaryAction: UIAction { [weak self] _ in self?.onTopBarAction?("back") })
             back.accessibilityLabel = "Back"
             item.leftBarButtonItem = back
@@ -404,7 +500,8 @@ final class ShellChromeController: UINavigationController {
                 menu: UIMenu(children: menu.nodes.map(menuElement))
             )
             menuItem.accessibilityLabel = menu.label
-            trailing.append(menuItem)
+            if spec.back { trailing.insert(menuItem, at: 0) }
+            else { trailing.append(menuItem) }
         }
         item.rightBarButtonItems = trailing
     }
@@ -465,14 +562,14 @@ final class ShellChromeController: UINavigationController {
         config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
         config.image = UIImage(systemName: "chevron.down")
         config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10)
-        // One line, truncated: a long project name wrapped the capsule onto two
-        // lines. The bar hands the title view whatever is left between the
-        // bell and the leading edge, and the button must shrink into it.
+        config.titleAlignment = .center
         config.titleLineBreakMode = .byTruncatingTail
-        let button = UIButton(configuration: config)
+        config.subtitleLineBreakMode = .byTruncatingTail
+        let button = ContextSwitcherButton(configuration: config)
         button.titleLabel?.numberOfLines = 1
+        button.subtitleLabel?.numberOfLines = 1
         button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        button.widthAnchor.constraint(lessThanOrEqualToConstant: 260).isActive = true
+        button.widthAnchor.constraint(lessThanOrEqualToConstant: 220).isActive = true
         button.addAction(UIAction { [weak self] _ in self?.onTopBarAction?("context") }, for: .touchUpInside)
         return button
     }()
@@ -490,7 +587,10 @@ final class ShellChromeController: UINavigationController {
 
         let item = tabsController.navigationItem
         // Only `header` uses more than one right item; the others set their own.
-        if mode != .header { item.rightBarButtonItems = nil }
+        if mode != .header {
+            item.rightBarButtonItems = nil
+            item.leftBarButtonItem = nil
+        }
         switch mode {
         case .hidden:
             break
@@ -504,6 +604,7 @@ final class ShellChromeController: UINavigationController {
             var attributed = AttributedString(text)
             attributed.font = .systemFont(ofSize: 15, weight: .semibold)
             config.attributedTitle = attributed
+            config.attributedSubtitle = nil
             titleButton.configuration = config
             item.titleView = titleButton
             item.leftBarButtonItem = nil

@@ -1,6 +1,6 @@
 import { getAllPanels, useTabsStore } from "@/stores/tabs-store"
 import { useAppShellStore } from "@/stores/app-shell-store"
-import { browserScopeChatId } from "@/stores/browser-scope-store"
+import { browserInScope, browserScopeChatId } from "@/stores/browser-scope-store"
 import { useEditorStore } from "@/stores/editor-store"
 import { browserManager } from "./BrowserManager"
 
@@ -95,6 +95,11 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
     const assistantOwned = isAssistantOwner(chatId)
     const owner = assistantOwned ? ASSISTANT_BROWSER_OWNER : chatId == null ? undefined : Number(chatId)
     const initialUrl = url ?? ""
+    // With an existing lease, visibility.set(true) selects the old page
+    // before tabs.new(). Follow it to the new page in the same thread.
+    const { right } = useTabsStore.getState()
+    const selected = right.tabs.find(t => t.tabId === right.activeTabId)?.payload
+    const follow = selected?.type === "browser" && selected.chatId === owner && browserInScope(owner)
 
     // Browser Use owns the guest lifecycle; the panel only presents it. Create the
     // detached <webview> before touching the tabs store so a closed panel or an
@@ -118,7 +123,7 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
       // Creating a tab for a background conversation must not steal the visible
       // panel selection. It is still the selected tab inside its own owner group
       // (activeBrowserInstanceIds falls back to that group's newest tab).
-      { activate: !assistantOwned && (owner == null || owner === browserScopeChatId()) }
+      { activate: !assistantOwned && (owner == null || owner === browserScopeChatId() || follow) }
     )
     return instanceId
   }
@@ -244,9 +249,8 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
     const state = useTabsStore.getState()
     const tab = state[found.panel].tabs.find((item) => item.tabId === found.tabId)
     if (tab?.payload.type !== "browser") return false
-    const scope = browserScopeChatId()
-    const inScope = tab.payload.chatId == null || tab.payload.chatId === scope
-    const selected = activeBrowserInstanceIds().includes(instanceId)
+    const inScope = browserInScope(tab.payload.chatId)
+    const selected = state[found.panel].activeTabId === found.tabId
     const panelOpen = found.panel === "right"
       ? useAppShellStore.getState().rightPanelOpen
       : useAppShellStore.getState().bottomPanelOpen
@@ -270,7 +274,9 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
       // Assistant workers have separate, background-only browser sessions.
       if (tab?.payload.type === "browser" && tab.payload.chatId === ASSISTANT_BROWSER_OWNER) return null
       const coordinator = useTabsStore.getState().coordinator
-      if (coordinator && tab?.payload.type === "browser" && tab.payload.chatId !== coordinator.chatId) return null
+      if (coordinator && tab?.payload.type === "browser" && !browserInScope(tab.payload.chatId)) {
+        throw new Error("The browser tab is in a background conversation and cannot be shown in the current panel.")
+      }
       if (!coordinator && tab?.payload.type === "browser" && tab.payload.chatId != null) {
         const chatId = tab.payload.chatId
         const editor = useEditorStore.getState()

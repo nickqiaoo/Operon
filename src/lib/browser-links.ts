@@ -1,0 +1,30 @@
+import type { UIMessage } from 'ai'
+import { createContext } from 'react'
+
+export const ReplyBrowserUrls = createContext<ReadonlySet<string> | undefined>(undefined)
+
+export function webUrl(value: string): string | undefined {
+  if (/^https?:\/\//i.test(value) && URL.canParse(value)) return new URL(value).href
+}
+
+export function browserLinkUrl(href: string): string | undefined {
+  const prefix = '#operon-browser:'
+  if (href.startsWith(prefix)) return webUrl(href.slice(prefix.length))
+}
+
+// Older replies used plain URLs. Only infer a destination for a literal URL
+// explicitly shown by a completed Operon browser call in this same reply.
+export function shownBrowserUrls(parts: UIMessage['parts']) {
+  let urls: Set<string> | undefined
+  for (const part of parts) {
+    if (part.type !== 'dynamic-tool' || part.state !== 'output-available' || part.toolName !== 'mcp__operonrepl__js') continue
+    const input = part.input
+    if (!input || typeof input !== 'object' || !('code' in input) || typeof input.code !== 'string') continue
+    const calls = /cua\.createBrowserTab\(\s*["']iab["']\s*,\s*["']([^"'\s]+)["']\s*,\s*\{\s*visible:\s*true\s*,?\s*\}\s*\)/g
+    for (const match of input.code.matchAll(calls)) {
+      const url = webUrl(match[1])
+      if (url) (urls ??= new Set()).add(url)
+    }
+  }
+  return urls
+}

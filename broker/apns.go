@@ -135,8 +135,9 @@ func (a *apnsConfig) providerToken() (string, error) {
 
 // PushMessage is what a node asks the broker to deliver.
 type PushMessage struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	NodeID string `json:"nodeId,omitempty"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
 	// The inbox row's coalescing key ('chat:42'). Used as the APNs collapse-id
 	// and the FCM collapse_key so a source that fires twice replaces its own
 	// banner instead of stacking a second one. Optional: an older node that
@@ -165,6 +166,9 @@ func (a *apnsConfig) send(ctx context.Context, deviceToken string, msg PushMessa
 			"alert": map[string]string{"title": msg.Title, "body": msg.Body},
 			"sound": "default",
 		},
+	}
+	if msg.NodeID != "" {
+		payload["nodeId"] = msg.NodeID
 	}
 	if msg.ChatID != 0 {
 		payload["chatId"] = msg.ChatID

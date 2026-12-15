@@ -404,7 +404,7 @@ async function onSessionPrompted(storage: Storage, meta: InboundMeta, ev: Sessio
   if (pending.length > 0) {
     let resolved = 0
     for (const a of answersFor(pending, text)) {
-      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId, 'linear')) resolved += 1
+      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId)) resolved += 1
       storage.surfacePendingDelete(a.approvalId)
     }
     if (resolved > 0) return

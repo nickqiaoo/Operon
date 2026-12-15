@@ -12,8 +12,11 @@ export async function webMachines(): Promise<WebNode[]> {
 
 // Legacy local-only stores need a transport for the lifetime of this document.
 // Never change it under live chats or use it as a user preference for creation.
-export async function bootstrapTransport(nodes: WebNode[]) {
-  const online = nodes.filter(n => !n.revoked && n.online)
+// `preferred` (the last transport) goes first so the caches kept for it stay valid.
+export async function bootstrapTransport(nodes: WebNode[], preferred?: string | null) {
+  const online = nodes
+    .filter(n => !n.revoked && n.online)
+    .sort((a, b) => Number(b.nodeId === preferred) - Number(a.nodeId === preferred))
   const paired = await Promise.all(online.map(n => hasRemotePairing(n.nodeId)))
   const known = online.find((_, i) => paired[i])
   if (known) return known

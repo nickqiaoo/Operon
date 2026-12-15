@@ -31,6 +31,15 @@ describe('relayPush desktop presence', () => {
     vi.useRealTimers()
   })
 
+  it('delivers proactive bot messages while ordinary chat replies stay in the inbox', () => {
+    const chat = { ...message(), severity: 'info' as const, chatId: 42 }
+    relayPush({ ...chat, kind: 'chat_complete' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    relayPush({ ...chat, kind: 'bot_message' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.stringContaining('"chatId":42') }))
+  })
+
   it('pushes immediately when nobody is at the desktop', () => {
     relayPush(message())
     expect(fetchMock).toHaveBeenCalledTimes(1)

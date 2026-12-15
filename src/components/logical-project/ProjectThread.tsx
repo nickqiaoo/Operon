@@ -2,8 +2,12 @@ import { startTransition, useEffect, useLayoutEffect, useMemo, useState, type Re
 import { usePhonePanels } from "@/components/coordinator/PhonePanels"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useIntl } from "react-intl"
-import { ArrowLeft, ArrowUpRight, Loader2 } from "lucide-react"
-import type { WorkItem } from "@shared/coordinators"
+import { ArrowLeft, ArrowUpRight, ListPlus, Loader2 } from "lucide-react"
+import { MobileHeader } from "@/components/mobile/MobileHeader"
+import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
+import { Dialog, DialogTrigger } from "@/components/ui/dialog"
+import { ThreadTaskForm } from "./ProjectTasks"
+import type { LogicalProject, WorkItem } from "@shared/coordinators"
 import type { EditorTab } from "@/types/editor"
 import { rightPanelResizing } from "@/components/app-shell/use-panel-animation"
 import { ChatPanel } from "@/components/editor/ChatPanel"
@@ -17,11 +21,11 @@ import { useEditorStore } from "@/stores/editor-store"
 import { findWorkspaceOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 
-export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, machine, actions, composerHeader, useHostFolder = true }: {
+export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, machine, task, composerHeader, useHostFolder = true }: {
   useHostFolder?: boolean
   nodeId?: string
   machine?: string
-  actions?: ReactNode
+  task?: { project: LogicalProject; remoteHost?: string }
   composerHeader?: ReactNode
   item: WorkItem
   dispatched: boolean
@@ -30,15 +34,19 @@ export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, mach
 }) {
   const intl = useIntl()
   const phone = usePhonePanels()
+  const [creating, setCreating] = useState(false)
+  useNativeShellOverlay(!!phone && creating, { fullscreen: true })
   useBackHandler(!!phone, onBack)
+  const create = intl.formatMessage({ id: "task.new.create", defaultMessage: "Create task" })
   const title = workTitle(intl, item)
-  const back = item.worker ? intl.formatMessage({ id: "bots.activityBack", defaultMessage: "Back to activity" })
+  const botActivity = item.worker || item.dispatchedByBot
+  const back = botActivity ? intl.formatMessage({ id: "bots.activityBack", defaultMessage: "Back to activity" })
     : intl.formatMessage({ id: "project.thread.back", defaultMessage: "Back to threads" })
   const expand = intl.formatMessage({ id: "project.thread.expand", defaultMessage: "Open in Workbench" })
   const open = useAppShellStore(s => s.rightPanelOpen)
   const inOverview = useTabsStore(s => {
     const tab = s.right.tabs.find(t => t.tabId === s.right.activeTabId)
-    return tab?.payload.type === "coordinator" && tab.payload.section === (item.worker ? "activity" : "overview")
+    return tab?.payload.type === "coordinator" && tab.payload.section === (botActivity ? "activity" : "overview")
   })
   const projectCwd = useTabsStore(s => s.coordinator?.cwd)
   const workspace = useProjectStore(s => item.workspaceId == null ? undefined : findWorkspaceOn(s, nodeId, item.workspaceId))
@@ -52,9 +60,9 @@ export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, mach
   }), [tabId, chatId, nodeId, title, item.providerId, dispatched])
   const ownsChat = useCoordinatorUiStore(s => s.embeddedThreadTabId === tabId)
   useLayoutEffect(() => {
-    useCoordinatorUiStore.setState({ embeddedThreadTabId: tabId })
-    return () => { useCoordinatorUiStore.setState({ embeddedThreadTabId: undefined }) }
-  }, [tabId])
+    useCoordinatorUiStore.setState({ embeddedThreadTabId: tabId, embeddedBrowserChatId: nodeId ? undefined : chatId })
+    return () => { useCoordinatorUiStore.setState({ embeddedThreadTabId: undefined, embeddedBrowserChatId: undefined }) }
+  }, [tabId, chatId, nodeId])
 
   // Claim the stream and show the header immediately. A history render can
   // occupy several frames, so wait until the panel has painted its final width.
@@ -87,30 +95,45 @@ export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, mach
 
   return (
     <section data-testid="project-thread" className="flex min-h-0 flex-1 flex-col">
-      <header className="mx-2 flex shrink-0 items-center gap-2 border-b border-border/40 py-2">
-        <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-lg text-muted-foreground sm:size-7"
-          data-testid="project-thread-back" onClick={onBack} aria-label={back} title={back}>
-          <ArrowLeft className="size-4" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-medium" title={title}>{title}</h3>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {item.state === "working" && <Loader2 className="size-3 animate-spin text-status-info" />}
-            <span className="shrink-0">{workStateLabel(intl, item.state)}</span>
-            {machine && <span className="truncate" title={machine}>· {machine}</span>}
-            {workspace && <span className="truncate" title={cwd}>· {workspace.name}</span>}
+      <Dialog open={creating} onOpenChange={setCreating}>
+        {phone?.native ? <MobileHeader
+          navigation={{
+            title, subtitle: [workStateLabel(intl, item.state), machine, workspace?.name].filter(Boolean).join(" · "),
+            onBack,
+          }}
+          actions={task ? [{
+            id: "thread-create-task", label: create, symbol: "text.badge.plus",
+            icon: <ListPlus />, onClick: () => setCreating(true),
+          }] : []}
+        /> : <header className="mx-2 flex shrink-0 items-center gap-2 border-b border-border/40 py-2">
+          <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-lg text-muted-foreground sm:size-7"
+            data-testid="project-thread-back" onClick={onBack} aria-label={back} title={back}>
+            <ArrowLeft className="size-4" />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-sm font-medium" title={title}>{title}</h3>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              {item.state === "working" && <Loader2 className="size-3 animate-spin text-status-info" />}
+              <span className="shrink-0">{workStateLabel(intl, item.state)}</span>
+              {machine && <span className="truncate" title={machine}>· {machine}</span>}
+              {workspace && <span className="truncate" title={cwd}>· {workspace.name}</span>}
+            </div>
           </div>
-        </div>
-        {actions}
-        {!phone && <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground"
-          data-testid="project-thread-expand" onClick={onExpand} aria-label={expand} title={expand}>
-          <ArrowUpRight className="size-4" />
-        </Button>}
-      </header>
+          {task && <DialogTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground" title={create}
+              aria-label={create} data-testid="thread-create-task"><ListPlus className="size-4" /></Button>
+          </DialogTrigger>}
+          {!phone && <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground"
+            data-testid="project-thread-expand" onClick={onExpand} aria-label={expand} title={expand}>
+            <ArrowUpRight className="size-4" />
+          </Button>}
+        </header>}
+        {task && creating && <ThreadTaskForm {...task} item={item} onClose={() => setCreating(false)} />}
+      </Dialog>
       <div className="relative min-h-0 flex-1">
         {ownsChat && readyTab === tabId ? <ChatPanel key={tabId} chatId={tabId} providerId={tab.providerId} embeddedThread={tab}
           coordinator={coordinator} composerHeader={composerHeader}
-          mobileKeyboardOpen={phone?.keyboardOpen} visible={!!phone || (open && inOverview)} /> : (
+          floatingHeader={phone?.native} mobileKeyboardOpen={phone?.keyboardOpen} visible={!!phone || (open && inOverview)} /> : (
             <div className="flex h-full items-center justify-center" aria-busy="true">
               <Loader2 className="size-4 text-muted-foreground motion-safe:animate-spin" />
             </div>

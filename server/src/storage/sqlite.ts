@@ -661,6 +661,18 @@ export class SqliteStorage
     this.runUpdateConfig(chatId, patch, undefined)
   }
 
+  switchChatAgent(chatId: number, providerId: string, model: string | undefined): void {
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE chats SET provider_id = ?, model = ?, thinking_level = NULL WHERE id = ?')
+        .run(providerId, model ?? null, chatId)
+      const metadata = this.getChatMeta(chatId)?.metadata
+      if (metadata?.modeId !== undefined) {
+        const { modeId: _modeId, ...rest } = metadata
+        this.updateChatMetadata(chatId, rest)
+      }
+    })()
+  }
+
   private runUpdateConfig(chatId: number, patch: ChatConfigPatch, updatedAt: number | undefined): void {
     this.chatSt.updateConfig.run({
       id: chatId,
@@ -3357,7 +3369,7 @@ export class SqliteStorage
     const res = stmt.run(
       input.source,
       input.instanceId,
-      input.agentId ?? null,
+      input.agentId,
       input.selfUserId,
       input.selfBotId ?? null,
       input.displayName,
@@ -3528,7 +3540,7 @@ export class SqliteStorage
       source: row.source as IMSource,
       instanceId: row.instance_id as string,
 
-      agentId: (row.agent_id as number | null) ?? null,
+      agentId: row.agent_id as number,
       selfUserId: row.self_user_id as string,
       selfBotId: (row.self_bot_id as string | null) ?? null,
       displayName: row.display_name as string,

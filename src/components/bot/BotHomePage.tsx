@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom"
 import { LoadFailed, Loading } from "@/components/ui/load-state"
 import "./bot-presence.css"
 import { BotAvatar } from "@/components/icons/BotAvatar"
@@ -9,7 +8,7 @@ import type { Agent } from "@/types/channel"
 import type { WorkItem } from "@shared/coordinators"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { ProjectThreads, useThreadSelection } from "@/components/logical-project/project-thread-context"
-import { BotActivity } from "./BotActivity"
+import { BotActivity, isBotThread } from "./BotActivity"
 import { BotRecords } from "./BotRecords"
 import { BotSchedules } from "./BotSchedules"
 import { BotDetails } from "./BotDetails"
@@ -24,7 +23,7 @@ import { Button } from "@/components/ui/button"
 import { useDirectoryMachines } from "@/components/coordinator/Directory"
 import { missingCoordinatorRoute, useCoordinatorWork, useOpenCoordinator } from "@/lib/coordinator-queries"
 import { openWorkItem } from "@/lib/coordinator-navigation"
-import { usePhonePanels } from "@/components/coordinator/PhonePanels"
+import { usePhonePanels, usePhoneTitle } from "@/components/coordinator/PhonePanels"
 import { CoordinatorPanel, selectCoordinatorTab as selectDesktopTab } from "@/components/coordinator/CoordinatorPanels"
 import { TopBarControlsReserve } from "@/components/app-shell/TopBarControlsReserve"
 import { useChatRunningStore } from "@/stores/chat-running-store"
@@ -120,12 +119,14 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
     selection.setState({ chat: id == null ? undefined : { nodeId: host, chatId: id } })
     selectCoordinatorTab("activity")
   }
-  const waiting = work?.items.some(item => item.worker && item.state === "needs_input")
-  const working = work?.items.some(item => item.worker && item.state === "working")
+  const activity = work?.items.filter(isBotThread) ?? []
+  const waiting = activity.some(item => item.state === "needs_input")
+  const working = activity.some(item => item.state === "working")
   const replying = useChatRunningStore(s => s.runningChats.has(key))
   const detailsLabel = intl.formatMessage({ id: "bots.details", defaultMessage: "Details" })
   const statusLabel = waiting ? intl.formatMessage({ id: "bots.activityWaiting", defaultMessage: "Waiting for you" })
     : working ? intl.formatMessage({ id: "bots.activityWorking", defaultMessage: "Working in background" }) : detailsLabel
+  usePhoneTitle(bot.name, waiting || working ? statusLabel : machine.label)
   const avatar = (size: string) => (
     <button type="button" onClick={() => waiting || working ? showActivity() : selectCoordinatorTab("bot")}
       aria-label={waiting || working ? statusLabel : `${bot.name} · ${detailsLabel}`} title={statusLabel} data-testid="bot-presence"
@@ -141,31 +142,25 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
     </button>
   )
   const conversationHeader = (
-    <div className="no-drag relative mt-1 mb-2 flex max-w-[70%] shrink-0 flex-col items-center self-center">
-      {avatar("size-[72px] [@media(max-height:640px)]:size-12")}
+    <div className="bot-identity no-drag absolute top-1.5 left-1/2 z-10 flex max-w-[min(280px,70%)] -translate-x-1/2 flex-col items-center">
+      {avatar("size-[52px]")}
       <button type="button" onClick={() => selectCoordinatorTab("bot")} title={detailsLabel}
-        className="flex max-w-full items-center gap-1 rounded-md px-2 text-[15px] font-semibold hover:bg-row-hover focus-visible:outline-ring">
+        className="-mt-px flex max-w-full items-center rounded-full bg-popover px-2.5 text-[13px] leading-[22px] font-semibold shadow-card hover:bg-accent focus-visible:outline-ring">
         <span className="truncate" data-testid="bot-title">{bot.name}</span>
-        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
       </button>
     </div>
   )
   const open = (item: WorkItem) => openWorkItem(item, {
     localNodeId,
     origin: { kind: "bot", botId: bot.id, title: bot.name, nodeId },
-    openChat: onOpenChat, dispatched: !!item.worker,
+    openChat: onOpenChat, dispatched: !!item.worker || item.dispatchedByBot,
     unavailableMessage: intl.formatMessage({ id: "coordinator.remoteWork", defaultMessage: "This runs on another machine. Open it from that machine for now." }),
   })
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="bot-home-page">
       <BotFormDialog form={editing ? { kind: "edit", agent: bot, nodeId } : null} onClose={() => setEditing(false)} />
-      {phone ? phone.titleSlot && createPortal(
-        <button className="block h-11 w-full text-left" onClick={() => phone.select("bot")}>
-          <span className="block truncate font-semibold">{bot.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{waiting || working ? statusLabel : machine.label}</span>
-        </button>, phone.titleSlot
-      ) : (
+      {!phone && (
         <div className="drag-region flex h-10 shrink-0 items-center">
           <TitlebarRow className="@container flex min-w-0 flex-1 items-center gap-1.5 pr-3 text-xs text-muted-foreground">
             <button type="button" className="no-drag -mx-1 shrink-0 rounded-md px-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -183,16 +178,17 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
         </div>
       )}
       <div className="relative min-h-0 flex-1">
-        <ProjectThreads.Provider value={{ nodeId: host, items: work?.items.filter(item => item.worker) ?? [], open: showActivity }}>
+        <ProjectThreads.Provider value={{ nodeId: host, items: activity, open: showActivity }}>
           <CoordinatorChatStack current={{ chatId, nodeId, title: bot.name }} active={active} conversationHeader={phone ? undefined : conversationHeader}>
             <ChatWelcome icon={avatar("size-28")} name={<button type="button" onClick={() => selectCoordinatorTab("bot")} className="hover:text-tint">{bot.name}</button>}
               description={botRole(bot) || intl.formatMessage({ id: "bots.welcome", defaultMessage: "Send a private message to {name} to get started." }, { name: bot.name })} />
           </CoordinatorChatStack>
         </ProjectThreads.Provider>
       </div>
-      {active && <BotRecords key={key} chatId={chatId} work={work} onActivity={showActivity} />}
+      {active && <BotRecords key={key} chatId={chatId} work={work} />}
       {active && <CoordinatorPanel section="bot-schedule">
-        <BotSchedules key={key} chatId={chatId} onActivity={showActivity} />
+        <BotSchedules key={key} chatId={chatId} onActivity={showActivity} onOpenRun={open}
+          runs={work?.heartbeatRuns ?? work?.items.filter(item => item.worker === "heartbeat")} />
       </CoordinatorPanel>}
       {active && <CoordinatorPanel section="activity">
         <BotActivity key={key} chatId={chatId} machine={machine} onOpen={open} data={work} error={error} selection={selection} />

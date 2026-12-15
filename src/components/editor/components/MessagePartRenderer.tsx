@@ -43,6 +43,7 @@ import { getSubagentProgress, convertSubagentToChildParts, mapSubagentState } fr
 import { getToolDisplayName, type ToolPartLike } from './toolName';
 import { TaskCreatedRenderer, createdTaskNumber } from './TaskCreatedRenderer';
 import { WorkspaceCreatedRenderer, createdWorkspace } from './WorkspaceCreatedRenderer';
+import { HandoffRenderer, handoffStep } from './HandoffRenderer';
 import { ScheduleTaskRenderer, isScheduleTaskResult } from './ScheduleTaskRenderer';
 import { HtmlRenderRenderer, isHtmlRenderResult } from './HtmlRenderFrame';
 import { ImageReadRenderer, imageReadPathOf, toolImagesOf } from './ImageReadRenderer';
@@ -233,6 +234,12 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
     // the default tool rendering rather than render as nothing. (The streaming
     // case reaches here despite isCompactEligible, because segmentMessageParts
     // always keeps the active part as its own segment.)
+    // A chat moving to another agent: the previous agent's handoff note.
+    const handoff = handoffStep(toolPart);
+    if (handoff) {
+      return <HandoffRenderer step={handoff} />;
+    }
+
     if (createdTaskNumber(toolPart) !== null) {
       return <TaskCreatedRenderer toolPart={toolPart} />;
     }
@@ -622,10 +629,22 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
     ? parseSkillTags(userText)
     : { skills: [], cleanText: displayText };
   const hasInlineTags = mentionTags.length > 0 || skillTags.length > 0;
+  const botReply = message.botBubble && message.role === 'assistant';
+  const phonePrompt = message.botBubble === 'phone' && message.role === 'user';
 
   return (
-    <Message key={`${message.id}-${partIndex}`} from={message.role}>
-      {question?.text !== '' && <MessageContent>
+    <Message
+      key={`${message.id}-${partIndex}`}
+      from={message.role}
+      className={cn(
+        botReply && ['gap-1', message.botBubble === 'phone' ? 'max-w-[92%]' : 'max-w-[85%]'],
+        phonePrompt && 'max-w-[85%]',
+      )}
+    >
+      {question?.text !== '' && <MessageContent
+        variant={botReply ? 'muted' : phonePrompt ? 'brand' : undefined}
+        className={cn((botReply || phonePrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
+      >
         {message.role === 'user' && <UserContextBlocks cards={contextCards} />}
         {message.role === 'user' && hasInlineTags ? (
           <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
@@ -636,7 +655,9 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             {cleanText && <UserMessageText text={cleanText} />}
           </div>
         ) : message.role === 'user' ? (
-          userText && <UserMessageText text={userText} />
+          userText && (message.botBubble
+            ? <span className="whitespace-pre-wrap">{userText}</span>
+            : <UserMessageText text={userText} />)
         ) : (
           <MessageResponse className={PHONE_REPLY_TEXT_MD} mode="streaming" isAnimating={isStreamingMessage} parseIncompleteMarkdown={isStreamingMessage}>
             {question?.text ?? displayText}
@@ -655,7 +676,7 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
       {/* Assistant action row + turn footer render at the message level (see
           MessagesList) so they stay at the bottom even when the turn ends on a
           tool call. Only the user action row is anchored to its text part. */}
-      {message.role === 'user' && !message.voiceLine && partIndex === lastTextPartIndex && (
+      {message.role === 'user' && !message.botBubble && !message.voiceLine && partIndex === lastTextPartIndex && (
         <MessageActions className="flex-row-reverse">
           <CopyButton text={text} onCopy={onCopy} />
           <SendToButton

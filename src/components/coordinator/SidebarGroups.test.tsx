@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { afterEach, expect, it, vi } from "vitest"
+import { useChatRunningStore } from "@/stores/chat-running-store"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { SidebarProjectsGroup, SidebarBotsGroup } from "./SidebarGroups"
 
@@ -47,6 +48,17 @@ it("keeps Projects and Bots in creation order on selection and hides sidebar cou
       expect(ids()).toEqual(expected)
       expect(rows()[2].getAttribute("aria-current")).toBe("page")
     }
+    const state = () => host.querySelector('[data-testid="sidebar-bot-1"] .bot-presence')?.getAttribute("data-state")
+    const runs = useChatRunningStore.getState()
+    await act(async () => runs.set({ chatId: 12, nodeId: "other" }, true, 1))
+    expect(state()).toBe("idle")
+    await act(async () => runs.sync("local", [{ chatId: 12, botId: 1 }, { chatId: 13, botId: 1 }]))
+    expect(state()).toBe("working")
+    await act(async () => runs.set({ chatId: 12 }, false))
+    expect(state()).toBe("working")
+    await act(async () => runs.set({ chatId: 13 }, false))
+    expect(state()).toBe("idle")
+    await act(async () => runs.sync("other", []))
   } finally {
     await act(async () => root.unmount())
   }

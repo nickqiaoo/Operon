@@ -2,12 +2,11 @@ import { defineMessages, type IntlShape, type MessageDescriptor } from "react-in
 import {
   INTERRUPTED_SUMMARY,
   TURN_ERROR_PREFIX,
-  UNATTENDED_SKIP_PREFIX,
   WAITING_SUMMARY_PREFIX,
   WORKING_SUMMARY,
   type AssistantBlockerReason,
 } from "@shared/assistant"
-import type { ActivityStatus, ApprovalDecision, AuditRecord } from "./types"
+import type { ActivityStatus } from "./types"
 
 /**
  * The assistant's enum labels and date words as react-intl descriptors. They are used both as
@@ -33,14 +32,6 @@ export const AGENT_MESSAGES = defineMessages({
   main: { id: "assistant.agent.main", defaultMessage: "Main" },
   worker: { id: "assistant.agent.worker", defaultMessage: "Worker" },
 })
-
-export const DECISION_MESSAGES = defineMessages({
-  allowed_once: { id: "assistant.decision.allowedOnce", defaultMessage: "Allowed once" },
-  always_allowed: { id: "assistant.decision.alwaysAllowed", defaultMessage: "Always allowed" },
-  auto_allowed: { id: "assistant.decision.autoAllowed", defaultMessage: "Auto-allowed" },
-  denied: { id: "assistant.decision.denied", defaultMessage: "Denied" },
-  expired: { id: "assistant.decision.expired", defaultMessage: "Expired" },
-}) satisfies Record<ApprovalDecision | AuditRecord["decision"], MessageDescriptor>
 
 const DAY_MESSAGES = defineMessages({
   today: { id: "assistant.day.today", defaultMessage: "Today" },
@@ -190,15 +181,6 @@ export function activitySummary(intl: IntlShape, summary: string): string {
     )
   }
   return summary
-}
-
-/** An audit or approval detail, with the server's "skipped while unattended" prefix translated. */
-export function auditDetail(intl: IntlShape, detail: string): string {
-  if (!detail.startsWith(UNATTENDED_SKIP_PREFIX)) return detail
-  return intl.formatMessage(
-    { id: "assistant.audit.skippedUnattended", defaultMessage: "Skipped while running unattended: {what}" },
-    { what: detail.slice(UNATTENDED_SKIP_PREFIX.length) },
-  )
 }
 
 /** A thread message, with the server's "something went wrong" lead-in translated (the error itself is left as is). */

@@ -27,7 +27,7 @@ function usePanelOwner() {
     return {
       nodeId,
       key: project ? `coordinator/project/${nodeId ? nodeId + "/" : ""}${main.logicalProjectId}` : `coordinator/bot/${nodeId ? nodeId + "/" : ""}${main.botId}`,
-      sections: project ? ["overview", "pulls", "context"] : ["bot", "activity", "bot-schedule", "bot-files", "bot-audit"],
+      sections: project ? ["overview", "pulls", "context"] : ["bot", "activity", "bot-schedule", "bot-files"],
       cwd: opened?.cwd, git: opened?.git, chatId: opened?.ref.chatId,
       providerId: opened?.providerId, workspaceId: opened?.workspaceId,
     }

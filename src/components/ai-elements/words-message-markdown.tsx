@@ -110,6 +110,13 @@ function chatAnchor(html: string) {
   const text = decodeEntities(anchor[2]);
   const bare = text === href || text === safeDecodeUri(href);
   // An autolink immediately followed by Chinese prose can include that prose.
+  if (bare && /^https?:\/\//i.test(text)) {
+    const end = text.search(/[），。！？；、】》]/);
+    if (end > 0) {
+      const url = escapeHtml(text.slice(0, end));
+      return '<a data-markdown="a" href="' + url + '">' + url + '</a>' + escapeHtml(text.slice(end));
+    }
+  }
   const tail = bare && href.startsWith("https://github.com/") ? matchGithubLink(text) : null;
   const shortLabel = tail ? (tail.ref.kind === "pull" ? "PR #" : "Issue #") + tail.ref.number
     : github ? (github[1] === "pull" ? "PR #" : "Issue #") + github[2]

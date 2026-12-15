@@ -90,9 +90,6 @@ export function applyCoordinatorChange(change: CoordinatorChange): void {
       // What the Project holds is its links: its work list changes with them.
       projectWork(change.logicalProjectId)
       return
-    case "audit-changed":
-      void queryClient.invalidateQueries({ queryKey: [...ALL, "audit", change.coordinatorChatId] })
-      return
     case "soul-changed":
       void queryClient.invalidateQueries({ queryKey: [...ALL, "soul", change.coordinatorChatId] })
       return

@@ -4,7 +4,7 @@ export interface IMProviderRecord {
   id: number
   source: IMSource
   instanceId: string
-  agentId: number | null
+  agentId: number
   selfUserId: string
   selfBotId: string | null
   displayName: string
@@ -19,7 +19,7 @@ export interface IMProviderRecord {
 export interface IMProviderCreateInput {
   source: IMSource
   instanceId: string
-  agentId?: number | null
+  agentId: number
   selfUserId: string
   selfBotId?: string | null
   displayName: string
@@ -30,7 +30,7 @@ export interface IMProviderCreateInput {
 
 export interface IMProviderUpdateInput {
   instanceId?: string
-  agentId?: number | null
+  agentId?: number
   selfUserId?: string
   selfBotId?: string | null
   displayName?: string

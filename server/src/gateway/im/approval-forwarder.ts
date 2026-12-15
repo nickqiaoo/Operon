@@ -25,7 +25,6 @@ export async function forwardApprovalEvent(args: ForwardApprovalEventArgs): Prom
     chatId: internalChatId,
     channelKey,
     ref,
-    toolName,
     input,
   })
 

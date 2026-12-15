@@ -1,4 +1,3 @@
-import { COORDINATOR_DISABLED_TOOLS } from './session-options.js'
 import { randomUUID } from 'node:crypto'
 import { getSessionManager } from './state.js'
 import { runAgentTurn } from './agent-turn.js'
@@ -11,8 +10,11 @@ export interface OneShotPromptOptions {
   providerId: string
   modelId?: string
   signal?: AbortSignal
-  /** Isolated, non-interactive memory review with the bot's own provider settings. */
-  privateReview?: { env?: Record<string, string>; effort?: string }
+  /**
+   * Continue this provider session instead of starting empty, with no tools
+   * and nobody to ask: the prompt is answered from the conversation alone.
+   */
+  resume?: string
 }
 
 /**
@@ -29,10 +31,8 @@ export async function runOneShotPrompt(options: OneShotPromptOptions): Promise<s
   const session = await manager.createStandaloneSession(options.providerId, {
     cwd: options.cwd,
     model: options.modelId,
-    ...(options.privateReview ? {
-      ...options.privateReview, privateMemory: true, coordinationOnly: true, interactive: false, mcpServers: {},
-      operon: { standingPrompts: false as const, disabledTools: COORDINATOR_DISABLED_TOOLS },
-    } : options.providerId === 'custom' ? { operon: { standingPrompts: false as const } } : {}),
+    ...(options.resume && { resume: options.resume, coordinationOnly: true, interactive: false, mcpServers: {} }),
+    ...(options.providerId === 'custom' ? { operon: { standingPrompts: false as const } } : {}),
   })
 
   try {

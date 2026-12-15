@@ -515,11 +515,6 @@ export async function createApp(deps: AppDeps) {
 
   let interactiveDispatcher: InteractiveDispatcher
   const permissionHandler = createPermissionHandler({
-    audit(perm,allowed) {
-      const provider=imRegistry.getProvider(Number(perm.channelKey.split(':')[0]))
-      if(provider) (deps.storage as SqliteStorage).coordinators.recordDecision(perm.chatId,perm.toolName,
-        allowed?'allowed_once':'denied',{source:provider.source,approvalId:perm.approvalId,turnId:getSessionManager().get(perm.chatId)?.activeRequest?.requestId})
-    },
     source: key => imRegistry.getProvider(Number(key.split(':')[0]))?.source,
     sessionConfigStore,
     runApprovalResponse: (channelKey, approvalId, approved, reason) => {
@@ -551,5 +546,5 @@ export async function createApp(deps: AppDeps) {
   // Reset stale agent sessions to idle (do NOT auto-wake on restart)
   resetAgentSessionsOnStartup(deps.storage)
 
-  return { app, injectWebSocket, scheduledMessages }
+  return { app, injectWebSocket, scheduledMessages, closeOpenArtifacts: openArtifactsRuntime.close }
 }

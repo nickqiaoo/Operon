@@ -8,11 +8,11 @@ import type { LogicalProject, WorkItem } from '@shared/coordinators'
 import { makeTestApp, registerFakeScript, type TestApp } from './helpers/make-app.js'
 import { getSessionManager, shutdown } from '../src/services/ai/state.js'
 import { isChatTurnBusy } from '../src/services/ai/chat-turn-lifecycle.js'
-import { accessProjectMemory, projectNote } from '../src/services/coordinator/project-memory.js'
+import { memoryFile } from '../src/services/coordinator/project-memory.js'
 import { createPullPoller } from '../src/services/coordinator/pull-monitor.js'
 import { defaultPullPolicy, type PullDetails } from '@shared/project-delivery'
 import { extractDelivery, recordDelivery } from '../src/services/coordinator/delivery.js'
-import { coordinatorRoot } from '../src/services/coordinator/runtime.js'
+import { coordinatorDirectory, coordinatorRoot } from '../src/services/coordinator/runtime.js'
 import { delegationRoutes } from '../src/routes/delegations.js'
 import { DelegationHost } from '../src/services/delegation-host.js'
 import { delegationTunnelToken } from '../src/services/delegation-tunnel.js'
@@ -85,26 +85,23 @@ async function start(place: object = { kind: 'root', nodeId: 'studio', coordinat
   return item
 }
 
-it('shares only the index by default, scopes topic edits and rejects stale overwrites', async () => {
-  const store = app.storage.coordinators
-  const initial = projectNote(store, parent, {})
-  projectNote(store, parent, { revision: initial.revision, text: 'Target release 5' })
-  const empty = projectNote(store, parent, { topic: 'deploy' })
-  projectNote(store, parent, { topic: 'deploy', revision: empty.revision, text: 'Use staging first' })
+it('gives a local thread the memory index and folder, never the file bodies', async () => {
+  const directory = coordinatorDirectory({ kind: 'project', logicalProjectId: projectId })
+  writeFileSync(join(directory, 'memory.md'), '- [Deploy](project_deploy.md) — staging comes first\n')
+  writeFileSync(join(directory, 'project_deploy.md'), '---\nname: deploy\ndescription: staging first\ntype: project\n---\nUse staging first\n')
   const item = await start()
   const instructions = getSessionManager().get(item.chat.chatId)?.params.instructions
-  expect(instructions).toContain('Target release 5')
-  expect(instructions).toContain('deploy')
+  expect(instructions).toContain('- [Deploy](project_deploy.md) — staging comes first')
+  expect(instructions).toContain(directory)
   expect(instructions).not.toContain('Use staging first')
-  const read = await accessProjectMemory(store, item.chat.chatId, { topic: 'deploy' })
-  expect(read.text).toBe('Use staging first')
-  await accessProjectMemory(store, item.chat.chatId, { topic: 'deploy', revision: read.revision, text: 'Use preview first' })
-  expect(() => projectNote(store, parent, { topic: 'deploy', revision: read.revision, text: 'Conflict' })).toThrow('version conflict')
-  expect(projectNote(store, parent, { topic: 'deploy' }).text).toBe('Use preview first')
-  expect(() => projectNote(store, parent, { topic: '../soul' })).toThrow()
-  const other: LogicalProject = await (await post('logical-projects', { name: 'Other', logicalProjectId: randomUUID(), ...provider })).json()
-  expect(projectNote(store, other.coordinatorRef.chatId, {}).topics).toEqual([])
-  await expect(accessProjectMemory(store, 9999, {})).rejects.toThrow('project required')
+  const read = memoryFile(directory, 'project_deploy')
+  memoryFile(directory, 'project_deploy', { revision: read.revision, text: 'Use preview first' })
+  expect(() => memoryFile(directory, 'project_deploy', { revision: read.revision, text: 'Conflict' })).toThrow()
+  expect(memoryFile(directory, 'project_deploy').text).toBe('Use preview first')
+  expect(() => memoryFile(directory, '../soul')).toThrow()
+  expect(() => memoryFile(directory, 'deploy')).toThrow()
+  const latest = memoryFile(directory, 'project_deploy')
+  expect(memoryFile(directory, 'project_deploy', { revision: latest.revision, text: '' }).topics).toEqual([])
 })
 
 it('extracts multiple canonical URLs from create results and final text, not unrelated tool output', () => {
@@ -161,7 +158,7 @@ it('serves the saved turn diff in a project root and excludes later edits', asyn
   expect((await post(path, { action: 'changes', messageUid: 'unrelated' })).status).toBe(404)
 })
 
-it('allows the assigned peer to edit a topic and blocks other machines and revoked links', async () => {
+it('lets only the assigned peer read the pull policy and blocks revoked links', async () => {
   const store = app.storage.coordinators
   const routes = delegationRoutes(new DelegationHost(app.storage), store)
   const air = 'a'.repeat(32)
@@ -174,11 +171,6 @@ it('allows the assigned peer to edit a topic and blocks other machines and revok
   const linkId = randomUUID()
   const chatId = 25
   store.link('studio', projectId, { kind: 'chat', nodeId: air, id: chatId }, linkId, 'dispatched', true)
-  const send = (node: string, input: object) => routes.request('/coordinator/memory', {
-    method: 'POST', body: JSON.stringify({ parent, chatId, linkId, input }), headers: {
-      [REMOTE_TUNNEL_HEADER]: '1', [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken, [DELEGATION_SOURCE_HEADER]: node,
-    },
-  })
   const policy = (node: string) => routes.request('/coordinator/pull-policy', {
     method: 'POST', body: JSON.stringify({ parent, chatId, linkId }), headers: {
       [REMOTE_TUNNEL_HEADER]: '1', [DELEGATION_TUNNEL_HEADER]: delegationTunnelToken, [DELEGATION_SOURCE_HEADER]: node,
@@ -186,15 +178,8 @@ it('allows the assigned peer to edit a topic and blocks other machines and revok
   })
   expect((await policy(other)).status).toBe(403)
   expect(await (await policy(air)).json()).toMatchObject({ archived: false })
-  expect((await send(other, {})).status).toBe(403)
-  const read = await send(air, { topic: 'build' })
-  expect(read.ok).toBe(true)
-  const { revision } = await read.json()
-  expect((await send(air, { topic: 'build', revision, text: 'Build locally' })).ok).toBe(true)
-  expect(projectNote(store, parent, { topic: 'build' }).text).toBe('Build locally')
   pair(air, 'revoked')
   expect((await policy(air)).status).toBe(403)
-  expect((await send(air, {})).status).toBe(403)
 })
 
 it('checks the thread snapshot before publishing and associates the GitHub creation result', async () => {

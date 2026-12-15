@@ -69,18 +69,6 @@ export interface AssistantApproval {
   decision?: ApprovalDecision
 }
 
-/** One permission decision, by the user or made automatically. */
-export interface AuditRecord {
-  id: string
-  title: string
-  detail: string
-  icon: ApprovalIcon
-  decision: 'allowed_once' | 'always_allowed' | 'auto_allowed' | 'denied'
-  at: number
-  args?: Record<string, unknown>
-  activityId?: string
-}
-
 export type ActivityStatus = 'running' | 'waiting' | 'done' | 'partial' | 'failed' | 'stopped'
 
 export interface ActivityStep {
@@ -232,8 +220,6 @@ export interface AssistantConfig {
  */
 /** The note on a heartbeat run that had nothing to look at. */
 export const NOTHING_TO_CHECK_NOTE = 'Nothing to check'
-/** Audit detail of a step skipped because nobody was watching; the rest of the detail follows. */
-export const UNATTENDED_SKIP_PREFIX = 'Skipped while running unattended: '
 /** Summary of a run cut off by an app restart. */
 export const INTERRUPTED_SUMMARY = 'Interrupted when the app restarted'
 /** Summary of a run that is still going. */
@@ -296,7 +282,7 @@ export interface AssistantSchedule {
 
 /**
  * What opening the assistant loads: the thread and what it shows. The side panel's lists
- * (activities, audit, schedules) each come from their own endpoint when that tab is opened.
+ * (activities, schedules) each come from their own endpoint when that tab is opened.
  */
 export interface AssistantState {
   messages: AssistantMessage[]
@@ -321,7 +307,6 @@ export type AssistantEvent =
   | { type: 'file'; file: ProfileFile }
   | { type: 'typing'; typing: boolean }
   | { type: 'config'; config: AssistantConfig }
-  | { type: 'audit'; record: AuditRecord }
   | { type: 'schedules'; schedules: AssistantSchedule[] }
   /** It changed the projects (made a workspace): the sidebar's tree is stale. */
   | { type: 'projects' }

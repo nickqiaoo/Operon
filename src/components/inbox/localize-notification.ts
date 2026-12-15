@@ -53,6 +53,7 @@ function localizeBody(n: Notification, intl: IntlShape): string | null {
   const b = n.body
   if (!b) return b
   switch (n.kind) {
+    case "bot_message":
     case "chat_complete":
       if (b === "Agent finished responding") return intl.formatMessage(m.finished)
       if (b === "A teammate reported back") return intl.formatMessage(m.teammateReported)

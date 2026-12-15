@@ -6,12 +6,27 @@ import * as aiService from '../services/ai.js'
 import { getChatStorage } from '../services/ai/state.js'
 import type { PermissionOutcome } from '../services/ai.js'
 import type { AiChatRequest } from '../services/ai/types.js'
-import { waitForChatTurnIdle } from '../services/ai/chat-turn-lifecycle.js'
+import { isChatTurnBusy, waitForChatTurnIdle } from '../services/ai/chat-turn-lifecycle.js'
+import { listPendingApprovals } from '../services/ai/chat-pending-input.js'
+import { coordinatorCwd } from '../services/coordinator/runtime.js'
+import { parseSessionState, sessionState } from '../services/coordinator/session.js'
+import { getProviders } from '../services/ai/providers.js'
 import { publishExternalAgentSettings } from '../services/external-agent.js'
 import { rememberChatTurnSettings } from '../services/ai/persistence.js'
 import { replaceLiveAgent, steerLiveAgent } from '../services/workflow/live-agents.js'
 import { workspaceChatAgentContext, type WorkspaceChatContextStorage } from '../services/workspace-assistant.js'
 import { nameWorkspaceFromMessage, type WorkspaceNamingStorage } from '../services/workspace-naming.js'
+
+// Include the owning Bot on the existing stream so the sidebar never needs
+// to open a home chat or poll every Bot's full history.
+function withBot(status: aiService.ChatTurnStatus) {
+  const storage = getChatStorage()
+  if (!status.active || !storage?.coordinators) return status
+  const binding = storage.getChatMeta(status.chatId)?.metadata?.externalAgent
+  if (binding?.remoteParent || binding?.assistantActivityId || binding?.worker === 'heartbeat') return status
+  const owner = storage.coordinators.owner(binding?.parentChatId ?? status.chatId)
+  return owner?.kind === 'bot' ? { ...status, botId: owner.botId } : status
+}
 
 type AiRouteStorage = WorkspaceChatContextStorage & WorkspaceNamingStorage
 
@@ -152,7 +167,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       // be recovered at all.
       const unsub = aiService.onChatTurnStatus((status) => {
         if (closed) return
-        stream.writeSSE({ data: JSON.stringify({ type: 'turn', status }) }).catch(close)
+        stream.writeSSE({ data: JSON.stringify({ type: 'turn', status: withBot(status) }) }).catch(close)
       })
       // What each chat is waiting on a person for (chat-pending-input.ts). Same
       // subscribe-before-snapshot order, same idempotent frames: each one carries
@@ -181,7 +196,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
         .writeSSE({
           data: JSON.stringify({
             type: 'sync',
-            turns: aiService.listActiveChatTurns(),
+            turns: aiService.listActiveChatTurns().map(withBot),
             pendingInput: aiService.listChatsAwaitingInput(),
             backgroundTasks: aiService.listChatBackgroundTasks(),
             promptSuggestions: aiService.listChatPromptSuggestions(),
@@ -373,18 +388,49 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       modeId?: string
       thinkingLevel?: string
       serviceTier?: string
+      /** Another agent for a project chat. The next turn starts with the previous agent's handoff note. */
+      providerId?: string
     }>()
-    const { chatId, modelId, modeId, thinkingLevel } = payload
+    const { chatId, modelId, modeId, thinkingLevel, providerId } = payload
     const storage = getChatStorage()
     const owner = storage?.coordinators?.owner(chatId)
-    const child = storage?.getChatMeta(chatId)?.metadata?.externalAgent
+    const meta = storage?.getChatMeta(chatId)
+    const child = meta?.metadata?.externalAgent
     if (owner?.kind === 'bot' || child?.worker) {
       return c.json({ success: false, error: 'Edit the bot to change its settings.' }, 409)
     }
+    if (storage && meta && providerId && providerId !== meta.providerId) {
+      const store = storage.coordinators
+      if (!store || owner?.kind !== 'project') {
+        return c.json({ success: false, error: 'Only a project chat can move to another agent.' }, 409)
+      }
+      if (!getProviders().some(provider => provider.id === providerId && provider.available)) {
+        return c.json({ success: false, error: 'That agent is not available on this machine.' }, 400)
+      }
+      if (isChatTurnBusy(chatId)) {
+        return c.json({ success: false, error: 'Wait for the current reply to finish.' }, 409)
+      }
+      if (listPendingApprovals(chatId).length) {
+        return c.json({ success: false, error: 'Answer the pending request first.' }, 409)
+      }
+      // The session itself moves on the next turn (see planSession's handoff).
+      store.write(() => {
+        // A legacy fingerprint or a just-promoted chat has no provider in its
+        // session state. Preserve the original owner before replacing it.
+        const previous = parseSessionState(store.sessionState(chatId))
+        if (meta.sessionId && meta.providerId && (!previous || previous === 'legacy')) {
+          store.saveSessionState(chatId, JSON.stringify(sessionState({
+            provider: meta.providerId, model: meta.model, cwd: coordinatorCwd(store, owner, meta.workspaceId), sections: {},
+          })))
+        }
+        storage.switchChatAgent(chatId, providerId, modelId)
+      })
+      return c.json({ success: true })
+    }
     const agentMeta = rememberChatTurnSettings(chatId, { modeId, modelId, thinkingLevel })
     if (agentMeta) publishExternalAgentSettings(chatId, agentMeta)
-    // The next turn adopts a new profile. Never change a running coordinator's
-    // permissions or model midway through a tool call.
+    // Saved above; the next turn applies it to the same session. Never change a
+    // running coordinator's permissions or model midway through a tool call.
     if ((owner || child?.operationId) && (modeId || modelId || thinkingLevel)) {
       return c.json({ success: true })
     }

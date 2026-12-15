@@ -140,7 +140,7 @@ function AssignedWork({ chatId, onOpen }: { chatId: number; onOpen: (item: WorkI
   const query = useCoordinatorWork(chatId, { nodeId })
   return <Entries query={query} title={intl.formatMessage({ id: "bots.assigned", defaultMessage: "Assigned work" })}
     empty={intl.formatMessage({ id: "bots.noWork", defaultMessage: "No assignments" })}>
-    {(query.data?.items ?? []).filter(item => !item.worker).map(item => {
+    {(query.data?.items ?? []).filter(item => !item.worker && !item.dispatchedByBot).map(item => {
       const task = item.sources.find(s => s.kind === "task")
       const source = task ? intl.formatMessage({ id: "bots.taskSource", defaultMessage: "Task #{id}" }, { id: task.id })
         : item.sourceLabel ?? intl.formatMessage({ id: "bots.threadSource", defaultMessage: "Thread" })

@@ -212,6 +212,30 @@ function createToolCall(toolCallId: string, toolName: string, input: string, par
   }
 }
 
+/**
+ * A thinking block held back until its assistant message says whether it is
+ * narration. With `thinking_display: 'updates'` the API returns some of the
+ * words the model writes between tool calls as a thinking block, and the CLI
+ * lists those in `narration_block_indexes` (undocumented): they are meant for
+ * the user, so they must show as text, not fold into "Thought". The block's
+ * assistant message arrives just before its `content_block_stop`; ordinary
+ * thinking in this mode carries no text, so holding costs nothing there.
+ */
+type HeldThinking = {
+  index: number
+  reasoningId: string
+  text: string
+  stopped: boolean
+}
+
+/** Undocumented fields the CLI sets on its messages. */
+type NarrationFields = { narration_block_indexes?: unknown; thinking_display?: unknown }
+
+function narrationIndexes(message: SDKAssistantMessage): ReadonlySet<number> {
+  const raw = (message as SDKAssistantMessage & NarrationFields).narration_block_indexes
+  return new Set(Array.isArray(raw) ? raw.filter((value): value is number => typeof value === 'number') : [])
+}
+
 type BuilderOptions = {
   controller: ReadableStreamDefaultController<RuntimeStreamPart>
   modelId: string
@@ -242,6 +266,7 @@ export class ClaudeTextStreamBuilder {
   private readonly toolInputAccumulators = new Map<string, string>()
   private readonly textBlocksByIndex = new Map<number, string>()
   private readonly reasoningBlocksByIndex = new Map<number, string>()
+  private heldThinking: HeldThinking | undefined
 
   constructor(private readonly options: BuilderOptions) {}
 
@@ -271,6 +296,7 @@ export class ClaudeTextStreamBuilder {
   }
 
   private resetMessageState(): void {
+    this.heldThinking = undefined
     this.textPartId = undefined
     this.reasoningPartId = undefined
     this.streamedTextLength = 0
@@ -315,6 +341,35 @@ export class ClaudeTextStreamBuilder {
     }
     this.enqueue({ type: 'reasoning-end', id })
     this.reasoningPartId = undefined
+  }
+
+  /**
+   * Send the held thinking block: as text when it is narration, else as the
+   * reasoning it started as. Without a verdict (its assistant message never
+   * came) it stays reasoning, as before narration existed.
+   */
+  private releaseHeldThinking(asNarration = false, fullText?: string): void {
+    const held = this.heldThinking
+    if (!held) return
+    this.heldThinking = undefined
+    const body = fullText || held.text
+    const endReasoning = () => {
+      this.enqueue({ type: 'reasoning-end', id: held.reasoningId })
+      this.reasoningBlocksByIndex.delete(held.index)
+      if (this.reasoningPartId === held.reasoningId) this.reasoningPartId = undefined
+    }
+
+    if (asNarration && body.trim()) {
+      endReasoning()
+      const textId = randomUUID()
+      this.enqueue({ type: 'text-start', id: textId })
+      this.enqueue({ type: 'text-delta', id: textId, text: body })
+      this.enqueue({ type: 'text-end', id: textId })
+      return
+    }
+
+    if (body) this.enqueue({ type: 'reasoning-delta', id: held.reasoningId, text: body })
+    if (held.stopped) endReasoning()
   }
 
   /**
@@ -488,6 +543,7 @@ export class ClaudeTextStreamBuilder {
   }
 
   private flushStep(reason: FinishReason, rawReason: string | undefined, extraMetadata?: JsonRecord): void {
+    this.releaseHeldThinking()
     this.closeTextPart()
     this.closeReasoningPart()
     this.finalizeToolCalls()
@@ -570,6 +626,7 @@ export class ClaudeTextStreamBuilder {
     }
 
     if (eventType === 'message_stop') {
+      this.releaseHeldThinking()
       this.pendingStepUsage = toLanguageModelUsage(this.currentTurnUsage)
       this.emitMessageMetadata(this.buildProviderMetadata(), this.pendingStepUsage)
       return
@@ -631,6 +688,8 @@ export class ClaudeTextStreamBuilder {
       return
     }
 
+    if (event.type === 'content_block_start') this.releaseHeldThinking()
+
     if (
       event.type === 'content_block_start' &&
       'content_block' in event &&
@@ -683,7 +742,12 @@ export class ClaudeTextStreamBuilder {
       const partId = randomUUID()
       this.reasoningBlocksByIndex.set(blockIndex, partId)
       this.reasoningPartId = partId
+      // Started at once either way, so "thinking…" shows while it streams.
       this.enqueue({ type: 'reasoning-start', id: partId })
+      const display = (message as SDKPartialAssistantMessage & NarrationFields).thinking_display
+      if (display === 'updates' && !streamParentToolUseId) {
+        this.heldThinking = { index: blockIndex, reasoningId: partId, text: '', stopped: false }
+      }
       return
     }
 
@@ -694,6 +758,10 @@ export class ClaudeTextStreamBuilder {
     ) {
       this.hasReceivedStreamEvents = true
       const blockIndex = typeof event.index === 'number' ? event.index : -1
+      if (this.heldThinking?.index === blockIndex) {
+        this.heldThinking.text += event.delta.thinking
+        return
+      }
       const reasoningPartId = this.reasoningBlocksByIndex.get(blockIndex) ?? this.reasoningPartId
       if (!reasoningPartId) return
       this.enqueue({ type: 'reasoning-delta', id: reasoningPartId, text: event.delta.thinking })
@@ -703,6 +771,10 @@ export class ClaudeTextStreamBuilder {
     if (event.type === 'content_block_stop') {
       this.hasReceivedStreamEvents = true
       const blockIndex = typeof event.index === 'number' ? event.index : -1
+      if (this.heldThinking?.index === blockIndex) {
+        this.heldThinking.stopped = true
+        return
+      }
       const toolId = this.toolBlocksByIndex.get(blockIndex)
       if (toolId) {
         const state = this.toolStates.get(toolId)
@@ -757,6 +829,27 @@ export class ClaudeTextStreamBuilder {
 
     if (this.textPartId && tools.length > 0) this.closeTextPart()
 
+    // Thinking blocks the CLI marks as narration are words for the user.
+    const narrated = narrationIndexes(message)
+    const thinkingText = (item: unknown) =>
+      isRecord(item) && item.type === 'thinking' && typeof item.thinking === 'string' ? item.thinking : undefined
+    const narration = content
+      .map((item: unknown, index) => (narrated.has(index) ? thinkingText(item) ?? '' : ''))
+      .join('')
+    const hasThinking = content.some((item: unknown) => thinkingText(item) !== undefined)
+    if (this.hasReceivedStreamEvents && hasThinking && !sdkParentToolUseId) {
+      if (this.heldThinking) {
+        this.releaseHeldThinking(!isJsonMode && narration.length > 0, narration || undefined)
+      } else if (!isJsonMode && narration.trim()) {
+        // Not held (another display mode): rather shown twice than lost.
+        this.closeReasoningPart()
+        const textId = randomUUID()
+        this.enqueue({ type: 'text-start', id: textId })
+        this.enqueue({ type: 'text-delta', id: textId, text: narration })
+        this.enqueue({ type: 'text-end', id: textId })
+      }
+    }
+
     for (const tool of tools) {
       const state = this.ensureToolState(tool.id, tool.name, sdkParentToolUseId ?? tool.parentToolUseId)
       if (!state.inputStarted) this.startToolInput(tool.id, state)
@@ -767,7 +860,11 @@ export class ClaudeTextStreamBuilder {
     }
 
     const text = content
-      .map((item: unknown) => (isRecord(item) && item.type === 'text' && typeof item.text === 'string' ? item.text : ''))
+      .map((item: unknown, index) => {
+        if (isRecord(item) && item.type === 'text' && typeof item.text === 'string') return item.text
+        // Streamed narration went out above; without stream events it is text here.
+        return !this.hasReceivedStreamEvents && narrated.has(index) ? thinkingText(item) ?? '' : ''
+      })
       .join('')
 
     if (!text) return
@@ -1071,6 +1168,7 @@ export class ClaudeTextStreamBuilder {
   }
 
   emitError(error: unknown): void {
+    this.releaseHeldThinking()
     this.finalizeToolCalls()
     this.enqueue({ type: 'error', error })
     this.closed = true

@@ -14,7 +14,6 @@ import { useScopedChannelStore } from "@/stores/channel-store"
 import { ChannelChat } from "@/components/channel/ChannelChat"
 import { ProjectAgentDialog } from "@/components/channel/AgentMenu"
 import { AgentManageDialog } from "@/components/channel/AgentManageDialog"
-import { AgentStackIcon } from "@/components/icons/AgentStackIcon"
 import { AgentAvatar } from "@/components/icons/AgentAvatar"
 import type { Agent } from "@/types/channel"
 import { UNREAD_CAP } from "@/types/channel"
@@ -139,7 +138,6 @@ function BoardContent({
 
   // The agents the tasks are assigned to, pushed over either half.
   const [agentsOpen, setAgentsOpen] = useState(false)
-  const [manageAgents, setManageAgents] = useState(false)
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
   // A new channel lives in a project: the filtered one, else picked in the sheet.
@@ -178,7 +176,6 @@ function BoardContent({
     if (openTaskId == null) return
     setActiveChannel(null)
     setAgentsOpen(false)
-    setManageAgents(false)
     setSection("tasks")
     setPendingTask({ id: openTaskId, nodeId: openTaskNode })
     onDeepLinkConsumed?.()
@@ -465,12 +462,6 @@ function BoardContent({
           onSelect: selectMenu,
         }}
         actions={logicalProjectId ? [] : [{
-          id: "manage-agents",
-          label: intl.formatMessage({ id: "channel.manageAgents", defaultMessage: "Manage Agents" }),
-          icon: <AgentStackIcon className="size-[18px]" />,
-          symbol: "AgentStack",
-          onClick: () => setManageAgents(true),
-        }, {
           id: "new",
           label: section === "tasks"
             ? intl.formatMessage({ id: "task.toolbar.newTask", defaultMessage: "New Task" })
@@ -559,7 +550,6 @@ function BoardContent({
         )}
       </div>
       {createSheet}
-      {manageAgents && <AgentManageDialog open onClose={() => setManageAgents(false)} />}
     </div>
   )
 }

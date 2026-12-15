@@ -1,26 +1,26 @@
 import { execFileSync } from 'node:child_process'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import * as pluginMcp from '../src/services/operon-runtime/plugin-mcp.js'
 import * as workspaceCreation from '../src/services/chat-workspace.js'
 import * as workspaceProvision from '../src/services/workspace-provision.js'
 import * as externalAgent from '../src/services/external-agent.js'
 import type { Workspace } from '../src/types/project.js'
 import { CoordinatorInbox } from '../src/services/coordinator/inbox.js'
+import type { RuntimeStreamPart } from '@operon/agent-runtime'
+import { requestOperonElicitation } from '../src/services/ai/host-elicitation.js'
 import { ChatBusyError, runChatTurn } from '../src/services/ai/chat-flow.js'
 import { runBotSchedule } from '../src/services/coordinator/schedules.js'
-import { dayNote } from '../src/services/coordinator/bot-notes.js'
-import { reviewBotMemory } from '../src/services/coordinator/bot-review.js'
 import { botInstructions } from '../src/services/coordinator/bot-prompts.js'
-import { prepareCoordinatorTurn } from '../src/services/coordinator/runtime.js'
-import { localDate } from '../src/services/assistant/prompts.js'
 import { allocateExternalChat } from '../src/services/external-agent.js'
 import { quietUntil } from '../src/services/quiet-hours.js'
-import { runDueHeartbeat } from '../src/services/coordinator/heartbeat.js'
+import { buildAgentSystemPrompt } from '../src/services/channel/agent-system-prompt.js'
+import { getHeartbeat, runDueHeartbeat } from '../src/services/coordinator/heartbeat.js'
 import { coordinatorTool } from '../src/services/coordinator/tools.js'
 import { CoordinatorService } from '../src/services/coordinator/service.js'
 import { buildExternalAgentMcpServer } from '../src/routes/external-agent-mcp.js'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -76,11 +76,28 @@ async function manual(p: LogicalProject) {
   return { parent, chatId, target, links, link, actions, send, unlink }
 }
 
+async function finishCheck(findings: { text: string; urgent: boolean }[] = [], unchecked: { check: string; reason: string }[] = []) {
+  const worker = app.storage.listChatEntries({ tp: 'subagent' }).find(m =>
+    m.metadata?.externalAgent?.worker === 'heartbeat' && isChatTurnBusy(m.id))
+  if (!worker) throw new Error('Missing worker')
+  const [host, peer] = InMemoryTransport.createLinkedPair()
+  const client = new Client({ name: 'heartbeat', version: '1' })
+  await buildExternalAgentMcpServer(['fake'], worker.id, app.storage, true).connect(host)
+  await client.connect(peer)
+  try {
+    expect((await client.listTools()).tools.map(t => t.name)).toEqual(['heartbeat_finish'])
+    const call = { name: 'heartbeat_finish', arguments: { findings, unchecked } }
+    expect((await client.callTool(call)).isError).not.toBe(true)
+    expect((await client.callTool(call)).isError).toBe(true)
+  } finally { await client.close() }
+}
+
 beforeEach(async () => {
   home = mkdtempSync(join(tmpdir(), 'coordinator-'))
   vi.stubEnv('OPERON_HOME', home)
   app = await makeTestApp()
-  registerFakeScript('coordinator', async function* () {
+  registerFakeScript('coordinator', async function* ({ session }) {
+    if (session.userMessage.includes('Last completed check:')) await finishCheck([{ text: 'ack', urgent: false }])
     yield { type: 'start' }
     yield { type: 'text-start', id: 'text' }
     yield { type: 'text-delta', id: 'text', text: 'ack' }
@@ -140,6 +157,27 @@ describe('local project and bot coordinators', () => {
     await expect(tool('project_task_create', { ...input, operationId: randomUUID() })).rejects.toThrow('project archived')
   })
 
+  it('keeps the provider session when the main chat only changes model or effort', async () => {
+    const inputs: string[] = []
+    registerFakeScript('coordinator', async function* ({ session }) {
+      inputs.push(session.userMessage)
+      yield { type: 'start' }
+      yield { type: 'text-start', id: 'text' }
+      yield { type: 'text-delta', id: 'text', text: 'ack' }
+      yield { type: 'text-end', id: 'text' }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    const chatId = (await create()).coordinatorRef.chatId
+    await say(chatId, 'The marker is plum')
+    // A real provider reports its native id after a turn; the fake one has none.
+    app.storage.updateChatSessionId(chatId, 'native-1')
+    expect((await post('ai/cc/dynamic-set', { chatId, modelId: 'fake-2', thinkingLevel: 'low' })).status).toBe(200)
+    await say(chatId, 'What is the marker?')
+    expect(app.storage.getChatMeta(chatId)).toMatchObject({ model: 'fake-2', sessionId: 'native-1' })
+    expect(getSessionManager().get(chatId)!.params).toMatchObject({ model: 'fake-2', resume: 'native-1' })
+    expect(inputs[1]).not.toContain('Recent conversation')
+  })
+
   it('persists model overrides, supports independent resets and rejects invalid settings', async () => {
     const input = { name: 'Scout', provider: 'fake', model: 'fake-1', workerModel: 'research', backgroundModel: 'light' }
     const { agent } = await (await post('agents', input)).json()
@@ -151,6 +189,91 @@ describe('local project and bot coordinators', () => {
     expect(app.storage.getAgent(agent.id)?.workerModel).toBeUndefined()
     app.storage.updateAgent(agent.id, { backgroundModel: '' })
     expect(app.storage.getAgent(agent.id)?.backgroundModel).toBeUndefined()
+  })
+
+  it('resumes only interrupted private assignments in the original chat after startup', async () => {
+    const store = app.storage.coordinators
+    const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
+    const parent = store.openBot(bot.id)
+    const inbox = coordinatorInbox(store)!
+    const make = (worker: 'private' | 'scheduled' | 'heartbeat', status: 'cancelled' | 'running' = 'running') => {
+      const turnId = randomUUID()
+      const { chatId } = allocateExternalChat(app.storage, { providerId: 'fake', binding: {
+        botId: bot.id, parentChatId: parent, rootCoordinatorChatId: parent, worker,
+        operationId: turnId, description: 'Read updates', model: 'fake-1', lastTurn: { turnId, status },
+      } })
+      app.storage.putChatMessage(chatId, { message: { id: turnId, role: 'user', parts: [{ type: 'text', text: 'Read updates' }] } })
+      return chatId
+    }
+    const task = make('private')
+    const others = [make('scheduled'), make('heartbeat'), make('private', 'cancelled')]
+    inbox.recover()
+    inbox.resumeInterrupted()
+    inbox.resumeInterrupted()
+    await vi.waitFor(() => expect(app.storage.getChatMeta(task)?.metadata?.externalAgent?.lastTurn?.status).toBe('completed'), { timeout: 5000 })
+    const messages = app.storage.getChatEntry(task)!.messages
+    expect(messages).toHaveLength(3)
+    expect(messages[1].parts).toMatchObject([{ text: expect.stringContaining('Never repeat an action') }])
+    for (const chatId of others) expect(app.storage.getChatEntry(chatId)?.messages).toHaveLength(1)
+    expect(inbox.claim(parent, 'check', true)?.batch).toMatchObject([{ report: { chatId: task, status: 'completed' } }])
+  })
+
+  it('keeps skipped services out of the home and separates urgent findings from the same run', async () => {
+    const store = app.storage.coordinators
+    const parent = store.openBot(app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' }).id)
+    const quietHours = { enabled: true, start: '00:00', end: '23:59' }
+    await post('coordinators/' + parent + '/heartbeat', { enabled: true, intervalMinutes: 30, prompt: 'Read updates', revision: 0, quietHours })
+    const unchecked = [{ check: 'PostHog', reason: 'Not signed in' }]
+    const probe = vi.spyOn(pluginMcp, 'checkPluginSignIns').mockResolvedValue(undefined)
+    const disconnected = vi.spyOn(pluginMcp, 'pluginMcpNeedingSignIn').mockReturnValue([
+      { name: 'ph', runtimeName: 'ph-server', pluginId: 'ph', pluginName: 'PostHog' },
+    ])
+    let input = ''
+    registerFakeScript('mixed', async function* ({ session }) {
+      input = session.userMessage
+      yield { type: 'start' }
+      await finishCheck([{ text: 'Urgent', urgent: true }, { text: 'Routine', urgent: false }], unchecked)
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    const job = store.heartbeat(parent)!
+    try {
+      await runDueHeartbeat(store, job, job.nextRunAt!)
+      expect(probe).toHaveBeenCalledOnce()
+      expect(input).toContain('"disconnected":[["PostHog","ph","ph-server"]]')
+      expect(getHeartbeat(store, parent).notConnected).toEqual([{ pluginId: 'ph', name: 'PostHog' }])
+      expect(getHeartbeat(store, parent).unchecked).toEqual(unchecked)
+    } finally {
+      probe.mockRestore()
+      disconnected.mockRestore()
+    }
+    const immediate = store.wakes.claim('studio', parent, 'now', { background: true, quiet: true })
+    expect(immediate.map(w => w.report.result)).toEqual(['Urgent'])
+    expect(store.wakes.claim('studio', parent, 'later', { background: true }).map(w => w.report.result)).toEqual(['Routine'])
+    registerFakeScript('missing', async function* () {
+      yield { type: 'start' }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    const next = store.heartbeat(parent)!
+    await runDueHeartbeat(store, next, next.nextRunAt!)
+    expect(getHeartbeat(store, parent).error).toContain('heartbeat_finish')
+  })
+
+  it('preserves repeat windows and validates their bounds on both save paths', async () => {
+    const store = app.storage.coordinators
+    const parent = store.openBot(app.storage.createAgent({ name: 'Morning', provider: 'fake', model: 'fake-1' }).id)
+    const path = 'coordinators/' + parent + '/schedules'
+    const input = { name: 'News', prompt: 'Read news', time: '08:15', days: [1, 2], intervalMinutes: 30, enabled: true, revision: 0 }
+    for (const bad of [{ intervalMinutes: 14 }, { endTime: '08:15' }, { endTime: '07:00' }]) {
+      expect((await post(path, { action: 'save', input: { ...input, ...bad } })).status).toBe(400)
+    }
+    beginChatTurn(parent, 'schedule', { userText: 'Run every half hour' })
+    try {
+      const saved = await coordinatorTool(store, parent, 'bot_schedule_save', input, ['fake']) as { id: number; revision: number }
+      expect(saved).toMatchObject({ intervalMinutes: 30, endTime: '23:59' })
+      const response = await post(path, { action: 'save', input: { ...input, id: saved.id, revision: saved.revision, endTime: '10:15' } })
+      expect(response.ok).toBe(true)
+      expect(app.storage.getCronjobById(saved.id)?.schedule).toMatchObject({ intervalMinutes: 30, endTime: '10:15' })
+    } finally { emitChatTurnFinished({ chatId: parent, turnId: 'schedule', status: 'completed' }) }
   })
 
   it('reports an interrupted private turn once without replaying work or replacing a recorded result', () => {
@@ -269,10 +392,11 @@ describe('local project and bot coordinators', () => {
       vi.setSystemTime(new Date(2026, 11, 2, 7, 59))
       const report = (id: number, turnId: string, text: string) => inbox.record(inbox.source(id)!, turnId, {
         id: turnId, role: 'assistant', parts: [{ type: 'text', text }],
+        metadata: { heartbeatResult: { findings: [{ text, urgent: turnId === 'urgent' }] } },
       })
       for (let i = 0; i < 21; i++) report(check, 'ordinary-' + i, 'Daily stats')
       expect(inbox.claim(parent, 'interactive', false)).toBeUndefined()
-      report(check, 'urgent', 'URGENT: Alarm now')
+      report(check, 'urgent', 'Alarm now')
       report(task, 'requested', 'As requested')
       const immediate = inbox.claim(parent, 'immediate', true)!
       expect(immediate.batch.map(w => w.report.result).sort()).toEqual(['Alarm now', 'As requested'])
@@ -349,7 +473,8 @@ describe('local project and bot coordinators', () => {
     expect(after.lastResult?.status).toBe('success')
     expect(after.nextRunAt).toBeGreaterThan(job.nextRunAt!)
     const service = new CoordinatorService(store, 'studio')
-    expect(service.work(chatId).items).toMatchObject([{ worker: 'heartbeat', state: 'completed', model: 'light', summary: 'ack' }])
+    expect(service.work(chatId).items).toEqual([])
+    expect(service.work(chatId).heartbeatRuns).toMatchObject([{ worker: 'heartbeat', state: 'completed', model: 'light', summary: 'ack' }])
     await coordinatorInbox(store)!.drain(chatId)
     await vi.waitFor(() => expect(app.storage.getChatEntry(chatId)?.messages.map(m => m.role)).toEqual(['assistant']))
     beginChatTurn(chatId, 'user')
@@ -368,83 +493,59 @@ describe('local project and bot coordinators', () => {
     expect(app.storage.getChatEntry(chatId)?.messages).toHaveLength(1)
   })
 
-  it('scopes daily notes and past conversation search to one bot and keeps the heartbeat read only', async () => {
-    const store = app.storage.coordinators
-    const service = new CoordinatorService(store, 'studio')
-    const open = (name: string) => service.open({ kind: 'bot', botId: app.storage.createAgent({ name, provider: 'fake', model: 'fake-1' }).id })
-    const { ref: { chatId }, cwd } = await open('Sol')
-    const other = (await open('Astra')).ref.chatId
-    const directory = join(cwd, '..')
-    writeFileSync(join(directory, 'memory.md'), '# Preferences\n- Prefers short answers')
-    writeFileSync(join(directory, 'soul.md'), 'Home voice')
-    await say(chatId, 'The Meridian report comes on Friday')
-    await say(other, 'My Meridian report is private')
-    const prompt = getSessionManager().get(chatId)!.params.instructions!
-    expect(prompt).toContain('One fact per line')
-    expect(prompt).toContain('12000 characters')
-    expect(prompt).toContain('bot_day_note')
-    expect(prompt).toContain('memory_search')
-    expect(prompt).toContain('Home voice')
-    const heartbeat = botInstructions(directory, 'heartbeat')
-    expect(heartbeat).toContain('Prefers short answers')
-    expect(heartbeat).toContain('Read only')
-    expect(heartbeat).toContain('NO_CHANGE')
-    expect(heartbeat).not.toContain('Home voice')
-    expect(heartbeat).not.toContain('bot_day_note')
-    expect(botInstructions(directory, 'scheduled')).toContain('Skip steps needing approval')
-    const tool = (name: string, args: Record<string, unknown>) => coordinatorTool(store, chatId, name, args, ['fake'])
-    beginChatTurn(chatId, 'note-test')
-    try {
-      await Promise.all(['Meridian deadline', 'Second observation'].map(append => tool('bot_day_note', { append })))
-      const note = await tool('bot_day_note', {}) as { text: string }
-      expect(note.text.match(/^# /gm)).toHaveLength(1)
-      expect(note.text.match(/^## /gm)).toHaveLength(2)
-      const hits = await tool('memory_search', { query: 'meridian' })
-      expect(hits).toEqual([
-        { source: 'days/' + localDate() + '.md', text: expect.stringContaining('Meridian deadline') },
-        { source: 'user', text: 'The Meridian report comes on Friday' },
-      ])
-      for (const date of ['../memory', '2026-02-31', '2099-01-01']) await expect(tool('bot_day_note', { date, append: 'no' })).rejects.toThrow()
-      symlinkSync(join(directory, 'memory.md'), join(directory, 'days', '2000-01-01.md'))
-      await expect(tool('bot_day_note', { date: '2000-01-01' })).rejects.toThrow()
-      await expect(tool('bot_day_note', { date: '2000-01-01', append: 'no' })).rejects.toThrow()
-    } finally {
-      emitChatTurnFinished({ chatId, turnId: 'note-test', status: 'completed' })
-    }
-  })
-
-  it('silently consolidates a finished day once without overriding newer memory', async () => {
-    const store = app.storage.coordinators
-    const bot = app.storage.createAgent({ name: 'Journal', provider: 'fake', model: 'fake-1' })
-    const { ref: { chatId }, cwd } = await new CoordinatorService(store, 'studio').open({ kind: 'bot', botId: bot.id })
-    const directory = join(cwd, '..')
-    await say(chatId, 'Remember the orchard')
-    dayNote(directory, { append: 'Orchard opens at noon' }, true)
-    const profile = prepareCoordinatorTurn(store, { chatId, messages: [] }, app.storage.getChatMeta(chatId))!
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const prompts: string[] = []
-    registerFakeScript('review', async function* ({ session }) {
-      prompts.push(session.userMessage)
+  it('lets the bot home keep its own memory files and tells a resumed session about changes once', async () => {
+    const inputs: string[] = []
+    registerFakeScript('bot-memory', async function* ({ session }) {
+      inputs.push(session.userMessage)
       yield { type: 'start' }
       yield { type: 'text-start', id: 'text' }
-      yield { type: 'text-delta', id: 'text', text: JSON.stringify({ memory: '# Preferences\n- Orchard', notes: [] }) }
+      yield { type: 'text-delta', id: 'text', text: 'ack' }
       yield { type: 'text-end', id: 'text' }
       yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
     })
-    await Promise.all([1, 2].map(() => reviewBotMemory(store, profile, undefined, tomorrow.getTime())))
-    expect(prompts).toHaveLength(1)
-    expect(prompts[0]).toContain('Remember the orchard')
-    expect(prompts[0]).toContain('Orchard opens at noon')
-    expect(app.storage.getChatEntry(chatId)?.messages).toHaveLength(2)
-    const memory = async () => (await app.request('/api/coordinators/' + chatId + '/memory')).json()
-    expect(await memory()).toMatchObject({ text: '# Preferences\n- Orchard' })
-    app.storage.set('bot:memory-review:' + chatId, { boundary: Date.now(), lastId: 0 })
-    const reviewing = reviewBotMemory(store, profile, undefined, tomorrow.getTime())
-    writeFileSync(join(directory, 'memory.md'), 'User edit')
-    await reviewing
-    expect(prompts).toHaveLength(2)
-    expect(await memory()).toMatchObject({ text: 'User edit' })
+    const store = app.storage.coordinators
+    const service = new CoordinatorService(store, 'studio')
+    const bot = app.storage.createAgent({ name: 'Sol', provider: 'fake', model: 'fake-1' })
+    const { ref: { chatId }, cwd } = await service.open({ kind: 'bot', botId: bot.id })
+    const directory = join(cwd, '..')
+    writeFileSync(join(directory, 'memory.md'), '# Preferences\n- Short answers')
+    writeFileSync(join(directory, 'soul.md'), 'Home voice')
+    await say(chatId, 'Remember I prefer short answers')
+    const params = getSessionManager().get(chatId)!.params
+    expect(params).toMatchObject({ coordinationOnly: true, allowFileTools: true, writableDirs: [directory] })
+    expect(params.instructions).toContain('Home voice')
+    // The old notes moved to a memory file of their own; memory.md is now their index.
+    expect(readFileSync(join(directory, 'user_profile.md'), 'utf8')).toContain('- Short answers')
+    expect(params.instructions).toContain('(user_profile.md)')
+    expect(params.instructions).not.toContain('- Short answers')
+    expect(params.instructions).not.toMatch(/editMemory|MEMORY_READY|bot_day_note|memory_search|bot_memory/)
+    const heartbeat = botInstructions(directory, 'heartbeat')
+    expect(heartbeat).toContain('Read only')
+    expect(heartbeat).toContain('heartbeat_finish')
+    expect(heartbeat).toContain('Never edit anything in that folder')
+    expect(heartbeat).not.toContain('Home voice')
+    expect(botInstructions(directory, 'scheduled')).toContain('Skip steps needing approval')
+    beginChatTurn(chatId, 'edit')
+    try {
+      for (const name of ['bot_memory', 'memory_search', 'bot_day_note']) {
+        await expect(coordinatorTool(store, chatId, name, {}, ['fake'])).rejects.toThrow()
+      }
+      await expect(coordinatorTool(store, chatId, 'helper_start', { title: 'Preference', prompt: 'Short answers', editMemory: true }, ['fake'])).rejects.toThrow()
+    } finally {
+      emitChatTurnFinished({ chatId, turnId: 'edit', status: 'completed' })
+    }
+    app.storage.updateChatSessionId(chatId, 'native-1')
+    // What the home's file tools would do: a memory file and its index line.
+    writeFileSync(join(directory, 'feedback_tone.md'), '---\nname: tone\ndescription: plain words\ntype: feedback\n---\nPlain words.\n')
+    appendFileSync(join(directory, 'memory.md'), '- [tone](feedback_tone.md) — plain words\n')
+    await say(chatId, 'Next')
+    expect(app.storage.getChatMeta(chatId)?.sessionId).toBe('native-1')
+    expect(inputs.at(-1)).toContain('operon-context-update')
+    expect(inputs.at(-1)).toContain('(feedback_tone.md)')
+    expect(inputs.at(-1)).not.toContain('Recent conversation')
+    await say(chatId, 'Again')
+    expect(inputs.at(-1)).not.toContain('operon-context-update')
+    expect(existsSync(join(directory, 'days'))).toBe(false)
   })
 
   it('keeps two private workers independent while the home is free and resumes only the selected task', async () => {
@@ -467,9 +568,7 @@ describe('local project and bot coordinators', () => {
     await expect(tool('helper_start', { title: 'Wrong', prompt: 'go' })).rejects.toThrow('user turn required')
     beginChatTurn(chatId, 'first', { userText: 'Check two reports' })
     try {
-      const notes = await tool('bot_memory', {}) as { revision: string }
-      await tool('bot_memory', { text: 'Private preferences', revision: notes.revision })
-      await expect(tool('bot_memory', { text: 'Stale', revision: notes.revision })).rejects.toThrow('version conflict')
+      writeFileSync(join(cwd, '..', 'memory.md'), '- [Preferences](user_preferences.md) — Private preferences\n')
       await expect(tool('helper_start', { title: 'Wrong', prompt: 'go', bot_id: other.id })).rejects.toThrow()
       await Promise.all(['One', 'Two', 'One'].map(title => tool('helper_start', { title, prompt: 'hold' })))
       expect(service.work(chatId).items.map(i => i.state)).toEqual(['working', 'working'])
@@ -488,12 +587,13 @@ describe('local project and bot coordinators', () => {
     for (const item of items) {
       const child = getSessionManager().get(item.chat.chatId)!
       expect(child.params.model).toBe('worker')
+      expect(child.params.instructions).not.toMatch(/personal assistant|NO_REPLY|bot_schedule_save/)
       expect(child).not.toBe(home)
       expect(child.params.coordinationOnly).toBeUndefined()
       expect(child.params.cwd).toBe(cwd)
       expect(child.params.instructions).toContain('Careful reviewer')
       expect(child.params.instructions).toContain('Private preferences')
-      expect(child.params.instructions).toContain('bot_day_note')
+      expect(child.params.instructions).not.toContain('bot_day_note')
       expect(child.params.instructions).not.toContain('bot_memory')
       expect(child.params.instructions).not.toContain('helper_start')
       expect(item).toMatchObject({ state: 'working', worker: 'private', botId: bot.id })
@@ -504,18 +604,16 @@ describe('local project and bot coordinators', () => {
     await buildExternalAgentMcpServer(['fake'], workerId, app.storage, true).connect(host)
     await notes.connect(peer)
     try {
-      expect((await notes.listTools()).tools.map(t => t.name)).toEqual(['bot_day_note', 'helper_report_progress'])
+      expect((await notes.listTools()).tools.map(t => t.name)).toEqual(['helper_report_progress'])
       const call = (name: string, args: Record<string, unknown>) => notes.callTool({ name, arguments: args })
       for (let i = 0; i < 2; i++) expect((await call('helper_report_progress', { text: 'One milestone' })).isError).not.toBe(true)
       const delivery = coordinatorInbox(store)!.claim(chatId, 'milestone', true)!
       expect(delivery.batch).toMatchObject([{ report: { status: 'progress', result: 'One milestone' } }])
       coordinatorInbox(store)!.settle(delivery, 'done')
-      expect((await call('bot_day_note', { append: 'Confirmed in report' })).isError).not.toBe(true)
-      expect((await call('bot_day_note', { append: 'Earlier', date: '2000-01-01' })).isError).toBe(true)
       for (const name of ['bot_day_note', 'memory_search', 'bot_memory', 'helper_start']) {
         expect((await call(name, {})).isError).toBe(true)
       }
-      expect(await dayNote(join(cwd, '..'), {})).toMatchObject({ text: expect.stringContaining('Confirmed in report') })
+
     } finally { await notes.close() }
     const history = await app.request('/api/chat-history/' + workerId + '?limit=10')
     expect(await history.json()).toMatchObject({ parentChat: { chatId, botWorker: true } })
@@ -589,11 +687,142 @@ describe('local project and bot coordinators', () => {
     }
   })
 
+  it('edits monitoring from the bot conversation with both revisions and deletes only its own schedule', async () => {
+    const store = app.storage.coordinators
+    const open = (name: string) => store.openBot(app.storage.createAgent({ name, provider: 'fake', model: 'fake-1' }).id)
+    const parent = open('Monitor')
+    const other = open('Other')
+    const tool = (name: string, args: Record<string, unknown> = {}) => coordinatorTool(store, parent, name, args, ['fake'])
+    beginChatTurn(parent, 'edit', { userText: 'Watch for outages' })
+    beginChatTurn(other, 'other', { userText: 'Delete the schedule' })
+    try {
+      const { revision, checklistRevision } = await tool('bot_heartbeat_get') as { revision: number; checklistRevision: string }
+      const input = { revision, checklistRevision, enabled: true, intervalMinutes: 30, prompt: 'Check outages' }
+      await expect(tool('bot_heartbeat_save', { ...input, intervalMinutes: 1 })).rejects.toThrow()
+      await expect(tool('bot_heartbeat_save', input)).resolves.toMatchObject({ prompt: input.prompt })
+      await expect(tool('bot_heartbeat_save', input)).rejects.toThrow()
+      const current = store.heartbeat(parent)!
+      await expect(tool('bot_heartbeat_save', { ...input, revision: current.updatedAt })).rejects.toThrow()
+      const job = await tool('bot_schedule_save', { name: 'Daily', enabled: true, prompt: 'Read notes', revision: 0, time: '08:30', days: [1] }) as { id: number; revision: number }
+      const remove = { id: job.id, revision: job.revision }
+      await expect(coordinatorTool(store, other, 'bot_schedule_delete', remove, ['fake'])).rejects.toThrow()
+      await expect(tool('bot_schedule_delete', remove)).resolves.toEqual({ deleted: true })
+      expect(store.heartbeat(parent)?.enabled).toBe(true)
+    } finally {
+      emitChatTurnFinished({ chatId: parent, turnId: 'edit', status: 'completed' })
+      emitChatTurnFinished({ chatId: other, turnId: 'other', status: 'completed' })
+    }
+  })
+
+  it('keeps failed checks, split silence markers and failed summaries off both history and the live stream', async () => {
+    const store = app.storage.coordinators
+    const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
+    const parent = store.openBot(bot.id)
+    const worker = allocateExternalChat(app.storage, {
+      providerId: 'fake', binding: { botId: bot.id, parentChatId: parent, rootCoordinatorChatId: parent,
+        worker: 'heartbeat', operationId: randomUUID(), model: 'fake-1', description: 'Heartbeat' },
+    }).chatId
+    const inbox = coordinatorInbox(store)!
+    const source = inbox.source(worker)!
+    inbox.record(source, 'error', undefined, '404 raw provider error')
+    expect(store.wakes.pending('studio', parent)).toBe(false)
+    const inputs: string[] = []
+    let output = 'Reconnect PostHog'
+    registerFakeScript('report', async function* ({ session }) {
+      inputs.push(session.userMessage)
+      yield { type: 'start' }
+      yield { type: 'text-start', id: 'answer' }
+      yield { type: 'text-delta', id: 'answer', text: output.slice(0, 3) }
+      yield { type: 'text-delta', id: 'answer', text: output.slice(3) }
+      yield { type: 'text-end', id: 'answer' }
+      if (output === 'partial') yield { type: 'error', error: '404 upstream error' }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    const report = async () => {
+      const requestId = 'coordinator-report-' + randomUUID()
+      inbox.record(source, requestId, { id: requestId, role: 'assistant', parts: [], metadata: { heartbeatResult: { findings: [{ text: 'Service down', urgent: true }] } } })
+      const delivery = inbox.claim(parent, requestId, true)!
+      const turn = await runChatTurn({ chatId: parent, requestId, messages: [], skipSnapshot: true }, {
+        userFacing: false, skipUserMessagePersistence: true, coordinatorDelivery: delivery,
+      })
+      const result = await turn.ended
+      return { result, chunks: turn.stream.snapshotChunks() }
+    }
+    expect(JSON.stringify((await report()).chunks)).toContain(output)
+    expect(inputs[0]).toContain('NO_REPLY')
+    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', chatId: parent, body: output, title: 'Monitor' }])
+    expect(store.wakes.recentHeartbeatNotices(parent)).toMatchObject([{ text: output }])
+    await getSessionManager().destroy(parent, 'rebuild')
+    output = 'NO_REPLY'
+    const quiet = await report()
+    expect(inputs[1]).toContain('Already told the user')
+    expect(inputs[1]).toContain('Reconnect PostHog')
+    expect(quiet.chunks).toEqual([])
+    expect(quiet.result.message).toBeUndefined()
+    expect(quiet.result.status).toBe('completed')
+    output = 'partial'
+    const failed = await report()
+    expect(failed.chunks).toEqual([])
+    expect(failed.result.status).toBe('failed')
+    expect(failed.result.message).toBeUndefined()
+    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', body: 'Reconnect PostHog' }])
+    expect(store.wakes.pending('studio', parent)).toBe(false)
+    expect(app.storage.getChatEntry(parent)?.messages).toHaveLength(1)
+    output = 'NO_REPLY'
+    const response = await post('ai/chat', { chatId: parent, ...provider, messages: [
+      { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: 'Spell the marker' }] },
+    ] })
+    await response.text()
+    expect(app.storage.getChatEntry(parent)?.messages).toHaveLength(3)
+  })
+
+  it('declines unattended permissions and carries the last completed time across a failed check', async () => {
+    const store = app.storage.coordinators
+    const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
+    const parent = store.openBot(bot.id)
+    await post('coordinators/' + parent + '/heartbeat', { enabled: true, intervalMinutes: 30, prompt: 'Read accounts', revision: 0 })
+    const prompts: string[] = []
+    const decisions: string[] = []
+    registerFakeScript('unattended', async function* ({ session }) {
+      prompts.push(session.userMessage)
+      yield { type: 'start' }
+      if (prompts.length === 2) {
+        yield { type: 'error', error: 'provider unavailable' }
+      } else {
+        const id = randomUUID()
+        yield { type: 'tool-call', toolCallId: id, toolName: 'Read', input: {}, dynamic: true } as RuntimeStreamPart
+        yield { type: 'tool-approval-request', approvalId: id, toolCall: { toolCallId: id, toolName: 'Read', input: {} } } as RuntimeStreamPart
+        decisions.push((await session.waitForPermission(id)).type)
+        await finishCheck()
+        yield { type: 'text-start', id: 'reply' }
+        yield { type: 'text-delta', id: 'reply', text: 'NO_CHANGE' }
+        yield { type: 'text-end', id: 'reply' }
+      }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    const run = async () => {
+      const job = store.heartbeat(parent)!
+      await runDueHeartbeat(store, job, job.nextRunAt!)
+      return store.heartbeat(parent)!.lastResult!
+    }
+    const first = await run()
+    expect(first.status).toBe('success')
+    expect((await run()).status).toBe('error')
+    expect((await run()).status).toBe('success')
+    expect(prompts[0]).toContain('Last completed check: none recorded')
+    for (const prompt of prompts.slice(1)) expect(prompt).toContain(new Date(first.finishedAt).toISOString())
+    expect(decisions).toEqual(['deny', 'deny'])
+    expect(store.wakes.pending('studio', parent)).toBe(false)
+    const [worker] = store.botThreads(bot.id, parent)
+    expect(await requestOperonElicitation(worker, { message: 'Allow this site?' })).toEqual({ action: 'decline' })
+  }, 20_000)
+
   it('keeps quiet checks out of the chat and never treats a report as a new order', async () => {
     const store = app.storage.coordinators
     const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1', canDelegate: true })
     const parent = store.openBot(bot.id)
     registerFakeScript('quiet-check', async function* () {
+      await finishCheck()
       yield { type: 'start' }
       yield { type: 'text-start', id: 'check' }
       yield { type: 'text-delta', id: 'check', text: 'NO_CHANGE' }
@@ -603,11 +832,13 @@ describe('local project and bot coordinators', () => {
     await post('coordinators/' + parent + '/heartbeat', { enabled: true, intervalMinutes: 60, prompt: 'Check inbox', revision: 0 })
     const job = store.heartbeat(parent)!
     await runDueHeartbeat(store, job, job.nextRunAt!)
-    expect(new CoordinatorService(store, 'studio').work(parent).items).toEqual([])
+    const work = new CoordinatorService(store, 'studio').work(parent)
+    expect(work.items).toEqual([])
+    expect(work.heartbeatRuns).toMatchObject([{ state: 'completed', summary: 'NO_CHANGE' }])
     expect(getSessionManager().get(store.botThreads(bot.id, parent)[0])).toBeUndefined()
     beginChatTurn(parent, 'bot-report-test')
     try {
-      for (const name of ['helper_start', 'helper_continue', 'helper_stop', 'bot_memory', 'external_agent_run']) {
+      for (const name of ['helper_start', 'helper_continue', 'helper_stop', 'bot_memory', 'bot_heartbeat_save', 'bot_schedule_delete', 'external_agent_run']) {
         await expect(coordinatorTool(store, parent, name, {}, ['fake'])).rejects.toThrow('Background reports')
       }
     } finally { emitChatTurnFinished({ chatId: parent, turnId: 'bot-report-test', status: 'completed' }) }
@@ -632,7 +863,7 @@ describe('local project and bot coordinators', () => {
     const aPath = 'coordinators/' + a.ref.chatId
     const bPath = 'coordinators/' + b.ref.chatId
     expect((await post(aPath + '/memory', { ...first, text: 'Private note' })).status).toBe(200)
-    expect(await (await app.request('/api/' + bPath + '/memory')).json()).toMatchObject({ text: expect.stringContaining('# In progress') })
+    expect(await (await app.request('/api/' + bPath + '/memory')).json()).toMatchObject({ text: expect.stringContaining('user_role.md') })
     expect(await (await app.request('/api/' + bPath + '/soul')).json()).toMatchObject({ text: expect.stringContaining('# Soul') })
     expect((await post(aPath + '/soul', { ...first, text: 'Speak gently' })).status).toBe(200)
     expect((await post(aPath + '/soul', { ...first, text: 'Conflict' })).status).toBe(409)
@@ -644,9 +875,7 @@ describe('local project and bot coordinators', () => {
     expect(await (await app.request('/api/' + bPath + '/outputs')).json()).toMatchObject({ files: [] })
     symlinkSync(join(a.cwd, 'outputs'), join(b.cwd, 'outputs'))
     expect((await app.request('/api/' + bPath + '/outputs')).status).toBe(422)
-    app.storage.coordinators.recordDecision(a.ref.chatId, 'Read', 'denied', {source:'human'})
-    expect(await (await app.request('/api/' + aPath + '/audit')).json()).toMatchObject({ records: [{ title: 'Read', decision: 'denied' }] })
-    expect(await (await app.request('/api/' + bPath + '/audit')).json()).toMatchObject({ records: [] })
+    expect((await app.request('/api/' + aPath + '/audit')).status).toBe(404)
     await say(a.ref.chatId, 'hello')
     const prompt = getSessionManager().get(a.ref.chatId)!.params.instructions
     expect(prompt).toContain('Private note')
@@ -733,6 +962,22 @@ describe('local project and bot coordinators', () => {
     expect(archivedAt()).toBeNull()
   })
 
+  it('opens a Bot side session without forking or resuming the personal assistant', async () => {
+    const bot = app.storage.createAgent({ name: 'Sam', provider: 'fake', model: 'fake-1' })
+    const parentChatId = app.storage.coordinators.openBot(bot.id)
+    await say(parentChatId, 'private')
+    app.storage.updateChatSessionId(parentChatId, 'private-provider-session')
+    const response = await post('chat-history/side', { parentChatId })
+    expect(response.status).toBe(200)
+    const { chatId }: { chatId: number } = await response.json()
+    app.storage.updateChatSessionId(chatId, 'old-fork-of-private-session')
+    await say(chatId, 'side question')
+    const { params } = getSessionManager().get(chatId)!
+    expect(params.fork).toBeUndefined()
+    expect(params.resume).toBeUndefined()
+    expect(params.instructions ?? '').not.toMatch(/personal assistant|NO_REPLY|bot_schedule_save/)
+  })
+
   it('runs a side chat in the coordinator directory even with a different workspace selected', async () => {
     const main = await create()
     const response = await post('chat-history/side', { parentChatId: main.coordinatorRef.chatId })
@@ -780,8 +1025,13 @@ describe('local project and bot coordinators', () => {
     const { ref, cwd } = await open()
     expect(cwd).toBe(join(home, 'bots', String(bot.id), 'workspace'))
     expect((await open()).ref).toEqual(ref)
-    writeFileSync(join(cwd, '..', 'memory.md'), 'Private preferences')
+    writeFileSync(join(cwd, '..', 'memory.md'), '- [Preferences](user_preferences.md) — Private preferences\n')
+    await post('coordinators/open', { owner: ref.owner, locale: 'zh-CN' })
     await say(ref.chatId, 'private')
+    const homePrompt = getSessionManager().get(ref.chatId)?.params.instructions
+    expect(homePrompt).toContain("user's personal assistant")
+    expect(homePrompt).toContain('Simplified Chinese')
+    expect(buildAgentSystemPrompt(bot)).not.toMatch(/personal assistant|Private preferences|NO_REPLY|bot_schedule_save/)
     expect(getSessionManager().get(ref.chatId)?.params.cwd).toBe(join(home, 'bots', String(bot.id), 'workspace'))
     const p = await create()
     const { nodeId, chatId } = p.coordinatorRef
@@ -797,6 +1047,7 @@ describe('local project and bot coordinators', () => {
     expect(receipt.state, JSON.stringify(receipt)).toBe('accepted')
     const child = receipt.chat!.chatId
     expect(child).not.toBe(ref.chatId)
+    expect(getSessionManager().get(child)?.params.instructions).not.toMatch(/personal assistant|NO_REPLY|bot_schedule_save|Simplified Chinese/)
     expect(await (await post(path, input)).json()).toEqual(receipt)
     expect((await post(path, { ...input, prompt: 'different' })).status).toBe(409)
     await vi.waitFor(() => expect(app.storage.getChatEntry(chatId)?.messages).toMatchObject([
@@ -1582,21 +1833,120 @@ describe('Coordinator session profiles', () => {
     const memory = await (await app.request('/api/' + path)).json()
     expect((await post(path, { ...memory, text: 'Only in the instructions' })).ok).toBe(true)
     await say(id, 'New request')
-    expect(manager.get(id)?.params.resume).toBeUndefined()
-    expect(app.storage.getChatMeta(id)?.sessionId).toBeUndefined()
-    expect(manager.get(id)?.params.instructions).toContain('Only in the instructions')
-    expect(inputs[3]).toContain('Keep the release date')
+    // A changed memory index keeps the session: it resumes and is told once.
+    expect(manager.get(id)?.params.resume).toBe('trusted')
+    expect(app.storage.getChatMeta(id)?.sessionId).toBe('trusted')
+    expect(inputs[3]).toContain('operon-context-update')
+    expect(inputs[3]).toContain('Only in the instructions')
+    expect(inputs[3]).not.toContain('Keep the release date')
     expect(inputs[3].match(/New request/g)).toHaveLength(1)
-    expect(inputs[3]).not.toContain('Only in the instructions')
-    expect(JSON.stringify(app.storage.getChatEntry(id)?.messages)).not.toContain('Recent conversation for context')
     await say(id, 'Follow-up')
     expect(inputs[4]).toBe('Follow-up')
+    // Only a session that cannot continue starts over, seeded from previous visible text.
+    const state = JSON.parse(app.storage.coordinators.sessionState(id)!)
+    app.storage.coordinators.saveSessionState(id, JSON.stringify({ ...state, cwd: '/moved' }))
+    await say(id, 'After a move')
+    expect(manager.get(id)?.params.resume).toBeUndefined()
+    expect(app.storage.getChatMeta(id)?.sessionId).toBeUndefined()
+    expect(inputs[5]).toContain('Keep the release date')
+    expect(inputs[5].match(/After a move/g)).toHaveLength(1)
+    expect(JSON.stringify(app.storage.getChatEntry(id)?.messages)).not.toContain('Recent conversation for context')
+  })
+
+  it.each([null, 'legacy-hash'])('keeps the original provider when switching before the first upgraded turn (%s)', async state => {
+    const { coordinatorRef: { chatId } } = await create()
+    app.storage.updateChatSessionId(chatId, 'old-session')
+    if (state) app.storage.coordinators.saveSessionState(chatId, state)
+    const change = (providerId: string) => post('ai/cc/dynamic-set', { chatId, providerId, modelId: 'different' })
+    expect((await change('custom')).ok).toBe(true)
+    const original = app.storage.coordinators.sessionState(chatId)!
+    expect(JSON.parse(original)).toMatchObject({ provider: 'fake', model: 'fake-1' })
+    expect((await change('fake')).ok).toBe(true)
+    expect(app.storage.coordinators.sessionState(chatId)).toBe(original)
+  })
+
+  it('resumes the old agent for one handoff note and shows it in the first new reply', async () => {
+    const { coordinatorRef: { chatId } } = await create({ ...project(), providerId: 'custom', model: 'original' })
+    app.storage.updateChatSessionId(chatId, 'original-session')
+    const manager = getSessionManager()
+    const standalone = manager.createStandaloneSession.bind(manager)
+    const writer = vi.spyOn(manager, 'createStandaloneSession').mockImplementation((_, params) => standalone('fake', params))
+    try {
+      expect((await post('ai/cc/dynamic-set', { chatId, providerId: 'fake', modelId: 'fake-1' })).ok).toBe(true)
+      expect(writer).not.toHaveBeenCalled()
+      await say(chatId, 'Continue')
+      expect(writer).toHaveBeenCalledWith('custom', expect.objectContaining({
+        resume: 'original-session', model: 'original', interactive: false, mcpServers: {},
+      }))
+      expect(app.storage.getChatEntry(chatId)!.messages.at(-1)!.parts).toContainEqual(expect.objectContaining({
+        type: 'dynamic-tool', toolName: 'operon_handoff', output: expect.objectContaining({ note: 'ack' }),
+      }))
+      await say(chatId, 'Next')
+      expect(writer).toHaveBeenCalledOnce()
+    } finally {
+      writer.mockRestore()
+    }
+  })
+
+  it('moves a project chat to another agent only when idle, and starts the new one from a handoff step', async () => {
+    const p = await create()
+    const id = p.coordinatorRef.chatId
+    const inputs: string[] = []
+    registerFakeScript('handoff', async function* ({ session }) {
+      inputs.push(session.userMessage)
+      yield { type: 'start' }
+      yield { type: 'text-start', id: 'text' }
+      yield { type: 'text-delta', id: 'text', text: 'ack' }
+      yield { type: 'text-end', id: 'text' }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    await say(id, 'Keep the release date')
+    app.storage.updateChatSessionId(id, 'native-1')
+    const set = (body: object) => post('ai/cc/dynamic-set', { chatId: id, ...body })
+    expect((await set({ providerId: 'missing-agent' })).status).toBe(400)
+    beginChatTurn(id, 'busy')
+    try {
+      expect((await set({ providerId: 'custom' })).status).toBe(409)
+    } finally { emitChatTurnFinished({ chatId: id, turnId: 'busy', status: 'completed' }) }
+    await set({ thinkingLevel: 'high' })
+    expect((await set({ providerId: 'custom', modelId: 'm1' })).ok).toBe(true)
+    expect(app.storage.getChatMeta(id)).toMatchObject({ providerId: 'custom', model: 'm1', thinkingLevel: undefined })
+    const bot = app.storage.coordinators.openBot(app.storage.createAgent({ name: 'Sam', provider: 'fake', model: 'fake-1' }).id)
+    expect((await post('ai/cc/dynamic-set', { chatId: bot, providerId: 'custom' })).status).toBe(409)
+    // The new agent cannot run here, so put the chat back on the fake one with
+    // a previous agent that cannot write a note: the step falls back to the
+    // visible conversation.
+    app.storage.switchChatAgent(id, 'fake', 'fake-1')
+    const state = JSON.parse(app.storage.coordinators.sessionState(id)!)
+    app.storage.coordinators.saveSessionState(id, JSON.stringify({ ...state, provider: 'gone' }))
+    await say(id, 'Carry on')
+    expect(getSessionManager().get(id)?.params.resume).toBeUndefined()
+    expect(inputs.at(-1)).toContain('Keep the release date')
+    expect(inputs.at(-1)?.match(/Carry on/g)).toHaveLength(1)
+    const reply = app.storage.getChatEntry(id)!.messages.at(-1)!
+    expect(reply.parts).toContainEqual(expect.objectContaining({
+      type: 'dynamic-tool', toolName: 'operon_handoff', state: 'output-available', output: { from: 'gone', fallback: true },
+    }))
+    expect(JSON.parse(app.storage.coordinators.sessionState(id)!).provider).toBe('fake')
+    await say(id, 'Next')
+    expect(inputs.at(-1)).toBe('Next')
   })
 
   it('keeps a running turn intact and applies project edits at the next idle boundary', async () => {
+    const inputs: string[] = []
+    registerFakeScript('idle-edits', async function* ({ session }) {
+      inputs.push(session.userMessage)
+      yield { type: 'start' }
+      yield { type: 'text-start', id: 'text' }
+      yield { type: 'text-delta', id: 'text', text: 'ack' }
+      yield { type: 'text-end', id: 'text' }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
     const p = await create()
     const id = p.coordinatorRef.chatId
     await say(id, 'First')
+    // A real provider reports its session id on the first turn; the fake one does not.
+    app.storage.updateChatSessionId(id, 'native-1')
     const existing = getSessionManager().get(id)
     beginChatTurn(id, 'in-flight')
     try {
@@ -1610,9 +1960,11 @@ describe('Coordinator session profiles', () => {
       expect(JSON.stringify(app.storage.getChatEntry(id)?.messages)).not.toContain('Overlapping')
     } finally { emitChatTurnFinished({ chatId: id, turnId: 'in-flight', status: 'completed' }) }
     await say(id, 'Second')
-    expect(getSessionManager().get(id)).not.toBe(existing)
-    expect(getSessionManager().get(id)?.params.instructions).toContain('Revised')
+    // The edit reaches the same session as a one-time update, not a rebuild.
+    expect(inputs.at(-1)).toContain('Updated project instructions:\nRevised')
     expect(getSessionManager().get(id)?.params.effort).toBe('medium')
+    await say(id, 'Third')
+    expect(inputs.at(-1)).toBe('Third')
   })
 
   it('refreshes bot permissions and environment without trusting client-provided instructions or identity', async () => {
@@ -1628,7 +1980,8 @@ describe('Coordinator session profiles', () => {
     const current = getSessionManager().get(id)!
     expect(current).not.toBe(original)
     expect(current.params).toMatchObject({ model: 'fake-1', env: { TEAM: 'QA' }, coordinationOnly: true, privateMemory: true })
-    expect(current.params.resume).toBeUndefined()
+    // New tools and environment come with a new process; the conversation resumes.
+    expect(current.params.resume).toBe('old-permissions')
     expect(current.params.instructions).toContain('Updated bot')
     expect(current.params.instructions).not.toContain('untrusted')
     expect(current.params.instructions).not.toContain('external_agent_run')

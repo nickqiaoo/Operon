@@ -1,4 +1,3 @@
-import { projectNote, memoryRequest } from '../services/coordinator/project-memory.js'
 import { CoordinatorError, type CoordinatorStore } from '../storage/coordinators.js'
 import { CoordinatorService } from '../services/coordinator/service.js'
 import { localCatalog, mirrorLink, revokeMirror } from '../services/coordinator/remote.js'
@@ -117,20 +116,6 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
           membership.linkId !== data.linkId) throw new CoordinatorError('invalid_link', 403)
       const project = store.get(selfNodeId(), membership.projectId)
       return c.json({ archived: project.archived, policy: project.pullPolicy })
-    })
-    app.post('/coordinator/memory', async c => {
-      const from = source(c).id
-      if (store.storage.getMachinePeer(from)?.status !== 'trusted') throw new CoordinatorError('invalid_machine', 403)
-      const data = link.extend({ parent, input: memoryRequest }).strict().parse(await c.req.json())
-      const membership = store.wakes.thread(from, data.chatId)
-      // The first remote turn starts before its dispatch receipt comes back.
-      // Allow the index read only for the peer currently accepting that operation.
-      const starting = !membership && !data.input.topic && data.input.text === undefined && store.db.prepare(
-        "SELECT 1 FROM coordinator_operations WHERE source_node_id=? AND operation_id=? AND kind='dispatch' AND state='claimed' AND coordinator_chat_id=? AND target_node_id=?"
-      ).get(selfNodeId(), data.linkId, data.parent, from)
-      if (!starting && (!membership || membership.nodeId !== selfNodeId() || membership.parent !== data.parent ||
-          membership.linkId !== data.linkId || membership.origin !== 'dispatched')) throw new CoordinatorError('invalid_link', 403)
-      return c.json(projectNote(store, data.parent, data.input))
     })
     app.post('/coordinator/dispatch', async c => {
       const from = accept(c)

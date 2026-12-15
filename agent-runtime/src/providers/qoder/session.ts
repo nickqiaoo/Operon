@@ -34,6 +34,7 @@ import { toUserMessages, inputText } from '../../utils/agent-input.js'
 import { readStreamAsAsyncIterable } from '../../utils/read-stream.js'
 import { PersistentInputQueue } from '../../utils/persistent-input-queue.js'
 import { STOPPED_EXECUTION_WAIT_MS, settledWithin } from '../../utils/settled-within.js'
+import { coordinationTools } from '../../utils/coordination-tools.js'
 import { createRuntimeLogger } from '../../logger.js'
 import { logProviderRaw } from '../../provider-raw-log.js'
 import { SIDE_CHAT_BOUNDARY_PROMPT } from '../../side-chat-prompt.js'
@@ -176,7 +177,7 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
       // it into `--dangerously-skip-permissions` and every tool runs unasked, in
       // every mode. Bypass is a plain `permissionMode` here.
       allowedTools: this.settings.allowedTools,
-      ...(this.settings.coordinationOnly ? { tools: ['AskUserQuestion'], strictMcpConfig: true } : {}),
+      ...(this.settings.coordinationOnly ? { tools: coordinationTools(this.settings.allowFileTools), strictMcpConfig: true } : {}),
       mcpServers: this.settings.mcpServers,
       // MCP tools behind mcp_list / mcp_get / mcp_call instead of one schema
       // each — see mcp-call.ts for why this is not optional.

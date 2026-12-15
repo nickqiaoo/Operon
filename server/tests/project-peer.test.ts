@@ -9,7 +9,6 @@ import { delegationRoutes } from '../src/routes/delegations.js'
 import { SqliteStorage } from '../src/storage/sqlite.js'
 import { CoordinatorService } from '../src/services/coordinator/service.js'
 import { attach, reconcile } from '../src/services/coordinator/remote.js'
-import { accessProjectMemory, MEMORY_PREREAD_MS, prereadProjectMemory } from '../src/services/coordinator/project-memory.js'
 import { delegationRequest, DelegationHttpError } from '../src/services/delegation-transport.js'
 import { DelegationHost } from '../src/services/delegation-host.js'
 import { delegationTunnelToken } from '../src/services/delegation-tunnel.js'
@@ -146,48 +145,19 @@ describe('project peer operations', () => {
     expect(app.storage.getChatEntry(chatId)?.messages).toHaveLength(0)
   })
 
-  it('waits only briefly for shared notes from a slow project host and never serves them after revocation', async () => {
+  it('gives a thread on another machine no project memory and never asks the host for it', async () => {
     const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
     const repository = app.storage.getWorkspace(app.workspaceId)!.projectId
     await attach(service.store, studio, logicalProjectId, { kind: 'repository', nodeId: air, id: repository }, randomUUID())
     await attach(service.store, studio, logicalProjectId, { kind: 'bot', nodeId: air, id: bot.id }, randomUUID())
-    const forward = vi.mocked(delegationRequest).getMockImplementation()!
-    let memory: 'slow' | 'ok' = 'slow'
-    const asks: { aborted: () => boolean }[] = []
-    vi.mocked(delegationRequest).mockImplementation(async (node, path, body, options) => {
-      if (!path.endsWith('/memory')) return forward(node, path, body, options)
-      expect(node).toBe(studio)
-      asks.push({ aborted: () => !!options?.signal?.aborted })
-      if (memory === 'ok') return { text: 'Use preview first', topics: ['deploy'], revision: 'r' }
-      // A host that never answers: only the caller's own budget ends the wait.
-      return new Promise((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
-    })
-    const dispatch = () => service.dispatch(parent, { operationId: randomUUID(), worktree: 'shared', prompt: 'Run tests',
+    const result = await service.dispatch(parent, { operationId: randomUUID(), worktree: 'shared', prompt: 'Run tests',
       place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'bot', nodeId: air, botId: bot.id } })
-
-    const started = Date.now()
-    const slow = await dispatch()
-    expect(slow.state).toBe('accepted')
-    expect(Date.now() - started).toBeLessThan(MEMORY_PREREAD_MS + 3_000)
-    expect(asks).toHaveLength(1)
-    expect(asks[0].aborted()).toBe(true)
-    const slowChat = slow.chat!.chatId
-    await vi.waitFor(() => expect(isChatTurnBusy(slowChat)).toBe(false))
-    expect(getSessionManager().get(slowChat)?.params.instructions).not.toContain('Shared project memory')
-
-    memory = 'ok'
-    const normal = await dispatch()
-    expect(normal.state).toBe('accepted')
-    const chatId = normal.chat!.chatId
+    expect(result.state).toBe('accepted')
+    const chatId = result.chat!.chatId
     await vi.waitFor(() => expect(isChatTurnBusy(chatId)).toBe(false))
-    expect(getSessionManager().get(chatId)?.params.instructions).toContain('Shared project memory:\nUse preview first\nTopics: deploy')
-
-    // The executing host drops its mirror: the next read is refused before any request leaves.
-    const calls = asks.length
-    app.storage.getDatabase().prepare("DELETE FROM logical_project_links WHERE target_kind='chat' AND target_id=?").run(chatId)
-    await expect(prereadProjectMemory(app.storage.coordinators, chatId)).resolves.toBeUndefined()
-    await expect(accessProjectMemory(app.storage.coordinators, chatId, {})).rejects.toThrow('project required')
-    expect(asks).toHaveLength(calls)
+    const instructions = getSessionManager().get(chatId)?.params.instructions
+    expect(instructions).not.toContain('<memory.md>')
+    expect(instructions).not.toContain('Your persistent memory')
+    expect(vi.mocked(delegationRequest).mock.calls.some(([, path]) => String(path).includes('memory'))).toBe(false)
   })
 })
-

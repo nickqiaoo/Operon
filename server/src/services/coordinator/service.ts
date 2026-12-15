@@ -287,8 +287,6 @@ export class CoordinatorService {
       if (!meta) continue
       const view = externalAgentView(id, meta)
       if (view?.worker && (owner.kind !== 'bot' || view.botId !== owner.botId || !ownedBy(view, chatId))) continue
-      if (view?.worker === 'heartbeat' && view.status === 'completed' &&
-          (!view.lastTurn?.summary || view.lastTurn.summary === 'NO_CHANGE')) continue
       const turn = getChatTurnStatus(id)
       const state = listPendingApprovals(id).length ? 'needs_input'
         : turn.active || view?.status === 'queued' || view?.status === 'running' ? 'working' : view?.status ?? 'idle'
@@ -297,13 +295,20 @@ export class CoordinatorService {
       const parentId = meta.metadata?.externalAgent?.parentChatId
       const parent = owner.kind === 'bot' && parentId ? store.owner(parentId) : undefined
       const sourceLabel = parent?.kind === 'project' ? store.get(nodeId, parent.logicalProjectId).name : sourceLabels.get(id)
-      items.push({ worker: view?.worker, summary: view?.lastTurn?.summary, ...(link && threadDelivery(store, link.linkId, id, turn.active)), sourceLabel, chat: { nodeId, chatId: id }, title: view?.description || meta.title || 'Conversation',
+      const dispatchedByBot = owner.kind === 'bot' && view && !view.worker && ownedBy(view, chatId)
+      items.push({ ...(dispatchedByBot && { dispatchedByBot }), worker: view?.worker, summary: view?.lastTurn?.summary, ...(link && threadDelivery(store, link.linkId, id, turn.active)), sourceLabel, chat: { nodeId, chatId: id }, title: view?.description || meta.title || 'Conversation',
         workspaceId: meta.workspaceId, providerId: meta.providerId, model: meta.model,
         botId: view?.botId ?? sources.find(s => s.kind === 'bot')?.id, turnId: turn.turnId ?? view?.turnId,
         state, observedAt: meta.updatedAt, allowed, sources, linkId: link?.linkId,
         error: state === 'failed' || state === 'interrupted' ? view?.error : undefined })
     }
-    return { tasks: owner.kind === 'project' ? tasks : undefined, items: items.sort((a, b) => b.observedAt - a.observedAt), unavailableNodes: [] }
+    items.sort((a, b) => b.observedAt - a.observedAt)
+    if (owner.kind === 'project') return { tasks, items, unavailableNodes: [] }
+    return {
+      items: items.filter(item => item.worker !== 'heartbeat'),
+      heartbeatRuns: items.filter(item => item.worker === 'heartbeat').slice(0, 10),
+      unavailableNodes: [],
+    }
   }
 
   private resolve(chatId: number, { place, assignee, worktree }: DispatchInput) {

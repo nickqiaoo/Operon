@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useIntl } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import type { BotHeartbeat } from "@shared/coordinators"
+import type { BotHeartbeat, WorkItem } from "@shared/coordinators"
 import { FIELD_SURFACE } from "@/components/ui/form-styles"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -11,7 +11,7 @@ import { DrawerShell, useDrawer } from "@/components/assistant/Drawer"
 import { ProfileFileEditor } from "@/components/assistant/ProfileFileDrawer"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
-import { coordinatorErrorMessage, coordinatorKeys } from "@/lib/coordinator-queries"
+import { coordinatorErrorMessage, coordinatorKeys, workStateLabel } from "@/lib/coordinator-queries"
 
 const presets = [15, 30, 45, 60, 120, 180, 240, 360, 480, 720, 1440]
 
@@ -54,7 +54,9 @@ function CheckInterval({ minutes, disabled, onChange }: {
   </>
 }
 
-export function BotHeartbeatEditor({ chatId }: { chatId: number }) {
+export function BotHeartbeatEditor({ chatId, runs, onOpenRun }: {
+  chatId: number; runs?: WorkItem[]; onOpenRun: (run: WorkItem) => void
+}) {
   const intl = useIntl()
   const api = useChatApi()
   const nodeId = useChatNodeId()
@@ -125,8 +127,32 @@ export function BotHeartbeatEditor({ chatId }: { chatId: number }) {
           {!draft && value.nextRunAt && <p className="text-xs text-muted-foreground">
             {intl.formatMessage({ id: "bots.heartbeatNext", defaultMessage: "Next check at {time}" }, { time: new Date(value.nextRunAt).toLocaleString(intl.locale) })}
           </p>}
+          {!!value.notConnected?.length && <p className="text-xs leading-relaxed text-muted-foreground">
+            Sign in under Plugins to enable checks for {value.notConnected.map(p => p.name).join(", ")}.
+          </p>}
+          {!value.error && value.unchecked?.map(({ check, reason }, i) => <p key={i} className="break-words text-xs text-muted-foreground">
+            {check} · {reason}
+          </p>)}
           {value.error && <p className="break-words text-xs text-destructive">{value.error}</p>}
         </>}
+        {!!runs?.length && <details className="group/history text-xs" data-testid="heartbeat-history">
+          <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-muted-foreground hover:text-foreground">
+            <ChevronRight className="size-3.5 group-open/history:rotate-90" />
+            {intl.formatMessage({ id: "bots.heartbeatHistory", defaultMessage: "Recent checks" })}
+          </summary>
+          {runs.slice(0, 10).map(run => (
+            <button key={run.chat.chatId} type="button" onClick={() => onOpenRun(run)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-row-hover">
+              <time className="shrink-0 tabular-nums text-muted-foreground">
+                {intl.formatDate(run.observedAt, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </time>
+              <span className="flex-1 truncate text-muted-foreground">
+                {run.summary === "NO_CHANGE" ? intl.formatMessage({ id: "bots.noChanges", defaultMessage: "No changes" }) : !run.error && run.summary}
+              </span>
+              <span className={run.error ? "text-status-error" : "text-foreground"}>{workStateLabel(intl, run.state)}</span>
+            </button>
+          ))}
+        </details>}
         {value && quiet && <>
           <div className="mt-3 flex min-h-7 items-center justify-between gap-2 border-t border-border/40 pt-3">
             <h3 className="text-[13px] font-semibold">{quietLabel}</h3>

@@ -7,8 +7,9 @@ import { Input } from '@/components/ui/input'
 import { OperonMark } from './OperonMark'
 import { ConnectionStrip, DETAILED_GUIDE_URL } from './LandingIntro'
 import { hasNativeTabBar, isNativeApp, NativeShell } from '@/lib/native'
-import { useThemeStore, applyTheme } from '@/stores/theme-store'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
+import { useThemeStore, applyTheme } from '@/stores/theme-store'
 import {
   fetchNodes,
   handleCallback,
@@ -57,13 +58,14 @@ async function pairingRequired(nodeId: string): Promise<boolean> {
 }
 
 /**
- * Wide Web opens the account directly. Mobile keeps the single-machine picker.
+ * Opens the account directly on every screen size: the app picks a machine to
+ * talk to (the last one when it is still there) and shows the others beside
+ * it, so there is no machine to switch. The picker is only for a first
+ * pairing, or when no paired machine is online.
  * Establish routing before mounting the app so no request uses a stale node.
  */
 export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const intl = useIntl()
-  const mobile = useIsMobile()
-  const [unified] = useState(() => !mobile && !isNativeApp())
   const [phase, setPhase] = useState<Phase>('loading')
   const [nodes, setNodes] = useState<WebNode[]>([])
   const [loadingNodes, setLoadingNodes] = useState(false)
@@ -71,6 +73,8 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const [pairingNode, setPairingNode] = useState<{ nodeId: string; label: string } | null>(null)
   // Another machine being paired from its group in the sidebar, over the app.
   const [pairingOther, setPairingOther] = useState<PairMachineRequest | null>(null)
+  // The pairing card covers the app, native bars included.
+  useNativeShellOverlay(pairingOther != null, { fullscreen: true })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState(false)
   const theme = useThemeStore((s) => s.theme)
@@ -101,20 +105,25 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener('change', onChange)
   }, [theme])
 
+  // The machine the app talks to stopped answering. It is fixed for the life of
+  // the document, so moving to another online machine means starting over.
   useEffect(() => {
-    if (unified) return
     const onNodeOffline = () => {
       toast.error(intl.formatMessage({ id: 'web.auth.nodeOffline.title', defaultMessage: 'Machine offline' }), {
         id: 'operon-node-offline',
         description: intl.formatMessage({
-          id: 'web.auth.nodeOffline.desc',
-          defaultMessage: 'Open operon on the selected machine, then refresh or choose another machine.',
-        }),
+          id: 'web.auth.nodeOffline.reconnect',
+          defaultMessage: 'Open operon on {name}, or reconnect to continue on another machine.',
+        }, { name: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }) }),
+        action: {
+          label: intl.formatMessage({ id: 'web.auth.nodeOffline.reconnectAction', defaultMessage: 'Reconnect' }),
+          onClick: () => window.location.reload(),
+        },
       })
     }
     window.addEventListener(NODE_OFFLINE_EVENT, onNodeOffline)
     return () => window.removeEventListener(NODE_OFFLINE_EVENT, onNodeOffline)
-  }, [intl, unified])
+  }, [intl])
 
   useEffect(() => {
     const onPairingRequired = (event: Event) => {
@@ -206,32 +215,24 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const attachTransport = (machine: Pick<WebNode, 'nodeId' | 'label'>) => {
     const previous = getSelectedNodeId()
     setDocumentNode(machine)
+    // Remembered for the next launch, which starts from it when it is online.
+    setSelectedNode(machine.nodeId, machine.label || machine.nodeId.slice(0, 8))
     if (previous !== machine.nodeId) resetNodeScopedCaches()
   }
 
   const enterApp = async () => {
-    if (unified) {
-      try {
-        const available = await webMachines()
-        setNodes(available)
-        const transport = await bootstrapTransport(available)
-        if (transport) {
-          attachTransport(transport)
-          return setPhase('ready')
-        }
-      } catch (error) {
-        setNodesError(String(error))
+    try {
+      const available = await webMachines()
+      setNodes(available)
+      const transport = await bootstrapTransport(available, getSelectedNodeId())
+      if (transport) {
+        attachTransport(transport)
+        return setPhase('ready')
       }
-      // First pairing or recovery when no authorized machine is reachable.
-      return setPhase('picker')
+    } catch (error) {
+      setNodesError(String(error))
     }
-    const selectedNodeId = getSelectedNodeId()
-    if (selectedNodeId) {
-      if (!(await pairingRequired(selectedNodeId))) return setPhase('ready')
-      setPairingNode({ nodeId: selectedNodeId, label: getSelectedNodeLabel() ?? selectedNodeId.slice(0, 8) })
-      return setPhase('pairing')
-    }
-    await loadNodes()
+    // First pairing or recovery when no authorized machine is reachable.
     setPhase('picker')
   }
 
@@ -262,8 +263,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   const pick = async (n: WebNode) => {
-    if (unified) attachTransport(n)
-    else setSelectedNode(n.nodeId, n.label || n.nodeId.slice(0, 8))
+    attachTransport(n)
     // Deciding what comes next can take a tunnel round trip now, and a picker
     // that keeps rendering after the tap reads as one that didn't register it.
     setPhase('loading')
@@ -276,9 +276,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const startAccountless = () => {
     setAccountless(true)
     clearSelectedNode()
-    if (unified) return void enterApp()
-    setPhase('picker')
-    void loadNodes()
+    void enterApp()
   }
 
   /** A new machine, met by pairing with it (no account): no picker entry to start from. */
@@ -301,7 +299,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const switchMachine = () => {
+  const backToPicker = () => {
     clearSelectedNode()
     // This path swaps the node without reloading, so nothing else drops the
     // caches keyed on the old node's ids.
@@ -315,8 +313,6 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     return (
       <MachineActionsContext.Provider value={{
         label: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
-        unified,
-        onSwitch: switchMachine,
         onSignOut: logout,
         onPairMachine: setPairingOther,
       }}>
@@ -370,7 +366,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
           nodeId={pairingNode.nodeId}
           nodeLabel={pairingNode.label}
           onPaired={() => setPhase('ready')}
-          onBack={switchMachine}
+          onBack={backToPicker}
         />
       </>
     )
@@ -383,11 +379,10 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         <SecurePairingCard
           nodeLabel={intl.formatMessage({ id: 'web.auth.accountless.yourMachine', defaultMessage: 'your machine' })}
           onPaired={(machine) => {
-            if (unified) attachTransport(machine)
-            else setSelectedNode(machine.nodeId, machine.label)
+            attachTransport(machine)
             setPhase('ready')
           }}
-          onBack={switchMachine}
+          onBack={backToPicker}
           backLabel={intl.formatMessage({ id: 'common.cancel', defaultMessage: 'Cancel' })}
         />
       </>
