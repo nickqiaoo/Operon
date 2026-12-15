@@ -1,10 +1,10 @@
+import { ReportDeliveries } from '@/components/logical-project/DeliveryLinks';
 import { matchApp, panelEntry } from '@/components/mcp-apps/tool-part';
 import type { PermissionDecide } from './permission-utils';
 import { useEditorStore } from '@/stores/editor-store';
 import { InlineApp } from '@/components/mcp-apps/InlineApp';
-import { appCatalog } from '@/lib/mcp-app-queries';
+import { useLocalAppCatalog } from '@/lib/mcp-app-queries';
 import { useChatNodeId } from '@/lib/chat-api-context';
-import { useQuery } from '@tanstack/react-query';
 import { ConversationItem } from '@/components/ai-elements/conversation';
 import { cn } from '@/lib/utils';
 import type { FileUIPart, UIMessage } from 'ai';
@@ -26,6 +26,7 @@ import {
   extractExternalAgentTaskId,
   hasExternalAgentResult,
   isExternalAgentTool,
+  isRepeatExternalAgentLine,
   type ExternalAgentResultMetadata,
 } from './ExternalAgentRenderer';
 import { getParentToolCallId, getToolCallId, isToolPart } from './toolParentUtils';
@@ -346,7 +347,7 @@ const MessageItem = memo(function MessageItem({
   const intl = useIntl();
   const node = useChatNodeId();
   const appChatId = useEditorStore((s) => s.tabs.find((t) => t.id === currentChatId)?.chatId);
-  const catalog = useQuery({ ...appCatalog(node), enabled: message.parts.some(isToolPart) });
+  const catalog = useLocalAppCatalog(node, message.parts.some(isToolPart));
   const conciseMode = useChatDisplayStore((s) => s.conciseMode);
   // Pictures the turn's tool calls read or produced, gathered under the reply
   // (a folded turn hides the steps they came from).
@@ -425,10 +426,10 @@ const MessageItem = memo(function MessageItem({
   const apps = new Map<number, NonNullable<ReturnType<typeof matchApp>>>();
   const standalone = new Set(detachableIds);
   sortedParts.forEach((part, i) => {
-    if (!isToolPart(part)) return;
-    const app = matchApp(part as ToolPartLike, catalog.data, { live: isStreamingMessage });
+    if (!catalog || !isToolPart(part)) return;
+    const app = matchApp(part as ToolPartLike, catalog, { live: isStreamingMessage });
     // Apps that prefer fullscreen open in the right-side panel (useThreadAppResults), not here.
-    if (app && !panelEntry(catalog.data, app)) {
+    if (app && !panelEntry(catalog, app)) {
       apps.set(i, app);
       const id = getToolCallId(part);
       if (id) standalone.add(id);
@@ -510,6 +511,8 @@ const MessageItem = memo(function MessageItem({
 
   const renderPart = (partIndex: number) => {
     const part = sortedParts[partIndex];
+    // Several sends to one child in this reply: the first line stands for all of them.
+    if (isRepeatExternalAgentLine(sortedParts, partIndex)) return null;
     const app = apps.get(partIndex);
     const toolCallId = isToolPart(part) ? getToolCallId(part) : null;
     const childPartIndices = toolCallId ? childPartsMap.get(toolCallId) : undefined;
@@ -665,6 +668,8 @@ const MessageItem = memo(function MessageItem({
           </MessageContent>
         </Message>
       )}
+      {message.role === 'assistant' && !!message.metadata && typeof message.metadata === 'object' &&
+        'projectThreadLinks' in message.metadata && <ReportDeliveries links={message.metadata.projectThreadLinks} />}
       {/* The assistant action row and the turn footer (diff card / rewound
           indicator) live here — after every part — so they always sit at the
           bottom of the turn, even when it ends on a tool call rather than a text

@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { create } from "zustand"
 import type { FileUIPart } from "ai"
 import { sameNode } from "@/lib/chat-ref"
@@ -18,7 +19,7 @@ import { sameNode } from "@/lib/chat-ref"
 export interface SelectedTextSnippet {
   id: string
   /** Workspace active when the text was picked — the chat filters on this. */
-  workspaceId: number | null
+  workspaceId: ComposerScope
   /**
    * Machine of that workspace; undefined for this one. Workspace ids are only
    * unique per machine, so remote workspace 3 must not pick up local 3's items.
@@ -44,7 +45,7 @@ interface SelectedTextState {
   add: (snippet: SelectedTextSnippet) => void
   remove: (id: string) => void
   /** Drop every snippet for a workspace (after they've been sent). */
-  clearWorkspace: (workspaceId: number | null, nodeId?: string | null) => void
+  clearWorkspace: (workspaceId: ComposerScope, nodeId?: string | null) => void
 }
 
 export const useSelectedTextStore = create<SelectedTextState>((set) => ({
@@ -68,7 +69,7 @@ export const useSelectedTextStore = create<SelectedTextState>((set) => ({
  */
 export const selectedTextForChat = (
   items: SelectedTextSnippet[],
-  workspaceId: number | null,
+  workspaceId: ComposerScope,
   chatId: number | undefined,
   nodeId?: string | null
 ): SelectedTextSnippet[] =>

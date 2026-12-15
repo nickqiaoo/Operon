@@ -1,11 +1,12 @@
-import type { NotificationStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
+import { AgentInbox } from '../storage/agent-inbox.js'
+import type { ChatStorageAdapter, NotificationStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
 import type { Task, TaskActivity, TaskAttachment, UpdateTaskInput } from '../types/task.js'
 import { isValidTaskTransition } from '../types/task.js'
 import {
   completeTaskAfterHumanReview,
   maybeAutoDispatchTask,
   maybeAutoIntegrate,
-  wakeTaskBinding,
+  scheduleTask,
 } from './channel/agent-orchestrator.js'
 import { broadcastTask } from './task-events.js'
 import { notifyTaskStatusChange } from './notification-service.js'
@@ -18,7 +19,7 @@ import { taskAttachmentFiles } from './task-attachments.js'
  * first, in_progress starts the assignee, a comment wakes the task's agent.
  */
 
-export type HumanTaskStorage = TaskStorageAdapter & NotificationStorageAdapter
+export type HumanTaskStorage = TaskStorageAdapter & NotificationStorageAdapter & Pick<ChatStorageAdapter, 'coordinators'>
 
 export type HumanTaskResult = { ok: true } | { ok: false; status: 400 | 409; body: unknown }
 
@@ -77,24 +78,17 @@ export function commentOnTaskAsHuman(
   attachments: TaskAttachment[] = [],
 ): { activity: TaskActivity; woke: boolean } {
   const name = actorName || 'You'
-  const activity = storage.taskAppendActivity(task.id, {
-    kind: 'comment',
-    actorType: 'human',
-    actorName: name,
-    body,
-    meta: attachments.length > 0 ? { attachments } : null,
-  })
-  broadcastTask(storage, task.id)
-  // The same note shows up on the Linear issue, if the task has one.
-  if (body.trim()) mirrorHumanComment(task.id, name, body)
-
-  // Wake the task's agent so a human comment steers the running turn (or
-  // resurrects an idle session) — the local analog of Linear's "post a
-  // comment to resurrect the session". Fire-and-forget so the comment lands
-  // instantly; the agent's reply arrives via the activity feed. Only tasks
-  // that have been dispatched (bindingId set) have a session to wake.
-  let woke = false
-  if (task.bindingId != null) {
+  const store = storage.coordinators
+  const append = () => {
+    const activity = storage.taskAppendActivity(task.id, {
+      kind: 'comment',
+      actorType: 'human',
+      actorName: name,
+      body,
+      meta: attachments.length > 0 ? { attachments } : null,
+    })
+    const chatId = task.executionChatId
+    if (!store || chatId == null || storage.taskGet(task.id)?.executionChatId !== chatId) return { activity }
     const commenter = actorName || 'the human'
     const images =
       attachments.length > 0
@@ -104,10 +98,17 @@ export function commentOnTaskAsHuman(
     // answer it lives in the task session's instructions (TASK_COMMENT_PROMPT),
     // and the session already holds the task, so there is nothing to re-read.
     const notification = `[New comment on task #${task.number} from ${commenter}]: ${body.trim()}${images}`
-    woke = true
-    void wakeTaskBinding(task.bindingId, notification, taskAttachmentFiles(attachments)).catch((err) => {
-      console.warn(`[Task] wake-on-comment failed for task=${task.id}:`, err)
-    })
+    const key = 'task/comment/' + activity.id
+    new AgentInbox(store.db).enqueue('task', chatId, key, { notification, files: taskAttachmentFiles(attachments) })
+    return { activity, key, chatId }
   }
-  return { activity, woke }
+  const { activity, key, chatId } = store ? store.write(append) : append()
+  if (store && key && chatId != null) {
+    void scheduleTask(store, chatId, key).catch(err => console.warn('[Task] Comment delivery failed', task.id, err))
+  }
+  broadcastTask(storage, task.id)
+  // The same note shows up on the Linear issue, if the task has one.
+  if (body.trim()) mirrorHumanComment(task.id, name, body)
+
+  return { activity, woke: key != null }
 }

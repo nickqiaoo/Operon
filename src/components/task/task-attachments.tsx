@@ -4,6 +4,7 @@ import { useIntl } from 'react-intl'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Attachment, AttachmentPreview, AttachmentRemove, Attachments } from '@/components/ai-elements/attachments'
+import { useChatTransport } from '@/lib/chat-api-context'
 import { uploadFile } from '@/lib/attachments'
 import { cn } from '@/lib/utils'
 import type { TaskAttachment } from '@/types/task'
@@ -54,6 +55,7 @@ export interface ImageUploads {
  */
 export function useImageUploads(options: { onUploaded?: (a: TaskAttachment) => void; maxImages?: number } = {}): ImageUploads {
   const intl = useIntl()
+  const transport = useChatTransport()
   const [items, setItems] = useState<PendingImage[]>([])
   const itemsRef = useRef<PendingImage[]>([])
   const maxImages = options.maxImages ?? MAX_IMAGES
@@ -86,7 +88,7 @@ export function useImageUploads(options: { onUploaded?: (a: TaskAttachment) => v
         uploaded: null,
       }
       itemsRef.current = [...itemsRef.current, item]
-      void uploadFile(file).then((stored) => {
+      void uploadFile(file, transport).then((stored) => {
         if (!itemsRef.current.some((pending) => pending.id === item.id)) return
         if (!stored) {
           drop(item.id)
@@ -104,7 +106,7 @@ export function useImageUploads(options: { onUploaded?: (a: TaskAttachment) => v
       })
     }
     setItems(itemsRef.current)
-  }, [drop, intl, maxImages])
+  }, [drop, intl, maxImages, transport])
 
   const onPaste = useCallback((e: ClipboardEvent<HTMLElement>) => {
     const files = imageFiles(e.clipboardData?.files)

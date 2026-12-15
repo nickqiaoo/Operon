@@ -1,10 +1,10 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { CheckCircle2, Copy, Link2, Loader2, RefreshCw, Trash2, Unlink } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { api } from "@/lib/api"
 import { ApiError } from "@/lib/api-client"
 import { runIntegrationFlow } from "@/lib/integration-flow"
 import type { Agent } from "@/types/channel"
@@ -20,6 +20,7 @@ import type { GithubCoverageProject, IntegrationAppStatus, LinearDelegationConfi
 const NONE = "__none__"
 
 export function LinearSettings() {
+  const api = useChatApi()
   const intl = useIntl()
   const [status, setStatus] = useState<IntegrationAppStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -55,6 +56,7 @@ export function LinearSettings() {
     try {
       const next = await runIntegrationFlow(kind, () =>
         kind === "linear/install" ? api.integrationLinearInstall() : api.integrationLinearLink(),
+        api,
       )
       setStatus(next)
       setError(next.brokerError ?? null)
@@ -283,6 +285,7 @@ function DelegationCard({
   config: LinearDelegationConfig
   onChanged: (config: LinearDelegationConfig) => void
 }) {
+  const api = useChatApi()
   const intl = useIntl()
   const [agents, setAgents] = useState<Agent[]>([])
   const [projects, setProjects] = useState<GithubCoverageProject[]>([])

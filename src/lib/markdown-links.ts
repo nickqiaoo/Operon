@@ -1,8 +1,10 @@
 import { useCallback, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { parseAppLink } from "@shared/mcp-app-link";
-import { useFileOpenHandler, type FileOpenHandler } from "@/lib/file-open-context";
+import { useMarkdownRoot, useFileOpenHandler, type FileOpenHandler } from "@/lib/file-open-context";
+import { isRelativeFileHref, resolvePreviewLink } from "@/lib/markdown-preview-link";
 import { routeAppLink } from "@/lib/mcp-app-navigation";
+import { useChatNodeId } from "@/lib/chat-api-context";
 import { openExternalUrl } from "@/lib/open-external";
 import { decodeLocalPath } from "@/lib/reply-images";
 
@@ -29,10 +31,10 @@ export function decodeOperonAppHref(href: string): string | undefined {
   return parseAppLink(href) ? href : undefined;
 }
 
-function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, root: HTMLElement) {
+function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, root: HTMLElement, nodeId?: string) {
   const appUrl = decodeOperonAppHref(href);
   if (appUrl) {
-    void routeAppLink(appUrl).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
+    void routeAppLink(appUrl, nodeId).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
     return;
   }
   if (href.startsWith("#")) {
@@ -47,8 +49,10 @@ function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, ro
   }
 }
 
-export function useMarkdownLinkHandler() {
+export function useMarkdownLinkHandler(onLocalLink?: (href: string) => boolean, chatLinks = false) {
   const openFile = useFileOpenHandler();
+  const root = useMarkdownRoot();
+  const nodeId = useChatNodeId();
   return useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const link = event.target.closest('a[data-markdown="a"][href]');
@@ -56,6 +60,17 @@ export function useMarkdownLinkHandler() {
     const href = link.getAttribute("href");
     if (!href) return;
     event.preventDefault();
-    activateMarkdownLink(href, openFile, event.currentTarget);
-  }, [openFile]);
+    if (onLocalLink && !href.startsWith(OPERON_APP_HASH_PREFIX) && onLocalLink(href)) return;
+    if (chatLinks && !onLocalLink && isRelativeFileHref(href)) {
+      const target = root && resolvePreviewLink(href, null, root);
+      if (!target || !openFile) {
+        toast.error("Unable to open this link in the current workspace");
+        return;
+      }
+      const { path, ...options } = target;
+      openFile(path, options);
+      return;
+    }
+    activateMarkdownLink(href, openFile, event.currentTarget, nodeId);
+  }, [openFile, nodeId, onLocalLink, chatLinks, root]);
 }

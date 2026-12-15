@@ -1,9 +1,12 @@
-import { useState, useEffect, useCallback, useMemo } from "react"
+import { Loading, LoadFailed } from "@/components/ui/load-state"
+import { useChatApi } from '@/lib/chat-api-context'
+import { useState, useMemo } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Loader2, Brain, Database, Trash2, Search, Wand2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { FormattedMessage, useIntl } from "react-intl"
-import { api, type MemoryPage, type MemoryType, type MemorySearchResult, type MemoryTimelineEntry } from "@/lib/api"
+import { type MemoryPage, type MemoryType, type MemorySearchResult, type MemoryTimelineEntry } from "@/lib/api"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { EmbeddingSettings } from "./EmbeddingSettings"
 import { MemoryMaintenanceSettings } from "./MemoryMaintenanceSettings"
@@ -57,10 +60,10 @@ function TimelineList({ entries }: { entries: TimelineListEntry[] }) {
 }
 
 export function MemorySettings() {
+    const api = useChatApi()
     const intl = useIntl()
     const [activeMemoryTab, setActiveMemoryTab] = useState<"embedding" | "memory" | "maintenance">("embedding")
-    const [pages, setPages] = useState<MemoryPage[]>([])
-    const [pagesLoading, setPagesLoading] = useState(false)
+    const client = useQueryClient()
     const [filterType, setFilterType] = useState<MemoryType | "">("")
     const [searchQuery, setSearchQuery] = useState("")
     const [searchResults, setSearchResults] = useState<MemorySearchResult[] | null>(null)
@@ -76,23 +79,12 @@ export function MemorySettings() {
         cases: intl.formatMessage({ id: "settings.memory.type.cases", defaultMessage: "Cases" }),
     }), [intl])
 
-    const loadPages = useCallback(async (type: MemoryType | "") => {
-        setPagesLoading(true)
-        try {
-            const items = await api.memoryList(type || undefined)
-            setPages(items)
-        } catch (err) {
-            console.error("Failed to load memory pages:", err)
-        } finally {
-            setPagesLoading(false)
-        }
-    }, [])
-
-    useEffect(() => {
-        if (activeMemoryTab === "memory") {
-            loadPages(filterType)
-        }
-    }, [activeMemoryTab, filterType, loadPages])
+    const pageQuery = useQuery({
+        queryKey: ["settings", "memory-pages", filterType],
+        queryFn: () => api.memoryList(filterType || undefined),
+        enabled: activeMemoryTab === "memory",
+    })
+    const pages = pageQuery.data ?? []
 
     const handleSearch = async () => {
         if (!searchQuery.trim()) {
@@ -115,7 +107,8 @@ export function MemorySettings() {
         setDeleting(key)
         try {
             await api.memoryDelete(type, slug)
-            setPages(prev => prev.filter(p => !(p.type === type && p.slug === slug)))
+            client.setQueriesData<MemoryPage[]>({ queryKey: ["settings", "memory-pages"] },
+                prev => prev?.filter(p => !(p.type === type && p.slug === slug)))
             if (searchResults) {
                 setSearchResults(prev => prev?.filter(r => !(r.type === type && r.slug === slug)) ?? null)
             }
@@ -229,11 +222,8 @@ export function MemorySettings() {
                         ))}
                     </div>
 
-                    {pagesLoading ? (
-                        <div className="flex items-center justify-center py-12">
-                            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                        </div>
-                    ) : searchResults !== null ? (
+                    {pageQuery.isPending ? <Loading /> : pageQuery.isLoadingError ? <LoadFailed retry={pageQuery.refetch} />
+                    : searchResults !== null ? (
                         searchResults.length === 0 ? (
                             <div className="py-12 text-center text-sm text-muted-foreground">
                                 <FormattedMessage id="settings.memory.noResults" defaultMessage="No matching pages found." />

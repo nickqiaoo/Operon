@@ -1,3 +1,4 @@
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormattedMessage, useIntl } from "react-intl"
@@ -23,7 +24,6 @@ import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogFooter, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { usePageVisible } from "@/lib/page-visibility"
-import { api } from "@/lib/api"
 import {
   appExtensionKeys,
   appExtensionMarket,
@@ -31,7 +31,7 @@ import {
   installedExtensions,
   type AppExtension,
 } from "@/lib/app-extension-queries"
-import { appCatalog } from "@/lib/mcp-app-queries"
+import { useLocalAppCatalog } from "@/lib/mcp-app-queries"
 import { useNavigationStore } from "@/stores/navigation-store"
 import {
   invalidateAfterPluginChange,
@@ -73,7 +73,7 @@ const errorMessage = (e: unknown): string | null => (e == null ? null : e instan
 export function usePluginCatalog(enabled: boolean) {
   const installedQuery = useInstalledPlugins({ enabled })
   const marketplaceQuery = useMarketplace(enabled)
-  const entries = marketplaceQuery.isError ? null : marketplaceQuery.data?.entries ?? null
+  const entries = marketplaceQuery.data?.entries ?? null
   const details = useMarketplaceDetails(enabled ? entries : null)
   return { installedQuery, marketplaceQuery, entries, details }
 }
@@ -87,11 +87,13 @@ export function PluginsSettings({
   setSelectedId: (id: string | null) => void
   visible: boolean
 }) {
+  const api = useChatApi()
   const queryClient = useQueryClient()
   const { installedQuery, marketplaceQuery, entries, details } = usePluginCatalog(visible)
-  const appExtMarketQuery = useQuery({ ...appExtensionMarket, enabled: visible, retry: false })
-  const installedExtQuery = useQuery({ ...installedExtensions, enabled: visible, retry: false })
-  const catalogQuery = useQuery({ ...appCatalog(), enabled: visible })
+  const nodeId = useChatNodeId()
+  const appExtMarketQuery = useQuery({ ...appExtensionMarket(nodeId), enabled: visible, retry: false })
+  const installedExtQuery = useQuery({ ...installedExtensions(nodeId), enabled: visible, retry: false })
+  const catalog = useLocalAppCatalog(nodeId, visible)
   const installed = installedQuery.data ?? NO_PLUGINS
   const browseErrors = marketplaceQuery.data?.errors ?? NO_BROWSE_ERRORS
   const browsing = marketplaceQuery.isFetching || appExtMarketQuery.isFetching
@@ -116,14 +118,14 @@ export function PluginsSettings({
   // Plugins feed skills and MCP servers to every agent: refresh those along with the list.
   const reloadInstalled = useCallback(async () => {
     await Promise.all([
-      invalidateAfterPluginChange(),
+      invalidateAfterPluginChange(queryClient),
       queryClient.invalidateQueries({ queryKey: appExtensionKeys.all }),
     ])
   }, [queryClient])
 
   const browse = useCallback(() => {
     void Promise.all([
-      refreshMarketplace(),
+      refreshMarketplace(queryClient),
       queryClient.invalidateQueries({ queryKey: appExtensionKeys.all }),
     ])
   }, [queryClient])
@@ -137,7 +139,7 @@ export function PluginsSettings({
       setInstallError(null)
       try {
         if (src.startsWith(APP_EXTENSION_SOURCE_PREFIX)) {
-          await changeAppExtension(src.slice(APP_EXTENSION_SOURCE_PREFIX.length), "install")
+          await changeAppExtension(src.slice(APP_EXTENSION_SOURCE_PREFIX.length), "install", nodeId)
         } else {
           const res = await api.pluginsInstall(src)
           if (res.error) throw new Error(res.error)
@@ -150,7 +152,7 @@ export function PluginsSettings({
         setInstalling(null)
       }
     },
-    [reloadInstalled],
+    [reloadInstalled, api, nodeId],
   )
 
   // A marketplace entry is installed when an installed plugin shares its id (install rewrites the
@@ -217,8 +219,8 @@ export function PluginsSettings({
   )
 
   const selectedApp = useMemo(
-    () => (selectedId ? (catalogQuery.data ?? []).find((a) => a.pluginId === selectedId) ?? null : null),
-    [catalogQuery.data, selectedId],
+    () => (selectedId ? catalog?.find((a) => a.pluginId === selectedId) ?? null : null),
+    [catalog, selectedId],
   )
   const selectedGlobalEntry = selectedApp?.entrypoints.find((e) => e.type === "global")
   const handleOpenSelectedApp = useMemo(() => {
@@ -538,6 +540,8 @@ function PluginDetail({
   onChanged: () => Promise<void> | void
   onBack: () => void
 }) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const installedPlugin = installed.find((p) => p.id === id) ?? null
   const isInstalled = installedPlugin !== null
@@ -558,7 +562,7 @@ function PluginDetail({
   const marketInfoLoading = !isInstalled && !!marketSource && marketInfoQuery.isPending
 
   const loadInfo = useCallback(async () => {
-    if (isInstalled) await invalidatePluginInfo(id)
+    if (isInstalled) await invalidatePluginInfo(id, queryClient)
   }, [id, isInstalled])
 
   const run = async (key: string, fn: () => Promise<{ error?: string }>, opts?: { reloadInfo?: boolean; back?: boolean }) => {

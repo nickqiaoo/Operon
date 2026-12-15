@@ -1,16 +1,23 @@
 import { contextProjectGroups } from './context-projects'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Toaster } from "sonner"
+import { Toaster, toast } from "sonner"
 import { useIntl } from "react-intl"
 import { hasNativeHeaderBar, hasNativeTabBar, NativeShell, nativePlatform, nativeTopBarTakesSpace, type NativeMenuNode, type NativeTopBarHeader } from "@/lib/native"
 import { observeIosKeyboard } from "@/lib/ios-keyboard"
 import { useNativeShellFullscreenCount, useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
 import { dispatchBack, useAndroidBackButton } from "@/hooks/useAndroidBackButton"
 import { useNativePushNotifications } from "@/hooks/useNativePushNotifications"
-import { InboxButton, MobileInboxSheet } from "@/components/inbox/InboxButton"
-import { NativeInboxSheet, type NativeInboxHandle } from "@/components/inbox/NativeInboxSheet"
-import type { ActiveEntry } from "@/lib/active-conversations"
-import { useInboxStore } from "@/stores/inbox-store"
+import { ArrowLeft, CircleUserRound, FolderOpen } from "lucide-react"
+import { useActiveConversations } from "@/components/active/ActiveConversations"
+import { activeAttentionCounts, entryNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
+import { focusChatOwner, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
+import { queryClient } from "@/lib/query-client"
+import { apiOn } from "@/lib/chat-api-context"
+import { getSelectedNodeId } from "@/lib/web-auth"
+import { ProjectsPage } from "@/components/logical-project/ProjectsPage"
+import { BotsPage } from "@/components/bot/BotsPage"
+import { AccountButton, MobileFocus } from "./MobileFocus"
+import { MobileCoordinator } from "./MobileCoordinator"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useInboxStream } from "@/hooks/useInboxStream"
 import { useTaskStream } from "@/hooks/useTaskStream"
@@ -30,8 +37,9 @@ import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScre
 import { MobileSpecScreen } from "./MobileSpecScreen"
 import { MobileChannelScreen } from "./MobileChannelScreen"
 import { MobileReviewScreen } from "./MobileReviewScreen"
+import { MobileFilesScreen } from "./MobileFilesScreen"
 import { MobileMoreScreen } from "./MobileMoreScreen"
-import { MobileAssistantScreen } from "./MobileAssistantScreen"
+
 import { InstallPrompt } from "@/components/web/InstallPrompt"
 import { PendingInputSync } from "@/components/editor/components/PendingInputSync"
 import { ExternalAgentsSync } from "@/components/editor/components/ExternalAgentsSync"
@@ -50,25 +58,20 @@ const NEW_CHAT_ACTION = "new-chat"
 type NotificationTarget = Partial<
   Pick<Notification, "chatId" | "taskId" | "projectId" | "workspaceId" | "title">
 > & {
-  /** Present on inbox rows and on pushes; the assistant's kinds open its tab. */
+  nodeId?: string
   kind?: string
   /** An agent's conversation (tp 'subagent'), e.g. one the assistant dispatched: it keeps its model. */
   subAgent?: boolean
 }
 
-/**
- * The tab the app was on, so it comes back there. iOS kills a backgrounded web view when it needs
- * the memory and Capacitor reloads it from scratch: without this, leaving the assistant for a while
- * lands the user back on Chats.
- */
 const TAB_STORAGE_KEY = "operon.mobile.tab"
 
 function readSavedTab(): MobileTab {
   try {
     const saved = localStorage.getItem(TAB_STORAGE_KEY)
-    return saved && isMobileTab(saved) ? saved : "chats"
+    return saved && isMobileTab(saved) ? saved : saved === "changes" ? "chats" : "focus"
   } catch {
-    return "chats"
+    return "focus"
   }
 }
 
@@ -84,7 +87,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const [entry] = useState<{ tab: MobileTab; chatTabId?: string }>(() => {
     if (resumeWorkbench) {
       const { main } = useNavigationStore.getState()
-      if (main.kind === "assistant") return { tab: "assistant" }
+      if (main.kind === "project" || main.kind === "projects") return { tab: "projects" }
+      if (main.kind === "bot" || main.kind === "bots") return { tab: "bots" }
       if (main.kind === "board") return { tab: "channel" }
       if (main.kind === "workbench") {
         const { activeTabId, tabs } = useEditorStore.getState()
@@ -105,31 +109,48 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     try {
       localStorage.setItem(TAB_STORAGE_KEY, tab)
     } catch {
-      // Storage blocked: the app opens on Chats next time, as it always did.
+      // Storage blocked. Keep the tab in memory.
     }
   }, [tab])
 
-  useEffect(() => {
-    if (nativePlatform() !== "ios") return
-    const navigation = useNavigationStore.getState()
-    if (tab === "chats") navigation.showWorkbench()
-    if (tab === "assistant") navigation.showMain({ kind: "assistant" })
-    if (tab === "channel") navigation.showMain({ kind: "board", view: "board" })
-  }, [tab])
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [selectedSpec, setSelectedSpec] = useState<{ id: number; projectId: number; returnWorkspaceId: number | null; returnProjectId: number | null; returnNodeId: string | null } | null>(null)
   // The Board tab spans every project; its header menu narrows it to one
   // instead of switching the workspace. Same filter as the desktop board.
   const [boardFilter, setBoardFilter] = useProjectFilter("operon.boardProjectFilter")
-  // Packaged apps only: the inbox sheet opened from the native bell.
-  const [nativeInboxOpen, setNativeInboxOpen] = useState(false)
+
   const [keyboardOpen, setKeyboardOpen] = useState(false)
   // A screen can ask for the full viewport (chat transcript): the context bar
   // and tab bar step aside and the screen carries the safe-area insets itself.
   const [immersive, setImmersive] = useState(false)
   // Pending inbox deep-link: switch to the right tab, then the target screen
   // opens the specific chat/task and clears this via onDeepLinkConsumed.
-  const [deepLink, setDeepLink] = useState<{ chatId?: number; taskId?: number; title?: string; subAgent?: boolean } | null>(null)
+  const [deepLink, setDeepLink] = useState<NotificationTarget | null>(null)
+  const [extra, setExtra] = useState<"more" | "changes" | "files" | null>(() => {
+    try { return !resumeWorkbench && localStorage.getItem(TAB_STORAGE_KEY) === "changes" ? "changes" : null }
+    catch { return null }
+  })
+  const [returnTab, setReturnTab] = useState<MobileTab>()
+  const main = useNavigationStore(s => s.main)
+  const boardTaskId = useNavigationStore(s => s.boardTaskId)
+  const coordinator = main.kind === "project" || main.kind === "bot" ? main : null
+  const board = main.kind === "board" ? main : null
+  const focus = useDesktopFocus(useActiveConversations({ includeInfo: true }))
+  const pending = activeAttentionCounts(focus.rows).needs
+  const request = useRef(0)
+  const chooseTab = useCallback((next: MobileTab) => {
+    request.current++
+    setReturnTab(undefined)
+    setInitialChatTabId(undefined)
+    setExtra(null)
+    setDeepLink(null)
+    setTab(next)
+    const nav = useNavigationStore.getState()
+    if (next === "projects" || next === "bots") nav.showMain({ kind: next })
+    else if (next === "channel") nav.showMain({ kind: "board", view: "board" })
+    else nav.showWorkbench()
+  }, [])
+  const openAccount = () => setExtra("more")
 
   const projects = useProjectStore((s) => s.projects)
   useWorkspaceStoreSync(MOBILE_WORKSPACE_SYNC)
@@ -155,8 +176,9 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const [nativeTopBarHeight, setNativeTopBarHeight] = useState(44)
   const overlayCount = useNativeShellOverlayCount()
   const fullscreenOverlayCount = useNativeShellFullscreenCount()
-  const tabBarVisible = !keyboardOpen && !immersive
-  const assistantUnread = useInboxStore((s) => s.counts.assistantTotal ?? 0)
+  const [nativeTabs, setNativeTabs] = useState(false)
+  const tabBarVisible = !keyboardOpen && !immersive && !coordinator && !extra
+  const screen = board && (board.logicalProjectId || board.nodeId) ? "channel" : tab
 
   useEffect(() => {
     if (!nativeTabBar) return
@@ -165,17 +187,18 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     const tabs = MOBILE_TABS.map((id) => ({
       id,
       title: intl.formatMessage(MOBILE_TAB_LABELS[id]),
-      badge: id === "assistant" ? assistantUnread : 0,
+      badge: id === "focus" ? pending : 0,
     }))
     void NativeShell.configure({ tabs })
-      .then(({ tabBarInset }) => {
+      .then(({ tabBarInset, workbenchTabs }) => {
+        if (!cancelled) setNativeTabs(!!workbenchTabs)
         if (!cancelled && tabBarInset > 0) setNativeTabBarHeight(tabBarInset)
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [nativeTabBar, intl, assistantUnread])
+  }, [nativeTabBar, intl, pending])
 
   const selectWorkspace = useCallback((projectId: number, workspaceId: number | null, nodeId?: string) => {
     setSelectedSpec(null)
@@ -242,21 +265,20 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
   }, [intl, selectedSpec, machineTrees, thisMachineLabel, refreshMachineTrees, openWebContextSheet])
 
-
   // JS-initiated switches (deep links, Android back, notification taps) show
   // up in the bar too. Harmless after a native tap: selecting the current tab
   // is a no-op.
   useEffect(() => {
     if (!nativeTabBar) return
-    void NativeShell.selectTab({ tab }).catch(() => {})
-  }, [nativeTabBar, tab])
+    void NativeShell.selectTab({ tab: screen }).catch(() => {})
+  }, [nativeTabBar, screen, nativeTabs])
 
   // Same rule the web bar follows, plus: step aside for full-screen web
   // overlays (sheets, thread panel), which cannot draw over a native view.
   useEffect(() => {
     if (!nativeTabBar) return
-    void NativeShell.setTabBarVisible({ visible: tabBarVisible && overlayCount === 0 }).catch(() => {})
-  }, [nativeTabBar, tabBarVisible, overlayCount])
+    void NativeShell.setTabBarVisible({ visible: nativeTabs && tabBarVisible && overlayCount === 0 }).catch(() => {})
+  }, [nativeTabBar, nativeTabs, tabBarVisible, overlayCount])
 
   // The UIKit overlays outlive this React tree when an iPad window widens.
   useEffect(() => {
@@ -277,46 +299,65 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   useInboxStream()
   // Last resorts, after every screen has had its turn: close the context
-  // sheet, then fall back to Chats, and only then let back exit the app.
+  // sheet, then fall back to Focus, and only then let back exit the app.
   useAndroidBackButton(() => {
     if (switcherOpen) {
       setSwitcherOpen(false)
       return true
     }
-    if (tab !== "chats") {
-      setTab("chats")
+    if (extra) { setExtra(null); return true }
+    if (board?.logicalProjectId) {
+      useNavigationStore.getState().showMain({ kind: "project", logicalProjectId: board.logicalProjectId, nodeId: board.nodeId })
+      return true
+    }
+    if (tab !== "focus" || board) {
+      chooseTab("focus")
       return true
     }
     return false
   })
 
-  // Deep-link on phone: switch to the surface, set the active project/workspace,
-  // then hand the target down so the screen opens the exact task/chat.
-  //
-  // Structurally typed rather than taking a full `Notification`, because the
-  // same routing serves two arrivals: an in-app inbox tap (a real Notification)
-  // and a tapped APNs push (only the ids survive the payload round-trip).
-  const handleOpenNotification = useCallback((n: NotificationTarget) => {
-    setSelectedSpec(null)
-    if (n.kind === "assistant_message" || n.kind === "assistant_approval") {
-      setTab("assistant")
-    } else if (n.taskId != null) {
-      if (n.projectId != null) setActiveProject(n.projectId)
+  // Resolve ownership before changing the editor workspace.
+  const handleOpenNotification = useCallback(async (n: NotificationTarget) => {
+    const id = ++request.current
+    const nodeId = n.nodeId && n.nodeId !== getSelectedNodeId() ? n.nodeId : undefined
+    const nav = useNavigationStore.getState()
+    if (n.taskId != null) {
+      setExtra(null)
+      setSelectedSpec(null)
+      nav.showMain({ kind: "board", view: "board", nodeId })
       setTab("channel")
-      setDeepLink({ taskId: n.taskId })
-    } else if (n.chatId != null) {
-      if (n.workspaceId != null) {
-        const project = projects.find((p) => p.workspaces.some((w) => w.id === n.workspaceId))
-        setActiveWorkspace(n.workspaceId, project?.id ?? null)
-      } else if (useProjectStore.getState().activeNodeId != null) {
-        // Notifications are this machine's chats: leave another machine's
-        // workspace, whose chat list and tabs are that machine's.
-        setActiveWorkspace(null, null)
-      }
-      setTab("chats")
-      setDeepLink({ chatId: n.chatId, title: n.title, subAgent: n.subAgent })
+      setDeepLink({ ...n, nodeId })
+      return true
     }
-  }, [projects, setActiveProject, setActiveWorkspace])
+    if (n.chatId == null) { chooseTab("focus"); return false }
+    try {
+      const owner = await focusChatOwner(n.chatId, nodeId)
+      if (id !== request.current) return false
+      if (owner) {
+        setExtra(null)
+        nav.showMain({ ...owner, nodeId })
+        return true
+      }
+      const workspaceId = n.workspaceId ?? (await apiOn(nodeId).chatHistoryGet(n.chatId, { limit: 1 })).workspaceId
+      if (id !== request.current) return false
+      if (nodeId && workspaceId != null) await useProjectStore.getState().loadRemoteProjects(nodeId)
+      if (id !== request.current) return false
+      const project = projectsOn(useProjectStore.getState(), nodeId).find(p => p.workspaces.some(w => w.id === workspaceId))
+      if (workspaceId != null && !project) throw new Error("Workspace unavailable")
+      setReturnTab(tab !== "chats" ? tab : undefined)
+      setSelectedSpec(null)
+      setExtra(null)
+      setActiveWorkspace(workspaceId ?? null, project?.id ?? null, nodeId)
+      nav.showWorkbench()
+      setTab("chats")
+      setDeepLink({ ...n, nodeId })
+      return true
+    } catch {
+      if (id === request.current) toast.error("Could not open this conversation on its machine.")
+      return false
+    }
+  }, [chooseTab, setActiveWorkspace, tab])
 
   const openContextChat = useCallback((target: { chatId: number; workspaceId?: number; title?: string; subAgent?: boolean }) => {
     const store = useProjectStore.getState()
@@ -329,32 +370,30 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     setDeepLink({ chatId: target.chatId, title: target.title, subAgent: target.subAgent })
   }, [selectedSpec?.projectId])
 
-  // An inbox row: its conversation, else wherever its notice points (a board task).
-  const handleOpenFocusEntry = useCallback((entry: ActiveEntry) => {
-    // A task's row opens the task, even when its session is what it is shown by.
-    if (entry.notification?.taskId != null) {
-      handleOpenNotification(entry.notification)
-    } else if (entry.chatId != null) {
-      handleOpenNotification({
-        chatId: entry.chatId,
-        workspaceId: entry.workspaceId,
-        title: entry.titleFromNotification ? undefined : entry.title,
-      })
-    } else if (entry.notification) {
-      handleOpenNotification(entry.notification)
+  const handleOpenFocusEntry = async (entry: ActiveEntry) => {
+    if (entry.offline) return
+    if (entry.tab && entry.chatId == null && !entry.notification?.taskId) {
+      const { workspaceId, tabId } = entry.tab
+      setActiveWorkspace(workspaceId, entry.projectId)
+      setInitialChatTabId(tabId)
+      setReturnTab("focus")
+      setSelectedSpec(null)
+      setTab("chats")
+      return
     }
-  }, [handleOpenNotification])
-
-  const nativeInbox = useRef<NativeInboxHandle | null>(null)
-  const openNativeInbox = useCallback(() => nativeInbox.current?.open() ?? Promise.resolve(false), [])
-  // Set by NativeInboxSheet, so this shell does not re-render on every turn.
-  const [focusAttention, setFocusAttention] = useState(false)
+    const opened = await handleOpenNotification({
+      nodeId: entry.nodeId, chatId: entry.chatId, workspaceId: entry.workspaceId,
+      title: entry.titleFromNotification ? undefined : entry.title, taskId: entry.notification?.taskId,
+    })
+    if (opened) await readFocusNotifications(queryClient, entry.nodeId, entryNotificationIds(entry))
+      .catch(() => toast.error("Could not mark this item as read."))
+  }
 
   useEffect(() => {
     if (!nativeTabBar) return
     const handles = [
       NativeShell.addListener("tabSelected", ({ tab: next }) => {
-        if (isMobileTab(next)) setTab(next)
+        if (isMobileTab(next)) chooseTab(next)
       }),
       NativeShell.addListener("topBarAction", ({ action }) => {
         // A `header` bar's contents act on the page that described them.
@@ -369,7 +408,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           if (spec?.navigation) spec.navigation.onTitlePress()
           else void openNativeContextSheet()
         }
-        else if (action === "inbox") void openNativeInbox().then((ok) => { if (!ok) setNativeInboxOpen(true) })
+        else if (action === "inbox") chooseTab("focus")
         // Back closes whatever registered most recently (the open conversation,
         // or a sheet over it) — same stack the Android hardware button uses.
         else if (action === "back") dispatchBack()
@@ -395,19 +434,22 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     return () => {
       for (const handle of handles) void handle.then((h) => h.remove()).catch(() => {})
     }
-  }, [nativeTabBar, openNativeContextSheet, openNativeInbox, openContextChat, selectSpec, selectWorkspace])
+  }, [nativeTabBar, openNativeContextSheet, chooseTab, openContextChat, selectSpec, selectWorkspace])
 
   // Tapping a push lands on exactly the same surface as tapping its inbox row.
-  useNativePushNotifications(handleOpenNotification)
+  useNativePushNotifications(target => {
+    if (!target.nodeId && (focus.multiple || focus.loading)) { chooseTab("focus"); return }
+    void handleOpenNotification(target)
+  })
 
   // A task card in a chat transcript asked to open that task — mirrors App.tsx's
   // desktop handler, landing on the same surface as an inbox task notification:
   // Channel tab, Tasks view, detail open.
   useTaskNavigationHandler(useCallback((request: TaskNavigationRequest) => {
     setActiveProject(request.projectId)
-    setTab("channel")
+    chooseTab("channel")
     setDeepLink({ taskId: request.taskId })
-  }, [setActiveProject]))
+  }, [setActiveProject, chooseTab]))
 
   // Same reason as the desktop shell: navigation is state, not URL, so the
   // screen has to be reported. `immersive` is the difference between a list and
@@ -611,13 +653,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     return null
   }, [activeProjects, activeWorkspaceId])
 
-  // List screens draw their own one-row header (MobileHeader: context left,
-  // actions + bell right), so the native bar is hidden there. It stays only as
-  // the lone back button over an open chat, and as the assistant's capsule.
-  const hideTopBar = tab === "assistant"
-  // The inbox bell lives on the Chats tab only; the other list screens' bars
-  // keep just their own actions.
-  const showBell = tab === "chats"
   // The list screen's header, as its MobileHeader describes it. The spec (with
   // its callbacks) lives in a ref the bar's taps read; the key, which changes
   // only when what the bar shows does, is what redraws the bar.
@@ -650,8 +685,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const topBarSubtitle = specTitle ?? activeInfo?.workspace.name
   useEffect(() => {
     if (!nativeTabBar) return
-    // The assistant and full-screen overlays draw their own controls at the top.
-    if (fullscreenOverlayCount > 0 || tab === "assistant") {
+    if (fullscreenOverlayCount > 0 || coordinator || extra === "more" || extra === "files") {
       void NativeShell.setTopBar({ mode: "hidden", title: topBarTitle, unread: false, interactive: true }).catch(() => {})
       return
     }
@@ -663,10 +697,10 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     // header there covered that row. More has none either: its rows aren't
     // about the current project, and the full-screen pages it opens (Settings,
     // Files…) put their own back button there too.
-    if (spec && tab !== "more" && (!immersive || spec.navigation)) {
+    if (spec && (!immersive || spec.navigation)) {
       header = {
         back: spec.navigation != null,
-        bell: showBell,
+        bell: false,
         leading: spec.navigation ? { kind: "context", title: spec.navigation.title, subtitle: spec.navigation.subtitle } : spec.segments
           ? { kind: "segments", items: spec.segments.items.map((i) => ({ id: i.id, title: i.label })), selected: spec.segments.selected }
           : { kind: "context", title: topBarTitle, subtitle: topBarSubtitle },
@@ -680,7 +714,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       mode,
       title: topBarTitle,
       subtitle: topBarSubtitle,
-      unread: focusAttention,
+      unread: false,
       interactive: overlayCount === 0,
       header,
       // Left to right, as in ChatGPT: New chat, then the Session panel. iOS
@@ -696,7 +730,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           ]
         : [],
     }).catch(() => {})
-  }, [nativeTabBar, nativeHeader, tab, hideTopBar, immersive, topBarTitle, topBarSubtitle, focusAttention, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, showBell, intl])
+  }, [nativeTabBar, nativeHeader, tab, coordinator, extra, immersive, topBarTitle, topBarSubtitle, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, intl])
 
   // With no bar above it, a page's own top clears the status bar — except on
   // Android, whose shell already keeps the web view below it (and below its
@@ -705,13 +739,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   // iOS 26's tab bar is a glass capsule over the page: lists scroll under it.
   // Android's is an opaque bar, and the page simply stops above it.
-  const tabBarFloats = nativeTabBar && !nativeTopBarTakesSpace() && tabBarVisible
-
-  const openInboxSheet = useCallback(() => {
-    void openNativeInbox().then((ok) => {
-      if (!ok) setNativeInboxOpen(true)
-    })
-  }, [openNativeInbox])
+  const tabBarFloats = nativeTabs && !nativeTopBarTakesSpace() && tabBarVisible
   // Another machine's workspace says whose it is in the header.
   const activeMachineLabel = activeNodeId ? machineTrees.find((t) => t.machine.nodeId === activeNodeId)?.machine.label : undefined
   const activeMachineName = activeMachineLabel ? machineDisplayName(activeMachineLabel) : null
@@ -720,13 +748,17 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     projectName: specProject?.name ?? (activeInfo && activeMachineName ? `${activeInfo.project.name} · ${activeMachineName}` : activeInfo?.project.name) ?? null,
     workspaceName: specTitle ?? activeInfo?.workspace.name ?? null,
     openContext: () => (nativeTabBar ? void openNativeContextSheet() : openWebContextSheet()),
-    bell: showBell ? (
-      <InboxButton
-        onOpen={handleOpenFocusEntry}
-        onOpenSheet={nativeTabBar ? openInboxSheet : undefined}
-        className="size-9 rounded-lg"
-      />
-    ) : null,
+    bell: null,
+    rootMenu: !extra && screen === "chats" && !selectedSpec ? {
+      label: "Workspace", symbol: "folder", icon: <FolderOpen className="size-5" />,
+      nodes: [{ kind: "item", id: "files", label: "Files" }, { kind: "item", id: "changes", label: "Changes" }],
+      onSelect: id => setExtra(id === "files" ? "files" : "changes"),
+    } : undefined,
+    rootActions: board?.logicalProjectId ? [] : extra === "changes" ? [{
+      id: "close-changes", label: "Back", icon: <ArrowLeft className="size-5" />, symbol: "chevron.left", onClick: () => setExtra(null),
+    }] : [
+      { id: "account", label: "Account and settings", icon: <CircleUserRound className="size-5" />, symbol: "person.crop.circle", onClick: openAccount },
+    ],
     native: nativeHeader,
     barHeight: nativeTopBarHeight,
     tabBarOverlay: tabBarFloats ? nativeTabBarHeight : 0,
@@ -756,82 +788,88 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       <ExternalAgentsSync />
       {/* The same feeds from each other machine with a chat open here. */}
       <RemoteNodeFeeds />
-      {/* Every screen draws its own top: list screens a MobileHeader, an open
-          conversation its own row, the assistant a header floating over its
-          thread (handed the inset rather than pushed down). */}
       <MobileHeaderContext.Provider value={headerShell}>
-      <main
-        className="min-h-0 flex-1 overflow-hidden"
-        style={{
-          // Where the tab bar floats the list screens pad their own last row
-          // (useMobileContentBottom); the assistant keeps its composer above it.
-          paddingBottom: nativeTabBar && tabBarVisible && (!tabBarFloats || tab === "assistant") ? `${nativeTabBarHeight}px` : undefined,
-        }}
-      >
-        {tab === "chats" && selectedSpec && <MobileSpecScreen
-          key={selectedSpec.id}
-          taskId={selectedSpec.id}
-          projectId={selectedSpec.projectId}
-          keyboardOpen={keyboardOpen}
-          onImmersiveChange={setImmersive}
-          onExit={() => {
-            setActiveWorkspace(selectedSpec.returnWorkspaceId, selectedSpec.returnProjectId, selectedSpec.returnNodeId)
-            setSelectedSpec(null)
-          }}
-          onOpenWorkspace={(workspaceId) => selectWorkspace(selectedSpec.projectId, workspaceId)}
-        />}
-        {tab === "chats" && !selectedSpec && (
-          // Bound to the current workspace's machine: its agents for New chat.
-          <WorkspaceApiProvider>
-          <MobileChatsScreen
-            key={`workspace:${activeNodeId ?? "local"}:${activeWorkspaceId}`}
-            onOpenSpecChat={openContextChat}
+      <main className="min-h-0 flex-1 overflow-hidden" style={{
+        paddingBottom: nativeTabs && tabBarVisible && !tabBarFloats ? nativeTabBarHeight : undefined,
+      }}>
+        {extra === "more" && <MobileMoreScreen onBack={() => setExtra(null)} />}
+        {extra === "files" && <MobileFilesScreen onBack={() => setExtra(null)} />}
+        {extra === "changes" && <WorkspaceApiProvider>
+          <MobileReviewScreen key={activeNodeId ?? "local"} worktreePath={activeInfo?.workspace.worktreePath ?? null} />
+        </WorkspaceApiProvider>}
+        {coordinator && <MobileCoordinator key={coordinator.kind + ":" + coordinator.nodeId + ":" +
+          (coordinator.kind === "project" ? coordinator.logicalProjectId : coordinator.botId)}
+          project={coordinator.kind === "project"} keyboardOpen={keyboardOpen}
+          onOpenChat={handleOpenNotification} onBack={() => chooseTab(tab)} />}
+        <div className="h-full" hidden={!!extra || !!coordinator || screen !== "focus"}>
+          <MobileFocus focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} />
+        </div>
+        {!extra && !coordinator && <>
+          {(screen === "projects" || screen === "bots") && <div className="flex h-full flex-col"
+            style={{ paddingTop: headerInset, paddingBottom: headerShell.tabBarOverlay }}>
+            <header className="flex h-16 shrink-0 items-center justify-between px-5">
+              <h1 className="text-[28px] font-semibold tracking-tight">{screen === "projects"
+                ? intl.formatMessage({ id: "sidebar.projects", defaultMessage: "Projects" })
+                : intl.formatMessage({ id: "sidebar.bots", defaultMessage: "Bots" })}</h1>
+              <AccountButton onClick={openAccount} />
+            </header>
+            <div className="min-h-0 flex-1">{screen === "projects" ? <ProjectsPage mobile /> : <BotsPage mobile />}</div>
+          </div>}
+          {screen === "chats" && selectedSpec && <MobileSpecScreen
+            key={selectedSpec.id}
+            taskId={selectedSpec.id}
+            projectId={selectedSpec.projectId}
             keyboardOpen={keyboardOpen}
-            initialChatTabId={initialChatTabId}
-            openChatId={deepLink?.chatId ?? null}
-            openChatTitle={deepLink?.title}
-            openChatSubAgent={deepLink?.subAgent}
-            onDeepLinkConsumed={() => setDeepLink(null)}
             onImmersiveChange={setImmersive}
-          />
-          </WorkspaceApiProvider>
-        )}
-        {tab === "assistant" && <MobileAssistantScreen
-            keyboardOpen={keyboardOpen}
-            topInset={headerInset}
-            onOpenChat={(target) => handleOpenNotification(target)}
+            onExit={() => {
+              setActiveWorkspace(selectedSpec.returnWorkspaceId, selectedSpec.returnProjectId, selectedSpec.returnNodeId)
+              setSelectedSpec(null)
+            }}
+            onOpenWorkspace={(workspaceId) => selectWorkspace(selectedSpec.projectId, workspaceId)}
           />}
-        {tab === "channel" && (
-          <MobileChannelScreen
-            keyboardOpen={keyboardOpen}
-            projectFilter={boardFilter}
-            onProjectFilterChange={setBoardFilter}
-            onImmersiveChange={setImmersive}
-            openTaskId={deepLink?.taskId ?? null}
-            onDeepLinkConsumed={() => setDeepLink(null)}
-            onOpenChat={(chat) =>
-              handleOpenNotification({
-                chatId: chat.chatId,
-                workspaceId: chat.workspaceId,
-                title: chat.title,
-                subAgent: chat.subAgent || undefined,
-              })
-            }
-          />
-        )}
-        {tab === "changes" && (
-          <WorkspaceApiProvider>
-            <MobileReviewScreen
-              key={activeNodeId ?? "local"}
-              worktreePath={activeInfo?.workspace.worktreePath ?? null}
+          {screen === "chats" && !selectedSpec && (
+            // Bound to the current workspace's machine: its agents for New chat.
+            <WorkspaceApiProvider>
+            <MobileChatsScreen
+              key={`workspace:${activeNodeId ?? "local"}:${activeWorkspaceId}`}
+              onOpenSpecChat={openContextChat}
+              keyboardOpen={keyboardOpen}
+              initialChatTabId={initialChatTabId}
+              onChatBack={returnTab ? () => chooseTab(returnTab) : undefined}
+              openChatId={deepLink?.chatId ?? null}
+              openChatTitle={deepLink?.title}
+              openChatSubAgent={deepLink?.subAgent}
+              onDeepLinkConsumed={() => setDeepLink(null)}
+              onImmersiveChange={setImmersive}
             />
-          </WorkspaceApiProvider>
-        )}
-        {tab === "more" && <MobileMoreScreen />}
+            </WorkspaceApiProvider>
+          )}
+          {screen === "channel" && (
+            <MobileChannelScreen
+              keyboardOpen={keyboardOpen}
+              logicalProjectId={board?.logicalProjectId}
+              projectNode={board?.nodeId}
+              openTaskNode={deepLink?.nodeId ?? board?.nodeId}
+              projectFilter={board?.logicalProjectId ? null : boardFilter}
+              onProjectFilterChange={setBoardFilter}
+              onImmersiveChange={setImmersive}
+              openTaskId={deepLink?.taskId ?? boardTaskId}
+              onDeepLinkConsumed={() => { setDeepLink(null); useNavigationStore.getState().clearBoardTask() }}
+              onOpenChat={(chat) =>
+                handleOpenNotification({
+                  chatId: chat.chatId,
+                  workspaceId: chat.workspaceId,
+                  title: chat.title,
+                  subAgent: chat.subAgent || undefined,
+                })
+              }
+            />
+          )}
+        </>}
       </main>
       </MobileHeaderContext.Provider>
 
-      {!nativeTabBar && tabBarVisible && <MobileTabBar active={tab} onChange={setTab} />}
+      {!nativeTabs && tabBarVisible && <MobileTabBar active={screen} pending={pending} onChange={chooseTab} />}
 
       <MobileContextSwitcher
         selectedSpecId={selectedSpec?.id ?? null}
@@ -842,16 +880,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}
       />
-      {nativeTabBar && (
-        <>
-          <NativeInboxSheet handle={nativeInbox} onOpen={handleOpenFocusEntry} onAttentionChange={setFocusAttention} />
-          <MobileInboxSheet
-            open={nativeInboxOpen}
-            onClose={() => setNativeInboxOpen(false)}
-            onOpen={handleOpenFocusEntry}
-          />
-        </>
-      )}
+
       <InstallPrompt />
     </div>
   )

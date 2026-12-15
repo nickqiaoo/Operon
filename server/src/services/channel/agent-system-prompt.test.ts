@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPeerFollowUpPrompt, buildRecoveryPrompt, buildWakeUpPrompt } from './agent-system-prompt.js'
+import { buildPeerFollowUpPrompt, buildRecoveryPrompt, buildThreadStartPrompt, buildWakeUpPrompt } from './agent-system-prompt.js'
 
 const line = '[target=#test msg=0000000b time=2026-11-22 19:15:25 sender=user type=user] 在么'
 
@@ -19,15 +19,28 @@ describe('wake-up prompts carry the messages themselves', () => {
     expect(buildWakeUpPrompt('#test', { lines: [], omitted: 0 })).toContain('There are no unread messages in #test.')
   })
 
-  it('keeps the follow-up guidance and the last-follow-up note', () => {
+  it('states the follow-up limit without requesting an answer', () => {
     const text = buildPeerFollowUpPrompt('#test', { lines: [line], omitted: 0 }, true)
     expect(text).toContain(line)
-    expect(text).toContain('materially new')
+    expect(text).not.toContain('Reply only')
     expect(text).toContain('last agent-to-agent follow-up')
   })
 
-  it('recovery reads memory first, then gets the messages', () => {
+  it('recovery identifies the restart without directing the agent to resume work', () => {
     const text = buildRecoveryPrompt('#test', { lines: [line], omitted: 0 })
-    expect(text.indexOf('MEMORY.md')).toBeLessThan(text.indexOf(line))
+    expect(text).toContain('restart')
+    expect(text).not.toContain('continue where you left off')
+    expect(text).toContain(line)
+  })
+
+  it('separates history from unread messages without assigning work', () => {
+    const messages = { identity: 'You are @Nova.', earlier: ['prior post'], lines: [line], omitted: 0 }
+    const channel = buildWakeUpPrompt('#test', messages)
+    const thread = buildThreadStartPrompt({ target: '#test:abc', context: [], root: 'root', earlier: [], messages, busy: [] })
+    for (const prompt of [channel, thread]) {
+      expect(prompt).toContain('You are @Nova.')
+      expect(prompt.indexOf('prior post')).toBeLessThan(prompt.indexOf(line))
+      expect(prompt).not.toMatch(/reply in|do what|update_thread|require action|requests you should/i)
+    }
   })
 })

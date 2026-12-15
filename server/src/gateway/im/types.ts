@@ -1,4 +1,4 @@
-import type { IMProviderMode, IMSource } from '../../types/im.js'
+import type { IMSource } from '../../types/im.js'
 
 export type IMCapability =
   | 'threads'
@@ -86,10 +86,6 @@ export interface DiffWorkerConfig {
 
 /**
  * Unified IMProvider — the single abstraction implemented once per source.
- * The same provider instance serves both modes; consumers (InboundPipeline
- * for mate, InteractiveDispatcher for interactive) attach via onEvent().
- *
- * Mode-agnostic API surface:
  *   - start/stop lifecycle
  *   - onEvent: inbound firehose
  *   - send / sendPlain: one-shot outbound
@@ -107,7 +103,6 @@ export interface IMProvider {
   readonly source: IMSource
   readonly instanceId: string
   readonly providerId: number
-  readonly mode: IMProviderMode
   readonly agentId: number | null
   readonly selfUserId: string
   readonly selfBotId: string | null
@@ -121,7 +116,7 @@ export interface IMProvider {
   readonly displayName: string
   readonly capabilities: ReadonlySet<IMCapability>
 
-  start(): Promise<void>
+  start(storage: import('../../storage/sqlite.js').SqliteStorage): Promise<void>
   stop(): Promise<void>
 
   onEvent(handler: (ev: IMEvent) => void): () => void

@@ -3,9 +3,9 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { AlertCircle, ChevronRight, Loader2, Split, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { api } from '@/lib/api'
+import { useChatApi } from '@/lib/chat-api-context'
 import { formatRelativeTime } from '@/lib/format'
-import { useTaskStore } from '@/stores/task-store'
+import { useScopedTaskStore as useTaskStore } from '@/stores/task-store'
 import type { Agent } from '@/types/channel'
 import type { SubtaskProposalItem, SubtaskProposalMeta, TaskActivity, TaskWorkspaceMode } from '@/types/task'
 import { TaskWorkspaceSelect } from './TaskWorkspaceSelect'
@@ -49,6 +49,7 @@ export function SubtaskProposalCard({
   agents: Agent[]
 }) {
   const intl = useIntl()
+  const api = useChatApi()
   const openDetail = useTaskStore((s) => s.openDetail)
   const [rows, setRows] = useState<Row[]>(() =>
     proposal.items.map((item, index) => ({

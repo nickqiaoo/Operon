@@ -1,5 +1,6 @@
 import { CITATION_TOKEN_RE, parseCitationPath } from "@/lib/file-citation"
 import { IMAGE_EXTENSIONS, isImageFilePath } from "@/lib/file-preview"
+import { isRelativeFileHref } from "@/lib/markdown-preview-link"
 
 /**
  * Local images an agent's reply talks about. Agents finish with lines like
@@ -115,8 +116,8 @@ export function extractLocalImagePaths(text: string): string[] {
 }
 
 /**
- * Turns `![alt](/a.png)` into a link. An `<img>` can't load a local path (it would
- * resolve against the app's own origin), and the gallery shows the picture anyway.
+ * Turn local images into preview links so the browser doesn't request them
+ * from the app's own origin. Only absolute paths also appear in the gallery.
  */
 export function linkLocalMarkdownImages(text: string): string {
   if (!text.includes("![")) return text
@@ -126,7 +127,7 @@ export function linkLocalMarkdownImages(text: string): string {
       return line.replace(CODE_OR_MARKDOWN_IMAGE_RE, (match, _ticks, _code, alt: string | undefined, target: string | undefined) => {
         if (target === undefined) return match
         const path = unwrapLinkTarget(target)
-        if (!isLocalAbsolutePath(path)) return match
+        if (!isLocalAbsolutePath(path) && !isRelativeFileHref(path)) return match
         const label = alt || basename(decodeLocalPath(path)).replace(/[[\]]/g, "\\$&")
         return `[${label}](${target})`
       })

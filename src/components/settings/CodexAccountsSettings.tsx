@@ -1,3 +1,4 @@
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { useRef, useState } from 'react'
 import { defineMessages, useIntl, type IntlShape } from 'react-intl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { api } from '@/lib/api'
 import { openExternalUrl } from '@/lib/open-external'
 import { aiUsageKeys } from '@/lib/chat-queries'
 import { SettingsRow, SettingsSection } from './SettingsSection'
@@ -115,6 +115,8 @@ function usage(intl: IntlShape, account: Account) {
 }
 
 export function CodexAccountsSettings() {
+  const api = useChatApi()
+  const nodeId = useChatNodeId()
   const intl = useIntl()
   const t = intl.formatMessage
   const client = useQueryClient()
@@ -152,7 +154,7 @@ export function CodexAccountsSettings() {
   const switching = busy && typeof action.variables === 'object' ? action.variables : undefined
   const signedIn = data?.accounts.filter(a => a.signedIn) ?? []
   const signIn = (id?: string) => action.mutate(async () => {
-    const result = await api.codexAccountLogin(!window.electronAPI, id)
+    const result = await api.codexAccountLogin(!!nodeId || !window.electronAPI, id)
     openExternalUrl(result.url)
   })
   const refresh = () => action.mutate(async () => client.setQueryData(accountsKey, await api.codexAccounts(true)))

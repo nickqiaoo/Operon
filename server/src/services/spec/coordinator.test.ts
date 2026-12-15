@@ -3,7 +3,7 @@ import * as fs from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { SpecRun, SpecTicketBuild } from '../../types/spec.js'
 import type { Task } from '../../types/task.js'
 
@@ -18,7 +18,7 @@ const orchestrator = vi.hoisted(() => ({
   attachSpecCoordinator: vi.fn(),
   dispatchProjectTask: vi.fn(async () => undefined),
   landSpecTicket: vi.fn(),
-  wakeTaskBinding: vi.fn(async () => true),
+  wakeTaskChat: vi.fn(async () => true),
 }))
 vi.mock('../channel/agent-orchestrator.js', () => orchestrator)
 const notify = vi.hoisted(() => vi.fn())
@@ -42,12 +42,12 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' })
 }
 
-const COORDINATOR: AgentBinding = { id: 77, agentId: 60, scopeKind: 'task', scopeKey: '1', status: 'idle', workspaceId: 9 } as AgentBinding
+const COORDINATOR: ScopedChat = { id: 77, agentId: 60, scopeKind: 'task', scopeKey: '1', status: 'idle', workspaceId: 9 } as ScopedChat
 
 function makeStorage(entries: SpecTicketBuild[] = [], stage: SpecRun['stage'] = 'building') {
-  const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, bindingId: 77, branchName: 'operon/task-7' } as Task
+  const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, executionChatId: 77, branchName: 'operon/task-7' } as Task
   const tasks = new Map<number, Task>([
-    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_progress', workspaceId: 11, bindingId: 5, assignedAgentId: 50 } as unknown as Task],
+    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_progress', workspaceId: 11, executionChatId: 5, assignedAgentId: 50 } as unknown as Task],
   ])
   let run = {
     taskId: 1,
@@ -75,7 +75,7 @@ function makeStorage(entries: SpecTicketBuild[] = [], stage: SpecRun['stage'] = 
     specRunUpdate: (_: number, patch: Partial<SpecRun>) => (run = { ...run, ...patch }),
     getWorkspace: (id: number) => ({ id, worktreePath: worktree }),
     getProject: () => ({ id: 1, rootPath: repo }),
-    getBinding: (id: number) => (id === 77 ? COORDINATOR : null),
+    getScopedChat: (id: number) => (id === 77 ? COORDINATOR : null),
     getAgent: () => ({ id: 60, name: 'Spec coordinator · claude-code', provider: 'claude-code', model: '' }),
   }
   return { storage: storage as never, spec, tasks, run: () => run, activity }
@@ -124,7 +124,7 @@ describe('a blocked ticket', () => {
     const { storage, spec, run } = makeStorage([blocked({ state: 'building', blockedReason: undefined })])
     await blockTicket(storage, spec, 101, 'it stopped twice', 'Ticket #8 stopped')
 
-    expect(orchestrator.wakeTaskBinding).toHaveBeenCalledWith(77, expect.stringContaining('Ticket #8 (T1) of spec #7 is blocked: it stopped twice'))
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(77, expect.stringContaining('Ticket #8 (T1) of spec #7 is blocked: it stopped twice'))
     expect(run().build[0]).toMatchObject({ state: 'blocked', coordinator: 'asked' })
     expect(notify).not.toHaveBeenCalled()
   })
@@ -133,14 +133,14 @@ describe('a blocked ticket', () => {
     const { storage, spec, run } = makeStorage([blocked({ state: 'building', retries: MAX_COORDINATOR_RETRIES })])
     await blockTicket(storage, spec, 101, 'it stopped twice', 'Ticket #8 stopped')
 
-    expect(orchestrator.wakeTaskBinding).not.toHaveBeenCalled()
+    expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
     expect(run().build[0].coordinator).toBeUndefined()
     expect(notify).toHaveBeenCalledWith(storage, expect.objectContaining({ kind: 'spec_blocked', body: 'Ticket #8 stopped' }))
   })
 
   it('goes to the user when the coordinator cannot be woken', async () => {
     const { storage, spec, run } = makeStorage([blocked({ state: 'building' })])
-    orchestrator.wakeTaskBinding.mockResolvedValueOnce(false)
+    orchestrator.wakeTaskChat.mockResolvedValueOnce(false)
     await blockTicket(storage, spec, 101, 'it stopped twice', 'Ticket #8 stopped')
 
     expect(run().build[0].coordinator).toBeUndefined()
@@ -169,7 +169,7 @@ describe('spec_retry_ticket', () => {
     expect(run().build[0].coordinator).toBeUndefined()
     expect(run().rulings).toEqual([{ ticketKey: 'T1', ruling: 'scheduler owns timers' }])
     expect(tasks.get(101)?.status).toBe('in_progress')
-    expect(orchestrator.wakeTaskBinding).toHaveBeenCalledWith(5, expect.stringContaining('Use the existing scheduler.'))
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(5, expect.stringContaining('Use the existing scheduler.'))
     expect(activity).toContainEqual(expect.objectContaining({ taskId: 101, body: 'Use the existing scheduler.' }))
   })
 
@@ -182,7 +182,7 @@ describe('spec_retry_ticket', () => {
 
   it('blocks it again, for the coordinator, when the implementer cannot be woken', async () => {
     const { storage, spec, run } = makeStorage([blocked({ coordinator: 'asked' })])
-    orchestrator.wakeTaskBinding.mockResolvedValueOnce(false)
+    orchestrator.wakeTaskChat.mockResolvedValueOnce(false)
     await expect(retryTicket(storage, spec, { ticket: 8, instructions: 'again' }, 'Coord')).rejects.toThrow(/could not be woken/)
     expect(run().build[0]).toMatchObject({ state: 'blocked', coordinator: 'asked' })
   })

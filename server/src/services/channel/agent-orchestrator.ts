@@ -4,19 +4,19 @@ import * as fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import type { FileUIPart, UIMessage } from 'ai'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
   NotificationStorageAdapter,
   ProjectStorageAdapter,
   TaskStorageAdapter,
 } from '../../storage/interface.js'
 import type { ChannelMessage } from '../../types/channel.js'
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { AgentMcpContext } from '../ai/types.js'
 import type { Workspace } from '../../types/project.js'
 import { emitProjectEvent, publishChannelMessage } from '../channel-bus.js'
 import { abortChat, runChatTurn, type ChatTurn } from '../ai.js'
-import { resetBinding } from './binding-reset.js'
+import { resetScopedChat } from './scoped-chat-reset.js'
 import {
   commit,
   getDefaultLocalBranch,
@@ -51,17 +51,18 @@ import { SURFACE_PROMPT, observeTaskChatPart, taskHasSurfaces } from '../../gate
 import type { RuntimeStreamPart, RuntimeTextStreamPart } from '@operon/agent-runtime'
 import { changeBranchName, mergeChildIntoParent, type ChangeActor } from '../spec/change-branch.js'
 import type { Task, TaskStatus, TaskWorkspaceMode } from '../../types/task.js'
-import { deliverToBinding } from '../message-router.js'
+import { AgentInbox } from '../../storage/agent-inbox.js'
+import type { CoordinatorStore } from '../../storage/coordinators.js'
 import { activityAttachments, taskAttachmentFiles } from '../task-attachments.js'
 import { waitForTaskTitle } from '../task-title.js'
 import {
-  deliverBinding,
-  handleBindingFinish as driverHandleFinish,
-  registerBindingAdapter,
-  initBindingFinishDispatch,
+  deliverScopedChat,
+  handleScopedChatFinish as driverHandleFinish,
+  registerChatAdapter,
+  initChatFinishDispatch,
   MAX_IDLE_RETRIES,
-  type BindingPlatformAdapter,
-} from '../binding-driver.js'
+  type ChatPlatformAdapter,
+} from '../scoped-chat-driver.js'
 import {
   buildAgentSystemPrompt,
   buildPeerFollowUpPrompt,
@@ -74,8 +75,8 @@ import {
   type WakeMessages,
 } from './agent-system-prompt.js'
 import { formatChannelMessage } from '../agent-comm/channel-message-format.js'
-import { markReadIn, streamOfBinding, streamTarget, unreadIn, type SessionStream } from './session-stream.js'
-import { emitThreadUpdated, ensureChannelSession, onSessionInputChanged, registerThreadDelivery, routeThreadMessage } from './threads.js'
+import { canWake, markReadIn, streamOfChat, streamTarget, unreadIn, type SessionStream } from './session-stream.js'
+import { emitThreadUpdated, onSessionInputChanged, registerThreadDelivery, routeThreadMessage } from './threads.js'
 import { initChannelAttention } from './channel-attention.js'
 import { getChatStorage } from '../ai/state.js'
 import { subscribePendingInput } from '../ai/chat-pending-input.js'
@@ -88,12 +89,13 @@ import {
   getFollowUps,
   MAX_AGENT_FOLLOW_UPS,
   planRewake,
+  selectWakeMessages,
   setFollowUps,
 } from './peer-awareness.js'
 
-type Storage = ChannelStorageAdapter & ProjectStorageAdapter & AgentBindingStorageAdapter & TaskStorageAdapter & NotificationStorageAdapter
+type Storage = ChannelStorageAdapter & ProjectStorageAdapter & ScopedChatStorageAdapter & TaskStorageAdapter & NotificationStorageAdapter
 
-const DEBOUNCE_MS = 3000
+
 /** Context usage threshold (0-1) above which auto-compact is triggered for providers that don't auto-compact */
 const AUTO_COMPACT_THRESHOLD = 0.8
 /** Providers that handle compaction internally and don't need orchestrator-triggered compact */
@@ -114,7 +116,7 @@ const taskTurnStartedAt = new Map<number, number>()
 /** App and task agents are owned by orchestration, not by the tabs viewing them. */
 export function isAgentOwnedChat(chatId: number): boolean {
   if (!_storage) return false
-  const binding = _storage.getBindingByActiveChatId(chatId)
+  const binding = _storage.getChatScope(chatId)
   return binding != null && (binding.scopeKind === 'app' || binding.scopeKind === 'task' || binding.scopeKind === 'thread')
 }
 
@@ -125,23 +127,23 @@ export function initOrchestrator(storage: Storage): void {
   _stopWatchingTasks?.()
   _stopWatchingTasks = storage.onTaskChange(onTaskChanged)
   // Repair existing Specs too; these agents are hidden from ordinary pickers.
-  for (const binding of storage.listBindings({ scopeKind: 'task' })) {
+  for (const binding of storage.listScopedChats({ scopeKind: 'task' })) {
     const task = storage.taskGet(Number(binding.scopeKey))
-    if (task?.specStage != null && task.bindingId === binding.id) attachSpecCoordinator(task.id, binding.agentId)
+    if (task?.specStage != null && task.executionChatId === binding.id) attachSpecCoordinator(task.id, binding.agentId)
   }
-  registerBindingAdapter(channelAdapter)
-  registerBindingAdapter(threadAdapter)
-  registerBindingAdapter(taskFinishAdapter)
-  initBindingFinishDispatch(storage)
+  registerChatAdapter(channelAdapter)
+  registerChatAdapter(threadAdapter)
+  registerChatAdapter(taskFinishAdapter)
+  initChatFinishDispatch(storage)
   setTaskSessionResolver((taskId) => taskSessionOf(storage, taskId))
   // An approval or question a channel / thread session raises shows in the channel.
   _stopWatchingPendingInput?.()
   _stopWatchingPendingInput = subscribePendingInput((change) => onSessionInputChanged(storage, change.chatId))
   initChannelAttention(storage)
   registerThreadDelivery({
-    toThreadSession: (binding) => deliverBinding(storage, threadAdapter, storage.getBinding(binding.id) ?? binding),
+    toThreadSession: (binding) => deliverScopedChat(storage, threadAdapter, storage.getScopedChat(binding.id) ?? binding),
     toChannelSessions: (channelId, message) => deliverToChannelSessions(channelId, message),
-    toChannelSession: (binding) => deliverBinding(storage, channelAdapter, storage.getBinding(binding.id) ?? binding),
+    toChannelSession: (binding) => deliverScopedChat(storage, channelAdapter, storage.getScopedChat(binding.id) ?? binding),
   })
 }
 
@@ -152,23 +154,15 @@ export function initOrchestrator(storage: Storage): void {
  * Workspace is shared per-(agent, project) — multiple bindings of the same
  * agent in the same project point at the same workspace_id.
  */
-function ensureChannelBinding(
-  storage: Storage,
-  channelId: number,
-  channelName: string,
-  projectId: number,
-  agentId: number,
-): AgentBinding {
-  return ensureChannelSession(storage, { id: channelId, name: channelName, projectId }, agentId)
-}
+
 
 // ---- Core routing ----
 
 /**
  * Route a newly created channel message to the sessions it is for. Called
  * after every human message is persisted (agents' own posts are routed by the
- * workspace chat tools). A main-channel message goes to every member's channel
- * session; a thread reply to the thread's sessions (see threads.ts).
+ * workspace chat tools). The persisted inbox decides which channel
+ * or thread sessions receive a wake for this message.
  * Fire-and-forget from the route handler.
  */
 export async function routeMessageToAgents(
@@ -189,7 +183,7 @@ export async function routeMessageToAgents(
   await deliverToChannelSessions(channelId, message)
 }
 
-/** Deliver a message to every agent member's channel session. */
+/** Notify channel sessions with a wake entry for this message. */
 async function deliverToChannelSessions(channelId: number, message: ChannelMessage): Promise<void> {
   const storage = _storage
   if (!storage) return
@@ -200,23 +194,21 @@ async function deliverToChannelSessions(channelId: number, message: ChannelMessa
     return
   }
 
-  const members = storage.listMembers(channelId)
+  const sessions = storage.listChatsInScope('app', String(channelId))
   console.log(
     `[Orchestrator] routeMessageToAgents: channel=#${channel.name} msgId=${message.id} ` +
-      `sender=${message.senderName} agents=[${members.map((m) => m.agentId).join(',')}]`,
+      `sender=${message.senderName} members=[${sessions.map((m) => m.agentId).join(',')}]`,
   )
 
-  for (const member of members) {
-    const { agentId } = member
-
-    const binding = ensureChannelBinding(storage, channelId, channel.name, channel.projectId, agentId)
-    // Don't echo back to the session that posted it
-    if (message.senderBindingId != null ? message.senderBindingId === binding.id : message.senderType === 'agent' && message.senderId === agentId) continue
+  for (const binding of sessions) {
+    const { agentId } = binding
+    // An earlier delivery can yield while another turn reads this message.
+    if (!storage.hasWakeMessage(binding.id, message.id)) continue
     // A human spoke: agent-only follow-ups start counting again from zero.
     if (message.senderType === 'human') setFollowUps(storage, binding.id, 0)
 
     try {
-      await deliverBinding(storage, channelAdapter, binding)
+      await deliverScopedChat(storage, channelAdapter, binding)
     } catch (err) {
       console.error(`[Orchestrator] routeMessageToAgents error for agent ${agentId}:`, err)
     }
@@ -232,7 +224,17 @@ async function deliverToChannelSessions(channelId: number, message: ChannelMessa
  *
  * Reuses the workspace_id of any other (agent, project) binding when present.
  */
-async function provisionWorkspaceForBinding(agentId: number, projectId: number): Promise<number> {
+const provisioning = new Map<string, Promise<number>>()
+function provisionChatWorkspace(agentId: number, projectId: number): Promise<number> {
+  const key = projectId + '/' + agentId
+  const existing = provisioning.get(key)
+  if (existing) return existing
+  const work = provisionWorkspace(agentId, projectId).finally(() => provisioning.delete(key))
+  provisioning.set(key, work)
+  return work
+}
+
+async function provisionWorkspace(agentId: number, projectId: number): Promise<number> {
   const storage = _storage
   if (!storage) throw new Error('Orchestrator not initialised')
 
@@ -242,7 +244,7 @@ async function provisionWorkspaceForBinding(agentId: number, projectId: number):
   // the task (its own throwaway worktree, or — in 'shared' mode — whichever
   // workspace the user ran it in, often main), never the agent's permanent one.
   // Reusing it put the agent's channel sessions straight into main.
-  const peers = storage.listBindings({ agentId, projectId }).filter((b) => b.scopeKind !== 'task')
+  const peers = storage.listScopedChats({ agentId, projectId }).filter((b) => b.scopeKind !== 'task')
   const existingWs = peers.find((b) => b.workspaceId != null)?.workspaceId
   if (existingWs != null) return existingWs
 
@@ -255,7 +257,7 @@ async function provisionWorkspaceForBinding(agentId: number, projectId: number):
  * the message-router path (e.g. dispatchTask).
  */
 export async function ensureAgentWorktree(agentId: number, projectId: number): Promise<void> {
-  await provisionWorkspaceForBinding(agentId, projectId)
+  await provisionChatWorkspace(agentId, projectId)
 }
 
 /**
@@ -378,7 +380,7 @@ export async function provisionAgentWorkspace(
  * a card in the channel or thread. The provider's own default asks about nearly
  * everything, which left these sessions stuck. Task sessions keep the default.
  */
-function bindingModeId(agent: { provider: string; permissionMode: string }, binding: AgentBinding): string | undefined {
+function scopedModeId(agent: { provider: string; permissionMode: string }, binding: ScopedChat): string | undefined {
   if (agent.permissionMode) return agent.permissionMode
   if (binding.scopeKind !== 'app' && binding.scopeKind !== 'thread') return undefined
   try {
@@ -396,14 +398,14 @@ function bindingModeId(agent: { provider: string; permissionMode: string }, bind
  * The agent context every turn of a binding's chat starts with. It decides the
  * session's MCP servers, so all turns of one chat must pass the same one.
  */
-function bindingAgentContext(binding: AgentBinding): AgentMcpContext {
+function scopedAgentContext(binding: ScopedChat): AgentMcpContext {
   // App bindings are channel sessions (scopeKey = channel id), thread bindings
   // thread sessions in a channel. The channel is forwarded to taskboard so tools
   // that need the source channel derive it here instead of trusting a
   // (frequently wrong) model-supplied id. Without it, chat-flow treats the chat
   // as a direct one and leaves out workspace_chat. The thread scopes
   // workspace_chat to that thread.
-  const stream = _storage ? streamOfBinding(_storage, binding) : null
+  const stream = _storage ? streamOfChat(_storage, binding) : null
   return {
     agentId: binding.agentId,
     projectId: binding.projectId ?? undefined,
@@ -416,8 +418,8 @@ function bindingAgentContext(binding: AgentBinding): AgentMcpContext {
  * Post a system notice where a channel or thread session's people will see it
  * (its channel, or its thread). Task / IM bindings have nowhere to post.
  */
-function postBindingNotice(storage: Storage, binding: AgentBinding, content: string): void {
-  const stream = streamOfBinding(storage, binding)
+function postBindingNotice(storage: Storage, binding: ScopedChat, content: string): void {
+  const stream = streamOfChat(storage, binding)
   if (!stream) return
   const sysMsg = storage.createMessage({
     channelId: stream.channelId,
@@ -429,7 +431,7 @@ function postBindingNotice(storage: Storage, binding: AgentBinding, content: str
   publishChannelMessage(storage, sysMsg)
 }
 
-function bindingWhere(storage: Storage, stream: SessionStream): string {
+function chatLocation(storage: Storage, stream: SessionStream): string {
   const name = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
   return streamTarget(name, stream)
 }
@@ -440,20 +442,20 @@ function bindingWhere(storage: Storage, stream: SessionStream): string {
 const WAKE_MAX_MESSAGES = 30
 const WAKE_EXCERPT_MAX_CHARS = 4000
 
-/**
- * The unread messages to hand over in a channel wake-up prompt. Starting the
- * turn with them is a delivery like check_messages (the agent reads them first
- * thing), so the cursor moves to `lastId` once the turn has started — not
- * before, so a failed start leaves them unread.
- */
+type WakeBatch = { ids: number[]; omitted: number[]; claim: string }
+
 function collectWakeMessages(
   storage: Storage,
-  binding: AgentBinding,
+  binding: ScopedChat,
   channelName: string,
-): { messages: WakeMessages; lastId: number | null; files: FileUIPart[] } {
-  const stream = streamOfBinding(storage, binding)
+): { messages: WakeMessages; batch: WakeBatch; files: FileUIPart[] } {
+  const stream = streamOfChat(storage, binding)
   const unread = stream ? unreadIn(storage, binding.agentId, stream) : []
-  const shown = unread.slice(-WAKE_MAX_MESSAGES)
+  const { shown, omitted } = selectWakeMessages(unread, WAKE_MAX_MESSAGES)
+  const agent = storage.getAgent(binding.agentId)
+  const owner = stream?.kind === 'thread' ? storage.getThread(stream.rootMessageId)?.ownerAgentId : null
+  const ownerName = owner == null ? null : storage.getAgent(owner)?.name
+  const identity = agent ? `You are @${agent.name}.${ownerName ? ` Thread owner: @${ownerName}.` : ''}` : undefined
   const lines = shown.map((m) => {
     const body = m.content.length <= WAKE_EXCERPT_MAX_CHARS
       ? m.content
@@ -461,8 +463,8 @@ function collectWakeMessages(
     return formatChannelMessage(m, channelName, body)
   })
   return {
-    messages: { lines, omitted: unread.length - shown.length },
-    lastId: unread.length > 0 ? unread[unread.length - 1].id : null,
+    messages: { identity, lines, omitted: omitted.length },
+    batch: { ids: shown.map(m => m.id), omitted: omitted.map(m => m.id), claim: randomUUID() },
     files: wakeImages(shown),
   }
 }
@@ -486,12 +488,6 @@ function latestUniqueImages(files: FileUIPart[]): FileUIPart[] {
   return [...latest.values()].slice(-MAX_MESSAGE_IMAGES)
 }
 
-function markWakeDelivered(storage: Storage, binding: AgentBinding, lastId: number | null): void {
-  if (lastId == null) return
-  const stream = streamOfBinding(storage, binding)
-  if (stream) markReadIn(storage, binding.agentId, stream, lastId)
-}
-
 /** Main-channel messages a thread session's first prompt shows from just before its root. */
 const THREAD_CONTEXT_MESSAGES = 8
 
@@ -499,10 +495,10 @@ const THREAD_CONTEXT_MESSAGES = 8
  * Other running sessions of this agent in the same workspace — a thread session
  * shares its agent's workspace, so it is told who else may be changing files.
  */
-function busySiblings(storage: Storage, binding: AgentBinding): string[] {
+function busySiblings(storage: Storage, binding: ScopedChat): string[] {
   if (binding.workspaceId == null) return []
   return storage
-    .listBindings({ agentId: binding.agentId, status: 'active' })
+    .listScopedChats({ agentId: binding.agentId, status: 'active' })
     .filter((b) => b.id !== binding.id && b.workspaceId === binding.workspaceId)
     .map((b) => b.scopeKind === 'app'
       ? `your channel session in ${b.scopeDisplayName ?? 'a channel'}`
@@ -518,19 +514,19 @@ function busySiblings(storage: Storage, binding: AgentBinding): string[] {
  */
 function buildThreadTurnPrompt(
   storage: Storage,
-  binding: AgentBinding,
+  binding: ScopedChat,
   stream: Extract<SessionStream, { kind: 'thread' }>,
-): { prompt: string; lastId: number | null; files: FileUIPart[] } {
+): { prompt: string; batch: WakeBatch; files: FileUIPart[] } {
   const channelName = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
   const target = streamTarget(channelName, stream)
   const wake = collectWakeMessages(storage, binding, channelName)
   const busy = busySiblings(storage, binding)
-  if (binding.activeChatId != null) {
+  if (binding.firstStartedAt != null) {
     const followUp = getFollowUps(storage, binding.id)
     const prompt = followUp > 0
       ? buildPeerFollowUpPrompt(target, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
       : buildThreadWakePrompt(target, wake.messages, busy)
-    return { prompt, lastId: wake.lastId, files: wake.files }
+    return { prompt, batch: wake.batch, files: wake.files }
   }
   const excerpt = (m: ChannelMessage) => formatChannelMessage(
     m,
@@ -562,7 +558,7 @@ function buildThreadTurnPrompt(
   })
   // The first turn also sees the images on the message the thread is under.
   const files = root ? latestUniqueImages([...wakeImages([root]), ...wake.files]) : wake.files
-  return { prompt, lastId: wake.lastId, files }
+  return { prompt, batch: wake.batch, files }
 }
 
 /** Task sessions: how a human comment on the task reaches you and how to answer it. */
@@ -572,28 +568,10 @@ const TASK_COMMENT_PROMPT =
   'you have not read yet. Your chat text is not shown on the task, so put any answer the human should see ' +
   'there in comment_project_task.'
 
-async function startBindingChat(
-  binding: AgentBinding,
-  prompt: string,
-  workspaceId: number | null,
-  isRecovery: boolean,
-  files: FileUIPart[] = [],
-): Promise<number> {
+export function scopedTurnProfile(binding: ScopedChat) {
   const storage = _storage
-  if (!storage) throw new Error('Orchestrator not initialised')
-  if (binding.projectId == null) {
-    throw new Error(`binding ${binding.id} has no project_id — cannot start chat`)
-  }
-
-  const agent = storage.getAgent(binding.agentId)
-  if (!agent) throw new Error(`agent ${binding.agentId} not found for binding ${binding.id}`)
-
-  const isFirstStartup = binding.activeChatId == null && !isRecovery
-  console.log(
-    `[Orchestrator] startBindingChat: binding=${binding.id} scope=${binding.scopeDisplayName} ` +
-      `agent=${agent.name}(${agent.id}) firstStartup=${isFirstStartup} chatId=${binding.activeChatId ?? 'none'}`,
-  )
-
+  const agent = storage?.getAgent(binding.agentId)
+  if (!storage || !agent || binding.closedAt != null) throw new Error('Scoped chat unavailable')
   // The persona travels as session instructions, re-derived on EVERY start (not
   // just first startup) — providers bake instructions at session creation and
   // resume does not restore a previous value.
@@ -608,9 +586,8 @@ async function startBindingChat(
     if (taskHasSurfaces(Number(binding.scopeKey))) instructions += `\n\n${SURFACE_PROMPT}`
   }
 
-  const stream = streamOfBinding(storage, binding)
+  const stream = streamOfChat(storage, binding)
   const thread = stream?.kind === 'thread' ? storage.getThread(stream.rootMessageId) : null
-  let threadTitle: string | undefined
   if (stream?.kind === 'thread') {
     const channelName = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
     const ownerName = thread?.ownerAgentId != null ? storage.getAgent(thread.ownerAgentId)?.name ?? null : null
@@ -620,6 +597,39 @@ async function startBindingChat(
       ownerName,
       isOwner: thread?.ownerAgentId === binding.agentId,
     })}`
+  }
+  return { instructions, agentContext: scopedAgentContext(binding), env: resolveAgentEnv(agent) }
+}
+
+async function startScopedChat(
+  binding: ScopedChat,
+  prompt: string,
+  workspaceId: number | null,
+  isRecovery: boolean,
+  files: FileUIPart[] = [],
+  batch?: WakeBatch,
+  taskDelivery?: { id: string; beforeSend: () => void },
+): Promise<number> {
+  const storage = _storage
+  if (!storage) throw new Error('Orchestrator not initialised')
+  if (binding.projectId == null) {
+    throw new Error(`binding ${binding.id} has no project_id — cannot start chat`)
+  }
+
+  const agent = storage.getAgent(binding.agentId)
+  if (!agent) throw new Error(`agent ${binding.agentId} not found for binding ${binding.id}`)
+
+  const isFirstStartup = binding.firstStartedAt == null && !isRecovery
+  console.log(
+    `[Orchestrator] startScopedChat: binding=${binding.id} scope=${binding.scopeDisplayName} ` +
+      `agent=${agent.name}(${agent.id}) firstStartup=${isFirstStartup} chatId=${binding.id}`,
+  )
+
+  const { instructions } = scopedTurnProfile(binding)
+  const stream = streamOfChat(storage, binding)
+  let threadTitle: string | undefined
+  if (stream?.kind === 'thread') {
+    const channelName = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
     const root = storage.getChannelMessage(stream.rootMessageId)
     const excerpt = (root?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
     threadTitle = `#${channelName} thread${excerpt ? `: ${excerpt}` : ''}`
@@ -635,16 +645,16 @@ async function startBindingChat(
   const sessionTitle = scopedTask ? `#${scopedTask.number} ${scopedTask.title}` : (threadTitle ?? channelTitle)
   // A title only applies when the chat is created; sessions from before this
   // (or a channel renamed since) are brought in line here.
-  if (channelTitle && binding.activeChatId != null) {
+  if (sessionTitle) {
     const chats = getChatStorage()
-    if (chats && chats.getChatMeta(binding.activeChatId)?.title !== channelTitle) {
-      chats.updateChatConfig(binding.activeChatId, { title: channelTitle })
+    if (chats && chats.getChatMeta(binding.id)?.title !== sessionTitle) {
+      chats.updateChatConfig(binding.id, { title: sessionTitle })
     }
   }
 
   const messages: UIMessage[] = [
     {
-      id: randomUUID(),
+      id: taskDelivery?.id ?? randomUUID(),
       role: 'user',
       parts: [{ type: 'text', text: prompt }, ...files],
     },
@@ -662,19 +672,20 @@ async function startBindingChat(
   let ctx
   try {
     ctx = await runChatTurn({
-      chatId: binding.activeChatId ?? undefined,
+      chatId: binding.id,
+      requestId: taskDelivery?.id,
       messages,
       providerId: agent.provider,
       // An agent without a model (the hidden spec builders) runs on the provider's default.
       modelId: agent.model || undefined,
-      modeId: bindingModeId(agent, binding),
+      modeId: scopedModeId(agent, binding),
       thinkingLevel: agent.thinkingLevel || undefined,
       workspaceId: workspaceId ?? undefined,
       // A task's session reads as the task in the tree, not as its long first prompt.
       ...(sessionTitle ? { title: sessionTitle } : {}),
       env: resolveAgentEnv(agent),
       instructions,
-      agentContext: bindingAgentContext(binding),
+      agentContext: scopedAgentContext(binding),
     }, {
       // A channel or thread session blocked on an approval or a question raises
       // an inbox row (and a phone push) like a chat you started: nobody watches
@@ -682,13 +693,17 @@ async function startBindingChat(
       // their own task_needs_input.
       notifyInbox: binding.scopeKind === 'app' || binding.scopeKind === 'thread',
       onPart: watch.onPart,
+      beforeSend: batch ? () => storage.beginStream(binding.id, batch.ids, batch.claim) : taskDelivery?.beforeSend,
+      admission: taskDelivery ? 'idle-only' : undefined,
     })
+    if (batch) storage.finishStream(binding.id,batch.claim,batch.omitted,true)
   } catch (err) {
+    if (batch) storage.finishStream(binding.id,batch.claim,batch.omitted,false)
     console.error(
-      `[Orchestrator] startBindingChat: agent=${agent.name} binding=${binding.id} startChat FAILED:`,
+      `[Orchestrator] startScopedChat: agent=${agent.name} binding=${binding.id} startChat FAILED:`,
       err,
     )
-    storage.updateBinding(binding.id, { status: 'idle' })
+    storage.updateScopedChat(binding.id, { status: 'idle' })
     taskTurnStartedAt.delete(binding.id)
     emitProjectEvent(binding.projectId, {
       type: 'agent_status',
@@ -708,7 +723,7 @@ async function startBindingChat(
   }
 
   console.log(
-    `[Orchestrator] startBindingChat: binding=${binding.id} chat started chatId=${ctx.chatId}`,
+    `[Orchestrator] startScopedChat: binding=${binding.id} chat started chatId=${ctx.chatId}`,
   )
   if (stream?.kind === 'thread') emitThreadUpdated(storage, stream.rootMessageId)
   if (binding.scopeKind === 'task') recordTicketChat(storage, Number(binding.scopeKey), ctx.chatId)
@@ -720,7 +735,7 @@ async function startBindingChat(
  * What a binding's turn is watched for while it runs (provider errors, the
  * task's Linear / GitHub mirror) and what follows once it ends.
  */
-function watchAgentChat(binding?: AgentBinding): {
+function watchAgentChat(binding?: ScopedChat): {
   onPart: (part: RuntimeStreamPart) => void
   follow: (ctx: ChatTurn) => void
 } {
@@ -731,10 +746,11 @@ function watchAgentChat(binding?: AgentBinding): {
   const surfaceTaskId = binding?.scopeKind === 'task' ? Number(binding.scopeKey) : null
   const errors: string[] = []
   // A new chat's id arrives with the turn; parts before that wait for it.
-  let chatId: number | undefined = binding?.activeChatId ?? undefined
+  let chatId = binding?.id
   const early: RuntimeTextStreamPart[] = []
   const mirror = (id: number, part: RuntimeTextStreamPart): void => {
     try {
+      if (_storage?.taskGet(surfaceTaskId!)?.executionChatId !== id) return
       observeTaskChatPart(surfaceTaskId!, id, part)
     } catch (err) {
       console.warn('[Orchestrator] surface observer failed:', err instanceof Error ? err.message : err)
@@ -767,7 +783,7 @@ function watchAgentChat(binding?: AgentBinding): {
 
       const storage = _storage
       if (!storage) return
-      const binding = storage.getBindingByActiveChatId(ctx.chatId)
+      const binding = storage.getScopedChat(ctx.chatId)
       if (!binding) {
         console.warn(`[Orchestrator] agent turn: no binding for chatId=${ctx.chatId}`)
         return
@@ -806,9 +822,9 @@ function watchAgentChat(binding?: AgentBinding): {
           console.error('[Orchestrator] spec ticket turn-end hook failed:', err),
         )
       }
-      console.log(`[Orchestrator] agent turn: chatId=${ctx.chatId} finished, triggering handleBindingFinish`)
-      handleBindingFinish(binding.id).catch((err) => {
-        console.error('[Orchestrator] handleBindingFinish error:', err)
+      console.log(`[Orchestrator] agent turn: chatId=${ctx.chatId} finished, triggering handleScopedChatFinish`)
+      handleScopedChatFinish(binding.id).catch((err) => {
+        console.error('[Orchestrator] handleScopedChatFinish error:', err)
       })
     }).catch((err) => {
       console.error('[Orchestrator] agent turn follow-up error:', err)
@@ -822,34 +838,32 @@ function watchAgentChat(binding?: AgentBinding): {
 }
 
 /** Called by agent-recovery.ts on startup to resume an agent binding with a recovery prompt. */
-export async function wakeUpBindingForRecovery(bindingId: number): Promise<void> {
+export async function wakeUpChatForRecovery(executionChatId: number): Promise<void> {
   const storage = _storage
   if (!storage) return
-  const binding = storage.getBinding(bindingId)
+  const binding = storage.getScopedChat(executionChatId)
   if (!binding || (binding.scopeKind !== 'app' && binding.scopeKind !== 'thread')) return
 
-  const stream = streamOfBinding(storage, binding)
+  const stream = streamOfChat(storage, binding)
   const channel = stream ? storage.getChannel(stream.channelId) : null
   if (!stream || !channel) return
 
   let workspaceId = binding.workspaceId
   if (workspaceId == null) {
-    workspaceId = await provisionWorkspaceForBinding(binding.agentId, channel.projectId)
-    storage.updateBinding(binding.id, { workspaceId })
+    workspaceId = await provisionChatWorkspace(binding.agentId, channel.projectId)
+    storage.updateScopedChat(binding.id, { workspaceId })
   }
-  storage.updateBinding(binding.id, { status: 'active' })
+  storage.updateScopedChat(binding.id, { status: 'active' })
   // A thread session that never started gets its full first prompt instead.
-  if (stream.kind === 'thread' && binding.activeChatId == null) {
+  if (stream.kind === 'thread' && binding.firstStartedAt == null) {
     const turn = buildThreadTurnPrompt(storage, binding, stream)
-    const chatId = await startBindingChat(binding, turn.prompt, workspaceId, true, turn.files)
-    markWakeDelivered(storage, binding, turn.lastId)
-    storage.updateBinding(binding.id, { activeChatId: chatId, status: 'active' })
+    await startScopedChat(binding, turn.prompt, workspaceId, true, turn.files, turn.batch)
+    storage.updateScopedChat(binding.id, { firstStartedAt: Date.now() })
     return
   }
   const wake = collectWakeMessages(storage, binding, channel.name)
-  const chatId = await startBindingChat(binding, buildRecoveryPrompt(streamTarget(channel.name, stream), wake.messages), workspaceId, true, wake.files)
-  markWakeDelivered(storage, binding, wake.lastId)
-  storage.updateBinding(binding.id, { activeChatId: chatId, status: 'active' })
+  await startScopedChat(binding, buildRecoveryPrompt(streamTarget(channel.name, stream), wake.messages), workspaceId, true, wake.files, wake.batch)
+  storage.updateScopedChat(binding.id, { firstStartedAt: Date.now() })
 }
 
 // ---- Auto-compact ----
@@ -858,10 +872,10 @@ export async function wakeUpBindingForRecovery(bindingId: number): Promise<void>
  * Trigger a /compact command on an agent binding's chat to compress conversation history.
  * Used for providers that don't auto-compact (Claude, Codex).
  */
-async function triggerAutoCompact(binding: AgentBinding): Promise<void> {
+async function triggerAutoCompact(binding: ScopedChat): Promise<void> {
   const storage = _storage
   if (!storage) return
-  if (binding.activeChatId == null || binding.projectId == null) return
+  if (binding.firstStartedAt == null || binding.projectId == null) return
 
   const agent = storage.getAgent(binding.agentId)
   if (!agent) return
@@ -876,19 +890,19 @@ async function triggerAutoCompact(binding: AgentBinding): Promise<void> {
 
   try {
     const ctx = await runChatTurn({
-      chatId: binding.activeChatId,
+      chatId: binding.id,
       messages,
       providerId: agent.provider,
       // An agent without a model (the hidden spec builders) runs on the provider's default.
       modelId: agent.model || undefined,
-      modeId: bindingModeId(agent, binding),
+      modeId: scopedModeId(agent, binding),
       thinkingLevel: agent.thinkingLevel || undefined,
       workspaceId: binding.workspaceId ?? undefined,
       skipSnapshot: true,
       env: resolveAgentEnv(agent),
       // Same context as the session's own turns: anything else changes its MCP
       // servers, and with them the reuse fingerprint, rebuilding the session.
-      agentContext: bindingAgentContext(binding),
+      agentContext: scopedAgentContext(binding),
     })
 
     await ctx.ended
@@ -909,24 +923,24 @@ async function triggerAutoCompact(binding: AgentBinding): Promise<void> {
  * execution agent — no shared workspace), so the binding pins its own
  * workspace_id rather than reusing the agent's per-project one.
  */
-function ensureTaskBinding(
+function ensureTaskChat(
   storage: Storage,
   taskId: number,
   taskNumber: number,
   projectId: number,
   agentId: number,
   workspaceId: number | null,
-): AgentBinding {
+): ScopedChat {
   const sessionKey = `task-${taskId}-${agentId}`
-  const existing = storage.getBindingByScope('task', String(taskId), agentId)
+  const existing = storage.findScopedChat('task', String(taskId), agentId)
   if (existing) {
-    storage.updateBinding(existing.id, {
+    storage.updateScopedChat(existing.id, {
       workspaceId: existing.workspaceId ?? workspaceId ?? undefined,
       agentSessionId: sessionKey,
     })
-    return storage.getBinding(existing.id) ?? existing
+    return storage.getScopedChat(existing.id) ?? existing
   }
-  return storage.upsertBinding({
+  return storage.ensureScopedChat({
     agentId,
     scopeKind: 'task',
     scopeKey: String(taskId),
@@ -945,18 +959,18 @@ function ensureTaskBinding(
  * branch). Recorded as the spec's binding, so a comment on the spec wakes it.
  * Null when the spec has no change worktree.
  */
-export function attachSpecCoordinator(specId: number, agentId: number): AgentBinding | null {
+export function attachSpecCoordinator(specId: number, agentId: number): ScopedChat | null {
   const storage = _storage
   if (!storage) return null
   const spec = storage.taskGet(specId)
   if (!spec || spec.workspaceId == null || !storage.getWorkspace(spec.workspaceId)) return null
-  const binding = ensureTaskBinding(storage, spec.id, spec.number, spec.projectId, agentId, spec.workspaceId)
-  if (binding.workspaceId !== spec.workspaceId) storage.updateBinding(binding.id, { workspaceId: spec.workspaceId })
-  if (spec.bindingId !== binding.id || spec.assignedAgentId !== agentId) {
-    storage.taskUpdate(spec.id, { bindingId: binding.id, assignedAgentId: agentId }, { type: 'system', name: 'OperonSpec' })
+  const binding = ensureTaskChat(storage, spec.id, spec.number, spec.projectId, agentId, spec.workspaceId)
+  if (binding.workspaceId !== spec.workspaceId) storage.updateScopedChat(binding.id, { workspaceId: spec.workspaceId })
+  if (spec.executionChatId !== binding.id || spec.assignedAgentId !== agentId) {
+    storage.taskUpdate(spec.id, { executionChatId: binding.id, assignedAgentId: agentId }, { type: 'system', name: 'OperonSpec' })
     broadcastTask(storage, spec.id)
   }
-  return storage.getBinding(binding.id) ?? binding
+  return storage.getScopedChat(binding.id) ?? binding
 }
 
 /**
@@ -1071,47 +1085,9 @@ export async function dispatchProjectTask(
   // A sub-task's own worktree belongs under the conversation of the parent task's
   // agent, like the worktree of an external agent a chat dispatched: out of the
   // top of the tree, with the sub-task's session nested under that conversation.
-  if (!shared && !specParent && parentTask?.bindingId != null && workspace.originChatId == null) {
-    const parentChatId = storage.getBinding(parentTask.bindingId)?.activeChatId
+  if (!shared && !specParent && parentTask?.executionChatId != null && workspace.originChatId == null) {
+    const parentChatId = parentTask.executionChatId
     if (parentChatId != null) storage.setWorkspaceOriginChat(workspace.id, parentChatId)
-  }
-
-  const binding = ensureTaskBinding(
-    storage,
-    taskId,
-    task.number,
-    task.projectId,
-    assignedAgentId,
-    workspace.id,
-  )
-
-  storage.taskUpdate(
-    taskId,
-    {
-      status: 'in_progress',
-      assignedAgentId,
-      // A shared workspace's branch is not this task's: Done has nothing of its own to merge.
-      branchName: shared ? null : workspace.branchName,
-      workspaceId: workspace.id,
-      workspaceMode: mode,
-      bindingId: binding.id,
-    },
-    { type: 'agent', id: assignedAgentId, name: agent.name },
-  )
-  storage.taskAppendActivity(taskId, {
-    kind: 'dispatch',
-    actorType: 'system',
-    actorName: 'system',
-    body: shared ? `Dispatched to ${agent.name} in shared workspace ${workspace.name}` : `Dispatched to ${agent.name}`,
-    meta: shared
-      ? { agentId: assignedAgentId, workspaceMode: 'shared', workspaceId: workspace.id, workspaceName: workspace.name }
-      : { agentId: assignedAgentId, branch: workspace.branchName },
-  })
-  broadcastTask(storage, taskId)
-  // The first ticket under way puts the spec itself in progress.
-  if (specParent && specParent.status === 'todo') {
-    storage.taskUpdate(specParent.id, { status: 'in_progress' }, { type: 'system', name: 'system' })
-    broadcastTask(storage, specParent.id)
   }
 
   // A spec ticket carries its acceptance and interfaces in the description; the
@@ -1165,18 +1141,58 @@ export async function dispatchProjectTask(
     ...task.attachments,
     ...storage.taskListActivity(taskId).filter((a) => a.kind === 'comment').flatMap(activityAttachments),
   ].slice(0, 20))
-  await deliverToBinding(
-    storage,
-    {
-      binding,
-      injectNotification: () => taskPrompt,
-      wakePrompt: taskPrompt,
-      ensureWorkspace: () => Promise.resolve(workspace.id),
-      startChat: (prompt, workspaceId) => startBindingChat(binding, prompt, workspaceId, false, descriptionFiles),
-      files: descriptionFiles,
-    },
-    { logTag: 'TaskDispatch', debounceMs: DEBOUNCE_MS },
-  )
+  const store = getChatStorage()?.coordinators
+  if (!store) throw new Error('Task inbox unavailable')
+  const { binding, key } = store.write(() => {
+    const latest = storage.taskGet(taskId)
+    if (!latest || latest.assignedAgentId !== task.assignedAgentId || latest.executionChatId !== task.executionChatId) {
+      throw new Error('Task assignment changed while preparing workspace')
+    }
+    const binding = ensureTaskChat(
+      storage,
+      taskId,
+      task.number,
+      task.projectId,
+      assignedAgentId,
+      workspace.id,
+    )
+
+    storage.taskUpdate(
+      taskId,
+      {
+        status: 'in_progress',
+        assignedAgentId,
+        // A shared workspace's branch is not this task's: Done has nothing of its own to merge.
+        branchName: shared ? null : workspace.branchName,
+        workspaceId: workspace.id,
+        workspaceMode: mode,
+        executionChatId: binding.id,
+      },
+      { type: 'agent', id: assignedAgentId, name: agent.name },
+    )
+    const dispatch = storage.taskAppendActivity(taskId, {
+      kind: 'dispatch',
+      actorType: 'system',
+      actorName: 'system',
+      body: shared ? `Dispatched to ${agent.name} in shared workspace ${workspace.name}` : `Dispatched to ${agent.name}`,
+      meta: shared
+        ? { agentId: assignedAgentId, workspaceMode: 'shared', workspaceId: workspace.id, workspaceName: workspace.name }
+        : { agentId: assignedAgentId, branch: workspace.branchName },
+    })
+    const key = 'task/dispatch/' + dispatch.id
+    new AgentInbox(store.db).enqueue('task', binding.id, key, { notification: taskPrompt, files: descriptionFiles })
+    return { binding, key }
+  })
+  broadcastTask(storage, taskId)
+  // The first ticket under way puts the spec itself in progress.
+  if (specParent && specParent.status === 'todo') {
+    storage.taskUpdate(specParent.id, { status: 'in_progress' }, { type: 'system', name: 'system' })
+    broadcastTask(storage, specParent.id)
+  }
+
+  if (!await scheduleTask(store, binding.id, key)) {
+    throw new Error('Task dispatch was not confirmed')
+  }
 }
 
 /**
@@ -1201,9 +1217,9 @@ export async function maybeAutoDispatchTask(taskId: number): Promise<void> {
   // Already running? A live task binding (active/idle with a chat) means an
   // execution session exists — don't start a second one. A binding without a
   // worktree is not one: Done removed it, and a reopened task needs it back.
-  const existing = storage.getBindingByScope('task', String(taskId), task.assignedAgentId)
+  const existing = storage.findScopedChat('task', String(taskId), task.assignedAgentId)
   if (
-    existing?.activeChatId != null &&
+    existing?.firstStartedAt != null &&
     existing.workspaceId != null &&
     (existing.status === 'active' || existing.status === 'idle')
   ) {
@@ -1323,7 +1339,7 @@ async function handBackMergeConflict(task: Task, parent: Task, err: MergeConflic
   if (!storage) return { ok: false, reason: 'orchestrator not initialised' }
   const files = err.files.length > 0 ? err.files.join(', ') : 'unknown files'
   const agent = task.assignedAgentId != null ? storage.getAgent(task.assignedAgentId) : null
-  if (task.bindingId == null || !agent) {
+  if (task.executionChatId == null || !agent) {
     return {
       ok: false,
       reason: `Merging into ${parent.branchName} conflicts in ${files}, and no agent is assigned to resolve it — merge it by hand.`,
@@ -1338,8 +1354,8 @@ async function handBackMergeConflict(task: Task, parent: Task, err: MergeConflic
     meta: { event: 'merge.conflict', target: parent.branchName, files: err.files },
   })
   broadcastTask(storage, task.id)
-  await wakeTaskBinding(
-    task.bindingId,
+  await wakeTaskChat(
+    task.executionChatId,
     `Marking task #${task.number} done failed: merging your branch \`${task.branchName}\` into \`${parent.branchName}\` ` +
       `conflicts in ${files} — another ticket changed the same code. Merge \`${parent.branchName}\` into your branch, ` +
       `resolve the conflicts so both tickets' changes survive (never drop the other ticket's work), re-run the checks ` +
@@ -1372,7 +1388,7 @@ export async function landSpecTicket(
   } catch (err) {
     if (err instanceof MergeConflictError) {
       const handed = await handBackMergeConflict(task, parent, err)
-      if (handed.ok || task.bindingId == null || task.assignedAgentId == null) return handed
+      if (handed.ok || task.executionChatId == null || task.assignedAgentId == null) return handed
       onTicketSentBack(storage, parent.id, taskId)
       return { ok: false, reason: handed.reason, handedBack: true }
     }
@@ -1544,8 +1560,8 @@ function forgetWorkspace(storage: Storage, projectId: number, workspaceId: numbe
     storage.taskUpdate(task.id, { workspaceId: null }, { type: 'system', name: 'system' })
     broadcastTask(storage, task.id)
   }
-  for (const binding of storage.listBindings({ scopeKind: 'task', projectId })) {
-    if (binding.workspaceId === workspaceId) storage.updateBinding(binding.id, { workspaceId: null })
+  for (const binding of storage.listScopedChats({ scopeKind: 'task', projectId })) {
+    if (binding.workspaceId === workspaceId) storage.updateScopedChat(binding.id, { workspaceId: null })
   }
 }
 
@@ -1560,6 +1576,10 @@ function isParked(task: Task): boolean {
  * cancelled it — and an open spec brought back gets its change worktree again.
  */
 function onTaskChanged(before: Task, after: Task): void {
+  if (_storage && before.executionChatId != null && before.executionChatId !== after.executionChatId) {
+    const old = _storage.getChatScope(before.executionChatId)
+    if (old) void resetScopedChat(_storage,old,false).catch(err => console.warn('[task] Cannot stop old execution',err))
+  }
   if (!isParked(before) && isParked(after)) {
     void reclaimParkedTaskWorktree(after.id).catch((err) => console.warn(`[Cleanup] reclaim failed for task ${after.id}:`, err))
   } else if (isParked(before) && !isParked(after)) {
@@ -1574,8 +1594,8 @@ async function reclaimParkedTaskWorktree(taskId: number): Promise<void> {
   const task = storage.taskGet(taskId)
   if (!task || task.workspaceId == null) return
   stopDesignRun(task.id)
-  const binding = task.bindingId != null ? storage.getBinding(task.bindingId) : null
-  if (binding?.activeChatId != null) abortChat(binding.activeChatId)
+  const binding = task.executionChatId != null ? storage.getScopedChat(task.executionChatId) : null
+  if (binding?.firstStartedAt != null) abortChat(binding.id)
   await cleanupTaskWorktree(task.id)
 }
 
@@ -1617,7 +1637,7 @@ export async function restoreSpecWorktree(taskId: number): Promise<boolean> {
 /**
  * Wake an idle/offline task binding with a notification (e.g. a comment on its
  * task) — the local analog of Linear's "post a comment to resurrect the
- * session". Reuses deliverToBinding: injects into the running chat, or starts a
+ * session". Reuses deliverToChat: injects into the running chat, or starts a
  * fresh one with the notification as the prompt. Returns false if it couldn't
  * be woken.
  */
@@ -1625,10 +1645,10 @@ export async function restoreSpecWorktree(taskId: number): Promise<boolean> {
 export function stopTaskSession(taskId: number): boolean {
   const storage = _storage
   const task = storage?.taskGet(taskId)
-  const binding = task?.bindingId != null ? storage?.getBinding(task.bindingId) : null
-  if (!storage || !binding?.activeChatId) return false
-  const stopped = abortChat(binding.activeChatId)
-  if (stopped) storage.updateBinding(binding.id, { status: 'idle' })
+  const binding = task?.executionChatId != null ? storage?.getScopedChat(task.executionChatId) : null
+  if (!storage || !binding?.firstStartedAt) return false
+  const stopped = abortChat(binding.id)
+  if (stopped) storage.updateScopedChat(binding.id, { status: 'idle' })
   return stopped
 }
 
@@ -1641,45 +1661,98 @@ export function stopTaskSession(taskId: number): boolean {
 export async function detachTaskSession(taskId: number): Promise<void> {
   const storage = _storage
   const task = storage?.taskGet(taskId)
-  if (!storage || !task || task.bindingId == null) return
-  const binding = storage.getBinding(task.bindingId)
-  storage.taskUpdate(taskId, { bindingId: null }, { type: 'system', name: 'OperonSpec' })
-  if (binding) await resetBinding(storage, binding)
+  if (!storage || !task || task.executionChatId == null) return
+  const binding = storage.getScopedChat(task.executionChatId)
+  if (binding) await resetScopedChat(storage, binding, false)
+  else storage.taskUpdate(taskId, { executionChatId: null }, { type: 'system', name: 'OperonSpec' })
   broadcastTask(storage, taskId)
 }
 
-export async function wakeTaskBinding(bindingId: number, notification: string, files: FileUIPart[] = []): Promise<boolean> {
-  const storage = _storage
-  if (!storage) return false
-  const binding = storage.getBinding(bindingId)
-  if (!binding || binding.scopeKind !== 'task') return false
+// A task belongs to the execution that received it, even across restarts.
+const taskDrains = new Map<number, Promise<boolean>>()
+
+async function deliverTask(store: CoordinatorStore, chatId: number, key: string): Promise<boolean> {
+  const storage = store.storage
+  const inbox = new AgentInbox(store.db)
+  const id = randomUUID()
+  const [row] = inbox.claim('task', chatId, id, 1, { key })
+  if (!row) return false
+  let sending = false
+  const current = () => {
+    const chat = storage.getScopedChat(chatId)
+    const task = chat?.scopeKind === 'task' && chat.closedAt == null ? storage.taskGet(Number(chat.scopeKey)) : null
+    if (!chat || task?.executionChatId !== chatId || task.assignedAgentId !== chat.agentId) {
+      throw new Error('Task execution changed')
+    }
+    return chat
+  }
   try {
-    await deliverToBinding(
-      storage,
-      {
-        binding,
-        injectNotification: () => notification,
-        wakePrompt: notification,
-        ensureWorkspace: () => Promise.resolve(binding.workspaceId ?? null),
-        startChat: (prompt, workspaceId) => startBindingChat(binding, prompt, workspaceId, false, files),
-        files,
-      },
-      { logTag: 'TaskInbox', debounceMs: DEBOUNCE_MS },
-    )
-    return true
+    const { notification, files } = JSON.parse(row.payload) as { notification: string; files: FileUIPart[] }
+    const { deliverChatMessage } = await import('../ai/chat-delivery.js')
+    const result = await deliverChatMessage(chatId, {
+      id, role: 'user', parts: [{ type: 'text', text: notification }, ...files],
+    }, id, 'auto', current, mode => {
+      current()
+      if (!inbox.mark('task', chatId, id, mode)) throw new Error('Task message revoked')
+      sending = mode !== 'rejected'
+    }, async beforeSend => {
+      const binding = current()
+      storage.updateScopedChat(chatId, { status: 'active' })
+      await startScopedChat(binding, notification, binding.workspaceId ?? null, false, files, undefined, { id, beforeSend })
+      storage.updateScopedChat(chatId, { firstStartedAt: binding.firstStartedAt ?? Date.now() })
+    })
+    const state = result.delivery === 'unknown' ? 'uncertain' : result.delivery === 'cancelled' ? 'cancelled' : 'done'
+    inbox.settle('task', chatId, id, state)
+    return state === 'done'
   } catch (err) {
-    console.warn(`[TaskInbox] wakeTaskBinding failed for binding=${bindingId}:`, err)
+    if (store.db.open) inbox.settle('task', chatId, id, sending ? 'uncertain' : 'failed')
+    console.warn('[TaskInbox] Delivery failed', chatId, err)
     return false
   }
+}
+
+export function scheduleTask(store: CoordinatorStore, chatId: number, key: string) {
+  const previous = taskDrains.get(chatId) ?? Promise.resolve(true)
+  const run = () => deliverTask(store, chatId, key)
+  const next = previous.then(run, run).finally(() => {
+    if (taskDrains.get(chatId) === next) taskDrains.delete(chatId)
+  })
+  taskDrains.set(chatId, next)
+  return next
+}
+
+export function recoverTaskInbox(store: CoordinatorStore) {
+  const chats = new AgentInbox(store.db).recover('task')
+  const pending = store.db.prepare(`SELECT event_key FROM agent_inbox WHERE policy='task' AND recipient_node=''
+    AND recipient_chat_id=? AND state='pending' ORDER BY id`).pluck()
+  for (const chatId of chats) {
+    for (const key of pending.all(chatId) as string[]) {
+      void scheduleTask(store, chatId, key).catch(err => console.warn('[TaskInbox] Recovery failed', err))
+    }
+  }
+}
+
+export function wakeTaskChat(executionChatId: number, notification: string, files: FileUIPart[] = [],
+  source: string = randomUUID()): Promise<boolean> {
+  const store = getChatStorage()?.coordinators
+  if (!store || !_storage) return Promise.resolve(false)
+  const key = 'task/' + source
+  const queued = new AgentInbox(store.db).enqueue('task', executionChatId, key, { notification, files })
+  if (!queued) {
+    const state = store.db.prepare(`SELECT state FROM agent_inbox WHERE policy='task' AND event_key=?
+      AND recipient_chat_id=?`).pluck().get(key,executionChatId)
+    return Promise.resolve(state === 'done' || state === 'claimed' || state === 'pending')
+  }
+  return scheduleTask(store, executionChatId, key)
 }
 
 /**
  * Task bindings have no unread re-wake loop — a finished task turn simply
  * settles idle (so the assignee's live dot reflects it). Modeled as a
- * degenerate driver adapter: getUnreadCount is always 0, so handleBindingFinish
+ * degenerate driver adapter: getUnreadCount is always 0, so handleScopedChatFinish
  * takes the idle branch and onIdle emits the status event.
  */
-const taskFinishAdapter: BindingPlatformAdapter = {
+const taskFinishAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['task']),
   logTag: 'TaskInbox',
   buildInjectNotification: () => '',
@@ -1705,27 +1778,27 @@ const taskFinishAdapter: BindingPlatformAdapter = {
 /** The task's current agent session: its conversation, where it runs, and who runs it. */
 function taskSessionOf(storage: Storage, taskId: number): TaskSessionRef | null {
   const task = storage.taskGet(taskId)
-  if (!task || task.bindingId == null) return null
-  const binding = storage.getBinding(task.bindingId)
+  if (!task || task.executionChatId == null) return null
+  const binding = storage.getScopedChat(task.executionChatId)
   if (!binding) return null
-  return { chatId: binding.activeChatId ?? null, workspaceId: binding.workspaceId ?? null, agentId: binding.agentId }
+  return { chatId: binding.id, workspaceId: binding.workspaceId ?? null, agentId: binding.agentId }
 }
 
 /** A task turn the orchestrator started has settled: tell the user once, on the task. */
-function announceTaskTurn(binding: AgentBinding): void {
+function announceTaskTurn(binding: ScopedChat): void {
   const startedAt = taskTurnStartedAt.get(binding.id)
   taskTurnStartedAt.delete(binding.id)
   const storage = _storage
   if (startedAt == null || !storage) return
   const task = storage.taskGet(Number(binding.scopeKey))
   // A session the task was handed away from speaks for nobody.
-  if (!task || task.bindingId !== binding.id || task.archivedAt != null) return
+  if (!task || task.executionChatId !== binding.id || task.archivedAt != null) return
   // OperonSpec work announces its own gates; its tickets wait on reviewer agents.
   if (task.specStage != null || isReviewedTicket(storage, task.id)) return
   notifyTaskTurnFinished(
     storage,
     task,
-    { chatId: binding.activeChatId ?? null, workspaceId: binding.workspaceId ?? null, agentId: binding.agentId },
+    { chatId: binding.id, workspaceId: binding.workspaceId ?? null, agentId: binding.agentId },
     startedAt,
   )
 }
@@ -1738,11 +1811,11 @@ function announceTaskTurn(binding: AgentBinding): void {
  * agents spoke (the count is kept in the binding's metadata). Used at turn end
  * and by startup recovery.
  */
-export function planChannelRewake(binding: AgentBinding): boolean {
+export function planChannelRewake(binding: ScopedChat): boolean {
   const storage = _storage
   if (!storage) return true
   const agentId = binding.agentId
-  const stream = streamOfBinding(storage, binding)
+  const stream = streamOfChat(storage, binding)
   if (!stream) return false
   const unread = unreadIn(storage, agentId, stream)
   const plan = planRewake(unread, getFollowUps(storage, binding.id))
@@ -1752,7 +1825,7 @@ export function planChannelRewake(binding: AgentBinding): boolean {
   }
   if (plan.reason === 'nothing-new' && unread.length > 0) {
     // Only system notices are left — mark them read so they don't resurface.
-    markReadIn(storage, agentId, stream, unread[unread.length - 1].id)
+    markReadIn(storage, agentId, stream, unread.filter(m => m.senderType === 'system'))
   }
   // follow-up-limit: leave the agent messages unread; the next human message
   // wakes the agent and check_messages shows them then.
@@ -1765,14 +1838,14 @@ export function planChannelRewake(binding: AgentBinding): boolean {
  * Unread is the channel's per-agent unread queue; re-wake resumes the channel
  * session; a tripped breaker posts a system message; idle emits agent_status.
  */
-const channelAdapter: BindingPlatformAdapter = {
+const channelAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['app']),
   logTag: 'Orchestrator',
-  buildInjectNotification: (binding, count) => buildStreamNotification(binding, count),
+  buildInjectNotification: binding => buildStreamNotification(binding),
   ensureWorkspace: (binding) => {
     const projectId = binding.projectId
     if (projectId == null) return Promise.resolve(null)
-    return provisionWorkspaceForBinding(binding.agentId, projectId)
+    return provisionChatWorkspace(binding.agentId, projectId)
   },
   startChat: async (binding, workspaceId) => {
     const storage = _storage
@@ -1781,13 +1854,19 @@ const channelAdapter: BindingPlatformAdapter = {
     // The wake-up prompt is the messages themselves: nothing to "go check" (and
     // announce in the channel) before the agent can answer them.
     const wake = collectWakeMessages(storage, binding, name)
+    if (binding.firstStartedAt == null && wake.batch.ids.length < WAKE_MAX_MESSAGES) {
+      const before = wake.batch.ids[0]
+      wake.messages.earlier = storage.listMessages(Number(binding.scopeKey), {
+        before, limit: WAKE_MAX_MESSAGES - wake.batch.ids.length,
+      }).messages
+        .filter(m => !wake.batch.omitted.includes(m.id))
+        .map(m => formatChannelMessage(m, name, m.content.slice(0, WAKE_EXCERPT_MAX_CHARS)))
+    }
     const followUp = getFollowUps(storage, binding.id)
     const prompt = followUp > 0
       ? buildPeerFollowUpPrompt(`#${name}`, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
       : buildWakeUpPrompt(`#${name}`, wake.messages)
-    const chatId = await startBindingChat(binding, prompt, workspaceId, false, wake.files)
-    markWakeDelivered(storage, binding, wake.lastId)
-    return chatId
+    return startScopedChat(binding, prompt, workspaceId, false, wake.files, wake.batch)
   },
   getUnreadCount: (binding) => streamUnreadCount(binding),
   planRewake: (binding) => {
@@ -1810,27 +1889,22 @@ const channelAdapter: BindingPlatformAdapter = {
 
 // ---- Shared by the channel and thread adapters ----
 
-function streamUnreadCount(binding: AgentBinding): number {
+function streamUnreadCount(binding: ScopedChat): number {
   const storage = _storage
-  const stream = storage ? streamOfBinding(storage, binding) : null
-  return storage && stream ? unreadIn(storage, binding.agentId, stream).length : 0
+  const stream = storage ? streamOfChat(storage, binding) : null
+  return storage && stream ? unreadIn(storage, binding.agentId, stream).filter(canWake).length : 0
 }
 
-function buildStreamNotification(binding: AgentBinding, count: number): string {
+function buildStreamNotification(binding: ScopedChat): string {
   const storage = _storage
-  const stream = storage ? streamOfBinding(storage, binding) : null
-  if (!storage || !stream) {
-    return `[System notification: You have ${count} new message(s). Call check_messages to read them when you're ready.]`
-  }
-  // Read at send time (after the debounce), so the count matches what check_messages returns.
-  const unread = unreadIn(storage, binding.agentId, stream)
-  return (
-    `[System notification: You have ${unread.length || count} new message(s) in ${bindingWhere(storage, stream)}${describeSenders(unread)}. ` +
-    `Call check_messages to read them when you're ready.]`
-  )
+  const stream = storage ? streamOfChat(storage, binding) : null
+  if (!storage || !stream) return ''
+  const unread = unreadIn(storage, binding.agentId, stream).filter(canWake)
+  if (!unread.length) return ''
+  return `[System notification: ${unread.length} new message(s) in ${chatLocation(storage, stream)}${describeSenders(unread)}. Unread messages are available through check_messages.]`
 }
 
-function postBreakerNotice(binding: AgentBinding, unreadCount: number): void {
+function postBreakerNotice(binding: ScopedChat, unreadCount: number): void {
   const storage = _storage
   if (!storage) return
   const agentName = storage.getAgent(binding.agentId)?.name ?? `Agent ${binding.agentId}`
@@ -1848,27 +1922,26 @@ function postBreakerNotice(binding: AgentBinding, unreadCount: number): void {
  * channel messages before it; the workspace is the one the binding was created
  * with (its agent's shared workspace).
  */
-const threadAdapter: BindingPlatformAdapter = {
+const threadAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['thread']),
   logTag: 'Thread',
-  buildInjectNotification: (binding, count) => buildStreamNotification(binding, count),
+  buildInjectNotification: binding => buildStreamNotification(binding),
   ensureWorkspace: (binding) => {
     const projectId = binding.projectId
     if (projectId == null) return Promise.resolve(null)
-    const channelSession = _storage?.listBindings({ scopeKind: 'app', agentId: binding.agentId, projectId })
+    const channelSession = _storage?.listScopedChats({ scopeKind: 'app', agentId: binding.agentId, projectId })
       .find((b) => b.workspaceId != null)
     return channelSession?.workspaceId != null
       ? Promise.resolve(channelSession.workspaceId)
-      : provisionWorkspaceForBinding(binding.agentId, projectId)
+      : provisionChatWorkspace(binding.agentId, projectId)
   },
   startChat: async (binding, workspaceId) => {
     const storage = _storage
     if (!storage) throw new Error('Orchestrator not initialised')
-    const stream = streamOfBinding(storage, binding)
+    const stream = streamOfChat(storage, binding)
     if (stream?.kind !== 'thread') throw new Error(`binding ${binding.id} is not a thread session`)
     const turn = buildThreadTurnPrompt(storage, binding, stream)
-    const chatId = await startBindingChat(binding, turn.prompt, workspaceId, false, turn.files)
-    markWakeDelivered(storage, binding, turn.lastId)
+    const chatId = await startScopedChat(binding, turn.prompt, workspaceId, false, turn.files, turn.batch)
     return chatId
   },
   getUnreadCount: (binding) => streamUnreadCount(binding),
@@ -1896,30 +1969,13 @@ const threadAdapter: BindingPlatformAdapter = {
  * shared driver with the binding's adapter — kept so watchAgentChat can trigger
  * a finish by binding id without knowing about adapters.
  */
-export async function handleBindingFinish(bindingId: number): Promise<void> {
+export async function handleScopedChatFinish(executionChatId: number): Promise<void> {
   if (!_storage) return
   // Task turns drain through here too; the channel adapter ignores task scope, so
   // without this a finished task binding stayed 'active' forever.
-  const kind = _storage.getBinding(bindingId)?.scopeKind
+  const kind = _storage.getScopedChat(executionChatId)?.scopeKind
   const adapter = kind === 'task' ? taskFinishAdapter : kind === 'thread' ? threadAdapter : channelAdapter
-  await driverHandleFinish(_storage, adapter, bindingId)
-}
-
-/**
- * Tear down an agent's thread sessions in a channel (it left the channel, or
- * the channel is going away) and hand back the threads it owned there.
- */
-export async function dropThreadSessions(channelId: number, agentId: number | null): Promise<void> {
-  const storage = _storage
-  if (!storage) return
-  for (const thread of storage.listThreads(channelId, { limit: 100_000 })) {
-    for (const binding of storage.listBindingsForScope('thread', String(thread.rootMessageId))) {
-      if (agentId != null && binding.agentId !== agentId) continue
-      await resetBinding(storage, binding)
-      storage.deleteBinding(binding.id)
-    }
-  }
-  if (agentId != null) storage.releaseThreadsOwnedBy(channelId, agentId)
+  await driverHandleFinish(_storage, adapter, executionChatId)
 }
 
 // Re-export so unchanged callers compile — first-startup prompt constant is

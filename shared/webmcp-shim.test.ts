@@ -34,6 +34,12 @@ interface HostWebMcpApi {
   invoke(registrationId: string, inputJson: string, timeoutMs: number): Promise<string>
 }
 
+// The server typecheck also includes this jsdom test without the browser globals.
+const dom = globalThis as typeof globalThis & {
+  document: { modelContext: ModelContextApi }
+  Document: { prototype: { modelContext?: ModelContextApi } }
+}
+
 const HOST_SYM = Symbol.for('operon.webmcp')
 
 function getModelContext(): ModelContextApi {
@@ -41,7 +47,7 @@ function getModelContext(): ModelContextApi {
 }
 
 function getDocumentModelContext(): ModelContextApi {
-  return (document as Document & { modelContext: ModelContextApi }).modelContext
+  return dom.document.modelContext
 }
 
 function getHostApi(): HostWebMcpApi {
@@ -54,7 +60,7 @@ function runShim(): void {
 
 function cleanupGlobals(): void {
   delete (Navigator.prototype as unknown as Record<string, unknown>).modelContext
-  delete (Document.prototype as unknown as Record<string, unknown>).modelContext
+  delete dom.Document.prototype.modelContext
   delete (navigator as unknown as Record<string, unknown>).modelContext
   delete (globalThis as Record<symbol, unknown>)[HOST_SYM]
 }

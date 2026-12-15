@@ -4,6 +4,8 @@ import { useSessionPanelStore } from "./session-panel-store"
 import type { MainView } from "./navigation-store"
 import {
   BOTTOM_PANEL_DEFAULT_HEIGHT,
+  BOT_PANEL_DEFAULT_WIDTH,
+  COORDINATOR_PANEL_DEFAULT_WIDTH,
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
   RIGHT_PANEL_DEFAULT_WIDTH,
   STORAGE_KEY,
@@ -31,6 +33,8 @@ interface AppShellState {
   /** Workspace the live open state belongs to; null until the shell first binds one. */
   panelWorkspaceKey: string | null
   rightPanelWidth: number
+  botPanelWidth: number
+  coordinatorPanelWidth: number
   bottomPanelHeight: number
   /** When true the right panel takes over the center column area. */
   rightPanelExpanded: boolean
@@ -96,6 +100,8 @@ interface AppShellActions {
   toggleRightPanel: () => void
   toggleBottomPanel: () => void
   setRightPanelWidth: (width: number) => void
+  setBotPanelWidth: (width: number) => void
+  setCoordinatorPanelWidth: (width: number) => void
   setBottomPanelHeight: (height: number) => void
   toggleRightPanelExpanded: () => void
   toggleWorkspaceTree: (tabId: string) => void
@@ -126,6 +132,8 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       panelsOpenByWorkspace: {},
       panelWorkspaceKey: null,
       rightPanelWidth: RIGHT_PANEL_DEFAULT_WIDTH,
+      botPanelWidth: BOT_PANEL_DEFAULT_WIDTH,
+      coordinatorPanelWidth: COORDINATOR_PANEL_DEFAULT_WIDTH,
       bottomPanelHeight: BOTTOM_PANEL_DEFAULT_HEIGHT,
       rightPanelExpanded: false,
       sidebarCollapsed: false,
@@ -162,8 +170,9 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
         const { [workspaceKey]: restored, ...parked } = state.panelsOpenByWorkspace
         const { rightPanelOpen: right, bottomPanelOpen: bottom } = state
         set({
-          panelsOpenByWorkspace: right || bottom ? { ...parked, [leaving]: { right, bottom } } : parked,
+          panelsOpenByWorkspace: right || bottom || leaving.startsWith("coordinator/") ? { ...parked, [leaving]: { right, bottom } } : parked,
           panelWorkspaceKey: workspaceKey,
+          rightPanelExpanded: false,
           bottomPanelOpen: restored?.bottom ?? false,
         })
         // Through the setter, so the same rules hold as for any other open or close.
@@ -173,6 +182,8 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
       toggleRightPanel: () => get().setRightPanelOpen(!get().rightPanelOpen),
       toggleBottomPanel: () =>
         set((s) => ({ bottomPanelOpen: !s.bottomPanelOpen })),
+      setBotPanelWidth: (botPanelWidth) => set({ botPanelWidth }),
+      setCoordinatorPanelWidth: (coordinatorPanelWidth) => set({ coordinatorPanelWidth }),
       setRightPanelWidth: (rightPanelWidth) => set({ rightPanelWidth }),
       setBottomPanelHeight: (bottomPanelHeight) => set({ bottomPanelHeight }),
       toggleRightPanelExpanded: () =>
@@ -240,6 +251,8 @@ export const useAppShellStore = create<AppShellState & AppShellActions>()(
         panelsOpenByWorkspace: s.panelsOpenByWorkspace,
         panelWorkspaceKey: s.panelWorkspaceKey,
         rightPanelWidth: s.rightPanelWidth,
+        botPanelWidth: s.botPanelWidth,
+        coordinatorPanelWidth: s.coordinatorPanelWidth,
         bottomPanelHeight: s.bottomPanelHeight,
         skipSideChatCloseConfirm: s.skipSideChatCloseConfirm,
         sidebarFocus: s.sidebarFocus,

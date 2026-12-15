@@ -26,6 +26,7 @@ export interface ClaudeRuntimeSettings {
   includePartialMessages: boolean
   enableFileCheckpointing: boolean
   allowDangerouslySkipPermissions: boolean
+  coordinationOnly?: boolean
   allowedTools?: string[]
   disallowedTools?: string[]
   mcpServers?: Record<string, McpServerConfig>

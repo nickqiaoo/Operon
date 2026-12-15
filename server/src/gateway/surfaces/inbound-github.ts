@@ -6,7 +6,7 @@ import type {
 } from '../../storage/interface.js'
 import type { Task } from '../../types/task.js'
 import { getSaasConfig } from '../../gateway/saas/config.js'
-import { completeTaskAfterHumanReview, wakeTaskBinding } from '../../services/channel/agent-orchestrator.js'
+import { completeTaskAfterHumanReview, wakeTaskChat } from '../../services/channel/agent-orchestrator.js'
 import { handlePermissionResponse } from '../../services/ai/approval.js'
 import { notifyTaskStatusChange } from '../../services/notification-service.js'
 import { broadcastTask } from '../../services/task-events.js'
@@ -216,16 +216,16 @@ export async function handleGithubEvent(storage: Storage, meta: InboundMeta, pay
   if (pending.length > 0) {
     let resolved = 0
     for (const a of answersFor(pending, text)) {
-      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId)) resolved += 1
+      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId, 'github')) resolved += 1
       storage.surfacePendingDelete(a.approvalId)
     }
     if (resolved > 0) return
   }
-  if (task.bindingId == null) {
+  if (task.executionChatId == null) {
     await createIssueComment(repo, number, 'My session for this task has ended on the machine that opened it. Delegate the issue again in Linear to continue.').catch(() => undefined)
     return
   }
   const where = location?.path ? ` on \`${location.path}\`${location.line != null ? ` line ${String(location.line)}` : ''}` : ''
   const hunk = location?.diffHunk ? `\n\n\`\`\`diff\n${lastLines(location.diffHunk, 12)}\n\`\`\`` : ''
-  await wakeTaskBinding(task.bindingId, `From ${authorName} on GitHub pull request #${number}${where}:${hunk}\n\n${text}`)
+  await wakeTaskChat(task.executionChatId, `From ${authorName} on GitHub pull request #${number}${where}:${hunk}\n\n${text}`)
 }

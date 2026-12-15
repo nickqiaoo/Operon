@@ -22,6 +22,26 @@ export interface RunMigrationsOptions {
 
 const MIGRATION_FILE_PATTERN = /^\d{4}_[a-z0-9_]+\.sql$/
 
+// One release migration replaced these, which only ever ran on development
+// builds. A database that ran all of them already has its schema.
+const SQUASHED = {
+  version: '0038_projects_and_bots',
+  replaces: [
+    '0038_coordinators',
+    '0039_thread_delivery',
+    '0040_chat_inbox',
+    '0041_inbox_upgrade',
+    '0042_unified_delivery',
+    '0043_im_connections',
+    '0044_triggers',
+    '0045_assistant_archive',
+    '0046_trigger_queue_indexes',
+    '0047_retire_assistant_archive',
+    '0048_pull_watches',
+    '0049_coordinator_chat_indexes',
+  ],
+}
+
 const SCHEMA_MIGRATIONS_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS schema_migrations (
     version TEXT PRIMARY KEY,
@@ -92,14 +112,27 @@ export function runMigrations(db: Database.Database, options: RunMigrationsOptio
     'INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)'
   )
 
+  const migrations = loadMigrationFiles(migrationsDir)
   const applyMigration = db.transaction((migration: MigrationFile) => {
     db.exec(migration.sql)
     insertAppliedMigration.run(migration.version, migration.checksum, Date.now())
   })
 
-  const migrations = loadMigrationFiles(migrationsDir)
+  let backedUp = false
   for (const migration of migrations) {
     const appliedChecksum = appliedChecksums.get(migration.version)
+    if (!appliedChecksum && migration.version === SQUASHED.version) {
+      const missing = SQUASHED.replaces.filter((v) => !appliedChecksums.has(v))
+      if (missing.length === 0) {
+        insertAppliedMigration.run(migration.version, migration.checksum, Date.now())
+        continue
+      }
+      if (missing.length < SQUASHED.replaces.length) {
+        throw new Error(
+          `Database has unreleased development migrations applied partially (missing ${missing.join(', ')}). Use a fresh database.`
+        )
+      }
+    }
     if (appliedChecksum) {
       if (appliedChecksum !== migration.checksum) {
         throw new Error(
@@ -108,6 +141,15 @@ export function runMigrations(db: Database.Database, options: RunMigrationsOptio
       }
       continue
     }
-    applyMigration(migration)
+    // This upgrade drops agent bindings and the retired Assistant's tables.
+    const needsSnapshot = migration.version === SQUASHED.version
+    if (!backedUp && needsSnapshot && appliedRows.length && !db.memory && db.name) {
+      // Snapshot includes WAL pages. A failed backup must stop the upgrade.
+      const backup = db.name + '.pre-0038-' + Date.now() + '.sqlite'
+      fs.closeSync(fs.openSync(backup, 'wx', 0o600))
+      db.prepare('VACUUM INTO ?').run(backup)
+      backedUp = true
+    }
+    applyMigration.immediate(migration)
   }
 }

@@ -98,7 +98,8 @@ async function openMobileSpec(page: Page) {
   })
   await page.setViewportSize({ width: 375, height: 812 })
   await page.reload()
-  await page.locator('header').getByRole('button').first().click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Chats', exact: true }).click()
+  await page.getByRole('button', { name: /Test Project.*main/ }).click()
   await page.getByRole('button', { name: 'Post navigation', exact: true }).click()
   await expect(page.getByTestId('mobile-spec-page')).toBeVisible()
 }
@@ -135,7 +136,7 @@ test('phone Spec sessions preserve discussion drafts and use scoped agent conver
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await screen.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(screen).toHaveCount(0)
-  await expect(page.locator('header')).toContainText('main')
+  await expect(page.getByRole('button', { name: /Test Project.*main/ })).toBeVisible()
   // Local-only payload for validating the same screen inside the native shell.
   writeFileSync('/tmp/xui-mobile-spec-fixture.json', JSON.stringify({ spec, tree, main }))
 })

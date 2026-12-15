@@ -12,6 +12,7 @@ import {
   waitForChatTurnIdle,
   type ChatTurnStatus,
 } from './chat-turn-lifecycle.js'
+import { listPendingApprovals, observePendingInputPart } from './chat-pending-input.js'
 import { TurnStream } from './turn-stream.js'
 
 const finish = (chatId: number, turnId: string) => emitChatTurnFinished({ chatId, turnId, status: 'completed' })
@@ -34,6 +35,20 @@ describe('chat turn startup admission', () => {
     finish(702, 'other')
     expect(isChatTurnBusy(701)).toBe(false)
   })
+})
+
+it('clears approvals on a silent abort only when the last turn ends', () => {
+  beginChatTurn(703, 'old')
+  markChatTurnReady(703, 'old')
+  beginChatTurn(703, 'new')
+  observePendingInputPart(703, {
+    type: 'tool-approval-request', approvalId: 'question',
+    toolCall: { type: 'tool-call', toolCallId: 'tool', toolName: 'wait', input: {}, dynamic: true },
+  }, { userFacing: true })
+  emitChatTurnFinished({ chatId: 703, turnId: 'old', status: 'cancelled' })
+  expect(listPendingApprovals(703)).toHaveLength(1)
+  emitChatTurnFinished({ chatId: 703, turnId: 'new', status: 'cancelled' })
+  expect(listPendingApprovals(703)).toHaveLength(0)
 })
 
 describe('waitForChatTurnIdle', () => {

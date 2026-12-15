@@ -1,7 +1,7 @@
 // Client mirror of server/src/types/task.ts (project-level "local Linear" tasks).
 // Kept in sync by hand — the server is the source of truth.
 
-import type { BindingStatus } from './channel'
+import type { ScopedChatStatus } from './channel'
 
 import type { SpecProgress, SpecStage, SpecTicketState } from '@shared/spec'
 
@@ -63,14 +63,16 @@ export interface Task {
   assignedAgentId: number | null
   assignedAgent?: TaskAgentSummary | null
   /** The task's own session, or an active ticket session for a Spec parent. */
-  executionStatus?: BindingStatus | null
+  executionStatus?: ScopedChatStatus | null
   executionAgent?: TaskAgentSummary | null
   parentTaskId: number | null
+  sourceChatId?: number | null
+  sourceChat?: import("@shared/spec").SpecChatRef | null
   sourceChannelId: number | null
   sourceMessageId: number | null
   branchName: string | null
   workspaceId: number | null
-  bindingId: number | null
+  executionChatId: number | null
   /** OperonSpec parent: where the spec stands; null for every other task. */
   specStage: SpecStage | null
   /** OperonSpec ticket: sibling task ids that must finish before this one can start. */
@@ -170,7 +172,7 @@ export interface TaskDetail extends Task {
   children: TaskListItem[]
   surfaces: TaskSurface[]
   /** Status of the task's own execution session (null if never dispatched). */
-  executionStatus?: BindingStatus | null
+  executionStatus?: ScopedChatStatus | null
 }
 
 export interface CreateTaskInput {
@@ -202,7 +204,7 @@ export interface UpdateTaskInput {
   parentTaskId?: number | null
   branchName?: string | null
   workspaceId?: number | null
-  bindingId?: number | null
+  executionChatId?: number | null
   labelIds?: number[]
 }
 

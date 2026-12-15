@@ -11,6 +11,7 @@ import { OpenWithMenu } from "../OpenWithMenu"
 import { ResizeHandle } from "../ResizeHandle"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useTabsStore } from "@/stores/tabs-store"
+import type { PreviewLink } from "@/lib/markdown-preview-link"
 import { basename } from "@/lib/workspace-files"
 import {
   closePreviewFile,
@@ -42,6 +43,7 @@ interface WorkspaceBrowserTabProps {
   openPaths?: string[]
   recentPaths?: string[]
   gotoLine?: number
+  gotoHeading?: string
   gotoNonce?: number
 }
 
@@ -64,6 +66,7 @@ export function WorkspaceBrowserTab({
   openPaths,
   recentPaths,
   gotoLine,
+  gotoHeading,
   gotoNonce,
 }: WorkspaceBrowserTabProps) {
   const intl = useIntl()
@@ -88,9 +91,10 @@ export function WorkspaceBrowserTab({
   const [toolbarEndSlot, setToolbarEndSlot] = useState<HTMLDivElement | null>(null)
   // Git badges in the tree, against the same base as the preview's diff. The
   // repo watcher keeps them (and the diffs) current as files change on disk.
-  useGitRepoInvalidation(rootPath)
-  const changedFiles = useChangedFiles(rootPath, true)
-  const diffAvailable = useDiffBase(rootPath, true).available
+  const git = useTabsStore(s => !s.coordinator || s.coordinator.cwd !== rootPath || !!s.coordinator.git)
+  useGitRepoInvalidation(git ? rootPath : null)
+  const changedFiles = useChangedFiles(rootPath, git)
+  const diffAvailable = useDiffBase(rootPath, git).available
   const diffEnabled = useFilePreviewDiffStore((s) => s.enabled)
   const setDiffEnabled = useFilePreviewDiffStore((s) => s.setEnabled)
   // `+28 -10` beside changed files, only while the preview shows the diff.
@@ -121,7 +125,8 @@ export function WorkspaceBrowserTab({
 
   const files = previewFilesOf({ selectedPath, openPaths, recentPaths })
 
-  const showFile = (absolutePath: string) => {
+  const showFile = (target: string | PreviewLink) => {
+    const absolutePath = typeof target === "string" ? target : target.path
     updateTab(panelId, tabId, {
       title: basename(absolutePath),
       payload: {
@@ -129,6 +134,11 @@ export function WorkspaceBrowserTab({
         rootPath,
         selectedPath: absolutePath,
         ...openPreviewFile(files, absolutePath),
+        ...(typeof target !== "string" && {
+          gotoLine: target.line,
+          gotoHeading: target.heading,
+          gotoNonce: (gotoNonce ?? 0) + 1,
+        }),
       },
     })
   }
@@ -225,12 +235,18 @@ export function WorkspaceBrowserTab({
     // @container: the toolbar drops labels / history arrows when the panel is narrow.
     <div data-find-scope className="@container flex h-full min-h-0 flex-col">
       {files.openPaths.length > 1 && (
-        <PreviewFileStrip
-          openPaths={files.openPaths}
-          selectedPath={selectedPath}
-          onSelect={showFile}
-          onClose={closeFile}
-        />
+        <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 gap-0.5 pl-2 @min-[640px]:hidden">
+            {backButton}
+            {forwardButton}
+          </div>
+          <PreviewFileStrip
+            openPaths={files.openPaths}
+            selectedPath={selectedPath}
+            onSelect={showFile}
+            onClose={closeFile}
+          />
+        </div>
       )}
       <div className="flex h-10 shrink-0 items-center gap-1.5 px-2">
         <div ref={setToolbarSlot} className="flex min-w-0 flex-1 items-center gap-1.5" />
@@ -268,7 +284,9 @@ export function WorkspaceBrowserTab({
                   selectedPath={path}
                   rootPath={rootPath}
                   active={isSelected}
+                  onOpenLink={showFile}
                   gotoLine={isSelected ? gotoLine : undefined}
+                  gotoHeading={isSelected ? gotoHeading : undefined}
                   gotoNonce={isSelected ? gotoNonce : undefined}
                   reloadNonce={previewReloadNonce}
                   toolbarSlot={toolbarSlot}
@@ -375,7 +393,7 @@ function PreviewFileStrip({
       onWheel={(e) => {
         if (scrollRef.current != null && e.deltaX === 0) scrollRef.current.scrollLeft += e.deltaY
       }}
-      className="relative flex h-10 shrink-0 items-center gap-1 overflow-x-auto px-2"
+      className="relative flex h-10 min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2"
       style={{ scrollbarWidth: "none" }}
     >
       {openPaths.map((path, index) => {

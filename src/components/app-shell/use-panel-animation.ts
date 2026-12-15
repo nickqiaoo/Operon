@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import {
   cubicBezier,
+  motionValue,
   useMotionValue,
   useMotionValueEvent,
   useTransform,
@@ -13,6 +14,8 @@ interface PanelAnimationOptions {
   size: number
   /** Whether the panel should currently be open. */
   isVisible: boolean
+  /** Restore the destination layout immediately when navigating between panel owners. */
+  ownerKey?: string
 }
 
 interface PanelAnimationResult {
@@ -42,6 +45,9 @@ interface PanelAnimationResult {
 }
 
 const panelEase = cubicBezier(0.22, 1, 0.36, 1)
+// The leading edge is already visible when changing layouts. Ease in too,
+// otherwise the first painted step jumps by a third of the width difference.
+const resizeEase = cubicBezier(0.32, 0, 0.22, 1)
 /** Longest step one frame may take: a 60Hz frame plus slack, so normal frames keep real time. */
 const MAX_FRAME_STEP_MS = 20
 
@@ -57,36 +63,27 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 export function usePanelAnimation({
   size,
   isVisible,
+  ownerKey,
 }: PanelAnimationOptions): PanelAnimationResult {
   const progress = useMotionValue(isVisible ? 1 : 0)
   const animatedSize = useTransform(progress, (p) => clamp01(p) * size)
 
-  useEffect(() => {
-    const from = progress.get()
-    const to = isVisible ? 1 : 0
-    if (from === to) return
-    // Our own frame loop instead of motion's `animate`, which is time-based: a
-    // toggle that also mounts a page (Board: ~100ms of render, then a ~30ms
-    // frame) dropped every frame of the 220ms tween, so it painted the start
-    // and then ~70% of the way in one step — the Board "lurched" left as the
-    // panel made way. Each frame here advances at most one frame's worth of
-    // time, so a blocked main thread stretches the animation instead of
-    // skipping it.
-    let elapsed = 0
-    let last: number | null = null
-    let frame = requestAnimationFrame(function step(now) {
-      if (last != null) elapsed += Math.min(now - last, MAX_FRAME_STEP_MS)
-      last = now
-      const t = Math.min(1, elapsed / (PANEL_ANIMATION_DURATION * 1000))
-      progress.set(from + (to - from) * panelEase(t))
-      if (t < 1) frame = requestAnimationFrame(step)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [isVisible, progress])
-
   const [isMounted, setIsMounted] = useState(
     () => isVisible || progress.get() > 0
   )
+  const previousOwner = useRef(ownerKey)
+  useLayoutEffect(() => {
+    const to = isVisible ? 1 : 0
+    if (previousOwner.current !== ownerKey) {
+      previousOwner.current = ownerKey
+      progress.set(to)
+      // Navigation can interrupt an opening before its first frame.
+      setIsMounted(isVisible)
+      return
+    }
+    return tweenPanelValue(progress, to)
+  }, [isVisible, ownerKey, progress])
+
   // Opening mounts right away, in the render that opened it. Left to the
   // progress listener below, it re-rendered on the first frame of the slide:
   // a long task, and one that committed this panel's new size a frame ahead of
@@ -109,4 +106,51 @@ export function usePanelAnimation({
     animatedSize,
     progress,
   }
+}
+
+// The panel and its portalled content live in different React subtrees.
+export const rightPanelResizing = motionValue(false)
+
+function tweenPanelValue(value: MotionValue<number>, to: number, resizing?: MotionValue<boolean>) {
+  const from = value.get()
+  if (from === to) return
+  // Our own frame loop instead of motion's `animate`, which is time-based: a
+  // toggle that also mounts a page (Board: ~100ms of render, then a ~30ms
+  // frame) dropped every frame of the 220ms tween, so it painted the start
+  // and then ~70% of the way in one step — the Board "lurched" left as the
+  // panel made way. Each frame here advances at most one frame's worth of
+  // time, so a blocked main thread stretches the animation instead of
+  // skipping it.
+  const ease = resizing ? resizeEase : panelEase
+  resizing?.set(true)
+  let elapsed = 0
+  let last: number | null = null
+  let frame = requestAnimationFrame(function step(now) {
+    if (last != null) elapsed += Math.min(now - last, MAX_FRAME_STEP_MS)
+    last = now
+    const t = Math.min(1, elapsed / (PANEL_ANIMATION_DURATION * 1000))
+    value.set(from + (to - from) * ease(t))
+    if (t < 1) frame = requestAnimationFrame(step)
+    else resizing?.set(false)
+  })
+  return () => {
+    cancelAnimationFrame(frame)
+    resizing?.set(false)
+  }
+}
+
+/** Animate changes between tab layouts. Drags and workspace navigation stay immediate. */
+export function usePanelTargetWidth(width: number, layout: string, ownerKey?: string) {
+  const target = useMotionValue(width)
+  const previous = useRef({ layout, ownerKey })
+  useLayoutEffect(() => {
+    const from = previous.current
+    previous.current = { layout, ownerKey }
+    if (ownerKey && ownerKey === from.ownerKey && layout !== from.layout &&
+        !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      return tweenPanelValue(target, width, rightPanelResizing)
+    }
+    target.set(width)
+  }, [width, layout, ownerKey, target])
+  return target
 }

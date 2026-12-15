@@ -81,6 +81,8 @@ const buildStructuralKey = (params: HostSessionOptions): string =>
     // conversation id in its URL; reusing a session with a different map would
     // silently leave the agent connected to the wrong persistent kernel.
     mcpServers: params.mcpServers ?? {},
+    coordinationOnly: params.coordinationOnly,
+    privateMemory: params.privateMemory,
     // Each provider's own options block is baked in at creation too (Codex's
     // disabled servers and sandbox, OpenCode's caller tag).
     codex: params.codex ?? {},

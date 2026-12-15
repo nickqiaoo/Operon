@@ -14,6 +14,11 @@ import { TERMINAL_CLI_LAUNCH } from "@/lib/terminal-clis"
 import { rememberChatProvider } from "@/lib/new-chat"
 import { useEditorStore } from "@/stores/editor-store"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
+import { ChatProjectControls } from "@/components/coordinator/ChatProjectControls"
+import { chatKey } from "@/lib/chat-ref"
+import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
+import { useLogicalProjects } from "@/lib/coordinator-queries"
+import { projectOfChat } from "@/lib/coordinator-navigation"
 
 /**
  * The workspace header slot of SpecPage: breadcrumbs row + editor tab strip.
@@ -68,6 +73,10 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
   const activeTabNodeId = activeTab?.nodeId ?? (activeNodeId ?? undefined)
   const parentChat = useChatParent(activeChatId, activeTabNodeId)
   const parentTitle = parentChat ? fileCitationsToText(parentChat.title) || "Parent conversation" : null
+  // A Project origin replaces Parent, including for a thread on a paired machine.
+  const { projects: logicalProjects } = useLogicalProjects()
+  const hasOrigin = useCoordinatorUiStore((s) => activeChatId != null && s.threadOrigins[chatKey({ chatId: activeChatId, nodeId: activeTabNodeId })] != null)
+  const inProject = hasOrigin || (activeChatId != null && projectOfChat(logicalProjects, activeChatId, activeTabNodeId) != null)
 
   return (
     <>
@@ -114,7 +123,10 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
             Session and the panel toggles read as one row of 24px buttons 2px
             apart (as in the right panel's strip). */}
         <div className="no-drag mr-0.5 flex shrink-0 items-center gap-0.5">
-          {parentChat && (
+          {activeChatId != null && activeTab?.type === "chat" && (
+            <ChatProjectControls nodeId={activeTabNodeId} chatId={activeChatId} isAgentChat={activeTab.isSubAgent === true || parentChat != null} />
+          )}
+          {parentChat && !inProject && (
             <Button
               variant="ghost"
               size="sm"

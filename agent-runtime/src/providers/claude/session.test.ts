@@ -120,6 +120,17 @@ describe('ClaudeRuntimeSession live settings', () => {
     for await (const _part of session.send('Hello')) { /* Drain the reply. */ }
   }
 
+  it('exposes coordination MCP and questions without native execution in a bot home', async () => {
+    mockStreamingQuery();
+    const session = new ClaudeRuntimeSession({ cwd: '/tmp', coordinationOnly: true }, ctx);
+    await runTurn(session);
+    expect(sdkMock.query.mock.calls[0][0].options).toMatchObject({
+      tools: ['AskUserQuestion'], strictMcpConfig: true,
+      allowedTools: expect.arrayContaining(['mcp__external_agent__helper_start']),
+    });
+    await session.close();
+  });
+
   it('changes model, mode, effort and fast mode during a reply without replacing its query', async () => {
     let signalStarted!: () => void;
     let finishReply!: () => void;

@@ -96,6 +96,7 @@ export function buildQoderRuntimeSettings(params: SessionOptions & QoderSessionO
     forkFrom: params.fork,
     ...(params.writableDirs?.length ? { additionalDirectories: [...params.writableDirs] } : {}),
     pathToQoderCLIExecutable: cliPath,
+    ...(params.coordinationOnly ? { coordinationOnly: true } : {}),
     allowedTools: [...OPERON_INFRA_ALLOWED_TOOLS],
     mcpServers: withAlwaysLoad(params.mcpServers, params.qoder?.alwaysLoadTools),
     env: ctx.env(params.env),

@@ -5,18 +5,20 @@ type Handle = {
   headers?: () => Record<string, string>
   emit: (frame: unknown) => void
   fail: (error: unknown) => void
+  connect: () => void
   closed: boolean
 }
 const handles: Handle[] = []
 
 vi.mock('./sse', () => ({
-  subscribeSse: ({ url, headers, onEvent, onError }: {
+  subscribeSse: ({ url, headers, onEvent, onError, onOpen }: {
     url: () => Promise<string>
     headers?: () => Record<string, string>
     onEvent: (e: unknown) => void
     onError?: (e: unknown) => void
+    onOpen?: () => void
   }) => {
-    const handle: Handle = { url, headers, emit: onEvent, fail: (error) => onError?.(error), closed: false }
+    const handle: Handle = { url, headers, emit: onEvent, fail: (error) => onError?.(error), connect: () => onOpen?.(), closed: false }
     handles.push(handle)
     return { close: () => { handle.closed = true } }
   },
@@ -180,5 +182,89 @@ describe('one connection per machine', () => {
 
     open().find((h) => h.headers)!.fail(new Error('relay down'))
     expect(errors).toEqual(['remote'])
+  })
+})
+
+/** What `subscribeSse` throws when the server answers with a status instead of a stream. */
+const refused = (status: number) => Object.assign(new Error(`SSE request failed: ${status}`), { status })
+
+describe('channels an older server may not know', () => {
+  it('drops a refused optional channel and reconnects the others without it', async () => {
+    const errors: string[] = []
+    const unsupported = vi.fn()
+    subscribeEvents('inbox', { onEvent: () => {}, onError: () => errors.push('inbox') })
+    subscribeEvents('coordinators', { onEvent: () => {}, onUnsupported: unsupported })
+    vi.runAllTimers()
+    expect(await open()[0].url()).toBe('/events?ch=coordinators,inbox')
+
+    open()[0].fail(refused(400))
+    vi.runAllTimers()
+
+    expect(unsupported).toHaveBeenCalledTimes(1)
+    // Handled: the feeds that work are not told about a failure.
+    expect(errors).toEqual([])
+    expect(open()).toHaveLength(1)
+    expect(await open()[0].url()).toBe('/events?ch=inbox')
+  })
+
+  it('does not ask that machine again, and tells a later subscriber at once', async () => {
+    subscribeEvents('inbox', { onEvent: () => {} })
+    subscribeEvents('coordinators', { onEvent: () => {} })
+    vi.runAllTimers()
+    open()[0].fail(refused(400))
+    vi.runAllTimers()
+    const connects = handles.length
+
+    const unsupported = vi.fn()
+    subscribeEvents('coordinators', { onEvent: () => {}, onUnsupported: unsupported })
+    vi.runAllTimers()
+    await Promise.resolve()
+
+    expect(unsupported).toHaveBeenCalledTimes(1)
+    expect(handles).toHaveLength(connects)
+    expect(await open()[0].url()).toBe('/events?ch=inbox')
+  })
+
+  it('closes the connection when the refused channel was the only one', () => {
+    subscribeEvents('coordinators', { onEvent: () => {} })
+    vi.runAllTimers()
+    open()[0].fail(refused(400))
+    vi.runAllTimers()
+    expect(open()).toHaveLength(0)
+  })
+
+  it('treats a 400 without optional channels, or any other failure, as an ordinary drop', () => {
+    const errors: string[] = []
+    const unsupported = vi.fn()
+    subscribeEvents('inbox', { onEvent: () => {}, onError: () => errors.push('inbox') })
+    vi.runAllTimers()
+    open()[0].fail(refused(400))
+    expect(errors).toEqual(['inbox'])
+
+    subscribeEvents('coordinators', { onEvent: () => {}, onError: () => errors.push('coordinators'), onUnsupported: unsupported })
+    vi.runAllTimers()
+    open()[0].fail(refused(502))
+    expect(unsupported).not.toHaveBeenCalled()
+    expect(errors.sort()).toEqual(['coordinators', 'inbox', 'inbox'])
+  })
+
+  it('keeps refusals per machine', async () => {
+    subscribeEvents('coordinators', { onEvent: () => {} }, 'node-old')
+    subscribeEvents('coordinators', { onEvent: () => {} })
+    vi.runAllTimers()
+    open().find((h) => h.headers)!.fail(refused(400))
+    vi.runAllTimers()
+    expect(open()).toHaveLength(1)
+    expect(await open()[0].url()).toBe('/events?ch=coordinators')
+  })
+
+  it('tells the channels on the wire each time the connection opens', () => {
+    const opened: string[] = []
+    subscribeEvents('inbox', { onEvent: () => {}, onOpen: () => opened.push('inbox') })
+    subscribeEvents('coordinators', { onEvent: () => {}, onOpen: () => opened.push('coordinators') })
+    vi.runAllTimers()
+    open()[0].connect()
+    open()[0].connect()
+    expect(opened.sort()).toEqual(['coordinators', 'coordinators', 'inbox', 'inbox'])
   })
 })

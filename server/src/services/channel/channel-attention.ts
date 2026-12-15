@@ -23,11 +23,11 @@ export function channelAttention(storage: ThreadStorage, channelId: number, unre
   if (threads.length === 0) return count
   // One read of the thread sessions, not one per thread: this runs on every agent message.
   const roots = new Set(threads.map((t) => String(t.rootMessageId)))
-  const sessions = storage.listBindings({ scopeKind: 'thread' }).filter((b) => roots.has(b.scopeKey))
+  const sessions = storage.listScopedChats({ scopeKind: 'thread' }).filter((b) => roots.has(b.scopeKey))
   const waiting = waitingSessions(sessions)
   count += waiting.length
   const blockedChats = new Set(waiting.map((w) => w.chatId))
-  const blockedRoots = new Set(sessions.filter((b) => b.activeChatId != null && blockedChats.has(b.activeChatId)).map((b) => b.scopeKey))
+  const blockedRoots = new Set(sessions.filter((b) => b.firstStartedAt != null && blockedChats.has(b.id)).map((b) => b.scopeKey))
   for (const thread of threads) {
     // A thread already counted for a blocked session isn't counted twice.
     if (blockedRoots.has(String(thread.rootMessageId))) continue
@@ -51,11 +51,11 @@ export function getChannelUnreadWithAttention(storage: ThreadStorage, channelId:
 export function listChannelUnreadWithAttention(storage: ThreadStorage): ChannelUnread[] {
   const byChannel = new Map(storage.listChannelUnread().map((u) => [u.channelId, u]))
   const candidates = new Set(byChannel.keys())
-  for (const b of storage.listBindings({ scopeKind: 'app' })) {
-    if (b.activeChatId != null) candidates.add(Number(b.scopeKey))
+  for (const b of storage.listScopedChats({ scopeKind: 'app' })) {
+    if (b.firstStartedAt != null) candidates.add(Number(b.scopeKey))
   }
-  for (const b of storage.listBindings({ scopeKind: 'thread' })) {
-    if (b.activeChatId == null) continue
+  for (const b of storage.listScopedChats({ scopeKind: 'thread' })) {
+    if (b.firstStartedAt == null) continue
     const channelId = storage.getThread(Number(b.scopeKey))?.channelId
     if (channelId != null) candidates.add(channelId)
   }

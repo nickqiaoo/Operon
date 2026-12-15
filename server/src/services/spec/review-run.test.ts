@@ -67,7 +67,7 @@ vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 const orchestrator = vi.hoisted(() => ({
   dispatchProjectTask: vi.fn(async () => undefined),
   landSpecTicket: vi.fn(),
-  wakeTaskBinding: vi.fn(async () => true),
+  wakeTaskChat: vi.fn(async () => true),
 }))
 vi.mock('../channel/agent-orchestrator.js', () => orchestrator)
 // Never let a test reach the phone push relay.

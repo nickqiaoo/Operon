@@ -40,7 +40,6 @@ export interface TrayActions {
   /** Show the main window on a notification's source (its chat or task). */
   openNotification: (notification: Notification) => void
   openInbox: () => void
-  openAssistant: () => void
   checkForUpdates: () => void
 }
 
@@ -80,7 +79,6 @@ function notificationItem(n: Notification, actions: TrayActions): Electron.MenuI
 
 function buildMenu(actions: TrayActions): Menu {
   const { counts } = inbox
-  const assistantUnread = counts.assistantTotal ?? 0
   const action = inbox.action.slice(0, MENU_ROWS)
   const info = inbox.info.slice(0, MENU_ROWS - action.length)
   const items: Electron.MenuItemConstructorOptions[] = []
@@ -94,17 +92,13 @@ function buildMenu(actions: TrayActions): Menu {
     items.push({ label: 'Unread', enabled: false })
     items.push(...info.map((n) => notificationItem(n, actions)))
   }
-  if (items.length === 0 && assistantUnread === 0) {
+  if (items.length === 0) {
     items.push({ label: 'No unread messages', enabled: false })
   }
   if (counts.total > 0) {
     if (items.length > 0) items.push({ type: 'separator' })
     items.push({ label: `Show All in Inbox (${counts.total})…`, click: actions.openInbox })
   }
-  if (assistantUnread > 0) {
-    items.push({ label: `Assistant (${assistantUnread} unread)…`, click: actions.openAssistant })
-  }
-
   items.push(
     { type: 'separator' },
     { label: `Open ${appTitle}`, click: actions.showWindow },
@@ -120,10 +114,8 @@ function buildMenu(actions: TrayActions): Menu {
 function render(): void {
   if (tray == null || trayActions == null) return
   const { counts } = inbox
-  const unread = counts.total + (counts.assistantTotal ?? 0)
-  const needsYou = counts.action + (counts.assistantAction ?? 0)
-  // The number next to the icon is the same unread total as the sidebar's
-  // Inbox and Assistant badges together; nothing at all when it is zero.
+  const unread = counts.total
+  const needsYou = counts.action
   tray.setTitle(unread > 0 ? String(unread) : '', { fontType: 'monospacedDigit' })
   const parts = [unread > 0 ? `${unread} unread` : '', needsYou > 0 ? `${needsYou} need you` : ''].filter(Boolean)
   tray.setToolTip(parts.length > 0 ? `${appTitle} — ${parts.join(', ')}` : appTitle)

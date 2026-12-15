@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
-import { FileOpenProvider } from '@/lib/file-open-context'
+import { ChatDirectoryProvider, CitationRootProvider, FileOpenProvider } from '@/lib/file-open-context'
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
 import { queryClient } from '@/lib/query-client'
 import { appCatalog } from '@/lib/mcp-app-queries'
@@ -35,6 +35,38 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
+})
+
+test('opens relative chat links and local images inside the source workspace only', async () => {
+  const render = (directory: string, source?: string | null) => act(async () => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <ChatDirectoryProvider value={directory}>
+          <CitationRootProvider value={source}>
+            <FileOpenProvider value={openFile}>
+              <MessageResponse>
+                {'[Report](./docs/report.md#results) [Code](src/app.ts#L42) ![Card](./card.png) [Escape](../outside.md)'}
+              </MessageResponse>
+            </FileOpenProvider>
+          </CitationRootProvider>
+        </ChatDirectoryProvider>
+      </QueryClientProvider>,
+    )
+  })
+  await render('/repo')
+  const links = () => container.querySelectorAll<HTMLAnchorElement>('a[data-markdown="a"]')
+  await expect.poll(() => links().length).toBe(4)
+  links().forEach(link => link.click())
+  expect(openFile).toHaveBeenCalledTimes(3)
+  expect(openFile).toHaveBeenCalledWith('/repo/docs/report.md', { heading: 'results' })
+  expect(openFile).toHaveBeenCalledWith('/repo/src/app.ts', { line: 42 })
+  expect(openFile).toHaveBeenCalledWith('/repo/card.png', expect.anything())
+  await render('/another')
+  links()[0].click()
+  expect(openFile).toHaveBeenLastCalledWith('/another/docs/report.md', { heading: 'results' })
+  await render('/another', null)
+  links()[0].click()
+  expect(openFile).toHaveBeenCalledTimes(4)
 })
 
 test('keeps streamed code current when the source boundaries stay the same', async () => {

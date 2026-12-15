@@ -17,6 +17,19 @@ beforeEach(() => {
   useAppShellStore.setState({ rightPanelOpen: false })
 })
 
+describe('local-only MCP Apps', () => {
+  it('ignores remote panel requests, even with a matching local chat ID', () => {
+    openThreadApp({ id: 'drawio', tool: 'diagram', uri: 'ui://drawio/app.html', title: 'draw.io', nodeId: 'air' }, 42)
+    expect(useTabsStore.getState().right.tabs).toHaveLength(0)
+    expect(useAppShellStore.getState().rightPanelOpen).toBe(false)
+  })
+
+  it('rejects a remote app link before loading either catalog', async () => {
+    await expect(routeAppLink('operon://plugins/drawio/app/diagram', 'air', 42)).rejects.toThrow('local machine')
+    expect(queryClient.getQueryState(appCatalog('air').queryKey)).toBeUndefined()
+  })
+})
+
 describe('openThreadApp without chatId', () => {
   it('opens on a draft chat and promotes to chatId without changing tabId', () => {
     useEditorStore.setState({

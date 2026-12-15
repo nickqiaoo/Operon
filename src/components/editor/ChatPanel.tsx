@@ -6,6 +6,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo,
 import { isTypingTarget } from '@/lib/shadcn-react/message-scroller/components';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { FileUIPart } from 'ai';
+import type { EditorTab } from '@/types/editor';
 import { ChartPie, Gauge, Loader2, Server } from 'lucide-react';
 import { AgentPanel, SESSION_PANEL_PAD_CLASS, type SessionUsageCard } from './agent/AgentPanel';
 import type { OperonSkillDTO } from './agent/agentControl';
@@ -106,9 +107,7 @@ import { useGoal } from './hooks/useGoal';
 import { findWorkspaceOn, projectsOn, useProjectStore } from '@/stores/project-store';
 import { contextFiles, useAppComposer } from "@/stores/mcp-app-context";
 import { useThreadAppResults } from "@/components/mcp-apps/use-thread-app-results";
-import { useTabsStore } from '@/stores/tabs-store';
-import { useReviewTurnStore } from '@/stores/review-turn-store';
-import { useAppShellStore } from '@/stores/app-shell-store';
+import { openTurnReview } from '@/lib/open-turn-review';
 import { WorkflowApprovalsBar } from './components/WorkflowRunsWatcher';
 import { SpecChatBar } from '@/components/spec/SpecChatBar';
 import { RewindConfirmDialog, RewindConflictDialog } from './components/RewindConfirmDialog';
@@ -128,7 +127,7 @@ import { useChatReadOnlyReason } from '@/lib/chat-read-only';
 import { useSessionPanelStore } from '@/stores/session-panel-store';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
 import { MobileFilePreviewSheet, type MobileFilePreview } from '@/components/mobile/MobileFilePreviewSheet';
-import { FileOpenProvider, useFileOpenHandler, type FileOpenHandler } from '@/lib/file-open-context';
+import { ChatDirectoryProvider, FileOpenProvider, useFileOpenHandler, type FileOpenHandler } from '@/lib/file-open-context';
 import { resolveCitationFile } from '@/lib/file-citation';
 import { claimChatInput, getChatDraftSkills, setChatDraftSkills } from '@/lib/chat-drafts';
 import { trackTurnSettingsSave } from '@/lib/turn-settings-saves';
@@ -165,6 +164,13 @@ function findTab(state: EditorState, tabId: string) {
 }
 
 interface ChatPanelProps {
+  /** Project threads don't register or activate a Workbench tab. */
+  embeddedThread?: EditorTab;
+  emptyState?: React.ReactNode;
+  conversationHeader?: React.ReactNode;
+  composerHeader?: React.ReactNode;
+  coordinatorTitle?: string;
+  coordinator?: { key?: `coordinator/${string}`; workspaceId?: number; cwd?: string; chatId?: number };
   mountRev?: number;
   chatId: string;
   providerId?: string;
@@ -194,6 +200,12 @@ export const ChatPanel = memo(function ChatPanel(props: ChatPanelProps) {
 });
 
 function ChatPanelContent({
+  emptyState,
+  conversationHeader,
+  composerHeader,
+  embeddedThread,
+  coordinator,
+  coordinatorTitle,
   chatId,
   providerId,
   mobileKeyboardOpen = false,
@@ -251,17 +263,19 @@ function ChatPanelContent({
   const chatNodeId = useChatNodeId();
   // Of the bucket holding this tab — on the chat's machine, like the tab itself.
   const currentWorkspaceId = useEditorStore((state) => {
+    if (coordinator) return coordinator.workspaceId ?? null;
     if (state.tabs.some((tab) => tab.id === chatId)) return state.currentWorkspaceId;
     for (const [key, workspace] of Object.entries(state.workspaceStates)) {
       if (workspace.tabs.some((tab) => tab.id === chatId)) return parseWorkspaceBucketKey(key).workspaceId;
     }
     return null;
   });
+  const composerScope = coordinator?.key ?? currentWorkspaceId;
   const pendingAnnotationCount = useAnnotationsStore(
-    (state) => annotationsForWorkspace(state.items, currentWorkspaceId, chatNodeId).length,
+    (state) => annotationsForWorkspace(state.items, composerScope, chatNodeId).length,
   );
   const pendingLineCommentCount = useLineCommentsStore(
-    (state) => lineCommentsForWorkspace(state.items, currentWorkspaceId, chatNodeId).length,
+    (state) => lineCommentsForWorkspace(state.items, composerScope, chatNodeId).length,
   );
   const updateTabTitle = useEditorStore((state) => state.updateTabTitle);
   const updateTabProvider = useEditorStore((state) => state.updateTabProvider);
@@ -269,17 +283,7 @@ function ChatPanelContent({
   const clearTabInputAttachment = useEditorStore((state) => state.clearTabInputAttachment);
   const setTabChatId = useEditorStore((state) => state.setTabChatId);
 
-  const tab = useEditorStore((state) => {
-    // Search current workspace tabs first
-    const foundTab = state.tabs.find((t) => t.id === chatId);
-    if (foundTab) return foundTab;
-    // Also search inactive workspace tabs (kept alive across workspace switches)
-    for (const wsState of Object.values(state.workspaceStates)) {
-      const wsTab = wsState.tabs.find((t) => t.id === chatId);
-      if (wsTab) return wsTab;
-    }
-    return undefined;
-  });
+  const tab = useEditorStore((state) => embeddedThread ?? findTab(state, chatId));
   const dbChatId = tab?.chatId;
   /** This chat on its machine — what chat-keyed stores are indexed by. */
   const chatRef = useChatRef(dbChatId);
@@ -321,7 +325,7 @@ function ChatPanelContent({
         onSelect: ({ text }) => {
           useSelectedTextStore.getState().add({
             id: crypto.randomUUID(),
-            workspaceId: currentWorkspaceId,
+            workspaceId: composerScope,
             nodeId: chatNodeId,
             chatId: dbChatId,
             text,
@@ -332,7 +336,7 @@ function ChatPanelContent({
     ];
     // A side chat branches the conversation it is opened from, so there has to be
     // one on disk, and a side chat cannot branch again.
-    if (canOpenSideChat && dbChatId != null && tab?.isSideChat !== true) {
+    if (canOpenSideChat && dbChatId != null && (!tab?.isSideChat || coordinator?.chatId === dbChatId)) {
       actions.push({
         key: 'ask-in-side-chat',
         label: <FormattedMessage id="selection.askInSideChat" defaultMessage="Ask in side chat" />,
@@ -344,7 +348,7 @@ function ChatPanelContent({
               // showing up on the parent's composer.
               useSelectedTextStore.getState().add({
                 id: crypto.randomUUID(),
-                workspaceId: currentWorkspaceId,
+                workspaceId: composerScope,
                 nodeId: chatNodeId,
                 chatId: sideChatId,
                 text,
@@ -358,7 +362,7 @@ function ChatPanelContent({
       });
     }
     return actions;
-  }, [canOpenSideChat, chatRef, currentWorkspaceId, dbChatId, sideChatProviderId, tab?.isSideChat]);
+  }, [canOpenSideChat, chatRef, coordinator?.chatId, composerScope, dbChatId, sideChatProviderId, tab?.isSideChat]);
   useVisibleChatInboxRead(dbChatId, visible);
   const [recentOptionsState] = useState(() => {
     const remember =
@@ -386,7 +390,7 @@ function ChatPanelContent({
   const {
     model, setModel, availableModels, selectedModel,
     modeOptions, currentMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, thinkingEffortValues,
-    slashCommands, supportsInjection, supportsGoal,
+    slashCommands, supportsInjection, supportsGoal: providerSupportsGoal,
     supportsDynamicSwitch, supportsContextUsage, supportsSessionPanel,
   } = modelManagement;
   const { sendToAvailableModels, loadGlobalModels } = useSendToModels({
@@ -415,6 +419,7 @@ function ChatPanelContent({
     canDynamicSwitch,
   } = useChatRuntime({
     chatId,
+    isSubAgent: tab?.isSubAgent,
     dbChatId,
     providerId,
     selectedModelProviderId: selectedModel?.providerId,
@@ -515,17 +520,18 @@ function ChatPanelContent({
 
   const saveDraftSkills = useCallback((skills: SlashCommandItem[]) => setChatDraftSkills(chatId, skills), [chatId]);
 
+  const saveTurnSettings = tab?.isSubAgent === true || !!coordinator?.key?.startsWith('coordinator/project/') || !!embeddedThread;
   const setThinkingEffortAndRemember = useCallback((nextEffort: string) => {
     if (!thinkingEffortOptions.some((option) => option.value === nextEffort)) return;
     setThinkingEffort(nextEffort);
     rememberRecentOptions({ thinkingEffort: nextEffort });
     // An agent's chat saves it even when the session can't switch live: turns
     // its parent starts run on what is saved.
-    if ((canDynamicSwitch || tab?.isSubAgent === true) && dbChatIdRef.current) {
+    if ((canDynamicSwitch || saveTurnSettings) && dbChatIdRef.current) {
       const id = dbChatIdRef.current;
       void trackTurnSettingsSave({ nodeId: chatNodeId, chatId: id }, api.aiCCDynamicSet({ chatId: id, thinkingLevel: nextEffort }));
     }
-  }, [api, canDynamicSwitch, chatNodeId, dbChatIdRef, rememberRecentOptions, tab?.isSubAgent, thinkingEffortOptions]);
+  }, [api, canDynamicSwitch, chatNodeId, dbChatIdRef, rememberRecentOptions, saveTurnSettings, thinkingEffortOptions]);
 
   useEffect(() => {
     const next = pickEffort(thinkingEffortValues ?? [], thinkingEffort, selectedModel?.defaultEffort);
@@ -556,7 +562,7 @@ function ChatPanelContent({
     chatBodyRef,
     setModel,
     canDynamicSwitch,
-    saveTurnSettings: tab?.isSubAgent === true,
+    saveTurnSettings,
     modeOptions,
   });
 
@@ -650,11 +656,15 @@ function ChatPanelContent({
   // The first page did not load and there is nothing else to show: say why, in
   // place of an empty conversation (another machine's chat, its machine offline).
   const historyFailed = historyDbChatId !== undefined && historyLoaded && historyLoadError != null && messages.length === 0;
+  // Until history resolves, neither the welcome nor the compact header belongs on screen.
+  const historyReady = historyLoaded && !historyFailed;
+  const hasConversation = isGenerating || displayMessages.length > 0;
 
   // Sits below useChatHistory because it needs that hook's loaded timestamp to
   // date a conversation reopened from history.
   const { showCacheExpiredNotice, dismissCacheExpiredNotice } = useCacheExpiryNotice({
-    enabled: isClaudeCode,
+    isClaudeCode,
+    messages,
     isGenerating,
     lastMessageAt: loadedUpdatedAt,
   });
@@ -754,13 +764,13 @@ function ChatPanelContent({
   const setSessionPanelOpen = useSessionPanelStore((s) => s.setOpen);
   // Not gated on `visible`: a background tab keeps the panel's room, otherwise
   // switching back slid the chat over again (and back) as the padding re-animated.
-  const agentPanelOpen = sessionPanelOpen && sessionPanelProviderId != null;
+  const agentPanelOpen = !embeddedThread && sessionPanelOpen && sessionPanelProviderId != null;
   useEffect(() => {
-    if (!visible || !sessionPanelProviderId) return;
+    if (embeddedThread || !visible || !sessionPanelProviderId) return;
     const { claim, release } = useSessionPanelStore.getState();
     claim(chatId);
     return () => release(chatId);
-  }, [visible, sessionPanelProviderId, chatId]);
+  }, [visible, sessionPanelProviderId, chatId, embeddedThread]);
 
   // Where there is a Session panel, the context and quota read-outs live in it,
   // laid out in full, instead of as pills floating over the transcript — any fill
@@ -854,19 +864,20 @@ function ChatPanelContent({
     handleUndoRewind,
   } = useRewindController({
     dbChatId,
+    coordinator,
   });
 
   // Per-turn file diffs, rendered as a card at the end of each turn that changed
   // files. Refetched once the turn settles so the new turn's card appears.
   // The workspace on this chat's machine (its tree, when it is another machine's).
   const localWorkspaceDir = useProjectStore((s) => findWorkspaceOn(s, chatNodeId, currentWorkspaceId)?.worktreePath ?? null);
-  const reviewCwd = runsElsewhere ? null : localWorkspaceDir;
+  const reviewCwd = runsElsewhere ? null : coordinator ? coordinator.cwd ?? null : localWorkspaceDir;
   // Phone: there is no side file viewer, so a file the chat cites opens in a sheet over it.
   const inheritedOpenFile = useFileOpenHandler();
   const [mobilePreview, setMobilePreview] = useState<MobileFilePreview | null>(null);
   const openFileOnMobile = useCallback<FileOpenHandler>((path, options) => {
     const absolute = resolveCitationFile(reviewCwd, path);
-    if (absolute) setMobilePreview({ path: absolute, line: options?.line, nonce: Date.now() });
+    if (absolute) setMobilePreview({ path: absolute, ...options, nonce: Date.now() });
   }, [reviewCwd]);
   const thinkingEffortLabel = thinkingEffortOptions.find((option) => option.value === thinkingEffort)?.label;
   const sessionFacts = useMemo(() => ({
@@ -878,8 +889,6 @@ function ChatPanelContent({
     sshCwd: sshEnvironment?.cwd,
     parentChat: loadedParentChat,
   }), [reviewCwd, selectedModel, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd, loadedParentChat]);
-  const openTab = useTabsStore((s) => s.openTab);
-  const setRightPanelOpen = useAppShellStore((s) => s.setRightPanelOpen);
   const turnDiffs = useTurnDiffs(dbChatId, reviewCwd, status, nodeTurnActive);
   const [mobileReviewMessageUid, setMobileReviewMessageUid] = useState<string | null>(null);
 
@@ -891,14 +900,8 @@ function ChatPanelContent({
       return;
     }
     const isLatestTurn = turnDiffs?.turns.at(-1)?.messageUid === messageUid;
-    useReviewTurnStore.getState().setTurnChat(reviewCwd, dbChatId, messageUid, isLatestTurn);
-    openTab(
-      'right',
-      { tabId: `review:${reviewCwd}`, title: intl.formatMessage({ id: 'tab.review.label', defaultMessage: 'Review' }), isClosable: true, payload: { type: 'review', rootPath: reviewCwd } },
-      { activate: true },
-    );
-    setRightPanelOpen(true); // reveal the right panel (openTab alone doesn't)
-  }, [dbChatId, intl, isMobile, reviewCwd, openTab, setRightPanelOpen, turnDiffs]);
+    openTurnReview(reviewCwd, dbChatId, messageUid, intl.formatMessage({ id: 'tab.review.label', defaultMessage: 'Review' }), isLatestTurn);
+  }, [dbChatId, intl, isMobile, reviewCwd, turnDiffs]);
 
   useEffect(() => {
     setMobileReviewMessageUid(null);
@@ -999,16 +1002,16 @@ function ChatPanelContent({
     // (context markdown + screenshot), then clear them — sending consumes them,
     // which also drops their on-page pins via the store subscription.
     const annStore = useAnnotationsStore.getState();
-    const annotations = runsElsewhere ? [] : annotationsForWorkspace(annStore.items, currentWorkspaceId, chatNodeId);
+    const annotations = runsElsewhere ? [] : annotationsForWorkspace(annStore.items, composerScope, chatNodeId);
     const annFiles = annotations.flatMap(annotationToFiles);
     // Fold this workspace's queued inline line comments (diff / file preview) in
     // as text context, then clear them — same one-shot consume as annotations.
     const lineStore = useLineCommentsStore.getState();
-    const lineComments = runsElsewhere ? [] : lineCommentsForWorkspace(lineStore.items, currentWorkspaceId, chatNodeId);
+    const lineComments = runsElsewhere ? [] : lineCommentsForWorkspace(lineStore.items, composerScope, chatNodeId);
     const lineCommentFiles = lineComments.map(lineCommentToFile);
     // Same one-shot consume for text picked out of a file preview.
     const selectedStore = useSelectedTextStore.getState();
-    const selectedSnippets = runsElsewhere ? [] : selectedTextForChat(selectedStore.items, currentWorkspaceId, dbChatId, chatNodeId);
+    const selectedSnippets = runsElsewhere ? [] : selectedTextForChat(selectedStore.items, composerScope, dbChatId, chatNodeId);
     const selectedFiles = selectedSnippets.map(selectedTextToFile);
     const extraFiles = [...contextFiles(chatId), ...annFiles, ...lineCommentFiles, ...selectedFiles];
     const merged = extraFiles.length > 0
@@ -1047,15 +1050,18 @@ function ChatPanelContent({
     submitMessage(merged, attachments.files, setInput);
     if (!runsElsewhere) {
       for (const a of annotations) annStore.remove(a.id);
-      lineStore.clearWorkspace(currentWorkspaceId, chatNodeId);
-      selectedStore.clearWorkspace(currentWorkspaceId, chatNodeId);
+      lineStore.clearWorkspace(composerScope, chatNodeId);
+      selectedStore.clearWorkspace(composerScope, chatNodeId);
     }
     trackEvent('message_sent', {
       provider_id: currentProviderId,
       model: model || undefined,
       has_attachments: attachments.files.length > 0 || extraFiles.length > 0,
     });
-  }, [attachments.files, currentWorkspaceId, chatNodeId, dbChatId, model, providerId, selectedModel?.providerId, setInput, submitMessage, handleCompact, runsElsewhere, chatTransport, chatBodyRef, dbChatIdRef, tab?.isSubAgent, tab?.additionalSshEnvironments, tab?.sshEnvironment?.id, setTabChatId, chatId, intl]);
+  }, [attachments.files, currentWorkspaceId, composerScope, chatNodeId, dbChatId, model, providerId, selectedModel?.providerId, setInput, submitMessage, handleCompact, runsElsewhere, chatTransport, chatBodyRef, dbChatIdRef, tab?.isSubAgent, tab?.additionalSshEnvironments, tab?.sshEnvironment?.id, setTabChatId, chatId, intl]);
+
+  const botManaged = !!(coordinator?.key?.startsWith('coordinator/bot/') || loadedParentChat?.botWorker);
+  const supportsGoal = providerSupportsGoal && !botManaged;
 
   // --- Goal (codex) ---
   const sendGoalMessage = useCallback((objective: string) => {
@@ -1090,9 +1096,9 @@ function ChatPanelContent({
     }
     if (goalArmed && supportsGoal && text) {
       const hasContext = message.files.length > 0 || attachments.files.length > 0
-        || annotationsForWorkspace(useAnnotationsStore.getState().items, currentWorkspaceId, chatNodeId).length > 0
-        || lineCommentsForWorkspace(useLineCommentsStore.getState().items, currentWorkspaceId, chatNodeId).length > 0
-        || selectedTextForChat(useSelectedTextStore.getState().items, currentWorkspaceId, dbChatId, chatNodeId).length > 0;
+        || annotationsForWorkspace(useAnnotationsStore.getState().items, composerScope, chatNodeId).length > 0
+        || lineCommentsForWorkspace(useLineCommentsStore.getState().items, composerScope, chatNodeId).length > 0
+        || selectedTextForChat(useSelectedTextStore.getState().items, composerScope, dbChatId, chatNodeId).length > 0;
       if (hasContext) {
         toast.error('Goals currently support text only. Send attachments and context in a regular message first.');
         return;
@@ -1103,7 +1109,7 @@ function ChatPanelContent({
       return;
     }
     return handleSubmit(message, sendAt, workspaceOverride);
-  }, [goalArmed, supportsGoal, startGoal, handleSubmit, setInput, attachments.files.length, currentWorkspaceId, chatNodeId, dbChatId, intl]);
+  }, [goalArmed, supportsGoal, startGoal, handleSubmit, setInput, attachments.files.length, composerScope, chatNodeId, dbChatId, intl]);
 
   // A draft that asked for a new worktree gets it on its first send: cut the
   // worktree, move this tab into it, then send there once the panel sees the new
@@ -1197,12 +1203,12 @@ function ChatPanelContent({
     const { workspaceId: reqWs, nodeId: reqNode, consume } = useAnnotationSendStore.getState();
     // Browser-send leaves the browser panel focused. The visible conversation
     // in the matching workspace consumes the request once.
-    if (reqWs !== currentWorkspaceId || !sameNode(reqNode, chatNodeId)) return;
-    const anns = annotationsForWorkspace(useAnnotationsStore.getState().items, currentWorkspaceId, chatNodeId);
+    if (reqWs !== composerScope || !sameNode(reqNode, chatNodeId)) return;
+    const anns = annotationsForWorkspace(useAnnotationsStore.getState().items, composerScope, chatNodeId);
     if (anns.length === 0) { consume(); return; }
     consume();
     handleSubmitRef.current({ text: getInput().trim(), files: [] });
-  }, [sendNonce, currentWorkspaceId, chatNodeId, getInput, visible, runsElsewhere]);
+  }, [sendNonce, composerScope, chatNodeId, getInput, visible, runsElsewhere]);
 
   const submitSteerItem = useCallback(async (item: LiveSteerItem) => {
     const currentChatId = tab?.chatId ?? dbChatIdRef.current;
@@ -1415,13 +1421,18 @@ function ChatPanelContent({
     0,
   );
 
+  // Stop cuts the stream before a pending tool's final state is delivered.
+  // Once the node is idle, use the settled transcript for that approval too.
+  const staleApproval = nodeTurnActive === false && messages.at(-1)?.parts.some(
+    part => 'state' in part && part.state === 'approval-requested',
+  );
   // Waits out `turnSettling` as well as `isGenerating`: a stopped turn leaves
   // `isGenerating` false while the node is still writing the partial reply, and
   // reconciling against that half-written tail replaces the transcript with a
   // version that is missing everything the turn had already streamed.
   useEffect(() => {
     if (!historyLoaded || isGenerating || turnSettling || nodeTurnActive) return;
-    if (sentSteerCount === 0 && !hasExternalChildren && syncedVoiceRevision.current === voiceRevision) return;
+    if (!staleApproval && sentSteerCount === 0 && !hasExternalChildren && syncedVoiceRevision.current === voiceRevision) return;
 
     const currentChatId = tab?.chatId ?? dbChatIdRef.current;
     if (!currentChatId) return;
@@ -1456,7 +1467,7 @@ function ChatPanelContent({
     return () => {
       active = false;
     };
-  }, [dbChatIdRef, historyLoaded, isGenerating, turnSettling, nodeTurnActive, hasExternalChildren, sentSteerCount, voiceRevision, setMessages, tab?.chatId]);
+  }, [dbChatIdRef, historyLoaded, isGenerating, turnSettling, nodeTurnActive, staleApproval, hasExternalChildren, sentSteerCount, voiceRevision, setMessages, tab?.chatId]);
 
   useEffect(() => {
     setLiveSteers([]);
@@ -1465,6 +1476,7 @@ function ChatPanelContent({
   }, [chatId]);
 
   return (
+    <ChatDirectoryProvider value={reviewCwd}>
     <FileOpenProvider value={runsElsewhere ? null : isMobile ? openFileOnMobile : inheritedOpenFile}>
     <div
       ref={transcriptRef}
@@ -1494,6 +1506,7 @@ function ChatPanelContent({
         onDismiss={dismissConflicts}
         onConfirm={confirmConflicts}
       />
+      {historyReady && hasConversation && conversationHeader}
       {isCanvasChatId(chatId) && <CanvasChatBanner chatId={chatId} />}
       <SelectionToolbar
         containerRef={transcriptRef}
@@ -1510,6 +1523,9 @@ function ChatPanelContent({
         // the content leaves the viewport unchanged, so it cannot follow the end.
         style={isMobile ? { paddingBottom: 'var(--keyboard-height, 0px)' } : undefined}
       >
+        {emptyState && historyReady && !hasConversation && (
+          <div className="absolute inset-0 z-10">{emptyState}</div>
+        )}
         <ScrollTopLoader
           key={chatId}
           messageCount={messages.length}
@@ -1546,7 +1562,7 @@ function ChatPanelContent({
             // 4.25rem = the 44pt button (sitting ~4pt under the safe area) plus
             // a ~20pt gap, so the first message doesn't butt against it
             // (3rem left ~4pt, which read as cramped next to ChatGPT's ~22pt).
-            isMobile && !nativeTopBarTakesSpace() && "pt-[calc(env(safe-area-inset-top)+4.25rem)]"
+            isMobile && !coordinator && !embeddedThread && !nativeTopBarTakesSpace() && "pt-[calc(env(safe-area-inset-top)+4.25rem)]"
           )}
         >
           {displayMessages.length > 0 && (
@@ -1773,12 +1789,13 @@ function ChatPanelContent({
             <TodoQueue todos={latestTodos} live={status === 'streaming' || status === 'submitted'} />
           </div>
         ) : null}
+        {composerHeader}
         <AppContextTray tabId={chatId} />
         {!runsElsewhere && (
           <>
-            <AnnotationTray workspaceId={currentWorkspaceId} nodeId={chatNodeId} />
-            <SelectedTextTray workspaceId={currentWorkspaceId} nodeId={chatNodeId} chatId={dbChatId} />
-            <LineCommentTray workspaceId={currentWorkspaceId} nodeId={chatNodeId} />
+            <AnnotationTray workspaceId={composerScope} nodeId={chatNodeId} />
+            <SelectedTextTray workspaceId={composerScope} nodeId={chatNodeId} chatId={dbChatId} />
+            <LineCommentTray workspaceId={composerScope} nodeId={chatNodeId} />
           </>
         )}
         <WorkflowApprovalsBar chatId={tab?.chatId ?? dbChatIdRef.current} />
@@ -1831,12 +1848,19 @@ function ChatPanelContent({
           {dbChatId != null && <ScheduledTray chatId={dbChatId} visible={visible} busy={isGenerating} />}
         </SteerTray>
         <ChatComposer
-          voice={__APP_TARGET__ !== 'web' && voiceEnabled && !remoteTab && !isMobile && !tab?.isSideChat && !tab?.isSubAgent && !tab?.options?.autoRun && (dbChatId || canStartDraftVoice)
+          voice={!botManaged && __APP_TARGET__ !== 'web' && voiceEnabled && !remoteTab && !isMobile && !tab?.isSideChat && !tab?.isSubAgent && !tab?.options?.autoRun && (dbChatId || canStartDraftVoice)
             ? { chatId: dbChatId ?? voiceDraft, setSlot: setVoiceSlot, refresh: refreshVoice, host: voiceHost } : undefined}
           // `invisible` above only hides the web composer: the packaged apps draw a native
           // one over its spacer, which keeps its box, so it has to be told to hide too.
           visible={visible && !historyLoading && !historyFailed}
           promptSuggestion={promptSuggestion}
+          messagePlaceholder={embeddedThread
+            ? intl.formatMessage({ id: 'project.thread.reply', defaultMessage: 'Reply directly to this thread…' })
+            : coordinator?.key?.startsWith('coordinator/project/')
+              ? intl.formatMessage({ id: 'project.chat.message', defaultMessage: 'Message the project…' })
+              : coordinator?.key?.startsWith('coordinator/bot/') && coordinatorTitle
+                ? intl.formatMessage({ id: 'bots.messagePlaceholder', defaultMessage: 'Message {name}…' }, { name: coordinatorTitle })
+                : undefined}
           isOperonProvider={isOperonProvider}
           dbChatId={tab?.chatId ?? dbChatIdRef.current}
           quotaAt={quotaSendTime(model, isCodex ? polledCodexRateLimits : null, displayedClaudeRateLimits)}
@@ -1857,6 +1881,7 @@ function ChatPanelContent({
           modeOptions={modeOptions}
           currentMode={currentMode}
           setMode={handleSetMode}
+          botManaged={botManaged}
           supportsDynamicSwitch={canDynamicSwitch}
           canEditTurnSettings={supportsDynamicSwitch || (selectedModel?.providerId ?? providerId) === 'codex'}
           canSteer={isGenerating && supportsInjection && !!(tab?.chatId ?? dbChatIdRef.current)}
@@ -1865,7 +1890,7 @@ function ChatPanelContent({
           serviceTierOptions={serviceTierOptions}
           currentServiceTier={currentServiceTier}
           toggleFastMode={handleToggleFastMode}
-          contextFraction={isMobile ? undefined : contextFraction}
+          contextFraction={isMobile || botManaged ? undefined : contextFraction}
           goalSupported={supportsGoal}
           goalArmed={goalArmed}
           onToggleGoal={handleToggleGoal}
@@ -1921,10 +1946,16 @@ function ChatPanelContent({
         </MobileSheet>
       ) : null}
       {isMobile && (
-        <MobileFilePreviewSheet preview={mobilePreview} rootPath={reviewCwd} onClose={() => setMobilePreview(null)} />
+        <MobileFilePreviewSheet
+          preview={mobilePreview}
+          rootPath={reviewCwd}
+          onOpenLink={(link) => setMobilePreview({ ...link, nonce: Date.now() })}
+          onClose={() => setMobilePreview(null)}
+        />
       )}
     </div>
     </FileOpenProvider>
+    </ChatDirectoryProvider>
   );
 }
 

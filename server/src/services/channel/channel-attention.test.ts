@@ -39,9 +39,9 @@ function setup() {
   /** A session with a chat, optionally blocked on an approval. */
   const session = (scopeKind: 'app' | 'thread', scopeKey: string, blocked: boolean) => {
     chatSeq += 1
-    const binding = storage.upsertBinding({ agentId: agent.id, scopeKind, scopeKey, projectId: project.id, workspaceId: 100, status: 'idle' })
-    storage.updateBinding(binding.id, { activeChatId: chatSeq })
-    if (blocked) pendingByChat.set(chatSeq, [{ approvalId: `a${chatSeq}`, toolName: 'Bash' }])
+    const binding = storage.ensureScopedChat({ agentId: agent.id, scopeKind, scopeKey, projectId: project.id, workspaceId: 100, status: 'idle' })
+    storage.updateScopedChat(binding.id, { firstStartedAt: chatSeq })
+    if (blocked) pendingByChat.set(binding.id, [{ approvalId: `a${chatSeq}`, toolName: 'Bash' }])
   }
   const post = (senderType: 'human' | 'agent', threadRootId: number | null = null) =>
     storage.createMessage({ channelId: channel.id, threadRootId, senderType, senderId: senderType === 'agent' ? agent.id : null, senderName: senderType, content: 'x' })

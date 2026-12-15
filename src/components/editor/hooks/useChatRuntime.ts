@@ -4,7 +4,6 @@ import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalRespons
 import { useChat } from '@ai-sdk/react'
 import { useChatApi, useChatTransport } from '@/lib/chat-api-context'
 import { subscribeChatTurnStatus, type ChatTurnStatus } from '@/lib/chat-status-events'
-import { useEditorStore } from '@/stores/editor-store'
 import { normalizeOutboundMessagePaths } from '../utils/chatMetadata'
 import { mergeServerTail, TAIL_SYNC_SIZE } from '../utils/merge-server-tail'
 import { normalizeHistoryMessages } from './useChatHistory'
@@ -96,6 +95,7 @@ const withoutStaleCopy = (messages: UIMessage[], messageId: string): UIMessage[]
 
 export function useChatRuntime({
   chatId,
+  isSubAgent,
   dbChatId,
   providerId,
   selectedModelProviderId,
@@ -116,6 +116,7 @@ export function useChatRuntime({
   setTabChatId,
 }: {
   chatId: string
+  isSubAgent?: boolean
   dbChatId?: number
   providerId?: string
   selectedModelProviderId?: string
@@ -298,7 +299,6 @@ export function useChatRuntime({
         .slice(turnStart)
         .map((message) => normalizeOutboundMessagePaths(message as UIMessage))
         .filter(Boolean) as UIMessage[]
-      const currentTab = useEditorStore.getState().tabs.find((tab) => tab.id === chatId)
 
       return {
         api: `${baseUrl}/ai/chat`,
@@ -312,11 +312,11 @@ export function useChatRuntime({
           additionalSshEnvironmentIds: dbChatIdRef.current === undefined ? additionalIdsRef.current : undefined,
           frontendChatId: chatId,
           messages: outboundMessages,
-          tp: currentTab?.isSubAgent ? 'subagent' : undefined,
+          tp: isSubAgent ? 'subagent' : undefined,
         },
       }
     },
-  }), [chatId, setTabChatId, backend])
+  }), [chatId, setTabChatId, backend, isSubAgent])
 
   /**
    * When the turn currently on screen started, or null if none is ours to time.

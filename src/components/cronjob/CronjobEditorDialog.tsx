@@ -1,3 +1,4 @@
+import { FIELD_SURFACE } from "@/components/ui/form-styles"
 import { useEffect, useId, useRef, useState } from "react"
 import { useIntl } from "react-intl"
 import { ChevronsUpDown } from "lucide-react"
@@ -44,12 +45,11 @@ interface CronjobEditorDialogProps {
   activeProjectId?: number
   activeWorkspaceId?: number
   template?: ScheduleTemplate
+  machineLabel?: string
+  offline?: boolean
   initial: CronjobTask | null
   onSave: (input: CronjobUpsertInput) => Promise<void>
 }
-
-const FIELD_SURFACE =
-  "border-0 bg-muted/45 hover:bg-muted/65 focus-visible:bg-muted/70 focus-visible:ring-1 focus-visible:ring-ring/35 shadow-none transition-colors dark:bg-muted/35 dark:hover:bg-muted/50"
 
 const NESTED_FIELD =
   "border-0 bg-background/85 hover:bg-background focus-visible:bg-background focus-visible:ring-1 focus-visible:ring-ring/35 shadow-none transition-colors dark:bg-background/45"
@@ -87,6 +87,8 @@ function EditorForm({
   activeWorkspaceId,
   initial: task,
   template,
+  machineLabel,
+  offline,
   onSave,
 }: CronjobEditorDialogProps) {
   const formId = useId()
@@ -103,7 +105,7 @@ function EditorForm({
   const [name, setName] = useState(initial?.name ?? template?.name ?? "")
   const [taskType, setTaskType] = useState<CronjobTaskType>(initial?.taskType ?? "chat")
   const [canvasWorkflowId, setCanvasWorkflowId] = useState<number | undefined>(initial?.canvasWorkflowId)
-  const { workflows: canvasWorkflows } = useCanvasWorkflows({ enabled: open })
+  const { workflows: canvasWorkflows } = useCanvasWorkflows({ enabled: open && !offline })
   const [providerChoice, setProviderId] = useState(initial?.providerId)
   const providerId = providerChoice ?? providers[0]?.id ?? ""
   const [prompt, setPrompt] = useState(initial?.prompt ?? template?.prompt ?? "")
@@ -161,7 +163,7 @@ function EditorForm({
 
   const scheduleError = getScheduleValidationError(intl, dailyTime, dailyEndTime, dailyRepeat)
   const isSubmitDisabled =
-    Boolean(scheduleError) ||
+    offline || Boolean(scheduleError) ||
     (taskType === "chat" ? !prompt.trim() || !providerId || !selectedWorkspace?.worktreePath : canvasWorkflowId == null)
 
   const handleToggleDay = (day: number) => {
@@ -215,6 +217,7 @@ function EditorForm({
       }}
     >
       <DialogContent
+        aria-describedby={undefined}
         className="flex max-h-[86vh] flex-col gap-5 overflow-hidden p-6 sm:max-w-xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -222,10 +225,11 @@ function EditorForm({
         }}
       >
         <DialogHeader className="shrink-0 flex-row items-center justify-between gap-3 space-y-0 pr-7 text-left">
-          <DialogTitle className="text-base font-semibold tracking-tight">
+          <DialogTitle className="min-w-0 truncate text-base font-semibold tracking-tight">
             {initial
               ? intl.formatMessage({ id: "cronjob.editor.editTitle", defaultMessage: "Edit Schedule" })
               : intl.formatMessage({ id: "cronjob.editor.newTitle", defaultMessage: "New Schedule" })}
+            {machineLabel && <span className="ml-2 text-xs font-normal text-muted-foreground">{machineLabel}</span>}
           </DialogTitle>
           <div
             role="group"

@@ -7,8 +7,11 @@ vi.mock("@/lib/web-auth", () => ({ getSelectedNodeId: () => null }))
 import { useAppShellStore } from "./app-shell-store"
 import { useEditorStore } from "./editor-store"
 import { useProjectStore, type Project } from "./project-store"
-import { useTabsStore } from "./tabs-store"
-import { bindWorkspaceStores, DESKTOP_WORKSPACE_SYNC, MOBILE_WORKSPACE_SYNC } from "./workspace-sync"
+import { useTabsStore, type CoordinatorPanels } from "./tabs-store"
+import { browserScopeChatId } from "./browser-scope-store"
+import { panelComposerTarget } from "./composer-scope"
+import { switchPanelOwner, bindWorkspaceStores, DESKTOP_WORKSPACE_SYNC, MOBILE_WORKSPACE_SYNC } from "./workspace-sync"
+import { openWorkItem } from "@/lib/coordinator-navigation"
 
 const workspace = (id: number) => ({ id, name: `w${id}`, branchName: `b${id}`, worktreePath: `/w/${id}` })
 const project = (id: number, workspaceIds: number[]): Project => ({
@@ -42,7 +45,7 @@ beforeEach(() => {
     currentProjectId: null,
     workspaceStates: {},
   })
-  useTabsStore.setState({ byWorkspace: {}, currentWorkspaceId: null })
+  useTabsStore.setState(useTabsStore.getInitialState(), true)
   useAppShellStore.setState({
     rightPanelOpen: false,
     bottomPanelOpen: false,
@@ -56,6 +59,24 @@ beforeEach(() => {
 afterEach(() => unbind())
 
 describe("following the active workspace", () => {
+  it("leaves the repository before opening a thread in the Project's own folder", () => {
+    unbind = bindWorkspaceStores(DESKTOP_WORKSPACE_SYNC)
+    select(WORKSPACE_A, 1)
+    const openChat = vi.fn(() => {
+      expect(useEditorStore.getState().currentWorkspaceId).toBeNull()
+      expect(useEditorStore.getState().currentProjectId).toBeNull()
+      expect(useTabsStore.getState().currentWorkspaceId).toBeNull()
+    })
+    openWorkItem({
+      chat: { nodeId: "self", chatId: 6 }, title: "Draft", state: "working",
+      observedAt: 0, sources: [], allowed: ["inspect"],
+    }, {
+      localNodeId: "self", dispatched: true, openChat, unavailableMessage: "",
+      origin: { kind: "project", logicalProjectId: "release", title: "Release" },
+    })
+    expect(openChat).toHaveBeenCalledWith(expect.objectContaining({ chatId: 6, subAgent: true }))
+  })
+
   it("has switched every bucket by the time the write returns", () => {
     unbind = bindWorkspaceStores(DESKTOP_WORKSPACE_SYNC)
 
@@ -109,6 +130,66 @@ describe("following the active workspace", () => {
 
     unbind = bindWorkspaceStores(MOBILE_WORKSPACE_SYNC)
     expect(useEditorStore.getState().currentProjectId).toBe(1)
+  })
+})
+
+describe("coordinator panels", () => {
+  const scope: CoordinatorPanels = {
+    key: "coordinator/project/a", sections: ["overview", "context"], chatId: 7,
+    cwd: "/w/10", workspaceId: WORKSPACE_A, git: true,
+  }
+
+  it("parks tools and drafts separately even when two projects use the same repository", () => {
+    unbind = bindWorkspaceStores(DESKTOP_WORKSPACE_SYNC)
+    select(WORKSPACE_A, 1)
+    switchPanelOwner(scope)
+    const tabs = useTabsStore.getState()
+    expect(tabs.right.tabs.map(t => t.title)).toEqual(["overview", "context"])
+    expect(rightPanelOpen()).toBe(true)
+    const context = tabs.right.tabs[1].tabId
+    tabs.closeTab("right", context)
+    tabs.transferTab("right", "bottom", context, null)
+    expect(useTabsStore.getState().right.tabs).toHaveLength(2)
+    tabs.activateTab("right", context)
+    tabs.openTab("bottom", {
+      tabId: "term", title: "Terminal", isClosable: true,
+      payload: { type: "terminal", terminalId: "term", cwd: "/w/10" },
+    })
+    useAppShellStore.getState().setRightPanelOpen(false)
+    switchPanelOwner({ ...scope, key: "coordinator/project/b", chatId: 8 })
+    expect(useTabsStore.getState().bottom.tabs).toHaveLength(0)
+    expect(panelComposerTarget().workspaceId).toBe("coordinator/project/b")
+    expect(browserScopeChatId()).toBe(8)
+    expect(rightPanelOpen()).toBe(true)
+
+    switchPanelOwner(scope)
+    expect(rightPanelOpen()).toBe(false)
+    expect(useTabsStore.getState().right.activeTabId).toBe(context)
+    expect(useTabsStore.getState().bottom.activeTabId).toBe("term")
+    expect(browserScopeChatId()).toBe(7)
+    select(WORKSPACE_B, 2)
+    expect(useTabsStore.getState().coordinator).toEqual(scope)
+    switchPanelOwner()
+    expect(useTabsStore.getState().currentWorkspaceId).toBe(String(WORKSPACE_B))
+    expect(useTabsStore.getState().right.tabs).toHaveLength(0)
+    expect(panelComposerTarget().workspaceId).toBe(WORKSPACE_B)
+  })
+
+  it("keeps the global workbench when opening a bot before its location resolves", () => {
+    unbind = bindWorkspaceStores(DESKTOP_WORKSPACE_SYNC)
+    useTabsStore.getState().openTab("right", {
+      tabId: "original", title: "Browser", isClosable: true,
+      payload: { type: "browser", instanceId: "browser", url: "" },
+    })
+    const bot: CoordinatorPanels = { key: "coordinator/bot/2", sections: ["bot"] }
+    switchPanelOwner(bot)
+    expect(browserScopeChatId()).toBeUndefined()
+    expect(useTabsStore.getState().right.tabs.map(t => t.title)).toEqual(["bot"])
+    switchPanelOwner({ ...bot, chatId: 4, cwd: "/bot" })
+    expect(browserScopeChatId()).toBe(4)
+    expect(useTabsStore.getState().right.tabs).toHaveLength(1)
+    switchPanelOwner()
+    expect(useTabsStore.getState().right.activeTabId).toBe("original")
   })
 })
 

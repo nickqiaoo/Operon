@@ -12,7 +12,7 @@ import {
   type DesignSubmission,
   type PageComment,
 } from "@/types/browser-runtime"
-import { useEditorStore } from "@/stores/editor-store"
+import { panelComposerTarget } from "@/stores/composer-scope"
 import {
   useAnnotationsStore,
   annotationsForInstance,
@@ -746,6 +746,7 @@ export class WebviewInstance {
     // Capture the full viewport — the design preview is still applied in the
     // guest, so the screenshot shows the requested result. Like codex, the
     // agent gets the whole page for context, not a cropped element.
+    const target = panelComposerTarget()
     let screenshotDataUrl: string | null = null
     try {
       const image = await this.webview.capturePage()
@@ -768,8 +769,7 @@ export class WebviewInstance {
     useAnnotationsStore.getState().upsert({
       id,
       instanceId: this.instanceId,
-      workspaceId: useEditorStore.getState().currentWorkspaceId,
-      nodeId: useEditorStore.getState().currentNodeId ?? undefined,
+      ...target,
       anchor,
       comment: text,
       design,

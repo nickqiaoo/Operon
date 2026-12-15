@@ -21,8 +21,14 @@ export type MainView =
   | { kind: "plugins" }
   | { kind: "apps"; selection?: import("@/lib/mcp-app-navigation").AppSelection }
   | { kind: "assistant" }
+  /** Every Project (logical, not the repositories in the tree), and one Project's main chat. */
+  | { kind: "projects" }
+  | { kind: "project"; logicalProjectId: string; nodeId?: string }
+  /** Every Bot, and one Bot's Home Chat. */
+  | { kind: "bots" }
+  | { kind: "bot"; botId: number; nodeId?: string }
   /** Board and Channels are one page with two views, so they share state. */
-  | { kind: "board"; view: BoardPageView }
+  | { kind: "board"; view: BoardPageView; channelId?: number; messageId?: number | null; logicalProjectId?: string; nodeId?: string }
   /** A Spec keeps the workbench's panels and chat surface, with its own header. */
   | { kind: "spec"; taskId: number; projectId: number }
 
@@ -37,14 +43,15 @@ export type PluginsView =
   | { section: "plugins" | "installed"; pluginId: string | null }
   | { section: "skills"; skill: { name: string; scope: SkillScope } | null }
 export type ScheduleTemplate = { name: string; prompt: string; schedule: CronjobSchedule }
-export type ScheduleEditor = { kind: "new"; template?: ScheduleTemplate } | { kind: "edit"; id: number }
+export type ScheduleEditor = { kind: "new"; nodeId?: string; template?: ScheduleTemplate } | { kind: "edit"; id: number }
 export type FullPageKind = FullPage["kind"]
 
 interface NavigationStore {
   scheduleJobId: number | null
+  scheduleNodeId?: string
   pluginsView: PluginsView
   scheduleEditor: ScheduleEditor | null
-  selectSchedule: (id: number | null) => void
+  selectSchedule: (id: number | null, nodeId?: string) => void
   selectPlugins: (view: PluginsView) => void
   setScheduleEditor: (editor: ScheduleEditor | null) => void
   main: MainView
@@ -62,7 +69,7 @@ interface NavigationStore {
   /** A chat to show at its newest message; cleared once its transcript has moved there. */
   latestChatRequest: number | null
 
-  showMain: (view: MainView) => void
+  showMain: (view: MainView, taskId?: number) => void
   /** Back to the editor. */
   showWorkbench: () => void
   /** The Board with one task's detail open (an inbox notification, a task card in a chat). */
@@ -79,9 +86,13 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   main: { kind: "workbench" },
   pages: [],
   scheduleJobId: null,
+  scheduleNodeId: undefined,
   scheduleEditor: null,
   pluginsView: { section: "plugins", pluginId: null },
-  selectSchedule: (scheduleJobId) => { set({ scheduleJobId }); get().showMain({ kind: "schedule" }) },
+  selectSchedule: (scheduleJobId, scheduleNodeId) => {
+    set({ scheduleJobId, scheduleNodeId, scheduleEditor: null })
+    get().showMain({ kind: "schedule" })
+  },
   selectPlugins: (pluginsView) => { set({ pluginsView }); get().showMain({ kind: "plugins" }) },
   setScheduleEditor: (scheduleEditor) => { set({ scheduleEditor }); if (scheduleEditor) get().showMain({ kind: "schedule" }) },
   visited: new Set<MainViewKind>(["workbench"]),
@@ -89,23 +100,28 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   boardTaskId: null,
   latestChatRequest: null,
 
-  showMain: (view) =>
+  showMain: (view, taskId) =>
     set((state) => ({
       main: view,
+      boardTaskId: view.kind === "board" && view.view === "board" ? taskId ?? null : null,
       visited: state.visited.has(view.kind) ? state.visited : new Set([...state.visited, view.kind]),
       lastBoardView: view.kind === "board" ? view.view : state.lastBoardView,
     })),
-  showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" } })),
-  openTask: (taskId) => {
-    set({ boardTaskId: taskId })
-    useNavigationStore.getState().showMain({ kind: "board", view: "board" })
-  },
+  showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null })),
+  openTask: (taskId) => get().showMain({ kind: "board", view: "board" }, taskId),
   clearBoardTask: () => set({ boardTaskId: null }),
   requestChatLatest: (chatId) => set({ latestChatRequest: chatId }),
   clearChatLatestRequest: () => set({ latestChatRequest: null }),
 
-  openPage: (page) =>
-    set((state) => ({ pages: [...state.pages.filter((p) => p.kind !== page.kind), page] })),
+  openPage: (page) => {
+    if (page.kind === "settings" && page.tab === "skills") {
+      get().closePage("settings")
+      get().selectPlugins({ section: "skills", skill: null })
+      return
+    }
+    const target = page.kind === "settings" && page.tab === "gateway" ? { ...page, tab: "bot" } : page
+    set((state) => ({ pages: [...state.pages.filter((p) => p.kind !== page.kind), target] }))
+  },
   closePage: (kind) =>
     set((state) => (state.pages.some((p) => p.kind === kind) ? { pages: state.pages.filter((p) => p.kind !== kind) } : state)),
 }))

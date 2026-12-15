@@ -112,6 +112,11 @@ function withDynamicState(
   }
 }
 
+export function peekProviderModels(providerId: string) {
+  const entry = cache.get(providerId)
+  return entry?.ready ? withDynamicState(providerId, entry) : undefined
+}
+
 export async function getProviderModelsCached(providerId: string): Promise<ProviderModelsResult> {
   const entry = cache.get(providerId)
   if (entry) {

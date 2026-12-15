@@ -47,13 +47,13 @@ class ShellChrome(private val activity: AppCompatActivity) {
      * which must match `MOBILE_TABS` on the JS side. Which of them show is the
      * web app's call, via [setTabs].
      */
-    private val tabIds = listOf("chats", "assistant", "channel", "changes", "more")
+    private val tabIds = listOf("focus", "chats", "projects", "bots", "channel")
     private val tabMenuIds = listOf(
+        R.id.operon_tab_focus,
         R.id.operon_tab_chats,
-        R.id.operon_tab_assistant,
+        R.id.operon_tab_projects,
+        R.id.operon_tab_bots,
         R.id.operon_tab_channel,
-        R.id.operon_tab_changes,
-        R.id.operon_tab_more,
     )
 
     enum class TopBarMode { HIDDEN, CONTEXT, BACK, HEADER;
@@ -112,7 +112,7 @@ class ShellChrome(private val activity: AppCompatActivity) {
     private var titles: Map<String, String> = emptyMap()
     private var badges: Map<String, Int> = emptyMap()
     // Shown until `configure` says otherwise (and by a web bundle too old to say).
-    private var visibleTabs: Set<String> = setOf("chats", "channel", "changes", "more")
+    private var visibleTabs: Set<String> = tabIds.toSet()
     private var selectedTab: String = tabIds.first()
     // Both bars start hidden: a wide (desktop) layout configures neither, and
     // a bar that appeared before the web app asked for it would flash on boot.

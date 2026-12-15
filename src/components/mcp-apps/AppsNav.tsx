@@ -59,10 +59,9 @@ export function AppsNav({ shown, onNavigate }: PanelListProps) {
   )
 }
 
-export function AppsPage({ selection }: { selection?: AppSelection }) {
+export function AppsPage() {
   const intl = useIntl()
   const catalog = useQuery(appCatalog())
-  if (selection) return <AppEntry key={selection.id + ':' + selection.tool} location="global" selection={selection} />
   const apps = globalApps(catalog.data)
   return (
     <div className="flex h-full overflow-y-auto">
@@ -101,8 +100,10 @@ export function AppsPage({ selection }: { selection?: AppSelection }) {
  * The desktop Apps page: the grid, or one app with the way back to it in the
  * titlebar (the sidebar keeps a single Apps entry, no list).
  */
-export function AppsView({ selection }: { selection?: AppSelection }) {
+export function AppsView({ selection: requested }: { selection?: AppSelection }) {
   const intl = useIntl()
+  // A history entry from before Apps became local-only must not open a same-ID local app.
+  const selection = requested?.nodeId ? undefined : requested
   const title = intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -125,7 +126,7 @@ export function AppsView({ selection }: { selection?: AppSelection }) {
         )}
       </TitlebarRow>
       <div className="min-h-0 flex-1">
-        <AppsPage selection={selection} />
+        {selection ? <AppEntry key={selection.id + ':' + selection.tool} location="global" selection={selection} /> : <AppsPage />}
       </div>
     </div>
   )

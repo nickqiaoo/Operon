@@ -30,7 +30,6 @@ export interface HistoryMessage {
 export interface ReadHistoryResult {
   messages: HistoryMessage[]
   hasMore: boolean
-  lastReadSeq: number
 }
 
 /**

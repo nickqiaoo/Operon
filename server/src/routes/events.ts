@@ -89,6 +89,9 @@ export function eventRoutes(channels: Record<string, EventChannelSource>) {
           if (!response.ok || response.body == null) throw new Error(`channel ${name} failed: ${response.status}`)
           void pump(name, response.body)
         }
+        // A coordinator-only stream has no initial snapshot. Flush headers once subscribed
+        // so reconnecting clients can start their own snapshot without waiting for a change.
+        if (requested.includes('coordinators')) await stream.write(': ready\n\n')
         await finished
       } finally {
         openStreams.delete(finish)

@@ -281,3 +281,14 @@ describe('handleCallback', () => {
     expect(result.ok === false && result.reason).toMatch(/connection/i)
   })
 })
+
+it('keeps desktop Web routing private to the tab without persisting a default machine', async () => {
+  const auth = await importWebAuth()
+  auth.setSelectedNode('phone', 'Mobile')
+  auth.setDocumentNode({ nodeId: 'air', label: 'Air' })
+  auth.setSelectedNode('other', 'Other tab')
+  expect(auth.getSelectedNodeId()).toBe('air')
+  expect(auth.getSelectedNodeLabel()).toBe('Air')
+  vi.resetModules()
+  expect((await importWebAuth()).getSelectedNodeId()).toBe('other')
+})

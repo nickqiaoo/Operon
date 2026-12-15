@@ -11,7 +11,8 @@ import { MobileChatsScreen } from "./MobileChatsScreen"
 
 const fixtures = vi.hoisted(() => ({
   editor: {
-    tabs: [] as { id: string; type: "chat"; title: string; chatId: number }[], currentWorkspaceId: 1, currentNodeId: "headless", createChatTab: vi.fn(() => "draft"), setActiveTab: vi.fn(),
+    openChatTab: vi.fn((id: string) => id), setTabChatId: vi.fn(),
+    tabs: [] as { id: string; type: "chat"; title: string; chatId: number; isSideChat?: boolean }[], currentWorkspaceId: 1, currentNodeId: "headless", createChatTab: vi.fn(() => "draft"), setActiveTab: vi.fn(),
   },
   localProviders: vi.fn(),
   remoteProviders: vi.fn(),
@@ -98,6 +99,25 @@ const openPicker = async () => {
   ))
   await act(async () => button("New chat").click())
 }
+
+it("opens a deep link on its workspace machine and excludes side chats from the ordinary list", async () => {
+  fixtures.editor.tabs = [
+    { id: "chat:headless:7", type: "chat", chatId: 7, title: "Remote" },
+    { id: "chat:8", type: "chat", chatId: 8, title: "Bot home", isSideChat: true },
+  ]
+  const render = (id?: number) => root.render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en">
+        <MobileChatsScreen openChatId={id} onOpenSpecChat={() => {}} />
+      </IntlProvider>
+    </QueryClientProvider>,
+  )
+  await act(async () => render())
+  expect(container.textContent).toContain("Remote")
+  expect(container.textContent).not.toContain("Bot home")
+  await act(async () => render(7))
+  expect(fixtures.editor.setTabChatId).toHaveBeenCalledWith("chat:headless:7", 7)
+})
 
 it("disables all rows when the workspace's machine has no usable agents", async () => {
   await openPicker()

@@ -170,6 +170,8 @@ func main() {
 	mux.HandleFunc("POST /integrations/github/installations/{id}/token", s.handleGitHubInstallationToken)
 	mux.HandleFunc("DELETE /integrations/github/installations/{id}", s.handleGitHubUninstall)
 	mux.HandleFunc("GET /integrations/github/repos/{owner}/{name}", s.handleGitHubRepoLookup)
+	mux.HandleFunc("PUT /integrations/triggers/{id}", s.handleTriggerRegistration)
+	mux.HandleFunc("POST /hooks/v1/{id}", s.handleTrigger)
 	mux.HandleFunc("POST /webhooks/linear", s.handleLinearWebhook)
 	mux.HandleFunc("POST /webhooks/github", s.handleGitHubWebhook)
 

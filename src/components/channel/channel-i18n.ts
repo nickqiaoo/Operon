@@ -1,5 +1,5 @@
 import { defineMessages, type IntlShape, type MessageDescriptor } from "react-intl"
-import type { AgentSessionStatus, BindingStatus, BindingScopeKind } from "@/types/channel"
+import type { AgentSessionStatus, ScopedChatStatus, ChatScopeKind } from "@/types/channel"
 
 /**
  * Agent / binding session status labels as react-intl descriptors. These enum
@@ -12,9 +12,9 @@ export const AGENT_STATUS_MESSAGES = defineMessages({
   idle: { id: "channel.agentStatus.idle", defaultMessage: "Idle" },
   offline: { id: "channel.agentStatus.offline", defaultMessage: "Offline" },
   completed: { id: "channel.agentStatus.completed", defaultMessage: "Completed" },
-}) satisfies Record<AgentSessionStatus | BindingStatus, MessageDescriptor>
+}) satisfies Record<AgentSessionStatus | ScopedChatStatus, MessageDescriptor>
 
-export function agentStatusLabel(intl: IntlShape, status: AgentSessionStatus | BindingStatus): string {
+export function agentStatusLabel(intl: IntlShape, status: AgentSessionStatus | ScopedChatStatus): string {
   return intl.formatMessage(AGENT_STATUS_MESSAGES[status])
 }
 
@@ -29,9 +29,9 @@ export const SCOPE_MESSAGES = defineMessages({
   linear: { id: "channel.scope.linear", defaultMessage: "linear" },
   task: { id: "channel.scope.task", defaultMessage: "task" },
   thread: { id: "channel.scope.thread", defaultMessage: "thread" },
-}) satisfies Record<BindingScopeKind, MessageDescriptor>
+}) satisfies Record<ChatScopeKind, MessageDescriptor>
 
-export function scopeLabel(intl: IntlShape, kind: BindingScopeKind): string {
+export function scopeLabel(intl: IntlShape, kind: ChatScopeKind): string {
   // Defensive: a binding may carry a scope kind not yet in SCOPE_MESSAGES (e.g.
   // a server-side kind the frontend hasn't caught up to). formatMessage(undefined)
   // throws "an `id` must be provided", so fall back to the raw kind string.

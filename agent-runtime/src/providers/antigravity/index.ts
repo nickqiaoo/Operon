@@ -47,8 +47,8 @@ export interface AntigravityNative {
   /** Whether the agent is signed in, asked of a short-lived agent process. */
   authStatus(): Promise<AntigravityAuthStatus>
   /**
-   * Account quota from `agy usage`; null when there is none to show. Re-read only
-   * while an Antigravity process is running (see ./usage.ts).
+   * Account quota from `agy usage`. Returns null when unavailable by design
+   * (e.g. signed out), and rejects on transient failures without a cached reading.
    */
   accountUsage(options?: { force?: boolean }): Promise<AcpAccountUsage | null>
 }

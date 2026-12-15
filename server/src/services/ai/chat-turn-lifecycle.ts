@@ -7,6 +7,7 @@
 
 import type { UIMessage } from 'ai'
 import type { AiChatRequest } from './types.js'
+import { clearPendingApprovals } from './chat-pending-input.js'
 import type { TurnStream } from './turn-stream.js'
 
 export interface ChatTurnFinished {
@@ -36,6 +37,8 @@ export interface ChatTurnStatus {
 export type ChatTurnAdmission = 'force' | 'reject' | 'idle-only'
 
 interface TurnRecord {
+  /** Only a direct user turn can authorize a new assignment. Never infer it from history or agent reports. */
+  userText?: string
   phase: 'starting' | 'running'
   startedAt: number
   /** Its reply, for surfaces to attach to. Absent for a turn kept off screen. */
@@ -49,6 +52,16 @@ const FINISHED_STREAM_GRACE_MS = 30_000
 const turns = new Map<number, Map<string, TurnRecord>>()
 /** The stream of each chat's last finished turn, while a client that blinked out may still want its end. */
 const finishedStreams = new Map<number, { stream: TurnStream; timer: ReturnType<typeof setTimeout> }>()
+
+// These listeners participate in the final SQLite transaction. An error
+// must propagate so the reply and its outcome cannot commit separately.
+const commitListeners = new Set<(event: ChatTurnFinished) => void>()
+export function onChatTurnCommit(listener: (event: ChatTurnFinished) => void): void {
+  commitListeners.add(listener)
+}
+export function commitChatTurn(event: ChatTurnFinished): void {
+  for (const listener of commitListeners) listener(event)
+}
 
 const finishListeners = new Set<(event: ChatTurnFinished) => void>()
 const startListeners = new Set<(payload: AiChatRequest) => void>()
@@ -111,17 +124,27 @@ export function getChatTurnStream(chatId: number): TurnStream | undefined {
 export function beginChatTurn(
   chatId: number,
   turnId: string,
-  options: { admission?: ChatTurnAdmission; stream?: TurnStream } = {},
+  options: { admission?: ChatTurnAdmission; stream?: TurnStream; userText?: string } = {},
 ): boolean {
   const admission = options.admission ?? 'reject'
   if (admission !== 'force' && (isChatTurnStarting(chatId) || (admission === 'idle-only' && isChatTurnBusy(chatId)))) {
     return false
   }
   const active = turns.get(chatId) ?? new Map<string, TurnRecord>()
-  active.set(turnId, { phase: 'starting', startedAt: Date.now(), stream: options.stream })
+  for (const previous of active.values()) previous.userText = undefined
+  active.set(turnId, { userText: options.userText, phase: 'starting', startedAt: Date.now(), stream: options.stream })
   turns.set(chatId, active)
   emitStatus(chatId)
   return true
+}
+
+export function currentUserText(chatId: number) {
+  return newestTurn(chatId)?.[1].userText
+}
+
+export function clearTurnAssignment(chatId: number) {
+  const active = newestTurn(chatId)
+  if (active) active[1].userText = undefined
 }
 
 export function markChatTurnReady(chatId: number, turnId: string): void {
@@ -194,7 +217,12 @@ export function emitChatTurnFinished(event: ChatTurnFinished): void {
   const record = active?.get(event.turnId)
   if (record) {
     active!.delete(event.turnId)
-    if (active!.size === 0) turns.delete(event.chatId)
+    if (active!.size === 0) {
+      turns.delete(event.chatId)
+      // Some providers end their iterator on Stop without an abort chunk.
+      // Don't clear a newer turn's approvals when an older one winds down.
+      if (event.status !== 'completed') clearPendingApprovals(event.chatId)
+    }
     if (record.stream) keepFinishedStream(event.chatId, record.stream)
     emitStatus(event.chatId)
   }

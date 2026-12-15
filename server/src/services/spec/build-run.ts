@@ -21,7 +21,7 @@
  * so the progress card and the Workflow tab show the whole spec in one place.
  */
 
-import type { AgentBindingStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter } from '../../storage/interface.js'
+import type { ChatStorageAdapter, ScopedChatStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter } from '../../storage/interface.js'
 import type { Task } from '../../types/task.js'
 import type { SpecRun, SpecRunConfig, SpecRuling, SpecSeat, SpecTicket, SpecTicketBuild } from '../../types/spec.js'
 import { appendEvent, markExecuting, readRunView, unmarkExecuting } from '../workflow/store.js'
@@ -32,7 +32,7 @@ import { broadcastTask } from '../task-events.js'
 import { emitCounts, notify } from '../notification-service.js'
 import { emitInboxEvent } from '../channel-bus.js'
 import { commit, getDiffStatText, getFileDiffRange, getHeadSha, getMergeBase } from '../git.js'
-import { dispatchProjectTask, landSpecTicket, stopTaskSession, wakeTaskBinding } from '../channel/agent-orchestrator.js'
+import { dispatchProjectTask, landSpecTicket, stopTaskSession, wakeTaskChat } from '../channel/agent-orchestrator.js'
 import { SpecAgents } from './agents.js'
 import { familyOf, reviewerFor, seatFor, withBuildDefaults } from './config.js'
 import { getOrCreateSpecBuilder, type BuilderStorage } from './builders.js'
@@ -54,9 +54,10 @@ import { ensureCoordinator, onCoordinatorTurnEnded, onStepFailed, wakeCoordinato
 import { isAutoNeedsInput } from '../task-needs-input.js'
 
 export type BuildStorage = SpecStorage &
+  Pick<ChatStorageAdapter, 'coordinators'> &
   BuilderStorage &
   NotificationStorageAdapter &
-  Pick<AgentBindingStorageAdapter, 'getBinding'> &
+  Pick<ScopedChatStorageAdapter, 'getScopedChat'> &
   Pick<ChannelStorageAdapter, 'getAgent' | 'updateAgent'>
 
 /** Review rounds that may ask for changes before a ticket is handed to a person. */
@@ -363,9 +364,9 @@ async function runReview(
     patchTicket(storage, spec.id, ticket.id, { state: 'building' })
     storage.taskUpdate(ticket.id, { status: 'in_progress' }, { type: 'system', name: 'OperonSpec' })
     broadcastTask(storage, ticket.id)
-    if (ticket.bindingId != null) {
-      const woke = await wakeTaskBinding(
-        ticket.bindingId,
+    if (ticket.executionChatId != null) {
+      const woke = await wakeTaskChat(
+        ticket.executionChatId,
         `Ticket #${ticket.number} came back to review with no new commits on its branch. Commit your work, then call ` +
           `update_project_task(task: ${ticket.number}, status: "in_review").`,
       )
@@ -477,11 +478,19 @@ async function settleReview(
     await advance(storage, spec.id)
     return
   }
-  patchTicket(storage, spec.id, ticket.id, { rounds: round, state: 'building', openIssues: issues })
-  storage.taskUpdate(ticket.id, { status: 'in_progress' }, { type: 'system', name: 'OperonSpec' })
+  const prepare = () => {
+    patchTicket(storage, spec.id, ticket.id, { rounds: round, state: 'building', openIssues: issues })
+    storage.taskUpdate(ticket.id, { status: 'in_progress' }, { type: 'system', name: 'OperonSpec' })
+    // Enqueue synchronously in the same transaction. The scheduled turn runs after commit.
+    const delivery = ticket.executionChatId == null ? false : wakeTaskChat(
+      ticket.executionChatId, reworkMessage(ticket.number, round, blocking), [], `review/${ticket.id}/${round}`,
+    )
+    return { delivery }
+  }
+  const { delivery } = storage.coordinators ? storage.coordinators.write(prepare) : prepare()
   broadcastTask(storage, ticket.id)
   broadcastTask(storage, spec.id)
-  if (ticket.bindingId == null || !(await wakeTaskBinding(ticket.bindingId, reworkMessage(ticket.number, round, blocking)))) {
+  if (!(await delivery)) {
     const reason = 'Review asked for changes, but its implementer session could not be woken'
     await blockTicket(storage, spec, ticket.id, reason, `Ticket #${ticket.number}: ${reason}`)
     return
@@ -543,9 +552,9 @@ export async function blockTicket(storage: BuildStorage, spec: Task, taskId: num
  * ticket "building" with nobody working on it. Block it at once so the
  * coordinator can decide how to proceed, including whether to retry.
  */
-export async function onTicketTurnEnded(storage: BuildStorage, taskId: number, error?: string, bindingId?: number): Promise<void> {
+export async function onTicketTurnEnded(storage: BuildStorage, taskId: number, error?: string, executionChatId?: number): Promise<void> {
   // A session the task was taken off (handed to another agent) speaks for nobody.
-  if (bindingId != null && storage.taskGet(taskId)?.bindingId !== bindingId) return
+  if (executionChatId != null && storage.taskGet(taskId)?.executionChatId !== executionChatId) return
   const found = ticketOf(storage, taskId)
   // Not a ticket: the spec's own session is its coordinator's.
   if (!found) return storage.specRunGet(taskId) ? onCoordinatorTurnEnded(storage, taskId, error) : undefined
@@ -664,10 +673,10 @@ export async function resumeBuild(storage: BuildStorage, specId: number, wake = 
     const waitingForReview = entry.state === 'reviewing' || (entry.state === 'building' && task?.status === 'in_review')
     if (waitingForReview && !reviewing.has(entry.taskId)) onTicketInReview(storage, entry.taskId)
     // Its session was stopped (or cut off by a restart) mid-ticket: pick it up from its worktree.
-    else if (spec && entry.state === 'building' && task?.status === 'in_progress' && task.bindingId != null) {
+    else if (spec && entry.state === 'building' && task?.status === 'in_progress' && task.executionChatId != null) {
       // Still at work (the build stopped on a failed review, not on Stop): it only needs its row back.
-      const atWork = storage.getBinding(task.bindingId)?.status === 'active'
-      if (atWork || (await wakeTaskBinding(task.bindingId, wake(task.number)).catch(() => false))) {
+      const atWork = storage.getScopedChat(task.executionChatId)?.status === 'active'
+      if (atWork || (await wakeTaskChat(task.executionChatId, wake(task.number)).catch(() => false))) {
         sessionFor(storage, spec).startTicket(entry, buildLabel(entry))
       }
     }

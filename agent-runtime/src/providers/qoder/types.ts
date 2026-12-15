@@ -28,6 +28,7 @@ export interface QoderRuntimeSettings {
   /** Outside `cwd`, treated as part of it (`SessionOptions.writableDirs`). */
   additionalDirectories?: string[]
   pathToQoderCLIExecutable: string
+  coordinationOnly?: boolean
   allowedTools: string[]
   mcpServers?: Record<string, McpServerConfig>
   env: Record<string, string | undefined>

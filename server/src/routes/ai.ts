@@ -50,9 +50,15 @@ function userTextOf(messages: unknown[]): string {
  * stateful provider session mid-chat).
  */
 export function enrichChatAgentContext(payload: AiChatRequest, storage: AiRouteStorage): void {
-  if (payload.agentContext) return
-  if (payload.tp && payload.tp !== 'chat') return
   const saved = payload.chatId ? getChatStorage()?.getChatMeta(payload.chatId) : undefined
+  if (payload.chatId && (saved?.metadata?.externalAgent?.operationId || getChatStorage()?.coordinators?.owner(payload.chatId))) {
+    payload.workspaceId = saved?.workspaceId
+    payload.agentContext = undefined
+    payload.instructions = undefined
+    payload.env = undefined
+    return
+  }
+  if (payload.agentContext || (payload.tp && payload.tp !== 'chat')) return
   const workspaceId = saved?.metadata?.sshEnvironment ? saved.workspaceId : payload.workspaceId
   payload.agentContext = workspaceChatAgentContext(storage, { ...payload, workspaceId })
 }
@@ -83,6 +89,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     // Diagnostic: count chat requests. Two lines with the same lastUserId for a
     // single send ⇒ the client double-fired /api/ai/chat (root of the dup user
     // message + double agent run).
+    if (payload?.chatId && storage.getChatScope?.(payload.chatId)) return c.json({error:'managed_chat'},409)
     const msgs: Array<{ role?: string; id?: string }> = Array.isArray(payload?.messages) ? payload.messages : []
     const lastUser = [...msgs].reverse().find((m) => m?.role === 'user')
     console.log('[ai/chat] request', { chatId: payload?.chatId, lastUserId: lastUser?.id, msgCount: msgs.length })
@@ -96,7 +103,10 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     // subscription, never the turn. Other surfaces may be attached to it via
     // /chat/stream/:chatId, and the requester itself can re-attach after a reload
     // or a tunnel blip. Only a deliberate POST /api/ai/abort ends a turn early.
-    const response = await aiService.handleChat(payload)
+    const latest = payload.messages?.at(-1)
+    const userText = latest?.role === 'user' && payload.chatId && getChatStorage()?.coordinators?.owner(payload.chatId)
+      ? userTextOf([latest]) : undefined
+    const response = await aiService.handleChat(payload, undefined, { userText })
     return response
   })
 
@@ -201,6 +211,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
   // POST /api/ai/permission-response
   router.post('/permission-response', async (c) => {
     const { id, outcome, chatId } = await c.req.json<{ id: string; outcome: PermissionOutcome; chatId: number }>()
+    if (chatId && storage.getChatScope?.(chatId)?.closedAt != null) return c.json({error:'chat_closed'},409)
     const result = aiService.handlePermissionResponse(id, outcome, chatId)
     return c.json({ success: result })
   })
@@ -230,6 +241,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       cwd: string
       force?: boolean
     }>()
+    if (storage.getChatScope?.(chatId)) return c.json({error:'managed_chat'},409)
     const result = await aiService.rewindToCheckpoint(chatId, messageUid, cwd, { force })
     return c.json(result)
   })
@@ -363,8 +375,19 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       serviceTier?: string
     }>()
     const { chatId, modelId, modeId, thinkingLevel } = payload
+    const storage = getChatStorage()
+    const owner = storage?.coordinators?.owner(chatId)
+    const child = storage?.getChatMeta(chatId)?.metadata?.externalAgent
+    if (owner?.kind === 'bot' || child?.worker) {
+      return c.json({ success: false, error: 'Edit the bot to change its settings.' }, 409)
+    }
     const agentMeta = rememberChatTurnSettings(chatId, { modeId, modelId, thinkingLevel })
     if (agentMeta) publishExternalAgentSettings(chatId, agentMeta)
+    // The next turn adopts a new profile. Never change a running coordinator's
+    // permissions or model midway through a tool call.
+    if ((owner || child?.operationId) && (modeId || modelId || thinkingLevel)) {
+      return c.json({ success: true })
+    }
     const result = await aiService.handleCCDynamicSet(chatId, {
       model: modelId,
       mode: modeId,

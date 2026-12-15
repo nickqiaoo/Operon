@@ -52,6 +52,8 @@ describe("extractLocalImagePaths", () => {
 describe("linkLocalMarkdownImages", () => {
   it("links a local image, labelled by its alt text or file name", () => {
     expect(linkLocalMarkdownImages("![Card](/tmp/a.png)")).toBe("[Card](/tmp/a.png)")
+    expect(linkLocalMarkdownImages("![Card](./a.png) ![](docs/b.png)")).toBe("[Card](./a.png) [b.png](docs/b.png)")
+    expect(linkLocalMarkdownImages("![CDN](//host/a.png)")).toBe("![CDN](//host/a.png)")
     expect(linkLocalMarkdownImages("See ![](/tmp/a.png) here")).toBe("See [a.png](/tmp/a.png) here")
     expect(linkLocalMarkdownImages('![](</tmp/d e.png> "title")')).toBe("[d e.png](</tmp/d e.png>)")
   })

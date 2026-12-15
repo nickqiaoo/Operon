@@ -31,10 +31,22 @@ export type EventChannel =
   | 'cronjobs'
   | 'app-calls'
   | 'open-artifacts'
+  | 'coordinators'
+
+/**
+ * Channels a machine running an older build doesn't know. Its server refuses the
+ * whole request with 400 when one is named, which would take every other feed
+ * down with it; so such a channel is asked for only until a 400 says it isn't
+ * there, then dropped from that machine's connection for the session and its
+ * subscribers told (`onUnsupported`) so they can fall back to polling.
+ */
+const OPTIONAL_CHANNELS: ReadonlySet<EventChannel> = new Set<EventChannel>(['coordinators'])
 
 interface Listener {
   onEvent: (data: unknown) => void
   onError?: (error: unknown) => void
+  onOpen?: () => void
+  onUnsupported?: () => void
 }
 
 interface Frame {
@@ -52,6 +64,8 @@ interface Hub {
   listeners: Map<EventChannel, Set<Listener>>
   /** Channels the open connection was asked for. */
   connected: Set<EventChannel>
+  /** Optional channels this machine's server refused; never asked for again. */
+  unsupported: Set<EventChannel>
   subscription: SseSubscription | null
   syncTimer: ReturnType<typeof setTimeout> | null
 }
@@ -62,14 +76,35 @@ function hubFor(nodeId: string | undefined): Hub {
   const key = nodeKeyOf(nodeId)
   let hub = hubs.get(key)
   if (!hub) {
-    hub = { nodeId, listeners: new Map(), connected: new Set(), subscription: null, syncTimer: null }
+    hub = { nodeId, listeners: new Map(), connected: new Set(), unsupported: new Set(), subscription: null, syncTimer: null }
     hubs.set(key, hub)
   }
   return hub
 }
 
 function wanted(hub: Hub): EventChannel[] {
-  return [...hub.listeners.keys()].sort()
+  return [...hub.listeners.keys()].filter((channel) => !hub.unsupported.has(channel)).sort()
+}
+
+function httpStatusOf(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error == null || !('status' in error)) return undefined
+  return typeof error.status === 'number' ? error.status : undefined
+}
+
+/**
+ * A 400 for a connection that named optional channels: blame them, drop them and
+ * reconnect without them. True when that is what happened.
+ */
+function dropRefusedChannels(hub: Hub, error: unknown): boolean {
+  if (httpStatusOf(error) !== 400) return false
+  const refused = [...hub.connected].filter((channel) => OPTIONAL_CHANNELS.has(channel) && !hub.unsupported.has(channel))
+  if (refused.length === 0) return false
+  for (const channel of refused) {
+    hub.unsupported.add(channel)
+    for (const listener of hub.listeners.get(channel) ?? []) listener.onUnsupported?.()
+  }
+  scheduleSync(hub)
+  return true
 }
 
 function sync(hub: Hub): void {
@@ -80,10 +115,12 @@ function sync(hub: Hub): void {
     hub.subscription = null
     hub.connected = new Set()
     // A remote machine nobody listens to any more is forgotten; this one is kept.
-    if (hub.nodeId) hubs.delete(nodeKeyOf(hub.nodeId))
+    // (Listeners only of channels it refused keep it, and what it refused.)
+    if (hub.nodeId && hub.listeners.size === 0) hubs.delete(nodeKeyOf(hub.nodeId))
     return
   }
-  if (hub.subscription && channels.every((channel) => hub.connected.has(channel))) return
+  const stale = [...hub.connected].some((channel) => hub.unsupported.has(channel))
+  if (hub.subscription && !stale && channels.every((channel) => hub.connected.has(channel))) return
   hub.subscription?.close()
   hub.connected = new Set(channels)
   const { nodeId } = hub
@@ -95,7 +132,11 @@ function sync(hub: Hub): void {
     onEvent: (frame) => {
       for (const listener of hub.listeners.get(frame.ch) ?? []) listener.onEvent(frame.data)
     },
+    onOpen: () => {
+      for (const channel of channels) for (const listener of hub.listeners.get(channel) ?? []) listener.onOpen?.()
+    },
     onError: (error) => {
+      if (dropRefusedChannels(hub, error)) return
       for (const set of hub.listeners.values()) for (const listener of set) listener.onError?.(error)
     },
   })
@@ -109,16 +150,29 @@ function scheduleSync(hub: Hub): void {
 /**
  * Receive one channel's frames from one machine (`nodeId` undefined: this
  * one). `onError` fires when the shared connection fails or drops; it
- * reconnects by itself, like `subscribeSse`.
+ * reconnects by itself, like `subscribeSse`. `onOpen` fires on every connect,
+ * reconnects included: frames sent while it was down are gone, so re-read.
+ * `onUnsupported` fires (once) when this machine doesn't offer the channel.
  */
 export function subscribeEvents<T>(
   channel: EventChannel,
-  handlers: { onEvent: (data: T) => void; onError?: (error: unknown) => void },
+  handlers: {
+    onEvent: (data: T) => void
+    onError?: (error: unknown) => void
+    onOpen?: () => void
+    onUnsupported?: () => void
+  },
   nodeId?: string,
 ): SseSubscription {
   const hub = hubFor(nodeId)
   // The server sends each channel's own frames, so the payload is that channel's type.
-  const listener: Listener = { onEvent: (data) => handlers.onEvent(data as T), onError: handlers.onError }
+  const listener: Listener = {
+    onEvent: (data) => handlers.onEvent(data as T),
+    onError: handlers.onError,
+    onOpen: handlers.onOpen,
+    onUnsupported: handlers.onUnsupported,
+  }
+  if (hub.unsupported.has(channel)) queueMicrotask(() => { if (!closed) handlers.onUnsupported?.() })
   let set = hub.listeners.get(channel)
   if (!set) {
     set = new Set()

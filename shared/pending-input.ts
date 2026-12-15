@@ -23,6 +23,7 @@ export interface PendingInputSummary {
 /** Needs the conversation's own UI (a form or a plan), not a plain allow / deny. */
 export function needsConversationToAnswer(pending: Pick<PendingInputSummary, 'toolName' | 'approvalId'>): boolean {
   return (
+    pending.toolName === 'dispatch_confirm' ||
     pending.toolName === 'AskUserQuestion' ||
     pending.toolName === 'ExitPlanMode' ||
     pending.approvalId.startsWith('plan-approval-')

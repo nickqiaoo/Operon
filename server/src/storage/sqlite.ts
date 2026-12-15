@@ -1,3 +1,7 @@
+import { isResetCommand, mentionedMembers, ensureChannelSession, ensureThreadChat, wakeTargets } from '../services/channel/stream-targets.js'
+import { isBotAvatarId } from '../../../shared/bot-avatars.js'
+import { AgentInbox } from './agent-inbox.js'
+import { CoordinatorStore, CoordinatorError } from './coordinators.js'
 import { CHAT_SEARCH_VERSION, INDEXED_PART_TYPES, SEARCH_FIELDS_SQL, searchChats, toSearchText, type ChatSearchResult } from './chat-search.js'
 import { broadcastTask } from '../services/task-events.js'
 import { emitChannelEvent, emitProjectTreeEvent, workingAgentIds } from '../services/channel-bus.js'
@@ -16,7 +20,7 @@ import type {
 } from '../types/chat.js'
 import type { CronjobExecutionHistoryItem, CronjobRunResult, CronjobSchedule, CronjobTask } from '../types/cronjob.js'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   CanvasWorkflowStorageAdapter,
   ChannelStorageAdapter,
   ChatStorageAdapter,
@@ -35,29 +39,21 @@ import type {
   TaskStorageAdapter,
   TaskChangeListener,
   NotificationStorageAdapter,
-  AssistantStorageAdapter,
-  AssistantTaskQuery,
 } from './interface.js'
-import type { Activity, ActivityCoding, ActivityStep, ActivitySummary, ApprovalIcon, AssistantApproval, AssistantQuestion, AssistantAttachment, AssistantMessage, AssistantScheduleRun, AssistantTrigger, AuditRecord, ScheduleRunOutcome } from '../../../shared/assistant.js'
-import { MAIN_ACTIVITY_TASK_PREFIX } from '../../../shared/assistant.js'
 import type {
-  AgentBinding,
-  AgentMessageCursor,
-  BindingChannelKind,
-  BindingScopeKind,
-  BindingStatus,
-  CursorStreamKind,
-  ListBindingsQuery,
-  UpdateAgentBindingInput,
-  UpsertAgentBindingInput,
-} from '../types/agent-binding.js'
+  ScopedChat,
+  ChatScopeKind,
+  ScopedChatStatus,
+  ListScopedChatsQuery,
+  UpdateScopedChatInput,
+  UpsertScopedChatInput,
+} from '../types/scoped-chat.js'
 import type {
   CreateMobilePairingInput,
   MobilePairingRow,
   MobilePairingStatus,
 } from '../types/mobile.js'
 import type {
-  AssistantTranscriptEntry,
   ChatExtractionCandidate,
   CreateMemoryMaintenanceRunInput,
   MemoryMaintenanceConfig,
@@ -65,12 +61,9 @@ import type {
   UpdateMemoryMaintenanceRunInput,
 } from '../types/memory-maintenance.js'
 import type {
-  CreateIMMessageInput,
   CreateIMProviderInput,
-  IMInsertResult,
   IMInteractiveChat,
   IMMessageRow,
-  IMProviderMode,
   IMProviderRecord,
   IMSenderKind,
   IMSource,
@@ -273,6 +266,7 @@ interface CronjobRow {
   name: string
   enabled: number
   task_type: string
+  coordinator_chat_id: number | null
   canvas_workflow_id: number | null
   workspace_id: number | null
   provider_id: string
@@ -346,11 +340,10 @@ interface WorkflowRunIndexDbRow {
   ended_at: number | null
 }
 
-/** KV: how far the memory extractor has read the personal assistant's thread. */
-const ASSISTANT_EXTRACTED_KEY = 'memory:assistant_extracted_until'
 
 export class SqliteStorage
-  implements StorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, CheckpointStorageAdapter, CanvasWorkflowStorageAdapter, ProjectStorageAdapter, ChannelStorageAdapter, TaskStorageAdapter, NotificationStorageAdapter, AssistantStorageAdapter, IMStorageAdapter, AgentBindingStorageAdapter, MemoryMaintenanceStorageAdapter, MobilePairingStorageAdapter, MachinePeerStorageAdapter {
+  implements StorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, CheckpointStorageAdapter, CanvasWorkflowStorageAdapter, ProjectStorageAdapter, ChannelStorageAdapter, TaskStorageAdapter, NotificationStorageAdapter, IMStorageAdapter, ScopedChatStorageAdapter, MemoryMaintenanceStorageAdapter, MobilePairingStorageAdapter, MachinePeerStorageAdapter {
+  readonly coordinators: CoordinatorStore
   private db: Database.Database
   private readonly taskChangeListeners = new Set<TaskChangeListener>()
 
@@ -367,6 +360,8 @@ export class SqliteStorage
       migrationsDir: options.migrationsDir,
     })
 
+    new AgentInbox(this.db).recover('stream')
+    this.coordinators = new CoordinatorStore(this.db, this)
     this.discardStaleSideChats()
     if (this.get('chat_search_version') !== CHAT_SEARCH_VERSION) this.rebuildChatSearch()
 
@@ -908,20 +903,26 @@ export class SqliteStorage
   }
 
   deleteChatEntry(chatId: number): void {
-    this.db.transaction(() => {
+    if (this.getChatScope(chatId)) throw new Error('Managed chat cannot be deleted')
+    const removed = this.db.transaction(() => {
+      const link = this.coordinators.removeChatLinks(chatId)
       this.db.prepare('DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)').run(chatId)
       this.db
         .prepare('DELETE FROM chat_message_parts WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
         .run(chatId)
       this.db.prepare('DELETE FROM chat_messages WHERE chat_id = ?').run(chatId)
       this.db.prepare('DELETE FROM chats WHERE id = ?').run(chatId)
+      return link
     })()
+    if (removed) this.coordinators.publish({ type: 'links-changed', ...removed })
   }
 
   listChatEntries(query?: ListChatEntriesQuery): ChatHistoryListItem[] {
     const whereClauses: string[] = []
     const params: (string | number)[] = []
 
+    whereClauses.push('(scope_kind IS NULL OR first_started_at IS NOT NULL)')
+    if (query?.excludeCoordinators) whereClauses.push('id NOT IN (SELECT chat_id FROM coordinators)')
     if (query?.workspaceId !== undefined) {
       whereClauses.push('workspace_id = ?')
       params.push(query.workspaceId)
@@ -991,7 +992,7 @@ export class SqliteStorage
     const rows = this.db
       .prepare(`
         SELECT
-          id, name, enabled, task_type, canvas_workflow_id,
+          id, name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
           workspace_id,
           provider_id, model_id, mode_id, thinking_level,
           prompt, schedule_type, schedule_time, schedule_days, schedule_minutes, schedule_end_time,
@@ -1009,7 +1010,7 @@ export class SqliteStorage
     const row = this.db
       .prepare(`
         SELECT
-          id, name, enabled, task_type, canvas_workflow_id,
+          id, name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
           workspace_id,
           provider_id, model_id, mode_id, thinking_level,
           prompt, schedule_type, schedule_time, schedule_days, schedule_minutes, schedule_end_time,
@@ -1031,7 +1032,7 @@ export class SqliteStorage
       const result = this.db
         .prepare(`
           INSERT INTO cronjobs (
-            name, enabled, task_type, canvas_workflow_id,
+            name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
             workspace_id,
             provider_id, model_id, mode_id, thinking_level,
             prompt, schedule_type, schedule_time, schedule_days, schedule_minutes, schedule_end_time,
@@ -1039,12 +1040,13 @@ export class SqliteStorage
             last_result_status, last_result_output, last_result_error,
             last_result_finished_at, last_result_duration_ms
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           job.name,
           job.enabled ? 1 : 0,
           job.taskType,
+          job.coordinatorChatId ?? null,
           job.canvasWorkflowId ?? null,
           job.workspaceId ?? null,
           job.providerId,
@@ -1074,7 +1076,7 @@ export class SqliteStorage
     this.db
       .prepare(`
         INSERT INTO cronjobs (
-          id, name, enabled, task_type, canvas_workflow_id,
+          id, name, enabled, task_type, coordinator_chat_id, canvas_workflow_id,
           workspace_id,
           provider_id, model_id, mode_id, thinking_level,
           prompt, schedule_type, schedule_time, schedule_days, schedule_minutes, schedule_end_time,
@@ -1082,11 +1084,12 @@ export class SqliteStorage
           last_result_status, last_result_output, last_result_error,
           last_result_finished_at, last_result_duration_ms
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
           enabled = excluded.enabled,
           task_type = excluded.task_type,
+          coordinator_chat_id = excluded.coordinator_chat_id,
           canvas_workflow_id = excluded.canvas_workflow_id,
           workspace_id = excluded.workspace_id,
           provider_id = excluded.provider_id,
@@ -1114,6 +1117,7 @@ export class SqliteStorage
         job.name,
         job.enabled ? 1 : 0,
         job.taskType,
+        job.coordinatorChatId ?? null,
         job.canvasWorkflowId ?? null,
         job.workspaceId ?? null,
         job.providerId,
@@ -1255,32 +1259,6 @@ export class SqliteStorage
     return { ...merged, updatedAt: now }
   }
 
-  listAssistantTranscript(opts: { after: number; before: number; limit: number }): AssistantTranscriptEntry[] {
-    // What was said (approval cards carry no text) and what finished tasks produced, in time order.
-    const rows = this.db
-      .prepare(
-        `SELECT at, role, text FROM (
-           SELECT created_at AS at, role, text FROM assistant_messages
-            WHERE created_at > ? AND created_at <= ? AND text <> '' AND approval_json IS NULL
-           UNION ALL
-           SELECT finished_at AS at, 'assistant' AS role,
-                  '[Task "' || title || '" — ' || status || '] ' || COALESCE(report, summary) AS text
-             FROM assistant_activities
-            WHERE finished_at > ? AND finished_at <= ? AND status IN ('done', 'partial', 'failed')
-         ) ORDER BY at LIMIT ?`,
-      )
-      .all(opts.after, opts.before, opts.after, opts.before, opts.limit) as Array<{ at: number; role: string; text: string }>
-    return rows.map((r) => ({ at: r.at, role: r.role === 'user' ? 'user' : 'assistant', text: r.text }))
-  }
-
-  getAssistantExtractedUntil(): number | null {
-    return this.get<number>(ASSISTANT_EXTRACTED_KEY) ?? null
-  }
-
-  setAssistantExtractedUntil(at: number): void {
-    this.set(ASSISTANT_EXTRACTED_KEY, at)
-  }
-
   listMemoryMaintenanceCandidates(opts: {
     olderThanMs: number
     newerThanMs?: number
@@ -1292,7 +1270,17 @@ export class SqliteStorage
     const upperCutoff = now - opts.olderThanMs
     const lowerCutoff = opts.newerThanMs != null ? now - opts.newerThanMs : null
 
-    const clauses: string[] = []
+    // Personal notes and project work must not enter the account-wide memory index,
+    // including explicit evaluation runs and side chats forked from a private session.
+    const clauses = [
+      'NOT EXISTS (SELECT 1 FROM coordinators WHERE chat_id=c.id)',
+      "json_extract(c.metadata,'$.externalAgent.operationId') IS NULL",
+      `NOT (c.tp='side' AND EXISTS (
+        SELECT 1 FROM chats parent WHERE parent.id=json_extract(c.metadata,'$.parentChatId')
+        AND (EXISTS (SELECT 1 FROM coordinators WHERE chat_id=parent.id)
+          OR json_extract(parent.metadata,'$.externalAgent.operationId') IS NOT NULL)
+      ))`,
+    ]
     const params: unknown[] = []
     if (opts.chatIds) {
       clauses.push(`c.id IN (${opts.chatIds.map(() => '?').join(',') || 'NULL'})`)
@@ -1769,6 +1757,7 @@ export class SqliteStorage
   }
 
   deleteProject(id: number): void {
+    if (this.listWorkspaces(id).some(w => this.coordinators.usesWorkspace(w.id))) throw new CoordinatorError('workspace_in_use')
     this.db.prepare('DELETE FROM workspaces WHERE project_id = ?').run(id)
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
   }
@@ -1824,6 +1813,7 @@ export class SqliteStorage
   }
 
   deleteWorkspace(id: number): void {
+    if (this.coordinators.usesWorkspace(id)) throw new CoordinatorError('workspace_in_use')
     const row = this.db.prepare('SELECT project_id FROM workspaces WHERE id = ?').get(id) as { project_id: number } | undefined
     this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
     if (row) emitProjectTreeEvent({ type: 'tree_changed', projectId: row.project_id })
@@ -1832,40 +1822,54 @@ export class SqliteStorage
   // ---- Channel: Agents ----
 
   createAgent(input: CreateAgentInput): Agent {
-    const now = Date.now()
-    const result = this.db
-      .prepare(
-        'INSERT INTO agents (name, provider, model, instructions, permission_mode, thinking_level, can_delegate, hidden, env, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(
-        input.name,
-        input.provider,
-        input.model,
-        input.instructions ?? '',
-        input.permissionMode ?? '',
-        input.thinkingLevel ?? '',
-        input.canDelegate ? 1 : 0,
-        input.hidden ? 1 : 0,
-        JSON.stringify(input.env ?? []),
-        now,
-      )
-    return this.getAgent(result.lastInsertRowid as number)!
+    return this.db.transaction(() => {
+      const result = this.db
+        .prepare(
+          'INSERT INTO agents (name, provider, model, instructions, permission_mode, thinking_level, can_delegate, hidden, env, created_at, avatar_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          input.name,
+          input.provider,
+          input.model,
+          input.instructions ?? '',
+          input.permissionMode ?? '',
+          input.thinkingLevel ?? '',
+          input.canDelegate ? 1 : 0,
+          input.hidden ? 1 : 0,
+          JSON.stringify(input.env ?? []),
+          Date.now(),
+          input.avatarId ?? null,
+        )
+      const id = Number(result.lastInsertRowid)
+      this.saveBotModels(id, input)
+      return this.getAgent(id)!
+    })()
+  }
+
+  private saveBotModels(id: number, input: UpdateAgentInput) {
+    if (input.workerModel === undefined && input.backgroundModel === undefined) return
+    const key = 'bot:models:' + id
+    const current = this.get<Pick<Agent, 'workerModel' | 'backgroundModel'>>(key)
+    const workerModel = input.workerModel ?? current?.workerModel
+    const backgroundModel = input.backgroundModel ?? current?.backgroundModel
+    if (workerModel || backgroundModel) this.set(key, { workerModel, backgroundModel })
+    else this.delete(key)
   }
 
   getAgent(id: number): Agent | null {
-    const row = this.db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    const row = this.db.prepare(AGENT_SELECT + ' WHERE a.id = ?').get(id) as Record<string, unknown> | undefined
     if (!row) return null
     return rowToAgent(row)
   }
 
   getAgentByName(name: string): Agent | null {
-    const row = this.db.prepare('SELECT * FROM agents WHERE name = ?').get(name) as Record<string, unknown> | undefined
+    const row = this.db.prepare(AGENT_SELECT + ' WHERE a.name = ?').get(name) as Record<string, unknown> | undefined
     if (!row) return null
     return rowToAgent(row)
   }
 
   listAgents(): Agent[] {
-    const rows = this.db.prepare('SELECT * FROM agents ORDER BY name ASC').all() as Array<Record<string, unknown>>
+    const rows = this.db.prepare(AGENT_SELECT + ' ORDER BY a.name ASC').all() as Array<Record<string, unknown>>
     return rows.map(rowToAgent)
   }
 
@@ -1876,6 +1880,7 @@ export class SqliteStorage
     const fields: string[] = []
     const values: unknown[] = []
     if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name) }
+    if (updates.avatarId !== undefined) { fields.push('avatar_id = ?'); values.push(updates.avatarId) }
     if (updates.model !== undefined) { fields.push('model = ?'); values.push(updates.model) }
     if (updates.instructions !== undefined) { fields.push('instructions = ?'); values.push(updates.instructions) }
     if (updates.permissionMode !== undefined) {
@@ -1894,13 +1899,23 @@ export class SqliteStorage
       fields.push('env = ?')
       values.push(JSON.stringify(updates.env))
     }
-    if (fields.length === 0) return
-    values.push(id)
-    this.db.prepare(`UPDATE agents SET ${fields.join(', ')} WHERE id = ?`).run(...values)
+    this.db.transaction(() => {
+      if (fields.length) this.db.prepare(`UPDATE agents SET ${fields.join(', ')} WHERE id = ?`).run(...values, id)
+      if ((updates.workerModel !== undefined || updates.backgroundModel !== undefined) && this.getAgent(id)) {
+        this.saveBotModels(id, updates)
+      }
+    })()
   }
 
   deleteAgent(id: number): void {
-    this.db.prepare('DELETE FROM agents WHERE id = ?').run(id)
+    if (this.coordinators.usesBot(id)) throw new CoordinatorError('bot_in_use', 409, 'This bot has a private conversation or assigned threads.')
+    this.db.transaction(() => {
+      for (const chat of this.listScopedChats({agentId:id})) this.closeScopedChat(chat.id)
+      this.db.prepare('DELETE FROM channel_members WHERE agent_id=?').run(id)
+      this.db.prepare('UPDATE channel_threads SET owner_agent_id=NULL WHERE owner_agent_id=?').run(id)
+      this.db.prepare('DELETE FROM agents WHERE id = ?').run(id)
+      this.delete('bot:models:' + id)
+    })()
   }
 
   // ---- Channel: Channels ----
@@ -1943,20 +1958,10 @@ export class SqliteStorage
   }
 
   deleteChannel(id: number): void {
-    // No FK cascade in this project (foreign keys are banned), so a channel's
-    // dependent rows must be swept explicitly or they orphan. The per-agent app
-    // bindings are torn down by the route (that needs runtime disposal via
-    // resetBinding); here we drop the pure-DB dependents so no members,
-    // messages, or read cursors linger behind the deleted channel.
+    // Revoke current recipients atomically with the stream and its history.
     this.db.transaction(() => {
-      this.db
-        .prepare("DELETE FROM agent_message_cursors WHERE stream_kind = 'app' AND stream_key = ?")
-        .run(String(id))
-      const roots = this.db
-        .prepare('SELECT root_message_id FROM channel_threads WHERE channel_id = ?')
-        .all(id) as Array<{ root_message_id: number }>
-      const dropThreadCursor = this.db.prepare("DELETE FROM agent_message_cursors WHERE stream_kind = 'thread' AND stream_key = ?")
-      for (const r of roots) dropThreadCursor.run(String(r.root_message_id))
+      for (const m of this.listMembers(id)) this.removeMember(id,m.agentId)
+      this.db.prepare('DELETE FROM agent_inbox WHERE message_id IN (SELECT id FROM channel_messages WHERE channel_id=?)').run(id)
       this.db.prepare('DELETE FROM channel_threads WHERE channel_id = ?').run(id)
       this.db.prepare('DELETE FROM channel_messages WHERE channel_id = ?').run(id)
       this.db.prepare('DELETE FROM channel_members WHERE channel_id = ?').run(id)
@@ -1992,9 +1997,14 @@ export class SqliteStorage
   }
 
   removeMember(channelId: number, agentId: number): void {
-    this.db
-      .prepare('DELETE FROM channel_members WHERE channel_id = ? AND agent_id = ?')
-      .run(channelId, agentId)
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM channel_members WHERE channel_id=? AND agent_id=?').run(channelId,agentId)
+      for (const chat of this.listScopedChats({agentId})) {
+        if ((chat.scopeKind === 'app' && chat.scopeKey === String(channelId)) ||
+          (chat.scopeKind === 'thread' && this.getThread(Number(chat.scopeKey))?.channelId === channelId)) this.closeScopedChat(chat.id)
+      }
+      this.releaseThreadsOwnedBy(channelId,agentId)
+    }).immediate()
   }
 
   listMembers(channelId: number): ChannelMember[] {
@@ -2011,11 +2021,19 @@ export class SqliteStorage
 
   // ---- Channel: Messages ----
 
-  createMessage(input: CreateMessageInput): ChannelMessage {
+  createMessage(input: CreateMessageInput, purpose: 'post' | 'thread-brief' = 'post'): ChannelMessage {
+    return this.db.transaction(() => {
+      const message = this.insertChannelMessage(input)
+      this.routeStream(message, purpose)
+      return message
+    }).immediate()
+  }
+
+  private insertChannelMessage(input: CreateMessageInput): ChannelMessage {
     const now = Date.now()
     const result = this.db
       .prepare(
-        'INSERT INTO channel_messages (channel_id, thread_root_id, sender_type, sender_id, sender_name, content, sender_binding_id, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO channel_messages (channel_id, thread_root_id, sender_type, sender_id, sender_name, content, sender_chat_id, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
       )
       .run(
         input.channelId,
@@ -2024,7 +2042,7 @@ export class SqliteStorage
         input.senderId ?? null,
         input.senderName,
         input.content,
-        input.senderBindingId ?? null,
+        input.senderChatId ?? null,
         input.attachments && input.attachments.length > 0 ? JSON.stringify(input.attachments) : null,
         now
       )
@@ -2050,7 +2068,7 @@ export class SqliteStorage
       content: input.content,
       replyCount: 0,
       lastReplyAt: null,
-      senderBindingId: input.senderBindingId ?? null,
+      senderChatId: input.senderChatId ?? null,
       attachments: input.attachments ?? [],
       createdAt: now,
     }
@@ -2067,7 +2085,7 @@ export class SqliteStorage
       content: row.content as string,
       replyCount: row.reply_count as number,
       lastReplyAt: row.last_reply_at as number | null,
-      senderBindingId: (row.sender_binding_id as number | null) ?? null,
+      senderChatId: (row.sender_chat_id as number | null) ?? null,
       attachments: parseChannelAttachments(row.attachments),
       createdAt: row.created_at as number,
     }
@@ -2161,10 +2179,13 @@ export class SqliteStorage
   }
 
   claimThread(rootMessageId: number, agentId: number): ChannelThread | null {
-    this.db
-      .prepare('UPDATE channel_threads SET owner_agent_id = ?, updated_at = ? WHERE root_message_id = ? AND owner_agent_id IS NULL')
-      .run(agentId, Date.now(), rootMessageId)
-    return this.getThread(rootMessageId)
+    return this.db.transaction(() => {
+      this.db.prepare('UPDATE channel_threads SET owner_agent_id=?,updated_at=? WHERE root_message_id=? AND owner_agent_id IS NULL')
+        .run(agentId,Date.now(),rootMessageId)
+      this.db.prepare(`UPDATE agent_inbox SET state='cancelled',reason='thread_claimed',updated_at=?
+        WHERE thread_root=? AND routed_as='ownerless' AND state='pending'`).run(Date.now(),rootMessageId)
+      return this.getThread(rootMessageId)
+    }).immediate()
   }
 
   updateThread(
@@ -2360,8 +2381,14 @@ export class SqliteStorage
     if (updates.parentTaskId !== undefined) set('parent_task_id', updates.parentTaskId)
     if (updates.branchName !== undefined) set('branch_name', updates.branchName)
     if (updates.workspaceId !== undefined) set('workspace_id', updates.workspaceId)
-    if (updates.bindingId !== undefined) set('binding_id', updates.bindingId)
+    const reassign = updates.assignedAgentId !== undefined && updates.assignedAgentId !== before.assignedAgentId
+      && (before.executionChatId == null || this.getScopedChat(before.executionChatId)?.agentId !== updates.assignedAgentId)
+      && !(before.specStage && updates.assignedAgentId == null && updates.executionChatId === undefined)
+    if (updates.executionChatId !== undefined || reassign) set('execution_chat_id', updates.executionChatId ?? null)
     const tx = this.db.transaction(() => {
+      if (before.executionChatId != null && (reassign || (updates.executionChatId !== undefined && updates.executionChatId !== before.executionChatId))) {
+        this.closeScopedChat(before.executionChatId)
+      }
       this.db.prepare(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`).run(...values, id)
       if (updates.labelIds !== undefined) this.setTaskLabelsInternal(id, updates.labelIds)
       if (actor) {
@@ -3043,16 +3070,16 @@ export class SqliteStorage
   }
 
   private rowToTask(row: Record<string, unknown>): Task {
-    const binding = row.binding_id != null ? this.getBinding(row.binding_id as number) : null
+    const binding = row.execution_chat_id != null ? this.getScopedChat(row.execution_chat_id as number) : null
     const assignedAgent = row.assigned_agent_id != null ? this.getAgent(row.assigned_agent_id as number) : null
     // A coordinator can be idle while its tickets are working. Prefer its own
     // active session, then an active child; never use project-wide agent status.
     const activeChild = isSpecStage(row.spec_stage) && binding?.status !== 'active'
-      ? this.db.prepare(`SELECT b.id FROM tasks t JOIN agent_bindings b ON b.id = t.binding_id
-          WHERE t.parent_task_id = ? AND t.status NOT IN ('done', 'cancelled') AND b.status = 'active'
+      ? this.db.prepare(`SELECT b.id FROM tasks t JOIN chats b ON b.id = t.execution_chat_id
+          WHERE t.parent_task_id = ? AND t.status NOT IN ('done', 'cancelled') AND b.scope_status = 'active' AND b.scope_closed_at IS NULL
           ORDER BY t.number LIMIT 1`).get(row.id) as { id: number } | undefined
       : undefined
-    const execution = activeChild ? this.getBinding(activeChild.id) : binding
+    const execution = activeChild ? this.getScopedChat(activeChild.id) : binding
     const executionAgent = execution ? this.getAgent(execution.agentId) : null
     const summary = (agent: typeof assignedAgent) => agent
       ? { id: agent.id, name: agent.name, provider: agent.provider, model: agent.model }
@@ -3079,7 +3106,7 @@ export class SqliteStorage
       sourceMessageId: (row.source_message_id as number | null) ?? null,
       branchName: (row.branch_name as string | null) ?? null,
       workspaceId: (row.workspace_id as number | null) ?? null,
-      bindingId: (row.binding_id as number | null) ?? null,
+      executionChatId: (row.execution_chat_id as number | null) ?? null,
       specStage: isSpecStage(row.spec_stage) ? row.spec_stage : null,
       blockedBy: row.blocked_by ? (JSON.parse(row.blocked_by as string) as number[]) : null,
       specProgress: specProgressOf(row.spec_progress),
@@ -3116,42 +3143,124 @@ export class SqliteStorage
     }
   }
 
-  // ---- Channel: unread messages (cursor lives in agent_message_cursors) ----
+  // ---- Channel: stream deliveries ----
+
+  private routeStream(message: ChannelMessage, purpose: 'post' | 'thread-brief'): void {
+    if (message.senderType === 'system' || (message.senderType === 'human' && isResetCommand(message.content))) return
+    const channel = this.getChannel(message.channelId)
+    if (!channel) throw new Error('Channel not found')
+    const members = this.listMembers(channel.id).map(m => m.agentId)
+    // open_thread names its assignee explicitly. References in the brief
+    // must not invite additional agents into the thread.
+    const mentions = purpose === 'post' && message.content.includes('@')
+      ? mentionedMembers(this, channel.id, message.content)
+        .map(a => a.id).filter(id => message.senderType !== 'agent' || id !== message.senderId)
+      : []
+    const root = message.threadRootId
+    let ownerId: number | null = null
+    let route = 'channel'
+    let targets: ScopedChat[] = []
+    if (root != null) {
+      let thread = this.getThread(root)
+      if (thread && thread.channelId !== channel.id) throw new Error('Invalid thread')
+      if (thread && thread.ownerAgentId == null && message.senderType === 'human' && mentions.length) {
+        thread = this.claimThread(root, mentions[0])
+      }
+      if (thread) {
+        ownerId = thread.ownerAgentId
+        const participants = new Set(this.listChatsInScope('thread', String(root)).map(c => c.agentId))
+        // Posting details under one's own answer does not start a thread
+        // session. An explicit brief or an incoming reply does.
+        const ownerPosting = message.senderType === 'agent' && message.senderId === thread.ownerAgentId
+        if (thread.ownerAgentId != null && (purpose === 'thread-brief' || !ownerPosting)) {
+          participants.add(thread.ownerAgentId)
+        }
+        for (const id of mentions) participants.add(id)
+        for (const id of participants) {
+          if (members.includes(id)) targets.push(ensureThreadChat(this, thread, id))
+        }
+      }
+      route = targets.length || thread?.ownerAgentId != null ? 'thread' : 'ownerless'
+    }
+    if (route !== 'thread') {
+      const current = new Map(this.listChatsInScope('app', String(channel.id)).map(chat => [chat.agentId, chat]))
+      targets = members.map(id => current.get(id) ?? ensureChannelSession(this, channel, id))
+    }
+    const wake = wakeTargets(message, mentions, ownerId, purpose)
+    const forwarded = route === 'thread' && message.senderChatId != null
+      && this.getScopedChat(message.senderChatId)?.scopeKind === 'app'
+    const put = this.db.prepare(`INSERT INTO agent_inbox
+      (recipient_chat_id,event_key,policy,message_id,thread_root,routed_as,priority,defer_until_next_turn,created_at,updated_at)
+      VALUES(?,?,'stream',?,?,?,?,?,?,?)`)
+    for (const chat of targets) {
+      if (message.senderChatId != null ? message.senderChatId === chat.id :
+        message.senderType === 'agent' && message.senderId === chat.agentId) continue
+      const deferUntilNextTurn = wake != null && !wake.has(chat.agentId)
+      const important = message.senderType === 'human' || mentions.includes(chat.agentId) || forwarded
+      put.run(chat.id, 'stream/' + message.id, message.id, root, route,
+        Number(important), Number(deferUntilNextTurn), message.createdAt, message.createdAt)
+    }
+  }
+
+  private pendingStream(agentId: number, kind: 'app' | 'thread', key: number): ChannelMessage[] {
+    const chat = this.findScopedChat(kind, String(key), agentId)
+    if (!chat) return []
+    const rows = this.db.prepare(`SELECT m.*,i.priority,i.defer_until_next_turn FROM agent_inbox i
+      JOIN channel_messages m ON m.id=i.message_id
+      JOIN channel_members cm ON cm.channel_id=m.channel_id AND cm.agent_id=?
+      LEFT JOIN channel_threads t ON t.root_message_id=i.thread_root
+      WHERE i.recipient_chat_id=? AND i.policy='stream' AND i.state='pending'
+        AND (i.routed_as!='ownerless' OR t.owner_agent_id IS NULL)
+      ORDER BY m.id`).all(agentId,chat.id) as Record<string, unknown>[]
+    return rows.map(row => ({
+      ...this.rowToChannelMessage(row),
+      important: !!row.priority,
+      deferUntilNextTurn: !!row.defer_until_next_turn,
+    }))
+  }
 
   getUnreadChannelMessages(agentId: number, channelId: number): ChannelMessage[] {
-    const cursor = this.getCursor(agentId, 'app', String(channelId))
-    const lastReadId = cursor?.lastReadId ?? 0
-    const bindingId = this.getBindingByScope('app', String(channelId), agentId)?.id ?? -1
-    // Main-channel messages, plus replies in threads nobody owns (no row yet
-    // counts as nobody). A session's own messages are never unread for it.
-    const rows = this.db
-      .prepare(
-        `SELECT m.* FROM channel_messages m
-         LEFT JOIN channel_threads t ON t.root_message_id = m.thread_root_id
-         WHERE m.channel_id = ? AND m.id > ?
-           AND (m.thread_root_id IS NULL OR t.owner_agent_id IS NULL)
-           AND NOT (m.sender_binding_id IS ?
-                    OR (m.sender_binding_id IS NULL AND m.sender_type = 'agent' AND m.sender_id = ?))
-         ORDER BY m.id ASC`
-      )
-      .all(channelId, lastReadId, bindingId, agentId) as Array<Record<string, unknown>>
-    return rows.map(row => this.rowToChannelMessage(row))
+    return this.pendingStream(agentId,'app',channelId)
   }
 
   getUnreadThreadMessages(agentId: number, rootMessageId: number): ChannelMessage[] {
-    const cursor = this.getCursor(agentId, 'thread', String(rootMessageId))
-    const lastReadId = cursor?.lastReadId ?? 0
-    const bindingId = this.getBindingByScope('thread', String(rootMessageId), agentId)?.id ?? -1
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM channel_messages
-         WHERE thread_root_id = ? AND id > ?
-           AND NOT (sender_binding_id IS ?
-                    OR (sender_binding_id IS NULL AND sender_type = 'agent' AND sender_id = ?))
-         ORDER BY id ASC`
-      )
-      .all(rootMessageId, lastReadId, bindingId, agentId) as Array<Record<string, unknown>>
-    return rows.map(row => this.rowToChannelMessage(row))
+    return this.pendingStream(agentId,'thread',rootMessageId)
+  }
+
+  settleStream(chatId: number, ids: number[], reason = 'read'): void {
+    if (!ids.length) return
+    this.db.prepare(`UPDATE agent_inbox SET state='done',reason=?,updated_at=?
+      WHERE recipient_chat_id=? AND policy='stream' AND state='pending'
+      AND message_id IN (SELECT value FROM json_each(?))`).run(reason,Date.now(),chatId,JSON.stringify(ids))
+  }
+
+  hasWakeMessage(chatId: number, messageId: number): boolean {
+    return !!this.db.prepare(`SELECT 1 FROM agent_inbox WHERE recipient_node='' AND recipient_chat_id=?
+      AND event_key=? AND state='pending' AND policy='stream' AND defer_until_next_turn=0`).get(chatId,'stream/'+messageId)
+  }
+
+  beginStream(chatId: number, ids: number[], claim: string): void {
+    if (!ids.length) return
+    this.db.transaction(() => {
+      const now = Date.now()
+      const result = this.db.prepare(`UPDATE agent_inbox SET state='claimed',claim_id=?,send_started_at=?,updated_at=?
+        WHERE recipient_chat_id=? AND policy='stream' AND state='pending'
+        AND message_id IN (SELECT value FROM json_each(?))
+        AND EXISTS(SELECT 1 FROM chats c JOIN channel_members cm ON cm.agent_id=c.actor_agent_id
+          JOIN channel_messages m ON m.channel_id=cm.channel_id WHERE c.id=? AND c.scope_closed_at IS NULL
+          AND m.id=agent_inbox.message_id)
+        AND (routed_as!='ownerless' OR NOT EXISTS(SELECT 1 FROM channel_threads t
+          WHERE t.root_message_id=agent_inbox.thread_root AND t.owner_agent_id IS NOT NULL))`)
+        .run(claim,now,now,chatId,JSON.stringify(ids),chatId)
+      if (result.changes !== ids.length) throw new Error('Channel delivery superseded')
+    }).immediate()
+  }
+
+  finishStream(chatId: number, claim: string, omitted: number[], success: boolean): void {
+    this.db.transaction(() => {
+      const settled = new AgentInbox(this.db).settle('stream',chatId,claim,success ? 'done' : 'uncertain')
+      if (settled && success) this.settleStream(chatId, omitted, 'omitted')
+    }).immediate()
   }
 
   // ---- Channel: the person's unread (cursors on channels / root messages) ----
@@ -3235,228 +3344,19 @@ export class SqliteStorage
       .run(upTo ?? null, rootMessageId, rootMessageId)
   }
 
-  // ---- Assistant ----
-
-  assistantMessageUpsert(message: AssistantMessage): void {
-    this.db
-      .prepare(
-        `INSERT INTO assistant_messages (id, role, text, created_at, trigger_json, activity_id, approval_json, attachments_json, questions_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET
-           text = excluded.text, trigger_json = excluded.trigger_json, activity_id = excluded.activity_id,
-           approval_json = excluded.approval_json, attachments_json = excluded.attachments_json,
-           questions_json = excluded.questions_json`,
-      )
-      .run(
-        message.id,
-        message.role,
-        message.text,
-        message.createdAt,
-        message.trigger ? JSON.stringify(message.trigger) : null,
-        message.activityId ?? null,
-        message.approval ? JSON.stringify(message.approval) : null,
-        message.attachments?.length ? JSON.stringify(message.attachments) : null,
-        message.questions?.length ? JSON.stringify(message.questions) : null,
-      )
-  }
-
-  assistantMessageList(options: { limit: number; before?: number }): AssistantMessage[] {
-    const rows = (
-      options.before != null
-        ? this.db
-            .prepare('SELECT * FROM assistant_messages WHERE created_at < ? ORDER BY created_at DESC, rowid DESC LIMIT ?')
-            .all(options.before, options.limit)
-        : this.db.prepare('SELECT * FROM assistant_messages ORDER BY created_at DESC, rowid DESC LIMIT ?').all(options.limit)
-    ) as Array<Record<string, unknown>>
-    return rows.reverse().map((row) => ({
-      id: row.id as string,
-      role: row.role as AssistantMessage['role'],
-      text: row.text as string,
-      createdAt: row.created_at as number,
-      ...(row.trigger_json ? { trigger: JSON.parse(row.trigger_json as string) as AssistantTrigger } : {}),
-      ...(row.activity_id ? { activityId: row.activity_id as string } : {}),
-      ...(row.approval_json ? { approval: JSON.parse(row.approval_json as string) as AssistantApproval } : {}),
-      ...(row.attachments_json ? { attachments: JSON.parse(row.attachments_json as string) as AssistantAttachment[] } : {}),
-      ...(row.questions_json ? { questions: JSON.parse(row.questions_json as string) as AssistantQuestion[] } : {}),
-    }))
-  }
-
-  assistantActivityUpsert(activity: Activity): void {
-    this.db
-      .prepare(
-        `INSERT INTO assistant_activities (id, task_id, title, summary, status, source, report, steps, started_at, finished_at, coding_json)
-         VALUES (@id, @taskId, @title, @summary, @status, @source, @report, @steps, @startedAt, @finishedAt, @coding)
-         ON CONFLICT(id) DO UPDATE SET
-           task_id = excluded.task_id, title = excluded.title, summary = excluded.summary,
-           status = excluded.status, source = excluded.source, report = excluded.report,
-           steps = excluded.steps, started_at = excluded.started_at, finished_at = excluded.finished_at,
-           coding_json = excluded.coding_json`,
-      )
-      .run({
-        id: activity.id,
-        taskId: activity.taskId,
-        title: activity.title,
-        summary: activity.summary,
-        status: activity.status,
-        source: activity.source ?? null,
-        report: activity.report ?? null,
-        steps: JSON.stringify(activity.steps),
-        startedAt: activity.startedAt,
-        finishedAt: activity.finishedAt ?? null,
-        coding: activity.coding ? JSON.stringify(activity.coding) : null,
-      })
-  }
-
-  assistantActivityGet(id: string): Activity | null {
-    const row = this.db.prepare('SELECT * FROM assistant_activities WHERE id = ?').get(id) as Record<string, unknown> | undefined
-    return row ? this.rowToAssistantActivity(row) : null
-  }
-
-  assistantActivityList(limit: number): Activity[] {
-    const rows = this.db
-      .prepare('SELECT * FROM assistant_activities ORDER BY started_at DESC LIMIT ?')
-      .all(limit) as Array<Record<string, unknown>>
-    return rows.map((row) => this.rowToAssistantActivity(row))
-  }
-
-  assistantActivitySummaries(query: { limit: number } | { ids: readonly string[]; live: boolean }): ActivitySummary[] {
-    // Everything but `steps` and `report`, which are the bulk of a row.
-    const columns = 'id, task_id, title, summary, status, source, started_at, finished_at, coding_json'
-    let rows: Array<Record<string, unknown>>
-    if ('limit' in query) {
-      rows = this.db
-        .prepare(`SELECT ${columns} FROM assistant_activities ORDER BY started_at DESC LIMIT ?`)
-        .all(query.limit) as Array<Record<string, unknown>>
-    } else {
-      const ids = [...new Set(query.ids)]
-      const where = [
-        ...(ids.length ? [`id IN (${ids.map(() => '?').join(', ')})`] : []),
-        ...(query.live ? ["status IN ('running', 'waiting')"] : []),
-      ]
-      if (where.length === 0) return []
-      rows = this.db
-        .prepare(`SELECT ${columns} FROM assistant_activities WHERE ${where.join(' OR ')} ORDER BY started_at DESC`)
-        .all(...ids) as Array<Record<string, unknown>>
-    }
-    return rows.map((row) => this.rowToAssistantActivitySummary(row))
-  }
-
-  assistantTaskPage(query: AssistantTaskQuery): { items: ActivitySummary[]; total: number } {
-    // The main agent's own turns are kept as activities too, but they are not tasks.
-    const where = ['task_id NOT LIKE ?']
-    const params: Array<string | number> = [`${MAIN_ACTIVITY_TASK_PREFIX}%`]
-    if (query.kind) where.push(query.kind === 'coding' ? 'coding_json IS NOT NULL' : 'coding_json IS NULL')
-    if (query.statuses) {
-      if (!query.statuses.length) return { items: [], total: 0 }
-      where.push(`status IN (${query.statuses.map(() => '?').join(', ')})`)
-      params.push(...query.statuses)
-    }
-    const clause = where.join(' AND ')
-    const { n } = this.db.prepare(`SELECT COUNT(*) AS n FROM assistant_activities WHERE ${clause}`).get(...params) as { n: number }
-    const rows = this.db
-      .prepare(
-        `SELECT id, task_id, title, summary, status, source, started_at, finished_at, coding_json
-         FROM assistant_activities WHERE ${clause} ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?`,
-      )
-      .all(...params, query.limit, query.offset) as Array<Record<string, unknown>>
-    return { items: rows.map((row) => this.rowToAssistantActivitySummary(row)), total: n }
-  }
-
-  assistantAuditInsert(record: AuditRecord): void {
-    this.db
-      .prepare(
-        `INSERT INTO assistant_audit (id, title, detail, icon, decision, args, activity_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        record.id,
-        record.title,
-        record.detail,
-        record.icon,
-        record.decision,
-        record.args ? JSON.stringify(record.args) : null,
-        record.activityId ?? null,
-        record.at,
-      )
-  }
-
-  assistantAuditList(limit: number): AuditRecord[] {
-    const rows = this.db
-      .prepare('SELECT * FROM assistant_audit ORDER BY created_at DESC, rowid DESC LIMIT ?')
-      .all(limit) as Array<Record<string, unknown>>
-    return rows.map((row) => ({
-      id: row.id as string,
-      title: row.title as string,
-      detail: row.detail as string,
-      icon: row.icon as ApprovalIcon,
-      decision: row.decision as AuditRecord['decision'],
-      at: row.created_at as number,
-      ...(row.args ? { args: JSON.parse(row.args as string) as Record<string, unknown> } : {}),
-      ...(row.activity_id ? { activityId: row.activity_id as string } : {}),
-    }))
-  }
-
-  assistantRunInsert(run: AssistantScheduleRun): void {
-    this.db
-      .prepare('INSERT INTO assistant_runs (id, schedule_id, outcome, note, activity_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(run.id, run.scheduleId, run.outcome, run.note ?? null, run.activityId ?? null, run.at)
-  }
-
-  assistantRunList(scheduleId: number, limit: number): AssistantScheduleRun[] {
-    const rows = this.db
-      .prepare('SELECT * FROM assistant_runs WHERE schedule_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?')
-      .all(scheduleId, limit) as Array<Record<string, unknown>>
-    return rows.map((row) => ({
-      id: row.id as string,
-      scheduleId: row.schedule_id as number,
-      at: row.created_at as number,
-      outcome: row.outcome as ScheduleRunOutcome,
-      ...(row.note ? { note: row.note as string } : {}),
-      ...(row.activity_id ? { activityId: row.activity_id as string } : {}),
-    }))
-  }
-
-  assistantRunDeleteFor(scheduleId: number): void {
-    this.db.prepare('DELETE FROM assistant_runs WHERE schedule_id = ?').run(scheduleId)
-  }
-
-  private rowToAssistantActivity(row: Record<string, unknown>): Activity {
-    return {
-      ...this.rowToAssistantActivitySummary(row),
-      ...(row.report ? { report: row.report as string } : {}),
-      steps: JSON.parse((row.steps as string) || '[]') as ActivityStep[],
-    }
-  }
-
-  private rowToAssistantActivitySummary(row: Record<string, unknown>): ActivitySummary {
-    return {
-      id: row.id as string,
-      taskId: row.task_id as string,
-      title: row.title as string,
-      summary: row.summary as string,
-      status: row.status as Activity['status'],
-      ...(row.source ? { source: row.source as Activity['source'] } : {}),
-      ...(String(row.task_id).startsWith(MAIN_ACTIVITY_TASK_PREFIX) ? { agent: 'main' as const } : {}),
-      ...(row.coding_json ? { agent: 'coding' as const, coding: JSON.parse(row.coding_json as string) as ActivityCoding } : {}),
-      startedAt: row.started_at as number,
-      ...(row.finished_at != null ? { finishedAt: row.finished_at as number } : {}),
-    }
-  }
-
   // ---- IM: Providers ----
 
   createIMProvider(input: CreateIMProviderInput): IMProviderRecord {
     const now = Date.now()
     const stmt = this.db.prepare(
       `INSERT INTO im_providers (
-         source, instance_id, mode, agent_id, self_user_id, self_bot_id,
+         source, instance_id, agent_id, self_user_id, self_bot_id,
          display_name, credentials_json, config_json, enabled, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     const res = stmt.run(
       input.source,
       input.instanceId,
-      input.mode,
       input.agentId ?? null,
       input.selfUserId,
       input.selfBotId ?? null,
@@ -3530,80 +3430,22 @@ export class SqliteStorage
     this.db.prepare('DELETE FROM im_providers WHERE id = ?').run(id)
   }
 
-  // ---- IM: Messages ----
-
-  insertIMMessage(input: CreateIMMessageInput): IMInsertResult {
-    const now = Date.now()
-    const res = this.db
-      .prepare(
-        `INSERT OR IGNORE INTO im_messages (
-           recipient_agent_id, source, source_channel, source_ts, sender_kind, sender_id, sender_name,
-           sender_agent_id, text, thread_ref, reply_to_ref, attachments_json, raw_json, received_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        input.recipientAgentId,
-        input.source,
-        input.sourceChannel,
-        input.sourceTs,
-        input.senderKind,
-        input.senderId,
-        input.senderName,
-        input.senderAgentId ?? null,
-        input.text,
-        input.threadRef ?? null,
-        input.replyToRef ?? null,
-        input.attachmentsJson ?? null,
-        input.rawJson ?? null,
-        now,
-      )
-    const inserted = res.changes > 0
-    const row = this.db
-      .prepare(
-        `SELECT * FROM im_messages
-         WHERE recipient_agent_id = ? AND source = ? AND source_channel = ? AND source_ts = ?`
-      )
-      .get(
-        input.recipientAgentId,
-        input.source,
-        input.sourceChannel,
-        input.sourceTs,
-      ) as Record<string, unknown>
-    return { inserted, row: this.rowToIMMessage(row) }
-  }
-
-  getIMMessage(id: number): IMMessageRow | null {
-    const row = this.db.prepare('SELECT * FROM im_messages WHERE id = ?').get(id) as
-      | Record<string, unknown>
-      | undefined
-    return row ? this.rowToIMMessage(row) : null
-  }
-
-  getIMMessageByNativeTs(
-    recipientAgentId: number,
-    source: IMSource,
-    sourceChannel: string,
-    sourceTs: string,
-  ): IMMessageRow | null {
-    const row = this.db
-      .prepare(
-        `SELECT * FROM im_messages
-         WHERE recipient_agent_id = ? AND source = ? AND source_channel = ? AND source_ts = ?`
-      )
-      .get(recipientAgentId, source, sourceChannel, sourceTs) as Record<string, unknown> | undefined
-    return row ? this.rowToIMMessage(row) : null
-  }
+  // ---- Legacy IM history (read only) ----
 
   listIMMessages(
     source: IMSource,
     sourceChannel: string,
-    opts: { afterId?: number; beforeId?: number; limit?: number; recipientAgentId?: number } = {},
+    opts: { afterId?: number; beforeId?: number; limit?: number; recipientAgentId?: number; providerInstanceId?: number } = {},
   ): IMMessageRow[] {
     const clauses = ['source = ?', 'source_channel = ?']
     const params: unknown[] = [source, sourceChannel]
     if (opts.recipientAgentId !== undefined) {
       clauses.push('recipient_agent_id = ?')
       params.push(opts.recipientAgentId)
+    }
+    if (opts.providerInstanceId !== undefined) {
+      clauses.push('provider_instance_id=?')
+      params.push(opts.providerInstanceId)
     }
     if (opts.afterId !== undefined) {
       clauses.push('id > ?')
@@ -3623,41 +3465,13 @@ export class SqliteStorage
     return rows.map((r) => this.rowToIMMessage(r))
   }
 
-  getUnreadIMMessages(
-    agentId: number,
-    source: IMSource,
-    sourceChannel: string,
-    limit = 500,
-  ): IMMessageRow[] {
-    // Rows scoped to this agent's inbox: recipient_agent_id = agentId.
-    // (Pre-0020 legacy rows have NULL recipient and are intentionally invisible.)
-    //
-    // We still exclude self-echo via sender_agent_id != self. Even though
-    // per-recipient ownership already separates streams, an agent's own
-    // outbound write enters its own inbox too (the post-send echo path);
-    // dropping it here keeps handleMateFinish from re-waking on its own reply.
-    const streamKey = `${source}:${sourceChannel}`
-    const cursor = this.getCursor(agentId, 'mate', streamKey)
-    const lastReadId = cursor?.lastReadId ?? 0
-    const bounded = Math.max(1, Math.min(limit, 2000))
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM im_messages
-         WHERE recipient_agent_id = ? AND source = ? AND source_channel = ? AND id > ?
-           AND (sender_agent_id IS NULL OR sender_agent_id != ?)
-         ORDER BY id ASC LIMIT ?`,
-      )
-      .all(agentId, source, sourceChannel, lastReadId, agentId, bounded) as Array<Record<string, unknown>>
-    return rows.map((r) => this.rowToIMMessage(r))
-  }
-
   // ---- IM: interactive chat routing ----
 
   upsertIMInteractiveChat(input: UpsertIMInteractiveChatInput): IMInteractiveChat {
     const now = Date.now()
     this.db
       .prepare(
-        `INSERT INTO im_interactive_chats (source, external_id, chat_id, created_at, updated_at)
+        `INSERT INTO im_chat_selections (source, external_id, chat_id, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(source, external_id) DO UPDATE SET
            chat_id    = excluded.chat_id,
@@ -3671,27 +3485,27 @@ export class SqliteStorage
 
   getIMInteractiveChat(source: IMSource, externalId: string): IMInteractiveChat | null {
     const row = this.db
-      .prepare('SELECT * FROM im_interactive_chats WHERE source = ? AND external_id = ?')
+      .prepare('SELECT * FROM im_chat_selections WHERE source = ? AND external_id = ?')
       .get(source, externalId) as Record<string, unknown> | undefined
     return row ? this.rowToIMInteractiveChat(row) : null
   }
 
   getIMInteractiveChatByChatId(chatId: number): IMInteractiveChat | null {
     const row = this.db
-      .prepare('SELECT * FROM im_interactive_chats WHERE chat_id = ?')
+      .prepare('SELECT * FROM im_chat_selections WHERE chat_id = ?')
       .get(chatId) as Record<string, unknown> | undefined
     return row ? this.rowToIMInteractiveChat(row) : null
   }
 
   deleteIMInteractiveChat(source: IMSource, externalId: string): void {
     this.db
-      .prepare('DELETE FROM im_interactive_chats WHERE source = ? AND external_id = ?')
+      .prepare('DELETE FROM im_chat_selections WHERE source = ? AND external_id = ?')
       .run(source, externalId)
   }
 
   listIMInteractiveChatsBySource(source: IMSource): IMInteractiveChat[] {
     const rows = this.db
-      .prepare('SELECT * FROM im_interactive_chats WHERE source = ? ORDER BY chat_id ASC')
+      .prepare('SELECT * FROM im_chat_selections WHERE source = ? ORDER BY chat_id ASC')
       .all(source) as Array<Record<string, unknown>>
     return rows.map((r) => this.rowToIMInteractiveChat(r))
   }
@@ -3713,7 +3527,7 @@ export class SqliteStorage
       id: row.id as number,
       source: row.source as IMSource,
       instanceId: row.instance_id as string,
-      mode: row.mode as IMProviderMode,
+
       agentId: (row.agent_id as number | null) ?? null,
       selfUserId: row.self_user_id as string,
       selfBotId: (row.self_bot_id as string | null) ?? null,
@@ -3726,109 +3540,55 @@ export class SqliteStorage
     }
   }
 
-  // ---- AgentBindingStorageAdapter ----
+  // ---- ScopedChatStorageAdapter ----
 
-  upsertBinding(input: UpsertAgentBindingInput): AgentBinding {
-    const now = Date.now()
-    const existing = this.getBindingByScope(input.scopeKind, input.scopeKey, input.agentId)
-    const status = input.status ?? existing?.status ?? 'offline'
-    const channelKind = input.channelKind ?? existing?.channelKind ?? 'channel'
-    const metaJson = serializeMetadata(input.metadata)
-    if (existing) {
-      this.db
-        .prepare(
-          `UPDATE agent_bindings SET
-             scope_display_name      = COALESCE(?, scope_display_name),
-             channel_kind            = ?,
-             project_id              = COALESCE(?, project_id),
-             workspace_id            = COALESCE(?, workspace_id),
-             active_chat_id          = COALESCE(?, active_chat_id),
-             status                  = ?,
-             im_provider_instance_id = COALESCE(?, im_provider_instance_id),
-             agent_session_id        = COALESCE(?, agent_session_id),
-             metadata                = COALESCE(?, metadata),
-             updated_at              = ?
-           WHERE id = ?`
-        )
-        .run(
-          input.scopeDisplayName ?? null,
-          channelKind,
-          input.projectId ?? null,
-          input.workspaceId ?? null,
-          input.activeChatId ?? null,
-          status,
-          input.imProviderInstanceId ?? null,
-          input.agentSessionId ?? null,
-          metaJson,
-          now,
-          existing.id,
-        )
-      return this.getBinding(existing.id)!
-    }
-    const result = this.db
-      .prepare(
-        `INSERT INTO agent_bindings (
-           agent_id, scope_kind, scope_key, scope_display_name, channel_kind,
-           project_id, workspace_id, active_chat_id, status,
-           im_provider_instance_id, agent_session_id, metadata,
-           created_at, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        input.agentId,
-        input.scopeKind,
-        input.scopeKey,
-        input.scopeDisplayName ?? null,
-        channelKind,
-        input.projectId ?? null,
-        input.workspaceId ?? null,
-        input.activeChatId ?? null,
-        status,
-        input.imProviderInstanceId ?? null,
-        input.agentSessionId ?? null,
-        metaJson,
-        now,
-        now,
-      )
-    return this.getBinding(Number(result.lastInsertRowid))!
+  ensureScopedChat(input: UpsertScopedChatInput): ScopedChat {
+    return this.db.transaction(() => {
+      const existing = this.findScopedChat(input.scopeKind, input.scopeKey, input.agentId, input.imProviderInstanceId ?? null)
+      if (existing) {
+        this.updateScopedChat(existing.id, input)
+        return this.getScopedChat(existing.id)!
+      }
+      const { agentId, scopeKind, scopeKey, workspaceId, status, firstStartedAt, ...details } = input
+      const now = Date.now()
+      const data = JSON.stringify({ ...details, createdAt: now })
+      const values = [agentId, scopeKind, scopeKey, workspaceId ?? null, status ?? 'offline', data]
+      const id = Number(this.db.prepare(`INSERT INTO chats(actor_agent_id,scope_kind,scope_key,
+        workspace_id,scope_status,scope_data,title,first_started_at) VALUES(?,?,?,?,?,?,?,?)`)
+        .run(...values, input.scopeDisplayName ?? 'Chat', firstStartedAt ?? null).lastInsertRowid)
+      return this.getScopedChat(id)!
+    }).immediate()
   }
 
-  updateBinding(id: number, updates: UpdateAgentBindingInput): void {
-    const prevStatus = 'status' in updates ? this.getBinding(id)?.status : undefined
-    const fields: string[] = []
-    const values: unknown[] = []
-    const push = (col: string, value: unknown): void => {
-      fields.push(`${col} = ?`)
-      values.push(value)
-    }
-    if ('scopeDisplayName' in updates) push('scope_display_name', updates.scopeDisplayName ?? null)
-    if ('projectId' in updates) push('project_id', updates.projectId ?? null)
-    if ('workspaceId' in updates) push('workspace_id', updates.workspaceId ?? null)
-    if ('activeChatId' in updates) push('active_chat_id', updates.activeChatId ?? null)
-    if ('status' in updates && updates.status !== undefined) push('status', updates.status)
-    if ('imProviderInstanceId' in updates) push('im_provider_instance_id', updates.imProviderInstanceId ?? null)
-    if ('agentSessionId' in updates) push('agent_session_id', updates.agentSessionId ?? null)
-    if ('metadata' in updates) push('metadata', serializeMetadata(updates.metadata ?? null))
-    if (fields.length === 0) return
-    push('updated_at', Date.now())
-    values.push(id)
-    this.db
-      .prepare(`UPDATE agent_bindings SET ${fields.join(', ')} WHERE id = ?`)
-      .run(...values)
+  updateScopedChat(id: number, updates: UpdateScopedChatInput): void {
+    const current = this.getScopedChat(id)
+    if (!current) return
+    const prevStatus = current.status
+    const { workspaceId, status, firstStartedAt } = updates
+    if (updates.imProviderInstanceId !== undefined && updates.imProviderInstanceId !== current.imProviderInstanceId)
+      throw new Error('Chat installation is immutable')
+    const details = { scopeDisplayName: updates.scopeDisplayName, projectId: updates.projectId,
+      metadata: updates.metadata, agentSessionId: updates.agentSessionId }
+    this.db.prepare(`UPDATE chats SET scope_data=json_patch(scope_data,?),
+      scope_status=?,workspace_id=?,first_started_at=coalesce(first_started_at,?)
+      WHERE id=? AND scope_closed_at IS NULL`)
+      .run(JSON.stringify(details), status ?? current.status,
+        workspaceId === undefined ? current.workspaceId : workspaceId,
+        firstStartedAt ?? null, id)
     // Push persisted session transitions to the board, including the owning Spec.
     if ('status' in updates) {
-      const binding = this.getBinding(id)
+      const binding = this.getScopedChat(id)
       // A channel session started or finished a turn: tell the channel's viewers
       // who is working, so a message the agents are on doesn't look ignored.
       if (binding?.scopeKind === 'app' && binding.status !== prevStatus) {
         emitChannelEvent(Number(binding.scopeKey), {
           type: 'sessions_working',
-          agentIds: workingAgentIds(this.listBindingsForScope('app', binding.scopeKey)),
+          agentIds: workingAgentIds(this.listChatsInScope('app', binding.scopeKey)),
         })
       }
       if (binding?.scopeKind === 'task') {
         const task = this.taskGet(Number(binding.scopeKey))
-        if (task?.bindingId === id) {
+        if (task?.executionChatId === id) {
           // A task waiting on the human goes back to work when its session does —
           // they replied (a comment, or straight in its chat) and a new turn began.
           // An approval pending inside a running turn never passes here: that
@@ -3843,137 +3603,99 @@ export class SqliteStorage
     }
   }
 
-  deleteBinding(id: number): void {
-    this.db.prepare('DELETE FROM agent_bindings WHERE id = ?').run(id)
+  closeScopedChat(id: number): void {
+    this.rotateChat(id, false)
   }
 
-  getBinding(id: number): AgentBinding | null {
-    const row = this.db
-      .prepare('SELECT * FROM agent_bindings WHERE id = ?')
+  rotateChat(id: number, replace: boolean, waitingForStop?: number[]): number | null {
+    return this.db.transaction(() => {
+      const old = this.getScopedChat(id)
+      if (!old) return null
+      const now = Date.now()
+      this.db.prepare("UPDATE chats SET scope_closed_at=?,scope_status='offline' WHERE id=?").run(now, id)
+      const next = replace ? this.ensureScopedChat({
+        agentId: old.agentId, scopeKey: old.scopeKey, scopeKind: old.scopeKind,
+        scopeDisplayName: old.scopeDisplayName, channelKind: old.channelKind,
+        workspaceId: old.workspaceId, projectId: old.projectId, agentSessionId: old.agentSessionId,
+        imProviderInstanceId: old.imProviderInstanceId,
+        metadata: { ...(old.scopeKind === 'app' || old.scopeKind === 'thread' ? {} : old.metadata),
+          ...(waitingForStop && {waitingForStop}) },
+      }).id : null
+      if (next) {
+        this.db.prepare(`UPDATE agent_inbox SET recipient_chat_id=?,claim_id=NULL,state='pending',updated_at=?
+          WHERE recipient_chat_id=? AND policy='stream'
+          AND (state='pending' OR (state='claimed' AND send_started_at IS NULL))`).run(next, now, id)
+      }
+      this.db.prepare(`UPDATE agent_inbox SET state='cancelled',reason='recipient_closed',payload=NULL,updated_at=?
+        WHERE recipient_chat_id=? AND (state='pending' OR (state='claimed' AND send_started_at IS NULL))`).run(now,id)
+      this.db.prepare('UPDATE tasks SET execution_chat_id=? WHERE execution_chat_id=?').run(next,id)
+      return next
+    }).immediate()
+  }
+
+  getScopedChat(id: number): ScopedChat | null {
+    const chat = this.getChatScope(id)
+    return chat?.closedAt == null ? chat : null
+  }
+
+  findScopedChat(scopeKind: ChatScopeKind, scopeKey: string, agentId: number, instance?: number | null): ScopedChat | null {
+    const rows = this.db.prepare(`SELECT * FROM chats WHERE scope_closed_at IS NULL
+      AND scope_kind=? AND scope_key=? AND actor_agent_id=?
+      AND (? OR json_extract(scope_data,'$.imProviderInstanceId') IS ?)`)
+      .all(scopeKind,scopeKey,agentId,Number(instance === undefined),instance ?? null) as Record<string, unknown>[]
+    return rows.length === 1 ? this.rowToScopedChat(rows[0]) : null
+  }
+
+  getChatScope(id: number): ScopedChat | null {
+    const row = this.db.prepare('SELECT * FROM chats WHERE id=? AND scope_kind IS NOT NULL')
       .get(id) as Record<string, unknown> | undefined
-    return row ? this.rowToAgentBinding(row) : null
+    return row ? this.rowToScopedChat(row) : null
   }
 
-  getBindingByScope(
-    scopeKind: BindingScopeKind,
-    scopeKey: string,
-    agentId: number,
-  ): AgentBinding | null {
-    const row = this.db
-      .prepare(
-        'SELECT * FROM agent_bindings WHERE scope_kind = ? AND scope_key = ? AND agent_id = ?'
-      )
-      .get(scopeKind, scopeKey, agentId) as Record<string, unknown> | undefined
-    return row ? this.rowToAgentBinding(row) : null
-  }
-
-  getBindingByActiveChatId(chatId: number): AgentBinding | null {
-    const row = this.db
-      .prepare('SELECT * FROM agent_bindings WHERE active_chat_id = ?')
-      .get(chatId) as Record<string, unknown> | undefined
-    return row ? this.rowToAgentBinding(row) : null
-  }
-
-  listBindings(query: ListBindingsQuery): AgentBinding[] {
-    const clauses: string[] = []
+  listScopedChats(query: ListScopedChatsQuery): ScopedChat[] {
+    const clauses = ['scope_closed_at IS NULL','scope_kind IS NOT NULL']
     const params: unknown[] = []
-    if (query.scopeKind !== undefined) {
-      clauses.push('scope_kind = ?')
-      params.push(query.scopeKind)
+    for (const [field, value] of [
+      ['actor_agent_id',query.agentId],['scope_kind',query.scopeKind],['scope_status',query.status],
+      ["json_extract(scope_data,'$.projectId')",query.projectId],
+      ["json_extract(scope_data,'$.imProviderInstanceId')",query.imProviderInstanceId],
+    ] as const) {
+      if (value === undefined) continue
+      clauses.push(field+'=?')
+      params.push(value)
     }
-    if (query.agentId !== undefined) {
-      clauses.push('agent_id = ?')
-      params.push(query.agentId)
-    }
-    if (query.projectId !== undefined) {
-      clauses.push('project_id = ?')
-      params.push(query.projectId)
-    }
-    if (query.imProviderInstanceId !== undefined) {
-      clauses.push('im_provider_instance_id = ?')
-      params.push(query.imProviderInstanceId)
-    }
-    if (query.status !== undefined) {
-      clauses.push('status = ?')
-      params.push(query.status)
-    }
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : ''
-    const rows = this.db
-      .prepare(`SELECT * FROM agent_bindings ${where} ORDER BY id ASC`)
-      .all(...params) as Array<Record<string, unknown>>
-    return rows.map((r) => this.rowToAgentBinding(r))
+    const rows = this.db.prepare(`SELECT * FROM chats WHERE ${clauses.join(' AND ')} ORDER BY id`)
+      .all(...params) as Record<string, unknown>[]
+    return rows.map(row => this.rowToScopedChat(row))
   }
 
-  listBindingsForScope(scopeKind: BindingScopeKind, scopeKey: string): AgentBinding[] {
-    const rows = this.db
-      .prepare(
-        'SELECT * FROM agent_bindings WHERE scope_kind = ? AND scope_key = ? ORDER BY id ASC'
-      )
-      .all(scopeKind, scopeKey) as Array<Record<string, unknown>>
-    return rows.map((r) => this.rowToAgentBinding(r))
-  }
-
-  // ---- Unified message cursors ----
-
-  getCursor(agentId: number, streamKind: CursorStreamKind, streamKey: string): AgentMessageCursor | null {
-    const row = this.db
-      .prepare(
-        'SELECT * FROM agent_message_cursors WHERE agent_id = ? AND stream_kind = ? AND stream_key = ?'
-      )
-      .get(agentId, streamKind, streamKey) as Record<string, unknown> | undefined
-    if (!row) return null
-    return {
-      agentId: row.agent_id as number,
-      streamKind: row.stream_kind as CursorStreamKind,
-      streamKey: row.stream_key as string,
-      lastReadId: row.last_read_id as number,
-      updatedAt: row.updated_at as number,
-    }
-  }
-
-  upsertCursor(
-    agentId: number,
-    streamKind: CursorStreamKind,
-    streamKey: string,
-    lastReadId: number,
-  ): void {
-    const now = Date.now()
-    this.db
-      .prepare(
-        `INSERT INTO agent_message_cursors (agent_id, stream_kind, stream_key, last_read_id, updated_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(agent_id, stream_kind, stream_key) DO UPDATE SET
-           last_read_id = MAX(agent_message_cursors.last_read_id, excluded.last_read_id),
-           updated_at   = excluded.updated_at`
-      )
-      .run(agentId, streamKind, streamKey, lastReadId, now)
+  listChatsInScope(scopeKind: ChatScopeKind, scopeKey: string): ScopedChat[] {
+    const rows = this.db.prepare(`SELECT * FROM chats WHERE scope_kind=? AND scope_key=?
+      AND scope_closed_at IS NULL ORDER BY id`).all(scopeKind,scopeKey) as Record<string, unknown>[]
+    return rows.map(row => this.rowToScopedChat(row))
   }
 
   // ---- Row mappers ----
 
-  private rowToAgentBinding(row: Record<string, unknown>): AgentBinding {
+  private rowToScopedChat(row: Record<string, unknown>): ScopedChat {
+    const data = JSON.parse(String(row.scope_data)) as Partial<ScopedChat>
     return {
-      id: row.id as number,
-      agentId: row.agent_id as number,
-      scopeKind: row.scope_kind as BindingScopeKind,
-      scopeKey: row.scope_key as string,
-      scopeDisplayName: (row.scope_display_name as string | null) ?? null,
-      channelKind: row.channel_kind as BindingChannelKind,
-      projectId: (row.project_id as number | null) ?? null,
-      workspaceId: (row.workspace_id as number | null) ?? null,
-      activeChatId: (row.active_chat_id as number | null) ?? null,
-      status: row.status as BindingStatus,
-      imProviderInstanceId: (row.im_provider_instance_id as number | null) ?? null,
-      agentSessionId: (row.agent_session_id as string | null) ?? null,
-      metadata: parseMetadata(row.metadata),
-      createdAt: row.created_at as number,
-      updatedAt: row.updated_at as number,
+      id: Number(row.id), agentId: Number(row.actor_agent_id),
+      scopeKind: row.scope_kind as ChatScopeKind, scopeKey: String(row.scope_key),
+      scopeDisplayName: data.scopeDisplayName ?? null, channelKind: data.channelKind ?? 'channel',
+      projectId: data.projectId ?? null, workspaceId: row.workspace_id as number | null,
+      closedAt: row.scope_closed_at as number | null,
+      firstStartedAt: row.first_started_at as number | null,
+      status: row.scope_status as ScopedChatStatus,
+      imProviderInstanceId: data.imProviderInstanceId ?? null, agentSessionId: data.agentSessionId ?? null,
+      metadata: data.metadata ?? null, createdAt: data.createdAt ?? Number(row.updated_at), updatedAt: Number(row.updated_at),
     }
   }
 
   private rowToIMMessage(row: Record<string, unknown>): IMMessageRow {
     return {
       id: row.id as number,
+      providerInstanceId: Number(row.provider_instance_id),
       recipientAgentId: (row.recipient_agent_id as number | null) ?? null,
       source: row.source as IMSource,
       sourceChannel: row.source_channel as string,
@@ -4145,6 +3867,7 @@ export class SqliteStorage
   }
 
   close(): void {
+    this.coordinators.close()
     if (this.searchBatchTimer) clearImmediate(this.searchBatchTimer)
     this.db.close()
   }
@@ -4197,8 +3920,13 @@ function rowToWorkspace(row: Record<string, unknown>): Workspace {
   }
 }
 
+const AGENT_SELECT = `SELECT a.*, json_extract(k.value, '$.workerModel') AS worker_model,
+  json_extract(k.value, '$.backgroundModel') AS background_model
+  FROM agents a LEFT JOIN kv k ON k.key = 'bot:models:' || a.id`
+
 function rowToAgent(row: Record<string, unknown>): Agent {
   return {
+    ...(isBotAvatarId(row.avatar_id) ? { avatarId: row.avatar_id } : {}),
     id: row.id as number,
     name: row.name as string,
     provider: row.provider as string,
@@ -4206,6 +3934,8 @@ function rowToAgent(row: Record<string, unknown>): Agent {
     instructions: row.instructions as string,
     permissionMode: (row.permission_mode as string | null) ?? '',
     thinkingLevel: (row.thinking_level as string | null) ?? '',
+    ...(row.worker_model ? { workerModel: String(row.worker_model) } : {}),
+    ...(row.background_model ? { backgroundModel: String(row.background_model) } : {}),
     canDelegate: ((row.can_delegate as number | null) ?? 0) === 1,
     hidden: ((row.hidden as number | null) ?? 0) === 1,
     env: parseAgentEnv(row.env),
@@ -4284,13 +4014,14 @@ function rowToCronjobTask(row: CronjobRow): CronjobTask {
   }
 
   const taskType: CronjobTask['taskType'] =
-    row.task_type === 'canvas-workflow' || row.task_type === 'assistant' ? row.task_type : 'chat'
+    row.task_type === 'canvas-workflow' || row.task_type === 'assistant' || row.task_type === 'bot-heartbeat' ? row.task_type : 'chat'
 
   return {
     id: row.id,
     name: row.name,
     enabled: row.enabled === 1,
     taskType,
+    coordinatorChatId: row.coordinator_chat_id ?? undefined,
     canvasWorkflowId: row.canvas_workflow_id ?? undefined,
     workspaceId: row.workspace_id ?? undefined,
     providerId: row.provider_id,
@@ -4371,25 +4102,5 @@ function parseChannelAttachments(value: unknown): ChannelAttachment[] {
     })
   } catch {
     return []
-  }
-}
-
-function serializeMetadata(metadata: Record<string, unknown> | null | undefined): string | null {
-  if (metadata == null) return null
-  if (Object.keys(metadata).length === 0) return null
-  return JSON.stringify(metadata)
-}
-
-function parseMetadata(value: unknown): Record<string, unknown> | null {
-  if (value == null) return null
-  if (typeof value !== 'string' || value.length === 0) return null
-  try {
-    const parsed = JSON.parse(value)
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>
-    }
-    return null
-  } catch {
-    return null
   }
 }

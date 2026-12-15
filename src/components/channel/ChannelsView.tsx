@@ -5,8 +5,9 @@ import { Folder, Hash } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useChannelStore } from '@/stores/channel-store'
-import { useProjectStore } from '@/stores/project-store'
+import { useScopedChannelStore } from '@/stores/channel-store'
+import { useChatNodeId } from '@/lib/chat-api-context'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
 import { usePageVisible } from '@/lib/page-visibility'
 import { ChannelChat } from './ChannelChat'
 import { ChannelList } from './ChannelList'
@@ -29,9 +30,9 @@ interface ChannelsViewProps {
  * summons work in that project's repo — so creating one names it.
  */
 export function ChannelsView({ projectFilter, focus, onFocusConsumed, onOpenTask, newChannelOpen, onNewChannelOpenChange }: ChannelsViewProps) {
-  const channels = useChannelStore((s) => s.channels)
-  const activeChannelId = useChannelStore((s) => s.activeChannelId)
-  const setActiveChannel = useChannelStore((s) => s.setActiveChannel)
+  const channels = useScopedChannelStore((s) => s.channels)
+  const activeChannelId = useScopedChannelStore((s) => s.activeChannelId)
+  const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
   const [focusMessageId, setFocusMessageId] = useState<number | null>(null)
   const visible = usePageVisible()
 
@@ -110,8 +111,9 @@ function NewChannelDialog({
   onCreated: (channelId: number) => void
 }) {
   const intl = useIntl()
-  const projects = useProjectStore((s) => s.projects)
-  const createChannel = useChannelStore((s) => s.createChannel)
+  const nodeId = useChatNodeId()
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
+  const createChannel = useScopedChannelStore((s) => s.createChannel)
   const [projectId, setProjectId] = useState(defaultProjectId != null ? String(defaultProjectId) : '')
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)

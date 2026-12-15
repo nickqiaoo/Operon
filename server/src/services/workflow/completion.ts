@@ -17,6 +17,7 @@
  * card instead of a user bubble.
  */
 
+import { coordinatorInbox } from '../coordinator/lifecycle.js'
 import { randomUUID } from 'node:crypto'
 import type { UIMessage } from 'ai'
 import { runChatTurn } from '../ai/chat-flow.js'
@@ -102,6 +103,10 @@ export async function deliverChatNotice(
     const meta = getChatHistoryService()?.getChatMeta(chatId)
     if (!meta) return false // conversation deleted
     const assistantSpec = meta.metadata?.assistantSpec
+    if (assistantSpec?.botChatId != null) {
+      const inbox = coordinatorInbox(getChatStorage()?.coordinators)
+      return inbox?.specNotice(chatId, assistantSpec.botChatId, requestId, text) ?? false
+    }
     if (assistantSpec) {
       if (!assistantSpecNoticeSink) {
         console.warn(`[chat-notice] the assistant is not running; dropped ${requestId}`)

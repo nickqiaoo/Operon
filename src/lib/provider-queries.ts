@@ -1,3 +1,4 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMemo } from 'react'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { api } from './api'
@@ -171,6 +172,28 @@ export function providerSupportsSideChat(providerId: string | undefined, chatNod
   return queryClient.getQueryData<ProviderModelsResponse>(providerKeys.models(providerId, chatNodeId))?.features?.sideChat === true
 }
 
+/**
+ * The name a picker shows for `modelId`, read from the provider's catalog the
+ * way the composer reads it: the model option's name, else the models list.
+ * An unknown id falls back to itself, and no specific model ("" or "default")
+ * to undefined. Display only: the id a request sends never changes.
+ */
+export function modelDisplayName(data: ProviderModelsResponse | undefined, modelId: string | null | undefined): string | undefined {
+  if (!modelId || modelId === 'default') return undefined
+  const option = data?.configOptions?.find((c) => c.category === 'model')?.options?.find((o) => o.value === modelId)
+  const listed = data?.models?.find((m) => (m.id ?? m.modelId) === modelId)
+  return option?.name || listed?.name || modelId
+}
+
+/** `modelDisplayName` for a model on `nodeId`'s machine (undefined: this one), from the cached catalog. */
+export function useModelDisplayName(providerId: string | null | undefined, modelId: string | null | undefined, nodeId?: string) {
+  const { data } = useQuery({
+    ...providerModelsQuery(providerId ?? '', nodeId),
+    enabled: !!providerId && !!modelId && modelId !== 'default',
+  })
+  return modelDisplayName(data, modelId)
+}
+
 export interface ProviderModelOption {
   modelId: string
   name: string
@@ -195,6 +218,7 @@ export function useProviderModelOptions(providerId: string | undefined): Provide
  * loading, empty when the fetch failed. Keyed under providers so a provider save refreshes it.
  */
 export function useDecisionModelOptions(): ProviderModelOption[] | null {
+  const api = useChatApi()
   const { data, isError } = useQuery({
     queryKey: providerKeys.decisionModels(),
     queryFn: () => api.autoReviewDecisionModels(),
@@ -221,11 +245,13 @@ export function useProviderEffortOptions(providerId: string | undefined, modelId
 
 /** The model providers Settings can set up, and what is saved for each. */
 export function useProviderConfigs() {
+  const api = useChatApi()
   return useQuery({ queryKey: providerKeys.configs(), queryFn: () => api.providerConfigGetAll() })
 }
 
 /** Antigravity's sign-in state. Always re-read on mount: the `agy` CLI shares it and can change it. */
 export function useAntigravityAuthStatus() {
+  const api = useChatApi()
   return useQuery({ queryKey: providerKeys.antigravityAuth(), queryFn: () => api.antigravityAuthStatus(), staleTime: 0 })
 }
 
@@ -233,6 +259,6 @@ export function useAntigravityAuthStatus() {
  * Call whenever provider configs are saved, toggled or deleted: refreshes the
  * provider list and every provider's model catalog for all mounted consumers.
  */
-export function invalidateProviderQueries() {
-  return queryClient.invalidateQueries({ queryKey: providerKeys.all })
+export function invalidateProviderQueries(client = queryClient) {
+  return client.invalidateQueries({ queryKey: providerKeys.all })
 }

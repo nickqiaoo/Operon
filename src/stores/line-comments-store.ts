@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { create } from "zustand"
 import type { FileUIPart } from "ai"
 import { sameNode } from "@/lib/chat-ref"
@@ -22,7 +23,7 @@ export type CommentSide = "left" | "right"
 export interface LineComment {
   id: string
   /** Workspace active when the comment was made — the chat list filters on this. */
-  workspaceId: number | null
+  workspaceId: ComposerScope
   /**
    * Machine of that workspace; undefined for this one. Workspace ids are only
    * unique per machine, so remote workspace 3 must not pick up local 3's items.
@@ -51,7 +52,7 @@ interface LineCommentsState {
   updateText: (id: string, text: string) => void
   remove: (id: string) => void
   /** Drop every comment for a workspace (after they've been sent). */
-  clearWorkspace: (workspaceId: number | null, nodeId?: string | null) => void
+  clearWorkspace: (workspaceId: ComposerScope, nodeId?: string | null) => void
 }
 
 export const useLineCommentsStore = create<LineCommentsState>((set) => ({
@@ -83,7 +84,7 @@ export const useLineCommentsStore = create<LineCommentsState>((set) => ({
 /** Comments for one workspace's chat list, oldest first. */
 export const lineCommentsForWorkspace = (
   items: LineComment[],
-  workspaceId: number | null,
+  workspaceId: ComposerScope,
   nodeId?: string | null
 ): LineComment[] =>
   items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId) && i.text.trim().length > 0)
@@ -91,7 +92,7 @@ export const lineCommentsForWorkspace = (
 /** Comments anchored in one file within a workspace, oldest first. */
 export const lineCommentsForFile = (
   items: LineComment[],
-  workspaceId: number | null,
+  workspaceId: ComposerScope,
   path: string,
   nodeId?: string | null
 ): LineComment[] =>

@@ -2,7 +2,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { Hash, MessageSquare, MessagesSquare, Send, GitBranch, ListChecks, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { scopeLabel, agentStatusLabel } from './channel-i18n'
-import type { AgentBinding, AgentSessionStatus, BindingScopeKind, BindingStatus } from '@/types/channel'
+import type { ScopedChat, AgentSessionStatus, ChatScopeKind, ScopedChatStatus } from '@/types/channel'
 
 /**
  * Shared UI for the binding (per-channel / per-task runtime instance) layer.
@@ -13,7 +13,7 @@ import type { AgentBinding, AgentSessionStatus, BindingScopeKind, BindingStatus 
  * UI never collapses N instances into one arbitrary row.
  */
 
-const SCOPE_ICON: Record<BindingScopeKind, typeof MessageSquare> = {
+const SCOPE_ICON: Record<ChatScopeKind, typeof MessageSquare> = {
   app: Hash,
   slack: MessageSquare,
   telegram: Send,
@@ -22,8 +22,8 @@ const SCOPE_ICON: Record<BindingScopeKind, typeof MessageSquare> = {
   thread: MessagesSquare,
 }
 
-/** Anything with a status — both AgentSession and AgentBinding satisfy this. */
-type HasStatus = { status: AgentSessionStatus | BindingStatus }
+/** Anything with a status — both AgentSession and ScopedChat satisfy this. */
+type HasStatus = { status: AgentSessionStatus | ScopedChatStatus }
 
 /** Count instances that are live (active or idle). */
 export function countLive(items: HasStatus[]): number {
@@ -34,7 +34,7 @@ export function StatusDot({
   status,
   className,
 }: {
-  status: AgentSessionStatus | BindingStatus
+  status: AgentSessionStatus | ScopedChatStatus
   className?: string
 }) {
   const intl = useIntl()
@@ -90,7 +90,7 @@ export function BindingRow({
   resetting,
   onReset,
 }: {
-  binding: AgentBinding
+  binding: ScopedChat
   resetting: boolean
   onReset: () => void
 }) {
@@ -121,7 +121,7 @@ export function BindingRow({
         title={
           binding.status === 'offline'
             ? intl.formatMessage({ id: 'channel.binding.alreadyOffline', defaultMessage: 'Already offline' })
-            : intl.formatMessage({ id: 'channel.binding.resetBinding', defaultMessage: 'Reset this binding' })
+            : intl.formatMessage({ id: 'channel.binding.resetScopedChat', defaultMessage: 'Reset this binding' })
         }
       >
         <RotateCcw className={cn('w-3.5 h-3.5', resetting && 'animate-spin')} />

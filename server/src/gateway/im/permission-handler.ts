@@ -1,4 +1,5 @@
-import type { SessionManager } from '../../services/ai/session-manager.js'
+import { handlePermissionResponse } from '../../services/ai/approval.js'
+import { listPendingApprovals } from '../../services/ai/chat-pending-input.js'
 import type { ApprovalOption, PermissionDecision } from '@operon/agent-runtime'
 import type { ChannelRef, Choice, IMProvider } from './types.js'
 import type { SessionConfigStore } from './interactive/session-config.js'
@@ -13,7 +14,8 @@ export interface PendingPermission {
 }
 
 export interface PermissionHandlerDeps {
-  sessionManager: SessionManager
+  audit?: (perm:PendingPermission,approved:boolean)=>void
+  source: (channelKey:string)=>string | undefined
   sessionConfigStore: SessionConfigStore
   /**
    * Custom-provider permission flow: dispatcher must mutate chat history and
@@ -57,6 +59,13 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     return p
   }
 
+  function respond(perm:PendingPermission,decision:PermissionDecision) {
+    const source=deps.source(perm.channelKey)
+    if (!source || !listPendingApprovals(perm.chatId).some(p=>p.approvalId===perm.approvalId)) return
+    const outcome=decision.type==='deny' ? 'deny' : 'allow'
+    handlePermissionResponse(perm.approvalId,{...decision,outcome},perm.chatId,source)
+  }
+
   const resolvePermission = async (
     approvalId: string,
     choiceId: string,
@@ -67,6 +76,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const deny = choiceId === DENY_CHOICE || choiceId.startsWith(REJECT_PREFIX)
     const sessionConfig = deps.sessionConfigStore.get(perm.channelKey)
     if (sessionConfig?.providerId === 'custom') {
+      deps.audit?.(perm,!deny)
       deps.runApprovalResponse(perm.channelKey, approvalId, !deny, deny ? 'Denied via gateway' : undefined)
       return
     }
@@ -77,7 +87,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const decision: PermissionDecision = deny
       ? { type: 'deny', reason: 'Denied via gateway', ...(optionId ? { optionId } : {}) }
       : { type: 'allow', ...(optionId ? { optionId } : {}) }
-    deps.sessionManager.resolvePermission(perm.chatId, approvalId, decision)
+    respond(perm, decision)
   }
 
   const resolveAskUser = async (
@@ -91,12 +101,13 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const sessionConfig = deps.sessionConfigStore.get(perm.channelKey)
     const isCustom = sessionConfig?.providerId === 'custom'
 
+    if (isCustom) deps.audit?.(perm,choiceId!=='cancel')
     if (choiceId === 'cancel') {
       if (isCustom) {
         deps.runApprovalResponse(perm.channelKey, approvalId, false, 'Cancelled via gateway')
         return
       }
-      deps.sessionManager.resolvePermission(perm.chatId, approvalId, {
+      respond(perm, {
         type: 'deny',
         reason: 'Cancelled via gateway',
       })
@@ -118,7 +129,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const answers: Record<string, string> = {}
     if (q) answers[q.question] = selectedLabel
 
-    deps.sessionManager.resolvePermission(perm.chatId, approvalId, {
+    respond(perm, {
       type: 'allow',
       updatedInput: {
         questions: perm.input.questions,

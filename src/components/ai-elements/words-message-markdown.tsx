@@ -4,7 +4,7 @@ import { Markdown, type Components, type PluginConfig } from "@pierre/words/reac
 import { PIERRE_HIGHLIGHTS_THEME } from "@shared/tool-rendering/pierre-theme";
 import GithubSlugger from "github-slugger";
 import { createPortal } from "react-dom";
-import { lazy, memo, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CITATION_TOKEN_RE, parseCitationPath } from "@/lib/file-citation";
 import openArtifactsLogo from "../../../server/src/builtin-plugins/open-artifacts/assets/icon.svg";
 import { parseAppLink } from "@shared/mcp-app-link";
@@ -186,11 +186,11 @@ function allowAppUrlTransform(url: string) {
 const Words = memo(Markdown);
 
 export default function WordsMessageMarkdown({
-  children, className, uiBlocks = false, citations = false, headingIds = false,
+  children, className, uiBlocks = false, citations = false, headingIds = false, onLocalLink, onHeadingsReady,
   breaks = false, codeControls: showControls = true, githubLinks = false, chatLinks = false, mentions, ...stream
 }: RichMarkdownProps) {
   const root = useRef<HTMLDivElement>(null);
-  const onClick = useMarkdownLinkHandler();
+  const onClick = useMarkdownLinkHandler(onLocalLink, chatLinks);
   const [slots, setSlots] = useState<Slot[]>([]);
   const slotsRef = useRef<Slot[]>([]);
   const source = useMemo(() => prepareMarkdownHtml(children), [children]);
@@ -234,6 +234,11 @@ export default function WordsMessageMarkdown({
       setSlots(next);
     }
   }, [source, headingIds, components, uiBlocks, showControls, stream.isAnimating, stream.mode, stream.parseIncompleteMarkdown]);
+
+  // This renderer is lazy. Only reveal a requested section once its ids exist.
+  useEffect(() => {
+    onHeadingsReady?.();
+  }, [source, onHeadingsReady]);
 
   return (
     <div ref={root} onClick={onClick}>

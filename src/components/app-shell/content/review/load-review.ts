@@ -80,6 +80,7 @@ export async function loadReview(
     commitSha?: string | null
     turnChatId?: number | null
     turnMessageUid?: string | null
+    linkId?: string
   } = {},
   /** The machine the repo lives on; this one by default. */
   api: Api = localApi,
@@ -105,11 +106,9 @@ export async function loadReview(
     // one request per file). Both ends are recorded, so this stays put as the
     // worktree moves on — it shows what the turn did, not what changed since.
     if (opts.turnChatId == null) return { files: [], branch, refs: { scope } }
-    const turn = await api.aiGetTurnFileDiffs(
-      opts.turnChatId,
-      rootPath,
-      opts.turnMessageUid ?? undefined,
-    )
+    const turn = opts.linkId && opts.turnMessageUid
+      ? await api.threadChanges(opts.turnChatId, opts.linkId, opts.turnMessageUid)
+      : await api.aiGetTurnFileDiffs(opts.turnChatId, rootPath, opts.turnMessageUid ?? undefined)
     const files = turn.files
       .map((f) => ({
         path: f.path,

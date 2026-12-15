@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useIntl, FormattedMessage } from "react-intl"
-import { ArrowUpRight, GitPullRequest, GitPullRequestDraft } from "lucide-react"
+import { ArrowRight, ArrowUpRight, GitPullRequest, GitPullRequestDraft } from "lucide-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
@@ -15,6 +15,7 @@ interface CreatePrDialogProps {
   onOpenChange: (open: boolean) => void
   status: PrRepoStatus
   fileCount: number
+  thread?: boolean
   onStart: (input: StartPrInput) => void
 }
 
@@ -32,6 +33,7 @@ export function CreatePrDialog({
   onOpenChange,
   status,
   fileCount,
+  thread = false,
   onStart,
 }: CreatePrDialogProps) {
   const intl = useIntl()
@@ -78,8 +80,8 @@ export function CreatePrDialog({
         // compare page over.
         disabled: !canUseApi,
       },
-    ],
-    [intl, canUseApi],
+    ].filter(action => !thread || action.id !== "browser"),
+    [intl, canUseApi, thread],
   )
 
   // ⌘↵ runs whatever is highlighted, so the highlight starts on the first row
@@ -94,9 +96,9 @@ export function CreatePrDialog({
     if (!open) return
     setTitle("")
     setBody("")
-    setCommitLocalChanges(true)
+    setCommitLocalChanges(!thread)
     setSelected(firstEnabled)
-  }, [open, firstEnabled])
+  }, [open, firstEnabled, thread])
 
   const start = (action: PrAction) => {
     if (!canUseApi) return
@@ -119,7 +121,7 @@ export function CreatePrDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="gap-0 overflow-hidden p-0 sm:max-w-md"
+        className="max-h-[90dvh] grid-cols-1 gap-0 overflow-x-hidden overflow-y-auto p-0 sm:max-w-lg"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault()
@@ -135,13 +137,17 @@ export function CreatePrDialog({
           moveSelection(e.key === "ArrowDown" ? 1 : -1)
         }}
       >
-        <div className="space-y-4 p-5 pb-4">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <span className="truncate font-mono text-foreground">{branch || "—"}</span>
-              <span aria-hidden="true">→</span>
-              <span className="truncate font-mono">{base}</span>
+        <div className="min-w-0 space-y-4 p-5 pb-4">
+          <DialogHeader className="min-w-0 gap-3">
+            <DialogTitle className="flex items-center gap-2 pr-8 text-base font-semibold">
+              <GitPullRequest className="size-4 text-muted-foreground" />
+              <FormattedMessage id="pr.action.create" defaultMessage="Create Pull Request" />
             </DialogTitle>
+            <div className="flex min-w-0 items-center gap-2 text-xs">
+              <span title={branch} className="truncate rounded-md bg-muted px-2 py-1 font-mono">{branch || "—"}</span>
+              <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <span title={base} className="truncate rounded-md bg-muted px-2 py-1 font-mono">{base}</span>
+            </div>
           </DialogHeader>
 
           <div className="overflow-hidden rounded-xl border border-border/50 bg-background/40">
@@ -171,8 +177,8 @@ export function CreatePrDialog({
           </div>
 
           {hasLocalChanges && (
-            <label className="flex cursor-pointer items-center justify-between gap-3">
-              <span className="text-sm">
+            <label className="flex min-w-0 cursor-pointer items-center justify-between gap-3">
+              <span className="min-w-0 text-sm">
                 <FormattedMessage
                   id="pr.commitLocalChanges"
                   defaultMessage="Commit and push local changes"
@@ -184,6 +190,9 @@ export function CreatePrDialog({
                     values={{ count: fileCount }}
                   />
                 </span>
+                {thread && <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                  <FormattedMessage id="pr.threadScope" defaultMessage="Includes all changes in this workspace, even those made outside this thread." />
+                </span>}
               </span>
               <Switch checked={commitLocalChanges} onCheckedChange={setCommitLocalChanges} />
             </label>

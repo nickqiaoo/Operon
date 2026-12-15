@@ -1,3 +1,5 @@
+import type { TriggerChange, TriggerResponse, TriggerRun } from '@shared/triggers'
+import type { PullAction, PullDetails } from '@shared/project-delivery'
 import type { ApprovalOption } from '@operon/agent-runtime'
 import type { CodexAccountsView, CodexResetOutcome } from '@operon/agent-runtime/codex'
 import type { WorkspaceTask } from '@/stores/project-store'
@@ -35,14 +37,16 @@ import type { MarketplaceBrowseResult, OperonMarketplaceDetailsDTO, OperonMarket
 import type { MobilePairingSummary } from '@/types/mobile'
 import type { GithubCoverageProject, IntegrationAppStatus, LinearDelegationConfig, LinearPublishOptions } from '@/types/integrations'
 import type {
-  IMChannelBinding,
-  IMMessageRecord,
   IMProviderCreateInput,
   IMProviderRecord,
   IMProviderUpdateInput,
   IMSourceMeta,
 } from '@/types/im'
 import type { RemotePairingQrPayload, RemotePairingStatus } from '@shared/e2ee/protocol'
+import type {
+  BotChannel, BotHeartbeat, BotSchedule, BotScheduleAction, CoordinatorMemory, CoordinatorOwner, CoordinatorWork, CreateProjectTask, CreateLogicalProject, DispatchInput, DispatchReceipt, LogicalProject, OpenCoordinator, ProjectFromChat, ProjectLink, ResourceRef, UpdateLogicalProject,
+  WorkActionInput, WorkActionReceipt,
+} from '@shared/coordinators'
 
 export type ProjectDTO = {
   id: number
@@ -394,6 +398,44 @@ export function createApi(transport: ApiTransport) {
   // No softDel: no endpoint declaring `error?` uses that verb today. Add it next to softRequest if one does.
 
   return {
+      // --- Coordinators: Projects and Bots (each owns a main chat on its host) ---
+      /** Opens (and for a Bot, creates on first use) the owner's main chat. */
+      coordinatorOwner: (chatId: number) => get<{ owner: CoordinatorOwner | null }>(`/coordinators/${chatId}/owner`),
+      coordinatorOpen: (owner: CoordinatorOwner) => post<OpenCoordinator>('/coordinators/open', { owner }),
+      threadPull: (id: number, link: string, input: PullAction) =>
+        post<{ details?: PullDetails; diff?: string }>(`/project-threads/${id}/${encodeURIComponent(link)}/delivery`, input),
+      threadChanges: (id: number, link: string, messageUid: string) =>
+        post<{ cwd?: string; files: { path: string; status: string; diff: string }[] }>(`/project-threads/${id}/${encodeURIComponent(link)}/delivery`, { action: 'changes', messageUid }),
+      coordinatorMemory: (chatId: number, topic?: string) => get<CoordinatorMemory>(`/coordinators/${chatId}/memory${topic ? '?topic=' + encodeURIComponent(topic) : ''}`),
+      saveCoordinatorMemory: (chatId: number, input: CoordinatorMemory, topic?: string) =>
+        post<CoordinatorMemory>(`/coordinators/${chatId}/memory${topic ? '?topic=' + encodeURIComponent(topic) : ''}`, input),
+      botPermissionLog: (chatId: number, before?: number) => get<{ records: import("@shared/assistant").AuditRecord[]; next?: number }>(`/coordinators/${chatId}/audit${before ? "?before=" + before : ""}`),
+      botOutputs: (chatId: number) => get<{ dir: string; files: import("@shared/assistant").AssistantWorkspaceFile[] }>(`/coordinators/${chatId}/outputs`),
+      botSoul: (chatId: number) => get<CoordinatorMemory>(`/coordinators/${chatId}/soul`),
+      saveBotSoul: (chatId: number, input: CoordinatorMemory) => post<CoordinatorMemory>(`/coordinators/${chatId}/soul`, input),
+      triggers: (chatId: number) => get<TriggerResponse>(`/coordinators/${chatId}/triggers`),
+      changeTrigger: (chatId: number, change: TriggerChange) => post<TriggerResponse>(`/coordinators/${chatId}/triggers`, change),
+      triggerRuns: (chatId: number, id: string, offset: number) => get<{ items: TriggerRun[] }>(`/coordinators/${chatId}/triggers/${id}/runs?offset=${offset}`),
+      botSchedules: (chatId: number) => get<{ items: BotSchedule[] }>(`/coordinators/${chatId}/schedules`),
+      changeBotSchedule: (chatId: number, action: BotScheduleAction) => post<{ items: BotSchedule[] }>(`/coordinators/${chatId}/schedules`, action),
+      botHeartbeat: (chatId: number) => get<BotHeartbeat>(`/coordinators/${chatId}/heartbeat`),
+      saveBotHeartbeat: (chatId: number, input: BotHeartbeat) => post<BotHeartbeat>(`/coordinators/${chatId}/heartbeat`, input),
+      botChannels: (chatId: number) => get<{ items: BotChannel[] }>(`/coordinators/${chatId}/channels`),
+      coordinatorWork: (chatId: number) => get<CoordinatorWork>(`/coordinators/${chatId}/work`),
+      createProjectTask: (id: string, input: CreateProjectTask) => post<{ taskId: number }>(`/logical-projects/${encodeURIComponent(id)}/tasks`, input),
+      coordinatorOperation: (chatId: number, operationId: string) => get<DispatchReceipt | WorkActionReceipt>(`/coordinators/${chatId}/operations/${encodeURIComponent(operationId)}`),
+      coordinatorDispatch: (chatId: number, input: DispatchInput) => post<DispatchReceipt>(`/coordinators/${chatId}/dispatch`, input),
+      /** Follow up on or stop a chat a Coordinator holds; the server checks it may. */
+      coordinatorAction: (chatId: number, input: WorkActionInput) => post<WorkActionReceipt>(`/coordinators/${chatId}/actions`, input),
+      logicalProjectList: () => get<{ items: LogicalProject[] }>('/logical-projects'),
+      logicalProjectGet: (id: string) => get<LogicalProject>(`/logical-projects/${encodeURIComponent(id)}`),
+      logicalProjectCreate: (input: CreateLogicalProject) => post<LogicalProject>('/logical-projects', input),
+      logicalProjectFromChat: (input: ProjectFromChat) => post<LogicalProject>('/logical-projects/from-chat', input),
+      logicalProjectUpdate: (id: string, input: UpdateLogicalProject) => patch<LogicalProject>(`/logical-projects/${encodeURIComponent(id)}`, input),
+      logicalProjectLink: (id: string, input: { target: ResourceRef; linkId: string }) =>
+        post<ProjectLink>(`/logical-projects/${encodeURIComponent(id)}/links`, input),
+      logicalProjectUnlink: (id: string, linkId: string) =>
+        del<{ pending?: boolean } | undefined>(`/logical-projects/${encodeURIComponent(id)}/links/${encodeURIComponent(linkId)}`),
       delegationMachines: () => get<{ machines: DelegationMachine[] }>('/delegations/local/machines'),
       /** The OS's picture of a kind of Mac; null where it has none. */
       macIcon: (family: MacFamily) => get<{ icon: string | null }>(`/mac-icons/${family}`),
@@ -849,6 +891,8 @@ export function createApi(transport: ApiTransport) {
         const suffix = params.toString() ? `?${params.toString()}` : ''
         return get<{ providers: IMProviderRecord[] }>(`/admin/im/providers${suffix}`)
       },
+      imPair: (id: number) => post<{code:string; expiresAt:number}>('/admin/im/providers/' + id + '/pair', {}),
+      imConfirm: (id:number, revision:string, access:IMProviderRecord["access"]) => post<{success:boolean}>('/admin/im/providers/' + id + '/confirm', {revision,access}),
       imProviderGet: (id: number) =>
         get<{ provider: IMProviderRecord }>(`/admin/im/providers/${id}`),
       imProviderCreate: (input: IMProviderCreateInput) =>
@@ -871,7 +915,6 @@ export function createApi(transport: ApiTransport) {
         token: string
         displayName: string
         description?: string
-        mode: 'mate' | 'interactive'
         agentId: number | null
       }) =>
         softPost<
@@ -887,19 +930,6 @@ export function createApi(transport: ApiTransport) {
           | { bot: { id: number; username: string | null; firstName: string; canReadAllGroupMessages?: boolean } }
           | { error: string }
         >(`/admin/im/telegram/quick-setup/recheck/${providerId}`, {}),
-      imBindingsForAgent: (agentId: number) =>
-        get<{ bindings: IMChannelBinding[] }>(`/admin/im/bindings?agentId=${agentId}`),
-      imBindingsForProvider: (providerId: number) =>
-        get<{ bindings: IMChannelBinding[] }>(`/admin/im/bindings?providerId=${providerId}`),
-      imMessageTail: (source: string, sourceChannel: string, opts?: { afterId?: number; beforeId?: number; limit?: number }) => {
-        const params = new URLSearchParams({ source, sourceChannel })
-        if (opts?.afterId !== undefined) params.set('afterId', String(opts.afterId))
-        if (opts?.beforeId !== undefined) params.set('beforeId', String(opts.beforeId))
-        if (opts?.limit !== undefined) params.set('limit', String(opts.limit))
-        return get<{ messages: IMMessageRecord[] }>(`/admin/im/messages?${params.toString()}`)
-      },
-
-      // --- Linear Agent (HTTP) ---
       // ---- Browser Use: remembered browser approvals for agents. Stored under
       //      ~/.operon/browser/, the same file operonrepl reads. ----
       browserUseGetApprovals: () =>
@@ -1150,6 +1180,7 @@ export function createApi(transport: ApiTransport) {
           changedFiles: string[]
         }>('/integrations/github/repo-status', { repoPath }),
       integrationGithubCreatePR: (input: {
+        thread?: import('@shared/project-delivery').ThreadPrSource
         repoPath: string
         title: string
         body?: string
@@ -1325,7 +1356,7 @@ export function createApi(transport: ApiTransport) {
       agentStop: httpClient.agentStop,
       agentReset: httpClient.agentReset,
       agentListSessions: httpClient.agentListSessions,
-      bindingReset: httpClient.bindingReset,
+      scopedChatReset: httpClient.scopedChatReset,
   }
 }
 

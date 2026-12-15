@@ -37,7 +37,7 @@ export const OPENCODE_SESSION_META = 'ai.opencode/sessionID'
  * (including the user's own) never see it.
  */
 // `assistant` covers the personal assistant's own servers (`assistant`, `assistant_worker`, …).
-const CALLER_ROUTED_SERVERS = ['external_agent', 'workflow', 'operonrepl', 'schedule', 'assistant']
+const CALLER_ROUTED_SERVERS = ['external_agent', 'bot_notes', 'workflow', 'operonrepl', 'schedule', 'assistant']
 
 /** A nested result kept for a card is capped; the program itself still gets all of it. */
 const NESTED_RESULT_MAX_CHARS = 64_000

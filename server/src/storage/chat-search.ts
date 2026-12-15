@@ -127,7 +127,7 @@ export function searchChats(db: Database.Database, query: string, limit = MAX_RE
     FROM chats c
     LEFT JOIN ranked r ON r.chat_id = c.id AND r.best = 1
     LEFT JOIN workspaces w ON w.id = c.workspace_id
-    WHERE c.tp = 'chat' AND (r.best = 1 OR c.title ${like})
+    WHERE c.tp = 'chat' AND (c.scope_kind IS NULL OR c.first_started_at IS NOT NULL) AND (r.best = 1 OR c.title ${like})
     ORDER BY (c.title ${like}) DESC, r.score, c.updated_at DESC, c.id DESC
     LIMIT @limit
   `).all(params) as RankedRow[]

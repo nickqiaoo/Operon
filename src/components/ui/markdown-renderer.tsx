@@ -1,9 +1,9 @@
 import { memo } from "react";
-import { RichMarkdown } from "@/components/ai-elements/rich-markdown";
+import { RichMarkdown, type RichMarkdownProps } from "@/components/ai-elements/rich-markdown";
 import { cn } from "@/lib/utils";
 import type { MarkdownMention } from "@/lib/markdown-mentions";
 
-export interface MarkdownRendererProps {
+export interface MarkdownRendererProps extends Pick<RichMarkdownProps, "onLocalLink" | "onHeadingsReady"> {
   content: string;
   className?: string;
   /** Render single newlines as hard breaks in surfaces such as the README preview. */
@@ -14,12 +14,13 @@ export interface MarkdownRendererProps {
   mentions?: readonly MarkdownMention[];
 }
 
-export const MarkdownRenderer = memo(function MarkdownRenderer({ content, className, breaks, githubLinks, mentions }: MarkdownRendererProps) {
+export const MarkdownRenderer = memo(function MarkdownRenderer({ content, className, breaks, githubLinks, mentions, ...navigation }: MarkdownRendererProps) {
   return (
     <RichMarkdown
       mode="static"
       citations
       headingIds
+      {...navigation}
       breaks={breaks}
       githubLinks={githubLinks}
       mentions={mentions}

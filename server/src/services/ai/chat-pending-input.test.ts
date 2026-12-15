@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 
+const workerMeta = vi.hoisted(() => vi.fn())
 const inbox = vi.hoisted(() => ({ notify: vi.fn(), settle: vi.fn((): number[] => []) }))
 vi.mock('./state.js', () => ({
-  getChatHistoryService: () => ({ getChatMeta: () => ({ title: 'Child chat', workspaceId: 42 }) }),
+  getChatHistoryService: () => ({ getChatMeta: () => ({ title: 'Child chat', workspaceId: 42, metadata: workerMeta() }) }),
+  getChatStorage: () => ({ coordinators: {
+    owner: (id: number) => id === 88 ? { kind: 'bot' } : undefined,
+    storage: { get: () => undefined },
+  } }),
   getNotificationStorage: () => ({ notificationSettleNeedsInput: inbox.settle, notificationGet: () => undefined }),
 }))
 vi.mock('../notification-service.js', () => ({ notify: inbox.notify, emitCounts: vi.fn() }))
@@ -24,7 +29,7 @@ describe('chat pending input', () => {
     inbox.notify.mockClear()
     inbox.settle.mockClear()
     changes = []
-    registry.subscribePendingInput((change) => {
+    return registry.subscribePendingInput((change) => {
       changes.push({
         reason: change.reason,
         chatId: change.chatId,
@@ -32,6 +37,23 @@ describe('chat pending input', () => {
         ...(change.reason === 'requested' ? { first: change.first } : {}),
       })
     })
+  })
+
+  it('keeps approval rows for private workers but suppresses their push during quiet hours', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(2026, 11, 1, 23, 30))
+      workerMeta.mockReturnValue({ externalAgent: { worker: 'private', parentChatId: 88 } })
+      registry.observePendingInputPart(7, request('night', 'Bash'), { userFacing: true })
+      expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, push: false }))
+      registry.clearPendingApprovals(7)
+      vi.setSystemTime(new Date(2026, 11, 2, 8))
+      registry.observePendingInputPart(7, request('day', 'Bash'), { userFacing: true })
+      expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, push: true }))
+    } finally {
+      workerMeta.mockReset()
+      vi.useRealTimers()
+    }
   })
 
   it('reports each chat\'s whole pending list as requests come and go', () => {

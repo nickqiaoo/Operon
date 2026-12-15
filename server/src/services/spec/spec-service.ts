@@ -554,7 +554,7 @@ function ticketTasksOf(storage: SpecViewStorage, spec: Task, run: SpecRun, ticke
     const child = id != null ? children.find((c) => c.id === id) : children.find((c) => c.title === ticket.title)
     if (!child) continue
     // Tickets dispatched before chats were recorded on them: their binding still names the latest one.
-    const legacyChat = child.bindingId != null ? storage.getBinding?.(child.bindingId)?.activeChatId : null
+    const legacyChat = child.executionChatId != null ? storage.getScopedChat?.(child.executionChatId)?.id : null
     const chatIds = entry?.chatIds?.length ? entry.chatIds : legacyChat != null ? [legacyChat] : []
     out[ticket.key] = {
       id: child.id,

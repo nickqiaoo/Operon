@@ -46,10 +46,17 @@ it('opens the agent editor from the mobile management sheet and saves the select
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Editor')
     name.dispatchEvent(new Event('input', { bubbles: true }))
   })
+  for (const [label, model] of [['Worker model', 'research'], ['Background model', 'light']]) {
+    const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, model)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
   const save = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes')
   expect(save).toBeTruthy()
   await act(async () => save!.click())
-  expect(updateAgent).toHaveBeenCalledWith(agent.id, expect.objectContaining({ name: 'Editor', model: agent.model }))
+  expect(updateAgent).toHaveBeenCalledWith(agent.id, expect.objectContaining({ name: 'Editor', model: agent.model, workerModel: 'research', backgroundModel: 'light' }))
 })
 
 it('keeps the invited agent selected across a membership refresh and adds only that agent', async () => {

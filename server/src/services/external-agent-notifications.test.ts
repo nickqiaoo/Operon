@@ -1,3 +1,5 @@
+import Database from 'better-sqlite3'
+import { runMigrations } from '../storage/migrate.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UIMessage } from 'ai'
 import type { ChatInjectionResult } from './ai/session-ops.js'
@@ -9,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   ChatBusyError: class ChatBusyError extends Error {},
 }))
 vi.mock('./ai/state.js', () => ({
-  getChatStorage: () => ({
+  getChatStorage: () => ({ coordinators: store,
     getChatMeta: () => ({ providerId: 'fake', model: 'model', metadata: {} }),
     getChatEntry: () => ({ messages: [{ id: 'owner', role: 'user', parts: [] }] }),
   }),
@@ -18,6 +20,10 @@ vi.mock('./ai/state.js', () => ({
 vi.mock('./ai/chat-flow.js', () => ({ runChatTurn: mocks.runChatTurn, ChatBusyError: mocks.ChatBusyError }))
 vi.mock('./ai/session-ops.js', () => ({ injectIntoChat: mocks.inject }))
 
+const store = {
+  db: undefined as Database.Database | undefined,
+  storage: {getChatMeta: () => ({}), getChatScope: () => null},
+}
 const chatId = 910
 const message = (id: string): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text: `Result ${id}` }] })
 const finish = () => emitChatTurnFinished({ chatId, turnId: 'parent', status: 'completed' })
@@ -26,12 +32,15 @@ const tick = () => vi.advanceTimersByTimeAsync(100)
 
 describe('external result notification inbox', () => {
   beforeEach(() => {
+    store.db = new Database(':memory:')
+    runMigrations(store.db)
     vi.useFakeTimers()
     mocks.getSession.mockReset()
     mocks.runChatTurn.mockReset().mockImplementation(async () => ({ chatId, ended: Promise.resolve({ status: 'completed' }) }))
     mocks.inject.mockReset().mockResolvedValue({ success: true, delivery: 'accepted' })
   })
   afterEach(() => {
+    store.db?.close()
     clearExternalAgentNotifications()
     finish()
     vi.useRealTimers()

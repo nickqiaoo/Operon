@@ -59,7 +59,7 @@ describe('channel message images', () => {
     const [stored] = storeLocalImages([writeImage('chart.png')])
     const line = formatChannelMessage({
       id: 9, channelId: 1, threadRootId: null, senderType: 'human', senderId: null, senderName: 'you',
-      content: 'what is this?', replyCount: 0, lastReplyAt: null, senderBindingId: null, attachments: [stored], createdAt: 0,
+      content: 'what is this?', replyCount: 0, lastReplyAt: null, senderChatId: null, attachments: [stored], createdAt: 0,
     }, 'general')
     expect(line).toContain('] what is this?\n[image: ')
     expect(line).toContain(localImagePath(stored)!)

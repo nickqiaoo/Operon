@@ -1,3 +1,5 @@
+import { connectSDK } from '../../chat-sdk.js'
+import type { SqliteStorage } from '../../../../storage/sqlite.js'
 // ws ESM interop shim: @slack/socket-mode (CJS) does `new ws_1.WebSocket(url)`,
 // which Rollup emits as `import ws from 'ws'; new ws.WebSocket(url)`. Node's
 // ESM loads ws/wrapper.mjs whose default export is the WebSocket class itself;
@@ -13,13 +15,7 @@ if (!wsClass.WebSocket) wsClass.WebSocket = WebSocket
 if (!wsClass.WebSocketServer) wsClass.WebSocketServer = WebSocketServer
 if (!wsClass.Server) wsClass.Server = WebSocketServer
 
-import {
-  App,
-  type SlackActionMiddlewareArgs,
-  type SlackEventMiddlewareArgs,
-  type BlockAction,
-} from '@slack/bolt'
-import type { KnownBlock, WebClient } from '@slack/web-api'
+import { type KnownBlock, WebClient } from '@slack/web-api'
 import type { IMProviderRecord, IMSourceMeta } from '../../../../types/im.js'
 import type { ProviderFactory } from '../../registry.js'
 import type {
@@ -32,7 +28,6 @@ import type {
 } from '../../types.js'
 import { BaseIMProvider } from '../../base-provider.js'
 import type { ChoiceRenderer, PageView } from '../../choice-paginator.js'
-import { extractSlackMentions } from '../../mention-extractor.js'
 import {
   createStreamingMessage,
   finalizeStreamingMessage,
@@ -80,14 +75,11 @@ interface SlackMessageEventRaw {
   files?: SlackFileRaw[]
 }
 
-interface SlackBlockActionId {
-  action_id: string
-}
-
 export class SlackProvider extends BaseIMProvider {
   readonly source = SOURCE
 
-  private readonly app: App
+  private readonly appToken: string
+  private disconnect?: () => Promise<void>
   private readonly client: WebClient
   private readonly config: SlackConfig
   private readonly botToken: string
@@ -106,35 +98,24 @@ export class SlackProvider extends BaseIMProvider {
     const creds = parseCredentials(record.credentialsJson)
     this.config = parseConfig(record.configJson)
     this.botToken = creds.botToken
-    this.app = new App({
-      token: creds.botToken,
-      appToken: creds.appToken,
-      socketMode: true,
-    })
-    this.client = this.app.client
-    this.installHandlers()
+    this.appToken = creds.appToken
+    this.client = new WebClient(creds.botToken)
   }
 
-  async start(): Promise<void> {
-    try {
-      const auth = await this.client.auth.test()
-      if (auth.user_id) this.selfUserId = auth.user_id
-      const botId = (auth as { bot_id?: string }).bot_id
-      if (botId) this.selfBotId = botId
-      console.log(
-        `[Slack:${this.instanceId}] auth ok user=${this.selfUserId} team=${auth.team_id ?? ''}`,
-      )
-    } catch (err) {
-      console.warn(`[Slack:${this.instanceId}] auth.test failed:`, errMsg(err))
-    }
-    await this.app.start()
-    console.log(`[Slack:${this.instanceId}] started`)
+  async start(storage:SqliteStorage) {
+    const auth = await this.client.auth.test()
+    if (!auth.user_id) throw new Error('Slack authentication failed')
+    this.selfUserId = auth.user_id
+    this.selfBotId = auth.bot_id ?? null
+    this.disconnect = await connectSDK(storage,this.providerId,'operon',
+      {appToken:this.appToken,botToken:this.botToken,botUserId:this.selfUserId},
+      (raw, mentioned) => this.receive(raw as SlackMessageEventRaw, mentioned),
+      (value,sourceChannel,threadRef) => this.paginator.dispatch(value,this.channelKey({sourceChannel,threadRef})))
   }
 
-  async stop(): Promise<void> {
+  async stop() {
     this.paginator.dispose()
-    await this.app.stop().catch(() => {})
-    console.log(`[Slack:${this.instanceId}] stopped`)
+    await this.disconnect?.()
   }
 
   async send(ref: ChannelRef, content: string, opts?: SendOptions): Promise<{ sourceTs: string }> {
@@ -380,78 +361,14 @@ export class SlackProvider extends BaseIMProvider {
     return this.config.allowedUserIds.includes(userId)
   }
 
-  private isChannelAuthorized(channelId: string): boolean {
-    if (!this.config.allowedChannelIds?.length) return true
-    return this.config.allowedChannelIds.includes(channelId)
-  }
-
-  private installHandlers(): void {
-    this.app.event('message', async ({ event }: SlackEventMiddlewareArgs<'message'>) => {
-      const msg = event as unknown as SlackMessageEventRaw
-      if (msg.type !== 'message') return
-      if (msg.subtype === 'message_changed' || msg.subtype === 'message_deleted') return
-      if (!msg.channel || !msg.ts) return
-      // Pure-text or pure-file: at least one of text / files must be present.
-      if (!msg.text && !msg.files?.length) return
-
-      // Self-echo is NOT filtered here — inbound-pipeline drops it after
-      // classifySender so im_messages stays purely an inbox of received
-      // messages. See services/agent-comm/im-chat-service.ts.
-      const isDM = msg.channel_type === 'im' || msg.channel_type === 'mpim'
-      if (isDM) {
-        if (!msg.user || !this.isUserAuthorized(msg.user)) return
-      } else {
-        if (!this.isChannelAuthorized(msg.channel)) return
-      }
-
-      const senderId = msg.user ?? msg.bot_id ?? ''
-      if (!senderId) return
-      const senderName =
-        msg.username ??
-        msg.bot_profile?.name ??
-        (msg.bot_id ? msg.bot_id : 'user')
-
-      const attachments = parseAttachments(msg.files)
-      const rawText = msg.text ?? ''
-      const text = rawText
-        ? cleanText(rawText)
-        : attachments.length
-          ? '[image]'
-          : ''
-
-      this.emit({
-        kind: 'message',
-        sourceChannel: msg.channel,
-        isDM,
-        sourceTs: msg.ts,
-        senderId,
-        senderName,
-        senderIsBot: Boolean(msg.bot_id),
-        text,
-        threadRef: msg.thread_ts,
-        replyToRef: msg.thread_ts,
-        attachments: attachments.length ? attachments : undefined,
-        mentionedUserIds: extractSlackMentions(rawText),
-        raw: msg,
-      })
-    })
-
-    // Choice button clicks (c:*) and pagination (cp:*)
-    this.app.action(/^c:/, async ({ ack, action }: SlackActionMiddlewareArgs<BlockAction>) => {
-      await ack()
-      await this.paginator.dispatch((action as unknown as SlackBlockActionId).action_id)
-    })
-    this.app.action(/^cp:/, async ({ ack, action }: SlackActionMiddlewareArgs<BlockAction>) => {
-      await ack()
-      await this.paginator.dispatch((action as unknown as SlackBlockActionId).action_id)
-    })
-    this.app.action(/^diff:/, async ({ ack }: SlackActionMiddlewareArgs<BlockAction>) => {
-      await ack()
-    })
-
-    this.app.error(async (err) => {
-      console.warn(`[Slack:${this.instanceId}] bolt error:`, errMsg(err))
-    })
+  private async receive(msg:SlackMessageEventRaw, mentioned = false) {
+    if (!msg.channel || !msg.ts || msg.bot_id || !msg.user || !this.isUserAuthorized(msg.user)) return
+    const isDM = msg.channel_type === 'im'
+    if (!isDM && (!mentioned || !/^[CG]/.test(msg.channel))) return
+    if (msg.subtype && msg.subtype !== 'file_share') return
+    await this.emit({kind:'message',sourceChannel:msg.channel,sourceTs:msg.ts,
+      senderId:msg.user,senderName:msg.username ?? msg.user,isDM,
+      threadRef:msg.thread_ts,text:cleanText(msg.text ?? ''),attachments:parseAttachments(msg.files),raw:msg})
   }
 }
 

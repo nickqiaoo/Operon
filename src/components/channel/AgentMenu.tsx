@@ -9,9 +9,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { useChannelStore } from '@/stores/channel-store'
-import { api } from '@/lib/api'
-import type { Agent, AgentBinding } from '@/types/channel'
+import { useScopedChannelStore } from '@/stores/channel-store'
+import { useChatApi } from '@/lib/chat-api-context'
+import type { Agent, ScopedChat } from '@/types/channel'
 
 const ROW =
   'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm transition-colors text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground'
@@ -27,8 +27,8 @@ interface AgentMenuProps {
  */
 export function AgentMenu({ onOpenAgent, onManageAgents }: AgentMenuProps) {
   const intl = useIntl()
-  const agents = useChannelStore((s) => s.agents)
-  const sessions = useChannelStore((s) => s.sessions)
+  const agents = useScopedChannelStore((s) => s.agents)
+  const sessions = useScopedChannelStore((s) => s.sessions)
 
   return (
     <div className="flex max-h-[min(70vh,520px)] flex-col">
@@ -50,7 +50,7 @@ export function AgentMenu({ onOpenAgent, onManageAgents }: AgentMenuProps) {
             ).length
             return (
               <button key={agent.id} type="button" onClick={() => onOpenAgent(agent)} className={ROW}>
-                <AgentAvatar provider={agent.provider} size="sm" />
+                <AgentAvatar agent={agent} size="sm" />
                 <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                 {liveCount > 1 && (
                   <span
@@ -93,7 +93,8 @@ export function ProjectAgentDialog({
 }) {
   const intl = useIntl()
   // The store holds every project's sessions (the board shows them all), so refresh all of them.
-  const loadSessions = useChannelStore((s) => s.loadSessions)
+  const api = useChatApi()
+  const loadSessions = useScopedChannelStore((s) => s.loadSessions)
 
   const handleStop = async () => {
     await api.agentStop(agent.id, projectId)
@@ -139,7 +140,8 @@ function AgentDetailDialog({
   onOpenWorkspace?: (workspaceId: number) => void
   onBindingsChanged: () => void
 }) {
-  const [bindings, setBindings] = useState<AgentBinding[]>([])
+  const api = useChatApi()
+  const [bindings, setBindings] = useState<ScopedChat[]>([])
   const [loading, setLoading] = useState(true)
   const [resettingBinding, setResettingBinding] = useState<number | null>(null)
 
@@ -180,10 +182,10 @@ function AgentDetailDialog({
   const workspaceIds = new Set(projectBindings.flatMap((b) => (b.workspaceId != null ? [b.workspaceId] : [])))
   const workspaceId = workspaceIds.size === 1 ? [...workspaceIds][0] : null
 
-  const handleBindingReset = async (b: AgentBinding) => {
+  const handleChatReset = async (b: ScopedChat) => {
     setResettingBinding(b.id)
     try {
-      await api.bindingReset(b.id)
+      await api.scopedChatReset(b.id)
       await refresh()
       onBindingsChanged()
     } finally {
@@ -197,7 +199,7 @@ function AgentDetailDialog({
       <div className="px-5 pt-5 pb-4 shrink-0">
         <DialogHeader className="flex flex-row items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <AgentAvatar provider={agent.provider} size="lg" />
+            <AgentAvatar agent={agent} size="lg" />
             <div className="min-w-0">
               <DialogTitle className="truncate">
                 {agent.name}
@@ -238,7 +240,7 @@ function AgentDetailDialog({
                 key={b.id}
                 binding={b}
                 resetting={resettingBinding === b.id}
-                onReset={() => void handleBindingReset(b)}
+                onReset={() => void handleChatReset(b)}
               />
             ))}
           </div>

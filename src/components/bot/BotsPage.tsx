@@ -1,0 +1,156 @@
+import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
+import { machineStorageKey } from "@/lib/machine-storage"
+import { BotAvatar } from "@/components/icons/BotAvatar"
+import { useState } from "react"
+import { useIntl } from "react-intl"
+import { Pin, PinOff, Pencil, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import type { Agent } from "@/types/channel"
+import { Directory, DirectoryRow, useBotDirectory, useDirectoryMachines, type DirectoryMachine } from "@/components/coordinator/Directory"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { AgentManageDialog } from "@/components/channel/AgentManageDialog"
+import { ProviderIcon } from "@/components/icons/ProviderLabel"
+import { useBotPins, botRole, invalidateBots } from "@/lib/bot-queries"
+import { useModelDisplayName } from "@/lib/provider-queries"
+import { nodeKeyOf } from "@/lib/chat-ref"
+import { ChannelScope } from "@/components/channel/ChannelScope"
+import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
+import { apiOn } from "@/lib/chat-api-context"
+import { useChannelStore } from "@/stores/channel-store"
+import { useNavigationStore } from "@/stores/navigation-store"
+
+export type BotForm = ({ kind: "create" } | { kind: "edit"; agent: Agent }) & { nodeId?: string }
+
+/** After a Bot is created: straight into its Home Chat. */
+export function openBotHome(botId: number, nodeId?: string): void {
+  useNavigationStore.getState().showMain({ kind: "bot", botId, nodeId })
+}
+
+function botPriority(source: DirectoryMachine & { chatUnsupported: boolean }) {
+  if (!source.online) return 3
+  if (source.chatUnsupported) return 2
+  return source.nodeId ? 1 : 0
+}
+
+export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
+  const intl = useIntl()
+  const directory = useDirectoryMachines()
+  const { machines, matches } = directory
+  const multiple = machines.length > 1
+  const { queries, sources, bots } = useBotDirectory(machines)
+  const visible = sources.filter(m => matches(m.nodeId))
+  const loading = visible.some(m => m.online && m.result.isPending)
+  const [query, setQuery] = useState("")
+  const [form, setForm] = useState<BotForm | null>(null)
+  const pinned = useCoordinatorUiStore(s => s.pinnedBots)
+  const order = useCoordinatorUiStore(s => s.pinOrder)
+  const filter = query.trim().toLowerCase()
+  const rows = bots
+    .filter(({ bot, source }) => matches(source.nodeId) && (!filter ||
+      [bot.name, bot.instructions, source.label].some(value => value.toLowerCase().includes(filter))))
+    .sort((a, b) => botPriority(a.source) - botPriority(b.source)
+      || a.bot.name.localeCompare(b.bot.name) || a.source.label.localeCompare(b.source.label))
+  const pins = mobile && !filter ? rows.flatMap(({bot, source}) => {
+    const node = machineStorageKey(source.nodeId)
+    if (!pinned[node]?.includes(bot.id)) return []
+    const key = node + ":" + bot.id
+    return [{ bot, source, key, index: order.indexOf(key) }]
+  }).sort((a,b) => a.index - b.index) : []
+  const title = intl.formatMessage({ id: "sidebar.bots", defaultMessage: "Bots" })
+  const searchLabel = intl.formatMessage({ id: "bots.search", defaultMessage: "Search bots" })
+  const newLabel = intl.formatMessage({ id: "bots.new", defaultMessage: "New bot" })
+
+  return (
+    <>
+      <BotFormDialog form={form} onClose={() => setForm(null)} />
+      <Directory mobile={mobile} kind="bots" title={title} query={query} onSearch={setQuery} searchLabel={searchLabel} machines={{ ...directory, machines: sources }}
+        newLabel={newLabel} onCreate={() => setForm({ kind: "create", nodeId: directory.selected === "all" ? undefined : directory.selected })} count={rows.length}
+        loading={directory.discovering || loading}
+        error={!multiple && queries[0].isLoadingError ? intl.formatMessage({ id: "bots.loadFailed", defaultMessage: "Could not load bots" }) : undefined}
+        filters={null}
+        empty={bots.length ? undefined : {
+          icon: <BotAvatar bot="headphones" className="size-24" />,
+          title: intl.formatMessage({ id: "bots.empty.title", defaultMessage: "Create a bot" }),
+          body: intl.formatMessage({ id: "bots.empty.body", defaultMessage: "A bot keeps a role, an agent and a model. Message it directly, give it tasks, or add it to channels and projects." }),
+        }}>
+        {pins.length > 0 && <li className="flex gap-3 overflow-x-auto py-3" aria-label="Pinned bots">
+          {pins.map(({ bot, source, key }) => <button key={key} type="button"
+            disabled={!source.online || source.chatUnsupported} onClick={() => openBotHome(bot.id, source.nodeId)}
+            className="flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl p-1 text-sm active:bg-muted disabled:opacity-50">
+            <BotAvatar bot={bot} className="size-12" />
+            <span className="max-w-full truncate">{bot.name}</span>
+            {multiple && <span className="max-w-full truncate text-xs text-muted-foreground">{source.label}</span>}
+          </button>)}
+        </li>}
+        {rows.map(({ bot, source }) => <BotRow key={nodeKeyOf(source.nodeId) + ":" + bot.id} bot={bot} machine={multiple ? source : undefined}
+          onOpen={() => openBotHome(bot.id, source.nodeId)} onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />)}
+      </Directory>
+    </>
+  )
+}
+
+function BotRow({ bot, machine, onOpen, onEdit }: { bot: Agent; machine?: DirectoryMachine & { chatUnsupported: boolean }; onOpen: () => void; onEdit: () => void }) {
+  const intl = useIntl()
+  const { ids, setPinned } = useBotPins(machine?.nodeId)
+  const pinned = ids.includes(bot.id)
+  const modelName = useModelDisplayName(bot.provider, bot.model, machine?.nodeId)
+  const status = machine && !machine.online
+    ? intl.formatMessage({ id: "sidebar.agents.offline", defaultMessage: "Offline" })
+    : machine?.chatUnsupported ? intl.formatMessage({ id: "bots.noChat", defaultMessage: "Chat unavailable" }) : null
+  const remove = async () => {
+    if (!window.confirm(intl.formatMessage({ id: "bots.deleteConfirm", defaultMessage: "Delete bot \"{name}\"? Its chats stay, but it can no longer be messaged or given work." }, { name: bot.name }))) return
+    try {
+      if (machine?.nodeId) {
+        await apiOn(machine.nodeId).agentDelete(bot.id)
+        void invalidateBots()
+      } else await useChannelStore.getState().deleteAgent(bot.id)
+      setPinned(bot.id, false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    }
+  }
+  return (
+    <DirectoryRow name={bot.name} testId={`bots-row-${machine?.nodeId ? machine.nodeId + "-" : ""}${bot.id}`}
+      onOpen={onOpen} machine={machine?.label} disabled={machine?.online === false} menu={machine?.online !== false && <>
+      <DropdownMenuItem onSelect={() => setPinned(bot.id, !pinned)} data-testid="bot-pin">
+        {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+        {pinned ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
+          : intl.formatMessage({ id: "bots.pin", defaultMessage: "Pin to sidebar" })}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onEdit}>
+        <Pencil className="size-4" />
+        {intl.formatMessage({ id: "bots.edit", defaultMessage: "Edit bot" })}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => void remove()} className="text-destructive focus:text-destructive">
+        <Trash2 className="size-4" />
+        {intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}
+      </DropdownMenuItem>
+    </>}>
+      <BotAvatar bot={bot} className="size-14" />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-[15px] font-semibold">{bot.name}</span>
+          {status && <span className="shrink-0 text-xs text-muted-foreground">{status}</span>}
+        </span>
+        <span className="mt-0.5 block truncate text-[13px] text-muted-foreground" title={botRole(bot)}>{botRole(bot)}</span>
+      </span>
+      <span className="flex max-w-[35%] items-center gap-2 rounded-lg bg-muted/45 px-2.5 py-1 text-xs text-muted-foreground" title={bot.model}>
+        <ProviderIcon id={bot.provider} size={14} />
+        <span className="truncate">{modelName ?? intl.formatMessage({ id: "bots.defaultModel", defaultMessage: "Default model" })}</span>
+      </span>
+    </DirectoryRow>
+  )
+}
+
+/** New bot / Edit bot, on the channel pages' agent form. A new Bot opens its Home Chat. */
+export function BotFormDialog({ form, onClose }: { form: BotForm | null; onClose: () => void }) {
+  if (!form) return null
+  const render = (nodeId?: string, machine?: string) => (
+    <ChannelScope nodeId={nodeId} formOnly>
+      <AgentManageDialog open form={form} machine={machine} onClose={onClose}
+        onSaved={agent => { if (form.kind === "create") openBotHome(agent.id, nodeId) }} />
+    </ChannelScope>
+  )
+  if (form.kind === "edit") return render(form.nodeId)
+  return <CreateOnMachine initial={form.nodeId} onClose={onClose}>{render}</CreateOnMachine>
+}

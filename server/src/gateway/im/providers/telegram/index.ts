@@ -1,3 +1,5 @@
+import { connectSDK } from '../../chat-sdk.js'
+import type { SqliteStorage } from '../../../../storage/sqlite.js'
 import { Bot } from 'gramio'
 import type { IMProviderRecord, IMSourceMeta } from '../../../../types/im.js'
 import type { ProviderFactory } from '../../registry.js'
@@ -11,10 +13,6 @@ import type {
 } from '../../types.js'
 import { BaseIMProvider } from '../../base-provider.js'
 import type { ChoiceRenderer, PageView } from '../../choice-paginator.js'
-import {
-  extractTelegramMentions,
-  type TelegramMessageEntity,
-} from '../../mention-extractor.js'
 import {
   sendDraftUpdate,
   sendFormattedMessage,
@@ -54,11 +52,8 @@ interface TelegramMessageContext {
   text?: string
   caption?: string
   photo?: TelegramPhotoSize[]
-  id: number
-  threadId?: number | null
-  replyMessage?: { id: number }
-  entities?: TelegramMessageEntity[]
-  captionEntities?: TelegramMessageEntity[]
+  message_id:number
+  message_thread_id?:number
 }
 
 export class TelegramProvider extends BaseIMProvider {
@@ -74,26 +69,22 @@ export class TelegramProvider extends BaseIMProvider {
     this.config = parseConfig(record.configJson)
     this.botToken = creds.botToken
     this.bot = new Bot(creds.botToken)
-    this.installHandlers()
   }
 
-  async start(): Promise<void> {
-    try {
-      const me = await this.bot.api.getMe()
-      if (me?.id != null) this.selfUserId = String(me.id)
-      const uname = (me as { username?: string } | null)?.username
-      if (uname) this.selfUsername = uname.toLowerCase()
-    } catch (err) {
-      console.warn(`[Telegram:${this.instanceId}] getMe failed:`, errMsg(err))
-    }
-    await this.bot.start()
-    console.log(`[Telegram:${this.instanceId}] started (polling)`)
+  private disconnect?: () => Promise<void>
+  async start(storage:SqliteStorage): Promise<void> {
+    const me = await this.bot.api.getMe()
+    if ((await this.bot.api.getWebhookInfo()).url) throw new Error('Telegram webhook already registered')
+    this.selfUserId = String(me.id)
+    this.selfUsername = me.username?.toLowerCase() ?? null
+    this.disconnect = await connectSDK(storage,this.providerId,this.selfUsername ?? 'operon',
+      {botToken:this.botToken}, (raw, mentioned) => this.receive(raw as TelegramMessageContext, mentioned),
+      (value,sourceChannel,threadRef) => this.paginator.dispatch(value,this.channelKey({sourceChannel,threadRef})))
   }
 
-  async stop(): Promise<void> {
+  async stop() {
     this.paginator.dispose()
-    try { this.bot.stop() } catch { /* ignore */ }
-    console.log(`[Telegram:${this.instanceId}] stopped`)
+    await this.disconnect?.()
   }
 
   async send(ref: ChannelRef, content: string, opts?: SendOptions): Promise<{ sourceTs: string }> {
@@ -293,74 +284,17 @@ export class TelegramProvider extends BaseIMProvider {
     return this.config.allowedUserIds.includes(userId)
   }
 
-  private installHandlers(): void {
-    this.bot.on('message', (context) => {
-      const c = context as unknown as TelegramMessageContext
-      const rawText = c.text ?? c.caption ?? ''
-      const attachments = parsePhotoAttachments(c.photo)
-      if (!rawText && attachments.length === 0) return
-
-      const chat = c.chat
-      if (!chat?.id) return
-
-      const userId = c.from?.id ?? 0
-      if (!this.isUserAuthorized(userId)) {
-        const chatId = chat.id
-        const threadId = c.threadId ?? null
-        void sendPlainMessage(this.bot, chatId, 'Unauthorized.',
-          threadId ? { messageThreadId: threadId } : {})
-        return
-      }
-
-      const senderId = c.from?.id != null ? String(c.from.id) : ''
-      if (!senderId) return
-      const senderName =
-        c.from?.username ||
-        [c.from?.first_name, c.from?.last_name].filter(Boolean).join(' ').trim() ||
-        senderId
-
-      const isDM = chat.type === 'private'
-      const threadRef = c.threadId != null ? String(c.threadId) : undefined
-      const replyTo = c.replyMessage?.id != null ? String(c.replyMessage.id) : undefined
-      const text = rawText || (attachments.length ? '[image]' : '')
-
-      // Entities live on `entities` for text messages, `captionEntities` for
-      // media captions — feed whichever matches the text we settled on above.
-      const entities = c.text ? c.entities : c.captionEntities
-      const mentions = extractTelegramMentions(rawText, entities)
-
-      this.emit({
-        kind: 'message',
-        sourceChannel: String(chat.id),
-        isDM,
-        sourceTs: String(c.id),
-        senderId,
-        senderName,
-        senderIsBot: Boolean(c.from?.is_bot),
-        text,
-        threadRef,
-        replyToRef: replyTo,
-        attachments: attachments.length ? attachments : undefined,
-        mentionedUserIds: mentions,
-        raw: context.update,
-      })
-    })
-
-    this.bot.on('callback_query', async (context) => {
-      const data = context.data
-      if (!data) return
-      const userId = context.from?.id ?? 0
-
-      if (!this.isUserAuthorized(userId)) {
-        await context.answer('Unauthorized').catch(() => {})
-        return
-      }
-
-      const result = await this.paginator.dispatch(data)
-      if (result === 'choice') await context.answer('Done').catch(() => {})
-      else if (result === 'page') await context.answer().catch(() => {})
-      else await context.answer('Expired').catch(() => {})
-    })
+  private async receive(message:TelegramMessageContext, mentioned = false) {
+    const sender = message.from
+    const isDM = message.chat?.type === 'private'
+    if (!isDM && (!mentioned || !['group','supergroup'].includes(message.chat?.type))) return
+    if (!sender || sender.is_bot || !this.isUserAuthorized(sender.id)) return
+    await this.emit({kind:'message',sourceChannel:String(message.chat.id),isDM,
+      sourceTs:String(message.message_id),senderId:String(sender.id),
+      senderName:sender.username ?? sender.first_name ?? String(sender.id),
+      text:message.text ?? message.caption ?? '',
+      attachments:parsePhotoAttachments(message.photo),
+      threadRef:message.message_thread_id?.toString(),raw:message})
   }
 }
 

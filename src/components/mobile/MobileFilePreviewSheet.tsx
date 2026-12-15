@@ -1,12 +1,10 @@
 import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
 import { isMarkdownPath } from "@/lib/file-preview"
+import type { PreviewLink } from "@/lib/markdown-preview-link"
 import { basename } from "@/lib/workspace-files"
 import { MobileSheet } from "./MobileSheet"
 
-export interface MobileFilePreview {
-  /** Absolute path. */
-  path: string
-  line?: number
+export interface MobileFilePreview extends PreviewLink {
   /** New on every tap, so tapping the same citation again jumps back to its line. */
   nonce: number
 }
@@ -18,10 +16,12 @@ export interface MobileFilePreview {
 export function MobileFilePreviewSheet({
   preview,
   rootPath,
+  onOpenLink,
   onClose,
 }: {
   preview: MobileFilePreview | null
   rootPath: string | null
+  onOpenLink?: (link: PreviewLink) => void
   onClose: () => void
 }) {
   return (
@@ -36,6 +36,8 @@ export function MobileFilePreviewSheet({
         <FilePreviewPane
           selectedPath={preview.path}
           rootPath={rootPath}
+          onOpenLink={onOpenLink}
+          gotoHeading={preview.heading}
           gotoLine={isMarkdownPath(preview.path) ? undefined : preview.line}
           gotoNonce={preview.nonce}
           // null (not undefined) drops the pane's own header bar and toolbar.

@@ -69,3 +69,32 @@ it('summarizes a PR list: checks passed / failed / pending, review decision, aut
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+it('keeps CI, review summaries, discussion and inline comments separate', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'operon-pr-test-'))
+  const originalPath = process.env.PATH
+  try {
+    const gh = join(dir, 'gh')
+    await writeFile(gh, `#!/bin/sh
+case "$1" in
+  pr) printf '%s' '{"state":"OPEN","comments":[{"author":{"login":"ana"},"body":"Question"}],"reviews":[{"state":"COMMENTED","body":"Review"}],"statusCheckRollup":[{"name":"build","conclusion":"FAILURE","status":"COMPLETED"}]}' ;;
+  api) printf '%s' '[{"user":{"login":"lee"},"path":"src/app.ts","line":42,"body":"Check here"}]' ;;
+  *) exit 1 ;;
+esac
+`)
+    await chmod(gh, 0o755)
+    process.env.PATH = dir
+    const { readProjectPull } = await import('./gh-cli.js')
+    const { snapshot, details } = await readProjectPull('https://github.com/o/r/pull/7', true)
+    expect(snapshot.commentCount).toBe(2)
+    expect(snapshot.checks.failed).toEqual(['build'])
+    expect(details.reviews[0].state).toBe('COMMENTED')
+    expect(details.comments).toMatchObject([
+      { author: 'ana', body: 'Question' },
+      { author: 'lee', body: 'Check here', path: 'src/app.ts', line: 42 },
+    ])
+  } finally {
+    process.env.PATH = originalPath
+    await rm(dir, { recursive: true, force: true })
+  }
+})

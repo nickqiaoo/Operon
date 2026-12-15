@@ -1,6 +1,8 @@
+import { ingestTrigger } from '../../services/coordinator/triggers.js'
+import { CoordinatorError } from '../../storage/coordinators.js'
 import { Hono } from 'hono'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
   NotificationStorageAdapter,
   ProjectStorageAdapter,
@@ -19,7 +21,7 @@ import { handleGithubEvent } from './inbound-github.js'
 // or a local process cannot forge an event. The reply is immediate — the
 // broker never waits on it — and the work runs in the background.
 
-type Storage = TaskStorageAdapter & ChannelStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter & AgentBindingStorageAdapter
+type Storage = Pick<import('../../storage/interface.js').ChatStorageAdapter, 'coordinators'> & TaskStorageAdapter & ChannelStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter & ScopedChatStorageAdapter
 
 let appSlugHint: string | undefined
 
@@ -37,6 +39,17 @@ export function surfaceEventsRoutes(storage: Storage) {
       return c.json({ error: 'forbidden' }, 403)
     }
     await next()
+  })
+
+  router.post('/trigger', async c => {
+    if (!storage.coordinators) return c.json({error:'unavailable'},503)
+    try {
+      return c.json(ingestTrigger(storage.coordinators, await c.req.json()))
+    } catch (e) {
+      if (e instanceof SyntaxError) return c.json({error:'invalid_event'},400)
+      if (e instanceof CoordinatorError) return c.json({error:e.code},e.status)
+      throw e
+    }
   })
 
   const metaOf = (c: { req: { header(name: string): string | undefined } }): InboundMeta => ({

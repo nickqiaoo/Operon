@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { useMemo } from "react"
 import { useIntl } from "react-intl"
 import { MessageSquare, X } from "lucide-react"
@@ -13,7 +14,7 @@ import {
  * composer, mirroring {@link AnnotationTray}. They fold into the next message
  * and clear on send — see `ChatPanel.handleSubmit`.
  */
-export function LineCommentTray({ workspaceId, nodeId }: { workspaceId: number | null; nodeId?: string }) {
+export function LineCommentTray({ workspaceId, nodeId }: { workspaceId: ComposerScope; nodeId?: string }) {
   const intl = useIntl()
   const items = useLineCommentsStore((s) => s.items)
   const remove = useLineCommentsStore((s) => s.remove)

@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMutation } from "@tanstack/react-query"
 import { FormattedMessage, useIntl } from "react-intl"
 import { AlertCircle, Check, Loader2, RefreshCw } from "lucide-react"
@@ -5,9 +7,7 @@ import { AlertCircle, Check, Loader2, RefreshCw } from "lucide-react"
 import type { CliAutoUpdateAdapterId, CliAutoUpdateState, CliAutoUpdateStatus } from "@shared/cli-auto-update"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { api } from "@/lib/api"
 import { formatRelativeTime } from "@/lib/format"
-import { queryClient } from "@/lib/query-client"
 import { settingsKeys, useCliAutoUpdate } from "@/lib/settings-queries"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
 
@@ -16,7 +16,7 @@ const COMMANDS: Record<CliAutoUpdateAdapterId, string> = {
   codex: "codex update",
 }
 
-function writeStatus(adapterId: CliAutoUpdateAdapterId, status: CliAutoUpdateStatus) {
+function writeStatus(queryClient: ReturnType<typeof useQueryClient>, adapterId: CliAutoUpdateAdapterId, status: CliAutoUpdateStatus) {
   queryClient.setQueryData<CliAutoUpdateState>(settingsKeys.cliAutoUpdate(), (prev) =>
     prev ? { ...prev, [adapterId]: status } : prev,
   )
@@ -27,6 +27,8 @@ function writeStatus(adapterId: CliAutoUpdateAdapterId, status: CliAutoUpdateSta
  * command once a day (server/src/services/cli-auto-update.ts).
  */
 export function CliAutoUpdateSettings({ adapterId, name }: { adapterId: CliAutoUpdateAdapterId; name: string }) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const { data, isLoading, error } = useCliAutoUpdate()
   const status = data?.[adapterId]
@@ -36,18 +38,18 @@ export function CliAutoUpdateSettings({ adapterId, name }: { adapterId: CliAutoU
     mutationFn: (enabled: boolean) => api.cliAutoUpdateSetEnabled(adapterId, enabled),
     onMutate: (enabled) => {
       const previous = queryClient.getQueryData<CliAutoUpdateState>(settingsKeys.cliAutoUpdate())
-      if (previous) writeStatus(adapterId, { ...previous[adapterId], enabled })
+      if (previous) writeStatus(queryClient, adapterId, { ...previous[adapterId], enabled })
       return { previous }
     },
     onError: (_error, _enabled, context) => {
       if (context?.previous) queryClient.setQueryData(settingsKeys.cliAutoUpdate(), context.previous)
     },
-    onSuccess: (saved) => writeStatus(adapterId, saved),
+    onSuccess: (saved) => writeStatus(queryClient, adapterId, saved),
   })
 
   const runNow = useMutation({
     mutationFn: () => api.cliAutoUpdateRun(adapterId),
-    onSuccess: (saved) => writeStatus(adapterId, saved),
+    onSuccess: (saved) => writeStatus(queryClient, adapterId, saved),
   })
 
   const running = status?.running === true || runNow.isPending

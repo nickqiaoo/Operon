@@ -3,11 +3,11 @@ import type { UIMessage } from 'ai'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import { makeTestApp, registerFakeScript, type TestApp } from './helpers/make-app.js'
 import { getSessionManager, shutdown } from '../src/services/ai/state.js'
-import { handleChat } from '../src/services/ai/chat-flow.js'
+import { handleChat, runChatTurn } from '../src/services/ai/chat-flow.js'
 import { beginChatTurn, emitChatTurnFinished, isChatTurnBusy } from '../src/services/ai/chat-turn-lifecycle.js'
-import { clearExternalAgentNotifications } from '../src/services/external-agent-notifications.js'
-import { handleSessionCleanup } from '../src/services/ai/session-ops.js'
-import { createExternalAgent, sendExternalAgent, stopExternalAgent, getExternalAgentStatus, setAssistantAgentResultSink, type AssistantAgentResult } from '../src/services/external-agent.js'
+import { clearExternalAgentNotifications, recoverExternalResults } from '../src/services/external-agent-notifications.js'
+import { handleSessionCleanup, injectIntoChat } from '../src/services/ai/session-ops.js'
+import { createExternalAgent, sendExternalAgent, stopExternalAgent, getExternalAgentStatus } from '../src/services/external-agent.js'
 
 vi.mock('@operon/agent-runtime/codex', async () => {
   const { fakeAgent } = await import('@operon/agent-runtime/testing')
@@ -55,7 +55,6 @@ describe('server-owned external agent conversations', () => {
     })
   })
   afterEach(async () => {
-    setAssistantAgentResultSink(undefined)
     unblockParent?.()
     unblockParent = undefined
     clearExternalAgentNotifications()
@@ -67,36 +66,90 @@ describe('server-owned external agent conversations', () => {
   const parentResults = () => (ctx.storage.getChatEntry(parentChatId)?.messages as UIMessage[])
     .filter((message) => message.role === 'user' && text(message).includes('<external-agent-result>'))
 
-  it('hands the assistant all replies once after the logical stream finishes and is persisted', async () => {
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    const received: AssistantAgentResult[] = []
-    setAssistantAgentResultSink((result) => {
-      expect(ctx.storage.getChatEntry(result.view.childChatId)?.messages.some((m) => m.id === result.event.message?.id)).toBe(true)
-      received.push(result)
+  it('deduplicates replayed child messages by operation across recovery', async () => {
+    const child = await createExternalAgent({ parent: { chatId: parentChatId }, providerId: 'codex', model: 'fake-1',
+      description: 'Followup', prompt: 'initial' })
+    await until(() => !isChatTurnBusy(child.chat_id))
+    const send = () => sendExternalAgent(parentChatId, child.agent_id, 'followup', 'auto', 'stable-operation')
+    await send()
+    await until(() => !isChatTurnBusy(child.chat_id))
+    const { recoverDirect } = await import('../src/services/direct-messages.js')
+    await recoverDirect(ctx.storage.coordinators, 'local')
+    await expect(send()).rejects.toThrow('Duplicate delivery')
+    const rows = ctx.storage.getDatabase().prepare(
+      "SELECT state,payload FROM agent_inbox WHERE policy='direct' AND event_key='external/stable-operation'",
+    ).all()
+    expect(rows).toEqual([{ state: 'done', payload: null }])
+  })
+
+  it('recovers an immutable result if the process dies after commit but before the timer runs', async () => {
+    const child = await createExternalAgent({parent:{chatId:parentChatId},providerId:'codex',model:'fake-1',
+      description:'Snapshot',prompt:'original-snapshot'})
+    await until(() => !isChatTurnBusy(child.chat_id))
+    clearExternalAgentNotifications()
+    const db = ctx.storage.getDatabase()
+    const state = () => db.prepare("SELECT state FROM agent_inbox WHERE policy='interactive' AND recipient_chat_id=?")
+      .pluck().all(parentChatId)
+    expect(state()).toEqual(['pending'])
+    expect(parentResults()).toHaveLength(0)
+    db.prepare('DELETE FROM chat_messages WHERE chat_id=?').run(child.chat_id)
+    recoverExternalResults(ctx.storage.coordinators)
+    await until(() => state()[0] === 'done' && !isChatTurnBusy(parentChatId))
+    expect(parentResults()).toHaveLength(1)
+    expect(text(parentResults()[0])).toContain('original-snapshot')
+    recoverExternalResults(ctx.storage.coordinators)
+    expect(state()).toEqual(['done'])
+  })
+
+  it('separates unsent claims from ambiguous sends and never retries ambiguous injections', async () => {
+    const db = ctx.storage.getDatabase()
+    const put = db.prepare(`INSERT INTO agent_inbox(recipient_chat_id,event_key,policy,state,claim_id,send_started_at,
+      payload,created_at,updated_at) VALUES(?,?,'interactive','claimed',?,?,?,1,1)`)
+    for (const id of ['received','unsent']) {
+      put.run(parentChatId,id,id,id === 'received' ? 1 : null,
+        JSON.stringify({id,role:'user',parts:[{type:'text',text:id}]}))
+    }
+    const states = () => db.prepare("SELECT state FROM agent_inbox WHERE policy='interactive' ORDER BY id").pluck().all()
+    recoverExternalResults(ctx.storage.coordinators)
+    expect(states()).toEqual(['uncertain','pending'])
+    await until(() => states()[1] === 'done' && !isChatTurnBusy(parentChatId))
+    expect(states()).toEqual(['uncertain','done'])
+    expect(ctx.storage.getChatEntry(parentChatId)?.messages.map(m=>m.id)).not.toContain('received')
+  })
+
+  it('closes a parent with a live child and never wakes its successor with the late result', async () => {
+    const agent = ctx.storage.createAgent({name:'Reset',provider:'fake',model:'fake-1'})
+    const scope = ctx.storage.ensureScopedChat({agentId:agent.id,scopeKind:'app',scopeKey:'1',
+      workspaceId:ctx.workspaceId,projectId:ctx.storage.getWorkspace(ctx.workspaceId)!.projectId})
+    const child = await createExternalAgent({parent:{chatId:scope.id},providerId:'codex',
+      model:'fake-1',description:'Slow',prompt:'slow'})
+    const response = await ctx.request('/api/scoped-chats/'+scope.id+'/reset',{method:'POST'})
+    expect(response.status).toBe(200)
+    const next = ctx.storage.findScopedChat('app','1',agent.id)!
+    expect(next.id).not.toBe(scope.id)
+    await until(()=>!isChatTurnBusy(child.chat_id))
+    expect(ctx.storage.getDatabase().prepare("SELECT state FROM agent_inbox WHERE policy='interactive' AND recipient_chat_id=?")
+      .pluck().all(scope.id)).toEqual(['cancelled'])
+    expect(ctx.storage.getChatEntry(scope.id)?.messages).toHaveLength(0)
+    expect(ctx.storage.getChatEntry(next.id)?.messages).toHaveLength(0)
+  })
+
+  it('retains old Assistant coding chats without resuming them or reassigning their owner', async () => {
+    const chatId = ctx.storage.createChat({
+      tp: 'subagent', title: 'Legacy worker', model: 'fake-1', providerId: 'fake',
+      workspaceId: ctx.workspaceId, updatedAt: Date.now(),
+      metadata: { externalAgent: {
+        parentChatId: 0, assistantActivityId: 'old-activity', agentId: 'legacy',
+        description: 'Legacy worker', model: 'fake-1',
+      } },
     })
-    registerFakeScript('external', async function* () {
-      yield { type: 'start' }
-      yield { type: 'text-start', id: 'original' }
-      yield { type: 'text-delta', id: 'original', text: 'ORIGINAL_DONE' }
-      yield { type: 'text-end', id: 'original' }
-      await gate
-      yield { type: 'text-start', id: 'followup' }
-      yield { type: 'text-delta', id: 'followup', text: 'FOLLOWUP_DONE' }
-      yield { type: 'text-end', id: 'followup' }
-      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
-    })
-    try {
-      const child = await createExternalAgent({ parent: { assistantActivityId: 'assistant-task', workspaceId: ctx.workspaceId },
-        providerId: 'codex', model: 'fake-1', description: 'Both replies', prompt: 'first and followup' })
-      await until(() => !!getSessionManager().get(child.chat_id)?.activeRequest)
-      expect(received).toEqual([])
-      release()
-      await until(() => received.length === 1 && !isChatTurnBusy(child.chat_id))
-      expect(received[0].result).toContain('ORIGINAL_DONE')
-      expect(received[0].result).toContain('FOLLOWUP_DONE')
-      expect(received[0].dispatched).toBe(true)
-    } finally { release() }
+    await expect(runChatTurn({ chatId, providerId: 'fake', modelId: 'fake-1',
+      messages: [{ id: 'm', role: 'user', parts: [{ type: 'text', text: 'continue' }] }],
+    })).rejects.toThrow('read-only')
+    await expect(injectIntoChat(chatId, 'continue')).resolves.toMatchObject({ delivery: 'not-sent' })
+    expect(() => getExternalAgentStatus(parentChatId, 'legacy')).toThrow()
+    expect(ctx.storage.getChatMeta(chatId)?.metadata?.externalAgent?.assistantActivityId).toBe('old-activity')
+    expect(isChatTurnBusy(chatId)).toBe(false)
   })
 
   it('steers a running child in the same request and persists the follow-up exactly once', async () => {

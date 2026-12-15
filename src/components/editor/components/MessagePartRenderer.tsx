@@ -20,6 +20,8 @@ import { ShareButton } from './ShareButton';
 import { SubAgentRenderer } from './SubAgentRenderer';
 import { CompactToolCall } from './compact-tool/CompactToolCall';
 import { AskUserQuestionRenderer, isAskUserQuestionTool } from './AskUserQuestionRenderer';
+import { DispatchConfirmRenderer } from './DispatchConfirmRenderer';
+import { isDispatchConfirmForm } from './dispatch-confirm';
 import { TodoWriteRenderer, isTodoWriteTool } from './TodoWriteRenderer';
 import { WorkflowToolRenderer, isWorkflowTool } from './WorkflowToolRenderer';
 import { SpecNoticeMessage, WorkflowResultMessage, isSpecWorkflowResult, isWorkflowResultMessage, parseSpecNotice } from './WorkflowResultMessage';
@@ -284,6 +286,12 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
           onPermissionDecide={onPermissionDecide}
         />
       );
+    }
+
+    // A main chat asking who runs the threads it is about to start: Operon's own
+    // form, answered through the approval round-trip like AskUserQuestion.
+    if (isDispatchConfirmForm(toolPart)) {
+      return <DispatchConfirmRenderer toolPart={toolPart} parts={message.parts} onPermissionDecide={onPermissionDecide} />;
     }
 
     // Render AskUserQuestion tool with special UI for questions

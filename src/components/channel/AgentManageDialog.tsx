@@ -1,3 +1,10 @@
+import { Loading, LoadFailed } from "@/components/ui/load-state"
+import { botAvatarId, BOT_AVATAR_IDS, type BotAvatarId } from '@shared/bot-avatars'
+import { FIELD_LABEL, FIELD_SELECT, FIELD_SURFACE, FIELD_TEXTAREA } from '@/components/ui/form-styles'
+import { BotAvatar } from '@/components/icons/BotAvatar'
+import { BotAvatarPicker } from '@/components/bot/BotAvatarPicker'
+import { botsOn } from '@/lib/bot-queries'
+import { queryClient } from '@/lib/query-client'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { toast } from 'sonner'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
@@ -27,13 +34,13 @@ import {
   ModelSelectorTrigger,
 } from '@/components/ai-elements/model-selector'
 import { useModelManagement } from '@/components/editor/hooks/useModelManagement'
-import { useChannelStore } from '@/stores/channel-store'
-import { api } from '@/lib/api'
+import { useScopedChannelStore } from '@/stores/channel-store'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { useProviders } from '@/lib/provider-queries'
 import { cn } from '@/lib/utils'
 import { scopeLabel } from './channel-i18n'
 import { countLive, BindingCountBadge, BindingRow } from './binding-ui'
-import type { Agent, AgentBinding, AgentEnvVar } from '@/types/channel'
+import type { Agent, ScopedChat, AgentEnvVar } from '@/types/channel'
 import { useRowKeys } from '@/hooks/useRowKeys'
 
 interface AgentManageDialogProps {
@@ -41,13 +48,25 @@ interface AgentManageDialogProps {
   onClose: () => void
   /** The agents a persona can run on. Left out, the dialog asks the server itself when it opens. */
   providers?: { id: string; label: string }[]
+  /**
+   * Open straight on the form (the Bots pages' New bot / Edit bot) instead of
+   * the list: closing the form closes the dialog.
+   */
+  form?: { kind: 'create' } | { kind: 'edit'; agent: Agent }
+  /** After the form saved, with the agent as it now is. */
+  machine?: string
+  onSaved?: (agent: Agent) => void
 }
 
 interface AgentFormState {
+  avatarId?: BotAvatarId
   name: string
   provider: string
   model: string
   instructions: string
+  workerModel: string
+  backgroundModel: string
+  canDelegate: boolean
   permissionMode: string
   /** '' = the provider's default effort. */
   thinkingLevel: string
@@ -55,14 +74,9 @@ interface AgentFormState {
 }
 
 const EMPTY_FORM: AgentFormState = {
-  name: '', provider: '', model: '', instructions: '', permissionMode: '', thinkingLevel: '', env: [],
+  name: '', provider: '', model: '', instructions: '', workerModel: '', backgroundModel: '', canDelegate: false, permissionMode: '', thinkingLevel: '', env: [],
 }
 
-const FIELD_LABEL = 'block text-xs font-medium text-muted-foreground'
-/** Text fields in this form: a quiet outline on the dialog surface, no fill, no shadow. */
-const FIELD_SURFACE = 'bg-transparent border-border/50 dark:border-border/35 shadow-none hover:border-border focus-visible:border-tint/40 focus-visible:ring-1 focus-visible:ring-tint/10'
-/** The control on the right of a runtime row; every row uses the same width so they line up. */
-const RUNTIME_TRIGGER = 'w-full min-w-0 bg-transparent border-border/50 dark:border-border/35 shadow-none hover:bg-row-hover'
 /** Radix Select can't hold '' as a value; this stands for "the provider's default effort". */
 const EFFORT_DEFAULT = '__default__'
 
@@ -73,7 +87,7 @@ const FormInput = ({ className, ...props }: React.ComponentProps<typeof Input>) 
 /** One line of the runtime group: what it is (and a short note) on the left, its control on the right. */
 function RuntimeRow({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 px-3 py-2.5">
+    <div className="flex items-center justify-between gap-4 py-2.5">
       <div className="min-w-0">
         <div className="text-sm text-foreground/85">{label}</div>
         {hint && <div className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{hint}</div>}
@@ -84,27 +98,30 @@ function RuntimeRow({ label, hint, children }: { label: React.ReactNode; hint?: 
 }
 
 
-export function AgentManageDialog({ open, onClose, providers: givenProviders }: AgentManageDialogProps) {
+export function AgentManageDialog({ open, onClose, providers: givenProviders, form: directForm, machine, onSaved }: AgentManageDialogProps) {
   const intl = useIntl()
   const mobile = useIsMobileShell()
   // Opened from wherever an agent is picked (the board, a dispatch, a task), not just the channel
   // page that used to hand the list in.
-  const { data: providerList } = useProviders({ enabled: open && !givenProviders })
+  const providerQuery = useProviders({ enabled: open && !givenProviders })
+  const providerList = providerQuery.data
   const loadedProviders = useMemo(
     () => (providerList ?? []).map((p) => ({ id: p.id, label: p.label })),
     [providerList],
   )
   const providers = givenProviders ?? loadedProviders
-  const agents = useChannelStore((s) => s.agents)
-  const createAgent = useChannelStore((s) => s.createAgent)
-  const updateAgent = useChannelStore((s) => s.updateAgent)
-  const deleteAgent = useChannelStore((s) => s.deleteAgent)
+  const api = useChatApi()
+  const nodeId = useChatNodeId()
+  const agents = useScopedChannelStore((s) => s.agents)
+  const createAgent = useScopedChannelStore((s) => s.createAgent)
+  const updateAgent = useScopedChannelStore((s) => s.updateAgent)
+  const deleteAgent = useScopedChannelStore((s) => s.deleteAgent)
   const [editing, setEditing] = useState<Agent | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState<AgentFormState>(EMPTY_FORM)
   const envKeys = useRowKeys(form.env.length)
   const [saving, setSaving] = useState(false)
-  const [bindingsByAgent, setBindingsByAgent] = useState<Record<number, AgentBinding[]>>({})
+  const [bindingsByAgent, setBindingsByAgent] = useState<Record<number, ScopedChat[]>>({})
   const [expandedAgentId, setExpandedAgentId] = useState<number | null>(null)
   const [resettingBinding, setResettingBinding] = useState<number | null>(null)
 
@@ -116,7 +133,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
           const { sessions } = await api.agentListSessions(a.id)
           return [a.id, sessions] as const
         } catch {
-          return [a.id, [] as AgentBinding[]] as const
+          return [a.id, [] as ScopedChat[]] as const
         }
       })
     )
@@ -129,7 +146,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, agents.length])
 
-  const handleBindingReset = async (binding: AgentBinding) => {
+  const handleChatReset = async (binding: ScopedChat) => {
     const label = binding.scopeDisplayName || `${scopeLabel(intl, binding.scopeKind)}:${binding.scopeKey}`
     if (!window.confirm(intl.formatMessage(
       { id: 'channel.binding.resetConfirm', defaultMessage: 'Reset binding "{label}"? The chat session will be torn down; next message starts cold.' },
@@ -137,7 +154,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
     ))) return
     setResettingBinding(binding.id)
     try {
-      await api.bindingReset(binding.id)
+      await api.scopedChatReset(binding.id)
       await refreshBindings()
     } finally {
       setResettingBinding(null)
@@ -176,17 +193,24 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
 
   const openCreate = () => {
     setEditing(null)
-    setForm(EMPTY_FORM)
+    const known = directForm ? queryClient.getQueryData(botsOn(nodeId).queryKey) ?? agents : agents
+    const used = new Set(known.map(botAvatarId))
+    const avatarId = BOT_AVATAR_IDS.find(id => !used.has(id)) ?? BOT_AVATAR_IDS[known.length % BOT_AVATAR_IDS.length]
+    setForm({ ...EMPTY_FORM, avatarId })
     setFormOpen(true)
   }
 
   const openEdit = (agent: Agent) => {
     setEditing(agent)
     setForm({
+      avatarId: agent.avatarId,
       name: agent.name,
       provider: agent.provider,
       model: agent.model,
       instructions: agent.instructions ?? '',
+      workerModel: agent.workerModel ?? '',
+      backgroundModel: agent.backgroundModel ?? '',
+      canDelegate: agent.canDelegate,
       permissionMode: agent.permissionMode || '',
       thinkingLevel: agent.thinkingLevel || '',
       env: agent.env ?? [],
@@ -195,9 +219,19 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
     setFormOpen(true)
   }
 
+  // Opened on the form: fill it from what was asked each time it opens.
+  const directAgent = directForm?.kind === 'edit' ? directForm.agent : null
+  useEffect(() => {
+    if (!open || !directForm) return
+    if (directAgent) openEdit(directAgent)
+    else openCreate()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, directForm?.kind, directAgent?.id])
+
   const handleFormClose = () => {
     setFormOpen(false)
     setEditing(null)
+    if (directForm) onClose()
   }
 
   const handleSave = async () => {
@@ -205,6 +239,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
     if (!form.name.trim() || !form.provider.trim() || !modelId.trim()) return
     setSaving(true)
     try {
+      const models = { workerModel: form.workerModel.trim(), backgroundModel: form.backgroundModel.trim() }
       const permissionMode = form.permissionMode || currentMode || modeOptions[0]?.value
       // A loaded model with no effort levels (e.g. Haiku) leaves it to the provider.
       const thinkingLevel = availableModels.length > 0 && thinkingEffortOptions.length === 0 ? '' : form.thinkingLevel
@@ -215,17 +250,20 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
         // Server rejects any update payload containing `provider` — provider
         // is locked at create time to keep native SDK session state intact.
         await updateAgent(editing.id, {
-          name: form.name, model: modelId,
-          instructions: form.instructions, permissionMode, thinkingLevel, env,
+          avatarId: form.avatarId, name: form.name, model: modelId,
+          ...models, instructions: form.instructions, canDelegate: form.canDelegate, permissionMode, thinkingLevel, env,
         })
+        onSaved?.({ ...editing, avatarId: form.avatarId, name: form.name, model: modelId, ...models, instructions: form.instructions, canDelegate: form.canDelegate, permissionMode: permissionMode ?? '', thinkingLevel, env })
       } else {
-        await createAgent({
-          name: form.name, provider: form.provider, model: modelId,
-          instructions: form.instructions, permissionMode, thinkingLevel, env,
+        const created = await createAgent({
+          avatarId: form.avatarId, name: form.name, provider: form.provider, model: modelId,
+          ...models, instructions: form.instructions, canDelegate: form.canDelegate, permissionMode, thinkingLevel, env,
         })
+        onSaved?.(created)
       }
       setFormOpen(false)
       setEditing(null)
+      if (directForm) onClose()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to save agent')
     } finally {
@@ -245,7 +283,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
 
   return (
     <>
-      <ResponsiveDialog open={open && !(mobile && formOpen)} onClose={onClose} className="max-h-[75vh] max-w-md overflow-hidden flex flex-col">
+      <ResponsiveDialog open={open && !directForm && !(mobile && formOpen)} onClose={onClose} className="max-h-[75vh] max-w-md overflow-hidden flex flex-col">
         <DialogHeader className="px-1 pt-1 pb-2 flex flex-row items-center justify-between shrink-0">
           <div>
             <DialogTitle>
@@ -301,9 +339,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                             expanded && 'rotate-90',
                           )}
                         />
-                        <span className="flex items-center justify-center w-8 h-8 rounded-full bg-tint/15 shrink-0">
-                          <Bot className="w-4 h-4 text-tint" />
-                        </span>
+                        <BotAvatar bot={agent} className="size-9" />
                         <span className="flex-1 min-w-0">
                           <span className="flex items-center gap-2">
                             <span className="text-sm font-medium text-foreground truncate">{agent.name}</span>
@@ -346,7 +382,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                                 key={b.id}
                                 binding={b}
                                 resetting={resettingBinding === b.id}
-                                onReset={() => void handleBindingReset(b)}
+                                onReset={() => void handleChatReset(b)}
                               />
                             ))}
                           </div>
@@ -362,13 +398,18 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
       </ResponsiveDialog>
 
       {/* Create / Edit form dialog */}
-      <ResponsiveDialog open={formOpen} onClose={handleFormClose} className="max-h-[85vh] max-w-lg overflow-hidden flex flex-col">
+      <ResponsiveDialog open={formOpen && (open || !directForm)} onClose={handleFormClose} className="max-h-[85vh] max-w-lg overflow-hidden flex flex-col">
         <DialogHeader className="px-1 pt-1 pb-4 flex flex-row items-center justify-between shrink-0">
           <DialogTitle>
-            {editing
-              ? <FormattedMessage id="channel.form.editTitle" defaultMessage="Edit Agent" />
-              : <FormattedMessage id="channel.form.newTitle" defaultMessage="New Agent" />}
+            {directForm
+              ? editing
+                ? <FormattedMessage id="bots.form.editTitle" defaultMessage="Edit bot" />
+                : <FormattedMessage id="bots.form.newTitle" defaultMessage="New bot" />
+              : editing
+                ? <FormattedMessage id="channel.form.editTitle" defaultMessage="Edit Agent" />
+                : <FormattedMessage id="channel.form.newTitle" defaultMessage="New Agent" />}
           </DialogTitle>
+          {machine && <span className="ml-auto max-w-[50%] truncate text-xs text-muted-foreground">{machine}</span>}
           <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground" onClick={handleFormClose}>
             <XIcon className="h-4 w-4" />
           </Button>
@@ -376,14 +417,19 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
 
         <div className="min-h-0 overflow-y-auto -mx-6 px-6 code-scrollbar">
           <div className="space-y-5 pb-2">
-            {/* Name */}
-            <div className="space-y-1.5">
-              <label className={FIELD_LABEL}><FormattedMessage id="channel.form.name" defaultMessage="Name" /></label>
-              <FormInput
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                placeholder={intl.formatMessage({ id: 'channel.form.namePlaceholder', defaultMessage: 'e.g. architect' })}
-              />
+            <div className="flex items-center gap-4">
+              {!mobile && <BotAvatarPicker
+                value={form.avatarId ?? (editing ? botAvatarId(editing) : BOT_AVATAR_IDS[0])}
+                onChange={avatarId => setForm(f => ({ ...f, avatarId }))}
+              />}
+              <label className="min-w-0 flex-1 space-y-1.5">
+                <span className={FIELD_LABEL}><FormattedMessage id="channel.form.name" defaultMessage="Name" /></span>
+                <FormInput
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder={intl.formatMessage({ id: 'channel.form.namePlaceholder', defaultMessage: 'e.g. architect' })}
+                />
+              </label>
             </div>
 
             {/* Instructions */}
@@ -394,12 +440,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                 onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))}
                 placeholder={intl.formatMessage({ id: 'channel.form.instructionsPlaceholder', defaultMessage: "Injected into the agent's system prompt at startup. Describe its role, knowledge, tone, do's and don'ts." })}
                 rows={4}
-                className={cn(FIELD_SURFACE, 'min-h-24 resize-y')}
+                className={cn(FIELD_TEXTAREA, 'min-h-24')}
               />
             </div>
 
             {/* Runtime: what the agent runs on and how freely */}
-            <div className="rounded-lg border border-border/50 dark:border-border/35 divide-y divide-border/40 dark:divide-border/35">
+            <div className="divide-y divide-border/40">
               <RuntimeRow
                 label={<FormattedMessage id="channel.form.adapter" defaultMessage="Adapter" />}
                 hint={editing ? <FormattedMessage id="channel.form.adapterLocked" defaultMessage="Can't be changed after creation" /> : undefined}
@@ -408,9 +454,10 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                   <span className="block truncate text-right text-sm text-muted-foreground">
                     {providers.find((p) => p.id === form.provider)?.label ?? form.provider}
                   </span>
-                ) : (
-                  <Select value={form.provider} onValueChange={(v) => setForm((f) => ({ ...f, provider: v }))}>
-                    <SelectTrigger size="sm" className={RUNTIME_TRIGGER}>
+                ) : !givenProviders && providerQuery.isPending ? <Loading className="py-1 text-xs" />
+                  : !givenProviders && providerQuery.isLoadingError ? <LoadFailed retry={providerQuery.refetch} /> : (
+                  <Select value={form.provider} onValueChange={(v) => setForm((f) => ({ ...f, provider: v, workerModel: '', backgroundModel: '' }))}>
+                    <SelectTrigger size="sm" className={FIELD_SELECT}>
                       <SelectValue placeholder={intl.formatMessage({ id: 'channel.form.selectAdapter', defaultMessage: 'Select adapter' })} />
                     </SelectTrigger>
                     <SelectContent align="end" position="popper" sideOffset={6}>
@@ -423,9 +470,9 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
               </RuntimeRow>
 
               <RuntimeRow label={<FormattedMessage id="channel.form.model" defaultMessage="Model" />}>
-                {mobile && availableModels.length > 0 ? (
+                {modelManagement.modelsLoading && !form.model ? <Loading className="py-1 text-xs" /> : mobile && availableModels.length > 0 ? (
                   <select aria-label={intl.formatMessage({ id: 'channel.form.model', defaultMessage: 'Model' })}
-                    className="h-11 w-full rounded-lg border border-border/50 bg-background px-2 text-base dark:border-border/35"
+                    className={cn(FIELD_SELECT, 'h-11 rounded-lg px-2 text-base outline-none')}
                     value={model || form.model} onChange={(event) => {
                       const value = event.target.value
                       setModel(value)
@@ -437,7 +484,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                 ) : availableModels.length > 0 ? (
                   <ModelSelector>
                     <ModelSelectorTrigger asChild>
-                      <button type="button" className={cn(RUNTIME_TRIGGER, 'flex h-8 items-center justify-between gap-2 rounded-lg border px-3 text-sm outline-none transition-colors hover:bg-row-hover focus-visible:border-tint/40')}>
+                      <button type="button" className={cn(FIELD_SELECT, 'flex h-8 items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none')}>
                         <span className="flex min-w-0 items-center gap-2">
                           {selectedModel && <ModelSelectorLogo provider={selectedModel.provider} className="size-3.5 shrink-0" />}
                           <span className={cn('truncate', !selectedModel && 'text-muted-foreground')}>
@@ -481,6 +528,32 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                 )}
               </RuntimeRow>
 
+              {form.provider && (['workerModel', 'backgroundModel'] as const).map(field => {
+                const worker = field === 'workerModel'
+                const label = worker
+                  ? intl.formatMessage({ id: 'channel.form.workerModel', defaultMessage: 'Worker model' })
+                  : intl.formatMessage({ id: 'channel.form.backgroundModel', defaultMessage: 'Background model' })
+                const inherit = worker
+                  ? intl.formatMessage({ id: 'channel.form.useChat', defaultMessage: 'Same as chat' })
+                  : intl.formatMessage({ id: 'channel.form.useWorker', defaultMessage: 'Same as worker' })
+                const change = (value: string) => setForm(f => ({ ...f, [field]: value }))
+                return (
+                  <RuntimeRow key={field} label={label} hint={worker
+                    ? <FormattedMessage id="channel.form.workerHint" defaultMessage="New private tasks" />
+                    : <FormattedMessage id="channel.form.backgroundHint" defaultMessage="Schedules and heartbeat checks" />}>
+                    {modelManagement.modelsLoading && !availableModels.length ? <Loading className="py-1 text-xs" />
+                      : availableModels.length ? (
+                        <select aria-label={label} className={cn(FIELD_SELECT, 'truncate rounded-lg px-2 outline-none', mobile ? 'h-11 text-base' : 'h-8 text-sm')}
+                          value={form[field]} onChange={event => change(event.target.value)}>
+                          <option value="">{inherit}</option>
+                          {form[field] && !availableModels.some(item => item.id === form[field]) && <option value={form[field]}>{form[field]}</option>}
+                          {availableModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                        </select>
+                      ) : <FormInput aria-label={label} className="h-8" placeholder={inherit} value={form[field]} onChange={event => change(event.target.value)} />}
+                  </RuntimeRow>
+                )
+              })}
+
               {thinkingEffortOptions.length > 0 && (
                 <RuntimeRow
                   label={<FormattedMessage id="channel.form.effort" defaultMessage="Effort" />}
@@ -490,7 +563,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                     value={form.thinkingLevel || EFFORT_DEFAULT}
                     onValueChange={(v) => setForm((f) => ({ ...f, thinkingLevel: v === EFFORT_DEFAULT ? '' : v }))}
                   >
-                    <SelectTrigger size="sm" className={RUNTIME_TRIGGER}>
+                    <SelectTrigger size="sm" className={FIELD_SELECT}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent align="end" position="popper" sideOffset={6}>
@@ -515,7 +588,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                   onValueChange={(v) => setForm((f) => ({ ...f, permissionMode: v }))}
                   disabled={permissionOptions.length === 0}
                 >
-                  <SelectTrigger size="sm" className={RUNTIME_TRIGGER}>
+                  <SelectTrigger size="sm" className={FIELD_SELECT}>
                     <SelectValue>
                       {selectedPermission?.label
                         ?? intl.formatMessage({ id: 'channel.form.selectPermissionMode', defaultMessage: 'Select mode' })}
@@ -535,6 +608,10 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                   </SelectContent>
                 </Select>
               </RuntimeRow>
+              <RuntimeRow label={<FormattedMessage id="bots.delegate" defaultMessage="Allow delegation" />}
+                hint={<FormattedMessage id="bots.delegateHint" defaultMessage="Let this bot assign work to other agents." />}>
+                <Switch checked={form.canDelegate} onCheckedChange={canDelegate => setForm(f => ({ ...f, canDelegate }))} />
+              </RuntimeRow>
             </div>
 
             {/* Environment Variables */}
@@ -553,7 +630,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders }: 
                 </Button>
               </div>
               {form.env.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-border/50 dark:border-border/35 px-3 py-2.5 text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   <FormattedMessage id="channel.form.noEnvVars" defaultMessage="No variables. Add one to override the runtime env for this agent." />
                 </p>
               ) : (

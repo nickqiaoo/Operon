@@ -9,9 +9,12 @@ import { useEditorStore } from '@/stores/editor-store'
 import { isOnNode, useExternalAgentsStore } from '@/stores/external-agents-store'
 import { chatTabId, nodeEntries, nodeKeyOf, type ChatRef } from '@/lib/chat-ref'
 import { useProjectStore } from '@/stores/project-store'
+import { useNavigationStore } from '@/stores/navigation-store'
+import { botOfHomeChat, projectOfMainChat } from '@/lib/coordinator-queries'
 
 export interface ParentChatInfo {
   chatId: number
+  botWorker?: boolean
   title: string
   workspaceId: number | null
   providerId?: string | null
@@ -156,7 +159,7 @@ export async function openChildChat(
   }
   useEditorStore.getState().openChatTab(
     existing?.tabId ?? chatTabId(ref),
-    `Agent: ${child.title}`,
+    child.title,
     { modelId: child.modelId ?? 'default', ...(child.modeId ? { modeId: child.modeId } : {}) },
     child.providerId,
     true,
@@ -169,6 +172,17 @@ export async function openChildChat(
  * workspaces first if the parent lives in another worktree.
  */
 export async function openParentChat(parent: ParentChatInfo, nodeId?: string): Promise<boolean> {
+  // A Project's main chat or a Bot's Home Chat is shown on its page, never as a tab.
+  if (!nodeId) {
+    const project = projectOfMainChat(parent.chatId)
+    const botId = project ? undefined : botOfHomeChat(parent.chatId)
+    if (project || botId != null) {
+      useNavigationStore.getState().showMain(project
+        ? { kind: "project", logicalProjectId: project.logicalProjectId }
+        : { kind: "bot", botId: botId! })
+      return true
+    }
+  }
   const editor = useEditorStore.getState()
   const ref: ChatRef = nodeId ? { nodeId, chatId: parent.chatId } : { chatId: parent.chatId }
   const existing = editor.findChatTab(ref)

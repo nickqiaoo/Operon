@@ -33,7 +33,9 @@ type PendingConflicts = {
 
 export function useRewindController({
   dbChatId,
+  coordinator,
 }: {
+  coordinator?: { cwd?: string }
   dbChatId?: number
 }) {
   const api = useChatApi()
@@ -54,8 +56,8 @@ export function useRewindController({
     async (messageId: string, force: boolean): Promise<RewindSkippedFile[]> => {
       if (dbChatId === undefined) return []
 
-      const activeWorkspace = useProjectStore.getState().getActiveWorkspace()
-      const cwd = activeWorkspace?.worktreePath ?? '.'
+      const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.'
+      if (!cwd) return []
       const result = await api.aiRewindToCheckpoint(dbChatId, messageId, cwd, force)
 
       if (!result.success) {
@@ -87,7 +89,7 @@ export function useRewindController({
       }
       return result.skipped ?? []
     },
-    [dbChatId],
+    [api, dbChatId, coordinator],
   )
 
   const confirmRewind = useCallback(async () => {
@@ -127,8 +129,7 @@ export function useRewindController({
   const handleUndoRewind = useCallback(async () => {
     if (!rewindedCheckpoint) return
 
-    const activeWorkspace = useProjectStore.getState().getActiveWorkspace()
-    const cwd = activeWorkspace?.worktreePath
+    const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath
     if (!cwd) return
 
     try {
@@ -145,7 +146,7 @@ export function useRewindController({
     } catch (err) {
       console.error('[Rewind] Undo error:', err)
     }
-  }, [rewindedCheckpoint])
+  }, [api, coordinator, rewindedCheckpoint])
 
   return {
     rewindDialogOpen,

@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { useMemo } from "react"
 import { useIntl } from "react-intl"
 import { Quote, X } from "lucide-react"
@@ -19,7 +20,7 @@ export function SelectedTextTray({
   nodeId,
   chatId,
 }: {
-  workspaceId: number | null
+  workspaceId: ComposerScope
   /** Machine of that workspace; undefined for this one. */
   nodeId?: string
   chatId: number | undefined

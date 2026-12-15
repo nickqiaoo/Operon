@@ -155,6 +155,23 @@ describe('runAgentTurn checkpoints', () => {
 })
 
 describe('runAgentTurn drives itself', () => {
+  it('uses the persisted id from the first chunk when a provider omits start', async () => {
+    const { session } = sessionWithSlowTool()
+    session.send = async function* () {
+      yield part({ type: 'text-start', id: 'text' })
+      yield part({ type: 'text-delta', id: 'text', text: 'Report' })
+      yield part({ type: 'text-end', id: 'text' })
+    }
+    const chunks: UIMessageChunk[] = []
+    const { message } = await runAgentTurn(session, {
+      requestId: 'report', input: '', signal: new AbortController().signal,
+      assistantMessageId: 'persisted', originalMessages: [], onChunk: chunk => chunks.push(chunk),
+    }).done
+    expect(message.id).toBe('persisted')
+    expect(chunks[0]).toEqual({ type: 'start', messageId: message.id })
+    expect(message.parts).toMatchObject([{ type: 'text', text: 'Report' }])
+  })
+
   it('finishes with nobody observing it', async () => {
     const { session, release } = sessionWithSlowTool()
     release()

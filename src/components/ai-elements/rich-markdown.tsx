@@ -10,6 +10,8 @@ export interface RichMarkdownProps {
   uiBlocks?: boolean;
   citations?: boolean;
   headingIds?: boolean;
+  onLocalLink?: (href: string) => boolean;
+  onHeadingsReady?: () => void;
   breaks?: boolean;
   codeControls?: boolean;
   /** Bare GitHub PR / issue URLs render as chips (see `GithubLinkChip`). */

@@ -7,20 +7,20 @@
 // nothing is left pending it goes back to in_progress. Agents can also set
 // needs_input themselves (a decision asked for in a comment); those are left
 // alone here and return to work when the session wakes again (sqlite
-// updateBinding) or a person moves the card.
+// updateScopedChat) or a person moves the card.
 //
 // Which needs_input was set here is read off the activity feed (the status row's
 // actor), not kept in memory, so a restart can tell them apart: the blocked turn
 // died with the process, so the automatic ones go back to in_progress then.
 
-import type { AgentBindingStorageAdapter, NotificationStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
+import type { ScopedChatStorageAdapter, NotificationStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
 import type { Task, TaskActor } from '../types/task.js'
 import { subscribePendingInput } from './ai/chat-pending-input.js'
 import { emitInboxEvent } from './channel-bus.js'
 import { emitCounts, notifyTaskStatusChange } from './notification-service.js'
 import { broadcastTask } from './task-events.js'
 
-type Storage = TaskStorageAdapter & AgentBindingStorageAdapter & NotificationStorageAdapter
+type Storage = TaskStorageAdapter & ScopedChatStorageAdapter & NotificationStorageAdapter
 
 const ACTOR: TaskActor = { type: 'system', name: 'Pending input' }
 
@@ -28,10 +28,10 @@ let stopPending: (() => void) | null = null
 let stopTasks: (() => void) | null = null
 
 function taskOfChat(storage: Storage, chatId: number): Task | null {
-  const binding = storage.getBindingByActiveChatId(chatId)
+  const binding = storage.getChatScope(chatId)
   if (!binding || binding.scopeKind !== 'task') return null
   const task = storage.taskGet(Number(binding.scopeKey))
-  return task && task.bindingId === binding.id && task.archivedAt == null ? task : null
+  return task && task.executionChatId === binding.id && task.archivedAt == null ? task : null
 }
 
 /** The task's current needs_input was set by this module, not by its agent or a person. */

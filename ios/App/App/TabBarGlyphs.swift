@@ -15,7 +15,7 @@ import UIKit
 /// Geometry is on a 24-unit grid, y down, and plain CoreGraphics so a macOS
 /// script can render the same code for review.
 enum TabGlyph: String, CaseIterable {
-    case chats, assistant, channel, changes, more
+    case focus, projects, bots, chats, assistant, channel, changes, more
 
     static let grid: CGFloat = 24
     private static let line: CGFloat = 1.75
@@ -75,7 +75,23 @@ enum TabGlyph: String, CaseIterable {
             prompt.addLine(to: CGPoint(x: 16, y: 12.45))
             return (bubble, prompt, nil)
 
-        case .assistant:
+        case .focus:
+            let ring = CGPath(ellipseIn: CGRect(x: 3, y: 3, width: 18, height: 18), transform: nil)
+            let dot = CGPath(ellipseIn: CGRect(x: 9, y: 9, width: 6, height: 6), transform: nil)
+            return (ring, nil, dot)
+
+        case .projects:
+            let folder = CGMutablePath()
+            folder.move(to: CGPoint(x: 3, y: 5))
+            folder.addLines(between: [CGPoint(x: 9, y: 5), CGPoint(x: 12, y: 8), CGPoint(x: 21, y: 8),
+                                      CGPoint(x: 21, y: 19), CGPoint(x: 3, y: 19)])
+            folder.closeSubpath()
+            let line = CGMutablePath()
+            line.move(to: CGPoint(x: 7, y: 12))
+            line.addLine(to: CGPoint(x: 17, y: 12))
+            return (folder, line, nil)
+
+        case .bots, .assistant:
             // A face: round head, two eyes.
             let head = CGPath(ellipseIn: CGRect(x: 3.5, y: 3.5, width: 17, height: 17), transform: nil)
             let eyes = CGMutablePath()

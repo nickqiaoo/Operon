@@ -16,7 +16,7 @@ function task(id: number, parentTaskId: number | null = null, archivedAt: number
   return {
     id, projectId: 1, number: id, title: `Task ${id}`, description: '', attachments: [], workspaceMode: 'new', pullRequest: null, status: 'todo', priority: 0,
     assignedAgentId: null, parentTaskId, sourceChannelId: null, sourceMessageId: null,
-    branchName: null, workspaceId: null, bindingId: null, specStage: null, blockedBy: null,
+    branchName: null, workspaceId: null, executionChatId: null, specStage: null, blockedBy: null,
     createdBy: 'human', archivedAt, createdAt: 0, updatedAt: 0,
     labels: [], activity: [], children: [], surfaces: [],
   }

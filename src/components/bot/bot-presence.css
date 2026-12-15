@@ -1,0 +1,28 @@
+/* Only the large Home avatar moves. Keep its hit target and the chat layout still. */
+@media (prefers-reduced-motion: no-preference) {
+  .bot-presence:is([data-state="working"], [data-state="replying"]) .bot-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: bot-look 3.6s ease-in-out infinite;
+  }
+
+  .bot-working-dot {
+    animation: bot-thinking 1.35s ease-in-out infinite;
+  }
+
+  .bot-working-dot:nth-child(2) { animation-delay: 140ms; }
+  .bot-working-dot:nth-child(3) { animation-delay: 280ms; }
+}
+
+@keyframes bot-look {
+  0%, 100% { transform: translateX(0); }
+  15%, 34% { transform: translateX(-3px); }
+  50%, 73% { transform: translateX(3px); }
+  77% { transform: translateX(3px) scaleY(.15); }
+  81% { transform: translateX(3px); }
+}
+
+@keyframes bot-thinking {
+  0%, 60%, 100% { transform: translateY(0); opacity: .5; }
+  30% { transform: translateY(-2px); opacity: 1; }
+}

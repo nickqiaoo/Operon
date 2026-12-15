@@ -1,14 +1,14 @@
 import { useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, ShieldCheck } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
 import type { AuditRecord } from "./types"
-import { AuditIconTile } from "./shared"
+import { AuditIconTile, Empty } from "./shared"
 import { auditDetail, DECISION_MESSAGES } from "./assistant-i18n"
 import { formatRelativeTime } from "@/lib/format"
-import { Empty } from "./ActivityTab"
 
 interface AuditTabProps {
+  onActivity?: (chatId: number) => void
   records: AuditRecord[]
 }
 
@@ -17,17 +17,15 @@ interface AuditTabProps {
  * approval cards, a site the user named, a step skipped while nobody was watching. Newest first.
  * What an agent's own mode let through never reaches the assistant, so it is not listed here.
  */
-export function AuditTab({ records }: AuditTabProps) {
+export function AuditTab({ records, onActivity }: AuditTabProps) {
   const intl = useIntl()
   const [expanded, setExpanded] = useState<string | null>(null)
 
   if (records.length === 0) {
     return (
-      <Empty
-        text={intl.formatMessage({
-          id: "assistant.audit.empty",
-          defaultMessage: "No permission decisions yet. When a task needs your OK, it shows up here.",
-        })}
+      <Empty icon={ShieldCheck}
+        title={intl.formatMessage({ id: "bots.emptyAuditTitle", defaultMessage: "No permission decisions yet" })}
+        text={intl.formatMessage({ id: "bots.emptyAuditHint", defaultMessage: "When you approve or deny a request from this bot, your decision will appear here." })}
       />
     )
   }
@@ -36,17 +34,19 @@ export function AuditTab({ records }: AuditTabProps) {
     <div className="px-2 pb-4 pt-1">
       {records.map((r) => {
         const open = expanded === r.id
+        const linked = onActivity && r.activityId
         return (
           <div key={r.id} className="rounded-lg px-2 py-2">
             <button
               type="button"
-              onClick={() => setExpanded(open ? null : r.id)}
+              disabled={!linked && !r.args}
+              onClick={() => onActivity && r.activityId ? onActivity(Number(r.activityId)) : setExpanded(open ? null : r.id)}
               className="flex w-full items-start gap-3 text-left"
             >
               <AuditIconTile icon={r.icon} />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-foreground/90">{r.title}</div>
-                <div className="text-xs text-muted-foreground">{auditDetail(intl, r.detail)}</div>
+                <div className="break-words text-sm font-medium text-foreground/90">{r.title}</div>
+                <div className="break-words text-xs text-muted-foreground">{onActivity && !r.detail ? <FormattedMessage id="bots.activityPrivate" defaultMessage="Private chat" /> : auditDetail(intl, r.detail)}</div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground/70">
                   <span className={cn(r.decision === "denied" && "text-status-error")}>
                     <FormattedMessage {...DECISION_MESSAGES[r.decision]} />
@@ -55,6 +55,7 @@ export function AuditTab({ records }: AuditTabProps) {
                   {formatRelativeTime(intl, r.at)}
                 </div>
               </div>
+              {linked && <ChevronDown className="mt-1 size-3.5 -rotate-90 text-muted-foreground" />}
               {r.args && (
                 <ChevronDown
                   className={cn("mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}

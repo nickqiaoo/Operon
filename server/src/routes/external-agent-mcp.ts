@@ -1,16 +1,25 @@
+import { accessProjectMemory, memoryOwner, memoryTool } from '../services/coordinator/project-memory.js'
 /** Server-owned, resumable external agent conversations. */
 import { Hono, type Context } from 'hono'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js'
+import { getChatTurnStatus } from '../services/ai/chat-turn-lifecycle.js'
 import { getProviders } from '../services/ai/providers.js'
 import { agentModelCatalog } from '../services/agents/model-catalog.js'
 import { createExternalAgent, sendExternalAgent, stopExternalAgent, getExternalAgentStatus } from '../services/external-agent.js'
+import { dayNote, workerNoteTool } from '../services/coordinator/bot-notes.js'
+import { coordinatorDirectory, isPrivateWorker } from '../services/coordinator/runtime.js'
+import { botCollaborationTools, callBotCollaboration } from '../services/coordinator/collaboration.js'
+import { botTools, workerProgressTool } from '../services/coordinator/workers.js'
+import { coordinatorTool, coordinatorToolList, projectTools } from '../services/coordinator/tools.js'
 import { createChatWorkspace, type ChatWorkspaceStorage } from '../services/chat-workspace.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 import { resolveMcpCallerChat } from './mcp-caller.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import { delegationRequest, listDelegationNodes } from '../services/delegation-transport.js'
 import { isRemoteAgentId, remoteAgentStatus, sendRemoteAgent, stopRemoteAgent } from '../services/remote-agents.js'
+import { coordinatorInbox } from '../services/coordinator/lifecycle.js'
+import { REPORT_REQUEST_PREFIX } from '../storage/coordinator-wakes.js'
 import { DELEGATION_NODE_ID } from '@shared/delegations'
 
 import { agentTypeForProvider, providerForAgentType, SUPPORTED_EXTERNAL_AGENT_IDS } from '@shared/external-agent'
@@ -23,7 +32,7 @@ const requiredText = (args: Record<string, unknown>, key: string): string => {
   return value.trim()
 }
 
-export function buildExternalAgentMcpServer(availableAgents: string[], parentChatId: number, storage: ChatWorkspaceStorage): Server {
+export function buildExternalAgentMcpServer(availableAgents: string[], parentChatId: number, storage: ChatWorkspaceStorage, notesOnly = false): Server {
   const server = new Server({ name: 'external_agent', version: '2.0.0' }, { capabilities: { tools: {} } })
   const agentId = { type: 'string', description: 'agent_id returned by external_agent_run. Reuses its existing conversation.' }
   const prompt = { type: 'string', description: 'Instructions for this turn.' }
@@ -83,13 +92,74 @@ export function buildExternalAgentMcpServer(availableAgents: string[], parentCha
       }, required: ['name'] },
     },
   ]
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }))
+  const store = storage.coordinators
+  const coordinator = () => store?.owner(parentChatId)
+  const isWorker = () => !!store?.storage.getChatMeta(parentChatId)?.metadata?.externalAgent?.worker
+  const exposedTools = () => {
+    if (notesOnly) return store?.storage.getChatMeta(parentChatId)?.metadata?.externalAgent?.worker === 'private'
+      ? [workerNoteTool, workerProgressTool] : [workerNoteTool]
+    if (isWorker()) return []
+    const owner = coordinator()
+    if (!owner) return store && memoryOwner(store, parentChatId) ? [...tools, memoryTool] : tools
+    const list = coordinatorToolList(tools)
+    if (owner.kind === 'project') return [...list, ...projectTools, memoryTool]
+    if (owner.kind !== 'bot') return list
+    const delegation = store?.bot(owner.botId).canDelegate
+    return [...botTools, ...botCollaborationTools(!!delegation), ...list.filter(tool => delegation || tool.name === 'external_agent_list')]
+  }
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: exposedTools() }))
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const args = (req.params.arguments ?? {}) as Record<string, unknown>
     const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
     try {
       const name = req.params.name
+      if (notesOnly) {
+        const meta = store?.storage.getChatMeta(parentChatId)
+        const child = meta?.metadata?.externalAgent
+        const bot = child && store?.owner(child.parentChatId)
+        if (!exposedTools().some(tool => tool.name === name) || !store || !meta || bot?.kind !== 'bot' ||
+            (child?.worker !== 'private' && child?.worker !== 'scheduled') || !isPrivateWorker(meta, bot) ||
+            coordinator() || !getChatTurnStatus(parentChatId).active) {
+          throw new Error('Tool unavailable in this session.')
+        }
+        store.bot(bot.botId)
+        if (name === workerProgressTool.name) {
+          const inbox = coordinatorInbox(store)
+          if (child.worker !== 'private' || !inbox || typeof args.text !== 'string' || !args.text.trim() || args.text.length > 500) {
+            throw new Error('Invalid progress report.')
+          }
+          inbox.progress(parentChatId, args.text.trim())
+          return json({ recorded: true })
+        }
+        return json(await dayNote(coordinatorDirectory(bot), args, true))
+      }
+      if (name === memoryTool.name) {
+        const turn = getChatTurnStatus(parentChatId)
+        if (!store || !turn.active || turn.turnId?.startsWith(REPORT_REQUEST_PREFIX)) throw new Error('Project memory unavailable.')
+        return json(await accessProjectMemory(store, parentChatId, args))
+      }
       const targetNodeId = remoteTarget(args.target_node_id)
+      const owner = coordinator()
+      if (isWorker() || (owner && !exposedTools().some(tool => tool.name === name))) {
+        throw new Error('Tool unavailable in this session.')
+      }
+      if (store && owner) {
+        if (getChatTurnStatus(parentChatId).turnId?.startsWith(REPORT_REQUEST_PREFIX)) {
+          throw new Error('Background reports cannot call tools.')
+        }
+        if (owner.kind === 'bot' && botCollaborationTools(true).some(tool => tool.name === name)) {
+          const text = await callBotCollaboration(store, parentChatId, name, args, availableAgents)
+          return { content: [{ type: 'text' as const, text }] }
+        }
+        if ((targetNodeId && name === MODEL_TOOL) || botTools.some(tool => tool.name === name) || projectTools.some(tool => tool.name === name) || ['list_bots', 'external_agent_list', 'external_agent_run', 'external_agent_status',
+          'external_agent_stop', 'external_agent_send'].includes(name)) {
+          return json(await coordinatorTool(store, parentChatId, name, args, availableAgents))
+        }
+      }
+      if (store && name === 'external_agent_run') {
+        const botId = store.storage.getChatMeta(parentChatId)?.metadata?.externalAgent?.botId
+        if (botId && !store.bot(botId).canDelegate) throw new Error('Delegation is disabled for this bot.')
+      }
       if (name === 'external_agent_list_targets') {
         const machines = (await listDelegationNodes()).filter((machine) => !machine.current)
         return json({ machines: machines.map(({ nodeId, label, online, paired }) => ({ nodeId, label, online, paired: paired === true })) })
@@ -157,9 +227,11 @@ export function externalAgentMcpRoutes(storage: ChatWorkspaceStorage) {
   const handle = async (c: Context) => {
     const caller = await resolveMcpCallerChat(c, 'chatId')
     if (!caller.ok) return caller.response
+    if (caller.chatId && storage.coordinators?.storage?.getChatScope?.(caller.chatId)?.closedAt != null)
+      return c.json({error:'session_closed'},403)
     const available = getProviders().filter((p) => p.available &&
       SUPPORTED_EXTERNAL_AGENT_IDS.includes(p.id as (typeof SUPPORTED_EXTERNAL_AGENT_IDS)[number])).map((p) => agentTypeForProvider(p.id))
-    return serveMcpOverHono(c, buildExternalAgentMcpServer(available, caller.chatId ?? 0, storage), caller.body)
+    return serveMcpOverHono(c, buildExternalAgentMcpServer(available, caller.chatId ?? 0, storage, c.req.query('scope') === 'bot-notes'), caller.body)
   }
   router.post('/', handle)
   router.get('/', handle)

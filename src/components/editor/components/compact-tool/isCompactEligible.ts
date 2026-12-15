@@ -1,4 +1,5 @@
 import { isAskUserQuestionTool } from '../AskUserQuestionRenderer';
+import { isDispatchConfirmForm } from '../dispatch-confirm';
 import { hasExternalAgentResult } from '../ExternalAgentRenderer';
 import { createdTaskNumber } from '../TaskCreatedRenderer';
 import { createdWorkspace } from '../WorkspaceCreatedRenderer';
@@ -46,6 +47,8 @@ export function isCompactEligible(part: ToolPartLike & { state?: string }): bool
   if (isCodeProgramTool(part)) return false;
   if (isWorkflowToolName(toolName)) return false;
   if (getSubagentProgress(part as ToolPartLike & { result?: unknown; output?: unknown })) return false;
+  // The runner form, and once answered its own line (never a generic approval row).
+  if (isDispatchConfirmForm(part)) return false;
   // AskUserQuestion needs interactive UI when awaiting approval
   if (isAskUserQuestionTool(part) && normalizeToolState(part.state) === 'approval-requested') return false;
   // Only once the call actually yielded a task. A still-streaming or failed

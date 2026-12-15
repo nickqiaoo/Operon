@@ -162,7 +162,16 @@ describe('formatToolDisplayName', () => {
     expect(formatToolDisplayName('mcp__claude-in-chrome__navigate')).toBe('claude-in-chrome · navigate')
   })
 
+  it('names the server once when the tool repeats it', () => {
+    expect(formatToolDisplayName('mcp__external_agent__external_agent_status')).toBe('external_agent · status')
+    expect(formatToolDisplayName('external_agent_external_agent_list_targets')).toBe('external_agent · list_targets')
+    expect(formatToolDisplayName('mcp__external_agent__workspace_create')).toBe('external_agent · workspace_create')
+    expect(formatToolDisplayName('mcp__memory__memory')).toBe('memory · memory')
+  })
+
   it('leaves ordinary names alone', () => {
+    expect(formatToolDisplayName('external_agent_status')).toBe('external_agent_status')
+    expect(formatToolDisplayName('read_file')).toBe('read_file')
     expect(formatToolDisplayName('tool-Bash')).toBe('Bash')
     expect(formatToolDisplayName('Bash')).toBe('Bash')
   })
@@ -171,6 +180,32 @@ describe('formatToolDisplayName', () => {
 // Regression: grok (over ACP) routes every call through a generic `use_tool`
 // envelope and relays MCP results as `{ output, raw }`. Both shapes previously
 // rendered as raw JSON — the exact payloads below are from a real session.
+describe('codex MCP call envelope', () => {
+  // The exact shape Codex's tool tracker reports for `mcptoolcall` items.
+  const envelope = { server: 'external_agent', tool: 'external_agent_list', arguments: { status: 'running' }, status: 'completed' }
+
+  it('describes the call by its arguments, not by repeating server and tool', () => {
+    const { toolName, input } = unwrapToolEnvelope('mcp__external_agent__external_agent_list', envelope)
+    expect(toolName).toBe('mcp__external_agent__external_agent_list')
+    expect(input).toEqual({ status: 'running' })
+    expect(formatToolDisplayName(toolName)).toBe('external_agent · list')
+    expect(getToolDescription(toolName, input)).toBe('status=running')
+  })
+
+  it('shows no summary for a call without arguments and parses string arguments', () => {
+    const empty = unwrapToolEnvelope('mcp__external_agent__external_agent_list', { ...envelope, arguments: null })
+    expect(empty.input).toEqual({})
+    expect(getToolDescription(empty.toolName, empty.input)).toBeUndefined()
+    const parsed = unwrapToolEnvelope('tool_call', { ...envelope, arguments: '{"id":"t1"}' })
+    expect(parsed).toEqual({ toolName: 'mcp__external_agent__external_agent_list', input: { id: 't1' } })
+  })
+
+  it('leaves tools that merely take a server argument alone', () => {
+    const input = { server: 'db', tool: 'psql' }
+    expect(unwrapToolEnvelope('Bash', input)).toEqual({ toolName: 'Bash', input })
+  })
+})
+
 describe('grok use_tool envelope', () => {
   it('unwraps the envelope to the real tool and its arguments', () => {
     const { toolName, input } = unwrapToolEnvelope('use_tool', {

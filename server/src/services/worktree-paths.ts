@@ -3,7 +3,7 @@ import path from 'node:path'
 
 /**
  * Base directory for all auto-provisioned worktrees (channel agents, task
- * dispatch, Linear, mate). Lives under ~/.operon alongside the rest of operon's
+ * dispatch, Linear). Lives under ~/.operon alongside the rest of operon's
  * home-level state (data / models / vector / logs) instead of cluttering the
  * repo's sibling directory. Override with OPERON_WORKTREES_DIR.
  */

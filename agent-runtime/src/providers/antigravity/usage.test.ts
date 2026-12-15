@@ -45,16 +45,41 @@ describe('createAntigravityUsage', () => {
     const command = join(dir, 'agy')
     const log = join(dir, 'runs')
     const signedOut = join(dir, 'signed-out')
+    const failed = join(dir, 'failed')
     await writeFile(command, `#!${process.execPath}
 const fs = require('node:fs')
 fs.appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(' ') + '\\n')
 if (fs.existsSync(${JSON.stringify(signedOut)})) { console.error('Error: Please sign in to view account usage.'); process.exit(1) }
+if (fs.existsSync(${JSON.stringify(failed)})) { fs.unlinkSync(${JSON.stringify(failed)}); process.exit(1) }
 console.log(${JSON.stringify(report([{ ...WEEKLY, remaining_fraction: 0.5, reset_time: resetTime }]))})
 `, { mode: 0o700 })
     const usage = createAntigravityUsage(createRuntimeContext({ resolveBinary: () => command }))
     const runs = async () => (await readFile(log, 'utf8')).trim().split('\n')
-    return { usage, runs, signOut: () => writeFile(signedOut, '') }
+    return { usage, runs, signOut: () => writeFile(signedOut, ''), failNext: () => writeFile(failed, '') }
   }
+
+  it('recovers from a failed startup read while idle, throttling concurrent polls', async () => {
+    const { usage, runs, failNext } = await fixture()
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      await failNext()
+      await expect(usage.read()).rejects.toThrow('temporarily unavailable')
+      await expect(usage.read()).rejects.toThrow('temporarily unavailable')
+      expect(await runs()).toHaveLength(1)
+      clock.mockReturnValue(now + 5000)
+      const [first, second] = await Promise.all([usage.read(), usage.read()])
+      expect(first?.buckets[0].remainingPercent).toBe(50)
+      expect(second).toEqual(first)
+      expect(await runs()).toHaveLength(2)
+      await failNext()
+      expect(await usage.read({ force: true })).toEqual(first)
+      clock.mockReturnValue(now + 10000)
+      expect((await usage.read())?.fetchedAt).toBe(now + 10000)
+    } finally {
+      clock.mockRestore()
+    }
+  })
 
   it('reads once, then keeps the reading while no conversation holds the agent', async () => {
     const { usage, runs } = await fixture()

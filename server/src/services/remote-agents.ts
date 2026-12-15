@@ -1,4 +1,5 @@
-import type { StorageAdapter } from '../storage/interface.js'
+import type { ChatStorageAdapter, StorageAdapter } from '../storage/interface.js'
+import { coordinatorInbox } from './coordinator/lifecycle.js'
 import type { ExternalAgentTurnStatus, ExternalAgentView } from '@shared/external-agent'
 import {
   DELEGATED_AGENT_EVENTS_PATH, REMOTE_AGENT_ID, remoteAgentId,
@@ -27,7 +28,7 @@ const OUTBOX_KEY = 'remote-agents:outbox'
 /** Results already handed to a parent, per agent: a retried delivery is not a second result. */
 const DELIVERED_LIMIT = 50
 const RETRY_MS = 30_000
-/** An event the origin has not taken in a day is dropped: its conversation has moved on. */
+/** Only transient settings and turn events expire. Results require acknowledgement or explicit rejection. */
 const OUTBOX_TTL_MS = 24 * 60 * 60_000
 
 interface RemoteAgentRecord {
@@ -57,15 +58,20 @@ interface OutboxEntry {
   queuedAt: number
 }
 
-let storage: StorageAdapter | null = null
+type AgentStorage = StorageAdapter & Pick<ChatStorageAdapter, 'coordinators'>
+let storage: AgentStorage | null = null
 const listeners = new Set<(view: ExternalAgentView, created: boolean) => void>()
 
-export function initRemoteAgents(store: StorageAdapter): () => void {
+export function initRemoteAgents(store: AgentStorage): () => void {
   storage = store
   const timer = setInterval(() => void flushOutbox(), RETRY_MS)
   timer.unref?.()
-  void flushOutbox()
-  return () => clearInterval(timer)
+  // The coordinator inbox is installed later in the same app initialization.
+  queueMicrotask(() => { if (storage === store) void flushOutbox() })
+  return () => {
+    clearInterval(timer)
+    if (storage === store) storage = null
+  }
 }
 
 /** A record changed (or was created): the origin's external-agents feed republishes it. */
@@ -184,7 +190,7 @@ function asParentSees<T extends Record<string, unknown>>(record: RemoteAgentReco
 
 export async function sendRemoteAgent(parentChatId: number, agentId: string, prompt: string, mode: 'auto' | 'steer' | 'followup') {
   const record = ownedRecord(parentChatId, agentId)
-  const call: DelegatedAgentCall = { parentChatId, prompt, mode }
+  const call: DelegatedAgentCall = { parentChatId, prompt, mode, operationId: crypto.randomUUID() }
   const result = await delegationRequest<{ turn_id: string; status: 'running' | 'queued' } & Record<string, unknown>>(
     record.nodeId, callPath(record, 'send'), call)
   saveRecord({ ...ownedRecord(parentChatId, agentId), lastTurn: { turnId: result.turn_id, status: result.status }, updatedAt: Date.now() })
@@ -208,8 +214,14 @@ export async function remoteAgentStatus(parentChatId: number, agentId: string) {
   return asParentSees(record, { ...status, remote: { nodeId: record.nodeId, machine: record.machine, workspace: record.workspace } })
 }
 
-/** A turn event from the target. Only for an agent this machine started there; anything else is refused. */
-export function receiveAgentEvent(sourceNodeId: string, event: DelegatedAgentEvent): void {
+/** A turn event from a linked Project thread or an agent this machine started there. */
+export function receiveAgentEvent(sourceNodeId: string, event: DelegatedAgentEvent, store = storage?.coordinators): void {
+  if (event.type === 'coordinator') {
+    const state = coordinatorInbox(store)?.receive(sourceNodeId, event)
+    if (!state || state === 'retry') throw new DelegationHttpError(503, 'Waiting for the project link', 'project_link_pending')
+    if (state === 'rejected') throw new DelegationHttpError(404, 'No matching project link', 'unknown_project_link')
+    return
+  }
   const record = records().find((item) => item.nodeId === sourceNodeId && item.childChatId === event.childChatId)
   if (!record) throw new DelegationHttpError(404, 'No such agent was started from this machine', 'unknown_agent')
   if (event.type === 'settings') {
@@ -225,23 +237,32 @@ export function receiveAgentEvent(sourceNodeId: string, event: DelegatedAgentEve
     saveRecord({ ...record, lastTurn, updatedAt: Date.now() })
     return
   }
-  saveRecord({ ...record, lastTurn, delivered: [...record.delivered, event.turnId].slice(-DELIVERED_LIMIT), updatedAt: Date.now() })
-  enqueueExternalAgentResult(record.parentChatId, externalAgentResultMessage({
-    agentId: record.agentId, providerId: record.providerId, description: record.description,
-    childChatId: record.childChatId, machine: record.machine, turnId: event.turnId, status: event.status, error: event.error,
-    dispatched: event.dispatched, prompt: event.prompt, result: event.result, workspace: event.workspace,
-  }, `external-result-${record.nodeId.slice(0, 8)}-${event.turnId}`))
+  const receive = () => {
+    saveRecord({ ...record, lastTurn, delivered: [...record.delivered, event.turnId].slice(-DELIVERED_LIMIT), updatedAt: Date.now() })
+    enqueueExternalAgentResult(record.parentChatId, externalAgentResultMessage({
+      agentId: record.agentId, providerId: record.providerId, description: record.description,
+      childChatId: record.childChatId, machine: record.machine, turnId: event.turnId, status: event.status, error: event.error,
+      dispatched: event.dispatched, prompt: event.prompt, result: event.result, workspace: event.workspace,
+    }, `external-result-${record.nodeId}-${event.childChatId}-${event.turnId}`), store)
+  }
+  if (store) store.write(receive)
+  else receive()
+
 }
 
 // ── Target ──────────────────────────────────────────────────────────────────
 
-const outbox = (): OutboxEntry[] => storage?.get<OutboxEntry[]>(OUTBOX_KEY) ?? []
+const outbox = (store: StorageAdapter): OutboxEntry[] => store.get<OutboxEntry[]>(OUTBOX_KEY) ?? []
 
 /** Tell the machine whose conversation started this agent about one of its turns. */
-export function reportToParentMachine(parent: RemoteAgentParent, event: DelegatedAgentEvent): void {
-  if (!storage) return
-  storage.set(OUTBOX_KEY, [...outbox(), { parent, event, queuedAt: Date.now() }])
-  void flushOutbox()
+export function reportToParentMachine(parent: RemoteAgentParent, event: DelegatedAgentEvent, store = storage): void {
+  if (!store) return
+  const entries = outbox(store)
+  const entry = { parent, event, queuedAt: Date.now() }
+  if ((event.type === 'coordinator' || event.type === 'result') && entries.some(item => sameEntry(item, entry))) return
+  store.set(OUTBOX_KEY, [...entries, entry])
+  // A coordinator writes this KV in the final-reply transaction. Only read committed rows for transport.
+  queueMicrotask(() => { if (storage === store) void flushOutbox() })
 }
 
 let flushing = false
@@ -249,28 +270,40 @@ let flushAgain = false
 
 /** Oldest first; a machine that cannot be reached keeps its events (in order) for the next round. */
 async function flushOutbox(): Promise<void> {
-  if (!storage) return
+  const store = storage
+  if (!store) return
   if (flushing) { flushAgain = true; return }
   flushing = true
   try {
     do {
       flushAgain = false
       const blocked = new Set<string>()
-      for (const entry of outbox()) {
+      for (const entry of outbox(store)) {
         const node = entry.parent.nodeId
         if (blocked.has(node)) continue
-        let done = Date.now() - entry.queuedAt > OUTBOX_TTL_MS
+        const event = entry.event
+        let done = event.type !== 'result' && Date.now() - entry.queuedAt > OUTBOX_TTL_MS
+        if (event.type === 'coordinator') {
+          const inbox = coordinatorInbox(store.coordinators)
+          if (!inbox) continue
+          const source = inbox.source(event.childChatId)
+          done = source?.linkId !== event.linkId || source.parent !== event.parentChatId ||
+            source.remoteParent?.nodeId !== node || source.remoteParent.origin !== event.origin
+        }
         if (!done) {
           try {
-            await delegationRequest(node, DELEGATED_AGENT_EVENTS_PATH, entry.event)
-            done = true
+            const reply = await delegationRequest<{ ok: boolean }>(node, DELEGATED_AGENT_EVENTS_PATH, event)
+            done = reply?.ok === true
           } catch (error) {
-            // The origin does not know this agent (its record is gone): nothing will take it.
-            if (error instanceof DelegationHttpError && (error.status === 404 || error.status === 400)) done = true
-            else blocked.add(node)
+            // A result can race its own creation receipt. Other links to that node can still progress.
+            if (error instanceof DelegationHttpError) {
+              done = error.status === 404 || error.status === 400 || error.code === 'machine_not_paired'
+              if (!done && error.code !== 'project_link_pending') blocked.add(node)
+            } else blocked.add(node)
           }
         }
-        if (done) storage.set(OUTBOX_KEY, outbox().filter((item) => !sameEntry(item, entry)))
+        if (store !== storage) return
+        if (done) store.set(OUTBOX_KEY, outbox(store).filter((item) => !sameEntry(item, entry)))
       }
     } while (flushAgain)
   } finally {
@@ -279,6 +312,10 @@ async function flushOutbox(): Promise<void> {
 }
 
 const eventKey = (event: DelegatedAgentEvent) => event.type === 'settings' ? event.eventId : event.turnId
-const sameEntry = (a: OutboxEntry, b: OutboxEntry) =>
-  a.queuedAt === b.queuedAt && a.parent.nodeId === b.parent.nodeId && eventKey(a.event) === eventKey(b.event) && a.event.type === b.event.type
+function sameEntry(a: OutboxEntry, b: OutboxEntry) {
+  if (a.parent.nodeId !== b.parent.nodeId || a.parent.chatId !== b.parent.chatId || a.event.childChatId !== b.event.childChatId ||
+      a.event.type !== b.event.type || eventKey(a.event) !== eventKey(b.event)) return false
+  if (a.event.type === 'coordinator' && b.event.type === 'coordinator') return a.event.linkId === b.event.linkId
+  return a.event.type === 'result' || a.queuedAt === b.queuedAt
+}
 

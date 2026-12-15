@@ -3,7 +3,8 @@ import { FormattedMessage } from "react-intl"
 import { Folder } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useProjectStore } from "@/stores/project-store"
+import { machineStorageKey } from "@/lib/machine-storage"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 
 function readFilter(storageKey: string): number | null {
   try {
@@ -30,8 +31,8 @@ function currentFilter(storageKey: string): number | null {
  * page under `storageKey` and shared by everything reading that key; a
  * remembered project that has since been removed reads as all.
  */
-export function useProjectFilter(storageKey: string): [number | null, (projectId: number | null) => void] {
-  const projects = useProjectStore((s) => s.projects)
+export function useProjectFilter(storageKey: string, nodeId?: string): [number | null, (projectId: number | null) => void] {
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
   const subscribe = useCallback((listener: () => void) => {
     const listeners = filterListeners.get(storageKey) ?? new Set()
     filterListeners.set(storageKey, listeners)
@@ -58,12 +59,14 @@ export function ProjectFilterSelect({
   value,
   onChange,
   className,
+  nodeId,
 }: {
+  nodeId?: string
   value: number | null
   onChange: (projectId: number | null) => void
   className?: string
 }) {
-  const projects = useProjectStore((s) => s.projects)
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
   return (
     <Select value={value == null ? "all" : String(value)} onValueChange={(v) => onChange(v === "all" ? null : Number(v))}>
       <SelectTrigger
@@ -82,7 +85,7 @@ export function ProjectFilterSelect({
         className="border border-border/40 bg-popover/95 backdrop-blur-sm shadow-float"
       >
         <SelectItem value="all">
-          <FormattedMessage id="board.allProjects" defaultMessage="All projects" />
+          <FormattedMessage id="board.allRepositories" defaultMessage="All repositories" />
         </SelectItem>
         {projects.map((p) => (
           <SelectItem key={p.id} value={String(p.id)}>
@@ -94,5 +97,6 @@ export function ProjectFilterSelect({
   )
 }
 
-/** The Board and Channels pages' filter, also read by the sidebar's channel list. */
+/** Board and Channels keep independent repository filters. */
 export const BOARD_PROJECT_FILTER_KEY = "operon.boardProjectFilter"
+export const channelProjectFilterKey = (nodeId?: string) => "operon.channelProjectFilter:" + machineStorageKey(nodeId)

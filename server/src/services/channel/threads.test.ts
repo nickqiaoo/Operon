@@ -2,7 +2,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { ChannelMessage } from '../../types/channel.js'
 
 vi.mock('../ai.js', () => ({ injectIntoChat: vi.fn(async () => ({ success: true, delivery: 'steered' })) }))
@@ -32,9 +32,9 @@ try {
 const storage = opened as InstanceType<typeof SqliteStorage>
 
 /** What the registered delivery was asked to do. */
-const toThread: AgentBinding[] = []
+const toThread: ScopedChat[] = []
 const toChannel: ChannelMessage[] = []
-const toChannelSession: AgentBinding[] = []
+const toChannelSession: ScopedChat[] = []
 
 beforeEach(() => {
   toThread.length = 0
@@ -63,20 +63,112 @@ function setup() {
   const bob = storage.createAgent({ name: `bob${seq}`, provider: 'codex', model: 'gpt' })
   for (const a of [alice, bob]) {
     storage.addMember(channel.id, a.id)
-    storage.upsertBinding({
+    storage.ensureScopedChat({
       agentId: a.id, scopeKind: 'app', scopeKey: String(channel.id), projectId: project.id,
       workspaceId: 100 + a.id, status: 'idle',
     })
   }
   const human = (content: string, threadRootId: number | null = null) =>
     storage.createMessage({ channelId: channel.id, threadRootId, senderType: 'human', senderName: 'you', content })
-  const channelSession = (agentId: number) => storage.getBindingByScope('app', String(channel.id), agentId)!
+  const channelSession = (agentId: number) => storage.findScopedChat('app', String(channel.id), agentId)!
   const service = new WorkspaceChatService(storage, project.id, channel.id)
   const threadService = (rootId: number) => new WorkspaceChatService(storage, project.id, channel.id, rootId)
   return { project, channel, alice, bob, human, channelSession, service, threadService }
 }
 
 describe.skipIf(!opened)('channel threads', () => {
+  it('persists delivery timing per recipient across a database reopen', () => {
+    const file = path.join(dir, 'reopen.db')
+    let db = new SqliteStorage(file)
+    try {
+      const project = db.createProject({ name: 'reopen', rootPath: dir })
+      const channel = db.createChannel({ projectId: project.id, name: 'general' })
+      const alice = db.createAgent({ name: 'Alice', provider: 'claude-code', model: 'sonnet' })
+      const bob = db.createAgent({ name: 'Bob', provider: 'codex', model: 'gpt' })
+      for (const member of [alice, bob]) db.addMember(channel.id, member.id)
+      const post = (content: string) => db.createMessage({
+        channelId: channel.id, threadRootId: null, senderType: 'human', senderName: 'you', content,
+      })
+      const first = post('@Alice 17 + 8?')
+      db.close()
+      db = new SqliteStorage(file)
+      const session = (id: number) => db.findScopedChat('app', String(channel.id), id)!
+      const peer = session(bob.id)
+      expect(db.hasWakeMessage(session(alice.id).id, first.id)).toBe(true)
+      expect(db.hasWakeMessage(peer.id, first.id)).toBe(false)
+      const next = post('@Bob What was the question?')
+      const pending = db.getUnreadChannelMessages(bob.id, channel.id)
+      expect(pending.map(m => [m.id, m.deferUntilNextTurn])).toEqual([[first.id, true], [next.id, false]])
+      expect(db.hasWakeMessage(peer.id, next.id)).toBe(true)
+      db.beginStream(peer.id, pending.map(m => m.id), 'reopened')
+      db.finishStream(peer.id, 'reopened', [], true)
+      expect(db.getUnreadChannelMessages(bob.id, channel.id)).toEqual([])
+      expect(db.hasWakeMessage(session(alice.id).id, first.id)).toBe(true)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps a mention pending for an active peer until its next turn', async () => {
+    const { channel, alice, bob, human, channelSession, service } = setup()
+    const peer = channelSession(bob.id)
+    storage.updateScopedChat(peer.id, { status: 'active', firstStartedAt: 100 })
+    const first = human(`Please answer @${alice.name.toUpperCase()}, just once @${alice.name}.`)
+    expect(storage.hasWakeMessage(channelSession(alice.id).id, first.id)).toBe(true)
+    expect(storage.hasWakeMessage(peer.id, first.id)).toBe(false)
+    expect(await service.checkMessages(bob.id)).toEqual([])
+    const sent = await service.sendMessage({ agentId: bob.id, target: `#${channel.name}`, content: 'unrelated post' })
+    expect(sent.status).toBe('sent')
+    const second = human(`@${bob.name} your turn`)
+    expect(storage.hasWakeMessage(peer.id, second.id)).toBe(true)
+    const pending = storage.getUnreadChannelMessages(bob.id, channel.id)
+    expect(pending.map(m => [m.id, m.deferUntilNextTurn])).toEqual([[first.id, true], [second.id, false]])
+    storage.beginStream(peer.id, pending.map(m => m.id), 'next-turn')
+    storage.finishStream(peer.id, 'next-turn', [], true)
+    expect(storage.getUnreadChannelMessages(bob.id, channel.id)).toEqual([])
+  })
+
+  it('reports a held send as unsuccessful over MCP and keeps deferred posts for the next turn', async ({ onTestFinished }) => {
+    const { buildWorkspaceChatMcpServer } = await import('../../routes/workspace-chat-mcp.js')
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
+    const { channel, alice, bob, human, channelSession, service } = setup()
+    const session = channelSession(bob.id)
+    storage.updateScopedChat(session.id, { status: 'active', firstStartedAt: 100 })
+    const deferred = human(`@${alice.name} marker for next turn`)
+    human('new post for everyone')
+    const server = buildWorkspaceChatMcpServer(service, bob.id)
+    const client = new Client({ name: 'channel-test', version: '1' })
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    await server.connect(a)
+    await client.connect(b)
+    onTestFinished(() => client.close())
+    const send = () => client.callTool({
+      name: 'send_message', arguments: { target: `#${channel.name}`, content: 'my answer' },
+    })
+    const held = await send()
+    expect(held.isError).toBe(true)
+    expect(held.content).toMatchObject([{ text: expect.stringContaining('new post for everyone') }])
+    expect(held.content).toMatchObject([{ text: expect.not.stringContaining('marker for next turn') }])
+    expect(storage.listMessages(channel.id).messages).toHaveLength(2)
+    const retry = await send()
+    expect(retry.isError).not.toBe(true)
+    expect(retry.content).toMatchObject([{ text: expect.stringContaining('Message sent') }])
+    expect(storage.listMessages(channel.id).messages).toHaveLength(3)
+    expect(storage.getUnreadChannelMessages(bob.id, channel.id).map(m => m.id)).toEqual([deferred.id])
+  })
+
+  it('delivers multiple mentions once each and keeps unaddressed messages shared', () => {
+    const { channel, alice, bob, human, channelSession } = setup()
+    const both = human(`@${bob.name} and @${alice.name} please compare`)
+    const all = human('What do you think?')
+    for (const member of [alice, bob]) {
+      expect(storage.getUnreadChannelMessages(member.id, channel.id).map(m => m.id)).toEqual([both.id, all.id])
+      expect(storage.hasWakeMessage(channelSession(member.id).id, both.id)).toBe(true)
+      expect(storage.hasWakeMessage(channelSession(member.id).id, all.id)).toBe(true)
+    }
+  })
+
   it('open_thread claims the thread, posts the brief and hands it to a thread session in the shared workspace', async () => {
     const { channel, alice, human, service } = setup()
     const root = human('the build is flaky, can someone look?')
@@ -88,7 +180,7 @@ describe.skipIf(!opened)('channel threads', () => {
     const replies = storage.listThreadReplies(root.id)
     expect(replies.map((m) => m.content)).toEqual(['Looking into the flaky build.'])
     // Posted by the channel session, so it is unread for the thread session.
-    expect(replies[0].senderBindingId).toBe(storage.getBindingByScope('app', String(channel.id), alice.id)!.id)
+    expect(replies[0].senderChatId).toBe(storage.findScopedChat('app', String(channel.id), alice.id)!.id)
 
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     const session = toThread[0]
@@ -105,7 +197,7 @@ describe.skipIf(!opened)('channel threads', () => {
     const root = human('q')
     await new WorkspaceChatService(storage, project.id, channel.id)
       .openThread({ agentId: carol.id, message: toShortId(root.id), brief: 'Taking this.' })
-    expect(storage.getBindingByScope('app', String(channel.id), carol.id)).not.toBeNull()
+    expect(storage.findScopedChat('app', String(channel.id), carol.id)).not.toBeNull()
     expect(storage.getUnreadThreadMessages(carol.id, root.id).map((m) => m.content)).toEqual(['Taking this.'])
   })
 
@@ -154,14 +246,14 @@ describe.skipIf(!opened)('channel threads', () => {
     const { channel, alice, bob, human, service, channelSession } = setup()
     const root = human('q')
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'b' })
-    const aliceThread = storage.getBindingByScope('thread', String(root.id), alice.id)!
-    storage.updateBinding(aliceThread.id, { activeChatId: 9001 })
-    storage.updateBinding(channelSession(bob.id).id, { activeChatId: 9002 })
-    pendingByChat.set(9001, [{ approvalId: 'a1', toolName: 'Bash' }])
-    pendingByChat.set(9002, [{ approvalId: 'b1', toolName: 'Write' }])
+    const aliceThread = storage.findScopedChat('thread', String(root.id), alice.id)!
+    storage.updateScopedChat(aliceThread.id, { firstStartedAt: aliceThread.id })
+    storage.updateScopedChat(channelSession(bob.id).id, { firstStartedAt: channelSession(bob.id).id })
+    pendingByChat.set(aliceThread.id, [{ approvalId: 'a1', toolName: 'Bash' }])
+    pendingByChat.set(channelSession(bob.id).id, [{ approvalId: 'b1', toolName: 'Write' }])
 
-    expect(threadView(storage, storage.getThread(root.id)!).waiting).toEqual([{ agentId: alice.id, chatId: 9001, approvalIds: ['a1'] }])
-    expect(channelSessionsWaiting(storage, channel.id)).toEqual([{ agentId: bob.id, chatId: 9002, approvalIds: ['b1'] }])
+    expect(threadView(storage, storage.getThread(root.id)!).waiting).toEqual([{ agentId: alice.id, chatId: aliceThread.id, approvalIds: ['a1'] }])
+    expect(channelSessionsWaiting(storage, channel.id)).toEqual([{ agentId: bob.id, chatId: channelSession(bob.id).id, approvalIds: ['b1'] }])
     pendingByChat.clear()
   })
 
@@ -201,8 +293,8 @@ describe.skipIf(!opened)('channel threads', () => {
     const { channel, alice, bob, human, service } = setup()
     const owned = human('owned')
     await service.openThread({ agentId: alice.id, message: toShortId(owned.id), brief: 'mine' })
-    storage.upsertCursor(alice.id, 'app', String(channel.id), owned.id)
-    storage.upsertCursor(bob.id, 'app', String(channel.id), owned.id)
+    storage.settleStream(storage.findScopedChat('app', String(channel.id), alice.id)!.id, [owned.id])
+    storage.settleStream(storage.findScopedChat('app', String(channel.id), bob.id)!.id, [owned.id])
 
     const inOwned = human('detail for alice', owned.id)
     const unowned = human('unowned root')
@@ -218,7 +310,7 @@ describe.skipIf(!opened)('channel threads', () => {
     const { channel, alice, human, service, threadService } = setup()
     const root = human('fix it')
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'Fixing.' })
-    storage.upsertCursor(alice.id, 'app', String(channel.id), root.id)
+    storage.settleStream(storage.findScopedChat('app', String(channel.id), alice.id)!.id, [root.id])
     toThread.length = 0
 
     const result = await threadService(root.id).updateThread({
@@ -271,15 +363,19 @@ describe.skipIf(!opened)('channel threads', () => {
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     toThread.length = 0
 
-    // The mention brings bob in; he is asked, so he goes first, and the owner hears it too.
-    await routeThreadMessage(storage, channel, human(`@${bob.name} can you look at the tests?`, root.id))
-    expect(toThread.map((b) => b.agentId)).toEqual([bob.id, alice.id])
+    // Only the invited member wakes. The owner retains the post.
+    const request = human(`@${bob.name} can you look at the tests?`, root.id)
+    await routeThreadMessage(storage, channel, request)
+    expect(toThread.map((b) => b.agentId)).toEqual([bob.id])
+    expect(storage.getUnreadThreadMessages(alice.id, root.id).map(m => m.id)).toContain(request.id)
+    expect(storage.getThread(root.id)?.ownerAgentId).toBe(alice.id)
     expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds.sort()).toEqual([alice.id, bob.id].sort())
     toThread.length = 0
 
-    // A reply naming nobody reaches both members.
+    // A plain reply wakes the owner and stays pending for other participants.
     await routeThreadMessage(storage, channel, human('what do you both think?', root.id))
-    expect(toThread.map((b) => b.agentId)).toEqual([alice.id, bob.id])
+    expect(toThread.map((b) => b.agentId)).toEqual([alice.id])
+    expect(storage.getUnreadThreadMessages(bob.id, root.id).at(-1)?.deferUntilNextTurn).toBe(true)
     expect(toChannel).toHaveLength(0)
   })
 
@@ -293,14 +389,14 @@ describe.skipIf(!opened)('channel threads', () => {
     const stopped: number[] = []
     expect(await removeThreadMember(storage, root.id, bob.id, async (b) => { stopped.push(b.agentId) })).toBe(true)
     expect(stopped).toEqual([bob.id])
-    expect(storage.getBindingByScope('thread', String(root.id), bob.id)).toBeNull()
+    expect(storage.findScopedChat('thread', String(root.id), bob.id)).toBeNull()
 
     await routeThreadMessage(storage, channel, human('carry on', root.id))
     expect(toThread.map((b) => b.agentId)).toEqual([alice.id])
     toThread.length = 0
 
     await routeThreadMessage(storage, channel, human(`@${bob.name} one more`, root.id))
-    expect(toThread.map((b) => b.agentId)).toEqual([bob.id, alice.id])
+    expect(toThread.map((b) => b.agentId)).toEqual([bob.id])
   })
 
   it('taking the owner out leaves the thread to nobody, and its other members still hear it', async () => {
@@ -352,8 +448,8 @@ describe.skipIf(!opened)('channel threads', () => {
     await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: 'b' })
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     // Give alice's thread session a running state so its posts count as its own.
-    const aliceThread = storage.getBindingByScope('thread', String(root.id), alice.id)!
-    storage.updateBinding(aliceThread.id, { status: 'active', activeChatId: 999 })
+    const aliceThread = storage.findScopedChat('thread', String(root.id), alice.id)!
+    storage.updateScopedChat(aliceThread.id, { status: 'active', firstStartedAt: 999 })
     toThread.length = 0
     const target = `#${channel.name}:${toShortId(root.id)}`
     for (let i = 0; i < MAX_AGENT_FOLLOW_UPS + 3; i++) {
@@ -392,7 +488,7 @@ describe.skipIf(!opened)('channel threads', () => {
 
   it('a mentioned member that is running is left to its nudge, not woken again', async () => {
     const { channel, alice, bob, channelSession, service } = setup()
-    storage.updateBinding(channelSession(bob.id).id, { status: 'active', activeChatId: 998 })
+    storage.updateScopedChat(channelSession(bob.id).id, { status: 'active', firstStartedAt: 998 })
     await service.sendMessage({ agentId: alice.id, target: `#${channel.name}`, content: `@${bob.name} fyi` })
     await new Promise((r) => setTimeout(r, 20))
     expect(toChannelSession).toHaveLength(0)
@@ -421,6 +517,31 @@ describe.skipIf(!opened)('channel threads', () => {
     // Someone replying there is what starts the owner's thread session.
     await routeThreadMessage(storage, channel, human('what does line 3 mean?', root.id))
     expect(toThread.map((b) => b.agentId)).toEqual([alice.id])
+  })
+
+  it('allows open_thread to start work after the owner only posted details under a message', async () => {
+    const { channel, alice, human, service } = setup()
+    const root = human('logs please')
+    const message = toShortId(root.id)
+    await service.sendMessage({ agentId: alice.id, target: `#${channel.name}:${message}`, content: 'logs' })
+    expect(toThread).toHaveLength(0)
+    expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds).toEqual([])
+    expect(storage.getUnreadChannelMessages(alice.id, channel.id).map(m => m.id)).toEqual([root.id])
+    const request = { agentId: alice.id, message, brief: 'Check the logs' }
+    expect(await service.openThread(request)).toMatchObject({ status: 'opened' })
+    expect(await service.openThread(request)).toMatchObject({ status: 'exists' })
+    expect(toThread.map(b => b.agentId)).toEqual([alice.id])
+    expect(storage.listThreadReplies(root.id).map(m => m.content)).toEqual(['logs', request.brief])
+  })
+
+  it('does not enroll a third party just because an open_thread brief mentions them', async () => {
+    const { alice, bob, human, service } = setup()
+    const root = human('review request')
+    await service.openThread({ agentId: alice.id, message: toShortId(root.id), brief: `Review @${bob.name}'s work` })
+    expect(threadView(storage, storage.getThread(root.id)!).participantAgentIds).toEqual([alice.id])
+    expect(toThread.map(b => b.agentId)).toEqual([alice.id])
+    await routeThreadMessage(storage, storage.getChannel(root.channelId)!, human('continue', root.id))
+    expect(toThread.map(b => b.agentId)).toEqual([alice.id, alice.id])
   })
 
   it('read_history reads the channels the agent is in and their threads, and no others', async () => {

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { isChatTurnBusy } from '../services/ai/chat-turn-lifecycle.js'
+import { listPendingApprovals } from '../services/ai/chat-pending-input.js'
 import { Hono } from 'hono'
 import { ChatHistoryService } from '../services/chat-history.js'
 import type { ChatStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
@@ -51,6 +53,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     return {
       parentChat: {
         chatId: parentId,
+        ...(ext?.worker && { botWorker: true }),
         title: parent.title,
         workspaceId: parent.workspaceId ?? null,
         providerId: parent.providerId ?? null,
@@ -89,7 +92,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
         return c.json({ error: 'Invalid chat history cursor' }, 400)
       }
       const rows = service.listChats(workspaceId, tp, {
-        withRemoteAgents,
+        excludeCoordinators: true, withRemoteAgents,
         limit: pageSize + 1,
         before: match ? { updatedAt, id } : undefined,
       })
@@ -101,7 +104,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
       })
     }
     const result = service.listChats(workspaceId, tp, {
-      withRemoteAgents,
+      excludeCoordinators: true, withRemoteAgents,
       limit: Number.isFinite(limit) ? limit : undefined,
       offset: Number.isFinite(offset) ? offset : undefined,
     })
@@ -206,6 +209,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     if (!Number.isInteger(parentChatId) || (parentChatId as number) <= 0) {
       return c.json({ success: false, error: 'parentChatId must be a positive integer' }, 400)
     }
+    if (storage.coordinators?.storage.getChatScope(parentChatId as number)) return c.json({error:'managed_chat'},409)
     const parent = storage.getChatMeta(parentChatId as number)
     if (!parent) {
       return c.json({ success: false, error: 'Parent chat not found' }, 404)
@@ -241,6 +245,10 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
   // DELETE /api/chat-history/:chatId - delete chat
   router.delete('/:chatId', (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
+    if (storage.coordinators?.storage.getChatScope(chatId)) return c.json({error:'managed_chat'},409)
+    if (storage.coordinators?.owner(chatId)) return c.json({ error: 'coordinator_in_use' }, 409)
+    if (storage.getChatMeta(chatId)?.metadata?.externalAgent?.operationId &&
+      (isChatTurnBusy(chatId) || listPendingApprovals(chatId).length)) return c.json({ error: 'chat_busy' }, 409)
     const result = service.clearChat(chatId)
     return c.json({ success: result })
   })

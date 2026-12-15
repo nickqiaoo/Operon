@@ -13,7 +13,7 @@ function msg(senderType: MessageSenderType, senderName: string): ChannelMessage 
     content: 'hi',
     replyCount: 0,
     lastReplyAt: null,
-    senderBindingId: null,
+    senderChatId: null,
     attachments: [],
     createdAt: 0,
   }

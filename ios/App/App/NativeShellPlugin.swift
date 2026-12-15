@@ -184,7 +184,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
             shell.onTopBarHeightChanged = { height in
                 self?.notifyListeners("topBarLayout", data: ["height": height])
             }
-            call.resolve(["tabBarInset": shell.tabBarInset])
+            call.resolve(["tabBarInset": shell.tabBarInset, "workbenchTabs": true])
         }
     }
 

@@ -2,7 +2,6 @@ import { useState } from "react"
 import { useIntl } from "react-intl"
 import { Plus, Search, Workflow } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { useRunningSchedules } from "@/lib/cronjob-queries"
 import { cn } from "@/lib/utils"
 import { useNavigationStore } from "@/stores/navigation-store"
 import type { CronjobTask } from "@/types/cronjob"
@@ -16,9 +15,10 @@ const columns = "grid grid-cols-[minmax(0,1fr)_minmax(7rem,12rem)_minmax(7rem,14
  * one list (active ones first, soonest first), as Codex lays out its own. A row
  * opens that task's page; the sidebar keeps no list of them.
  */
-export function ScheduleTable({ jobs }: { jobs: CronjobTask[] }) {
+type ScheduleRow = CronjobTask & { nodeId?: string; machine?: string; running: boolean }
+
+export function ScheduleTable({ jobs, onNew, canCreate }: { jobs: ScheduleRow[]; onNew: () => void; canCreate: boolean }) {
   const intl = useIntl()
-  const running = useRunningSchedules()
   const nav = useNavigationStore.getState()
   const [query, setQuery] = useState("")
   const filter = query.trim().toLowerCase()
@@ -30,7 +30,7 @@ export function ScheduleTable({ jobs }: { jobs: CronjobTask[] }) {
   )
   const searchLabel = intl.formatMessage({ id: "common.search", defaultMessage: "Search" })
   const rows = jobs
-    .filter((job) => job.name.toLowerCase().includes(filter))
+    .filter((job) => job.name.toLowerCase().includes(filter) || job.machine?.toLowerCase().includes(filter))
     .sort((a, b) =>
       Number(b.enabled) - Number(a.enabled) || (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity))
 
@@ -62,7 +62,8 @@ export function ScheduleTable({ jobs }: { jobs: CronjobTask[] }) {
           size="sm"
           className="h-8 gap-1.5 rounded-full px-3.5"
           data-testid="schedule-new"
-          onClick={() => nav.setScheduleEditor({ kind: "new" })}
+          onClick={onNew}
+          disabled={!canCreate}
         >
           <Plus className="size-3.5" />
           {intl.formatMessage({ id: "schedule.new", defaultMessage: "New schedule" })}
@@ -81,7 +82,8 @@ export function ScheduleTable({ jobs }: { jobs: CronjobTask[] }) {
           </p>
         )}
         {rows.map((job) => {
-          const isRunning = running.includes(job.id)
+          const isRunning = job.running
+          const key = job.nodeId ? `${job.nodeId}:${job.id}` : job.id
           const hasError = job.lastResult?.status === "error"
           const next = isRunning
             ? runningLabel
@@ -94,9 +96,9 @@ export function ScheduleTable({ jobs }: { jobs: CronjobTask[] }) {
             <button
               type="button"
               role="row"
-              key={job.id}
-              data-testid={`schedule-row-${job.id}`}
-              onClick={() => nav.selectSchedule(job.id)}
+              key={key}
+              data-testid={`schedule-row-${key}`}
+              onClick={() => nav.selectSchedule(job.id, job.nodeId)}
               className={cn(
                 columns,
                 "w-full border-b border-border/40 px-3 py-3.5 text-left text-sm transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
@@ -116,8 +118,11 @@ export function ScheduleTable({ jobs }: { jobs: CronjobTask[] }) {
                           : "bg-muted-foreground/35",
                   )}
                 />
-                <span className={cn("truncate font-medium", job.enabled ? "text-foreground" : "text-foreground/70", isRunning && "shimmer")}>
-                  {job.name}
+                <span className="min-w-0">
+                  <span className={cn("block truncate font-medium", job.enabled ? "text-foreground" : "text-foreground/70", isRunning && "shimmer")}>
+                    {job.name}
+                  </span>
+                  {job.machine && <span className="block truncate text-xs text-muted-foreground">{job.machine}</span>}
                 </span>
                 {job.taskType === "canvas-workflow" && (
                   <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-label="Workflow" />

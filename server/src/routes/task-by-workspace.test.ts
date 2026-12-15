@@ -54,7 +54,7 @@ describe("GET /by-chat/:chatId", () => {
   function routesFor(binding: { scopeKind: string; scopeKey: string } | null) {
     const task = { id: 19, number: 19, title: "issue" } as Task
     const taskGet = vi.fn((id: number) => (id === 19 ? task : null))
-    const routes = taskRoutes({ getBindingByActiveChatId: vi.fn(() => binding), taskGet } as unknown as Storage)
+    const routes = taskRoutes({ getChatScope: vi.fn(() => binding), taskGet } as unknown as Storage)
     return { routes, task, taskGet }
   }
 

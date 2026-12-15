@@ -2,7 +2,7 @@ declare const __ENABLE_MEMORY__: boolean
 import { FileText, Keyboard, Bell, Bot, CircleHelp, ExternalLink } from "lucide-react"
 import { openExternalUrl } from "@/lib/open-external"
 import { SpecIcon } from "@/components/icons/SpecIcon"
-import { ArrowLeft, Palette, Server, Brain, Plug, Sparkles, Cpu, MessageSquare, MessageCircle, Github, Cloud, Globe, MonitorCog, Puzzle } from "lucide-react"
+import { ArrowLeft, Palette, Server, Brain, Plug, Cpu, FileDiff, Github, Cloud, Globe, MonitorCog, Puzzle } from "lucide-react"
 import { LinearIcon } from "@/components/icons/LinearIcon"
 import { AudioLines } from "lucide-react"
 import { VoiceSettingsTab } from "./VoiceSettingsTab"
@@ -13,25 +13,25 @@ import { AppearanceTab } from "./AppearanceTab"
 import { LogsSettings } from "./LogsSettings"
 import { EnvSettings } from "./EnvSettings"
 import { MemorySettings } from "./MemorySettings"
-import { GatewaySettings } from "./GatewaySettings"
+import { DiffPreviewSettings } from "./DiffPreviewSettings"
 import { LinearSettings } from "./LinearSettings"
 import { GithubSettings } from "./GithubSettings"
 import { CommitMessageSettings } from "./CommitMessageSettings"
 import { BrowserSettings } from "./BrowserSettings"
 import { ComputerUseSettings } from "./ComputerUseSettings"
 import { SaasSettings } from "./SaasSettings"
-import { SkillsSettings } from "@/components/skill/SkillsSettings"
 import { ExtensionsSettings } from "./ExtensionsSettings"
 import { NotificationTab } from "./NotificationTab"
 import { KeyboardShortcutsSettings } from "./KeyboardShortcutsSettings"
 import { AgentsTab } from "./AgentsTab"
 import { agentIdForLegacyTab } from "./agents-registry"
 import { Button } from "@/components/ui/button"
-import { FormattedMessage } from "react-intl"
-import { useProjectStore } from "@/stores/project-store"
+import { FormattedMessage, useIntl } from "react-intl"
+import { MachineScope, MachineSelect, MachineUnavailable, useMachineTarget } from "@/components/coordinator/MachineTarget"
+import { nodeKeyOf } from "@/lib/chat-ref"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { cn } from "@/lib/utils"
-import { useState, useMemo, type ComponentType, type ReactNode } from "react"
-import { AssistantSettings } from "./AssistantSettings"
+import { useRef, useState, useMemo, type ComponentType, type ReactNode } from "react"
 import { SpecSettings } from "./SpecSettings"
 
 interface SettingsPageProps {
@@ -40,7 +40,7 @@ interface SettingsPageProps {
     initialTab?: SettingsTab
 }
 
-type SettingsTab = "appearance" | "notifications" | "logs" | "memory" | "mcp" | "env" | "agents" | "providers" | "gateway" | "linear" | "github" | string
+type SettingsTab = "appearance" | "notifications" | "logs" | "memory" | "mcp" | "env" | "agents" | "providers" | "bot" | "linear" | "github" | string
 
 interface SettingsTabDef {
     id: SettingsTab
@@ -70,9 +70,25 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
     // pane (the in-pane back button returns to the list). Ignored at md+, where
     // both panes always show. A deep link lands straight on its pane.
     const [mobileDetail, setMobileDetail] = useState(initialTab != null)
-    const projects = useProjectStore((s) => s.projects)
+    const intl = useIntl()
+    const target = useMachineTarget()
+    const projects = useProjectStore(s => projectsOn(s, target.nodeId))
+    const clientTab = ["appearance", "notifications", "shortcuts", "saas"].includes(activeTab)
+    const deviceOnly = ["logs", "browser", "computer"].includes(activeTab)
+    const dirty = useRef(false)
+    const markDraft = (edited: boolean) => { dirty.current = edited }
+    const changeMachine = (key: string) => {
+        if (key === target.value) return
+        if (dirty.current && !window.confirm(intl.formatMessage({
+            id: "settings.machine.discard", defaultMessage: "Switch machines? Any unsaved edits on this page will be discarded.",
+        }))) return
+        dirty.current = false
+        if (activeTab.startsWith("repo:")) setActiveTab("providers")
+        target.select(key)
+    }
 
     const selectTab = (id: SettingsTab) => {
+        if (id !== activeTab) dirty.current = false
         setActiveTab(id)
         setMobileDetail(true)
     }
@@ -82,12 +98,18 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             id: "general",
             label: <FormattedMessage id="settings.group.general" defaultMessage="General" />,
             tabs: [
-                // Model access first: nothing else works until a provider is set up.
-                { id: "providers", label: <FormattedMessage id="settings.tab.providers" defaultMessage="AI Providers" />, icon: Cpu },
-                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "voice", label: <FormattedMessage id="voice.title" defaultMessage="Voice chat" />, icon: AudioLines }]),
                 { id: "appearance", label: <FormattedMessage id="settings.tab.appearance" defaultMessage="Appearance" />, icon: Palette },
                 { id: "notifications", label: <FormattedMessage id="settings.tab.notifications" defaultMessage="Notifications" />, icon: Bell },
                 { id: "shortcuts", label: <FormattedMessage id="settings.tab.shortcuts" defaultMessage="Keyboard shortcuts" />, icon: Keyboard },
+            ],
+        },
+        {
+            id: "machine",
+            label: <FormattedMessage id="settings.group.machine" defaultMessage="Machine" />,
+            tabs: [
+                // Model access first: nothing else works until a provider is set up.
+                { id: "providers", label: <FormattedMessage id="settings.tab.providers" defaultMessage="AI Providers" />, icon: Cpu },
+                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "voice", label: <FormattedMessage id="voice.title" defaultMessage="Voice chat" />, icon: AudioLines }]),
             ],
         },
         {
@@ -97,7 +119,6 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                 // Every coding agent (Claude Code, Codex, …) lives inside this one tab.
                 { id: "agents", label: <FormattedMessage id="settings.tab.agents" defaultMessage="Agents" />, icon: Bot },
                 // Operon's own features, not agents you pick — kept out of that list.
-                { id: "assistant", label: <FormattedMessage id="settings.tab.assistant" defaultMessage="Assistant" />, icon: MessageCircle },
                 { id: "spec", label: <FormattedMessage id="settings.tab.spec" defaultMessage="OperonSpec" />, icon: SpecIcon },
             ],
         },
@@ -106,7 +127,6 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             label: <FormattedMessage id="settings.group.capabilities" defaultMessage="Capabilities" />,
             tabs: [
                 { id: "mcp", label: <FormattedMessage id="settings.tab.mcp" defaultMessage="MCP" />, icon: Plug },
-                { id: "skills", label: <FormattedMessage id="settings.tab.skills" defaultMessage="Skills" />, icon: Sparkles },
                 { id: "extensions", label: <FormattedMessage id="settings.tab.extensions" defaultMessage="Extensions" />, icon: Puzzle },
                 ...(__ENABLE_MEMORY__ ? [{ id: "memory", label: <FormattedMessage id="settings.tab.memory" defaultMessage="Memory" />, icon: Brain }] : []),
                 { id: "env", label: <FormattedMessage id="settings.tab.env" defaultMessage="Env" />, icon: Server },
@@ -121,7 +141,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             tabs: [
                 { id: "github", label: <FormattedMessage id="settings.tab.github" defaultMessage="GitHub" />, icon: Github },
                 { id: "linear", label: <FormattedMessage id="settings.tab.linear" defaultMessage="Linear" />, icon: LinearIcon },
-                { id: "gateway", label: <FormattedMessage id="settings.tab.gateway" defaultMessage="Gateway" />, icon: MessageSquare },
+                { id: "bot", label: <FormattedMessage id="settings.diffPreview.title" defaultMessage="Diff Preview" />, icon: FileDiff },
                 // "Remote" is the desktop-side control panel for THIS feature (loopback
                 // OAuth → register node). Meaningless from the web client, which is already remote.
                 ...(__APP_TARGET__ === 'web' ? [] : [{ id: "saas", label: <FormattedMessage id="settings.tab.saas" defaultMessage="Remote" />, icon: Cloud }]),
@@ -166,6 +186,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                         {tabGroups.map((group) => (
                             <div key={group.id} className="space-y-0.5">
                                 <div className="heading-section px-3 pb-1">{group.label}</div>
+                                {group.id === "machine" && <MachineSelect target={target} onSelect={changeMachine} />}
                                 {group.tabs.map((tab) => (
                                     <button
                                         key={tab.id}
@@ -262,6 +283,23 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                         {activeProject ? activeProject.name : tabs.find(t => t.id === activeTab)?.label}
                     </h1>
 
+                    {!clientTab && target.machines.length > 1 && (
+                        <p className="-mt-6 mb-6 truncate text-xs text-muted-foreground">
+                            {target.machines.find(m => nodeKeyOf(m.nodeId) === target.value)?.label}
+                            {target.online ? " · " + intl.formatMessage({ id: "settings.machine.online", defaultMessage: "Online" })
+                                : " · " + intl.formatMessage({ id: "settings.remote.machines.offline", defaultMessage: "Offline" })}
+                        </p>
+                    )}
+                    {!clientTab && !target.online && <MachineUnavailable />}
+                    {deviceOnly && target.nodeId ? (
+                        <p className="text-sm text-muted-foreground"><FormattedMessage id="settings.machine.deviceOnly" defaultMessage="Open Operon on that machine to change these settings." /></p>
+                    ) : (
+                    <MachineScope nodeId={clientTab ? undefined : target.nodeId}>
+                    <div inert={!clientTab && !target.online} onChangeCapture={event => {
+                        const input = event.target
+                        if (!clientTab && activeTab !== "env" && activeTab !== "spec" && activeTab !== "voice" && (input instanceof HTMLTextAreaElement || (input instanceof HTMLInputElement
+                            && !["checkbox", "radio", "search"].includes(input.type)))) dirty.current = true
+                    }}>
                     {activeProject ? (
                         <RepoDetail
                             key={activeProject.id}
@@ -273,22 +311,20 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                         />
                     ) : (
                         <>
-                            {activeTab === "voice" && <VoiceSettingsTab />}
+                            {activeTab === "voice" && <VoiceSettingsTab onDirtyChange={markDraft} />}
                             {activeTab === "appearance" && <AppearanceTab />}
                             {activeTab === "notifications" && <NotificationTab />}
                             {activeTab === "shortcuts" && <KeyboardShortcutsSettings />}
                             {activeTab === "logs" && <LogsSettings />}
                             {activeTab === "memory" && <MemorySettings />}
                             {activeTab === "mcp" && <McpSettings />}
-                            {activeTab === "env" && <EnvSettings />}
+                            {activeTab === "env" && <EnvSettings onDirtyChange={markDraft} />}
                             {activeTab === "agents" && <AgentsTab initialAgentId={initial.agentId} />}
-                            {activeTab === "assistant" && <AssistantSettings />}
-                            {activeTab === "spec" && <SpecSettings />}
-                            {activeTab === "skills" && <SkillsSettings />}
+                            {activeTab === "spec" && <SpecSettings onDirtyChange={markDraft} />}
                             {activeTab === "extensions" && <ExtensionsSettings />}
                             {activeTab === "browser" && <BrowserSettings initialSurface={initialTab === "chrome" ? "chrome" : "built-in"} />}
                             {activeTab === "computer" && <ComputerUseSettings />}
-                            {activeTab === "gateway" && <GatewaySettings />}
+                            {activeTab === "bot" && <DiffPreviewSettings />}
                             {activeTab === "saas" && <SaasSettings />}
                             {activeTab === "linear" && <LinearSettings />}
                             {activeTab === "github" && (
@@ -299,6 +335,9 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                             )}
                             {activeTab === "providers" && <ProvidersTab />}
                         </>
+                    )}
+                    </div>
+                    </MachineScope>
                     )}
                 </div>
             </div>

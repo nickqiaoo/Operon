@@ -1,9 +1,7 @@
 import type { ChatSearchResult } from './chat-search.js'
-import type { Activity, ActivityStatus, ActivitySummary, AssistantMessage, AssistantScheduleRun, AuditRecord } from '../../../shared/assistant.js'
 import type { ChatConfigPatch, ChatHistoryEntry, ChatHistoryListItem, ChatMeta, CreateChatInput, PutChatMessageInput, PutChatMessageResult } from '../types/chat.js'
 import type { CronjobExecutionHistoryItem, CronjobTask } from '../types/cronjob.js'
 import type {
-  AssistantTranscriptEntry,
   ChatExtractionCandidate,
   CreateMemoryMaintenanceRunInput,
   MemoryMaintenanceConfig,
@@ -60,22 +58,18 @@ import type {
   UnreadCounts,
 } from '../types/notification.js'
 import type {
-  AgentBinding,
-  AgentMessageCursor,
-  CursorStreamKind,
-  ListBindingsQuery,
-  UpdateAgentBindingInput,
-  UpsertAgentBindingInput,
-} from '../types/agent-binding.js'
+  ScopedChat,
+  ListScopedChatsQuery,
+  UpdateScopedChatInput,
+  UpsertScopedChatInput,
+} from '../types/scoped-chat.js'
 import type {
   CreateMobilePairingInput,
   MobilePairingRow,
   MobilePairingStatus,
 } from '../types/mobile.js'
 import type {
-  CreateIMMessageInput,
   CreateIMProviderInput,
-  IMInsertResult,
   IMInteractiveChat,
   IMMessageRow,
   IMProviderRecord,
@@ -95,6 +89,8 @@ export interface StorageAdapter {
 }
 
 export interface ListChatEntriesQuery {
+  /** The workbench picker must not expose the dedicated Project and Bot main chats. */
+  excludeCoordinators?: boolean
   workspaceId?: number
   tp?: string
   /**
@@ -112,6 +108,7 @@ export interface ListChatEntriesQuery {
 }
 
 export interface ChatStorageAdapter {
+  readonly coordinators?: import('./coordinators.js').CoordinatorStore
   /** Chats matching a full-text query, one row per chat (see storage/chat-search.ts). */
   searchChats(query: string, limit?: number): ChatSearchResult[]
   getChatEntry(chatId: number): ChatHistoryEntry | undefined
@@ -220,11 +217,6 @@ export interface MemoryMaintenanceStorageAdapter {
   }): ChatExtractionCandidate[]
   getChatMessagesWithIndex(chatId: number, opts: { afterIndex: number | null; limit?: number }): ChatMessageRow[]
   setChatLastExtractedMessageIndex(chatId: number, messageIndex: number): void
-  /** The personal assistant's thread and finished tasks with `after < at <= before`, oldest first. */
-  listAssistantTranscript(opts: { after: number; before: number; limit: number }): AssistantTranscriptEntry[]
-  /** How far the assistant's thread has been extracted (an `at`), or null if never. */
-  getAssistantExtractedUntil(): number | null
-  setAssistantExtractedUntil(at: number): void
   createMemoryMaintenanceRun(input: CreateMemoryMaintenanceRunInput): MemoryMaintenanceRun
   updateMemoryMaintenanceRun(id: number, updates: UpdateMemoryMaintenanceRunInput): void
   listMemoryMaintenanceRuns(limit?: number): MemoryMaintenanceRun[]
@@ -336,7 +328,7 @@ export interface ChannelStorageAdapter {
   listMembers(channelId: number): ChannelMember[]
 
   // Messages
-  createMessage(input: CreateMessageInput): ChannelMessage
+  createMessage(input: CreateMessageInput, purpose?: 'post' | 'thread-brief'): ChannelMessage
   listMessages(channelId: number, opts?: { before?: number; limit?: number }): { messages: ChannelMessage[]; hasMore: boolean }
   listThreadReplies(threadRootId: number): ChannelMessage[]
   getChannelMessage(id: number): ChannelMessage | null
@@ -362,7 +354,7 @@ export interface ChannelStorageAdapter {
   /** An agent left the channel: the threads it owned there go back to nobody. */
   releaseThreadsOwnedBy(channelId: number, agentId: number): void
 
-  // Unread (cursors live in agent_message_cursors via AgentBindingStorageAdapter).
+  // Unread stream deliveries are addressed to individual chats.
   // Both leave out the session's own messages: the ones its binding posted (and,
   // for older rows without a binding, the ones the agent posted).
   /**
@@ -485,45 +477,6 @@ export interface NotificationStorageAdapter {
   notificationPrune(before: number): number
 }
 
-/** Which of the assistant's tasks to page through (`assistantTaskPage`). */
-export interface AssistantTaskQuery {
-  /** Only these statuses; all when left out. */
-  statuses?: readonly ActivityStatus[]
-  /** `task`: a worker's; `coding`: a coding agent in a workspace. Both when left out. */
-  kind?: 'task' | 'coding'
-  offset: number
-  limit: number
-}
-
-/** The personal assistant's single thread and the workers it ran (docs/assistant/design.md). */
-export interface AssistantStorageAdapter {
-  /** Insert, or update the message with the same id. */
-  assistantMessageUpsert(message: AssistantMessage): void
-  /** Newest `limit` messages created before `before` (ms, exclusive), returned oldest first. */
-  assistantMessageList(options: { limit: number; before?: number }): AssistantMessage[]
-  assistantActivityUpsert(activity: Activity): void
-  assistantActivityGet(id: string): Activity | null
-  /** Newest first. */
-  assistantActivityList(limit: number): Activity[]
-  /**
-   * Without steps or report, newest first: the newest `limit`, or those with these ids plus
-   * (`live`) every one still running or waiting.
-   */
-  assistantActivitySummaries(query: { limit: number } | { ids: readonly string[]; live: boolean }): ActivitySummary[]
-  /**
-   * One page of the workers' tasks and coding agents (not the main agent's own turns), newest
-   * first, without steps or report; `total` counts every one matching the filter.
-   */
-  assistantTaskPage(query: AssistantTaskQuery): { items: ActivitySummary[]; total: number }
-  assistantAuditInsert(record: AuditRecord): void
-  /** Newest first. */
-  assistantAuditList(limit: number): AuditRecord[]
-  assistantRunInsert(run: AssistantScheduleRun): void
-  /** Newest first. */
-  assistantRunList(scheduleId: number, limit: number): AssistantScheduleRun[]
-  assistantRunDeleteFor(scheduleId: number): void
-}
-
 export interface IMStorageAdapter {
   // Providers
   createIMProvider(input: CreateIMProviderInput): IMProviderRecord
@@ -533,34 +486,11 @@ export interface IMStorageAdapter {
   updateIMProvider(id: number, updates: UpdateIMProviderInput): void
   deleteIMProvider(id: number): void
 
-  // Messages (im_messages table — IM-only inbox; binding/cursor moved to AgentBindingStorageAdapter)
-  //
-  // Per-recipient model: each row is owned by exactly one recipient agent
-  // (the agent whose mate bot delivered the webhook). Two bots in the same
-  // group produce two rows, one per agent. Reads filter by recipient.
-  insertIMMessage(input: CreateIMMessageInput): IMInsertResult
-  getIMMessage(id: number): IMMessageRow | null
-  /**
-   * Look up by the native (per-bot) message id within a recipient agent's
-   * inbox. Telegram's source_ts is per-bot so the recipient must be specified.
-   */
-  getIMMessageByNativeTs(
-    recipientAgentId: number,
-    source: IMSource,
-    sourceChannel: string,
-    sourceTs: string,
-  ): IMMessageRow | null
+  // Legacy IM history. New deliveries use agent_inbox.
   listIMMessages(
     source: IMSource,
     sourceChannel: string,
-    opts?: { afterId?: number; beforeId?: number; limit?: number; recipientAgentId?: number }
-  ): IMMessageRow[]
-  /** Unread im_messages for an agent in a specific (source, channel). Reads cursor from agent_message_cursors. */
-  getUnreadIMMessages(
-    agentId: number,
-    source: IMSource,
-    sourceChannel: string,
-    limit?: number
+    opts?: { afterId?: number; beforeId?: number; limit?: number; recipientAgentId?: number; providerInstanceId?: number }
   ): IMMessageRow[]
 
   // Interactive chat routing (replaces the legacy `gateway` table)
@@ -572,36 +502,32 @@ export interface IMStorageAdapter {
 }
 
 // ============================================================
-// Unified agent binding + cursor + inbox storage
+// Scoped chat and stream delivery storage
 // ============================================================
 
-export interface AgentBindingStorageAdapter {
-  // Bindings
-  upsertBinding(input: UpsertAgentBindingInput): AgentBinding
-  updateBinding(id: number, updates: UpdateAgentBindingInput): void
-  deleteBinding(id: number): void
-  getBinding(id: number): AgentBinding | null
-  /** Find a binding by its scope identity (e.g. lookup mate binding by source_channel+agent). */
-  getBindingByScope(
-    scopeKind: AgentBinding['scopeKind'],
+export interface ScopedChatStorageAdapter {
+  ensureScopedChat(input: UpsertScopedChatInput): ScopedChat
+  updateScopedChat(id: number, updates: UpdateScopedChatInput): void
+  rotateChat(id: number, replace: boolean, waitingForStop?: number[]): number | null
+  hasWakeMessage(chatId: number, messageId: number): boolean
+  beginStream(chatId: number, ids: number[], claim: string): void
+  finishStream(chatId: number, claim: string, omitted: number[], success: boolean): void
+  settleStream(chatId: number, ids: number[], reason?: string): void
+  closeScopedChat(id: number): void
+  getScopedChat(id: number): ScopedChat | null
+  /** Find the current chat for a scope and agent. */
+  findScopedChat(
+    scopeKind: ScopedChat['scopeKind'],
     scopeKey: string,
     agentId: number,
-  ): AgentBinding | null
+    instance?: number | null,
+  ): ScopedChat | null
   /** Reverse lookup by chat id (used by orchestrators on stream end). */
-  getBindingByActiveChatId(chatId: number): AgentBinding | null
-  /** List bindings matching the query. Indexes cover (agent, status), (project, kind, status), (im_provider). */
-  listBindings(query: ListBindingsQuery): AgentBinding[]
-  /** Convenience: all bindings on a given scope (e.g. all agents on slack:C123). */
-  listBindingsForScope(scopeKind: AgentBinding['scopeKind'], scopeKey: string): AgentBinding[]
-
-  // Cursors (unified across channel / mate streams)
-  getCursor(agentId: number, streamKind: CursorStreamKind, streamKey: string): AgentMessageCursor | null
-  upsertCursor(
-    agentId: number,
-    streamKind: CursorStreamKind,
-    streamKey: string,
-    lastReadId: number,
-  ): void
+  getChatScope(chatId: number): ScopedChat | null
+  /** List current chats matching the query. */
+  listScopedChats(query: ListScopedChatsQuery): ScopedChat[]
+  /** All current chats in a scope. */
+  listChatsInScope(scopeKind: ScopedChat['scopeKind'], scopeKey: string): ScopedChat[]
 }
 
 export interface MachinePeerRow {

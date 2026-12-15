@@ -14,8 +14,8 @@ function taskChildChanged(task: TaskListItem, project: Project | undefined): boo
   if (task.parentTaskId == null) return false
   const nested = project?.taskChildren?.find((entry) => entry.taskId === task.id)
   if (nested) return nested.status !== task.status || nested.title !== task.title || task.archivedAt != null
-  if (task.bindingId == null) return false
-  const key = `${task.id}:${task.bindingId}`
+  if (task.executionChatId == null) return false
+  const key = `${task.id}:${task.executionChatId}`
   if (seenChildSessions.has(key)) return false
   seenChildSessions.add(key)
   return true

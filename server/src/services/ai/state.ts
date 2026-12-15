@@ -1,4 +1,5 @@
 import process from 'node:process'
+import { coordinatorInbox } from '../coordinator/lifecycle.js'
 import { createRuntime, type Runtime } from '@operon/agent-runtime'
 import { antigravity, cursor, grok, kimi } from '@operon/agent-runtime/acp'
 import { claudeCode } from '@operon/agent-runtime/claude-code'
@@ -172,6 +173,7 @@ let stopNotificationPruning: (() => void) | undefined
 export function initAiService(
   storage: ChatStorageAdapter & WorkspaceChatContextStorage & Partial<NotificationStorageAdapter>,
 ): void {
+  coordinatorInbox(chatStorage?.coordinators)?.dispose()
   chatStorage = storage
   chatHistoryService = new ChatHistoryService(storage)
   projectStorage = storage
@@ -191,6 +193,7 @@ export function initAiService(
 }
 
 export async function shutdown(): Promise<void> {
+  coordinatorInbox(chatStorage?.coordinators)?.dispose()
   if (!sessionManager) return
   await sessionManager.destroyAll()
 }

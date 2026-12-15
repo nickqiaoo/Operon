@@ -367,9 +367,11 @@ async function* decryptFrames(
 }
 
 /** A JSON request to another machine. */
-export async function delegationRequest<T>(target: string, apiPath: string, body?: unknown): Promise<T> {
+/** `signal` lets a caller with a shorter budget give up early; the request is aborted on the wire too. */
+export async function delegationRequest<T>(target: string, apiPath: string, body?: unknown, options: { signal?: AbortSignal } = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
   const { response, chunks } = await send(target, {
-    method: body === undefined ? 'GET' : 'POST', apiPath, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    method: body === undefined ? 'GET' : 'POST', apiPath, signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
     ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body), contentType: 'application/json' }),
   })
   const parts: Uint8Array[] = []

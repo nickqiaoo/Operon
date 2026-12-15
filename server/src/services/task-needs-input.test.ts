@@ -8,7 +8,7 @@ import { initTaskNeedsInput, isAutoNeedsInput } from './task-needs-input.js'
 let storage: SqliteStorage
 let projectId: number
 let agentId: number
-const CHAT_ID = 4242
+let CHAT_ID = 0
 
 beforeEach(() => {
   storage = new SqliteStorage(':memory:')
@@ -23,8 +23,9 @@ afterEach(() => {
 
 function runningTask() {
   const task = storage.taskCreate({ projectId, title: 'Task', assignedAgentId: agentId })
-  const binding = storage.upsertBinding({ agentId, scopeKind: 'task', scopeKey: String(task.id), projectId, status: 'active', activeChatId: CHAT_ID })
-  storage.taskUpdate(task.id, { bindingId: binding.id, status: 'in_progress' }, { type: 'human', name: 'You' })
+  const binding = storage.ensureScopedChat({ agentId, scopeKind: 'task', scopeKey: String(task.id), projectId, status: 'active', firstStartedAt: Date.now() })
+  CHAT_ID = binding.id
+  storage.taskUpdate(task.id, { executionChatId: binding.id, status: 'in_progress' }, { type: 'human', name: 'You' })
   return { task, binding }
 }
 
@@ -58,12 +59,12 @@ describe('task needs input', () => {
   it('leaves a needs_input the agent set itself until its session wakes again', () => {
     const { task, binding } = runningTask()
     storage.taskUpdate(task.id, { status: 'needs_input' }, { type: 'agent', id: agentId, name: 'Worker' })
-    storage.updateBinding(binding.id, { status: 'idle' })
+    storage.updateScopedChat(binding.id, { status: 'idle' })
     ask('a1')
     clearPendingApprovals(CHAT_ID)
     expect(storage.taskGet(task.id)?.status).toBe('needs_input')
     // The human replied: a new turn starts.
-    storage.updateBinding(binding.id, { status: 'active' })
+    storage.updateScopedChat(binding.id, { status: 'active' })
     expect(storage.taskGet(task.id)?.status).toBe('in_progress')
   })
 

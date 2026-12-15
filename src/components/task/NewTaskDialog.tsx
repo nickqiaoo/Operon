@@ -10,8 +10,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useTaskStore } from '@/stores/task-store'
-import { useProjectStore } from '@/stores/project-store'
+import { useScopedTaskStore as useTaskStore } from '@/stores/task-store'
+import { useChatNodeId } from '@/lib/chat-api-context'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
 import { PriorityIcon } from './task-meta'
 import { PendingImageStrip, useImageUploads } from './task-attachments'
 import { TaskWorkspaceSelect } from './TaskWorkspaceSelect'
@@ -22,6 +23,8 @@ import type { TaskPriority, TaskWorkspaceMode } from '@/types/task'
 import type { Agent } from '@/types/channel'
 
 interface NewTaskDialogProps {
+  machine?: string
+  online?: boolean
   agents: Agent[]
   /** The board's project filter; null (every project) leaves the choice to the user. */
   defaultProjectId: number | null
@@ -29,11 +32,12 @@ interface NewTaskDialogProps {
   onCreated: (taskId: number) => void
 }
 
-export function NewTaskDialog({ agents, defaultProjectId, onClose, onCreated }: NewTaskDialogProps) {
+export function NewTaskDialog({ online = true, machine, agents, defaultProjectId, onClose, onCreated }: NewTaskDialogProps) {
   const intl = useIntl()
   const create = useTaskStore((s) => s.create)
   const dispatch = useTaskStore((s) => s.dispatch)
-  const projects = useProjectStore((s) => s.projects)
+  const nodeId = useChatNodeId()
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
   // A task is dispatched into a worktree of its project's repo, so it needs one.
   const [projectId, setProjectId] = useState<string>(defaultProjectId != null ? String(defaultProjectId) : '')
   const savingRef = useRef(false)
@@ -48,7 +52,7 @@ export function NewTaskDialog({ agents, defaultProjectId, onClose, onCreated }: 
   const assignedAgentId = assignee === 'unassigned' ? null : Number(assignee)
   // A blank title is generated from the description by the server.
   const hasContent = title.trim().length > 0 || description.trim().length > 0
-  const canSubmit = hasContent && !!projectId && !saving && !images.uploading
+  const canSubmit = online && hasContent && !!projectId && !saving && !images.uploading
 
   /** `andDispatch`: start the assignee right away, in the workspace picked here. */
   const submit = async (andDispatch = false) => {
@@ -73,6 +77,8 @@ export function NewTaskDialog({ agents, defaultProjectId, onClose, onCreated }: 
         void dispatch(task.id, assignedAgentId).catch((error) => toastTaskError(error, 'Dispatch failed'))
       }
       onCreated(task.id)
+    } catch (error) {
+      toastTaskError(error, 'Could not create task')
     } finally {
       savingRef.current = false
       setSaving(false)
@@ -83,7 +89,7 @@ export function NewTaskDialog({ agents, defaultProjectId, onClose, onCreated }: 
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle><FormattedMessage id="task.new.title" defaultMessage="New Task" /></DialogTitle>
+          <DialogTitle><FormattedMessage id="task.new.title" defaultMessage="New Task" />{machine && <span className="ml-2 text-sm font-normal text-muted-foreground">{machine}</span>}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
@@ -118,7 +124,7 @@ export function NewTaskDialog({ agents, defaultProjectId, onClose, onCreated }: 
             <Select value={projectId} onValueChange={setProjectId}>
               <SelectTrigger className="h-8 w-auto max-w-56 gap-1.5 bg-muted/30 border-border/50 text-xs">
                 <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <SelectValue placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Project' })} />
+                <SelectValue placeholder={intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })} />
               </SelectTrigger>
               <SelectContent position="popper" align="start" sideOffset={6}>
                 {projects.map((p) => (

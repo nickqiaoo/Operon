@@ -78,7 +78,7 @@ test('a task created in chat is dispatched from its card', async ({ page }, test
   await expect.poll(async () => (await readTask(page, task.id)).status).toBe('in_progress')
   const dispatched = await readTask(page, task.id)
   expect(dispatched.assignedAgent?.name).toBe('builder')
-  expect(dispatched.bindingId).not.toBeNull()
+  expect(dispatched.executionChatId).not.toBeNull()
 
   await expect(dispatch).toBeHidden()
   await expect(page.getByText(`#${task.number} · @builder`)).toBeVisible()

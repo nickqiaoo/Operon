@@ -1,5 +1,7 @@
 // Sizes match Codex defaults so the UX feels consistent.
 export const RIGHT_PANEL_DEFAULT_WIDTH = 720
+export const COORDINATOR_PANEL_DEFAULT_WIDTH = 340
+export const BOT_PANEL_DEFAULT_WIDTH = 400
 export const RIGHT_PANEL_MIN_WIDTH = 280
 // Backstop for very wide displays only. On ordinary window sizes the binding
 // limit is `parentWidth - CENTER_CONTENT_MIN_WIDTH` (see RightPanel), so this

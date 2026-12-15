@@ -1,7 +1,9 @@
+import { LoadFailed, Loading } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useState, useCallback } from "react"
-import { setSettingsData, settingsKeys, useMcpPluginServers, useMcpServers } from "@/lib/settings-queries"
+import { settingsKeys, useMcpPluginServers, useMcpServers } from "@/lib/settings-queries"
 import {
-  api,
   type McpServerEntry,
   type McpStdioEntry,
   type McpHttpEntry,
@@ -346,6 +348,8 @@ const NO_SERVERS: Record<string, McpServerEntry> = {}
 const NO_PLUGIN_SERVERS: PluginMcpServerView[] = []
 
 export function McpSettings() {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const serversQuery = useMcpServers()
   const servers = serversQuery.data ?? NO_SERVERS
@@ -354,13 +358,14 @@ export function McpSettings() {
   const [saved, flashSaved] = useTransientFlag(2000)
   const [editing, setEditing] = useState<null | 'new' | string>(null)
   // Best-effort: the plugin group is informational, the page works without it.
-  const pluginServers = useMcpPluginServers().data ?? NO_PLUGIN_SERVERS
+  const plugins = useMcpPluginServers()
+  const pluginServers = plugins.data ?? NO_PLUGIN_SERVERS
 
   const persist = useCallback(async (next: Record<string, McpServerEntry>) => {
     setSaving(true)
     try {
       const res = await api.mcpSaveServers(next)
-      setSettingsData(settingsKeys.mcpServers(), res.servers)
+      queryClient.setQueryData(settingsKeys.mcpServers(), res.servers)
       flashSaved()
     } finally {
       setSaving(false)
@@ -383,13 +388,8 @@ export function McpSettings() {
     persist(next)
   }, [servers, persist])
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20 text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
-      </div>
-    )
-  }
+  if (loading) return <Loading />
+  if (serversQuery.isLoadingError) return <LoadFailed retry={serversQuery.refetch} />
 
   const names = Object.keys(servers)
   const editLabel = intl.formatMessage({ id: "settings.mcp.edit", defaultMessage: "Edit" })
@@ -461,6 +461,8 @@ export function McpSettings() {
         )}
       </SettingsSection>
 
+      {plugins.isPending && <Loading />}
+      {plugins.isLoadingError && <LoadFailed retry={plugins.refetch} />}
       {pluginServers.length > 0 && (
         <SettingsSection
           title={<FormattedMessage id="settings.mcp.plugin.title" defaultMessage="From plugins" />}

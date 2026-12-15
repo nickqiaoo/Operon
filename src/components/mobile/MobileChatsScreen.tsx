@@ -63,6 +63,7 @@ interface MobileChatsScreenProps {
    * Reports whether a conversation is open, so the shell can drop its top
    * context bar and bottom tab bar and give the transcript the full screen.
    */
+  onChatBack?: () => void
   onImmersiveChange?: (immersive: boolean) => void
 }
 
@@ -80,7 +81,7 @@ const CHATS_PAGE_SIZE = 30
  * the active workspace — otherwise switching workspace or reloading the web app
  * would show "No chats yet" even though past conversations exist.
  */
-export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange }: MobileChatsScreenProps) {
+export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange, onChatBack }: MobileChatsScreenProps) {
   const intl = useIntl()
   const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && !s.open)
   const setSessionPanelOpen = useSessionPanelStore((s) => s.setOpen)
@@ -159,7 +160,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   const liveTabs = useMemo(
     () =>
       chatTabs.filter((t) => {
-        if (t.chatId != null && historyIds.has(t.chatId)) return false
+        if (t.isSideChat || (t.chatId != null && historyIds.has(t.chatId))) return false
         // `chat:12`, or `chat:<nodeId>:12` in another machine's workspace.
         const ref = chatRefFromTabId(t.id)
         if (ref && historyIds.has(ref.chatId)) return false
@@ -198,6 +199,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       return
     }
     if (openId) discardIfUnused(openId)
+    onChatBack?.()
     setOpenId(null)
   }
   // Same when the screen goes away with the chat open (switching bottom tabs):
@@ -214,6 +216,8 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
 
   // A native snapshot follows the finger. Reveal the list underneath without
   // unmounting the transcript or discarding an unsent draft on cancellation.
+  const afterSwipe = useRef(onChatBack)
+  afterSwipe.current = onChatBack
   const swipeTarget = ios && !pickerOpen && overlays === 0 ? openTab?.id : undefined
   useEffect(() => {
     if (!swipeTarget) return
@@ -229,6 +233,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
         setPreviewId(null)
         if (event.phase === "commit") {
           discardRef.current(swipeTarget)
+          afterSwipe.current?.()
           setOpenId(null)
         } else {
           // Give WebKit a frame to paint the restored chat before UIKit
@@ -255,12 +260,12 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   // clears the pending link so re-tapping the same notification works again.
   useEffect(() => {
     if (openChatId == null) return
-    const tabId = openChatTab(`chat:${openChatId}`, openChatTitle || "Chat", undefined, undefined, openChatSubAgent || undefined)
+    const tabId = openChatTab(chatTabId({ nodeId, chatId: openChatId }), openChatTitle || "Chat", undefined, undefined, openChatSubAgent || undefined)
     setTabChatId(tabId, openChatId)
     setActiveTab(tabId)
     setOpenId(tabId)
     onDeepLinkConsumed?.()
-  }, [openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, onDeepLinkConsumed])
+  }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, onDeepLinkConsumed])
 
   const openPicker = async () => {
     if (!hasNativeTabBar()) {

@@ -36,9 +36,9 @@ export function ComposerFrame({ className, floating = false, children, ...imageE
   )
 }
 
-/** Shared textarea classes: same line-height and min-height in both composers. */
+/** A 6-unit line plus 1.5 units on each side aligns the last line with the size-9 buttons. */
 export const COMPOSER_TEXTAREA_CLASS =
-  'flex-1 bg-transparent text-sm leading-6 resize-none outline-none text-foreground placeholder:text-muted-foreground/40 max-h-40 min-h-[2.25rem] overflow-y-auto py-1'
+  'min-w-0 flex-1 field-sizing-content bg-transparent text-sm leading-6 resize-none outline-none text-foreground placeholder:text-muted-foreground/40 max-h-40 min-h-9 overflow-y-auto py-1.5'
 
 /** Pick images from disk; pasting or dropping them into the input works too. */
 export function ComposerAttachButton({ onFiles, disabled = false }: { onFiles: (files: FileList | null) => void; disabled?: boolean }) {

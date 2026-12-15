@@ -19,6 +19,7 @@ import {
   reviewerLogin,
   logout,
   setSelectedNode,
+  setDocumentNode,
   getSelectedNodeId,
   getSelectedNodeLabel,
   clearSelectedNode,
@@ -29,6 +30,7 @@ import {
   type CallbackResult,
   type WebNode,
 } from '@/lib/web-auth'
+import { bootstrapTransport, webMachines } from '@/lib/web-machines'
 import { resetNodeScopedCaches } from '@/lib/node-cache-reset'
 import { syncAnalyticsIdentity } from '@/lib/analytics'
 import { MachineActionsContext, type PairMachineRequest } from './MachineSwitcher'
@@ -55,13 +57,13 @@ async function pairingRequired(nodeId: string): Promise<boolean> {
 }
 
 /**
- * Web-target gate: blocks the app behind login + node selection. Every request the
- * app makes is tunneled to the chosen node's local backend, so we must know the
- * user (token) and the node before mounting the app. Electron renders <App/>
- * directly and never sees this.
+ * Wide Web opens the account directly. Mobile keeps the single-machine picker.
+ * Establish routing before mounting the app so no request uses a stale node.
  */
 export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const intl = useIntl()
+  const mobile = useIsMobile()
+  const [unified] = useState(() => !mobile && !isNativeApp())
   const [phase, setPhase] = useState<Phase>('loading')
   const [nodes, setNodes] = useState<WebNode[]>([])
   const [loadingNodes, setLoadingNodes] = useState(false)
@@ -100,6 +102,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   }, [theme])
 
   useEffect(() => {
+    if (unified) return
     const onNodeOffline = () => {
       toast.error(intl.formatMessage({ id: 'web.auth.nodeOffline.title', defaultMessage: 'Machine offline' }), {
         id: 'operon-node-offline',
@@ -111,7 +114,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     }
     window.addEventListener(NODE_OFFLINE_EVENT, onNodeOffline)
     return () => window.removeEventListener(NODE_OFFLINE_EVENT, onNodeOffline)
-  }, [intl])
+  }, [intl, unified])
 
   useEffect(() => {
     const onPairingRequired = (event: Event) => {
@@ -161,14 +164,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       }
       // Without an account: the machines this device paired with over Tailscale.
       if (!isAccountless() && !(await ensureAccessToken())) return setPhase('login')
-      const selectedNodeId = getSelectedNodeId()
-      if (selectedNodeId) {
-        if (!(await pairingRequired(selectedNodeId))) return setPhase('ready')
-        setPairingNode({ nodeId: selectedNodeId, label: getSelectedNodeLabel() ?? selectedNodeId.slice(0, 8) })
-        return setPhase('pairing')
-      }
-      await loadNodes()
-      setPhase('picker')
+      await enterApp()
     }
     void boot()
     // `intl` is stable for the life of the provider; boot must run exactly once
@@ -203,6 +199,31 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         { id: 'operon-signin-failed', description: result.reason }
       )
       return setPhase('login')
+    }
+    await enterApp()
+  }
+
+  const attachTransport = (machine: Pick<WebNode, 'nodeId' | 'label'>) => {
+    const previous = getSelectedNodeId()
+    setDocumentNode(machine)
+    if (previous !== machine.nodeId) resetNodeScopedCaches()
+  }
+
+  const enterApp = async () => {
+    if (unified) {
+      try {
+        const available = await webMachines()
+        setNodes(available)
+        const transport = await bootstrapTransport(available)
+        if (transport) {
+          attachTransport(transport)
+          return setPhase('ready')
+        }
+      } catch (error) {
+        setNodesError(String(error))
+      }
+      // First pairing or recovery when no authorized machine is reachable.
+      return setPhase('picker')
     }
     const selectedNodeId = getSelectedNodeId()
     if (selectedNodeId) {
@@ -241,7 +262,8 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   const pick = async (n: WebNode) => {
-    setSelectedNode(n.nodeId, n.label || n.nodeId.slice(0, 8))
+    if (unified) attachTransport(n)
+    else setSelectedNode(n.nodeId, n.label || n.nodeId.slice(0, 8))
     // Deciding what comes next can take a tunnel round trip now, and a picker
     // that keeps rendering after the tap reads as one that didn't register it.
     setPhase('loading')
@@ -254,6 +276,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const startAccountless = () => {
     setAccountless(true)
     clearSelectedNode()
+    if (unified) return void enterApp()
     setPhase('picker')
     void loadNodes()
   }
@@ -292,6 +315,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     return (
       <MachineActionsContext.Provider value={{
         label: getSelectedNodeLabel() ?? intl.formatMessage({ id: 'web.auth.machineFallback', defaultMessage: 'machine' }),
+        unified,
         onSwitch: switchMachine,
         onSignOut: logout,
         onPairMachine: setPairingOther,
@@ -359,7 +383,8 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         <SecurePairingCard
           nodeLabel={intl.formatMessage({ id: 'web.auth.accountless.yourMachine', defaultMessage: 'your machine' })}
           onPaired={(machine) => {
-            setSelectedNode(machine.nodeId, machine.label)
+            if (unified) attachTransport(machine)
+            else setSelectedNode(machine.nodeId, machine.label)
             setPhase('ready')
           }}
           onBack={switchMachine}

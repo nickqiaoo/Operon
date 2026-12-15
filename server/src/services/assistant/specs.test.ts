@@ -46,6 +46,19 @@ describe('createAssistantSpecs', () => {
     expect(card).toHaveBeenCalledWith({ projectId: 5, taskId: 70, taskNumber: 7, title: 'Login' })
   })
 
+  it('keeps a bot spec tied to its home even when the personal assistant or another bot can see the board', async () => {
+    mocks.startSpec.mockResolvedValue({ text: 'Started.', structured: { taskId: 70, taskNumber: 7, title: 'Login' } })
+    const bot = createAssistantSpecs(storage, undefined, 23)
+    expect(await bot.start(start)).toBe('Started.')
+    const metadata = { assistantSpec: { projectId: 5, botChatId: 23 } }
+    expect(mocks.chats.createChat).toHaveBeenCalledWith(expect.objectContaining({ metadata }))
+    mocks.chats.getChatMeta.mockReturnValue({ metadata })
+    mocks.answer.mockResolvedValue('Saved.')
+    await expect(bot.answer(5, 7, 'Yes')).resolves.toBe('Saved.')
+    await expect(createAssistantSpecs(storage, undefined, 24).answer(5, 7, 'No')).rejects.toThrow('was not started here')
+    await expect(createAssistantSpecs(storage, vi.fn()).answer(5, 7, 'No')).rejects.toThrow('was not started here')
+  })
+
   it('leaves the model to the agent when the user accepted its default', async () => {
     mocks.startSpec.mockResolvedValue({ text: 'Started.', structured: { kind: 'created-task', taskId: 70, taskNumber: 7, title: 'Login' } })
     await createAssistantSpecs(storage, vi.fn()).start({ ...start, model: 'default' })

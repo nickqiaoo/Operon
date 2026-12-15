@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, test, vi } from 'vitest'
 import { PromptInputProvider } from '@/components/ai-elements/prompt-input-context'
 import { VoiceSettingsTab } from '@/components/settings/VoiceSettingsTab'
+import { ChatApiProvider } from '@/lib/chat-api-context'
 import { voiceSettingsQuery } from '@/lib/voice-queries'
 import { openSettingsTab } from '@/lib/open-settings'
 import { VoiceOrb } from './VoiceOrb'
@@ -463,3 +464,49 @@ test('voice settings reveal a saved key only on demand and mask it again after s
   }
 })
 
+
+test('remote voice settings read and write only the selected machine and keep saved keys hidden', async () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  const local: VoiceConfig = { enabled: false, provider: 'openai', workspace: '', configured: { openai: true, qwen: true, gemini: false },
+    voices: { openai: 'marin', qwen: 'zhixia', gemini: 'Kore' } }
+  client.setQueryData(voiceSettingsQuery.queryKey, local)
+  const dirty = vi.fn()
+  const requests: string[] = []
+  const writes: unknown[] = []
+  vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    requests.push((init?.method ?? 'GET') + ' ' + new URL(String(url)).pathname)
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined
+    if (body) writes.push(body)
+    return Response.json({ ...local, provider: 'qwen', enabled: body?.enabled ?? false })
+  })
+  try {
+    await act(async () => root.render(
+      <IntlProvider locale="en"><QueryClientProvider client={client}>
+        <ChatApiProvider nodeId="office"><VoiceSettingsTab onDirtyChange={dirty} /></ChatApiProvider>
+      </QueryClientProvider></IntlProvider>,
+    ))
+    const waitFor = (check: () => void) => vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+      check()
+    })
+    await waitFor(() => expect(host.querySelector('#voice-key-qwen')).toBeTruthy())
+    expect(host.querySelector('[aria-controls="voice-key-qwen"]')).toBeNull()
+    await act(async () => host.querySelector<HTMLButtonElement>('#voice-enabled')!.click())
+    await waitFor(() => expect(host.querySelector('#voice-enabled')?.getAttribute('aria-checked')).toBe('true'))
+    await act(async () => userEvent.fill(host.querySelector<HTMLInputElement>('#voice-key-qwen')!, 'new-key'))
+    expect(dirty).toHaveBeenLastCalledWith(true)
+    await act(async () => [...host.querySelectorAll('button')].find(item => item.textContent === 'Save')!.click())
+    await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(false))
+    expect(requests).toEqual(['GET', 'PUT', 'PUT'].map(method => method + ' /api/remote/office/voice/settings'))
+    expect(writes).toMatchObject([{ enabled: true, keys: {} }, { enabled: true, keys: { qwen: 'new-key' } }])
+    expect(host.querySelector('[aria-controls="voice-key-qwen"]')).toBeNull()
+    expect(client.getQueryData(voiceSettingsQuery.queryKey)).toEqual(local)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    client.clear()
+    vi.unstubAllGlobals()
+  }
+})

@@ -1,5 +1,7 @@
 import { queryOptions, skipToken, useQuery } from '@tanstack/react-query'
 import type { MacFamily } from '@shared/mac-family'
+import { hasDocumentNode } from './web-auth'
+import { webDirectory } from './web-machines'
 import { api } from './api'
 import { getBaseUrlSync } from './api-client'
 import { apiOn, onNode, useChatNodeId } from './chat-api-context'
@@ -19,7 +21,9 @@ export const delegationKeys = {
  */
 export const delegationMachinesQuery = (fromNodeId?: string) => queryOptions({
   queryKey: onNode(delegationKeys.machines(), fromNodeId),
-  queryFn: () => apiOn(fromNodeId).delegationMachines(),
+  queryFn: (): ReturnType<typeof api.delegationMachines> =>
+    !fromNodeId && __APP_TARGET__ === 'web' && hasDocumentNode()
+      ? webDirectory() : apiOn(fromNodeId).delegationMachines(),
   staleTime: 10_000,
   retry: false,
 })

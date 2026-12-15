@@ -1,8 +1,8 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useState } from "react"
 import { FormattedMessage } from "react-intl"
 import { AlertTriangle, Loader2, RefreshCw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
 import { DisbandConfirmDialog } from "@/components/editor/agent/DisbandConfirmDialog"
 import { cn } from "@/lib/utils"
 import { useEditorStore } from "@/stores/editor-store"
@@ -15,6 +15,7 @@ import type { PeerMemberStatus, PeersRosterDTO, PeerTeamDTO } from "@/types/peer
  * right now, their spend, and disbanding a finished one.
  */
 export function TeamsRosterPanel() {
+  const api = useChatApi()
   const [error, setError] = useState<string | null>(null)
   const [roster, setRoster] = useState<PeersRosterDTO | null>(null)
   const [rosterLoading, setRosterLoading] = useState(false)

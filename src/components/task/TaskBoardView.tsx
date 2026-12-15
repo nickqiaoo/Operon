@@ -15,55 +15,50 @@ import {
 import { Archive, Ban, CornerDownRight } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
-import { useTaskStore } from '@/stores/task-store'
 import { PriorityIcon, LabelChip, PullRequestBadge, TaskRef, type TaskGroup } from './task-meta'
 import { SpecCardBadge, specCardBadgeShown } from '@/components/spec/spec-shared'
 import type { TaskListItem } from '@/types/task'
-import type { Agent, AgentSession } from '@/types/channel'
+import { boardTaskKey, type BoardTask } from '@/lib/machine-task-queries'
 
 interface TaskBoardViewProps {
-  tasks: TaskListItem[]
-  agents: Agent[]
-  sessions: AgentSession[]
+  tasks: BoardTask[]
   groups: TaskGroup[]
-  groupKeyOf: (task: TaskListItem) => string
-  onOpen: (taskId: number) => void
+  groupKeyOf: (task: BoardTask) => string
+  onOpen: (task: BoardTask) => void
   /** Card dropped onto a different group's column (status: dispatch/move; team: reassign). */
-  onDrop: (taskId: number, groupKey: string) => void
+  onDrop: (task: BoardTask, groupKey: string) => void
 }
 
 export function TaskBoardView({
   tasks,
-  agents,
-  sessions,
   groups,
   groupKeyOf,
   onOpen,
   onDrop,
 }: TaskBoardViewProps) {
-  const [activeId, setActiveId] = useState<number | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(null)
   // Touch drags only after a press-and-hold: a plain swipe has to scroll the columns
   // (and the cards), which a pointer sensor would grab as a drag after 5px.
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
   )
-  const activeTask = activeId != null ? tasks.find((t) => t.id === activeId) ?? null : null
+  const activeTask = activeId != null ? tasks.find((t) => boardTaskKey(t) === activeId) ?? null : null
 
   const handleDragEnd = (e: DragEndEvent) => {
     setActiveId(null)
-    const taskId = Number(e.active.id)
+    const id = String(e.active.id)
     const overKey = e.over?.id != null ? String(e.over.id) : undefined
     if (!overKey) return
-    const task = tasks.find((t) => t.id === taskId)
+    const task = tasks.find((t) => boardTaskKey(t) === id)
     if (!task || groupKeyOf(task) === overKey) return
-    onDrop(taskId, overKey)
+    onDrop(task, overKey)
   }
 
   return (
     <DndContext
       sensors={sensors}
-      onDragStart={(e: DragStartEvent) => setActiveId(Number(e.active.id))}
+      onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))}
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
@@ -74,14 +69,12 @@ export function TaskBoardView({
             key={group.key}
             group={group}
             tasks={tasks.filter((t) => groupKeyOf(t) === group.key)}
-            agents={agents}
-            sessions={sessions}
             onOpen={onOpen}
           />
         ))}
       </div>
       <DragOverlay dropAnimation={null}>
-        {activeTask ? <CardBody task={activeTask} agents={agents} sessions={sessions} dragging /> : null}
+        {activeTask ? <CardBody task={activeTask} dragging /> : null}
       </DragOverlay>
     </DndContext>
   )
@@ -89,13 +82,11 @@ export function TaskBoardView({
 
 interface ColumnProps {
   group: TaskGroup
-  tasks: TaskListItem[]
-  agents: Agent[]
-  sessions: AgentSession[]
-  onOpen: (taskId: number) => void
+  tasks: BoardTask[]
+  onOpen: (task: BoardTask) => void
 }
 
-function Column({ group, tasks, agents, sessions, onOpen }: ColumnProps) {
+function Column({ group, tasks, onOpen }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: group.key })
   return (
     <div className="flex flex-col w-[85vw] md:w-72 snap-start shrink-0 rounded-xl border border-border/50 bg-muted/20 p-2 dark:border-border/35 dark:bg-muted/15">
@@ -118,10 +109,8 @@ function Column({ group, tasks, agents, sessions, onOpen }: ColumnProps) {
         ) : (
           tasks.map((task) => (
             <DraggableCard
-              key={task.id}
+              key={boardTaskKey(task)}
               task={task}
-              agents={agents}
-              sessions={sessions}
               onOpen={onOpen}
             />
           ))
@@ -132,39 +121,36 @@ function Column({ group, tasks, agents, sessions, onOpen }: ColumnProps) {
 }
 
 interface DraggableCardProps {
-  task: TaskListItem
-  agents: Agent[]
-  sessions: AgentSession[]
-  onOpen: (taskId: number) => void
+  task: BoardTask
+  onOpen: (task: BoardTask) => void
 }
 
-function DraggableCard({ task, agents, sessions, onOpen }: DraggableCardProps) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: task.id })
+function DraggableCard({ task, onOpen }: DraggableCardProps) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: boardTaskKey(task), disabled: !task.source.online })
   return (
     <div
       ref={setNodeRef}
       {...listeners}
       {...attributes}
-      onClick={() => onOpen(task.id)}
+      onClick={() => onOpen(task)}
+      onKeyDown={e => { if (e.key === 'Enter' && task.source.online) onOpen(task) }}
       // The press-and-hold that starts a touch drag must not select text or open the callout.
-      className={cn('cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing', isDragging && 'opacity-30')}
+      className={cn('touch-manipulation select-none [-webkit-touch-callout:none]', task.source.online ? 'cursor-grab active:cursor-grabbing' : 'cursor-default opacity-60', isDragging && 'opacity-30')}
     >
-      <CardBody task={task} agents={agents} sessions={sessions} />
+      <CardBody task={task} />
     </div>
   )
 }
 
 interface CardBodyProps {
-  task: TaskListItem
-  agents: Agent[]
-  sessions: AgentSession[]
+  task: BoardTask
   dragging?: boolean
 }
 
-function CardBody({ task, agents, dragging }: CardBodyProps) {
+function CardBody({ task, dragging }: CardBodyProps) {
   const intl = useIntl()
   const archived = task.archivedAt != null
-  const tasks = useTaskStore((s) => s.tasks)
+  const tasks = task.source.store.getState().tasks
   const parent = task.parentTaskId != null ? tasks.find((t) => t.id === task.parentTaskId) : undefined
   const openBlockers = (task.blockedBy ?? [])
     .map((id) => tasks.find((t) => t.id === id))
@@ -187,8 +173,8 @@ function CardBody({ task, agents, dragging }: CardBodyProps) {
     >
       <div className="flex items-center gap-2">
         <PriorityIcon priority={task.priority} />
-        <TaskRef projectId={task.projectId} number={task.number} className="text-[11px] text-muted-foreground/50" />
-        <TaskAssigneeAvatar task={task} agents={agents} />
+        <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="max-w-44 text-[11px] text-muted-foreground/50" />
+        <TaskAssigneeAvatar task={task} agents={task.source.agents} showRunning={task.source.online} />
         {parent && (
           <span
             className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground/50 tabular-nums"
@@ -214,7 +200,7 @@ function CardBody({ task, agents, dragging }: CardBodyProps) {
       </div>
       {/* anywhere: a path or file name in the title has no spaces to break at, and would run out of the card. */}
       <div className={cn("text-sm text-foreground/90 leading-snug line-clamp-3 [overflow-wrap:anywhere]", task.titlePending && "shimmer motion-reduce:shimmer-none")}>{task.title}</div>
-      {!specCardBadgeShown(task) && <TaskExecutionIndicator task={task} className="flex w-full" />}
+      {task.source.online && !specCardBadgeShown(task) && <TaskExecutionIndicator task={task} className="flex w-full" />}
       {task.labels.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {task.labels.slice(0, 2).map((l) => (

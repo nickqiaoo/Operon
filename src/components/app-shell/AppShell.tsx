@@ -54,7 +54,7 @@ export function AppShell({ children, className }: AppShellProps) {
       <OpenArtifactsSync />
       <PendingInputSync />
       <RemoteNodeFeeds />
-      <WorkspaceApiProvider>
+      <WorkspaceApiProvider panels>
       <div
         className={cn(
           "relative flex h-full min-h-0 w-full flex-col bg-background",

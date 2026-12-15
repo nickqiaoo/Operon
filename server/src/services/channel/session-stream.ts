@@ -5,12 +5,12 @@
  *   channel stream — the main channel, plus replies in threads nobody owns yet
  *   thread stream  — the replies in that one thread
  *
- * Unread, read cursors and "what to call it in a prompt" all follow from the
+ * Pending deliveries, receipts and "what to call it in a prompt" all follow from the
  * stream, so every caller goes through here instead of reading binding.scopeKey.
  */
 
-import type { AgentBindingStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChatStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { ChannelMessage } from '../../types/channel.js'
 import { toShortId } from '../agent-comm/channel-message-format.js'
 
@@ -19,12 +19,12 @@ export type SessionStream =
   | { kind: 'thread'; channelId: number; rootMessageId: number }
 
 type StreamStorage = Pick<ChannelStorageAdapter, 'getThread' | 'getChannelMessage' | 'getUnreadChannelMessages' | 'getUnreadThreadMessages'>
-  & Pick<AgentBindingStorageAdapter, 'upsertCursor'>
+  & Pick<ScopedChatStorageAdapter, 'findScopedChat' | 'settleStream'>
 
 /** The stream a binding's session reads, or null for bindings that are not channel sessions (task, IM…). */
-export function streamOfBinding(
+export function streamOfChat(
   storage: Pick<ChannelStorageAdapter, 'getThread' | 'getChannelMessage'>,
-  binding: Pick<AgentBinding, 'scopeKind' | 'scopeKey'>,
+  binding: Pick<ScopedChat, 'scopeKind' | 'scopeKey'>,
 ): SessionStream | null {
   const key = Number(binding.scopeKey)
   if (!Number.isFinite(key)) return null
@@ -42,9 +42,16 @@ export function unreadIn(storage: StreamStorage, agentId: number, stream: Sessio
     : storage.getUnreadThreadMessages(agentId, stream.rootMessageId)
 }
 
-export function markReadIn(storage: StreamStorage, agentId: number, stream: SessionStream, lastId: number): void {
-  if (stream.kind === 'channel') storage.upsertCursor(agentId, 'app', String(stream.channelId), lastId)
-  else storage.upsertCursor(agentId, 'thread', String(stream.rootMessageId), lastId)
+/** Only these entries can trigger a notification, hold, retry or recovery. */
+export function canWake(message: ChannelMessage): boolean {
+  return !message.deferUntilNextTurn && message.senderType !== 'system'
+}
+
+export function markReadIn(storage: StreamStorage, agentId: number, stream: SessionStream, messages: ChannelMessage[]): void {
+  const chat = stream.kind === 'channel'
+    ? storage.findScopedChat('app', String(stream.channelId), agentId)
+    : storage.findScopedChat('thread', String(stream.rootMessageId), agentId)
+  if (chat) storage.settleStream(chat.id, messages.map(m => m.id))
 }
 
 /** How a prompt or tool names the stream: '#general' or '#general:0000002a'. */

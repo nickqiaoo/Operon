@@ -34,7 +34,7 @@ export interface ChatMetadata {
    * per spec lets it run several at once. Holds no messages and never runs a turn:
    * notices are handed to the assistant (workflow/completion.ts).
    */
-  assistantSpec?: { projectId: number }
+  assistantSpec?: { projectId: number; botChatId?: number }
   /** linear agent chat fields */
   source?: 'linear'
   linearSessionId?: string

@@ -88,7 +88,7 @@ export function MentionPicker({
               idx === selectedIndex ? 'bg-row-selected' : 'hover:bg-row-hover',
             )}
           >
-            <AgentAvatar provider={agent.provider} size="sm" />
+            <AgentAvatar agent={agent} size="sm" />
             <div className="min-w-0 flex-1">
               <div className={cn('truncate font-medium', agentNameColor(agent.id))}>{agent.name}</div>
               <div className="truncate text-[10px] text-muted-foreground/70">

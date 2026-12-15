@@ -6,25 +6,9 @@
   over NativeShell.configure (ShellChrome.setTabs hides the rest).
 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:id="@+id/operon_tab_chats"
-        android:icon="@drawable/ic_message_square"
-        android:title="Chats" />
-    <item
-        android:id="@+id/operon_tab_assistant"
-        android:icon="@drawable/ic_sparkles"
-        android:title="Assistant"
-        android:visible="false" />
-    <item
-        android:id="@+id/operon_tab_channel"
-        android:icon="@drawable/ic_layout_dashboard"
-        android:title="Board" />
-    <item
-        android:id="@+id/operon_tab_changes"
-        android:icon="@drawable/ic_file_diff"
-        android:title="Changes" />
-    <item
-        android:id="@+id/operon_tab_more"
-        android:icon="@drawable/ic_menu"
-        android:title="More" />
+    <item android:id="@+id/operon_tab_focus" android:icon="@drawable/ic_focus" android:title="Focus" />
+    <item android:id="@+id/operon_tab_chats" android:icon="@drawable/ic_message_square" android:title="Chats" />
+    <item android:id="@+id/operon_tab_projects" android:icon="@drawable/ic_projects" android:title="Projects" />
+    <item android:id="@+id/operon_tab_bots" android:icon="@drawable/ic_bots" android:title="Bots" />
+    <item android:id="@+id/operon_tab_channel" android:icon="@drawable/ic_layout_dashboard" android:title="Board" />
 </menu>

@@ -1,3 +1,6 @@
+import { LoadFailed, Loading } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { Fragment, useMemo, useState } from "react"
 import { ChevronDown, ChevronRight, Loader2, Play, RefreshCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -24,9 +27,9 @@ import {
 } from "@/components/ai-elements/model-selector"
 import { useModelManagement } from "@/components/editor/hooks/useModelManagement"
 import { FormattedMessage, useIntl } from "react-intl"
-import { api, type MemoryMaintenanceConfig, type MemoryMaintenanceRun } from "@/lib/api"
+import { type MemoryMaintenanceConfig, type MemoryMaintenanceRun } from "@/lib/api"
 import { useProviders } from "@/lib/provider-queries"
-import { setSettingsData, settingsKeys, useMemoryMaintenanceConfig, useMemoryMaintenanceRuns } from "@/lib/settings-queries"
+import { settingsKeys, useMemoryMaintenanceConfig, useMemoryMaintenanceRuns } from "@/lib/settings-queries"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
 import { formatDateTime, formatDuration } from "@/lib/format"
 
@@ -59,6 +62,8 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
 }
 
 export function MemoryMaintenanceSettings() {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const configQuery = useMemoryMaintenanceConfig()
   const runsQuery = useMemoryMaintenanceRuns()
@@ -148,7 +153,7 @@ export function MemoryMaintenanceSettings() {
     setError(null)
     try {
       const next = await api.memoryMaintenanceUpdateConfig(updates)
-      setSettingsData(settingsKeys.memoryMaintenance(), next)
+      queryClient.setQueryData(settingsKeys.memoryMaintenance(), next)
       setConfig(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : intl.formatMessage({ id: "settings.maintenance.failedSave", defaultMessage: "Failed to save" }))
@@ -170,6 +175,8 @@ export function MemoryMaintenanceSettings() {
     }
   }
 
+  if (configQuery.isLoadingError) return <LoadFailed retry={configQuery.refetch} />
+  if (providersQuery.isLoadingError) return <LoadFailed retry={providersQuery.refetch} />
   if (loading || !config) {
     return (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -379,7 +386,7 @@ export function MemoryMaintenanceSettings() {
       <SettingsSection
         title={<FormattedMessage id="settings.maintenance.recentRuns" defaultMessage="Recent runs" />}
       >
-        {runs.length === 0 ? (
+        {runsQuery.isPending ? <Loading /> : runsQuery.isLoadingError ? <LoadFailed retry={reloadRuns} /> : runs.length === 0 ? (
           <div className="px-4 py-6 text-center text-xs text-muted-foreground">
             <FormattedMessage id="settings.maintenance.noRuns" defaultMessage='No runs yet. Click "Run now" to trigger one manually.' />
           </div>

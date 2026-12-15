@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { useCallback, useMemo, useRef, type ReactNode } from "react"
 import type { SelectedLineRange } from "@pierre/diffs"
 import { useChatNodeId } from "@/lib/chat-api-context"
@@ -41,7 +42,7 @@ const sideFromRange = (range: SelectedLineRange, mode: LineCommentMode): Comment
 }
 
 interface UseLineCommentsArgs {
-  workspaceId: number | null
+  workspaceId: ComposerScope
   path: string
   mode: LineCommentMode
 }

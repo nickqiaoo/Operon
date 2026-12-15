@@ -57,7 +57,7 @@ export function useThreadAppResults(messages: readonly UIMessage[], chatId?: num
     { chatId?: number; seen: Set<string>; live: Map<string, string>; opened: Set<string> } | undefined
   >(undefined)
   useEffect(() => {
-    if (!chatId || !messages.length) return
+    if (nodeId || !chatId || !messages.length) return
     const first = baseline.current?.chatId !== chatId
     const state = first
       ? { chatId, seen: new Set<string>(), live: new Map<string, string>(), opened: new Set<string>() }

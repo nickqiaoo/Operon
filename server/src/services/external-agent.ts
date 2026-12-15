@@ -1,13 +1,14 @@
 import type { ChatMeta } from '../types/chat.js'
+import { coordinatorInbox } from './coordinator/lifecycle.js'
 import { randomUUID } from 'node:crypto'
 import type { UIMessage } from 'ai'
 import type { ExternalAgentBinding, ExternalAgentFrame, ExternalAgentView } from '../../../shared/external-agent.js'
 import { getChatStorage, getProjectStorage } from './ai/state.js'
 import { abortChat } from './ai/session-ops.js'
-import { onChatTurnFinished, onChatTurnStarted, type ChatTurnFinished } from './ai/chat-turn-lifecycle.js'
-import { deliverChatMessage } from './ai/chat-delivery.js'
+import { onChatTurnCommit, onChatTurnFinished, onChatTurnStarted, type ChatTurnFinished } from './ai/chat-turn-lifecycle.js'
+import { sendChildMessage } from './direct-messages.js'
 import { getProviderModels } from './ai/providers.js'
-import { assistantAgentMode, subagentMode } from './agents/subagent-mode.js'
+import { subagentMode } from './agents/subagent-mode.js'
 import { enqueueExternalAgentResult } from './external-agent-notifications.js'
 import { listPendingApprovals } from './ai/chat-pending-input.js'
 import type { RemoteAgentParent } from '@shared/delegations'
@@ -50,7 +51,7 @@ export function publishExternalAgentSettings(chatId: number, meta: ChatMeta): vo
   const agent = externalAgentView(chatId, meta)
   if (!agent) return
   publish({ type: 'updated', agent })
-  if (agent.remoteParent) reportToParentMachine(agent.remoteParent, {
+  if (agent.remoteParent && !agent.operationId) reportToParentMachine(agent.remoteParent, {
     type: 'settings', childChatId: chatId, eventId: randomUUID(), modelId: agent.modelId, effort: agent.effort,
   })
 }
@@ -65,42 +66,19 @@ export function listExternalAgents(parentChatId?: number): ExternalAgentView[] {
   return [...local, ...listRemoteAgents(parentChatId)]
 }
 
-/**
- * Who started an external agent: a parent conversation's id, the personal
- * assistant, or a conversation on another machine of the account.
- */
-export type ExternalAgentOwner = number | 'assistant' | Pick<RemoteAgentParent, 'nodeId' | 'chatId'>
+export type ExternalAgentOwner = number | Pick<RemoteAgentParent, 'nodeId' | 'chatId'>
 
-/** What the personal assistant is told when one of its conversations finishes a turn. */
-export interface AssistantAgentResult {
-  view: ExternalAgentView
-  event: ChatTurnFinished
-  /** The turn's prompt came from the assistant, not from the user typing in the conversation. */
-  dispatched: boolean
-  /** Everything the turn said. */
-  result: string
-  /** Its last text part — where an agent concludes, after narrating its work in the earlier ones. */
-  final: string
-}
-
-let assistantResultSink: ((result: AssistantAgentResult) => void) | undefined
-
-/** The personal assistant's runtime takes the results of the conversations it started. */
-export function setAssistantAgentResultSink(sink: ((result: AssistantAgentResult) => void) | undefined): void {
-  assistantResultSink = sink
-}
-
-const ownedBy = (view: ExternalAgentView, owner: ExternalAgentOwner): boolean => {
-  if (owner === 'assistant') return view.assistantActivityId != null
+export const ownedBy = (view: ExternalAgentView, owner: ExternalAgentOwner): boolean => {
+  if (view.assistantActivityId) return false
   if (typeof owner === 'object') return view.remoteParent?.nodeId === owner.nodeId && view.remoteParent.chatId === owner.chatId
-  return !view.assistantActivityId && !view.remoteParent && view.parentChatId === owner
+  return !view.remoteParent && view.parentChatId === owner
 }
 
 export function ownedExternalAgent(owner: ExternalAgentOwner, agentId: string): ExternalAgentView {
   const match = /^ext-(\d+)$/.exec(agentId)
   const view = match ? externalAgentView(Number(match[1])) : undefined
   if (!view || !ownedBy(view, owner)) {
-    throw new Error(owner === 'assistant' ? 'Not a conversation you started' : 'External agent not found in this conversation')
+    throw new Error('External agent not found in this conversation')
   }
   return view
 }
@@ -120,10 +98,14 @@ function promptMessage(prompt: string): UIMessage {
     metadata: { externalAgentDispatch: true } }
 }
 
-export async function sendExternalAgent(owner: ExternalAgentOwner, agentId: string, prompt: string, mode: 'auto' | 'steer' | 'followup' = 'auto') {
+export async function sendExternalAgent(owner: ExternalAgentOwner, agentId: string, prompt: string, mode: 'auto' | 'steer' | 'followup' = 'auto', operationId?: string) {
   const view = ownedExternalAgent(owner, agentId)
   const message = promptMessage(prompt)
-  const receipt = await deliverChatMessage(view.childChatId, message, message.id, mode)
+  const receipt = await sendChildMessage(view.childChatId, {kind:'external',owner,agentId,message,mode,operationId}, () => {
+    ownedExternalAgent(owner,agentId)
+    if (typeof owner === 'number' && getChatStorage()?.coordinators?.storage.getChatScope(owner)?.closedAt != null)
+      throw new Error('Parent chat closed')
+  })
   if (receipt.delivery === 'unknown' || receipt.delivery === 'cancelled') {
     throw new Error(receipt.delivery === 'unknown'
       ? `Delivery is unconfirmed: ${receipt.error ?? 'provider response was lost'}. Do not resend automatically.`
@@ -139,10 +121,10 @@ export async function sendExternalAgent(owner: ExternalAgentOwner, agentId: stri
 
 export async function createExternalAgent(params: {
   /**
-   * A parent conversation, or the assistant naming the workspace. A conversation's child
+   * A conversation's child
    * joins its workspace unless it names another one of the same project.
    */
-  parent: { chatId: number; workspaceId?: number } | { assistantActivityId: string; workspaceId: number }
+  parent: { chatId: number; workspaceId?: number }
   providerId: string; model: string; description: string; prompt: string
   /** Reasoning effort; unset runs at the agent's own level. */
   effort?: string
@@ -159,6 +141,8 @@ export async function createExternalAgent(params: {
   remote?: undefined
 }) {
   const { parent } = params
+  if ('chatId' in parent && getChatStorage()?.coordinators?.storage?.getChatScope?.(parent.chatId)?.closedAt != null)
+    throw new Error('Parent chat closed')
   if (params.remote) {
     if (!('chatId' in parent)) throw new Error('Only a conversation can start an agent on another machine')
     return startRemoteAgent({
@@ -178,13 +162,32 @@ export async function createExternalAgent(params: {
     : undefined
   const parentChatId = 'chatId' in parent ? parent.chatId : 0
   const owner: ExternalAgentOwner = 'chatId' in parent ? parent.chatId
-    : 'remoteParent' in parent ? { nodeId: parent.remoteParent.nodeId, chatId: parent.remoteParent.chatId } : 'assistant'
+    : { nodeId: parent.remoteParent.nodeId, chatId: parent.remoteParent.chatId }
+  const { modelId, effort } = await resolveAgentConfig(params)
+  const modeId = subagentMode(params.providerId)
+  const { chatId, agentId } = allocateExternalChat(storage, {
+    providerId: params.providerId, workspaceId, modeId, modelId, effort,
+    binding: {
+      parentChatId, description: params.description, model: params.model,
+      ...('remoteParent' in parent ? { remoteParent: parent.remoteParent } : {}),
+    },
+  })
+  const result = await startExternalChat(owner, chatId, agentId, params.prompt)
+  // Its changes are not in the parent's worktree: say where they are.
+  return elsewhere ? { ...result, workspace_id: workspaceId, branch: elsewhere.branchName, worktree_path: elsewhere.worktreePath } : result
+}
+
+export async function resolveAgentConfig(params: { providerId: string; model: string; effort?: string }, validateModel = false) {
   const models = await getProviderModels(params.providerId).catch((error: unknown) => {
     // A missing catalog must not block starting an explicitly named model at its native effort.
     if (params.model === 'default' || params.effort) throw error
     return undefined
   })
   const modelId = params.model === 'default' ? models?.currentModelId || undefined : params.model
+  if (validateModel && modelId && models?.models.length && models.currentModelId !== modelId &&
+      !models.models.some(candidate => candidate.modelId === modelId)) {
+    throw new Error('The selected model is not available on this machine.')
+  }
   const thinking = models?.configOptions.find((option) => option.category === 'thought_level')
   const model = models?.configOptions.find((option) => option.category === 'model')?.options.find((item) => item.value === modelId)
   const defaultEffort = model?.defaultEffort ?? models?.defaultEffort
@@ -196,26 +199,28 @@ export async function createExternalAgent(params: {
       throw new Error(levels.length ? `Effort levels for ${params.providerId}: ${levels.join(', ')}` : `${params.providerId} has no effort setting`)
     }
   }
-  // The assistant's agents can reach the user (its card answers requests), so they ask about risky steps.
-  const modeId = 'assistantActivityId' in parent ? assistantAgentMode(params.providerId) : subagentMode(params.providerId)
+  return { modelId, effort }
+}
+
+export function allocateExternalChat(storage: import('../storage/interface.js').ChatStorageAdapter, params: {
+  workspaceId?: number; providerId: string; modelId?: string; modeId?: string; effort?: string
+  binding: Omit<ExternalAgentBinding, 'agentId'>
+}) {
+  const { workspaceId, providerId, modelId, modeId, effort, binding } = params
   const chatId = storage.createChat({
-    tp: 'subagent',
-    title: `Agent: ${params.description}`, workspaceId,
-    providerId: params.providerId, model: modelId,
-    thinkingLevel: effort,
-    updatedAt: Date.now(), metadata: { modeId },
+    tp: 'subagent', title: binding.description, workspaceId,
+    providerId, model: modelId, thinkingLevel: effort, updatedAt: Date.now(), metadata: { modeId },
   })
   const agentId = `ext-${chatId}`
-  storage.updateChatMetadata(chatId, { modeId, externalAgent: {
-    agentId, parentChatId, description: params.description, model: params.model,
-    ...('assistantActivityId' in parent ? { assistantActivityId: parent.assistantActivityId } : {}),
-    ...('remoteParent' in parent ? { remoteParent: parent.remoteParent } : {}),
-  } })
-  const result = await sendExternalAgent(owner, agentId, params.prompt)
+  storage.updateChatMetadata(chatId, { modeId, externalAgent: { ...binding, agentId } })
+  return { chatId, agentId }
+}
+
+export async function startExternalChat(owner: ExternalAgentOwner, chatId: number, agentId: string, prompt: string) {
+  const result = await sendExternalAgent(owner, agentId, prompt)
   const view = externalAgentView(chatId)
   if (view) publish({ type: 'created', agent: view })
-  // Its changes are not in the parent's worktree: say where they are.
-  return elsewhere ? { ...result, workspace_id: workspaceId, branch: elsewhere.branchName, worktree_path: elsewhere.worktreePath } : result
+  return result
 }
 
 function otherWorkspace(parentWorkspaceId: number | undefined, workspaceId: number) {
@@ -255,6 +260,7 @@ function textOf(message?: UIMessage): string {
 }
 
 function deliverResult(view: ExternalAgentView, event: ChatTurnFinished): void {
+  if (view.worker || view.operationId) return
   const history = getChatStorage()?.getChatEntry(view.childChatId)?.messages as UIMessage[] | undefined
   const dispatched = (event.prompt?.metadata as { externalAgentDispatch?: boolean } | undefined)?.externalAgentDispatch === true ||
     (history ?? []).some((message) => {
@@ -262,11 +268,7 @@ function deliverResult(view: ExternalAgentView, event: ChatTurnFinished): void {
       return meta?.externalAgentDispatch === true && meta.turnMessageId != null && meta.turnMessageId === event.prompt?.id
     })
   const result = textOf(event.message).slice(-20_000)
-  if (view.assistantActivityId) {
-    const final = event.message?.parts.filter((part) => part.type === 'text').at(-1)?.text.trim() ?? ''
-    assistantResultSink?.({ view, event, dispatched, result, final })
-    return
-  }
+  if (view.assistantActivityId) return
   if (view.remoteParent) {
     // The parent is on another machine: it gets the turn as data and says it in its own words.
     const own = view.workspaceId != null ? getProjectStorage()?.getWorkspace(view.workspaceId) : undefined
@@ -290,18 +292,41 @@ function deliverResult(view: ExternalAgentView, event: ChatTurnFinished): void {
     turnId: event.turnId, status: event.status, error: event.error, dispatched,
     prompt: textOf(event.prompt), result,
     ...(workspace ? { workspace: { id: workspace.id, branch: workspace.branchName, worktreePath: workspace.worktreePath } } : {}),
-  }, `external-result-${event.turnId}`))
+  }, `external-result-${view.childChatId}-${event.turnId}`))
 }
 
+type ResultRoute = NonNullable<ExternalAgentBinding['lastTurn']>['route']
+const resultRoutes = new Map<string, ResultRoute>()
+const routeKey = (chatId: number, turnId: string) => chatId + '/' + turnId
+
+onChatTurnCommit(event => {
+  const key = routeKey(event.chatId,event.turnId)
+  if (resultRoutes.get(key) !== 'interactive') return
+  const view = externalAgentView(event.chatId)
+  if (!view) return
+  deliverResult(view,event)
+  resultRoutes.set(key,'committed')
+})
+
 onChatTurnStarted((payload) => {
-  if (!payload.chatId || !payload.requestId || !externalAgentView(payload.chatId)) return
+  if (!payload.chatId || !payload.requestId) return
+  const view = externalAgentView(payload.chatId)
+  if (!view || view.assistantActivityId) return
   activeTurns.set(payload.chatId, payload.requestId)
-  updateTurn(payload.chatId, { turnId: payload.requestId, status: 'running' })
-  const parent = externalAgentView(payload.chatId)?.remoteParent
-  if (parent) reportToParentMachine(parent, { type: 'turn', childChatId: payload.chatId, turnId: payload.requestId, status: 'running' })
+  const store = getChatStorage()?.coordinators
+  const route = view.worker || view.operationId || (!view.remoteParent && coordinatorInbox(store) && store?.owner(view.parentChatId))
+      ? 'background' : 'interactive'
+  resultRoutes.set(routeKey(payload.chatId,payload.requestId),route)
+  updateTurn(payload.chatId, { turnId: payload.requestId, status: 'running', route })
+  if (view.remoteParent && !view.operationId) reportToParentMachine(view.remoteParent, {
+    type: 'turn', childChatId: payload.chatId, turnId: payload.requestId, status: 'running',
+  })
 })
 
 onChatTurnFinished((event) => {
+  const key = routeKey(event.chatId,event.turnId)
+  const route = resultRoutes.get(key)
+  resultRoutes.delete(key)
   const view = externalAgentView(event.chatId)
   if (!view) {
     if (activeTurns.get(event.chatId) === event.turnId) activeTurns.delete(event.chatId)
@@ -311,8 +336,11 @@ onChatTurnFinished((event) => {
   // newer turn's status when its old stream finishes draining.
   if (activeTurns.get(event.chatId) === event.turnId) {
     activeTurns.delete(event.chatId)
-    updateTurn(event.chatId, { turnId: event.turnId, status: event.status,
-      resultMessageId: event.message?.id, error: event.error })
+    updateTurn(event.chatId, { turnId: event.turnId, status: event.status, route,
+      resultMessageId: event.message?.id, error: event.error,
+      summary: view.worker && event.status === 'completed'
+        ? textOf(event.message).trim().slice(0, 320) : undefined })
   }
-  deliverResult(view, event)
+  // Startup failures have no final reply transaction.
+  if (route === 'interactive') deliverResult(view, event)
 })

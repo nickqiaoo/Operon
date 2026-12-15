@@ -56,10 +56,10 @@ export function remoteTreeRetryDelay(attempt: number): number {
 }
 
 /** This machine's label and reported device, for its icon once there are others. */
-export function useThisMachine(): { label: string | null; device?: MachineDevice } {
-  const { data } = useQuery({ ...delegationMachinesQuery(undefined), refetchInterval: 30_000 })
+export function useThisMachine() {
+  const { data, isPending } = useQuery({ ...delegationMachinesQuery(undefined), refetchInterval: 30_000 })
   const current = data?.machines.find((machine) => machine.current)
-  return { label: current?.label ?? null, device: current?.device }
+  return { label: current?.label ?? null, device: current?.device, online: current?.online ?? true, isPending }
 }
 
 /** This machine's label, for its icon's name once there are others. */

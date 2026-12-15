@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { toast } from 'sonner'
@@ -10,8 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { providerLogoSrc } from '@/lib/provider-logos'
-import { request } from '@/lib/api-client'
-import { voiceSettingsQuery } from '@/lib/voice-queries'
+import { requestVia } from '@/lib/api-client'
+import { useChatTransport } from '@/lib/chat-api-context'
+import { voiceSettingsQueryFor } from '@/lib/voice-queries'
 import { SettingsRow, SettingsSection } from './SettingsSection'
 
 const providers = Object.keys(voiceProviders) as VoiceProvider[]
@@ -19,8 +20,10 @@ const providers = Object.keys(voiceProviders) as VoiceProvider[]
 const rows = '@max-[30rem]:[&>div]:flex-col @max-[30rem]:[&>div]:items-stretch @max-[30rem]:[&>div]:gap-2'
 const field = 'w-full @min-[30rem]:w-64 bg-muted/30 shadow-none'
 
-export function VoiceSettingsTab() {
-  const { data, isError } = useQuery(voiceSettingsQuery)
+export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
+  const transport = useChatTransport()
+  const query = voiceSettingsQueryFor(transport)
+  const { data, isError } = useQuery(query)
   const intl = useIntl()
   const client = useQueryClient()
   const [edited, setEdited] = useState<VoiceConfig>()
@@ -29,6 +32,8 @@ export function VoiceSettingsTab() {
   const [loadingKey, setLoadingKey] = useState<VoiceProvider>()
   const [saving, setSaving] = useState(false)
   const [toggling, setToggling] = useState(false)
+  const dirty = !!edited || Object.keys(keys).length > 0
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   const config = edited ?? data
   if (isError) return <FormattedMessage id="voice.loadError" defaultMessage="Couldn't load voice settings." />
   if (!config) return null
@@ -43,9 +48,10 @@ export function VoiceSettingsTab() {
     setRevealed(undefined)
     const draft = keys[provider]
     if (draft !== undefined) return setRevealed({ provider, apiKey: draft })
+    if (transport.nodeId) return
     setLoadingKey(provider)
     try {
-      const { apiKey } = await request<{ apiKey: string }>('/voice/settings/reveal', {
+      const { apiKey } = await requestVia<{ apiKey: string }>(transport, '/voice/settings/reveal', {
         method: 'POST', body: JSON.stringify({ provider }),
       })
       setRevealed({ provider, apiKey })
@@ -58,10 +64,10 @@ export function VoiceSettingsTab() {
     if (!data) return
     setToggling(true)
     try {
-      const next = await request<VoiceConfig>('/voice/settings', {
+      const next = await requestVia<VoiceConfig>(transport, '/voice/settings', {
         method: 'PUT', body: JSON.stringify({ ...data, enabled, keys: {} }),
       })
-      client.setQueryData(voiceSettingsQuery.queryKey, next)
+      client.setQueryData(query.queryKey, next)
       setEdited(current => current && { ...current, enabled: next.enabled })
     } catch (error) {
       if (error instanceof Error) toast.error(error.message)
@@ -71,10 +77,10 @@ export function VoiceSettingsTab() {
     setRevealed(undefined)
     setSaving(true)
     try {
-      const next = await request<VoiceConfig>('/voice/settings', {
+      const next = await requestVia<VoiceConfig>(transport, '/voice/settings', {
         method: 'PUT', body: JSON.stringify({ ...config, keys }),
       })
-      client.setQueryData(voiceSettingsQuery.queryKey, next)
+      client.setQueryData(query.queryKey, next)
       setEdited(undefined)
       setKeys({})
       toast.success(intl.formatMessage({ id: 'voice.saved', defaultMessage: 'Voice settings saved.' }))
@@ -158,7 +164,7 @@ export function VoiceSettingsTab() {
               value={keys[provider] ?? (visible ? revealed.apiKey : '')}
               placeholder={keys[provider] === undefined && config.configured[provider] ? '••••••••' : intl.formatMessage({ id: 'voice.key', defaultMessage: 'Enter API key' })}
               onChange={e => setKeys({ ...keys, [provider]: e.target.value })} />
-            {(visible || (keys[provider] ?? config.configured[provider])) && (
+            {(visible || (keys[provider] ?? (!transport.nodeId && config.configured[provider]))) && (
               <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
                 disabled={saving || !!loadingKey} aria-label={toggleLabel} aria-controls={`voice-key-${provider}`} title={toggleLabel}
                 onClick={toggleKey}>

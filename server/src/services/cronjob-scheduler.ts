@@ -20,7 +20,20 @@ export function startCronjobScheduler(
     const cronjobs = listAllCronjobs(storage)
 
     for (const job of cronjobs) {
-      if (!job.enabled) continue
+      // Preserve legacy schedules without waking the retired Assistant or advancing their next run.
+      if (!job.enabled || job.taskType === 'assistant') continue
+      if (job.taskType === 'bot-heartbeat' || job.coordinatorChatId != null) {
+        if (job.taskType === 'bot-heartbeat' && job.nextRunAt && job.nextRunAt <= now && storage.coordinators) {
+          const store = storage.coordinators
+          void import('./coordinator/heartbeat.js').then(({ runDueHeartbeat }) => runDueHeartbeat(store, job, now))
+            .catch(err => console.error(TAG, 'Heartbeat failed', err))
+        } else if (job.taskType === 'chat' && job.nextRunAt && job.nextRunAt <= now && storage.coordinators) {
+          const store = storage.coordinators
+          void import('./coordinator/schedules.js').then(({ runBotSchedule }) => runBotSchedule(store, job, now))
+            .catch(err => console.error(TAG, 'Scheduled bot task failed', err))
+        }
+        continue
+      }
       const nextRunAt = job.nextRunAt ?? computeNextRunAtForJob(job, now)
       if (!nextRunAt) continue
 

@@ -1,6 +1,8 @@
 import { create } from 'zustand'
-import { api } from '@/lib/api'
+import { createContext, useContext } from 'react'
+import { apiOn } from '@/lib/chat-api-context'
 import { queryClient } from '@/lib/query-client'
+import { invalidateBots } from '@/lib/bot-queries'
 import { removeChannelUnread } from '@/lib/channel-queries'
 import type { Agent, AgentSessionStatus, Channel, ChannelMember, ChannelMessage, AgentSession, CreateAgentInput } from '@/types/channel'
 
@@ -34,100 +36,114 @@ interface ChannelStore {
   setThreadRootId: (id: number | null) => void
 }
 
-export const useChannelStore = create<ChannelStore>((set, get) => ({
-  agents: [],
-  channels: [],
-  activeChannelId: null,
-  threadRootId: null,
-  threadRoots: [],
-  members: {},
-  sessions: [],
+export function createChannelStore(nodeId?: string, client = queryClient) {
+  const api = apiOn(nodeId)
+  return create<ChannelStore>((set, get) => ({
+      agents: [],
+      channels: [],
+      activeChannelId: null,
+      threadRootId: null,
+      threadRoots: [],
+      members: {},
+      sessions: [],
 
-  loadAgents: async () => {
-    const { agents } = await api.agentList()
-    set({ agents })
-  },
-
-  loadChannels: async (projectId) => {
-    const { channels } = await api.channelList(projectId)
-    set({ channels })
-  },
-
-  loadMembers: async (channelId) => {
-    const { members } = await api.channelMemberList(channelId)
-    set((s) => ({ members: { ...s.members, [channelId]: members } }))
-  },
-
-  loadSessions: async (projectId) => {
-    const { sessions } = await api.channelAgentSessions(projectId)
-    set({ sessions })
-  },
-
-  createChannel: async (projectId, name, description) => {
-    const { channel } = await api.channelCreate({ projectId, name, description })
-    set((s) => ({ channels: [...s.channels, channel] }))
-    return channel
-  },
-
-  deleteChannel: async (id) => {
-    await api.channelDelete(id)
-    // The rail's badge reads the unread cache, not this list.
-    removeChannelUnread(queryClient, id)
-    set((s) => ({
-      channels: s.channels.filter((c) => c.id !== id),
-      activeChannelId: s.activeChannelId === id ? null : s.activeChannelId,
-    }))
-  },
-
-  createAgent: async (input) => {
-    const { agent } = await api.agentCreate(input)
-    set((s) => ({ agents: [...s.agents, agent] }))
-    return agent
-  },
-
-  updateAgent: async (id, updates) => {
-    const { agent } = await api.agentUpdate(id, updates)
-    set((s) => ({ agents: s.agents.map((a) => (a.id === id ? agent : a)) }))
-  },
-
-  deleteAgent: async (id) => {
-    await api.agentDelete(id)
-    set((s) => ({ agents: s.agents.filter((a) => a.id !== id) }))
-  },
-
-  addMember: async (channelId, agentId) => {
-    await api.channelMemberAdd(channelId, agentId)
-    await get().loadMembers(channelId)
-  },
-
-  removeMember: async (channelId, agentId) => {
-    await api.channelMemberRemove(channelId, agentId)
-    set((s) => ({
-      members: {
-        ...s.members,
-        [channelId]: (s.members[channelId] ?? []).filter((m) => m.agentId !== agentId),
+      loadAgents: async () => {
+        const { agents } = await api.agentList()
+        set({ agents })
       },
+
+      loadChannels: async (projectId) => {
+        const { channels } = await api.channelList(projectId)
+        set({ channels })
+      },
+
+      loadMembers: async (channelId) => {
+        const { members } = await api.channelMemberList(channelId)
+        set((s) => ({ members: { ...s.members, [channelId]: members } }))
+      },
+
+      loadSessions: async (projectId) => {
+        const { sessions } = await api.channelAgentSessions(projectId)
+        set({ sessions })
+      },
+
+      createChannel: async (projectId, name, description) => {
+        const { channel } = await api.channelCreate({ projectId, name, description })
+        set((s) => ({ channels: [...s.channels, channel] }))
+        return channel
+      },
+
+      deleteChannel: async (id) => {
+        await api.channelDelete(id)
+        // The rail's badge reads the unread cache, not this list.
+        removeChannelUnread(client, id)
+        set((s) => ({
+          channels: s.channels.filter((c) => c.id !== id),
+          activeChannelId: s.activeChannelId === id ? null : s.activeChannelId,
+        }))
+      },
+
+      createAgent: async (input) => {
+        const { agent } = await api.agentCreate(input)
+        set((s) => ({ agents: [...s.agents, agent] }))
+        void invalidateBots()
+        return agent
+      },
+
+      updateAgent: async (id, updates) => {
+        const { agent } = await api.agentUpdate(id, updates)
+        set((s) => ({ agents: s.agents.map((a) => (a.id === id ? agent : a)) }))
+        void invalidateBots()
+      },
+
+      deleteAgent: async (id) => {
+        await api.agentDelete(id)
+        set((s) => ({ agents: s.agents.filter((a) => a.id !== id) }))
+        void invalidateBots()
+      },
+
+      addMember: async (channelId, agentId) => {
+        await api.channelMemberAdd(channelId, agentId)
+        await get().loadMembers(channelId)
+      },
+
+      removeMember: async (channelId, agentId) => {
+        await api.channelMemberRemove(channelId, agentId)
+        set((s) => ({
+          members: {
+            ...s.members,
+            [channelId]: (s.members[channelId] ?? []).filter((m) => m.agentId !== agentId),
+          },
+        }))
+      },
+
+      setThreadRoots: (threads) => {
+        const prev = get().threadRoots
+        // Shallow compare: skip update if same ids and replyCounts
+        if (
+          prev.length === threads.length &&
+          prev.every((p, i) => p.id === threads[i].id && p.replyCount === threads[i].replyCount)
+        ) return
+        set({ threadRoots: threads })
+      },
+
+      updateSessionStatus: (agentId, projectId, status) => {
+        set((s) => ({
+          sessions: s.sessions.map((session) =>
+            session.agentId === agentId && session.projectId === projectId ? { ...session, status } : session
+          ),
+        }))
+      },
+
+      setActiveChannel: (id) => set({ activeChannelId: id, threadRootId: null, threadRoots: id === null ? [] : get().threadRoots }),
+      setThreadRootId: (id) => set({ threadRootId: id }),
     }))
-  },
+}
 
-  setThreadRoots: (threads) => {
-    const prev = get().threadRoots
-    // Shallow compare: skip update if same ids and replyCounts
-    if (
-      prev.length === threads.length &&
-      prev.every((p, i) => p.id === threads[i].id && p.replyCount === threads[i].replyCount)
-    ) return
-    set({ threadRoots: threads })
-  },
+export const useChannelStore = createChannelStore()
+export const ChannelStoreContext = createContext(useChannelStore)
 
-  updateSessionStatus: (agentId, projectId, status) => {
-    set((s) => ({
-      sessions: s.sessions.map((session) =>
-        session.agentId === agentId && session.projectId === projectId ? { ...session, status } : session
-      ),
-    }))
-  },
-
-  setActiveChannel: (id) => set({ activeChannelId: id, threadRootId: null, threadRoots: id === null ? [] : get().threadRoots }),
-  setThreadRootId: (id) => set({ threadRootId: id }),
-}))
+export function useScopedChannelStore<T>(select: (state: ChannelStore) => T) {
+  const useStore = useContext(ChannelStoreContext)
+  return useStore(select)
+}

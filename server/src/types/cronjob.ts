@@ -15,13 +15,14 @@ export interface CronjobRunResult {
 }
 
 /** `assistant`: the personal assistant's heartbeat and scheduled tasks, run and managed by it alone. */
-export type CronjobTaskType = 'chat' | 'canvas-workflow' | 'assistant'
+export type CronjobTaskType = 'chat' | 'canvas-workflow' | 'assistant' | 'bot-heartbeat'
 
 export interface CronjobTask {
   id: number
   name: string
   enabled: boolean
   taskType: CronjobTaskType
+  coordinatorChatId?: number
   canvasWorkflowId?: number
   workspaceId?: number
   providerId: string

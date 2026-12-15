@@ -9,6 +9,7 @@ const BROKER = (import.meta.env.VITE_BROKER_URL ?? "").replace(/\/$/, "")
 
 /** Where a tapped notification wants to land. */
 export interface PushTarget {
+  nodeId?: string
   chatId?: number
   taskId?: number
   projectId?: number
@@ -98,6 +99,7 @@ function targetFromPayload(data: unknown): PushTarget {
     return Number.isFinite(parsed) ? parsed : undefined
   }
   return {
+    nodeId: typeof record.nodeId === "string" ? record.nodeId : undefined,
     chatId: num(record.chatId),
     taskId: num(record.taskId),
     projectId: num(record.projectId),

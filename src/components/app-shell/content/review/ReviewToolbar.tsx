@@ -51,7 +51,7 @@ function ToolbarTooltip({ label, children }: { label: string; children: ReactNod
   )
 }
 
-export interface ReviewToolbarProps {
+export interface ReviewToolbarProps extends DiffToolbarControlsProps {
   scope: DiffScope
   onScopeChange: (scope: DiffScope) => void
   /** Show the "Last turn" scope option (only when a chat turn is targeted). */
@@ -63,21 +63,6 @@ export interface ReviewToolbarProps {
     changedBytes: number
     changedLines: number
   }
-  files: FileChange[]
-  activePath: string | null
-  onSelectPath: (path: string | null) => void
-  wordWrap: boolean
-  onToggleWordWrap: () => void
-  wordDiff: boolean
-  onToggleWordDiff: () => void
-  isRefreshing: boolean
-  onRefresh: () => void
-  viewMode: "unified" | "split"
-  onViewModeChange: (mode: "unified" | "split") => void
-  isTreeVisible: boolean
-  onToggleTree: () => void
-  areAllDiffsCollapsed: boolean
-  onToggleAllDiffs: () => void
   onCommit: () => void
   onCreatePr: () => void
   /** Null when a PR cannot be opened from here; the string says why. */
@@ -108,21 +93,6 @@ export function ReviewToolbar({
   showLastTurn,
   branch,
   totals,
-  files,
-  activePath,
-  onSelectPath,
-  wordWrap,
-  onToggleWordWrap,
-  wordDiff,
-  onToggleWordDiff,
-  isRefreshing,
-  onRefresh,
-  viewMode,
-  onViewModeChange,
-  isTreeVisible,
-  onToggleTree,
-  areAllDiffsCollapsed,
-  onToggleAllDiffs,
   onCommit,
   onCreatePr,
   prBlockedReason,
@@ -136,10 +106,11 @@ export function ReviewToolbar({
   onBaseBranchChange,
   commitSha,
   onCommitShaChange,
+  ...controls
 }: ReviewToolbarProps) {
   const intl = useIntl()
   return (
-    <div className="grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 px-2 text-xs">
+    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 px-2 py-1.5 text-xs @[530px]:grid-cols-[minmax(0,1fr)_auto_auto]">
       <div className="flex min-w-0 items-center gap-1.5">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -194,31 +165,18 @@ export function ReviewToolbar({
           <CommitPicker rootPath={rootPath} selectedSha={commitSha} onSelect={onCommitShaChange} />
       )}
       </div>
-        <DiffToolbarControls
-          files={files}
-          activePath={activePath}
-          onSelectPath={onSelectPath}
-          wordWrap={wordWrap}
-          onToggleWordWrap={onToggleWordWrap}
-          wordDiff={wordDiff}
-          onToggleWordDiff={onToggleWordDiff}
-          isRefreshing={isRefreshing}
-          onRefresh={onRefresh}
-          viewMode={viewMode}
-          onViewModeChange={onViewModeChange}
-          isTreeVisible={isTreeVisible}
-          onToggleTree={onToggleTree}
-          areAllDiffsCollapsed={areAllDiffsCollapsed}
-          onToggleAllDiffs={onToggleAllDiffs}
-          onCommit={onCommit}
-          onCreatePr={onCreatePr}
-          prBlockedReason={prBlockedReason}
-          commitBlockedReason={commitBlockedReason}
-          primaryAction={primaryAction}
-          existingPr={existingPr}
-          prPhase={prPhase}
-          onStopPr={onStopPr}
-        />
+      <DiffToolbarControls {...controls} className="col-span-2 row-start-2 justify-between @[530px]:col-span-1 @[530px]:row-auto" />
+      <CommitSplitButton
+        onCommit={onCommit}
+        onCreatePr={onCreatePr}
+        prBlockedReason={prBlockedReason}
+        commitBlockedReason={commitBlockedReason}
+        primaryAction={primaryAction}
+        existingPr={existingPr}
+        prPhase={prPhase}
+        onStopPr={onStopPr}
+        className="ml-1"
+      />
     </div>
   )
 }
@@ -311,7 +269,7 @@ export function CommitSplitButton({
   // An existing PR outranks "create": creating a second one for the same branch
   // is not a thing GitHub allows.
   const primaryIsPr = primaryAction === "pr" || existingPr != null
-  const showsExisting = existingPr != null && primaryAction === "pr"
+  const showsExisting = existingPr != null
 
   return (
     <div className={shellCn}>
@@ -421,14 +379,6 @@ export interface DiffToolbarControlsProps {
   onToggleTree: () => void
   areAllDiffsCollapsed: boolean
   onToggleAllDiffs: () => void
-  onCommit: () => void
-  onCreatePr: () => void
-  prBlockedReason: string | null
-  commitBlockedReason: string | null
-  primaryAction: "commit" | "pr"
-  existingPr: ExistingPr | null
-  prPhase: PrPhase | null
-  onStopPr: () => void
   className?: string
 }
 
@@ -448,14 +398,6 @@ export function DiffToolbarControls({
   onToggleTree,
   areAllDiffsCollapsed,
   onToggleAllDiffs,
-  onCommit,
-  onCreatePr,
-  prBlockedReason,
-  commitBlockedReason,
-  primaryAction,
-  existingPr,
-  prPhase,
-  onStopPr,
   className,
 }: DiffToolbarControlsProps) {
   const intl = useIntl()
@@ -507,17 +449,6 @@ export function DiffToolbarControls({
       />
       <ViewModeToggle viewMode={viewMode} onViewModeChange={onViewModeChange} />
       <TreeToggle isTreeVisible={isTreeVisible} onToggleTree={onToggleTree} />
-      <CommitSplitButton
-        onCommit={onCommit}
-        onCreatePr={onCreatePr}
-        prBlockedReason={prBlockedReason}
-        commitBlockedReason={commitBlockedReason}
-        primaryAction={primaryAction}
-        existingPr={existingPr}
-        prPhase={prPhase}
-        onStopPr={onStopPr}
-        className="ml-1"
-      />
     </div>
   )
 }

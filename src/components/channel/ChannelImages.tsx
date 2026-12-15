@@ -4,7 +4,7 @@ import { ImageIcon } from 'lucide-react'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import { ImageViewer } from '@/components/ai-elements/image-viewer'
 import { useAuthedObjectUrl } from '@/hooks/useAuthedObjectUrl'
-import { getBaseUrl, getBaseUrlSync } from '@/lib/api-client'
+import { useChatTransport } from '@/lib/chat-api-context'
 import { isAttachmentUrl, resolveAttachmentUrl } from '@/lib/attachments'
 import { cn } from '@/lib/utils'
 import type { ChannelAttachment } from '@/types/channel'
@@ -36,15 +36,16 @@ function ChannelImage({ attachment, single }: { attachment: ChannelAttachment; s
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   // A stored attachment's URL needs the node's base URL; re-render once it is known.
-  const [baseUrlReady, setBaseUrlReady] = useState(() => getBaseUrlSync() !== null)
+  const transport = useChatTransport()
+  const [baseUrlReady, setBaseUrlReady] = useState(() => transport.baseUrlSync() !== null)
   useEffect(() => {
     if (baseUrlReady) return
     let active = true
-    void getBaseUrl().then(() => { if (active) setBaseUrlReady(true) }).catch(() => {})
+    void transport.baseUrl().then(() => { if (active) setBaseUrlReady(true) }).catch(() => {})
     return () => { active = false }
-  }, [baseUrlReady])
+  }, [baseUrlReady, transport])
 
-  const resolved = isAttachmentUrl(attachment.url) ? resolveAttachmentUrl(attachment.url) : attachment.url
+  const resolved = isAttachmentUrl(attachment.url) ? resolveAttachmentUrl(attachment.url, transport) : attachment.url
   // On web the broker needs a bearer header an <img src> can't carry, so the
   // bytes are fetched and shown from a blob: URL (same as AttachmentPreview).
   const viaBroker = __APP_TARGET__ === 'web' && isAttachmentUrl(attachment.url) ? resolved : null

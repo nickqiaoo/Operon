@@ -1,6 +1,6 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { api } from './api'
-import { assistantApi } from './assistant-api'
 import { queryClient } from './query-client'
 
 /**
@@ -19,7 +19,6 @@ export const settingsKeys = {
   autoReview: () => ['settings', 'auto-review'] as const,
   memoryMaintenance: () => ['settings', 'memory-maintenance'] as const,
   memoryMaintenanceRuns: () => ['settings', 'memory-maintenance', 'runs'] as const,
-  assistant: () => ['settings', 'assistant'] as const,
   env: () => ['settings', 'env'] as const,
   mcpServers: () => ['settings', 'mcp', 'servers'] as const,
   /** MCP servers enabled plugins contribute — changes when a plugin is toggled. */
@@ -42,6 +41,7 @@ export const settingsKeys = {
 
 /** Operon's Claude Code switches; saving writes the server's answer back. */
 export function useClaudeToggles() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.claudeToggles(),
     queryFn: () => api.claudeTogglesGet(),
@@ -50,6 +50,7 @@ export function useClaudeToggles() {
 
 /** Operon's Codex switches; saving writes the server's answer back. */
 export function useCodexToggles() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.codexToggles(),
     queryFn: () => api.codexTogglesGet(),
@@ -60,6 +61,7 @@ export type CliPathInfo = Awaited<ReturnType<typeof api.cliPathsGet>>[string]
 
 /** Every agent CLI's resolution (manual override / auto-detected / missing). */
 export function useCliPaths() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.cliPaths(),
     queryFn: () => api.cliPathsGet(),
@@ -71,6 +73,7 @@ export function useCliPaths() {
  * for an adapter that resolved to a binary, and only for the one on screen.
  */
 export function useCliVersion(adapterId: string, info: CliPathInfo | undefined) {
+  const api = useChatApi()
   const resolvedPath = info?.available ? info.resolvedPath ?? '' : ''
   return useQuery({
     queryKey: settingsKeys.cliVersion(adapterId, resolvedPath),
@@ -82,6 +85,7 @@ export function useCliVersion(adapterId: string, info: CliPathInfo | undefined) 
 
 /** Daily CLI self-update state; polls while an update is running. */
 export function useCliAutoUpdate() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.cliAutoUpdate(),
     queryFn: () => api.cliAutoUpdateGet(),
@@ -91,6 +95,7 @@ export function useCliAutoUpdate() {
 }
 
 export function useAutoReviewConfig() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.autoReview(),
     queryFn: () => api.autoReviewGetConfig(),
@@ -98,6 +103,7 @@ export function useAutoReviewConfig() {
 }
 
 export function useHomePath() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.homePath(),
     queryFn: () => api.getHomePath(),
@@ -106,9 +112,9 @@ export function useHomePath() {
 }
 
 /** An agent config file's text, or `null` when the file does not exist yet. */
-export async function readAgentConfigFile(path: string): Promise<string | null> {
-  if (!(await api.exists(path))) return null
-  return api.readFile(path)
+export async function readAgentConfigFile(path: string, backend = api): Promise<string | null> {
+  if (!(await backend.exists(path))) return null
+  return backend.readFile(path)
 }
 
 /**
@@ -117,16 +123,18 @@ export async function readAgentConfigFile(path: string): Promise<string | null> 
  * as long as the tab holds no unsaved draft.
  */
 export function useAgentConfigFiles(paths: readonly string[]) {
+  const api = useChatApi()
   return useQueries({
     queries: paths.map((path) => ({
       queryKey: settingsKeys.agentConfigFile(path),
-      queryFn: () => readAgentConfigFile(path),
+      queryFn: () => readAgentConfigFile(path, api),
       staleTime: 5_000,
     })),
   })
 }
 
 export function useCommitMessageConfig() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.commitMessage(),
     queryFn: () => api.commitMessageGetConfig(),
@@ -134,6 +142,7 @@ export function useCommitMessageConfig() {
 }
 
 export function useMemoryMaintenanceConfig() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.memoryMaintenance(),
     queryFn: () => api.memoryMaintenanceGetConfig(),
@@ -142,6 +151,7 @@ export function useMemoryMaintenanceConfig() {
 
 /** The latest 20 maintenance runs. */
 export function useMemoryMaintenanceRuns() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.memoryMaintenanceRuns(),
     queryFn: async () => {
@@ -151,15 +161,9 @@ export function useMemoryMaintenanceRuns() {
   })
 }
 
-export function useAssistantConfig() {
-  return useQuery({
-    queryKey: settingsKeys.assistant(),
-    queryFn: () => assistantApi.getConfig(),
-  })
-}
-
 /** Environment variables applied to the server process. */
 export function useEnvVars() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.env(),
     queryFn: async () => (await api.envGetAll()).vars ?? {},
@@ -168,6 +172,7 @@ export function useEnvVars() {
 
 /** User-configured MCP servers (mcp.json). */
 export function useMcpServers() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.mcpServers(),
     queryFn: async () => (await api.mcpGetServers()).servers ?? {},
@@ -175,6 +180,7 @@ export function useMcpServers() {
 }
 
 export function useMcpPluginServers() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.mcpPluginServers(),
     queryFn: async () => (await api.mcpGetPluginServers()).servers ?? [],
@@ -182,6 +188,7 @@ export function useMcpPluginServers() {
 }
 
 export function useDiffPreviewConfig() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.diffPreview(),
     queryFn: () => api.diffPreviewGetConfig(),
@@ -190,6 +197,7 @@ export function useDiffPreviewConfig() {
 
 /** Default seats for spec roles, plus the providers that can fill them. */
 export function useSpecRoleSettings() {
+  const api = useChatApi()
   return useQuery({
     queryKey: settingsKeys.specRoles(),
     queryFn: () => api.specGetRoleSettings(),

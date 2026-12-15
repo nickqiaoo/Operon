@@ -2,7 +2,7 @@ export interface SessionConfig {
   providerId: string
   modelId?: string
   modeId?: string
-  workspaceId: number
+  workspaceId?: number
 }
 
 export interface SessionConfigStore {

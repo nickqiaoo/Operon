@@ -150,7 +150,7 @@ export const PromptInputFooter = ({ className, ...props }: PromptInputFooterProp
   <InputGroupAddon align="block-end" className={cn("justify-between gap-1", className)} {...props} />
 );
 
-export type PromptInputToolsProps = HTMLAttributes<HTMLDivElement>;
+export type PromptInputToolsProps = ComponentProps<"div">;
 
 export const PromptInputTools = ({ className, ...props }: PromptInputToolsProps) => (
   <div className={cn("flex items-center gap-1", className)} {...props} />

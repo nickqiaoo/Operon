@@ -2,7 +2,7 @@ import { createContext, useContext } from "react"
 import { openWorkspaceFilePreview } from "@/lib/workspace-file-preview"
 
 /** Opens a file a message refers to (a citation chip, a local-path link). */
-export type FileOpenHandler = (path: string, options?: { line?: number }) => void
+export type FileOpenHandler = (path: string, options?: { line?: number; heading?: string }) => void
 
 const openInWorkspace: FileOpenHandler = (path, options) => {
   openWorkspaceFilePreview(path, options)
@@ -25,3 +25,12 @@ export function useFileOpenHandler(): FileOpenHandler | null {
 const CitationRootContext = createContext<string | null | undefined>(undefined)
 export const CitationRootProvider = CitationRootContext.Provider
 export function useCitationRoot() { return useContext(CitationRootContext) }
+
+// A mounted chat can belong to a different directory than the active workspace.
+const ChatDirectoryContext = createContext<string | null>(null)
+export const ChatDirectoryProvider = ChatDirectoryContext.Provider
+export function useMarkdownRoot() {
+  const source = useCitationRoot()
+  const chatDirectory = useContext(ChatDirectoryContext)
+  return source === undefined ? chatDirectory : source
+}

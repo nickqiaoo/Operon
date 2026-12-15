@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { create } from "zustand"
 import type { Anchor, DesignSubmission } from "@/types/browser-runtime"
 import { sameNode } from "@/lib/chat-ref"
@@ -18,7 +19,7 @@ export interface Annotation {
   /** Browser tab (WebviewInstance) the annotation was made on — owns the pin. */
   instanceId: string
   /** Workspace active at creation — the chat list filters on this. */
-  workspaceId: number | null
+  workspaceId: ComposerScope
   /**
    * Machine of that workspace; undefined for this one. Workspace ids are only
    * unique per machine, so remote workspace 3 must not pick up local 3's items.
@@ -72,7 +73,7 @@ export const annotationsForInstance = (
 /** Annotations for one workspace's chat list, oldest first. */
 export const annotationsForWorkspace = (
   items: Annotation[],
-  workspaceId: number | null,
+  workspaceId: ComposerScope,
   nodeId?: string | null
 ): Annotation[] =>
   items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId))

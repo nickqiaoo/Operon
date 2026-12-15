@@ -1222,7 +1222,6 @@ app.whenReady().then(async () => {
       newChat: () => sendTrayCommand({ type: 'new-chat' }),
       openNotification: (notification) => sendTrayCommand({ type: 'open-notification', notification }),
       openInbox: () => sendTrayCommand({ type: 'open-inbox' }),
-      openAssistant: () => sendTrayCommand({ type: 'open-assistant' }),
       checkForUpdates: () => void checkForUpdates(),
     },
     isDev ? 'Operon Dev' : 'Operon',

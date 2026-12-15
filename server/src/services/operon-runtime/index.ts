@@ -35,7 +35,6 @@ import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
 import { ensurePluginsLoaded, pluginManager } from './plugins.js'
 import { mcpOAuthService } from './mcp-oauth.js'
 import { availableModels } from './models.js'
-import { DEFAULT_PERMISSION_RULES } from './default-permission-rules.js'
 import { userMcpServersForCli } from '../mcp-config.js'
 import { declareEnvironments, declaredEnvironments, sessionEnvironmentBindings, sshProfile, type DeclaredEnvironment } from '../ssh-environments.js'
 import type { SshEnvironmentProfile, SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
@@ -44,6 +43,7 @@ import { OPERON_SESSION_META } from '../../../../shared/mcp-apps.js'
 const DEFAULT_MODEL_ID = 'anthropic/claude-sonnet-4-6'
 /** What Operon hands a session in `bindings.context`, for the hooks below to read. */
 interface OperonBindingContext {
+  readonly coordinationOnly?: true
   /** A one-shot job: it runs its own prompt without the chat's standing instructions. */
   readonly skipStandingPrompts?: true
   /**
@@ -221,12 +221,9 @@ export function getOperonHarness(): Promise<Harness> {
   return HARNESS
 }
 
-/**
- * The policy and Runner limits every session opens with: Operon's built-in permission rules and
- * no limits. The mode picker sets the mode per session (`setPermissionMode`).
- */
+/** Start without implicit tool exemptions. The mode picker sets permissions per session. */
 function loadWorkspaceSetup(): WorkspaceSetup {
-  return { permission: { rules: [...DEFAULT_PERMISSION_RULES] }, limits: {} }
+  return { permission: { rules: [] }, limits: {} }
 }
 
 async function sshSessionConfig(servers?: RuntimeMcpServers, instructions?: string): Promise<SessionConfig> {
@@ -379,6 +376,9 @@ async function buildHarness(): Promise<Harness> {
       if (ctx.strictIsolation || (ctx.ownEnvironment && !ssh)) {
         return defaultCapabilities({ ownEnvironment: ctx.ownEnvironment, strictIsolation: ctx.strictIsolation, mcp: false })
       }
+      if (operonContext(ctx.bindings.context)?.coordinationOnly) {
+        return defaultCapabilities({ skills: false, mcp: ctx.config.mcp ?? false })
+      }
       await ensurePluginsLoaded()
       if (ctx.config.mcp !== false) await preparePluginAppMounts()
       const localDir = remote ? remote.hostWorkspace : ctx.workDir
@@ -454,6 +454,7 @@ async function buildHarness(): Promise<Harness> {
 /** Options only this provider reads; the others ignore the `operon` block. */
 export interface OperonSessionOptions {
   operon?: {
+    coordinationOnly?: boolean
     /** With an SSH root: the directory on this machine that MCP clients and plugins run in. */
     hostWorkspace?: string
     /** The environments a NEW session declares besides its root; a resumed one keeps its declaration. */
@@ -484,6 +485,7 @@ async function sessionSetup(config: SessionConfig, operon: OperonSessionOptions[
   const environments = sessionEnvironmentBindings(operon?.sshEnvironment, declared)
   const extraTools = operon?.tools?.length ? { extraTools: operon.tools } : undefined
   const context: OperonBindingContext = {
+    ...(operon?.coordinationOnly && { coordinationOnly: true }),
     ...(operon?.standingPrompts === false && { skipStandingPrompts: true }),
     ...remoteRootContext(!!operon?.sshEnvironment, operon?.hostWorkspace),
     ...(operon?.chatId !== undefined && { chatId: operon.chatId }),
@@ -583,7 +585,8 @@ export class OperonRuntimeProvider implements RuntimeProviderFactory<SessionOpti
     this.currentModeId = modeId
     if (params.effort !== undefined) this.currentThinkingLevel = params.effort
 
-    const session = await this.openSession(params.resume, params.cwd, params.mcpServers, params.instructions, params.operon)
+    const options = params.coordinationOnly ? { ...params.operon, coordinationOnly: true, standingPrompts: false as const } : params.operon
+    const session = await this.openSession(params.resume, params.cwd, params.mcpServers, params.instructions, options)
     session.setModel(modelRef(modelId))
     session.setPermissionMode(MODE_TO_PERMISSION[modeId] ?? 'manual')
     // Only the models that advertise the level will surface it in the picker, so a

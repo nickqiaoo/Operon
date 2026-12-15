@@ -55,7 +55,7 @@ export function isBrokerConnected(): boolean {
   return brokerCredentials() !== null
 }
 
-async function brokerFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function brokerFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const creds = brokerCredentials()
   if (!creds) {
     throw new BrokerError(401, 'saas_not_connected', 'Sign in on the Remote tab first.')

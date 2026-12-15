@@ -1,15 +1,16 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Loader2 } from "lucide-react"
 import { FormattedMessage } from "react-intl"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
 import { aiUsageKeys } from "@/lib/chat-queries"
 import { providerKeys, useAntigravityAuthStatus } from "@/lib/provider-queries"
 
 type AccountAction = "login" | "logout" | "switch"
 
 export function AntigravityAccountActions() {
+    const api = useChatApi()
     const queryClient = useQueryClient()
     const status = useAntigravityAuthStatus()
 

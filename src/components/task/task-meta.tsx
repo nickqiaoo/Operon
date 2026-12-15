@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { openExternalUrl } from '@/lib/open-external'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
-import { useProjectStore } from '@/stores/project-store'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
 import type { Agent, AgentSession } from '@/types/channel'
 import type { TaskStatus, TaskPriority, TaskLabel, TaskPullRequest } from '@/types/task'
 
@@ -83,19 +83,25 @@ export function LabelChip({ label }: { label: TaskLabel }) {
  * Whether the board in view mixes projects. Task numbers restart at #1 in every
  * project, so a mixed board has to say whose #12 it is.
  */
-export const TaskScopeContext = createContext<{ mixed: boolean }>({ mixed: false })
+export const TaskScopeContext = createContext<{ mixed: boolean; nodeId?: string; machine?: string }>({ mixed: false })
 
-export function useProjectName(projectId: number): string | null {
-  return useProjectStore((s) => s.projects.find((p) => p.id === projectId)?.name ?? null)
+export function useProjectName(projectId: number, nodeId?: string): string | null {
+  return useProjectStore((s) => projectsOn(s, nodeId).find((p) => p.id === projectId)?.name ?? null)
 }
 
 /** `#12`, or `operon #12` on a board that mixes projects. */
-export function TaskRef({ projectId, number, className }: { projectId: number; number: number; className?: string }) {
-  const { mixed } = useContext(TaskScopeContext)
-  const projectName = useProjectName(projectId)
+export function TaskRef({ projectId, number, className, source }: {
+  projectId: number; number: number; className?: string; source?: { nodeId?: string; label: string }
+}) {
+  const scope = useContext(TaskScopeContext)
+  const { mixed } = scope
+  const machine = source?.label ?? scope.machine
+  const projectName = useProjectName(projectId, source?.nodeId ?? scope.nodeId)
   return (
     <span className={cn('inline-flex min-w-0 items-center gap-1 tabular-nums', className)}>
-      {mixed && projectName && <span className="truncate">{projectName}</span>}
+      {(machine || (mixed && projectName)) && (
+        <span className="truncate" title={[machine, projectName].filter(Boolean).join(' · ')}>{[machine, mixed && projectName].filter(Boolean).join(' · ')}</span>
+      )}
       <span className="shrink-0">#{number}</span>
     </span>
   )
@@ -143,7 +149,7 @@ export function AssigneeAvatar({
   const status = agentStatus(sessions, agent.id, projectId)
   return (
     <span className="relative inline-flex shrink-0" title={`${agent.name} · ${status}`}>
-      <AgentAvatar provider={agent.provider} size={size} />
+      <AgentAvatar agent={agent} size={size} />
       <span
         className={cn(
           'absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-background',

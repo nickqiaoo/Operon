@@ -1,10 +1,12 @@
-import { useState } from "react"
+import { LoadFailed } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
+import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl, type MessageDescriptor } from "react-intl"
 import { AlertCircle, Check, Loader2, Plus, Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
 import { useDraft } from "@/hooks/useDraft"
-import { setSettingsData, settingsKeys, useSpecRoleSettings } from "@/lib/settings-queries"
+import { settingsKeys, useSpecRoleSettings } from "@/lib/settings-queries"
 import { SeatPicker } from "@/components/spec/SeatPicker"
 import type { SpecRoleSettings, SpecSeat } from "@shared/spec"
 import { useRowKeys } from "@/hooks/useRowKeys"
@@ -62,7 +64,9 @@ function sameSettings(a: SpecRoleSettings, b: SpecRoleSettings): boolean {
 const NO_AVAILABLE: string[] = []
 const NO_ROLES: SpecRoleSettings = {}
 
-export function SpecSettings() {
+export function SpecSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const settingsQuery = useSpecRoleSettings()
   const loading = settingsQuery.isPending && !settingsQuery.isError
@@ -72,6 +76,8 @@ export function SpecSettings() {
   const available = settingsQuery.data?.available ?? NO_AVAILABLE
   const saved = settingsQuery.data?.roles ?? NO_ROLES
   const [draft, setDraft, resetDraft] = useDraft(saved)
+  const edited = !sameSettings(draft, saved)
+  useEffect(() => { onDirtyChange?.(edited) }, [edited, onDirtyChange])
   const [saving, setSaving] = useState(false)
   const [justSaved, flashJustSaved] = useTransientFlag(1500)
   const auto = intl.formatMessage({ id: "spec.settings.auto", defaultMessage: "Automatic" })
@@ -82,7 +88,7 @@ export function SpecSettings() {
     try {
       // An unpicked candidate slot is not a choice: drop it.
       const { roles } = await api.specSaveRoleSettings({ ...draft, candidates: (draft.candidates ?? []).filter((c) => c?.providerId) })
-      setSettingsData(settingsKeys.specRoles(), { roles, available })
+      queryClient.setQueryData(settingsKeys.specRoles(), { roles, available })
       resetDraft()
       flashJustSaved()
     } catch (e) {
@@ -109,6 +115,8 @@ export function SpecSettings() {
       return { ...d, candidates: next }
     })
   }
+
+  if (settingsQuery.isLoadingError) return <LoadFailed retry={settingsQuery.refetch} />
 
   return (
     <div className="space-y-4 settings-section">
@@ -169,7 +177,7 @@ export function SpecSettings() {
           {ROLES.slice(2).map(roleField)}
 
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => void save()} disabled={saving || sameSettings(draft, saved)}>
+            <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => void save()} disabled={saving || !edited}>
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : justSaved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
               {justSaved ? <FormattedMessage id="common.saved" defaultMessage="Saved" /> : <FormattedMessage id="common.save" defaultMessage="Save" />}
             </Button>

@@ -25,7 +25,7 @@ const task: TaskListItem = {
   id: 25, projectId: 1, number: 25, title: 'Reading time', description: '', attachments: [], workspaceMode: 'new', pullRequest: null,
   status: 'in_progress', priority: 0, assignedAgentId: null, parentTaskId: null,
   sourceChannelId: null, sourceMessageId: null, branchName: 'spec-25', workspaceId: 2,
-  bindingId: null, specStage: 'grounding', blockedBy: null, createdBy: 'agent',
+  executionChatId: null, specStage: 'grounding', blockedBy: null, createdBy: 'agent',
   archivedAt: null, createdAt: 0, updatedAt: 0, labels: [],
 }
 const project: Project = {
@@ -126,7 +126,7 @@ describe('global task navigation sync', () => {
   it('ignores shared-workspace tasks, and refreshes once for a sub-task session that may nest', () => {
     const shared = { ...task, id: 30, specStage: null, workspaceMode: 'shared' as const, workspaceId: 2 }
     expect(taskChangesProjectTree(shared, [project])).toBe(false)
-    const child = { ...task, id: 31, specStage: null, parentTaskId: 30, workspaceId: 9, bindingId: 4 }
+    const child = { ...task, id: 31, specStage: null, parentTaskId: 30, workspaceId: 9, executionChatId: 4 }
     expect(taskChangesProjectTree(child, [project])).toBe(true)
     // Once asked about, an unlisted session does not re-read the tree on every update.
     expect(taskChangesProjectTree({ ...child, workspaceMode: 'shared' }, [project])).toBe(false)
