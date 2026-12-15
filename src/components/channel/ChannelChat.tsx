@@ -4,9 +4,9 @@ import { ArrowLeft, Users, ChevronDown, Hash, X } from 'lucide-react'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { MentionPicker, detectMentionToken, useMentionMatches, useMentionState } from './MentionPicker'
 import type { Agent } from '@/types/channel'
-import { useChannelStore } from '@/stores/channel-store'
+import { useScopedChannelStore } from '@/stores/channel-store'
 import { taskNumbersIn } from '@/lib/task-mentions'
-import { useTaskStore } from '@/stores/task-store'
+import { useScopedTaskStore } from '@/stores/task-store'
 import type { TaskListItem } from '@/types/task'
 import { useChannel } from '@/hooks/useChannel'
 import { useAutoMarkRead, useChannelThreadMap, useChannelUnreadMap, useChannelWaitingSessions, useChannelWorkingAgents } from '@/lib/channel-queries'
@@ -100,12 +100,12 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     window.localStorage.setItem(THREAD_PANEL_WIDTH_KEY, String(threadWidth))
   }, [threadWidth])
 
-  const agents = useChannelStore((s) => s.agents)
-  const channels = useChannelStore((s) => s.channels)
-  const members = useChannelStore((s) => s.members)
-  const threadRootId = useChannelStore((s) => s.threadRootId)
-  const setThreadRootId = useChannelStore((s) => s.setThreadRootId)
-  const loadMembers = useChannelStore((s) => s.loadMembers)
+  const agents = useScopedChannelStore((s) => s.agents)
+  const channels = useScopedChannelStore((s) => s.channels)
+  const members = useScopedChannelStore((s) => s.members)
+  const threadRootId = useScopedChannelStore((s) => s.threadRootId)
+  const setThreadRootId = useScopedChannelStore((s) => s.setThreadRootId)
+  const loadMembers = useScopedChannelStore((s) => s.loadMembers)
   const channel = channels.find((c) => c.id === channelId) ?? null
   const channelMembers = members[channelId] ?? []
   const memberAgents = useMemo(
@@ -150,7 +150,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   // text links as `#Task N` in this channel's project (an agent reporting a task it
   // created or updated). The store holds the board's tasks, which the page around
   // this keeps loaded for every project.
-  const tasks = useTaskStore((s) => s.tasks)
+  const tasks = useScopedTaskStore((s) => s.tasks)
   const projectId = channel?.projectId ?? null
   const tasksByMessage = useMemo(() => {
     const map = new Map<number, TaskListItem[]>()
@@ -683,7 +683,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                   onBlur={() => setMention((s) => ({ ...s, open: false }))}
                   placeholder={intl.formatMessage({ id: 'channel.inputPlaceholder', defaultMessage: 'Message this channel... (type @ to mention)' })}
                   rows={1}
-                  className={`${COMPOSER_TEXTAREA_CLASS} min-w-0 field-sizing-content`}
+                  className={COMPOSER_TEXTAREA_CLASS}
                 />
                 <ComposerSendButton disabled={!canSend} onClick={() => void handleSend()} />
               </ComposerFrame>}
@@ -762,21 +762,19 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
 
 const STACK_DISC = 'bg-muted ring-2 ring-background transition-[box-shadow] group-hover/members:ring-secondary-hover'
 
-function MemberStack({ agents }: { agents: { id: number; provider: string }[] }) {
+function MemberStack({ agents }: { agents: Agent[] }) {
   const visible = agents.slice(0, 3)
   const extra = agents.length - visible.length
   if (agents.length === 0) return null
   return (
-    // Overlapped like a face pile. Bare logos have nothing to stack, so this one
-    // place gives each a muted disc; the ring is the cut-out between discs and
-    // follows the button's hover fill so it never shows as a mismatched halo.
+    // Separate overlapping avatars with a ring that follows the button hover fill.
     <div className="flex items-center -space-x-1.5">
       {visible.map((a) => (
         <AgentAvatar
           key={a.id}
-          provider={a.provider}
+          agent={a}
           size="sm"
-          className={`${STACK_DISC} [&>img]:size-3.5 [&>svg]:size-3.5`}
+          className={`${STACK_DISC} [&>svg]:size-5`}
         />
       ))}
       {extra > 0 && (

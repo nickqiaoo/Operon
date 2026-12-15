@@ -185,6 +185,77 @@ afterEach(() => {
 const relay = (pathAndQuery: string, init?: RequestInit) => apps[origin].request(`/api/remote/${target}${pathAndQuery}`, init)
 
 describe('another machine as this one\'s server (/api/remote)', () => {
+  it('links, reads and revokes a remote project thread using the authenticated encrypted tunnel', async () => {
+    const { CoordinatorService } = await import('./coordinator/service.js')
+    const { attach, reconcile } = await import('./coordinator/remote.js')
+    const remote = new SqliteStorage(path.join(root, 'remote-thread.sqlite'))
+    try {
+      const host = new DelegationHost(remote)
+      host.setAccepting(true)
+      apps[target].route('/api/delegations', delegationRoutes(host, remote.coordinators))
+      const service = new CoordinatorService(storage.coordinators, origin)
+      const logicalProjectId = crypto.randomUUID()
+      const project = service.store.create(origin, { logicalProjectId, name: 'Studio', providerId: 'codex', model: 'default' })
+      const parent = project.coordinatorRef.chatId
+      const chatId = remote.createChat({ tp: 'chat', providerId: 'codex', title: 'Air private title', updatedAt: Date.now() })
+      expect(chatId).toBe(parent)
+      const linkId = crypto.randomUUID()
+      await attach(service.store, origin, logicalProjectId, { kind: 'chat', id: chatId, nodeId: target }, linkId)
+      expect((await service.workAll(parent)).items).toMatchObject([{
+        linkId, chat: { chatId, nodeId: target }, title: 'Air private title', allowed: ['inspect', 'send'],
+      }])
+      expect(JSON.stringify(forwarded)).not.toContain(linkId)
+      expect(JSON.stringify(forwarded)).not.toContain(logicalProjectId)
+      online[target] = false
+      expect((await service.workAll(parent)).unavailableNodes).toEqual([target])
+      service.store.write(() => service.store.unlink(origin, logicalProjectId, linkId))
+      await reconcile(service.store, origin)
+      expect(remote.coordinators.wakes.thread(target, chatId)?.linkId).toBe(linkId)
+      online[target] = true
+      await reconcile(service.store, origin)
+      expect(remote.coordinators.wakes.thread(target, chatId)).toBeUndefined()
+      expect(remote.getChatMeta(chatId)?.title).toBe('Air private title')
+    } finally {
+      remote.close()
+    }
+  })
+
+  it('keeps same-number board tasks in their owning databases through the encrypted relay', async () => {
+    const { taskRoutes } = await import('../routes/task.js')
+    const remote = new SqliteStorage(path.join(root, 'remote-board.sqlite'))
+    try {
+      const localRepo = storage.createProject({ name: 'Home', rootPath: root })
+      const remoteRepo = remote.createProject({ name: 'Office', rootPath: root })
+      expect(remoteRepo.id).toBe(localRepo.id)
+      const local = storage.taskCreate({ projectId: localRepo.id, title: 'Home draft' })
+      apps[origin].route('/api/tasks', taskRoutes(storage))
+      apps[target].route('/api/tasks', taskRoutes(remote))
+      const write = (path: string, method: string, body: object) => relay(path, {
+        method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      const created = await write('/tasks', 'POST', { projectId: remoteRepo.id, title: 'Office draft' })
+      expect(await created.json()).toMatchObject({ task: { id: local.id, title: 'Office draft' } })
+      const route = '/tasks/' + local.id
+      expect((await write(route, 'PATCH', { priority: 3 })).status).toBe(200)
+      expect((await write(route + '/comments', 'POST', { body: 'For the office only' })).status).toBe(200)
+      expect(await (await relay('/tasks?includeArchived=1')).json()).toMatchObject({
+        tasks: [{ id: local.id, title: 'Office draft', priority: 3 }],
+      })
+      expect(remote.taskDetail(local.id)?.activity.some(a => a.body === 'For the office only')).toBe(true)
+      expect(storage.taskDetail(local.id)?.activity.some(a => a.body === 'For the office only')).toBe(false)
+      expect(storage.taskGet(local.id)).toMatchObject({ title: 'Home draft', priority: 0 })
+      accepting[target] = false
+      expect((await write(route, 'PATCH', { priority: 4 })).status).toBe(403)
+      accepting[target] = true
+      online[target] = false
+      expect((await write(route, 'PATCH', { priority: 4 })).status).toBe(503)
+      expect(remote.taskGet(local.id)?.priority).toBe(3)
+      expect(storage.taskGet(local.id)?.priority).toBe(0)
+    } finally {
+      remote.close()
+    }
+  })
+
   it('replays the request there and answers with its response', async () => {
     const res = await relay('/echo/a?x=1&token=local-secret', {
       method: 'PUT', headers: { 'content-type': 'text/plain' }, body: 'hello',

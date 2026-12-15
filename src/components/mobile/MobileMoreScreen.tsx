@@ -33,7 +33,7 @@ const THEME_LABELS = defineMessages({
  * Catch-all surface: appearance, full settings (reuses the desktop
  * {@link SettingsPage} overlay) and workspace/automation entries.
  */
-export function MobileMoreScreen() {
+export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   const intl = useIntl()
   const topInset = useMobileTopInset()
   const contentBottom = useMobileContentBottom()
@@ -118,6 +118,12 @@ export function MobileMoreScreen() {
     // No header: machine, appearance and settings are not about the current
     // project, and the inbox is a tab away. The page just clears the status bar.
     <div className="flex h-full flex-col" style={{ paddingTop: topInset }}>
+      <header className="flex h-14 shrink-0 items-center gap-2 px-2">
+        <button onClick={onBack} aria-label="Back" className="grid size-11 place-items-center rounded-full active:bg-muted">
+          <ArrowLeft className="size-5" />
+        </button>
+        <h1 className="text-lg font-semibold">Account and settings</h1>
+      </header>
       <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: contentBottom }}>
       <div className="space-y-6 p-4">
         {!privacyOpen && <>

@@ -2,7 +2,7 @@
 // Project-level tasks live on the project, carry description/priority/labels,
 // and own an activity feed.
 
-import type { BindingStatus } from './agent-binding.js'
+import type { ScopedChatStatus } from './scoped-chat.js'
 import type { SpecProgress, SpecStage, SpecTicketState } from './spec.js'
 
 export type TaskStatus = 'todo' | 'in_progress' | 'needs_input' | 'in_review' | 'done' | 'cancelled'
@@ -72,7 +72,7 @@ export interface Task {
   assignedAgentId: number | null
   assignedAgent?: TaskAgentSummary | null
   /** The task's own session, or an active ticket session for a Spec parent. */
-  executionStatus?: BindingStatus | null
+  executionStatus?: ScopedChatStatus | null
   executionAgent?: TaskAgentSummary | null
   parentTaskId: number | null
   sourceChannelId: number | null
@@ -81,7 +81,7 @@ export interface Task {
   sourceMessageId: number | null
   branchName: string | null
   workspaceId: number | null
-  bindingId: number | null
+  executionChatId: number | null
   /** OperonSpec parent: where the spec stands (from spec_runs); null for every other task. */
   specStage: SpecStage | null
   /** OperonSpec ticket: sibling task ids that must finish before this one can start. */
@@ -214,7 +214,7 @@ export interface TaskDetail extends Task {
    * channel session of the same agent — the UI uses this to decide whether the
    * task is actually running and whether to offer Dispatch.
    */
-  executionStatus?: BindingStatus | null
+  executionStatus?: ScopedChatStatus | null
 }
 
 export interface CreateTaskInput {
@@ -253,7 +253,7 @@ export interface UpdateTaskInput {
   parentTaskId?: number | null
   branchName?: string | null
   workspaceId?: number | null
-  bindingId?: number | null
+  executionChatId?: number | null
   labelIds?: number[]
 }
 

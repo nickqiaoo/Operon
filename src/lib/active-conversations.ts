@@ -1,6 +1,7 @@
 import type { EditorTab } from "@/types/editor"
 import type { Notification } from "@/types/notification"
 import { isAssistantNotification } from "@/types/notification"
+import { chatKey, chatRefFromTabId, chatRefOfTab, localChat, type ChatKey } from "@/lib/chat-ref"
 
 /**
  * The sidebar's Active list: one row per conversation in play, across every
@@ -31,6 +32,10 @@ export interface RecentChat {
 }
 
 export interface ActiveEntry {
+  nodeId?: string
+  machine?: string
+  offline?: boolean
+  syncedAt?: number
   key: string
   group: ActiveGroup
   chatId?: number
@@ -97,6 +102,37 @@ export function chatIdOfTab(tab: EditorTab): number | undefined {
   if (tab.chatId != null) return tab.chatId
   const match = /^chat:(\d+)$/.exec(tab.id)
   return match ? Number(match[1]) : undefined
+}
+
+/** The tab-holding part of the editor store a chat-to-tab lookup reads. */
+export interface TabBuckets {
+  tabs: EditorTab[]
+  workspaceStates: Record<string, { tabs: EditorTab[] }>
+}
+
+let tabIndexCache: { tabs: EditorTab[]; states: TabBuckets["workspaceStates"]; index: Map<ChatKey, string> } | null = null
+
+/**
+ * Which tab shows each conversation, built once per change to the tabs and
+ * shared by every row that asks, instead of each row scanning every bucket.
+ * The current workspace's tabs win over other buckets; side chats never
+ * count. A remote chat matches only a tab of its machine, a local chat only a
+ * tab with no machine, so a remote chat 12 never finds this machine's chat 12.
+ */
+export function chatTabIndex(state: TabBuckets): Map<ChatKey, string> {
+  if (tabIndexCache?.tabs === state.tabs && tabIndexCache.states === state.workspaceStates) return tabIndexCache.index
+  const index = new Map<ChatKey, string>()
+  const add = (tab: EditorTab) => {
+    if (tab.type !== "chat" || tab.isSideChat) return
+    const remote = chatRefOfTab(tab) ?? chatRefFromTabId(tab.id)
+    const local = tab.nodeId ? undefined : chatIdOfTab(tab)
+    const key = remote?.nodeId ? chatKey(remote) : local != null ? chatKey(localChat(local)) : undefined
+    if (key && !index.has(key)) index.set(key, tab.id)
+  }
+  state.tabs.forEach(add)
+  for (const bucket of Object.values(state.workspaceStates)) bucket.tabs.forEach(add)
+  tabIndexCache = { tabs: state.tabs, states: state.workspaceStates, index }
+  return index
 }
 
 interface Candidate {

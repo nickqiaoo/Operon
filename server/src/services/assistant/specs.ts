@@ -41,7 +41,7 @@ function textOf(result: string | ToolResult): string {
   return result.text
 }
 
-export function createAssistantSpecs(storage: TaskBoardStorage, card: (spec: AssistantSpecCard) => void): AssistantSpecs {
+export function createAssistantSpecs(storage: TaskBoardStorage, card?: (spec: AssistantSpecCard) => void, botChatId?: number): AssistantSpecs {
   const chats = () => {
     const found = getChatStorage()
     if (!found) throw new Error('Chats are not available yet.')
@@ -53,7 +53,8 @@ export function createAssistantSpecs(storage: TaskBoardStorage, card: (spec: Ass
     const task = storage.taskGetByNumber(projectId, number)
     if (!task) throw new Error(`Task #${number} is not on project ${projectId}'s board.`)
     const sourceChatId = task.sourceChatId
-    if (sourceChatId == null || !chats().getChatMeta(sourceChatId)?.metadata?.assistantSpec) {
+    const source = sourceChatId == null ? undefined : chats().getChatMeta(sourceChatId)?.metadata?.assistantSpec
+    if (sourceChatId == null || !source || source.projectId !== projectId || source.botChatId !== botChatId) {
       throw new Error(`Spec #${number} was not started here; the user answers it in the conversation it was started from.`)
     }
     return new TaskBoardService(storage, projectId, sourceChatId)
@@ -69,7 +70,7 @@ export function createAssistantSpecs(storage: TaskBoardStorage, card: (spec: Ass
         providerId,
         ...(model === 'default' ? {} : { model }),
         updatedAt: Date.now(),
-        metadata: { assistantSpec: { projectId } },
+        metadata: { assistantSpec: { projectId, botChatId } },
       })
       const agent = getOrCreateWorkspaceAssistant(storage, { provider: providerId, ...(model === 'default' ? {} : { model }) })
       const result = await new TaskBoardService(storage, projectId, chatId)
@@ -80,6 +81,7 @@ export function createAssistantSpecs(storage: TaskBoardStorage, card: (spec: Ass
         throw new Error(result.text)
       }
       const { taskId, taskNumber, title: taskTitle } = result.structured
+      if (!card) return result.text
       card({ projectId, taskId, taskNumber, title: taskTitle })
       return `${result.text}\nThe user sees a card for it in this thread. You get a "[Spec update]" notice when it needs them; end your turn rather than polling.`
     },
@@ -88,7 +90,8 @@ export function createAssistantSpecs(storage: TaskBoardStorage, card: (spec: Ass
       return textOf(await asSource(projectId, task).answerSpecQuestions(task, answers))
     },
     async status(projectId, task) {
-      return textOf(await new TaskBoardService(storage, projectId).specStatus(task))
+      const board = botChatId ? asSource(projectId, task) : new TaskBoardService(storage, projectId)
+      return textOf(await board.specStatus(task))
     },
     async switchAgent(projectId, task, input) {
       return textOf(await asSource(projectId, task).specSwitchAgent(task, input))

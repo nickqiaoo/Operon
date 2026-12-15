@@ -12,6 +12,9 @@ const EDIT_TOOL_NAMES = new Set(['edit', 'replace'])
 const WRITE_TOOL_NAMES = new Set(['write', 'write_file'])
 
 export interface StreamConsumerOptions {
+  canSend?:()=>boolean
+  allowDiff?:boolean
+  deferred?:boolean
   provider: IMProvider
   ref: ChannelRef
   channelKey: string
@@ -52,7 +55,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
   try {
     await showStatus('⏳ Working...')
     for await (const event of fullStream) {
-      if (signal.aborted) break
+      if (signal.aborted || options.canSend?.()===false) break
 
       switch (event.type) {
         case 'text-delta': {
@@ -93,12 +96,12 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
           latestToolText = formatToolCall(event.toolName, event.input)
           await showStatus(latestToolText)
 
-          if (diffPreviewService.isEnabled()) {
+          if (options.allowDiff!==false && diffPreviewService.isEnabled()) {
             const pendingDiffInput = capturePendingDiff(event.toolName, event.input)
             if (pendingDiffInput) {
               diffPreviewService.upload(channelKey, pendingDiffInput)
                 .then((preview) => {
-                  if (preview) return provider.sendDiffPreview(ref, preview)
+                  if (preview && options.canSend?.()!==false) return provider.sendDiffPreview(ref, preview)
                 })
                 .catch((err) => {
                   console.error('[Interactive:Diff] preview failed:',
@@ -144,7 +147,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
 
         case 'finish': {
           if (textSoFar.trim()) {
-            await writer.finish(textSoFar)
+            if(!options.deferred) await writer.finish(textSoFar)
             textSoFar = ''
           }
           finalized = true
@@ -157,6 +160,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
         }
 
         case 'error': {
+          if (options.deferred) break
           const errorText = String(event.error ?? 'Unknown error')
           console.error(`[Interactive:Stream] error: ${errorText}`)
           await provider.send(ref, `❌ **Error**: ${errorText}`)
@@ -176,7 +180,7 @@ export async function consumeFullStream(options: StreamConsumerOptions): Promise
     }
   } finally {
     if (!signal.aborted && !finalized && textSoFar.trim()) {
-      await writer.finish(textSoFar).catch(() => '')
+      if(!options.deferred) await writer.finish(textSoFar).catch(() => '')
     }
     if (statusMessageId) {
       await provider.deleteToolNotification(ref, statusMessageId).catch((err: unknown) => {

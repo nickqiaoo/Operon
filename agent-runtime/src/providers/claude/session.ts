@@ -115,6 +115,7 @@ function buildQueryOptions(
     enableFileCheckpointing: settings.enableFileCheckpointing,
     allowDangerouslySkipPermissions: settings.allowDangerouslySkipPermissions,
     allowedTools: settings.allowedTools,
+    ...(settings.coordinationOnly ? { tools: ['AskUserQuestion'], strictMcpConfig: true } : {}),
     // A running sub-agent's card shows what it is doing; the summary is a cheap
     // fork on the sub-agent's own prompt cache, roughly every 30s.
     agentProgressSummaries: true,

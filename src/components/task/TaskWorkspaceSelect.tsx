@@ -1,7 +1,8 @@
 import { useIntl } from 'react-intl'
 import { ExternalLink, FolderGit2, GitBranchPlus } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { useProjectStore } from '@/stores/project-store'
+import { useChatNodeId } from '@/lib/chat-api-context'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
 import { cn } from '@/lib/utils'
 import type { TaskWorkspaceMode } from '@/types/task'
 
@@ -89,9 +90,10 @@ export function TaskWorkspaceLabel({
 
 /** The name of the workspace a task runs in, from the sidebar's project list. */
 export function useWorkspaceName(workspaceId: number | null): string | null {
+  const nodeId = useChatNodeId()
   return useProjectStore((s) => {
     if (workspaceId == null) return null
-    for (const project of s.projects) {
+    for (const project of projectsOn(s, nodeId)) {
       const ws = project.workspaces.find((w) => w.id === workspaceId)
       if (ws) return ws.name
     }

@@ -11,7 +11,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { useTaskStore } from '@/stores/task-store'
+import { useStore } from 'zustand'
+import { toast } from 'sonner'
+import { ChatApiProvider } from '@/lib/chat-api-context'
+import { boardKey, type BoardSource, type BoardTask } from '@/lib/machine-task-queries'
+import { LOCAL_NODE } from '@/lib/chat-ref'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { TaskStoreContext, useTaskStore } from '@/stores/task-store'
 import { useChannelStore } from '@/stores/channel-store'
 import { TaskListView } from './TaskListView'
 import { TaskBoardView } from './TaskBoardView'
@@ -26,20 +32,28 @@ import {
 } from '@/types/task'
 import { STATUS_MESSAGES, priorityMessage } from './task-i18n'
 import { toastTaskError } from './task-error-toast'
-import type { TaskListItem, TaskStatus, TaskPriority } from '@/types/task'
+import type { TaskStatus, TaskPriority } from '@/types/task'
 import type { SpecChatRef } from '@shared/spec'
 
+const NO_BOARDS: BoardSource[] = []
 interface TasksPageProps {
+  onDetailChange?: (open: boolean) => void
+  pendingScope?: boolean
+  linkedTaskIds?: ReadonlySet<number>
+  boards?: BoardSource[]
+  machine?: string
+  localLabel?: string
   /** Show one project's tasks, or null for every project's. The tasks themselves
    *  are loaded (and kept live) by the page around this one, for every project. */
   projectFilter: number | null
-  onOpenWorkspace?: (workspaceId: number) => void
+  onOpenWorkspace?: (workspaceId: number, nodeId?: string) => void
   /** Opens a conversation a task links to (a spec's agents and tickets). */
   onOpenChat?: (chat: SpecChatRef) => void
   /** A task captured from a channel message links back to it. */
-  onOpenChannel?: (channelId: number, messageId: number | null) => void
+  onOpenChannel?: (channelId: number, messageId: number | null, nodeId?: string) => void
   /** Deep-link target (e.g. from an inbox notification): open this task's detail
    *  once, after the initial load. Cleared via {@link onInitialTaskConsumed}. */
+  initialTaskNode?: string
   initialTaskId?: number | null
   onInitialTaskConsumed?: () => void
   /** Pinned at the toolbar's end, outside the part that scrolls on phones (the channels button). */
@@ -71,39 +85,69 @@ export interface TaskViewControls {
   showArchived: boolean
 }
 
-export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenChannel, initialTaskId, onInitialTaskConsumed, toolbarEnd, initialView = 'board', showNewTask = true, controls, listTopOffset, listBottomOffset }: TasksPageProps) {
+export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards = NO_BOARDS, machine = LOCAL_NODE, localLabel = '', projectFilter, onOpenWorkspace, onOpenChat, onOpenChannel, initialTaskNode, initialTaskId, onInitialTaskConsumed, toolbarEnd, initialView = 'board', showNewTask = true, controls, listTopOffset, listBottomOffset }: TasksPageProps) {
   const intl = useIntl()
-  const allTasks = useTaskStore((s) => s.tasks)
-  const projects = useProjectStore((s) => s.projects)
-  const projectsLoaded = useProjectStore((s) => s.projectsLoaded)
-  const mixed = projectFilter == null
-  const tasks = useMemo(() => {
-    if (!mixed) return allTasks.filter((t) => t.projectId === projectFilter)
-    // A removed project's tasks stay in the database with nowhere to go; leave them out.
-    if (!projectsLoaded) return allTasks
-    const live = new Set(projects.map((p) => p.id))
-    return allTasks.filter((t) => live.has(t.projectId))
-  }, [allTasks, mixed, projectFilter, projects, projectsLoaded])
-  const detail = useTaskStore((s) => s.detail)
-  const detailPending = useTaskStore((s) => s.detailPending)
-  const loading = useTaskStore((s) => s.loading)
-  const openDetail = useTaskStore((s) => s.openDetail)
-  const closeDetail = useTaskStore((s) => s.closeDetail)
-  const update = useTaskStore((s) => s.update)
-  const dispatch = useTaskStore((s) => s.dispatch)
+  const localTasks = useTaskStore((s) => s.tasks)
+  const localLoading = useTaskStore((s) => s.loading)
+  const localFailed = useTaskStore((s) => s.loadFailed)
+  const localSynced = useTaskStore((s) => s.syncedAt)
+  const localDetailId = useTaskStore((s) => s.detailPending?.id ?? s.detail?.id)
   const agents = useChannelStore((s) => s.agents)
   const sessions = useChannelStore((s) => s.sessions)
-  const assignees = useMemo(() => {
-    const known = new Map(agents.map((a) => [a.id, { id: a.id, name: a.name, provider: a.provider }]))
-    for (const task of tasks) {
-      if (task.assignedAgent) known.set(task.assignedAgent.id, task.assignedAgent)
+  const projects = useProjectStore((s) => s.projects)
+  const projectsLoaded = useProjectStore((s) => s.projectsLoaded)
+  const remoteProjects = useProjectStore((s) => s.remoteProjects)
+  const mixed = projectFilter == null
+  const local = useMemo<BoardSource>(() => ({
+    label: boards.length || localFailed ? localLabel : '', store: useTaskStore, agents, online: !localFailed, syncedAt: localSynced, loading: localLoading,
+  }), [boards.length, localLabel, agents, localLoading, localFailed, localSynced])
+  const sources = useMemo(() => [local, ...boards].filter(b =>
+    machine === 'all' || (b.nodeId ?? LOCAL_NODE) === machine), [machine, local, boards])
+  const tasks = useMemo(() => sources.flatMap(source => {
+    const remote = source.nodeId ? remoteProjects[source.nodeId] : undefined
+    const rows = source.nodeId ? source.store.getState().tasks : localTasks
+    const loaded = source.nodeId ? remote?.loaded && !remote.error : projectsLoaded
+    const live = new Set((source.nodeId ? remote?.projects ?? [] : projects).map(p => p.id))
+    return rows.filter(t => linkedTaskIds ? linkedTaskIds.has(t.id) : mixed ? !loaded || live.has(t.projectId) : t.projectId === projectFilter)
+      .map(task => ({ ...task, source }))
+  }), [linkedTaskIds, localTasks, sources, mixed, projectFilter, projects, projectsLoaded, remoteProjects])
+  const loading = pendingScope || sources.some(s => s.loading)
+  const [detailNode, setDetailNode] = useState<string>()
+  const active = localDetailId == null ? boards.find(b => b.nodeId === detailNode) ?? local : local
+  const detail = useStore(active.store, s => s.detail)
+  const detailPending = useStore(active.store, s => s.detailPending)
+  const detailOpen = detail != null || detailPending != null
+  useEffect(() => { onDetailChange?.(detailOpen) }, [detailOpen, onDetailChange])
+  const closeDetail = useStore(active.store, s => s.closeDetail)
+  const open = (source: BoardSource, taskId: number) => {
+    if (!source.online) {
+      toast.error(intl.formatMessage({ id: 'board.unavailable', defaultMessage: '{name} is unavailable' }, { name: source.label }))
+      return
     }
+    if (source.store !== active.store) closeDetail()
+    setDetailNode(source.nodeId)
+    void source.store.getState().openDetail(taskId)
+  }
+  const openRow = (task: BoardTask) => open(task.source, task.id)
+  const assignees = useMemo(() => {
+    const known = new Map<string, { key: string; name: string; provider: string; id: number; nodeId?: string }>()
+    function add(source: BoardSource, agent: { id: number; name: string; provider: string }) {
+      const key = boardKey(source.nodeId, agent.id)
+      const name = sources.length > 1 ? agent.name + ' · ' + source.label : agent.name
+      known.set(key, { key, nodeId: source.nodeId, id: agent.id, name, provider: agent.provider })
+    }
+    for (const source of sources) for (const agent of source.agents) add(source, agent)
+    for (const task of tasks) if (task.assignedAgent) add(task.source, task.assignedAgent)
     return [...known.values()]
-  }, [agents, tasks])
+  }, [sources, tasks])
   // The board first (on a desktop): where everything stands at a glance is what the page is opened for.
   const [ownView, setView] = useState<ViewMode>(initialView)
   const [ownGroupBy, setGroupBy] = useState<GroupBy>('status')
-  const [showNew, setShowNew] = useState(false)
+  const [createOn, setCreateOn] = useState<string>()
+  const destination = sources.find(source => (source.nodeId ?? LOCAL_NODE) === createOn)
+  useEffect(() => {
+    if (createOn && !destination) setCreateOn(undefined)
+  }, [createOn, destination])
   const [ownStatus, setFStatus] = useState<string>('all')
   const [ownAssignee, setFAssignee] = useState<string>('all')
   const [ownPriority, setFPriority] = useState<string>('all')
@@ -112,17 +156,28 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
   const view: ViewMode = controls ? 'list' : ownView
   const groupBy = controls?.groupBy ?? ownGroupBy
   const fStatus = controls?.status ?? ownStatus
-  const fAssignee = controls?.assignee ?? ownAssignee
+  const fAssignee = controls?.assignee ?? (ownAssignee === 'unassigned' || assignees.some(a => a.key === ownAssignee) ? ownAssignee : 'all')
   const fPriority = controls?.priority ?? ownPriority
   const showArchived = controls?.showArchived ?? ownShowArchived
 
-  // Deep-link: open the requested task's detail once. load() keeps an open detail
-  // when it re-enters the same scope, and never touches it on completion.
+  // Channel and inbox links are owned by this machine, even when the
+  // board was last showing the same task number on a different host.
   useEffect(() => {
     if (initialTaskId == null) return
-    void openDetail(initialTaskId)
+    if (initialTaskNode) {
+      const source = boards.find(b => b.nodeId === initialTaskNode)
+      if (!source || !source.online || (linkedTaskIds && !linkedTaskIds.has(initialTaskId))) return
+      useTaskStore.getState().closeDetail()
+      setDetailNode(initialTaskNode)
+      void source.store.getState().openDetail(initialTaskId)
+    } else {
+      void useTaskStore.getState().openDetail(initialTaskId)
+    }
     onInitialTaskConsumed?.()
-  }, [initialTaskId, openDetail, onInitialTaskConsumed])
+  }, [initialTaskId, onInitialTaskConsumed, boards, linkedTaskIds, initialTaskNode])
+  useEffect(() => {
+    if (localDetailId != null || (detailNode && !boards.some(b => b.nodeId === detailNode))) setDetailNode(undefined)
+  }, [localDetailId, detailNode, boards])
 
   const archivedCount = useMemo(() => tasks.filter((t) => t.archivedAt != null).length, [tasks])
 
@@ -135,7 +190,7 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
         const ok =
           fAssignee === 'unassigned'
             ? t.assignedAgentId == null
-            : t.assignedAgentId === Number(fAssignee)
+            : t.assignedAgentId != null && boardKey(t.source.nodeId, t.assignedAgentId) === fAssignee
         if (!ok) return false
       }
       if (fPriority !== 'all' && t.priority !== Number(fPriority)) return false
@@ -161,7 +216,7 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
           accent: <AssigneeAvatar agentId={null} agents={agents} sessions={sessions} />,
         },
         ...assignees.map((a) => ({
-          key: String(a.id),
+          key: a.key,
           label: a.name,
           accent: <ProviderIcon id={a.provider} size={16} />,
         })),
@@ -175,12 +230,12 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
   }, [groupBy, assignees, agents, sessions, intl])
 
   const groupKeyOf = useMemo(
-    () => (t: TaskListItem) => {
+    () => (t: BoardTask) => {
       switch (groupBy) {
         case 'priority':
           return String(t.priority)
         case 'assignee':
-          return t.assignedAgentId == null ? 'unassigned' : String(t.assignedAgentId)
+          return t.assignedAgentId == null ? 'unassigned' : boardKey(t.source.nodeId, t.assignedAgentId)
         default:
           return t.status
       }
@@ -188,9 +243,10 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
     [groupBy],
   )
 
-  const onDrop = (taskId: number, key: string) => {
-    const t = tasks.find((x) => x.id === taskId)
-    if (!t) return
+  const onDrop = (t: BoardTask, key: string) => {
+    if (!t.source.online) return
+    const taskId = t.id
+    const { update, dispatch } = t.source.store.getState()
     if (groupBy === 'priority') {
       const priority = Number(key) as TaskPriority
       if (t.priority === priority) return
@@ -200,7 +256,12 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
       return
     }
     if (groupBy === 'assignee') {
-      const assignedAgentId = key === 'unassigned' ? null : Number(key)
+      const target = assignees.find(a => a.key === key)
+      if (key !== 'unassigned' && (!target || target.nodeId !== t.source.nodeId)) {
+        toast.error(intl.formatMessage({ id: 'board.sameMachine', defaultMessage: 'Choose a bot on the same machine as the task.' }))
+        return
+      }
+      const assignedAgentId = target?.id ?? null
       if (t.assignedAgentId === assignedAgentId) return
       void update(taskId, { assignedAgentId }).catch((error) =>
         toastTaskError(error, 'Task update failed'),
@@ -221,32 +282,37 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
     }
   }
 
-  // A tap opens the page at once; the detail fills in when it arrives. Not for a
-  // refresh of the task already showing (a live update), which would flash.
-  if (detailPending && detailPending.id !== detail?.id) {
+  if (detailPending || detail) {
+    const remote = !!active.nodeId
+    const pending = detailPending && detailPending.id !== detail?.id
     return (
-      <TaskDetailPlaceholder
-        task={allTasks.find((t) => t.id === detailPending.id)}
-        error={detailPending.error}
-        onClose={closeDetail}
-      />
-    )
-  }
-
-  if (detail) {
-    return (
-      <TaskScopeContext.Provider value={{ mixed }}>
-        <TaskDetailView
-          key={detail.id}
-          detail={detail}
-          agents={agents}
-          sessions={sessions}
-          onClose={closeDetail}
-          onOpenWorkspace={onOpenWorkspace}
-          onOpenChat={onOpenChat}
-          onOpenChannel={onOpenChannel}
-        />
-      </TaskScopeContext.Provider>
+      <ChatApiProvider nodeId={active.nodeId}>
+        <TaskStoreContext.Provider value={active.store}>
+          <TaskScopeContext.Provider value={{ mixed: remote || mixed, nodeId: active.nodeId, machine: active.label }}>
+            <div className="flex h-full min-h-0 flex-col">
+              {!active.online && (
+                <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground">
+                  <FormattedMessage id="board.unavailable" defaultMessage="{name} is unavailable" values={{ name: active.label }} />
+                  <Button size="sm" variant="ghost" onClick={closeDetail}><FormattedMessage id="board.back" defaultMessage="Back to board" /></Button>
+                </div>
+              )}
+              <div className="min-h-0 flex-1" inert={!active.online}>
+                {pending ? <TaskDetailPlaceholder
+                  task={active.store.getState().tasks.find(t => t.id === detailPending.id)}
+                  error={detailPending.error} onClose={closeDetail} />
+                : detail && <TaskDetailView
+                  key={boardKey(active.nodeId, detail.id)}
+                  detail={detail} agents={active.agents} sessions={remote ? [] : sessions}
+                  onClose={closeDetail}
+                  onOpenWorkspace={onOpenWorkspace && (id => onOpenWorkspace(id, active.nodeId))}
+                  onOpenChat={remote ? undefined : onOpenChat}
+                  onOpenChannel={onOpenChannel && ((id, message) => onOpenChannel(id, message, active.nodeId))}
+                />}
+              </div>
+            </div>
+          </TaskScopeContext.Provider>
+        </TaskStoreContext.Provider>
+      </ChatApiProvider>
     )
   }
 
@@ -297,7 +363,7 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
             allLabel={intl.formatMessage({ id: 'task.toolbar.allAssignees', defaultMessage: 'All assignees' })}
             options={[
               { value: 'unassigned', label: 'Unassigned' },
-              ...assignees.map((a) => ({ value: String(a.id), label: a.name })),
+              ...assignees.map((a) => ({ value: a.key, label: a.name })),
             ]}
           />
 
@@ -321,62 +387,76 @@ export function TasksPage({ projectFilter, onOpenWorkspace, onOpenChat, onOpenCh
             </Button>
           )}
 
-          {showNewTask && (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="h-8 gap-1.5"
-              onClick={() => setShowNew(true)}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              {intl.formatMessage({ id: 'task.toolbar.newTask', defaultMessage: 'New Task' })}
+          {loading && filtered.length > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: 'common.loading', defaultMessage: 'Loading…' })} className="size-3.5 animate-spin text-muted-foreground" />}
+          {showNewTask && (sources.length > 1 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="sm" variant="secondary" className="h-8 gap-1.5">
+                <Plus className="size-3.5" /><FormattedMessage id="task.toolbar.newTask" defaultMessage="New Task" />
+              </Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel><FormattedMessage id="board.createOn" defaultMessage="Create on" /></DropdownMenuLabel>
+                {sources.map(source => <DropdownMenuItem key={source.nodeId ?? LOCAL_NODE} disabled={!source.online}
+                  onSelect={() => setCreateOn(source.nodeId ?? LOCAL_NODE)}>{source.label}</DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={pendingScope || !sources[0]?.online}
+              onClick={() => setCreateOn(sources[0]?.nodeId ?? LOCAL_NODE)}>
+              <Plus className="size-3.5" /><FormattedMessage id="task.toolbar.newTask" defaultMessage="New Task" />
             </Button>
-          )}
+          ))}
         </div>
         {toolbarEnd && <div className="flex h-full shrink-0 items-center gap-1 px-2">{toolbarEnd}</div>}
       </div>
       )}
 
+      {sources.filter(s => s.nodeId ? machine !== 'all' && !s.online : !s.online).map(s => (
+        <div key={s.nodeId ?? LOCAL_NODE} role="status" className="px-4 py-1 text-xs text-muted-foreground">
+          {s.syncedAt ? <FormattedMessage id="board.stale" defaultMessage="{name} unavailable · Showing tasks from {time}"
+              values={{ name: s.label, time: intl.formatTime(s.syncedAt) }} />
+            : <FormattedMessage id="board.unavailable" defaultMessage="{name} is unavailable" values={{ name: s.label }} />}
+        </div>
+      ))}
       {/* Body */}
       <div className="flex-1 min-h-0">
-        {loading ? (
-          <div className="flex items-center justify-center h-full gap-2 text-muted-foreground text-sm" style={{ paddingTop: listTopOffset }}>
-            <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+        {loading && !filtered.length ? (
+          <div role="status" className="flex items-center justify-center h-full gap-2 text-muted-foreground text-sm" style={{ paddingTop: listTopOffset }}>
+            <Loader2 className="w-4 h-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
           </div>
         ) : view === 'list' ? (
           <TaskListView
             tasks={filtered}
-            agents={agents}
-            sessions={sessions}
             groups={groups}
             groupKeyOf={groupKeyOf}
-            onOpen={openDetail}
+            onOpen={openRow}
             topOffset={listTopOffset}
             bottomOffset={listBottomOffset}
           />
         ) : (
           <TaskBoardView
             tasks={filtered}
-            agents={agents}
-            sessions={sessions}
             groups={groups}
             groupKeyOf={groupKeyOf}
-            onOpen={openDetail}
+            onOpen={openRow}
             onDrop={onDrop}
           />
         )}
       </div>
 
-      {showNew && (
-        <NewTaskDialog
-          agents={agents}
-          defaultProjectId={projectFilter}
-          onClose={() => setShowNew(false)}
-          onCreated={(id) => {
-            setShowNew(false)
-            void openDetail(id)
-          }}
-        />
+      {destination && (
+        <ChatApiProvider nodeId={destination.nodeId}>
+          <TaskStoreContext.Provider value={destination.store}>
+            <NewTaskDialog
+              machine={destination.label} online={destination.online}
+              agents={destination.agents} defaultProjectId={projectFilter}
+              onClose={() => setCreateOn(undefined)}
+              onCreated={(id) => {
+                setCreateOn(undefined)
+                open(destination, id)
+              }}
+            />
+          </TaskStoreContext.Provider>
+        </ChatApiProvider>
       )}
     </div>
     </TaskScopeContext.Provider>

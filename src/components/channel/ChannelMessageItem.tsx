@@ -200,7 +200,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
     >
       {actions}
       <div className="w-7 flex-none">
-        {!grouped && <AgentAvatar provider={agent?.provider} size="sm" className="mt-0.5 size-7" />}
+        {!grouped && <AgentAvatar agent={agent} size="sm" className="mt-0.5 size-7" />}
       </div>
       <div className="min-w-0 flex-1">
         {!grouped && (
@@ -305,7 +305,7 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
         )}
         {owner && (
           <span className="flex min-w-0 shrink items-center gap-1">
-            <AgentAvatar provider={owner.provider} size="sm" className="size-4" />
+            <AgentAvatar agent={owner} size="sm" className="size-4" />
             <span className={cn('truncate font-medium', agentNameColor(owner.id))}>{owner.name}</span>
           </span>
         )}

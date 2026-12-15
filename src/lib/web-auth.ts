@@ -199,12 +199,20 @@ export function getAuthProvider(): AuthProvider | null {
   return stored === 'github' || stored === 'apple' ? stored : null
 }
 
+// A desktop-width Web tab owns its routing identity. Other tabs and mobile
+// pickers cannot redirect its requests by changing shared localStorage.
+let documentNode: Pick<WebNode, 'nodeId' | 'label'> | undefined
+export function setDocumentNode(node: Pick<WebNode, 'nodeId' | 'label'>) {
+  documentNode = node
+}
+export function hasDocumentNode() { return !!documentNode }
+
 export function getSelectedNodeId(): string | null {
-  return localStorage.getItem(NODE_KEY)
+  return documentNode?.nodeId ?? localStorage.getItem(NODE_KEY)
 }
 
 export function getSelectedNodeLabel(): string | null {
-  return localStorage.getItem(NODE_LABEL_KEY)
+  return documentNode?.label ?? localStorage.getItem(NODE_LABEL_KEY)
 }
 
 export function setSelectedNode(id: string, label: string): void {
@@ -214,6 +222,7 @@ export function setSelectedNode(id: string, label: string): void {
 
 /** Forget the chosen node (keeps the login) so the picker shows again. */
 export function clearSelectedNode(): void {
+  documentNode = undefined
   localStorage.removeItem(NODE_KEY)
   localStorage.removeItem(NODE_LABEL_KEY)
 }

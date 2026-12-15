@@ -324,17 +324,28 @@ export interface DelegatedAgentStarted {
 
 /** POST /api/delegations/agents/:childChatId/(send|stop|status) — who is asking, on the origin. */
 export interface DelegatedAgentCall {
+  operationId?: string
   parentChatId: number
   prompt?: string
   mode?: 'auto' | 'steer' | 'followup'
 }
 
-/**
- * POST /api/delegations/agent-events (target → origin): a turn of the agent
- * started, or finished with its result. Accepted even while the origin does not
- * serve other machines, but only for agents it started there.
- */
+/** Only the outcome crosses the Project link. The transport supplies the execution node. */
+export interface CoordinatorAgentEvent {
+  type: 'coordinator'
+  childChatId: number
+  parentChatId: number
+  linkId: string
+  origin: 'manual' | 'dispatched'
+  turnId: string
+  title: string
+  status: 'completed' | 'failed'
+  result: string
+}
+
+/** POST /api/delegations/agent-events (target → origin), also accepted while serving is off. */
 export type DelegatedAgentEvent =
+  | CoordinatorAgentEvent
   | { type: 'settings'; childChatId: number; eventId: string; modelId?: string; effort?: string }
   | { type: 'turn'; childChatId: number; turnId: string; status: 'running' | 'queued' }
   | {

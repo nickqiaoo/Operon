@@ -608,6 +608,7 @@ func (s *Server) runWebhookMaintenance(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-drain.C:
+			s.drainTriggers()
 			pairs, err := s.store.QueuedNodes()
 			if err != nil {
 				continue

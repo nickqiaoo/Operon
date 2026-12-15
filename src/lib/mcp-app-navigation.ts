@@ -41,6 +41,7 @@ function sameAppOwner(
 }
 
 export function openThreadApp(selection: AppSelection, chatId?: number) {
+  if (selection.nodeId) return
   const tabs = useTabsStore.getState()
   const editorTabId = chatId == null ? selection.editorTabId : undefined
   const existing = tabs.right.tabs.find(
@@ -131,9 +132,10 @@ export async function openWorkflowApp(id: number | null, target?: { runId?: numb
 }
 
 export async function routeAppLink(url: string, nodeId?: string, chatId?: number, targetEditorTabId?: string) {
+  if (nodeId) throw Error('MCP Apps can only open on the local machine.')
   const link = parseAppLink(url)
   if (!link) throw Error('Invalid app link')
-  const catalog = await queryClient.fetchQuery(appCatalog(nodeId))
+  const catalog = await queryClient.fetchQuery(appCatalog())
   const matches = catalog
     .filter((app) => (app.linkId ?? app.pluginId) === link.plugin)
     .flatMap((app) =>

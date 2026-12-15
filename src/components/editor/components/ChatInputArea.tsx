@@ -4,10 +4,10 @@ import { canScheduleAt } from '@shared/scheduled-messages';
 import { scheduleText } from './schedule-messages';
 import { SchedulePicker, type SendTime } from './SchedulePicker';
 import { isMacPlatform } from '@/lib/shortcuts/accelerator';
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
-import { ArrowUp, Loader2, PaperclipIcon, Shield, Target, Zap } from 'lucide-react';
+import { ArrowUp, Ellipsis, Loader2, PaperclipIcon, Shield, Target, Zap } from 'lucide-react';
 import { SteerIcon } from '@/components/icons/SteerIcon';
 
 import {
@@ -33,6 +33,8 @@ import { MentionPopup } from './MentionPopup';
 import { ModelSelectorPanel, type DynamicModel } from './ModelSelectorPanel';
 import { ComposerOptionPicker } from './ComposerOptionPicker';
 import { ThinkingEffortPicker } from './ThinkingEffortPicker';
+import { useToolbarFit } from './useToolbarFit';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useMentionOverlay } from './useMentionOverlay';
 import type { ActiveMentionScope, FileEntry, MentionSearchScope } from '../hooks/useMentionSuggestions';
 import { useFileOpenHandler } from '@/lib/file-open-context';
@@ -88,6 +90,7 @@ interface ChatInputAreaProps {
   /** Skills available to mention via `@`. */
   mentionSkills?: SlashCommandItem[];
   /** Provider supports live model/mode updates. */
+  botManaged?: boolean;
   supportsDynamicSwitch?: boolean;
   /** Allow changing turn settings while a reply is running. */
   canEditTurnSettings?: boolean;
@@ -106,6 +109,7 @@ interface ChatInputAreaProps {
    * composer; Tab or → fills it in (without sending), as in the Claude apps.
    */
   promptSuggestion?: string | null;
+  messagePlaceholder?: string;
   /** A skill picked outside the composer (session panel) waiting to become a chip. */
   pendingSkill?: SlashCommandItem | null;
   /** Called once `pendingSkill` has been taken, so the owner can clear it. */
@@ -210,6 +214,7 @@ export function ChatInputArea({
   onToggleGoal,
   slashCommands,
   mentionSkills,
+  botManaged = false,
   supportsDynamicSwitch,
   canEditTurnSettings = false,
   changingEnvironment = false,
@@ -218,6 +223,7 @@ export function ChatInputArea({
   onSteer,
   compactWhenIdle = false,
   promptSuggestion = null,
+  messagePlaceholder,
   floating = false,
   mobileKeyboardOpen = false,
   hasPendingContext = false,
@@ -400,7 +406,7 @@ export function ChatInputArea({
 
     if (e.key === 'Enter' && e.altKey && !e.shiftKey && (isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) {
       e.preventDefault();
-      if (changingEnvironment || e.repeat || !availableModels.length || (!input.trim() && !attachments.files.length && !selectedSkills.length && !selectedAppMentions.length && !hasPendingContext)) return;
+      if (botManaged || changingEnvironment || e.repeat || !availableModels.length || (!input.trim() && !attachments.files.length && !selectedSkills.length && !selectedAppMentions.length && !hasPendingContext)) return;
       if (!canScheduleAt(quotaAt)) {
         setScheduleOpen(true);
         return;
@@ -472,7 +478,7 @@ export function ChatInputArea({
     // another turn. Empty drafts and unavailable/pending injection do nothing.
     e.preventDefault();
     if (canSteer && !steerPending) void handleSteer();
-  }, [changingEnvironment, quotaAt, availableModels.length, attachments.files.length, hasPendingContext, sendTime, pendingTabScope, activeScope, cursorPos, mention.isOpen, activeSuggestion, setInput, slashCommand, selectItem, handleMentionKeyDown, input, selectedAppMentions, removeAppMention, selectedSkills, removeSkill, isGenerating, canSteer, steerPending, handleSteer]);
+  }, [botManaged, changingEnvironment, quotaAt, availableModels.length, attachments.files.length, hasPendingContext, sendTime, pendingTabScope, activeScope, cursorPos, mention.isOpen, activeSuggestion, setInput, slashCommand, selectItem, handleMentionKeyDown, input, selectedAppMentions, removeAppMention, selectedSkills, removeSkill, isGenerating, canSteer, steerPending, handleSteer]);
 
   // On the form, not the textarea: clicking send leaves focus on the button. The / and @ menus
   // and Radix popovers have already claimed Escape (preventDefault) by the time it bubbles here.
@@ -638,6 +644,17 @@ export function ChatInputArea({
   }));
   const currentModeIndex = modeOptions.findIndex((option) => option.value === currentMode);
   const modeLabel = modeOptions[currentModeIndex]?.label ?? currentMode;
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const fold = useToolbarFit(toolsRef, [
+    botManaged, floating, selectedModel?.label, modeLabel, thinkingLabel, !!fastOption, goalSupported, contextFraction != null,
+  ].join('|'));
+  const fastLabel = intl.formatMessage({ id: 'editor.input.fast', defaultMessage: 'Fast' });
+  const goalLabel = intl.formatMessage({ id: 'editor.input.goalMode', defaultMessage: 'Goal mode' });
+  const goalTitle = goalArmed
+    ? intl.formatMessage({ id: 'editor.input.goalOn', defaultMessage: 'Goal mode on — your next message starts a goal. Click to turn off.' })
+    : intl.formatMessage({ id: 'editor.input.goalOff', defaultMessage: 'Turn on goal mode — your next message starts a goal the agent pursues.' });
+  const showFast = !botManaged && !!fastOption;
+  const fastDisabled = isGenerating && !canEditTurnSettings;
   const modeDescription = modeOptions[currentModeIndex]?.description;
   const modeButtonClass = permissionModeColors(currentMode, currentModeIndex).button;
   const steerLabel = steerPending
@@ -678,7 +695,7 @@ export function ChatInputArea({
     : undefined;
 
   if (floating && hasNativeComposer()) {
-    const settingsDisabled = isGenerating && !supportsDynamicSwitch && !canEditTurnSettings;
+    const settingsDisabled = botManaged || (isGenerating && !supportsDynamicSwitch && !canEditTurnSettings);
     return <PromptInput
       onSubmit={handleSubmitWithSkills}
       accept="image/*,application/pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.jsx,.tsx,.py,.java,.go,.rs,.c,.cpp,.h,.sh,.sql,.log,.env,.toml,.ini,.cfg"
@@ -710,9 +727,9 @@ export function ChatInputArea({
         menuTitle={[selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
         menu={[
           { id: 'models', title: selectedModel ? `Model: ${selectedModel.label}` : 'Model', symbol: 'model', children: availableModels.map((item) => ({ id: `model:${item.id}`, title: item.label, selected: item.id === model, disabled: settingsDisabled })) },
-          ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: isGenerating && !canEditTurnSettings })) }] : []),
+          ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: botManaged || (isGenerating && !canEditTurnSettings) })) }] : []),
           ...(modeOptions.length > 0 ? [{ id: 'mode', title: `Mode: ${modeLabel}`, symbol: 'mode', children: modeOptions.map((option) => ({ id: `mode:${option.value}`, title: option.label, selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
-          ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: isGenerating && !canEditTurnSettings }] : []),
+          ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: botManaged || (isGenerating && !canEditTurnSettings) }] : []),
           ...(goalSupported ? [{ id: 'goal', title: 'Goal mode', symbol: 'goal', selected: goalArmed, disabled: isGenerating }] : []),
         ]}
         onAction={(action) => {
@@ -853,7 +870,7 @@ export function ChatInputArea({
               onSelect={handleSelect}
               onScroll={handleTextareaScroll}
               value={input}
-              placeholder={scopedPlaceholder ?? activeSuggestion ?? (composerCompact ? compactPlaceholder : fullPlaceholder)}
+              placeholder={scopedPlaceholder ?? activeSuggestion ?? messagePlaceholder ?? (composerCompact ? compactPlaceholder : fullPlaceholder)}
               aria-description={activeSuggestion ? 'Suggested prompt. Press Tab to use it.' : undefined}
               className={cn(
                 "relative z-10 self-stretch resize-none field-sizing-content bg-transparent p-0 text-base leading-6",
@@ -916,19 +933,22 @@ export function ChatInputArea({
           floating && !composerCompact && "max-h-16"
         )}
       >
-        <PromptInputTools className={cn("min-w-0 flex-1", "overflow-hidden")}>
+        <PromptInputTools ref={toolsRef} className={cn("min-w-0 flex-1 overflow-hidden", fold >= 6 && "gap-0.5 [&_button]:!px-1.5")} data-fold={fold}>
           <AttachmentButton />
 
-          <ModelSelectorPanel
-            selectedModel={selectedModel}
-            availableModels={availableModels}
-            model={model}
-            setModel={setModel}
-            buttonClassName={btnCn}
-            disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
-          />
+          {!botManaged && (
+            <ModelSelectorPanel
+              selectedModel={selectedModel}
+              availableModels={availableModels}
+              model={model}
+              setModel={setModel}
+              buttonClassName={btnCn}
+              disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
+              iconOnly={fold >= 5}
+            />
+          )}
 
-          {selectedModel?.hasThinking && thinkingEffortOptions.length > 0 && (
+          {!botManaged && selectedModel?.hasThinking && thinkingEffortOptions.length > 0 && (
             <ThinkingEffortPicker
               options={thinkingEffortOptions}
               value={thinkingEffort}
@@ -937,10 +957,11 @@ export function ChatInputArea({
               onOpenChange={(next) => setOpenPicker((cur) => (next ? 'thinking' : cur === 'thinking' ? null : cur))}
               disabled={isGenerating && !canEditTurnSettings}
               buttonClassName={btnCn}
+              iconOnly={fold >= 4}
             />
           )}
 
-          {modeOptions.length > 0 && currentMode && (
+          {!botManaged && modeOptions.length > 0 && currentMode && (
             <ComposerOptionPicker
               data-testid="chat-mode-toggle"
               title="Mode"
@@ -954,18 +975,19 @@ export function ChatInputArea({
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
               buttonClassName={cn(btnCn, modeButtonClass)}
             >
-              {!floating && <Shield aria-hidden="true" className="size-3.5 @min-[400px]:hidden" />}
-              <span className={cn("max-w-20 truncate @max-[420px]:max-w-14", !floating && "@max-[400px]:sr-only")}>
+              {(!floating || fold >= 3) && <Shield aria-hidden="true" className={cn("size-3.5", fold < 3 && "@min-[400px]:hidden")} />}
+              {/* Whole or icon only, never cut: the button's aria-label carries the mode either way. */}
+              <span className={cn("whitespace-nowrap", !floating && "@max-[400px]:sr-only", fold >= 3 && "sr-only")}>
                 {modeLabel}
               </span>
             </ComposerOptionPicker>
           )}
 
-          {fastOption && (
+          {showFast && fold < 2 && (
             <PromptInputButton
               data-testid="chat-fast-toggle"
               onClick={toggleFastMode}
-              disabled={isGenerating && !canEditTurnSettings}
+              disabled={fastDisabled}
               size="sm"
               className={cn(
                 btnCn,
@@ -973,15 +995,16 @@ export function ChatInputArea({
                   ? 'bg-status-warn/10 text-status-warn hover:bg-status-warn/15'
                   : ''
               )}
-              aria-label={intl.formatMessage({ id: 'editor.input.fast', defaultMessage: 'Fast' })}
-              title={fastOption.description}
+              aria-label={fastLabel}
+              aria-pressed={fastEnabled}
+              title={fastOption?.description}
             >
               <Zap className="size-3.5" />
-              <span className="@max-[440px]:sr-only"><FormattedMessage id="editor.input.fast" defaultMessage="Fast" /></span>
+              <span className={cn("@max-[440px]:sr-only", fold >= 1 && "sr-only")}>{fastLabel}</span>
             </PromptInputButton>
           )}
 
-          {goalSupported && (
+          {goalSupported && fold < 2 && (
             <PromptInputButton
               data-testid="chat-goal-toggle"
               type="button"
@@ -995,23 +1018,56 @@ export function ChatInputArea({
                   ? 'bg-tint/10 text-tint hover:bg-tint/15 hover:text-tint'
                   : ''
               )}
-              aria-label="Goal mode"
-              title={goalArmed
-                ? 'Goal mode on — your next message starts a goal. Click to turn off.'
-                : 'Turn on goal mode — your next message starts a goal the agent pursues.'}
+              aria-label={goalLabel}
+              title={goalTitle}
             >
               <Target aria-hidden="true" className="size-3.5" />
-              <span className="@max-[440px]:sr-only">Goal</span>
+              <span className={cn("@max-[440px]:sr-only", fold >= 1 && "sr-only")}>
+                <FormattedMessage id="editor.input.goal" defaultMessage="Goal" />
+              </span>
             </PromptInputButton>
           )}
 
-          {contextFraction != null && <ContextUsageIndicator fraction={contextFraction} />}
+          {/* Out of room: Fast and Goal stay one click away instead of being clipped. */}
+          {fold >= 2 && (showFast || goalSupported) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <PromptInputButton
+                  data-testid="chat-toolbar-more"
+                  size="sm"
+                  className={cn(btnCn, (fastEnabled && showFast) || goalArmed ? 'text-tint' : '')}
+                  aria-label={intl.formatMessage({ id: 'editor.input.more', defaultMessage: 'More options' })}
+                  title={intl.formatMessage({ id: 'editor.input.more', defaultMessage: 'More options' })}
+                >
+                  <Ellipsis className="size-3.5" />
+                </PromptInputButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="min-w-44">
+                {showFast && (
+                  <DropdownMenuCheckboxItem data-testid="chat-fast-toggle" checked={fastEnabled} disabled={fastDisabled}
+                    onSelect={(event) => { event.preventDefault(); toggleFastMode(); }} title={fastOption?.description}>
+                    <Zap className="size-3.5" />{fastLabel}
+                  </DropdownMenuCheckboxItem>
+                )}
+                {goalSupported && (
+                  <DropdownMenuCheckboxItem data-testid="chat-goal-toggle" checked={goalArmed} disabled={isGenerating}
+                    onSelect={(event) => { event.preventDefault(); onToggleGoal?.(); }} title={goalTitle}>
+                    <Target className="size-3.5" />{goalLabel}
+                  </DropdownMenuCheckboxItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+
+          {contextFraction != null && fold < 7 && <ContextUsageIndicator fraction={contextFraction} />}
         </PromptInputTools>
         <div className="flex shrink-0 items-center gap-1.5">
           {voice && visible && <VoiceSlot {...voice} showTrigger={voiceReady} thinking={isGenerating} />}
-          <div className={cn("order-first", !sendTime && "peer-has-[[data-in-call]]:hidden")}>
-            <SchedulePicker value={sendTime} open={scheduleOpen} setOpen={setScheduleOpen} select={setSendTime} focusInput={() => textareaContainerRef.current?.querySelector('textarea')?.focus()} quotaAt={quotaAt} />
-          </div>
+          {!botManaged && (
+            <div className={cn("order-first", !sendTime && "peer-has-[[data-in-call]]:hidden")}>
+              <SchedulePicker value={sendTime} open={scheduleOpen} setOpen={setScheduleOpen} select={setSendTime} focusInput={() => textareaContainerRef.current?.querySelector('textarea')?.focus()} quotaAt={quotaAt} />
+            </div>
+          )}
           {showSteer && (
             <PromptInputButton
               data-composer-submit

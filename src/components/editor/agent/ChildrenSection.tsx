@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
+import { ChatApiProvider, useChatNodeId } from '@/lib/chat-api-context'
+import { ProjectThreads } from '@/components/logical-project/project-thread-context'
 import { ChevronRight } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { AgentStackIcon } from '@/components/icons/AgentStackIcon'
@@ -93,6 +95,14 @@ function ChatChildrenList({ agents }: { agents: ChatChild[] }) {
 
 function ChildRow({ child }: { child: ChatChild }) {
   const intl = useIntl()
+  const project = useContext(ProjectThreads)
+  const nodeId = useChatNodeId()
+  const open = () => {
+    if (project?.items.some(item => item.chat.chatId === child.childChatId && item.chat.nodeId === (child.nodeId ?? project.nodeId))) {
+      project.open(child.childChatId, child.nodeId)
+    }
+    else void openChildChat(child)
+  }
   const openLabel = intl.formatMessage({ id: 'assistant.coding.openConversation', defaultMessage: 'Open conversation' })
   const model = child.modelId && child.modelId !== 'default' ? child.modelId : undefined
   const modelLabel = [model, child.effort].filter(Boolean).join(' · ')
@@ -101,7 +111,7 @@ function ChildRow({ child }: { child: ChatChild }) {
     <div className="text-sm leading-5">
       <button
         type="button"
-        onClick={() => void openChildChat(child)}
+        onClick={open}
         title={`${openLabel}: ${child.title}`}
         className="group/row -ml-6 -mr-1.5 flex w-[calc(100%+1.875rem)] cursor-pointer items-center gap-2 rounded-md py-[3px] pl-6 pr-1.5 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
@@ -124,7 +134,9 @@ function ChildRow({ child }: { child: ChatChild }) {
       )}
       {child.pending.length > 0 && (
         <div className="mt-1.5 pb-1">
-          <ChildPendingInput childChatId={child.childChatId} pending={child.pending} onOpen={() => void openChildChat(child)} />
+          <ChatApiProvider nodeId={child.nodeId ?? nodeId}>
+            <ChildPendingInput childChatId={child.childChatId} pending={child.pending} onOpen={open} />
+          </ChatApiProvider>
         </div>
       )}
     </div>

@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from "react"
 import { ArrowLeft, FolderTree, RefreshCw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { useProjectStore } from "@/stores/project-store"
+import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
 import {
   WorkspaceFileTree,
@@ -20,9 +22,14 @@ interface MobileFilesScreenProps {
  * and {@link FilePreviewPane}, just as a two-level push (tree → preview) instead
  * of the desktop's side-by-side panes. Editing stays on desktop.
  */
-export function MobileFilesScreen({ onBack }: MobileFilesScreenProps) {
+export function MobileFilesScreen(props: MobileFilesScreenProps) {
+  const location = useProjectStore(s => (s.activeNodeId ?? "local") + "/" + s.activeWorkspaceId)
+  return <WorkspaceApiProvider><WorkspaceFiles key={location} {...props} /></WorkspaceApiProvider>
+}
+
+function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   const intl = useIntl()
-  const projects = useProjectStore((s) => s.projects)
+  const projects = useProjectStore((s) => projectsOn(s, s.activeNodeId))
   const activeWorkspaceId = useProjectStore((s) => s.activeWorkspaceId)
 
   const rootPath = useMemo(() => {
@@ -35,6 +42,7 @@ export function MobileFilesScreen({ onBack }: MobileFilesScreenProps) {
   }, [projects, activeWorkspaceId])
 
   const [selected, setSelected] = useState<string | null>(null)
+  useBackHandler(selected != null, () => setSelected(null))
   const treeApiRef = useRef<WorkspaceFileTreeHandle | null>(null)
   // The iOS tab bar floats over this page (it is portaled above the shell),
   // so the tree's viewport stops above it — the last row must be able to
@@ -84,7 +92,7 @@ export function MobileFilesScreen({ onBack }: MobileFilesScreenProps) {
           className="flex items-center gap-1 rounded-md px-2 py-1.5 text-base text-muted-foreground hover:bg-row-hover hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          <FormattedMessage id="mobile.tab.more" defaultMessage="More" />
+          <FormattedMessage id="common.back" defaultMessage="Back" />
         </button>
         <span className="ml-1 text-base font-semibold text-foreground/90">
           <FormattedMessage id="mobile.files.title" defaultMessage="Files" />

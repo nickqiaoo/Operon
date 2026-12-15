@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
+import { useChatApi } from './chat-api-context'
 import { api } from './api'
 import type { InboxEvent, Notification } from '@/types/notification'
 
@@ -17,6 +18,7 @@ export const inboxKeys = {
 }
 
 export function useInboxChatApprovals(chatId: number, version: number) {
+  const api = useChatApi()
   return useQuery({
     queryKey: inboxKeys.chatApprovalsAt(chatId, version),
     queryFn: async () => (await api.aiPendingApprovals(chatId)).approvals ?? [],

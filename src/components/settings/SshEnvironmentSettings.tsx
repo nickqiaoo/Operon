@@ -4,6 +4,7 @@ import { Plus, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useChatTransport } from '@/lib/chat-api-context'
 import { deleteSshEnvironment, saveSshEnvironment, sshEnvironmentsQuery, testSshEnvironment, type SshEnvironmentInput } from '@/lib/ssh-environments'
 import type { SshEnvironmentProfile } from '@shared/ssh-environment'
 
@@ -21,8 +22,9 @@ const fields = [
 ] as const
 
 export function SshEnvironmentSettings() {
+  const transport = useChatTransport()
   const queryClient = useQueryClient()
-  const { data: profiles = [], isLoading, isError, refetch } = useQuery(sshEnvironmentsQuery)
+  const { data: profiles = [], isLoading, isError, refetch } = useQuery(sshEnvironmentsQuery(transport))
   const [editing, setEditing] = useState<{ id: string; profile: SshEnvironmentInput; saved: boolean }>()
   const [pending, setPending] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -55,11 +57,11 @@ export function SshEnvironmentSettings() {
     setHostKey(undefined)
     try {
       if (action === 'delete') {
-        await deleteSshEnvironment(editing.id)
+        await deleteSshEnvironment(editing.id, transport)
       } else {
         const result = action === 'test'
-          ? await testSshEnvironment(editing.id, profile)
-          : await saveSshEnvironment(editing.id, profile)
+          ? await testSshEnvironment(editing.id, profile, transport)
+          : await saveSshEnvironment(editing.id, profile, transport)
         if ('status' in result) {
           setHostKey({ fingerprint: result.fingerprint, action })
           return
@@ -70,7 +72,7 @@ export function SshEnvironmentSettings() {
           return
         }
       }
-      await queryClient.invalidateQueries({ queryKey: sshEnvironmentsQuery.queryKey })
+      await queryClient.invalidateQueries({ queryKey: sshEnvironmentsQuery(transport).queryKey })
       setEditing(undefined)
     } catch (error) {
       setFeedback({ text: error instanceof Error ? error.message : 'SSH environment request failed.', error: true })

@@ -12,12 +12,13 @@ import { Tool, ToolContent, ToolInput, ToolLine, ToolOutput, toolTraceStatus } f
 import type { ToolPart } from '@/components/ai-elements/tool';
 import { TraceCollapsibleTrigger, TraceDescription } from '@/components/ui/trace';
 import { ToolIcon } from './ToolIcon';
+import { builtinTool, describeBuiltinTool } from './builtinTools';
 import { MonitorToolLine } from '../MonitorNotices';
 import { isMonitorTool } from '../background-notice';
 import { FileOpenProvider } from '@/lib/file-open-context';
 import { toolEnvironment } from '../toolEnvironment';
 import { ReadImageLarge, imageReadPathOf } from '../ReadImages';
-import { getToolDisplayName, getToolDescription, formatToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '../toolName';
+import { displayToolName, getToolDisplayName, getToolDescription, formatToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '../toolName';
 import { normalizeToolState } from '../toolState';
 import { useToolReviewing } from '../tool-review-context';
 import { movedToBackground, useToolDetachable } from '../tool-detach-context';
@@ -115,12 +116,17 @@ export function CompactToolCall({
     ? output : undefined;
   const previewInput = completedPatch ?? displayInput;
   const patchOutputShown = completedPatch && Object.keys(completedPatch).every(key => key === 'status' || key === 'changes');
-  const commandDescription = monitorDescription ?? getToolDescription(lowerToolName, previewInput);
+  const builtin = builtinTool(toolName);
+  const commandDescription = monitorDescription ?? (builtin?.fields
+    ? describeBuiltinTool(builtin, previewInput)
+    : getToolDescription(lowerToolName, previewInput));
+  // Operon's own tools read as an action ("List threads"), not `external_agent · list`.
+  const toolLabel = builtin?.label ? intl.formatMessage(builtin.label) : formatToolDisplayName(toolName);
   const diffStats = useToolInputDiffStats(toolName, displayInput, state !== 'input-streaming');
 
   const lineProps = {
     icon: isMonitor ? <RadarIcon className="shrink-0" /> : <ToolIcon toolName={toolName} />,
-    name: environment ? formatToolDisplayName(toolName) + ' · ' + environment.environment : formatToolDisplayName(toolName),
+    name: environment ? toolLabel + ' · ' + environment.environment : toolLabel,
     description: commandDescription,
     status: detachable ? 'running' as const : toolTraceStatus(state),
     trailing: reviewing ? (
@@ -150,6 +156,10 @@ export function CompactToolCall({
           <MoveToBackground toolCallId={toolPart.toolCallId} />
         </div>
         <ToolContent>
+          {/* The row names the tool for people; the exact id stays here for debugging. */}
+          {toolLabel !== displayToolName(toolName) && (
+            <p className="break-all font-mono text-[11px] text-muted-foreground" data-testid="tool-raw-name">{toolName}</p>
+          )}
           {shouldUseDiffView ? (
             <ToolInputDiff toolName={toolName} input={previewInput} />
           ) : (

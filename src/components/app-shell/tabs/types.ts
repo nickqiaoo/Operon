@@ -3,7 +3,15 @@
  * Phase 2b/2c/3/4 will fill in the actual content; for Phase 1 the controller
  * just shuffles these around and the renderer shows a placeholder.
  */
+export type CoordinatorTab = "overview" | "pulls" | "context" | "bot" | "activity" | "bot-schedule" | "bot-files" | "bot-audit" | "assistant"
+
+export type SnapshotSource = { nodeId?: string; chatId: number; linkId: string } & (
+  | { messageUid: string }
+  | { url: string; head: string; base: string }
+)
+
 export type TabPayload =
+  | { type: "coordinator"; section: CoordinatorTab }
   /**
    * The "file browser" tab — Codex's design is one tab with preview on the
    * left and tree on the right. `selectedPath` (absolute) drives the preview
@@ -22,11 +30,13 @@ export type TabPayload =
       recentPaths?: string[]
       /** 1-based source line requested by a file citation click. */
       gotoLine?: number
-      /** Bumped so repeated clicks on the same line still scroll. */
+      gotoHeading?: string
+      /** Bumped so repeated clicks on the same location still scroll. */
       gotoNonce?: number
     }
   | { type: "diff"; filePath: string; before: string; after: string }
-  | { type: "review"; rootPath: string }
+  | { type: "review"; rootPath: string; source?: never }
+  | { type: "review"; source: SnapshotSource }
   | {
       type: "browser"
       instanceId: string

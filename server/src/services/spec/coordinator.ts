@@ -15,10 +15,10 @@
  *                        hands in, and a reviewer from another family checks the result
  */
 
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { Task } from '../../types/task.js'
 import type { SpecCoordinatorView, SpecIntegration, SpecTicket, SpecTicketBuild } from '../../types/spec.js'
-import { attachSpecCoordinator, dispatchProjectTask, wakeTaskBinding } from '../channel/agent-orchestrator.js'
+import { attachSpecCoordinator, dispatchProjectTask, wakeTaskChat } from '../channel/agent-orchestrator.js'
 import { excludeLocally, getStatus, isAncestor, isMerging } from '../git.js'
 import { broadcastTask } from '../task-events.js'
 import { getOrCreateSpecCoordinator } from './builders.js'
@@ -36,9 +36,9 @@ import { usableProviders } from './role-settings.js'
 // ---------------------------------------------------------------------------
 
 /** The spec's coordinator session, once it has one. */
-export function coordinatorBinding(storage: BuildStorage, spec: Task): AgentBinding | null {
-  if (spec.bindingId == null) return null
-  const binding = storage.getBinding(spec.bindingId)
+export function coordinatorBinding(storage: BuildStorage, spec: Task): ScopedChat | null {
+  if (spec.executionChatId == null) return null
+  const binding = storage.getScopedChat(spec.executionChatId)
   return binding?.scopeKind === 'task' && binding.scopeKey === String(spec.id) ? binding : null
 }
 
@@ -46,7 +46,7 @@ export function coordinatorBinding(storage: BuildStorage, spec: Task): AgentBind
  * Give the spec its coordinator, on the lead's seat. Idempotent. Null when it
  * cannot have one: no change worktree, or a provider that cannot run unattended.
  */
-export async function ensureCoordinator(storage: BuildStorage, spec: Task): Promise<AgentBinding | null> {
+export async function ensureCoordinator(storage: BuildStorage, spec: Task): Promise<ScopedChat | null> {
   const existing = coordinatorBinding(storage, spec)
   if (existing) {
     attachSpecCoordinator(spec.id, existing.agentId)
@@ -70,7 +70,7 @@ export async function ensureCoordinator(storage: BuildStorage, spec: Task): Prom
 export async function wakeCoordinator(storage: BuildStorage, spec: Task, message: string): Promise<boolean> {
   const binding = await ensureCoordinator(storage, spec)
   if (!binding) return false
-  return wakeTaskBinding(binding.id, message)
+  return wakeTaskChat(binding.id, message)
 }
 
 /**
@@ -128,7 +128,7 @@ export function coordinatorView(storage: BuildStorage, spec: Task): SpecCoordina
     providerId: agent.provider,
     ...(agent.model ? { modelId: agent.model } : {}),
     status: binding.status === 'completed' ? 'idle' : binding.status,
-    chatId: binding.activeChatId ?? null,
+    chatId: binding.id ?? null,
     workspaceId: binding.workspaceId ?? null,
   }
 }
@@ -276,9 +276,9 @@ export async function retryTicket(
     'Carry on from your worktree (check git status first). When it is done: commit, post your report with ' +
     `comment_project_task and call update_project_task(task: ${ticket.number}, status: "in_review").`
   let started = false
-  if (ticket.bindingId != null && ticket.workspaceId != null) {
+  if (ticket.executionChatId != null && ticket.workspaceId != null) {
     storage.taskUpdate(ticket.id, { status: 'in_progress' }, { type: 'system', name: 'OperonSpec' })
-    started = await wakeTaskBinding(ticket.bindingId, message)
+    started = await wakeTaskChat(ticket.executionChatId, message)
   } else if (ticket.assignedAgentId != null) {
     // It never started (or lost its worktree): start it afresh, the instructions waiting in its activity.
     try {

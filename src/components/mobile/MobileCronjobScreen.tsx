@@ -85,7 +85,7 @@ export function MobileCronjobScreen({ onBack }: MobileCronjobScreenProps) {
           className="flex items-center gap-1 rounded-md px-2 py-1.5 text-base text-muted-foreground hover:bg-row-hover hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          <FormattedMessage id="mobile.tab.more" defaultMessage="More" />
+          <FormattedMessage id="common.back" defaultMessage="Back" />
         </button>
         <span className="ml-1 text-base font-semibold text-foreground/90">
           <FormattedMessage id="mobile.cron.title" defaultMessage="Schedules" />

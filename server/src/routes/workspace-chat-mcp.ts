@@ -13,7 +13,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
 } from '../storage/interface.js'
 import { WorkspaceChatService } from '../services/agent-comm/workspace-chat-service.js'
@@ -23,7 +23,7 @@ const TOOLS: Tool[] = [
   {
     name: 'send_message',
     description:
-      "Post a chat message in a channel or thread. It appears in the chat under your name, every member reads it, and it stays in the history — send only what is worth reading there, never notes about your own steps. Use '#channel' for channels and '#channel:shortid' for threads. Reuse the target value from received messages to reply. To show an image (a screenshot, a chart you rendered), pass its local path in `images`; it is shown in the chat.",
+      "Publish a message under your name. The target is '#channel' or '#channel:shortid' from a message header. Images are copied into the conversation. A held send does not publish the draft.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -42,7 +42,7 @@ const TOOLS: Tool[] = [
         force: {
           type: 'boolean',
           description:
-            'Only set to true when re-sending after a send was held because new messages arrived first, and you decided your message still adds something. Leave unset otherwise.',
+            'A retry after a held send can use true to bypass the unread message check.',
         },
       },
       required: ['target'],
@@ -51,7 +51,7 @@ const TOOLS: Tool[] = [
   {
     name: 'check_messages',
     description:
-      "Read new messages in the channel this session belongs to, without waiting. Private — no one else sees this call or its result, so there is nothing to report about it in the chat. Returns pending messages, or 'No new messages' if none, and marks them read.",
+      "Read messages available in this turn and mark them read. This call is private. Messages deferred until the next turn remain unread.",
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -146,7 +146,7 @@ const TOOLS: Tool[] = [
   },
 ]
 
-function buildWorkspaceChatMcpServer(bridge: WorkspaceChatService, agentId: number): Server {
+export function buildWorkspaceChatMcpServer(bridge: WorkspaceChatService, agentId: number): Server {
   const server = new Server(
     { name: 'workspace_chat', version: '1.0.0' },
     { capabilities: { tools: {} } },
@@ -192,13 +192,11 @@ async function dispatch(
         force: args.force === true,
       })
       if (result.status === 'held') {
-        return (
-          `Not sent — ${result.pending.length} new message(s) arrived since you last checked (now marked read):\n` +
+        // The MCP client must not report a successful post when nothing was sent.
+        throw new Error(
+          `Not sent to ${target}. Nothing was published or queued. ${result.pending.length} new message(s) marked read:\n` +
           `${result.pending.join('\n')}\n\n` +
-          `Decide again with these in view. Send it (call send_message again with force=true, revised if needed) ` +
-          `if the message wanted a response from you in particular, or yours adds something ` +
-          `materially new (a correction, missing information, a different conclusion). If someone already said it ` +
-          `for you, don't send anything. Nobody saw this draft or the hold, so don't mention either in the chat.`
+          'Only another send_message call can publish this draft. A normal retry checks for newer posts. force=true skips that check.'
         )
       }
       return `Message sent to ${target}. Message ID: ${result.messageId}`
@@ -209,7 +207,7 @@ async function dispatch(
       // A nudge can land after its messages were already handed over (a held
       // send_message result), so say where they went rather than look lost.
       if (lines.length === 0) {
-        return 'No new messages. Messages a notification mentioned may already have been shown to you — for example in a held send_message result — and are marked read.'
+        return 'No new messages for this turn. A held send_message call marks the posts it returns as read without publishing the draft.'
       }
       return lines.join('\n')
     }
@@ -226,9 +224,7 @@ async function dispatch(
 
       const channel = String(args.channel)
       let header = `## Message History for ${channel} (${result.messages.length} messages)`
-      if (result.lastReadSeq > 0 && !args.before && !args.after) {
-        header += `\nYour last read position: seq ${result.lastReadSeq}. Use read_history(channel="${channel}", after=${result.lastReadSeq}) to see only unread messages.`
-      }
+
 
       let footer = ''
       if (result.hasMore && result.messages.length > 0) {
@@ -256,23 +252,12 @@ async function dispatch(
         const latest = result.latest.length > 0
           ? `\n\nLatest in the thread:\n${result.latest.map((m) => `@${m.sender}: ${m.content}`).join('\n\n')}`
           : ''
-        return (
-          `Not opened — ${result.target} is already owned by @${result.owner}. Nothing was posted; leave the work to them.${latest}\n\n` +
-          `If you know something this misses (a constraint, a different approach, a relevant fact), pass it on with ` +
-          `send_message(target="${result.target}", ...) — it reaches @${result.owner}. If you have nothing to add, do nothing: ` +
-          `don't post agreement or "me too".`
-        )
+        return `Not opened. @${result.owner} owns ${result.target}. Nothing was posted.${latest}`
       }
       if (result.status === 'exists') {
-        return (
-          `Not opened — ${result.target} is already being worked by @${result.owner}'s thread session. Nothing was posted. ` +
-          `To pass something on to it, use send_message(target="${result.target}", ...).`
-        )
+        return `Not opened. @${result.owner} already has a session in ${result.target}. Nothing was posted.`
       }
-      return (
-        `Thread ${result.target} is open, owned by @${result.owner}. Your brief is its first reply, and a thread session ` +
-        `is starting on it there — don't also do the work here. Follow-ups for it: send_message(target="${result.target}", ...).`
-      )
+      return `Thread ${result.target} is open. Owner: @${result.owner}. The brief was posted and the thread session is starting.`
     }
 
     case 'list_threads': {
@@ -327,7 +312,7 @@ async function dispatch(
 }
 
 export function workspaceChatMcpRoutes(
-  storage: ChannelStorageAdapter & AgentBindingStorageAdapter,
+  storage: ChannelStorageAdapter & ScopedChatStorageAdapter,
 ) {
   const router = new Hono()
 
@@ -340,6 +325,12 @@ export function workspaceChatMcpRoutes(
     }
     const channelId = parseInt(c.req.query('channelId') ?? '', 10)
     const threadRootId = parseInt(c.req.query('threadRootId') ?? '', 10)
+    const session = storage.getScopedChat(Number(c.req.query('sessionChatId')))
+    const kind = Number.isFinite(threadRootId) ? 'thread' : 'app'
+    if (!session || session.scopeKind !== kind || session.agentId !== agentId || session.projectId !== projectId ||
+        session.scopeKey !== String(kind === 'app' ? channelId : threadRootId) ||
+        (kind === 'thread' && storage.getThread(threadRootId)?.channelId !== channelId) ||
+        !storage.listMembers(channelId).some(m => m.agentId === agentId)) return c.json({error:'session_closed'},403)
     console.log(
       `[workspace-chat-mcp] agent=${agentId} channel=${Number.isFinite(channelId) ? channelId : '-'}` +
         `${Number.isFinite(threadRootId) ? ` thread=${threadRootId}` : ''} ${c.req.method}`,

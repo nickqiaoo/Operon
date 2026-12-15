@@ -1,10 +1,9 @@
-import { useQuery } from "@tanstack/react-query"
-import { appCatalog } from "@/lib/mcp-app-queries"
+import { useLocalAppCatalog } from "@/lib/mcp-app-queries"
 import { openThreadApp } from "@/lib/mcp-app-navigation"
 import { useCallback, useMemo } from "react"
 import { defineMessages, type MessageDescriptor } from "react-intl"
 import { FolderTree, GitPullRequest, Globe, MessageSquarePlus, Plus, Shapes, Terminal as TerminalIcon } from "lucide-react"
-import { findWorkspaceOn, projectsOn, useProjectStore } from "@/stores/project-store"
+import { findWorkspaceOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { browserScopeChatId } from "@/stores/browser-scope-store"
@@ -50,6 +49,11 @@ const counter = () => Math.random().toString(36).slice(2, 8)
  * is a persisted chat whose provider can fork and is not itself a side chat.
  */
 function activeChatForSideChat(): { chat: ChatRef; providerId?: string } | null {
+  const scope = useTabsStore.getState().coordinator
+  if (scope) {
+    if (scope.chatId == null || !providerSupportsSideChat(scope.providerId)) return null
+    return { chat: { chatId: scope.chatId }, providerId: scope.providerId }
+  }
   const editor = useEditorStore.getState()
   const tab = editor.tabs.find((t) => t.id === editor.activeTabId)
   if (tab == null || tab.type !== "chat" || tab.isSideChat) return null
@@ -109,6 +113,10 @@ export const newTabEntries: MenuEntry[] = [
   {
     type: "review",
     label: M.reviewLabel,
+    isAvailable: () => {
+      const { coordinator } = useTabsStore.getState()
+      return !coordinator || !!coordinator.git
+    },
     icon: GitPullRequest,
     requiresWorkspace: true,
     build: ({ rootPath }) => {
@@ -146,6 +154,7 @@ export const newTabEntries: MenuEntry[] = [
   {
     type: "terminal",
     label: M.terminalLabel,
+    isAvailable: () => !useTabsStore.getState().coordinator || !!activeWorkspaceRoot(),
     icon: TerminalIcon,
     requiresWorkspace: false,
     build: ({ rootPath, openTabs }) => {
@@ -172,6 +181,8 @@ const PANEL_ORDER: Record<PanelId, TabType[]> = {
 
 /** Worktree path of the active workspace, read outside React. */
 export function activeWorkspaceRoot(): string | null {
+  const scope = useTabsStore.getState().coordinator
+  if (scope) return scope.cwd ?? null
   const state = useProjectStore.getState()
   return findWorkspaceOn(state, state.activeNodeId, state.activeWorkspaceId)?.worktreePath ?? null
 }
@@ -204,7 +215,7 @@ function findExistingTab(type: TabType): { panel: PanelId; tabId: string } | nul
     { id: "bottom" as const, tabs: bottom.tabs },
   ]
   for (const { id, tabs } of panels) {
-    const tab = tabs.find((t) => t.payload.type === type)
+    const tab = tabs.find((t) => t.payload.type === type && !(t.payload.type === "review" && t.payload.source))
     if (tab != null) return { panel: id, tabId: tab.tabId }
   }
   return null
@@ -227,6 +238,7 @@ export function openTabEntry(
   /** The new-tab page this was picked from: the result takes its slot. */
   opts?: { replaceTabId?: string }
 ): void {
+  if (entry.isAvailable?.() === false) return
   const replaceTabId = opts?.replaceTabId
   // The new-tab page has done its job once something else is in front.
   const dropNewTabPage = () => {
@@ -323,21 +335,13 @@ export function useNewTab(panelId: PanelId) {
   // focuses that tab instead (see openTabEntry).
   const existingReview = useMemo(
     () =>
-      [...right.tabs, ...bottom.tabs].some((t) => t.payload.type === "review"),
+      [...right.tabs, ...bottom.tabs].some((t) => t.payload.type === "review" && !t.payload.source),
     [right.tabs, bottom.tabs]
   )
 
-  const activeWorkspaceId = useProjectStore((s) => s.activeWorkspaceId)
-  const projects = useProjectStore((s) => projectsOn(s, s.activeNodeId))
-  const rootPath = useMemo(() => {
-    for (const project of projects) {
-      const workspace = project.workspaces.find(
-        (w) => w.id === activeWorkspaceId
-      )
-      if (workspace != null) return workspace.worktreePath
-    }
-    return null
-  }, [projects, activeWorkspaceId])
+  const scope = useTabsStore(s => s.coordinator)
+  const workspaceRoot = useProjectStore(s => findWorkspaceOn(s, s.activeNodeId, s.activeWorkspaceId)?.worktreePath)
+  const rootPath = (scope ? scope.cwd : workspaceRoot) ?? null
 
   // Subscribed, not just read inside the memo below: the side chat entry appears
   // and disappears as the user switches conversations, so the menu has to
@@ -351,17 +355,17 @@ export function useNewTab(panelId: PanelId) {
     return tab?.type === "chat" ? tab.providerId : undefined
   })
   // Subscribed so the entry appears once the provider's catalog loads.
-  const sideChatSupported = useProviderSupportsSideChat(sideChatProviderId)
+  const sideChatSupported = useProviderSupportsSideChat(scope ? scope.providerId : sideChatProviderId)
 
   const activeNodeId = useEditorStore((s) => s.tabs.find((t) => t.id === s.activeTabId)?.nodeId)
   const projectNodeId = useProjectStore((s) => s.activeNodeId ?? undefined)
-  const nodeId = activeNodeId ?? projectNodeId
-  const apps = useQuery({ ...appCatalog(nodeId), enabled: panelId === "right" })
+  const nodeId = scope ? scope.nodeId : activeNodeId ?? projectNodeId
+  const apps = useLocalAppCatalog(nodeId, panelId === "right")
   const ordered = useMemo(
     () => [
       ...availableEntries(panelId),
-      ...(panelId === "right"
-        ? (apps.data ?? []).flatMap((app) =>
+      ...(apps
+        ? apps.flatMap((app) =>
             app.entrypoints
               .filter((entry) => entry.type === "thread")
               .map((entry) => ({
@@ -374,16 +378,16 @@ export function useNewTab(panelId: PanelId) {
                   const editor = useEditorStore.getState()
                   const activeTab = editor.tabs.find((t) => t.id === editor.activeTabId)
                   const chatTab = activeTab?.type === "chat" && !activeTab.isSideChat ? activeTab : undefined
-                  const chatId = chatTab?.chatId
-                  const editorTabId = chatId == null ? chatTab?.id : undefined
-                  openThreadApp({ ...entry, title: app.title ?? app.id, id: app.id, nodeId, editorTabId }, chatId)
+                  const chatId = scope ? scope.chatId : chatTab?.chatId
+                  const editorTabId = !scope && chatId == null ? chatTab?.id : undefined
+                  openThreadApp({ ...entry, title: app.title ?? app.id, id: app.id, editorTabId }, chatId)
                 },
               })),
           )
         : []),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [panelId, sideChatSource, sideChatSupported, apps.data, nodeId],
+    [panelId, scope, sideChatSource, sideChatSupported, apps],
   )
 
   const openEntry = useCallback(

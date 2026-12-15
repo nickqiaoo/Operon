@@ -242,24 +242,23 @@ const getCanvasWorkflowWorkspaceId = (
   return workflow.workspaceId
 }
 
-/**
- * What the Schedule page and the coding chats' schedule tools see. The personal assistant's own
- * jobs (`assistant`) are left out: it creates, edits and shows them itself.
- */
-export const listCronjobs = (storage: CronjobStorage): CronjobTask[] =>
-  loadCronjobs(storage).filter((job) => job.taskType !== 'assistant')
-
-/** Every job, the assistant's included — for the scheduler. */
-export const listAllCronjobs = (storage: CronjobStorage): CronjobTask[] => loadCronjobs(storage)
-
-/** A job outside the assistant's own, which only the assistant may change. */
-const getEditableCronjob = (storage: CronjobStorage, id: number): CronjobTask | undefined => {
-  const job = storage.getCronjobById(id)
-  return job && job.taskType !== 'assistant' ? job : undefined
+function isPublicJob(job: CronjobTask) {
+  return job.coordinatorChatId == null && job.taskType !== 'assistant' && job.taskType !== 'bot-heartbeat'
 }
 
-export const getCronjob = (storage: CronjobStorage, id: number): CronjobTask | undefined =>
-  storage.getCronjobById(id)
+export const listCronjobs = (storage: CronjobStorage): CronjobTask[] =>
+  loadCronjobs(storage).filter(isPublicJob)
+
+/** The scheduler filters disabled and retired jobs. */
+export const listAllCronjobs = (storage: CronjobStorage): CronjobTask[] => loadCronjobs(storage)
+
+/** A user-managed schedule, excluding coordinator and retired jobs. */
+const getEditableCronjob = (storage: CronjobStorage, id: number): CronjobTask | undefined => {
+  const job = storage.getCronjobById(id)
+  return job && isPublicJob(job) ? job : undefined
+}
+
+export const getCronjob = getEditableCronjob
 
 export const createCronjob = (storage: CronjobStorage, input: CronjobUpsertInput): CronjobTask => {
   const now = Date.now()
@@ -400,52 +399,12 @@ export const deleteCronjob = (storage: CronjobStorage, id: number): boolean => {
   return deleted
 }
 
-/** Runs an `assistant` job; registered by the assistant runtime's host at startup. */
-export type AssistantCronRunner = (job: CronjobTask) => Promise<{ status: 'success' | 'error'; output?: string; error?: string }>
-
-let assistantCronRunner: AssistantCronRunner | undefined
-
-export function setAssistantCronRunner(runner: AssistantCronRunner | undefined): void {
-  assistantCronRunner = runner
-}
-
-const executeAssistantCronjob = async (
-  storage: CronjobStorage,
-  job: CronjobTask
-): Promise<{ success: boolean; cronjob?: CronjobTask; error?: string }> => {
-  const startedAt = Date.now()
-  let result: Awaited<ReturnType<AssistantCronRunner>>
-  try {
-    result = assistantCronRunner ? await assistantCronRunner(job) : { status: 'error', error: 'The assistant is not running' }
-  } catch (err) {
-    result = { status: 'error', error: err instanceof Error ? err.message : 'Assistant run failed' }
-  }
-  const finishedAt = Date.now()
-  // Re-read: the assistant may have edited the job (or its next run) while this ran.
-  const current = storage.getCronjobById(job.id) ?? job
-  const updated: CronjobTask = {
-    ...current,
-    lastRunAt: startedAt,
-    lastResult: {
-      status: result.status,
-      ...(result.output ? { output: truncateText(result.output) } : {}),
-      ...(result.error ? { error: result.error } : {}),
-      finishedAt,
-      durationMs: finishedAt - startedAt,
-    },
-    updatedAt: finishedAt,
-  }
-  updated.nextRunAt = computeNextRunAtForJob(updated, finishedAt)
-  replaceCronjob(storage, updated)
-  return result.status === 'success' ? { success: true, cronjob: updated } : { success: false, cronjob: updated, error: result.error }
-}
-
 export const setCronjobNextRunAt = (
   storage: CronjobStorage,
   id: number,
   nextRunAt: number | undefined
 ): CronjobTask | undefined => {
-  const job = getCronjob(storage, id)
+  const job = storage.getCronjobById(id)
   if (!job) return undefined
   const updated: CronjobTask = {
     ...job,
@@ -606,8 +565,8 @@ export const startCronjobExecution = async (
   storage: CronjobStorage,
   id: number
 ): Promise<StartedCronjobExecution> => {
-  const job = getCronjob(storage, id)
-  if (!job) {
+  const job = storage.getCronjobById(id)
+  if (!job || job.coordinatorChatId != null || job.taskType === 'bot-heartbeat') {
     const res: CronjobExecutionResult = { success: false, error: 'Cronjob not found' }
     return { ...res, done: Promise.resolve(res) }
   }
@@ -631,8 +590,8 @@ export const startCronjobExecution = async (
   }
 
   if (job.taskType === 'assistant') {
-    const done = executeAssistantCronjob(storage, job)
-    return { success: true, cronjob: job, done }
+    const res: CronjobExecutionResult = { success: false, error: 'Assistant schedules are archived' }
+    return { ...res, done: Promise.resolve(res) }
   }
 
   if (!job.prompt.trim()) {

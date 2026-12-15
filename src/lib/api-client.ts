@@ -14,7 +14,7 @@ import type {
   WaitingSession,
   CreateMessageInput,
   AgentSession,
-  AgentBinding,
+  ScopedChat,
 } from '../types/channel.js'
 import { getUserId, getSelectedNodeId } from './web-auth.js'
 import { directOnlyNodeBaseUrl, isAccountless } from './remote-route.js'
@@ -248,6 +248,8 @@ export async function requestVia<T>(transport: ApiTransport, path: string, optio
     const err = asRecord(await res.json().catch(() => null))
     throw new ApiError(res.status, errorMessage(err, `${res.status} ${res.statusText}`), errorCode(err))
   }
+  // No Content: nothing to parse (a DELETE that completed).
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
 
@@ -696,7 +698,7 @@ export function createHttpClient(transport: ApiTransport) {
     if (opts?.before !== undefined) params.set('before', String(opts.before))
     if (held?.size) params.set('known', [...held.keys()].join(','))
     const qs = params.toString() ? `?${params.toString()}` : ''
-    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef; workspaceId?: number | null; workspaceRemoved?: boolean; parentChat?: { chatId: number; title: string; workspaceId: number | null; providerId: string | null } }>(
+    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef; workspaceId?: number | null; workspaceRemoved?: boolean; parentChat?: { chatId: number; botWorker?: boolean; title: string; workspaceId: number | null; providerId: string | null } }>(
       `/chat-history/${chatId}${qs}`
     )
     const messages = page.messages.flatMap((message, i) => message ?? held?.get(digests?.[i] ?? '') ?? [])
@@ -1176,12 +1178,12 @@ export function createHttpClient(transport: ApiTransport) {
 
 
   function agentListSessions(agentId: number) {
-    return request<{ sessions: AgentBinding[] }>(`/agents/${agentId}/sessions`)
+    return request<{ sessions: ScopedChat[] }>(`/agents/${agentId}/sessions`)
   }
 
 
-  function bindingReset(bindingId: number) {
-    return request<{ success: boolean }>(`/agent-bindings/${bindingId}/reset`, { method: 'POST', body: '{}' })
+  function scopedChatReset(executionChatId: number) {
+    return request<{ success: boolean; chatId: number }>(`/scoped-chats/${executionChatId}/reset`, { method: 'POST', body: '{}' })
   }
 
   return {
@@ -1288,7 +1290,7 @@ export function createHttpClient(transport: ApiTransport) {
     agentStop,
     agentReset,
     agentListSessions,
-    bindingReset,
+    scopedChatReset,
   }
 }
 
@@ -1399,5 +1401,5 @@ export const {
   agentStop,
   agentReset,
   agentListSessions,
-  bindingReset,
+  scopedChatReset,
 } = localHttpClient

@@ -3,7 +3,7 @@ import { SortableContext, horizontalListSortingStrategy } from "@dnd-kit/sortabl
 import { cn } from "@/lib/utils"
 import { useTabsStore } from "@/stores/tabs-store"
 import { useVisiblePanelTabs } from "./use-visible-tabs"
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import { discardSideChat, sideChatHasMessages } from "@/lib/side-chat"
 import type { ChatRef } from "@/lib/chat-ref"
 import { useAppShellStore } from "@/stores/app-shell-store"
@@ -48,6 +48,11 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
   const { tabs, activeTabId } = useVisiblePanelTabs(panelId)
   // The page "+" would open is already in front: a second "+" beside it is noise.
   const onNewTabPage = tabs.find((t) => t.tabId === activeTabId)?.payload.type === "new-tab"
+  const strip = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const tab = strip.current?.querySelector<HTMLElement>('[data-active="true"]')
+    tab?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
+  }, [activeTabId])
   const activateTab = useTabsStore((s) => s.activateTab)
   const closeTab = useTabsStore((s) => s.closeTab)
 
@@ -103,7 +108,7 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
         // Canvas-coloured like EditorTabs: the bottom border already separates
         // the strip from the content, so a tint on top of it is a second
         // divider doing the same job — it just reads as a mismatched patch.
-        "flex h-10 shrink-0 items-center gap-1 border-b border-border/50 bg-background pr-2",
+        "@container/tabbar flex h-10 shrink-0 items-center gap-1 border-b border-border/50 bg-background pr-2",
         // Drop-target feedback is an interaction state, so a fill is right here.
         isOver && "bg-muted/40",
         dragRegion && "drag-region",
@@ -111,7 +116,7 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
       )}
     >
       <SortableContext items={tabIds} strategy={horizontalListSortingStrategy}>
-        <div className="no-drag hide-scrollbar flex min-w-0 items-center gap-1 overflow-x-auto">
+        <div ref={strip} className="no-drag scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto">
           {tabs.map((tab) => (
             <TabBarItem
               key={tab.tabId}

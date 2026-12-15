@@ -1,9 +1,9 @@
 import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useQuery } from "@tanstack/react-query"
-import { appCatalog } from "@/lib/mcp-app-queries"
+import { useLocalAppCatalog } from "@/lib/mcp-app-queries"
 import { AppEntry } from "@/components/mcp-apps/AppEntry"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { toast } from "sonner"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useSelectedTextStore } from "@/stores/selected-text-store"
 import { Code, Eye, FileIcon, FileSearch, Loader2 } from "lucide-react"
@@ -29,14 +29,15 @@ import {
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
-import { MarkdownToc } from "@/components/ui/markdown-toc"
+import { resolvePreviewLink, type PreviewLink } from "@/lib/markdown-preview-link"
+import { MarkdownToc, scrollToMarkdownHeading } from "@/components/ui/markdown-toc"
 import { SelectionToolbar, type SelectionAction } from "@/components/ui/selection-toolbar"
 import { useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { filePreviewKind, isMarkdownPath, readFileForPreview } from "@/lib/file-preview"
 import { ApiError } from "@/lib/api-client"
 import AssetPreview from "./AssetPreview"
 import { basename } from "@/lib/workspace-files"
-import { useEditorStore } from "@/stores/editor-store"
+import { usePanelComposerScope } from "@/stores/composer-scope"
 import { useThemeStore } from "@/stores/theme-store"
 import { createPierreDiffOptions, createPierreFileOptions, PIERRE_HSCROLL_CSS } from "@shared/tool-rendering/diff"
 import { useLineComments, type CommentMeta } from "@/components/editor/comments/useLineComments"
@@ -65,7 +66,9 @@ interface FilePreviewPaneProps {
   rootPath?: string | null
   /** 1-based source line to scroll to and highlight. */
   gotoLine?: number
-  /** Changes whenever a new jump is requested, even to the same line. */
+  gotoHeading?: string
+  onOpenLink?: (link: PreviewLink) => void
+  /** Changes whenever a new jump is requested, even to the same location. */
   gotoNonce?: number
   /** Optional control rendered at the far-right of the header (e.g. the desktop
    * tree-toggle / refresh / open-in-editor buttons). */
@@ -113,6 +116,8 @@ export function FilePreviewPane({
   selectedPath,
   rootPath,
   gotoLine,
+  gotoHeading,
+  onOpenLink,
   gotoNonce,
   rightAccessory,
   leftAccessory,
@@ -159,7 +164,7 @@ export function FilePreviewPane({
   const commentPath = displayPath ?? selectedPath ?? ""
   const theme = useThemeStore((s) => s.theme)
   const themeType = theme === "system" ? "system" : theme === "dark" ? "dark" : "light"
-  const workspaceId = useEditorStore((s) => s.currentWorkspaceId)
+  const workspaceId = usePanelComposerScope()
   const nodeId = useChatNodeId()
 
   const fileWorkspace = useProjectStore((s) => {
@@ -170,13 +175,13 @@ export function FilePreviewPane({
       .filter((w) => path.startsWith(normalizePath(w.worktreePath).replace(/\/+$/, "") + "/"))
       .sort((a, b) => b.worktreePath.length - a.worktreePath.length)[0]
   })
-  const apps = useQuery({ ...appCatalog(nodeId), enabled: !!rootPath && !!selectedPath && workspaceTools })
+  const apps = useLocalAppCatalog(nodeId, !!rootPath && !!selectedPath && workspaceTools)
   const match =
     fileWorkspace &&
     workspaceTools &&
     rootPath &&
     selectedPath &&
-    apps.data?.flatMap((app) =>
+    apps?.flatMap((app) =>
       app.entrypoints
         .filter(
           (entry) =>
@@ -366,12 +371,47 @@ export function FilePreviewPane({
     setViewMode(selectedPath != null && isText && isMarkdown ? "preview" : "source")
   }, [selectedPath, isText, isMarkdown])
 
+  const fromMarkdownLink = onOpenLink != null && gotoNonce != null
   // Line jumps and line comments operate on source rows, not rendered markdown.
   // Kept apart from the default above so a pane losing its jump (another file
   // became active) doesn't throw away the view mode the user picked.
   useEffect(() => {
     if (gotoLine != null) setViewMode("source")
-  }, [gotoLine, gotoNonce])
+    else if (isMarkdown && fromMarkdownLink) setViewMode("preview")
+  }, [gotoLine, gotoNonce, isMarkdown, fromMarkdownLink])
+
+  const revealHeading = useCallback(() => {
+    const container = markdownRef.current
+    if (!gotoHeading || !container) return
+    if (!scrollToMarkdownHeading(container, container.parentElement, gotoHeading)) {
+      toast.error("Section not found")
+    }
+  }, [gotoHeading, gotoNonce])
+
+  // A slow stat on a remote node must not override a later navigation.
+  const linkRequest = useRef(0)
+  useEffect(() => {
+    return () => { linkRequest.current++ }
+  }, [active, selectedPath, api])
+
+  const openLocalLink = (href: string) => {
+    if (!selectedPath || !rootPath || !onOpenLink) return false
+    const link = resolvePreviewLink(href, selectedPath, rootPath)
+    if (!link) return false
+    const request = ++linkRequest.current
+    if (link.path === selectedPath) {
+      onOpenLink(link)
+      return true
+    }
+    void api.stat(link.path).then((stat) => {
+      if (request !== linkRequest.current) return
+      if (stat.isFile) onOpenLink(link)
+      else toast.error("Link does not point to a file")
+    }).catch(() => {
+      if (request === linkRequest.current) toast.error("Unable to open linked file")
+    })
+    return true
+  }
 
   const showingMarkdownPreview = isMarkdown && viewMode === "preview"
   const largeSource = useMemo(() => {
@@ -737,7 +777,11 @@ export function FilePreviewPane({
         ) : showingMarkdownPreview ? (
           <div className="h-full w-full overflow-auto code-scrollbar">
             <div ref={markdownRef} className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
-              <MarkdownRenderer content={content} />
+              <MarkdownRenderer
+                content={content}
+                onLocalLink={onOpenLink ? openLocalLink : undefined}
+                onHeadingsReady={gotoHeading ? revealHeading : undefined}
+              />
             </div>
           </div>
         ) : virtual ? (

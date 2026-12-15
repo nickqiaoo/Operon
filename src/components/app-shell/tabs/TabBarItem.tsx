@@ -1,6 +1,13 @@
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import {
+  LayoutList,
+  BookOpen,
+  ContactRound,
+  History,
+  CalendarClock,
+  ShieldCheck,
+  Folder,
   FileDiff,
   FolderTree,
   GitPullRequest,
@@ -50,6 +57,8 @@ interface TabBarItemProps {
 
 function getTabIcon(payload: TabPayload): LucideIcon {
   switch (payload.type) {
+    case "coordinator":
+      return LayoutList
     case "terminal":
       return SquareTerminal
     case "browser":
@@ -108,6 +117,7 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
     isDragging,
   } = useSortable({
     id: tab.tabId,
+    disabled: tab.payload.type === "coordinator",
     data: { kind: "app-shell-tab" as const, tabId: tab.tabId },
   })
 
@@ -129,7 +139,36 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
   }
 
   const Icon = getTabIcon(tab.payload)
+  const section = tab.payload.type === "coordinator" ? tab.payload.section : undefined
+  const label = section === "overview" ? intl.formatMessage({ id: "project.tab.overview", defaultMessage: "Overview" })
+    : section === "pulls" ? intl.formatMessage({ id: "project.tab.pulls", defaultMessage: "Pull requests" })
+    : section === "context" ? intl.formatMessage({ id: "project.tab.context", defaultMessage: "Context" })
+    : section === "activity" ? intl.formatMessage({ id: "bots.activity", defaultMessage: "Activity" })
+    : section === "bot-schedule" ? intl.formatMessage({ id: "assistant.tab.schedule", defaultMessage: "Schedule" })
+    : section === "bot-files" ? intl.formatMessage({ id: "assistant.tab.files", defaultMessage: "Files" })
+    : section === "bot-audit" ? intl.formatMessage({ id: "bots.permissions", defaultMessage: "Permissions" })
+    : section === "bot" ? intl.formatMessage({ id: "bots.details", defaultMessage: "Details" })
+    : section === "assistant" ? intl.formatMessage({ id: "mobile.tab.assistant", defaultMessage: "Assistant" })
+    : tab.title
 
+  if (section) {
+    return (
+      <button type="button" ref={setNodeRef} onClick={onActivate} aria-pressed={isActive} aria-label={label} title={label}
+        data-testid="panel-tab" data-active={isActive}
+        className={cn(panelTabClass(isActive), "gap-1.5 px-2")}>
+        {section === "overview" && <LayoutList className="size-3.5" />}
+        {section === "pulls" && <GitPullRequest className="size-3.5" />}
+        {section === "context" && <BookOpen className="size-3.5" />}
+        {section === "activity" && <History className="size-3.5" />}
+        {section === "bot" && <ContactRound className="size-3.5" />}
+        {section === "bot-schedule" && <CalendarClock className="size-3.5" />}
+        {section === "bot-files" && <Folder className="size-3.5" />}
+        {section === "bot-audit" && <ShieldCheck className="size-3.5" />}
+        <span className={cn((section === "pulls" || section === "context" || section === "activity" || section.startsWith("bot")) &&
+          (isActive ? "hidden @min-[264px]/tabbar:inline" : "hidden @min-[610px]/tabbar:inline"))}>{label}</span>
+      </button>
+    )
+  }
   return (
     <div
       ref={setNodeRef}
@@ -149,7 +188,7 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
       )}
       {/* Ellipsis, not a fade: a gradient that eats the last 14px of every title
           — long or short — reads as a rendering fault, not as "there's more". */}
-      <span className="min-w-0 flex-1 truncate">{tab.title}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       {/* Always visible, in its own slot right of the title. Hiding it until
           hover left the tab with a hole on its right at rest — the slot has to
           hold width either way, so an empty one just reads as bad spacing. The

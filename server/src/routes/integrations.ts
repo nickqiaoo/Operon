@@ -1,3 +1,7 @@
+import type { ThreadPrSource } from '@shared/project-delivery'
+import { recordCreatedPull, threadDelivery } from '../services/coordinator/delivery.js'
+import { selfNodeId } from '../services/local-identity.js'
+import { CheckpointStore, RewindService } from '../services/rewind/index.js'
 import { Hono } from 'hono'
 import {
   deleteLinearAppConfig,
@@ -34,8 +38,9 @@ import { claimRoute, repoOfProject } from '../services/integrations/project-repo
 import { surfaceEventsRoutes } from '../gateway/surfaces/route.js'
 import { publishTaskToLinear } from '../gateway/surfaces/surface-sync.js'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
+  ChatStorageAdapter,
   NotificationStorageAdapter,
   ProjectStorageAdapter,
   TaskStorageAdapter,
@@ -113,7 +118,7 @@ interface CreatePrBody {
 }
 
 export function integrationsRoutes(
-  storage: ProjectStorageAdapter & TaskStorageAdapter & ChannelStorageAdapter & NotificationStorageAdapter & AgentBindingStorageAdapter,
+  storage: ProjectStorageAdapter & TaskStorageAdapter & ChannelStorageAdapter & NotificationStorageAdapter & ScopedChatStorageAdapter & Pick<ChatStorageAdapter, 'coordinators'>,
 ) {
   const router = new Hono()
 
@@ -430,7 +435,7 @@ export function integrationsRoutes(
   })
 
   router.post('/github/create-pr', async (c) => {
-    const body = await c.req.json<CreatePrBody & { title?: string; body?: string; draft?: boolean }>()
+    const body = await c.req.json<CreatePrBody & { title?: string; body?: string; draft?: boolean; thread?: ThreadPrSource }>()
     const { title, baseBranch, branchName } = body
     if (!body.repoPath || !title || !baseBranch || !branchName) {
       return c.json({ error: 'repoPath, title, branchName, baseBranch are required' }, 400)
@@ -444,6 +449,28 @@ export function integrationsRoutes(
     }
 
     try {
+      const store = storage.coordinators
+      const { thread } = body
+      let parent: number | undefined
+      if (thread) {
+        const node = selfNodeId()
+        const link = store?.wakes.thread(node, thread.chatId)
+        const ws = store?.storage.getChatMeta(thread.chatId)?.workspaceId
+        if (!store || !link || link.linkId !== thread.linkId || !ws || storage.getWorkspace(ws)?.worktreePath !== body.repoPath) {
+          return c.json({ error: 'Thread workspace unavailable' }, 403)
+        }
+        if (link.nodeId === node) {
+          store.get(node, link.projectId, true)
+          parent = link.parent
+        }
+        const changes = threadDelivery(store, thread.linkId, thread.chatId, false).changes
+        const cp = CheckpointStore.get(thread.chatId, thread.messageUid)
+        if (!changes || changes.messageUid !== thread.messageUid || !cp?.endSnapshotId || cp.overlapped ||
+            branchName === baseBranch || await gitService.getCurrentBranch(body.repoPath) !== branchName ||
+            await RewindService.capture(body.repoPath) !== cp.endSnapshotId) {
+          return c.json({ error: 'Workspace changed. Review the current branch before creating a PR.' }, 409)
+        }
+      }
       await prepareBranchForPr(body.repoPath, {
         ...body,
         branchName,
@@ -461,6 +488,11 @@ export function integrationsRoutes(
         draft: body.draft ?? false,
       })
 
+      if (store && thread) {
+        // The PR already exists. Never suggest retrying creation if saving its link fails.
+        try { recordCreatedPull(store, thread.linkId, parent, pr.url) }
+        catch (error) { console.warn('[project] Unable to save created PR', error) }
+      }
       return c.json({ pr })
     } catch (err) {
       return c.json({ error: errorMessage(err, 'Failed to create PR') }, err instanceof PrRequestError ? err.status : 500)

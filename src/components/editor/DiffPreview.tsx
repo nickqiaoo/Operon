@@ -4,7 +4,7 @@ import { PatchDiff } from "@pierre/diffs/react"
 import type { DiffLineAnnotation } from "@pierre/diffs"
 import { FileDiff } from "lucide-react"
 import { useThemeStore } from "@/stores/theme-store"
-import { useEditorStore } from "@/stores/editor-store"
+import { usePanelComposerScope } from "@/stores/composer-scope"
 import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { cn } from "@/lib/utils"
 import {
@@ -39,7 +39,7 @@ export function DiffPreview({ path, content }: DiffPreviewProps) {
   const normalizedContent = useMemo(() => {
     return normalizeUnifiedPatch(path, content)
   }, [content, path])
-  const workspaceId = useEditorStore((s) => s.currentWorkspaceId)
+  const workspaceId = usePanelComposerScope()
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
     path,

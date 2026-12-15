@@ -6,14 +6,13 @@ import { installSiteAdaptersSkill, uninstallSiteAdaptersSkill } from './site-ada
 import { installChromeUseSkill } from './chrome-use-skill.js'
 
 const tempDirs: string[] = []
-const processWithResourcesPath = process as NodeJS.Process & { resourcesPath?: string }
 const originalResourcesPathDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
 
 afterEach(async () => {
   if (originalResourcesPathDescriptor) {
     Object.defineProperty(process, 'resourcesPath', originalResourcesPathDescriptor)
   } else {
-    delete processWithResourcesPath.resourcesPath
+    Reflect.deleteProperty(process, 'resourcesPath')
   }
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { abortManagedChatTurn, isChatTurnBusy } from './chat-turn-lifecycle.js'
+import { abortManagedChatTurn, clearTurnAssignment, isChatTurnBusy } from './chat-turn-lifecycle.js'
 import { convertToModelMessages, type FileUIPart, type UIMessage } from 'ai'
 import { getRuntime, getSessionManager, getChatStorage, getProjectStorage } from './state.js'
 import { runSessionControl, supportsSessionControl } from './session-control.js'
@@ -77,6 +77,7 @@ export async function injectIntoChat(
     message?: UIMessage
     userFacing?: boolean
     expectedRequestId?: string
+    beforeSend?: () => void
     /** Id for the steer message, chosen by the client so it can match the reply's `data-injected-input` part to it. */
     messageId?: string
     mode?: 'auto' | 'steer' | 'followup'
@@ -85,10 +86,15 @@ export async function injectIntoChat(
   },
 ): Promise<ChatInjectionResult> {
   const sessionManager = getSessionManager()
+  if (getChatStorage()?.getChatMeta?.(chatId)?.metadata?.externalAgent?.assistantActivityId) {
+    return { success: false, delivery: 'not-sent', error: 'Archived Assistant chats are read-only' }
+  }
+  const scope = getChatStorage()?.coordinators?.storage?.getChatScope?.(chatId)
+  if (scope?.closedAt != null || (scope && options?.userFacing)) return { success: false, delivery: 'not-sent', error: 'Managed chat' }
   const saving = options?.userFacing && pendingVoiceSave(chatId)
   if (saving) await saving
   const trimmed = content.trim()
-  const files = options?.files ?? []
+  const files = options?.files ?? options?.message?.parts.filter(part => part.type === 'file') ?? []
   if (!trimmed && files.length === 0) {
     return { success: false, delivery: 'not-sent', error: 'Message is empty' }
   }
@@ -131,8 +137,10 @@ export async function injectIntoChat(
       : latestUserInput(await convertToModelMessages(normalizeUiMessagesFileAttachments([base])))
     const userInput = options?.userFacing || (options?.message?.metadata as { source?: string } | undefined)?.source === 'voice'
     const background = userInput ? withVoiceBackground(getChatStorage(), chatId, steerId, original) : undefined
+    if (scope && !getChatStorage()?.coordinators?.storage.getScopedChat(chatId)) throw new Error('Chat closed')
     const input = background?.input ?? original
     try {
+      options?.beforeSend?.()
       const receipt: InputDeliveryReceipt | undefined = await deliver.call(session.runtime, input, { id: steerId })
       // A provider that can only steer text takes images as a followup and says so here.
       if (receipt?.mode) mode = receipt.mode
@@ -143,6 +151,7 @@ export async function injectIntoChat(
       await session.runtime.followup(input, { id: steerId })
     }
     accepted = true
+    clearTurnAssignment(chatId)
     background?.accepted?.()
     const generated = { ...base, metadata: { ...(base.metadata as Record<string, unknown> | undefined), deliveryMode: mode } }
     const steerMessage = options?.message
@@ -282,9 +291,9 @@ export async function getCodexUsageLimits(options?: { force?: boolean }): Promis
 
 /**
  * Read Antigravity quota. ACP has no quota method, so the runtime runs the CLI's
- * own `agy usage` (never the agent's credentials against its backend). Re-read
- * only while an Antigravity process is up; otherwise the last reading. Null
- * (signed out, not installed) is not an error, just nothing to show.
+ * own `agy usage` (never the agent's credentials against its backend). Temporary
+ * failures without cached data are retryable. Null means signed out, not
+ * installed or no quota to show.
  */
 export async function getAntigravityUsageLimits(options?: { force?: boolean }): Promise<{
   success: boolean

@@ -1,3 +1,4 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl, type IntlShape } from "react-intl"
 import {
@@ -20,7 +21,6 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { api } from "@/lib/api"
 import { ApiError } from "@/lib/api-client"
 import { cn } from "@/lib/utils"
 import type { ExtensionMarketplaceEntryDTO, ExtensionRepairOutcome, OperonExtensionDTO, OperonExtensionState } from "@/types/extension"
@@ -50,6 +50,7 @@ function extensionCompatibility(intl: IntlShape, entry: ExtensionMarketplaceEntr
 }
 
 export function ExtensionsSettings() {
+  const api = useChatApi()
   const intl = useIntl()
   const [items, setItems] = useState<OperonExtensionDTO[]>([])
   const [marketplace, setMarketplace] = useState<ExtensionMarketplaceEntryDTO[]>([])

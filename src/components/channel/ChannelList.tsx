@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Loading, LoadFailed } from "@/components/ui/load-state"
+import { useMemo, useState } from 'react'
+import { useQuery } from "@tanstack/react-query"
 import { toast } from 'sonner'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Folder, Hash, Plus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { useChannelStore } from '@/stores/channel-store'
-import { useProjectStore } from '@/stores/project-store'
+import { useScopedChannelStore } from '@/stores/channel-store'
+import { useChatNodeId } from '@/lib/chat-api-context'
+import { projectsOn, useProjectStore } from '@/stores/project-store'
 import { isChannelsView } from '@/stores/app-shell-store'
 import { useNavigationStore } from '@/stores/navigation-store'
-import { BOARD_PROJECT_FILTER_KEY, useProjectFilter } from '@/components/project/ProjectFilterSelect'
+import { channelProjectFilterKey, useProjectFilter } from '@/components/project/ProjectFilterSelect'
 import { attentionOf, hasUnread, useChannelUnreadMap } from '@/lib/channel-queries'
 import { UNREAD_CAP } from '@/types/channel'
 
@@ -27,25 +30,26 @@ interface ChannelListProps {
  */
 export function ChannelList({ shown, onNavigate }: ChannelListProps) {
   const intl = useIntl()
-  const channels = useChannelStore((s) => s.channels)
-  const activeChannelId = useChannelStore((s) => s.activeChannelId)
-  const setActiveChannel = useChannelStore((s) => s.setActiveChannel)
-  const deleteChannel = useChannelStore((s) => s.deleteChannel)
-  const loadChannels = useChannelStore((s) => s.loadChannels)
-  const projects = useProjectStore((s) => s.projects)
+  const channels = useScopedChannelStore((s) => s.channels)
+  const activeChannelId = useScopedChannelStore((s) => s.activeChannelId)
+  const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
+  const deleteChannel = useScopedChannelStore((s) => s.deleteChannel)
+  const loadChannels = useScopedChannelStore((s) => s.loadChannels)
+  const nodeId = useChatNodeId()
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
   const onChannelsPage = useNavigationStore((s) => isChannelsView(s.main))
   const showMain = useNavigationStore((s) => s.showMain)
-  const [projectFilter] = useProjectFilter(BOARD_PROJECT_FILTER_KEY)
+  const [projectFilter] = useProjectFilter(channelProjectFilterKey(nodeId), nodeId)
   const [creatingIn, setCreatingIn] = useState<number | null>(null)
   const unreadByChannel = useChannelUnreadMap()
 
-  // Once is enough: the Channels page reloads them on every visit.
-  const loadedRef = useRef(false)
-  useEffect(() => {
-    if (!shown || loadedRef.current) return
-    loadedRef.current = true
-    loadChannels(null).catch(() => { loadedRef.current = false })
-  }, [shown, loadChannels])
+  // Remote lists are already loaded by ChannelScope.
+  const localList = useQuery({
+    queryKey: ['local-channel-list'],
+    enabled: !nodeId && shown,
+    queryFn: async () => { await loadChannels(null); return true },
+  })
+  const projectsLoaded = useProjectStore(s => s.projectsLoaded)
 
   // Projects with channels, in the sidebar's order. A project picked in the filter
   // shows even while empty, so its "+" is there to start one.
@@ -74,7 +78,9 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
     <>
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
         <div className="space-y-2 pb-3 pt-2">
-          {groups.length === 0 && (
+          {groups.length === 0 && !nodeId && localList.isLoadingError ? <LoadFailed retry={localList.refetch} />
+            : groups.length === 0 && !nodeId && (localList.isPending || !projectsLoaded) ? <Loading />
+            : groups.length === 0 && (
             <div className="mx-3 mt-2 rounded-lg border border-dashed border-border/50 px-3 py-4 text-center text-xs text-muted-foreground dark:border-border/35">
               <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />
             </div>
@@ -177,7 +183,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
 /** Name a new channel right under its project's heading. */
 function InlineChannelName({ projectId, onDone }: { projectId: number; onDone: (channelId: number | null) => void }) {
   const intl = useIntl()
-  const createChannel = useChannelStore((s) => s.createChannel)
+  const createChannel = useScopedChannelStore((s) => s.createChannel)
   const [name, setName] = useState('')
 
   const submit = async () => {

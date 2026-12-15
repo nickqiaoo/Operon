@@ -1,12 +1,35 @@
 import { create } from "zustand"
-import type { PanelId, Tab } from "@/components/app-shell/tabs/types"
+import type { CoordinatorTab, PanelId, Tab } from "@/components/app-shell/tabs/types"
 
 interface PanelState {
   tabs: Tab[]
   activeTabId: string | null
 }
 
+export interface CoordinatorPanels {
+  nodeId?: string
+  key: `coordinator/${string}`
+  sections: CoordinatorTab[]
+  cwd?: string
+  git?: boolean
+  chatId?: number
+  providerId?: string
+  workspaceId?: number
+}
+
+function initialRight(scope?: CoordinatorPanels): PanelState {
+  if (!scope) return emptyPanel()
+  const tabs = scope.sections.map((section): Tab => ({
+    tabId: scope.key + "/" + section,
+    title: section,
+    isClosable: false,
+    payload: { type: "coordinator", section },
+  }))
+  return { tabs, activeTabId: tabs[0]?.tabId ?? null }
+}
+
 interface TabsState {
+  coordinator?: CoordinatorPanels
   /** Live panels for the currently active workspace. */
   right: PanelState
   bottom: PanelState
@@ -58,14 +81,14 @@ interface TabsActions {
    * workspace's `right`/`bottom` into `byWorkspace`, then restore the target's
    * (empty for a fresh project). No-op when already on `workspaceId`.
    */
-  setActiveWorkspace: (workspaceId: string | null) => void
+  setActiveWorkspace: (workspaceId: string | null, coordinator?: CoordinatorPanels) => void
 }
 
 const emptyPanel = (): PanelState => ({ tabs: [], activeTabId: null })
 
 const withClosed = (panel: PanelState, tabId: string): PanelState => {
   const index = panel.tabs.findIndex((t) => t.tabId === tabId)
-  if (index < 0) return panel
+  if (index < 0 || !panel.tabs[index].isClosable) return panel
   const tabs = panel.tabs.slice()
   tabs.splice(index, 1)
   let activeTabId = panel.activeTabId
@@ -158,7 +181,7 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
       const source = state[from]
       const target = state[to]
       const tab = source.tabs.find((t) => t.tabId === tabId)
-      if (tab == null) return {} as Partial<TabsState>
+      if (tab == null || tab.payload.type === "coordinator") return {} as Partial<TabsState>
 
       // Remove from source.
       const nextSource = withClosed(source, tabId)
@@ -175,21 +198,22 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
       return { [from]: nextSource, [to]: nextTarget } as Partial<TabsState>
     }),
 
-  setActiveWorkspace: (workspaceId) =>
+  setActiveWorkspace: (workspaceId, coordinator) =>
     set((state) => {
-      if (workspaceId === state.currentWorkspaceId) return {} as Partial<TabsState>
+      if (workspaceId === state.currentWorkspaceId) return state.coordinator === coordinator ? state : { coordinator }
       const byWorkspace = { ...state.byWorkspace }
-      // Park the workspace we're leaving (skip the initial null bootstrap).
-      if (state.currentWorkspaceId != null) {
-        byWorkspace[state.currentWorkspaceId] = { right: state.right, bottom: state.bottom }
+      // A workspace-less chat can have live tools too.
+      if (state.currentWorkspaceId != null || state.right.tabs.length || state.bottom.tabs.length) {
+        byWorkspace[state.currentWorkspaceId ?? "global"] = { right: state.right, bottom: state.bottom }
       }
       // Restore the target's parked panels, then drop its bucket so the live
       // copy in right/bottom is the single source of truth (no stale dupes for
       // the reapers to keep alive).
-      const restored = workspaceId != null ? byWorkspace[workspaceId] : undefined
-      if (workspaceId != null) delete byWorkspace[workspaceId]
+      const restored = byWorkspace[workspaceId ?? "global"]
+      delete byWorkspace[workspaceId ?? "global"]
       return {
-        right: restored?.right ?? emptyPanel(),
+        coordinator,
+        right: restored?.right ?? initialRight(coordinator),
         bottom: restored?.bottom ?? emptyPanel(),
         byWorkspace,
         currentWorkspaceId: workspaceId,

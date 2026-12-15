@@ -13,18 +13,7 @@ export interface ForwardApprovalEventArgs {
   internalChatId: number
 }
 
-/**
- * Shared approval event → IM button bridge.
- *
- * Interactive mode (chat-consumer) and mate mode (mate-orchestrator drain)
- * both receive `tool-approval-request` events from the provider stream and
- * need identical dispatch: register pending with the handler, then render
- * the agent's own options as buttons (or AskUserQuestion choices for ask_user tools).
- *
- * PermissionHandler itself is provider-agnostic and IM-agnostic; the only
- * mode-specific piece is picking the ChannelRef (mate reads lastWakeChannel,
- * interactive already has a per-turn ref).
- */
+/** Bridge the approval for this turn to native buttons in the originating conversation. */
 export async function forwardApprovalEvent(args: ForwardApprovalEventArgs): Promise<void> {
   const { event, handler, provider, ref, channelKey, internalChatId } = args
   const approvalId = event.approvalId

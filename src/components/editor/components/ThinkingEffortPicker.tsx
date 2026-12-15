@@ -21,6 +21,8 @@ interface ThinkingEffortPickerProps {
   onOpenChange: (open: boolean) => void;
   disabled?: boolean;
   buttonClassName?: string;
+  /** The toolbar ran out of room: icon only. */
+  iconOnly?: boolean;
 }
 
 // The thumb is as tall as the 28px track. Radix keeps it in bounds, so its
@@ -44,6 +46,7 @@ export function ThinkingEffortPicker({
   onOpenChange,
   disabled,
   buttonClassName,
+  iconOnly = false,
 }: ThinkingEffortPickerProps) {
   const isMobile = useIsMobileShell();
   const committedIndex = Math.max(0, options.findIndex((option) => option.value === value));
@@ -69,7 +72,7 @@ export function ThinkingEffortPicker({
     >
       <BrainIcon className="size-3.5" />
       {/* Drops before the model name does (see ModelSelectorPanel). */}
-      <span className={cn(!isMobile && '@max-[380px]:sr-only')}>{label}</span>
+      <span className={cn(!isMobile && '@max-[380px]:sr-only', iconOnly && 'sr-only')}>{label}</span>
     </PromptInputButton>
   );
 

@@ -95,7 +95,8 @@ describe('createOperonActions', () => {
 
   it('changes the board the way the user does, under the assistant’s name', async () => {
     const s = storage()
-    const actions = createOperonActions(s, () => '小Q')
+    const card = vi.fn()
+    const actions = createOperonActions(s, () => '小Q', card)
     human.update.mockResolvedValue({ ok: true })
     expect(await actions.boardUpdate(5, 7, { status: 'done' })).toBe('Updated task #7 — now done.')
     expect(human.update).toHaveBeenCalledWith(s, task, { status: 'done' }, '小Q')
@@ -105,6 +106,7 @@ describe('createOperonActions', () => {
     expect(human.comment).toHaveBeenCalledWith(s, task, 'looks good', '小Q')
 
     expect(actions.boardCreate(5, { title: 'Add divide', priority: 2 })).toBe('Created task #8 "Add divide" (todo). The user sees a card with a Dispatch button for it in this thread.')
+    expect(card).toHaveBeenCalledWith({ projectId: 5, taskId: 71, taskNumber: 8, title: 'Add divide' })
     expect(s.taskCreate).toHaveBeenCalledWith({ projectId: 5, title: 'Add divide', priority: 2, createdBy: 'human', actorName: '小Q' })
     expect(human.broadcast).toHaveBeenCalledWith(s, 71)
   })

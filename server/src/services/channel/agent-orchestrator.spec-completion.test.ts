@@ -22,13 +22,13 @@ import { completeTaskAfterHumanReview, initOrchestrator } from './agent-orchestr
 import { startIntegration } from '../spec/review-run.js'
 
 vi.mock('../ai.js', () => ({ abortChat: vi.fn(), runChatTurn: vi.fn() }))
-vi.mock('./binding-reset.js', () => ({ resetBinding: vi.fn() }))
+vi.mock('./scoped-chat-reset.js', () => ({ resetScopedChat: vi.fn() }))
 vi.mock('../channel-bus.js', () => ({ emitChannelEvent: vi.fn(), emitProjectEvent: vi.fn(), emitProjectTreeEvent: vi.fn(), publishChannelUnread: vi.fn(), registerChannelAttention: vi.fn() }))
 vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
-vi.mock('../message-router.js', () => ({ deliverToBinding: vi.fn() }))
-vi.mock('../binding-driver.js', () => ({
-  deliverBinding: vi.fn(), handleBindingFinish: vi.fn(), registerBindingAdapter: vi.fn(),
-  initBindingFinishDispatch: vi.fn(), MAX_IDLE_RETRIES: 3,
+vi.mock('../message-router.js', () => ({ deliverToChat: vi.fn() }))
+vi.mock('../scoped-chat-driver.js', () => ({
+  deliverScopedChat: vi.fn(), handleScopedChatFinish: vi.fn(), registerChatAdapter: vi.fn(),
+  initChatFinishDispatch: vi.fn(), MAX_IDLE_RETRIES: 3,
 }))
 vi.mock('../../gateway/surfaces/task-surface-bridge.js', () => ({
   SURFACE_PROMPT: '', observeTaskChatPart: vi.fn(), taskHasSurfaces: vi.fn(),

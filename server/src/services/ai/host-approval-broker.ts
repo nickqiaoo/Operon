@@ -19,6 +19,8 @@ import {
 export interface HostElicitationRequest {
   message: string
   form?: boolean
+  /** Host-only validation runs synchronously before consuming the approval. */
+  acceptAnswers?: (answers: Record<string, unknown> | undefined) => boolean
   meta?: unknown
 }
 
@@ -349,7 +351,7 @@ export function requestHostElicitation(
   const stream = streams.get(chatId)
   if (!stream) return Promise.resolve({ action: 'cancel' })
 
-  const approvalId = randomUUID()
+  const approvalId = request.acceptAnswers ? 'dispatch:' + randomUUID() : randomUUID()
   // Prefer the owning provider call so the approval updates that existing card.
   // When there is none, stand the request up on its own rather than failing
   // closed — an unanswerable prompt reads to the user as "denied" for a
@@ -407,7 +409,9 @@ export function resolveHostApproval(
 ): boolean {
   const approval = pending.get(approvalId)
   if (!approval || approval.chatId !== chatId) return false
-
+  if (decision.type !== 'deny' && approval.request.acceptAnswers) {
+    if (decision.type !== 'allow' || !approval.request.acceptAnswers(asRecord(decision.updatedInput?.answers))) return false
+  }
   pending.delete(approvalId)
 
   if (decision.type === 'deny') {

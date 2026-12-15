@@ -23,7 +23,7 @@ vi.mock('./ai/state.js', () => {
     getProjectStorage: () => ({ getWorkspace: (id: number) => workspaces.get(id) ?? null }),
   }
 })
-vi.mock('./ai/chat-delivery.js', () => ({ deliverChatMessage: async () => ({ delivery: 'started', requestId: 'turn-1' }) }))
+vi.mock('./direct-messages.js', () => ({ sendChildMessage: async () => ({ delivery: 'started', requestId: 'turn-1' }) }))
 vi.mock('./ai/session-ops.js', () => ({ abortChat: () => false }))
 vi.mock('./ai/providers.js', () => ({ getProviderModels: async () => ({
   defaultEffort: 'low',
@@ -35,7 +35,7 @@ vi.mock('./ai/providers.js', () => ({ getProviderModels: async () => ({
     { category: 'thought_level', currentValue: 'low', options: [{ value: 'low' }, { value: 'high' }] },
   ],
 }) }))
-vi.mock('./ai/chat-turn-lifecycle.js', () => ({ onChatTurnStarted: () => () => {}, onChatTurnFinished: () => () => {} }))
+vi.mock('./ai/chat-turn-lifecycle.js', () => ({ onChatTurnCommit: () => {}, onChatTurnStarted: () => () => {}, onChatTurnFinished: () => () => {} }))
 vi.mock('./ai/chat-pending-input.js', () => ({ listPendingApprovals: () => [] }))
 vi.mock('./external-agent-notifications.js', () => ({ enqueueExternalAgentResult: () => {} }))
 

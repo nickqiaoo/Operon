@@ -1,6 +1,5 @@
 export type IMSource = 'slack' | 'telegram' | 'discord' | string
 
-export type IMProviderMode = 'interactive' | 'mate'
 
 export type IMChannelKind = 'channel' | 'dm'
 
@@ -10,7 +9,6 @@ export interface IMProviderRecord {
   id: number
   source: IMSource
   instanceId: string
-  mode: IMProviderMode
   agentId: number | null
   selfUserId: string
   selfBotId: string | null
@@ -25,7 +23,6 @@ export interface IMProviderRecord {
 export interface CreateIMProviderInput {
   source: IMSource
   instanceId: string
-  mode: IMProviderMode
   agentId?: number | null
   selfUserId: string
   selfBotId?: string | null
@@ -47,6 +44,7 @@ export interface UpdateIMProviderInput {
 }
 
 export interface IMMessageRow {
+  providerInstanceId: number
   id: number
   recipientAgentId: number | null
   source: IMSource
@@ -62,27 +60,6 @@ export interface IMMessageRow {
   attachmentsJson: string | null
   rawJson: string | null
   receivedAt: number
-}
-
-export interface CreateIMMessageInput {
-  recipientAgentId: number
-  source: IMSource
-  sourceChannel: string
-  sourceTs: string
-  senderKind: IMSenderKind
-  senderId: string
-  senderName: string
-  senderAgentId?: number | null
-  text: string
-  threadRef?: string | null
-  replyToRef?: string | null
-  attachmentsJson?: string | null
-  rawJson?: string | null
-}
-
-export interface IMInsertResult {
-  inserted: boolean
-  row: IMMessageRow
 }
 
 export interface IMInteractiveChat {
@@ -116,6 +93,4 @@ export interface IMSourceMeta {
   /** Lucide icon name used on the frontend (e.g. "Hash", "Send"). */
   icon: string
   credentialFields: IMCredentialField[]
-  /** Modes this source supports. Defaults to ['mate', 'interactive']. */
-  supportedModes?: IMProviderMode[]
 }

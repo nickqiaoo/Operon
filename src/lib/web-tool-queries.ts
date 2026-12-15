@@ -1,6 +1,6 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { KeyedProvider, WebToolUpdate } from '@shared/web-tools'
-import { api } from './api'
 
 /** Operon's web search / page reading providers (Settings → Operon → Web tools). */
 export const webToolKeys = {
@@ -10,11 +10,13 @@ export const webToolKeys = {
 }
 
 export function useWebToolSettings() {
+  const api = useChatApi()
   return useQuery({ queryKey: webToolKeys.settings(), queryFn: () => api.getWebToolSettings() })
 }
 
 /** The saved API key of `provider`, read only while it is being edited and never kept afterwards. */
 export function useWebToolKey(provider: KeyedProvider | undefined, enabled: boolean) {
+  const api = useChatApi()
   return useQuery({
     queryKey: webToolKeys.key(provider ?? 'tavily'),
     queryFn: () => api.getWebToolKey(provider!),
@@ -26,6 +28,7 @@ export function useWebToolKey(provider: KeyedProvider | undefined, enabled: bool
 }
 
 export function useSaveWebToolSettings() {
+  const api = useChatApi()
   const client = useQueryClient()
   return useMutation({
     mutationFn: (update: WebToolUpdate) => api.saveWebToolSettings(update),

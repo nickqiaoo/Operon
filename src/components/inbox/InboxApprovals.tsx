@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { Check, Loader2, MessageCircleQuestion, X } from "lucide-react"
-import { api } from "@/lib/api"
+import { useChatApi } from "@/lib/chat-api-context"
 import { inboxKeys, useInboxChatApprovals, type InboxPendingApproval } from "@/lib/inbox-queries"
 import { Button } from "@/components/ui/button"
 import {
@@ -12,6 +12,7 @@ import { FormattedMessage, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
 import { approvalButtons, partitionApprovalButtons } from "@/components/editor/components/approval-options"
 import { ApprovalRulesHint } from "@/components/editor/components/ApprovalRulesHint"
+import { needsConversationToAnswer } from "@shared/pending-input"
 
 type Decide = (
   approvalId: string,
@@ -19,7 +20,7 @@ type Decide = (
   // Answers to an AskUserQuestion ride the same round-trip as a plain approval.
   updatedInput?: Record<string, unknown>,
   optionId?: string,
-) => void
+) => void | Promise<boolean>
 
 /** Tool inputs cross the wire as `unknown`; the renderer needs a plain object. */
 function asToolInput(value: unknown): Record<string, unknown> | undefined {
@@ -39,6 +40,7 @@ function asToolInput(value: unknown): Record<string, unknown> | undefined {
  * opens.
  */
 export function InboxApprovals({ chatId, version }: { chatId: number; version: number }) {
+  const api = useChatApi()
   const queryClient = useQueryClient()
   // On failure the list stays empty: the row click still opens the conversation.
   const { data: approvals = [] } = useInboxChatApprovals(chatId, version)
@@ -47,7 +49,7 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
   const decide: Decide = async (approvalId, outcome, updatedInput, optionId) => {
     setBusyId(approvalId)
     try {
-      await api.aiPermissionResponse({
+      const result = await api.aiPermissionResponse({
         id: approvalId,
         outcome: updatedInput || optionId
           ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
@@ -56,6 +58,7 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
       })
       // Also when refused: a stale entry (e.g. timed out) drops out of the list.
       await queryClient.invalidateQueries({ queryKey: inboxKeys.chatApprovals(chatId) })
+      return result.success
     } finally {
       setBusyId(null)
     }
@@ -64,9 +67,7 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
   const answerable = approvals.filter(
     (a) =>
       (a.toolName === "AskUserQuestion" && a.toolInput != null) ||
-      (a.toolName !== "AskUserQuestion" &&
-        a.toolName !== "ExitPlanMode" &&
-        !a.approvalId.startsWith("plan-approval-")),
+      !needsConversationToAnswer(a),
   )
   if (answerable.length === 0) return null
 
@@ -83,7 +84,7 @@ export function InboxApprovals({ chatId, version }: { chatId: number; version: n
   )
 }
 
-function ToolApproval({
+export function ToolApproval({
   approval,
   busy,
   onDecide,
@@ -169,7 +170,7 @@ function ToolApproval({
  * renders, fed a synthetic tool part built from the question payload. Collapsed
  * until asked for, so one question does not blow the list row up.
  */
-function QuestionApproval({
+export function QuestionApproval({
   approval,
   busy,
   onDecide,

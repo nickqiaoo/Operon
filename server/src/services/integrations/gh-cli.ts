@@ -239,3 +239,73 @@ export async function ghPrView(cwd: string, number: number): Promise<GhPrSummary
     throw ghError(err, 'gh pr view failed')
   }
 }
+
+type ReviewEntry = { id?: string; author?: { login?: string }; state: string; body: string }
+type InlineComment = { id?: number; user?: { login?: string }; body: string; path: string; line?: number; html_url: string }
+type PullView = Omit<import('@shared/project-delivery').PullDetails, 'checks' | 'autoMerge' | 'runs' | 'reviews' | 'comments' | 'author'> & {
+  author?: { login?: string }
+  comments?: { id?: string; author?: { login?: string }; body: string; url: string }[]
+  statusCheckRollup?: (RawCheck & { detailsUrl?: string; targetUrl?: string })[]
+  autoMergeRequest?: unknown
+  reviews?: ReviewEntry[]
+}
+
+// Always address the repository explicitly. A thread can deliver PRs across repos.
+export async function readProjectPull(url: string, details: boolean) {
+  const fields = [PR_FIELDS, 'headRefOid,baseRefOid,mergeStateStatus,autoMergeRequest,additions,deletions,changedFiles']
+  if (details) fields.push('body,reviews,comments,isCrossRepository')
+  const { stdout } = await run('gh', ['pr', 'view', url, '--json', fields.join(',')], {
+    env: ghEnv(), timeout: GH_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024,
+  })
+  const p: PullView = JSON.parse(stdout)
+  // gh pr view includes conversation comments and review summaries, but not inline discussions.
+  const match = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(url)
+  let inline: InlineComment[] | undefined = []
+  if (details && match && p.reviews?.length) {
+    inline = await run('gh', ['api', '--hostname', 'github.com',
+      'repos/' + match[1] + '/pulls/' + match[2] + '/comments?sort=created&direction=desc&per_page=100'],
+    { env: ghEnv(), timeout: GH_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 })
+      .then(result => JSON.parse(result.stdout) as InlineComment[]).catch(() => undefined)
+  }
+  const snapshot: import('@shared/project-delivery').PullSnapshot = {
+    updatedAt: p.updatedAt,
+    ...(details && inline && { commentCount: (p.comments?.length ?? 0) + inline.length }),
+    title: p.title, state: p.state, isDraft: p.isDraft, headRefOid: p.headRefOid, baseRefOid: p.baseRefOid,
+    headRefName: p.headRefName, baseRefName: p.baseRefName, reviewDecision: p.reviewDecision || '',
+    mergeStateStatus: p.mergeStateStatus, autoMerge: !!p.autoMergeRequest, additions: p.additions,
+    deletions: p.deletions, changedFiles: p.changedFiles, checks: summarizeChecks(p.statusCheckRollup), fetchedAt: Date.now(),
+  }
+  return { snapshot, details: { ...snapshot, body: p.body ?? '',
+    author: p.author?.login, isCrossRepository: p.isCrossRepository,
+    inlineUnavailable: inline == null,
+    comments: [
+      ...(p.comments ?? []).map(c => ({ id: c.id, author: c.author?.login ?? 'Unknown', body: c.body, url: c.url })),
+      ...(inline ?? []).map(c => ({ id: c.id ? String(c.id) : undefined, author: c.user?.login ?? 'Unknown', body: c.body, path: c.path, line: c.line, url: c.html_url })),
+    ],
+    reviews: (p.reviews ?? []).map(r => ({ id: r.id, author: r.author?.login ?? 'Unknown', state: r.state, body: r.body })),
+    runs: (p.statusCheckRollup ?? []).map(c => ({
+      name: c.name || c.context || 'Check', status: c.conclusion || c.state || c.status || 'Pending', url: c.detailsUrl || c.targetUrl,
+    })),
+  } }
+}
+
+export async function githubViewer() {
+  const { stdout } = await run('gh', ['api', '--hostname', 'github.com', 'user', '--jq', '.login'],
+    { env: ghEnv(), timeout: GH_TIMEOUT_MS })
+  return stdout.trim()
+}
+
+export async function projectPullDiff(url: string) {
+  return (await run('gh', ['pr', 'diff', url, '--color', 'never'], {
+    env: ghEnv(), timeout: GH_TIMEOUT_MS, maxBuffer: 12 * 1024 * 1024,
+  })).stdout
+}
+
+export async function mergeProjectPull(url: string, sha: string, method: string) {
+  const [, repo, number] = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/.exec(url) ?? []
+  if (!repo || !number) throw new Error('Invalid pull request')
+  const { stdout } = await run('gh', ['api', '--hostname', 'github.com', '--method', 'PUT',
+    'repos/' + repo + '/pulls/' + number + '/merge', '-f', 'sha=' + sha, '-f', 'merge_method=' + method],
+    { env: ghEnv(), timeout: GH_TIMEOUT_MS })
+  if (JSON.parse(stdout).merged !== true) throw new Error('Merge declined')
+}

@@ -14,7 +14,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
   NotificationStorageAdapter,
   ProjectStorageAdapter,
@@ -382,7 +382,7 @@ type TaskBoardRouteStorage = TaskStorageAdapter &
   ChannelStorageAdapter &
   ProjectStorageAdapter &
   NotificationStorageAdapter &
-  Pick<AgentBindingStorageAdapter, 'getBinding'>
+  Pick<ScopedChatStorageAdapter, 'getScopedChat' | 'getChatScope'>
 
 function switchArgs(args: Record<string, unknown>): SwitchToolInput {
   return {
@@ -592,6 +592,11 @@ export function taskBoardMcpRoutes(storage: TaskBoardRouteStorage) {
     // argument. It is how spec_start knows which conversation to report back to;
     // absent for channel agents, task execution and IM sessions.
     const channelId = c.req.query('channelId')
+    const sessionId = Number(c.req.query('sessionChatId'))
+    const scope = sessionId && storage.getChatScope(sessionId)
+    if (scope && (scope.closedAt != null || scope.agentId !== agentId || scope.projectId !== projectId)) {
+      return c.json({error:'session_closed'},403)
+    }
     const sourceChatIdRaw = c.req.query('sourceChatId')
     const sourceChatId = sourceChatIdRaw ? parseInt(sourceChatIdRaw, 10) : undefined
     console.log(

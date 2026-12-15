@@ -153,10 +153,30 @@ export const getToolDescription = (
  *
  * Returns the unwrapped name/input, or the originals when this isn't an envelope.
  */
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const parseObject = (text: string): unknown => {
+  try { return JSON.parse(text) } catch { return undefined }
+}
+
 export const unwrapToolEnvelope = (
   toolName: string,
   input: Record<string, unknown>,
 ): { toolName: string; input: Record<string, unknown> } => {
+  // Codex reports an MCP call as `mcp__<server>__<tool>` with
+  // `{ server, tool, arguments, status }`: the name already says server and
+  // tool, so the row describes the call by its arguments. A call with no arguments
+  // can arrive without the key at all, which used to read `server=… · tool=…`.
+  // Without the key, only trust it when the name itself is that same server and tool
+  // (a plain tool may just take `server` / `tool` args).
+  const envelopeOnly = displayToolName(toolName) === `mcp__${String(input.server)}__${String(input.tool)}`
+    && Object.keys(input).every(key => key === 'server' || key === 'tool' || key === 'status')
+  if (typeof input.server === 'string' && typeof input.tool === 'string' && ('arguments' in input || envelopeOnly)) {
+    const args = typeof input.arguments === 'string' ? parseObject(input.arguments) : input.arguments
+    const name = displayToolName(toolName) === `mcp__${input.server}__${input.tool}` ? toolName : `mcp__${input.server}__${input.tool}`
+    return { toolName: name, input: isPlainObject(args) ? args : {} }
+  }
   const innerName = input.tool_name ?? input.toolName
   const innerInput = input.tool_input ?? input.toolInput
   if (
@@ -180,7 +200,14 @@ export const formatToolDisplayName = (name: string): string => {
   const clean = displayToolName(name)
   // mcp__github__create_issue → github · create_issue
   const mcp = clean.match(/^mcp__(.+?)__(.+)$/)
-  return mcp ? `${mcp[1]} · ${mcp[2]}` : clean
+  // OpenCode joins server and tool with one underscore; a tool that repeats its
+  // server's name (external_agent_external_agent_status) reads the same way.
+  const joined = mcp ? undefined : clean.match(/^([a-z][a-z0-9-]*(?:_[a-z0-9-]+)*?)_\1_(.+)$/)
+  const [server, tool] = mcp ? [mcp[1], mcp[2]] : joined ? [joined[1], joined[1] + '_' + joined[2]] : []
+  if (!server || !tool) return clean
+  // Say the server once: external_agent · status, not external_agent · external_agent_status.
+  const short = tool.startsWith(server + '_') && tool.length > server.length + 1 ? tool.slice(server.length + 1) : tool
+  return `${server} · ${short}`
 }
 
 export const getToolDisplayName = (toolPart: ToolPartLike): string => {

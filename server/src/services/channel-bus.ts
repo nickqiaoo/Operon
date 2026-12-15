@@ -3,7 +3,7 @@ import type { AgentSessionStatus, ChannelMessage, ChannelThreadView, ChannelUnre
 import type { TaskListItem } from '../types/task.js'
 import type { Notification, UnreadCounts } from '../types/notification.js'
 import type { ChannelStorageAdapter } from '../storage/interface.js'
-import type { AgentBinding } from '../types/agent-binding.js'
+import type { ScopedChat } from '../types/scoped-chat.js'
 
 export type ChannelEvent =
   | { type: 'channel_message'; data: ChannelMessage; threadRoot?: Pick<ChannelMessage, 'id' | 'replyCount' | 'lastReplyAt'> }
@@ -25,7 +25,7 @@ export type ProjectEvent = {
 }
 
 /** The agents running a turn, out of one channel's channel sessions ('app' bindings). */
-export function workingAgentIds(sessions: Array<Pick<AgentBinding, 'agentId' | 'status'>>): number[] {
+export function workingAgentIds(sessions: Array<Pick<ScopedChat, 'agentId' | 'status'>>): number[] {
   return sessions.filter((b) => b.status === 'active').map((b) => b.agentId)
 }
 

@@ -1,11 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMutation } from "@tanstack/react-query"
 import { FormattedMessage } from "react-intl"
 import { Loader2 } from "lucide-react"
 
 import type { ClaudeToggles } from "@shared/claude-toggles"
 import { Switch } from "@/components/ui/switch"
-import { api } from "@/lib/api"
-import { queryClient } from "@/lib/query-client"
 import { settingsKeys, useClaudeToggles } from "@/lib/settings-queries"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
 
@@ -15,6 +15,8 @@ import { SettingsRow, SettingsSection } from "./SettingsSection"
  * files. Off passes nothing, so those files decide.
  */
 export function ClaudeTogglesSettings() {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const { data, isLoading, error } = useClaudeToggles()
 
   const save = useMutation({

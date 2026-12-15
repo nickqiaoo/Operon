@@ -49,9 +49,10 @@ vi.mock('../workflow/registry.js', () => ({ registerWorkflowAbort: vi.fn(), unre
 vi.mock('../task-events.js', () => ({ broadcastTask: vi.fn() }))
 vi.mock('../workflow/completion.js', () => ({ deliverChatNotice: vi.fn(async () => true), deliverWorkflowResult: vi.fn() }))
 const orchestrator = vi.hoisted(() => ({
+  attachSpecCoordinator: vi.fn(() => null),
   dispatchProjectTask: vi.fn(async () => undefined),
   landSpecTicket: vi.fn(async () => ({ ok: true }) as { ok: boolean; reason?: string }),
-  wakeTaskBinding: vi.fn(async () => true),
+  wakeTaskChat: vi.fn(async () => true),
   stopTaskSession: vi.fn(() => true),
 }))
 vi.mock('../channel/agent-orchestrator.js', () => orchestrator)
@@ -87,7 +88,7 @@ function entry(key: string, taskId: number, state: SpecTicketBuild['state']): Sp
 function makeStorage() {
   const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, branchName: 'operon/task-7', sourceChatId: 42, status: 'in_progress' } as Task
   const tasks = new Map<number, Task>([
-    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_review', blockedBy: [], workspaceId: 11, bindingId: 5, assignedAgentId: 50 } as unknown as Task],
+    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_review', blockedBy: [], workspaceId: 11, executionChatId: 5, assignedAgentId: 50 } as unknown as Task],
     [102, { id: 102, number: 9, parentTaskId: 1, status: 'todo', blockedBy: [101], assignedAgentId: 50 } as unknown as Task],
     [103, { id: 103, number: 10, parentTaskId: 1, status: 'todo', blockedBy: [], assignedAgentId: 50 } as unknown as Task],
   ])
@@ -115,6 +116,8 @@ function makeStorage() {
   const activity: { taskId: number; body: string; kind: string; actorType: string }[] = []
   const artifacts: Record<string, string> = {}
   const storage = {
+    getAgentByName: () => ({ id: 80 }),
+    updateAgent: vi.fn(),
     specArtifactsRead: () => ({ ...artifacts }),
     specArtifactsWrite: (_taskId: number, files: Record<string, string | null>) => {
       for (const [file, content] of Object.entries(files)) {
@@ -135,7 +138,7 @@ function makeStorage() {
     specRunUpdate: (_: number, patch: Partial<SpecRun>) => (run = { ...run, ...patch }),
     specRunList: () => [run],
     getWorkspace: (id: number) => ({ id, worktreePath: id === 9 ? dir : path.join(dir, 'ticket') }),
-    getBinding: () => null,
+    getScopedChat: () => null,
   }
   return { storage: storage as never, spec, tasks, run: () => run, activity }
 }
@@ -207,7 +210,7 @@ describe('ticket review', () => {
     // The review read the ticket, the design and the full diff against the change branch.
     expect(prompts[0]).toContain('T1 accepted')
     expect(prompts[0]).toContain('diff base0..head1')
-    expect(orchestrator.wakeTaskBinding).not.toHaveBeenCalled()
+    expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
   })
 
   it('sends blocking issues back to the same implementer session and re-reviews only the fix', async () => {
@@ -219,7 +222,7 @@ describe('ticket review', () => {
 
     expect(run().build[0]).toMatchObject({ state: 'building', rounds: 1, openIssues: ['[important] a.ts:9 — error is swallowed'] })
     expect(tasks.get(101)?.status).toBe('in_progress')
-    expect(orchestrator.wakeTaskBinding).toHaveBeenCalledWith(5, expect.stringContaining('error is swallowed'))
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(5, expect.stringContaining('error is swallowed'), [], 'review/101/1')
     expect(orchestrator.landSpecTicket).not.toHaveBeenCalled()
 
     // The implementer fixes it and moves the ticket back to review.
@@ -342,7 +345,7 @@ describe('tickets in the workflow run', () => {
     const { storage, tasks, run } = makeStorage()
     tasks.get(101)!.status = 'done'
     await onTicketLanded(storage, 1, 101)
-    Object.assign(tasks.get(102)!, { status: 'in_progress', bindingId: 6 })
+    Object.assign(tasks.get(102)!, { status: 'in_progress', executionChatId: 6 })
 
     expect(stopBuild(storage, 1)).toBe(true)
     expect(run().stage).toBe('stopped')
@@ -354,13 +357,13 @@ describe('tickets in the workflow run', () => {
     expect(run().build[1].state).toBe('building')
 
     await resumeBuild(storage, 1)
-    expect(orchestrator.wakeTaskBinding).toHaveBeenCalledWith(6, expect.stringContaining('The build was stopped'))
+    expect(orchestrator.wakeTaskChat).toHaveBeenCalledWith(6, expect.stringContaining('The build was stopped'))
     expect(isBuildActive(1)).toBe(true)
   })
 
   it('ignores the end of a turn from a session the ticket was taken off', async () => {
     const { storage, tasks, run } = makeStorage()
-    Object.assign(tasks.get(101)!, { status: 'in_progress', bindingId: 7 })
+    Object.assign(tasks.get(101)!, { status: 'in_progress', executionChatId: 7 })
     ;(storage as { specRunUpdate: (id: number, p: Partial<SpecRun>) => void }).specRunUpdate(1, {
       build: [entry('T1', 101, 'building'), entry('T2', 102, 'waiting'), entry('T3', 103, 'waiting')],
     })
@@ -383,7 +386,7 @@ describe('a turn that ends without handing the ticket in', () => {
     const { storage, run } = building()
     await onTicketTurnEnded(storage, 101)
     expect(run().build[0]).toMatchObject({ state: 'blocked', blockedReason: 'Its implementer stopped without handing the ticket in' })
-    expect(orchestrator.wakeTaskBinding).not.toHaveBeenCalled()
+    expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
   })
 
   it('blocks at once when the session failed', async () => {
@@ -398,7 +401,7 @@ describe('a turn that ends without handing the ticket in', () => {
     tasks.get(101)!.status = 'in_review'
     await onTicketTurnEnded(storage, 101)
     expect(run().build[0].state).toBe('building')
-    expect(orchestrator.wakeTaskBinding).not.toHaveBeenCalled()
+    expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
   })
 })
 

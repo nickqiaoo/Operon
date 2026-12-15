@@ -1,7 +1,7 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { parse as parseToml } from "smol-toml"
-import { api } from "@/lib/api"
 import { settingsKeys, useAgentConfigFiles, useHomePath } from "@/lib/settings-queries"
 
 export interface ConfigFileState {
@@ -90,6 +90,7 @@ function emptyContentFor(def: ConfigFileDefinition): string {
  * way round, so a refetch never overwrites what the user is typing.
  */
 export function useConfigEditor<T extends string>({ configDir, files, onSaved }: UseConfigEditorOptions<T>) {
+    const api = useChatApi()
     const queryClient = useQueryClient()
     const [activeFile, setActiveFile] = useState<T>(files[0].id)
     const [drafts, setDrafts] = useState<Partial<Record<T, string>>>({})

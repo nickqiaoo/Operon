@@ -4,6 +4,7 @@ import type { Notification } from "@/types/notification"
 import {
   activeAttentionCounts,
   buildActiveEntries,
+  chatTabIndex,
   dismissibleNotification,
   entryNotificationIds,
   focusPriorityEntries,
@@ -11,6 +12,7 @@ import {
   type ActiveInput,
   type RecentChat,
 } from "./active-conversations"
+import { chatKey, localChat } from "./chat-ref"
 
 const tab = (id: string, chatId?: number, extra: Partial<EditorTab> = {}): EditorTab => ({
   id,
@@ -294,5 +296,41 @@ describe("buildActiveEntries: external agents fold into their lead", () => {
       ["chat:41", "done"],
       ["chat:40", "done"],
     ])
+  })
+})
+
+describe("chatTabIndex", () => {
+  const buckets = (tabs: EditorTab[], states: Record<string, EditorTab[]> = {}) => ({
+    tabs,
+    workspaceStates: Object.fromEntries(Object.entries(states).map(([key, list]) => [key, { tabs: list }])),
+  })
+
+  it("keeps this machine's chat 12 and a remote chat 12 apart", () => {
+    const index = chatTabIndex(buckets([tab("chat:12", 12), tab("chat:studio:12", 12, { nodeId: "studio" })]))
+    expect(index.get(chatKey(localChat(12)))).toBe("chat:12")
+    expect(index.get(chatKey({ nodeId: "studio", chatId: 12 }))).toBe("chat:studio:12")
+    expect(index.get(chatKey({ nodeId: "air", chatId: 12 }))).toBeUndefined()
+  })
+
+  it("prefers the current workspace, skips side chats and finds a tab by its id alone", () => {
+    const state = buckets(
+      [tab("side", 5, { isSideChat: true }), tab("current", 5)],
+      { "3": [tab("other", 5)], "air:4": [tab("chat:air:9", undefined, { nodeId: "air" })] },
+    )
+    const index = chatTabIndex(state)
+    expect(index.get(chatKey(localChat(5)))).toBe("current")
+    expect(index.get(chatKey({ nodeId: "air", chatId: 9 }))).toBe("chat:air:9")
+  })
+
+  it("is shared until the tabs change, as when switching workspace", () => {
+    const first = buckets([tab("a", 1)], { "3": [tab("b", 2)] })
+    const index = chatTabIndex(first)
+    expect(chatTabIndex({ ...first })).toBe(index)
+    // Switching workspace swaps the visible tabs: the lookup follows at once.
+    const switched = buckets([tab("b", 2)], { global: [tab("a", 1)] })
+    const next = chatTabIndex(switched)
+    expect(next).not.toBe(index)
+    expect(next.get(chatKey(localChat(2)))).toBe("b")
+    expect(next.get(chatKey(localChat(1)))).toBe("a")
   })
 })

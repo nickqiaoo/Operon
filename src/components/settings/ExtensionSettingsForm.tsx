@@ -1,3 +1,4 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react"
@@ -6,7 +7,6 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { api } from "@/lib/api"
 import { useProviderModelOptions, useProviderModels } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
 import type { ExtensionSettingsDTO, ExtensionSettingsIssue, ExtensionSettingsSchema } from "@/types/extension"
@@ -19,6 +19,7 @@ import { ModelCombobox } from "./ModelCombobox"
  * loaded, reloads it onto the new value without interrupting open conversations.
  */
 export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: string; onSaved?: () => void }) {
+  const api = useChatApi()
   const [view, setView] = useState<ExtensionSettingsDTO | null>(null)
   const [draft, setDraft] = useState<Record<string, unknown>>({})
   const [loading, setLoading] = useState(false)

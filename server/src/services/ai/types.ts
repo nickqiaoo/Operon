@@ -66,8 +66,6 @@ export interface AgentMcpContext {
   /** With projectId, injects the workspace chat + task board MCP. */
   agentId?: number
   projectId?: number
-  /** True for a mate/IM-bridge session: injects the IM chat MCP instead of workspace chat/task board. */
-  imBridge?: boolean
   /**
    * Channel this session is bound to (channel-scoped agent sessions). Threaded
    * to the taskboard MCP so the board derives its channel from the session

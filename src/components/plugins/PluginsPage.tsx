@@ -1,3 +1,4 @@
+import { MachineScope, MachineSelect, MachineUnavailable, useMachineTarget } from "@/components/coordinator/MachineTarget"
 import { useIntl } from "react-intl"
 import { SkillsSettings } from "@/components/skill/SkillsSettings"
 import { PluginsSettings } from "@/components/settings/PluginsSettings"
@@ -20,6 +21,7 @@ export function PluginsPage() {
     if (nav.main.kind === "plugins") nav.selectPlugins(next)
     else useNavigationStore.setState({ pluginsView: next })
   }
+  const target = useMachineTarget()
   const visible = usePageVisible()
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -50,8 +52,15 @@ export function PluginsPage() {
             )
           })}
         </div>
+        <div className="ml-auto max-w-60 pr-3">
+          <MachineSelect target={target} onSelect={key => {
+            select(view.section === "skills" ? { section: "skills", skill: null } : { section: view.section, pluginId: null })
+            target.select(key)
+          }} />
+        </div>
       </TitlebarRow>
       <div className="min-h-0 flex-1 overflow-auto scroll-fade-y">
+        {!target.online ? <MachineUnavailable /> : <MachineScope nodeId={target.nodeId}>
         <div className="mx-auto max-w-4xl px-8 py-7">
           {view.section === "skills" ? (
             <SkillsSettings selection={view.skill} onSelect={(skill) => select({ section: "skills", skill })} />
@@ -66,6 +75,7 @@ export function PluginsPage() {
             />
           )}
         </div>
+        </MachineScope>}
       </div>
     </div>
   )

@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { IntlProvider } from "react-intl"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 type Info = { path?: string; resolvedPath?: string; available: boolean; source: "manual" | "auto" | "missing"; command: string }
 
-const { cli } = vi.hoisted(() => ({ cli: { data: undefined as Record<string, Info> | undefined, isLoading: false } }))
+const { cli } = vi.hoisted(() => ({ cli: { data: undefined as Record<string, Info> | undefined, isPending: false } }))
 
 vi.mock("@/lib/settings-queries", () => ({
     settingsKeys: { cliPaths: () => ["settings", "cli-paths"] },
     useCliPaths: () => cli,
     useCliVersion: () => ({ data: undefined }),
 }))
-vi.mock("@/lib/query-client", () => ({ queryClient: { invalidateQueries: vi.fn() } }))
 vi.mock("./agents-registry", () => {
     const Icon = () => null
     const entry = (id: string, label: string, cliAdapterId?: string) => ({
@@ -47,7 +47,7 @@ beforeEach(() => {
     container = document.createElement("div")
     document.body.append(container)
     root = createRoot(container)
-    cli.isLoading = false
+    cli.isPending = false
     cli.data = {
         "claude-code": missing,
         codex: found("/bin/codex"),
@@ -61,7 +61,7 @@ afterEach(async () => {
 })
 
 const render = (node: React.ReactNode) =>
-    act(() => root.render(<IntlProvider locale="en" onError={() => {}}>{node}</IntlProvider>))
+    act(() => root.render(<QueryClientProvider client={new QueryClient()}><IntlProvider locale="en" onError={() => {}}>{node}</IntlProvider></QueryClientProvider>))
 
 const listOrder = () =>
     [...container.querySelectorAll<HTMLElement>("[data-testid^='settings-agent-']")]
@@ -101,15 +101,12 @@ describe("AgentsTab", () => {
         expect(localStorage.getItem("operon.settings.agents.selected")).toBe("claude-code")
     })
 
-    it("keeps registry order while detection is still running", () => {
-        cli.isLoading = true
+    it("does not label undetected agents as installed while loading", () => {
+        cli.isPending = true
         cli.data = undefined
         render(<AgentsTab />)
-        expect(listOrder()).toEqual([
-            "settings-agent-claude-code",
-            "settings-agent-codex",
-            "settings-agent-kimi",
-            "settings-agent-operon",
-        ])
+        expect(container.querySelector('[role="status"]')?.textContent).toContain("Loading")
+        expect(listOrder()).toEqual([])
+        expect(body()).toBeUndefined()
     })
 })

@@ -1,14 +1,17 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMutation } from "@tanstack/react-query"
 import { AlertCircle, Loader2 } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { api } from "@/lib/api"
 import { useDecisionModelOptions, useProviderModelOptions } from "@/lib/provider-queries"
-import { setSettingsData, settingsKeys, useAutoReviewConfig } from "@/lib/settings-queries"
+import { settingsKeys, useAutoReviewConfig } from "@/lib/settings-queries"
 import { ModelCombobox } from "./ModelCombobox"
 import { SettingsSection } from "./SettingsSection"
 
-/** Picks the model that judges tool calls in Operon's Auto mode, for chats and the assistant alike. */
+/** Picks the model that judges tool calls in Operon's Auto mode, across conversations. */
 export function AutoReviewSettings() {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const config = useAutoReviewConfig()
   const chatModels = useProviderModelOptions("custom")
@@ -23,7 +26,7 @@ export function AutoReviewSettings() {
   ]
   const save = useMutation({
     mutationFn: (modelId: string) => api.autoReviewSaveConfig({ modelId }),
-    onSuccess: (saved) => setSettingsData(settingsKeys.autoReview(), saved),
+    onSuccess: (saved) => queryClient.setQueryData(settingsKeys.autoReview(), saved),
   })
 
   const modelId = (save.isPending ? save.variables : config.data?.modelId) ?? ""
@@ -45,7 +48,7 @@ export function AutoReviewSettings() {
       description={
         <FormattedMessage
           id="settings.autoReview.desc"
-          defaultMessage="Reviews tool calls when Operon runs in Auto mode, in chats and in the assistant. Pick a steady model that isn't rate limited."
+          defaultMessage="Reviews tool calls when Operon runs in Auto mode. Pick a steady model that isn't rate limited."
         />
       }
     >

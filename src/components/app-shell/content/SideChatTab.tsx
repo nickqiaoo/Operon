@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react"
 import { chatTabId, type ChatRef } from "@/lib/chat-ref"
 import { ChatPanel } from "@/components/editor/ChatPanel"
+import { useTabsStore } from "@/stores/tabs-store"
 import { useEditorStore } from "@/stores/editor-store"
 
 interface SideChatTabProps {
@@ -23,7 +24,8 @@ interface SideChatTabProps {
  * that when opening the tab; doing it again here covers the tab surviving a
  * reload, where the panel tab is restored but the editor store starts empty.
  */
-export function SideChatTab({ chatId, nodeId, isActive }: SideChatTabProps) {
+export function SideChatTab({ chatId, parentChatId, nodeId, isActive }: SideChatTabProps) {
+  const coordinator = useTabsStore(s => s.coordinator?.chatId === parentChatId ? s.coordinator : undefined)
   const openSideChatTab = useEditorStore((s) => s.openSideChatTab)
   const chat = useMemo<ChatRef>(() => (nodeId ? { nodeId, chatId } : { chatId }), [nodeId, chatId])
   const editorTabId = chatTabId(chat)
@@ -41,7 +43,7 @@ export function SideChatTab({ chatId, nodeId, isActive }: SideChatTabProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ChatPanel chatId={editorTabId} providerId={providerId} visible={isActive} />
+      <ChatPanel coordinator={coordinator} chatId={editorTabId} providerId={providerId} visible={isActive} />
     </div>
   )
 }

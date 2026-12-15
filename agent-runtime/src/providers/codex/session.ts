@@ -236,6 +236,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private readonly codexMcpServers: Record<string, CodexSdkMcpServerConfig> | undefined
   private readonly disabledMcpServers: string[]
   /** Codex's own knobs, overriding the mode preset (see `CodexOptions`). */
+  private readonly coordinationOnly: boolean
   private readonly nativeOptions: CodexOptions
   /** Session instructions (persona) from the host — folded into developerInstructions at thread creation. */
   private readonly instructions: string | undefined
@@ -260,7 +261,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     this.env = withLocalMcpNoProxy(ctx.env(params.env))
     this.currentServiceTier = params.serviceTier
     this.threadId = params.resume
-    this.nativeOptions = params.codex ?? {}
+    this.coordinationOnly = !!params.coordinationOnly
+    this.nativeOptions = this.coordinationOnly
+      ? { ...params.codex, sandbox: 'read-only', permissionProfile: ':read-only' }
+      : params.codex ?? {}
     this.codexMcpServers = withApprovedTools(toCodexMcpServers(params.mcpServers), this.nativeOptions.approvedMcpServers)
     this.disabledMcpServers = this.nativeOptions.disabledMcpServers ?? []
     this.instructions = params.instructions?.trim() || undefined
@@ -292,7 +296,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       sandboxMode: this.nativeOptions.sandbox ?? modeConfig.sandboxMode,
       defaultPermissions: this.nativeOptions.permissionProfile ?? modeConfig.defaultPermissions,
       // The thread's sandbox reads them from config; a turn's sandboxPolicy carries them too (below).
-      ...(this.writableDirs.length ? { configOverrides: { sandbox_workspace_write: { writable_roots: this.writableDirs } } } : {}),
+      ...(this.coordinationOnly ? { configOverrides: {
+        features: { shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false },
+        web_search: 'disabled',
+      } } : this.writableDirs.length ? { configOverrides: { sandbox_workspace_write: { writable_roots: this.writableDirs } } } : {}),
       ...(memoryInstructions ? { baseInstructions: memoryInstructions } : {}),
       ...(codexMcp ? { mcpServers: codexMcp } : {}),
       ...(this.currentServiceTier ? { serviceTier: this.currentServiceTier } : {}),
@@ -352,7 +359,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
    * user can edit their config between turns.
    */
   private async disabledMcpOverrides(client: AppServerClient): Promise<Record<string, object> | undefined> {
-    if (this.disabledMcpServers.length === 0) return undefined
+    if (!this.coordinationOnly && this.disabledMcpServers.length === 0) return undefined
     let defined: Record<string, unknown>
     try {
       const { config } = await client.request<{ config: { mcp_servers?: Record<string, unknown> | null } }>('config/read', {
@@ -360,10 +367,12 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       })
       defined = config.mcp_servers ?? {}
     } catch (error) {
+      if (this.coordinationOnly) throw error
       this.logger.warn(`config/read failed, not disabling ${this.disabledMcpServers.join(', ')}: ${String(error)}`)
       return undefined
     }
-    return disabledMcpConfig(this.disabledMcpServers, defined)
+    const disabled = this.coordinationOnly ? Object.keys(defined).filter(name => !(name in (this.codexMcpServers ?? {}))) : this.disabledMcpServers
+    return disabledMcpConfig(disabled, defined)
   }
 
   private async withDisabledMcpServers(

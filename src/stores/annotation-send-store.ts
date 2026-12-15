@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { create } from "zustand"
 
 /**
@@ -7,11 +8,11 @@ import { create } from "zustand"
  * workspace observes the change and calls its submit, then clears the request.
  */
 interface AnnotationSendState {
-  workspaceId: number | null
+  workspaceId: ComposerScope
   /** Machine of that workspace; null for this one. */
   nodeId: string | null
   nonce: number
-  requestSend: (workspaceId: number | null, nodeId: string | null) => void
+  requestSend: (workspaceId: ComposerScope, nodeId: string | null) => void
   consume: () => void
 }
 

@@ -155,14 +155,7 @@ export function MarkdownToc({
 
   const jumpTo = (id: string) => {
     const viewport = getViewport()
-    const el = findHeading(contentRef.current, id)
-    if (viewport == null || el == null) return
-    const top =
-      el.getBoundingClientRect().top -
-      viewport.getBoundingClientRect().top +
-      viewport.scrollTop -
-      SCROLL_OFFSET
-    viewport.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
+    if (!scrollToMarkdownHeading(contentRef.current, viewport, id, "smooth")) return
     setActiveId(id)
   }
 
@@ -227,6 +220,23 @@ export function MarkdownToc({
       </div>
     </div>
   )
+}
+
+export function scrollToMarkdownHeading(
+  container: HTMLElement | null,
+  viewport: HTMLElement | null,
+  id: string,
+  behavior: ScrollBehavior = "instant",
+) {
+  const el = findHeading(container, id)
+  if (viewport == null || el == null) return false
+  const top =
+    el.getBoundingClientRect().top -
+    viewport.getBoundingClientRect().top +
+    viewport.scrollTop -
+    SCROLL_OFFSET
+  viewport.scrollTo({ top: Math.max(0, top), behavior })
+  return true
 }
 
 /** Scoped id lookup — chat markdown on screen carries the same slugs. */

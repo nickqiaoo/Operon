@@ -32,6 +32,8 @@ interface ModelSelectorPanelProps {
   setModel: (id: string) => void;
   buttonClassName: string;
   disabled?: boolean;
+  /** The toolbar ran out of room: icon only, the name stays in the tooltip. */
+  iconOnly?: boolean;
 }
 
 export function ModelSelectorPanel({
@@ -41,6 +43,7 @@ export function ModelSelectorPanel({
   setModel,
   buttonClassName,
   disabled,
+  iconOnly = false,
 }: ModelSelectorPanelProps) {
   const intl = useIntl();
   const isMobile = useIsMobileShell();
@@ -128,13 +131,14 @@ export function ModelSelectorPanel({
       aria-expanded={open}
       onClick={isMobile ? openPicker : undefined}
       disabled={disabled}
-      className={cn('gap-2', buttonClassName, !isMobile && '@max-[345px]:px-2')}
+      className={cn('gap-2', buttonClassName, !isMobile && '@max-[345px]:px-2', iconOnly && 'px-2')}
+      title={iconOnly ? selectedModel?.label : undefined}
     >
       <ModelIcon model={selectedModel?.id ?? ''} provider={selectedModel?.provider} size={14} />
       {/* Whole or not at all: as the composer narrows, the toolbar drops labels
           in steps (Fast/Goal 440 → Mode 400 → Thinking 380 → this, last) rather
           than ellipsizing the model name. */}
-      <span className={cn('whitespace-nowrap', isMobile ? '@max-[460px]:hidden' : '@max-[345px]:hidden')}>
+      <span className={cn('whitespace-nowrap', isMobile ? '@max-[460px]:hidden' : '@max-[345px]:hidden', iconOnly && 'hidden')}>
         {selectedModel?.label ?? intl.formatMessage({ id: 'editor.model.selectPlaceholder', defaultMessage: 'Select model...' })}
       </span>
     </PromptInputButton>

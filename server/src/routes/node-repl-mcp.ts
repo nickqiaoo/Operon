@@ -67,7 +67,6 @@ import { getBrowserUseConfig } from '../services/browser-use-config.js'
 import { getComputerUseConfig } from '../services/computer-use-config.js'
 import { getChromeUseConfig } from '../services/chrome-use-config.js'
 import { requestOperonElicitation } from '../services/ai/host-elicitation.js'
-import { ASSISTANT_NODE_REPL_PREFIX, requestAssistantElicitation } from '../services/assistant/node-repl-bridge.js'
 import {
   getComputerUseHostPermissions,
   setComputerUseServiceStopHandler,
@@ -490,14 +489,9 @@ async function buildEntry(sessionId: string): Promise<Entry> {
   // where all three went off.
   const surfaces = enabledSurfaces()
   const chatId = Number(sessionId)
-  // Who answers this context's permission prompts: the chat's own approval card, or — for a
-  // personal-assistant worker — the assistant's. Without either the kernel would allow everything.
-  const assistantWorker = sessionId.startsWith(ASSISTANT_NODE_REPL_PREFIX) ? sessionId.slice(ASSISTANT_NODE_REPL_PREFIX.length) : undefined
-  const hostElicitation = assistantWorker
-    ? (request: { message: string; meta?: unknown }) => requestAssistantElicitation(assistantWorker, request)
-    : Number.isSafeInteger(chatId) && chatId > 0
-      ? (request: { message: string; meta?: unknown }) => requestOperonElicitation(chatId, request)
-      : undefined
+  const hostElicitation = Number.isSafeInteger(chatId) && chatId > 0
+    ? (request: { message: string; meta?: unknown }) => requestOperonElicitation(chatId, request)
+    : undefined
   const built = await buildNodeReplMcpServer({
     surfaces,
     // Always `autoStart: false`, even when Computer Use is on. This code path is
@@ -578,15 +572,16 @@ export function nodeReplMcpRoutes() {
       return c.json({ error: 'Browser Use and Computer Use are disabled in Settings' }, 403)
     }
     const sessionId = c.req.header('x-session-id') ?? c.req.query('sessionId')
+    if (sessionId?.startsWith('assistant:') || c.req.query('assistantKey') != null || c.req.query('assistantWorker') != null) {
+      return c.text('Assistant sessions are retired', 410)
+    }
     if (!sessionId) {
       // No conversation in the URL: a shared registration whose calls each name
       // their own. A call that names none fails rather than picking a kernel.
       const caller = await resolveMcpCallerChat(c, 'sessionId')
       if (!caller.ok) return caller.response
       await ensureComputerUseService()
-      const sessionKey = caller.assistantWorker
-        ? `${ASSISTANT_NODE_REPL_PREFIX}${caller.assistantWorker}`
-        : caller.chatId != null ? String(caller.chatId) : null
+      const sessionKey = caller.chatId != null ? String(caller.chatId) : null
       return serveMcpOverHono(c, buildCallerRoutedServer(sessionKey), caller.body)
     }
     // Existing sessions used to bypass ensureComputerUseService entirely. Check

@@ -8,6 +8,7 @@ import { useChatApi, useChatRef } from '@/lib/chat-api-context'
 import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
 import { approvalButtons, partitionApprovalButtons } from './approval-options'
 import { ApprovalRulesHint } from './ApprovalRulesHint'
+import { needsDispatchForm } from './dispatch-confirm'
 
 /**
  * What the child chat is blocked on, answerable from the parent (its card in the
@@ -78,6 +79,8 @@ export function ChildPendingInput({
             <ItemTitle className="font-normal">
               {item.toolName === 'AskUserQuestion' ? (
                 <FormattedMessage id="editor.external.pendingQuestion" defaultMessage="The agent asked you a question" />
+              ) : needsDispatchForm(item.toolName) ? (
+                <FormattedMessage id="dispatch.confirm.pending" defaultMessage="Waiting for you to choose who runs the threads" />
               ) : needsOpen ? (
                 <FormattedMessage id="editor.external.pendingPlan" defaultMessage="The agent proposed a plan for review" />
               ) : (

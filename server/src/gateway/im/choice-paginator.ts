@@ -76,7 +76,7 @@ export class ChoicePaginator {
   ): Promise<string> {
     this.cancel(channelKey, 'Cancelled by new request')
 
-    const nonce = randomUUID().slice(0, 8)
+    const nonce = randomUUID()
     const timeoutMs = options.timeoutMs ?? this.defaultTimeoutMs
 
     return new Promise<string>((resolve, reject) => {
@@ -115,7 +115,8 @@ export class ChoicePaginator {
     }
   }
 
-  async dispatch(actionId: string): Promise<'choice' | 'page' | 'unknown'> {
+  async dispatch(actionId: string, channelKey?: string): Promise<'choice' | 'page' | 'unknown'> {
+    if (channelKey && this.pendingByNonce.get(actionId.split(':')[1])?.channelKey !== channelKey) return 'unknown'
     const choiceMatch = actionId.match(/^c:([^:]+):(\d+)$/)
     if (choiceMatch) {
       return (await this.handleChoice(choiceMatch[1], parseInt(choiceMatch[2], 10))) ? 'choice' : 'unknown'

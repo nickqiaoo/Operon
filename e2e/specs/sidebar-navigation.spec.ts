@@ -48,7 +48,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
     await expect(toggle).toHaveAttribute('aria-expanded', expanded)
   }
   const before = await toggle.boundingBox()
-  for (const name of ['Assistant', 'Board', 'Channels']) {
+  for (const name of ['Board', 'Channels']) {
     await page.getByTestId('sidebar').getByRole('button', { name, exact: true }).click()
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
     expect(await toggle.boundingBox()).toEqual(before)
@@ -61,11 +61,12 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
 })
 
-const DESTINATIONS = ['New chat', 'Assistant', 'Channels', 'Board', 'Schedule', 'Plugins']
+const DESTINATIONS = ['New chat', 'Board', 'Channels', 'Schedule', 'Plugins']
 
 test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   const sidebar = page.getByTestId('sidebar')
+  await expect(sidebar.getByRole('button', { name: 'Assistant', exact: true })).toHaveCount(0)
   const boxes = []
   for (const name of DESTINATIONS) {
     const button = sidebar.getByRole('button', { name, exact: true })
@@ -77,9 +78,13 @@ test('the sidebar is one column: named destinations on top, the projects below, 
   for (let index = 1; index < boxes.length; index++) expect(boxes[index].y).toBeGreaterThan(boxes[index - 1].y)
   const tree = (await page.getByTestId('project-tree').boundingBox())!
   expect(tree.y).toBeGreaterThan(boxes[boxes.length - 1].y)
-  await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
-  // No separate Projects destination: the tree is always there.
-  await expect(sidebar.getByRole('button', { name: 'Projects', exact: true })).toHaveCount(0)
+  await expect(page.getByTestId('project-tree').getByText('Repositories', { exact: true })).toBeVisible()
+  // Projects and Bots are groups between the destinations and the repository tree.
+  for (const group of ['projects', 'bots']) {
+    const heading = (await page.getByTestId(`sidebar-group-${group}-title`).boundingBox())!
+    expect(heading.y).toBeGreaterThan(boxes[boxes.length - 1].y)
+    expect(heading.y).toBeLessThan(tree.y)
+  }
   // A wide browser uses the desktop layout but has no Electron MCP App webview.
   await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveCount(0)
   const settings = (await page.getByTestId('settings-button').boundingBox())!
@@ -108,7 +113,7 @@ test('collapsed, the titlebar shows New chat beside Back / Forward and hides it 
 
 test('the sidebar stays out on every page, and only the toggle takes it away', async ({ page }) => {
   const sidebar = page.getByTestId('sidebar')
-  for (const name of ['Assistant', 'Board', 'Channels', 'Schedule', 'Plugins']) {
+  for (const name of ['Board', 'Channels', 'Schedule', 'Plugins']) {
     await sidebar.getByRole('button', { name, exact: true }).click()
     await expect(sidebar.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')
     await expect.poll(() => sidebarWidth(page)).toBe(260)
@@ -127,10 +132,10 @@ test('sidebar labels follow live language changes', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await page.getByTestId('settings-back-button').click()
   const sidebar = page.getByTestId('sidebar')
-  for (const label of ['助理', '看板', '频道', '插件', '定时任务', '设置']) {
+  for (const label of ['新对话', '看板', '频道', '插件', '定时任务', '设置']) {
     await expect(sidebar.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
-  await expect(page.getByTestId('project-tree').getByText('项目', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('project-tree').getByText('仓库', { exact: true })).toBeVisible()
   await expect(page.getByTestId('toggle-sidebar')).toHaveAttribute('aria-label', '收起侧栏')
   await page.getByTestId('toggle-sidebar').click()
   await expect(page.getByTestId('toggle-sidebar')).toHaveAttribute('aria-label', '展开侧栏')
@@ -150,7 +155,7 @@ test('the Focus switch and chat search sit beside the app name', async ({ page }
   await expect(page.getByTestId('sidebar-focus')).toBeVisible()
   await expect(page.getByTestId('project-tree').getByText('Focus', { exact: true })).toBeVisible()
   await page.getByTestId('sidebar-focus-button').click()
-  await expect(page.getByTestId('project-tree').getByText('Projects', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('project-tree').getByText('Repositories', { exact: true })).toBeVisible()
   await page.getByTestId('sidebar-search-button').click()
   await expect(page.getByRole('dialog')).toBeVisible()
 })

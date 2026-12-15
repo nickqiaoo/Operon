@@ -29,18 +29,20 @@ export function useVisiblePanelTabs(panelId: PanelId): {
   activeTabId: string | null
 } {
   const panel = useTabsStore((s) => s[panelId])
-  const scopeChatId = useBrowserScopeStore((s) => s.chatId)
+  const coordinator = useTabsStore(s => s.coordinator)
+  const editorChatId = useBrowserScopeStore((s) => s.chatId)
+  const scopeChatId = coordinator ? coordinator.chatId : editorChatId
 
   const active = useEditorStore((s) => s.tabs.find((t) => t.id === s.activeTabId))
   const projectNodeId = useProjectStore((s) => s.activeNodeId ?? undefined)
-  const activeNodeId = active?.nodeId ?? projectNodeId
+  const activeNodeId = coordinator ? undefined : active?.nodeId ?? projectNodeId
 
   return useMemo(() => {
     const tabs = panel.tabs.filter((t) => {
       if (t.payload.type === "mcp-app") {
         if (t.payload.nodeId !== activeNodeId) return false
-        if (t.payload.chatId != null) return t.payload.chatId === active?.chatId
-        if (t.payload.editorTabId != null) return t.payload.editorTabId === active?.id
+        if (t.payload.chatId != null) return t.payload.chatId === (coordinator ? coordinator.chatId : active?.chatId)
+        if (t.payload.editorTabId != null) return !coordinator && t.payload.editorTabId === active?.id
         return true
       }
       return t.payload.type !== "browser" || t.payload.chatId == null || t.payload.chatId === scopeChatId
@@ -51,5 +53,5 @@ export function useVisiblePanelTabs(panelId: PanelId): {
       ? panel.activeTabId
       : (tabs[tabs.length - 1]?.tabId ?? null)
     return { tabs, activeTabId }
-  }, [panel, scopeChatId, active, activeNodeId])
+  }, [panel, scopeChatId, active, activeNodeId, coordinator])
 }

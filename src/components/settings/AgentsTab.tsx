@@ -1,9 +1,10 @@
+import { LoadFailed, SettingsSkeleton } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { ArrowLeft, Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { queryClient } from "@/lib/query-client"
 import { settingsKeys, useCliPaths, useCliVersion, type CliPathInfo } from "@/lib/settings-queries"
 import { cn } from "@/lib/utils"
 import { AGENT_SETTINGS, type AgentSettingsEntry } from "./agents-registry"
@@ -51,7 +52,8 @@ const STATUS_DOT: Record<AgentStatus, string> = {
 }
 
 export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
-    const { data: cliPaths, isLoading } = useCliPaths()
+    const query = useCliPaths()
+    const cliPaths = query.data
     const [picked, setPicked] = useState<string | null>(() => initialAgentId ?? readLastAgent())
     // Below lg the list and the panel can't sit side by side: show one at a time.
     const [mobileDetail, setMobileDetail] = useState(initialAgentId != null)
@@ -63,10 +65,11 @@ export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
         })),
         [cliPaths],
     )
-    // Installed first: most people have two or three of these, and those are the
-    // ones they come here for. Until detection answers, keep the registry order.
-    const installed = isLoading ? rows : rows.filter((r) => r.status === "ready" || r.status === "attention")
-    const notFound = isLoading ? [] : rows.filter((r) => r.status === "missing")
+    if (query.isPending) return <SettingsSkeleton />
+    if (!cliPaths) return <LoadFailed retry={query.refetch} />
+
+    const installed = rows.filter((r) => r.status === "ready" || r.status === "attention")
+    const notFound = rows.filter((r) => r.status === "missing")
 
     const selected =
         rows.find((r) => r.agent.id === picked)
@@ -172,6 +175,7 @@ function AgentItem({ agent, status, selected, onClick }: {
 
 /** Name, version and where the binary resolved to — "can I use this?" without scrolling. */
 function AgentHeader({ agent, status, info }: { agent: AgentSettingsEntry; status: AgentStatus; info: CliPathInfo | undefined }) {
+    const queryClient = useQueryClient()
     const intl = useIntl()
     const Icon = agent.icon
     const adapterId = agent.cliAdapterId

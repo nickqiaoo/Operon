@@ -1,8 +1,8 @@
-import { api } from "@/lib/api"
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { Trash2, RefreshCcw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Button } from "@/components/ui/button"
-import { useProjectStore } from "@/stores/project-store"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useState } from "react"
 
 interface RepoDetailProps {
@@ -11,8 +11,10 @@ interface RepoDetailProps {
 }
 
 export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
+    const api = useChatApi()
     const intl = useIntl()
-    const projects = useProjectStore((s) => s.projects)
+    const nodeId = useChatNodeId()
+    const projects = useProjectStore((s) => projectsOn(s, nodeId))
     const removeProject = useProjectStore((s) => s.removeProject)
     const removeWorkspace = useProjectStore((s) => s.removeWorkspace)
     const project = projects.find(p => p.id === projectId)
@@ -22,7 +24,10 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
     if (!project) return <div><FormattedMessage id="settings.repo.notFound" defaultMessage="Project not found" /></div>
 
     const handleDeleteProject = async () => {
-        await removeProject(project.id)
+        if (nodeId) {
+            await api.projectDelete(project.id)
+            await useProjectStore.getState().loadRemoteProjects(nodeId)
+        } else await removeProject(project.id)
         onBack()
     }
 
@@ -33,7 +38,10 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
         setDeletingWorkspaceId(workspaceId)
         try {
             await api.gitWorktreeRemove(project.rootPath, worktreePath, { force: true })
-            await removeWorkspace(project.id, workspaceId)
+            if (nodeId) {
+                await api.workspaceDelete(workspaceId)
+                await useProjectStore.getState().loadRemoteProjects(nodeId)
+            } else await removeWorkspace(project.id, workspaceId)
         } catch (error) {
             console.error("Failed to remove worktree:", error)
             const message = error instanceof Error ? error.message : intl.formatMessage({ id: "common.unknownError", defaultMessage: "Unknown error" })

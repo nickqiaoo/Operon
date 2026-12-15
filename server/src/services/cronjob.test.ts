@@ -57,6 +57,7 @@ function createStorage(current?: CronjobTask) {
   const runs: CronjobExecutionHistoryItem[] = []
   const storage = new Proxy({} as CronjobStorage, {
     get: (_target, property) => {
+      if (property === 'listCronjobs') return () => saved ? [saved] : []
       if (property === 'getCanvasWorkflow') {
         return (id: number) => id === workflow.id ? workflow : null
       }
@@ -84,6 +85,25 @@ function createStorage(current?: CronjobTask) {
 
   return { storage, getSaved: () => saved, runs }
 }
+
+it('leaves the legacy assistant schedule untouched on startup and subsequent ticks', async () => {
+  const { startCronjobScheduler } = await import('./cronjob-scheduler.js')
+  const legacy: CronjobTask = {
+    id: 1, enabled: true, taskType: 'assistant', name: 'Heartbeat', providerId: 'fake',
+    schedule, prompt: 'Check', createdAt: 1, updatedAt: 1, nextRunAt: Date.now() - 1000,
+  }
+  const { storage, getSaved } = createStorage(legacy)
+  vi.useFakeTimers()
+  const stop = startCronjobScheduler(storage)
+  try {
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(getSaved()).toBe(legacy)
+    expect(getSaved()?.lastRunAt).toBeUndefined()
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
 
 describe('canvas workflow cronjob workspace ownership', () => {
   it('uses the selected workflow workspace when creating a schedule', () => {

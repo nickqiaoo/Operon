@@ -1,7 +1,7 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMemo } from 'react'
 import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import type { OperonMarketplaceDetailsDTO, OperonMarketplaceEntryDTO, OperonPluginDTO } from '@/types/plugin'
-import { api } from './api'
 import { requestVia, transportFor } from './api-client'
 import { queryClient } from './query-client'
 import { providerKeys } from './provider-queries'
@@ -55,6 +55,7 @@ export const installedPluginsOn = (nodeId?: string) =>
   })
 
 export function useInstalledPlugins({ enabled = true }: { enabled?: boolean } = {}) {
+  const api = useChatApi()
   return useQuery({
     queryKey: pluginKeys.installed(),
     queryFn: async () => unwrap(await api.pluginsList()).plugins ?? [],
@@ -64,6 +65,7 @@ export function useInstalledPlugins({ enabled = true }: { enabled?: boolean } = 
 }
 
 export function useMarketplace(enabled = true) {
+  const api = useChatApi()
   return useQuery({
     enabled,
     queryKey: pluginKeys.marketplace(),
@@ -79,6 +81,7 @@ export function useMarketplace(enabled = true) {
  * decoration.
  */
 export function useMarketplaceDetails(entries: readonly OperonMarketplaceEntryDTO[] | null) {
+  const api = useChatApi()
   const chunks = useMemo(() => {
     const list = entries ?? []
     const out: string[][] = []
@@ -113,15 +116,16 @@ function mergeDetails(results: Array<{ data?: Record<string, OperonMarketplaceDe
 }
 
 /** Re-browse the registries and re-read their decoration (the gallery's refresh). */
-export function refreshMarketplace() {
+export function refreshMarketplace(client = queryClient) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: pluginKeys.marketplace() }),
-    queryClient.invalidateQueries({ queryKey: pluginKeys.detailsAll() }),
+    client.invalidateQueries({ queryKey: pluginKeys.marketplace() }),
+    client.invalidateQueries({ queryKey: pluginKeys.detailsAll() }),
   ])
 }
 
 /** An installed plugin's full detail (MCP servers with auth state, skills, apps). */
 export function usePluginInfo(id: string, enabled: boolean) {
+  const api = useChatApi()
   return useQuery({
     queryKey: pluginKeys.info(id),
     queryFn: async () => (await api.pluginsInfo(id)).info ?? null,
@@ -132,6 +136,7 @@ export function usePluginInfo(id: string, enabled: boolean) {
 
 /** A not-installed plugin's detail, read from the cached marketplace repo. */
 export function useMarketplacePluginInfo(source: string | undefined, enabled: boolean) {
+  const api = useChatApi()
   return useQuery({
     queryKey: pluginKeys.marketInfo(source ?? ''),
     queryFn: async () => (await api.pluginsMarketplaceInfo(source!)).info ?? null,
@@ -141,8 +146,8 @@ export function useMarketplacePluginInfo(source: string | undefined, enabled: bo
   })
 }
 
-export function invalidatePluginInfo(id: string) {
-  return queryClient.invalidateQueries({ queryKey: pluginKeys.info(id) })
+export function invalidatePluginInfo(id: string, client = queryClient) {
+  return client.invalidateQueries({ queryKey: pluginKeys.info(id) })
 }
 
 /**
@@ -151,19 +156,20 @@ export function invalidatePluginInfo(id: string) {
  * settings' plugin group, the installed-skills lists and each provider's slash
  * command catalog.
  */
-export function invalidateAfterPluginChange() {
+export function invalidateAfterPluginChange(client = queryClient) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ['mcp-apps'] }),
-    queryClient.invalidateQueries({ queryKey: pluginKeys.installed() }),
-    queryClient.invalidateQueries({ queryKey: ['plugins', 'info'] }),
-    queryClient.invalidateQueries({ queryKey: settingsKeys.mcpPluginServers() }),
-    queryClient.invalidateQueries({ queryKey: skillKeys.installedAll() }),
-    queryClient.invalidateQueries({ queryKey: providerKeys.all }),
+    client.invalidateQueries({ queryKey: ['mcp-apps'] }),
+    client.invalidateQueries({ queryKey: pluginKeys.installed() }),
+    client.invalidateQueries({ queryKey: ['plugins', 'info'] }),
+    client.invalidateQueries({ queryKey: settingsKeys.mcpPluginServers() }),
+    client.invalidateQueries({ queryKey: skillKeys.installedAll() }),
+    client.invalidateQueries({ queryKey: providerKeys.all }),
   ])
 }
 
 /** One MCP server's tools — read when its dialog opens, then kept for the session. */
 export function usePluginMcpTools(pluginId: string, server: string, { enabled }: { enabled: boolean }) {
+  const api = useChatApi()
   return useQuery({
     queryKey: pluginKeys.mcpTools(pluginId, server),
     queryFn: async () => unwrap(await api.pluginsMcpTools(pluginId, server)).tools ?? [],
@@ -175,6 +181,7 @@ export function usePluginMcpTools(pluginId: string, server: string, { enabled }:
 
 /** A skill's SKILL.md — read when its dialog opens. */
 export function usePluginSkillContent(origin: SkillOrigin, skill: string, { enabled }: { enabled: boolean }) {
+  const api = useChatApi()
   return useQuery({
     queryKey: pluginKeys.skillContent(origin, skill),
     queryFn: async () => {

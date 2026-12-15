@@ -43,6 +43,7 @@ const logger = createRuntimeLogger('antigravity-usage')
 
 /** How long a reading is served while the agent is running and could be spending. */
 const FRESH_MS = 2 * 60_000
+const FAILURE_BACKOFF_MS = 5_000
 const COMMAND_TIMEOUT_MS = 30_000
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -103,29 +104,40 @@ export type AntigravityUsageReader = ReturnType<typeof createAntigravityUsage>
 export function createAntigravityUsage(ctx: RuntimeContext) {
   let cached: AcpAccountUsage | null = null
   let attemptedAt = 0
+  let retryAt = 0
   let inFlight: Promise<AcpAccountUsage | null> | null = null
   /** Bumped by `clear`, so a read started for the previous account cannot land. */
   let account = 0
 
   async function refresh(): Promise<AcpAccountUsage | null> {
     const startedFor = account
-    const command = ctx.resolveBinary(config.cliId)
-    if (!command) return null
+    retryAt = 0
     try {
+      const command = ctx.resolveBinary(config.cliId)
+      if (!command) {
+        cached = null
+        return null
+      }
       const { stdout } = await execFileAsync(command, ['usage', '--json'], {
         env: config.patchEnv ? await config.patchEnv(ctx.env()) : ctx.env(),
         timeout: COMMAND_TIMEOUT_MS,
       })
       if (startedFor !== account) return cached
       const buckets = parseAntigravityUsage(stdout)
-      if (!buckets) logger.warn('agy usage printed a report that could not be read')
-      // Keep the last reading over an unreadable one; an empty report clears it.
-      else cached = buckets.length > 0 ? { buckets, fetchedAt: Date.now() } : null
+      if (!buckets) throw new Error('Unreadable usage report')
+      cached = buckets.length > 0 ? { buckets, fetchedAt: Date.now() } : null
     } catch (error) {
       if (startedFor !== account) return cached
       const detail = error instanceof Error ? error.message : String(error)
-      if (/sign in/i.test(detail)) cached = null
-      else logger.warn(`agy usage failed: ${detail}`)
+      if (/sign in/i.test(detail)) {
+        cached = null
+      } else {
+        logger.warn(`agy usage failed: ${detail}`)
+        // A cold-start failure isn't a signed-out account. Allow the rail's
+        // retry even when no chat is holding an Antigravity process.
+        retryAt = Date.now() + FAILURE_BACKOFF_MS
+        if (!cached) throw new Error('Antigravity usage temporarily unavailable')
+      }
     }
     return cached
   }
@@ -135,7 +147,11 @@ export function createAntigravityUsage(ctx: RuntimeContext) {
     async read(options?: { force?: boolean }): Promise<AcpAccountUsage | null> {
       if (inFlight) return inFlight
       const now = Date.now()
-      if (!options?.force && attemptedAt > 0) {
+      if (!options?.force && retryAt > now) {
+        if (!cached) throw new Error('Antigravity usage temporarily unavailable')
+        return cached
+      }
+      if (!options?.force && !retryAt && attemptedAt > 0) {
         if (now - attemptedAt < FRESH_MS) return cached
         const resetDue = cached?.buckets.some(({ resetsAt }) => resetsAt !== undefined && resetsAt <= now)
         if (!resetDue && !hasRunningAcpConnection(config.providerId)) return cached
@@ -154,6 +170,7 @@ export function createAntigravityUsage(ctx: RuntimeContext) {
       account += 1
       cached = null
       attemptedAt = 0
+      retryAt = 0
       inFlight = null
     },
   }

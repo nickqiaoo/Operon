@@ -806,6 +806,12 @@ samp {
   @apply text-[11px] uppercase tracking-wider text-muted-foreground/80 font-medium;
 }
 
+/* CJK has no letter case: uppercase only turns a Latin word inside a Chinese
+   heading ("Bot") into a shouted "BOT" next to 项目 / 仓库. */
+:root:lang(zh) .heading-section {
+  @apply normal-case tracking-normal;
+}
+
 .code-editor .cm-content,
 .code-editor .cm-content *,
 .code-editor .cm-line,

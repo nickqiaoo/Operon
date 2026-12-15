@@ -7,6 +7,7 @@ import { create } from 'zustand';
  */
 export interface ReviewTurnTarget {
   chatId: number;
+  linkId?: string;
   /** Which turn to review (the round's user-message id). Undefined = latest. */
   messageUid?: string;
   /**
@@ -21,16 +22,16 @@ export interface ReviewTurnTarget {
 interface ReviewTurnState {
   byRoot: Record<string, ReviewTurnTarget>;
   /** Mark a specific turn of `chatId` as the review target for `rootPath`. */
-  setTurnChat: (rootPath: string, chatId: number, messageUid?: string, followLatest?: boolean) => void;
+  setTurnChat: (rootPath: string, chatId: number, messageUid?: string, followLatest?: boolean, linkId?: string) => void;
 }
 
 export const useReviewTurnStore = create<ReviewTurnState>((set) => ({
   byRoot: {},
-  setTurnChat: (rootPath, chatId, messageUid, followLatest = false) =>
+  setTurnChat: (rootPath, chatId, messageUid, followLatest = false, linkId) =>
     set((s) => ({
       byRoot: {
         ...s.byRoot,
-        [rootPath]: { chatId, messageUid, followLatest, nonce: (s.byRoot[rootPath]?.nonce ?? 0) + 1 },
+        [rootPath]: { chatId, linkId, messageUid, followLatest, nonce: (s.byRoot[rootPath]?.nonce ?? 0) + 1 },
       },
     })),
 }));

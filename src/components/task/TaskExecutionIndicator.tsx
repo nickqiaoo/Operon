@@ -51,12 +51,13 @@ export function TaskAssigneeAvatar({
   /** Off where the run is already spelled out beside it (the detail view's status line). */
   showRunning?: boolean
 }) {
-  const agent = (task.assignedAgent?.id === task.assignedAgentId ? task.assignedAgent : null) ?? agents.find((a) => a.id === task.assignedAgentId)
+  const bot = agents.find(a => a.id === task.assignedAgentId)
+  const agent = bot ?? (task.assignedAgent?.id === task.assignedAgentId ? task.assignedAgent : null)
   if (!agent) return <span className="size-5 shrink-0 rounded-full border border-dashed border-muted-foreground/40" title="Unassigned" />
   const running = showRunning && isTaskRunning(task) && task.executionAgent?.id === agent.id
   return (
     <span className="relative inline-flex shrink-0" title={agent.name}>
-      <AgentAvatar provider={agent.provider} size="sm" />
+      <AgentAvatar agent={bot} provider={agent.provider} size="sm" />
       {running && <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-status-info ring-2 ring-background motion-safe:animate-pulse" />}
     </span>
   )

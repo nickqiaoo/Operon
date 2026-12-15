@@ -1,3 +1,5 @@
+import type { BotAvatarId } from '../../../shared/bot-avatars.js'
+
 export interface AgentEnvVar {
   key: string
   value: string
@@ -5,6 +7,7 @@ export interface AgentEnvVar {
 }
 
 export interface Agent {
+  avatarId?: BotAvatarId
   id: number
   name: string
   provider: string
@@ -13,6 +16,8 @@ export interface Agent {
   permissionMode: string
   /** Reasoning effort the agent's sessions run at; '' = the provider's default. */
   thinkingLevel: string
+  workerModel?: string
+  backgroundModel?: string
   canDelegate: boolean
   /** Hidden from user-facing agent pickers (channel member list, dispatch assignee, @mention).
    *  Used for the implicit `Workspace Assistant` a direct workspace chat acts as. */
@@ -22,12 +27,15 @@ export interface Agent {
 }
 
 export interface CreateAgentInput {
+  avatarId?: BotAvatarId
   name: string
   provider: string
   model: string
   instructions?: string
   permissionMode?: string
   thinkingLevel?: string
+  workerModel?: string
+  backgroundModel?: string
   canDelegate?: boolean
   hidden?: boolean
   env?: AgentEnvVar[]
@@ -40,11 +48,14 @@ export interface CreateAgentInput {
  * an agent's provider, delete and recreate the agent.
  */
 export interface UpdateAgentInput {
+  avatarId?: BotAvatarId
   name?: string
   model?: string
   instructions?: string
   permissionMode?: string
   thinkingLevel?: string
+  workerModel?: string
+  backgroundModel?: string
   canDelegate?: boolean
   env?: AgentEnvVar[]
 }
@@ -80,6 +91,9 @@ export interface ChannelAttachment {
 }
 
 export interface ChannelMessage {
+  /** Deliver with the next turn. Does not wake or interrupt this recipient. */
+  deferUntilNextTurn?: boolean
+  important?: boolean
   id: number
   channelId: number
   threadRootId: number | null
@@ -90,7 +104,7 @@ export interface ChannelMessage {
   replyCount: number
   lastReplyAt: number | null
   /** The agent session (binding) that posted it; null for humans, system notices and older rows. */
-  senderBindingId: number | null
+  senderChatId: number | null
   attachments: ChannelAttachment[]
   createdAt: number
 }
@@ -102,7 +116,7 @@ export interface CreateMessageInput {
   senderId?: number | null
   senderName: string
   content: string
-  senderBindingId?: number | null
+  senderChatId?: number | null
   attachments?: ChannelAttachment[]
 }
 
@@ -171,5 +185,5 @@ export interface ChannelThreadView extends ChannelThread {
 }
 
 /** Aggregate status emitted on the project channel-bus. Per-binding status
- * (now stored in agent_bindings.status) is mapped to this string for UI. */
+ * (now stored in chats.scope_status) is mapped to this string for UI. */
 export type AgentSessionStatus = 'offline' | 'idle' | 'active'

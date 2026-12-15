@@ -1,3 +1,4 @@
+import type { ComposerScope } from "@/stores/composer-scope"
 import { useMemo } from "react"
 import { useIntl, type IntlShape } from "react-intl"
 import type { FileUIPart } from "ai"
@@ -60,7 +61,7 @@ export const annotationToFiles = (a: Annotation): AnnotationFile[] => {
  * shared store, which re-syncs the on-page pins. They're sent
  * to the agent (and cleared) when the message is sent — see `ChatPanel`.
  */
-export function AnnotationTray({ workspaceId, nodeId }: { workspaceId: number | null; nodeId?: string }) {
+export function AnnotationTray({ workspaceId, nodeId }: { workspaceId: ComposerScope; nodeId?: string }) {
   const intl = useIntl()
   const items = useAnnotationsStore((s) => s.items)
   const remove = useAnnotationsStore((s) => s.remove)

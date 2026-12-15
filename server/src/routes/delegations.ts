@@ -1,3 +1,9 @@
+import { projectNote, memoryRequest } from '../services/coordinator/project-memory.js'
+import { CoordinatorError, type CoordinatorStore } from '../storage/coordinators.js'
+import { CoordinatorService } from '../services/coordinator/service.js'
+import { localCatalog, mirrorLink, revokeMirror } from '../services/coordinator/remote.js'
+import { selfNodeId } from '../services/local-identity.js'
+import { dispatch, workAction } from './coordinators.js'
 import { hostname } from 'node:os'
 import { Hono, type Context } from 'hono'
 import { z } from 'zod'
@@ -29,11 +35,15 @@ const agentCreate = z.object({
   description: z.string().trim().min(1).max(300), prompt: z.string().trim().min(1).max(100_000), workspaceId: positiveId,
 })
 const agentCall = z.object({
+  operationId: z.string().uuid().optional(),
   parentChatId: positiveId, prompt: z.string().trim().min(1).max(100_000).optional(),
   mode: z.enum(['auto', 'steer', 'followup']).optional(),
 })
 const turnStatus = z.enum(['running', 'queued'])
 const agentEvent = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('coordinator'), childChatId: positiveId, parentChatId: positiveId, linkId: z.string().uuid(),
+    origin: z.enum(['manual','dispatched']), turnId: z.string().min(1).max(200), title: z.string().max(300),
+    status: z.enum(['completed','failed']), result: z.string().max(20_000) }),
   z.object({ type: z.literal('settings'), childChatId: positiveId, eventId: z.string().uuid(), modelId: setting.optional(), effort: setting.optional() }),
   z.object({ type: z.literal('turn'), childChatId: positiveId, turnId: z.string().min(1).max(200), status: turnStatus }),
   z.object({
@@ -44,9 +54,10 @@ const agentEvent = z.discriminatedUnion('type', [
   }),
 ])
 
-export function delegationRoutes(host: DelegationHost) {
+export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore) {
   const app = new Hono()
   app.onError((error, c) => {
+    if (error instanceof CoordinatorError) return c.json({ error: error.code, message: error.message }, error.status)
     if (error instanceof DelegationHttpError) {
       return new Response(JSON.stringify({ error: error.code ?? error.message, message: error.message }), {
         status: error.status === 401 ? 403 : error.status, headers: { 'Content-Type': 'application/json' },
@@ -68,8 +79,85 @@ export function delegationRoutes(host: DelegationHost) {
 
   app.get('/catalog', async (c) => {
     source(c)
-    return c.json(await host.catalog(c.req.queries('provider'), c.req.query('query'), c.req.query('models')))
+    const catalog = await host.catalog(c.req.queries('provider'), c.req.query('query'), c.req.query('models'))
+    return c.json(store ? { ...catalog, coordinatorOperationsV1: true } : catalog)
   })
+  if (store) {
+    const service = () => new CoordinatorService(store, selfNodeId())
+    const parent = positiveId.safe()
+    const link = z.object({ linkId: z.string().uuid(), chatId: parent })
+    const accept = (c: Context) => {
+      const { id } = source(c)
+      if (id === selfNodeId() || !host.accepting()) throw new CoordinatorError('delegations_disabled', 403)
+      return id
+    }
+    app.get('/coordinator/catalog', async c => {
+      accept(c)
+      return c.json({ coordinatorOperationsV1: true, ...await localCatalog(store, host) })
+    })
+    app.post('/coordinator/link', async c => {
+      const from = accept(c)
+      const data = link.extend({ parent, logicalProjectId: z.string().uuid() }).strict().parse(await c.req.json())
+      store.write(() => mirrorLink(store, selfNodeId(), from, data, 'manual'))
+      return c.json({ ok: true })
+    })
+    app.post('/coordinator/revoke', async c => {
+      const from = source(c).id
+      const data = link.extend({ parent }).strict().parse(await c.req.json())
+      revokeMirror(store, selfNodeId(), from, data)
+      return c.json({ ok: true })
+    })
+    app.post('/coordinator/pull-policy', async c => {
+      // A project host can delegate without accepting inbound jobs itself.
+      const from = source(c).id
+      if (store.storage.getMachinePeer(from)?.status !== 'trusted') throw new CoordinatorError('invalid_machine', 403)
+      const data = link.extend({ parent }).strict().parse(await c.req.json())
+      const membership = store.wakes.thread(from, data.chatId)
+      if (!membership || membership.nodeId !== selfNodeId() || membership.parent !== data.parent ||
+          membership.linkId !== data.linkId) throw new CoordinatorError('invalid_link', 403)
+      const project = store.get(selfNodeId(), membership.projectId)
+      return c.json({ archived: project.archived, policy: project.pullPolicy })
+    })
+    app.post('/coordinator/memory', async c => {
+      const from = source(c).id
+      if (store.storage.getMachinePeer(from)?.status !== 'trusted') throw new CoordinatorError('invalid_machine', 403)
+      const data = link.extend({ parent, input: memoryRequest }).strict().parse(await c.req.json())
+      const membership = store.wakes.thread(from, data.chatId)
+      // The first remote turn starts before its dispatch receipt comes back.
+      // Allow the index read only for the peer currently accepting that operation.
+      const starting = !membership && !data.input.topic && data.input.text === undefined && store.db.prepare(
+        "SELECT 1 FROM coordinator_operations WHERE source_node_id=? AND operation_id=? AND kind='dispatch' AND state='claimed' AND coordinator_chat_id=? AND target_node_id=?"
+      ).get(selfNodeId(), data.linkId, data.parent, from)
+      if (!starting && (!membership || membership.nodeId !== selfNodeId() || membership.parent !== data.parent ||
+          membership.linkId !== data.linkId || membership.origin !== 'dispatched')) throw new CoordinatorError('invalid_link', 403)
+      return c.json(projectNote(store, data.parent, data.input))
+    })
+    app.post('/coordinator/dispatch', async c => {
+      const from = accept(c)
+      const row = z.object({ parent, logicalProjectId: z.string().uuid(), repositoryId: parent, input: dispatch,
+        description: z.string().min(1).max(1000), instructions: z.string().max(100000).optional(),
+        config: z.object({ providerId, model: setting, effort: setting.optional() }).strict(),
+      }).strict().parse(await c.req.json())
+      if (!delegationProviderIds().includes(row.config.providerId)) throw new CoordinatorError('provider_unavailable', 422)
+      return c.json(await service().acceptPeer(from, row))
+    })
+    app.post('/coordinator/action', async c => {
+      const from = accept(c)
+      const row = z.object({ parent, input: workAction }).strict().parse(await c.req.json())
+      return c.json(await service().act(row.parent, row.input, from))
+    })
+    app.post('/coordinator/work', async c => {
+      const from = accept(c)
+      const row = z.object({ parent, links: z.array(link).max(1000) }).strict().parse(await c.req.json())
+      return c.json(service().peerWork(from, row.parent, row.links))
+    })
+    app.get('/coordinator/operations/:parent/:operationId', c => {
+      const from = source(c).id
+      const result = store.operation(from, parent.parse(Number(c.req.param('parent'))), z.string().uuid().parse(c.req.param('operationId')))
+      if (!result) throw new CoordinatorError('operation_not_found', 404)
+      return c.json(result)
+    })
+  }
   // External agents another machine's conversation starts here. The agent is an
   // ordinary one of this machine; its owner is (source machine, parent chat id).
   app.post('/agents', async (c) => {
@@ -96,11 +184,15 @@ export function delegationRoutes(host: DelegationHost) {
     return c.json(answer)
   })
   const ownerOf = (c: Context, parentChatId: number) => ({ nodeId: source(c).id, chatId: parentChatId })
-  const agentIdOf = (c: Context) => `ext-${positiveId.parse(Number(c.req.param('childChatId')))}`
+  const agentIdOf = (c: Context) => {
+    const id = positiveId.parse(Number(c.req.param('childChatId')))
+    if (store?.storage.getChatMeta(id)?.metadata?.externalAgent?.operationId) throw new CoordinatorError('coordinator_required', 403)
+    return `ext-${id}`
+  }
   app.post('/agents/:childChatId/send', async (c) => {
     const input = agentCall.parse(await c.req.json())
     if (!input.prompt) throw new DelegationHttpError(400, 'prompt is required')
-    return c.json(await sendExternalAgent(ownerOf(c, input.parentChatId), agentIdOf(c), input.prompt, input.mode ?? 'auto'))
+    return c.json(await sendExternalAgent(ownerOf(c, input.parentChatId), agentIdOf(c), input.prompt, input.mode ?? 'auto', input.operationId))
   })
   app.post('/agents/:childChatId/stop', async (c) => {
     const input = agentCall.parse(await c.req.json())
@@ -114,7 +206,7 @@ export function delegationRoutes(host: DelegationHost) {
   // Reaches here even while this machine serves no others (see app.ts).
   app.post('/agent-events', async (c) => {
     const from = source(c)
-    receiveAgentEvent(from.id, agentEvent.parse(await c.req.json()) as DelegatedAgentEvent)
+    receiveAgentEvent(from.id, agentEvent.parse(await c.req.json()) as DelegatedAgentEvent, store)
     return c.json({ ok: true })
   })
 

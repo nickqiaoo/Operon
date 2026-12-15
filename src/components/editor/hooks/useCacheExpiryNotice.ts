@@ -11,13 +11,11 @@ export const CLAUDE_CACHE_TTL_MS = 60 * 60 * 1000;
 
 interface CacheExpiryNoticeOptions {
   /** Only Claude sessions have a prompt cache we can reason about. */
-  enabled: boolean;
+  isClaudeCode: boolean;
+  messages: readonly { role: string }[];
   isGenerating: boolean;
   /**
-   * Server-side timestamp of the last persisted message (`chats.updated_at`),
-   * which the server stamps when the assistant reply lands — not when the turn
-   * started, so a long turn doesn't age the cache early. Lets a conversation
-   * reopened from history know it went cold while the tab was closed.
+   * Chat update time. Even a pre-created empty bot chat has this timestamp.
    */
   lastMessageAt?: number | null;
 }
@@ -31,7 +29,8 @@ interface CacheExpiryNoticeOptions {
  * — and disarmed the moment the next turn starts (that turn writes the cache
  * again).
  */
-export function useCacheExpiryNotice({ enabled, isGenerating, lastMessageAt }: CacheExpiryNoticeOptions) {
+export function useCacheExpiryNotice({ isClaudeCode, messages, isGenerating, lastMessageAt }: CacheExpiryNoticeOptions) {
+  const enabled = isClaudeCode && messages.some(message => message.role === 'assistant');
   const [lastTurnEndedAt, setLastTurnEndedAt] = useState<number | null>(null);
   const [expired, setExpired] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -102,5 +101,5 @@ export function useCacheExpiryNotice({ enabled, isGenerating, lastMessageAt }: C
 
   const dismiss = useCallback(() => setDismissed(true), []);
 
-  return { showCacheExpiredNotice: expired && !dismissed, dismissCacheExpiredNotice: dismiss };
+  return { showCacheExpiredNotice: enabled && !isGenerating && expired && !dismissed, dismissCacheExpiredNotice: dismiss };
 }

@@ -1,14 +1,9 @@
+import { pairing, pairCode, confirmPair, revokePair, access, type Access } from '../gateway/im/pairing.js'
+import type { SqliteStorage } from '../storage/sqlite.js'
+import type { IMProviderRecord } from '../types/im.js'
 import { Hono } from 'hono'
-import type {
-  AgentBindingStorageAdapter,
-  IMStorageAdapter,
-  StorageAdapter,
-} from '../storage/interface.js'
-import type {
-  CreateIMProviderInput,
-  IMSource,
-  UpdateIMProviderInput,
-} from '../types/im.js'
+import type { IMStorageAdapter } from '../storage/interface.js'
+import type { CreateIMProviderInput, IMSource, UpdateIMProviderInput } from '../types/im.js'
 import type { IMProviderRegistry } from '../gateway/im/registry.js'
 import { listIMSourceMeta } from '../gateway/im/source-meta.js'
 import { buildSlackManifest } from '../gateway/im/providers/slack/manifest.js'
@@ -28,11 +23,7 @@ function slugify(input: string): string {
   return base || 'bot'
 }
 
-function generateInstanceId(
-  storage: IMStorageAdapter & AgentBindingStorageAdapter,
-  source: IMSource,
-  displayName: string,
-): string {
+function generateInstanceId(storage: IMStorageAdapter, source: IMSource, displayName: string): string {
   const base = slugify(displayName).slice(0, 40) || 'bot'
   let candidate = base
   let n = 2
@@ -46,121 +37,144 @@ function generateInstanceId(
   return candidate
 }
 
-export function adminIMRoutes(
-  storage: IMStorageAdapter & AgentBindingStorageAdapter & StorageAdapter,
-  registry: IMProviderRegistry,
-) {
+export function adminIMRoutes(storage: SqliteStorage, registry: IMProviderRegistry) {
   const router = new Hono()
 
   router.get('/sources', (c) => {
     return c.json({ sources: listIMSourceMeta() })
   })
 
+  const view = (provider: IMProviderRecord) => {
+    const { credentialsJson, configJson, ...publicInfo } = provider
+    return {
+      ...publicInfo,
+      access: access(configJson),
+      connected: !!registry.getProvider(provider.id),
+      pairing: pairing(storage, provider.id),
+    }
+  }
+  const validBot = (id?: number | null) => {
+    const bot = id && Number.isSafeInteger(id) && storage.getAgent(id)
+    return bot && !bot.hidden
+  }
+
+  router.post('/providers/:id/pair', async (c) => {
+    const id = Number(c.req.param('id'))
+    const provider = storage.getIMProvider(id)
+    if (!provider?.enabled || !validBot(provider.agentId)) return c.json({ error: 'Choose an active Bot' }, 400)
+    await registry.stopOne(id)
+    const code = pairCode(storage, id)
+    if (!(await registry.startOne(provider).catch(() => null))) return c.json({ error: 'Connection failed' }, 409)
+    return c.json(code)
+  })
+  router.post('/providers/:id/confirm', async (c) => {
+    const id = Number(c.req.param('id'))
+    const body = await c.req.json<{ revision: string; access?: Partial<Access> }>()
+    const provider = storage.getIMProvider(id)
+    if (!provider?.enabled || !validBot(provider.agentId)) return c.json({ error: 'Connection unavailable' }, 409)
+    const confirmed = storage
+      .getDatabase()
+      .transaction(() => {
+        if (!body.revision || !confirmPair(storage, id, body.revision)) return false
+        const permissions = access(JSON.stringify(body.access ?? {}))
+        storage.updateIMProvider(id, {
+          configJson: JSON.stringify({ ...JSON.parse(provider.configJson ?? '{}'), ...permissions }),
+        })
+        return true
+      })
+      .immediate()
+    if (!confirmed) return c.json({ error: 'Pairing expired' }, 409)
+    return c.json({ success: true })
+  })
   router.get('/providers', (c) => {
     const source = c.req.query('source') as IMSource | undefined
     const enabledRaw = c.req.query('enabled')
     const enabled = enabledRaw === 'true' ? true : enabledRaw === 'false' ? false : undefined
-    return c.json({ providers: storage.listIMProviders({ source, enabled }) })
+    return c.json({ providers: storage.listIMProviders({ source, enabled }).map(view) })
   })
 
   router.get('/providers/:id', (c) => {
     const id = parseInt(c.req.param('id'), 10)
     const provider = storage.getIMProvider(id)
     if (!provider) return c.json({ error: 'Not found' }, 404)
-    return c.json({ provider })
+    return c.json({ provider: view(provider) })
   })
 
   router.post('/providers', async (c) => {
-    const input = await c.req.json<Partial<CreateIMProviderInput>>()
-    if (!input.source || !input.mode || !input.displayName || !input.credentialsJson) {
-      return c.json({ error: 'source, mode, displayName and credentialsJson are required' }, 400)
-    }
+    const input = await c.req.json<Partial<CreateIMProviderInput> & { mode?: string }>()
+    if (input.mode != null)
+      return c.json({ error: 'Connection modes were removed. Update Operon and select a Bot.' }, 400)
+    if (
+      !input.source ||
+      !['slack', 'telegram'].includes(input.source) ||
+      !input.displayName ||
+      !input.credentialsJson ||
+      !validBot(input.agentId)
+    )
+      return c.json({ error: 'Platform, Bot, name and credentials are required' }, 400)
+    if (
+      storage
+        .listIMProviders({ source: input.source })
+        .some((p) => sameToken(p.credentialsJson, input.credentialsJson!))
+    )
+      return c.json({ error: 'This account is already connected' }, 409)
     const instanceId = input.instanceId?.trim() || generateInstanceId(storage, input.source, input.displayName)
     const provider = storage.createIMProvider({
       source: input.source,
       instanceId,
-      mode: input.mode,
       agentId: input.agentId ?? null,
       selfUserId: input.selfUserId ?? '',
       selfBotId: input.selfBotId ?? null,
       displayName: input.displayName,
       credentialsJson: input.credentialsJson,
-      configJson: input.configJson ?? null,
+      configJson: null,
       enabled: input.enabled !== false,
     })
     if (provider.enabled) {
-      await registry.startOne(provider).catch((err) => {
-        console.error('[admin-im] startOne failed:', err)
+      await registry.startOne(provider).catch(() => {
+        console.error('[admin-im] startOne failed:')
       })
     }
-    return c.json({ provider }, 201)
+    return c.json({ provider: view(provider) }, 201)
   })
 
   router.put('/providers/:id', async (c) => {
     const id = parseInt(c.req.param('id'), 10)
     const raw = await c.req.json<UpdateIMProviderInput & { source?: IMSource; mode?: string }>()
-    if ('source' in raw || 'mode' in raw) {
-      return c.json({ error: 'source and mode cannot be changed after creation — delete and recreate instead' }, 400)
-    }
-    const updates: UpdateIMProviderInput = raw
-    storage.updateIMProvider(id, updates)
+    const old = storage.getIMProvider(id)
+    if (!old) return c.json({ error: 'Not found' }, 404)
+    const agentId = raw.agentId ?? old.agentId
+    if (agentId != null && !validBot(agentId)) return c.json({ error: 'Unknown Bot' }, 400)
+    if (raw.credentialsJson || raw.source || raw.mode || raw.configJson)
+      return c.json({ error: 'Recreate the connection to change credentials' }, 400)
+    storage.coordinators.write(() => {
+      if (agentId !== old.agentId || raw.enabled === false) revokePair(storage, id)
+      storage.updateIMProvider(id, {
+        agentId,
+        enabled: raw.enabled ?? old.enabled,
+        displayName: raw.displayName ?? old.displayName,
+      })
+    })
     const provider = storage.getIMProvider(id)
     if (!provider) return c.json({ error: 'Not found' }, 404)
 
     await registry.stopOne(id).catch(() => {})
     if (provider.enabled) {
-      await registry.startOne(provider).catch((err) => {
-        console.error('[admin-im] restart failed:', err)
+      await registry.startOne(provider).catch(() => {
+        console.error('[admin-im] restart failed:')
       })
     }
-    return c.json({ provider })
+    return c.json({ provider: view(provider) })
   })
 
   router.delete('/providers/:id', async (c) => {
     const id = parseInt(c.req.param('id'), 10)
-    await registry.stopOne(id).catch(() => {})
-    storage.deleteIMProvider(id)
-    return c.json({ success: true })
-  })
-
-  router.get('/bindings', (c) => {
-    const agentIdRaw = c.req.query('agentId')
-    const providerIdRaw = c.req.query('providerId')
-    const source = c.req.query('source') as IMSource | undefined
-    const sourceChannel = c.req.query('sourceChannel')
-
-    if (agentIdRaw) {
-      const agentId = parseInt(agentIdRaw, 10)
-      const bindings = storage
-        .listBindings({ agentId })
-        .filter((b) => b.scopeKind === 'slack' || b.scopeKind === 'telegram')
-      return c.json({ bindings })
-    }
-    if (providerIdRaw) {
-      return c.json({
-        bindings: storage.listBindings({ imProviderInstanceId: parseInt(providerIdRaw, 10) }),
-      })
-    }
-    if (source && sourceChannel) {
-      return c.json({
-        bindings: storage.listBindingsForScope(source as 'slack' | 'telegram', sourceChannel),
-      })
-    }
-    return c.json({ error: 'specify agentId, providerId, or (source + sourceChannel)' }, 400)
-  })
-
-  router.get('/messages', (c) => {
-    const source = c.req.query('source') as IMSource | undefined
-    const sourceChannel = c.req.query('sourceChannel')
-    if (!source || !sourceChannel) {
-      return c.json({ error: 'source and sourceChannel required' }, 400)
-    }
-    const afterId = c.req.query('afterId') ? parseInt(c.req.query('afterId')!, 10) : undefined
-    const beforeId = c.req.query('beforeId') ? parseInt(c.req.query('beforeId')!, 10) : undefined
-    const limit = c.req.query('limit') ? parseInt(c.req.query('limit')!, 10) : undefined
-    return c.json({
-      messages: storage.listIMMessages(source, sourceChannel, { afterId, beforeId, limit }),
+    storage.coordinators.write(() => {
+      revokePair(storage, id)
+      storage.deleteIMProvider(id)
     })
+    await registry.stopOne(id).catch(() => {})
+    return c.json({ success: true })
   })
 
   // ---- Slack Quick Setup ----
@@ -216,19 +230,23 @@ export function adminIMRoutes(
   router.post('/telegram/quick-setup/create-provider', async (c) => {
     const body = await c.req.json<{
       token?: string
+      mode?: string
       displayName?: string
       description?: string
-      mode?: 'mate' | 'interactive'
       agentId?: number | null
     }>()
     const token = body.token?.trim()
     const displayName = body.displayName?.trim()
-    const mode = body.mode ?? 'mate'
+    if (body.mode != null) return c.json({ error: 'Update Operon and select a Bot.' }, 400)
     if (!token) return c.json({ error: 'token is required' }, 400)
     if (!displayName) return c.json({ error: 'displayName is required' }, 400)
-    if (mode === 'mate' && !body.agentId) return c.json({ error: 'mate mode requires agentId' }, 400)
-    if (mode === 'interactive' && body.agentId) return c.json({ error: 'interactive mode must not have agentId' }, 400)
-
+    if (!validBot(body.agentId)) return c.json({ error: 'Choose a Bot' }, 400)
+    if (
+      storage
+        .listIMProviders({ source: 'telegram' })
+        .some((p) => sameToken(p.credentialsJson, JSON.stringify({ botToken: token })))
+    )
+      return c.json({ error: 'This account is already connected' }, 409)
     let info
     try {
       info = await validateTelegramBotToken(token)
@@ -253,8 +271,7 @@ export function adminIMRoutes(
     const provider = storage.createIMProvider({
       source: 'telegram',
       instanceId,
-      mode,
-      agentId: mode === 'mate' ? body.agentId ?? null : null,
+      agentId: body.agentId,
       selfUserId: String(info.id),
       selfBotId: null,
       displayName,
@@ -262,16 +279,31 @@ export function adminIMRoutes(
       configJson: null,
       enabled: true,
     })
-    await registry.startOne(provider).catch((err) => {
-      console.error('[admin-im] telegram startOne failed:', err)
+    await registry.startOne(provider).catch(() => {
+      console.error('[admin-im] telegram startOne failed:')
     })
 
-    return c.json({
-      provider,
-      bot: info,
-      applyWarning,
-    }, 201)
+    return c.json(
+      {
+        provider: view(provider),
+        bot: info,
+        applyWarning,
+      },
+      201,
+    )
   })
 
   return router
+}
+
+function sameToken(a: string, b: string) {
+  try {
+    const get = (s: string) => {
+      const c = JSON.parse(s)
+      return c.botToken ?? c.bot_token
+    }
+    return !!get(a) && get(a) === get(b)
+  } catch {
+    return false
+  }
 }

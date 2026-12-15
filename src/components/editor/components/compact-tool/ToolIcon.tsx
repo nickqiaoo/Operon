@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import type { OperonPluginDTO } from '@/types/plugin';
 import { displayToolName } from '../toolName';
 import { categorizeTool, type ToolCategory } from './buildToolGroupSummary';
+import { builtinTool } from './builtinTools';
 
 const CATEGORY_ICONS: Record<ToolCategory, LucideIcon> = {
   read: FileTextIcon,
@@ -94,9 +95,13 @@ function McpToolIcon({ toolName, className }: { toolName: string; className?: st
 
 /**
  * Leading icon for a tool row, picked by the same categories the group summary
- * uses. MCP plugin tools show their installed plugin logo when available.
+ * uses. Operon's built-in MCP servers have their own icons; MCP plugin tools show
+ * their installed plugin logo when available.
  */
 export function ToolIcon({ toolName, className }: { toolName: string; className?: string }) {
+  // Operon's own servers have no plugin logo; each has its own icon instead of the plug.
+  const builtin = builtinTool(toolName);
+  if (builtin) return <builtin.icon className={cn('shrink-0', className)} />;
   const category = categorizeTool(toolName);
   const queryClient = useContext(QueryClientContext);
   if (category === 'mcp' && queryClient) {

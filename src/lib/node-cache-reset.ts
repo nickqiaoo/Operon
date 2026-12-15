@@ -1,4 +1,5 @@
 import { queryClient } from './query-client'
+import { useTaskStore } from '@/stores/task-store'
 import { useProjectStore } from '@/stores/project-store'
 import { useExternalAgentsStore } from '@/stores/external-agents-store'
 
@@ -13,6 +14,8 @@ import { useExternalAgentsStore } from '@/stores/external-agents-store'
  * without this; the desktop web gate swaps the node in place and would not.
  */
 export function resetNodeScopedCaches(): void {
+  useTaskStore.getState().cancelReads()
+  useTaskStore.setState(useTaskStore.getInitialState(), true)
   useProjectStore.getState().resetProjects()
   useExternalAgentsStore.getState().reset()
   queryClient.clear()

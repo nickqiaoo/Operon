@@ -1,3 +1,5 @@
+import { LoadFailed, Loading } from "@/components/ui/load-state"
+import { useChatApi } from '@/lib/chat-api-context'
 import { useState, useEffect, useCallback } from "react"
 import { Loader2, Download, Check, Cpu, HardDrive } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -5,7 +7,6 @@ import { Switch } from "@/components/ui/switch"
 import { SettingsSection } from "./SettingsSection"
 import { cn } from "@/lib/utils"
 import { FormattedMessage, useIntl } from "react-intl"
-import { api } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
 
 interface EmbeddingConfig {
@@ -33,6 +34,7 @@ interface LLMStatus {
 }
 
 export function EmbeddingSettings() {
+    const api = useChatApi()
     const intl = useIntl()
     const [config, setConfig] = useState<EmbeddingConfig | null>(null)
     const [status, setStatus] = useState<LLMStatus | null>(null)
@@ -52,15 +54,20 @@ export function EmbeddingSettings() {
                 setDownloading(false)
             }
         } catch { /* ignore */ }
-    }, [])
+    }, [api])
 
-    useEffect(() => {
+    const loadConfig = useCallback(() => {
+        setConfigLoading(true)
         api.embeddingGetConfig()
             .then(setConfig)
             .catch(() => {})
             .finally(() => setConfigLoading(false))
-        loadStatus().finally(() => setStatusLoading(false))
-    }, [loadStatus])
+    }, [api])
+
+    useEffect(() => {
+        loadConfig()
+        void loadStatus().finally(() => setStatusLoading(false))
+    }, [loadConfig, loadStatus])
 
     useEffect(() => {
         if (!downloading) return
@@ -108,13 +115,8 @@ export function EmbeddingSettings() {
         }
     }
 
-    if (configLoading || !config) {
-        return (
-            <div className="flex items-center justify-center py-20">
-                <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            </div>
-        )
-    }
+    if (configLoading) return <Loading />
+    if (!config) return <LoadFailed retry={loadConfig} />
 
     const modelsReady = status?.models.embed.downloaded && status?.models.rerank.downloaded
 
@@ -213,7 +215,10 @@ export function EmbeddingSettings() {
                         )}
                     </div>
                 </>
-            ) : null}
+            ) : <LoadFailed retry={() => {
+                setStatusLoading(true)
+                void loadStatus().finally(() => setStatusLoading(false))
+            }} />}
 
             <div className="flex items-center gap-2 border-t border-border/40 pt-4 dark:border-border/35">
                 <Button size="sm" variant="secondary" onClick={handleTest} disabled={testing || !config.enabled} className="h-8 gap-1.5">

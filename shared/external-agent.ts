@@ -9,6 +9,15 @@ export const providerForAgentType = (name: string) => name === 'operon' ? 'custo
 
 export interface ExternalAgentBinding {
   agentId: string
+  /** A private execution session owned by this Bot's home. */
+  trigger?: boolean
+  worker?: 'private' | 'heartbeat' | 'scheduled' | 'webhook'
+  scheduleId?: number
+  /** Local coordinator dispatch. The execution session remains independent of the bot's home. */
+  botId?: number
+  rootCoordinatorChatId?: number
+  operationId?: string
+  projectInstructions?: string
   /** The conversation that started it; 0 when the personal assistant did (`assistantActivityId`). */
   parentChatId: number
   /** Started by the personal assistant: its Activity for this conversation. */
@@ -22,9 +31,11 @@ export interface ExternalAgentBinding {
   /** The user's choice; "default" delegates selection to the provider. */
   model: string
   lastTurn?: {
+    route?: 'interactive' | 'background' | 'assistant' | 'committed'
     turnId: string
     status: ExternalAgentTurnStatus
     resultMessageId?: string
+    summary?: string
     error?: string
   }
 }

@@ -1,0 +1,213 @@
+import { Loading } from "@/components/ui/load-state"
+import { useQueries } from "@tanstack/react-query"
+import { apiOn } from "@/lib/chat-api-context"
+import { botsOn } from "@/lib/bot-queries"
+import { coordinatorKeys, missingCoordinatorRoute, useLogicalProjects } from "@/lib/coordinator-queries"
+import { useState, type ReactNode } from "react"
+import { useIntl } from "react-intl"
+import { Laptop, Loader2, MoreHorizontal, Plus, Search } from "lucide-react"
+import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
+import { useOtherMachines, useThisMachine, useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
+import { nodeKeyOf } from "@/lib/chat-ref"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+
+export type DirectoryMachine = { nodeId?: string; label: string; online: boolean; unsupported?: boolean }
+
+export function useDirectoryMachines() {
+  const intl = useIntl()
+  const current = useThisMachine()
+  const local = current.label || intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })
+  const peers = useOtherMachines()
+  const [selection, setSelected] = useState("all")
+  const machines: DirectoryMachine[] = [{ label: local, online: current.online }, ...peers.map(({ nodeId, label, online }) => ({
+    nodeId, online, label: label === local || peers.some(p => p.nodeId !== nodeId && p.label === label)
+      ? `${label} (${nodeId.slice(0, 8)})` : label || nodeId.slice(0, 8),
+  }))]
+  const selected = machines.some(m => nodeKeyOf(m.nodeId) === selection) ? selection : "all"
+  return { machines, discovering: current.isPending, selected, setSelected, matches: (nodeId?: string) => selected === "all" || selected === nodeKeyOf(nodeId) }
+}
+
+export function Directory({ mobile, kind, title, searchLabel, query, onSearch, newLabel, onCreate, count,
+  loading, error, empty, filters, machines, children }: {
+  mobile?: boolean
+  kind: "projects" | "bots"
+  title: string
+  searchLabel: string
+  query: string
+  onSearch: (query: string) => void
+  newLabel: string
+  onCreate: () => void
+  count: number
+  loading: boolean
+  error?: string
+  empty?: { icon: ReactNode; title: string; body: string }
+  filters?: ReactNode
+  machines?: ReturnType<typeof useDirectoryMachines>
+  children: ReactNode
+}) {
+  const intl = useIntl()
+  const machine = useThisMachineLabel()
+  const multiple = machines && machines.machines.length > 1
+  const selectedSource = machines?.machines.find(m => nodeKeyOf(m.nodeId) === machines.selected)
+  const create = (
+    <Button size="sm" variant="secondary" className="h-10 gap-1.5 sm:h-8" disabled={selectedSource?.online === false} onClick={onCreate} data-testid={kind + "-new"}>
+      <Plus className="size-3.5" />{newLabel}
+    </Button>
+  )
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid={kind + "-page"}>
+      {!mobile && <TitlebarRow className="drag-region flex h-10 shrink-0 items-center text-xs text-muted-foreground">{title}</TitlebarRow>}
+      <div className="@container flex min-h-0 flex-1 flex-col overflow-auto scroll-fade-y px-5 sm:px-8">
+        {loading && !multiple && !count && empty ? (
+          <Loading className="m-auto" />
+        ) : error && !count ? (
+          <div role="alert" className="m-auto text-sm text-destructive">{error}</div>
+        ) : empty && !multiple ? (
+          <section className="m-auto flex max-w-sm flex-col items-center py-10 text-center">
+            {empty.icon}
+            <h1 className="mt-4 text-xl font-semibold tracking-tight">{empty.title}</h1>
+            <p className="mb-5 mt-2 text-sm leading-relaxed text-muted-foreground">{empty.body}</p>
+            {create}
+          </section>
+        ) : (
+          <div className={mobile ? "pb-6" : "mx-auto w-full max-w-4xl py-8"}>
+            <header className="mb-4 flex flex-wrap items-center gap-3">
+              {!mobile && <h1 className="flex flex-1 items-center gap-2.5 text-2xl font-semibold tracking-tight">
+                {title}
+                {loading && count > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-4 animate-spin text-muted-foreground" />}
+                {(!loading || count > 0) && <span className="rounded-lg bg-muted/65 px-2 py-0.5 text-sm font-medium tabular-nums text-muted-foreground">{count}</span>}
+              </h1>}
+              <div className={mobile ? "relative min-w-28 flex-1" : "relative order-last w-full @2xl:order-none @2xl:w-52"}>
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input type="search" value={query} onChange={e => onSearch(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Escape" && query) { e.preventDefault(); onSearch("") } }}
+                  aria-label={searchLabel} placeholder={searchLabel}
+                  className="h-10 sm:h-8 w-full rounded-full bg-muted/50 pl-8 pr-3 text-base sm:text-sm outline-none transition-colors placeholder:text-muted-foreground/80 focus:ring-2 focus:ring-ring/30" />
+              </div>
+              {multiple && (
+                <Select value={machines.selected} onValueChange={machines.setSelected}>
+                  <SelectTrigger aria-label={intl.formatMessage({ id: "board.machineFilter", defaultMessage: "Filter by machine" })}
+                    data-testid={kind + "-machine-filter"} size="sm"
+                    className="max-w-48 gap-1.5 rounded-full border-0 bg-muted/50 text-xs shadow-none hover:bg-row-hover">
+                    <Laptop className="size-3.5 shrink-0" /><SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end" position="popper">
+                    <SelectItem value="all">{intl.formatMessage({ id: "board.allMachines", defaultMessage: "All machines" })}</SelectItem>
+                    {machines.machines.map(m => (
+                      <SelectItem key={nodeKeyOf(m.nodeId)} value={nodeKeyOf(m.nodeId)}>
+                        <span className={m.online ? undefined : "text-muted-foreground opacity-75"}>
+                          {m.label}{!m.online && " · " + (m.unsupported
+                            ? intl.formatMessage({ id: "projects.unsupported", defaultMessage: "Projects unavailable" })
+                            : intl.formatMessage({ id: "sidebar.agents.offline", defaultMessage: "Offline" }))}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              {create}
+            </header>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border/50 pb-2 text-xs text-muted-foreground empty:pb-0">
+              {!multiple && <>
+                <Laptop className="size-4 shrink-0" strokeWidth={1.6} />
+                <span className="-ml-1 min-w-0 flex-1 truncate" title={machine ?? undefined}>
+                  {machine ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })}
+                </span>
+              </>}
+              {selectedSource?.online === false && <span role="status">
+                {selectedSource.unsupported
+                  ? intl.formatMessage({ id: "coordinator.error.unsupported", defaultMessage: "This feature is unavailable on this machine. Update Operon there and try again." })
+                  : intl.formatMessage({ id: "bots.unreachable", defaultMessage: "Unavailable · {machines}" }, { machines: selectedSource.label })}
+              </span>}
+              {filters}
+            </div>
+            {count === 0 && loading ? <Loading /> : count === 0 && selectedSource?.online === false ? null : count === 0 ? (
+              <div className="flex items-center justify-center gap-3 py-12 text-sm text-muted-foreground">
+                {intl.formatMessage({ id: "sidebar.noMatches", defaultMessage: "No matches." })}
+                <button type="button" className="text-foreground/80 underline-offset-2 hover:underline" onClick={() => {
+                  machines?.setSelected("all")
+                  onSearch("")
+                }}>
+                  {intl.formatMessage({ id: "projects.clearFilters", defaultMessage: "Clear filters" })}
+                </button>
+              </div>
+            ) : (
+              <ul aria-label={title} className="divide-y divide-border/35">{children}</ul>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function DirectoryRow({ name, testId, onOpen, menu, machine, disabled, children }: {
+  name: string; testId: string; onOpen: () => void; menu?: ReactNode; machine?: string; disabled?: boolean; children: ReactNode
+}) {
+  const intl = useIntl()
+  return (
+    <li className="py-1">
+      <div className="-mx-3 flex items-center gap-2 rounded-xl px-3 transition-colors hover:bg-row-hover focus-within:bg-row-hover">
+        <button type="button" onClick={onOpen} data-testid={testId} disabled={disabled}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60">
+          {children}
+          {machine && <span title={machine} className="max-w-[28%] truncate text-xs text-muted-foreground">{machine}</span>}
+        </button>
+        {menu && !disabled ? <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-11 sm:size-7 rounded-md text-muted-foreground hover:text-foreground"
+              aria-label={intl.formatMessage({ id: "projects.more", defaultMessage: "More for {name}" }, { name })}>
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
+        </DropdownMenu> : <span className="size-7 shrink-0" />}
+      </div>
+    </li>
+  )
+}
+
+export function useProjectDirectory(directory: ReturnType<typeof useDirectoryMachines>) {
+  const { projects: local, isPending, isError, isLoadingError } = useLogicalProjects()
+  const [current, ...peers] = directory.machines
+  const results = useQueries({ queries: peers.map(peer => ({
+    ...remoteProjects(peer), refetchInterval: peer.online ? 30_000 : false as const,
+  })) })
+  const sources = [
+    { ...current, online: current.online && !isError, pending: current.online && isPending, items: local },
+    ...peers.map((peer, i) => ({
+      ...peer, online: peer.online && !results[i].isError, pending: peer.online && results[i].isPending,
+      unsupported: peer.online && missingCoordinatorRoute(results[i].error), items: results[i].data ?? [],
+    })),
+  ]
+  return { sources, isError: isLoadingError }
+}
+
+function remoteProjects(peer: DirectoryMachine) {
+  return {
+    queryKey: coordinatorKeys.projects(peer.nodeId),
+    queryFn: async () => (await apiOn(peer.nodeId).logicalProjectList()).items.filter(p => p.coordinatorRef.nodeId === peer.nodeId),
+    enabled: peer.online, retry: false, staleTime: 15_000,
+  }
+}
+
+export function useBotDirectory(machines: DirectoryMachine[]) {
+  const queries = useQueries({ queries: machines.map(m => ({
+    ...botsOn(m.nodeId), enabled: m.online, retry: false, refetchInterval: m.nodeId && m.online ? 30_000 : false as const,
+  })) })
+  // Projects and bot chats are mounted together. Observe the existing project
+  // requests instead of opening a chat (which can create one) to check support.
+  const peers = machines.slice(1)
+  const projects = useQueries({ queries: peers.map(peer => ({
+    ...remoteProjects(peer), retryOnMount: false, refetchOnMount: false, refetchOnWindowFocus: false,
+  })) })
+  const sources = machines.map((machine, index) => ({
+    ...machine, online: machine.online && !queries[index].isError, result: queries[index],
+    chatUnsupported: missingCoordinatorRoute(projects[index - 1]?.error),
+    checkingChat: !!projects[index - 1]?.isPending && machine.online,
+  }))
+  const bots = sources.flatMap(source => (source.result.data ?? []).map(bot => ({ bot, source })))
+  return { queries, sources, bots }
+}

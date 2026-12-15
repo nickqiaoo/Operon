@@ -1,8 +1,8 @@
+import { useChatApi } from '@/lib/chat-api-context'
 import { useCallback, useEffect, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Loader2, CheckCircle2, Trash2, Link2, ExternalLink, XCircle, Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
 import { runIntegrationFlow } from "@/lib/integration-flow"
 import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { openExternalUrl } from "@/lib/open-external"
@@ -22,6 +22,7 @@ export function GithubSettings() {
 // PRs and PR-comment steering go through it; the private key never leaves
 // the broker, this machine only borrows one-hour repo-scoped tokens.
 function GithubAppCard() {
+  const api = useChatApi()
   const intl = useIntl()
   const [status, setStatus] = useState<IntegrationAppStatus | null>(null)
   const [coverage, setCoverage] = useState<GithubCoverageProject[]>([])
@@ -52,6 +53,7 @@ function GithubAppCard() {
     try {
       await runIntegrationFlow(kind, () =>
         kind === "github/install" ? api.integrationGithubAppInstall() : api.integrationGithubAppLink(),
+        api,
       )
       await refresh()
     } catch (e) {
@@ -232,6 +234,7 @@ function GithubAppCard() {
  * that replaced it: why is "Create Pull Request" greyed out?
  */
 function GithubCliCard() {
+  const api = useChatApi()
   const intl = useIntl()
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState<{ isInstalled: boolean; isAuthenticated: boolean } | null>(

@@ -176,6 +176,7 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
       // it into `--dangerously-skip-permissions` and every tool runs unasked, in
       // every mode. Bypass is a plain `permissionMode` here.
       allowedTools: this.settings.allowedTools,
+      ...(this.settings.coordinationOnly ? { tools: ['AskUserQuestion'], strictMcpConfig: true } : {}),
       mcpServers: this.settings.mcpServers,
       // MCP tools behind mcp_list / mcp_get / mcp_call instead of one schema
       // each — see mcp-call.ts for why this is not optional.

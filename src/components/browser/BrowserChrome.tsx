@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useAnnotationsStore, annotationsForInstance } from "@/stores/annotations-store"
 import { useAnnotationSendStore } from "@/stores/annotation-send-store"
-import { useEditorStore } from "@/stores/editor-store"
+import { panelComposerTarget } from "@/stores/composer-scope"
 import { displayUrl, normalizeUrl } from "./url"
 
 interface BrowserChromeProps {
@@ -168,8 +168,8 @@ export function BrowserChrome({ instance, className }: BrowserChromeProps) {
             ariaLabel={intl.formatMessage({ id: "browser.sendAnnotations", defaultMessage: "Send annotations to chat" })}
             className="w-auto gap-1 px-2"
             onClick={() => {
-              const { currentWorkspaceId, currentNodeId } = useEditorStore.getState()
-              requestSend(currentWorkspaceId, currentNodeId)
+              const { workspaceId, nodeId } = panelComposerTarget()
+              requestSend(workspaceId, nodeId ?? null)
             }}
           >
             <Send className="h-4 w-4" />

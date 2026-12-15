@@ -1,9 +1,19 @@
-import { AlertTriangle, AppWindow, CheckCircle2, CircleSlash, FileText, Globe, Hand, Loader2, SquareTerminal, Wrench, XCircle } from "lucide-react"
+import { type LucideIcon, AlertTriangle, AppWindow, CheckCircle2, CircleSlash, FileText, Globe, Hand, Loader2, SquareTerminal, Wrench, XCircle } from "lucide-react"
 import type { ComponentType } from "react"
 import { FormattedMessage } from "react-intl"
 import { cn } from "@/lib/utils"
 import type { ActivityStatus, ApprovalIcon } from "./types"
 import { ACTIVITY_STATUS_MESSAGES } from "./assistant-i18n"
+
+export function Empty({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
+  return (
+    <div className="mx-auto flex max-w-64 flex-col items-center gap-2 px-3 py-12 text-center">
+      <Icon aria-hidden className="mb-1 size-5 text-muted-foreground" strokeWidth={1.6} />
+      <h3 className="text-[13px] font-semibold">{title}</h3>
+      <p className="text-xs leading-relaxed text-muted-foreground">{text}</p>
+    </div>
+  )
+}
 
 const STATUS_ICON: Record<ActivityStatus, { icon: typeof CheckCircle2; className: string }> = {
   running: { icon: Loader2, className: "text-muted-foreground animate-spin" },

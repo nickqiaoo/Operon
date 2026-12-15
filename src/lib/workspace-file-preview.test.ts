@@ -47,6 +47,13 @@ it('opens a reference in its source directory regardless of the active workspace
   expect(state.toggleWorkspaceTree).toHaveBeenCalledWith(state.tabs[0].tabId)
 })
 
+it('forwards heading navigation to the workspace preview', () => {
+  expect(openWorkspaceFilePreview('docs/report.md', { heading: 'results' })).toBe(true)
+  expect(state.openTab).toHaveBeenCalledWith('right', expect.objectContaining({
+    payload: expect.objectContaining({ selectedPath: '/unrelated/docs/report.md', gotoHeading: 'results', gotoNonce: 1 }),
+  }))
+})
+
 it('keeps relative references in their original workspace', () => {
   expect(openWorkspaceFilePreview('app.ts')).toBe(true)
   expect(state.openTab).toHaveBeenCalledWith('right', expect.objectContaining({

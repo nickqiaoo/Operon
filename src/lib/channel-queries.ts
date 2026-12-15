@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChannelThread, ChannelUnread, WaitingSession } from '@/types/channel'
-import { api } from './api'
+import { useChatApi } from './chat-api-context'
 
 /**
  * TanStack Query layer for channel threads: each thread's owner, the status and
@@ -26,6 +26,7 @@ const NO_AGENTS: number[] = []
  * An older desktop server has no such endpoint: read that as nobody working.
  */
 export function useChannelWorkingAgents(channelId: number | null): number[] {
+  const api = useChatApi()
   const { data } = useQuery({
     queryKey: channelKeys.working(channelId ?? 0),
     queryFn: async () => (await api.channelWorkingAgents(channelId!).catch(() => ({ agentIds: NO_AGENTS }))).agentIds,
@@ -40,6 +41,7 @@ export function applyWorkingAgents(queryClient: QueryClient, channelId: number, 
 }
 
 export function useChannelWaitingSessions(channelId: number | null) {
+  const api = useChatApi()
   return useQuery({
     queryKey: channelKeys.waiting(channelId ?? 0),
     queryFn: async () => (await api.channelWaitingSessions(channelId!)).waiting,
@@ -53,6 +55,7 @@ export function applyWaitingSessions(queryClient: QueryClient, channelId: number
 }
 
 export function useChannelThreads(channelId: number | null) {
+  const api = useChatApi()
   return useQuery({
     queryKey: channelKeys.threads(channelId ?? 0),
     queryFn: async () => (await api.channelThreadList(channelId!)).threads.map(normalizeThread),
@@ -104,6 +107,7 @@ const NO_UNREAD = new Map<number, ChannelUnread>()
 
 /** Every channel with unread, keyed by channel id. Older servers have no endpoint: read as nothing unread. */
 export function useChannelUnreadMap(): Map<number, ChannelUnread> {
+  const api = useChatApi()
   const { data } = useQuery({
     queryKey: channelUnreadKey,
     queryFn: async () => (await api.channelUnreadList().catch(() => ({ channels: [] as ChannelUnread[] }))).channels,
@@ -153,6 +157,7 @@ function patchUnread(queryClient: QueryClient, channelId: number, patch: (u: Cha
  * A window in the background leaves new messages unread until you come back.
  */
 export function useAutoMarkRead(channelId: number | null, rootMessageId: number | null = null, enabled = true): void {
+  const api = useChatApi()
   const queryClient = useQueryClient()
   const unread = useChannelUnreadMap().get(channelId ?? 0)
   const count = rootMessageId == null ? (unread?.unread ?? 0) : (unread?.threads[rootMessageId] ?? 0)

@@ -188,6 +188,7 @@ export function createOperonActions(
       })
       broadcastTask(storage, created.id)
       onTaskCreated?.({ projectId, taskId: created.id, taskNumber: created.number, title: created.title })
+      if (!onTaskCreated) return `Created task #${created.number} "${created.title}" (todo).`
       return `Created task #${created.number} "${created.title}" (todo). The user sees a card with a Dispatch button for it in this thread.`
     },
 

@@ -372,7 +372,14 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         execute: async ({ writer }) => {
           const target = checkpoints ? checkpoints.attach(writer) : writer
           try {
+            let first = true
             for await (const preparedPart of readStreamAsAsyncIterable(preparedStream)) {
+              // Providers can begin with text or a tool. Give a reattaching client
+              // the persisted reply ID before it renders anything under a local ID.
+              if (first && preparedPart.part?.type !== 'start') {
+                target.write({ type: 'start', messageId: input.assistantMessageId })
+              }
+              first = false
               writePreparedPartToUiStream(target, preparedPart, input.assistantMessageId)
             }
           } catch (error) {

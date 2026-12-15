@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { CanvasWorkflowStorageAdapter, ChatStorageAdapter, CronjobStorageAdapter, ProjectStorageAdapter, NotificationStorageAdapter } from '../storage/interface.js'
 import type { CronjobUpsertInput } from '../types/cronjob.js'
-import { createCronjob, deleteCronjob, getCronjobExecutionHistory, getRunningCronjobIds, listCronjobs, startCronjobExecution, subscribeCronjobEvents, updateCronjob } from '../services/cronjob.js'
+import { createCronjob, deleteCronjob, getCronjob, getCronjobExecutionHistory, getRunningCronjobIds, listCronjobs, startCronjobExecution, subscribeCronjobEvents, updateCronjob } from '../services/cronjob.js'
 
 type CronjobStorage = CronjobStorageAdapter & ChatStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter
 
@@ -70,12 +70,14 @@ export function cronjobRoutes(storage: CronjobStorage) {
 
   router.get('/:id/history', (c) => {
     const id = parseInt(c.req.param('id'), 10)
+    if (!getCronjob(storage, id)) return c.json({ error: 'Cronjob not found' }, 404)
     const history = getCronjobExecutionHistory(storage, id)
     return c.json({ history })
   })
 
   router.post('/:id/run', async (c) => {
     const id = parseInt(c.req.param('id'), 10)
+    if (!getCronjob(storage, id)) return c.json({ error: 'Cronjob not found' }, 404)
     const started = await startCronjobExecution(storage, id)
     if (!started.success) {
       return c.json({ success: false, error: started.error, cronjob: started.cronjob }, 500)

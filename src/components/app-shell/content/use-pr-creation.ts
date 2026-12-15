@@ -22,6 +22,7 @@ export interface ExistingPr {
 }
 
 export interface StartPrInput {
+  thread?: import("@shared/project-delivery").ThreadPrSource
   action: PrAction
   branch: string
   base: string
@@ -87,6 +88,7 @@ export function usePrCreation(rootPath: string) {
 
         const res = await api.integrationGithubCreatePR({
           ...shared,
+          ...(input.thread && { thread: input.thread }),
           title,
           body,
           draft: input.action === "draft",

@@ -11,6 +11,7 @@ import type { Socket } from 'node:net'
 import fs from 'fs'
 import path from 'path'
 import { SqliteStorage } from './storage/sqlite.js'
+import { migrateAssistantMemory } from './services/migrate-assistant.js'
 import { migrateInlineAttachmentsOnce } from './services/attachment-migration.js'
 import { startCronjobScheduler } from './services/cronjob-scheduler.js'
 import { startCliAutoUpdateScheduler } from './services/cli-auto-update.js'
@@ -116,6 +117,11 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
   await refreshLoginShellEnv()
   tightenLegacyFileModes()
   const storage = new SqliteStorage(dbPath, { migrationsDir })
+  try {
+    migrateAssistantMemory(storage)
+  } catch (error) {
+    console.warn('[startup] Assistant memory import will retry on next launch:', error)
+  }
 
   // Pull inline attachment bytes out of old transcripts. Deferred rather than
   // awaited: it only ever runs to completion once, and a transcript it hasn't

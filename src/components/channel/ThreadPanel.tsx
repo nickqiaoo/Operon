@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/format'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { api } from '@/lib/api'
+import { useChatApi } from '@/lib/chat-api-context'
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
 import { SendFailed, ThreadStatusLabel, useAgentMentions } from './ChannelMessageItem'
 import { agentNameColor } from './agent-name-color'
@@ -171,7 +171,7 @@ export function ThreadPanel({
             const agent = agents.find((a) => a.id === agentId)
             return (
               <div key={agentId} className="flex items-center gap-2.5 text-xs text-muted-foreground/70">
-                <AgentAvatar provider={agent?.provider} size="sm" className="size-7" />
+                <AgentAvatar agent={agent} size="sm" className="size-7" />
                 <span>
                   <FormattedMessage
                     id="channel.typing"
@@ -237,6 +237,7 @@ export function ThreadPanel({
  * Opens a list to take a member out.
  */
 function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Agent[] }) {
+  const api = useChatApi()
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const [removing, setRemoving] = useState<number | null>(null)
@@ -270,7 +271,7 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
           <span className="flex items-center gap-0.5">
             {visible.map((a) => (
               <span key={a.id} className="relative">
-                <AgentAvatar provider={a.provider} size="sm" className="size-5" />
+                <AgentAvatar agent={a} size="sm" className="size-5" />
                 {thread.activeAgentIds.includes(a.id) && (
                   <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-status-ok ring-2 ring-background" />
                 )}
@@ -292,7 +293,7 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
           const isOwner = a.id === thread.ownerAgentId
           return (
             <div key={a.id} className="group/row flex h-8 items-center gap-2 rounded-lg px-2 text-sm hover:bg-row-hover">
-              <AgentAvatar provider={a.provider} size="sm" className="size-4 shrink-0" />
+              <AgentAvatar agent={a} size="sm" className="size-4 shrink-0" />
               <span className={cn('min-w-0 flex-1 truncate', agentNameColor(a.id))}>{a.name}</span>
               {thread.activeAgentIds.includes(a.id) && (
                 <span className="text-[11px] text-status-ok">
@@ -373,7 +374,7 @@ function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscard
           so it follows the name (nameNudge). */}
       <div className="mb-1.5 flex items-center gap-2">
         {isAgent
-          ? <AgentAvatar provider={agent?.provider} size="sm" className={cn('size-4', nameNudge(name))} />
+          ? <AgentAvatar agent={agent} size="sm" className={cn('size-4', nameNudge(name))} />
           : <UserAvatar size="sm" className={cn('size-4', nameNudge(name))} />}
         <span className={cn('text-[13px] font-semibold', isAgent ? agentNameColor(agent?.id) : 'text-foreground')}>
           {name}

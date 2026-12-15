@@ -9,6 +9,8 @@ import { AskUserQuestionRenderer, type ToolInvocationPart } from "@/components/e
 import { PlanRenderer } from "@/components/editor/components/PlanRenderer"
 import { approvalButtons, partitionApprovalButtons } from "@/components/editor/components/approval-options"
 import { ApprovalRulesHint } from "@/components/editor/components/ApprovalRulesHint"
+import { DispatchConfirmRenderer } from "@/components/editor/components/DispatchConfirmRenderer"
+import { isDispatchConfirmForm, needsDispatchForm } from "@/components/editor/components/dispatch-confirm"
 import { cn } from "@/lib/utils"
 import type { CodingPendingInput } from "@shared/assistant"
 
@@ -49,8 +51,10 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
       if (!res.success) {
         toast.error(intl.formatMessage({ id: "assistant.coding.answerStale", defaultMessage: "That request is no longer waiting." }))
       }
+      return res.success
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
+      return false
     } finally {
       setBusy(null)
     }
@@ -79,6 +83,19 @@ export function CodingPendingInputs({ chatId, pending }: { chatId: number; pendi
                 partIndex={0}
                 onPermissionDecide={(id, outcome, updatedInput) => void decide(id, outcome, updatedInput)}
               />
+            </div>
+          )
+        }
+        if (needsDispatchForm(p.toolName)) {
+          // Only its own form answers it: never a plain Allow.
+          return isDispatchConfirmForm(part) ? (
+            <div key={p.approvalId}>
+              <DispatchConfirmRenderer toolPart={part}
+                onPermissionDecide={(id, outcome, updatedInput) => decide(id, outcome, updatedInput)} />
+            </div>
+          ) : (
+            <div key={p.approvalId} className="rounded-lg border border-border/40 bg-background/40 p-3 text-xs text-muted-foreground">
+              <FormattedMessage id="dispatch.confirm.pending" defaultMessage="Waiting for you to choose who runs the threads" />
             </div>
           )
         }

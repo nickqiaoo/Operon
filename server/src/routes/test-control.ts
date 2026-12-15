@@ -124,7 +124,10 @@ function truncateUserData(storage: SqliteStorage): void {
   const txn = db.transaction(() => {
     for (const { name } of targets) {
       try {
-        db.exec(`DELETE FROM "${name}"`)
+        // The server keeps its node identity across resets. Its bootstrap keys
+        // must outlive the first reset, even if no route has used them yet.
+        if (name === 'kv') db.exec("DELETE FROM kv WHERE key NOT GLOB 'mobile.identity.*'")
+        else db.exec(`DELETE FROM "${name}"`)
       } catch (err) {
         // Some virtual tables (e.g. fts5) reject plain DELETE if no rows match
         // the supported delete protocol. Fall back to a parameterless reset.

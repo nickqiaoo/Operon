@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { defineMessages, useIntl } from "react-intl"
 import {
   AlertCircle,
@@ -16,6 +17,7 @@ import {
   FolderGit2,
   ListTodo,
   Loader2,
+  Monitor,
   Package,
   Pencil,
   Play,
@@ -33,19 +35,26 @@ import { toast } from "sonner"
 import { ModelSelectorLogo, type ModelSelectorLogoProps } from "@/components/ai-elements/model-selector"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { MachineFilter, distinctMachineLabel } from "@/components/coordinator/MachineFilter"
 import { Switch } from "@/components/ui/switch"
 import { useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
 import { openWorkflowApp } from "@/lib/mcp-app-navigation"
-import { chatKey } from "@/lib/chat-ref"
-import { useCronjobActions, useCronjobEvents, useCronjobHistory, useCronjobs } from "@/lib/cronjob-queries"
+import { chatKey, chatTabId, nodeKeyOf, sameNode } from "@/lib/chat-ref"
+import { ChatApiProvider } from "@/lib/chat-api-context"
+import { apiFor } from "@/lib/api"
+import { useProjectMachines } from "@/lib/coordinator-machines"
+import { useCronjobActions, useCronjobHistory, useMachineSchedules } from "@/lib/cronjob-queries"
 import { formatDuration, formatRelativeTime } from "@/lib/format"
 import { usePageVisible } from "@/lib/page-visibility"
-import { useProviders } from "@/lib/provider-queries"
+import { providersQueryFor } from "@/lib/provider-queries"
+import { findWorkspace } from "@/lib/workspace-nav"
 import { cn } from "@/lib/utils"
 import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
-import { useNavigationStore } from "@/stores/navigation-store"
-import { useProjectStore } from "@/stores/project-store"
+import { useNavigationStore, type ScheduleTemplate } from "@/stores/navigation-store"
+import { useEditorStore } from "@/stores/editor-store"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import type { CronjobExecutionHistoryItem, CronjobTask } from "@/types/cronjob"
 import { CronjobEditorDialog } from "./CronjobEditorDialog"
 import { ScheduleTable } from "./ScheduleTable"
@@ -131,20 +140,45 @@ function RunStatusBadge({ status }: { status: DisplayRunStatus }) {
 export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: string, provider?: string) => void }) {
   const intl = useIntl()
   const visible = usePageVisible()
-  useCronjobEvents(visible)
-  const jobs = useCronjobs(visible)
-  const providers = useProviders({ enabled: visible }).data ?? []
+  const hosts = useMachineSchedules(useProjectMachines(), visible)
+  const machines = hosts.map(m => ({ ...m, label: distinctMachineLabel(m.label, m.remoteId, hosts) }))
+  const [filter, setFilter] = useState("all")
+  const [choose, setChoose] = useState<{ template?: ScheduleTemplate }>()
+  const multiple = machines.length > 1
+  const selected = machines.find(m => m.nodeId === filter)
+  const filtered = selected ? [selected] : machines
+  const loadingList = filtered.some(m => m.discovering || (m.online && m.query.isPending))
+  const canCreate = !filtered.some(m => m.discovering) && filtered.some(m => m.online && m.query.isSuccess)
   const runningChats = useChatRunningStore((s) => s.runningChats)
   const pendingByChat = useChatPendingInputStore((s) => s.pendingByChat)
   const id = useNavigationStore((s) => s.scheduleJobId)
+  const selectedNode = useNavigationStore((s) => s.scheduleNodeId)
   const editor = useNavigationStore((s) => s.scheduleEditor)
   const nav = useNavigationStore.getState()
-  const projects = useProjectStore((s) => s.projects)
-  const job = jobs.data?.find((item) => item.id === id)
-  const editing = editor?.kind === "edit" ? jobs.data?.find((item) => item.id === editor.id) : null
-  const actions = useCronjobActions()
-  const history = useCronjobHistory(id ?? 0, visible && !!id)
-  const workflow = useCanvasWorkflows({ enabled: visible && !!job?.canvasWorkflowId }).workflows.find(
+  const nodeId = editor?.kind === "new" ? editor.nodeId : selectedNode
+  const machine = machines.find(m => m.nodeId === nodeKeyOf(nodeId))
+  const offline = !machine?.online
+  const offlineText = intl.formatMessage({ id: "settings.remote.machines.offline", defaultMessage: "Offline" })
+  const loadFailed = intl.formatMessage({ id: "schedule.loadFailed", defaultMessage: "Could not load schedule" })
+  const statusText = (m: typeof machines[number]) => m.query.isError ? loadFailed : offlineText
+  const rows = filtered.flatMap(m => m.jobs.map(job => ({
+    ...job, nodeId: m.remoteId, running: m.online && m.running.includes(job.id),
+    machine: multiple ? m.label + (m.online ? "" : " · " + statusText(m)) : undefined,
+  })))
+  const machineLabel = machine ? machine.label + (offline ? " · " + statusText(machine) : "") : offlineText
+  const jobs = machine?.query
+  const job = machine?.jobs.find(item => item.id === id)
+  const editing = editor?.kind === "edit" ? machine?.jobs.find(item => item.id === editor.id) : null
+  const needResources = visible && !offline && (!!job || !!editor)
+  const providers = useQuery({ ...providersQueryFor(nodeId), enabled: needResources }).data ?? []
+  const projects = useProjectStore(s => projectsOn(s, nodeId))
+  const active = useProjectStore.getState()
+  useEffect(() => {
+    if (needResources && nodeId) void useProjectStore.getState().loadRemoteProjects(nodeId)
+  }, [needResources, nodeId])
+  const actions = useCronjobActions(nodeId)
+  const history = useCronjobHistory(id ?? 0, visible && !offline && !!id, nodeId)
+  const workflow = useCanvasWorkflows({ enabled: needResources && !!job?.canvasWorkflowId, nodeId }).workflows.find(
     (w) => w.id === job?.canvasWorkflowId,
   )
   const workspaceId = workflow?.workspaceId ?? job?.workspaceId
@@ -158,13 +192,40 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   useEffect(() => {
     setPromptExpanded(false)
     setCopiedPrompt(false)
-  }, [id])
+  }, [id, nodeId])
 
   useEffect(() => {
-    if (visible && jobs.isSuccess && !jobs.isFetching && id !== null && !job) nav.selectSchedule(null)
-  }, [visible, jobs.isSuccess, jobs.isFetching, id, job, nav.selectSchedule])
+    if (visible && jobs?.isSuccess && !jobs.isFetching && id !== null && !job) nav.selectSchedule(null)
+  }, [visible, jobs?.isSuccess, jobs?.isFetching, id, job, nav.selectSchedule])
 
-  const running = id !== null && actions.runningIds.has(id)
+  const running = id !== null && (actions.runningIds.has(id) || !!machine?.running.includes(id))
+
+  function newSchedule(template?: ScheduleTemplate) {
+    if (filtered.length > 1) setChoose({ template })
+    else if (filtered[0]?.online) nav.setScheduleEditor({ kind: "new", nodeId: filtered[0].remoteId, template })
+  }
+
+  async function openRun(run: CronjobExecutionHistoryItem) {
+    if (!run.chatId || offline) return
+    const ref = { nodeId, chatId: run.chatId }
+    const existing = useEditorStore.getState().findChatTab(ref)
+    try {
+      // The schedule's workspace may have changed since the run.
+      const workspaceId = existing ? existing.workspaceId : (await apiFor(nodeId).chatHistoryGet(run.chatId, { limit: 1 })).workspaceId
+      if (workspaceId != null && nodeId && !findWorkspace(workspaceId, nodeId)) {
+        await useProjectStore.getState().loadRemoteProjects(nodeId)
+      }
+      const location = workspaceId == null ? undefined : findWorkspace(workspaceId, nodeId)
+      const current = useNavigationStore.getState()
+      if (current.main !== nav.main || current.scheduleJobId !== id || current.scheduleNodeId !== nodeId) return
+      useProjectStore.getState().setActiveWorkspace(location?.workspace.id ?? null, location?.projectId, nodeId)
+      if (!nodeId && !existing) return onOpenChat(run.chatId, run.title, run.providerId)
+      useEditorStore.getState().openChatTab(existing?.tabId ?? chatTabId(ref), run.title, undefined, run.providerId)
+      nav.showWorkbench()
+    } catch (error) {
+      reportError(intl.formatMessage({ id: "schedule.openFailed", defaultMessage: "Could not open run" }), error)
+    }
+  }
   const loading = (
     <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="size-4 animate-spin" />
@@ -221,7 +282,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
 
   const resolveRunStatus = (run: CronjobExecutionHistoryItem): DisplayRunStatus => {
     if (run.chatId != null) {
-      const key = chatKey({ chatId: run.chatId })
+      const key = chatKey({ nodeId, chatId: run.chatId })
       if ((pendingByChat.get(key)?.length ?? 0) > 0) return "waiting"
       if (runningChats.has(key)) return "running"
     }
@@ -248,9 +309,23 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
             </button>
             <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
             <span className="truncate text-foreground/85">{job?.name}</span>
+            {(multiple || offline) && <span className="ml-auto truncate pr-3">{machineLabel}</span>}
           </>
         ) : (
           intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })
+        )}
+        {id === null && rows.length > 0 && loadingList && (
+          <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-3.5 animate-spin" />
+        )}
+        {id === null && multiple && (
+          <MachineFilter className="ml-auto mr-3" value={selected?.nodeId ?? "all"} onChange={setFilter}
+            machines={machines.map(m => ({
+              nodeId: m.nodeId, label: m.label, offline: !m.online, syncedAt: m.query.dataUpdatedAt,
+              status: !m.online ? statusText(m) : m.query.isPending ? intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" }) : undefined,
+            }))} />
+        )}
+        {id === null && !multiple && machines[0]?.query.isError && rows.length > 0 && (
+          <span role="status" className="ml-auto pr-3">{loadFailed}</span>
         )}
       </TitlebarRow>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto scroll-fade-y px-6 sm:px-8">
@@ -304,6 +379,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
 
               <div className="flex shrink-0 items-center gap-1.5">
                 <Switch
+                  disabled={offline}
                   checked={job.enabled}
                   className="mr-1.5"
                   aria-label={intl.formatMessage({ id: "cronjob.editor.enabled", defaultMessage: "Enabled" })}
@@ -314,7 +390,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   variant="secondary"
                   size="sm"
                   className="h-8 gap-1.5"
-                  disabled={running}
+                  disabled={running || offline}
                   onClick={() => void runJob(job)}
                 >
                   {running ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
@@ -325,6 +401,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   variant="ghost"
                   size="sm"
                   className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
+                  disabled={offline}
                   onClick={() => nav.setScheduleEditor({ kind: "edit", id: job.id })}
                 >
                   <Pencil className="size-3.5" />
@@ -337,6 +414,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                   aria-label={intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}
                   title={intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}
+                  disabled={offline}
                   onClick={() => void removeJob(job)}
                 >
                   <Trash2 className="size-3.5" />
@@ -432,10 +510,13 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  {workflow ? (
+                  {workflow && nodeId ? (
+                    <span className="block truncate text-sm font-medium">{workflow.name}</span>
+                  ) : workflow ? (
                     <button
                       type="button"
                       className="group inline-flex max-w-full items-center gap-1 text-left text-sm font-medium text-link hover:underline underline-offset-2"
+                      disabled={offline}
                       onClick={() => void openWorkflowApp(workflow.id).catch((e) => toast.error(e instanceof Error ? e.message : String(e)))}
                     >
                       <span className="truncate">{workflow.name}</span>
@@ -599,7 +680,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   variant="ghost"
                   size="xs"
                   className="text-muted-foreground hover:text-foreground"
-                  disabled={history.isFetching}
+                  disabled={offline || history.isFetching}
                   onClick={() => void history.refetch()}
                 >
                   <RefreshCw className={cn("size-3", history.isFetching && "animate-spin")} />
@@ -607,7 +688,8 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                 </Button>
               </div>
 
-              {history.isPending && (
+              {offline && !history.data && <p className="text-xs text-muted-foreground">{offlineText}</p>}
+              {!offline && history.isPending && (
                 <div className="space-y-1">
                   {[0, 1, 2].map((item) => (
                     <div key={item} className="flex items-center gap-3.5 rounded-xl px-3 py-2.5 -mx-3">
@@ -667,9 +749,9 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                       <button
                         type="button"
                         key={run.chatId ?? `${run.timestamp}-${index}`}
-                        disabled={!run.chatId}
+                        disabled={!run.chatId || offline}
                         className="group -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-row-hover disabled:cursor-default"
-                        onClick={() => run.chatId && onOpenChat(run.chatId, run.title, run.providerId)}
+                        onClick={() => void openRun(run)}
                       >
                         <RunStatusBadge status={displayStatus} />
                         <div className="min-w-0 flex-1">
@@ -695,6 +777,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                             </span>
                             <span className="text-muted-foreground/40">·</span>
                             <span>{formatRelativeTime(intl, run.timestamp)}</span>
+                            {multiple && <span className="truncate">{machine?.label}</span>}
                             {run.model && (
                               <>
                                 <span className="text-muted-foreground/40">·</span>
@@ -722,19 +805,21 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
           </div>
         ) : id !== null ? (
           <div className="m-auto">
-            {jobs.isError ? (
+            {offline ? (
               <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-                {intl.formatMessage({ id: "schedule.loadFailed", defaultMessage: "Could not load schedule" })} ·{" "}
-                {jobs.error.message}
+                {loadFailed} ·{" "}
+                {jobs?.error?.message ?? offlineText}
               </div>
             ) : (
               loading
             )}
           </div>
-        ) : jobs.data && jobs.data.length > 0 ? (
-          <ScheduleTable jobs={jobs.data} />
-        ) : jobs.isPending ? (
+        ) : rows.length > 0 ? (
+          <ScheduleTable jobs={rows} onNew={() => newSchedule()} canCreate={canCreate} />
+        ) : loadingList ? (
           <div className="m-auto">{loading}</div>
+        ) : !canCreate ? (
+          <div className="m-auto text-xs text-muted-foreground">{filtered.some(m => m.query.isError) ? loadFailed : offlineText}</div>
         ) : (
           <div className="@container m-auto w-full max-w-3xl py-10">
             <div className="text-center">
@@ -756,7 +841,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   variant="secondary"
                   size="sm"
                   className="h-8 gap-1.5"
-                  onClick={() => nav.setScheduleEditor({ kind: "new" })}
+                  onClick={() => newSchedule()}
                 >
                   <Plus className="size-3.5" />
                   {intl.formatMessage({ id: "schedule.new", defaultMessage: "New schedule" })}
@@ -773,13 +858,10 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                     key={key}
                     className="group flex items-start gap-3.5 rounded-2xl bg-muted/40 p-4 text-left transition-colors hover:bg-muted/70 dark:bg-muted/25 dark:hover:bg-muted/45"
                     onClick={() =>
-                      nav.setScheduleEditor({
-                        kind: "new",
-                        template: {
-                          name: intl.formatMessage(titles[key]),
-                          prompt,
-                          schedule: templateSchedule,
-                        },
+                      newSchedule({
+                        name: intl.formatMessage(titles[key]),
+                        prompt,
+                        schedule: templateSchedule,
                       })
                     }
                   >
@@ -806,23 +888,51 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
           </div>
         )}
       </div>
-      <CronjobEditorDialog
-        open={visible && !!editor && (editor.kind === "new" || !!editing)}
-        initial={editing ?? null}
-        template={editor?.kind === "new" ? editor.template : undefined}
-        projects={projects}
-        providers={providers}
-        activeProjectId={useProjectStore.getState().activeProjectId ?? undefined}
-        activeWorkspaceId={useProjectStore.getState().activeWorkspaceId ?? undefined}
-        onOpenChange={(open) => {
-          if (!open) nav.setScheduleEditor(null)
-        }}
-        onSave={async (input) => {
-          if (editing) await actions.update(editing.id, input)
-          else nav.selectSchedule((await actions.create(input)).id)
-          nav.setScheduleEditor(null)
-        }}
-      />
+      <Dialog open={visible && !!choose} onOpenChange={open => { if (!open) setChoose(undefined) }}>
+        <DialogContent aria-describedby={undefined} className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{intl.formatMessage({ id: "schedule.chooseMachine", defaultMessage: "Choose a machine" })}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1">
+            {machines.map(m => (
+              <Button key={m.nodeId} variant="ghost" className="w-full justify-start gap-2" disabled={!m.online || !m.query.isSuccess}
+                onClick={() => {
+                  nav.setScheduleEditor({ kind: "new", nodeId: m.remoteId, template: choose?.template })
+                  setChoose(undefined)
+                }}>
+                <Monitor className="size-4" />
+                <span className="truncate">{m.label}</span>
+                {m.online && m.query.isPending && <Loader2 className="ml-auto size-3.5 animate-spin" />}
+                {!m.online && <span className="ml-auto text-xs text-muted-foreground">{statusText(m)}</span>}
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+      <ChatApiProvider nodeId={nodeId}>
+        <CronjobEditorDialog
+          key={nodeKeyOf(nodeId)}
+          open={visible && !!editor && (editor.kind === "new" || !!editing)}
+          offline={offline}
+          machineLabel={multiple || offline ? machineLabel : undefined}
+          initial={editing ?? null}
+          template={editor?.kind === "new" ? editor.template : undefined}
+          projects={projects}
+          providers={providers}
+          activeProjectId={sameNode(active.activeNodeId, nodeId) ? active.activeProjectId ?? undefined : undefined}
+          activeWorkspaceId={sameNode(active.activeNodeId, nodeId) ? active.activeWorkspaceId ?? undefined : undefined}
+          onOpenChange={(open) => {
+            if (!open) nav.setScheduleEditor(null)
+          }}
+          onSave={async (input) => {
+            if (offline) throw new Error(offlineText)
+            const saved = editing ? await actions.update(editing.id, input) : await actions.create(input)
+            if (useNavigationStore.getState().scheduleEditor !== editor) return
+            if (editing) nav.setScheduleEditor(null)
+            else nav.selectSchedule(saved.id, nodeId)
+          }}
+        />
+      </ChatApiProvider>
     </div>
   )
 }

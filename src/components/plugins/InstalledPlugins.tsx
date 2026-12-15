@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { useIntl } from "react-intl"
@@ -5,7 +7,6 @@ import { AlertTriangle, Loader2, Search } from "lucide-react"
 import { toast } from "sonner"
 import { Switch } from "@/components/ui/switch"
 import { PluginLogo, usePluginCatalog } from "@/components/settings/PluginsSettings"
-import { api } from "@/lib/api"
 import { invalidateAfterPluginChange } from "@/lib/plugin-queries"
 import { cn } from "@/lib/utils"
 import type { OperonPluginDTO } from "@/types/plugin"
@@ -18,6 +19,8 @@ import type { OperonPluginDTO } from "@/types/plugin"
  * page (per-server toggles, sign-in, uninstall).
  */
 export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen: (id: string) => void }) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const { installedQuery, entries, details } = usePluginCatalog(visible)
   const [query, setQuery] = useState("")
@@ -28,7 +31,7 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
     .sort((a, b) => Number(!!a.builtIn) - Number(!!b.builtIn) || a.displayName.localeCompare(b.displayName))
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.pluginsSetEnabled(id, enabled),
-    onSettled: () => invalidateAfterPluginChange(),
+    onSettled: () => invalidateAfterPluginChange(queryClient),
     onError: (error) => toast.error(error instanceof Error ? error.message : String(error)),
   })
   const searchLabel = intl.formatMessage({ id: "common.search", defaultMessage: "Search" })

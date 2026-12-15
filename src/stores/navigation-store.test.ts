@@ -10,11 +10,19 @@ beforeEach(() => {
 const kinds = () => useNavigationStore.getState().pages.map((page) => page.kind)
 
 describe("full-screen page stack", () => {
-  it("reopens Settings at another tab without duplicating the overlay", () => {
+  it("opens old Gateway links in Bot settings without duplicating the overlay", () => {
+    initial.openPage({ kind: "settings" })
+    initial.openPage({ kind: "settings", tab: "gateway" })
+    expect(kinds()).toEqual(["settings"])
+    expect(useNavigationStore.getState().pages[0]).toMatchObject({ tab: "bot" })
+  })
+
+  it("redirects old Skills settings links to Plugins and closes Settings", () => {
     initial.openPage({ kind: "settings" })
     initial.openPage({ kind: "settings", tab: "skills" })
-    expect(kinds()).toEqual(["settings"])
-    expect(useNavigationStore.getState().pages[0]).toMatchObject({ tab: "skills" })
+    expect(useNavigationStore.getState()).toMatchObject({
+      pages: [], main: { kind: "plugins" }, pluginsView: { section: "skills", skill: null },
+    })
   })
 
   it("keeps selections across views and records every destination", () => {

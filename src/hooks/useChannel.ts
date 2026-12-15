@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useContext, useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { useChatApi } from '@/lib/chat-api-context'
 import { applyThreadUpdate, applyWaitingSessions, applyWorkingAgents, channelKeys } from '@/lib/channel-queries'
 import { subscribeSse } from '@/lib/sse'
-import { useChannelStore } from '@/stores/channel-store'
+import { ChannelStoreContext } from '@/stores/channel-store'
 import type { ChannelAttachment, ChannelMessage, ChannelEvent, ThreadRootActivity } from '@/types/channel'
 
 interface UseChannelOptions {
@@ -80,6 +80,8 @@ export function useChannel({ channelId }: UseChannelOptions) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
   const typingTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
+  const api = useChatApi()
+  const useChannelStore = useContext(ChannelStoreContext)
   const queryClient = useQueryClient()
   const threadActivity = useRef(new Map<number, ThreadRootActivity>())
   const legacyReplies = useRef(new Set<number>())

@@ -199,7 +199,7 @@ export interface NativeShellPlugin {
   setChatSwipeTarget(options: { id: string | null }): Promise<void>
   finishChatSwipe(options: { gesture: string }): Promise<void>
   addListener(eventName: 'chatSwipe', listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void): Promise<PluginListenerHandle>
-  configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{ tabBarInset: number }>
+  configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{ tabBarInset: number; workbenchTabs?: boolean }>
   selectTab(options: { tab: string }): Promise<void>
   setTabBarVisible(options: { visible: boolean }): Promise<void>
   /**

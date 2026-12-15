@@ -23,7 +23,7 @@ import type {
   TaskStatus,
   TaskWorkspaceMode,
 } from '../types/task.js'
-import { dispatchProjectTask, wakeTaskBinding } from './channel/agent-orchestrator.js'
+import { dispatchProjectTask, wakeTaskChat } from './channel/agent-orchestrator.js'
 import { notifyTaskStatusChange } from './notification-service.js'
 import { broadcastTask } from './task-events.js'
 
@@ -201,15 +201,15 @@ export async function confirmSubtaskProposal(
   })
   broadcastTask(storage, task.id)
 
-  if (task.bindingId != null) {
+  if (task.executionChatId != null) {
     const lines = results.map((r) => {
       const agent = storage.getAgent(r.assignedAgentId ?? -1)?.name ?? 'agent'
       return r.error
         ? `- #${r.taskNumber} "${r.title}" → @${agent}: created but could not start (${r.error})`
         : `- #${r.taskNumber} "${r.title}" → @${agent}, ${workspaceLabel(r.workspaceMode ?? 'new')}`
     })
-    void wakeTaskBinding(
-      task.bindingId,
+    void wakeTaskChat(
+      task.executionChatId,
       `[The user confirmed your sub-task proposal on task #${task.number}]\n${lines.join('\n')}\n` +
         `Each runs in its own session. Don't do their work yourself; you will be told here as each one ` +
         `reaches review or finishes. Carry on with the rest of task #${task.number}, if any is left to you.`,
@@ -229,9 +229,9 @@ export function dismissSubtaskProposal(storage: Storage, task: Task, activityId:
     meta: { event: 'subtasks.dismissed', proposalActivityId: activityId },
   })
   broadcastTask(storage, task.id)
-  if (task.bindingId != null) {
-    void wakeTaskBinding(
-      task.bindingId,
+  if (task.executionChatId != null) {
+    void wakeTaskChat(
+      task.executionChatId,
       `[The user dismissed your sub-task proposal on task #${task.number}] Nothing was created. ` +
         `Read their latest comments with get_project_task(task: ${task.number}) for what they want instead.`,
     ).catch((err) => console.warn(`[Subtasks] waking task #${task.number} failed:`, err))
@@ -278,14 +278,14 @@ export function reportSubtaskStatus(storage: Storage, before: Task, after: Task)
   })
   broadcastTask(storage, parent.id)
   // A person who marked it done (or dropped it) already knows; the agent hears of it when it next reads the task.
-  if (parent.bindingId == null || changedByHuman(storage, after.id)) return
+  if (parent.executionChatId == null || changedByHuman(storage, after.id)) return
   const report = lastAgentComment(storage, after.id)
   const clipped = report && report.length > 1500 ? `${report.slice(0, 1500)}…` : report
   const open = storage
     .taskListChildren(parent.id)
     .filter((c) => c.id !== after.id && c.status !== 'done' && c.status !== 'cancelled')
-  void wakeTaskBinding(
-    parent.bindingId,
+  void wakeTaskChat(
+    parent.executionChatId,
     `[Sub-task #${after.number} "${after.title}"${agent ? ` (@${agent})` : ''} is now ${after.status}]` +
       (clipped ? `\nIts latest report:\n${clipped}` : '') +
       `\n${open.length > 0 ? `Still open: ${open.map((c) => `#${c.number} (${c.status})`).join(', ')}.` : 'All sub-tasks are settled.'} ` +

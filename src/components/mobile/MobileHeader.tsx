@@ -64,6 +64,8 @@ export interface MobileHeaderShell {
   projectName: string | null
   workspaceName: string | null
   openContext: () => void
+  rootMenu?: MobileHeaderMenu
+  rootActions?: MobileHeaderAction[]
   bell: ReactNode
   /** The native bar draws the header row (iOS), floating over the page. */
   native: boolean
@@ -123,8 +125,10 @@ export function useMobileContentOffset(): string {
  * already says where you are). In the apps the native bar draws it from the
  * spec (floating on iOS, above the web view on Android); in a browser it is drawn here.
  */
-export function MobileHeader(spec: MobileHeaderSpec) {
+export function MobileHeader(props: MobileHeaderSpec) {
   const shell = useContext(MobileHeaderContext)
+  const spec = shell?.rootActions && !props.navigation
+    ? { ...props, menu: props.menu ?? shell.rootMenu, actions: [...(props.actions ?? []), ...shell.rootActions] } : props
   const native = shell?.native ?? false
   const owner = useRef({}).current
   const publishHeader = shell?.publishHeader

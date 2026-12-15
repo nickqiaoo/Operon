@@ -84,6 +84,8 @@ describe('/api/test routes', () => {
 
   it('POST /db/reset truncates user data and re-seeds', async () => {
     // Pre-populate via direct SQL so we don't depend on storage method names.
+    storage.set('mobile.identity.desktopId', 'test-node')
+    storage.set('theme', 'dark')
     const db = storage.getDatabase()
     db.prepare(
       `INSERT INTO chats (workspace_id, title, provider_id, model, updated_at)
@@ -100,5 +102,7 @@ describe('/api/test routes', () => {
 
     const after = db.prepare('SELECT COUNT(*) as c FROM chats').get() as { c: number }
     expect(after.c).toBe(0)
+    expect(storage.get('mobile.identity.desktopId')).toBe('test-node')
+    expect(storage.get('theme')).toBeUndefined()
   })
 })

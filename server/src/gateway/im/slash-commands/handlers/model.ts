@@ -6,44 +6,7 @@ import type { SlashCommand } from '../types.js'
 export const modelCommand: SlashCommand = {
   name: 'model',
   description: 'Switch model',
-  modes: ['mate', 'interactive'],
   async handler(ctx, deps) {
-    if (ctx.mode === 'mate') {
-      const { provider, agent, agentId } = ctx
-      try {
-        const result = await getProviderModels(agent.provider)
-        if (!result.models.length) {
-          await provider.sendPlain(ctx.ref, 'No models available.')
-          return
-        }
-        const choices: Choice[] = result.models.map((m) => ({
-          id: m.modelId,
-          label: m.modelId === agent.model ? `✅ ${m.name}` : m.name,
-        }))
-        const modelId = await provider.askChoice(ctx.ref, 'Select a model:', choices)
-
-        deps.storage.updateAgent(agentId, { model: modelId })
-
-        // Reset the mate session so the next wake-up picks up the new model.
-        deps.mateHooks.reset({
-          bindingId: ctx.bindingId,
-          agentId,
-          source: ctx.source,
-          sourceChannel: ctx.sourceChannel,
-          message: ctx.triggerMessage,
-        })
-
-        await provider.send(ctx.ref, `✅ Model: ${modelId}`)
-      } catch (err) {
-        await provider.sendPlain(
-          ctx.ref,
-          `Failed: ${err instanceof Error ? err.message : 'Unknown'}`,
-        )
-      }
-      return
-    }
-
-    // interactive
     const { provider } = ctx
     const sessionConfig = deps.sessionConfigStore.get(ctx.channelKey)
     if (!sessionConfig) {

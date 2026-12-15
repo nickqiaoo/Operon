@@ -1,5 +1,5 @@
 import { TaskAssigneeAvatar } from './TaskExecutionIndicator'
-import { useMemo, useState, useRef } from 'react'
+import { useMemo, useState, useRef, useContext } from 'react'
 import {
   ArrowLeft,
   Ellipsis,
@@ -27,7 +27,7 @@ import {
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { toast } from 'sonner'
-import { api } from '@/lib/api'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { openExternalUrl } from '@/lib/open-external'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
@@ -46,7 +46,7 @@ import { GithubLinkProvider, type GithubLinkInfo } from '@/components/ai-element
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { githubLinkKey } from '@/lib/github-links'
 import { useIntl, FormattedMessage, type IntlShape } from 'react-intl'
-import { useTaskStore } from '@/stores/task-store'
+import { useScopedTaskStore as useTaskStore, TaskStoreContext } from '@/stores/task-store'
 import { useScrollActivity } from '@/hooks/useScrollActivity'
 import { useProjectStore } from '@/stores/project-store'
 import { useChannelStore } from '@/stores/channel-store'
@@ -187,9 +187,14 @@ export function TaskDetailView({
   const mobile = useIsMobileShell()
   const [actionsOpen, setActionsOpen] = useState(false)
   useBackHandler(mobile && actionsOpen, () => setActionsOpen(false))
-  const sourceChannel = useChannelStore((s) =>
-    detail.sourceChannelId != null ? s.channels.find((c) => c.id === detail.sourceChannelId) ?? null : null,
+  const nodeId = useChatNodeId()
+  const scopedStore = useContext(TaskStoreContext)
+  const localChannel = useChannelStore((s) =>
+    !nodeId && detail.sourceChannelId != null ? s.channels.find((c) => c.id === detail.sourceChannelId) ?? null : null,
   )
+  const sourceChannel = nodeId && detail.sourceChannelId != null
+    ? { id: detail.sourceChannelId, name: intl.formatMessage({ id: 'sidebar.channels', defaultMessage: 'Channels' }) }
+    : localChannel
   const update = useTaskStore((s) => s.update)
   const comment = useTaskStore((s) => s.comment)
   const dispatch = useTaskStore((s) => s.dispatch)
@@ -237,7 +242,7 @@ export function TaskDetailView({
   // store patches optimistically, so reading it back here sees the previous upload.
   const descImages = useImageUploads({
     onUploaded: (attachment) => {
-      const current = useTaskStore.getState().detail
+      const current = scopedStore.getState().detail
       const base = current?.id === detail.id ? current.attachments : detail.attachments
       updateDetail({ attachments: [...base, attachment] })
     },
@@ -379,11 +384,13 @@ export function TaskDetailView({
                 {a.name}
               </SelectItem>
             ))}
-            <SelectSeparator />
-            <SelectItem value={MANAGE_AGENTS} className="text-muted-foreground">
-              <Settings2 className="h-3.5 w-3.5" />
-              <FormattedMessage id="task.detail.manageAgents" defaultMessage="Manage agents…" />
-            </SelectItem>
+            {!nodeId && <>
+              <SelectSeparator />
+              <SelectItem value={MANAGE_AGENTS} className="text-muted-foreground">
+                <Settings2 className="h-3.5 w-3.5" />
+                <FormattedMessage id="task.detail.manageAgents" defaultMessage="Manage agents…" />
+              </SelectItem>
+            </>}
           </SelectContent>
         </Select>
         {manageAgents && <AgentManageDialog open onClose={() => setManageAgents(false)} />}
@@ -408,7 +415,7 @@ export function TaskDetailView({
       {hasWorkspaceRow && (
         <PropertyRow label={intl.formatMessage({ id: 'task.workspace.label', defaultMessage: 'Workspace' })}>
           {/* Chosen before it runs: once dispatched it is a fact about the task, not a choice. */}
-          {detail.bindingId != null || isArchived ? (
+          {detail.executionChatId != null || isArchived ? (
             <TaskWorkspaceLabel
               mode={detail.workspaceMode}
               workspaceName={workspaceName}
@@ -489,7 +496,7 @@ export function TaskDetailView({
             {dispatching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
             {dispatching
               ? intl.formatMessage({ id: 'task.detail.dispatching', defaultMessage: 'Dispatching…' })
-              : detail.bindingId != null
+              : detail.executionChatId != null
                 ? intl.formatMessage({ id: 'task.detail.redispatch', defaultMessage: 'Re-dispatch' })
                 : intl.formatMessage({ id: 'task.detail.dispatch', defaultMessage: 'Dispatch' })}
           </Button>
@@ -512,7 +519,7 @@ export function TaskDetailView({
         </button>
       )}
 
-      {detail.specStage != null && !isArchived && (
+      {!nodeId && detail.specStage != null && !isArchived && (
         <button type="button" className={ACTION_BUTTON} onClick={() => setSpecHidden(detail.id, !specHidden)}>
           {specHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
           {specHidden ? 'Show in sidebar' : 'Hide from sidebar'}
@@ -723,7 +730,7 @@ export function TaskDetailView({
           <SubtasksSection detail={detail} />
 
           {/* OperonSpec: design, tickets, review and both gates */}
-          {detail.specStage != null && <SpecPanel taskId={detail.id} stage={detail.specStage} onOpenWorkspace={onOpenWorkspace} onOpenChat={onOpenChat} />}
+          {!nodeId && detail.specStage != null && <SpecPanel taskId={detail.id} stage={detail.specStage} onOpenWorkspace={onOpenWorkspace} onOpenChat={onOpenChat} />}
 
           {/* Activity — timeline, oldest first, composer pinned at the end */}
           <div>
@@ -750,7 +757,7 @@ export function TaskDetailView({
               }}
               {...commentImages.inputProps}
               placeholder={
-                detail.bindingId != null
+                detail.executionChatId != null
                   ? intl.formatMessage({ id: 'task.detail.commentPlaceholderWake', defaultMessage: 'Leave a comment — wakes the agent… (⌘↵ to send)' })
                   : intl.formatMessage({ id: 'task.detail.commentPlaceholder', defaultMessage: 'Leave a comment… (⌘↵ to send)' })
               }
@@ -783,7 +790,7 @@ export function TaskDetailView({
               <textarea rows={1} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)}
                 {...commentImages.inputProps}
                 aria-label={intl.formatMessage({ id: 'task.detail.comment', defaultMessage: 'Comment' })}
-                placeholder={detail.bindingId != null
+                placeholder={detail.executionChatId != null
                   ? intl.formatMessage({ id: 'task.detail.mobileCommentWake', defaultMessage: 'Comment and wake agent…' })
                   : intl.formatMessage({ id: 'task.detail.mobileComment', defaultMessage: 'Leave a comment…' })}
                 className="field-sizing-content max-h-28 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-base outline-none" />
@@ -1074,6 +1081,7 @@ function SubtasksSection({ detail }: { detail: TaskDetail }) {
  * Linear issue can be published from here.
  */
 function SurfacesBlock({ detail }: { detail: TaskDetail }) {
+  const api = useChatApi()
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const [options, setOptions] = useState<LinearPublishOptions | null>(null)
@@ -1336,6 +1344,7 @@ function TimelineMarker({ children, emphasis }: { children: React.ReactNode; emp
 
 function ActivityItem({ activity: a, taskId, agents }: { activity: TaskActivity; taskId: number; agents: Agent[] }) {
   const intl = useIntl()
+  const api = useChatApi()
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
   const absoluteTime = formatDateTime(a.createdAt)
@@ -1365,7 +1374,7 @@ function ActivityItem({ activity: a, taskId, agents }: { activity: TaskActivity;
       // under the name.
       <div className="flex items-start gap-3 py-2.5">
         {commentAgent ? (
-          <AgentAvatar provider={commentAgent.provider} size="sm" className="relative z-[1] bg-background ring-4 ring-background" />
+          <AgentAvatar agent={commentAgent} size="sm" className="relative z-[1] bg-background ring-4 ring-background" />
         ) : (
           <TimelineMarker emphasis>
             <ActorIcon activity={a} />

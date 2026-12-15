@@ -125,9 +125,13 @@ describe('HTTP MCP routes', () => {
 
   it('answers initialize with direct JSON for Codex rmcp', async () => {
     const app = new Hono()
-    const storage = {} as Parameters<typeof workspaceChatMcpRoutes>[0] & Parameters<typeof taskBoardMcpRoutes>[0]
+    // Workspace chat only serves an open session that belongs to the agent and its channel.
+    const storage = {
+      getScopedChat: () => ({ scopeKind: 'app', agentId: 1, projectId: 1, scopeKey: '3' }),
+      listMembers: () => [{ agentId: 1 }],
+    } as unknown as Parameters<typeof workspaceChatMcpRoutes>[0] & Parameters<typeof taskBoardMcpRoutes>[0]
 
-    app.route('/api/external-agent-mcp', externalAgentMcpRoutes())
+    app.route('/api/external-agent-mcp', externalAgentMcpRoutes(storage))
     app.route('/api/memory-mcp', memoryMcpRoutes())
     app.route('/api/workspace-chat-mcp', workspaceChatMcpRoutes(storage))
     app.route('/api/task-board-mcp', taskBoardMcpRoutes(storage))
@@ -149,12 +153,12 @@ describe('HTTP MCP routes', () => {
 
     await expectInitializeJson(
       running.baseUrl,
-      '/api/workspace-chat-mcp?agentId=1&projectId=1',
+      '/api/workspace-chat-mcp?agentId=1&projectId=1&channelId=3&sessionChatId=9',
       'workspace_chat',
     )
     await expectInitializedNotificationHasContentType(
       running.baseUrl,
-      '/api/workspace-chat-mcp?agentId=1&projectId=1',
+      '/api/workspace-chat-mcp?agentId=1&projectId=1&channelId=3&sessionChatId=9',
     )
 
     await expectInitializeJson(

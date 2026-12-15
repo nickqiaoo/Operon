@@ -261,6 +261,8 @@ export type RuntimeMcpServers = Record<string, RuntimeMcpServer>
  */
 export interface SessionOptions<Mode extends string = string, Effort extends string = string> {
   cwd: string
+  /** Conversation and host coordination only. Restrict native execution tools where supported. */
+  coordinationOnly?: boolean
   env?: Record<string, string | undefined>
   model?: string
   /** The agent's permission mode, in its own vocabulary (`describe()` lists them). */

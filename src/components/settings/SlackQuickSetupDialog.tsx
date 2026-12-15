@@ -1,3 +1,5 @@
+import { MessagingIcon } from "@/components/icons/MessagingIcon"
+import { useChatApi } from '@/lib/chat-api-context'
 import { useEffect, useState } from "react"
 import {
   AlertCircle,
@@ -10,7 +12,6 @@ import {
   EyeOff,
   Loader2,
   XIcon,
-  Zap,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,14 +21,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { api } from "@/lib/api"
 import { openExternalUrl } from "@/lib/open-external"
 import type { Agent } from "@/types/channel"
 import type { IMProviderCreateInput } from "@/types/im"
@@ -46,18 +39,18 @@ export function SlackQuickSetupDialog({
   open,
   onClose,
   onCreated,
-  agents,
+  agent,
 }: {
   open: boolean
   onClose: () => void
   onCreated: () => void
-  agents: Agent[]
+  agent: Agent
 }) {
+  const api = useChatApi()
   const intl = useIntl()
   const [step, setStep] = useState<Step>("name")
 
   const [displayName, setDisplayName] = useState("")
-  const [agentId, setAgentId] = useState<number | null>(null)
 
   const [manifest, setManifest] = useState("")
   const [botToken, setBotToken] = useState("")
@@ -74,7 +67,6 @@ export function SlackQuickSetupDialog({
     setBusy(false)
     setStep("name")
     setDisplayName("")
-    setAgentId(null)
     setManifest("")
     setBotToken("")
     setAppToken("")
@@ -86,10 +78,6 @@ export function SlackQuickSetupDialog({
     const name = displayName.trim()
     if (!name) {
       setError(intl.formatMessage({ id: "settings.slack.error.nameRequired", defaultMessage: "Display name is required" }))
-      return
-    }
-    if (!agentId) {
-      setError(intl.formatMessage({ id: "settings.slack.error.agentRequired", defaultMessage: "Pick an agent" }))
       return
     }
     setBusy(true)
@@ -121,8 +109,7 @@ export function SlackQuickSetupDialog({
     try {
       const payload: Omit<IMProviderCreateInput, "instanceId" | "selfUserId"> = {
         source: "slack",
-        mode: "mate",
-        agentId,
+        agentId: agent.id,
         displayName: displayName.trim(),
         credentialsJson: JSON.stringify({ botToken: bt, appToken: at }),
         enabled: true,
@@ -146,8 +133,9 @@ export function SlackQuickSetupDialog({
         <DialogHeader className="px-1 pt-1 pb-3 flex flex-row items-center justify-between shrink-0">
           <div>
             <DialogTitle className="flex items-center gap-2">
-              <Zap className="h-4 w-4 text-tint" />
+              <MessagingIcon source="slack" className="size-5" />
               <FormattedMessage id="settings.slack.title" defaultMessage="Slack Quick Setup" />
+              <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>· {agent.name}</span>
             </DialogTitle>
             <p className="text-xs text-muted-foreground/70 mt-1">
               <FormattedMessage
@@ -168,9 +156,6 @@ export function SlackQuickSetupDialog({
             <NameStep
               displayName={displayName}
               onDisplayNameChange={setDisplayName}
-              agentId={agentId}
-              onAgentChange={setAgentId}
-              agents={agents}
             />
           )}
           {step === "manifest" && (
@@ -276,15 +261,9 @@ function Stepper({ step }: { step: Step }) {
 function NameStep({
   displayName,
   onDisplayNameChange,
-  agentId,
-  onAgentChange,
-  agents,
 }: {
   displayName: string
   onDisplayNameChange: (v: string) => void
-  agentId: number | null
-  onAgentChange: (v: number | null) => void
-  agents: Agent[]
 }) {
   const intl = useIntl()
   return (
@@ -317,29 +296,6 @@ function NameStep({
           spellCheck={false}
           autoComplete="off"
         />
-      </FieldLabel>
-      <FieldLabel
-        label={intl.formatMessage({ id: "settings.slack.name.agent", defaultMessage: "Agent" })}
-        hint={intl.formatMessage({ id: "settings.slack.name.agentHint", defaultMessage: "The agent this bot embodies in mate mode." })}
-      >
-        <Select
-          value={agentId != null ? String(agentId) : ""}
-          onValueChange={(v) => onAgentChange(v ? Number(v) : null)}
-        >
-          <SelectTrigger className="w-full bg-muted/30 border-transparent hover:bg-row-hover shadow-none">
-            <SelectValue placeholder={agents.length === 0
-              ? intl.formatMessage({ id: "settings.slack.name.noAgents", defaultMessage: "No agents available" })
-              : intl.formatMessage({ id: "settings.slack.name.selectAgent", defaultMessage: "Select an agent" })
-            } />
-          </SelectTrigger>
-          <SelectContent>
-            {agents.map((a) => (
-              <SelectItem key={a.id} value={String(a.id)}>
-                {a.name} <span className="text-muted-foreground">· {a.provider}/{a.model}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </FieldLabel>
     </div>
   )

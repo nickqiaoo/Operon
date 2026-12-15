@@ -1,7 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { api } from "@/lib/api"
-import { setSettingsData, settingsKeys, useCliPaths, useCliVersion } from "@/lib/settings-queries"
+import { settingsKeys, useCliPaths, useCliVersion } from "@/lib/settings-queries"
 import { Button } from "@/components/ui/button"
 import { Check, Loader2, AlertCircle } from "lucide-react"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
@@ -16,6 +17,8 @@ interface CliPathSettingProps {
 type CliPathSource = "manual" | "auto" | "missing"
 
 export function CliPathSetting({ adapterId, label, description, placeholder }: CliPathSettingProps) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const { data: configs, isLoading: loading } = useCliPaths()
   const config = configs?.[adapterId]
@@ -48,7 +51,7 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
     clearSavedOk()
     try {
       const res = await api.cliPathSet(adapterId, path.trim() || undefined)
-      setSettingsData(settingsKeys.cliPaths(), { ...configs, [adapterId]: res.info })
+      queryClient.setQueryData(settingsKeys.cliPaths(), { ...configs, [adapterId]: res.info })
       flashSavedOk()
     } catch {
       setError(intl.formatMessage({ id: "common.saveFailed", defaultMessage: "Failed to save" }))

@@ -32,6 +32,7 @@ const clampHeight = (value: number) =>
 export function BottomPanel({ className }: BottomPanelProps) {
   const intl = useIntl()
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const ownerKey = useTabsStore(s => s.coordinator?.key)
   const isOpen = useAppShellStore((s) => s.bottomPanelOpen)
   const height = useAppShellStore((s) => s.bottomPanelHeight)
   const setOpen = useAppShellStore((s) => s.setBottomPanelOpen)
@@ -47,6 +48,7 @@ export function BottomPanel({ className }: BottomPanelProps) {
   const { hasOpened, collapsed, opacity, animatedSize } = usePanelAnimation({
     size: height,
     isVisible: isOpen,
+    ownerKey,
   })
 
   // Auto-close when the last tab is removed; see RightPanel for the rationale.

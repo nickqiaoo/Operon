@@ -17,7 +17,7 @@ const orchestrator = vi.hoisted(() => ({
   dispatchProjectTask: vi.fn(async () => undefined),
   landSpecTicket: vi.fn(),
   stopTaskSession: vi.fn(),
-  wakeTaskBinding: vi.fn(async () => true),
+  wakeTaskChat: vi.fn(async () => true),
 }))
 vi.mock('../channel/agent-orchestrator.js', () => orchestrator)
 const notify = vi.hoisted(() => vi.fn())
@@ -44,7 +44,7 @@ function entry(key: string, taskId: number, state: SpecTicketBuild['state']): Sp
 function makeStorage(stage: SpecRun['stage'] = 'building') {
   const spec = { id: 1, number: 7, projectId: 1, title: 'Snooze', workspaceId: 9, sourceChatId: 42, branchName: 'operon/task-7' } as Task
   const tasks = new Map<number, Task>([
-    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_progress', blockedBy: [], workspaceId: 11, bindingId: 5, assignedAgentId: 50 } as unknown as Task],
+    [101, { id: 101, number: 8, parentTaskId: 1, status: 'in_progress', blockedBy: [], workspaceId: 11, executionChatId: 5, assignedAgentId: 50 } as unknown as Task],
     [102, { id: 102, number: 9, parentTaskId: 1, status: 'todo', blockedBy: [], assignedAgentId: 50 } as unknown as Task],
   ])
   let run = {
@@ -76,7 +76,7 @@ function makeStorage(stage: SpecRun['stage'] = 'building') {
     specRunGet: (id: number) => (id === 1 ? run : null),
     specRunUpdate: (_: number, patch: Partial<SpecRun>) => (run = { ...run, ...patch }),
     getWorkspace: (id: number) => ({ id, worktreePath: '/tmp/x' }),
-    getBinding: () => null,
+    getScopedChat: () => null,
     getAgentByName: (name: string) => agents.get(name) ?? null,
     createAgent: (input: Partial<Agent>) => {
       const agent = { id: 60 + agents.size, ...input } as Agent

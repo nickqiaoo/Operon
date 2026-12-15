@@ -44,29 +44,8 @@ export interface SlackAppManifest {
   }
 }
 
-const BOT_SCOPES = [
-  'app_mentions:read',
-  'channels:history',
-  'channels:read',
-  'chat:write',
-  'files:read',
-  'groups:history',
-  'groups:read',
-  'im:history',
-  'im:read',
-  'mpim:history',
-  'mpim:read',
-  'reactions:write',
-  'users:read',
-]
-
-const BOT_EVENTS = [
-  'app_mention',
-  'message.channels',
-  'message.groups',
-  'message.im',
-  'message.mpim',
-]
+const BOT_SCOPES = ['app_mentions:read','chat:write','files:read','im:history','im:read','reactions:write','users:read']
+const BOT_EVENTS = ['message.im','app_mention']
 
 const MAX_NAME_LEN = 35
 

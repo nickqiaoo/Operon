@@ -1,5 +1,5 @@
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
   NotificationStorageAdapter,
   ProjectStorageAdapter,
@@ -8,7 +8,7 @@ import type {
 import type { Task } from '../../types/task.js'
 import { getLinearAppConfig, getLinearDelegationConfig } from '../../services/integration-config.js'
 import { findProjectByRepo } from '../../services/integrations/project-repos.js'
-import { dispatchProjectTask, wakeTaskBinding } from '../../services/channel/agent-orchestrator.js'
+import { dispatchProjectTask, wakeTaskChat } from '../../services/channel/agent-orchestrator.js'
 import { handlePermissionResponse } from '../../services/ai/approval.js'
 import { abortChat } from '../../services/ai/session-ops.js'
 import { broadcastTask } from '../../services/task-events.js'
@@ -30,7 +30,7 @@ import { REPO_LABEL_PREFIX, repoFromLabels } from './linear-mapping.js'
 // Linear opens when the desktop publishes a task and assigns the issue to the
 // workspace agent).
 
-type Storage = TaskStorageAdapter & ChannelStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter & AgentBindingStorageAdapter
+type Storage = TaskStorageAdapter & ChannelStorageAdapter & ProjectStorageAdapter & NotificationStorageAdapter & ScopedChatStorageAdapter
 
 export interface InboundMeta {
   event: string
@@ -253,7 +253,7 @@ async function onSessionCreated(storage: Storage, meta: InboundMeta, ev: Session
   const existing = existingSurface ? storage.taskGet(existingSurface.taskId) : null
   if (existing) {
     attachSession(existing)
-    if (existing.bindingId != null) {
+    if (existing.executionChatId != null) {
       // Running: its next activities land here; a thought is enough.
       await ack(orgId, ev.sessionId, `Attached to operon task #${existing.number}; the agent is already working on it.`, false)
     } else {
@@ -389,8 +389,8 @@ async function onSessionPrompted(storage: Storage, meta: InboundMeta, ev: Sessio
 
   // Stop is a control, not a message: interrupt the turn and say so.
   if (ev.signal === 'stop') {
-    const binding = task.bindingId != null ? storage.getBinding(task.bindingId) : null
-    const chatId = binding?.activeChatId ?? null
+    const binding = task.executionChatId != null ? storage.getScopedChat(task.executionChatId) : null
+    const chatId = binding?.id ?? null
     const stopped = chatId != null && abortChat(chatId)
     await sessionResponse(orgId, ev.sessionId, stopped ? 'Stopped.' : 'Nothing was running.')
     return
@@ -404,16 +404,16 @@ async function onSessionPrompted(storage: Storage, meta: InboundMeta, ev: Sessio
   if (pending.length > 0) {
     let resolved = 0
     for (const a of answersFor(pending, text)) {
-      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId)) resolved += 1
+      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId, 'linear')) resolved += 1
       storage.surfacePendingDelete(a.approvalId)
     }
     if (resolved > 0) return
   }
-  if (task.bindingId == null) {
+  if (task.executionChatId == null) {
     await sessionError(orgId, ev.sessionId, 'The agent session on this machine has ended. Delegate the issue again to start over.')
     return
   }
-  await wakeTaskBinding(task.bindingId, `From ${ev.creatorName || 'the task owner'} on Linear:\n\n${text}`)
+  await wakeTaskChat(task.executionChatId, `From ${ev.creatorName || 'the task owner'} on Linear:\n\n${text}`)
 }
 
 // Issue field changes → task (surface-sync.ts decides echo vs. real change).

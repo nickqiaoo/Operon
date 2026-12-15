@@ -1,13 +1,14 @@
+import { specChatRef, type SpecChatStorage } from '../services/spec/chats.js'
 import { taskSubtreeIds } from '../../../shared/task-tree.js'
 import { SPEC_STAGES } from '../../../shared/spec.js'
 import { withTaskExecution } from '../services/task-execution.js'
 import { subscribeWorkflowEvents } from '../services/workflow/hub.js'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { AgentBindingStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
+import type { ScopedChatStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
 import {
   dispatchProjectTask,
-  wakeTaskBinding,
+  wakeTaskChat,
   TaskBlockedError,
   SpecDesignChangedError,
 } from '../services/channel/agent-orchestrator.js'
@@ -67,9 +68,18 @@ export function taskRoutes(
   storage: TaskStorageAdapter &
     NotificationStorageAdapter &
     ChannelStorageAdapter &
-    Pick<AgentBindingStorageAdapter, 'getBindingByActiveChatId'> &
-    Pick<ProjectStorageAdapter, 'getProject'>,
+    Pick<ScopedChatStorageAdapter, 'getChatScope'> &
+    Pick<ProjectStorageAdapter, 'getProject'> & Partial<SpecChatStorage>,
 ) {
+  function detailForBoard(id: number) {
+    const task = withTaskExecution(storage, storage.taskDetail(id))
+    if (task?.sourceChatId == null || task.specStage != null || !storage.getWorkspace) return task
+    const sourceChat = specChatRef({
+      getWorkspace: workspaceId => storage.getWorkspace!(workspaceId),
+      getChatMeta: chatId => storage.getChatMeta?.(chatId),
+    }, task.sourceChatId, null)
+    return { ...task, sourceChat }
+  }
   const router = new Hono()
 
   // ---- Labels (registered before /:id so 'labels' is never parsed as an id) ----
@@ -154,6 +164,8 @@ export function taskRoutes(
     const auto = !title
     const task = storage.taskCreate({
       ...input,
+      // Source chat provenance may only be set by the validated Project or Spec path.
+      sourceChatId: null,
       projectId: input.projectId,
       title: auto ? placeholderTaskTitle(description) : title,
       titleSource: auto ? 'auto' : 'user',
@@ -162,7 +174,7 @@ export function taskRoutes(
     })
     if (auto) void startTaskTitleGeneration(storage, task.id)
     broadcastTask(storage, task.id)
-    return c.json({ task: withTaskExecution(storage, storage.taskDetail(task.id)) })
+    return c.json({ task: detailForBoard(task.id) })
   })
 
   /**
@@ -184,16 +196,16 @@ export function taskRoutes(
   router.get('/by-chat/:chatId', (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
     if (!Number.isFinite(chatId)) return c.json({ error: 'Invalid chatId' }, 400)
-    const binding = storage.getBindingByActiveChatId(chatId)
-    const taskId = binding?.scopeKind === 'task' ? parseInt(binding.scopeKey, 10) : NaN
+    const binding = storage.getChatScope(chatId)
+    const taskId = binding?.scopeKind === 'task' && binding.closedAt == null ? parseInt(binding.scopeKey, 10) : NaN
     return c.json({ task: Number.isFinite(taskId) ? storage.taskGet(taskId) : null })
   })
 
   router.get('/:id', (c) => {
     const id = parseInt(c.req.param('id'), 10)
-    const detail = storage.taskDetail(id)
+    const detail = detailForBoard(id)
     if (!detail) return c.json({ error: 'Not found' }, 404)
-    return c.json({ task: withTaskExecution(storage, detail) })
+    return c.json({ task: detail })
   })
 
   router.patch('/:id', async (c) => {
@@ -207,14 +219,14 @@ export function taskRoutes(
       const mode = parseWorkspaceMode(updates.workspaceMode)
       if (!mode) return c.json({ error: 'workspaceMode must be "new" or "shared"' }, 400)
       // Where a task runs is chosen before it runs; moving a live session is not this.
-      if (mode !== existing.workspaceMode && existing.bindingId != null) {
+      if (mode !== existing.workspaceMode && existing.executionChatId != null) {
         return c.json({ error: 'The task has already been dispatched; its workspace cannot change' }, 409)
       }
       updates.workspaceMode = mode
     }
     const res = await updateTaskAsHuman(storage, existing, updates, actorName?.trim() || 'You')
     if (!res.ok) return c.json(res.body as Record<string, unknown>, res.status)
-    return c.json({ task: withTaskExecution(storage, storage.taskDetail(id)) })
+    return c.json({ task: detailForBoard(id) })
   })
 
   router.post('/:id/archive', async (c) => {
@@ -232,7 +244,7 @@ export function taskRoutes(
     // the ones still archived didn't change.
     const tasks = projectTasks.filter((task) => subtreeIds.has(task.id) && (archived || task.archivedAt == null))
     for (const task of tasks) broadcastTask(storage, task.id)
-    return c.json({ task: withTaskExecution(storage, storage.taskDetail(id)), tasks })
+    return c.json({ task: detailForBoard(id), tasks })
   })
 
   router.post('/:id/dispatch', async (c) => {
@@ -253,7 +265,7 @@ export function taskRoutes(
       if (e instanceof TaskBlockedError || e instanceof SpecDesignChangedError) return c.json({ error: e.message }, 409)
       return c.json({ error: e instanceof Error ? e.message : 'dispatch failed' }, 500)
     }
-    return c.json({ task: withTaskExecution(storage, storage.taskDetail(id)) })
+    return c.json({ task: detailForBoard(id) })
   })
 
   router.post('/:id/comments', async (c) => {
@@ -289,7 +301,7 @@ export function taskRoutes(
       if (e instanceof SubtaskProposalError) return c.json({ error: e.message }, e.status)
       return c.json({ error: e instanceof Error ? e.message : 'proposal failed' }, 500)
     }
-    return c.json({ task: withTaskExecution(storage, storage.taskDetail(id)) })
+    return c.json({ task: detailForBoard(id) })
   })
 
   // A comment that arrived from Linear / GitHub by someone other than the
@@ -303,10 +315,10 @@ export function taskRoutes(
     const activity = storage.taskGetActivity(id, activityId)
     if (!activity || activity.kind !== 'comment') return c.json({ error: 'Comment not found' }, 404)
     if (activity.meta?.sent === true) return c.json({ error: 'Already sent' }, 409)
-    if (task.bindingId == null) return c.json({ error: 'Task has no agent session' }, 409)
+    if (task.executionChatId == null) return c.json({ error: 'Task has no agent session' }, 409)
     const source = activity.meta?.source === 'github_pr' ? 'GitHub' : 'Linear'
-    const woke = await wakeTaskBinding(
-      task.bindingId,
+    const woke = await wakeTaskChat(
+      task.executionChatId,
       `From ${activity.actorName} on ${source} (forwarded by the task owner):\n\n${activity.body}`,
     )
     storage.taskAppendActivity(id, {

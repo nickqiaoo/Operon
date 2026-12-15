@@ -1,3 +1,5 @@
+import type { BotAvatarId } from '@shared/bot-avatars'
+
 export interface AgentEnvVar {
   key: string
   value: string
@@ -5,6 +7,7 @@ export interface AgentEnvVar {
 }
 
 export interface Agent {
+  avatarId?: BotAvatarId
   id: number
   name: string
   provider: string
@@ -13,18 +16,23 @@ export interface Agent {
   permissionMode: string
   /** Reasoning effort the agent's sessions run at; '' = the provider's default. */
   thinkingLevel: string
+  workerModel?: string
+  backgroundModel?: string
   canDelegate: boolean
   env: AgentEnvVar[]
   createdAt: number
 }
 
 export interface CreateAgentInput {
+  avatarId?: BotAvatarId
   name: string
   provider: string
   model: string
   instructions?: string
   permissionMode?: string
   thinkingLevel?: string
+  workerModel?: string
+  backgroundModel?: string
   canDelegate?: boolean
   env?: AgentEnvVar[]
 }
@@ -36,10 +44,13 @@ export interface CreateAgentInput {
  * provider, delete and recreate the agent.
  */
 export interface UpdateAgentInput {
+  avatarId?: BotAvatarId
   name?: string
   model?: string
   instructions?: string
   permissionMode?: string
+  workerModel?: string
+  backgroundModel?: string
   canDelegate?: boolean
   env?: AgentEnvVar[]
 }
@@ -85,7 +96,7 @@ export interface ChannelMessage {
   replyCount: number
   lastReplyAt: number | null
   /** The agent session that posted it (server-side bookkeeping); null for humans and older rows. */
-  senderBindingId?: number | null
+  senderChatId?: number | null
   /** Images on the message. Absent from servers that predate channel images. */
   attachments?: ChannelAttachment[]
   createdAt: number
@@ -179,26 +190,27 @@ export interface AgentSession {
   updatedAt: number
 }
 
-export type BindingScopeKind = 'app' | 'slack' | 'telegram' | 'linear' | 'task' | 'thread'
+export type ChatScopeKind = 'app' | 'slack' | 'telegram' | 'linear' | 'task' | 'thread'
 
-export type BindingStatus = 'offline' | 'idle' | 'active' | 'completed'
+export type ScopedChatStatus = 'offline' | 'idle' | 'active' | 'completed'
 
 /**
  * Unified agent binding — one runtime instance of an agent attached to a
  * specific surface (internal channel / Slack channel / TG chat / Linear issue).
  * Returned by GET /agents/:id/sessions.
  */
-export interface AgentBinding {
+export interface ScopedChat {
   id: number
   agentId: number
-  scopeKind: BindingScopeKind
+  scopeKind: ChatScopeKind
   scopeKey: string
   scopeDisplayName: string | null
   channelKind: 'channel' | 'dm'
   projectId: number | null
   workspaceId: number | null
-  activeChatId: number | null
-  status: BindingStatus
+  closedAt: number | null
+  firstStartedAt: number | null
+  status: ScopedChatStatus
   imProviderInstanceId: number | null
   agentSessionId: string | null
   metadata: Record<string, unknown> | null

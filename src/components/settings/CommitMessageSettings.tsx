@@ -1,9 +1,11 @@
+import { LoadFailed } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMemo, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Loader2, Check } from "lucide-react"
-import { api } from "@/lib/api"
 import { useProviderModels, useProviders } from "@/lib/provider-queries"
-import { setSettingsData, settingsKeys, useCommitMessageConfig } from "@/lib/settings-queries"
+import { settingsKeys, useCommitMessageConfig } from "@/lib/settings-queries"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -26,6 +28,8 @@ interface ModelOption {
  * the chosen provider headlessly with the diff inlined in the prompt.
  */
 export function CommitMessageSettings() {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   const [saving, setSaving] = useState(false)
   const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
@@ -67,7 +71,7 @@ export function CommitMessageSettings() {
     clearSavedOk()
     try {
       const saved = await api.commitMessageSaveConfig({ providerId, modelId })
-      setSettingsData(settingsKeys.commitMessage(), { providerId: saved.providerId, modelId: saved.modelId })
+      queryClient.setQueryData(settingsKeys.commitMessage(), { providerId: saved.providerId, modelId: saved.modelId })
       flashSavedOk()
     } finally {
       setSaving(false)
@@ -85,7 +89,8 @@ export function CommitMessageSettings() {
         </div>
       </div>
 
-      {loading ? (
+      {providersQuery.isLoadingError ? <LoadFailed retry={providersQuery.refetch} />
+        : configQuery.isLoadingError ? <LoadFailed retry={configQuery.refetch} /> : loading ? (
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
           <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>

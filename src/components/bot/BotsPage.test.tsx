@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { IntlProvider } from "react-intl"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { useNavigationStore } from "@/stores/navigation-store"
+import { BotsPage } from "./BotsPage"
+
+const mocks = vi.hoisted(() => ({
+  online: true,
+  remote: vi.fn(), local: vi.fn(),
+}))
+vi.mock("@/components/project/RemoteMachineTrees", () => ({
+  useThisMachine: () => ({ label: "Studio", online: true }), useThisMachineLabel: () => "Studio", useOtherMachines: () => [{ nodeId: "air", online: mocks.online, label: "Air" }],
+}))
+vi.mock("@/components/channel/AgentManageDialog", () => ({ AgentManageDialog: () => null }))
+vi.mock("@/components/app-shell/TitlebarRow", () => ({ TitlebarRow: () => null }))
+vi.mock("@/components/icons/ProviderLabel", () => ({ ProviderIcon: () => null }))
+vi.mock("@/stores/channel-store", () => ({ useChannelStore: {} }))
+vi.mock("@/lib/api", () => ({
+  api: { agentList: mocks.local },
+  apiFor: (nodeId: string) => {
+    if (nodeId !== "air") throw new Error("Unexpected node")
+    return { agentList: mocks.remote }
+  },
+}))
+vi.mock("@/lib/web-auth", () => ({}))
+
+let host: HTMLDivElement
+let root: Root
+let client: QueryClient
+const button = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
+const render = async () => act(async () => {
+  root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><BotsPage /></IntlProvider></QueryClientProvider>)
+})
+beforeEach(async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+  vi.clearAllMocks()
+  mocks.online = true
+  const bot = { id: 7, name: "Alex", model: "gpt-6", provider: "codex" }
+  mocks.local.mockResolvedValue({ agents: [{ ...bot, instructions: "Review" }] })
+  mocks.remote.mockResolvedValue({ agents: [{ ...bot, instructions: "Test" }] })
+  useNavigationStore.getState().showMain({ kind: "bots" })
+  client = new QueryClient()
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  await render()
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  client.clear()
+  useNavigationStore.getState().showWorkbench()
+  vi.unstubAllGlobals()
+})
+
+it("distinguishes same-ID bots, filters by host and opens the remote chat on its own node", async () => {
+  expect(button("bots-row-7")?.textContent).toContain("Studio")
+  expect(button("bots-row-air-7")?.textContent).toContain("Air")
+  expect(button("bots-row-air-7")?.closest("li")?.querySelectorAll("button")).toHaveLength(2)
+  const filter = button("bots-machine-filter")!
+  expect(filter.textContent).toBe("All machines")
+  await act(async () => { filter.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })) })
+  expect(filter.textContent).toBe("Air")
+  expect(button("bots-row-7")).toBeNull()
+  await act(async () => button("bots-row-air-7")!.click())
+  expect(useNavigationStore.getState().main).toEqual({ kind: "bot", botId: 7, nodeId: "air" })
+})
+
+it("keeps offline rows visible without falling back to local actions", async () => {
+  mocks.online = false
+  await render()
+  expect(button("bots-row-air-7")?.disabled).toBe(true)
+  expect(host.textContent).not.toContain("Unavailable · Air")
+  await act(async () => button("bots-machine-filter")!.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })))
+  expect(host.textContent).toContain("Unavailable · Air")
+  expect(button("bots-new")?.disabled).toBe(true)
+  expect(button("bots-row-7")).toBeNull()
+})

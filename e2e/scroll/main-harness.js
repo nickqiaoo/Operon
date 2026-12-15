@@ -1,13 +1,12 @@
 (async () => {
-  const source = await (await fetch('/src/components/assistant/AssistantChat.tsx')).text();
-  const entry = await (await fetch('/src/main.tsx')).text();
-  const dependency = (text, name) => text.match(new RegExp('"([^" ]*/' + name + '\\.js[^" ]*)"'))?.[1];
-  const React = (await import(dependency(source, 'react'))).default;
-  const { createRoot } = (await import(dependency(entry, 'react-dom_client'))).default;
-  const { QueryClient, QueryClientProvider } = await import(dependency(entry, '@tanstack_react-query'));
-  const { IntlProvider } = await import(dependency(source, 'react-intl'));
   const transcriptUrl = '/src/components/editor/components/MessagesList.tsx';
   const transcriptSource = await (await fetch(transcriptUrl)).text();
+  const entry = await (await fetch('/src/main.tsx')).text();
+  const dependency = (text, name) => text.match(new RegExp('"([^" ]*/' + name + '\\.js[^" ]*)"'))?.[1];
+  const React = (await import(dependency(transcriptSource, 'react'))).default;
+  const { createRoot } = (await import(dependency(entry, 'react-dom_client'))).default;
+  const { QueryClient, QueryClientProvider } = await import(dependency(entry, '@tanstack_react-query'));
+  const { IntlProvider } = await import(dependency(transcriptSource, 'react-intl'));
   const conversationPath = transcriptSource.match(/"([^"]*ai-elements\/conversation\.tsx[^"]*)"/)[1];
   const { Conversation, ConversationContent, ConversationScrollButton } = await import(conversationPath);
   const { MessagesList } = await import(transcriptUrl);

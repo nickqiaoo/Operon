@@ -2,14 +2,14 @@ import { useEffect, useState } from "react"
 import { AlertCircle, FolderOpen, Loader2 } from "lucide-react"
 import { FormattedMessage, useIntl, type IntlShape } from "react-intl"
 import { getFileIcon } from "@/components/FileIcon"
-import { assistantApi } from "@/lib/assistant-api"
 import { cn } from "@/lib/utils"
 import type { AssistantWorkspaceFile } from "./types"
-import { Empty } from "./ActivityTab"
-import { formatClock, isSameDay } from "./shared"
+import { Empty, formatClock, isSameDay } from "./shared"
 import { dayLabel } from "./assistant-i18n"
 
 interface FilesTabProps {
+  loadFiles: () => Promise<{ dir: string; files: AssistantWorkspaceFile[] }>
+  emptyText?: string
   /** The file open in the preview, highlighted in the list. */
   selectedPath: string | null
   /** `root`: the workspace, which the list already knows — nothing to resolve. */
@@ -51,15 +51,15 @@ export function RevealFolderButton({ dir }: { dir: string }) {
  * first, grouped by day. Not the rest of its workspace: the code and scratch files of getting there
  * stay out of sight.
  */
-export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir }: FilesTabProps) {
+export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadFiles, emptyText }: FilesTabProps) {
   const intl = useIntl()
   const [listing, setListing] = useState<{ dir: string; files: AssistantWorkspaceFile[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    assistantApi
-      .workspaceFiles()
+    const request = loadFiles()
+    request
       .then((result) => {
         if (cancelled) return
         setListing(result)
@@ -72,7 +72,7 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir }: Fil
     return () => {
       cancelled = true
     }
-  }, [refreshKey])
+  }, [refreshKey, loadFiles])
 
   if (listing == null) {
     return error != null ? (
@@ -91,8 +91,9 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir }: Fil
   return (
     <div className="px-2 pb-4">
       {files.length === 0 ? (
-        <Empty
-          text={intl.formatMessage({
+        <Empty icon={FolderOpen}
+          title={intl.formatMessage({ id: "bots.emptyFilesTitle", defaultMessage: "No files yet" })}
+          text={emptyText ?? intl.formatMessage({
             id: "assistant.files.empty",
             defaultMessage: "Nothing yet. What the assistant makes for you — plans, reports, documents — shows up here.",
           })}

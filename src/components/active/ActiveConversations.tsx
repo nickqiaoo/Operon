@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo } from "react"
+import { Loading } from "@/components/ui/load-state"
+import { toast } from "sonner"
+import { notificationsByMachine, openFocusChat, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
+import { FocusApproval } from "./FocusApproval"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { defineMessages, FormattedMessage, useIntl, type IntlShape } from "react-intl"
 import { useQueryClient } from "@tanstack/react-query"
 import { CheckCheck, MessageSquare } from "lucide-react"
@@ -10,13 +14,14 @@ import { chatHistoryKeys, useChatHistoryList, useRecentChats } from "@/lib/chat-
 import { formatRelativeTime } from "@/lib/format"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { useInboxUnread } from "@/lib/inbox-queries"
+import { useLogicalProjects } from "@/lib/coordinator-queries"
 import {
   activeAttentionCounts,
   buildActiveEntries,
   chatIdOfTab,
+  chatTabIndex,
   entryNotificationIds,
   focusPriorityEntries,
-  unreadNotificationIds,
   type ActiveEntry,
   type ActiveGroup,
   type OpenChat,
@@ -24,7 +29,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
-import { LOCAL_NODE, chatKey, chatRefFromTabId, chatRefOfTab, localChat, nodeChatIds, nodeEntries, parseWorkspaceBucketKey, sameChat, workspaceBucketKey } from "@/lib/chat-ref"
+import { LOCAL_NODE, chatKey, localChat, nodeChatIds, nodeEntries, parseWorkspaceBucketKey, workspaceBucketKey } from "@/lib/chat-ref"
 import { useEditorStore } from "@/stores/editor-store"
 import { useInboxStore } from "@/stores/inbox-store"
 import { useNavigationStore } from "@/stores/navigation-store"
@@ -32,7 +37,6 @@ import { useProjectStore } from "@/stores/project-store"
 import { useStreamingStore } from "@/stores/streaming-store"
 import { isAssistantNotification, type Notification } from "@/types/notification"
 import { isOnNode, useExternalAgentsStore } from "@/stores/external-agents-store"
-import type { EditorTab } from "@/types/editor"
 
 const messages = defineMessages({
   recent: { id: "sidebar.recent", defaultMessage: "Recent" },
@@ -135,7 +139,7 @@ export function activeEntryTitle(entry: ActiveEntry, intl: IntlShape): string {
 
 /** Needs-you and done rows, for the rail icon's badge. */
 export function useActiveAttentionCounts(): { needs: number; done: number } {
-  return activeAttentionCounts(useActiveConversations())
+  return activeAttentionCounts(useDesktopFocus(useActiveConversations()).rows)
 }
 
 /**
@@ -233,19 +237,27 @@ function ActiveRow({ entry, current, location, view, onOpen }: {
 }) {
   const intl = useIntl()
   const title = activeEntryTitle(entry, intl)
+  const tooltip = entry.offline
+    ? intl.formatMessage({ id: "focus.offline", defaultMessage: "{name} is offline" }, { name: location })
+      + (entry.syncedAt ? intl.formatMessage({ id: "focus.lastSync", defaultMessage: " · Last updated {time}" },
+        { time: formatRelativeTime(intl, entry.syncedAt) }) : "")
+    : location
   const wantsYou = entry.group === "needs" || entry.group === "done"
   return (
     <button
       type="button"
       data-testid="active-row"
       data-group={entry.group}
+      data-node={entry.nodeId ?? "local"}
+      disabled={entry.offline}
       onClick={() => onOpen(entry)}
       aria-current={current ? "page" : undefined}
-      title={location ? `${title}\n${location}` : title}
+      title={tooltip ? `${title}\n${tooltip}` : title}
       className={cn(
         "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg pl-2 pr-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
         current && "bg-row-selected hover:bg-row-selected",
-        view === "focus" && entry.group === "running" && "animate-shimmer-sweep",
+        entry.offline && "opacity-55",
+        view === "focus" && !entry.offline && entry.group === "running" && "animate-shimmer-sweep",
       )}
     >
       <AgentIcon providerId={entry.providerId} group={entry.group} />
@@ -282,7 +294,13 @@ interface RecentConversationsProps {
  * the cross-project view the per-workspace rows above cannot give at a glance.
  */
 export function RecentConversations({ onOpenNotification, onOpenChat, onNavigate }: RecentConversationsProps) {
-  const entries = useActiveConversations()
+  const allEntries = useActiveConversations()
+  // A Project's main chat shows as its row under Projects, not here.
+  const { projects: logicalProjects } = useLogicalProjects()
+  const entries = useMemo(() => {
+    const mainChats = new Set(logicalProjects.map((p) => p.coordinatorRef.chatId))
+    return mainChats.size === 0 ? allEntries : allEntries.filter((entry) => entry.chatId == null || !mainChats.has(entry.chatId))
+  }, [allEntries, logicalProjects])
   const openEntry = useOpenActiveEntry(onOpenNotification, onOpenChat)
   const locationOf = useLocationLabel()
   const { activeTabId, currentWorkspaceId } = useEditorStore(useShallow((s) => ({
@@ -300,7 +318,7 @@ export function RecentConversations({ onOpenNotification, onOpenChat, onNavigate
 
   return (
     <section data-testid="sidebar-recent" aria-labelledby="sidebar-recent-heading" className="px-2 pt-3">
-      {/* Inset like the tree above: heading and icons line up with "Projects" and the folders. */}
+      {/* Inset like the tree above: heading and icons line up with "Repositories" and the folders. */}
       <div id="sidebar-recent-heading" className="heading-section flex h-7 items-center px-2">
         <FormattedMessage {...messages.recent} />
       </div>
@@ -327,17 +345,7 @@ export function RecentConversations({ onOpenNotification, onOpenChat, onNavigate
 /** `nodeId`: the chat's machine (undefined: this one). */
 export function useChatAttention(chatId: number, nodeId?: string): ActiveGroup | null {
   const ref = nodeId ? { nodeId, chatId } : localChat(chatId)
-  const tabId = useEditorStore((s) => {
-    const match = (tab: EditorTab) => tab.type === "chat" && !tab.isSideChat &&
-      (nodeId ? sameChat(chatRefOfTab(tab) ?? chatRefFromTabId(tab.id), ref) : !tab.nodeId && chatIdOfTab(tab) === chatId)
-    const current = s.tabs.find(match)
-    if (current) return current.id
-    for (const bucket of Object.values(s.workspaceStates)) {
-      const found = bucket.tabs.find(match)
-      if (found) return found.id
-    }
-    return null
-  })
+  const tabId = useEditorStore((s) => chatTabIndex(s).get(chatKey(ref)) ?? null)
   const pending = useChatPendingInputStore((s) => s.pendingByChat.has(chatKey(ref)))
   const present = useChatRunningStore((s) => s.runningChats.has(chatKey(ref)))
   const streaming = useStreamingStore((s) => tabId != null && s.streamingTabIds.has(tabId))
@@ -353,19 +361,20 @@ export function useChatAttention(chatId: number, nodeId?: string): ActiveGroup |
 
 /** Whether a row is the conversation on screen: by chat id, else (a first turn) by its tab. */
 function useIsCurrentEntry() {
-  const { activeTabId, currentWorkspaceId, activeChatId } = useEditorStore(useShallow((s) => {
+  const { activeTabId, currentWorkspaceId, activeChatId, activeNode } = useEditorStore(useShallow((s) => {
     const tab = s.tabs.find((t) => t.id === s.activeTabId)
     return {
       activeTabId: s.activeTabId,
       currentWorkspaceId: s.currentWorkspaceId,
+      activeNode: tab?.nodeId ?? undefined,
       activeChatId: tab?.type === "chat" ? chatIdOfTab(tab) ?? null : null,
     }
   }))
   const onWorkbench = useNavigationStore((s) => s.main.kind === "workbench")
   return useCallback((entry: ActiveEntry) => onWorkbench && (entry.chatId != null
-    ? entry.chatId === activeChatId
+    ? entry.nodeId === activeNode && entry.chatId === activeChatId
     : entry.tab != null && entry.tab.workspaceId === currentWorkspaceId && entry.tab.tabId === activeTabId),
-  [onWorkbench, activeChatId, activeTabId, currentWorkspaceId])
+  [onWorkbench, activeChatId, activeNode, activeTabId, currentWorkspaceId])
 }
 
 type DayGroup = "today" | "yesterday" | "earlier"
@@ -390,43 +399,63 @@ const FOCUS_PAGE_SIZE = 30
  */
 export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate }: RecentConversationsProps) {
   const intl = useIntl()
-  const priority = useFocusPriority()
+  const focus = useDesktopFocus(useActiveConversations({ includeInfo: true }))
+  const pending = useChatPendingInputStore(s => s.pendingByChat)
+  const priority = focusPriorityEntries(focus.rows).sort((a, b) => b.at - a.at)
   const openEntry = useOpenActiveEntry(onOpenNotification, onOpenChat)
   const locationOf = useLocationLabel()
   const isCurrent = useIsCurrentEntry()
-  const markRead = useInboxStore((s) => s.markRead)
+  const client = useQueryClient()
+  const [reading, setReading] = useState(false)
   const { items, hasMore, isLoadingMore, loadMore } = useChatHistoryList({ workspaceId: undefined, tp: "chat", pageSize: FOCUS_PAGE_SIZE })
-
-  const unreadIds = unreadNotificationIds(priority)
-  // A string, so the grouping reruns when the set changes, not on every render.
-  const priorityChats = priority.flatMap((entry) => entry.chatId != null ? [entry.chatId] : []).join(",")
-  const byDay = useMemo(() => {
-    const inPriority = new Set(priorityChats.split(",").filter(Boolean).map(Number))
-    const now = new Date()
-    const groups: Record<DayGroup, ActiveEntry[]> = { today: [], yesterday: [], earlier: [] }
-    for (const chat of items) {
-      if (inPriority.has(chat.id)) continue
-      groups[dayGroupOf(chat.updatedAt, now)].push({
-        key: `chat:${chat.id}`,
-        group: "recent",
-        chatId: chat.id,
-        title: chat.title,
-        providerId: chat.providerId,
-        workspaceId: chat.workspaceId ?? null,
-        projectId: null,
-        at: chat.updatedAt,
-      })
-    }
-    return groups
-  }, [items, priorityChats])
-
-  const handleOpen = (entry: ActiveEntry) => {
-    openEntry(entry)
-    onNavigate?.()
+  const unread = notificationsByMachine(priority)
+  const covered = new Set(priority.flatMap(e => !e.nodeId && e.chatId != null ? [e.chatId] : []))
+  const now = new Date()
+  const byDay: Record<DayGroup, ActiveEntry[]> = { today: [], yesterday: [], earlier: [] }
+  const local = focus.rows.find(e => !e.nodeId)
+  for (const chat of items) {
+    if (covered.has(chat.id)) continue
+    covered.add(chat.id)
+    byDay[dayGroupOf(chat.updatedAt, now)].push({
+      key: `chat:${chat.id}`, group: "recent", chatId: chat.id, title: chat.title, providerId: chat.providerId,
+      workspaceId: chat.workspaceId ?? null, projectId: null, at: chat.updatedAt, machine: local?.machine,
+    })
   }
-  const row = (entry: ActiveEntry) => (
-    <ActiveRow key={entry.key} entry={entry} location={locationOf(entry)} view="focus" current={isCurrent(entry)} onOpen={handleOpen} />
-  )
+  for (const entry of focus.rows) {
+    if (entry.nodeId && entry.group === "recent") byDay[dayGroupOf(entry.at, now)].push(entry)
+  }
+  const failed = () => toast.error(intl.formatMessage({ id: "focus.failed", defaultMessage: "Could not reach this machine. Try again." }))
+  const handleOpen = async (entry: ActiveEntry) => {
+    if (entry.offline) return
+    try {
+      if (await openFocusChat(entry, openEntry) === false) return
+      onNavigate?.()
+      if (entry.nodeId || (entry.chatId != null && !entry.notification?.taskId)) {
+        await readFocusNotifications(client, entry.nodeId, entryNotificationIds(entry))
+      }
+    } catch { failed() }
+  }
+  const row = (entry: ActiveEntry) => {
+    const kind = entry.notification?.kind
+    const reviewable = kind === "chat_needs_input" || kind === "task_needs_input" ||
+      (entry.chatId != null && pending.has(chatKey({ nodeId: entry.nodeId, chatId: entry.chatId })))
+    const location = focus.multiple ? entry.machine ?? "" : locationOf(entry)
+    return (
+      <div key={entry.key} className="flex min-w-0 items-center gap-0.5">
+        <ActiveRow entry={entry} location={location} view="focus" current={isCurrent(entry)} onOpen={handleOpen} />
+        {reviewable && entry.group === "needs" && !entry.offline && entry.chatId != null && (
+          <FocusApproval entry={entry} chatId={entry.chatId} title={activeEntryTitle(entry, intl)}
+            onOpen={() => void handleOpen(entry)} />
+        )}
+      </div>
+    )
+  }
+  const markAll = async () => {
+    setReading(true)
+    const results = await Promise.allSettled([...unread].map(([node, ids]) => readFocusNotifications(client, node, ids)))
+    if (results.some(result => result.status === "rejected")) failed()
+    setReading(false)
+  }
   const markAllReadLabel = intl.formatMessage(messages.markAllRead)
 
   return (
@@ -434,14 +463,14 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
       <section aria-labelledby="focus-priority-heading">
         <div className="flex h-7 items-center justify-between pl-2">
           <span id="focus-priority-heading" className="heading-section"><FormattedMessage {...messages.priority} /></span>
-          {unreadIds.length > 0 && (
+          {unread.size > 0 && (
             <Tooltip delayDuration={600}>
               <TooltipTrigger asChild>
                 <button
                   type="button"
                   data-testid="focus-mark-all-read"
                   aria-label={markAllReadLabel}
-                  onClick={() => void markRead(unreadIds)}
+                  disabled={reading} onClick={() => void markAll()}
                   className="mr-1 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                 >
                   <CheckCheck className="size-4" />
@@ -451,23 +480,33 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
             </Tooltip>
           )}
         </div>
-        {priority.length === 0
+        {priority.length === 0 && focus.loading ? <Loading className="justify-start px-2 py-1.5 text-xs" /> : priority.length === 0
           ? <p className="px-2 py-1.5 text-xs text-muted-foreground"><FormattedMessage {...messages.nothingPending} /></p>
-          : priority.map(row)}
+          : (["needs", "running", "done"] as const).map(group => {
+            const entries = priority.filter(entry => entry.group === group)
+            return entries.length > 0 && <div key={group}>
+              <div className="px-2 pb-1 pt-2 text-xs text-muted-foreground">
+                {group === "needs" ? <FormattedMessage id="focus.needs" defaultMessage="Needs you" />
+                  : group === "running" ? <FormattedMessage id="focus.working" defaultMessage="Working" />
+                  : <FormattedMessage id="focus.unread" defaultMessage="Unread" />}
+              </div>
+              {entries.map(row)}
+            </div>
+          })}
       </section>
       {DAY_GROUPS.map((day) => byDay[day].length > 0 && (
         <section key={day} aria-labelledby={`focus-${day}-heading`} className="pt-3">
           <div id={`focus-${day}-heading`} className="heading-section flex h-7 items-center px-2">
             <FormattedMessage {...messages[day]} />
           </div>
-          {byDay[day].map(row)}
+          {byDay[day].sort((a, b) => b.at - a.at).map(row)}
         </section>
       ))}
-      {hasMore && (
+      {(hasMore || focus.hasMore) && (
         <button
           type="button"
-          disabled={isLoadingMore}
-          onClick={loadMore}
+          disabled={isLoadingMore || focus.loading}
+          onClick={() => { if (hasMore) loadMore(); if (focus.hasMore) focus.loadMore() }}
           className="mt-1 flex h-7 w-full items-center rounded-lg px-2 text-left text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
           <FormattedMessage {...messages.showMore} />

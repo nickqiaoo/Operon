@@ -1,6 +1,6 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Plus, Search, Settings, Package, LayoutDashboard, MessageCircle, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Search, Settings, Package, LayoutDashboard, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -24,7 +24,7 @@ import { UpdateReadyPill } from "@/components/update/UpdateReadyPill"
 import { AccountUsageRail } from "@/components/app-shell/AccountUsageRail"
 import { MachineActionsContext, MachineSwitcher } from "@/components/web/MachineSwitcher"
 import { LEFT_SIDEBAR_DEFAULT_WIDTH } from "@/components/app-shell/constants"
-import { useAssistantAttention, useChannelsAttention } from "@/components/app-shell/use-sidebar-attention"
+import { useChannelsAttention } from "@/components/app-shell/use-sidebar-attention"
 import { AgentIcon, FocusConversations, RecentConversations, useChatAttention } from "@/components/active/ActiveConversations"
 import { chatIdOfTab, type ActiveGroup, type OpenChat } from "@/lib/active-conversations"
 import { childCounts, type ChatChild, type ChildState } from "@/lib/chat-children"
@@ -41,6 +41,7 @@ import { projectSidebarEntries } from "./workspace-groups"
 import type { DelegationMachine } from "@shared/delegations"
 import { chatRefFromTabId, chatRefOf, chatRefOfTab, chatTabId, localChat, sameChat, sameNode, workspaceBucketKey } from "@/lib/chat-ref"
 import { MachineStrip, RemoteMachinesSync, RemoteMachineTree, useMachinePages, useOtherMachines, useThisMachine } from "./RemoteMachineTrees"
+import { PinnedBots, SidebarBotsGroup, SidebarGroupHeading, SidebarProjectsGroup, useGroupCollapsed } from "@/components/coordinator/SidebarGroups"
 
 type GitWorktreeEntry = {
   path: string
@@ -870,12 +871,6 @@ function SidebarNavItem({ icon: Icon, label, active, count = 0, actionCount = 0,
   )
 }
 
-/** Its own component: the counts follow every inbox event. */
-function AssistantNavItem(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
-  const { action, count } = useAssistantAttention()
-  return <SidebarNavItem icon={MessageCircle} count={count} actionCount={action} {...props} />
-}
-
 /** Its own component: the counts follow every channel message. */
 function ChannelsNavItem(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
   const { action, count } = useChannelsAttention()
@@ -910,7 +905,8 @@ const sidebarIconButtonClassName = "h-6 w-6 rounded-md text-muted-foreground hov
 export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, width = LEFT_SIDEBAR_DEFAULT_WIDTH, maxWidth }: ProjectSidebarProps) {
   const intl = useIntl()
   const machine = useContext(MachineActionsContext)
-  const projectsLabel = intl.formatMessage({ id: "sidebar.projects", defaultMessage: "Projects" })
+  const repositoriesLabel = intl.formatMessage({ id: "sidebar.repositories", defaultMessage: "Repositories" })
+  const repositoriesCollapsed = useGroupCollapsed("repositories")
   const focusLabel = intl.formatMessage({ id: "sidebar.focus", defaultMessage: "Focus" })
   const addRepositoryLabel = intl.formatMessage({ id: "sidebar.addRepository", defaultMessage: "Add repository" })
   const mainView = useNavigationStore((s) => s.main)
@@ -1104,154 +1100,157 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
         </Button>
       </div>
 
+      {/* Fixed: the destinations used most, whatever the groups below hold. */}
+      <nav aria-label="Workspace navigation" className="shrink-0 space-y-px px-2 pb-1 pt-1">
+        <SidebarNavItem icon={SquarePen} label={intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })}
+          data-testid="sidebar-new-chat"
+          onClick={() => void startNewChat()} />
+        <PinnedBots onNavigate={afterNavigate} />
+        <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })}
+          active={mainView.kind === "board" && mainView.view === "board"}
+          onClick={() => go({ kind: "board", view: "board" }, "board")} />
+        <ChannelsNavItem label={intl.formatMessage({ id: "sidebar.channels", defaultMessage: "Channels" })}
+          active={mainView.kind === "board" && mainView.view === "channels"}
+          onClick={() => go({ kind: "board", view: "channels" }, "channels")} />
+        <SidebarNavItem icon={CalendarClock} label={intl.formatMessage({ id: "sidebar.schedule", defaultMessage: "Schedule" })}
+          active={mainView.kind === "schedule"}
+          // From anywhere, and again from a schedule's detail, it lands on the list.
+          onClick={() => useNavigationStore.getState().selectSchedule(null)} />
+      </nav>
+
       <ScrollArea
-        className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0"
+        className="min-h-0 flex-1 border-t border-border/40 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0"
         viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]"
       >
-        <nav aria-label="Workspace navigation" className="space-y-px px-2 pb-2 pt-1">
-          <SidebarNavItem icon={SquarePen} label={intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })}
-            data-testid="sidebar-new-chat"
-            onClick={() => void startNewChat()} />
-          <AssistantNavItem label={intl.formatMessage({ id: "sidebar.assistant", defaultMessage: "Assistant" })}
-            active={mainView.kind === "assistant"}
-            onClick={() => go({ kind: "assistant" })} />
-          <ChannelsNavItem label={intl.formatMessage({ id: "sidebar.channels", defaultMessage: "Channels" })}
-            active={mainView.kind === "board" && mainView.view === "channels"}
-            onClick={() => go({ kind: "board", view: "channels" }, "channels")} />
-          <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })}
-            active={mainView.kind === "board" && mainView.view === "board"}
-            onClick={() => go({ kind: "board", view: "board" }, "board")} />
-          <SidebarNavItem icon={CalendarClock} label={intl.formatMessage({ id: "sidebar.schedule", defaultMessage: "Schedule" })}
-            active={mainView.kind === "schedule"}
-            // From anywhere, and again from a schedule's detail, it lands on the list.
-            onClick={() => useNavigationStore.getState().selectSchedule(null)} />
-          <SidebarNavItem icon={Package} label={intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" })}
-            active={mainView.kind === "plugins"}
-            onClick={() => {
-              const nav = useNavigationStore.getState()
-              // Already there: back to the section's landing page.
-              if (mainView.kind === "plugins") {
-                const { section } = nav.pluginsView
-                nav.selectPlugins(section === "skills" ? { section, skill: null } : { section, pluginId: null })
-              }
-              else go({ kind: "plugins" })
-            }} />
-          {hasMcpAppWebview() && (
-            <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
-              active={mainView.kind === "apps"}
-              onClick={() => go({ kind: "apps" })} />
-          )}
-        </nav>
-
-        <section aria-label={sidebarFocus ? focusLabel : projectsLabel} data-testid="project-tree" className="pt-3">
-          {/* pr-3: the action icons end where the rows' content does. */}
-          <div className="group/projects-heading flex h-8 items-center justify-between pl-4 pr-3">
-            <span className="heading-section">{sidebarFocus ? focusLabel : projectsLabel}</span>
-            {canAddProject && !sidebarFocus && shownNodeId == null && (
-              <Button
-                variant="ghost"
-                size="icon"
-                data-testid="sidebar-add-repository"
-                className={cn(
-                  sidebarIconButtonClassName,
-                  "opacity-0 transition-opacity focus-visible:opacity-100 group-hover/projects-heading:opacity-100 [@media(hover:none)]:opacity-100",
-                )}
-                onClick={handleAddProject}
-                title={addRepositoryLabel}
-                aria-label={addRepositoryLabel}
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-          {!sidebarFocus && <RemoteMachinesSync machines={otherMachines} />}
-          {/* With other machines to show, each is a page beside this one's. */}
-          {pages.length > 0 && (
-            <MachineStrip
-              machines={[
-                {
-                  nodeId: null,
-                  label: thisMachine.label ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" }),
-                  device: thisMachine.device,
-                },
-                ...pages,
-              ]}
-              selected={shownNodeId}
-              onSelect={setPickedNodeId}
-            />
-          )}
-          {/* clip, not hidden: nothing may scroll it sideways off its page. */}
-          <div className="overflow-clip">
-            <div
-              data-testid="machine-pages"
-              className={cn("flex items-start motion-reduce:transition-none", pages.length > 0 && "transition-transform duration-200 ease-out")}
-              style={{ transform: pageIndex > 0 ? `translateX(-${pageIndex * 100}%)` : undefined }}
-            >
-              <MachinePage shown={pageIndex === 0}>
-                <div className="space-y-0.5 pb-3">
-                  {sidebarFocus ? (
-                    <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />
-                  ) : projects.length === 0 && !projectsLoaded ? (
-                    // First load with nothing cached. Without this the empty state
-                    // shows while the fetch is still out — a lie on web, where it can
-                    // take a second.
-                    <WorkspaceListSkeleton />
-                  ) : projects.length === 0 ? (
-                    <div className="mx-4 mt-2 rounded-xl border border-dashed border-border/60 px-4 py-4 text-sm text-muted-foreground dark:border-border/35">
-                      No projects yet.
-                    </div>
-                  ) : (
-                    projects.map((project, i) => (
-                      <Fragment key={project.id}>
-                        {/* A hairline where the pinned ones end. */}
-                        {i > 0 && projects[i - 1].pinnedAt != null && project.pinnedAt == null && (
-                          <div className="mx-3 my-1 border-t border-border/40" />
-                        )}
-                        <ProjectItem
-                          project={project}
-                          onSelectWorkspace={handleSelectWorkspace}
-                          onNewChatInWorkspace={handleNewChatInWorkspace}
-                          onOpenChat={handleOpenChat}
-                          // Only one place is "current": while the Assistant is showing, no workspace is.
-                          activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId != null ? null : activeWorkspaceId}
-                          onTogglePin={handleTogglePin}
-                          onDeleteWorktree={handleDeleteWorktree}
-                          error={projectErrors[String(project.id)] ?? null}
-                          activeSpecId={activeSpecId}
-                          onOpenSpec={handleOpenSpec}
-                        />
-                      </Fragment>
-                    ))
-                  )}
-                  {/* Below the tree, this machine's conversations in play across projects. */}
-                  {!sidebarFocus && <RecentConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />}
-                </div>
-              </MachinePage>
-              {pages.map((machine) => (
-                <MachinePage key={machine.nodeId} shown={machine.nodeId === shownNodeId}>
-                  <div className="space-y-0.5 pb-3">
-                    <RemoteMachineTree
-                      machine={machine}
-                      activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId !== machine.nodeId ? null : activeWorkspaceId}
-                      renderWorkspace={(nodeId, workspace, projectId, isActive) => (
-                        <WorkspaceEntry
-                          key={workspace.id}
-                          workspace={workspace}
-                          projectId={projectId}
-                          nodeId={nodeId}
-                          isActive={isActive}
-                          onSelectWorkspace={(workspaceId, id) => handleSelectRemoteWorkspace(nodeId, workspaceId, id)}
-                          onNewChatInWorkspace={(workspaceId, id) => handleNewChatInRemoteWorkspace(nodeId, workspaceId, id)}
-                          onOpenChat={(chat, workspaceId) => handleOpenRemoteChat(nodeId, chat, workspaceId, projectId)}
-                        />
-                      )}
-                    />
-                  </div>
-                </MachinePage>
-              ))}
+        {sidebarFocus ? (
+          <section aria-label={focusLabel} data-testid="project-tree" className="pt-3">
+            <div className="flex h-8 items-center pl-4 pr-3">
+              <span className="heading-section">{focusLabel}</span>
             </div>
-          </div>
-        </section>
+            <div className="space-y-0.5 pb-3">
+              <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* Less used destinations scroll with the groups, so a short window keeps the tree. */}
+            <nav aria-label="More destinations" className="space-y-px px-2 pt-2">
+              <SidebarNavItem icon={Package} label={intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" })}
+                active={mainView.kind === "plugins"}
+                onClick={() => {
+                  const nav = useNavigationStore.getState()
+                  // Already there: back to the section's landing page.
+                  if (mainView.kind === "plugins") {
+                    const { section } = nav.pluginsView
+                    nav.selectPlugins(section === "skills" ? { section, skill: null } : { section, pluginId: null })
+                  }
+                  else go({ kind: "plugins" })
+                }} />
+              {hasMcpAppWebview() && (
+                <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
+                  active={mainView.kind === "apps"}
+                  onClick={() => go({ kind: "apps" })} />
+              )}
+            </nav>
+
+            <SidebarProjectsGroup onNavigate={afterNavigate} />
+            <SidebarBotsGroup onNavigate={afterNavigate} />
+
+            <section aria-label={repositoriesLabel} data-testid="project-tree" className="pt-2">
+              <SidebarGroupHeading group="repositories" title={repositoriesLabel}
+                {...(canAddProject && shownNodeId == null ? { addLabel: addRepositoryLabel, onAdd: () => void handleAddProject() } : {})} />
+              {!repositoriesCollapsed && (
+                <>
+                  <RemoteMachinesSync machines={otherMachines} />
+                  {/* With other machines to show, each is a page beside this one's. */}
+                  {pages.length > 0 && (
+                    <MachineStrip
+                      machines={[
+                        {
+                          nodeId: null,
+                          label: thisMachine.label ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" }),
+                          device: thisMachine.device,
+                        },
+                        ...pages,
+                      ]}
+                      selected={shownNodeId}
+                      onSelect={setPickedNodeId}
+                    />
+                  )}
+                  {/* clip, not hidden: nothing may scroll it sideways off its page. */}
+                  <div className="overflow-clip">
+                    <div
+                      data-testid="machine-pages"
+                      className={cn("flex items-start motion-reduce:transition-none", pages.length > 0 && "transition-transform duration-200 ease-out")}
+                      style={{ transform: pageIndex > 0 ? `translateX(-${pageIndex * 100}%)` : undefined }}
+                    >
+                      <MachinePage shown={pageIndex === 0}>
+                        <div className="space-y-0.5 pb-3">
+                          {projects.length === 0 && !projectsLoaded ? (
+                            // First load with nothing cached. Without this the empty state
+                            // shows while the fetch is still out — a lie on web, where it can
+                            // take a second.
+                            <WorkspaceListSkeleton />
+                          ) : projects.length === 0 ? (
+                            <div className="mx-4 mt-2 rounded-xl border border-dashed border-border/60 px-4 py-4 text-sm text-muted-foreground dark:border-border/35">
+                              {intl.formatMessage({ id: "sidebar.noRepositories", defaultMessage: "No repositories yet." })}
+                            </div>
+                          ) : (
+                            projects.map((project, i) => (
+                              <Fragment key={project.id}>
+                                {/* A hairline where the pinned ones end. */}
+                                {i > 0 && projects[i - 1].pinnedAt != null && project.pinnedAt == null && (
+                                  <div className="mx-3 my-1 border-t border-border/40" />
+                                )}
+                                <ProjectItem
+                                  project={project}
+                                  onSelectWorkspace={handleSelectWorkspace}
+                                  onNewChatInWorkspace={handleNewChatInWorkspace}
+                                  onOpenChat={handleOpenChat}
+                                  // Only one place is "current": while the Assistant is showing, no workspace is.
+                                  activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId != null ? null : activeWorkspaceId}
+                                  onTogglePin={handleTogglePin}
+                                  onDeleteWorktree={handleDeleteWorktree}
+                                  error={projectErrors[String(project.id)] ?? null}
+                                  activeSpecId={activeSpecId}
+                                  onOpenSpec={handleOpenSpec}
+                                />
+                              </Fragment>
+                            ))
+                          )}
+                          {/* Below the tree, this machine's conversations in play across repositories. */}
+                          <RecentConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />
+                        </div>
+                      </MachinePage>
+                      {pages.map((machine) => (
+                        <MachinePage key={machine.nodeId} shown={machine.nodeId === shownNodeId}>
+                          <div className="space-y-0.5 pb-3">
+                            <RemoteMachineTree
+                              machine={machine}
+                              activeWorkspaceId={mainView.kind !== "workbench" || activeNodeId !== machine.nodeId ? null : activeWorkspaceId}
+                              renderWorkspace={(nodeId, workspace, projectId, isActive) => (
+                                <WorkspaceEntry
+                                  key={workspace.id}
+                                  workspace={workspace}
+                                  projectId={projectId}
+                                  nodeId={nodeId}
+                                  isActive={isActive}
+                                  onSelectWorkspace={(workspaceId, id) => handleSelectRemoteWorkspace(nodeId, workspaceId, id)}
+                                  onNewChatInWorkspace={(workspaceId, id) => handleNewChatInRemoteWorkspace(nodeId, workspaceId, id)}
+                                  onOpenChat={(chat, workspaceId) => handleOpenRemoteChat(nodeId, chat, workspaceId, projectId)}
+                                />
+                              )}
+                            />
+                          </div>
+                        </MachinePage>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+          </>
+        )}
       </ScrollArea>
 
       {/* The foot: Settings, then the app-level status (a pending update, the account's quota). */}

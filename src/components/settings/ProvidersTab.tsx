@@ -1,6 +1,8 @@
+import { LoadFailed, SettingsSkeleton } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useEffect, useMemo, useState } from 'react'
 import { Switch } from "@/components/ui/switch"
-import { api } from '@/lib/api'
 import { invalidateProviderQueries, useProviderConfigs } from '@/lib/provider-queries'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -87,6 +89,8 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
   /** A custom provider's name as it is typed, for its row in the list. */
   onNameChange?: (name: string) => void
 }) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const isCustom = provider.custom !== undefined
   const isNew = provider.id === NEW_CUSTOM_ID
   const [name, setName] = useState(provider.custom?.name ?? '')
@@ -180,7 +184,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       })
       flashSavedOk()
       // Reload first: a new id must be in the list before it can be selected.
-      await invalidateProviderQueries()
+      await invalidateProviderQueries(queryClient)
       onSaved(isNew ? id : undefined)
     } catch {
       flashSaveErr()
@@ -192,7 +196,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     setToggling(true)
     try {
       await api.providerConfigSave(provider.id, { enabled: next })
-      await invalidateProviderQueries()
+      await invalidateProviderQueries(queryClient)
     } finally { setToggling(false) }
   }
 
@@ -224,7 +228,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     // Two clicks rather than a dialog: removing one is cheap to undo by adding it again.
     if (!confirmDelete) { setConfirmDelete(true); return }
     await api.providerConfigDelete(provider.id)
-    await invalidateProviderQueries()
+    await invalidateProviderQueries(queryClient)
     onDeleted()
   }
 
@@ -527,7 +531,8 @@ function ProviderItem({ provider, state, selected, onClick }: {
 // ---------------------------------------------------------------------------
 export function ProvidersTab() {
   const [selectedId, setSelectedId] = useState('anthropic')
-  const { data } = useProviderConfigs()
+  const query = useProviderConfigs()
+  const { data } = query
   const configs: Record<string, ProviderConfigState> = data?.configs ?? {}
   const providers = useMemo<ProviderMeta[]>(() => (data?.providers ?? []).map((provider) => ({
     ...provider,
@@ -535,6 +540,9 @@ export function ProvidersTab() {
     placeholder: 'API key…',
   })), [data?.providers])
   const [draftName, setDraftName] = useState('')
+
+  if (query.isPending) return <SettingsSkeleton />
+  if (!data) return <LoadFailed retry={query.refetch} />
 
   const customProviders = Object.entries(configs).flatMap(([id, cfg]) =>
     cfg.custom ? [customProviderMeta(id, cfg.custom)] : [],

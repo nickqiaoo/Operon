@@ -40,9 +40,6 @@ export function useTrayCommands(handlers: TrayCommandHandlers): void {
           useNavigationStore.getState().showWorkbench()
           break
         }
-        case "open-assistant":
-          useNavigationStore.getState().showMain({ kind: "assistant" })
-          break
       }
     }
 

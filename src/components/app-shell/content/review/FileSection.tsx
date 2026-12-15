@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils"
 import { api as localApi, type Api } from "@/lib/api"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { gitKeys } from "@/lib/git-queries"
-import { useEditorStore } from "@/stores/editor-store"
+import { usePanelComposerScope } from "@/stores/composer-scope"
 import { useLineComments, type CommentMeta } from "@/components/editor/comments/useLineComments"
 import type { DiffScope, FileAction, FileChange, ReviewRefs } from "./types"
 import {
@@ -35,7 +35,7 @@ export interface CappedDiffProps {
   refs: ReviewRefs
   collapsedFilePaths: Set<string>
   onFileCollapsedChange: (path: string, collapsed: boolean) => void
-  onFileAction: (path: string, action: FileAction) => void
+  onFileAction?: (path: string, action: FileAction) => void
   loadFullFilesEnabled: boolean
 }
 
@@ -88,7 +88,7 @@ export interface FileSectionProps {
   refs: ReviewRefs
   collapsed: boolean
   onCollapsedChange: (path: string, collapsed: boolean) => void
-  onFileAction: (path: string, action: FileAction) => void
+  onFileAction?: (path: string, action: FileAction) => void
   loadFullFilesEnabled: boolean
 }
 
@@ -117,7 +117,8 @@ export const FileSection = memo(function FileSection({
     }),
     [diffOptions.diffStyle],
   )
-  const workspaceId = useEditorStore((s) => scopedWorkspaceId ?? s.currentWorkspaceId)
+  const panelScope = usePanelComposerScope()
+  const workspaceId = scopedWorkspaceId ?? panelScope
   const { entries, renderCard, selectedLines, onGutterUtilityClick } = useLineComments({
     workspaceId,
     path: file.path,
@@ -176,7 +177,7 @@ export const FileSection = memo(function FileSection({
           <ChevronDown className={cn("h-3 w-3 transition-transform", collapsed && "-rotate-90")} />
         </button>
         <div className="min-w-0 flex-1 truncate font-medium">{file.path}</div>
-        {showFileActions && (
+        {showFileActions && onFileAction && (
           <FileActionButtons scope={scope} onAction={(action) => onFileAction(file.path, action)} />
         )}
         <DiffStats additions={file.additions} deletions={file.deletions} />

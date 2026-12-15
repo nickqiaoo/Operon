@@ -1,5 +1,5 @@
 import { fileCitationsToText } from '@/lib/file-citation'
-import { Bot, CircleAlert, History, LayoutDashboard, Loader2, Plus, SquareTerminal, Users, X } from "lucide-react"
+import { Bot, CircleAlert, CornerDownRight, History, LayoutDashboard, Loader2, Plus, SquareTerminal, Users, X } from "lucide-react"
 import googleLogo from "@/assets/logos/google.svg"
 import openaiLogo from "@/assets/logos/openai.svg"
 import anthropicLogo from "@/assets/logos/claude.svg"
@@ -85,6 +85,27 @@ const HISTORY_PAGE_SIZE = 40
 const getHistoryLogo = (providerId?: string): string | undefined => {
   if (!providerId) return undefined
   return providerLogos[providerId]
+}
+
+/**
+ * A subagent's icon: the provider's logo, so you can tell who is doing the work,
+ * with a small "branched off" badge in the corner, so you can tell it was started
+ * by another conversation. Until the tab knows its provider, a plain bot.
+ */
+function SubAgentIcon({ providerId, className }: { providerId?: string; className?: string }) {
+  const logo = providerId ? providerLogos[providerId] : undefined
+  if (!logo) return <Bot className={cn("text-status-info", className)} />
+  return (
+    <span className={cn("relative inline-block", className)}>
+      <img src={logo} alt="" className="size-full dark:invert" />
+      <span
+        aria-hidden
+        className="absolute -right-1.5 -bottom-1 flex size-[11px] items-center justify-center rounded-full bg-tint text-tint-fg ring-[1.5px] ring-background"
+      >
+        <CornerDownRight className="size-2" strokeWidth={3.5} />
+      </span>
+    </span>
+  )
 }
 
 /**
@@ -195,7 +216,7 @@ export function EditorTabs({
                 className="absolute left-2 size-3.5 shrink-0 dark:invert"
               />
             ) : tab.isSubAgent ? (
-              <Bot className="absolute left-2 size-3.5 shrink-0 text-status-info" />
+              <SubAgentIcon providerId={tab.providerId ?? tab.provider} className="absolute left-2 size-3.5 shrink-0" />
             ) : (
               <img src={providerLogos[tab.providerId ?? tab.provider ?? 'google'] ?? googleLogo} alt="model" className="absolute left-2 size-3.5 shrink-0 dark:invert" />
             )}
@@ -404,7 +425,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
                       }}
                     >
                       {isSubAgent ? (
-                        <Bot className="size-4 shrink-0 text-status-info" />
+                        <SubAgentIcon providerId={item.providerId} className="size-4 shrink-0" />
                       ) : isTeammate ? (
                         <Users className="size-4 shrink-0 text-status-info" />
                       ) : isCanvas ? (

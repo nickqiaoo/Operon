@@ -53,9 +53,9 @@ export function ChannelWorkingIndicator({ agents }: { agents: Agent[] }) {
         {faces.map((a) => (
           <AgentAvatar
             key={a.id}
-            provider={a.provider}
+            agent={a}
             size="sm"
-            className={`${STACK_DISC} [&>img]:size-3 [&>svg]:size-3`}
+            className={`${STACK_DISC} [&>svg]:size-4`}
           />
         ))}
         {extraFaces > 0 && (

@@ -1,15 +1,19 @@
+import { LoadFailed } from "@/components/ui/load-state"
 import { useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Loader2, Save, Check, AlertCircle, Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
+import { useChatApi } from "@/lib/chat-api-context"
+import { useQueryClient } from "@tanstack/react-query"
 import { useDraft } from "@/hooks/useDraft"
-import { setSettingsData, settingsKeys, useDiffPreviewConfig } from "@/lib/settings-queries"
+import { settingsKeys, useDiffPreviewConfig } from "@/lib/settings-queries"
 import { openExternalUrl } from "@/lib/open-external"
 import { SettingsSection } from "./SettingsSection"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
 
 export function DiffPreviewSettings() {
+    const api = useChatApi()
+    const client = useQueryClient()
     const intl = useIntl()
     const configQuery = useDiffPreviewConfig()
     const [workerUrl, setWorkerUrl, resetWorkerUrl] = useDraft(configQuery.data?.workerUrl ?? "")
@@ -28,7 +32,7 @@ export function DiffPreviewSettings() {
                 workerUrl: workerUrl.trim(),
                 workerApiKey: workerApiKey.trim(),
             })
-            setSettingsData(settingsKeys.diffPreview(), { workerUrl: saved.workerUrl, workerApiKey: saved.workerApiKey })
+            client.setQueryData(settingsKeys.diffPreview(), { workerUrl: saved.workerUrl, workerApiKey: saved.workerApiKey })
             resetWorkerUrl()
             resetWorkerApiKey()
             flashSavedOk()
@@ -39,11 +43,13 @@ export function DiffPreviewSettings() {
         }
     }
 
+    if (configQuery.isLoadingError) return <LoadFailed retry={configQuery.refetch} />
+
     const inputCn = "w-full px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/50 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40"
 
     return (
         <SettingsSection
-            title={<FormattedMessage id="settings.diffPreview.title" defaultMessage="Diff Preview" />}
+            title={<FormattedMessage id="settings.diffPreview.worker" defaultMessage="Diff Worker" />}
             description={
                 <FormattedMessage
                         id="settings.diffPreview.desc"

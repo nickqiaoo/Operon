@@ -9,4 +9,7 @@ import type { OperonSessionOptions } from '../operon-runtime/index.js'
  * the common ones, plus every provider's own block (`codex`, `opencode`, `qoder`, `operon`). A
  * provider reads its block and ignores the others.
  */
-export type HostSessionOptions = SessionOptions & CodexSessionOptions & OpencodeSessionOptions & QoderSessionOptions & OperonSessionOptions
+export type HostSessionOptions = { privateMemory?: boolean } & SessionOptions & CodexSessionOptions & OpencodeSessionOptions & QoderSessionOptions & OperonSessionOptions
+
+/** Keep ordinary execution tools out of the bot's main conversation and memory review. */
+export const COORDINATOR_DISABLED_TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Agent', 'Workflow', 'WebFetch', 'WebSearch'] as const

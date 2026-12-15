@@ -122,7 +122,7 @@ class NativeShellPlugin : Plugin() {
             chrome.onTopBarAction = { action ->
                 notifyListeners("topBarAction", JSObject().put("action", action))
             }
-            call.resolve(JSObject().put("tabBarInset", chrome.tabBarInset))
+            call.resolve(JSObject().put("tabBarInset", chrome.tabBarInset).put("workbenchTabs", true))
         }
     }
 

@@ -37,6 +37,9 @@ async function main(): Promise<void> {
   const storage = new SqliteStorage(dbPath)
 
   const seed = (): SeedResult => {
+    // The same numeric Bot IDs can recur after a database reset. Keep each
+    // seed's file-backed workspaces and notes under the test server's temp dir.
+    process.env.OPERON_HOME = fs.mkdtempSync(path.join(dir, 'profile-'))
     const workspaceCwd = fs.mkdtempSync(path.join(os.tmpdir(), 'operon-test-cwd-'))
     // Seed a couple of files so mention popup has something to suggest in tests.
     fs.writeFileSync(path.join(workspaceCwd, 'README.md'), '# Test workspace\n')

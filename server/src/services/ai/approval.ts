@@ -1,8 +1,11 @@
 import type { UIMessage } from 'ai'
 import type { PermissionDecision } from '@operon/agent-runtime'
 import type { ApprovalResponseSnapshot, PermissionOutcome, PermissionOutcomeKind } from './types.js'
-import { getSessionManager } from './state.js'
-import { resolvePendingApproval } from './chat-pending-input.js'
+import { needsConversationToAnswer } from '@shared/pending-input'
+import { getChatTurnStatus } from './chat-turn-lifecycle.js'
+import { getChatStorage, getSessionManager } from './state.js'
+import { resolveHostApproval } from './host-approval-broker.js'
+import { listPendingApprovals, resolvePendingApproval } from './chat-pending-input.js'
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
@@ -92,7 +95,7 @@ const isPermissionOutcomeObject = (
   return record.outcome === 'allow' || record.outcome === 'deny' || record.outcome === 'allowAlways'
 }
 
-export function handlePermissionResponse(id: string, outcome: PermissionOutcome, chatId: number): boolean {
+export function handlePermissionResponse(id: string, outcome: PermissionOutcome, chatId: number, decisionSource = 'human'): boolean {
   const sessionManager = getSessionManager()
   let decision: PermissionDecision
   if (outcome === 'allow' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'allow')) {
@@ -109,7 +112,23 @@ export function handlePermissionResponse(id: string, outcome: PermissionOutcome,
   } else {
     decision = { type: 'allow' }
   }
-  const resolved = sessionManager.resolvePermission(chatId, id, decision)
-  if (resolved) resolvePendingApproval(chatId, id)
+  // A rejected or stale dispatch form must not fall through to a provider that
+  // queues unknown approvals and reports them as successful.
+  const pending = listPendingApprovals(chatId).find(item => item.approvalId === id)
+  const turnId = getChatTurnStatus(chatId).turnId
+  const resolved = id?.startsWith('dispatch:')
+    ? resolveHostApproval(chatId, id, decision)
+    : sessionManager.resolvePermission(chatId, id, decision)
+  if (resolved) {
+    resolvePendingApproval(chatId, id)
+    if (pending && !needsConversationToAnswer(pending)) {
+      // A bookkeeping failure must not cause clients to retry an accepted decision.
+      try {
+        getChatStorage()?.coordinators?.recordDecision(chatId, pending.toolName,
+          decision.type === 'deny' ? 'denied' : decision.type === 'allow-always' ? 'always_allowed' : 'allowed_once',
+          { source: decisionSource, approvalId: id, turnId })
+      } catch (error) { console.error('[BotAudit] Could not persist permission decision', error) }
+    }
+  }
   return resolved
 }

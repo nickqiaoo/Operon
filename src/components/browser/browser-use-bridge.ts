@@ -1,6 +1,6 @@
 import { getAllPanels, useTabsStore } from "@/stores/tabs-store"
 import { useAppShellStore } from "@/stores/app-shell-store"
-import { useBrowserScopeStore } from "@/stores/browser-scope-store"
+import { browserScopeChatId } from "@/stores/browser-scope-store"
 import { useEditorStore } from "@/stores/editor-store"
 import { browserManager } from "./BrowserManager"
 
@@ -118,7 +118,7 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
       // Creating a tab for a background conversation must not steal the visible
       // panel selection. It is still the selected tab inside its own owner group
       // (activeBrowserInstanceIds falls back to that group's newest tab).
-      { activate: !assistantOwned && (owner == null || owner === useBrowserScopeStore.getState().chatId) }
+      { activate: !assistantOwned && (owner == null || owner === browserScopeChatId()) }
     )
     return instanceId
   }
@@ -244,7 +244,7 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
     const state = useTabsStore.getState()
     const tab = state[found.panel].tabs.find((item) => item.tabId === found.tabId)
     if (tab?.payload.type !== "browser") return false
-    const scope = useBrowserScopeStore.getState().chatId
+    const scope = browserScopeChatId()
     const inScope = tab.payload.chatId == null || tab.payload.chatId === scope
     const selected = activeBrowserInstanceIds().includes(instanceId)
     const panelOpen = found.panel === "right"
@@ -267,12 +267,14 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
       const tab = useTabsStore.getState()[found.panel].tabs.find(
         (item) => item.tabId === found.tabId
       )
-      // The assistant's pages stay in the background (there is no panel of its own yet).
+      // Assistant workers have separate, background-only browser sessions.
       if (tab?.payload.type === "browser" && tab.payload.chatId === ASSISTANT_BROWSER_OWNER) return null
-      if (tab?.payload.type === "browser" && tab.payload.chatId != null) {
+      const coordinator = useTabsStore.getState().coordinator
+      if (coordinator && tab?.payload.type === "browser" && tab.payload.chatId !== coordinator.chatId) return null
+      if (!coordinator && tab?.payload.type === "browser" && tab.payload.chatId != null) {
         const chatId = tab.payload.chatId
         const editor = useEditorStore.getState()
-        const chatTab = editor.tabs.find((item) => item.chatId === chatId)
+        const chatTab = editor.tabs.find((item) => item.chatId === chatId && !item.isSideChat)
         if (chatTab != null) editor.setActiveTab(chatTab.id)
       }
       useTabsStore.getState().activateTab(found.panel, found.tabId)

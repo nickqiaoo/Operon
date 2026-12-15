@@ -164,6 +164,16 @@ describe('Codex app-server config overrides', () => {
   })
 })
 
+it('limits a coordination session even when the worker uses full access', () => {
+  const session = new CodexRuntimeSession({ cwd: '/tmp', coordinationOnly: true, mode: 'fullAccess' },
+    createRuntimeContext({ resolveBinary: () => '/mock/codex' }))
+  const settings = (session as unknown as { buildSettings(): Parameters<typeof buildConfigOverrides>[0] }).buildSettings()
+  expect(settings.sandboxMode).toBe('read-only')
+  expect(buildConfigOverrides(settings)).toMatchObject({
+    default_permissions: ':read-only', 'features.shell_tool': false, 'features.unified_exec': false, web_search: 'disabled',
+  })
+})
+
 describe('Codex writable dirs', () => {
   // Measured with codex-cli 0.162.1 under the `:workspace` permission profile: a write outside
   // cwd is refused ("operation not permitted") without these, and goes through with them.

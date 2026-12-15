@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatStatus } from 'ai'
 import type { SubagentTranscript } from '@shared/background-tasks'
-import { request } from './api-client'
+import { requestVia, transportFor } from './api-client'
 import { api } from './api'
 import { apiOn, onNode, useChatApi, useChatNodeId, useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
@@ -356,11 +356,19 @@ interface ChatSearchResult {
   matchCount: number
 }
 
-export function useChatSearch(q: string) {
-  return useQuery({
-    queryKey: chatKeys.search(q),
-    queryFn: ({ signal }) => request<ChatSearchResult[]>(`/chat-history/search?q=${encodeURIComponent(q)}`, { signal }),
-    enabled: Boolean(q),
-    placeholderData: keepPreviousData,
-  })
+export function useChatSearch(q: string, machines: { nodeId?: string; label: string; online: boolean }[]) {
+  const results = useQueries({ queries: machines.map(({ nodeId, online }) => ({
+    queryKey: onNode(chatKeys.search(q), nodeId),
+    queryFn: ({ signal }: { signal: AbortSignal }) => requestVia<ChatSearchResult[]>(
+      transportFor(nodeId), `/chat-history/search?q=${encodeURIComponent(q)}`, { signal }),
+    enabled: Boolean(q) && online,
+    retry: false,
+  })) })
+  return {
+    data: results.flatMap((result, index) => machines[index].online
+      ? (result.data ?? []).map(row => ({ ...row, nodeId: machines[index].nodeId, machine: machines[index].label })) : [])
+      .sort((a, b) => b.updatedAt - a.updatedAt),
+    isFetching: results.some(r => r.isFetching),
+    isError: results.some(r => r.isError),
+  }
 }

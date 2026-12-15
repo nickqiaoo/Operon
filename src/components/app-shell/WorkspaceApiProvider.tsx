@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { ChatApiProvider } from "@/lib/chat-api-context"
+import { useTabsStore } from "@/stores/tabs-store"
 import { useEditorStore } from "@/stores/editor-store"
 
 /**
@@ -12,7 +13,8 @@ import { useEditorStore } from "@/stores/editor-store"
  * Only the workbench is wrapped. Board, Inbox and Channels show this machine
  * whatever workspace is current.
  */
-export function WorkspaceApiProvider({ children }: { children: ReactNode }) {
+export function WorkspaceApiProvider({ children, panels = false }: { children: ReactNode; panels?: boolean }) {
+  const scope = useTabsStore(s => panels ? s.coordinator : undefined)
   const nodeId = useEditorStore((s) => s.currentNodeId ?? undefined)
-  return <ChatApiProvider nodeId={nodeId}>{children}</ChatApiProvider>
+  return <ChatApiProvider nodeId={scope ? scope.nodeId : nodeId}>{children}</ChatApiProvider>
 }

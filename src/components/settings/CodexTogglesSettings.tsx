@@ -1,16 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
 import { useMutation } from "@tanstack/react-query"
 import { FormattedMessage } from "react-intl"
 import { Loader2 } from "lucide-react"
 
 import type { CodexToggles } from "@shared/codex-toggles"
 import { Switch } from "@/components/ui/switch"
-import { api } from "@/lib/api"
-import { queryClient } from "@/lib/query-client"
 import { settingsKeys, useCodexToggles } from "@/lib/settings-queries"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
 
 /** Operon's Codex switches. Off means Operon sends Codex nothing extra. */
 export function CodexTogglesSettings() {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const { data, isLoading, error } = useCodexToggles()
 
   const save = useMutation({

@@ -103,7 +103,7 @@ const { dispatchMock } = vi.hoisted(() => ({ dispatchMock: vi.fn(async () => und
 vi.mock('../channel/agent-orchestrator.js', () => ({
   dispatchProjectTask: dispatchMock,
   landSpecTicket: vi.fn(),
-  wakeTaskBinding: vi.fn(),
+  wakeTaskChat: vi.fn(),
   attachSpecCoordinator: vi.fn(() => null),
 }))
 // Never let a test reach the phone push relay.

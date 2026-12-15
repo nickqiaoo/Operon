@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { ChannelMessage, MessageSenderType } from '../../types/channel.js'
 
 vi.mock('../ai.js', () => ({ injectIntoChat: vi.fn() }))
@@ -10,6 +10,7 @@ const {
   getFollowUps,
   planRewake,
   selectHeldMessages,
+  selectWakeMessages,
   setFollowUps,
 } = await import('./peer-awareness.js')
 
@@ -26,11 +27,49 @@ function msg(id: number, senderType: MessageSenderType, senderId: number | null 
     content: `m${id}`,
     replyCount: 0,
     lastReplyAt: null,
-    senderBindingId: null,
+    senderChatId: null,
     attachments: [],
     createdAt: 0,
   }
 }
+
+describe('wake batch', () => {
+  it('delivers deferred posts in order on the next turn, without starting one', () => {
+    const first = { ...msg(1, 'human'), important: true, deferUntilNextTurn: true }
+    const next = msg(2, 'human')
+    const last = { ...msg(3, 'agent', PEER), deferUntilNextTurn: true }
+    expect(planRewake([first, last], 0)).toEqual({ kind: 'skip', reason: 'nothing-new' })
+    expect(selectHeldMessages([first, last])).toEqual([])
+    expect(selectHeldMessages([first, next, last])).toEqual([next])
+    expect(selectWakeMessages([first, next, last], 30).shown).toEqual([first, next, last])
+    expect(planRewake([first, msg(4, 'agent', PEER)], 5)).toEqual({ kind: 'skip', reason: 'follow-up-limit' })
+  })
+
+  it('reserves room for the trigger even with a backlog of deferred human posts', () => {
+    const backlog = Array.from({ length: 40 }, (_, i) => ({ ...msg(i + 2, 'human'), deferUntilNextTurn: true }))
+    for (const trigger of [msg(1, 'agent', PEER), msg(1, 'human')]) {
+      const { shown, omitted } = selectWakeMessages([trigger, ...backlog], 30)
+      expect(shown).toEqual([trigger, ...backlog.slice(-29)])
+      expect(omitted).toEqual(backlog.slice(0, 11))
+    }
+  })
+
+  it('retains an old human message and a mention among forty passive replies', () => {
+    const unread = [msg(51, 'human', null), { ...msg(52, 'agent', PEER), important: true },
+      ...Array.from({length:40}, (_,i) => msg(53+i,'agent',PEER))]
+    const { shown, omitted } = selectWakeMessages(unread,30)
+    expect(shown).toHaveLength(30)
+    expect(shown.slice(0,2).map(m => m.id)).toEqual([51,52])
+    expect(omitted).toEqual(unread.slice(2,14))
+  })
+
+  it('never settles actionable overflow as omitted', () => {
+    const unread = Array.from({length:35}, (_,i) => msg(i+1,'human',null))
+    const {shown,omitted} = selectWakeMessages(unread,30)
+    expect(shown).toEqual(unread.slice(0,30))
+    expect(omitted).toEqual([])
+  })
+})
 
 describe('selectHeldMessages', () => {
   it('holds on an unread peer reply', () => {
@@ -67,11 +106,11 @@ describe('planRewake', () => {
 
 describe('follow-up count in binding metadata', () => {
   function fakeStorage(metadata: Record<string, unknown> | null) {
-    let binding = { id: 7, metadata } as AgentBinding
-    const updateBinding = vi.fn((_id: number, updates: { metadata?: Record<string, unknown> | null }) => {
+    let binding = { id: 7, metadata } as ScopedChat
+    const updateScopedChat = vi.fn((_id: number, updates: { metadata?: Record<string, unknown> | null }) => {
       binding = { ...binding, metadata: updates.metadata ?? null }
     })
-    return { getBinding: () => binding, updateBinding, current: () => binding }
+    return { getScopedChat: () => binding, updateScopedChat, current: () => binding }
   }
 
   it('persists the count next to other metadata and clears it at zero', () => {
@@ -86,7 +125,7 @@ describe('follow-up count in binding metadata', () => {
   it('skips the write when the count is unchanged', () => {
     const storage = fakeStorage(null)
     setFollowUps(storage, 7, 0)
-    expect(storage.updateBinding).not.toHaveBeenCalled()
+    expect(storage.updateScopedChat).not.toHaveBeenCalled()
   })
 })
 

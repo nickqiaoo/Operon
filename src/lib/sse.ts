@@ -56,6 +56,18 @@ function isOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false
 }
 
+/**
+ * The server answered, but not with a stream. Carries the status so a caller can
+ * tell a refusal (an older server that doesn't know a channel answers 400) from a
+ * drop; the stream still retries as before.
+ */
+export class SseHttpError extends Error {
+  constructor(public readonly status: number, statusText: string) {
+    super(`SSE request failed: ${status} ${statusText}`)
+    this.name = 'SseHttpError'
+  }
+}
+
 export interface SseSubscription {
   /** Stops reading, cancels any pending reconnect, and aborts the request. */
   close(): void
@@ -157,7 +169,7 @@ export function subscribeSse<T>({
       // through `getBaseUrl()`, which primes the token on its first await.
       const response = await fetch(await url(), { signal, headers: headers() })
       if (!response.ok || response.body == null) {
-        throw new Error(`SSE request failed: ${response.status} ${response.statusText}`)
+        throw new SseHttpError(response.status, response.statusText)
       }
       connectedAt = Date.now()
       if (!closed && self === attempt) onOpen?.()

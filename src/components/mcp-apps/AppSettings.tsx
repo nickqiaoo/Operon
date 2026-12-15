@@ -1,3 +1,4 @@
+import { useChatNodeId } from '@/lib/chat-api-context'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Save } from 'lucide-react'
@@ -27,12 +28,13 @@ const settings = z.object({
   }),
 })
 function ServerSettings({ id, title }: { id: string; title: string }) {
+  const nodeId = useChatNodeId()
   const client = useQueryClient()
   const queryKey = ['mcp-apps', 'settings', id]
-  const query = useQuery({ queryKey, queryFn: async () => settings.parse(await appAction(id, 'settings', {})) })
+  const query = useQuery({ queryKey, queryFn: async () => settings.parse(await appAction(id, 'settings', {}, nodeId)) })
   const [changes, setChanges] = useState<Record<string, z.infer<typeof value>>>({})
   const save = useMutation({
-    mutationFn: () => appAction(id, 'updateSettings', { set: changes }),
+    mutationFn: () => appAction(id, 'updateSettings', { set: changes }, nodeId),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey })
       setChanges({})
@@ -109,7 +111,8 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
   )
 }
 export function AppSettings({ pluginId }: { pluginId: string }) {
-  const catalog = useQuery(appCatalog())
+  const nodeId = useChatNodeId()
+  const catalog = useQuery(appCatalog(nodeId))
   return catalog.data
     ?.filter((a) => a.pluginId === pluginId && a.hasSettings)
     .map((a) => <ServerSettings key={a.id} id={a.id} title={a.title ?? a.id} />)

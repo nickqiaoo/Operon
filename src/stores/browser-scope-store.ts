@@ -1,3 +1,4 @@
+import { useTabsStore } from "./tabs-store"
 import { create } from "zustand"
 import { useEditorStore } from "@/stores/editor-store"
 
@@ -29,8 +30,10 @@ export const useBrowserScopeStore = create<BrowserScopeState>(() => ({
 }))
 
 /** Current browser scope, outside React (tab-entries stamps new pages with it). */
-export const browserScopeChatId = (): number | undefined =>
-  useBrowserScopeStore.getState().chatId
+export function browserScopeChatId(): number | undefined {
+  const coordinator = useTabsStore.getState().coordinator
+  return coordinator ? coordinator.chatId : useBrowserScopeStore.getState().chatId
+}
 
 const activeChatIdOf = (s: ReturnType<typeof useEditorStore.getState>): number | undefined =>
   s.tabs.find((t) => t.id === s.activeTabId)?.chatId

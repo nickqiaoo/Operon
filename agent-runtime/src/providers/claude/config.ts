@@ -95,6 +95,15 @@ export const OPERON_INFRA_ALLOWED_TOOLS = [
   'mcp__team_inbox',
   'mcp__memory__memory_search',
   'mcp__memory__memory_upsert',
+  'mcp__external_agent__helper_start',
+  'mcp__external_agent__helper_continue',
+  'mcp__external_agent__helper_stop',
+  'mcp__external_agent__helper_list',
+  'mcp__external_agent__bot_memory',
+  'mcp__external_agent__bot_day_note',
+  'mcp__external_agent__memory_search',
+  'mcp__bot_notes__bot_day_note',
+  'mcp__bot_notes__helper_report_progress',
   'mcp__external_agent__external_agent_run',
   'mcp__external_agent__external_agent_list_models',
   'mcp__external_agent__external_agent_send',
@@ -164,6 +173,7 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
     // bypass *reachable* (the active mode still comes from `permissionMode`).
     // Without it a live session can't be switched into bypass mid-conversation.
     allowDangerouslySkipPermissions: true,
+    ...(params.coordinationOnly ? { coordinationOnly: true } : {}),
     allowedTools: [...OPERON_INFRA_ALLOWED_TOOLS],
     disallowedTools: permissionMode === 'bypassPermissions' ? ['EnterPlanMode'] : [],
     mcpServers: params.mcpServers as Record<string, McpServerConfig> | undefined,

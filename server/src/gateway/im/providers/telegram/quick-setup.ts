@@ -100,29 +100,16 @@ export async function applyBotDefaults(token: string, input: ApplyBotDefaultsInp
   await callBotApi(token, 'setMyCommands', {
     commands: [
       { command: 'stop', description: 'Stop the current task' },
-      { command: 'reset', description: 'Reset the conversation' },
+      { command:'start',description:'Show commands' },
+      { command:'help',description:'Show commands' },
+      { command:'pair',description:'Connect to Operon' },
+      { command:'home',description:'Return to your Bot' },
+      { command:'new',description:'Open a workspace chat' },
+      { command:'continue',description:'Continue a previous chat' },
+      { command:'status',description:'Session status' },
+      { command:'model',description:'Select model' },
+      { command:'mode',description:'Select mode' },
     ],
-  }).catch(absorbBenign)
-
-  // Permissive default admin rights — user can confirm or pare down in
-  // the per-group admin prompt. We do NOT set is_anonymous / can_manage_chat
-  // higher than needed: this is just the recommendation Telegram shows the
-  // user when they promote the bot.
-  await callBotApi(token, 'setMyDefaultAdministratorRights', {
-    rights: {
-      is_anonymous: false,
-      can_manage_chat: true,
-      can_delete_messages: false,
-      can_manage_video_chats: false,
-      can_restrict_members: false,
-      can_promote_members: false,
-      can_change_info: false,
-      can_invite_users: true,
-      can_post_messages: false,
-      can_edit_messages: false,
-      can_pin_messages: true,
-    },
-    for_channels: false,
   }).catch(absorbBenign)
 }
 

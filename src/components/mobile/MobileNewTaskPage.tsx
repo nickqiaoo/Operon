@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Check, ChevronDown, CircleDashed, Folder, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useProjectStore } from "@/stores/project-store"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useTaskStore } from "@/stores/task-store"
 import { AgentAvatar } from "@/components/icons/AgentAvatar"
 import { PriorityIcon } from "@/components/task/task-meta"
@@ -24,12 +24,16 @@ type Picker = "project" | "priority" | "assignee" | null
  */
 export function MobileNewTaskPage({
   agents,
+  nodeId,
+  taskStore = useTaskStore,
   defaultProjectId,
   keyboardOpen,
   onCancel,
   onCreated,
 }: {
   agents: Agent[]
+  nodeId?: string
+  taskStore?: typeof useTaskStore
   /** The tab's project filter; null (every project) leaves the choice to the user. */
   defaultProjectId: number | null
   keyboardOpen: boolean
@@ -37,8 +41,8 @@ export function MobileNewTaskPage({
   onCreated: (taskId: number) => void
 }) {
   const intl = useIntl()
-  const projects = useProjectStore((s) => s.projects)
-  const create = useTaskStore((s) => s.create)
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
+  const create = taskStore.getState().create
   const [projectId, setProjectId] = useState<number | null>(defaultProjectId)
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")

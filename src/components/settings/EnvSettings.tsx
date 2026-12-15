@@ -1,15 +1,19 @@
-import { useMemo, useState } from "react"
+import { LoadFailed } from "@/components/ui/load-state"
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi } from '@/lib/chat-api-context'
+import { useEffect, useMemo, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Loader2, Save, Check, AlertCircle, Plus, X } from "lucide-react"
 import { SettingsSection } from "./SettingsSection"
 import { Button } from "@/components/ui/button"
-import { api } from "@/lib/api"
 import { useDraft } from "@/hooks/useDraft"
-import { setSettingsData, settingsKeys, useEnvVars } from "@/lib/settings-queries"
+import { settingsKeys, useEnvVars } from "@/lib/settings-queries"
 import { useRowKeys } from "@/hooks/useRowKeys"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
 
-export function EnvSettings() {
+export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
+    const api = useChatApi()
+    const queryClient = useQueryClient()
     const intl = useIntl()
     const envQuery = useEnvVars()
     const loading = envQuery.isPending
@@ -18,7 +22,8 @@ export function EnvSettings() {
         const entries = Object.entries(envQuery.data ?? {}).map(([key, value]) => ({ key, value }))
         return entries.length > 0 ? entries : [{ key: '', value: '' }]
     }, [envQuery.data])
-    const [vars, setVars, resetVars] = useDraft(savedRows)
+    const [vars, setVars, resetVars, edited] = useDraft(savedRows)
+    useEffect(() => { onDirtyChange?.(edited) }, [edited, onDirtyChange])
     const rowKeys = useRowKeys(vars.length)
     const [saving, setSaving] = useState(false)
     const [savedOk, flashSavedOk, clearSavedOk] = useTransientFlag(2000)
@@ -45,7 +50,7 @@ export function EnvSettings() {
                 if (key.trim()) record[key.trim()] = value
             }
             await api.envSave(record)
-            setSettingsData(settingsKeys.env(), record)
+            queryClient.setQueryData(settingsKeys.env(), record)
             resetVars()
             flashSavedOk()
         } catch {
@@ -55,6 +60,8 @@ export function EnvSettings() {
         }
     }
 
+    if (envQuery.isLoadingError) return <LoadFailed retry={envQuery.refetch} />
+
     const inputCn = 'min-w-0 flex-1 px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/60 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40'
 
     return (
@@ -63,7 +70,7 @@ export function EnvSettings() {
             description={<FormattedMessage id="settings.env.desc" defaultMessage="These variables are applied to the server process and inherited by all AI adapters (Claude Code, Codex, OpenCode, etc.). Useful for proxy settings, custom API endpoints, TLS overrides, or any environment-level configuration." />}
         >
             {loading ? (
-                <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                <div role="status" className="flex items-center gap-2 text-muted-foreground text-sm">
                     <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
                 </div>
             ) : (

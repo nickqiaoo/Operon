@@ -150,7 +150,7 @@ async function reassignTicket(storage: BuildStorage, spec: Task, entry: SpecTick
   const agent = getOrCreateSpecBuilder(storage, to)
   const underway = entry.state !== 'waiting'
   endTicketRow(spec.id, ticket.id, { error: `Handed to ${seatName(to)}` })
-  if (ticket.bindingId != null) await detachTaskSession(ticket.id)
+  if (ticket.executionChatId != null) await detachTaskSession(ticket.id)
   storage.taskUpdate(ticket.id, { assignedAgentId: agent.id, ...(underway ? { status: 'todo' } : {}) }, { type: 'system', name: 'OperonSpec' })
   const fields = builderFields(config, to)
   patchTicket(storage, spec.id, ticket.id, {

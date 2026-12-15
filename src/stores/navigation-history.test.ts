@@ -69,6 +69,21 @@ afterEach(() => {
 })
 
 describe("navigation history", () => {
+  it("keeps same-number schedules on separate hosts when moving through history", () => {
+    nav().selectSchedule(7)
+    settle()
+    nav().selectSchedule(7, "air")
+    settle()
+    goBack()
+    settle()
+    expect(nav()).toMatchObject({ scheduleJobId: 7, scheduleNodeId: undefined })
+    goForward()
+    settle()
+    expect(nav()).toMatchObject({ scheduleJobId: 7, scheduleNodeId: "air" })
+    nav().selectSchedule(null)
+    expect(nav().scheduleNodeId).toBeUndefined()
+  })
+
   it("goes back and forward between pages and chats", () => {
     nav().showMain({ kind: "board", view: "board" })
     settle()

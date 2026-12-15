@@ -85,7 +85,8 @@ export function useChatSessionControls({
         outcome: permissionOutcome,
         chatId: resolvedChatId,
       })
-      if (!response.success) {
+      // The dispatch form also rejects incomplete or stale choices while staying open.
+      if (!response.success && !id.startsWith('dispatch:')) {
         toast.error('This approval is no longer pending.')
       }
       return response.success

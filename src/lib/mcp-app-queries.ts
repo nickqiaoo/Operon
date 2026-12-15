@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { McpAppInfo, AppCsp, AppCallOutcome } from '@shared/mcp-apps'
 import { requestVia, transportFor } from './api-client'
@@ -10,6 +10,15 @@ export const appCatalog = (nodeId?: string) =>
     queryFn: () => requestVia<McpAppInfo[]>(transportFor(nodeId), '/mcp-apps'),
     staleTime: 60000,
   })
+
+// Electron's app driver controls only local views. A disabled query can still
+// return cached metadata (e.g. from plugin settings), so gate the result too.
+export function useLocalAppCatalog(nodeId: string | undefined, enabled: boolean) {
+  const local = !nodeId && enabled
+  const { data } = useQuery({ ...appCatalog(), enabled: local })
+  return local ? data : undefined
+}
+
 function post<T>(id: string, path: string, data: unknown, nodeId?: string) {
   return requestVia<T>(transportFor(nodeId), '/mcp-apps/' + encodeURIComponent(id) + '/' + path, {
     method: 'POST',

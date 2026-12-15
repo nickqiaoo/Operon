@@ -5,7 +5,8 @@
 // lists pendings via GET /ai/pending-approvals and resolves them through the
 // normal POST /permission-response path like every other approval surface.
 
-import { getChatHistoryService, getNotificationStorage } from './state.js'
+import { quietUntil } from '../quiet-hours.js'
+import { getChatHistoryService, getChatStorage, getNotificationStorage } from './state.js'
 import { notify, emitCounts } from '../notification-service.js'
 import { emitInboxEvent } from '../channel-bus.js'
 import { subscribePendingInput, type PendingApproval } from './chat-pending-input.js'
@@ -16,6 +17,9 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
   if (!storage) return
   const { toolName, origin } = approval
   const meta = getChatHistoryService()?.getChatMeta(chatId)
+  const worker = meta?.metadata?.externalAgent
+  const store = worker?.worker ? getChatStorage()?.coordinators : undefined
+  const quiet = store && worker && quietUntil(store, worker.parentChatId) !== undefined
   notify(storage, {
     kind: 'chat_needs_input',
     severity: 'action',
@@ -26,7 +30,7 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
     // the chat from "running" to "waiting on you", so only that one is worth a
     // phone push. The rest still refresh the inbox row (the tool name in it
     // should be current) with push suppressed.
-    push: firstPending,
+    push: firstPending && !quiet,
     title: meta?.title?.trim() || 'Workspace chat',
     // Name the sub-agent: this conversation launched a workflow and is now idle,
     // so an unattributed "waiting for approval" reads as if the chat itself were

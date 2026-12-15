@@ -31,6 +31,7 @@ interface PageLocation {
   kind: "page"
   main: Exclude<MainView, { kind: "workbench" }>
   scheduleJobId?: number | null
+  scheduleNodeId?: string
   pluginsView?: PluginsView
 }
 
@@ -74,7 +75,7 @@ export function currentLocation(): NavigationLocation {
     return {
       kind: "page",
       main: nav.main,
-      ...(nav.main.kind === "schedule" ? { scheduleJobId: nav.scheduleJobId } : {}),
+      ...(nav.main.kind === "schedule" ? { scheduleJobId: nav.scheduleJobId, scheduleNodeId: nav.scheduleNodeId } : {}),
       ...(nav.main.kind === "plugins" ? { pluginsView: nav.pluginsView } : {}),
     }
   }
@@ -97,12 +98,12 @@ export function locationKey(location: NavigationLocation): string {
   if (location.kind === "workbench") {
     return JSON.stringify(["w", location.nodeId, location.workspaceId, location.tabId])
   }
-  return JSON.stringify(["p", location.main, location.scheduleJobId ?? null, location.pluginsView ?? null])
+  return JSON.stringify(["p", location.main, location.scheduleNodeId, location.scheduleJobId ?? null, location.pluginsView ?? null])
 }
 
 function showPage(location: PageLocation): void {
   const nav = useNavigationStore.getState()
-  if (location.main.kind === "schedule") nav.selectSchedule(location.scheduleJobId ?? null)
+  if (location.main.kind === "schedule") nav.selectSchedule(location.scheduleJobId ?? null, location.scheduleNodeId)
   else if (location.main.kind === "plugins" && location.pluginsView) nav.selectPlugins(location.pluginsView)
   else nav.showMain(location.main)
 }

@@ -30,10 +30,15 @@ async function waitForAdmission(chatId: number): Promise<boolean> {
  */
 export async function deliverChatMessage(chatId: number, message: UIMessage, requestId = message.id,
   requestedMode: 'auto' | 'steer' | 'followup' = 'auto',
+  beforeDelivery?: () => void,
+  mark?: (mode: 'turn' | 'injection' | 'rejected') => void,
+  start?: (beforeSend: () => void) => Promise<void>,
 ): Promise<ChatDelivery> {
   const meta = getChatStorage()?.getChatMeta(chatId)
   if (!meta) throw new Error('Conversation not found')
   for (;;) {
+    // Admission may have waited for a different turn. Recheck a linked caller's authority.
+    beforeDelivery?.()
     if (isChatTurnStarting(chatId)) {
       if (!await waitForAdmission(chatId)) return { delivery: 'cancelled', requestId }
       continue
@@ -46,16 +51,19 @@ export async function deliverChatMessage(chatId: number, message: UIMessage, req
       const history = getChatStorage()?.getChatEntry(chatId)?.messages as UIMessage[] | undefined
       const owner = findLatestUserMessage((history ?? []).filter((item) => !(item.metadata as { steer?: boolean } | undefined)?.steer))
       const text = message.parts.filter((part) => part.type === 'text').map((part) => part.text).join('\n')
-      let result = await injectIntoChat(chatId, text, owner?.id, { message, expectedRequestId: request.requestId, mode })
+      let result = await injectIntoChat(chatId, text, owner?.id, { message, beforeSend: mark && (() => mark('injection')), expectedRequestId: request.requestId, mode })
       let deliveredMode = mode
       if (result.delivery === 'not-sent' && requestedMode === 'auto' && mode === 'steer' && session.runtime.followup) {
+        mark?.('rejected')
+        beforeDelivery?.()
         deliveredMode = 'followup'
-        result = await injectIntoChat(chatId, text, owner?.id, { message, expectedRequestId: request.requestId, mode: 'followup' })
+        result = await injectIntoChat(chatId, text, owner?.id, { message, beforeSend: mark && (() => mark('injection')), expectedRequestId: request.requestId, mode: 'followup' })
       }
       if (result.delivery !== 'not-sent') return {
         delivery: result.success ? deliveredMode === 'steer' ? 'injected' : 'followup' : result.delivery,
         requestId: request.requestId, ...(result.error ? { error: result.error } : {}),
       }
+      mark?.('rejected')
       if (requestedMode === 'auto' && isChatTurnBusy(chatId)) {
         if (!await waitForAdmission(chatId)) return { delivery: 'cancelled', requestId }
         continue
@@ -68,11 +76,24 @@ export async function deliverChatMessage(chatId: number, message: UIMessage, req
       continue
     }
     if (requestedMode !== 'auto') throw new Error(`No active execution for ${requestedMode}`)
+    if (start) {
+      try {
+        await start(() => mark?.('turn'))
+        return { delivery: 'started', requestId }
+      } catch (err) {
+        if (err instanceof ChatBusyError) continue
+        throw err
+      }
+    }
     try {
-      await runChatTurn({ chatId, requestId, messages: [message], providerId: meta.providerId, modelId: meta.model,
+      const scope = getChatStorage()?.coordinators?.storage?.getChatScope?.(chatId)
+      if (scope?.scopeKind === 'slack' || scope?.scopeKind === 'telegram') return { delivery: 'cancelled', requestId }
+      const profile = !scope || !mark ? undefined
+        : (await import('../channel/agent-orchestrator.js')).scopedTurnProfile(scope)
+      await runChatTurn({ ...profile, chatId, requestId, messages: [message], providerId: meta.providerId, modelId: meta.model,
         serviceTier: meta.metadata?.chatRuntimeOptions?.serviceTier === 'fast' ? 'fast' : undefined,
         modeId: meta.metadata?.modeId, thinkingLevel: meta.thinkingLevel, workspaceId: meta.workspaceId },
-      { userFacing: true, notifyInbox: true, admission: 'idle-only' })
+      { userFacing: true, notifyInbox: true, admission: 'idle-only', beforeSend: mark && (() => mark('turn')) })
     } catch (error) {
       if (error instanceof ChatBusyError) continue
       return { delivery: 'unknown', requestId,

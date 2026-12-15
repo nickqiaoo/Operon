@@ -28,7 +28,7 @@ export function rememberChatProvider(providerId: string): void {
   }
 }
 
-function lastChatProvider(): string | null {
+export function lastChatProvider(): string | null {
   try {
     return localStorage.getItem(LAST_PROVIDER_KEY)
   } catch {

@@ -178,7 +178,8 @@ export function useModelManagement(
   // Served from the shared query cache: every tab on the same provider reads
   // one entry, a settings save refreshes them all (`invalidateProviderQueries`),
   // and the copilot warm-up poll lives in the query's `refetchInterval`.
-  const { data: modelsData, refetch: refetchModels } = useProviderModels(providerId);
+  const modelsQuery = useProviderModels(providerId);
+  const { data: modelsData, refetch: refetchModels } = modelsQuery;
   // `refetch` ignores `enabled`: never fire it without a provider.
   const refetch = useCallback(() => { if (providerId) void refetchModels(); }, [providerId, refetchModels]);
 
@@ -337,6 +338,8 @@ export function useModelManagement(
     serviceTierOptions, currentServiceTier,
     thinkingEffortOptions, thinkingEffortValues,
     catalogPending,
+    modelsLoading: !!providerId && modelsQuery.isPending,
+    modelsFailed: modelsQuery.isLoadingError,
     setMode,
     setServiceTier, toggleFastMode,
     commands,

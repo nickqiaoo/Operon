@@ -1,4 +1,4 @@
-import type { IMProviderMode, IMProviderRecord, IMSource } from '../../types/im.js'
+import type { IMProviderRecord, IMSource } from '../../types/im.js'
 import type {
   AskChoiceOptions,
   ChannelRef,
@@ -35,7 +35,6 @@ export abstract class BaseIMProvider implements IMProvider {
 
   readonly instanceId: string
   readonly providerId: number
-  readonly mode: IMProviderMode
   readonly agentId: number | null
   readonly displayName: string
   selfUserId: string
@@ -48,7 +47,6 @@ export abstract class BaseIMProvider implements IMProvider {
   constructor(record: IMProviderRecord, capabilities: IMCapability[]) {
     this.instanceId = record.instanceId
     this.providerId = record.id
-    this.mode = record.mode
     this.agentId = record.agentId
     this.displayName = record.displayName
     this.selfUserId = record.selfUserId
@@ -57,7 +55,7 @@ export abstract class BaseIMProvider implements IMProvider {
     this.paginator = new ChoicePaginator()
   }
 
-  abstract start(): Promise<void>
+  abstract start(storage: import('../../storage/sqlite.js').SqliteStorage): Promise<void>
   abstract stop(): Promise<void>
 
   onEvent(handler: (ev: IMEvent) => void): () => void {
@@ -68,14 +66,8 @@ export abstract class BaseIMProvider implements IMProvider {
     }
   }
 
-  protected emit(ev: IMEvent): void {
-    for (const h of this.handlers) {
-      try {
-        h(ev)
-      } catch (err) {
-        console.error(`[${this.source}:${this.instanceId}] event handler error:`, err)
-      }
-    }
+  protected async emit(ev: IMEvent): Promise<void> {
+    for (const handler of this.handlers) await handler(ev)
   }
 
   abstract send(ref: ChannelRef, content: string, opts?: SendOptions): Promise<{ sourceTs: string }>

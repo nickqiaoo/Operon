@@ -279,13 +279,7 @@ export function buildMcpServersForCli(
   // Agent identity goes in the URL query string (not HTTP headers): some
   // MCP clients (notably the Python SDK used by kimi) silently drop server
   // entries that include a `headers` field they don't recognize.
-  if (options?.agentId && options.imBridge) {
-    servers['im_chat'] = {
-      type: 'http',
-      url: withApiToken(`http://127.0.0.1:${appPort}/api/im-chat-mcp?agentId=${options.agentId}`),
-    }
-    console.log(`[MCP] im_chat injected for agent ${options.agentId}`)
-  } else if (options?.agentId && options.projectId) {
+  if (options?.agentId && options.projectId) {
     // workspace_chat = agent-to-agent messaging within the project. Only for
     // channel/binding agents; a direct user chat (sourceChatId) is solo and has
     // no peers to message, so it gets taskboard but not workspace_chat.
@@ -293,7 +287,7 @@ export function buildMcpServersForCli(
       servers['workspace_chat'] = {
         type: 'http',
         url: withApiToken(
-          `http://127.0.0.1:${appPort}/api/workspace-chat-mcp?agentId=${options.agentId}&projectId=${options.projectId}` +
+          `http://127.0.0.1:${appPort}/api/workspace-chat-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}&projectId=${options.projectId}` +
           // The session's own channel: each channel has its own session, so
           // check_messages must not read (and mark read) another channel's.
           (options.channelId ? `&channelId=${options.channelId}` : '') +
@@ -305,7 +299,7 @@ export function buildMcpServersForCli(
     servers['taskboard'] = {
       type: 'http',
       url: withApiToken(
-        `http://127.0.0.1:${appPort}/api/task-board-mcp?agentId=${options.agentId}&projectId=${options.projectId}` +
+        `http://127.0.0.1:${appPort}/api/task-board-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}&projectId=${options.projectId}` +
         // Where the board's calls come from — derived server-side, never model-supplied. A channel
         // agent carries channelId; a direct user chat carries sourceChatId (mutually
         // exclusive). spec_start needs the chat: its results are delivered back there.

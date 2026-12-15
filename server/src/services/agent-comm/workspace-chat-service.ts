@@ -7,7 +7,7 @@ import type {
   SendMessageResult,
 } from './message-surface.js'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
 } from '../../storage/interface.js'
 import { publishChannelMessage } from '../channel-bus.js'
@@ -25,7 +25,7 @@ import {
   routeThreadMessage,
   type OpenThreadResult,
 } from '../channel/threads.js'
-import type { AgentBinding } from '../../types/agent-binding.js'
+import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { Agent, Channel, ChannelMessage, ChannelThreadStatus } from '../../types/channel.js'
 
 // ---- Helpers ----
@@ -54,7 +54,7 @@ function parseTarget(target: string): { channelName: string; threadRootId?: numb
 
 export class WorkspaceChatService implements AgentMessageSurface {
   constructor(
-    private readonly storage: ChannelStorageAdapter & AgentBindingStorageAdapter,
+    private readonly storage: ChannelStorageAdapter & ScopedChatStorageAdapter,
     private readonly projectId: number,
     /**
      * The channel the calling session belongs to (one session per channel).
@@ -95,12 +95,12 @@ export class WorkspaceChatService implements AgentMessageSurface {
   }
 
   /** The calling session's binding (its channel or thread session), when it has one. */
-  private sessionBinding(agentId: number): AgentBinding | null {
+  private sessionBinding(agentId: number): ScopedChat | null {
     if (this.sessionThreadRootId != null) {
-      return this.storage.getBindingByScope('thread', String(this.sessionThreadRootId), agentId)
+      return this.storage.findScopedChat('thread', String(this.sessionThreadRootId), agentId)
     }
     if (this.sessionChannelId != null) {
-      return this.storage.getBindingByScope('app', String(this.sessionChannelId), agentId)
+      return this.storage.findScopedChat('app', String(this.sessionChannelId), agentId)
     }
     return null
   }
@@ -144,13 +144,13 @@ export class WorkspaceChatService implements AgentMessageSurface {
       ? { kind: 'thread', channelId: channel.id, rootMessageId: root.id }
       : { kind: 'channel', channelId: channel.id }
     const gateBinding = session ?? (this.sessionChannelId == null && !root
-      ? this.storage.getBindingByScope('app', String(channel.id), agentId)
+      ? this.storage.findScopedChat('app', String(channel.id), agentId)
       : null)
     if (!force && this.isOwnStream(channel.id, root?.id ?? null) && gateBinding?.status === 'active') {
       const held = selectHeldMessages(unreadIn(this.storage, agentId, stream))
       if (held.length > 0) {
         // Showing them is reading them, exactly like check_messages.
-        markReadIn(this.storage, agentId, stream, held[held.length - 1].id)
+        markReadIn(this.storage, agentId, stream, held)
         // A nudge still waiting out its debounce would point at messages this
         // result already shows.
         if (gateBinding) cancelPeerNudge(gateBinding.id)
@@ -195,7 +195,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
       senderId: agentId,
       senderName,
       content,
-      senderBindingId: gateBinding?.id ?? null,
+      senderChatId: gateBinding?.id ?? null,
       attachments,
     })
 
@@ -230,9 +230,9 @@ export class WorkspaceChatService implements AgentMessageSurface {
       const channel = this.sessionChannel()
       if (!channel) return []
       const stream: SessionStream = { kind: 'thread', channelId: channel.id, rootMessageId: this.sessionThreadRootId }
-      const unread = unreadIn(this.storage, agentId, stream)
+      const unread = unreadIn(this.storage, agentId, stream).filter(m => !m.deferUntilNextTurn)
       if (unread.length === 0) return []
-      markReadIn(this.storage, agentId, stream, unread[unread.length - 1].id)
+      markReadIn(this.storage, agentId, stream, unread)
       return unread.map((m) => formatMessage(m, channel.name))
     }
 
@@ -246,10 +246,10 @@ export class WorkspaceChatService implements AgentMessageSurface {
       const members = this.storage.listMembers(channel.id)
       if (!members.some((m) => m.agentId === agentId)) continue
 
-      const unread = this.storage.getUnreadChannelMessages(agentId, channel.id)
+      const unread = this.storage.getUnreadChannelMessages(agentId, channel.id).filter(m => !m.deferUntilNextTurn)
       if (unread.length === 0) continue
 
-      this.storage.upsertCursor(agentId, 'app', String(channel.id), unread[unread.length - 1].id)
+      markReadIn(this.storage, agentId, {kind:'channel',channelId:channel.id}, unread)
 
       for (const msg of unread) {
         lines.push(formatMessage(msg, channel.name))
@@ -268,7 +268,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
   }): Promise<ReadHistoryResult> {
     const parsed = parseTarget(channel)
     const channelObj = this.getChannelByName(parsed.channelName)
-    if (!channelObj) return { messages: [], hasMore: false, lastReadSeq: 0 }
+    if (!channelObj) return { messages: [], hasMore: false }
     if (agentId != null) this.assertMember(channelObj, agentId)
 
     let messages: ChannelMessage[]
@@ -291,15 +291,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
       formatted: formatMessage(m, channelObj.name),
     }))
 
-    let lastReadSeq = 0
-    if (agentId) {
-      const cursor = parsed.threadRootId
-        ? this.storage.getCursor(agentId, 'thread', String(parsed.threadRootId))
-        : this.storage.getCursor(agentId, 'app', String(channelObj.id))
-      if (cursor) lastReadSeq = cursor.lastReadId
-    }
-
-    return { messages: formatted, hasMore, lastReadSeq }
+    return { messages: formatted, hasMore }
   }
 
   // ---- Threads ----
@@ -347,7 +339,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
       channel: channelObj,
       root: resolved.root,
       callerAgentId: agentId,
-      callerBindingId: this.storage.getBindingByScope('app', String(channelObj.id), agentId)?.id ?? null,
+      callerChatId: this.storage.findScopedChat('app', String(channelObj.id), agentId)?.id ?? null,
       ownerAgentId: ownerId,
       brief,
     })
@@ -380,7 +372,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
       thread,
       channel,
       agentId,
-      bindingId: this.sessionBinding(agentId)?.id ?? null,
+      executionChatId: this.sessionBinding(agentId)?.id ?? null,
       ...(status ? { status } : {}),
       ...(summary !== undefined ? { summary } : {}),
       ...(channelMessage ? { channelMessage } : {}),
@@ -402,7 +394,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
       const root = this.storage.getChannelMessage(t.rootMessageId)
       const owner = t.ownerAgentId != null ? `@${this.storage.getAgent(t.ownerAgentId)?.name ?? t.ownerAgentId}` : 'nobody'
       const running = this.storage
-        .listBindingsForScope('thread', String(t.rootMessageId))
+        .listChatsInScope('thread', String(t.rootMessageId))
         .filter((b) => b.status === 'active')
         .map((b) => `@${this.storage.getAgent(b.agentId)?.name ?? b.agentId}`)
       const excerpt = (root?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
@@ -421,7 +413,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
     // Running if any of its sessions in the project (channel or thread) is.
     const statusByAgent = new Map<number, 'active' | 'idle' | 'offline'>()
     for (const scopeKind of ['app', 'thread'] as const) {
-      for (const b of this.storage.listBindings({ scopeKind, projectId: this.projectId })) {
+      for (const b of this.storage.listScopedChats({ scopeKind, projectId: this.projectId })) {
         const cur = statusByAgent.get(b.agentId)
         if (b.status === 'active') statusByAgent.set(b.agentId, 'active')
         else if (b.status === 'idle' && cur !== 'active') statusByAgent.set(b.agentId, 'idle')
@@ -451,20 +443,20 @@ export class WorkspaceChatService implements AgentMessageSurface {
  * a project. No-op if the agent has no active app binding in that project.
  */
 export async function notifyAgent(
-  storage: AgentBindingStorageAdapter,
+  storage: ScopedChatStorageAdapter,
   agentId: number,
   projectId: number,
   notification: string,
 ): Promise<void> {
-  const bindings = storage.listBindings({
+  const bindings = storage.listScopedChats({
     scopeKind: 'app',
     agentId,
     projectId,
     status: 'active',
   })
   for (const b of bindings) {
-    if (b.activeChatId == null) continue
-    const receipt = await injectIntoChat(b.activeChatId, notification, undefined, { mode: 'auto' })
+    if (b.firstStartedAt == null) continue
+    const receipt = await injectIntoChat(b.id, notification, undefined, { mode: 'auto' })
     if (!receipt.success) console.warn('[workspace-chat] notification delivery', receipt.delivery, receipt.error)
   }
 }

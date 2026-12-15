@@ -1,10 +1,16 @@
-import { Fragment, useCallback, useEffect, useState } from "react"
+import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
+import { useNavigationStore } from "@/stores/navigation-store"
+import { useMachineBoards, boardKey } from "@/lib/machine-task-queries"
+import { LOCAL_NODE } from "@/lib/chat-ref"
+import { useLogicalProject } from "@/lib/coordinator-queries"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
+import { Fragment, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { ArrowLeft, Bot, Folder, Hash, ListFilter, Plus, Settings2 } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
-import { useChannelStore } from "@/stores/channel-store"
-import { useProjectStore } from "@/stores/project-store"
+import { ChannelScope } from "@/components/channel/ChannelScope"
+import { useScopedChannelStore } from "@/stores/channel-store"
 import { ChannelChat } from "@/components/channel/ChannelChat"
 import { ProjectAgentDialog } from "@/components/channel/AgentMenu"
 import { AgentManageDialog } from "@/components/channel/AgentManageDialog"
@@ -34,23 +40,7 @@ const DEFAULT_CONTROLS: TaskViewControls = {
   showArchived: false,
 }
 
-/**
- * Every project's tasks and channels on a phone — the single-column {@link BoardPage}.
- * The desktop's two sidebar entries are the two halves of a switch at the top;
- * the bar above narrows both to one project ({@link MobileApp} owns that filter).
- * Tasks show as a list (a board column at a time is too narrow a view); a channel
- * opens as a conversation pushed over the list, with a back.
- * Reuses {@link TasksPage} and {@link ChannelChat} unchanged.
- */
-export function MobileChannelScreen({
-  keyboardOpen = false,
-  projectFilter,
-  onProjectFilterChange,
-  openTaskId,
-  onDeepLinkConsumed,
-  onImmersiveChange,
-  onOpenChat,
-}: {
+type BoardProps = {
   /** Opens a conversation a task links to (a spec's agents and tickets). */
   onOpenChat?: (chat: SpecChatRef) => void
   /** Soft keyboard is up — the channel/thread composers lift above it. */
@@ -62,27 +52,91 @@ export function MobileChannelScreen({
   onProjectFilterChange: (projectId: number | null) => void
   /** Inbox deep-link: open this task's detail on the board. */
   openTaskId?: number | null
+  openTaskNode?: string
+  logicalProjectId?: string
+  projectNode?: string
   onDeepLinkConsumed?: () => void
+}
+
+type ChannelTarget = { nodeId?: string; channelId?: number; messageId?: number | null }
+
+export function MobileChannelScreen(props: BoardProps) {
+  const [section, setSection] = useState<Section>("tasks")
+  const [channel, setChannel] = useState<ChannelTarget>({})
+  const [channelProject, setChannelProject] = useState<number | null>(null)
+  const [machine, setMachine] = useState("all")
+  const [controls, setControls] = useState<TaskViewControls>(DEFAULT_CONTROLS)
+  const [task, setTask] = useState<{ id: number; nodeId?: string }>()
+  const machines = useMachineBoards(true)
+  const channels = section === "channels" && props.openTaskId == null && !props.logicalProjectId
+  const nodeId = channels ? channel.nodeId : undefined
+  const leave = () => setSection("tasks")
+  const selectChannel = (target: ChannelTarget) => {
+    if (target.nodeId !== channel.nodeId) setChannelProject(null)
+    setChannel(target)
+    setSection("channels")
+  }
+  const top = useMobileTopInset()
+  if (nodeId && !machines.boards.some(b => b.nodeId === nodeId && b.online)) {
+    return <div className="space-y-4 px-5" style={{ paddingTop: top }}>
+      <button className="h-12 text-tint" onClick={leave}>Back to tasks</button>
+      <p>This machine is offline.</p>
+      <button className="h-12 text-tint" onClick={() => selectChannel({})}>Switch to {machines.currentLabel ?? "this machine"}</button>
+    </div>
+  }
+  return <ChannelScope nodeId={nodeId} onExit={leave}>
+    <BoardContent {...props} machines={machines} section={channels ? "channels" : "tasks"}
+      machine={machine} setMachine={setMachine} controls={controls} setControls={setControls}
+      channel={channels ? channel : undefined} selectChannel={selectChannel} setSection={setSection}
+      projectFilter={channels ? channelProject : props.projectFilter}
+      onProjectFilterChange={channels ? setChannelProject : props.onProjectFilterChange}
+      openTaskId={props.openTaskId ?? task?.id} openTaskNode={props.openTaskId != null ? props.openTaskNode : task?.nodeId}
+      onChannelTask={id => { setTask({ id, nodeId }); leave() }}
+      onDeepLinkConsumed={() => { setTask(undefined); props.onDeepLinkConsumed?.() }}
+    />
+  </ChannelScope>
+}
+
+function BoardContent({
+  machines: { boards, currentLabel }, section, setSection, channel, selectChannel, onChannelTask,
+  machine, setMachine, controls, setControls,
+  keyboardOpen = false,
+  projectFilter,
+  onProjectFilterChange,
+  openTaskId, openTaskNode, logicalProjectId, projectNode,
+  onDeepLinkConsumed,
+  onImmersiveChange,
+  onOpenChat,
+}: BoardProps & {
+  machines: ReturnType<typeof useMachineBoards>
+  section: Section
+  setSection: (section: Section) => void
+  channel?: ChannelTarget
+  selectChannel: (target: ChannelTarget) => void
+  onChannelTask: (id: number) => void
+  machine: string
+  setMachine: (id: string) => void
+  controls: TaskViewControls
+  setControls: React.Dispatch<React.SetStateAction<TaskViewControls>>
 }) {
   const intl = useIntl()
-  const projects = useProjectStore((s) => s.projects)
+  const projects = useProjectStore(s => projectsOn(s, channel?.nodeId))
   const setActiveWorkspace = useProjectStore((s) => s.setActiveWorkspace)
   const loadTasks = useTaskStore((s) => s.load)
-  const openDetail = useTaskStore((s) => s.openDetail)
-  const taskDetailOpen = useTaskStore((s) => s.detail != null || s.detailPending != null)
-  // The tasks' grouping and filters: the desktop toolbar's, kept in the header's menu here.
-  const [controls, setControls] = useState<TaskViewControls>(DEFAULT_CONTROLS)
+  const [taskDetailOpen, setTaskDetailOpen] = useState(false)
+  const scoped = useLogicalProject(logicalProjectId ?? null, projectNode)
+  const linkedTaskIds = logicalProjectId ? new Set(scoped.data?.links.flatMap(({ target }) =>
+    target.kind === "task" && target.nodeId === scoped.data?.coordinatorRef.nodeId ? [target.id] : [])) : undefined
 
-  const channels = useChannelStore((s) => s.channels)
+  const channels = useScopedChannelStore((s) => s.channels)
   const unreadByChannel = useChannelUnreadMap()
-  const activeChannelId = useChannelStore((s) => s.activeChannelId)
-  const setActiveChannel = useChannelStore((s) => s.setActiveChannel)
-  const loadAgents = useChannelStore((s) => s.loadAgents)
-  const loadChannels = useChannelStore((s) => s.loadChannels)
-  const loadSessions = useChannelStore((s) => s.loadSessions)
-  const createChannel = useChannelStore((s) => s.createChannel)
+  const activeChannelId = useScopedChannelStore((s) => s.activeChannelId)
+  const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
+  const loadAgents = useScopedChannelStore((s) => s.loadAgents)
+  const loadChannels = useScopedChannelStore((s) => s.loadChannels)
+  const loadSessions = useScopedChannelStore((s) => s.loadSessions)
+  const createChannel = useScopedChannelStore((s) => s.createChannel)
 
-  const [section, setSection] = useState<Section>("tasks")
   // The agents the tasks are assigned to, pushed over either half.
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [manageAgents, setManageAgents] = useState(false)
@@ -91,10 +145,10 @@ export function MobileChannelScreen({
   // A new channel lives in a project: the filtered one, else picked in the sheet.
   const [newProjectId, setNewProjectId] = useState<number | null>(null)
   // Deep-link target forwarded to TasksPage.
-  const [pendingTaskId, setPendingTaskId] = useState<number | null>(null)
+  const [pendingTask, setPendingTask] = useState<{ id: number; nodeId?: string }>()
   const [channelFocus, setChannelFocus] = useState<number | null>(null)
   const [newTaskOpen, setNewTaskOpen] = useState(false)
-  const agents = useChannelStore((s) => s.agents)
+  const agents = useScopedChannelStore((s) => s.agents)
   const topInset = useMobileTopInset()
   const contentOffset = useMobileContentOffset()
   const contentBottom = useMobileContentBottom()
@@ -107,16 +161,15 @@ export function MobileChannelScreen({
   useEffect(() => () => onImmersiveChange?.(false), [onImmersiveChange])
 
   useEffect(() => {
-    setActiveChannel(null)
-    void Promise.all([loadAgents(), loadChannels(null), loadSessions(null), loadTasks(null)])
-  }, [loadAgents, loadChannels, loadSessions, loadTasks, setActiveChannel])
+    setActiveChannel(channel?.channelId ?? null)
+    setChannelFocus(channel?.messageId ?? null)
+    if (!channel?.nodeId) void Promise.all([loadAgents(), loadChannels(null), loadSessions(null), loadTasks(null)])
+  }, [loadAgents, loadChannels, loadSessions, loadTasks, setActiveChannel, channel])
 
-  // A task chip under a channel message: over to the tasks, its detail open.
-  const openTask = useCallback((taskId: number) => {
-    void openDetail(taskId)
+  const openTask = (id: number) => {
     setActiveChannel(null)
-    setSection("tasks")
-  }, [openDetail, setActiveChannel])
+    onChannelTask(id)
+  }
 
   // Deep-link: a task notification lands on the tasks, out from under any open
   // channel, and hands the target down to TasksPage. Declared after the load
@@ -127,36 +180,45 @@ export function MobileChannelScreen({
     setAgentsOpen(false)
     setManageAgents(false)
     setSection("tasks")
-    setPendingTaskId(openTaskId)
+    setPendingTask({ id: openTaskId, nodeId: openTaskNode })
     onDeepLinkConsumed?.()
-  }, [openTaskId, onDeepLinkConsumed, setActiveChannel])
+  }, [openTaskId, openTaskNode, onDeepLinkConsumed, setActiveChannel, setSection])
 
   // Android back / the iOS top bar's back pops one page at a time.
   useBackHandler(activeChannelId != null || agentsOpen || newTaskOpen, () => {
     if (newTaskOpen) setNewTaskOpen(false)
-    else if (activeChannelId != null) setActiveChannel(null)
+    else if (activeChannelId != null) { setActiveChannel(null); selectChannel({ nodeId: channel?.nodeId }) }
     else setAgentsOpen(false)
   })
 
-  const openWorkspace = (workspaceId: number) => {
-    const project = projects.find((p) => p.workspaces.some((w) => w.id === workspaceId))
-    if (project) setActiveWorkspace(workspaceId, project.id)
+  const openWorkspace = (workspaceId: number, nodeId = channel?.nodeId) => {
+    const project = projectsOn(useProjectStore.getState(), nodeId).find((p) => p.workspaces.some((w) => w.id === workspaceId))
+    if (project) setActiveWorkspace(workspaceId, project.id, nodeId)
   }
 
   if (newTaskOpen) {
-    return (
-      <MobileNewTaskPage
-        agents={agents}
-        defaultProjectId={projectFilter}
+    const cancel = () => setNewTaskOpen(false)
+    const initial = projectFilter != null ? LOCAL_NODE : machine === "all" ? undefined : machine
+    return <CreateOnMachine initial={initial} onClose={cancel}>{(nodeId) => {
+      const board = boards.find(b => b.nodeId === nodeId)
+      if (nodeId && !board?.online) return <div className="grid h-full place-content-center gap-3 text-center">
+        This machine is unavailable.
+        <button className="p-3 text-tint" onClick={cancel}>Back</button>
+      </div>
+      return <MobileNewTaskPage
+        nodeId={nodeId}
+        taskStore={board?.store}
+        agents={board?.agents ?? agents}
+        defaultProjectId={nodeId ? null : projectFilter}
         keyboardOpen={keyboardOpen}
-        onCancel={() => setNewTaskOpen(false)}
+        onCancel={cancel}
         onCreated={(id) => {
           setNewTaskOpen(false)
           setSection("tasks")
-          void openDetail(id)
+          setPendingTask({ id, nodeId })
         }}
       />
-    )
+    }}</CreateOnMachine>
   }
 
   // A channel is open → full-screen conversation. With the shell's bars gone the
@@ -174,7 +236,7 @@ export function MobileChannelScreen({
           <ChannelChat
             key={activeChannelId}
             channelId={activeChannelId}
-            onBack={() => setActiveChannel(null)}
+            onBack={() => { setActiveChannel(null); selectChannel({ nodeId: channel?.nodeId }) }}
             mobileKeyboardOpen={keyboardOpen}
             onOpenTask={openTask}
             focusMessageId={channelFocus}
@@ -311,7 +373,18 @@ export function MobileChannelScreen({
       ],
     },
   ]
+  if (section === "channels" && boards.length) menuNodes.unshift({
+    kind: "group", id: "channel-machine", label: "Machine", inline: true,
+    children: [choice("host:local", currentLabel ?? "This machine", !channel?.nodeId),
+      ...boards.filter(b => b.online).map(b => choice("host:" + b.nodeId, b.label, channel?.nodeId === b.nodeId))],
+  })
   if (section === "tasks") {
+    if (!logicalProjectId && boards.length) menuNodes.unshift({
+      kind: "group", id: "machines", label: "Machine", inline: true,
+      children: [choice("machine:all", "All machines", machine === "all"),
+        choice("machine:local", currentLabel ?? "This machine", machine === LOCAL_NODE),
+        ...boards.map(board => choice("machine:" + board.nodeId, board.label, machine === board.nodeId))],
+    })
     const all = (id: string, fallback: string) => intl.formatMessage({ id, defaultMessage: fallback })
     menuNodes.push({
       kind: "group",
@@ -333,7 +406,11 @@ export function MobileChannelScreen({
         submenu("assignee", intl.formatMessage({ id: "task.assignee", defaultMessage: "Assignee" }), [
           choice("assignee:all", all("task.toolbar.allAssignees", "All assignees"), controls.assignee === "all"),
           choice("assignee:unassigned", intl.formatMessage({ id: "task.unassigned", defaultMessage: "Unassigned" }), controls.assignee === "unassigned"),
-          ...agents.map((a) => choice(`assignee:${a.id}`, a.name, controls.assignee === String(a.id))),
+          ...agents.map((a) => choice("assignee:" + a.id, a.name, controls.assignee === String(a.id))),
+          ...boards.flatMap(b => b.agents.map(a => {
+            const key = boardKey(b.nodeId, a.id)
+            return choice("assignee:" + key, a.name + " · " + b.label, controls.assignee === key)
+          })),
         ]),
         choice("archived", intl.formatMessage({ id: "mobile.board.menu.showArchived", defaultMessage: "Show archived" }), controls.showArchived),
       ],
@@ -343,9 +420,17 @@ export function MobileChannelScreen({
   }
 
   const selectMenu = (id: string) => {
-    const [key, value = ""] = id.split(":")
-    if (key === "project") onProjectFilterChange(value === "all" ? null : Number(value))
-    else if (key === "groupBy") setControls((c) => ({ ...c, groupBy: value as GroupBy }))
+    const [key, ...parts] = id.split(":")
+    const value = parts.join(":")
+    if (key === "host") {
+      selectChannel({ nodeId: value === LOCAL_NODE ? undefined : value })
+    } else if (key === "machine") {
+      setMachine(id.slice("machine:".length))
+      onProjectFilterChange(null)
+    } else if (key === "project") {
+      if (section === "tasks") setMachine(value === "all" ? "all" : LOCAL_NODE)
+      onProjectFilterChange(value === "all" ? null : Number(value))
+    } else if (key === "groupBy") setControls((c) => ({ ...c, groupBy: value as GroupBy }))
     else if (key === "status" || key === "priority" || key === "assignee") setControls((c) => ({ ...c, [key]: value }))
     else if (key === "archived") setControls((c) => ({ ...c, showArchived: !c.showArchived }))
     else if (key === "agents") setAgentsOpen(true)
@@ -357,6 +442,12 @@ export function MobileChannelScreen({
           entry), then the filter menu, New for whichever half is showing, and the bell.
           An open task is a page pushed over the list: no header, just its own back row. */}
       {!showingTaskDetail && <MobileHeader
+        navigation={logicalProjectId ? {
+          title: scoped.data?.name ?? "Project tasks",
+          subtitle: "Tasks",
+          onBack: () => useNavigationStore.getState().showMain({ kind: "project", logicalProjectId, nodeId: projectNode }),
+          onTitlePress: () => useNavigationStore.getState().showMain({ kind: "project", logicalProjectId, nodeId: projectNode }),
+        } : undefined}
         segments={{
           items: [
             { id: "tasks", label: intl.formatMessage({ id: "mobile.board.tasks", defaultMessage: "Tasks" }) },
@@ -370,10 +461,10 @@ export function MobileChannelScreen({
           // Filled while anything narrows the list, so a short list explains itself.
           icon: <ListFilter className={cn("size-[18px]", filtering && "text-foreground")} />,
           symbol: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
-          nodes: menuNodes,
+          nodes: logicalProjectId ? menuNodes.filter(n => n.id !== "project" && n.id !== "agents") : menuNodes,
           onSelect: selectMenu,
         }}
-        actions={[{
+        actions={logicalProjectId ? [] : [{
           id: "manage-agents",
           label: intl.formatMessage({ id: "channel.manageAgents", defaultMessage: "Manage Agents" }),
           icon: <AgentStackIcon className="size-[18px]" />,
@@ -401,12 +492,18 @@ export function MobileChannelScreen({
             projectFilter={projectFilter}
             onOpenWorkspace={openWorkspace}
             onOpenChat={onOpenChat}
-            onOpenChannel={(channelId, messageId) => {
-              setChannelFocus(messageId)
-              setActiveChannel(channelId)
+            onOpenChannel={(channelId, messageId, nodeId) => {
+              selectChannel({ channelId, messageId, nodeId })
             }}
-            initialTaskId={pendingTaskId}
-            onInitialTaskConsumed={() => setPendingTaskId(null)}
+            initialTaskId={pendingTask?.id}
+            initialTaskNode={pendingTask?.nodeId}
+            onInitialTaskConsumed={() => setPendingTask(undefined)}
+            onDetailChange={setTaskDetailOpen}
+            boards={boards}
+            linkedTaskIds={linkedTaskIds}
+            pendingScope={!!logicalProjectId && scoped.isPending}
+            machine={logicalProjectId ? projectNode ?? LOCAL_NODE : projectFilter != null ? LOCAL_NODE : machine}
+            localLabel={currentLabel}
             initialView="list"
             showNewTask={false}
             controls={controls}
@@ -481,7 +578,7 @@ function AgentsPage({
   onOpenWorkspace: (workspaceId: number) => void
 }) {
   const intl = useIntl()
-  const agents = useChannelStore((s) => s.agents)
+  const agents = useScopedChannelStore((s) => s.agents)
   const topInset = useMobileTopInset()
   const contentBottom = useMobileContentBottom()
   const [detail, setDetail] = useState<Agent | null>(null)

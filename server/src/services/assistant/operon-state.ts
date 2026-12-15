@@ -21,6 +21,7 @@ export type OperonStateStorage = Pick<ProjectStorageAdapter, 'listProjects' | 'l
 
 /** The live state the app keeps in memory, separate so tests can stand in for it. */
 export interface OperonLiveState {
+  workspaceOnly?: boolean
   isBusy(chatId: number): boolean
   /** Every chat with a turn starting or running. */
   busy(): number[]
@@ -41,6 +42,8 @@ const appLiveState: OperonLiveState = {
     return { ...staged, ...unstaged }
   },
 }
+
+export const workspaceLiveState: OperonLiveState = { ...appLiveState, workspaceOnly: true }
 
 /** Kinds of chat that are not someone's conversation in a workspace. */
 const HIDDEN_CHAT_TYPES = new Set(['side', 'canvas', 'workflow-agent'])
@@ -79,7 +82,7 @@ export function createOperonState(storage: OperonStateStorage, live: OperonLiveS
     const result: LiveChat[] = []
     for (const chatId of new Set([...live.busy(), ...waiting.keys()])) {
       const meta = storage.getChatMeta(chatId)
-      if (!meta || HIDDEN_CHAT_TYPES.has(meta.tp)) continue
+      if (!meta || (live.workspaceOnly && meta.workspaceId == null) || HIDDEN_CHAT_TYPES.has(meta.tp)) continue
       result.push({ chatId, meta, pending: waiting.get(chatId) ?? [] })
     }
     return result.sort((a, b) => b.meta.updatedAt - a.meta.updatedAt)

@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { useIntl } from "react-intl"
 import {
@@ -18,11 +20,10 @@ import {
   Trash2,
 } from "lucide-react"
 import type { InstalledSkill, SkillInfo, SkillManagedBy, SkillScope } from "@/types/skill"
-import { api } from "@/lib/api"
 import { invalidateInstalledSkills, refreshAvailableSkills, useAvailableSkills, useInstalledSkills, useSkillDetail } from "@/lib/skill-queries"
 import { SkillIcon } from "@/components/icons/SkillIcon"
 import { openPluginsPage } from "@/lib/open-settings"
-import { useProjectStore, type Project } from "@/stores/project-store"
+import { projectsOn, useProjectStore, type Project } from "@/stores/project-store"
 import { AgentBadges, AgentChips } from "./AgentBadges"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -70,13 +71,16 @@ export function SkillsSettings({
   selection,
   onSelect,
 }: { selection?: SkillSelection | null; onSelect?: (skill: SkillSelection | null) => void } = {}) {
+  const api = useChatApi()
+  const queryClient = useQueryClient()
   const intl = useIntl()
   // Project scope targets the repository root, not the active worktree: a skill is a
   // property of the project, not of whichever branch happens to be checked out, and
   // the repo root is what can be committed and shared with the team. Any project can
   // be picked here; the active one is only where the choice starts.
-  const projects = useProjectStore((s) => s.projects)
-  const activeProjectId = useProjectStore((s) => s.activeProjectId)
+  const nodeId = useChatNodeId()
+  const projects = useProjectStore((s) => projectsOn(s, nodeId))
+  const activeProjectId = useProjectStore((s) => (s.activeNodeId ?? undefined) === nodeId ? s.activeProjectId : null)
   const [scope, setScope] = useState<SkillScope>("global")
   // Kept while the scope is Global too: it's the target of "install into project" there.
   const [scopeProjectId, setScopeProjectId] = useState<number | null>(activeProjectId)
@@ -118,7 +122,7 @@ export function SkillsSettings({
   }, [scope, projectPath])
 
   // Install / update / uninstall change every scope's shadow flags and the previews.
-  const loadInstalled = () => invalidateInstalledSkills()
+  const loadInstalled = () => invalidateInstalledSkills(queryClient)
 
   const handleLoadSource = () => {
     const trimmed = sourceInput.trim()
@@ -274,7 +278,7 @@ export function SkillsSettings({
   const refreshAll = () => {
     setError(null)
     void installedQuery.refetch()
-    void refreshAvailableSkills(source).catch(() => {
+    void refreshAvailableSkills(source, api, queryClient).catch(() => {
       // The query's own error state reports it.
     })
   }
@@ -390,6 +394,7 @@ export function SkillsSettings({
               title={intl.formatMessage({ id: "skill.installed.title", defaultMessage: "Installed" })}
               count={installedItems.length}
               loading={loadingInstalled}
+              failed={installedQuery.isLoadingError}
               empty={
                 scope === "project"
                   ? intl.formatMessage({
@@ -425,7 +430,8 @@ export function SkillsSettings({
                 />
               }
               count={libraryItems.length}
-              loading={loadingAvailable}
+              failed={availableQuery.isLoadingError}
+              loading={availableQuery.isPending}
               empty={intl.formatMessage({
                 id: "skill.browse.empty",
                 defaultMessage: "No skills found. Try a different source repository.",
@@ -585,6 +591,7 @@ function SkillSection({
   subtitle,
   count,
   loading,
+  failed,
   toolbar,
   empty,
   items,
@@ -604,6 +611,7 @@ function SkillSection({
   toolbar?: React.ReactNode
   count: number
   loading: boolean
+  failed: boolean
   empty: string
   items: SkillListItem[]
   scope: SkillScope
@@ -631,7 +639,7 @@ function SkillSection({
 
       {loading ? (
         <SkillListSkeleton />
-      ) : items.length === 0 ? (
+      ) : failed ? null : items.length === 0 ? (
         <div className="p-6 text-center text-xs text-muted-foreground">
           {count > 0 ? "No skills match the filter." : empty}
         </div>

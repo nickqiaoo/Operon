@@ -8,6 +8,7 @@ import { openPreviewFile, previewFilesOf } from "@/lib/workspace-preview-files"
 
 interface OpenWorkspaceFilePreviewOptions {
   line?: number
+  heading?: string
   /** Source directory for relative references and the preferred file tree root. */
   rootPath?: string
 }
@@ -27,7 +28,8 @@ const resolveActiveWorkspacePath = (
 ): { rootPath: string; absolutePath: string } | null => {
   const projectStore = useProjectStore.getState()
   const activeWorkspace = projectStore.getActiveWorkspace()
-  const source = sourceRoot ?? activeWorkspace?.worktreePath
+  const scope = useTabsStore.getState().coordinator
+  const source = sourceRoot ?? (scope ? scope.cwd : activeWorkspace?.worktreePath)
   const absolutePath = resolveCitationFile(source ?? null, filePath)
   if (!absolutePath || absolutePath === "/") return null
 
@@ -65,7 +67,7 @@ export function openWorkspaceFilePreview(
   )
   const line = options.line != null ? Math.max(1, Math.floor(options.line)) : undefined
   const gotoNonce =
-    line != null
+    line != null || options.heading
       ? existing?.payload.type === "workspace-browser"
         ? (existing.payload.gotoNonce ?? 0) + 1
         : 1
@@ -85,6 +87,7 @@ export function openWorkspaceFilePreview(
     selectedPath: absolutePath,
     ...files,
     ...(line != null ? { gotoLine: line, gotoNonce } : {}),
+    ...(options.heading ? { gotoHeading: options.heading, gotoNonce } : {}),
   }
   const title = basename(absolutePath)
 

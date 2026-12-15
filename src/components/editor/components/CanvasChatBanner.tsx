@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { openWorkflowApp } from '@/lib/mcp-app-navigation'
+import { useChatNodeId } from '@/lib/chat-api-context'
 import { queryClient } from "@/lib/query-client"
 import { canvasRunQuery } from "@/lib/canvas-workflow-queries"
 import { parseCanvasChatId } from '@/lib/canvas-utils'
@@ -13,6 +14,7 @@ interface CanvasChatBannerProps {
 }
 
 export function CanvasChatBanner({ chatId }: CanvasChatBannerProps) {
+  const nodeId = useChatNodeId()
   const canvasInfo = parseCanvasChatId(chatId)
 
   if (!canvasInfo) return null
@@ -24,7 +26,7 @@ export function CanvasChatBanner({ chatId }: CanvasChatBannerProps) {
           <LayoutDashboard className="h-3.5 w-3.5 text-brand" />
           <span><FormattedMessage id="editor.canvas.fromNode" defaultMessage="This conversation is from a workflow node." /></span>
         </div>
-        <Button
+        {!nodeId && <Button
           variant="ghost"
           size="sm"
           className="text-brand hover:text-brand hover:bg-brand-muted"
@@ -37,7 +39,7 @@ export function CanvasChatBanner({ chatId }: CanvasChatBannerProps) {
           }}
         >
           <FormattedMessage id="editor.canvas.viewInWorkflow" defaultMessage="View in Workflow" />
-        </Button>
+        </Button>}
       </div>
       <div className="text-xs text-muted-foreground/60 px-3">
         <FormattedMessage id="editor.canvas.continueHint" defaultMessage="You can continue the conversation here. Changes will not affect the workflow execution." />

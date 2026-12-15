@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-15
+
+### Added
+
+- Projects: turn any chat into a Project or add it to one, give it instructions and linked repositories, and run work in independent threads on any of your machines. The main conversation tracks progress, collects each thread's summary, file changes and PRs, and can hand follow-up work to a Task on the Board.
+- Bots: create reusable roles with their own model, private chat, files, memory, scheduled tasks and activity, and use them in projects, channels or direct chats. Any Bot can act as a personal assistant with heartbeat checks and quiet hours.
+- Connect a Bot to Slack or Telegram with a pairing code; private chats are isolated by default, and shared main conversation, workspaces, diffs and group chats are opt-in.
+- Webhook triggers on Bots and Projects: a signed public URL can notify the main conversation or start an independent thread, with pause, resume and clear-queue controls.
+- Dispatch confirmation form that lets you pick the Bot or Agent, model and reasoning effort per task, or skip parts, before work starts on a machine.
+- Focus now gathers pending approvals, running work and unread replies across all your machines on desktop and mobile, with new Focus, Projects and Bots tabs on iOS and Android.
+
+### Changed
+
+- The standalone Assistant page and its dedicated runtime are replaced by Bots. On upgrade, a configured Assistant becomes a Bot with its name, model, memory and daily notes; old chats, activity, approvals and plans are not carried over.
+- Channels, Board and Focus show work per machine, and chats are addressed directly instead of through agent bindings.
+
 ## [1.6.23] - 2026-12-14
 
 ### Added

@@ -1,5 +1,5 @@
 import type { Agent } from '../types/channel.js'
-import type { AgentBindingStorageAdapter, ChannelStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
+import type { ScopedChatStorageAdapter, ChannelStorageAdapter, ProjectStorageAdapter } from '../storage/interface.js'
 
 /** The name of the hidden agent a direct workspace chat speaks as on the task board. */
 export const WORKSPACE_ASSISTANT_NAME = 'Workspace Assistant'
@@ -27,13 +27,13 @@ export function getOrCreateWorkspaceAssistant(
 }
 
 export type WorkspaceChatContextStorage = Pick<ChannelStorageAdapter, 'getAgentByName' | 'createAgent'> &
-  Pick<ProjectStorageAdapter, 'getWorkspace'> & Pick<AgentBindingStorageAdapter, 'getBindingByActiveChatId'>
+  Pick<ProjectStorageAdapter, 'getWorkspace'> & Pick<ScopedChatStorageAdapter, 'getChatScope'>
 
 /** Resolve the actor for a user chat on both its first turn and a cold restore. */
 export function workspaceChatAgentContext(storage: WorkspaceChatContextStorage, chat: {
   chatId?: number; workspaceId?: number; providerId?: string; modelId?: string
 }) {
-  const binding = chat.chatId != null ? storage.getBindingByActiveChatId(chat.chatId) : null
+  const binding = chat.chatId != null ? storage.getChatScope(chat.chatId) : null
   if (binding?.scopeKind === 'task' && binding.projectId != null) {
     return { agentId: binding.agentId, projectId: binding.projectId }
   }

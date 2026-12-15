@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import { Hono } from 'hono'
-import type { AgentBindingStorageAdapter, ChatStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
+import type { ScopedChatStorageAdapter, ChatStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
 import type { CreateProjectInput, CreateWorkspaceInput, TaskChildSession, Workspace, WorkspaceChat, WorkspaceTask } from '../types/project.js'
 import type { Task } from '../types/task.js'
 import { specChatRef } from '../services/spec/chats.js'
@@ -10,7 +10,7 @@ import { provisionAutoWorkspace } from '../services/workspace-provision.js'
 import { streamSSE } from 'hono/streaming'
 import { onProjectTreeEvent } from '../services/channel-bus.js'
 
-export function projectRoutes(storage: ProjectStorageAdapter & AgentBindingStorageAdapter & ChatStorageAdapter & TaskStorageAdapter) {
+export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorageAdapter & ChatStorageAdapter & TaskStorageAdapter) {
   const router = new Hono()
 
   // ---- Project tree changes (SSE), served on /api/events as `projects` ----
@@ -45,7 +45,7 @@ export function projectRoutes(storage: ProjectStorageAdapter & AgentBindingStora
   // its chat, its coordinator's session, and the tickets that already landed.
   const specExtras = (t: Task): Pick<WorkspaceTask, 'sourceChat' | 'coordinatorChat' | 'finishedTickets'> => {
     const specWs = t.workspaceId ?? null
-    const coordinator = t.bindingId != null ? storage.getBinding(t.bindingId) : null
+    const coordinator = t.executionChatId != null ? storage.getScopedChat(t.executionChatId) : null
     const finishedTickets: NonNullable<WorkspaceTask['finishedTickets']> = []
     for (const entry of storage.specRunGet(t.id)?.build ?? []) {
       const child = storage.taskGet(entry.taskId)
@@ -55,14 +55,14 @@ export function projectRoutes(storage: ProjectStorageAdapter & AgentBindingStora
     }
     return {
       sourceChat: chatOf(t.sourceChatId, null),
-      coordinatorChat: coordinator?.scopeKind === 'task' && coordinator.scopeKey === String(t.id) ? chatOf(coordinator.activeChatId, specWs) : null,
+      coordinatorChat: coordinator?.scopeKind === 'task' && coordinator.scopeKey === String(t.id) ? chatOf(coordinator.id, specWs) : null,
       finishedTickets,
     }
   }
   // Sub-tasks whose session nests under their parent task's session in the tree.
   const taskChildrenOf = (tasks: Task[]): TaskChildSession[] => {
     const byId = new Map(tasks.map((t) => [t.id, t]))
-    const chatIdOf = (t: Task) => (t.bindingId != null ? storage.getBinding(t.bindingId)?.activeChatId ?? null : null)
+    const chatIdOf = (t: Task) => (t.executionChatId != null ? storage.getScopedChat(t.executionChatId)?.id ?? null : null)
     const out: TaskChildSession[] = []
     for (const t of tasks) {
       const parent = t.parentTaskId != null ? byId.get(t.parentTaskId) : undefined
@@ -93,8 +93,8 @@ export function projectRoutes(storage: ProjectStorageAdapter & AgentBindingStora
     for (const t of storage.taskList({ projectId, includeArchived: true })) {
       // A shared-mode task works in a workspace it does not own.
       if (t.workspaceId == null || t.workspaceMode === 'shared') continue
-      const binding = t.bindingId != null ? storage.getBinding(t.bindingId) : null
-      const chat = chatOf(binding?.activeChatId, t.workspaceId)
+      const binding = t.executionChatId != null ? storage.getScopedChat(t.executionChatId) : null
+      const chat = chatOf(binding?.id, t.workspaceId)
       owners.set(t.workspaceId, {
         id: t.id,
         number: t.number,
@@ -233,14 +233,14 @@ export function projectRoutes(storage: ProjectStorageAdapter & AgentBindingStora
     const workspace = storage.getWorkspace(id)
     if (!workspace) return c.json({ error: 'Not found' }, 404)
     const sessions = storage
-      .listBindings({ scopeKind: 'task', projectId: workspace.projectId })
-      .filter((binding) => binding.workspaceId === id && binding.activeChatId != null)
+      .listScopedChats({ scopeKind: 'task', projectId: workspace.projectId })
+      .filter((binding) => binding.workspaceId === id && binding.firstStartedAt != null)
       // Only tasks still under way. A finished task keeps its binding (and, in
       // 'shared' mode, its workspace is often main), so without this every
       // launch reopened tabs for long-done tasks the user had closed.
       .filter((binding) => storage.taskGet(Number(binding.scopeKey))?.status === 'in_progress')
       .map((binding) => {
-        const chatId = binding.activeChatId!
+        const chatId = binding.id!
         const meta = storage.getChatMeta(chatId)
         return { chatId, title: meta?.title ?? null, providerId: meta?.providerId ?? null }
       })

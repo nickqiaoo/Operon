@@ -1,0 +1,260 @@
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useIntl } from "react-intl"
+import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
+import { useChatRunningStore } from "@/stores/chat-running-store"
+import { useInboxStore } from "@/stores/inbox-store"
+import { useEditorStore } from "@/stores/editor-store"
+import { useNavigationStore } from "@/stores/navigation-store"
+import { useProjectStore } from "@/stores/project-store"
+import type { InboxEvent, Notification } from "@/types/notification"
+import { apiOn, onNode } from "./chat-api-context"
+import { ApiError } from "./api-client"
+import { chatTabId, nodeChatIds, nodeEntries, nodeKeyOf } from "./chat-ref"
+import { watchChatStatus } from "./chat-status-events"
+import { delegationMachinesQuery } from "./delegation-queries"
+import { subscribeEvents } from "./event-stream"
+import { inboxKeys } from "./inbox-queries"
+import { chatHistoryKeys } from "./chat-queries"
+import { findWorkspace } from "./workspace-nav"
+import { buildActiveEntries, unreadNotificationIds, type ActiveEntry } from "./active-conversations"
+
+const focusKey = (nodeId: string | undefined, key: string) => nodeId ? nodeId + "/" + key : key
+const unreadKey = (nodeId: string) => onNode(inboxKeys.unread(), nodeId)
+
+/** The existing stream hub shares one connection per machine with open chat tabs. */
+type Watch = { close: () => void; users: number }
+const watches = new WeakMap<QueryClient, Map<string, Watch>>()
+
+export function watchFocusNode(client: QueryClient, nodeId: string) {
+  const nodes = watches.get(client) ?? new Map<string, Watch>()
+  watches.set(client, nodes)
+  const watch = nodes.get(nodeId) ?? { users: 0, close: startWatch(client, nodeId) }
+  nodes.set(nodeId, watch)
+  watch.users++
+  return () => {
+    if (--watch.users === 0) {
+      nodes.delete(nodeId)
+      watch.close()
+    }
+  }
+}
+
+function startWatch(client: QueryClient, nodeId: string) {
+  const release = watchChatStatus(nodeId)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const refresh = () => {
+    if (timer) return
+    timer = setTimeout(() => {
+      timer = undefined
+      void client.invalidateQueries({ queryKey: unreadKey(nodeId), exact: true })
+      void client.invalidateQueries({ queryKey: onNode(chatHistoryKeys.recent(), nodeId) })
+    }, 150)
+  }
+  const subscription = subscribeEvents<InboxEvent>("inbox", {
+    onOpen: refresh,
+    onEvent: event => {
+      if (event.type !== "counts" && event.type !== "channel_unread") refresh()
+    },
+  }, nodeId)
+  return () => {
+    clearTimeout(timer)
+    subscription.close()
+    release()
+  }
+}
+
+const PAGE_SIZE = 30
+export function useDesktopFocus(local: ActiveEntry[]) {
+  const [pages, setPages] = useState(1)
+  const snapshots = useRef(new Map<string, ActiveEntry[]>())
+  const intl = useIntl()
+  const client = useQueryClient()
+  const { data, isError, isPending } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
+  const peers = useMemo(() => (data?.machines ?? []).filter(m =>
+    !m.current && m.paired !== false && m.nodeId && m.nodeId !== "local"), [data])
+  const host = data?.machines.find(m => m.current)?.label ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })
+  // Dropping the last chat-status watcher clears that node's running and pending
+  // stores. Reconcile just the changed peers so other machines keep their state.
+  const subscriptions = useRef(new Map<string, () => void>())
+  useEffect(() => {
+    const current = subscriptions.current
+    return () => {
+      current.forEach(close => close())
+      current.clear()
+    }
+  }, [client])
+  useEffect(() => {
+    const current = subscriptions.current
+    const online = new Set(peers.filter(p => p.online && !isError).map(p => p.nodeId))
+    for (const [id, close] of current) {
+      if (online.has(id)) continue
+      current.delete(id)
+      close()
+    }
+    for (const id of online) if (!current.has(id)) current.set(id, watchFocusNode(client, id))
+  }, [client, peers, isError])
+
+  const pending = useChatPendingInputStore(s => s.pendingByChat)
+  const running = useChatRunningStore(s => s.runningChats)
+  const unread = useQueries({ queries: peers.map(({ nodeId, online }) => ({
+    queryKey: unreadKey(nodeId),
+    queryFn: async () => (await apiOn(nodeId).inboxList({ unreadOnly: true, limit: 100 })).notifications,
+    enabled: online && !isError, retry: false, staleTime: 15_000, refetchInterval: 60_000,
+  })) })
+  const recent = useQueries({ queries: peers.flatMap(({ nodeId, online }) => Array.from({ length: pages }, (_, page) => ({
+    queryKey: [...onNode(chatHistoryKeys.recent(), nodeId), page],
+    queryFn: () => apiOn(nodeId).chatHistoryList(undefined, "chat", { limit: PAGE_SIZE, offset: page * PAGE_SIZE }),
+    enabled: online && !isError, retry: false, staleTime: 15_000, refetchInterval: page ? false as const : 60_000,
+  }))) })
+  let hasMore = false
+
+  const rows: ActiveEntry[] = []
+  // Bot and project home chats are registered as side tabs. A pending request
+  // can arrive before the machine provides a title in history or notifications.
+  const fallbackTitle = (chatId: number, nodeId?: string) => {
+    const id = chatTabId({ chatId, nodeId })
+    const editor = useEditorStore.getState()
+    const title = editor.tabs.find(tab => tab.id === id)?.title
+    if (title) return title
+    for (const bucket of Object.values(editor.workspaceStates)) {
+      const name = bucket.tabs.find(tab => tab.id === id)?.title
+      if (name) return name
+    }
+    return intl.formatMessage({ id: "project.context.chat", defaultMessage: "Chat #{id}" }, { id: chatId })
+  }
+  const add = (entries: ActiveEntry[], machine: string, nodeId?: string, offline = false, syncedAt?: number) => {
+    // A pending child may have no ordinary chat-history row or unread notification.
+    // Keep it independently actionable even after Mark all read.
+    const byChat = nodeEntries(pending, nodeKeyOf(nodeId))
+    const working = nodeChatIds(running, nodeKeyOf(nodeId))
+    for (const entry of entries) {
+      if (entry.chatId != null) {
+        byChat.delete(entry.chatId)
+        working.delete(entry.chatId)
+      }
+      rows.push({ ...entry, nodeId, machine, offline, syncedAt, key: focusKey(nodeId, entry.key) })
+    }
+    if (nodeId) for (const chatId of working) {
+      if (byChat.has(chatId)) continue
+      rows.push({
+        key: focusKey(nodeId, `chat:${chatId}`), nodeId, chatId, machine, offline, syncedAt, group: "running",
+        title: fallbackTitle(chatId, nodeId),
+        at: syncedAt ?? 0, workspaceId: null, projectId: null,
+      })
+    }
+    for (const [chatId, requests] of byChat) {
+      if (!requests.length) continue
+      rows.push({
+        key: focusKey(nodeId, `chat:${chatId}`), nodeId, chatId, machine, offline, syncedAt, group: "needs",
+        title: fallbackTitle(chatId, nodeId),
+        at: Math.max(...requests.map(r => r.requestedAt)), workspaceId: null, projectId: null,
+      })
+    }
+  }
+  add(local, host)
+  peers.forEach((peer, i) => {
+    const { nodeId, label } = peer
+    const history = recent.slice(i * pages, (i + 1) * pages)
+    const offline = !peer.online || isError || unread[i].isError || history[0].isError
+    if (offline) {
+      const snapshot = snapshots.current.get(nodeId)
+      if (snapshot) {
+        rows.push(...snapshot.map(row => ({ ...row, offline: true })))
+        return
+      }
+    }
+    if (!offline && history.at(-1)?.data?.length === PAGE_SIZE) hasMore = true
+    const entries = buildActiveEntries({
+      recentChats: history.flatMap(page => page.data ?? []), unread: unread[i].data ?? [],
+      pendingChatIds: new Set(nodeEntries(pending, nodeId).keys()), runningChatIds: nodeChatIds(running, nodeId),
+      buckets: [], streamingTabIds: new Set(), unseenTabIds: new Set(), projectOfWorkspace: () => null,
+      includeInfo: true, recentLimit: PAGE_SIZE * pages,
+    })
+    add(entries, label, nodeId, offline, unread[i].dataUpdatedAt)
+  })
+  useEffect(() => {
+    const live = new Set(peers.map(p => p.nodeId))
+    for (const id of snapshots.current.keys()) if (!live.has(id)) snapshots.current.delete(id)
+    for (const peer of peers) {
+      const entries = rows.filter(row => row.nodeId === peer.nodeId)
+      if (peer.online && !isError && !entries.some(entry => entry.offline)) snapshots.current.set(peer.nodeId, entries)
+    }
+  })
+  return { rows, multiple: peers.length > 0, hasMore, loading: isPending || unread.some(q => q.isLoading) || recent.some(q => q.isLoading),
+    loadMore: () => setPages(count => count + 1) }
+}
+
+export function notificationsByMachine(entries: ActiveEntry[]) {
+  const groups = new Map<string | undefined, number[]>()
+  for (const entry of entries) {
+    if (entry.offline) continue
+    const ids = unreadNotificationIds([entry])
+    if (!ids.length) continue
+    const existing = groups.get(entry.nodeId)
+    if (existing) existing.push(...ids)
+    else groups.set(entry.nodeId, ids)
+  }
+  return groups
+}
+
+export async function readFocusNotifications(client: QueryClient, nodeId: string | undefined, ids: number[]) {
+  if (!ids.length) return
+  if (!nodeId) return useInboxStore.getState().markRead(ids)
+  await apiOn(nodeId).inboxMarkRead({ ids })
+  client.setQueryData<Notification[]>(unreadKey(nodeId), previous => previous?.filter(n => !ids.includes(n.id)))
+}
+
+export async function focusChatOwner(chatId: number, nodeId?: string) {
+  const api = apiOn(nodeId)
+  const { owner } = await api.coordinatorOwner(chatId).catch(error => {
+    // Older nodes have ordinary conversations but no coordinator lookup.
+    if (error instanceof ApiError && error.status === 404) return { owner: null }
+    throw error
+  })
+  return owner
+}
+
+/** Resolve a coordinator without opening or creating a Bot home chat. */
+export async function openFocusChat(entry: ActiveEntry, openLocal: (entry: ActiveEntry) => void) {
+  const { chatId, nodeId } = entry
+  if (entry.offline) return
+  const nav = useNavigationStore.getState()
+  const before = nav.main
+  const current = () => before === useNavigationStore.getState().main
+  if (entry.notification?.taskId != null && nodeId) {
+    nav.showMain({ kind: "board", view: "board", nodeId }, entry.notification.taskId)
+    return
+  }
+  if (chatId == null || entry.notification?.taskId != null) {
+    if (!nodeId) openLocal(entry)
+    return
+  }
+  const owner = await focusChatOwner(chatId, nodeId)
+  if (!current()) return false
+  if (owner) {
+    nav.showMain({ ...owner, nodeId })
+    return
+  }
+  if (!nodeId) {
+    openLocal(entry)
+    return
+  }
+
+  const api = apiOn(nodeId)
+  const ref = { nodeId, chatId }
+  const existing = useEditorStore.getState().findChatTab(ref)
+  const workspaceId = existing ? existing.workspaceId : entry.workspaceId ?? (await api.chatHistoryGet(chatId, { limit: 1 })).workspaceId
+  if (!current()) return false
+  if (workspaceId != null) {
+    if (!findWorkspace(workspaceId, nodeId)) await useProjectStore.getState().loadRemoteProjects(nodeId)
+    if (!current()) return false
+    const workspace = findWorkspace(workspaceId, nodeId)
+    if (!workspace) throw new Error("workspace_unavailable")
+    useProjectStore.getState().setActiveWorkspace(workspaceId, workspace.projectId, nodeId)
+  } else {
+    useProjectStore.getState().setActiveWorkspace(null)
+  }
+  nav.showWorkbench()
+  useEditorStore.getState().openChatTab(existing?.tabId ?? chatTabId(ref), entry.title, undefined, entry.providerId)
+}

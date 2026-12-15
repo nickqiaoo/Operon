@@ -1,5 +1,7 @@
+import { CoordinatorSlot } from "@/components/coordinator/CoordinatorPanels"
 import { AppEntry } from "@/components/mcp-apps/AppEntry"
 import { BrowserTab } from "../content/BrowserTab"
+import { SnapshotReview } from "@/components/logical-project/DeliveryDiff"
 import { ReviewTab } from "../content/ReviewTab"
 import { SideChatTab } from "../content/SideChatTab"
 import { TerminalTab } from "../content/TerminalTab"
@@ -33,6 +35,8 @@ interface TabContentProps {
  */
 export function TabContent({ panelId, tab, isActive }: TabContentProps) {
   switch (tab.payload.type) {
+    case "coordinator":
+      return <CoordinatorSlot section={tab.payload.section} active={isActive} />
     case "workspace-browser":
       return (
         <WorkspaceBrowserTab
@@ -43,10 +47,12 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
           openPaths={tab.payload.openPaths}
           recentPaths={tab.payload.recentPaths}
           gotoLine={tab.payload.gotoLine}
+          gotoHeading={tab.payload.gotoHeading}
           gotoNonce={tab.payload.gotoNonce}
         />
       )
     case "review":
+      if (tab.payload.source) return <SnapshotReview source={tab.payload.source} />
       return <ReviewTab tabId={tab.tabId} rootPath={tab.payload.rootPath} />
     case "side-chat":
       return (
@@ -77,6 +83,7 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
         />
       )
     case "mcp-app":
+      if (tab.payload.nodeId) return <div className="p-4 text-sm text-muted-foreground">MCP Apps can only open on the local machine.</div>
       return <AppEntry selection={tab.payload} location="thread" isActive={isActive} />
     case "workflow":
       return <WorkflowTab />

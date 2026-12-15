@@ -1,0 +1,162 @@
+import { useState } from "react"
+import { useIntl, type IntlShape } from "react-intl"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { CalendarClock, ChevronRight, Plus, Play, Trash2 } from "lucide-react"
+import type { BotSchedule, BotScheduleAction, BotScheduleInput } from "@shared/coordinators"
+import { FIELD_LABEL, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
+import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
+import { coordinatorErrorMessage, coordinatorKeys } from "@/lib/coordinator-queries"
+import { Triggers } from "./Triggers"
+import { BotHeartbeatEditor } from "./BotHeartbeatEditor"
+
+const weekdays = [1, 2, 3, 4, 5, 6, 0]
+const dayName = (intl: IntlShape, day: number) => intl.formatDate(new Date(2024, 0, 7 + day), { weekday: "short" })
+function editable({ id, name, prompt, days, time, enabled, revision }: BotScheduleInput): BotScheduleInput {
+  return { id, name, prompt, days, time, enabled, revision }
+}
+
+export function BotSchedules({ chatId, onActivity }: { chatId: number; onActivity: (id: number) => void }) {
+  const intl = useIntl()
+  const api = useChatApi()
+  const nodeId = useChatNodeId()
+  const client = useQueryClient()
+  const key = onNode([...coordinatorKeys.all, "schedules", chatId], nodeId)
+  const query = useQuery({ queryKey: key, queryFn: () => api.botSchedules(chatId), refetchInterval: 30000, retry: false })
+  const [draft, setDraft] = useState<BotScheduleInput>()
+  const [deleting, setDeleting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const items = query.data?.items ?? []
+  const current = items.find(item => item.id === draft?.id)
+  const title = intl.formatMessage({ id: "bots.schedules", defaultMessage: "Scheduled tasks" })
+  const create = intl.formatMessage({ id: "bots.newSchedule", defaultMessage: "New scheduled task" })
+  function open(item?: BotSchedule) {
+    setError(undefined)
+    setDeleting(false)
+    setDraft(item ? editable(item) : { revision: 0, name: "", prompt: "", enabled: true, time: "09:00", days: weekdays.slice(0, 5) })
+  }
+  async function change(action: BotScheduleAction) {
+    if (busy) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      client.setQueryData(key, await api.changeBotSchedule(chatId, action))
+      setDraft(undefined)
+    } catch (e) {
+      setError(coordinatorErrorMessage(intl, e))
+    } finally {
+      setBusy(false)
+      void query.refetch()
+    }
+  }
+  return <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pb-4" data-testid="bot-schedules">
+    <BotHeartbeatEditor chatId={chatId} />
+    <section aria-label={title} className="py-3">
+      <div className="flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold">
+          {title}
+          {query.data && <span className="text-xs font-normal tabular-nums text-muted-foreground">{items.length}</span>}
+        </h3>
+        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" aria-label={create} title={create}
+          disabled={!query.data || busy} onClick={() => open()}><Plus className="size-4" /></Button>
+      </div>
+      {(query.error || (!draft && error)) && <div role="alert" className="text-xs text-destructive">
+        {error ?? coordinatorErrorMessage(intl, query.error)}
+        <Button variant="ghost" size="sm" onClick={() => { setError(undefined); void query.refetch() }}>
+          {intl.formatMessage({ id: "common.retry", defaultMessage: "Retry" })}
+        </Button>
+      </div>}
+      {query.data && !items.length && <p className="mt-1 text-xs leading-5 text-muted-foreground">
+        {intl.formatMessage({ id: "bots.scheduleEmpty", defaultMessage: "Ask this bot to set up a recurring task, or use + to add one." })}
+      </p>}
+      {items.map(item => <div key={item.id} className="mt-2 flex items-center gap-2">
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-2 text-left hover:bg-row-hover" onClick={() => open(item)}>
+          <span className="grid size-6 shrink-0 place-items-center"><CalendarClock className="size-4 text-muted-foreground" /></span>
+          <span className="min-w-0 flex-1 space-y-0.5">
+            <span className="block truncate text-[13px] font-medium">{item.name}</span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {item.time} · {item.days.length === 7 ? intl.formatMessage({ id: "schedule.everyDay", defaultMessage: "Every day" })
+                : weekdays.filter(day => item.days.includes(day)).map(day => dayName(intl, day)).join(" ")}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
+              {item.running ? intl.formatMessage({ id: "assistant.schedule.running", defaultMessage: "Running…" })
+                : item.enabled && item.nextRunAt ? intl.formatMessage({ id: "bots.nextRun", defaultMessage: "Next run {time}" },
+                  { time: new Date(item.nextRunAt).toLocaleString(intl.locale) })
+                : intl.formatMessage({ id: "assistant.schedule.paused", defaultMessage: "Paused" })}
+            </span>
+            {item.error && <span className="block truncate text-xs text-destructive" title={item.error}>{item.error}</span>}
+          </span>
+        </button>
+        <Switch aria-label={item.name} checked={item.enabled} disabled={busy}
+          onCheckedChange={enabled => void change({ action: "save", input: { ...editable(item), enabled } })} />
+      </div>)}
+    </section>
+    <section className="py-3">
+      <Triggers chatId={chatId} nodeId={nodeId} />
+    </section>
+    <Dialog open={!!draft} onOpenChange={open => { if (!open && !busy) { setDraft(undefined); setError(undefined) } }}>
+      {draft && <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{draft.id ? intl.formatMessage({ id: "bots.editSchedule", defaultMessage: "Edit scheduled task" }) : create}</DialogTitle>
+          <DialogDescription>{intl.formatMessage({ id: "bots.scheduleHint", defaultMessage: "Runs in this bot’s workspace using its machine’s local time. Results appear in Activity." })}</DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4 text-sm" onSubmit={e => {
+          e.preventDefault()
+          if (!deleting && draft.days.length) void change({ action: "save", input: draft })
+        }}>
+          <fieldset disabled={busy || deleting} className="space-y-3">
+            <label className="block space-y-1.5">
+              <span className={FIELD_LABEL}>{intl.formatMessage({ id: "bots.scheduleName", defaultMessage: "Task name" })}</span>
+              <Input className={FIELD_SURFACE} required maxLength={120} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+            </label>
+            <label className="block space-y-1.5">
+              <span className={FIELD_LABEL}>{intl.formatMessage({ id: "bots.schedulePrompt", defaultMessage: "What should this bot do?" })}</span>
+              <Textarea className={FIELD_TEXTAREA} required maxLength={16000} rows={4} value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {weekdays.map(day => <Button key={day} size="sm" type="button" className="h-8 flex-1 px-2"
+                aria-pressed={draft.days.includes(day)} variant={draft.days.includes(day) ? "secondary" : "ghost"}
+                onClick={() => setDraft({ ...draft, days: draft.days.includes(day) ? draft.days.filter(d => d !== day) : [...draft.days, day] })}>
+                {dayName(intl, day)}
+              </Button>)}
+            </div>
+            <label className="flex items-center justify-between gap-2">
+              {intl.formatMessage({ id: "bots.scheduleTime", defaultMessage: "Run at" })}
+              <Input className={`${FIELD_SURFACE} w-32`} type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
+            </label>
+          </fieldset>
+          {current?.lastChatId && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {
+            setDraft(undefined)
+            onActivity(current.lastChatId!)
+          }}>{intl.formatMessage({ id: "bots.openRun", defaultMessage: "View latest run" })}<ChevronRight className="size-4" /></Button>}
+          {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+          {deleting && <p>{intl.formatMessage({ id: "bots.deleteSchedule", defaultMessage: "Delete this scheduled task?" })}</p>}
+          <DialogFooter>
+            {draft.id && !deleting && <div className="mr-auto flex items-center gap-1">
+              <Button type="button" variant="ghost" size="icon" disabled={busy || current?.running} onClick={() => setDeleting(true)}
+                aria-label={intl.formatMessage({ id: "assistant.schedule.delete", defaultMessage: "Delete" })}><Trash2 className="size-4" /></Button>
+              <Button type="button" variant="ghost" disabled={busy || current?.running || JSON.stringify(draft) !== JSON.stringify(current && editable(current))}
+                onClick={() => void change({ action: "run", id: draft.id!, revision: draft.revision })}>
+                <Play className="size-3.5" />{intl.formatMessage({ id: "assistant.schedule.runNow", defaultMessage: "Run now" })}
+              </Button>
+            </div>}
+            <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (deleting) setDeleting(false); else { setDraft(undefined); setError(undefined) } }}>
+              {intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}
+            </Button>
+            {deleting ? <Button type="button" variant="destructive" disabled={busy}
+              onClick={() => void change({ action: "delete", id: draft.id!, revision: draft.revision })}>
+              {intl.formatMessage({ id: "assistant.schedule.delete", defaultMessage: "Delete" })}
+            </Button> : <Button type="submit" disabled={busy || !draft.name.trim() || !draft.prompt.trim() || !draft.days.length}>
+              {intl.formatMessage({ id: "common.save", defaultMessage: "Save" })}
+            </Button>}
+          </DialogFooter>
+        </form>
+      </DialogContent>}
+    </Dialog>
+  </div>
+}

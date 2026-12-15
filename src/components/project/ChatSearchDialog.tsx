@@ -5,6 +5,10 @@ import { useIntl } from 'react-intl'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { useChatSearch, useRecentChats } from '@/lib/chat-queries'
+import { useDirectoryMachines } from '@/components/coordinator/Directory'
+import { openFocusChat } from '@/lib/active-focus'
+import { chatKey } from '@/lib/chat-ref'
+import { toast } from 'sonner'
 import { useProjectStore } from '@/stores/project-store'
 import { formatRelativeTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -31,10 +35,11 @@ export function ChatSearchDialog({ onOpen, onClose }: {
     project.workspaces.map(workspace => [workspace.id, workspace.name] as const)
   )), [projects])
   const recent = useRecentChats()
-  const search = useChatSearch(q)
+  const { machines } = useDirectoryMachines()
+  const search = useChatSearch(q, machines)
   const searching = Boolean(input.trim())
   const rows = searching ? search.data ?? [] : (recent.data ?? []).slice(0, 15).map(chat => ({
-    ...chat, chatId: chat.id, snippet: '', workspaceName: chat.workspaceId == null ? '' : workspaceNames.get(chat.workspaceId),
+    ...chat, nodeId: undefined, machine: undefined, chatId: chat.id, snippet: '', workspaceName: chat.workspaceId == null ? '' : workspaceNames.get(chat.workspaceId),
   }))
   const query = searching ? search : recent
   const title = intl.formatMessage({ id: 'chatSearch.title', defaultMessage: 'Search all chats' })
@@ -60,9 +65,17 @@ export function ChatSearchDialog({ onOpen, onClose }: {
           {status && <div role="status" className="flex h-11 items-center px-2 text-sm text-muted-foreground">{status}</div>}
           {rows.map(row => {
             const logo = providerLogoSrc(row.providerId)
-            return <CommandItem key={row.chatId} value={String(row.chatId)}
+            const key = chatKey(row)
+            return <CommandItem key={key} value={key}
             className={cn('items-start gap-2 rounded-lg px-2 hover:bg-row-hover data-[selected=true]:bg-row-selected', row.snippet ? 'py-2' : 'py-3')}
-            onSelect={() => { onClose(); onOpen({ id: row.chatId, title: row.title, tp: 'chat' }, row.workspaceId ?? undefined) }}>
+            onSelect={() => {
+              onClose()
+              if (!row.nodeId) return onOpen({ id: row.chatId, title: row.title, tp: 'chat' }, row.workspaceId ?? undefined)
+              void openFocusChat({
+                ...row, key, group: 'recent', providerId: row.providerId ?? undefined,
+                projectId: null, workspaceId: row.workspaceId ?? null, at: row.updatedAt,
+              }, () => {}).catch(() => toast.error(intl.formatMessage({ id: 'chatSearch.error', defaultMessage: 'Could not load conversations' })))
+            }}>
             {logo ? <img src={logo} alt={row.providerId ?? ''} className="mt-0.5 size-4 shrink-0 object-contain dark:invert" />
               : <MessageCircle className="mt-0.5 size-4" />}
             <div className="min-w-0 flex-1">
@@ -71,7 +84,7 @@ export function ChatSearchDialog({ onOpen, onClose }: {
                   {pattern ? highlighted(row.title.replace(pattern, '\u0001$&\u0002')) : row.title}
                 </span>
                 <span className="max-w-48 shrink-0 truncate text-xs text-muted-foreground">
-                  {[row.workspaceName, formatRelativeTime(intl, row.updatedAt, { compact: true })].filter(Boolean).join(' · ')}
+                  {[machines.length > 1 && row.machine, row.workspaceName, formatRelativeTime(intl, row.updatedAt, { compact: true })].filter(Boolean).join(' · ')}
                 </span>
               </div>
               {row.snippet && <div className="mt-0.5 truncate text-xs text-muted-foreground">{highlighted(row.snippet)}</div>}

@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import type { CanvasWorkflowListItem } from '@/types/canvas-workflow'
 import { api } from './api'
+import { apiOn, onNode, useChatNodeId } from './chat-api-context'
 
 /**
  * TanStack Query layer for canvas workflows: the library list (shared by the
@@ -19,16 +20,14 @@ type CanvasWorkflowListResponse = Awaited<ReturnType<typeof api.canvasWorkflowLi
 const RUN_POLL_MS = 2_000
 const NO_WORKFLOWS: CanvasWorkflowListItem[] = []
 
-const canvasWorkflowsQuery = queryOptions({
-  queryKey: canvasWorkflowKeys.list(),
-  queryFn: () => api.canvasWorkflowList(),
-})
-
 const selectWorkflows = (res: CanvasWorkflowListResponse) => res.workflows
 
-export function useCanvasWorkflows(options?: { enabled?: boolean; poll?: boolean }) {
+export function useCanvasWorkflows(options?: { enabled?: boolean; poll?: boolean; nodeId?: string }) {
+  const chatNode = useChatNodeId()
+  const nodeId = options?.nodeId ?? chatNode
   const query = useQuery({
-    ...canvasWorkflowsQuery,
+    queryKey: onNode(canvasWorkflowKeys.list(), nodeId),
+    queryFn: () => apiOn(nodeId).canvasWorkflowList(),
     select: selectWorkflows,
     enabled: options?.enabled,
     refetchInterval: (q) =>

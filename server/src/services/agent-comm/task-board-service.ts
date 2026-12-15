@@ -1,7 +1,7 @@
 import { activityAttachments } from '../task-attachments.js'
 import { proposeSubtasks, SubtaskProposalError, type ProposedItemInput } from '../task-subtasks.js'
 import type {
-  AgentBindingStorageAdapter,
+  ScopedChatStorageAdapter,
   ChannelStorageAdapter,
   NotificationStorageAdapter,
   ProjectStorageAdapter,
@@ -132,7 +132,7 @@ export type TaskBoardStorage = TaskStorageAdapter &
   ChannelStorageAdapter &
   ProjectStorageAdapter &
   NotificationStorageAdapter &
-  Pick<AgentBindingStorageAdapter, 'getBinding'>
+  Pick<ScopedChatStorageAdapter, 'getScopedChat'>
 
 /** A switch as the spec tools take it. */
 export interface SwitchToolInput {
@@ -265,7 +265,7 @@ export class TaskBoardService {
       )
     }
     const advance = task.status === 'todo'
-    if (workspaceMode && workspaceMode !== task.workspaceMode && task.bindingId != null) {
+    if (workspaceMode && workspaceMode !== task.workspaceMode && task.executionChatId != null) {
       return toolError(`Task #${number} is already running in its workspace; it cannot move to a ${workspaceMode} one.`)
     }
     this.storage.taskUpdate(

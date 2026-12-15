@@ -2,11 +2,28 @@ import { useLayoutEffect } from "react"
 import { useAppShellStore } from "./app-shell-store"
 import { useEditorStore } from "./editor-store"
 import { useProjectStore } from "./project-store"
-import { useTabsStore } from "./tabs-store"
+import { useTabsStore, type CoordinatorPanels } from "./tabs-store"
 import { workspaceBucketKey } from "@/lib/chat-ref"
 import { projectsOn } from "./project-store"
 
 type ProjectStoreState = ReturnType<typeof useProjectStore.getState>
+
+// Only the panels change owners. Leave the workbench editor and its selection intact.
+export function switchPanelOwner(scope?: CoordinatorPanels) {
+  const tabs = useTabsStore.getState()
+  const shell = useAppShellStore.getState()
+  if (scope) {
+    const firstVisit = shell.panelWorkspaceKey !== scope.key && !shell.panelsOpenByWorkspace[scope.key]
+    tabs.setActiveWorkspace(scope.key, scope)
+    shell.switchPanelWorkspace(scope.key)
+    if (firstVisit && scope.sections.includes("overview")) shell.setRightPanelOpen(true)
+  } else if (tabs.coordinator) {
+    const { activeWorkspaceId, activeNodeId } = useProjectStore.getState()
+    const key = workspaceBucketKey(activeWorkspaceId, activeNodeId)
+    tabs.setActiveWorkspace(activeWorkspaceId == null ? null : key)
+    shell.switchPanelWorkspace(key)
+  }
+}
 
 export interface WorkspaceSyncOptions {
   /** The project the editor treats as current for this state. */
@@ -45,9 +62,11 @@ export function bindWorkspaceStores({ projectIdOf, panelsPerWorkspace }: Workspa
     const { activeWorkspaceId, activeNodeId } = state
     // Every bucket is keyed by machine as well: workspace ids repeat across machines.
     const key = workspaceBucketKey(activeWorkspaceId, activeNodeId)
-    useTabsStore.getState().setActiveWorkspace(activeWorkspaceId != null ? key : null)
+    const tabs = useTabsStore.getState()
+    // A background repository refresh must not replace a Coordinator's panels.
+    if (!tabs.coordinator) tabs.setActiveWorkspace(activeWorkspaceId != null ? key : null)
     useEditorStore.getState().setWorkspace(activeWorkspaceId, projectIdOf(state), activeNodeId)
-    if (panelsPerWorkspace) {
+    if (panelsPerWorkspace && !tabs.coordinator) {
       useAppShellStore.getState().switchPanelWorkspace(key)
     }
   }

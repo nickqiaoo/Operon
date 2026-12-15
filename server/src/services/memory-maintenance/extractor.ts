@@ -1,4 +1,3 @@
-import type { ModelMessage } from 'ai'
 import type { MemoryMaintenanceStorageAdapter } from '../../storage/interface.js'
 import { createMaintenanceLogger } from './logger.js'
 import { loadMessagesAfter } from './transcript.js'
@@ -20,8 +19,6 @@ const IN_FLIGHT_THRESHOLD_MS = 2 * 60 * 60_000 // skip chats still active in las
 // and already too old for the next one, so its tail was never extracted.
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60_000
 const MAX_CHUNKS_PER_SESSION = 10
-/** Entries read from the assistant's thread per run; the rest waits for the next run. */
-const ASSISTANT_ENTRY_LIMIT = 2_000
 
 export interface ExtractorOptions {
   providerId: string
@@ -31,8 +28,7 @@ export interface ExtractorOptions {
   /**
    * Evaluation mode: extract exactly these chats, each from its first message,
    * ignoring the activity window and the in-flight margin, and leave every
-   * watermark where it is so the same set can be re-run. The assistant thread
-   * is skipped.
+   * watermark where it is so the same set can be re-run.
    */
   evalChatIds?: number[]
   signal?: AbortSignal
@@ -76,7 +72,7 @@ export async function runExtractor(
   })
 
   if (evalMode) {
-    logger.info(`EVAL MODE — chats ${opts.evalChatIds!.join(',')}: read from the start, watermarks untouched, assistant thread skipped`)
+    logger.info(`EVAL MODE — chats ${opts.evalChatIds!.join(',')}: read from the start, watermarks untouched`)
     const found = new Set(candidates.map((c) => c.chatId))
     const missing = opts.evalChatIds!.filter((id) => !found.has(id))
     if (missing.length > 0) logger.warn(`eval chats not found: ${missing.join(',')}`)
@@ -87,7 +83,6 @@ export async function runExtractor(
     logger.info(
       `no extraction candidates (olderThan=${IN_FLIGHT_THRESHOLD_MS / 60_000}min, newerThan=${RECENT_WINDOW_MS / 3_600_000}h, limit=${opts.maxSessionsPerRun})`
     )
-    await extractAssistantThread(storage, opts, stats, systemPrompt)
     return stats
   }
 
@@ -198,72 +193,7 @@ export async function runExtractor(
     }
   }
 
-  if (!evalMode) await extractAssistantThread(storage, opts, stats, systemPrompt)
   return stats
-}
-
-/**
- * The personal assistant's thread is one long conversation, not a chat with message indices: it
- * is read by time, from a watermark, up to the same in-flight margin chats get — the user's
- * words plus what finished tasks produced (docs/assistant/design.md §5).
- */
-async function extractAssistantThread(
-  storage: MemoryMaintenanceStorageAdapter,
-  opts: ExtractorOptions,
-  stats: ExtractorStats,
-  systemPrompt: string
-): Promise<void> {
-  if (opts.signal?.aborted) return
-  const after = storage.getAssistantExtractedUntil() ?? 0
-  const before = Date.now() - IN_FLIGHT_THRESHOLD_MS
-  if (before <= after) return
-  const entries = storage.listAssistantTranscript({ after, before, limit: ASSISTANT_ENTRY_LIMIT })
-  if (entries.length === 0) return
-  if (!entries.some((e) => e.role === 'user')) {
-    // Only the assistant talking (heartbeat notes, task results nobody followed up): move on.
-    storage.setAssistantExtractedUntil(entries[entries.length - 1].at)
-    return
-  }
-  const messages: ModelMessage[] = entries.map((e) => ({ role: e.role, content: e.text }))
-  const chunks = chunkTranscript(messages, entries.map((e) => e.at)).slice(0, MAX_CHUNKS_PER_SESSION)
-  logger.info(`assistant thread entries=${entries.length} chunks=${chunks.length} after=${new Date(after).toISOString()}`)
-  try {
-    for (const chunk of chunks) {
-      if (opts.signal?.aborted) break
-      const { result, written } = await extractChunk('assistant', {
-        providerId: opts.providerId,
-        cwd: opts.cwd,
-        modelId: opts.modelId,
-        systemPrompt,
-        messages: [
-          {
-            role: 'user',
-            content: serializeTranscript(chunk, {
-              conversationDate: chunk.lastSourceIndex,
-              title: 'Personal assistant thread',
-            }),
-          },
-        ],
-        signal: opts.signal,
-      })
-      stats.chunksProcessed += 1
-      stats.memoriesWritten += written
-      logger.info(
-        `assistant thread chunk until=${new Date(chunk.lastSourceIndex).toISOString()} finish=${result.finishReason} written=${written}${result.error ? ` error=${result.error}` : ''}`
-      )
-      if (result.finishReason === 'error') {
-        stats.errors.push(`assistant thread: ${result.error ?? 'unknown error'}`)
-        break
-      }
-      if (result.finishReason === 'aborted') break
-      storage.setAssistantExtractedUntil(chunk.lastSourceIndex)
-    }
-    stats.sessionsProcessed += 1
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    logger.warn(`extract assistant thread failed: ${msg}`)
-    stats.errors.push(`assistant thread: ${msg}`)
-  }
 }
 
 /**

@@ -4,11 +4,21 @@ declare const __ENABLE_MEMORY__: boolean
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { createNodeWebSocket } from '@hono/node-ws'
-import type { AgentBindingStorageAdapter, AssistantStorageAdapter, CanvasWorkflowStorageAdapter, ChannelStorageAdapter, ChatStorageAdapter, CheckpointStorageAdapter, CronjobStorageAdapter, IMStorageAdapter, MemoryMaintenanceStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, StorageAdapter, TaskStorageAdapter } from './storage/interface.js'
+import type { ScopedChatStorageAdapter, CanvasWorkflowStorageAdapter, ChannelStorageAdapter, ChatStorageAdapter, CheckpointStorageAdapter, CronjobStorageAdapter, IMStorageAdapter, MemoryMaintenanceStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, StorageAdapter, TaskStorageAdapter } from './storage/interface.js'
 import { gitRoutes } from './routes/git.js'
 import { gitWatchRoutes } from './routes/git-watch.js'
 import { fsRoutes } from './routes/fs.js'
 import { attachmentRoutes } from './routes/attachments.js'
+import { selfNodeId } from './services/local-identity.js'
+import { runChatTurn } from './services/ai/chat-flow.js'
+import { startPullMonitor } from './services/coordinator/pull-monitor.js'
+import { startTriggers } from './services/coordinator/triggers.js'
+import { CoordinatorInbox } from './services/coordinator/inbox.js'
+import { coordinatorLifecycle } from './services/coordinator/lifecycle.js'
+import { CoordinatorService } from './services/coordinator/service.js'
+import { coordinatorEvents } from './services/coordinator/events.js'
+import { coordinatorRoutes } from './routes/coordinators.js'
+import { CoordinatorError } from './storage/coordinators.js'
 import { chatHistoryRoutes } from './routes/chat-history.js'
 import { ScheduledMessages } from './services/scheduled-messages.js'
 import { voiceRoutes } from './routes/voice.js'
@@ -25,7 +35,7 @@ import {
 } from './routes/open-artifacts-mcp.js'
 import { canvasWorkflowRoutes } from './routes/canvas-workflow.js'
 import { projectRoutes } from './routes/project.js'
-import { agentRoutes, agentBindingRoutes, channelRoutes } from './routes/channel.js'
+import { agentRoutes, scopedChatRoutes, channelRoutes } from './routes/channel.js'
 import { taskRoutes } from './routes/task.js'
 import { notificationRoutes } from './routes/notifications.js'
 import { specRoutes } from './routes/spec.js'
@@ -34,13 +44,14 @@ import { sweepBuilds } from './services/spec/build-run.js'
 import { workspaceChatMcpRoutes } from './routes/workspace-chat-mcp.js'
 import { taskBoardMcpRoutes } from './routes/task-board-mcp.js'
 import { mcpRoutes } from './routes/mcp.js'
+import { recoverTaskInbox } from './services/channel/agent-orchestrator.js'
+import { recoverDirect } from './services/direct-messages.js'
+import { recoverExternalResults } from './services/external-agent-notifications.js'
 import { externalAgentRoutes } from './routes/external-agent.js'
 import { eventRoutes } from './routes/events.js'
 import { externalAgentMcpRoutes } from './routes/external-agent-mcp.js'
 import { scheduleMcpRoutes } from './routes/schedule-mcp.js'
 import { visualMcpRoutes } from './routes/visual-mcp.js'
-import { assistantRoutes } from './routes/assistant.js'
-import { assistantMcpRoutes } from './routes/assistant-mcp.js'
 import { workflowMcpRoutes } from './routes/workflow-mcp.js'
 import { sweepInterruptedRuns } from './services/workflow/store.js'
 import { providerConfigRoutes } from './routes/provider-config.js'
@@ -83,11 +94,8 @@ import { extensionRoutes } from './routes/extensions.js'
 import { peersRoutes } from './routes/peers.js'
 import { connectorRoutes } from './routes/connectors.js'
 import { adminIMRoutes } from './routes/admin-im.js'
-import { imChatMcpRoutes } from './routes/im-chat-mcp.js'
 import { initDesktopIdentity } from './services/mobile/identity.js'
 import { IMProviderRegistry } from './gateway/im/registry.js'
-import { InboundPipeline } from './gateway/im/inbound-pipeline.js'
-import { seedLegacyIMTokens } from './gateway/im/seed-legacy.js'
 import { registerIMSourceMeta } from './gateway/im/source-meta.js'
 import { slackProviderFactory, slackSourceMeta } from './gateway/im/providers/slack/index.js'
 import { telegramProviderFactory, telegramSourceMeta } from './gateway/im/providers/telegram/index.js'
@@ -96,8 +104,6 @@ import { createPermissionHandler } from './gateway/im/permission-handler.js'
 import { createSessionConfigStore } from './gateway/im/interactive/session-config.js'
 import { buildSlashCommandRegistry } from './gateway/im/slash-commands/index.js'
 import { DiffPreviewService } from './gateway/diff-preview-service.js'
-import { runMateSetupWizard } from './gateway/im/mate-setup-wizard.js'
-import { initMateOrchestrator, wakeMate, interruptMate, resetMate } from './services/channel/mate-orchestrator.js'
 import { initAiService, getSessionManager } from './services/ai.js'
 import { initOrchestrator } from './services/channel/agent-orchestrator.js'
 import { initTaskNeedsInput } from './services/task-needs-input.js'
@@ -122,6 +128,7 @@ import { notify } from './services/notification-service.js'
 import type { MobilePairingSummary } from './types/mobile.js'
 import { createApiTokenMiddleware } from './services/api-token.js'
 import type { RemoteE2EEMode } from '@shared/e2ee/protocol'
+import { monitorRemoteOperations } from './services/coordinator/remote.js'
 import { delegationRoutes } from './routes/delegations.js'
 import { macIconRoutes } from './routes/mac-icons.js'
 import { remoteMachineRoutes } from './routes/remote-machines.js'
@@ -134,7 +141,7 @@ import { initDirectLink } from './services/direct-link.js'
 import { initLocalIdentity } from './services/local-identity.js'
 
 export interface AppDeps {
-  storage: StorageAdapter & ChatStorageAdapter & CronjobStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & ChannelStorageAdapter & TaskStorageAdapter & NotificationStorageAdapter & AssistantStorageAdapter & CheckpointStorageAdapter & IMStorageAdapter & AgentBindingStorageAdapter & MemoryMaintenanceStorageAdapter
+  storage: StorageAdapter & ChatStorageAdapter & CronjobStorageAdapter & CanvasWorkflowStorageAdapter & ProjectStorageAdapter & ChannelStorageAdapter & TaskStorageAdapter & NotificationStorageAdapter & CheckpointStorageAdapter & IMStorageAdapter & ScopedChatStorageAdapter & MemoryMaintenanceStorageAdapter
   /**
    * Optional reseed hook. When set together with `OPERON_ENABLE_FAKE_RUNTIME=1`,
    * the app mounts /api/test/* routes that let e2e specs reset state in
@@ -290,7 +297,6 @@ export async function createApp(deps: AppDeps) {
   initDirectLink(deps.storage, { onAddressChange: () => schedulePeerSync() })
   stopPeerSync?.()
   stopPeerSync = startPeerSync()
-  seedLegacyIMTokens(deps.storage)
 
   const app = new Hono()
 
@@ -346,6 +352,7 @@ export async function createApp(deps: AppDeps) {
   }))
 
   app.onError((err, c) => {
+    if (err instanceof CoordinatorError) return c.json({ code: err.code, message: err.message }, err.status)
     console.error('Server error:', err)
     return c.json({ error: err.message || 'Internal server error' }, 500)
   })
@@ -360,6 +367,25 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/fs', fsWatchRoutes())
   app.route('/api/attachments', attachmentRoutes())
   app.route('/api/chat-history', chatHistoryRoutes(deps.storage))
+  if (deps.storage.coordinators) {
+    const store = deps.storage.coordinators
+    const lifecycle = coordinatorLifecycle(store)
+    const inbox = new CoordinatorInbox(store, selfNodeId(), runChatTurn)
+    lifecycle.setInbox(inbox)
+    inbox.recover()
+    startTriggers(store)
+    startPullMonitor(store,selfNodeId())
+    recoverExternalResults(store)
+    recoverTaskInbox(store)
+    lifecycle.run('remote-operations', monitorRemoteOperations(store, selfNodeId()))
+    for (const { parent, nodeId, operationId } of store.recoverOperations()) {
+      if (nodeId !== selfNodeId()) continue
+      void new CoordinatorService(store, nodeId).startPrepared(parent, operationId)
+        .catch(error => console.warn('[coordinators] dispatch recovery failed', error))
+    }
+    void recoverDirect(store,selfNodeId()).catch(err => console.error('[Inbox] Direct recovery failed',err))
+    app.route('/api', coordinatorRoutes(deps.storage.coordinators))
+  }
   // Kept as values: /api/events opens their feeds in process (see routes/events.ts).
   const scheduledMessages = new ScheduledMessages(deps.storage, payload => enrichChatAgentContext(payload, deps.storage))
   const ai = aiRoutes(deps.storage, scheduledMessages)
@@ -372,7 +398,9 @@ export async function createApp(deps: AppDeps) {
   const mcpApps = mcpAppRoutes(deps.storage)
   const openArtifactsRuntime = createOpenArtifactsRuntime(deps.storage)
   const openArtifactsHost = openArtifactsHostRoutes(openArtifactsRuntime)
+  const coordinators = deps.storage.coordinators
   app.route('/api/events', eventRoutes({
+    ...(coordinators && { coordinators: () => coordinatorEvents(coordinators) }),
     'codex-selection': () => codexAccounts.request('/selection'),
     'chat-status': () => ai.request('/chat/status'),
     workflow: (query) => ai.request(`/workflow/feed?limit=${encodeURIComponent(query.get('limit') ?? '30')}`),
@@ -405,7 +433,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/open-artifacts', openArtifactsHost)
   app.route('/api/projects', projects)
   app.route('/api/agents', agentRoutes(deps.storage))
-  app.route('/api/agent-bindings', agentBindingRoutes(deps.storage))
+  app.route('/api/scoped-chats', scopedChatRoutes(deps.storage))
   app.route('/api/channels', channelRoutes(deps.storage))
   app.route('/api/tasks', tasks)
   app.route('/api/inbox', inbox)
@@ -433,10 +461,8 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/external-agent-mcp', externalAgentMcpRoutes(deps.storage))
   app.route('/api/schedule-mcp', scheduleMcpRoutes(deps.storage))
   app.route('/api/visual-mcp', visualMcpRoutes())
-  app.route('/api/assistant', assistantRoutes(deps.storage))
-  app.route('/api/assistant-mcp', assistantMcpRoutes())
   app.route('/api/external-agents', externalAgents)
-  app.route('/api/delegations', delegationRoutes(delegationHost))
+  app.route('/api/delegations', delegationRoutes(delegationHost, deps.storage.coordinators))
   app.route('/api/mac-icons', macIconRoutes())
   app.route('/api/remote', remoteMachineRoutes(upgradeWebSocket))
   app.route('/api/workflow-mcp', workflowMcpRoutes())
@@ -468,7 +494,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/connectors', connectorRoutes())
   app.route('/api/e2ee', remoteE2EERoutes())
 
-  const imRegistry = new IMProviderRegistry(deps.storage)
+  const imRegistry = new IMProviderRegistry(deps.storage as SqliteStorage)
   imRegistry.register(slackProviderFactory)
   imRegistry.register(telegramProviderFactory)
 
@@ -480,48 +506,21 @@ export async function createApp(deps: AppDeps) {
     return c.workerUrl && c.workerApiKey ? c : null
   })
 
-  // Shared PermissionHandler: same instance drives interactive chat approvals
-  // AND mate-mode approvals. `runApprovalResponse` routes custom-provider
-  // approvals back into the interactive dispatcher; mate uses Claude/Codex/etc
-  // and never hits that path.
   const sessionConfigStore = createSessionConfigStore()
   const slashRegistry = buildSlashCommandRegistry({
     storage: deps.storage as SqliteStorage,
     sessionManager: getSessionManager(),
     sessionConfigStore,
-    mateHooks: {
-      interrupt: (input) => interruptMate(input),
-      reset: (input) => resetMate(input),
-    },
   })
-
-  const imInbound = new InboundPipeline(
-    deps.storage,
-    imRegistry,
-    {
-      wakeMate: (input) => {
-        wakeMate(input).catch((err) => {
-          console.error(`[IM:wake] agent=${input.agentId} error:`, err)
-        })
-      },
-      startMateSetup: (input) => {
-        runMateSetupWizard({
-          provider: input.provider,
-          storage: deps.storage as SqliteStorage,
-          bindingId: input.bindingId,
-          agentId: input.agentId,
-          ref: { sourceChannel: input.sourceChannel, threadRef: input.threadRef },
-        }).catch((err) => {
-          console.error(`[IM:setup] binding=${input.bindingId} error:`, err)
-        })
-      },
-    },
-    slashRegistry,
-  )
 
   let interactiveDispatcher: InteractiveDispatcher
   const permissionHandler = createPermissionHandler({
-    sessionManager: getSessionManager(),
+    audit(perm,allowed) {
+      const provider=imRegistry.getProvider(Number(perm.channelKey.split(':')[0]))
+      if(provider) (deps.storage as SqliteStorage).coordinators.recordDecision(perm.chatId,perm.toolName,
+        allowed?'allowed_once':'denied',{source:provider.source,approvalId:perm.approvalId,turnId:getSessionManager().get(perm.chatId)?.activeRequest?.requestId})
+    },
+    source: key => imRegistry.getProvider(Number(key.split(':')[0]))?.source,
     sessionConfigStore,
     runApprovalResponse: (channelKey, approvalId, approved, reason) => {
       void interactiveDispatcher.runApprovalResponse(channelKey, approvalId, approved, reason)
@@ -534,15 +533,12 @@ export async function createApp(deps: AppDeps) {
     sessionConfigStore,
     slashRegistry,
   })
-  initMateOrchestrator(deps.storage, imRegistry, permissionHandler)
-  imRegistry.setModeConsumer('mate', imInbound)
-  imRegistry.setModeConsumer('interactive', interactiveDispatcher)
+  imRegistry.setConsumer(interactiveDispatcher)
 
   imRegistry.startAll().catch((err) => {
     console.error('[IM] startAll failed:', err)
   })
-  app.route('/api/admin/im', adminIMRoutes(deps.storage, imRegistry))
-  app.route('/api/im-chat-mcp', imChatMcpRoutes(deps.storage, imRegistry))
+  app.route('/api/admin/im', adminIMRoutes(deps.storage as SqliteStorage, imRegistry))
 
   if (process.env.OPERON_ENABLE_FAKE_RUNTIME === '1' && deps.reseed) {
     const { testControlRoutes } = await import('./routes/test-control.js')

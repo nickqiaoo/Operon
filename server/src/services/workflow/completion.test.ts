@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ getChatMeta: vi.fn(), runChatTurn: vi.fn() }))
+const mocks = vi.hoisted(() => ({ getChatMeta: vi.fn(), specNotice: vi.fn(), runChatTurn: vi.fn() }))
 
 vi.mock('../ai/chat-flow.js', () => ({ runChatTurn: mocks.runChatTurn }))
 vi.mock('../ai/state.js', () => ({
   getChatHistoryService: () => ({ getChatMeta: mocks.getChatMeta }),
-  getChatStorage: () => ({ getChatMeta: mocks.getChatMeta }),
+  getChatStorage: () => ({ coordinators: {} }),
 }))
+vi.mock('../coordinator/lifecycle.js', () => ({ coordinatorInbox: () => ({ specNotice: mocks.specNotice }) }))
 vi.mock('../ai/chat-turn-lifecycle.js', () => ({ waitForChatTurnIdle: async () => true }))
 vi.mock('./store.js', () => ({ readRunResult: vi.fn() }))
 
@@ -24,6 +25,18 @@ describe('deliverChatNotice', () => {
     setAssistantSpecNoticeSink(sink)
     expect(await deliverChatNotice(40, 'design ready', {}, 'r1')).toBe(true)
     expect(sink).toHaveBeenCalledWith({ projectId: 5, text: 'design ready' })
+    expect(mocks.runChatTurn).not.toHaveBeenCalled()
+  })
+
+  it('delivers bot spec notices to its durable inbox without falling back to the personal assistant', async () => {
+    mocks.getChatMeta.mockReturnValue({ metadata: { assistantSpec: { projectId: 5, botChatId: 23 } } })
+    mocks.specNotice.mockReturnValueOnce(true).mockReturnValueOnce(false)
+    const sink = vi.fn()
+    setAssistantSpecNoticeSink(sink)
+    expect(await deliverChatNotice(40, 'design ready', {}, 'r1')).toBe(true)
+    expect(mocks.specNotice).toHaveBeenCalledWith(40, 23, 'r1', 'design ready')
+    expect(await deliverChatNotice(40, 'question', {}, 'r2')).toBe(false)
+    expect(sink).not.toHaveBeenCalled()
     expect(mocks.runChatTurn).not.toHaveBeenCalled()
   })
 

@@ -6,25 +6,15 @@
 // Only `/reset` is intercepted; every other `/...` flows through unchanged so we
 // never block a command the agent itself might understand.
 
-import type { AgentBindingStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
+import type { ScopedChatStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
 import type { ChannelMessage } from '../../types/channel.js'
 import { parseCommand } from '../../gateway/im/interactive/parse-command.js'
-import { resetBinding } from './binding-reset.js'
+import { resetScopedChat } from './scoped-chat-reset.js'
 
 /** Storage capabilities this module needs: channel reads/writes + binding lookup/reset. */
-type ChannelCommandStorage = ChannelStorageAdapter & AgentBindingStorageAdapter
+type ChannelCommandStorage = ChannelStorageAdapter & ScopedChatStorageAdapter
 
-/** Strip leading `@name` mentions off the text; return the mentioned names + the remainder. */
-function splitLeadingMentions(text: string): { mentions: string[]; rest: string } {
-  const mentions: string[] = []
-  let rest = text.trimStart()
-  const re = /^@(\S+)\s*/
-  for (let m = re.exec(rest); m; m = re.exec(rest)) {
-    mentions.push(m[1])
-    rest = rest.slice(m[0].length)
-  }
-  return { mentions, rest }
-}
+import { splitLeadingMentions } from './stream-targets.js'
 
 function postSystem(
   storage: ChannelCommandStorage,
@@ -77,9 +67,9 @@ export async function handleChannelSlashCommand(
     }
     const reset: string[] = []
     for (const agent of inThread) {
-      const binding = storage.getBindingByScope('thread', String(rootId), agent.id)
+      const binding = storage.findScopedChat('thread', String(rootId), agent.id)
       if (binding) {
-        await resetBinding(storage, binding)
+        await resetScopedChat(storage, binding)
         reset.push(agent.name)
       }
     }
@@ -104,9 +94,9 @@ export async function handleChannelSlashCommand(
 
   const reset: string[] = []
   for (const agent of targets) {
-    const binding = storage.getBindingByScope('app', String(channelId), agent.id)
+    const binding = storage.findScopedChat('app', String(channelId), agent.id)
     if (binding) {
-      await resetBinding(storage, binding)
+      await resetScopedChat(storage, binding)
       reset.push(agent.name)
     }
   }

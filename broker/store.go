@@ -175,6 +175,16 @@ func (s *Store) migrate() error {
 			received_at BIGINT NOT NULL
 		)`,
 		// Events for a node that is offline wait here until it reconnects.
+		`CREATE TABLE IF NOT EXISTS trigger_endpoints (
+			id TEXT PRIMARY KEY,user_id TEXT NOT NULL,node_id TEXT NOT NULL,revision BIGINT NOT NULL,
+			enabled BOOLEAN NOT NULL,secret_enc TEXT NOT NULL,prior_enc TEXT,prior_until BIGINT)`,
+		`CREATE TABLE IF NOT EXISTS trigger_queue (
+			receipt TEXT PRIMARY KEY, endpoint TEXT NOT NULL REFERENCES trigger_endpoints(id) ON DELETE CASCADE,
+			event_id TEXT NOT NULL,revision BIGINT NOT NULL,digest TEXT NOT NULL,body_enc TEXT,
+			state TEXT NOT NULL,created BIGINT NOT NULL,due BIGINT NOT NULL,lease TEXT,
+			UNIQUE(endpoint,event_id))`,
+		`CREATE INDEX IF NOT EXISTS trigger_due ON trigger_queue(due) WHERE state='queued'`,
+		`CREATE INDEX IF NOT EXISTS trigger_rate ON trigger_queue(endpoint,created)`,
 		`CREATE TABLE IF NOT EXISTS webhook_queue (
 			id          TEXT PRIMARY KEY,
 			user_id     TEXT NOT NULL,
@@ -272,6 +282,7 @@ func (s *Store) DeleteAccount(userID string) error {
 		`DELETE FROM linear_identities WHERE user_id = $1`,
 		`DELETE FROM integration_routes WHERE user_id = $1`,
 		`DELETE FROM webhook_queue WHERE user_id = $1`,
+		`DELETE FROM trigger_endpoints WHERE user_id = $1`,
 		`DELETE FROM users WHERE id = $1`,
 	} {
 		if _, err := tx.Exec(q, userID); err != nil {

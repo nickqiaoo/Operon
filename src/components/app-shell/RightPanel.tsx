@@ -4,11 +4,13 @@ import { cn } from "@/lib/utils"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useTabsStore } from "@/stores/tabs-store"
 import { ResizeHandle } from "./ResizeHandle"
-import { usePanelAnimation } from "./use-panel-animation"
+import { usePanelAnimation, usePanelTargetWidth } from "./use-panel-animation"
 import { rightPanelAnimatedWidth } from "./TopBarControlsReserve"
 import { leftSidebarAnimatedWidth, leftSidebarGivenWidth, leftSidebarOpenWidth } from "./sidebar-motion"
 import {
   CENTER_CONTENT_MIN_WIDTH,
+  BOT_PANEL_DEFAULT_WIDTH,
+  COORDINATOR_PANEL_DEFAULT_WIDTH,
   RIGHT_PANEL_AUTO_CLOSE_BELOW,
   RIGHT_PANEL_DEFAULT_WIDTH,
   RIGHT_PANEL_MAX_WIDTH,
@@ -18,6 +20,12 @@ import { TabBar } from "./tabs/TabBar"
 import { TabContent } from "./tabs/TabContent"
 import { useVisiblePanelTabs } from "./tabs/use-visible-tabs"
 import { NewTabPage } from "./content/NewTabPage"
+
+const defaultWidths = {
+  bot: BOT_PANEL_DEFAULT_WIDTH,
+  project: COORDINATOR_PANEL_DEFAULT_WIDTH,
+  tools: RIGHT_PANEL_DEFAULT_WIDTH,
+}
 
 interface RightPanelProps {
   className?: string
@@ -36,10 +44,24 @@ interface RightPanelProps {
  */
 export function RightPanel({ className }: RightPanelProps) {
   const containerRef = useRef<HTMLElement | null>(null)
+  const ownerKey = useTabsStore(s => s.coordinator?.key)
   const isOpen = useAppShellStore((s) => s.rightPanelOpen)
-  const preferredWidth = useAppShellStore((s) => s.rightPanelWidth)
+  // A tool tab (browser, terminal, files...) opened beside a bot's or project's own
+  // tabs gets the tools width; the owner's tabs keep the narrower one.
+  const toolTabActive = useTabsStore(s => {
+    const active = s.right.tabs.find(t => t.tabId === s.right.activeTabId)
+    return active != null && active.payload.type !== "coordinator"
+  })
+  const layout = !ownerKey || toolTabActive ? "tools" : ownerKey.startsWith("coordinator/bot/") ? "bot" : "project"
+  const preferredWidth = useAppShellStore(s => {
+    if (layout === "tools") return s.rightPanelWidth
+    return layout === "bot" ? s.botPanelWidth : s.coordinatorPanelWidth
+  })
   const setOpen = useAppShellStore((s) => s.setRightPanelOpen)
-  const setWidth = useAppShellStore((s) => s.setRightPanelWidth)
+  const setWidth = useAppShellStore(s => {
+    if (layout === "tools") return s.setRightPanelWidth
+    return layout === "bot" ? s.setBotPanelWidth : s.setCoordinatorPanelWidth
+  })
   const expanded = useAppShellStore((s) => s.rightPanelExpanded)
   const panel = useTabsStore((s) => s.right)
 
@@ -58,32 +80,31 @@ export function RightPanel({ className }: RightPanelProps) {
   const { hasOpened, collapsed, opacity, progress } = usePanelAnimation({
     size: preferredWidth,
     isVisible: isOpen,
+    ownerKey,
   })
   const width = useMotionValue(preferredWidth)
   const animatedSize = useMotionValue(0)
-  const preferredWidthRef = useRef(preferredWidth)
-  preferredWidthRef.current = preferredWidth
+  const targetWidth = usePanelTargetWidth(preferredWidth, layout, isOpen && !expanded ? ownerKey : undefined)
   // Computed by hand on every input change rather than with useTransform:
   // that re-subscribes on each render, and a value set in between (the new
   // preferred width, from a layout effect) was dropped until the next change.
   const recomputeWidth = useCallback(() => {
     const sidebarNow = leftSidebarAnimatedWidth.get()
     const room = roomBesideCenter(measuredParentWidth.get() + sidebarAtMeasure.get() - sidebarNow)
-    const wanted = preferredWidthRef.current + leftSidebarGivenWidth(leftSidebarOpenWidth.get(), sidebarNow)
+    const wanted = targetWidth.get() + leftSidebarGivenWidth(leftSidebarOpenWidth.get(), sidebarNow)
     const next = Math.min(room, Math.max(RIGHT_PANEL_MIN_WIDTH, wanted))
     const shown = Math.max(0, Math.min(1, progress.get())) * next
     width.set(next)
     animatedSize.set(shown)
     // Headers size their reserve for the window's panel controls from this, frame by frame.
     rightPanelAnimatedWidth.set(shown)
-  }, [width, animatedSize, progress, measuredParentWidth, sidebarAtMeasure])
-  useLayoutEffect(recomputeWidth, [recomputeWidth, preferredWidth])
+  }, [width, animatedSize, progress, measuredParentWidth, sidebarAtMeasure, targetWidth])
   useLayoutEffect(() => {
-    const inputs = [progress, measuredParentWidth, sidebarAtMeasure, leftSidebarOpenWidth, leftSidebarAnimatedWidth]
+    const inputs = [targetWidth, progress, measuredParentWidth, sidebarAtMeasure, leftSidebarOpenWidth, leftSidebarAnimatedWidth]
     const unsubscribe = inputs.map((value) => value.on("change", recomputeWidth))
     recomputeWidth()
     return () => unsubscribe.forEach((stop) => stop())
-  }, [recomputeWidth, progress, measuredParentWidth, sidebarAtMeasure])
+  }, [recomputeWidth, targetWidth, progress, measuredParentWidth, sidebarAtMeasure])
 
   // When the user closes the last tab, also collapse the panel itself.
   // Only fires on the > 0 → 0 transition so opening an empty panel stays open.
@@ -163,7 +184,7 @@ export function RightPanel({ className }: RightPanelProps) {
       {!expanded && (
         <ResizeHandle
           edge="left"
-          defaultSize={RIGHT_PANEL_DEFAULT_WIDTH}
+          defaultSize={defaultWidths[layout]}
           getSizeFromPointer={({ x }) => {
             const right =
               containerRef.current?.getBoundingClientRect().right ??
@@ -179,7 +200,7 @@ export function RightPanel({ className }: RightPanelProps) {
           style={
             expanded
               ? { width: "100%", minWidth: 0, right: 0 }
-              : { width, minWidth: width }
+              : { width, minWidth: 0 }
           }
         >
           <RightPanelBody expanded={expanded} collapsed={collapsed} />
@@ -237,6 +258,7 @@ const RightPanelBody = memo(function RightPanelBody({ expanded, collapsed }: { e
                 className="absolute inset-0 overflow-hidden"
                 style={{
                   visibility: isActive ? "visible" : "hidden",
+                  contentVisibility: !isActive && tab.payload.type === "coordinator" ? "hidden" : undefined,
                   opacity: isActive ? 1 : 0,
                   zIndex: isActive ? 1 : 0,
                   pointerEvents: isActive ? "auto" : "none",

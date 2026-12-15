@@ -71,6 +71,8 @@ export default defineConfig({
             PORT: String(CI_SERVER_PORT),
             HOST: '127.0.0.1',
             OPERON_ENABLE_FAKE_RUNTIME: '1',
+            // A local CLI must never become a form's default in the fake suite.
+            OPERON_PROVIDERS: 'fake',
             HOME: TEST_SERVER_HOME,
             // No ~/.gitconfig under that HOME: specs that commit still need an identity.
             GIT_AUTHOR_NAME: 'operon-e2e',

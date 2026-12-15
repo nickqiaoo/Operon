@@ -1,8 +1,9 @@
+import type { Api } from './api'
+import { useChatApi } from '@/lib/chat-api-context'
 import { usePageVisible } from "./page-visibility"
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import type { InstalledSkill, SkillScope } from '@/types/skill'
 import { skillsList } from '@/components/editor/agent/agentControl'
-import { api } from './api'
 import { requestVia, transportFor } from './api-client'
 import { queryClient } from './query-client'
 import { useChatRef } from './chat-api-context'
@@ -48,6 +49,7 @@ export const installedSkillsOn = (nodeId?: string, workspacePath?: string | null
   })
 
 export function useInstalledSkills(scope: SkillScope, projectPath: string | undefined, enabled = true) {
+  const api = useChatApi()
   const visible = usePageVisible()
   return useQuery({
     enabled: visible && enabled, queryKey: skillKeys.installed(scope, projectPath),
@@ -57,6 +59,7 @@ export function useInstalledSkills(scope: SkillScope, projectPath: string | unde
 }
 
 export function useAvailableSkills(source: string) {
+  const api = useChatApi()
   const enabled = usePageVisible()
   return useQuery({
     enabled, queryKey: skillKeys.available(source),
@@ -66,8 +69,8 @@ export function useAvailableSkills(source: string) {
 }
 
 /** Re-read a source past the server's cache (the toolbar's refresh). */
-export async function refreshAvailableSkills(source: string) {
-  await queryClient.fetchQuery({
+export async function refreshAvailableSkills(source: string, api: Api, client = queryClient) {
+  await client.fetchQuery({
     queryKey: skillKeys.available(source),
     queryFn: async () => unwrap(await api.skillListAvailable(source, true)).skills ?? [],
     staleTime: 0,
@@ -82,6 +85,7 @@ export function useSkillDetail(
   workspacePath: string | undefined,
   installed: boolean,
 ) {
+  const api = useChatApi()
   const enabled = usePageVisible()
   return useQuery({
     enabled, queryKey: skillKeys.detail(name, source, scope, workspacePath, installed),
@@ -94,10 +98,10 @@ export function useSkillDetail(
  * After an install / update / uninstall: every installed list (the shadow flags
  * depend on both scopes) and every detail preview (installed copy vs. source).
  */
-export function invalidateInstalledSkills() {
+export function invalidateInstalledSkills(client = queryClient) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: skillKeys.installedAll() }),
-    queryClient.invalidateQueries({ queryKey: skillKeys.detailAll() }),
+    client.invalidateQueries({ queryKey: skillKeys.installedAll() }),
+    client.invalidateQueries({ queryKey: skillKeys.detailAll() }),
   ])
 }
 
