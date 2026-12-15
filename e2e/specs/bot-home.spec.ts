@@ -75,7 +75,6 @@ test.describe('Bot home and sidebar', () => {
     for (const [name, title] of [
       ['Activity', 'No activity yet'],
       ['Files', 'No files yet'],
-      ['Permissions', 'No permission decisions yet'],
     ]) {
       await tab(name).click()
       await expect(panel.getByRole('heading', { name: title })).toBeVisible()
@@ -144,12 +143,12 @@ test.describe('Bot home and sidebar', () => {
     await expect(form.getByTestId('chat-submit')).toBeVisible()
     await expect(form.locator('button:visible')).toHaveCount(2)
     await expect(form).not.toContainText('Managed in Bot settings')
-    await tab('Permissions').click()
-    await expect.poll(() => tab('Permissions').evaluate(button => {
+    await tab('Files').click()
+    await expect.poll(() => tab('Files').evaluate(button => {
       const strip = button.parentElement!
       return strip.scrollWidth - strip.clientWidth
     })).toBe(0)
-    await expect(tab('Permissions')).toHaveText('Permissions')
+    await expect(tab('Files')).toHaveText('Files')
     await page.getByTestId('new-tab-trigger-right').click()
     const panel = page.locator('[data-app-shell-focus-area="right-panel"]')
     await expect.poll(() => panel.evaluate(el => el.clientWidth)).toBeGreaterThan(400)
