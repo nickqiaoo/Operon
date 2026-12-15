@@ -42,6 +42,9 @@ jobs:
 
       - name: TypeScript check
         if: matrix.suite == 'App'
+        env:
+          # The project outgrew Node's default ~2 GB heap; the macOS runner has 7 GB.
+          NODE_OPTIONS: --max-old-space-size=5120
         run: npx tsc
 
       - name: Prepare the built-in Open Artifacts runtime
