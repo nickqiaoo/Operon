@@ -23,6 +23,7 @@ interface CoordinatorUiState {
   movePinnedBot: (node: string, id: number, target: number) => void
   /** The Project pane temporarily owns this chat, including its live stream. */
   embeddedThreadTabId?: string
+  embeddedBrowserChatId?: number
   collapsedGroups: Partial<Record<SidebarGroup, boolean>>
   threadOrigins: Record<ChatKey, ThreadOrigin>
 

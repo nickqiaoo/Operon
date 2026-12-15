@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { FormattedMessage } from 'react-intl';
+import type { DisplayMessage } from './voice-messages';
+import { cn } from '@/lib/utils';
+import { ConversationItem } from '@/components/ai-elements/conversation';
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker';
 import { Spinner } from '@/components/ui/spinner';
 import { MessageCircleQuestionIcon } from 'lucide-react';
@@ -9,6 +12,27 @@ import { formatElapsed } from './turn-duration';
 import { useChatRef } from '@/lib/chat-api-context';
 import { chatKey } from '@/lib/chat-ref';
 
+// Use the visible transcript so internal tool calls don't interrupt the dots.
+export function BotTypingIndicator({ active, lastMessage }: { active: boolean; lastMessage?: DisplayMessage }) {
+  if (!active || lastMessage?.role !== 'user') return null;
+  return (
+    <ConversationItem>
+      <div role="status" className={cn(
+        'flex w-fit items-center gap-1 rounded-xl px-3.5 py-3',
+        lastMessage.botBubble === 'phone' ? 'bg-muted' : 'bg-muted/50 dark:bg-muted/40',
+      )}>
+        <span className="sr-only"><FormattedMessage id="editor.waiting.working" defaultMessage="Working" /></span>
+        {[0, 150, 300].map(delay => (
+          <span
+            key={delay}
+            className="size-1.5 rounded-full bg-muted-foreground/60 motion-safe:animate-bounce"
+            style={{ animationDelay: `${delay}ms` }}
+          />
+        ))}
+      </div>
+    </ConversationItem>
+  );
+}
 
 export function ChatWaitingIndicator({ active, chatId, retry, reviewing = false }: {
   active: boolean;

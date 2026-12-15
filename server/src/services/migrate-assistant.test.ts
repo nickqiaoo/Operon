@@ -3,9 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SqliteStorage } from '../storage/sqlite.js'
-import { DEFAULT_PROFILE_FILES } from './assistant/defaults.js'
+import { DEFAULT_PROFILE_FILES, LEGACY_MEMORY_TEMPLATE } from './assistant/defaults.js'
 import { readBotProfile } from './coordinator/memory.js'
-import { dayNote } from './coordinator/bot-notes.js'
 import { migrateAssistantMemory } from './migrate-assistant.js'
 
 let home: string
@@ -27,7 +26,8 @@ afterEach(() => {
 it('leaves new installs and unused template profiles alone', () => {
   migrateAssistantMemory(storage)
   mkdirSync(source)
-  for (const [file, text] of Object.entries(DEFAULT_PROFILE_FILES)) writeFileSync(join(source, file + '.md'), text)
+  // The old assistant wrote the template memory.md had before it became an index.
+  for (const [file, text] of Object.entries({ ...DEFAULT_PROFILE_FILES, memory: LEGACY_MEMORY_TEMPLATE })) writeFileSync(join(source, file + '.md'), text)
   migrateAssistantMemory(storage)
   expect(storage.listAgents()).toEqual([])
   expect(existsSync(join(home, 'bots'))).toBe(false)
@@ -50,7 +50,7 @@ it('imports only private memory into a distinct Bot with an empty chat and never
   expect(bot).toMatchObject({ provider: 'codex', model: 'example', thinkingLevel: 'high', hidden: false })
   const directory = join(home, 'bots', String(bot.id))
   expect(readBotProfile(directory).text).toBe('Long-term notes')
-  expect(await dayNote(directory, { date: '2025-01-01' })).toMatchObject({ text: 'Day notes' })
+  expect(readFileSync(join(directory, 'days', '2025-01-01.md'), 'utf8')).toBe('Day notes')
   for (const path of ['soul.md', 'identity.md', 'heartbeat.md', 'workspace', 'days/other.md', 'days/2025-01-02.md'])
     expect(existsSync(join(directory, path))).toBe(false)
   const chat = storage.coordinators.openBot(bot.id)

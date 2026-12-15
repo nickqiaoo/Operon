@@ -441,12 +441,16 @@ export class UpstreamOpenArtifactsMcp {
     const env: NodeJS.ProcessEnv = {
       ...baseEnv,
       OPEN_ARTIFACTS_PLUGIN_DIR: baseEnv.OPEN_ARTIFACTS_PLUGIN_DIR || pluginDir,
+      // Only a newly spawned daemon inherits this. Let it check for other
+      // clients and open pages itself instead of stopping a shared daemon.
+      OPEN_ARTIFACTS_IDLE_MS: baseEnv.OPEN_ARTIFACTS_IDLE_MS ?? baseEnv.OPEN_ARTIFACT_IDLE_MS ?? '60000',
       ...(process.versions.electron && command === process.execPath ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
     }
 
     if (!this.options.skipDaemonCheck) {
       await stopStaleDaemonIfNeeded(scriptPath, env).catch(() => false)
     }
+    if (this.closed) throw new Error('Open Artifacts upstream MCP is closed')
 
     const child = spawn(command, args, {
       cwd: this.options.cwd ?? dirname(scriptPath),

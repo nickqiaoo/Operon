@@ -53,9 +53,9 @@ export function adminIMRoutes(storage: SqliteStorage, registry: IMProviderRegist
       pairing: pairing(storage, provider.id),
     }
   }
-  const validBot = (id?: number | null) => {
+  const validBot = (id?: number): id is number => {
     const bot = id && Number.isSafeInteger(id) && storage.getAgent(id)
-    return bot && !bot.hidden
+    return !!bot && !bot.hidden
   }
 
   router.post('/providers/:id/pair', async (c) => {
@@ -122,7 +122,7 @@ export function adminIMRoutes(storage: SqliteStorage, registry: IMProviderRegist
     const provider = storage.createIMProvider({
       source: input.source,
       instanceId,
-      agentId: input.agentId ?? null,
+      agentId: input.agentId,
       selfUserId: input.selfUserId ?? '',
       selfBotId: input.selfBotId ?? null,
       displayName: input.displayName,
@@ -143,8 +143,8 @@ export function adminIMRoutes(storage: SqliteStorage, registry: IMProviderRegist
     const raw = await c.req.json<UpdateIMProviderInput & { source?: IMSource; mode?: string }>()
     const old = storage.getIMProvider(id)
     if (!old) return c.json({ error: 'Not found' }, 404)
-    const agentId = raw.agentId ?? old.agentId
-    if (agentId != null && !validBot(agentId)) return c.json({ error: 'Unknown Bot' }, 400)
+    const agentId = raw.agentId === undefined ? old.agentId : raw.agentId
+    if (!validBot(agentId)) return c.json({ error: 'Unknown Bot' }, 400)
     if (raw.credentialsJson || raw.source || raw.mode || raw.configJson)
       return c.json({ error: 'Recreate the connection to change credentials' }, 400)
     storage.coordinators.write(() => {
@@ -233,7 +233,7 @@ export function adminIMRoutes(storage: SqliteStorage, registry: IMProviderRegist
       mode?: string
       displayName?: string
       description?: string
-      agentId?: number | null
+      agentId?: number
     }>()
     const token = body.token?.trim()
     const displayName = body.displayName?.trim()

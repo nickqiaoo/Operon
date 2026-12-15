@@ -11,6 +11,8 @@ export interface BotScheduleInput {
   prompt: string
   enabled: boolean
   time: string
+  intervalMinutes?: number
+  endTime?: string
   days: number[]
   revision: number
 }
@@ -32,6 +34,8 @@ export interface BotQuietHours {
 }
 
 export interface BotHeartbeat {
+  notConnected?: { pluginId: string; name: string }[]
+  unchecked?: { check: string; reason: string }[]
   /** Optional for older hosts. Wall-clock times refer to the bot's machine. */
   checklistRevision?: string
   quietHours?: BotQuietHours
@@ -45,6 +49,8 @@ export interface BotHeartbeat {
   error?: string
 }
 
+export const MEMORY_FILE_NAME = /^(user|feedback|project|reference)_[a-z0-9][a-z0-9_-]{0,63}$/
+
 export type CoordinatorMemory = { topics?: string[]; text: string; revision: string; updatedAt?: number }
 export type BotChannel = { id: number; name: string; projectId: number | null }
 
@@ -56,6 +62,7 @@ export type ExecutionPlace =
   | { kind: 'root'; nodeId: string; coordinatorChatId: number }
 
 export interface OpenCoordinator {
+  locale?: string
   cwd: string
   git: boolean
   providerId?: string
@@ -124,10 +131,11 @@ export interface WorkActionReceipt {
 export type CoordinatorChange =
   | { type: 'project-changed'; logicalProjectId: string; version: number }
   | { type: 'links-changed'; logicalProjectId: string }
-  | { type: 'memory-changed' | 'soul-changed' | 'schedules-changed' | 'audit-changed'; coordinatorChatId: number }
+  | { type: 'memory-changed' | 'soul-changed' | 'schedules-changed'; coordinatorChatId: number }
   | { type: 'work-changed'; coordinatorChatId: number }
 
 export interface WorkItem extends ThreadDelivery {
+  dispatchedByBot?: boolean
   worker?: 'private' | 'heartbeat' | 'scheduled' | 'webhook'
   sourceLabel?: string
   chat: WireChatRef
@@ -163,6 +171,7 @@ export interface ProjectTaskSummary {
 }
 
 export interface CoordinatorWork {
+  heartbeatRuns?: WorkItem[]
   tasks?: ProjectTaskSummary[]
   items: WorkItem[]
   nextCursor?: string

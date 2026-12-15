@@ -144,7 +144,14 @@ export function openArtifactsMcpServer({ upstream, harness }: OpenArtifactsMcpDe
 export function createOpenArtifactsRuntime(storage?: OpenArtifactsHarnessStorage) {
   const upstream = new UpstreamOpenArtifactsMcp()
   const harness = new OpenArtifactsHarness({ storage })
-  return { upstream, harness }
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    harness.close()
+    upstream.close()
+  }
+  return { upstream, harness, close }
 }
 
 export function openArtifactsMcpRoutes(deps: OpenArtifactsMcpDeps) {

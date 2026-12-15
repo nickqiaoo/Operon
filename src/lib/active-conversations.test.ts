@@ -85,6 +85,16 @@ describe("buildActiveEntries", () => {
     ])
   })
 
+  it("distinguishes listed chats without a workspace from notification-only chats needing a lookup", () => {
+    const entries = buildActiveEntries(input({
+      recentChats: [recent(1, 10, { workspaceId: null })],
+      runningChatIds: new Set([1]),
+      unread: [notification(2, { workspaceId: null })],
+    }))
+    expect(entries.find(e => e.chatId === 1)).toMatchObject({ group: "running", fromHistory: true, workspaceId: null })
+    expect(entries.find(e => e.chatId === 2)).toMatchObject({ fromHistory: false, workspaceId: null })
+  })
+
   it("keeps a conversation whose tab was closed, so it can be reopened", () => {
     const entries = buildActiveEntries(input({ recentChats: [recent(7)] }))
 

@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom"
 import { PullRequests, type DeliveryTarget } from "./PullRequests"
 import { LoadFailed, Loading } from "@/components/ui/load-state"
 import { useEffect, useState } from "react"
@@ -8,7 +7,7 @@ import { toast } from "sonner"
 import { useProjectMachines } from "@/lib/coordinator-machines"
 import type { LogicalProject } from "@shared/coordinators"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
-import { usePhonePanels } from "@/components/coordinator/PhonePanels"
+import { usePhonePanels, usePhoneTitle } from "@/components/coordinator/PhonePanels"
 import { CoordinatorPanel, selectCoordinatorTab as selectDesktopTab } from "@/components/coordinator/CoordinatorPanels"
 import { TopBarControlsReserve } from "@/components/app-shell/TopBarControlsReserve"
 import { CoordinatorChatStack } from "@/components/coordinator/CoordinatorChatStack"
@@ -106,6 +105,9 @@ function ProjectView({ project, active, onOpenChat, remoteHost }: { remoteHost?:
   const needs = groups.needs.length
   const running = groups.working.filter(item => item.state === "working").length
   const failed = groups.failed.length
+  usePhoneTitle(project.name, [
+    machines[0]?.label, needs ? needs + " pending" : "", running ? running + " running" : "", failed ? failed + " failed" : "",
+  ].filter(Boolean).join(" · "))
   const unarchive = async () => {
     try {
       storeLogicalProject(await apiOn(remoteHost).logicalProjectUpdate(project.logicalProjectId, { version: project.version, archived: false }), remoteHost)
@@ -116,14 +118,7 @@ function ProjectView({ project, active, onOpenChat, remoteHost }: { remoteHost?:
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="logical-project-page">
-      {phone ? phone.titleSlot && createPortal(
-        <button className="block h-11 w-full text-left" onClick={() => phone.select("context")}>
-          <span className="block truncate font-semibold" data-testid="project-title">{project.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {[machines[0]?.label, needs ? needs + " pending" : "", running ? running + " running" : "", failed ? failed + " failed" : ""].filter(Boolean).join(" · ")}
-          </span>
-        </button>, phone.titleSlot
-      ) : (
+      {!phone && (
         <div className="drag-region flex h-10 shrink-0 items-center">
           <TitlebarRow className="flex min-w-0 flex-1 items-center gap-1.5 pr-3 text-xs text-muted-foreground">
             <button type="button" className="no-drag -mx-1 shrink-0 rounded-md px-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -154,7 +149,8 @@ function ProjectView({ project, active, onOpenChat, remoteHost }: { remoteHost?:
         </div>
       )}
       {project.archived && (
-        <div className="flex shrink-0 items-center gap-3 border-y border-border/40 bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-3 border-y border-border/40 bg-muted/40 px-4 py-2 text-xs text-muted-foreground"
+          style={{ marginTop: phone?.contentOffset }}>
           {intl.formatMessage({ id: "project.archived", defaultMessage: "This project is archived." })}
           <button type="button" className="font-medium text-foreground/85 hover:text-foreground" onClick={() => void unarchive()}>
             {intl.formatMessage({ id: "project.unarchive", defaultMessage: "Unarchive" })}

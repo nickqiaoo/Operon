@@ -3,6 +3,7 @@ import { isDispatchConfirmForm } from '../dispatch-confirm';
 import { hasExternalAgentResult } from '../ExternalAgentRenderer';
 import { createdTaskNumber } from '../TaskCreatedRenderer';
 import { createdWorkspace } from '../WorkspaceCreatedRenderer';
+import { handoffStep } from '../HandoffRenderer';
 import { isScheduleTaskResult } from '../ScheduleTaskRenderer';
 import { isHtmlRenderResult } from '../HtmlRenderFrame';
 import { getSubagentProgress } from '../gemini-subagent-utils';
@@ -56,6 +57,8 @@ export function isCompactEligible(part: ToolPartLike & { state?: string }): bool
   // pulled out of the group with nothing to render would vanish entirely.
   if (createdTaskNumber(part) !== null) return false;
   if (createdWorkspace(part) !== null) return false;
+  // The handoff line, drawn on its own: it starts the new agent's first turn.
+  if (handoffStep(part) !== null) return false;
   if (isScheduleTaskResult(part)) return false;
   if (isHtmlRenderResult(part)) return false;
   // Same condition MessagePartRenderer uses to draw the agent card. Without it

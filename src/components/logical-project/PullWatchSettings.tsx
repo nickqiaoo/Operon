@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
-import { Bell, BellOff, ChevronDown } from "lucide-react"
+import { ChevronDown, GitPullRequest } from "lucide-react"
 import { useState } from "react"
 import { defineMessages, useIntl, type MessageDescriptor } from "react-intl"
 import { toast } from "sonner"
@@ -59,10 +59,9 @@ export function ProjectPullDefaults({ project, remoteHost }: { project: LogicalP
     onSuccess: result => storeLogicalProject(result, remoteHost),
     onError: () => toast.error(intl.formatMessage({ id: "project.pull.defaultsFailed", defaultMessage: "Could not save pull request defaults. Refresh the project and try again." })),
   })
-  const Icon = value.watch ? Bell : BellOff
   return <section>
     <button type="button" className="flex w-full items-center gap-2 text-sm font-medium" onClick={() => setOpen(!open)} aria-expanded={open}>
-      <Icon className="size-4 text-muted-foreground" />
+      <GitPullRequest className="size-4 text-muted-foreground" />
       {intl.formatMessage({ id: "project.pull.defaults", defaultMessage: "Pull request defaults" })}
       <span className="ml-auto text-xs font-normal text-muted-foreground">
         {!value.watch ? intl.formatMessage({ id: "project.pull.off", defaultMessage: "Off" })

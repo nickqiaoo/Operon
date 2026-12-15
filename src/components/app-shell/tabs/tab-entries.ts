@@ -6,7 +6,8 @@ import { FolderTree, GitPullRequest, Globe, MessageSquarePlus, Plus, Shapes, Ter
 import { findWorkspaceOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 import { useAppShellStore } from "@/stores/app-shell-store"
-import { browserScopeChatId } from "@/stores/browser-scope-store"
+import { browserManager } from "@/components/browser/BrowserManager"
+import { browserInScope, browserScopeChatId } from "@/stores/browser-scope-store"
 import { useEditorStore } from "@/stores/editor-store"
 import { providerSupportsSideChat, useProviderSupportsSideChat } from "@/lib/provider-queries"
 import { openSideChat } from "@/lib/side-chat"
@@ -71,13 +72,13 @@ function activeChatForSideChat(): { chat: ChatRef; providerId?: string } | null 
  * (`browser.user.openTabs()` → `claimTab`). No active chat → ownerless: it stays
  * yours and no agent can touch it.
  */
-export function buildBrowserTab(url: string): Tab {
+export function buildBrowserTab(url: string, chatId = browserScopeChatId()): Tab {
   const id = counter()
   return {
     tabId: `browser:${id}`,
     title: url === "" ? "New tab" : url,
     isClosable: true,
-    payload: { type: "browser", instanceId: id, url, chatId: browserScopeChatId() },
+    payload: { type: "browser", instanceId: id, url, chatId },
   }
 }
 
@@ -269,6 +270,26 @@ export function openTabEntry(
   if (replaceTabId != null) replaceTab(panelId, replaceTabId, tab)
   else openTab(panelId, tab)
   openPanel(panelId)
+}
+
+/** Reuse a page only in the conversation that owns this reply. */
+export function openChatBrowserLink(url: string, chatId?: number): void {
+  const tabs = useTabsStore.getState()
+  const owner = chatId != null && browserInScope(chatId) ? chatId : undefined
+  if (owner != null) {
+    for (const panel of ["right", "bottom"] as const) {
+      const match = tabs[panel].tabs.find(({ payload }) =>
+        payload.type === "browser" && payload.chatId === owner &&
+        browserManager.get(payload.instanceId)?.getState().url === url)
+      if (match) {
+        tabs.activateTab(panel, match.tabId)
+        openPanel(panel)
+        return
+      }
+    }
+  }
+  tabs.openTab("right", buildBrowserTab(url, owner))
+  openPanel("right")
 }
 
 /** Opens `url` in a browser tab, in place of the new-tab page when given one. */

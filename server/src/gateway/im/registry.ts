@@ -57,7 +57,9 @@ export class IMProviderRegistry {
   private async connect(record: IMProviderRecord) {
     const existing = this.getProvider(record.id)
     if (existing) return existing
-    if (!record.enabled || (record.agentId && !this.storage.getAgent(record.agentId))) return null
+    if (!record.enabled) return null
+    const bot = this.storage.getAgent(record.agentId)
+    if (!bot || bot.hidden) return null
     const provider = this.factories.get(record.source)?.create(record)
     if (!provider || !this.consumer) throw new Error('Unsupported platform')
     const dispose = this.consumer.attach(provider)

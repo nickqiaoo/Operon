@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react"
 import { useInboxStore } from "@/stores/inbox-store"
+import { apiOn } from "@/lib/chat-api-context"
 import { registerViewedChat } from "@/lib/viewed-chats-reporter"
 import type { Notification } from "@/types/notification"
 
@@ -34,12 +35,13 @@ function isAboutChat(item: Notification, sourceKey: string, chatId: number | und
 export function useVisibleChatInboxRead(
   chatId: number | undefined,
   surfaceVisible: boolean,
+  nodeId?: string,
 ): void {
   const sourceKey = chatId == null ? null : `chat:${chatId}`
   const markReadBySourceKeys = useInboxStore((state) => state.markReadBySourceKeys)
   const markRead = useInboxStore((state) => state.markRead)
   const unreadVersion = useInboxStore((state) => {
-    if (!sourceKey) return null
+    if (!sourceKey || nodeId) return null
     let latest: number | null = null
     for (const item of state.items) {
       if (item.readAt == null && isAboutChat(item, sourceKey, chatId)) latest = Math.max(latest ?? 0, item.updatedAt)
@@ -58,13 +60,17 @@ export function useVisibleChatInboxRead(
     ) {
       return
     }
+    if (nodeId) {
+      void apiOn(nodeId).inboxMarkRead({ sourceKeys: [`chat:${chatId}`] }).catch(() => {})
+      return
+    }
     void markReadBySourceKeys([`chat:${chatId}`])
     // A task's agent replying in this session is read by seeing the reply here.
     const replies = useInboxStore.getState().items
       .filter((item) => item.readAt == null && item.kind === "task_reply" && item.chatId === chatId)
       .map((item) => item.id)
     if (replies.length > 0) void markRead(replies)
-  }, [chatId, markRead, markReadBySourceKeys, surfaceVisible])
+  }, [chatId, nodeId, markRead, markReadBySourceKeys, surfaceVisible])
 
   useEffect(() => {
     markIfVisible()
@@ -83,6 +89,6 @@ export function useVisibleChatInboxRead(
   // Report the chat as on screen so a turn finishing here never becomes a row.
   useEffect(() => {
     if (chatId == null || !surfaceVisible) return
-    return registerViewedChat(chatId)
-  }, [chatId, surfaceVisible])
+    return registerViewedChat(chatId, nodeId)
+  }, [chatId, nodeId, surfaceVisible])
 }

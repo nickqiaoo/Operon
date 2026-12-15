@@ -1,5 +1,5 @@
-import { getChatTurnStatus } from './chat-turn-lifecycle.js'
-import { getChatHistoryService, getChatStorage } from './state.js'
+import { isUnattendedWorker } from '../coordinator/role.js'
+import { getChatHistoryService } from './state.js'
 import {
   requestHostElicitation,
   type HostElicitationRequest,
@@ -131,10 +131,8 @@ export function requestOperonElicitation(
   chatId: number,
   request: HostElicitationRequest,
 ): Promise<HostElicitationResult> {
+  if (isUnattendedWorker(getChatHistoryService()?.getChatMeta(chatId))) return Promise.resolve({ action: 'decline' })
   if (shouldAutoReviewBrowserOrigin(request, latestUserText(chatId))) {
-    getChatStorage()?.coordinators?.recordDecision(chatId, 'access_browser_origin', 'auto_allowed', {
-      source: 'auto_review', turnId: getChatTurnStatus(chatId).turnId,
-    })
     return Promise.resolve({
       action: 'accept',
       _meta: { approvals_reviewer: 'auto_review' },

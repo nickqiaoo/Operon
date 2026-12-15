@@ -13,7 +13,7 @@ import { fileURLToPath } from 'url'
 import { getShellEnv, refreshLoginShellEnv } from '../server/src/services/adapter/login-shell-env.js'
 import { PostHog } from 'posthog-node'
 import { createNodeAnalytics } from './analytics'
-import { startServer } from '../server/src/start.js'
+import { startServer, type ServerInstance } from '../server/src/start.js'
 import { getApiToken, isApiTokenAuthDisabled } from '../server/src/services/api-token.js'
 import { approveRemotePairing, getPairingApprovalNonce } from '../server/src/services/remote-e2ee.js'
 import { cleanupAllTerminals } from '../server/src/services/terminal.js'
@@ -520,14 +520,13 @@ const probeLocalServers = (ports: number[]): Promise<LocalServerProbe[]> =>
     })
   )
 
-/** The server's storage, kept for main-process readers such as the tray. */
-let serverStorage: Awaited<ReturnType<typeof startServer>>['storage'] | null = null
+let honoServer: ServerInstance | undefined
 
 async function startHonoServer(): Promise<number> {
   const userData = app.getPath('userData')
   const migrationsDir = path.join(app.getAppPath(), 'server', 'src', 'storage', 'migrations')
 
-  const { port, storage } = await startServer({
+  honoServer = await startServer({
     dbPath: path.join(userData, 'operon.db'),
     migrationsDir,
     port: 0,
@@ -560,8 +559,7 @@ async function startHonoServer(): Promise<number> {
       }).show()
     },
   })
-  serverStorage = storage
-  return port
+  return honoServer.port
 }
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL
@@ -601,6 +599,7 @@ process.on('unhandledRejection', (reason) => {
 })
 
 const cleanupAll = () => {
+  honoServer?.closeOpenArtifacts()
   cleanupAllTerminals()
   void stopComputerUseEngine()
   // The IAB backend's socket file does not vanish on exit; leaving it behind makes
@@ -1226,7 +1225,7 @@ app.whenReady().then(async () => {
     },
     isDev ? 'Operon Dev' : 'Operon',
   )
-  if (serverStorage) watchTrayInbox(serverStorage)
+  if (honoServer) watchTrayInbox(honoServer.storage)
 
   app.on('activate', () => {
     // Dock click: bring back the window the close button hid.

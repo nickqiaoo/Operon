@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-15
+
+### Added
+
+- Inline agent handoff and switch dialog in chat conversations, enabling seamless agent handoffs with status tracking.
+- Improved multi-machine switcher and coordinator navigation on mobile screens.
+- Strengthened push notification relay reliability across APNs and FCM broker endpoints.
+
+### Changed
+
+- Streamlined bot memory prompts and retired legacy assistant audit tables.
+- Enhanced Claude streaming text builder with improved coordination tool handling.
+- Optimized viewed chats reporter to synchronize inbox read status across devices.
+
+### Fixed
+
+- Fixed toolbar fitting and layout overflow in chat panel controls.
+- Fixed bot presence and empty state handling in bot activity feeds.
+
 ## [1.7.0] - 2026-12-15
 
 ### Added

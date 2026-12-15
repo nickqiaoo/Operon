@@ -8,7 +8,7 @@ import { queryClient } from '@/lib/query-client'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { toast } from 'sonner'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Plus, Pencil, Trash2, Bot, XIcon, X, Info, ChevronRight, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -119,6 +119,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
   const [editing, setEditing] = useState<Agent | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState<AgentFormState>(EMPTY_FORM)
+  const delegationId = useId()
   const envKeys = useRowKeys(form.env.length)
   const [saving, setSaving] = useState(false)
   const [bindingsByAgent, setBindingsByAgent] = useState<Record<number, ScopedChat[]>>({})
@@ -608,10 +609,20 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                   </SelectContent>
                 </Select>
               </RuntimeRow>
-              <RuntimeRow label={<FormattedMessage id="bots.delegate" defaultMessage="Allow delegation" />}
-                hint={<FormattedMessage id="bots.delegateHint" defaultMessage="Let this bot assign work to other agents." />}>
-                <Switch checked={form.canDelegate} onCheckedChange={canDelegate => setForm(f => ({ ...f, canDelegate }))} />
-              </RuntimeRow>
+              <div className="space-y-1.5 py-3">
+                <div className="flex items-center justify-between gap-4">
+                  <label htmlFor={delegationId} className="cursor-pointer text-sm text-foreground/85">
+                    <FormattedMessage id="bots.delegate" defaultMessage="Allow delegation to other agents" />
+                  </label>
+                  <Switch id={delegationId} aria-describedby={`${delegationId}-hint`} checked={form.canDelegate}
+                    onCheckedChange={canDelegate => setForm(f => ({ ...f, canDelegate }))} />
+                </div>
+                <div id={`${delegationId}-hint`} className="space-y-1 text-xs leading-relaxed text-muted-foreground">
+                  <p><FormattedMessage id="bots.delegateHint" defaultMessage="When on, you can ask this bot to assign work to other bots or coding agents such as Codex and Claude Code, dispatch Taskboard tasks, or start OperonSpec." /></p>
+                  <p><FormattedMessage id="bots.delegateOff" defaultMessage="When off, the bot can still use its own workers for private tasks, memory updates, scheduled tasks, and heartbeat checks." /></p>
+                  <p><FormattedMessage id="bots.delegateBoard" defaultMessage="Changing a Taskboard task’s status or commenting on an assigned task also requires delegation." /></p>
+                </div>
+              </div>
             </div>
 
             {/* Environment Variables */}

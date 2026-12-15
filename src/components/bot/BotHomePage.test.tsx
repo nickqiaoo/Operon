@@ -78,7 +78,6 @@ beforeEach(() => {
     { chat: { nodeId: air, chatId: 9 }, worker: "private", state: "completed", allowed: ["inspect"], title: "Notes", observedAt: 1, sources: [] },
     { chat: { nodeId: air, chatId: 10 }, state: "idle", allowed: ["inspect"], title: "Review", observedAt: 1, sources: [] },
   ], unavailableNodes: [] })
-  vi.spyOn(remote, "botPermissionLog").mockResolvedValue({ records: [] })
   vi.spyOn(remote, "botOutputs").mockResolvedValue({ files: [], dir: "/remote/outputs" })
   vi.spyOn(remote, "botHeartbeat").mockResolvedValue(heartbeat)
   vi.spyOn(remote, "saveBotHeartbeat").mockResolvedValue({ ...heartbeat, enabled: true })
@@ -115,7 +114,6 @@ it("routes home, activity, records, profile, schedule and writes to the same rem
   expect(useCoordinatorUiStore.getState().pinnedBots[air]).toEqual([7])
   expect(useCoordinatorUiStore.getState().pinnedBots.local ?? []).toEqual([])
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Unpin from sidebar"]')!.click())
-  expect(remote.botPermissionLog).toHaveBeenCalledWith(12, undefined)
   for (const method of ["botOutputs", "botChannels", "botSoul", "botHeartbeat", "botSchedules", "coordinatorMemory"] as const) {
     expect(remote[method]).toHaveBeenCalledWith(12)
   }
@@ -129,6 +127,25 @@ it("routes home, activity, records, profile, schedule and writes to the same rem
   expect(api.saveBotHeartbeat).not.toHaveBeenCalled()
   await act(async () => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes("Updates"))!.click())
   expect(useNavigationStore.getState().main).toMatchObject({ kind: "board", view: "channels", nodeId: air, channelId: 1 })
+})
+
+it("shows missed checks, disconnected plugins and repeat windows on the owning machine", async () => {
+  vi.mocked(remote.botHeartbeat).mockResolvedValue({
+    ...heartbeat, enabled: true, notConnected: [{ pluginId: "ph", name: "PostHog" }],
+    unchecked: [{ check: "Errors", reason: "Sign-in required" }],
+  })
+  vi.mocked(remote.botSchedules).mockResolvedValue({ items: [{
+    id: 3, name: "Brief", prompt: "Summarize", time: "08:00", days: [2],
+    intervalMinutes: 45, endTime: "11:00", enabled: true, revision: 2, running: false,
+  }] })
+  await render()
+  await settle()
+  await settle()
+  expect(remote.coordinatorOpen).toHaveBeenCalledWith(owner, "en")
+  const panel = get("bot-schedules")?.textContent
+  expect(panel).toContain("PostHog")
+  expect(panel).toContain("Errors · Sign-in required")
+  expect(panel).toContain("08:00–11:00 · every 45 min")
 })
 
 it("saves quiet hours using the remote host clock even when checks are disabled", async () => {
@@ -198,7 +215,6 @@ it("drops the worker selection and heartbeat draft when switching to another bot
   vi.spyOn(api, "botHeartbeat").mockResolvedValue(heartbeat)
   vi.spyOn(api, "botSchedules").mockResolvedValue({ items: [] })
   vi.spyOn(api, "botChannels").mockResolvedValue({ items: [] })
-  vi.spyOn(api, "botPermissionLog").mockResolvedValue({ records: [] })
   vi.spyOn(api, "botOutputs").mockResolvedValue({ files: [], dir: "/local" })
   vi.spyOn(api, "logicalProjectList").mockResolvedValue({ items: [] })
   vi.spyOn(api, "botSoul").mockResolvedValue({ text: "Local soul", revision: "ls" })
@@ -248,4 +264,28 @@ it("uses the avatar for background work, prioritizes waiting and keeps the name 
   expect(face.dataset.state).toBe("idle")
   await act(async () => face.click())
   expect(selectCoordinatorTab).toHaveBeenLastCalledWith("bot")
+})
+
+it("shows all activity except heartbeat checks and opens scheduled runs in Activity", async () => {
+  const check = { chat: { nodeId: air, chatId: 31 }, state: "working" as const, title: "Heartbeat",
+    allowed: [], observedAt: 1, sources: [], worker: "heartbeat" as const }
+  vi.mocked(remote.coordinatorWork).mockResolvedValue({ items: [
+    check,
+    { ...check, chat: { nodeId: air, chatId: 32 }, worker: "scheduled", title: "Brief" },
+    { ...check, chat: { nodeId: air, chatId: 33 }, worker: "webhook", title: "Webhook" },
+    { ...check, chat: { nodeId: air, chatId: 34 }, worker: undefined, title: "Assigned" },
+    { ...check, chat: { nodeId: air, chatId: 35 }, worker: undefined, dispatchedByBot: true, title: "Delegated", state: "completed" },
+  ], heartbeatRuns: [check, { ...check, chat: { nodeId: air, chatId: 36 }, state: "completed", summary: "NO_CHANGE" }], unavailableNodes: [] })
+  await render()
+  await settle()
+  await settle()
+  expect(get("bot-activity")?.textContent).toContain("Delegated")
+  expect(get("bot-activity")?.textContent).not.toContain("Heartbeat")
+  for (const title of ["Brief", "Webhook", "Assigned"]) expect(get("bot-activity")?.textContent).toContain(title)
+  expect(get("bot-presence")?.dataset.state).toBe("working")
+  await act(async () => get("work-row-32")!.click())
+  expect(host.querySelector(`[data-chat="chat:${air}:32"]`)).toBeTruthy()
+  expect(get("heartbeat-history")?.textContent).toContain("No changes")
+  expect(get("heartbeat-history")?.textContent).toContain("Working")
+  expect(get("bot-details")?.textContent).toContain("Assigned")
 })

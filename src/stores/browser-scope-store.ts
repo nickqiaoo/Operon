@@ -1,3 +1,4 @@
+import { useCoordinatorUiStore } from "./coordinator-ui-store"
 import { useTabsStore } from "./tabs-store"
 import { create } from "zustand"
 import { useEditorStore } from "@/stores/editor-store"
@@ -33,6 +34,13 @@ export const useBrowserScopeStore = create<BrowserScopeState>(() => ({
 export function browserScopeChatId(): number | undefined {
   const coordinator = useTabsStore.getState().coordinator
   return coordinator ? coordinator.chatId : useBrowserScopeStore.getState().chatId
+}
+
+// The main conversation and its open Activity / Overview thread share a panel,
+// but keep separate browser sessions. Remote thread ids can overlap local ids.
+export function browserInScope(owner: number | undefined, main = browserScopeChatId(),
+  thread = useTabsStore.getState().coordinator ? useCoordinatorUiStore.getState().embeddedBrowserChatId : undefined) {
+  return owner == null || owner === main || owner === thread
 }
 
 const activeChatIdOf = (s: ReturnType<typeof useEditorStore.getState>): number | undefined =>

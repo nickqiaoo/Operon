@@ -31,6 +31,8 @@ let tab = await cua.createBrowserTab("iab", "http://localhost:3000", { visible: 
 
 The result shows the complete browser documentation, which you must read before the first interaction, and then the page's DOM snapshot. Leave out the URL for an empty tab. Pass `visible: true` when the user wants to see the page. For a tab that is already open, use `cua.listTabs({ browser: "iab" })` and `cua.getTab(id, { browser: "iab" })`.
 
+When the user asks to see a page in Operon, link to it in your reply as `[Open X in Operon](#operon-browser:https://x.com/)`, using the actual page title and full HTTP(S) URL. This reopens the page in the built-in browser even after its tab closes. Use ordinary Markdown links for external sites.
+
 If the tool output itself explicitly reports that the documentation was truncated, print `await (await agent.browsers.get("iab")).documentation()` in smaller chunks until you have read it in its entirety. Once you have read it, do not read it again unless you select a different browser. A new user turn does not invalidate the browser or the tab.
 
 `tab` is a normal tab of that documentation: use its Playwright locators, `goto`, `screenshot` and the rest. Three methods are added: `tab.getAXState()` shows the DOM snapshot, `tab.getScreenshot()` shows a screenshot, and `tab.getAXStateAndScreenshot()` shows both. They show their result themselves, so do not write it again. For the browser object itself, such as for `browser.tabs.finalize(...)`, use `let browser = await cua.getBrowser({ id: "iab" })`.

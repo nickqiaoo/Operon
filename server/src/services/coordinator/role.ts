@@ -31,10 +31,15 @@ export function chatBinding(meta: Pick<ChatMeta, 'metadata'> | undefined): ChatB
   return { kind: 'thread', binding }
 }
 
+export function isUnattendedWorker(meta?: ChatMeta) {
+  const worker = meta?.metadata?.externalAgent?.worker
+  return worker === 'heartbeat' || worker === 'scheduled'
+}
+
 /**
  * A bot's private execution session: started by the bot's own home, on no
  * workspace, not from another machine or the assistant. Both the session prompt
- * and the append-only notes endpoint use this persisted binding.
+ * and the progress reporting endpoint use this persisted binding.
  */
 export function isPrivateWorker(meta: ChatMeta, owner: CoordinatorOwner) {
   const child = meta.metadata?.externalAgent

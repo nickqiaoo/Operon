@@ -1,19 +1,21 @@
+import { isUnattendedWorker } from '../coordinator/role.js'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { prereadProjectMemory } from '../coordinator/project-memory.js'
 import { recordChanges } from '../coordinator/delivery.js'
-import { reviewBotMemory } from '../coordinator/bot-review.js'
-import { withBotClock } from '../coordinator/bot-prompts.js'
+import { botNotificationText, withBotClock } from '../coordinator/bot-prompts.js'
 import { withReports, type Delivery } from '../coordinator/inbox.js'
-import { coordinatorInbox } from '../coordinator/lifecycle.js'
+import { heartbeatMessage } from '../coordinator/heartbeat-result.js'
+import { coordinatorInbox, coordinatorLifecycle } from '../coordinator/lifecycle.js'
 import {
   acceptCoordinatorTurn, checkCoordinatorSend, claimCoordinatorTurn, closeCoordinatorTurn, coordinatorReplyMetadata,
   failCoordinatorStart, settleCoordinatorTurn, silentReport,
 } from '../coordinator/turn.js'
 import type { ReportSource } from '../../storage/coordinator-wakes.js'
 import { withStandingAgentInstructions } from './agent-prompts.js'
-import { COORDINATOR_DISABLED_TOOLS, type HostSessionOptions } from './session-options.js'
-import { recentConversation, sessionProfileHash, withRecentConversation } from '../coordinator/session.js'
+import { COORDINATOR_DISABLED_TOOLS, FILE_TOOLS, type HostSessionOptions } from './session-options.js'
+import { parseSessionState, planSession, recentConversation, sessionState, withContextNotice, withRecentConversation } from '../coordinator/session.js'
+import { HANDOFF_TOOL, providerLabel, withHandoffContext, withHandoffStep, writeHandoff, type HandoffResult } from '../coordinator/handoff.js'
+import { memoryStamp } from '../coordinator/memory.js'
 import { coordinatorDirectory, prepareCoordinatorTurn, scopeCoordinatorTools } from '../coordinator/runtime.js'
 import { preparePluginAppMounts } from '../operon-runtime/plugin-mcp.js'
 import { chatEnvironments, clearPendingEnvironments, guardEnvironmentChange } from '../chat-environments.js'
@@ -26,6 +28,7 @@ import {
   type UIMessage,
 } from 'ai'
 import { getSessionManager, getProjectStorage, getChatHistoryService, getChatStorage, getAgentFinishCallback, getNotificationStorage } from './state.js'
+import { quietUntil } from '../quiet-hours.js'
 import { notify } from '../notification-service.js'
 import { observePendingInputPart, clearPendingApprovals } from './chat-pending-input.js'
 // Registers the inbox as a subscriber to pending input.
@@ -42,7 +45,7 @@ import type {
   StartChatOptions,
 } from './types.js'
 import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
-import { latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
+import { extractAssistantText, latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
 import {
   resolveProviderId,
   findLatestUserMessage,
@@ -63,6 +66,7 @@ import {
   endAssistantMessage,
 } from './persistence.js'
 import { runAgentTurn } from './agent-turn.js'
+import { ChunkFold } from './turn-stream-fold.js'
 import { TurnStream } from './turn-stream.js'
 import { linkChunkImages } from '../chat-images.js'
 import { recordUsageSample } from '../analytics/cache-monitor.js'
@@ -109,9 +113,11 @@ async function startChat(
   const delivery = options.coordinatorDelivery
   const profile = store && prepareCoordinatorTurn(store, payload, existingChat, options.triggerNotification)
   if (profile) payload = profile.turn
-  if (store && payload.chatId && profile?.role === 'thread' && profile.owner.kind === 'project' && existingChat?.metadata?.externalAgent?.remoteParent) {
-    payload.instructions += await prereadProjectMemory(store, payload.chatId) ?? ''
-  }
+  // A background decision can end in silence or fail after partial text.
+  // Keep it private until the saved response is ready for all subscribers.
+  const botHome = profile?.role === 'bot' && !profile.isolatedTrigger
+  const botReport = delivery?.background && botHome
+  const pendingReport = botReport ? new ChunkFold() : undefined
   const rawMessages: UIMessage[] = payload.messages
   // Model-facing view only. It inlines attachment bytes as base64 (that is what
   // model APIs take) and rewrites non-image files into text references — neither
@@ -236,9 +242,9 @@ async function startChat(
   // from an outside destination; our own servers skip it (see OPERON_OWN_MCP_SERVERS).
   // Codex only: the options block is part of the session key for every provider.
   const approvedMcpServers = providerId === 'codex' && mcpServers
-    ? [...OPERON_OWN_MCP_SERVERS.filter((name) => name in mcpServers), ...(profile?.canAppendNote && mcpServers.bot_notes ? ['bot_notes'] : [])]
+    ? [...OPERON_OWN_MCP_SERVERS.filter((name) => name in mcpServers), ...((profile?.canReportProgress || profile?.heartbeat) && mcpServers.bot_progress ? ['bot_progress'] : [])]
     : []
-  const botHome = profile?.role === 'bot' || profile?.isolatedTrigger || !!imDirectory
+  const coordinationOnly = botHome || profile?.isolatedTrigger || !!imDirectory
   const sessionOptions: HostSessionOptions = {
     cwd,
     env: payload.env,
@@ -247,41 +253,78 @@ async function startChat(
     effort: payload.thinkingLevel,
     serviceTier: payload.serviceTier,
     resume: chatRecord.sessionId,
-    ...(botHome ? { coordinationOnly: true } : {}),
+    ...(coordinationOnly ? { coordinationOnly: true } : {}),
+    // A bot's home keeps its notes itself; nothing else of a native toolset.
+    ...(botHome && { allowFileTools: true }),
+    ...(profile?.memoryDir && { writableDirs: [profile.memoryDir] }),
     ...((profile?.isolatedTrigger || imDirectory) && { interactive: false }),
     mcpServers,
     ...((profile || imDirectory) && { privateMemory: true }),
-    instructions: profile && providerId === 'custom' && !botHome ? withStandingAgentInstructions(instructions, true) : instructions,
+    instructions: profile && providerId === 'custom' && !coordinationOnly ? withStandingAgentInstructions(instructions, true) : instructions,
     ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)
       ? {
           operon: {
             ...((profile || imDirectory) && { standingPrompts: false as const }),
-            ...(botHome ? { disabledTools: COORDINATOR_DISABLED_TOOLS }
+            ...(coordinationOnly ? { disabledTools: botHome ? COORDINATOR_DISABLED_TOOLS.filter(tool => !FILE_TOOLS.has(tool)) : COORDINATOR_DISABLED_TOOLS }
               : profile?.role === 'worker' ? { disabledTools: ['Agent', 'Workflow'] } : {}),
             ...(sshEnvironment || additional.length ? { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace } : {}),
             ...(providerId === 'custom' && chatId > 0 ? { chatId } : {}),
           },
         }
       : {}),
-    ...(botHome && providerId === 'codex'
+    ...(coordinationOnly && providerId === 'codex'
       ? { codex: { approvedMcpServers: profile?.isolatedTrigger || imDirectory ? [] : ['external_agent'] } }
       : approvedMcpServers.length > 0 ? { codex: { approvedMcpServers } } : {}),
     ...(chatId > 0 ? { opencode: { callerTag: String(chatId) } } : {}),
-    ...resolveForkSource(chatId),
+    ...(profile?.role === 'side' && profile.owner.kind === 'bot' ? {} : resolveForkSource(chatId)),
   }
   let history: string | undefined
-  if (profile && store && profile.role !== 'side') {
-    const hash = sessionProfileHash(profile, providerId, sessionOptions, mcpServers)
-    if (store.adoptSessionProfile(chatId, options.triggerNotification ? hash + ':' + requestId : hash)) {
-      // Never let a restart or a retry resume a process with the old permissions.
+  let notice: string | undefined
+  let commitState: (() => void) | undefined
+  let handoff: { from: string; run: () => Promise<HandoffResult> } | undefined
+  if (profile && store && (profile.role !== 'side' || profile.owner.kind === 'bot')) {
+    const dropSession = async () => {
+      store.dropSession(chatId)
       chatRecord.sessionId = undefined
       sessionOptions.resume = undefined
       await sessionManager.destroy(chatId, 'rebuild')
     }
-    if (!profile.isolatedTrigger && !chatRecord.sessionId && !sessionManager.get(chatId)) {
-      history = recentConversation(store, chatId, latestPayloadMessage?.id)
+    if (profile.isolatedTrigger) {
+      // Every trigger runs in a session of its own.
+      await dropSession()
+    } else {
+      const next = sessionState({ provider: providerId, model: payload.modelId, cwd, instructions: sessionOptions.instructions, sections: profile.sections })
+      const plan = planSession(parseSessionState(store.sessionState(chatId)), next, chatRecord.sessionId, profile.sections,
+        // A side chat is never promoted: a session id without state there is an old fork.
+        profile.role !== 'side'
+          ? `This conversation has just become a ${profile.owner.kind} conversation in Operon. Your standing instructions changed with it; follow the current ones from now on.`
+          : undefined)
+      if (plan.kind === 'fresh') {
+        if (chatRecord.sessionId) await dropSession()
+        if (!sessionManager.get(chatId)) history = recentConversation(store, chatId, latestPayloadMessage?.id)
+      } else if (plan.kind === 'handoff') {
+        const from = plan.from
+        const label = providerLabel(from.provider)
+        // The previous provider's live process goes; its session stays on disk for the note.
+        await dropSession()
+        handoff = {
+          from: label,
+          run: async () => {
+            const note = await writeHandoff(from, providerId, request.abortController.signal)
+            return note ? { note } : { history: recentConversation(store, chatId, latestPayloadMessage?.id) }
+          },
+        }
+      } else {
+        // A restart resumes the same session, now with the current instructions.
+        if (plan.restart) await sessionManager.destroy(chatId, 'rebuild')
+        notice = plan.notice
+      }
+      // Saved once the provider has taken the turn: a turn that never reached
+      // it leaves the notice to be sent again.
+      commitState = () => store.saveSessionState(chatId, JSON.stringify(next))
     }
   }
+  const memoryBefore = profile?.memoryDir && memoryStamp(profile.memoryDir)
   const session = await sessionManager.getOrCreate(chatId, providerId, sessionOptions)
   const request = sessionManager.startRequest(chatId, requestId)
 
@@ -336,7 +379,8 @@ async function startChat(
             : responseMessage
         const persist = () => {
           const cancelled = request.abortController.signal.aborted
-          const silent = silentReport(delivery, toPersist)
+          const silent = silentReport(delivery, toPersist, botReport) || (botReport && (cancelled || !!turnError))
+          if (silent) resultMessage = undefined
           // Checkpoints never carry acknowledgements, even on interactive turns.
           const reply = delivery && !cancelled && !turnError
             ? mergeAssistantMetadata(toPersist, coordinatorReplyMetadata(delivery, requestId, profile))
@@ -391,10 +435,6 @@ async function startChat(
   const user = options.userFacing && !autoNotice && latestPayloadMessage?.role === 'user' ? latestUserMessage : undefined
   const background = user && chatId > 0 ? withVoiceBackground(getChatStorage(), chatId, user.id, input) : undefined
   let awaitingInput = Boolean(user)
-  if (profile?.role === 'bot' && store && !profile.isolatedTrigger) {
-    void reviewBotMemory(store, profile, latestPayloadMessage?.id)
-      .catch(() => console.warn('[bot] Could not complete daily memory review for chat', chatId))
-  }
   const providerInput = user && botHome ? withBotClock(background?.input ?? input) : background?.input ?? input
   let lastTool: string | undefined
   try {
@@ -409,16 +449,22 @@ async function startChat(
     sessionManager.finishRequest(chatId,requestId)
     throw error
   }
-  const { done } = runAgentTurn(session.runtime, {
+  const turnInput = withContextNotice(withRecentConversation(delivery ? withReports(providerInput, delivery, botHome) : providerInput, history), notice)
+  const turnSession = handoff
+    ? withHandoffStep(session.runtime, handoff.from, handoff.run, (input, result) => result.note
+      ? withHandoffContext(input, handoff!.from, result.note) : withRecentConversation(input, result.history))
+    : session.runtime
+  const { done } = runAgentTurn(turnSession, {
     requestId,
-    input: withRecentConversation(delivery ? withReports(providerInput, delivery) : providerInput, history),
+    input: turnInput,
     signal: request.abortController.signal,
     assistantMessageId,
     originalMessages: normalizedMessages,
     onSessionId: (sessionId) => persistSessionId(chatId, sessionIdRef, sessionId),
     onCheckpoint,
     onChunk: (chunk) => {
-      stream.publish(chunk)
+      if (pendingReport) pendingReport.add(chunk)
+      else stream.publish(chunk)
       const source = options.reportSource
       if (source?.linkId && !source.remoteParent && (chunk.type === 'tool-input-start' || chunk.type === 'tool-input-available') &&
           chunk.toolName !== lastTool) {
@@ -429,13 +475,26 @@ async function startChat(
     onError: userFacingStreamError,
     onPart: (part: RuntimeStreamPart) => {
       if (part.type === 'error' || part.type === 'abort') awaitingInput = false
-      if (awaitingInput && user && !['start', 'start-step', 'message-metadata'].includes(part.type)
-        && !request.abortController.signal.aborted) {
+      // The handoff step runs before the new agent has the turn.
+      const taken = !['start', 'start-step', 'message-metadata', 'error', 'abort'].includes(part.type)
+        && !('toolName' in part && part.toolName === HANDOFF_TOOL)
+      if (taken && commitState) {
+        commitState()
+        commitState = undefined
+      }
+      if (awaitingInput && user && taken && !request.abortController.signal.aborted) {
         awaitingInput = false
         background?.accepted?.()
         notifyTypedInput(chatId, user)
       }
       if (part.type === 'error') turnError = 'error' in part ? String(part.error) : 'Agent execution failed'
+      if (part.type === 'tool-approval-request' && (botReport || isUnattendedWorker(existingChat))) {
+        const denied = sessionManager.resolvePermission(chatId, part.approvalId, {
+          type: 'deny', reason: 'Nobody is watching. Skip this step and continue without it.',
+        })
+        if (!denied) request.abortController.abort()
+        return
+      }
       if (chatId > 0) observePendingInputPart(chatId, part, { userFacing: options?.notifyInbox === true })
       options?.onPart?.(part)
     },
@@ -466,7 +525,29 @@ async function startChat(
     .then(async ({ message, error }) => {
       if (error !== undefined) turnError ??= error instanceof Error ? error.message : String(error)
       resultMessage = request.abortController.signal.aborted || turnError ? closeInterruptedApprovals(message) : message
+      if (profile?.heartbeat && store) {
+        const results = coordinatorLifecycle(store).heartbeatResults
+        const report = results.get(requestId)
+        results.delete(requestId)
+        if (!turnError && !request.abortController.signal.aborted) {
+          if (report) resultMessage = heartbeatMessage(message, report)
+          else turnError = 'The check ended without a heartbeat_finish report.'
+        }
+      }
       await persistResponseMessage(resultMessage)
+      if (pendingReport && resultMessage && !turnError && delivery && store && profile?.owner.kind === 'bot') {
+        for (const chunk of pendingReport.chunks()) stream.publish(chunk)
+        const storage = getNotificationStorage()
+        const text = extractAssistantText(resultMessage)
+        if (storage && text) {
+          const urgent = delivery.batch.some(w => w.report.worker === 'heartbeat' && w.report.urgent)
+          notify(storage, {
+            kind: 'bot_message', severity: 'info', chatId, sourceKey: `chat:${chatId}`,
+            title: store.storage.getAgent(profile.owner.botId)?.name || 'Bot',
+            body: botNotificationText(text), push: urgent || !quietUntil(store, chatId),
+          })
+        }
+      }
     })
     .catch((err) => {
       turnError = err instanceof Error ? err.message : String(err)
@@ -474,6 +555,11 @@ async function startChat(
     })
     .finally(async () => {
       endAssistantMessage(chatId, assistantMessageId)
+      // The agent edits its memory with file tools: tell open editors when it did.
+      if (store && profile?.memoryDir && memoryStamp(profile.memoryDir) !== memoryBefore) {
+        const coordinatorChatId = store.owner(chatId) ? chatId : existingChat?.metadata?.externalAgent?.parentChatId
+        if (coordinatorChatId) store.publish({ type: 'memory-changed', coordinatorChatId })
+      }
       // Close this turn's diff interval. Must land before the SSE stream ends
       // (handleChat awaits persistDone in its finally), because the client
       // refetches turn diffs the moment the stream settles — a later capture

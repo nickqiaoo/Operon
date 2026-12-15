@@ -1,10 +1,13 @@
-import { useCallback, type MouseEvent } from "react";
+import { browserLinkUrl, ReplyBrowserUrls, webUrl } from "./browser-links";
+import { useContext, useCallback, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { parseAppLink } from "@shared/mcp-app-link";
 import { useMarkdownRoot, useFileOpenHandler, type FileOpenHandler } from "@/lib/file-open-context";
 import { isRelativeFileHref, resolvePreviewLink } from "@/lib/markdown-preview-link";
 import { routeAppLink } from "@/lib/mcp-app-navigation";
 import { useChatNodeId } from "@/lib/chat-api-context";
+import { useChatDbId } from "@/components/editor/components/chat-db-id-context";
+import { openChatBrowserLink } from "@/components/app-shell/tabs/tab-entries";
 import { openExternalUrl } from "@/lib/open-external";
 import { decodeLocalPath } from "@/lib/reply-images";
 
@@ -53,6 +56,8 @@ export function useMarkdownLinkHandler(onLocalLink?: (href: string) => boolean, 
   const openFile = useFileOpenHandler();
   const root = useMarkdownRoot();
   const nodeId = useChatNodeId();
+  const chatId = useChatDbId();
+  const shown = useContext(ReplyBrowserUrls);
   return useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const link = event.target.closest('a[data-markdown="a"][href]');
@@ -61,6 +66,18 @@ export function useMarkdownLinkHandler(onLocalLink?: (href: string) => boolean, 
     if (!href) return;
     event.preventDefault();
     if (onLocalLink && !href.startsWith(OPERON_APP_HASH_PREFIX) && onLocalLink(href)) return;
+    if (chatLinks && !onLocalLink) {
+      const explicit = browserLinkUrl(href);
+      const url = explicit ?? (shown && webUrl(href));
+      if (url && (explicit || shown?.has(url))) {
+        if (window.electronAPI?.browser && !event.metaKey && !event.ctrlKey) {
+          openChatBrowserLink(url, nodeId ? undefined : chatId);
+        } else {
+          openExternalUrl(url);
+        }
+        return;
+      }
+    }
     if (chatLinks && !onLocalLink && isRelativeFileHref(href)) {
       const target = root && resolvePreviewLink(href, null, root);
       if (!target || !openFile) {
@@ -72,5 +89,5 @@ export function useMarkdownLinkHandler(onLocalLink?: (href: string) => boolean, 
       return;
     }
     activateMarkdownLink(href, openFile, event.currentTarget, nodeId);
-  }, [openFile, nodeId, onLocalLink, chatLinks, root]);
+  }, [openFile, nodeId, chatId, shown, onLocalLink, chatLinks, root]);
 }

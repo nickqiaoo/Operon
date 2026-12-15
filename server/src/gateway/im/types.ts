@@ -103,7 +103,7 @@ export interface IMProvider {
   readonly source: IMSource
   readonly instanceId: string
   readonly providerId: number
-  readonly agentId: number | null
+  readonly agentId: number
   readonly selfUserId: string
   readonly selfBotId: string | null
   /**
@@ -170,7 +170,7 @@ export interface IMProvider {
 }
 
 export type IMSenderClass =
-  | { kind: 'self_bot'; agentId: number | null }
+  | { kind: 'self_bot'; agentId: number }
   | { kind: 'external_bot' }
   | { kind: 'human' }
 
@@ -178,7 +178,7 @@ export function classifySender(
   source: IMSource,
   senderId: string,
   isBot: boolean | undefined,
-  selfIndex: Map<string, { providerId: number; agentId: number | null }>,
+  selfIndex: Map<string, { providerId: number; agentId: number }>,
 ): IMSenderClass {
   const hit = selfIndex.get(`${source}:${senderId}`)
   if (hit) return { kind: 'self_bot', agentId: hit.agentId }

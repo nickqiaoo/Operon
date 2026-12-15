@@ -5,6 +5,7 @@ import { IntlProvider } from "react-intl"
 import { expect, it, vi } from "vitest"
 import type { ActiveEntry } from "@/lib/active-conversations"
 import { MobileFocus } from "./MobileFocus"
+import { MobileHeaderContext, type MobileHeaderShell } from "./MobileHeader"
 import { isMobileTab, MOBILE_TABS, MobileTabBar } from "./MobileTabBar"
 
 vi.mock("@/components/active/ActiveConversations", () => ({
@@ -18,9 +19,11 @@ vi.mock("@/components/active/FocusApproval", () => ({
 vi.mock("@/stores/chat-pending-input-store", () => ({
   useChatPendingInputStore: () => new Map([["air:7", [{}]], ["offline:7", [{}]]]),
 }))
-vi.mock("@/lib/chat-queries", () => ({
-  useChatHistoryList: () => ({ items: [{ id: 7, title: "Local duplicate", updatedAt: 1 }, { id: 10, title: "Older chat", updatedAt: 1 }] }),
-}))
+const history = vi.hoisted(() => vi.fn(() => ({
+  items: [{ id: 7, title: "Local duplicate", updatedAt: 1 }, { id: 10, title: "Older chat", updatedAt: 1 }],
+  isInitialLoading: false, isError: false,
+})))
+vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: history }))
 
 it("keeps same-number chats separate, hides offline actions and deduplicates history on its own machine", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -32,25 +35,55 @@ it("keeps same-number chats separate, hides offline actions and deduplicates his
   }
   const air: ActiveEntry = { ...local, key: "air/chat:7", nodeId: "air", machine: "Air", group: "needs", title: "Tests" }
   const offline: ActiveEntry = { ...air, key: "offline/chat:7", nodeId: "offline", machine: "Mini", offline: true }
-  const focus = { rows: [local, air, offline], multiple: true, hasMore: false, loading: false, loadMore: vi.fn() }
+  const unread: ActiveEntry = { ...local, group: "done", key: "chat:9", chatId: 9, title: "Results" }
+  const recent: ActiveEntry = { ...air, group: "recent", key: "air/chat:10", chatId: 10, title: "Remote history" }
+  const focus = { host: "Studio", rows: [recent, unread, local, air, offline], multiple: true, hasMore: false, loading: false, loadMore: vi.fn() }
   const onOpen = vi.fn()
   try {
     await act(async () => root.render(<IntlProvider locale="en">
-      <MobileFocus focus={focus} onOpen={onOpen} onAccount={vi.fn()} />
+      <MobileFocus focus={focus} onOpen={onOpen} onAccount={vi.fn()} onNewChat={vi.fn()} />
     </IntlProvider>))
     expect(container.textContent).toContain("Review on Air")
     expect(container.textContent).not.toContain("Review on Mini")
-    expect(container.textContent).not.toContain("Older chat")
+    expect(Array.from(container.querySelectorAll("h2"), h => h.textContent)).toEqual([
+      "Needs you · 2", "Working · 1", "Unread · 1", "Recent",
+    ])
+    expect(container.textContent!.indexOf("Remote history")).toBeLessThan(container.textContent!.indexOf("Older chat"))
+    expect(container.textContent).toContain("Air · main")
     const buttons = Array.from(container.querySelectorAll("button"))
     buttons.find(b => b.textContent?.includes("Mini"))!.click()
     expect(onOpen).not.toHaveBeenCalled()
     buttons.find(b => b.textContent?.includes("Air"))!.click()
     expect(onOpen).toHaveBeenCalledWith(air)
-    await act(async () => buttons.find(b => b.textContent === "Recent")!.click())
+    buttons.find(b => b.textContent?.includes("Older chat"))!.click()
+    expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ machine: "Studio", chatId: 10, fromHistory: true }))
     expect(container.textContent).toContain("Older chat")
     expect(container.textContent).not.toContain("Local duplicate")
     expect(container.textContent).toContain("Build")
     expect(container.textContent).toContain("Air")
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("shows conversation loading during routing and preserves the list when cancelled", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn() }
+  const render = (opening: boolean) => act(async () => root.render(<IntlProvider locale="en">
+    <MobileFocus opening={opening} focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
+  </IntlProvider>))
+  try {
+    await render(false)
+    const list = container.querySelector(".overflow-y-auto")!
+    await render(true)
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("Loading conversation…")
+    expect(list.hasAttribute("inert")).toBe(true)
+    await render(false)
+    expect(container.querySelector('[role="status"]')).toBeNull()
+    expect(container.querySelector(".overflow-y-auto")).toBe(list)
+    expect(list.hasAttribute("inert")).toBe(false)
   } finally {
     await act(async () => root.unmount())
   }
@@ -72,6 +105,75 @@ it("renders the same five navigation targets on Web and native shells", async ()
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe("Projects")
     buttons[3].click()
     expect(change).toHaveBeenCalledWith("bots")
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("publishes the native Focus controls only while its tab is visible", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn() }
+  const onAccount = vi.fn()
+  const publishHeader = vi.fn<MobileHeaderShell["publishHeader"]>()
+  const clearHeader = vi.fn()
+  const shell: MobileHeaderShell = {
+    native: true, nativeRootHeaders: true, topInset: "0px", barHeight: 44, tabBarOverlay: 0,
+    projectName: null, workspaceName: null, openContext: vi.fn(), bell: null, publishHeader, clearHeader,
+  }
+  const render = (active: boolean) => act(async () => root.render(
+    <IntlProvider locale="en"><MobileHeaderContext.Provider value={shell}>
+      <MobileFocus active={active} focus={focus} onOpen={vi.fn()} onAccount={onAccount} onNewChat={vi.fn()} />
+    </MobileHeaderContext.Provider></IntlProvider>,
+  ))
+  try {
+    await render(false)
+    expect(publishHeader).not.toHaveBeenCalled()
+    await render(true)
+    const list = container.querySelector<HTMLElement>(".overflow-y-auto")!
+    expect(list.parentElement?.style.paddingTop).toBe("")
+    expect(list.style.paddingTop).toContain("44px")
+    const [owner, spec] = publishHeader.mock.calls[0]
+    expect(spec.actions?.[0].symbol).toBe("person.crop.circle")
+    spec.actions?.[0].onClick()
+    expect(onAccount).toHaveBeenCalledOnce()
+    expect(spec.title).toBe("Focus")
+    expect(spec.segments).toBeUndefined()
+    expect(container.querySelector("h2")?.textContent).toBe("Recent")
+    expect(container.textContent).not.toContain("Nothing waiting on you")
+    await render(false)
+    expect(clearHeader).toHaveBeenCalledWith(owner)
+    await render(true)
+    expect(publishHeader.mock.calls.at(-1)?.[1].title).toBe("Focus")
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("offers a new chat only after history loads successfully with no conversations", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn() }
+  const onNewChat = vi.fn()
+  const render = async (isInitialLoading: boolean, isError: boolean) => {
+    history.mockReturnValueOnce({ items: [], isInitialLoading, isError })
+    await act(async () => root.render(<IntlProvider locale="en">
+      <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={onNewChat} />
+    </IntlProvider>))
+  }
+  try {
+    await render(true, false)
+    expect(container.textContent).toContain("Loading")
+    expect(container.textContent).not.toContain("New chat")
+    await render(false, true)
+    expect(container.textContent).toContain("Try again")
+    expect(container.textContent).not.toContain("New chat")
+    await render(false, false)
+    expect(container.querySelector("h2")).toBeNull()
+    Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("New chat"))!.click()
+    expect(onNewChat).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())
   }

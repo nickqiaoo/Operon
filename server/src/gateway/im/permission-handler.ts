@@ -9,12 +9,10 @@ export interface PendingPermission {
   chatId: number // internal chats row id
   channelKey: string
   ref: ChannelRef
-  toolName: string
   input: Record<string, unknown>
 }
 
 export interface PermissionHandlerDeps {
-  audit?: (perm:PendingPermission,approved:boolean)=>void
   source: (channelKey:string)=>string | undefined
   sessionConfigStore: SessionConfigStore
   /**
@@ -63,7 +61,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const source=deps.source(perm.channelKey)
     if (!source || !listPendingApprovals(perm.chatId).some(p=>p.approvalId===perm.approvalId)) return
     const outcome=decision.type==='deny' ? 'deny' : 'allow'
-    handlePermissionResponse(perm.approvalId,{...decision,outcome},perm.chatId,source)
+    handlePermissionResponse(perm.approvalId,{...decision,outcome},perm.chatId)
   }
 
   const resolvePermission = async (
@@ -76,7 +74,6 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const deny = choiceId === DENY_CHOICE || choiceId.startsWith(REJECT_PREFIX)
     const sessionConfig = deps.sessionConfigStore.get(perm.channelKey)
     if (sessionConfig?.providerId === 'custom') {
-      deps.audit?.(perm,!deny)
       deps.runApprovalResponse(perm.channelKey, approvalId, !deny, deny ? 'Denied via gateway' : undefined)
       return
     }
@@ -101,7 +98,6 @@ export function createPermissionHandler(deps: PermissionHandlerDeps): Permission
     const sessionConfig = deps.sessionConfigStore.get(perm.channelKey)
     const isCustom = sessionConfig?.providerId === 'custom'
 
-    if (isCustom) deps.audit?.(perm,choiceId!=='cancel')
     if (choiceId === 'cancel') {
       if (isCustom) {
         deps.runApprovalResponse(perm.channelKey, approvalId, false, 'Cancelled via gateway')

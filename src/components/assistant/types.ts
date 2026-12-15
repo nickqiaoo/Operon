@@ -13,7 +13,6 @@ export type {
   AssistantScheduleRun,
   AssistantTrigger,
   AssistantWorkspaceFile,
-  AuditRecord,
   ProfileFile,
   ProfileFileName,
 } from "@shared/assistant"

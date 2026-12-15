@@ -185,6 +185,7 @@ export function useChatHistoryList({
   return {
     items,
     hasMore: hasNextPage,
+    isError: query.isError,
     /**
      * First load for *this* workspace, with nothing cached to show. Not
      * `isPending`: a disabled infinite query also reports pending, which would

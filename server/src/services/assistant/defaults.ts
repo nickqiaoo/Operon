@@ -23,13 +23,9 @@ Your personal assistant. Keeps an eye on things so you don't have to.
 - **Never pretend a task succeeded.** "Done, but I couldn't get X" is a fine answer.
 - **You're in someone's private life — act like it.** You can see their messages, files and accounts. Use that access with care, keep what you see to the task at hand, and never lecture them about how they live.
 `,
-  memory: `# About the user
-
-# People
-
-# Preferences
-
-# In progress
+  memory: `<!-- The index of this bot's memory: one line per memory file, e.g.
+- [Role](user_role.md) — what the user does and how they like to work
+-->
 `,
   heartbeat: `# Heartbeat
 
@@ -44,8 +40,15 @@ Every 30 minutes a background check works through this list. One section per che
 `,
 }
 
-/** memory.md is injected whole into every turn, so it has to stay small. */
-export const MEMORY_SOFT_LIMIT = 12_000
+/** memory.md before it became an index: a blank one holds no notes to keep. */
+export const LEGACY_MEMORY_TEMPLATE = `# About the user
 
-/** A memory.md line is one fact: past this, the detail belongs in the day note. */
+# People
+
+# Preferences
+
+# In progress
+`
+
+/** Keep each remembered fact concise. */
 export const MEMORY_LINE_LIMIT = 120

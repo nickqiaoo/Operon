@@ -14,8 +14,11 @@ const input = z.object({
   id: id.optional(), revision, name: z.string().trim().min(1).max(120),
   prompt: z.string().trim().min(1).max(16000), enabled: z.boolean(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  intervalMinutes: z.number().int().min(15).safe().optional(),
+  endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
-}).strict()
+}).strict().refine(s => s.intervalMinutes ? (s.endTime ?? '23:59') > s.time : !s.endTime,
+  'Repeat windows must end after the start time.')
 const change = z.union([
   z.object({ action: z.literal('save'), input }).strict(),
   z.object({ action: z.literal('delete'), id, revision }).strict(),
@@ -40,7 +43,7 @@ export function listBotSchedules(store: CoordinatorStore, parent: number): BotSc
   botFor(store, parent)
   return store.storage.listCronjobs().filter(job => owned(job, parent)).map(job => ({
     id: job.id, revision: job.updatedAt, name: job.name, enabled: job.enabled, prompt: job.prompt,
-    time: job.schedule.time, days: job.schedule.days, nextRunAt: job.nextRunAt, lastRunAt: job.lastRunAt,
+    time: job.schedule.time, intervalMinutes: job.schedule.intervalMinutes, endTime: job.schedule.endTime, days: job.schedule.days, nextRunAt: job.nextRunAt, lastRunAt: job.lastRunAt,
     error: job.lastResult?.error, running: coordinatorLifecycle(store).runningSchedules.has(job.id),
     lastChatId: coordinatorLifecycle(store).runningSchedules.get(job.id) || store.storage.listCronjobRuns(job.id)[0]?.chatId,
   }))
@@ -60,13 +63,14 @@ export async function changeBotSchedule(store: CoordinatorStore, parent: number,
       store.storage.deleteCronjobById(action.id)
       return
     }
-    const { name, prompt, time, days, enabled } = action.input
+    const { name, prompt, time, days, enabled, intervalMinutes, endTime } = action.input
     const now = Date.now()
     const next: CronjobTask = {
       ...current, id: current?.id ?? 0, createdAt: current?.createdAt ?? now,
       updatedAt: Math.max(now, target.revision + 1), coordinatorChatId: parent, taskType: 'chat',
       name, prompt, enabled, providerId: bot.provider, modelId: workerModel(bot, true),
-      schedule: { type: 'daily', days: [...new Set(days)].sort(), time },
+      schedule: { type: 'daily', days: [...new Set(days)].sort(), time,
+        ...(intervalMinutes && { intervalMinutes, endTime: endTime ?? '23:59' }) },
     }
     next.nextRunAt = computeNextRunAtForJob(next, now + 1)
     store.storage.upsertCronjob(next)
@@ -102,7 +106,11 @@ export async function runBotSchedule(store: CoordinatorStore, pending: CronjobTa
   let error: string | undefined
   coordinatorLifecycle(store).runningSchedules.set(job.id, undefined)
   try {
-    const { turn } = await startBotWorker(store, parent, job.name, job.prompt, 'scheduled', job.id)
+    const { time, days, intervalMinutes, endTime } = job.schedule
+    const cadence = intervalMinutes ? `every ${intervalMinutes} minutes from ${time} to ${endTime}` : `at ${time}`
+    const weekdays = days.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')
+    const prompt = `Scheduled task ${JSON.stringify(job.name)} ${cadence} local time (${weekdays}). Running on ${new Date(now).toString()}.\n\n${job.prompt}`
+    const { turn } = await startBotWorker(store, parent, job.name, prompt, 'scheduled', { scheduleId: job.id })
     chatId = turn.chatId
     coordinatorLifecycle(store).runningSchedules.set(job.id, chatId)
     notify(store, parent)

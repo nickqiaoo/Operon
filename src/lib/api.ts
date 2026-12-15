@@ -401,7 +401,7 @@ export function createApi(transport: ApiTransport) {
       // --- Coordinators: Projects and Bots (each owns a main chat on its host) ---
       /** Opens (and for a Bot, creates on first use) the owner's main chat. */
       coordinatorOwner: (chatId: number) => get<{ owner: CoordinatorOwner | null }>(`/coordinators/${chatId}/owner`),
-      coordinatorOpen: (owner: CoordinatorOwner) => post<OpenCoordinator>('/coordinators/open', { owner }),
+      coordinatorOpen: (owner: CoordinatorOwner, locale?: string) => post<OpenCoordinator>('/coordinators/open', { owner, locale }),
       threadPull: (id: number, link: string, input: PullAction) =>
         post<{ details?: PullDetails; diff?: string }>(`/project-threads/${id}/${encodeURIComponent(link)}/delivery`, input),
       threadChanges: (id: number, link: string, messageUid: string) =>
@@ -409,7 +409,6 @@ export function createApi(transport: ApiTransport) {
       coordinatorMemory: (chatId: number, topic?: string) => get<CoordinatorMemory>(`/coordinators/${chatId}/memory${topic ? '?topic=' + encodeURIComponent(topic) : ''}`),
       saveCoordinatorMemory: (chatId: number, input: CoordinatorMemory, topic?: string) =>
         post<CoordinatorMemory>(`/coordinators/${chatId}/memory${topic ? '?topic=' + encodeURIComponent(topic) : ''}`, input),
-      botPermissionLog: (chatId: number, before?: number) => get<{ records: import("@shared/assistant").AuditRecord[]; next?: number }>(`/coordinators/${chatId}/audit${before ? "?before=" + before : ""}`),
       botOutputs: (chatId: number) => get<{ dir: string; files: import("@shared/assistant").AssistantWorkspaceFile[] }>(`/coordinators/${chatId}/outputs`),
       botSoul: (chatId: number) => get<CoordinatorMemory>(`/coordinators/${chatId}/soul`),
       saveBotSoul: (chatId: number, input: CoordinatorMemory) => post<CoordinatorMemory>(`/coordinators/${chatId}/soul`, input),
@@ -580,7 +579,7 @@ export function createApi(transport: ApiTransport) {
       /** The always-open feeds on one stream — see `lib/event-stream.ts`. */
       eventStreamUrl: async (channels: readonly string[]) =>
         `${await getBaseUrl()}/events?ch=${channels.map(encodeURIComponent).join(',')}&limit=30`,
-      aiCCDynamicSet: (payload: { chatId: number; modelId?: string; modeId?: string; thinkingLevel?: string; serviceTier?: string }) =>
+      aiCCDynamicSet: (payload: { chatId: number; modelId?: string; modeId?: string; thinkingLevel?: string; serviceTier?: string; providerId?: string }) =>
         softPost<{ success: boolean; error?: string }>('/ai/cc/dynamic-set', payload),
       aiCompact: (payload: { chatId: number; modelId: string; providerId?: string; workspaceId?: number }) =>
         softPost<{ success: boolean; originalMessageCount?: number; newMessageCount?: number; error?: string }>('/ai/compact', payload),
@@ -915,7 +914,7 @@ export function createApi(transport: ApiTransport) {
         token: string
         displayName: string
         description?: string
-        agentId: number | null
+        agentId: number
       }) =>
         softPost<
           | {

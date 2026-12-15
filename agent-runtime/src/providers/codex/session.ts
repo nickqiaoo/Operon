@@ -237,6 +237,8 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private readonly disabledMcpServers: string[]
   /** Codex's own knobs, overriding the mode preset (see `CodexOptions`). */
   private readonly coordinationOnly: boolean
+  /** Coordination only, but with the shell kept for files (`SessionOptions.allowFileTools`). */
+  private readonly fileTools: boolean
   private readonly nativeOptions: CodexOptions
   /** Session instructions (persona) from the host — folded into developerInstructions at thread creation. */
   private readonly instructions: string | undefined
@@ -262,7 +264,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     this.currentServiceTier = params.serviceTier
     this.threadId = params.resume
     this.coordinationOnly = !!params.coordinationOnly
-    this.nativeOptions = this.coordinationOnly
+    // Codex reads files through its shell: keeping files means keeping the shell,
+    // inside the sandbox the permission mode gives.
+    this.fileTools = this.coordinationOnly && !!params.allowFileTools
+    this.nativeOptions = this.coordinationOnly && !this.fileTools
       ? { ...params.codex, sandbox: 'read-only', permissionProfile: ':read-only' }
       : params.codex ?? {}
     this.codexMcpServers = withApprovedTools(toCodexMcpServers(params.mcpServers), this.nativeOptions.approvedMcpServers)
@@ -297,8 +302,11 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       defaultPermissions: this.nativeOptions.permissionProfile ?? modeConfig.defaultPermissions,
       // The thread's sandbox reads them from config; a turn's sandboxPolicy carries them too (below).
       ...(this.coordinationOnly ? { configOverrides: {
-        features: { shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false },
+        features: this.fileTools
+          ? { multi_agent: false, multi_agent_v2: false }
+          : { shell_tool: false, unified_exec: false, multi_agent: false, multi_agent_v2: false },
         web_search: 'disabled',
+        ...(this.fileTools && this.writableDirs.length && { sandbox_workspace_write: { writable_roots: this.writableDirs } }),
       } } : this.writableDirs.length ? { configOverrides: { sandbox_workspace_write: { writable_roots: this.writableDirs } } } : {}),
       ...(memoryInstructions ? { baseInstructions: memoryInstructions } : {}),
       ...(codexMcp ? { mcpServers: codexMcp } : {}),

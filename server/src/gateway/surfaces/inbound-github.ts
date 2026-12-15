@@ -216,7 +216,7 @@ export async function handleGithubEvent(storage: Storage, meta: InboundMeta, pay
   if (pending.length > 0) {
     let resolved = 0
     for (const a of answersFor(pending, text)) {
-      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId, 'github')) resolved += 1
+      if (handlePermissionResponse(a.approvalId, a.outcome, a.chatId)) resolved += 1
       storage.surfacePendingDelete(a.approvalId)
     }
     if (resolved > 0) return

@@ -6,6 +6,8 @@ export interface DynamicModel {
   id: string;
   label: string;
   providerId: string;
+  /** Send-to placeholder when this provider has no model catalog. */
+  providerOnly?: boolean;
   provider: string;
   group: string;
   hasThinking: boolean;

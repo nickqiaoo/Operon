@@ -218,6 +218,33 @@ describe("editor chat session cleanup", () => {
   })
 })
 
+describe("closing the active tab", () => {
+  it("moves to a neighbour in the strip, never to a hidden side chat", () => {
+    const side = { ...chatTab("chat:177", 177), isSideChat: true }
+    useEditorStore.setState({
+      tabs: [side, chatTab("chat:running", 1), chatTab("chat:draft", 2)],
+      activeTabId: "chat:draft",
+    })
+
+    useEditorStore.getState().closeTab("chat:draft")
+    expect(useEditorStore.getState().activeTabId).toBe("chat:running")
+  })
+
+  it("prefers the tab to the right, and is empty when only side chats are left", () => {
+    const side = { ...chatTab("chat:177", 177), isSideChat: true }
+    useEditorStore.setState({
+      tabs: [chatTab("chat:a", 1), chatTab("chat:b", 2), side, chatTab("chat:c", 3)],
+      activeTabId: "chat:b",
+    })
+    useEditorStore.getState().closeTab("chat:b")
+    expect(useEditorStore.getState().activeTabId).toBe("chat:c")
+
+    useEditorStore.setState({ tabs: [side, chatTab("chat:only", 4)], activeTabId: "chat:only" })
+    useEditorStore.getState().closeTab("chat:only")
+    expect(useEditorStore.getState().activeTabId).toBe("")
+  })
+})
+
 describe("editor tab field updates", () => {
   it("keeps the tabs array when the value is unchanged", () => {
     useEditorStore.setState({ tabs: [chatTab("chat:1", 1), chatTab("chat:2", 2)] })

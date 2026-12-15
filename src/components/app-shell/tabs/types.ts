@@ -3,7 +3,7 @@
  * Phase 2b/2c/3/4 will fill in the actual content; for Phase 1 the controller
  * just shuffles these around and the renderer shows a placeholder.
  */
-export type CoordinatorTab = "overview" | "pulls" | "context" | "bot" | "activity" | "bot-schedule" | "bot-files" | "bot-audit" | "assistant"
+export type CoordinatorTab = "overview" | "pulls" | "context" | "bot" | "activity" | "bot-schedule" | "bot-files" | "assistant"
 
 export type SnapshotSource = { nodeId?: string; chatId: number; linkId: string } & (
   | { messageUid: string }

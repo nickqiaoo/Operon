@@ -17,19 +17,15 @@ import { relayPush } from './push-relay.js'
 export function notify(storage: NotificationStorageAdapter, input: NotifyInput): void {
   // A turn that finished in front of the user is not news. Skipped rather than
   // written as read: otherwise every conversation still piles into the list.
-  if ((input.kind === 'chat_complete' || input.kind === 'task_reply') && input.chatId != null && isChatBeingViewed(input.chatId)) {
+  if ((input.kind === 'bot_message' || input.kind === 'chat_complete' || input.kind === 'task_reply') && input.chatId != null && isChatBeingViewed(input.chatId)) {
     return
   }
   try {
     const notification = storage.notificationUpsert(input)
     emitInboxEvent({ type: 'notification_upsert', notification })
     emitCounts(storage)
-    // Same event, second delivery path: the SSE echo above only reaches clients
-    // that are currently connected, and the whole point of the phone app is to
-    // be told when you are *not* looking at it. Note this is a strictly smaller
-    // set than the inbox — relayPush drops everything that is not 'action', and
-    // `push: false` lets a caller keep the row accurate without buzzing again
-    // for a source the user has already been told about.
+    // Only actions and proactive messages can reach a phone. A caller can
+    // still update the inbox without a push, for example during quiet hours.
     if (input.push !== false) {
       relayPush({
         severity: notification.severity,
@@ -46,7 +42,7 @@ export function notify(storage: NotificationStorageAdapter, input: NotifyInput):
         // nobody has read, archived, or superseded the row since (an answered
         // approval marks it read; a finished turn turns it into chat_complete).
         const row = storage.notificationGet(notification.id)
-        return row != null && row.readAt == null && row.archivedAt == null && row.kind === notification.kind
+        return row != null && row.readAt == null && row.archivedAt == null && row.kind === notification.kind && row.updatedAt === notification.updatedAt
       })
     }
   } catch (err) {

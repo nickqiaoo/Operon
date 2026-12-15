@@ -36,6 +36,7 @@ import { RuntimeInjectionUnavailableError, type InjectOptions } from '../../type
 import { readStreamAsAsyncIterable } from '../../utils/read-stream.js'
 import { PersistentInputQueue } from '../../utils/persistent-input-queue.js'
 import { STOPPED_EXECUTION_WAIT_MS, settledWithin } from '../../utils/settled-within.js'
+import { coordinationTools } from '../../utils/coordination-tools.js'
 import { buildClaudeRuntimeSettings } from './config.js'
 import type { RuntimeContext } from '../../context.js'
 import { convertToClaudeMessages } from './message-mapper.js'
@@ -115,7 +116,7 @@ function buildQueryOptions(
     enableFileCheckpointing: settings.enableFileCheckpointing,
     allowDangerouslySkipPermissions: settings.allowDangerouslySkipPermissions,
     allowedTools: settings.allowedTools,
-    ...(settings.coordinationOnly ? { tools: ['AskUserQuestion'], strictMcpConfig: true } : {}),
+    ...(settings.coordinationOnly ? { tools: coordinationTools(settings.allowFileTools), strictMcpConfig: true } : {}),
     // A running sub-agent's card shows what it is doing; the summary is a cheap
     // fork on the sub-agent's own prompt cache, roughly every 30s.
     agentProgressSummaries: true,

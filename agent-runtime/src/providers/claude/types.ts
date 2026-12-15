@@ -27,6 +27,8 @@ export interface ClaudeRuntimeSettings {
   enableFileCheckpointing: boolean
   allowDangerouslySkipPermissions: boolean
   coordinationOnly?: boolean
+  /** With `coordinationOnly`: keep the file tools (`SessionOptions.allowFileTools`). */
+  allowFileTools?: boolean
   allowedTools?: string[]
   disallowedTools?: string[]
   mcpServers?: Record<string, McpServerConfig>

@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { UIMessage } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MessagesList } from './MessagesList';
+import { BotTypingIndicator } from './ChatWaitingIndicator';
+import { botMessages } from './bot-messages';
 
 // Server rendering reads a zustand store's initial state, so the setting is mocked.
 const display = vi.hoisted(() => ({ conciseMode: false, mobile: false }));
@@ -52,6 +54,41 @@ function render(messages: UIMessage[], status = 'ready') {
 }
 
 const user: UIMessage = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Fix it' }] };
+
+describe('bot conversation', () => {
+  it('omits both action rows only in the bot transcript', () => {
+    const messages = [user, reply];
+    const html = render(botMessages(messages));
+    expect(html).toContain('Fix it');
+    expect(html).toContain('All done, the final answer.');
+    expect(html).toContain('data-variant="secondary"');
+    expect(html).toContain('data-variant="muted"');
+    expect(html).toContain('max-w-[85%]');
+    expect(html).not.toContain('data-slot="message-footer"');
+    expect(render(messages).match(/data-slot="message-footer"/g)).toHaveLength(2);
+  });
+
+  it('uses the wider reply bubble and brand prompt on phones', () => {
+    const html = render(botMessages([user, reply], 'phone'));
+    expect(html).toContain('data-variant="brand"');
+    expect(html).toContain('data-variant="muted"');
+    expect(html).toContain('max-w-[92%]');
+  });
+
+  it('shows three dots through hidden work until a reply, approval or stop', () => {
+    const dots = (active: boolean, parts: UIMessage['parts']) => {
+      const messages = botMessages([user, { ...reply, parts }]);
+      return renderToStaticMarkup(
+        <IntlProvider locale="en"><BotTypingIndicator active={active} lastMessage={messages.at(-1)} /></IntlProvider>,
+      );
+    };
+    expect(dots(true, []).match(/animate-bounce/g)).toHaveLength(3);
+    expect(dots(true, [reply.parts[1]])).toContain('role="status"');
+    expect(dots(true, reply.parts)).toBe('');
+    expect(dots(true, [{ type: 'dynamic-tool', toolName: 'Read', toolCallId: 't', input: {}, state: 'approval-requested', approval: { id: 'a' } }])).toBe('');
+    expect(dots(false, [])).toBe('');
+  });
+});
 
 describe('concise mode', () => {
   afterEach(() => { display.conciseMode = false; display.mobile = false; });

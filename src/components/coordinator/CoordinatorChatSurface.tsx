@@ -36,7 +36,7 @@ export function CoordinatorChatSurface({ chatId, nodeId, title, visible, emptySt
 
   if (!registered) return null
   return <ChatPanel emptyState={emptyState} conversationHeader={conversationHeader} coordinator={scope ?? EMPTY_SCOPE}
-    coordinatorTitle={title} chatId={tabId} providerId={providerId} mobileKeyboardOpen={phone?.keyboardOpen} visible={visible && !phone?.section} />
+    coordinatorTitle={title} chatId={tabId} providerId={providerId} floatingHeader={phone?.native} mobileKeyboardOpen={phone?.keyboardOpen} visible={visible && !phone?.section} />
 }
 
 const EMPTY_SCOPE = {}

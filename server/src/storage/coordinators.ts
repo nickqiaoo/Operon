@@ -1,5 +1,4 @@
 import { CoordinatorWakes } from './coordinator-wakes.js'
-import type { AuditRecord } from '@shared/assistant'
 import type Database from 'better-sqlite3'
 import { createHash, randomUUID } from 'node:crypto'
 import type {
@@ -83,10 +82,19 @@ export class CoordinatorStore {
     return this.db.transaction(fn).immediate()
   }
 
-  /** A first adoption (including chat promotion) has no trusted resume context. */
-  adoptSessionProfile(chatId: number, hash: string) {
-    return this.db.prepare(`UPDATE chats SET coordinator_profile_hash=?, session_id=NULL
-      WHERE id=? AND coordinator_profile_hash IS NOT ?`).run(hash, chatId, hash).changes > 0
+  /** What the chat's provider session was started with and told since (see coordinator/session.ts). */
+  sessionState(chatId: number): string | null {
+    const row = this.db.prepare('SELECT coordinator_profile_hash state FROM chats WHERE id=?').get(chatId) as { state: string | null } | undefined
+    return row?.state ?? null
+  }
+
+  saveSessionState(chatId: number, state: string) {
+    this.db.prepare('UPDATE chats SET coordinator_profile_hash=? WHERE id=?').run(state, chatId)
+  }
+
+  /** The next turn starts a new provider session. */
+  dropSession(chatId: number) {
+    this.db.prepare('UPDATE chats SET session_id=NULL WHERE id=?').run(chatId)
   }
 
   owner(chatId: number): CoordinatorOwner | undefined {
@@ -96,40 +104,6 @@ export class CoordinatorStore {
     if (row.kind === 'project') return { kind: row.kind, logicalProjectId: row.key }
     if (row.kind === 'bot') return { kind: row.kind, botId: Number(row.key) }
     throw new CoordinatorError('coordinator_unavailable', 404)
-  }
-
-  recordDecision(chatId: number, tool: string, decision: AuditRecord['decision'],
-    context: {source: string; approvalId?: string; turnId?: string | null}) {
-    const meta = this.storage.getChatMeta(chatId)
-    if (!meta) return
-    const binding = meta.metadata?.externalAgent
-    const parent = binding && !binding.remoteParent ? binding.parentChatId : chatId
-    const owner = parent ? this.owner(parent) : undefined
-    // A project assignment to a bot must not expose its audit trail in the private bot home.
-    const home = owner?.kind === 'bot' && (!binding || (binding.worker && binding.botId === owner.botId))
-    const coordinator = home || owner?.kind === 'project' ? parent : null
-    const agent = home && owner?.kind === 'bot' ? owner.botId : binding?.botId ?? this.storage.getChatScope(chatId)?.agentId
-    const icon = /bash|shell|exec/i.test(tool) ? 'terminal' : /file|edit|write|read/i.test(tool) ? 'file' : 'tool'
-    const written = this.db.prepare(`INSERT INTO agent_audit_log
-      (id,coordinator_chat_id,chat_id,agent_id,node_id,turn_id,approval_id,tool,detail,decision,decision_source,icon,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`).run(
-        randomUUID(), coordinator ?? null, chatId, agent ?? null, this.storage.get<string>('identity:node-id') ?? null,
-        context.turnId ?? null, context.approvalId ?? null, tool, binding?.description ?? '', decision, context.source,
-        icon, Date.now())
-    if (coordinator && written.changes) this.publish({ type: 'audit-changed', coordinatorChatId: coordinator })
-  }
-
-  auditPage(parent: number, before?: number) {
-    const owner = this.owner(parent)
-    if (!owner) throw new CoordinatorError('coordinator_not_found', 404)
-    if (owner.kind === 'bot') this.bot(owner.botId)
-    const records = this.db.prepare(`SELECT rowid AS cursor,id,tool AS title,detail,icon,decision,
-      decision_source AS source,turn_id AS turnId,created_at AS at,
-      CASE WHEN chat_id <> coordinator_chat_id THEN CAST(chat_id AS TEXT) END AS activityId
-      FROM agent_audit_log WHERE coordinator_chat_id=? AND rowid<? ORDER BY rowid DESC LIMIT 501`)
-      .all(parent, before ?? Number.MAX_SAFE_INTEGER) as (AuditRecord & { cursor: number })[]
-    const next = records.length > 500 ? records[499].cursor : undefined
-    return { records: records.slice(0, 500), next }
   }
 
   heartbeat(chatId: number) {

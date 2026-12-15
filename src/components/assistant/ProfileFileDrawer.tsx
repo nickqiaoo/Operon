@@ -64,7 +64,7 @@ export function ProfileFileEditor({ file, assistantName, onClose, onSave, compac
     <>
       <div className={cn("flex items-start gap-3 border-b border-border/40 py-4", compact ? "px-4" : "px-5")}>
         <div className="min-w-0 flex-1">
-          <div className="text-base font-semibold">
+          <div className="break-words text-base font-semibold">
             {label}
           </div>
           {file.updatedBy && <div className="mt-0.5 break-all text-xs text-muted-foreground">
@@ -111,7 +111,7 @@ export function ProfileFileEditor({ file, assistantName, onClose, onSave, compac
       {allowPreview && (
         <div className="flex items-center justify-between gap-2 px-5 pt-3 text-xs text-muted-foreground">
           {onBack ? <Button size="sm" variant="ghost" className="-ml-2 h-7 gap-1 text-xs" disabled={saving} onClick={onBack}>
-            <ArrowLeft className="size-3.5" />All files
+            <ArrowLeft className="size-3.5" /><FormattedMessage id="coordinator.memory.allFiles" defaultMessage="All files" />
           </Button> : <span className="font-mono">{file.name}.md</span>}
           <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!draft && !preview} onClick={() => setPreview(!preview)}>
             {preview ? <FormattedMessage id="coordinator.notesSource" defaultMessage="Markdown" />

@@ -125,7 +125,6 @@ export class InteractiveDispatcher {
   private valid({ id, revision, event }: Input, chatId: number) {
     const p = this.storage.getIMProvider(id)
     if (!p?.enabled) return false
-    if (!p.agentId) return revision === 'legacy' && ordinaryChat(this.storage, chatId)
     const owner = pairing(this.storage, id)
     const scope = this.storage.getChatScope(chatId)
     const allowed = access(p.configJson)
@@ -211,64 +210,61 @@ export class InteractiveDispatcher {
       this.pump(chatId)
       return
     }
-    if (agentId && parsed.commandName === 'pair') {
+    if (parsed.commandName === 'pair') {
       if (claimCode(this.storage, id, event, parsed.commandArgs?.trim() ?? '')) {
         await provider.sendPlain(ref, 'In Operon, open your Bot and confirm this account under Details → Connections.')
       }
       return
     }
     const owner = pairing(this.storage, id)
-    if (agentId && (!owner?.confirmed || owner.channel !== event.sourceChannel || owner.senderId !== event.senderId))
+    if (!owner?.confirmed || owner.channel !== event.sourceChannel || owner.senderId !== event.senderId)
       return
     const record = this.storage.getIMProvider(id)
     if (!record?.enabled || record.agentId !== agentId) return
     const allowed = access(record.configJson)
-    if (agentId && !allowed.workspaces && ['new', 'continue'].includes(parsed.commandName ?? '')) {
+    if (!allowed.workspaces && ['new', 'continue'].includes(parsed.commandName ?? '')) {
       await provider.sendPlain(ref, 'Workspace access is disabled. Pair again in Operon to grant access.')
       return
     }
-    const revision = owner?.revision ?? 'legacy'
+    const revision = owner.revision
     const channelKey = this.channelKey(provider, ref)
     const externalId = channelKey + ':' + revision
     let chatId = this.storage.getIMInteractiveChat(source, externalId)?.chatId
     if (!chatId || parsed.commandName === 'home') {
-      if (agentId) {
-        const bot = this.storage.coordinators.bot(agentId)
-        if (allowed.shareMain) chatId = this.storage.coordinators.openBot(agentId)
-        else {
-          if (source !== 'telegram' && source !== 'slack') return
-          const scope = this.storage.ensureScopedChat({
-            scopeKind: source,
-            scopeKey: privateKey(revision, event),
-            agentId,
-            imProviderInstanceId: id,
-            channelKind: 'dm',
-            scopeDisplayName: bot.name,
-          })
-          chatId = scope.id
-          this.storage.updateChatConfig(chatId, {
-            providerId: bot.provider,
-            model: bot.model === 'default' ? undefined : bot.model,
-          })
-        }
-        this.storage.upsertIMInteractiveChat({ source, externalId, chatId })
+      const bot = this.storage.coordinators.bot(agentId)
+      if (allowed.shareMain) chatId = this.storage.coordinators.openBot(agentId)
+      else {
+        if (source !== 'telegram' && source !== 'slack') return
+        const scope = this.storage.ensureScopedChat({
+          scopeKind: source,
+          scopeKey: privateKey(revision, event),
+          agentId,
+          imProviderInstanceId: id,
+          channelKind: 'dm',
+          scopeDisplayName: bot.name,
+        })
+        chatId = scope.id
+        this.storage.updateChatConfig(chatId, {
+          providerId: bot.provider,
+          model: bot.model === 'default' ? undefined : bot.model,
+        })
       }
+      this.storage.upsertIMInteractiveChat({ source, externalId, chatId })
     }
     const input: Input = { id, revision, event: { ...event, raw: null } }
-    if (chatId && !this.valid(input, chatId)) {
+    if (!this.valid(input, chatId)) {
       this.storage.deleteIMInteractiveChat(source, externalId)
       await provider.sendPlain(ref, 'Selection unavailable. Use /home or /continue.')
       return
     }
     this.sessionConfigStore.delete(channelKey)
-    if (chatId) this.resolveConfigForChat(channelKey, chatId)
-    if (parsed.isCommand || !chatId) {
+    this.resolveConfigForChat(channelKey, chatId)
+    if (parsed.isCommand) {
       if (parsed.commandName === 'home') {
-        await provider.sendPlain(ref, agentId ? 'Back in your Bot chat.' : 'In Operon, open a Bot and link this account under Details → Connections.')
+        await provider.sendPlain(ref, 'Back in your Bot chat.')
         return
       }
       if (
-        chatId &&
         ['mode', 'model'].includes(parsed.commandName ?? '') &&
         (!ordinaryChat(this.storage, chatId) || isChatTurnBusy(chatId))
       ) {
@@ -290,7 +286,7 @@ export class InteractiveDispatcher {
       }
       provider.cancelPendingChoice(ref, 'Superseded')
       void this.slashRegistry
-        .dispatch(parsed.isCommand ? event.text : '/new', (commandName, args) => ({
+        .dispatch(event.text, (commandName, args) => ({
           provider,
           ref,
           channelKey,
@@ -380,13 +376,9 @@ export class InteractiveDispatcher {
       const valid =
         record?.enabled &&
         record.agentId === provider.agentId &&
-        (!provider.agentId
-          ? row.revision === 'legacy'
-          : owner?.confirmed &&
-            owner.revision === row.revision &&
-            (ref.room
-              ? access(record.configJson).rooms.includes(ref.sourceChannel)
-              : owner.channel === ref.sourceChannel))
+        owner?.confirmed &&
+        owner.revision === row.revision &&
+        (ref.room ? access(record.configJson).rooms.includes(ref.sourceChannel) : owner.channel === ref.sourceChannel)
       const result = valid ? await provider.send(ref, row.payload).catch(() => null) : null
       db.prepare('UPDATE im_outbox SET state=?,remote_id=?,payload=NULL,updated_at=? WHERE request_id=?').run(
         !valid ? 'cancelled' : result?.sourceTs ? 'done' : 'uncertain',
@@ -500,7 +492,7 @@ export class InteractiveDispatcher {
       channelKey,
       deferred: !!turnId,
       canSend,
-      allowDiff: !provider.agentId || access(this.storage.getIMProvider(provider.providerId)?.configJson ?? null).diff,
+      allowDiff: access(this.storage.getIMProvider(provider.providerId)?.configJson ?? null).diff,
       fullStream: feed.parts as AsyncIterable<TextStreamPart<ToolSet>>,
       internalChatId: ctx.chatId,
       signal: streamAbort.signal,
@@ -532,12 +524,12 @@ export class InteractiveDispatcher {
     if (!ref) return
     const source = provider.source
     const owner = pairing(this.storage, provider.providerId)
-    if (provider.agentId && (!owner?.confirmed || owner.channel !== ref.sourceChannel)) return
-    const externalId = channelKey + ':' + (owner?.revision ?? 'legacy')
+    if (!owner?.confirmed || owner.channel !== ref.sourceChannel) return
+    const externalId = channelKey + ':' + owner.revision
 
     const mapping = this.storage.getIMInteractiveChat(source, externalId)
     if (!mapping || isChatTurnBusy(mapping.chatId) || !ordinaryChat(this.storage, mapping.chatId)) return
-    if (provider.agentId && !access(this.storage.getIMProvider(provider.providerId)?.configJson ?? null).workspaces)
+    if (!access(this.storage.getIMProvider(provider.providerId)?.configJson ?? null).workspaces)
       return
     const sessionConfig = this.resolveConfigForChat(channelKey, mapping.chatId)
     if (!sessionConfig) return

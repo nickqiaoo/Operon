@@ -6,6 +6,7 @@ import type { ChannelUnread } from './channel'
 
 export type NotificationKind =
   | 'chat_complete'
+  | 'bot_message'
   | 'chat_needs_input'
   | 'task_in_review'
   /** A task's agent is blocked on the user (approval, question, a decision it asked for). */

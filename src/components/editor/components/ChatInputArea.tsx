@@ -70,6 +70,10 @@ interface ChatInputAreaProps {
   availableModels: DynamicModel[];
   model: string;
   setModel: (id: string) => void;
+  /** Other agents' models; picking one calls onSwitchAgent (a project chat moving to another agent). */
+  otherAgentModels?: DynamicModel[];
+  onSwitchAgent?: (model: DynamicModel) => void;
+  onOpenModelPicker?: () => void;
   thinkingEffort: string;
   setThinkingEffort: (value: string) => void;
   thinkingEffortOptions: { value: string; label: string }[];
@@ -199,6 +203,9 @@ export function ChatInputArea({
   availableModels,
   model,
   setModel,
+  otherAgentModels,
+  onSwitchAgent,
+  onOpenModelPicker,
   thinkingEffort,
   setThinkingEffort,
   thinkingEffortOptions,
@@ -695,6 +702,7 @@ export function ChatInputArea({
     : undefined;
 
   if (floating && hasNativeComposer()) {
+    const switchable = !isGenerating && !botManaged && onSwitchAgent ? otherAgentModels : undefined;
     const settingsDisabled = botManaged || (isGenerating && !supportsDynamicSwitch && !canEditTurnSettings);
     return <PromptInput
       onSubmit={handleSubmitWithSkills}
@@ -727,6 +735,14 @@ export function ChatInputArea({
         menuTitle={[selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
         menu={[
           { id: 'models', title: selectedModel ? `Model: ${selectedModel.label}` : 'Model', symbol: 'model', children: availableModels.map((item) => ({ id: `model:${item.id}`, title: item.label, selected: item.id === model, disabled: settingsDisabled })) },
+          ...(switchable?.length ? [{
+            id: 'agents',
+            title: intl.formatMessage({ id: 'editor.model.switchAgent', defaultMessage: 'Move this chat to another agent' }),
+            symbol: 'arrow.left.arrow.right',
+            children: switchable.map((item) => ({
+              id: `agent:${item.providerId}:${item.id}`, title: `${item.group} · ${item.label}`,
+            })),
+          }] : []),
           ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: botManaged || (isGenerating && !canEditTurnSettings) })) }] : []),
           ...(modeOptions.length > 0 ? [{ id: 'mode', title: `Mode: ${modeLabel}`, symbol: 'mode', children: modeOptions.map((option) => ({ id: `mode:${option.value}`, title: option.label, selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
           ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: botManaged || (isGenerating && !canEditTurnSettings) }] : []),
@@ -734,7 +750,10 @@ export function ChatInputArea({
         ]}
         onAction={(action) => {
           if (action.startsWith('model:')) setModel(action.slice(6));
-          else if (action.startsWith('skill:')) removeSkill(action.slice(6));
+          else if (action.startsWith('agent:')) {
+            const target = switchable?.find((item) => action === `agent:${item.providerId}:${item.id}`);
+            if (target) onSwitchAgent?.(target);
+          } else if (action.startsWith('skill:')) removeSkill(action.slice(6));
           else if (action.startsWith('suggestion:slash:')) {
             const item = slashCommand.suggestions.find((entry) => entry.name === action.slice(17));
             if (item) selectItem(item);
@@ -942,6 +961,9 @@ export function ChatInputArea({
               availableModels={availableModels}
               model={model}
               setModel={setModel}
+              otherAgentModels={isGenerating ? undefined : otherAgentModels}
+              onSwitchAgent={onSwitchAgent}
+              onOpen={onOpenModelPicker}
               buttonClassName={btnCn}
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
               iconOnly={fold >= 5}

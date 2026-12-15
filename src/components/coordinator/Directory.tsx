@@ -1,9 +1,11 @@
+import { cn } from "@/lib/utils"
 import { Loading } from "@/components/ui/load-state"
 import { useQueries } from "@tanstack/react-query"
 import { apiOn } from "@/lib/chat-api-context"
 import { botsOn } from "@/lib/bot-queries"
 import { coordinatorKeys, missingCoordinatorRoute, useLogicalProjects } from "@/lib/coordinator-queries"
-import { useState, type ReactNode } from "react"
+import { MobileHeader, MobileHeaderContext, useMobileContentOffset } from "@/components/mobile/MobileHeader"
+import { useContext, useState, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { Laptop, Loader2, MoreHorizontal, Plus, Search } from "lucide-react"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
@@ -49,17 +51,45 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
 }) {
   const intl = useIntl()
   const machine = useThisMachineLabel()
+  const shell = useContext(MobileHeaderContext)
+  const native = mobile && shell?.nativeRootHeaders
+  const offset = useMobileContentOffset()
   const multiple = machines && machines.machines.length > 1
   const selectedSource = machines?.machines.find(m => nodeKeyOf(m.nodeId) === machines.selected)
+  const machineLabel = (m: DirectoryMachine) => m.label + (m.online ? "" : " · " + (m.unsupported
+    ? intl.formatMessage({ id: "projects.unsupported", defaultMessage: "Projects unavailable" })
+    : intl.formatMessage({ id: "sidebar.agents.offline", defaultMessage: "Offline" })))
   const create = (
     <Button size="sm" variant="secondary" className="h-10 gap-1.5 sm:h-8" disabled={selectedSource?.online === false} onClick={onCreate} data-testid={kind + "-new"}>
       <Plus className="size-3.5" />{newLabel}
     </Button>
   )
   return (
-    <div className="flex h-full min-h-0 flex-col" data-testid={kind + "-page"}>
+    <div className="flex h-full min-h-0 flex-col" data-testid={kind + "-page"}
+      style={mobile && !native ? { paddingTop: shell?.topInset } : undefined}>
+      {mobile && (native ? <MobileHeader
+        search={{ placeholder: searchLabel, query, onChange: onSearch }}
+        menu={multiple ? {
+          label: intl.formatMessage({ id: "board.machineFilter", defaultMessage: "Filter by machine" }),
+          icon: <Laptop className="size-5" />,
+          symbol: selectedSource ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
+          nodes: [
+            { kind: "item", id: "all", label: intl.formatMessage({ id: "board.allMachines", defaultMessage: "All machines" }), selected: !selectedSource },
+            ...machines.machines.map(m => ({ kind: "item" as const, id: nodeKeyOf(m.nodeId), label: machineLabel(m), selected: m === selectedSource })),
+          ],
+          onSelect: machines.setSelected,
+        } : undefined}
+        actions={selectedSource?.online === false ? [] : [{
+          id: kind + "-new", label: newLabel, icon: <Plus className="size-5" />, symbol: "plus", onClick: onCreate,
+        }]}
+      /> : <header className="flex h-16 shrink-0 items-center px-5">
+        <h1 className="text-[28px] font-semibold tracking-tight">{title}</h1>
+      </header>)}
       {!mobile && <TitlebarRow className="drag-region flex h-10 shrink-0 items-center text-xs text-muted-foreground">{title}</TitlebarRow>}
-      <div className="@container flex min-h-0 flex-1 flex-col overflow-auto scroll-fade-y px-5 sm:px-8">
+      <div
+        className={cn("@container flex min-h-0 flex-1 flex-col overflow-auto px-5 sm:px-8", !mobile && "scroll-fade-y")}
+        style={mobile ? { paddingTop: native ? offset : undefined, paddingBottom: shell?.tabBarOverlay } : undefined}
+      >
         {loading && !multiple && !count && empty ? (
           <Loading className="m-auto" />
         ) : error && !count ? (
@@ -72,8 +102,8 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
             {create}
           </section>
         ) : (
-          <div className={mobile ? "pb-6" : "mx-auto w-full max-w-4xl py-8"}>
-            <header className="mb-4 flex flex-wrap items-center gap-3">
+          <div className={mobile ? "pb-2" : "mx-auto w-full max-w-4xl py-8"}>
+            {!native && <header className="mb-4 flex flex-wrap items-center gap-3">
               {!mobile && <h1 className="flex flex-1 items-center gap-2.5 text-2xl font-semibold tracking-tight">
                 {title}
                 {loading && count > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-4 animate-spin text-muted-foreground" />}
@@ -98,9 +128,7 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
                     {machines.machines.map(m => (
                       <SelectItem key={nodeKeyOf(m.nodeId)} value={nodeKeyOf(m.nodeId)}>
                         <span className={m.online ? undefined : "text-muted-foreground opacity-75"}>
-                          {m.label}{!m.online && " · " + (m.unsupported
-                            ? intl.formatMessage({ id: "projects.unsupported", defaultMessage: "Projects unavailable" })
-                            : intl.formatMessage({ id: "sidebar.agents.offline", defaultMessage: "Offline" }))}
+                          {machineLabel(m)}
                         </span>
                       </SelectItem>
                     ))}
@@ -108,8 +136,9 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
                 </Select>
               )}
               {create}
-            </header>
-            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border/50 pb-2 text-xs text-muted-foreground empty:pb-0">
+            </header>}
+            <div className="flex flex-wrap items-center justify-end gap-3 border-b border-border/50 pb-2 text-xs text-muted-foreground empty:pb-0 empty:border-0">
+              {native && selectedSource?.online && <span className="mr-auto truncate">{selectedSource.label}</span>}
               {!multiple && <>
                 <Laptop className="size-4 shrink-0" strokeWidth={1.6} />
                 <span className="-ml-1 min-w-0 flex-1 truncate" title={machine ?? undefined}>

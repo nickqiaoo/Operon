@@ -25,36 +25,59 @@ export function overflows(el: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>):
 
 /**
  * The fold level for `ref`'s toolbar. `content` names whatever changes the
- * toolbar's width needs (labels, which controls exist): when it or the
- * toolbar's width changes, folding starts over from 0, and the layout effect
- * steps up before the browser paints, so no clipped frame is ever shown.
+ * toolbar's width needs (labels, which controls exist): when it changes,
+ * folding starts over from 0. The layout effect steps up before the browser
+ * paints, so no clipped frame is ever shown.
+ *
+ * A width change does not start over. Each level that clipped left behind how
+ * wide it needs to be (its `scrollWidth` while clipping), so a resize picks
+ * the level from those widths and renders only when the level changes. Starting
+ * over re-rendered the whole composer up to eight times per width change, and
+ * a panel sliding open changes the width on every frame of its animation.
  */
 export function useToolbarFit(ref: RefObject<HTMLElement | null>, content: string): number {
-  const [width, setWidth] = useState(0);
-  const key = `${width}|${content}`;
-  const [fold, setFold] = useState({ key, level: 0 });
-  const level = fold.key === key ? fold.level : 0;
-  if (fold.key !== key) setFold({ key, level: 0 });
+  const [fold, setFold] = useState({ content, level: 0 });
+  const level = fold.content === content ? fold.level : 0;
+  if (fold.content !== content) setFold({ content, level: 0 });
 
-  const lastWidth = useRef(0);
+  // The width each level needs, learned when it clipped. Unknown: it never has.
+  const needs = useRef<number[]>([]);
+  const current = useRef(level);
+  useLayoutEffect(() => {
+    needs.current = [];
+  }, [content]);
+
+  useLayoutEffect(() => {
+    current.current = level;
+    const el = ref.current;
+    if (!el || level >= TOOLBAR_FOLD_MAX || !overflows(el)) return;
+    needs.current[level] = el.scrollWidth;
+    setFold({ content, level: level + 1 });
+  }, [ref, content, level]);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      const next = Math.round(entry.contentRect.width);
-      if (next === lastWidth.current) return;
-      lastWidth.current = next;
-      setWidth(next);
+    let lastWidth = Math.round(el.clientWidth);
+    const observer = new ResizeObserver(() => {
+      const width = Math.round(el.clientWidth);
+      if (width === lastWidth) return;
+      const grew = width > lastWidth;
+      lastWidth = width;
+      const at = current.current;
+      if (grew) {
+        // The lowest level that fits here, or that is worth a try.
+        let next = 0;
+        while (next < at && (needs.current[next] ?? 0) > width + 1) next++;
+        if (next < at) setFold((f) => ({ ...f, level: next }));
+      } else if (at < TOOLBAR_FOLD_MAX && overflows(el)) {
+        needs.current[at] = el.scrollWidth;
+        setFold((f) => ({ ...f, level: at + 1 }));
+      }
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [ref]);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || level >= TOOLBAR_FOLD_MAX || !overflows(el)) return;
-    setFold({ key, level: level + 1 });
-  }, [ref, key, level]);
 
   return level;
 }

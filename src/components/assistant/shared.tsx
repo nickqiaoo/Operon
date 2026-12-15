@@ -1,8 +1,7 @@
-import { type LucideIcon, AlertTriangle, AppWindow, CheckCircle2, CircleSlash, FileText, Globe, Hand, Loader2, SquareTerminal, Wrench, XCircle } from "lucide-react"
-import type { ComponentType } from "react"
+import { type LucideIcon, AlertTriangle, CheckCircle2, CircleSlash, Hand, Loader2, XCircle } from "lucide-react"
 import { FormattedMessage } from "react-intl"
 import { cn } from "@/lib/utils"
-import type { ActivityStatus, ApprovalIcon } from "./types"
+import type { ActivityStatus } from "./types"
 import { ACTIVITY_STATUS_MESSAGES } from "./assistant-i18n"
 
 export function Empty({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
@@ -49,23 +48,6 @@ export function ActivityStatusBadge({ status, large }: { status: ActivityStatus;
   return (
     <span className={cn("font-medium", large ? "rounded-md px-2 py-1 text-sm" : "rounded px-1.5 py-0.5 text-[11px]", tone)}>
       <FormattedMessage {...ACTIVITY_STATUS_MESSAGES[status]} />
-    </span>
-  )
-}
-
-const APPROVAL_ICON: Record<ApprovalIcon, ComponentType<{ className?: string }>> = {
-  globe: Globe,
-  app: AppWindow,
-  file: FileText,
-  terminal: SquareTerminal,
-  tool: Wrench,
-}
-
-export function AuditIconTile({ icon }: { icon: ApprovalIcon }) {
-  const Icon = APPROVAL_ICON[icon] ?? Wrench
-  return (
-    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-foreground/80">
-      <Icon className="h-4 w-4" />
     </span>
   )
 }

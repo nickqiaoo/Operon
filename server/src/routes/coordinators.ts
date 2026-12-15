@@ -1,5 +1,5 @@
 import { listTriggers, changeTrigger, listRuns } from '../services/coordinator/triggers.js'
-import { projectNote } from '../services/coordinator/project-memory.js'
+import { memoryFile } from '../services/coordinator/project-memory.js'
 import { pullAction, threadDelivery } from '../services/coordinator/delivery.js'
 import { CheckpointStore, RewindService } from '../services/rewind/index.js'
 import { join } from 'node:path'
@@ -14,7 +14,7 @@ import { attach, fetchRemoteCatalog, reconcile, validateRemoteRef } from '../ser
 import { assertIdle, CoordinatorService } from '../services/coordinator/service.js'
 import { listBotSchedules, changeBotSchedule } from '../services/coordinator/schedules.js'
 import { getHeartbeat, setHeartbeat } from '../services/coordinator/heartbeat.js'
-import { readBotProfile, readMemory, saveMemory, projectTopics } from '../services/coordinator/memory.js'
+import { memoryFiles, readBotProfile, readMemory, saveMemory, upgradeMemoryLayout } from '../services/coordinator/memory.js'
 import { coordinatorDirectory, coordinatorRoot, workspaceFor } from '../services/coordinator/runtime.js'
 
 const id = z.number().int().positive().safe()
@@ -138,8 +138,10 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     return c.body(null, 204)
   })
   router.post('/coordinators/open', async c => {
-    const input = z.object({ owner }).parse(await c.req.json())
-    return c.json(await service().open(input.owner))
+    const { owner: target, locale } = z.object({ owner, locale: z.string().max(64).regex(/^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$/).optional() }).parse(await c.req.json())
+    const opened = await service().open(target)
+    if (target.kind === 'bot' && locale) store.storage.set('bot:locale:' + target.botId, locale)
+    return c.json({ ...opened, locale })
   })
   router.get('/coordinators/:id/owner', c => c.json({ owner: store.owner(chatId.parse(c.req.param('id'))) ?? null }))
   router.get('/coordinators/:id/heartbeat', c => c.json(getHeartbeat(store, chatId.parse(c.req.param('id')))))
@@ -152,7 +154,6 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     }).strict().parse(await c.req.json())
     return c.json(setHeartbeat(store, chatId.parse(c.req.param('id')), input))
   })
-  router.get('/coordinators/:id/audit', c => c.json(store.auditPage(chatId.parse(c.req.param('id')), chatId.optional().parse(c.req.query('before')))))
   router.get('/coordinators/:id/outputs', async c => {
     const owner = store.owner(chatId.parse(c.req.param('id')))
     if (owner?.kind !== 'bot') throw new CoordinatorError('bot_unavailable', 404)
@@ -188,20 +189,26 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     const path = '/coordinators/:id/' + file
     router.get(path, c => {
       const id = chatId.parse(c.req.param('id'))
-      const read = store.owner(id)?.kind === 'bot' ? readBotProfile : readMemory
+      const bot = store.owner(id)?.kind === 'bot'
       const dir = directory(id, false)
-      if (store.owner(id)?.kind === 'project') {
-        const topic = c.req.query('topic')
-        return c.json(topic ? projectNote(store, id, { topic }) : { ...read(dir, file), topics: projectTopics(dir) })
-      }
-      return c.json(read(dir, file))
+      if (file === 'soul') return c.json(readBotProfile(dir, 'soul'))
+      // memory.md is the index; `topic` names one of the memory files it lists.
+      upgradeMemoryLayout(dir, bot ? 'bot' : 'project')
+      const topic = c.req.query('topic')
+      if (topic) return c.json(memoryFile(dir, topic))
+      return c.json({ ...(bot ? readBotProfile(dir) : readMemory(dir)), topics: memoryFiles(dir) })
     })
     router.post(path, async c => {
       const input = z.object({ text: z.string().max(16000), revision: z.string().regex(/^[a-f0-9]{64}$/), updatedAt: z.number().optional(), topics: z.array(z.string()).max(100).optional() }).strict().parse(await c.req.json())
       const id = chatId.parse(c.req.param('id'))
       const topic = c.req.query('topic')
-      if (topic && file === 'memory') return c.json(projectNote(store, id, { topic, text: input.text, revision: input.revision }))
-      const saved = store.write(() => saveMemory(directory(id, true), input, file))
+      if (file === 'memory') upgradeMemoryLayout(directory(id, true), store.owner(id)?.kind === 'bot' ? 'bot' : 'project')
+      if (topic && file === 'memory') {
+        const saved = store.write(() => memoryFile(directory(id, true), topic, { text: input.text, revision: input.revision }))
+        store.publish({ type: 'memory-changed', coordinatorChatId: id })
+        return c.json(saved)
+      }
+      const saved = store.write(() => saveMemory(directory(id, true), { text: input.text, revision: input.revision }, file))
       store.publish({ type: file === 'memory' ? 'memory-changed' : 'soul-changed', coordinatorChatId: id })
       return c.json(saved)
     })

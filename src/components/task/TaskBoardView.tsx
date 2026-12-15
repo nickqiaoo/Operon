@@ -194,13 +194,13 @@ function CardBody({ task, dragging }: CardBodyProps) {
         )}
         {task.pullRequest && <PullRequestBadge pr={task.pullRequest} />}
         {archived && <Archive className="w-3 h-3 text-muted-foreground/50" />}
-        <span className="ml-auto">
-          <SpecCardBadge task={task} />
-        </span>
       </div>
       {/* anywhere: a path or file name in the title has no spaces to break at, and would run out of the card. */}
       <div className={cn("text-sm text-foreground/90 leading-snug line-clamp-3 [overflow-wrap:anywhere]", task.titlePending && "shimmer motion-reduce:shimmer-none")}>{task.title}</div>
-      {task.source.online && !specCardBadgeShown(task) && <TaskExecutionIndicator task={task} className="flex w-full" />}
+      {/* A Spec task's stage takes the place of the Running line, in the same shape. */}
+      {specCardBadgeShown(task)
+        ? <SpecCardBadge task={task} strip />
+        : task.source.online && <TaskExecutionIndicator task={task} className="flex w-full" />}
       {task.labels.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {task.labels.slice(0, 2).map((l) => (

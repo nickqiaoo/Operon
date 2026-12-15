@@ -156,7 +156,12 @@ export const useEditorStore = create<EditorStore>()(
     const nextTabs = state.tabs.filter((tab) => tab.id !== id)
     let nextActive = state.activeTabId
     if (state.activeTabId === id) {
-      nextActive = nextTabs[0]?.id ?? ""
+      // The neighbour in the strip, as a browser does: the tab to its right,
+      // else the one to its left. Side chats share this array but are not in
+      // the strip, so one of them taking over would leave the editor blank.
+      const shown = state.tabs.filter((tab) => !tab.isSideChat || tab.id === id)
+      const at = shown.findIndex((tab) => tab.id === id)
+      nextActive = (shown[at + 1] ?? shown[at - 1])?.id ?? ""
     }
     set({
       tabs: nextTabs,

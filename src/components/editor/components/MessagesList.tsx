@@ -1,3 +1,4 @@
+import { ReplyBrowserUrls, shownBrowserUrls } from '@/lib/browser-links';
 import { ReportDeliveries } from '@/components/logical-project/DeliveryLinks';
 import { matchApp, panelEntry } from '@/components/mcp-apps/tool-part';
 import type { PermissionDecide } from './permission-utils';
@@ -448,7 +449,7 @@ const MessageItem = memo(function MessageItem({
 
   for (let index = 0; index < sortedParts.length; index += 1) {
     const part = sortedParts[index];
-    if (!isToolPart(part) || apps.has(index)) continue;
+    if (message.botBubble || !isToolPart(part) || apps.has(index)) continue;
 
     // A program's call stays top-level unless its program is here to hold it.
     // A published page stays top-level regardless: it is what the reader came
@@ -555,6 +556,7 @@ const MessageItem = memo(function MessageItem({
   };
 
   return (
+    <ReplyBrowserUrls.Provider value={message.browserUrls ?? shownBrowserUrls(sortedParts)}>
     <ApprovalOptionsProvider value={approvalOptions}>
     <ConversationItem
       messageId={message.id}
@@ -632,7 +634,7 @@ const MessageItem = memo(function MessageItem({
               return awaitsApproval(index) || (id != null && (childPartsMap.get(id) ?? []).some(awaitsApproval));
             });
           const foldEnd =
-            conciseMode && message.role === 'assistant' && !isStreamingMessage && lastTextPartIndex != null
+            conciseMode && !message.botBubble && message.role === 'assistant' && !isStreamingMessage && lastTextPartIndex != null
               ? lastTextPartIndex
               : -1;
           const before = segments.filter((segment) => segmentStart(segment) < foldEnd);
@@ -668,7 +670,7 @@ const MessageItem = memo(function MessageItem({
           </MessageContent>
         </Message>
       )}
-      {message.role === 'assistant' && !!message.metadata && typeof message.metadata === 'object' &&
+      {!message.botBubble && message.role === 'assistant' && !!message.metadata && typeof message.metadata === 'object' &&
         'projectThreadLinks' in message.metadata && <ReportDeliveries links={message.metadata.projectThreadLinks} />}
       {/* The assistant action row and the turn footer (diff card / rewound
           indicator) live here — after every part — so they always sit at the
@@ -680,7 +682,7 @@ const MessageItem = memo(function MessageItem({
       {showReplyImages && (
         <ReplyImageGallery text={lastTextPart?.text ?? getMessageText(message)} toolImages={replyToolImages} />
       )}
-      {message.role === 'assistant' && !isStreamingMessage && !isAutomatedTurn && !message.voiceLine && (
+      {message.role === 'assistant' && !message.botBubble && !isStreamingMessage && !isAutomatedTurn && !message.voiceLine && (
         <AssistantMessageActions
           text={getFilteredMessageText(message)}
           onCopy={onCopy}
@@ -693,6 +695,7 @@ const MessageItem = memo(function MessageItem({
       {turnFooter}
     </ConversationItem>
     </ApprovalOptionsProvider>
+    </ReplyBrowserUrls.Provider>
   );
 });
 

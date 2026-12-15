@@ -29,6 +29,8 @@ export interface QoderRuntimeSettings {
   additionalDirectories?: string[]
   pathToQoderCLIExecutable: string
   coordinationOnly?: boolean
+  /** With `coordinationOnly`: keep the file tools (`SessionOptions.allowFileTools`). */
+  allowFileTools?: boolean
   allowedTools: string[]
   mcpServers?: Record<string, McpServerConfig>
   env: Record<string, string | undefined>

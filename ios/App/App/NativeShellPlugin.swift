@@ -184,7 +184,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
             shell.onTopBarHeightChanged = { height in
                 self?.notifyListeners("topBarLayout", data: ["height": height])
             }
-            call.resolve(["tabBarInset": shell.tabBarInset, "workbenchTabs": true])
+            call.resolve(["tabBarInset": shell.tabBarInset, "workbenchTabs": true, "nativeRootHeaders": true])
         }
     }
 
@@ -228,8 +228,12 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
         guard let leadingRaw = raw["leading"] as? JSObject, let kind = leadingRaw["kind"] as? String else { return nil }
         let leading: ShellChromeController.HeaderSpec.Leading
         switch kind {
+        case "title":
+            leading = .title(leadingRaw["title"] as? String ?? "", subtitle: leadingRaw["subtitle"] as? String)
         case "context":
             leading = .context(title: leadingRaw["title"] as? String ?? "operon", subtitle: leadingRaw["subtitle"] as? String)
+        case "search":
+            leading = .search(placeholder: leadingRaw["placeholder"] as? String ?? "", query: leadingRaw["query"] as? String ?? "")
         case "segments":
             let items: [(id: String, title: String)] = (leadingRaw["items"] as? JSArray ?? []).compactMap { entry in
                 guard let entry = entry as? JSObject, let id = entry["id"] as? String, let title = entry["title"] as? String else { return nil }

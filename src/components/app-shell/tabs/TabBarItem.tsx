@@ -6,7 +6,6 @@ import {
   ContactRound,
   History,
   CalendarClock,
-  ShieldCheck,
   Folder,
   FileDiff,
   FolderTree,
@@ -146,7 +145,6 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
     : section === "activity" ? intl.formatMessage({ id: "bots.activity", defaultMessage: "Activity" })
     : section === "bot-schedule" ? intl.formatMessage({ id: "assistant.tab.schedule", defaultMessage: "Schedule" })
     : section === "bot-files" ? intl.formatMessage({ id: "assistant.tab.files", defaultMessage: "Files" })
-    : section === "bot-audit" ? intl.formatMessage({ id: "bots.permissions", defaultMessage: "Permissions" })
     : section === "bot" ? intl.formatMessage({ id: "bots.details", defaultMessage: "Details" })
     : section === "assistant" ? intl.formatMessage({ id: "mobile.tab.assistant", defaultMessage: "Assistant" })
     : tab.title
@@ -163,7 +161,6 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
         {section === "bot" && <ContactRound className="size-3.5" />}
         {section === "bot-schedule" && <CalendarClock className="size-3.5" />}
         {section === "bot-files" && <Folder className="size-3.5" />}
-        {section === "bot-audit" && <ShieldCheck className="size-3.5" />}
         <span className={cn((section === "pulls" || section === "context" || section === "activity" || section.startsWith("bot")) &&
           (isActive ? "hidden @min-[264px]/tabbar:inline" : "hidden @min-[610px]/tabbar:inline"))}>{label}</span>
       </button>

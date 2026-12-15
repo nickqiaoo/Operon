@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
+import { useAppShellStore } from "@/stores/app-shell-store"
 import { useTabsStore } from "@/stores/tabs-store"
 
 const manager = vi.hoisted(() => ({
@@ -37,6 +39,7 @@ beforeEach(() => {
     bottom: { tabs: [], activeTabId: null },
     byWorkspace: {},
     currentWorkspaceId: null,
+    coordinator: undefined,
   })
 
   Object.defineProperty(globalThis, "window", {
@@ -62,6 +65,35 @@ afterEach(() => {
 })
 
 describe("Browser Use renderer bridge", () => {
+  it("shows a requested Activity page without giving other threads control of the panel", async () => {
+    const store = useTabsStore.getState()
+    store.setActiveWorkspace("coordinator/bot/7", { key: "coordinator/bot/7", sections: ["activity"], chatId: 177 })
+    useCoordinatorUiStore.setState({ embeddedBrowserChatId: 178 })
+    const uninstall = installBrowserUseBridge()
+    const request = async (action: string, payload: object) => {
+      await requestHandler?.({ id: 1, action, payload })
+      return respond.mock.calls.at(-1)?.[0] as { ok: boolean; result: unknown }
+    }
+    try {
+      const { result: instanceId } = await request("createTab", { chatId: "178", url: "about:blank" })
+      expect((await request("getBrowserVisibility", { instanceId })).result).toBe(false)
+      expect((await request("setBrowserVisibility", { instanceId, visible: true })).ok).toBe(true)
+      expect(useAppShellStore.getState().rightPanelOpen).toBe(true)
+      expect(useTabsStore.getState().right.activeTabId).toBe(`browser:${instanceId}`)
+      expect((await request("getBrowserVisibility", { instanceId })).result).toBe(true)
+      const next = await request("createTab", { chatId: "178", url: "about:blank" })
+      expect(useTabsStore.getState().right.activeTabId).toBe(`browser:${next.result}`)
+      store.activateTab("right", "coordinator/bot/7/activity")
+      expect((await request("getBrowserVisibility", { instanceId: next.result })).result).toBe(false)
+      useCoordinatorUiStore.setState({ embeddedBrowserChatId: 179 })
+      expect((await request("setBrowserVisibility", { instanceId, visible: true })).ok).toBe(false)
+      expect(useTabsStore.getState().right.activeTabId).toBe("coordinator/bot/7/activity")
+    } finally {
+      useCoordinatorUiStore.setState({ embeddedBrowserChatId: undefined })
+      uninstall()
+    }
+  })
+
   it("parks a webview first, then writes background-conversation tabs into the UI store", async () => {
     const order: string[] = []
     manager.ensure.mockImplementation(() => {

@@ -75,7 +75,6 @@ test.describe('Bot home and sidebar', () => {
     for (const [name, title] of [
       ['Activity', 'No activity yet'],
       ['Files', 'No files yet'],
-      ['Permissions', 'No permission decisions yet'],
     ]) {
       await tab(name).click()
       await expect(panel.getByRole('heading', { name: title })).toBeVisible()
@@ -127,7 +126,11 @@ test.describe('Bot home and sidebar', () => {
     const quiet = heartbeat.getByRole('switch', { name: 'Quiet hours' })
     const start = heartbeat.getByLabel('Quiet hours start')
     const end = heartbeat.getByLabel('Quiet hours end')
-    const notes = details.getByRole('textbox', { name: 'Memory' })
+    const files = details.getByRole('dialog', { name: 'Memory' })
+    const notes = files.getByRole('textbox', { name: 'feedback_releases.md' })
+    const index = files.getByRole('button', { name: 'memory.md', exact: true })
+    const entry = '- [Releases](feedback_releases.md) — Release summaries'
+    const body = '---\nname: releases\ndescription: Release summaries\ntype: feedback\n---\n\nKeep release summaries short.'
     async function openProfile(name: string, hasMessages = false) {
       const home = page.getByTestId('bot-home-page')
       if (hasMessages) await home.getByTestId('bot-title').filter({ hasText: name }).click()
@@ -140,12 +143,12 @@ test.describe('Bot home and sidebar', () => {
     await expect(form.getByTestId('chat-submit')).toBeVisible()
     await expect(form.locator('button:visible')).toHaveCount(2)
     await expect(form).not.toContainText('Managed in Bot settings')
-    await tab('Permissions').click()
-    await expect.poll(() => tab('Permissions').evaluate(button => {
+    await tab('Files').click()
+    await expect.poll(() => tab('Files').evaluate(button => {
       const strip = button.parentElement!
       return strip.scrollWidth - strip.clientWidth
     })).toBe(0)
-    await expect(tab('Permissions')).toHaveText('Permissions')
+    await expect(tab('Files')).toHaveText('Files')
     await page.getByTestId('new-tab-trigger-right').click()
     const panel = page.locator('[data-app-shell-focus-area="right-panel"]')
     await expect.poll(() => panel.evaluate(el => el.clientWidth)).toBeGreaterThan(400)
@@ -162,10 +165,16 @@ test.describe('Bot home and sidebar', () => {
     await details.getByRole('button', { name: 'Save' }).click()
     await expect(details.getByRole('textbox')).toHaveCount(0)
     await memory.click()
-    await expect(notes).toHaveValue('# About the user\n\n# People\n\n# Preferences\n\n# In progress\n')
-    await notes.fill('Keep release summaries short.')
-    await details.getByRole('button', { name: 'Save' }).click()
-    await expect(notes).toHaveCount(0)
+    await files.getByRole('button', { name: 'Add file' }).click()
+    await files.getByLabel('File name').fill('feedback_releases')
+    await files.getByRole('button', { name: 'Create', exact: true }).click()
+    await notes.fill(body)
+    await files.getByRole('button', { name: 'Save' }).click()
+    await index.click()
+    await files.getByRole('textbox').fill(entry)
+    await files.getByRole('button', { name: 'Save' }).click()
+    await index.waitFor()
+    await files.getByRole('button', { name: 'Close' }).click()
     await tab('Schedule').click()
     await schedules.getByRole('button', { name: 'New scheduled task' }).click()
     const dialog = page.getByRole('dialog')
@@ -224,7 +233,9 @@ test.describe('Bot home and sidebar', () => {
     await names.first().click()
     await openProfile('Pip')
     await memory.click()
-    await expect(notes).toHaveValue('# About the user\n\n# People\n\n# Preferences\n\n# In progress\n')
+    await index.click()
+    await expect(files.getByRole('textbox')).toHaveValue(/user_role.md/)
+    await expect(files.getByRole('textbox')).not.toHaveValue(entry)
     await details.getByRole('button', { name: 'Close' }).click()
     await tab('Schedule').click()
     await expect(schedules).not.toContainText('Daily review')
@@ -234,7 +245,11 @@ test.describe('Bot home and sidebar', () => {
     await sidebar.getByRole('button', { name: 'Alex', exact: true }).click()
     await openProfile('Alex', true)
     await memory.click()
-    await expect(notes).toHaveValue('Keep release summaries short.')
+    await index.click()
+    await expect(files.getByRole('textbox')).toHaveValue(entry)
+    await files.getByRole('button', { name: 'All files' }).click()
+    await files.getByRole('button', { name: 'feedback_releases.md' }).click()
+    await expect(notes).toHaveValue(body)
     await details.getByRole('button', { name: 'Close' }).click()
     await tab('Schedule').click()
     await expect(schedules).toContainText('Daily review')

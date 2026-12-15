@@ -1,13 +1,13 @@
 import { FIELD_SELECT, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
 import { useRef, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { ArrowUpRight, ListPlus, Loader2, PanelsTopLeft } from "lucide-react"
+import { ArrowUpRight, Loader2, PanelsTopLeft } from "lucide-react"
 import { toast } from "sonner"
 import type { CreateProjectTask, LogicalProject, ProjectTaskSummary, WorkItem } from "@shared/coordinators"
 import { StatusIcon } from "@/components/task/task-meta"
 import { STATUS_MESSAGES } from "@/components/task/task-i18n"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
@@ -58,24 +58,7 @@ export function ProjectTasks({ project, tasks, remoteHost }: { remoteHost?: stri
   )
 }
 
-export function ThreadTask({ project, item, remoteHost }: { remoteHost?: string; project: LogicalProject; item: WorkItem }) {
-  const intl = useIntl()
-  const [open, setOpen] = useState(false)
-  const create = intl.formatMessage({ id: "task.new.create", defaultMessage: "Create task" })
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground" title={create}
-          aria-label={create} data-testid="thread-create-task">
-          <ListPlus className="size-4" />
-        </Button>
-      </DialogTrigger>
-      {open && <TaskForm remoteHost={remoteHost} project={project} item={item} onClose={() => setOpen(false)} />}
-    </Dialog>
-  )
-}
-
-function TaskForm({ project, item, onClose, remoteHost }: { remoteHost?: string; project: LogicalProject; item: WorkItem; onClose: () => void }) {
+export function ThreadTaskForm({ project, item, onClose, remoteHost }: { remoteHost?: string; project: LogicalProject; item: WorkItem; onClose: () => void }) {
   const intl = useIntl()
   const host = project.coordinatorRef.nodeId
   const local = item.chat.nodeId === host

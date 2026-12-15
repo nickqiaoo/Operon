@@ -181,3 +181,27 @@ describe('chat-addressed stream', () => {
     expect(s.ensureScopedChat(input).id).not.toBe(chat.id)
   })
 })
+
+it('retires unbound connections and the audit log while preserving Bot pairings', () => {
+  const { dir, db } = legacy()
+  const migration = '0038_projects_and_bots.sql'
+  copyFileSync(fileURLToPath(new URL('./migrations/' + migration, import.meta.url)), join(dir, migration))
+  runMigrations(db, { migrationsDir: dir })
+  db.exec(`
+    INSERT INTO im_providers(id,source,instance_id,agent_id,self_user_id,display_name,credentials_json,created_at,updated_at)
+      VALUES(1,'slack','legacy',NULL,'','Slack (legacy)','{}',1,1),
+            (2,'telegram','test',1,'21','Bot','{}',1,1);
+    INSERT INTO im_pairings(provider_id,revision,confirmed) VALUES(2,'paired',1);
+    INSERT INTO im_chat_selections VALUES('slack','1:dm:legacy',7,1,1),('telegram','2:dm:paired',7,1,1);
+    INSERT INTO agent_audit_log(id,chat_id,tool,detail,decision,decision_source,icon,created_at)
+      VALUES('entry',7,'read','','denied','human','file',1);
+  `)
+  runMigrations(db)
+  runMigrations(db)
+  expect(db.prepare('SELECT id FROM im_providers').pluck().all()).toEqual([2])
+  expect(db.prepare('SELECT revision FROM im_pairings').pluck().all()).toEqual(['paired'])
+  expect(db.prepare('SELECT external_id FROM im_chat_selections').pluck().all()).toEqual(['2:dm:paired'])
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE tbl_name IN ('agent_audit_log','legacy_im_selections')").all()).toEqual([])
+  expect(() => db.exec('UPDATE im_providers SET agent_id=NULL')).toThrow('Bot required')
+  expect(db.pragma('foreign_key_check')).toEqual([])
+})

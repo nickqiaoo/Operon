@@ -46,7 +46,9 @@ export interface MobileHeaderMenu {
  * inbox bell, which every header has.
  */
 export interface MobileHeaderSpec {
-  navigation?: { title: string; subtitle?: string; onBack: () => void; onTitlePress: () => void }
+  title?: string
+  search?: { placeholder: string; query: string; onChange: (query: string) => void }
+  navigation?: { title: string; subtitle?: string; onBack: () => void; onTitlePress?: () => void }
   segments?: MobileHeaderSegments
   menu?: MobileHeaderMenu
   actions?: MobileHeaderAction[]
@@ -69,6 +71,7 @@ export interface MobileHeaderShell {
   bell: ReactNode
   /** The native bar draws the header row (iOS), floating over the page. */
   native: boolean
+  nativeRootHeaders?: boolean
   /** That bar's height, below the status bar. */
   barHeight: number
   /** The floating tab bar's height while it floats over the page (iOS), else 0. */
@@ -154,7 +157,13 @@ export function MobileHeader(props: MobileHeaderSpec) {
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-x-0 top-0 z-20"
-        style={{
+        style={spec.navigation || spec.title ? {
+          // Keep moving transcript text out of the two-line navigation title.
+          height: `calc(${shell?.topInset ?? FALLBACK_INSET} + ${shell?.barHeight ?? 44}px + 12px)`,
+          backdropFilter: "blur(10px)",
+          background: "color-mix(in srgb, var(--color-background) 65%, transparent)",
+          maskImage: "linear-gradient(to bottom, black calc(100% - 24px), transparent)",
+        } : {
           height: `calc(${shell?.topInset ?? FALLBACK_INSET} + ${shell?.barHeight ?? 44}px)`,
           background:
             "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 88%, transparent) 0%, color-mix(in srgb, var(--color-background) 60%, transparent) 55%, transparent 100%)",
@@ -163,14 +172,20 @@ export function MobileHeader(props: MobileHeaderSpec) {
     )
   }
 
+  const navigationTitle = spec.navigation && (
+    <span className="min-w-0">
+      <span className="block truncate text-sm font-semibold">{spec.navigation.title}</span>
+      {spec.navigation.subtitle && <span className="block truncate text-xs text-muted-foreground">{spec.navigation.subtitle}</span>}
+    </span>
+  )
   return (
     <header className="shrink-0 border-b border-border/40 bg-background" style={{ paddingTop: shell?.topInset ?? FALLBACK_INSET }}>
       <div className="flex h-12 items-center gap-1 pl-2 pr-1.5">
         {spec.navigation && <button type="button" aria-label="Back" onClick={spec.navigation.onBack} className="grid size-11 shrink-0 place-items-center rounded-lg active:bg-row-hover"><ArrowLeft className="size-5" /></button>}
         <div className="flex min-w-0 flex-1 items-center">
-          {spec.navigation ? <button type="button" onClick={spec.navigation.onTitlePress} className="flex h-11 min-w-0 items-center gap-2 text-left">
-            <span className="min-w-0"><span className="block truncate text-sm font-semibold">{spec.navigation.title}</span>{spec.navigation.subtitle && <span className="block truncate text-xs text-muted-foreground">{spec.navigation.subtitle}</span>}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-          </button> : spec.segments ? <Segments {...spec.segments} /> : <MobileContextChip />}
+          {spec.navigation?.onTitlePress ? <button type="button" onClick={spec.navigation.onTitlePress} className="flex h-11 min-w-0 items-center gap-2 text-left">
+            {navigationTitle}<ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          </button> : navigationTitle ?? (spec.title ? <h1 className="text-xl font-semibold">{spec.title}</h1> : spec.segments ? <Segments {...spec.segments} /> : <MobileContextChip />)}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {spec.menu && <MenuButton {...spec.menu} />}
