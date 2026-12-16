@@ -21,7 +21,7 @@ vi.mock("@/stores/chat-pending-input-store", () => ({
 }))
 const history = vi.hoisted(() => vi.fn(() => ({
   items: [{ id: 7, title: "Local duplicate", updatedAt: 1 }, { id: 10, title: "Older chat", updatedAt: 1 }],
-  isInitialLoading: false, isError: false,
+  isInitialLoading: false, isError: false, refresh: vi.fn(),
 })))
 vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: history }))
 
@@ -37,7 +37,7 @@ it("keeps same-number chats separate, hides offline actions and deduplicates his
   const offline: ActiveEntry = { ...air, key: "offline/chat:7", nodeId: "offline", machine: "Mini", offline: true }
   const unread: ActiveEntry = { ...local, group: "done", key: "chat:9", chatId: 9, title: "Results" }
   const recent: ActiveEntry = { ...air, group: "recent", key: "air/chat:10", chatId: 10, title: "Remote history" }
-  const focus = { host: "Studio", rows: [recent, unread, local, air, offline], multiple: true, hasMore: false, loading: false, loadMore: vi.fn() }
+  const focus = { host: "Studio", rows: [recent, unread, local, air, offline], multiple: true, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const onOpen = vi.fn()
   try {
     await act(async () => root.render(<IntlProvider locale="en">
@@ -70,7 +70,7 @@ it("shows conversation loading during routing and preserves the list when cancel
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const container = document.createElement("div")
   const root = createRoot(container)
-  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn() }
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const render = (opening: boolean) => act(async () => root.render(<IntlProvider locale="en">
     <MobileFocus opening={opening} focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
   </IntlProvider>))
@@ -114,7 +114,7 @@ it("publishes the native Focus controls only while its tab is visible", async ()
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const container = document.createElement("div")
   const root = createRoot(container)
-  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn() }
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const onAccount = vi.fn()
   const publishHeader = vi.fn<MobileHeaderShell["publishHeader"]>()
   const clearHeader = vi.fn()
@@ -155,17 +155,17 @@ it("offers a new chat only after history loads successfully with no conversation
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const container = document.createElement("div")
   const root = createRoot(container)
-  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn() }
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const onNewChat = vi.fn()
   const render = async (isInitialLoading: boolean, isError: boolean) => {
-    history.mockReturnValueOnce({ items: [], isInitialLoading, isError })
+    history.mockReturnValueOnce({ items: [], isInitialLoading, isError, refresh: vi.fn() })
     await act(async () => root.render(<IntlProvider locale="en">
       <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={onNewChat} />
     </IntlProvider>))
   }
   try {
     await render(true, false)
-    expect(container.textContent).toContain("Loading")
+    expect(container.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe("Loading…")
     expect(container.textContent).not.toContain("New chat")
     await render(false, true)
     expect(container.textContent).toContain("Try again")
@@ -174,6 +174,38 @@ it("offers a new chat only after history loads successfully with no conversation
     expect(container.querySelector("h2")).toBeNull()
     Array.from(container.querySelectorAll("button")).find(b => b.textContent?.includes("New chat"))!.click()
     expect(onNewChat).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("refreshes Focus and paged history together only after a full pull at the top", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const container = document.createElement("div")
+  const root = createRoot(container)
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
+  const refresh = vi.fn()
+  history.mockReturnValueOnce({ items: [], isInitialLoading: false, isError: false, refresh })
+  try {
+    await act(async () => root.render(<IntlProvider locale="en">
+      <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
+    </IntlProvider>))
+    const list = container.querySelector(".overflow-y-auto")!
+    const pull = (distance: number) => act(async () => {
+      const touch = (clientY: number) => [{ clientX: 10, clientY } as Touch]
+      list.dispatchEvent(new TouchEvent("touchstart", { touches: touch(0) }))
+      list.dispatchEvent(new TouchEvent("touchmove", { touches: touch(distance) }))
+      list.dispatchEvent(new TouchEvent("touchend"))
+    })
+    list.scrollTop = 40
+    await pull(160)
+    list.scrollTop = 0
+    await pull(40)
+    expect(focus.refresh).not.toHaveBeenCalled()
+    await pull(160)
+    expect(focus.refresh).toHaveBeenCalledOnce()
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(container.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe("Refreshing…")
   } finally {
     await act(async () => root.unmount())
   }

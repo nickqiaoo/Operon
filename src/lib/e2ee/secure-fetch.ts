@@ -35,6 +35,8 @@ export async function secureBrokerFetch(
   if (!remote || request.headers.has(PAIRING_HEADER)) return fetchImpl(request)
   const pairing = await getRemotePairing(remote.nodeId)
   if (!pairing) {
+    // An introduction is only valid over an existing authenticated device channel.
+    if (apiPathFromBrokerUrl(request.url) === '/api/e2ee/introductions') throw new Error('Pair this device first')
     // Without an account there is nowhere to ask but the machine, and no key to ask it with.
     if (isDirectOnlyUrl(request.url)) {
       window.dispatchEvent(new CustomEvent(E2EE_PAIRING_REQUIRED_EVENT, { detail: { nodeId: remote.nodeId } }))

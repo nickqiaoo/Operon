@@ -37,6 +37,7 @@ import {
   Context,
   ContextContent,
   ContextDetailedContent,
+  contextSummary,
   ContextTrigger,
 } from '@/components/ai-elements/context';
 import { MobileContextUsage } from './components/MobileContextUsage';
@@ -397,10 +398,23 @@ function ChatPanelContent({
   );
   const {
     model, setModel, availableModels, selectedModel,
-    modeOptions, currentMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, thinkingEffortValues,
+    modeOptions: providerModes, currentMode: providerMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, thinkingEffortValues,
     slashCommands, supportsInjection, supportsGoal: providerSupportsGoal,
     supportsDynamicSwitch, supportsContextUsage, supportsSessionPanel,
   } = modelManagement;
+  // Codex planning is a composer choice. Older nodes expose it as a read-only
+  // preset, so translate only at the request boundary, never in recent options.
+  const codexChat = (selectedModel?.providerId ?? providerId) === 'codex';
+  const separatePlan = codexChat && modelManagement.currentProviderConfig?.supportsPlanMode;
+  const hasPlan = codexChat && (separatePlan || providerModes.some(option => option.value === 'plan'));
+  const modeOptions = useMemo(() => codexChat
+    ? providerModes.filter(option => option.value !== 'plan')
+    : providerModes, [codexChat, providerModes]);
+  const currentMode = codexChat && providerMode === 'plan' ? 'requestApproval' : providerMode;
+  const [intent, setIntent] = useState<'plan' | 'goal' | null>(null);
+  const planArmed = hasPlan && intent === 'plan';
+  const forcedMode = tab?.options?.modeId;
+  const forcedPermission = codexChat && forcedMode === 'plan' ? undefined : forcedMode;
   const { sendToAvailableModels, loadGlobalModels } = useSendToModels({
     providerId,
     availableModels,
@@ -434,8 +448,9 @@ function ChatPanelContent({
     selectedModelId: selectedModel?.id,
     supportsDynamicSwitch,
     model,
-    currentMode,
-    forcedModeId: tab?.options?.modeId,
+    currentMode: planArmed && !separatePlan ? 'plan' : currentMode,
+    planMode: separatePlan ? planArmed : undefined,
+    forcedModeId: forcedPermission,
     currentServiceTier,
     thinkingEffort,
     thinkingEffortValues,
@@ -560,13 +575,19 @@ function ChatPanelContent({
     rememberRecentOptions({ modeId: nextMode });
   }, [rememberRecentOptions, setMode]);
 
+  const exitPlan = useCallback(() => {
+    setIntent(null);
+    // The implementation message can leave before React renders the change.
+    chatBodyRef.current.modeId = forcedPermission || currentMode || undefined;
+    chatBodyRef.current.planMode = false;
+  }, [chatBodyRef, forcedPermission, currentMode]);
+
   const {
     handlePermissionDecide,
     handleSetModel,
     handleSetMode,
   } = useChatSessionControls({
-    providerId,
-    selectedModelProviderId: selectedModel?.providerId,
+    exitPlan,
     addToolApprovalResponse,
     currentTabChatId: tab?.chatId,
     currentDbChatId: dbChatIdRef.current,
@@ -724,12 +745,8 @@ function ChatPanelContent({
         detailedContextUsage: polledContextUsage,
       }
     : contextUsage, [polledContextUsage, contextUsage]);
-  // Hide the badge until the provider reports a token count or a window size.
-  const contextFraction = displayedContextUsage?.detailedContextUsage
-    ? displayedContextUsage.detailedContextUsage.percentage / 100
-    : displayedContextUsage?.usedTokens != null && displayedContextUsage.maxTokens && displayedContextUsage.maxTokens > 0
-      ? displayedContextUsage.usedTokens / displayedContextUsage.maxTokens
-      : undefined;
+  const contextWindow = useMemo(() => displayedContextUsage ? contextSummary(displayedContextUsage) : undefined,
+    [displayedContextUsage]);
 
   const hasContextUsageData =
     !!displayedContextUsage &&
@@ -934,8 +951,8 @@ function ChatPanelContent({
   // UI doesn't claim a different one; re-applied when `modeOptions` arrives
   // because the provider-config load resets mode state to the provider default.
   useEffect(() => {
-    if (tab?.options?.modeId) setMode(tab.options.modeId);
-  }, [tab?.options?.modeId, modeOptions, setMode]);
+    if (forcedPermission) setMode(forcedPermission);
+  }, [forcedPermission, modeOptions, setMode]);
 
   // A chat reopened from history comes back in the mode it last ran or was
   // switched to, not the provider default. Applied once per loaded value, as
@@ -945,11 +962,18 @@ function ChatPanelContent({
   // what new chats start in.
   const appliedLoadedModeRef = useRef<string | null>(null);
   useEffect(() => {
-    if (tab?.options?.modeId || !loadedModeId || appliedLoadedModeRef.current === loadedModeId) return;
+    const saved = forcedMode || loadedModeId;
+    if (codexChat && saved === 'plan' && hasPlan && appliedLoadedModeRef.current !== saved) {
+      appliedLoadedModeRef.current = saved;
+      setMode('requestApproval');
+      setIntent('plan');
+      return;
+    }
+    if (forcedMode || !loadedModeId || appliedLoadedModeRef.current === loadedModeId) return;
     if (!modeOptions.some((option) => option.value === loadedModeId)) return;
     appliedLoadedModeRef.current = loadedModeId;
     setMode(loadedModeId);
-  }, [loadedModeId, modeOptions, setMode, tab?.options?.modeId]);
+  }, [loadedModeId, modeOptions, setMode, forcedMode, codexChat, hasPlan]);
 
   // Once per loaded value, like the mode above: re-applying it whenever the
   // tab's provider differs would undo moving the chat to another agent.
@@ -1114,17 +1138,13 @@ function ChatPanelContent({
     sendGoalMessage,
     stop,
   });
-  // "Goal" is a pre-send mode toggle, NOT a send action: clicking it only arms
-  // goal mode (highlight). The actual goal only starts when the user sends the
-  // message (Enter / submit button) while armed — see handleSubmitOrGoal.
-  const [goalArmed, setGoalArmed] = useState(false);
-  const handleToggleGoal = useCallback(() => {
-    setGoalArmed((v) => !v);
-  }, []);
-  // Disarm if the provider stops supporting goals (e.g. model switch).
+  const supportsPlan = hasPlan && !botManaged;
+  const goalArmed = supportsGoal && intent === 'goal';
+  const handleToggleGoal = useCallback(() => setIntent(value => value === 'goal' ? null : 'goal'), []);
+  const handleTogglePlan = useCallback(() => setIntent(value => value === 'plan' ? null : 'plan'), []);
   useEffect(() => {
-    if (!supportsGoal && goalArmed) setGoalArmed(false);
-  }, [supportsGoal, goalArmed]);
+    if ((intent === 'goal' && !supportsGoal) || (intent === 'plan' && !supportsPlan)) setIntent(null);
+  }, [intent, supportsGoal, supportsPlan]);
   // Wraps the normal submit: when goal mode is armed, route the outgoing text
   // through startGoal instead of a plain turn, then disarm.
   const handleSubmitOrGoal = useCallback((message: { text: string; files: FileUIPart[] }, sendAt?: number, workspaceOverride?: number) => {
@@ -1143,7 +1163,7 @@ function ChatPanelContent({
         return;
       }
       if (!startGoal(text)) return;
-      setGoalArmed(false);
+      setIntent(null);
       setInput('');
       return;
     }
@@ -1943,10 +1963,12 @@ function ChatPanelContent({
           serviceTierOptions={serviceTierOptions}
           currentServiceTier={currentServiceTier}
           toggleFastMode={handleToggleFastMode}
-          contextFraction={isMobile || botManaged ? undefined : contextFraction}
+          contextWindow={botManaged || (isMobile && !metricsInSessionPanel && !hasNativeComposer()) ? undefined : contextWindow}
           goalSupported={supportsGoal}
           goalArmed={goalArmed}
           onToggleGoal={handleToggleGoal}
+          planArmed={planArmed}
+          onTogglePlan={supportsPlan ? handleTogglePlan : undefined}
           slashCommands={slashCommands}
           compactWhenIdle={isMobile}
           floating={isMobile}

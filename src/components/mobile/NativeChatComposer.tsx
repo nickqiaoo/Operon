@@ -23,6 +23,8 @@ interface NativeChatComposerProps {
   onSteer?: (text: string) => void
   menu?: ComposerMenuItem[]
   menuTitle?: string
+  modelTitle?: string
+  contextWindow?: NativeComposerState['contextWindow']
   skills?: ComposerToken[]
   attachments?: ComposerToken[]
   suggestions?: ComposerSuggestion[]
@@ -149,6 +151,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     hasContext: props.hasContext ?? false,
     attachments: props.attachments ?? [], skills: props.skills ?? [], suggestions: props.suggestions ?? [],
     menu: props.menu ?? [], menuTitle: props.menuTitle ?? 'Options', allowAttachments: !!props.onFiles,
+    modelTitle: props.modelTitle, contextWindow: props.contextWindow,
     keepTextOnSend: props.keepTextOnSend ?? false,
   }
   // Primitive dependency: streaming responses must not send identical menu/config payloads each frame.

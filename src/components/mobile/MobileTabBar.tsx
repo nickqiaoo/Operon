@@ -14,6 +14,17 @@ export function isMobileTab(value: string): value is MobileTab {
   return (MOBILE_TABS as readonly string[]).includes(value)
 }
 
+export const TAB_STORAGE_KEY = "operon.mobile.tab"
+
+export function readSavedTab(): MobileTab {
+  try {
+    const saved = localStorage.getItem(TAB_STORAGE_KEY)
+    return saved && isMobileTab(saved) ? saved : saved === "changes" ? "chats" : "focus"
+  } catch {
+    return "focus"
+  }
+}
+
 /** Shared with the native iOS tab bar, which is titled from here so it follows the locale. */
 export const MOBILE_TAB_LABELS = defineMessages({
   chats: { id: "mobile.tab.chats", defaultMessage: "Chats" },

@@ -4,19 +4,17 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
  * How far the composer toolbar has folded to fit. Each step gives up a little
  * more until nothing is clipped:
  *
- * 1. Fast and Goal drop their labels.
- * 2. Fast and Goal move into the More menu.
- * 3. Mode shows only its icon.
- * 4. Thinking shows only its icon.
- * 5. The model name goes; its icon stays.
- * 6. Buttons and gaps tighten.
- * 7. The context-window gauge goes: it is a read-out, not a control.
+ * 1. Mode shows only its icon.
+ * 2. Thinking shows only its icon.
+ * 3. The model name goes; its icon stays.
+ * 4. Buttons and gaps tighten.
+ * 5. The context-window gauge goes: it is a read-out, not a control.
  *
  * The container queries already fold by fixed widths. They can't know how long
  * the model's name is, so a long name in a medium column still clipped the last
  * button mid-word under the toolbar's `overflow-hidden`. This measures instead.
  */
-export const TOOLBAR_FOLD_MAX = 7;
+export const TOOLBAR_FOLD_MAX = 5;
 
 /** Whether the toolbar's content is wider than the toolbar. */
 export function overflows(el: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>): boolean {

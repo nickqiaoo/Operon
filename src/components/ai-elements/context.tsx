@@ -8,6 +8,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -110,9 +111,28 @@ const ContextIcon = ({ fraction, className, strokeWidth = ICON_STROKE_WIDTH }: {
   );
 };
 
-export function ContextUsageIndicator({ fraction }: { fraction: number }) {
+export function ContextUsageIndicator({ fraction, details }: { fraction: number; details?: ContextSummary }) {
   if (!Number.isFinite(fraction)) return null;
   const label = `Context window: ${formatPercent(Math.max(0, Math.min(1, fraction)))} used`;
+  if (details) {
+    return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label={label} className="flex size-8 shrink-0 items-center justify-center rounded-full">
+            <ContextIcon fraction={fraction} className="size-5" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label="Context window"
+          onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
+          className="w-64 space-y-2 rounded-2xl text-sm tabular-nums">
+          <div className="flex justify-between font-semibold">Context window<span className="text-brand">{details.percent}</span></div>
+          <Progress value={fraction * 100} className="h-1.5" />
+          <div className="flex justify-between"><span className="text-muted-foreground">Tokens used</span>{details.used}</div>
+          <div className="flex justify-between"><span className="text-muted-foreground">Available</span>{details.remaining}</div>
+        </PopoverContent>
+      </Popover>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -298,6 +318,25 @@ export const contextBreakdown = (detailed: DetailedContextUsage): ContextBreakdo
 
   return { windowTokens, slices };
 };
+
+/** Match the Session panel, including the space reserved for compaction. */
+export function contextSummary({ detailedContextUsage: detailed, usedTokens, maxTokens }: ContextSchema) {
+  const breakdown = detailed && contextBreakdown(detailed);
+  const capacity = breakdown?.windowTokens ?? maxTokens;
+  const used = detailed?.totalTokens ?? usedTokens;
+  if (!capacity || capacity <= 0 || used == null || !Number.isFinite(used) || !Number.isFinite(capacity)) return;
+  const free = breakdown?.slices.find(slice => slice.kind === "free")?.tokens ?? capacity - used;
+  const ratio = detailed ? detailed.percentage / 100 : used / capacity;
+  const fraction = Math.min(1, Math.max(0, Number.isFinite(ratio) ? ratio : used / capacity));
+  return {
+    fraction,
+    percent: formatPercent(fraction),
+    used: `${compact(used)} / ${compact(capacity)}`,
+    remaining: compact(Math.max(0, free)),
+  };
+}
+
+export type ContextSummary = NonNullable<ReturnType<typeof contextSummary>>;
 
 /**
  * The window as one stacked bar. Segments sit in row order so the bar reads left to

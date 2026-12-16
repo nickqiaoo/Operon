@@ -1,5 +1,5 @@
 import { useContext } from "react"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { KeyRound, Loader2, Monitor } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import type { DelegationMachine } from "@shared/delegations"
@@ -21,6 +21,9 @@ export function MobileMachineRows({ accountless }: { accountless: boolean }) {
   const intl = useIntl()
   const queryClient = useQueryClient()
   const actions = useContext(MachineActionsContext)
+  const checking = useIsFetching({
+    queryKey: ["device-introductions"], predicate: query => !query.state.dataUpdatedAt,
+  }) > 0
   const loadRemoteProjects = useProjectStore((s) => s.loadRemoteProjects)
   const { data, isPending, isError, error, refetch } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
   // Without an account the list cannot say who is online: the machine in use
@@ -67,21 +70,14 @@ export function MobileMachineRows({ accountless }: { accountless: boolean }) {
           className={cn("flex min-h-12 items-center gap-3 px-4 py-2", index > 0 && "border-t border-border/40")}
         >
           <Monitor className="size-4 shrink-0 text-muted-foreground/70" />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-base text-foreground/85">{machineDisplayName(machine.label)}</div>
-            {machine.current && (
-              <div className="text-xs text-muted-foreground">
-                <FormattedMessage id="mobile.more.machine.connected" defaultMessage="Connected" />
-              </div>
-            )}
-          </div>
-          {canPair ? (
+          <div className="min-w-0 flex-1 truncate text-base text-foreground/85">{machineDisplayName(machine.label)}</div>
+          {canPair && !checking ? (
             <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => pair(machine)}>
               <KeyRound className="h-3.5 w-3.5" />
               <FormattedMessage id="mobile.more.machine.pair" defaultMessage="Pair" />
             </Button>
           ) : (
-            <MachineStatusBadge loading={accountless && machine.current && route.isPending} online={online} />
+            <MachineStatusBadge loading={(!!canPair && checking) || (accountless && machine.current && route.isPending)} online={online} />
           )}
         </div>
       )

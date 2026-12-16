@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { queryClient } from "@/lib/query-client"
 import { dispatchBack } from "@/hooks/useAndroidBackButton"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
-import { MobileChatsScreen } from "./MobileChatsScreen"
+import { providerKeys } from "@/lib/provider-queries"
+import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScreen"
 
 const fixtures = vi.hoisted(() => ({
   editor: {
@@ -130,7 +131,8 @@ it("disables all rows when the workspace's machine has no usable agents", async 
 
 it("passes availability to the native picker and rejects a disabled agent event", async () => {
   fixtures.native = true
-  fixtures.remoteModels.mockResolvedValue({ models: [{ modelId: "provider/model", name: "Configured model" }] })
+  queryClient.setQueryData(providerKeys.list("headless"), await fixtures.remoteProviders())
+  queryClient.setQueryData(providerKeys.models("custom", "headless"), { models: [{ modelId: "provider/model", name: "Configured model" }] })
   await openPicker()
   expect(fixtures.presentAgentSheet).toHaveBeenCalledWith(expect.objectContaining({
     agents: [expect.objectContaining({ id: "codex", enabled: false }), expect.objectContaining({ id: "custom", enabled: true })],
@@ -201,4 +203,66 @@ it.each(["web", "native"])("closes the session panel before leaving the chat on 
   await back()
   expect(container.querySelector("textarea")).toBeNull()
   expect(button("First chat").closest("[inert]")).toBeNull()
+})
+
+it("opens immediately from the native compose action and enables agents independently of Operon models", async () => {
+  fixtures.native = true
+  let resolveProviders!: (providers: { id: string; label: string; available: boolean }[]) => void
+  fixtures.remoteProviders.mockReturnValue(new Promise(resolve => { resolveProviders = resolve }))
+  fixtures.remoteModels.mockReturnValue(new Promise(() => {}))
+  await act(async () => root.render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en"><MobileChatsScreen onOpenSpecChat={() => {}} /></IntlProvider>
+    </QueryClientProvider>,
+  ))
+  await act(async () => requestNewChatFromOpenChat())
+  expect(container.textContent).toContain("Loading agents…")
+  await act(async () => { expect(dispatchBack()).toBe(true) })
+  expect(container.textContent).not.toContain("Loading agents…")
+  await act(async () => requestNewChatFromOpenChat())
+  expect(fixtures.remoteProviders).toHaveBeenCalledOnce()
+  await act(async () => {
+    resolveProviders([{ id: "codex", label: "Codex", available: true }, { id: "custom", label: "Operon", available: true }])
+    await vi.waitFor(() => expect(queryClient.getQueryData(providerKeys.list("headless"))).toBeDefined())
+  })
+  expect(fixtures.remoteModels).toHaveBeenCalledOnce()
+  expect(button("Operon").disabled).toBe(true)
+  expect(button("Codex").disabled).toBe(false)
+  await act(async () => button("Codex").click())
+  expect(fixtures.editor.createChatTab).toHaveBeenCalledWith("codex", "Chat")
+  expect(fixtures.presentAgentSheet).not.toHaveBeenCalled()
+})
+
+it("previews Focus instead of Chats throughout a swipe, preserves the draft on cancel and goes back only on commit", async () => {
+  fixtures.ios = fixtures.native = true
+  const id = "chat:1"
+  fixtures.editor.tabs = [{ id, type: "chat", title: "Workspace row", chatId: 1 }]
+  const preview = vi.fn()
+  const back = vi.fn()
+  await act(async () => root.render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en">
+        <MobileChatsScreen initialChatTabId={id} onOpenSpecChat={() => {}} onPreviewFocus={preview} onChatBack={back} />
+      </IntlProvider>
+    </QueryClientProvider>,
+  ))
+  const draft = container.querySelector("textarea")!
+  draft.value = "Unsent"
+  const swipe = (gesture: string, phase: "begin" | "cancel" | "commit") =>
+    act(async () => fixtures.swipe?.({ id, gesture, phase }))
+  await swipe("first", "begin")
+  expect(preview).toHaveBeenLastCalledWith(true)
+  expect(button("Workspace row")).toBeUndefined()
+  expect(draft.closest("[hidden]")).not.toBeNull()
+  await swipe("first", "cancel")
+  expect(preview).toHaveBeenLastCalledWith(false)
+  expect(back).not.toHaveBeenCalled()
+  expect(draft.closest("[hidden]")).toBeNull()
+  expect(container.querySelector("textarea")?.value).toBe("Unsent")
+  await swipe("second", "begin")
+  expect(preview).toHaveBeenLastCalledWith(true)
+  expect(button("Workspace row")).toBeUndefined()
+  await swipe("second", "commit")
+  expect(back).toHaveBeenCalledOnce()
+  expect(container.querySelector("textarea")).toBeNull()
 })

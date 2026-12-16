@@ -78,6 +78,7 @@ export interface MachinePeerSyncAnswer extends Partial<MachinePeerSync> {
   changed: boolean
 }
 export const MACHINE_PEER_SYNC_PATH = '/api/delegations/peers/sync'
+export const DEVICE_INTRODUCTION_PATH = '/api/delegations/device-introduction'
 
 // ── Direct connections between machines (Tailscale) ─────────────────────────
 //

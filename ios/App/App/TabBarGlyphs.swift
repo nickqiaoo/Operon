@@ -82,9 +82,10 @@ enum TabGlyph: String, CaseIterable {
 
         case .projects:
             let folder = CGMutablePath()
-            folder.move(to: CGPoint(x: 3, y: 5))
-            folder.addLines(between: [CGPoint(x: 9, y: 5), CGPoint(x: 12, y: 8), CGPoint(x: 21, y: 8),
-                                      CGPoint(x: 21, y: 19), CGPoint(x: 3, y: 19)])
+            folder.addLines(between: [
+                CGPoint(x: 3, y: 5), CGPoint(x: 9, y: 5), CGPoint(x: 12, y: 8),
+                CGPoint(x: 21, y: 8), CGPoint(x: 21, y: 19), CGPoint(x: 3, y: 19),
+            ])
             folder.closeSubpath()
             let line = CGMutablePath()
             line.move(to: CGPoint(x: 7, y: 12))

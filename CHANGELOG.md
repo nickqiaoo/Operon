@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-16
+
+### Added
+
+- Per-turn Plan mode for Codex sessions, running planning turns in a read-only sandbox before switching back to the selected permissions and reasoning effort.
+- Trusted machine device introductions for E2EE remote access, allowing an already-paired mobile device to pair automatically with allowed peer machines while respecting revocation and approval policies.
+- Interactive context window popover on the desktop and native iOS chat composers showing used and available tokens.
+- Mobile startup skeleton screen and native iOS composer model/effort picker sheet.
+
+### Changed
+
+- Reorganized chat composer controls around a compact plus menu, inline action badges, and updated thinking effort and mention overlays.
+- Shared mobile tab configuration and Focus/Chats navigation state across the startup shell and main app.
+
+### Fixed
+
+- Preserved Codex reasoning effort in collaboration mode settings and tightened mobile composer, tab bar, and focus list updates.
+
 ## [1.7.1] - 2026-12-15
 
 ### Added

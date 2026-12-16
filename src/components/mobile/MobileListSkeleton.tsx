@@ -1,0 +1,33 @@
+import { useIntl } from "react-intl"
+import { Skeleton } from "@/components/ui/skeleton"
+
+export function MobileListSkeleton() {
+  const intl = useIntl()
+  return (
+    <div role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })}>
+      <Skeleton className="mb-2 mt-5 h-4 w-20" />
+      {[64, 48, 72, 56, 40, 60].map(width => (
+        <div key={width} className="flex h-16 items-center gap-3">
+          <Skeleton className="size-10 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3.5" style={{ width: width + "%" }} />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function ChatsListSkeleton() {
+  return (
+    <>
+      {Array.from({ length: 8 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 px-3 py-3" style={{ opacity: 1 - i * 0.1 }}>
+          <Skeleton className="h-4 flex-1" />
+          <Skeleton className="h-3 w-10 shrink-0" />
+        </div>
+      ))}
+    </>
+  )
+}

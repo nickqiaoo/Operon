@@ -46,6 +46,7 @@ interface ProviderConfig {
   slashCommands: SlashCommandItem[];
   supportsInjection: boolean;
   supportsGoal: boolean;
+  supportsPlanMode: boolean;
   /** Provider can switch model / mode on a live session, so the pickers stay usable mid-turn. */
   supportsDynamicSwitch: boolean;
   /** Provider reports a per-category context-window breakdown for the usage panel. */
@@ -125,6 +126,7 @@ function deriveProviderCatalog(providerId: string, data: ProviderModelsResponse)
     }))),
     supportsInjection: data.features?.injection === true,
     supportsGoal: data.features?.goal === true,
+    supportsPlanMode: data.features?.planMode === true,
     supportsDynamicSwitch: data.features?.dynamicSwitch === true,
     supportsContextUsage: data.features?.contextUsage === true,
     supportsSessionPanel: data.features?.sessionPanel === true,

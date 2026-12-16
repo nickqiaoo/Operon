@@ -1,7 +1,7 @@
 import { BROKER_URL } from '../gateway/saas/broker.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import crypto from 'node:crypto'
-import { DELEGATION_NODE_ID, MACHINE_PAIR_CLAIM_PATH, type DelegationMachine } from '@shared/delegations'
+import { DELEGATION_NODE_ID, DEVICE_INTRODUCTION_PATH, MACHINE_PAIR_CLAIM_PATH, type DelegationMachine } from '@shared/delegations'
 import { isMachineDevice } from '@shared/machine-device'
 import { detectLocalMachineDevice } from './machine-device.js'
 import { deriveDelegationKeys, open, seal, type RemoteDirectionKeys } from '@shared/e2ee/crypto'
@@ -397,6 +397,10 @@ const HOP_HEADERS = new Set([
  * Broker or directly), answered with the other machine's response (streams stay streams).
  */
 export async function relayRequest(target: string, apiPath: string, request: Request): Promise<Response> {
+  // Only a verified device request may ask the server to make an introduction.
+  if (apiPath.split('?')[0] === DEVICE_INTRODUCTION_PATH) {
+    throw new DelegationHttpError(403, 'Device introductions cannot be relayed')
+  }
   const method = request.method.toUpperCase()
   const hasBody = method !== 'GET' && method !== 'HEAD'
   // Cancelling the relayed body must also drop the request to the machine: a read

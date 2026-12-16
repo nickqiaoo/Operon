@@ -3,6 +3,7 @@ import {
   useMentionSuggestions,
   type ActiveMentionScope,
   type FileEntry,
+  type ComposerAction,
 } from '../hooks/useMentionSuggestions';
 import type { SlashCommandItem } from '../hooks/useModelManagement';
 
@@ -94,6 +95,8 @@ interface UseMentionOverlayOptions {
   input: string;
   setInput: (val: string) => void;
   enabled: boolean;
+  actions?: ComposerAction[];
+  localMentions?: boolean;
   skills?: SlashCommandItem[];
   selectedSkillNames?: ReadonlySet<string>;
   activeScope?: ActiveMentionScope | null;
@@ -110,6 +113,8 @@ export function useMentionOverlay({
   input,
   setInput,
   enabled,
+  actions,
+  localMentions = true,
   skills,
   selectedSkillNames,
   activeScope = null,
@@ -118,11 +123,13 @@ export function useMentionOverlay({
   onSelectSkillMention,
   onSelectScopedResource,
 }: UseMentionOverlayOptions) {
-  const mentionOverlayParts = useMemo(() => enabled ? parseMentionOverlayParts(input) : [], [input, enabled]);
-  const mentionRanges = useMemo(() => enabled ? parseMentionRanges(input) : [], [input, enabled]);
+  const mentionOverlayParts = useMemo(() => enabled && localMentions ? parseMentionOverlayParts(input) : [], [input, enabled, localMentions]);
+  const mentionRanges = useMemo(() => enabled && localMentions ? parseMentionRanges(input) : [], [input, enabled, localMentions]);
 
   const [cursorPos, setCursorPos] = useState(input.length);
-  const mention = useMentionSuggestions(input, cursorPos, enabled, {
+  const mention = useMentionSuggestions(input, cursorPos, enabled && (localMentions || !!actions?.length), {
+    actions,
+    localMentions,
     skills,
     selectedSkillNames,
     activeScope,
@@ -165,6 +172,7 @@ export function useMentionOverlay({
   }, [input, syncMentionOverlayScroll]);
 
   const handleMentionSelect = useCallback((entry: FileEntry, selectionPos?: number) => {
+    if (entry.action?.disabled) return;
     const resolvedCursorPos = typeof selectionPos === 'number'
       ? selectionPos
       : (textareaElRef.current?.selectionStart ?? cursorPos);
@@ -196,24 +204,15 @@ export function useMentionOverlay({
     const after = input.slice(replaceEnd);
     const kind = entry.kind ?? (entry.app ? 'app-resource' : 'file');
 
-    if (kind === 'plugin' && onSelectPluginMention) {
+    if (entry.action || (kind === 'plugin' && onSelectPluginMention) || (kind === 'skill' && entry.skill && onSelectSkillMention)) {
       const cleanedAfter = before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after;
       const newInput = before + cleanedAfter;
       pendingCursorRef.current = before.length;
       expectedInputRef.current = newInput;
       setInput(newInput);
-      onSelectPluginMention(entry, before.length);
-      mention.dismiss();
-      return;
-    }
-
-    if (kind === 'skill' && entry.skill && onSelectSkillMention) {
-      const cleanedAfter = before.endsWith(' ') && after.startsWith(' ') ? after.slice(1) : after;
-      const newInput = before + cleanedAfter;
-      pendingCursorRef.current = before.length;
-      expectedInputRef.current = newInput;
-      setInput(newInput);
-      onSelectSkillMention(entry.skill);
+      if (entry.action) entry.action.toggle();
+      else if (kind === 'plugin') onSelectPluginMention?.(entry, before.length);
+      else if (entry.skill) onSelectSkillMention?.(entry.skill);
       mention.dismiss();
       return;
     }

@@ -15,6 +15,7 @@ const MIN_SPIN_MS = 450
 interface PullToRefreshProps {
   onRefresh: () => Promise<unknown>
   children: ReactNode
+  inert?: boolean
   /** Classes for the scrolling element (padding etc.); the wrapper takes the flex slot. */
   className?: string
   style?: CSSProperties
@@ -31,7 +32,7 @@ interface PullToRefreshProps {
  * starts at the top moves the content down with damping. Releasing past
  * {@link THRESHOLD} runs `onRefresh` and holds the spinner until it settles.
  */
-export function PullToRefresh({ onRefresh, children, className, style, onScroll, indicatorTop = "0px" }: PullToRefreshProps) {
+export function PullToRefresh({ onRefresh, children, inert, className, style, onScroll, indicatorTop = "0px" }: PullToRefreshProps) {
   const intl = useIntl()
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [pull, setPull] = useState(0)
@@ -152,6 +153,7 @@ export function PullToRefresh({ onRefresh, children, className, style, onScroll,
       </div>
       <div
         ref={scrollerRef}
+        inert={inert}
         className={cn("min-h-0 flex-1 overflow-y-auto overscroll-y-none", className)}
         style={style}
         onScroll={onScroll}

@@ -1,3 +1,4 @@
+import type { ContextSummary } from '@/components/ai-elements/context'
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { isNativeApp, nativePlatform } from './native'
 
@@ -46,6 +47,8 @@ export interface NativeComposerState {
   suggestions: ComposerSuggestion[]
   menu: ComposerMenuItem[]
   menuTitle: string
+  modelTitle?: string
+  contextWindow?: ContextSummary
   allowAttachments: boolean
   /** The page may refuse this send and keep the draft, so UIKit must not clear the field itself. */
   keepTextOnSend: boolean

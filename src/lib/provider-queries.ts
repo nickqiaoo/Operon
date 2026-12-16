@@ -59,6 +59,7 @@ export interface ProviderModelsResponse {
   features?: {
     injection?: boolean
     goal?: boolean
+    planMode?: boolean
     dynamicSwitch?: boolean
     contextUsage?: boolean
     sideChat?: boolean

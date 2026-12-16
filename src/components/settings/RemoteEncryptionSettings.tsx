@@ -115,7 +115,7 @@ export function RemoteEncryptionSettings() {
           <p className="mt-0.5 text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.remote.devices.desc"
-              defaultMessage="Devices you pair here can reach this machine through Remote. Their requests and responses are end-to-end encrypted between this machine and each approved device."
+              defaultMessage="Approve a phone or browser once to pair it with this computer and trusted machines that allow access. Each machine uses separate encryption keys. Revoking a device here only removes its access to this computer."
             />
           </p>
         </div>
@@ -155,7 +155,7 @@ export function RemoteEncryptionSettings() {
                 {pairStatus === 'pending'
                   ? <FormattedMessage
                       id="settings.remote.devices.approveDesc"
-                      defaultMessage="Confirm only if this is the device you are holding: {name}."
+                      defaultMessage="Approving {name} also grants access to trusted machines that accept connections from this computer. Only approve a device you control."
                       values={{ name: pendingDevice?.mobileLabel ?? intl.formatMessage({ id: 'settings.remote.devices.unknown', defaultMessage: 'Unknown device' }) }}
                     />
                   : <FormattedMessage id="settings.remote.devices.scanDesc" defaultMessage="The code contains a one-time secret that the Broker cannot read." />}

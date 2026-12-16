@@ -512,6 +512,7 @@ async function startChat(
         }
       : {}),
     asGoal: payload.asGoal,
+    planMode: providerId === 'codex' ? payload.planMode : undefined,
     traffic: {
       chatId,
       providerId: payload.providerId ?? session.providerId,
