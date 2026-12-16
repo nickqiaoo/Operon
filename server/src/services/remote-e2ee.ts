@@ -8,8 +8,8 @@ import type { MobilePairingStorageAdapter } from '../storage/interface.js'
 import type { MobilePairingRow, MobilePairingSummary } from '../types/mobile.js'
 import { BROKER_URL } from '../gateway/saas/broker.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
-import { DELEGATION_NODE_ID, MACHINE_PAIR_CLAIM_PATH, nodeDelegationRoute } from '@shared/delegations'
-import { deriveDelegationKeys } from '@shared/e2ee/crypto'
+import { DELEGATION_NODE_ID, DEVICE_INTRODUCTION_PATH, MACHINE_PAIR_CLAIM_PATH, nodeDelegationRoute } from '@shared/delegations'
+import { deriveDelegationKeys, deviceIntroductionKey } from '@shared/e2ee/crypto'
 import { trustedDelegationTunnel } from './delegation-tunnel.js'
 import { touchPeer, trustedPeerKey } from './machine-peers.js'
 import { selfNodeId } from './local-identity.js'
@@ -39,6 +39,7 @@ import {
   responseContext,
   utf8,
   type EncryptedResponseFraming,
+  type DeviceIntroduction,
   type RemoteE2EEMode,
   type RemotePairingClaim,
   type RemotePairingQrPayload,
@@ -100,6 +101,73 @@ interface RemoteE2EEState {
 
 let state: RemoteE2EEState | null = null
 const pendingPairings = new Map<string, PendingRemotePairing>()
+// Only the authenticated *request* carries this identity. Local HTTP, forwarded
+// headers and pairing-code requests cannot stand in for a paired phone.
+const approvedDevices = new WeakMap<Request, Pick<MobilePairingRow, 'mobileDeviceId' | 'mobileLabel'>>()
+const introducingPeers = new WeakMap<Request, string>()
+const introductions = new Map<string, {
+  expiresAt: number
+  source: string
+  fingerprint: string
+  deviceId: string
+  label: string
+  publicKey: Uint8Array
+  accepting: () => boolean
+}>()
+
+export function approvedDevice(request: Request) {
+  return approvedDevices.get(request)
+}
+
+/** An introduction can only create a missing pairing, never replace a
+ * pending approval, rotate an existing key or erase a revocation. */
+export function offerDeviceIntroduction(request: Request, deviceId: string, label: string, publicKey: Uint8Array,
+  accepting: () => boolean): DeviceIntroduction | null {
+  const source = introducingPeers.get(request)
+  const peer = source && trustedPeerKey(source)
+  if (!source || !peer || !accepting() || publicKey.length !== 32) return null
+  const identity = getDesktopIdentity()
+  const row = requireState().storage.getMobilePairingByDevice(identity.desktopId, deviceId)
+  if (row && (row.status !== 'confirmed' || row.mobileFingerprint !== fingerprintPublicKey(publicKey))) return null
+
+  const now = Date.now()
+  for (const [id, offer] of introductions) {
+    if (offer.expiresAt <= now || (offer.deviceId === deviceId && offer.source === source)) introductions.delete(id)
+  }
+  if (introductions.size >= 200) return null
+  const pairingId = 'intro:' + crypto.randomUUID()
+  introductions.set(pairingId, { source, fingerprint: peer.fingerprint, deviceId, label, publicKey, accepting, expiresAt: now + 60_000 })
+  return { nodeId: selfNodeId(), desktopId: identity.desktopId, desktopName: identity.desktopName,
+    nodePublicKey: bytesToBase64(identity.publicKey), pairingId }
+}
+
+/** Called directly by the device, never through the introducing machine. */
+export function confirmDeviceIntroduction(pairingId: string, envelope: SealedEnvelope): SealedEnvelope | null {
+  const offer = introductions.get(pairingId)
+  if (!offer || offer.expiresAt <= Date.now() || !offer.accepting() ||
+      trustedPeerKey(offer.source)?.fingerprint !== offer.fingerprint) return null
+  const { publicKey, deviceId } = offer
+  const desktop = getDesktopIdentity()
+  const key = deviceIntroductionKey(getDesktopPrivateKey(), publicKey, pairingId, selfNodeId(), deviceId)
+  const proof = openRemoteEnvelope(envelope, key, pairingAad(pairingId, 'claim'))
+  if (proof.length !== 0) return null
+  introductions.delete(pairingId)
+  const { storage, onPairingConfirmed } = requireState()
+  const existing = storage.getMobilePairingByDevice(desktop.desktopId, deviceId)
+  const mobileFingerprint = fingerprintPublicKey(publicKey)
+  if (existing) {
+    if (existing.status !== 'confirmed' || existing.mobileFingerprint !== mobileFingerprint) return null
+  } else {
+    const row = storage.insertMobilePairing({
+      desktopId: desktop.desktopId, mobileDeviceId: deviceId, mobilePublicKey: publicKey, mobileFingerprint,
+      mobileLabel: offer.label, pairingNonce: pairingId, status: 'confirmed',
+    })
+    try { onPairingConfirmed?.(toSummary(row)) } catch (error) {
+      console.error('[E2EE] pairing-confirmed listener failed:', error)
+    }
+  }
+  return sealRemoteEnvelope(utf8(desktop.desktopId), key, pairingAad(pairingId, 'status-response'))
+}
 
 export function initRemoteE2EE(input: RemoteE2EEState): void {
   state = input
@@ -395,6 +463,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
     }
     let keys: DirectionKeys
     let desktopId: string | undefined
+    let device: MobilePairingRow | undefined
     if (source) {
       const delegation = delegationKeysFor(source, deviceId, keyId)
       if (!delegation) {
@@ -411,6 +480,7 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
         return c.json({ error: 'e2ee_key_invalid', message: 'Encrypted key identity does not match' }, 403)
       }
       keys = deriveDirectionKeys(row)
+      if (!row.pairingNonce.startsWith('intro:')) device = row
     }
     let responseBinding = ''
     try {
@@ -458,6 +528,8 @@ export function createRemoteE2EEMiddleware(options: RemoteE2EEMiddlewareOptions 
         signal: raw.signal,
       })
       c.req.bodyCache = {}
+      if (device && c.req.path === '/api/e2ee/introductions') approvedDevices.set(c.req.raw, device)
+      if (source && c.req.path === DEVICE_INTRODUCTION_PATH) introducingPeers.set(c.req.raw, source)
       responseBinding = responseContext({
         method: c.req.method,
         apiPath,

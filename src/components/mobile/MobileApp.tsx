@@ -1,8 +1,8 @@
 import { contextProjectGroups } from './context-projects'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Toaster, toast } from "sonner"
 import { useIntl } from "react-intl"
-import { hasNativeHeaderBar, hasNativeTabBar, NativeShell, nativePlatform, nativeTopBarTakesSpace, type NativeMenuNode, type NativeTopBarHeader } from "@/lib/native"
+import { hasNativeHeaderBar, NativeShell, nativePlatform, nativeTopBarTakesSpace, type NativeMenuNode, type NativeTopBarHeader } from "@/lib/native"
 import { observeIosKeyboard } from "@/lib/ios-keyboard"
 import { useNativeShellFullscreenCount, useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
 import { dispatchBack, useAndroidBackButton } from "@/hooks/useAndroidBackButton"
@@ -31,7 +31,8 @@ import { MOBILE_WORKSPACE_SYNC, useWorkspaceStoreSync } from "@/stores/workspace
 import { useTaskNavigationHandler, type TaskNavigationRequest } from "@/lib/task-navigation"
 import { useThemeStore, applyTheme } from "@/stores/theme-store"
 import { MobileHeaderContext, type MobileHeaderShell, type MobileHeaderSpec, type MobileMenuNode } from "./MobileHeader"
-import { MobileTabBar, MOBILE_TABS, MOBILE_TAB_LABELS, isMobileTab, type MobileTab } from "./MobileTabBar"
+import { MobileTabBar, readSavedTab, TAB_STORAGE_KEY, type MobileTab } from "./MobileTabBar"
+import { useMobileTabs } from "./useMobileTabs"
 import { MobileContextSwitcher } from "./MobileContextSwitcher"
 import { useProjectFilter } from "@/components/project/ProjectFilterSelect"
 import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScreen"
@@ -63,17 +64,6 @@ type NotificationTarget = Partial<
   kind?: string
   /** An agent's conversation (tp 'subagent'), e.g. one the assistant dispatched: it keeps its model. */
   subAgent?: boolean
-}
-
-const TAB_STORAGE_KEY = "operon.mobile.tab"
-
-function readSavedTab(): MobileTab {
-  try {
-    const saved = localStorage.getItem(TAB_STORAGE_KEY)
-    return saved && isMobileTab(saved) ? saved : saved === "changes" ? "chats" : "focus"
-  } catch {
-    return "focus"
-  }
 }
 
 /**
@@ -185,41 +175,16 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const theme = useThemeStore((s) => s.theme)
   const intl = useIntl()
 
-  // Both packaged apps draw the bottom bar natively — a system tab bar on iOS
-  // (Liquid Glass on iOS 26), a Material 3 navigation bar on Android — and
-  // this shell just mirrors tab state over `NativeShell`. `tabBarHeight` is
-  // how much of the bottom the bar covers; the screen pads itself by it while
-  // the bar is showing so nothing ends up underneath.
-  const nativeTabBar = useMemo(() => hasNativeTabBar(), [])
-  const [nativeTabBarHeight, setNativeTabBarHeight] = useState(0)
-  const [nativeTopBarHeight, setNativeTopBarHeight] = useState(44)
   const overlayCount = useNativeShellOverlayCount()
   const fullscreenOverlayCount = useNativeShellFullscreenCount()
-  const [nativeRootHeaders, setNativeRootHeaders] = useState(false)
-  const [nativeTabs, setNativeTabs] = useState(false)
   const tabBarVisible = !keyboardOpen && !immersive && !coordinator && !extra
   const screen = board && (board.logicalProjectId || board.nodeId) ? "channel" : tab
-
-  useEffect(() => {
-    if (!nativeTabBar) return
-    let cancelled = false
-    // Titles follow the app's locale, so this re-runs when it changes.
-    const tabs = MOBILE_TABS.map((id) => ({
-      id,
-      title: intl.formatMessage(MOBILE_TAB_LABELS[id]),
-      badge: id === "focus" ? pending : 0,
-    }))
-    void NativeShell.configure({ tabs })
-      .then(({ tabBarInset, workbenchTabs, nativeRootHeaders }) => {
-        if (!cancelled) setNativeRootHeaders(!!nativeRootHeaders)
-        if (!cancelled) setNativeTabs(!!workbenchTabs)
-        if (!cancelled && tabBarInset > 0) setNativeTabBarHeight(tabBarInset)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [nativeTabBar, intl, pending])
+  const [previewFocus, setPreviewFocus] = useState(false)
+  const fromFocus = screen === "chats" && returnTab === "focus" && !selectedSpec
+  const showFocus = !extra && !coordinator && (screen === "focus" || (fromFocus && previewFocus))
+  const activeTab = fromFocus ? "focus" : screen
+  const { nativeTabBar, nativeTabs, nativeRootHeaders, nativeTabBarHeight, nativeTopBarHeight } =
+    useMobileTabs(activeTab, chooseTab, pending, tabBarVisible && overlayCount === 0)
 
   const selectWorkspace = useCallback((projectId: number, workspaceId: number | null, nodeId?: string) => {
     setSelectedSpec(null)
@@ -285,38 +250,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       setSwitcherOpen(true)
     }
   }, [intl, selectedSpec, machineTrees, thisMachineLabel, refreshMachineTrees, openWebContextSheet])
-
-  // JS-initiated switches (deep links, Android back, notification taps) show
-  // up in the bar too. Harmless after a native tap: selecting the current tab
-  // is a no-op.
-  useEffect(() => {
-    if (!nativeTabBar) return
-    void NativeShell.selectTab({ tab: screen }).catch(() => {})
-  }, [nativeTabBar, screen, nativeTabs])
-
-  // Same rule the web bar follows, plus: step aside for full-screen web
-  // overlays (sheets, thread panel), which cannot draw over a native view.
-  useEffect(() => {
-    if (!nativeTabBar) return
-    void NativeShell.setTabBarVisible({ visible: nativeTabs && tabBarVisible && overlayCount === 0 }).catch(() => {})
-  }, [nativeTabBar, nativeTabs, tabBarVisible, overlayCount])
-
-  // The UIKit overlays outlive this React tree when an iPad window widens.
-  useEffect(() => {
-    if (!nativeTabBar) return
-    return () => {
-      void NativeShell.setTabBarVisible({ visible: false }).catch(() => {})
-      void NativeShell.setTopBar({ mode: "hidden", title: "", unread: false, interactive: false }).catch(() => {})
-    }
-  }, [nativeTabBar])
-
-  // The phone's type is the system font, not the desktop stack (globals.css).
-  // On <html> rather than this tree's root: the pages pushed over a screen are
-  // portalled to <body>.
-  useLayoutEffect(() => {
-    document.documentElement.classList.add("mobile-shell")
-    return () => document.documentElement.classList.remove("mobile-shell")
-  }, [])
 
   useInboxStream()
   // Last resorts, after every screen has had its turn: close the context
@@ -431,9 +364,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   useEffect(() => {
     if (!nativeTabBar) return
     const handles = [
-      NativeShell.addListener("tabSelected", ({ tab: next }) => {
-        if (isMobileTab(next)) chooseTab(next)
-      }),
       NativeShell.addListener("topBarAction", ({ action }) => {
         // A `header` bar's contents act on the page that described them.
         const spec = headerRef.current?.spec
@@ -452,14 +382,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         // Back closes whatever registered most recently (the open conversation,
         // or a sheet over it) — same stack the Android hardware button uses.
         else if (action === "back") dispatchBack()
-      }),
-      // Only remember a real height: the bar reports 0 while hidden, and we
-      // keep the padding tied to *our* visibility state, not the animation.
-      NativeShell.addListener("layout", ({ tabBarInset }) => {
-        if (tabBarInset > 0) setNativeTabBarHeight(tabBarInset)
-      }),
-      NativeShell.addListener("topBarLayout", ({ height }) => {
-        if (height > 0) setNativeTopBarHeight(height)
       }),
       // Same rules as MobileContextSwitcher: a workspace activates its project
       // too; a project with no workspaces is activated on its own.
@@ -731,7 +653,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       void NativeShell.setTopBar({ mode: "hidden", title: topBarTitle, unread: false, interactive: true }).catch(() => {})
       return
     }
-    const spec = nativeHeader && headerKey != null ? headerRef.current?.spec ?? null : null
+    const spec = nativeHeader ? headerRef.current?.spec ?? null : null
     let header: NativeTopBarHeader | undefined
     // Only a page that mounts a MobileHeader gets one: every list screen does,
     // and a page pushed over a list (an open task, a file's diff…) unmounts it
@@ -847,8 +769,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           (coordinator.kind === "project" ? coordinator.logicalProjectId : coordinator.botId)}
           project={coordinator.kind === "project"} keyboardOpen={keyboardOpen}
           onOpenChat={handleOpenNotification} onBack={() => chooseTab(tab)} />}
-        <div className="h-full" hidden={!!extra || !!coordinator || screen !== "focus"}>
-          <MobileFocus opening={openingChat} active={!extra && !coordinator && screen === "focus"} focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} onNewChat={newFocusChat} />
+        <div className="h-full" hidden={!showFocus}>
+          <MobileFocus opening={openingChat} active={showFocus} focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} onNewChat={newFocusChat} />
         </div>
         {!extra && !coordinator && <>
           {screen === "projects" && <ProjectsPage mobile />}
@@ -873,6 +795,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
               onOpenSpecChat={openContextChat}
               keyboardOpen={keyboardOpen}
               initialChatTabId={initialChatTabId}
+              onPreviewFocus={fromFocus ? setPreviewFocus : undefined}
               onChatBack={returnTab ? () => chooseTab(returnTab) : undefined}
               openChatId={deepLink?.chatId ?? null}
               openChatTitle={deepLink?.title}
@@ -907,7 +830,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       </main>
       </MobileHeaderContext.Provider>
 
-      {!nativeTabs && tabBarVisible && <MobileTabBar active={screen} pending={pending} onChange={chooseTab} />}
+      {!nativeTabs && tabBarVisible && <MobileTabBar active={activeTab} pending={pending} onChange={chooseTab} />}
 
       <MobileContextSwitcher
         selectedSpecId={selectedSpec?.id ?? null}

@@ -3,6 +3,9 @@ import Capacitor
 import UniformTypeIdentifiers
 import PhotosUI
 
+// Shared by the input, send/stop button and the effort track (#4BA5F9).
+private let composerBlue = UIColor(red: 75 / 255, green: 165 / 255, blue: 249 / 255, alpha: 1)
+
 /// A single native editor shared by the visible conversation. The DOM reserves
 /// its height; only UIKit moves the editor during the keyboard animation.
 @objc(NativeComposerPlugin)
@@ -224,8 +227,13 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     private let placeholder = UILabel()
     private let attach = UIButton(type: .system)
     private let send = UIButton(type: .system)
-    private let steer = UIButton(type: .system)
-    private let options = UIButton(type: .system)
+    private let options = UIButton(type: .custom)
+    private let contextRing = UIButton(type: .custom)
+    private let contextPopover = ContextPopover(frame: .zero)
+    private let dismissAction = UIButton(type: .system)
+    private var activeActionID: String?
+    private let mode = UIButton(type: .system)
+    private let picker = ComposerModelPicker(frame: .zero)
     private let tokens = UIScrollView()
     private let inlineTokens = ComposerTokenContainer()
     private let suggestionPanel = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
@@ -269,7 +277,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         glass.layer.cornerCurve = .continuous
         glass.clipsToBounds = true
         addSubview(glass)
-        for child in [tokens, attach, textView, placeholder, send, steer, options] {
+        for child in [tokens, attach, textView, placeholder, send, options, contextRing, dismissAction, mode] {
             glass.contentView.addSubview(child)
         }
         suggestionPanel.layer.cornerRadius = 18
@@ -291,7 +299,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         ]
         textView.adjustsFontForContentSizeCategory = true
         textView.textColor = .label
-        textView.tintColor = brandUIColor
+        textView.tintColor = composerBlue
         textView.textContainerInset = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0)
         textView.textContainer.lineFragmentPadding = 0
         textView.keyboardDismissMode = .interactive
@@ -307,28 +315,41 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         suggestions.showsVerticalScrollIndicator = true
         suggestions.keyboardDismissMode = .none
         tokens.showsHorizontalScrollIndicator = false
-        attach.setImage(UIImage(systemName: "plus"), for: .normal)
-        attach.tintColor = brandUIColor
-        attach.accessibilityLabel = "Attachments and options"
+        attach.setImage(UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
+        attach.tintColor = .label
+        attach.accessibilityLabel = "Attachments"
         attach.showsMenuAsPrimaryAction = true
-        // Model / thinking / mode live behind one small button; the current
-        // values only show once it is opened, as the menu's header.
-        options.setImage(ComposerGlyph.options.image(size: 26), for: .normal)
         options.tintColor = .label
+        options.contentHorizontalAlignment = .left
+        options.titleLabel?.adjustsFontSizeToFitWidth = true
+        options.titleLabel?.minimumScaleFactor = 0.8
+        options.titleLabel?.lineBreakMode = .byTruncatingTail
         options.accessibilityLabel = "Model and options"
-        options.showsMenuAsPrimaryAction = true
+        options.addTarget(self, action: #selector(showModelPicker), for: .touchUpInside)
+        contextRing.tintColor = .label
+        contextRing.accessibilityLabel = "Context window"
+        contextRing.accessibilityIdentifier = "native-context-usage"
+        contextRing.addTarget(self, action: #selector(showContext), for: .touchUpInside)
+        addSubview(contextPopover)
+        dismissAction.accessibilityIdentifier = "native-dismiss-composer-action"
+        dismissAction.addTarget(self, action: #selector(dismissActionTapped), for: .touchUpInside)
+        mode.accessibilityLabel = "Mode"
+        mode.showsMenuAsPrimaryAction = true
+        picker.onAction = { [weak self] in self?.emitAction($0) }
+        addSubview(picker)
         send.addTarget(self, action: #selector(sendTapped), for: .touchUpInside)
         send.accessibilityIdentifier = "native-send-message"
-        steer.setImage(UIImage(systemName: "arrow.up.forward"), for: .normal)
-        steer.tintColor = brandUIColor
-        steer.accessibilityLabel = "Steer"
-        steer.addTarget(self, action: #selector(steerTapped), for: .touchUpInside)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     }
 
     convenience init() { self.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     deinit { draftSync?.cancel(); NotificationCenter.default.removeObserver(self) }
+
+    override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        if superview == nil { contextPopover.isHidden = true }
+    }
 
     func configure(_ next: JSObject) {
         let nextOwner = next["id"] as? String ?? ""
@@ -376,7 +397,19 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         if changedOwner || !NSArray(array: previous["attachments"] as? [JSObject] ?? []).isEqual(to: next["attachments"] as? [JSObject] ?? []) || !NSArray(array: previous["skills"] as? [JSObject] ?? []).isEqual(to: next["skills"] as? [JSObject] ?? []) { rebuildTokens() }
         if changedOwner || !NSArray(array: previous["suggestions"] as? [JSObject] ?? []).isEqual(to: suggestionItems) { rebuildSuggestions() }
         let menuItems = next["menu"] as? [JSObject] ?? []
-        let custom = menuElements(menuItems)
+        if changedOwner || previous["modelTitle"] as? String != next["modelTitle"] as? String ||
+            !NSArray(array: previous["menu"] as? [JSObject] ?? []).isEqual(to: menuItems) {
+            if changedOwner { picker.isHidden = true }
+            configureTools(menuItems)
+        }
+        let context = next["contextWindow"] as? JSObject
+        if changedOwner || !NSDictionary(dictionary: previous["contextWindow"] as? JSObject ?? [:]).isEqual(to: context ?? [:]) {
+            if changedOwner { contextPopover.isHidden = true }
+            let fraction = (context?["fraction"] as? NSNumber)?.doubleValue
+            contextRing.setImage(Self.ring(fraction), for: .normal)
+            contextRing.accessibilityValue = context?["percent"] as? String
+            if let context, let fraction { contextPopover.configure(context, fraction: fraction) }
+        }
         var attachmentActions: [UIMenuElement] = []
         let allowsAttachments = next["allowAttachments"] as? Bool == true
         textView.pasteConfiguration = allowsAttachments ? imagePasteConfiguration : defaultPasteConfiguration
@@ -386,10 +419,15 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
                 UIAction(title: "Choose Files", image: UIImage(systemName: "folder")) { [weak self] _ in self?.onPickFiles?(false) },
             ]
         }
+        let actions = menuItems.filter(Self.isComposerAction)
+        if !actions.isEmpty {
+            attachmentActions.append(UIMenu(options: .displayInline, children: menuElements(actions)))
+        }
+        let activeAction = actions.first { $0["selected"] as? Bool == true }
+        attach.accessibilityLabel = actions.isEmpty ? "Attachments" : "Add"
+        attach.accessibilityValue = activeAction?["title"] as? String
         attach.menu = UIMenu(children: attachmentActions)
         attach.isHidden = attachmentActions.isEmpty
-        options.menu = UIMenu(children: [UIMenu(title: next["menuTitle"] as? String ?? "", options: .displayInline, children: custom)])
-        options.accessibilityValue = next["menuTitle"] as? String
         refresh()
     }
 
@@ -408,10 +446,13 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
 
     private var running: Bool { state["running"] as? Bool ?? false }
     private var hasDraft: Bool { !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !tokenItems.isEmpty || !inlineTokenItems.isEmpty || state["hasContext"] as? Bool == true }
-    private var showsSteer: Bool { running && state["canSteer"] as? Bool == true && !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    /// Focused or holding a draft: the text gets its own full-width row and the
+    private var primaryAction: String {
+        guard running else { return "send" }
+        return textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tokenItems.isEmpty ? "stop" : "steer"
+    }
+    /// Focused, holding a draft or showing an active action: the text gets its own row and the
     /// controls move to a row beneath it. Otherwise one compact row.
-    private var expanded: Bool { textView.isFirstResponder || hasDraft }
+    private var expanded: Bool { textView.isFirstResponder || hasDraft || activeActionID != nil }
 
     private func refresh() {
         guard let parent = superview, anchorWidth > 0 else { return }
@@ -420,7 +461,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         // Collapsed and idle there is nothing to send (no draft, no focus), so
         // the greyed send button is dropped; it stays only as the stop button.
         let showsSend = isExpanded || running
-        let trailing: CGFloat = isExpanded || !showsSend ? 16 : showsSteer ? 90 : 50
+        let trailing: CGFloat = isExpanded || !showsSend ? 16 : 50
         let textWidth = max(40, anchorWidth - leading - trailing)
         let inlineHeight = layoutInlineTokens(width: textWidth)
         // Compact means empty and unfocused, so nothing is typed in it yet: a
@@ -462,16 +503,33 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         let placeholderHeight = textView.font?.lineHeight ?? 22
         placeholder.frame = CGRect(x: leading, y: rowY + lineCenter - placeholderHeight / 2, width: textWidth, height: placeholderHeight)
         placeholder.isHidden = !textView.text.isEmpty || !inlineTokenItems.isEmpty
-        // Compact: controls sit on the text line. Expanded: + on the left, then
-        // (right to left) send, options, steer on the row below the text.
         let controlsCenterY = isExpanded ? rowY + textHeight + controlsHeight / 2 : rowY + lineCenter
-        attach.frame = CGRect(x: 8, y: controlsCenterY - 20, width: 40, height: 40)
-        send.frame = CGRect(x: anchorWidth - 44, y: controlsCenterY - 16, width: 32, height: 32)
+        attach.frame = CGRect(x: 2, y: controlsCenterY - 22, width: 44, height: 44)
+        send.frame = CGRect(x: anchorWidth - 39, y: controlsCenterY - 16, width: 32, height: 32)
         send.isHidden = !showsSend
+        var right = send.frame.minX - 6
+        mode.isHidden = !isExpanded || mode.menu == nil
+        if !mode.isHidden {
+            right -= 44
+            mode.frame = CGRect(x: right, y: controlsCenterY - 22, width: 44, height: 44)
+        }
         options.isHidden = !isExpanded || (state["menu"] as? [JSObject] ?? []).isEmpty
-        options.frame = CGRect(x: anchorWidth - 92, y: controlsCenterY - 22, width: 44, height: 44)
-        steer.frame = CGRect(x: (isExpanded && !options.isHidden ? anchorWidth - 134 : anchorWidth - 86), y: controlsCenterY - 20, width: 40, height: 40)
-        steer.isHidden = !showsSteer
+        contextRing.isHidden = options.isHidden || contextRing.currentImage == nil
+        let start = attach.isHidden ? 16 : attach.frame.maxX + 12
+        contextRing.frame = CGRect(x: start - 10, y: controlsCenterY - 22, width: 44, height: 44)
+        let labelX = contextRing.isHidden ? start : contextRing.frame.maxX + 2
+        // Keep the close target beside the text even on wide screens. Long names shrink first.
+        let available = max(0, right - labelX - 4)
+        var labelWidth = available
+        if activeActionID != nil {
+            labelWidth = min(ceil(options.intrinsicContentSize.width), max(0, available - 60))
+            dismissAction.frame = CGRect(x: labelX + labelWidth + 8, y: controlsCenterY - 22, width: 52, height: 44)
+        }
+        options.frame = CGRect(x: labelX, y: controlsCenterY - 22, width: labelWidth, height: 44)
+        picker.frame = CGRect(x: -anchorX, y: -frame.minY, width: parent.bounds.width, height: bottom)
+        contextPopover.frame = picker.frame
+        if contextRing.isHidden { contextPopover.isHidden = true }
+        if !contextPopover.isHidden { positionContextPopover() }
         let locked = submissionPending || state["submitting"] as? Bool == true
         // `disabled` blocks sending (see `send.isEnabled`), never typing. A new
         // chat is disabled until its agent reports models, a few seconds after
@@ -483,16 +541,23 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         textView.isEditable = true
         attach.isEnabled = !locked
         options.isEnabled = !locked
+        dismissAction.isEnabled = !locked
+        mode.isEnabled = !locked
+        if locked || options.isHidden { picker.isHidden = true }
         var config = UIButton.Configuration.filled()
-        config.image = UIImage(systemName: locked ? "ellipsis" : running ? "stop.fill" : "arrow.up")
-        config.baseBackgroundColor = brandUIColor
+        let action = primaryAction
+        let icon = locked ? "ellipsis" : action == "stop" ? "stop.fill" : "arrow.up"
+        config.image = UIImage(systemName: icon)
+        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: action == "stop" ? 11 : 14, weight: .bold)
+        config.baseBackgroundColor = composerBlue
         config.baseForegroundColor = .white
         config.cornerStyle = .capsule
         config.contentInsets = .zero
         send.configuration = config
-        send.isEnabled = !locked && (running || (hasDraft && state["disabled"] as? Bool != true))
-        send.accessibilityLabel = running ? "Stop response" : "Send message"
-        steer.isEnabled = !locked
+        // A draft never stops a turn, even if the agent cannot currently accept a follow-up.
+        let canSubmit = action == "steer" ? state["canSteer"] as? Bool == true : hasDraft && state["disabled"] as? Bool != true
+        send.isEnabled = !locked && (action == "stop" || canSubmit)
+        send.accessibilityLabel = action == "stop" ? "Stop response" : action == "steer" ? "Send follow-up" : "Send message"
         layoutTokenButtons()
         layoutSuggestionButtons()
         if total != lastHeight {
@@ -501,11 +566,132 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         }
     }
 
+    private static func isComposerAction(_ item: JSObject) -> Bool {
+        let id = item["id"] as? String
+        return id == "plan" || id == "goal"
+    }
+
+    @objc private func dismissActionTapped() {
+        guard let activeActionID else { return }
+        emitAction("dismiss:\(activeActionID)")
+    }
+
+    private func configureTools(_ items: [JSObject]) {
+        activeActionID = items.first { Self.isComposerAction($0) && $0["selected"] as? Bool == true }?["id"] as? String
+        dismissAction.isHidden = activeActionID == nil
+        if let activeActionID {
+            let isPlan = activeActionID == "plan"
+            var badge = UIButton.Configuration.plain()
+            badge.baseForegroundColor = composerBlue
+            badge.background.backgroundColor = composerBlue.withAlphaComponent(0.14)
+            badge.background.backgroundInsets = NSDirectionalEdgeInsets(top: 9, leading: 0, bottom: 9, trailing: 0)
+            badge.background.cornerRadius = 13
+            badge.contentInsets = .zero
+            badge.image = (isPlan ? ComposerGlyph.thinking : .goal).image(size: 20)
+            badge.imagePadding = 4
+            badge.attributedTitle = AttributedString("×", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 16, weight: .semibold)]))
+            dismissAction.configuration = badge
+            dismissAction.accessibilityLabel = isPlan ? "Turn off plan mode" : "Turn off goal mode"
+        }
+
+        let modes = items.first { $0["id"] as? String == "mode" }
+        let choices = modes?["children"] as? [JSObject] ?? []
+        let selected = choices.first { $0["selected"] as? Bool == true }
+        let symbol = selected?["symbol"] as? String ?? "mode"
+        let glyph = ComposerGlyph(rawValue: symbol)
+        mode.tintColor = glyph == .warning ? .systemOrange : .label
+        mode.setImage(glyph?.image(size: 26) ?? UIImage(systemName: symbol), for: .normal)
+        mode.accessibilityValue = selected?["title"] as? String
+        mode.menu = choices.isEmpty ? nil : UIMenu(title: "Mode", children: menuElements(choices))
+
+        let model = state["modelTitle"] as? String ?? "Model"
+        let effort = items.first { $0["id"] as? String == "thinking" }
+        let levels = effort?["children"] as? [JSObject] ?? []
+        let current = levels.first { $0["selected"] as? Bool == true }?["title"] as? String
+        let fast = items.first { $0["id"] as? String == "fast" }
+        let isFast = fast?["selected"] as? Bool == true
+        options.accessibilityValue = [model, current, isFast ? "Fast" : nil].compactMap { $0 }.joined(separator: " ")
+        options.setAttributedTitle(Self.modelText(model, effort: nil, fast: isFast, size: 15), for: .normal)
+        let hasSlider = levels.count > 1 && levels.contains { $0["disabled"] as? Bool != true }
+        let main = items.filter { item in
+            let id = item["id"] as? String
+            return !Self.isComposerAction(item) && id != "mode" && (!hasSlider || (id != "thinking" && id != "fast"))
+        }
+        let menu = UIMenu(children: menuElements(main))
+        if hasSlider {
+            options.menu = nil
+            picker.configure(model: model, menu: menu, levels: levels, fast: fast)
+        } else {
+            picker.isHidden = true
+            options.menu = menu
+        }
+        options.showsMenuAsPrimaryAction = !hasSlider
+    }
+
+    static func modelText(_ model: String, effort: String?, fast: Bool, size: CGFloat) -> NSAttributedString {
+        let title = NSMutableAttributedString(string: model, attributes: [
+            .foregroundColor: UIColor.label, .font: UIFont.systemFont(ofSize: size, weight: .semibold)
+        ])
+        if let effort, !effort.isEmpty {
+            title.append(NSAttributedString(string: " " + effort, attributes: [
+                .foregroundColor: UIColor.secondaryLabel, .font: UIFont.systemFont(ofSize: size - 1, weight: .medium)
+            ]))
+        }
+        if fast {
+            let bolt = NSTextAttachment()
+            bolt.image = UIImage(systemName: "bolt.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: size - 3))?.withTintColor(composerBlue, renderingMode: .alwaysOriginal)
+            title.append(NSAttributedString(string: " "))
+            title.append(NSAttributedString(attachment: bolt))
+        }
+        return title
+    }
+
+    private static func ring(_ fraction: Double?) -> UIImage? {
+        guard let fraction else { return nil }
+        return UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24)).image { _ in
+            let arc = UIBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 22, height: 22))
+            arc.lineWidth = 2
+            UIColor.black.withAlphaComponent(0.14).setStroke()
+            arc.stroke()
+            guard fraction > 0 else { return }
+            let used = UIBezierPath(arcCenter: CGPoint(x: 12, y: 12), radius: 11,
+                                    startAngle: -.pi / 2, endAngle: -.pi / 2 + 2 * .pi * fraction, clockwise: true)
+            used.lineWidth = 2
+            used.lineCapStyle = .round
+            UIColor.black.setStroke()
+            used.stroke()
+        }.withRenderingMode(.alwaysTemplate)
+    }
+
+    private func positionContextPopover() {
+        contextPopover.anchor = contextRing.convert(contextRing.bounds, to: contextPopover)
+    }
+
+    @objc private func showContext() {
+        positionContextPopover()
+        contextPopover.present()
+    }
+
+    @objc private func showModelPicker() {
+        guard options.menu == nil else { return }
+        picker.present()
+    }
+
+    // The picker covers the composer and the space above it, leaving the keyboard in place.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        (!picker.isHidden && picker.frame.contains(point)) ||
+            (!contextPopover.isHidden && contextPopover.frame.contains(point)) ||
+            super.point(inside: point, with: event)
+    }
+
     private func menuElements(_ items: [JSObject]) -> [UIMenuElement] {
         items.map { item in
             let title = item["title"] as? String ?? ""
             let image = (item["symbol"] as? String).flatMap { ComposerGlyph(rawValue: $0)?.image() ?? UIImage(systemName: $0) }
             if let children = item["children"] as? [JSObject] {
+                if item["id"] as? String == "models" {
+                    return UIMenu(title: "", options: .displayInline, children: menuElements(children))
+                }
                 return UIMenu(title: title, image: image, children: menuElements(children))
             }
             return UIAction(title: title, image: image, attributes: item["disabled"] as? Bool == true ? .disabled : [], state: item["selected"] as? Bool == true ? .on : .off) { [weak self] _ in
@@ -534,10 +720,10 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
             config.cornerStyle = isInline ? .fixed : .capsule
             if isInline {
                 config.background.cornerRadius = 10
-                config.background.backgroundColor = brandUIColor.withAlphaComponent(0.12)
+                config.background.backgroundColor = composerBlue.withAlphaComponent(0.12)
                 config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
             }
-            config.baseForegroundColor = isInline ? brandUIColor : .secondaryLabel
+            config.baseForegroundColor = isInline ? composerBlue : .secondaryLabel
             config.titleLineBreakMode = .byTruncatingTail
             config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
                 var outgoing = incoming
@@ -675,8 +861,8 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
                 badge.text = type == "skill" ? "Skill" : "Command"
                 badge.font = .systemFont(ofSize: 11, weight: .medium)
                 badge.textAlignment = .center
-                badge.textColor = type == "skill" ? brandUIColor : .secondaryLabel
-                badge.backgroundColor = type == "skill" ? brandUIColor.withAlphaComponent(0.1) : UIColor.secondaryLabel.withAlphaComponent(0.08)
+                badge.textColor = type == "skill" ? composerBlue : .secondaryLabel
+                badge.backgroundColor = type == "skill" ? composerBlue.withAlphaComponent(0.1) : UIColor.secondaryLabel.withAlphaComponent(0.08)
                 badge.layer.cornerRadius = 6
                 badge.clipsToBounds = true
                 button.addSubview(badge)
@@ -702,6 +888,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     }
 
     func textViewDidChange(_ textView: UITextView) {
+        contextPopover.isHidden = true
         guard !applyingText else { return }
         revision += 1
         // A new line grows the glass upward over the transcript, but the page only
@@ -724,6 +911,8 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     func textViewDidBeginEditing(_ textView: UITextView) { refresh() }
     func textViewDidEndEditing(_ textView: UITextView) {
         keyboardTop = nil
+        picker.isHidden = true
+        contextPopover.isHidden = true
         flushChange()
         refresh()
     }
@@ -757,12 +946,9 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
 
     @objc private func sendTapped() {
         guard send.isEnabled, textView.markedTextRange == nil else { return }
-        emitSubmit(running ? "stop" : "send")
+        emitSubmit(primaryAction)
     }
-    @objc private func steerTapped() {
-        guard steer.isEnabled, textView.markedTextRange == nil else { return }
-        emitSubmit("steer")
-    }
+
     private func emitSubmit(_ action: String) {
         flushChange()
         var data = snapshot
@@ -786,6 +972,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         onEvent?("submit", data)
     }
     private func emitAction(_ action: String) {
+        if action.hasPrefix("model:") || action.hasPrefix("agent:") || action == "goal" || action == "plan" { picker.isHidden = true }
         flushChange()
         var data = snapshot
         data["action"] = action
@@ -805,18 +992,322 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     }
 }
 
-/// The composer's options button and menu icons, drawn in the tab bar's
-/// family (`TabGlyph`) rather than taken from SF Symbols: 24-unit grid, y down,
-/// 1.75 round strokes. Menu items name them by `symbol`; anything else falls
-/// back to an SF Symbol of that name.
+/// An overlay on the editor keeps the keyboard and insertion point intact.
+private final class ContextPopover: UIControl {
+    private let card = UIVisualEffectView()
+    private let progress = UIProgressView(progressViewStyle: .default)
+    private let percent = UILabel()
+    private let used = UILabel()
+    private let remaining = UILabel()
+    var anchor: CGRect = .zero { didSet { setNeedsLayout() } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isHidden = true
+        accessibilityViewIsModal = true
+        addAction(UIAction { [weak self] _ in self?.isHidden = true }, for: .touchUpInside)
+        if #available(iOS 26.0, *) { card.effect = UIGlassEffect(style: .regular) }
+        else { card.effect = UIBlurEffect(style: .systemThickMaterial) }
+        card.layer.cornerRadius = 20
+        card.layer.cornerCurve = .continuous
+        card.clipsToBounds = true
+        addSubview(card)
+
+        func row(_ text: String, _ value: UILabel, header: Bool = false) -> UIStackView {
+            let label = UILabel()
+            label.text = text
+            label.font = .systemFont(ofSize: header ? 15 : 14, weight: header ? .semibold : .regular)
+            label.textColor = header ? .label : .secondaryLabel
+            value.font = .monospacedDigitSystemFont(ofSize: 14, weight: header ? .semibold : .medium)
+            value.textColor = header ? composerBlue : .label
+            value.textAlignment = .right
+            value.adjustsFontSizeToFitWidth = true
+            value.minimumScaleFactor = 0.8
+            let line = UIStackView(arrangedSubviews: [label, value])
+            line.spacing = 8
+            return line
+        }
+        progress.progressTintColor = composerBlue
+        progress.trackTintColor = .tertiarySystemFill
+        let stack = UIStackView(arrangedSubviews: [
+            row("Context window", percent, header: true), progress,
+            row("Tokens used", used), row("Available", remaining),
+        ])
+        stack.axis = .vertical
+        stack.distribution = .equalSpacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -14),
+            stack.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -16),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func configure(_ data: JSObject, fraction: Double) {
+        percent.text = data["percent"] as? String
+        used.text = data["used"] as? String
+        remaining.text = data["remaining"] as? String
+        progress.progress = Float(fraction)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = min(254, max(0, bounds.width - 24))
+        let left = max(12, min(anchor.midX - width / 2, bounds.width - width - 12))
+        card.frame = CGRect(x: left, y: max(safeAreaInsets.top, anchor.minY - 124), width: width, height: 116)
+    }
+
+    func present() {
+        isHidden = false
+        layoutIfNeeded()
+        UIAccessibility.post(notification: .layoutChanged, argument: percent)
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        card.alpha = 0
+        card.transform = CGAffineTransform(translationX: 0, y: 6)
+        UIView.animate(withDuration: 0.18) {
+            self.card.alpha = 1
+            self.card.transform = .identity
+        }
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        isHidden = true
+        return true
+    }
+}
+
+/// Discrete effort stops, with a full-height track and a single save on release.
+private final class EffortSlider: UIControl {
+    private let fill = UIView()
+    private let thumb = UIView()
+    private let feedback = UISelectionFeedbackGenerator()
+    private var dots: [UIView] = []
+    private var origin = 0
+    private(set) var index = 0
+
+    func configure(count: Int, selected: Int) {
+        if dots.count != count {
+            dots.forEach { $0.removeFromSuperview() }
+            fill.backgroundColor = composerBlue
+            addSubview(fill)
+            dots = (0..<count).map { _ in
+                let dot = UIView()
+                dot.layer.cornerRadius = 6
+                addSubview(dot)
+                return dot
+            }
+            thumb.backgroundColor = .white
+            thumb.layer.shadowOffset = CGSize(width: 0, height: 2)
+            thumb.layer.shadowRadius = 4
+            thumb.layer.shadowOpacity = 0.16
+            addSubview(thumb)
+            subviews.forEach { $0.isUserInteractionEnabled = false }
+        } else if isTracking { return }
+        index = selected
+        setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard dots.count > 1 else { return }
+        let r = bounds.height / 2
+        let step = (bounds.width - bounds.height) / CGFloat(dots.count - 1)
+        let x = CGFloat(index) * step
+        fill.frame = CGRect(x: 0, y: 0, width: x + 2 * r, height: 2 * r)
+        fill.layer.cornerRadius = r
+        for (i, dot) in dots.enumerated() {
+            dot.center = CGPoint(x: r + CGFloat(i) * step, y: r)
+            dot.bounds.size = CGSize(width: 12, height: 12)
+            dot.backgroundColor = i <= index ? UIColor.white.withAlphaComponent(0.22) : .tertiaryLabel
+        }
+        thumb.bounds.size = CGSize(width: 2 * r - 8, height: 2 * r - 8)
+        thumb.center = CGPoint(x: x + r, y: r)
+        thumb.layer.cornerRadius = r - 4
+    }
+
+    private func select(_ next: Int) {
+        guard next != index, dots.indices.contains(next) else { return }
+        index = next
+        feedback.selectionChanged()
+        setNeedsLayout()
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.24,
+                       delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.layoutIfNeeded()
+        }
+        sendActions(for: .valueChanged)
+    }
+
+    private func move(_ touch: UITouch) {
+        let fraction = (touch.location(in: self).x - bounds.height / 2) / max(1, bounds.width - bounds.height)
+        select(Int((max(0, min(1, fraction)) * CGFloat(dots.count - 1)).rounded()))
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        origin = index
+        feedback.prepare()
+        move(touch)
+        return true
+    }
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        move(touch)
+        return true
+    }
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        if let touch { move(touch) }
+        if index != origin { sendActions(for: .primaryActionTriggered) }
+    }
+    override func cancelTracking(with event: UIEvent?) { select(origin) }
+    override func accessibilityIncrement() {
+        select(index + 1)
+        sendActions(for: .primaryActionTriggered)
+    }
+    override func accessibilityDecrement() {
+        select(index - 1)
+        sendActions(for: .primaryActionTriggered)
+    }
+}
+
+/// The keyboard stays with the text view. Preview effort locally while dragging
+/// and send just the final level through the normal chat settings action.
+private final class ComposerModelPicker: UIControl {
+    private let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    private let fade = CAGradientLayer()
+    private let title = UIButton(type: .custom)
+    private let fast = UIButton(type: .system)
+    private let capsule = UIVisualEffectView()
+    private let slider = EffortSlider()
+    private var model = ""
+    private var levels: [JSObject] = []
+    var onAction: ((String) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isHidden = true
+        accessibilityViewIsModal = true
+        addTarget(self, action: #selector(close), for: .touchUpInside)
+        backdrop.isUserInteractionEnabled = false
+        fade.colors = [UIColor.clear.cgColor, UIColor.black.cgColor]
+        fade.locations = [0, 0.65]
+        backdrop.layer.mask = fade
+        addSubview(backdrop)
+        if #available(iOS 26.0, *) { capsule.effect = UIGlassEffect(style: .regular) }
+        else { capsule.effect = UIBlurEffect(style: .systemThickMaterial) }
+        capsule.layer.cornerRadius = 32
+        capsule.clipsToBounds = true
+        addSubview(capsule)
+        capsule.contentView.addSubview(slider)
+        slider.accessibilityLabel = "Reasoning effort"
+        slider.backgroundColor = .clear
+        slider.isAccessibilityElement = true
+        slider.accessibilityTraits = .adjustable
+        slider.addTarget(self, action: #selector(updateTitle), for: .valueChanged)
+        slider.addTarget(self, action: #selector(commit), for: .primaryActionTriggered)
+        title.showsMenuAsPrimaryAction = true
+        title.tintColor = .secondaryLabel
+        title.semanticContentAttribute = .forceRightToLeft
+        title.setImage(UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)), for: .normal)
+        title.titleLabel?.adjustsFontSizeToFitWidth = true
+        title.titleLabel?.minimumScaleFactor = 0.7
+        addSubview(title)
+        fast.accessibilityLabel = "Fast mode"
+        fast.addAction(UIAction { [weak self] _ in self?.onAction?("fast") }, for: .touchUpInside)
+        addSubview(fast)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func present() {
+        isHidden = false
+        layoutIfNeeded()
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        capsule.transform = CGAffineTransform(translationX: 0, y: 12).scaledBy(x: 0.91, y: 0.86)
+        title.transform = CGAffineTransform(translationX: 0, y: 18)
+        fast.transform = title.transform
+        UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.83, initialSpringVelocity: 0,
+                       options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.capsule.transform = .identity
+            self.title.transform = .identity
+            self.fast.transform = .identity
+        }
+    }
+
+    func configure(model: String, menu: UIMenu, levels: [JSObject], fast option: JSObject?) {
+        self.model = model
+        title.menu = menu
+        fast.isHidden = option == nil
+        fast.isEnabled = option?["disabled"] as? Bool != true
+        fast.isSelected = option?["selected"] as? Bool == true
+        fast.tintColor = fast.isSelected ? composerBlue : .label
+        fast.setImage(UIImage(systemName: fast.isSelected ? "bolt.fill" : "bolt"), for: .normal)
+        self.levels = levels
+        restoreSelection()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        backdrop.frame = CGRect(x: 0, y: bounds.height - 260, width: bounds.width, height: 260)
+        fade.frame = backdrop.bounds
+        let width = min(bounds.width - 56, 420)
+        capsule.frame = CGRect(x: (bounds.width - width) / 2, y: bounds.height - 68, width: width, height: 64)
+        slider.frame = capsule.bounds.insetBy(dx: 12, dy: 9)
+        let inset = capsule.frame.minX + (fast.isHidden ? 0 : 44)
+        title.frame = CGRect(x: inset, y: capsule.frame.minY - 54, width: max(0, bounds.width - 2 * inset), height: 44)
+        fast.frame = CGRect(x: capsule.frame.maxX - 40, y: title.frame.minY, width: 44, height: 44)
+    }
+
+    private func restoreSelection() {
+        let selected = levels.firstIndex { $0["selected"] as? Bool == true } ?? 0
+        slider.configure(count: levels.count, selected: selected)
+        updateTitle()
+    }
+
+    @objc private func updateTitle() {
+        guard levels.indices.contains(slider.index) else { return }
+        let effort = levels[slider.index]["title"] as? String
+        slider.accessibilityValue = effort
+        let text = NativeComposerView.modelText(model, effort: effort, fast: false, size: 20)
+        let label = NSMutableAttributedString(attributedString: text)
+        label.append(NSAttributedString(string: " "))
+        title.setAttributedTitle(label, for: .normal)
+    }
+
+    @objc private func commit() {
+        updateTitle()
+        let choice = levels[slider.index]
+        if choice["selected"] as? Bool != true, choice["disabled"] as? Bool != true,
+           let id = choice["id"] as? String { onAction?(id) }
+    }
+
+    @objc private func close() {
+        isHidden = true
+        restoreSelection()
+    }
+
+    override func accessibilityPerformEscape() -> Bool {
+        close()
+        return true
+    }
+}
+
+/// Composer icons share the tab bar's 24-unit grid and rounded strokes.
+/// Menu items name them by `symbol`, with SF Symbols as a fallback.
 enum ComposerGlyph: String {
-    case options, model, thinking, mode, fast, goal
+    case model, thinking, mode, fast, goal
+    case approval, approved, plan, warning, preapproved, workspace, edit, read, ask, agent
 
     func image(size: CGFloat = 22) -> UIImage {
-        UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { context in
+        let image = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { context in
             let ctx = context.cgContext
             ctx.scaleBy(x: size / 24, y: size / 24)
-            ctx.setLineWidth(1.75)
+            switch self {
+            case .thinking, .fast, .goal, .approval: ctx.setLineWidth(1.75)
+            default: ctx.setLineWidth(2)
+            }
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
             UIColor.black.setStroke()
@@ -828,7 +1319,10 @@ enum ComposerGlyph: String {
                 ctx.addPath(fills)
                 ctx.fillPath()
             }
-        }.withRenderingMode(.alwaysTemplate)
+        }
+        return self == .warning
+            ? image.withTintColor(.systemOrange, renderingMode: .alwaysOriginal)
+            : image.withRenderingMode(.alwaysTemplate)
     }
 
     /// Stroked marks, filled marks. Angles grow clockwise on screen (y down).
@@ -841,15 +1335,11 @@ enum ComposerGlyph: String {
             CGPath(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2), transform: nil)
         }
         let path = CGMutablePath()
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+        func line(_ points: (CGFloat, CGFloat)...) {
+            path.addLines(between: points.map { p($0.0, $0.1) })
+        }
         switch self {
-        case .options:
-            // A dial open at the bottom, its needle up and to the right.
-            let center = CGPoint(x: 12, y: 12.75)
-            path.addArc(center: center, radius: 8.5, startAngle: radians(135), endAngle: radians(405), clockwise: false)
-            path.move(to: center)
-            path.addLine(to: point(center, 5.25, -50))
-            return (path, dot(center, 1.9))
-
         case .model:
             // A cube.
             path.addLines(between: [
@@ -895,6 +1385,91 @@ enum ComposerGlyph: String {
             path.addPath(dot(center, 8.5))
             path.addPath(dot(center, 4.5))
             return (path, dot(center, 1.5))
+
+        case .approval:
+            // Raised hand. Draw each finger divider only once.
+            line((7, 13.5), (7, 5.5))
+            let fingerTops: [CGFloat] = [5.5, 3.8, 4.6, 7]
+            for (index, top) in fingerTops.enumerated() {
+                let x = 7 + CGFloat(index) * 3.25
+                path.addArc(center: p(x + 1.625, top), radius: 1.625, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
+                if index < 3 {
+                    path.addLine(to: p(x + 3.25, 11))
+                    path.move(to: p(x + 3.25, top))
+                }
+            }
+            path.addLine(to: p(20, 14))
+            path.addCurve(to: p(13, 21.5), control1: p(20, 18.8), control2: p(17.5, 21.5))
+            path.addQuadCurve(to: p(7, 18.5), control: p(9, 21.5))
+            path.addLine(to: p(2.8, 12.8))
+            path.addCurve(to: p(5.5, 11.2), control1: p(1.5, 10.7), control2: p(4.1, 9.3))
+            path.closeSubpath()
+        case .approved, .warning, .preapproved:
+            // Same outline for automatic review, unrestricted and pre-approved access.
+            path.move(to: p(11, 2.7))
+            path.addQuadCurve(to: p(13, 2.7), control: p(12, 2.25))
+            path.addLine(to: p(18.5, 5))
+            path.addQuadCurve(to: p(20, 7.2), control: p(20, 5.6))
+            path.addLine(to: p(20, 13))
+            path.addCurve(to: p(13, 21.2), control1: p(20, 17), control2: p(17.5, 19.3))
+            path.addQuadCurve(to: p(11, 21.2), control: p(12, 21.7))
+            path.addCurve(to: p(4, 13), control1: p(6.5, 19.3), control2: p(4, 17))
+            path.addLine(to: p(4, 7.2))
+            path.addQuadCurve(to: p(5.5, 5), control: p(4, 5.6))
+            path.closeSubpath()
+            if self == .approved {
+                line((8.25, 9), (10.5, 11.25), (8.25, 13.5))
+                line((13.25, 13.5), (15.9, 13.5))
+            } else if self == .preapproved {
+                line((8, 11.5), (11, 14.5), (16, 9))
+            } else {
+                line((12, 8), (12, 11.5))
+                return (path, dot(p(12, 15.25), 1.2))
+            }
+        case .plan:
+            // A checklist with two completed steps.
+            path.addRoundedRect(in: CGRect(x: 4, y: 3, width: 16, height: 18), cornerWidth: 4, cornerHeight: 4)
+            for y: CGFloat in [9, 15] {
+                line((7, y), (8.5, y + 1.5), (11, y - 1.5))
+                line((14, y), (17, y))
+            }
+        case .workspace:
+            line((3, 9), (3, 6), (9, 6), (11, 8), (19, 8))
+            path.addQuadCurve(to: p(21, 10), control: p(21, 8))
+            path.addLine(to: p(21, 17))
+            path.addQuadCurve(to: p(18, 20), control: p(21, 20))
+            path.addLine(to: p(6, 20))
+            path.addQuadCurve(to: p(3, 17), control: p(3, 20))
+            path.closeSubpath()
+            line((9, 14), (11, 16), (15, 12))
+        case .edit:
+            line((4, 20), (5, 15), (16, 4))
+            path.addCurve(to: p(20, 8), control1: p(19, 1), control2: p(23, 5))
+            path.addLine(to: p(9, 19))
+            path.closeSubpath()
+            line((14, 6), (18, 10))
+            line((14, 20), (20, 20))
+        case .read:
+            path.move(to: p(2, 12))
+            path.addCurve(to: p(22, 12), control1: p(7, 3), control2: p(17, 3))
+            path.addCurve(to: p(2, 12), control1: p(17, 21), control2: p(7, 21))
+            path.addPath(dot(p(12, 12), 3))
+        case .ask:
+            path.move(to: p(5, 17))
+            path.addCurve(to: p(12, 3.5), control1: p(0, 11), control2: p(4, 3.5))
+            path.addCurve(to: p(12, 20), control1: p(24, 3.5), control2: p(24, 20))
+            path.addLine(to: p(9, 19.5))
+            path.addLine(to: p(4, 21))
+            path.closeSubpath()
+            path.move(to: p(10, 9))
+            path.addCurve(to: p(12, 12.5), control1: p(11, 5), control2: p(18, 8))
+            return (path, dot(p(12, 15.5), 1))
+        case .agent:
+            path.addRoundedRect(in: CGRect(x: 3, y: 6, width: 18, height: 14), cornerWidth: 5, cornerHeight: 5)
+            line((12, 3), (12, 6))
+            line((8.5, 12), (8.5, 14))
+            line((15.5, 12), (15.5, 14))
         }
+        return (path, nil)
     }
 }

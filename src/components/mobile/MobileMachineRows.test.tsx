@@ -22,7 +22,7 @@ vi.mock("@/stores/project-store", () => ({
   useProjectStore: (pick: (s: { loadRemoteProjects: typeof loadRemoteProjects }) => unknown) => pick({ loadRemoteProjects }),
 }))
 
-it("lists every machine, the connected one first, and pairs an unpaired one in place", async () => {
+it("shows machine status without a selection label and keeps manual pairing as a fallback", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const container = document.body.appendChild(document.createElement("div"))
   const root = createRoot(container)
@@ -39,7 +39,8 @@ it("lists every machine, the connected one first, and pairs an unpaired one in p
 
   const rows = [...container.querySelectorAll("[data-testid^=mobile-machine-]")]
   expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual(["mobile-machine-air", "mobile-machine-studio", "mobile-machine-offline"])
-  expect(rows[0].textContent).toContain("Connected")
+  expect(rows[0].textContent).toContain("Online")
+  expect(rows[0].textContent).not.toContain("Connected")
   expect(rows[2].textContent).toContain("Offline")
   // Only the online machine this device has not paired with offers pairing.
   expect(rows.map((row) => row.querySelector("button")?.textContent ?? null)).toEqual([null, "Pair", null])

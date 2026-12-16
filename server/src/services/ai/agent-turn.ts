@@ -158,6 +158,7 @@ export interface AgentTurnInput {
   traffic?: AgentTurnTrafficContext
   /** When true, run this turn as a goal pursuit (set active goal, stream autonomous turns). */
   asGoal?: boolean
+  planMode?: boolean
   /**
    * Called with the reply as it stands each time a piece of it settles — a
    * block of text or reasoning closes, a tool call is made, a tool returns, an
@@ -273,7 +274,7 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
   const rawParts =
     input.asGoal && session.goal
       ? session.goal.run(inputText(input.input), { signal: input.signal })
-      : session.send(input.input, { signal: input.signal })
+      : session.send(input.input, { signal: input.signal, planMode: input.planMode })
 
   const recorder = input.traffic
     ? createTrafficRecorder({ requestId: input.requestId, ...input.traffic })

@@ -77,6 +77,17 @@ export interface RemotePairingClaim {
   deviceFingerprint: string
 }
 
+/** A trusted machine relays only public information. The device and target
+ * prove possession of their keys to one another using the fresh pairingId. */
+export interface DeviceIntroduction {
+  nodeId: string
+  desktopId: string
+  desktopName: string
+  nodePublicKey: string
+  pairingId: string
+  direct?: string
+}
+
 export interface RemotePairingStatus {
   status: 'waiting' | 'pending' | 'confirmed' | 'rejected' | 'expired'
   desktopId?: string
@@ -96,6 +107,7 @@ export interface StoredRemotePairing {
   devicePublicKey: string
   keyId: string
   pairedAt: number
+  introducedBy?: string
 }
 
 export function requestAad(input: {

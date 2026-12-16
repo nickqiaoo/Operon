@@ -182,7 +182,14 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     }
   })
   return { rows, host, multiple: peers.length > 0, hasMore, loading: isPending || unread.some(q => q.isLoading) || recent.some(q => q.isLoading),
-    loadMore: () => setPages(count => count + 1) }
+    loadMore: () => setPages(count => count + 1),
+    // Prefixes include each online peer and all loaded pages. Offline queries stay disabled.
+    refresh: () => Promise.all([
+      client.refetchQueries({ queryKey: delegationMachinesQuery().queryKey, exact: true, type: "active" }),
+      client.refetchQueries({ queryKey: inboxKeys.unread(), type: "active" }),
+      client.refetchQueries({ queryKey: chatHistoryKeys.recent(), type: "active" }),
+    ]),
+  }
 }
 
 export function notificationsByMachine(entries: ActiveEntry[]) {

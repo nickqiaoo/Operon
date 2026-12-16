@@ -216,6 +216,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private clientUnsubscribers: Array<() => void> = []
   private currentModelId: string
   private currentModeId: CodexModeId
+  private lastTurnWasPlan = false
   /** Unset = the model's own default. */
   private currentThinkingLevel: string | undefined
   private currentServiceTier: CodexServiceTier | undefined
@@ -347,13 +348,14 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     }
   }
 
-  private getCollaborationMode(): CollaborationMode | undefined {
-    if (this.currentModeId !== CODEX_PLAN_MODE_ID) return undefined
+  private getCollaborationMode(planMode?: boolean): CollaborationMode | undefined {
+    if (this.currentModeId === CODEX_PLAN_MODE_ID) planMode = true
+    if (planMode === undefined) return undefined
     return {
-      mode: 'plan',
+      mode: planMode ? 'plan' : 'default',
       settings: {
         model: this.currentModelId,
-        reasoning_effort: null,
+        reasoning_effort: this.currentThinkingLevel ?? null,
         developer_instructions: null,
       },
     }
@@ -753,7 +755,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   }
 
   send(input: AgentInput, options?: SendOptions): AsyncIterable<RuntimeStreamPart> {
-    return this.followups.run(input, options, (next, opts) => this.withAccountTurn(this.runTurn(toUserMessages(next), opts?.signal), opts?.signal))
+    return this.followups.run(input, options, (next, opts) => this.withAccountTurn(this.runTurn(toUserMessages(next), opts?.signal, opts?.planMode), opts?.signal))
   }
 
   private async *withAccountTurn(stream: AsyncIterable<RuntimeStreamPart>, signal?: AbortSignal) {
@@ -763,7 +765,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     } finally { release() }
   }
 
-  private async *runTurn(messages: ModelMessage[], signal: AbortSignal | undefined) {
+  private async *runTurn(messages: ModelMessage[], signal: AbortSignal | undefined, planMode?: boolean) {
     const client = this.getClient()
     this.logger.info(`Starting stream with model ${this.currentModelId} in mode ${this.currentModeId}`)
     if (isCompactCommand(messages)) {
@@ -806,14 +808,15 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         cwd: effectiveSettings.cwd,
         approvalPolicy: mapApprovalMode(effectiveSettings.approvalMode),
         approvalsReviewer: effectiveSettings.approvalsReviewer,
-        sandboxPolicy: toSandboxPolicy(mapSandboxMode(effectiveSettings.sandboxMode), this.writableDirs),
+        // Keep planning read-only without replacing the session's chosen reviewer or execution permissions.
+        sandboxPolicy: toSandboxPolicy(planMode ? 'read-only' : mapSandboxMode(effectiveSettings.sandboxMode), this.writableDirs),
         model: this.currentModelId,
         serviceTier: effectiveSettings.serviceTier,
       }
 
       const effort = effectiveSettings.reasoningEffort
       if (effort) turnParams.effort = effort
-      const collaborationMode = materializeCollaborationMode(this.getCollaborationMode(), {
+      const collaborationMode = materializeCollaborationMode(this.getCollaborationMode(planMode), {
         model: this.currentModelId,
         reasoningEffort: effort ?? null,
         developerInstructions: buildDeveloperInstructions(effectiveSettings, this.instructions) ?? null,
@@ -823,6 +826,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       }
 
       const turnResult = await client.startTurn(turnParams)
+      this.lastTurnWasPlan = collaborationMode?.mode === 'plan'
       turnId = String(turnResult.turn.id)
       this.logger.info(`Started turn ${turnId} on thread ${threadId}`)
       session._setTurnId(turnId)
@@ -1327,7 +1331,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   async suggestPrompt(signal?: AbortSignal): Promise<string | null> {
     const { client, codexSession: session } = this
     if (!client || !session?.turnId || session.isActive()) return null
-    if (this.forkFrom || this.currentModeId === CODEX_PLAN_MODE_ID) return null
+    if (this.forkFrom || this.lastTurnWasPlan || this.currentModeId === CODEX_PLAN_MODE_ID) return null
     if (this.accountGeneration !== codexAccounts(this.ctx).generation) return null
     const ended = AbortSignal.any([
       this.closing.signal,

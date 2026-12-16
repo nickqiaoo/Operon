@@ -11,6 +11,8 @@ import type { useDesktopFocus } from "@/lib/active-focus"
 import { formatRelativeTime } from "@/lib/format"
 import { useChatHistoryList } from "@/lib/chat-queries"
 import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
+import { PullToRefresh } from "./PullToRefresh"
+import { MobileListSkeleton } from "./MobileListSkeleton"
 
 const groups = [
   ["needs", "Needs you"],
@@ -46,6 +48,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = fal
     })
   }
   rows.sort((a, b) => b.at - a.at)
+  const refresh = () => Promise.all([focus.refresh(), history.refresh()])
   const loading = focus.loading || history.isInitialLoading
 
   return <div className="relative flex h-full flex-col" style={{ paddingTop: native ? undefined : top }}>
@@ -62,7 +65,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = fal
         <CircleUserRound className="size-6" strokeWidth={1.6} />
       </button>
     </header>}
-    <div inert={opening} className="min-h-0 flex-1 overflow-y-auto px-5"
+    <PullToRefresh inert={opening} onRefresh={refresh} indicatorTop={native ? offset : undefined} className="px-5"
       style={{ paddingTop: native ? offset : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
       {groups.map(([group, label]) => {
         const entries = rows.filter(e => e.group === group)
@@ -96,10 +99,11 @@ export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = fal
           })}
         </section>
       })}
-      {!rows.length && <div className="mt-24 text-center text-sm text-muted-foreground">
-        {loading ? "Loading…" : history.isError ? <>
+      {!rows.length && loading && <MobileListSkeleton />}
+      {!rows.length && !loading && <div className="mt-24 text-center text-sm text-muted-foreground">
+        {history.isError ? <>
           <p>Could not load conversations.</p>
-          <button type="button" className="p-3 text-tint" onClick={() => void history.refresh()}>Try again</button>
+          <button type="button" className="p-3 text-tint" onClick={() => void refresh()}>Try again</button>
         </> : <>
           <p>No conversations yet</p>
           <button type="button" className="mx-auto mt-3 flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium text-foreground active:bg-row-hover" onClick={onNewChat}>
@@ -110,7 +114,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = fal
       {(history.hasMore || focus.hasMore) && <button className="w-full py-4 text-sm text-muted-foreground"
         disabled={history.isLoadingMore || focus.loading}
         onClick={() => { if (history.hasMore) history.loadMore(); if (focus.hasMore) focus.loadMore() }}>Show more</button>}
-    </div>
+    </PullToRefresh>
     {opening && <ConversationLoading />}
   </div>
 }

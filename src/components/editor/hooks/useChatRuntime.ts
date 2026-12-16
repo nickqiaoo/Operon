@@ -103,6 +103,7 @@ export function useChatRuntime({
   supportsDynamicSwitch,
   model,
   currentMode,
+  planMode,
   forcedModeId,
   currentServiceTier,
   thinkingEffort,
@@ -125,6 +126,7 @@ export function useChatRuntime({
   supportsDynamicSwitch?: boolean
   model: string
   currentMode: string
+  planMode?: boolean
   /**
    * Mode this tab must run in regardless of the picker (spawned sub-agent tabs).
    *
@@ -153,7 +155,7 @@ export function useChatRuntime({
   const nodeId = backend.nodeId
   const [historyDbChatId, setHistoryDbChatId] = useState(dbChatId)
   const dbChatIdRef = useRef<number | undefined>(dbChatId)
-  const chatBodyRef = useRef<Partial<VoiceDraft> & { skipSnapshot?: boolean }>({})
+  const chatBodyRef = useRef<Partial<VoiceDraft> & { skipSnapshot?: boolean; planMode?: boolean }>({})
 
   // Turn bookkeeping, used by the attach rule further down.
   /** The turn whose stream this surface holds, from X-Turn-Id on the POST or GET that brought it. */
@@ -218,6 +220,7 @@ export function useChatRuntime({
     providerId: selectedModelProviderId ?? providerId,
     modelId: model || undefined,
     modeId: forcedModeId || currentMode || undefined,
+    ...(planMode !== undefined && { planMode }),
     serviceTier: currentServiceTier || undefined,
     thinkingLevel: normalizedThinkingLevel,
     workspaceId: currentWorkspaceId ?? undefined,

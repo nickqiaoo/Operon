@@ -7,7 +7,7 @@ import { queryClient } from "@/lib/query-client"
 import { providerModelsQuery, providersQueryFor, type ProviderModelsResponse, type ProviderSummary } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
 import { useChatHistoryList, type ChatHistoryListItem } from "@/lib/chat-queries"
-import { Skeleton } from "@/components/ui/skeleton"
+import { ChatsListSkeleton } from "./MobileListSkeleton"
 import { useEditorStore } from "@/stores/editor-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatKey, chatRefFromTabId, chatTabId, type ChatRef } from "@/lib/chat-ref"
@@ -59,11 +59,13 @@ interface MobileChatsScreenProps {
   /** The deep-linked chat is an agent's conversation (tp 'subagent'), which keeps its model. */
   openChatSubAgent?: boolean
   onDeepLinkConsumed?: () => void
+  onChatBack?: () => void
+  /** The mounted Focus list is the destination behind a chat opened from it. */
+  onPreviewFocus?: (preview: boolean) => void
   /**
    * Reports whether a conversation is open, so the shell can drop its top
    * context bar and bottom tab bar and give the transcript the full screen.
    */
-  onChatBack?: () => void
   onImmersiveChange?: (immersive: boolean) => void
 }
 
@@ -81,7 +83,7 @@ const CHATS_PAGE_SIZE = 30
  * the active workspace — otherwise switching workspace or reloading the web app
  * would show "No chats yet" even though past conversations exist.
  */
-export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange, onChatBack }: MobileChatsScreenProps) {
+export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange, onChatBack, onPreviewFocus }: MobileChatsScreenProps) {
   const intl = useIntl()
   const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && !s.open)
   const setSessionPanelOpen = useSessionPanelStore((s) => s.setOpen)
@@ -108,9 +110,10 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   // "New" tap finds the list already cached instead of waiting on a round trip
   // through the broker before the sheet can appear.
   const providersQuery = useQuery(providersQueryFor(nodeId))
+  const needsModels = providersQuery.data?.some((provider) => provider.id === OPERON_PROVIDER_ID && provider.available) === true
   const operonModelsQuery = useQuery({
     ...providerModelsQuery(OPERON_PROVIDER_ID, nodeId),
-    enabled: providersQuery.data?.some((provider) => provider.id === OPERON_PROVIDER_ID && provider.available) === true,
+    enabled: needsModels,
   })
   const providers = providersQuery.isSuccess ? providersQuery.data : []
   const operonModels = operonModelsQuery.isSuccess ? operonModelsQuery.data : undefined
@@ -143,7 +146,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     nodeId,
     tp: currentWorkspaceId == null ? "chat" : undefined,
     pageSize: CHATS_PAGE_SIZE,
-    enabled: specId == null && (openId === null || previewId === openId),
+    enabled: specId == null && (openId === null || (!onPreviewFocus && previewId === openId)),
     staleTime: 0,
   })
 
@@ -178,7 +181,13 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   // Tell the shell to go chrome-less while a conversation is open, and to come
   // back when we leave it — including via unmount (switching bottom tabs).
   const immersive = openTab !== null && previewId !== openTab.id
-  useEffect(() => {
+  const previewingFocus = !!onPreviewFocus && !!openTab && previewId === openTab.id
+  useLayoutEffect(() => {
+    if (!previewingFocus || !onPreviewFocus) return
+    onPreviewFocus(true)
+    return () => onPreviewFocus(false)
+  }, [previewingFocus, onPreviewFocus])
+  useLayoutEffect(() => {
     onImmersiveChange?.(immersive)
   }, [immersive, onImmersiveChange])
   useEffect(() => () => onImmersiveChange?.(false), [onImmersiveChange])
@@ -213,6 +222,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   }, [])
 
   useBackHandler(immersive, handleChatBack)
+  useBackHandler(pickerOpen, () => setPickerOpen(false))
 
   // A native snapshot follows the finger. Reveal the list underneath without
   // unmounting the transcript or discarding an unsent draft on cancellation.
@@ -268,24 +278,26 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, onDeepLinkConsumed])
 
   const openPicker = async () => {
-    if (!hasNativeTabBar()) {
-      setPickerOpen(true)
-      return
-    }
-    // Native sheets take a snapshot of the rows, so wait for the catalog before presenting it.
-    const list = await queryClient.fetchQuery({ ...providersQueryFor(nodeId), retry: false }).catch(() => null)
-    const models = list?.some((provider) => provider.id === OPERON_PROVIDER_ID && provider.available)
-      ? await queryClient.fetchQuery({ ...providerModelsQuery(OPERON_PROVIDER_ID, nodeId), retry: false }).catch(() => undefined)
-      : undefined
     const workspace = useEditorStore.getState()
     if (workspace.currentWorkspaceId !== currentWorkspaceId || (workspace.currentNodeId ?? undefined) !== nodeId) return
+    // Native sheets snapshot the rows. While the catalog is changing, open
+    // the live sheet immediately so each agent becomes usable as it arrives.
+    const providersReady = providersQuery.isSuccess && !providersQuery.isStale && !providersQuery.isFetching
+    const modelsReady = !needsModels || (operonModelsQuery.isSuccess && !operonModelsQuery.isStale &&
+      !operonModelsQuery.isFetching && !operonModels?.modelsPending)
+    if (!hasNativeTabBar() || !providersReady || !modelsReady) {
+      setPickerOpen(true)
+      if (providersQuery.isStale) void providersQuery.refetch({ cancelRefetch: false })
+      if (needsModels && operonModelsQuery.isStale) void operonModelsQuery.refetch({ cancelRefetch: false })
+      return
+    }
     nativePickerRequested.current = true
     try {
       await NativeShell.presentAgentSheet({
         title: intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" }),
-        emptyText: emptyPickerText(list === null),
-        agents: (list ?? []).map((p) => ({
-          id: p.id, label: p.label, logo: providerLogoName(p.id) ?? undefined, enabled: canStartChat(p, models),
+        emptyText: emptyPickerText(false),
+        agents: providers.map((p) => ({
+          id: p.id, label: p.label, logo: providerLogoName(p.id) ?? undefined, enabled: canStartChat(p, operonModels),
         })),
       })
     } catch {
@@ -377,7 +389,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     >
       {providers.length === 0 ? (
         <p className="px-2 py-6 text-center text-base text-muted-foreground/70">
-          {providersQuery.isPending
+          {providersQuery.isPending || providersQuery.isFetching
             ? <FormattedMessage id="mobile.chats.loadingAgents" defaultMessage="Loading agents…" />
             : emptyPickerText(providersQuery.isError)}
         </p>
@@ -393,6 +405,8 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
             >
               <ProviderIcon id={provider.id} size={18} />
               {provider.label}
+              {provider.id === OPERON_PROVIDER_ID && needsModels && !operonModels?.models?.length &&
+                (operonModelsQuery.isFetching || operonModels?.modelsPending) && <Loader2 className="size-4 animate-spin" />}
             </button>
           ))}
         </div>
@@ -487,7 +501,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       ? queryClient.refetchQueries({ queryKey: specKeys.view(specId) })
       : refreshHistory()
 
-  const list = (ios || !openTab) && (
+  const list = (!openTab || (ios && !onPreviewFocus)) && (
     <div className={cn("flex h-full flex-col", immersive && "invisible")} inert={immersive}>
       <MobileHeader
         actions={specId != null ? [] : [{
@@ -557,16 +571,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
             </div>
           )}
 
-          {loading && history.length === 0 && liveTabs.length === 0 && (
-            <>
-              {Array.from({ length: 8 }, (_, i) => (
-                <div key={i} className="flex items-center gap-3 px-3 py-3" style={{ opacity: 1 - i * 0.1 }}>
-                  <Skeleton className="h-4 flex-1" />
-                  <Skeleton className="h-3 w-10 shrink-0" />
-                </div>
-              ))}
-            </>
-          )}
+          {loading && history.length === 0 && liveTabs.length === 0 && <ChatsListSkeleton />}
           </>}
         </PullToRefresh>
       )}
@@ -575,7 +580,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   )
 
   return (
-    <div className="relative h-full">
+    <div className="relative h-full" hidden={previewingFocus}>
       {list}
       <PageVisibleContext value={immersive}>{conversation}</PageVisibleContext>
       {pickerSheet}

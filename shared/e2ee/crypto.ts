@@ -67,6 +67,11 @@ export function derivePairingKey(secret: Uint8Array, pairingId: string): Uint8Ar
   return hkdf(sha256, secret, sha256(utf8(pairingId)), PAIRING_INFO, 32)
 }
 
+export function deviceIntroductionKey(privateKey: Uint8Array, peerKey: Uint8Array, pairingId: string, nodeId: string, deviceId: string) {
+  const secret = x25519.getSharedSecret(privateKey, peerKey)
+  return hkdf(sha256, secret, sha256(utf8(pairingId)), utf8(`operon.device-introduction.v1\n${nodeId}\n${deviceId}`), 32)
+}
+
 export function seal(plaintext: Uint8Array, key: Uint8Array, aad: Uint8Array): SealedEnvelope {
   const nonce = crypto.getRandomValues(new Uint8Array(24))
   const ciphertext = xchacha20poly1305(key, nonce, aad).encrypt(plaintext)

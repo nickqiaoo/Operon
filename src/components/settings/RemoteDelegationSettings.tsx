@@ -37,7 +37,7 @@ export function RemoteDelegationSettings() {
           <p className="text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.remote.delegation.desc"
-              defaultMessage="Your other paired machines can open this machine's workspaces — files, git, terminal and conversations — and start external agents here. Those agents' conversations live on this machine."
+              defaultMessage="Paired machines can open files, Git, terminals and conversations here, start external agents, and introduce phones and browsers approved on those machines. Revoke device access separately under Phones and browsers."
             />
           </p>
         </div>

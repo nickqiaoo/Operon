@@ -8,11 +8,14 @@ import { streamSSE } from 'hono/streaming'
 import type { NodeWebSocket } from '@hono/node-ws'
 import {
   DELEGATION_PUBLIC_KEY_HEADER, DELEGATION_SOURCE_HEADER, DELEGATION_SOURCE_LABEL_HEADER, DELEGATION_TUNNEL_HEADER,
-  REMOTE_TUNNEL_HEADER, bytesToBase64,
+  REMOTE_TUNNEL_HEADER, bytesToBase64, E2EE_HEADER, E2EE_DEVICE_HEADER, E2EE_KEY_HEADER, E2EE_TIME_HEADER,
+  E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_CONTEXT_HEADER, PAIRING_HEADER, decodeEnvelope, decodeStreamFrame, requestAad, responseFrameAad,
+  pairingAad, utf8, type DeviceIntroduction,
 } from '@shared/e2ee/protocol'
-import { createDeviceKeypair, fingerprintPublicKey } from '@shared/e2ee/crypto'
+import { createDeviceKeypair, fingerprintPublicKey, deriveRemoteDirectionKeys, deviceIntroductionKey, seal, open } from '@shared/e2ee/crypto'
 import { DELEGATED_AGENT_EVENTS_PATH, MACHINE_PEER_SYNC_PATH, type DelegatedAgentStarted } from '@shared/delegations'
 import { SqliteStorage } from '../storage/sqlite.js'
+import { remoteE2EERoutes } from '../routes/remote-e2ee.js'
 import { delegationRoutes } from '../routes/delegations.js'
 import { remoteMachineRoutes } from '../routes/remote-machines.js'
 import { createRemoteE2EEMiddleware, initRemoteE2EE } from './remote-e2ee.js'
@@ -45,6 +48,7 @@ const origin = 'a'.repeat(32)
 const target = 'b'.repeat(32)
 const account = 'd'.repeat(32)
 const onTarget = new AsyncLocalStorage<boolean>()
+const desktops = { [origin]: createDeviceKeypair(), [target]: createDeviceKeypair() }
 const keys = { [origin]: createDeviceKeypair(), [target]: createDeviceKeypair() }
 /** Broker's own key, which a dishonest Broker would stamp in place of a machine's. */
 const brokerKey = createDeviceKeypair()
@@ -57,6 +61,8 @@ vi.mock('../gateway/saas/config.js', () => ({
 }))
 vi.mock('./mobile/identity.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('./mobile/identity.js')>(),
+  getDesktopIdentity: () => ({ desktopId: here(), desktopName: here(), publicKey: desktops[here()].publicKey }),
+  getDesktopPrivateKey: () => desktops[here()].privateKey,
   getDelegationKeypair: () => ({ ...keys[here()], fingerprint: fingerprintPublicKey(keys[here()].publicKey) }),
 }))
 // No real Tailscale client is asked; the direct tests stand one in.
@@ -683,5 +689,111 @@ describe('without Broker', () => {
     const res = await realFetch(`${listener}/api/echo/a`, { headers: { 'X-Operon-Device-Id': target } })
     expect(res.status).toBe(403)
     expect(await res.json()).toMatchObject({ error: 'machine_not_paired' })
+  })
+})
+
+describe('device introductions over paired machines', () => {
+  const deviceId = crypto.randomUUID()
+  const primary = createDeviceKeypair()
+  const secondary = createDeviceKeypair()
+  const path = '/api/e2ee/introductions'
+  const headers = { [REMOTE_TUNNEL_HEADER]: '1', [PAIRING_HEADER]: 'v1', 'content-type': 'application/json' }
+
+  beforeEach(() => {
+    const host = new DelegationHost(storage)
+    host.setAccepting(true)
+    apps[target].route('/api/delegations', delegationRoutes(host))
+    for (const app of Object.values(apps)) app.route('/api/e2ee', remoteE2EERoutes())
+    storage.insertMobilePairing({
+      desktopId: origin, mobileDeviceId: deviceId, mobileLabel: 'Phone', mobilePublicKey: primary.publicKey,
+      mobileFingerprint: fingerprintPublicKey(primary.publicKey), pairingNonce: crypto.randomUUID(), status: 'confirmed',
+    })
+  })
+
+  async function introduce() {
+    const keyId = fingerprintPublicKey(primary.publicKey)
+    const time = Date.now()
+    const keys = deriveRemoteDirectionKeys({
+      v: 1, desktopId: origin, nodeId: origin, deviceId, keyId, pairedAt: time,
+      nodePublicKey: bytesToBase64(desktops[origin].publicKey), nodeFingerprint: fingerprintPublicKey(desktops[origin].publicKey),
+      devicePrivateKey: bytesToBase64(primary.privateKey), devicePublicKey: bytesToBase64(primary.publicKey),
+    })
+    const payload = { target, publicKey: bytesToBase64(secondary.publicKey), directOnly: false }
+    const innerContentType = 'application/json'
+    const aad = requestAad({ method: 'POST', apiPath: path, deviceId, keyId, innerContentType, time })
+    const response = await apps[origin].request(path, {
+      method: 'POST', headers: {
+        [REMOTE_TUNNEL_HEADER]: '1', [E2EE_HEADER]: 'v1', [E2EE_DEVICE_HEADER]: deviceId, [E2EE_KEY_HEADER]: keyId,
+        [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType, [E2EE_TIME_HEADER]: String(time),
+      },
+      body: JSON.stringify(seal(utf8(JSON.stringify(payload)), keys.request, aad)),
+    })
+    if (!response.ok) return null
+    const frame = decodeStreamFrame((await response.text()).split('\n')[0])
+    const bytes = open(frame, keys.response, responseFrameAad({
+      deviceId, keyId, context: response.headers.get(E2EE_CONTEXT_HEADER)!, status: 200,
+      framing: 'ndjson', innerContentType, seq: frame.seq, final: frame.final,
+    }))
+    return JSON.parse(new TextDecoder().decode(bytes)) as DeviceIntroduction
+  }
+
+  async function claim(offer: DeviceIntroduction, device = secondary) {
+    const key = deviceIntroductionKey(device.privateKey, desktops[target].publicKey, offer.pairingId, target, deviceId)
+    const envelope = seal(new Uint8Array(), key, pairingAad(offer.pairingId, 'claim'))
+    const res = await onTarget.run(true, () => apps[target].request('/api/e2ee/pair/claim', {
+      method: 'POST', headers, body: JSON.stringify({ pairingId: offer.pairingId, envelope }),
+    }))
+    if (res.ok) {
+      const confirmation = open(decodeEnvelope(await res.text()), key, pairingAad(offer.pairingId, 'status-response'))
+      expect(new TextDecoder().decode(confirmation)).toBe(target)
+    }
+    return res.status
+  }
+
+  it('requires the new private key, confirms once and never overwrites revocation', async () => {
+    const offer = (await introduce())!
+    expect(offer.nodeId).toBe(target)
+    expect(offer).not.toHaveProperty('pairingSecret')
+    expect(JSON.stringify(forwarded)).not.toContain(deviceId)
+    expect(await claim(offer, primary)).toBe(403)
+    expect(storage.getMobilePairingByDevice(target, deviceId)).toBeNull()
+    expect(await claim(offer)).toBe(200)
+    expect(await claim(offer)).toBe(403)
+    const row = storage.getMobilePairingByDevice(target, deviceId)!
+    expect(row).toMatchObject({ status: 'confirmed', mobileFingerprint: fingerprintPublicKey(secondary.publicKey) })
+    const retry = (await introduce())!
+    storage.setMobilePairingStatus(row.id, 'revoked', Date.now())
+    expect(await claim(retry)).toBe(403)
+    expect(await introduce()).toBeNull()
+    expect(storage.getMobilePairingByDevice(origin, deviceId)?.status).toBe('confirmed')
+  })
+
+  it('refuses local HTTP, arbitrary relay, expired offers and revoked trust', async () => {
+    expect((await apps[origin].request(path)).status).toBe(403)
+    expect((await relay('/delegations/device-introduction', { method: 'POST', body: '{}' })).status).toBe(403)
+    const offer = (await introduce())!
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+    try { expect(await claim(offer)).toBe(403) } finally { clock.mockRestore() }
+    const another = (await introduce())!
+    revokePeer(origin)
+    expect(await claim(another)).toBe(403)
+    expect(await introduce()).toBeNull()
+    expect(storage.getMobilePairingByDevice(target, deviceId)).toBeNull()
+  })
+
+  it('respects the existing receiving policy and does not replace a manual approval', async () => {
+    const offer = (await introduce())!
+    const host = new DelegationHost(storage)
+    host.setAccepting(false)
+    expect(await claim(offer)).toBe(403)
+    expect(await introduce()).toBeNull()
+    host.setAccepting(true)
+    storage.insertMobilePairing({
+      desktopId: target, mobileDeviceId: deviceId, mobileLabel: 'Phone', mobilePublicKey: primary.publicKey,
+      mobileFingerprint: fingerprintPublicKey(primary.publicKey), pairingNonce: crypto.randomUUID(), status: 'pending',
+    })
+    expect(await claim(offer)).toBe(403)
+    expect(await introduce()).toBeNull()
+    expect(storage.getMobilePairingByDevice(target, deviceId)?.status).toBe('pending')
   })
 })

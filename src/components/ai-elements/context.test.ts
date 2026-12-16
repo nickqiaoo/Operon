@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextBreakdown } from './context';
+import { contextBreakdown, contextSummary } from './context';
 import type { DetailedContextUsage, DetailedContextUsageCategory } from '@/types/context-usage';
 
 const usage = (
@@ -18,6 +18,27 @@ const usage = (
   isAutoCompactEnabled: true,
   apiUsage: null,
   ...overrides,
+});
+
+describe('contextSummary', () => {
+  it('shows used and remaining tokens only for a known window', () => {
+    expect(contextSummary({ usedTokens: 10 })).toBeUndefined();
+    expect(contextSummary({ usedTokens: 0, maxTokens: 100 })).toMatchObject({ percent: '0%', remaining: '100' });
+    expect(contextSummary({ usedTokens: 25000, maxTokens: 100000 })).toEqual({
+      fraction: 0.25, percent: '25%', used: '25K / 100K', remaining: '75K',
+    });
+    expect(contextSummary({ usedTokens: 120, maxTokens: 100 })).toMatchObject({ percent: '100%', remaining: '0' });
+  });
+
+  it('uses the raw window and excludes the compaction reserve from available space', () => {
+    const detailedContextUsage = usage([
+      { name: 'Messages', tokens: 200, color: '', kind: 'used' },
+      { name: 'Reserve', tokens: 100, color: '', kind: 'buffer' },
+    ], { totalTokens: 200, rawMaxTokens: 1000, maxTokens: 900, percentage: 20 });
+    expect(contextSummary({ detailedContextUsage })).toEqual({
+      fraction: 0.2, percent: '20%', used: '200 / 1K', remaining: '700',
+    });
+  });
 });
 
 describe('contextBreakdown', () => {

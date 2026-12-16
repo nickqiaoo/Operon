@@ -19,9 +19,17 @@ test('mode picker and fast toggle are reachable when present', async ({ page }) 
     await expect(page.getByRole('menu')).toBeHidden()
   }
 
+  const thinking = page.getByTestId('chat-thinking-toggle').first()
   const fastBtn = page.getByTestId('chat-fast-toggle')
-  if ((await fastBtn.count()) > 0) {
-    await fastBtn.first().click()
+  await expect(fastBtn).toBeHidden()
+  if (await thinking.isVisible()) {
+    await thinking.click()
+    if (await fastBtn.isVisible()) {
+      const enabled = await fastBtn.getAttribute('aria-pressed')
+      await fastBtn.click()
+      await expect(fastBtn).toHaveAttribute('aria-pressed', enabled === 'true' ? 'false' : 'true')
+    }
+    await page.keyboard.press('Escape')
   }
 
   // Sanity: input still focused and accepts text after toggling.

@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { FormattedMessage } from 'react-intl';
 import { VscFolder } from 'react-icons/vsc';
-import { Package } from 'lucide-react';
+import { Lightbulb, Package, Target } from 'lucide-react';
 import { SkillIcon } from '@/components/icons/SkillIcon';
 import { cn } from '@/lib/utils';
 import { getFileIcon } from '@/components/FileIcon';
@@ -129,7 +129,9 @@ export function MentionPopup({
               <div key={`${kind}:${entry.path}`}>
                 {showGroupHeader && (
                   <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-                    {kind === 'plugin' ? (
+                    {kind === 'action' ? (
+                      <FormattedMessage id="editor.mention.actions" defaultMessage="Actions" />
+                    ) : kind === 'plugin' ? (
                       <FormattedMessage id="editor.mention.plugins" defaultMessage="Plugins" />
                     ) : kind === 'skill' ? (
                       <FormattedMessage id="editor.mention.skills" defaultMessage="Skills" />
@@ -149,16 +151,20 @@ export function MentionPopup({
                   data-testid="mention-option"
                   data-mention-kind={kind}
                   data-mention-path={entry.path}
+                  aria-pressed={entry.action?.active}
+                  disabled={entry.action?.disabled}
                   onClick={() => onSelect(entry)}
                   onMouseEnter={() => onHover(index)}
                   className={cn(
-                    'grid w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-colors',
-                    rightLabel ? 'grid-cols-[1rem_minmax(0,auto)_minmax(0,1fr)]' : 'grid-cols-[1rem_minmax(0,1fr)]',
+                    'grid w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-colors disabled:opacity-50',
+                    entry.action ? 'grid-cols-[1rem_auto_minmax(0,1fr)]' : rightLabel ? 'grid-cols-[1rem_minmax(0,auto)_minmax(0,1fr)]' : 'grid-cols-[1rem_minmax(0,1fr)]',
                     index === selectedIndex ? 'bg-muted/80 text-foreground' : 'hover:bg-row-hover text-foreground/80',
                   )}
                 >
                   <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                    {kind === 'plugin' ? (
+                    {entry.action ? (
+                      entry.action.id === 'goal' ? <Target className="size-4" /> : <Lightbulb className="size-4" />
+                    ) : kind === 'plugin' ? (
                       entry.appIcon ? (
                         <AppIcon src={entry.appIcon} className="size-4" />
                       ) : (
@@ -176,7 +182,7 @@ export function MentionPopup({
                   </span>
                   <span className="min-w-0 truncate leading-5 font-medium">{entry.name}</span>
                   {rightLabel && (
-                    <span className="min-w-0 truncate text-right text-[11px] leading-5 text-muted-foreground/70">
+                    <span className={cn("min-w-0 truncate leading-5 text-muted-foreground/70", entry.action ? "text-xs" : "text-right text-[11px]")}>
                       {rightLabel}
                     </span>
                   )}

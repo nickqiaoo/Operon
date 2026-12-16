@@ -85,6 +85,28 @@ describe('Codex permission modes', () => {
     })
   })
 
+  it('plans read-only, then implements with the selected permissions and effort', async () => {
+    const ctx = createRuntimeContext({ resolveBinary: () => '/mock/codex' })
+    ctx.shared('codex:accounts', () => ({ generation: 0, enterTurn: async () => () => {} }))
+    const session = new CodexRuntimeSession({ cwd: '/tmp', mode: 'approveForMe', effort: 'high' }, ctx)
+    const startTurn = vi.fn(async () => { throw Error('captured turn') })
+    const thread = async () => ({ thread: { id: 't' } })
+    Object.assign(session, { client: { startThread: thread, resumeThread: thread, retainThread: vi.fn(), startTurn } })
+    for (const planMode of [true, false]) {
+      const stream = session.send('Draft', { planMode })
+      await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow('captured turn')
+      expect(startTurn).toHaveBeenLastCalledWith(expect.objectContaining({
+        approvalsReviewer: 'auto_review',
+        collaborationMode: expect.objectContaining({
+          mode: planMode ? 'plan' : 'default',
+          settings: expect.objectContaining({ reasoning_effort: 'high' }),
+        }),
+        sandboxPolicy: { type: planMode ? 'readOnly' : 'workspaceWrite' },
+      }))
+      expect(session.state().currentModeId).toBe('approveForMe')
+    }
+  })
+
   it('maps plan mode to read-only permissions', () => {
     expect(resolveCodexModeConfig('plan')).toEqual({
       approvalMode: 'on-request',

@@ -1,13 +1,13 @@
 import { flushSync } from 'react-dom';
-import { ContextUsageIndicator } from '@/components/ai-elements/context';
+import { ContextUsageIndicator, type ContextSummary } from '@/components/ai-elements/context';
 import { canScheduleAt } from '@shared/scheduled-messages';
 import { scheduleText } from './schedule-messages';
 import { SchedulePicker, type SendTime } from './SchedulePicker';
 import { isMacPlatform } from '@/lib/shortcuts/accelerator';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { FormattedMessage, useIntl } from 'react-intl';
+import { useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
-import { ArrowUp, Ellipsis, Loader2, PaperclipIcon, Shield, Target, Zap } from 'lucide-react';
+import { ArrowUp, Lightbulb, Loader2, PaperclipIcon, Plus, Shield, Target, X } from 'lucide-react';
 import { SteerIcon } from '@/components/icons/SteerIcon';
 
 import {
@@ -34,9 +34,9 @@ import { ModelSelectorPanel, type DynamicModel } from './ModelSelectorPanel';
 import { ComposerOptionPicker } from './ComposerOptionPicker';
 import { ThinkingEffortPicker } from './ThinkingEffortPicker';
 import { useToolbarFit } from './useToolbarFit';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useMentionOverlay } from './useMentionOverlay';
-import type { ActiveMentionScope, FileEntry, MentionSearchScope } from '../hooks/useMentionSuggestions';
+import type { ActiveMentionScope, ComposerAction, FileEntry, MentionSearchScope } from '../hooks/useMentionSuggestions';
 import { useFileOpenHandler } from '@/lib/file-open-context';
 import { formatSlashCommandPrefix, useSlashCommand } from './useSlashCommand';
 import { SlashCommandPopup } from './SlashCommandPopup';
@@ -49,6 +49,7 @@ import {
 } from './AppMentionChips';
 import { hasComposerDraft } from './chatInputState';
 import { hasNativeComposer } from '@/lib/native-composer';
+import { composerModelTitle, composerModeSymbol } from '@/components/mobile/composer-labels';
 import { NativePromptComposer } from '@/components/mobile/NativeChatComposer';
 
 import { VoiceSlot, type VoiceBinding } from './VoiceChat';
@@ -85,11 +86,13 @@ interface ChatInputAreaProps {
   toggleFastMode: () => void;
   /** Whether the active provider supports thread goals (codex). */
   goalSupported?: boolean;
-  contextFraction?: number;
+  contextWindow?: ContextSummary;
   /** Whether goal mode is armed — the next sent message starts a goal. */
   goalArmed?: boolean;
   /** Toggle goal mode on/off (does not send). */
   onToggleGoal?: () => void;
+  planArmed?: boolean;
+  onTogglePlan?: () => void;
   slashCommands: SlashCommandItem[];
   /** Skills available to mention via `@`. */
   mentionSkills?: SlashCommandItem[];
@@ -124,8 +127,34 @@ interface ChatInputAreaProps {
   visible?: boolean;
 }
 
-function AttachmentButton({ compact = false }: { compact?: boolean }) {
+function AttachmentButton({ compact = false, actions }: {
+  compact?: boolean;
+  actions?: ComposerAction[];
+}) {
   const attachments = usePromptInputAttachments();
+  if (actions?.length) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <PromptInputButton data-composer-attach aria-label="Add" className={cn("shrink-0 rounded-full", compact ? "size-10" : "size-8")}>
+            <Plus className="size-5" />
+          </PromptInputButton>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" align="start" className="min-w-52 p-1.5">
+          <DropdownMenuItem className="h-11 gap-3 px-3" onSelect={() => attachments.openFileDialog()}>
+            <PaperclipIcon />Attach files
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {actions.map(action => (
+            <DropdownMenuCheckboxItem key={action.id} indicatorPosition="right" checked={action.active}
+              disabled={action.disabled} className="h-11 gap-3 pl-3" onSelect={action.toggle}>
+              {action.id === 'goal' ? <Target /> : <Lightbulb />}{action.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
   return (
     <PromptInputButton
       // Marked so the mobile touch handlers leave this button's native tap
@@ -216,9 +245,11 @@ export function ChatInputArea({
   currentServiceTier,
   toggleFastMode,
   goalSupported = false,
-  contextFraction,
+  contextWindow,
   goalArmed = false,
   onToggleGoal,
+  planArmed = false,
+  onTogglePlan,
   slashCommands,
   mentionSkills,
   botManaged = false,
@@ -244,6 +275,28 @@ export function ChatInputArea({
   const [sendTime, setSendTime] = useState<SendTime | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const localMentions = useFileOpenHandler() !== null;
+  const actions = useMemo(() => {
+    const items: ComposerAction[] = [];
+    if (goalSupported && onToggleGoal) items.push({
+      id: 'goal', active: goalArmed, toggle: onToggleGoal, disabled: isGenerating,
+      label: intl.formatMessage({ id: 'editor.input.goal', defaultMessage: 'Goal' }),
+      description: goalArmed
+        ? intl.formatMessage({ id: 'editor.input.goalDisable', defaultMessage: 'Turn off goal mode' })
+        : intl.formatMessage({ id: 'editor.input.goalEnable', defaultMessage: 'Set a goal to work toward' }),
+    });
+    if (onTogglePlan) items.push({
+      id: 'plan', active: planArmed, toggle: onTogglePlan, disabled: isGenerating,
+      label: intl.formatMessage({ id: 'editor.input.plan', defaultMessage: 'Plan' }),
+      description: planArmed
+        ? intl.formatMessage({ id: 'editor.input.planDisable', defaultMessage: 'Turn off plan mode' })
+        : intl.formatMessage({ id: 'editor.input.planEnable', defaultMessage: 'Make a plan before implementing' }),
+    });
+    return items;
+  }, [intl, goalSupported, goalArmed, onToggleGoal, planArmed, onTogglePlan, isGenerating]);
+  const activeAction = actions.find(action => action.active);
+  const actionPlaceholder = goalArmed
+    ? intl.formatMessage({ id: 'editor.input.goalPlaceholder', defaultMessage: 'Describe your goal and how to measure success…' })
+    : planArmed ? intl.formatMessage({ id: 'editor.input.planPlaceholder', defaultMessage: 'Describe the task you want to plan…' }) : undefined;
   const [selectedAppMentions, setSelectedAppMentions] = useState<AppMentionItem[]>([]);
   const [pendingTabScope, setPendingTabScope] = useState<{ chipPath: string; scope: MentionSearchScope } | null>(null);
   const [activeScope, setActiveScope] = useState<ActiveMentionScope | null>(null);
@@ -348,7 +401,9 @@ export function ChatInputArea({
   } = useMentionOverlay({
     input,
     setInput,
-    enabled: localMentions && visible,
+    enabled: visible,
+    localMentions,
+    actions: floating ? undefined : actions,
     skills: mentionSkills,
     selectedSkillNames,
     activeScope,
@@ -403,7 +458,7 @@ export function ChatInputArea({
   // Only offered when it can be taken with a key: not on the phone composer, not
   // while a reply runs (it would answer a turn that is about to change), and not
   // over a draft or an open / or @ menu or pending Tab scope, which own Tab.
-  const activeSuggestion = !compactWhenIdle && !isGenerating && !input && !mention.isOpen && !slashCommand.isOpen && !pendingTabScope && !activeScope
+  const activeSuggestion = !activeAction && !compactWhenIdle && !isGenerating && !input && !mention.isOpen && !slashCommand.isOpen && !pendingTabScope && !activeScope
     ? promptSuggestion
     : null;
 
@@ -653,15 +708,9 @@ export function ChatInputArea({
   const modeLabel = modeOptions[currentModeIndex]?.label ?? currentMode;
   const toolsRef = useRef<HTMLDivElement>(null);
   const fold = useToolbarFit(toolsRef, [
-    botManaged, floating, selectedModel?.label, modeLabel, thinkingLabel, !!fastOption, goalSupported, contextFraction != null,
+    botManaged, floating, selectedModel?.label, modeLabel, thinkingLabel, !!fastOption, fastEnabled, activeAction?.label, contextWindow != null,
   ].join('|'));
-  const fastLabel = intl.formatMessage({ id: 'editor.input.fast', defaultMessage: 'Fast' });
-  const goalLabel = intl.formatMessage({ id: 'editor.input.goalMode', defaultMessage: 'Goal mode' });
-  const goalTitle = goalArmed
-    ? intl.formatMessage({ id: 'editor.input.goalOn', defaultMessage: 'Goal mode on — your next message starts a goal. Click to turn off.' })
-    : intl.formatMessage({ id: 'editor.input.goalOff', defaultMessage: 'Turn on goal mode — your next message starts a goal the agent pursues.' });
-  const showFast = !botManaged && !!fastOption;
-  const fastDisabled = isGenerating && !canEditTurnSettings;
+  const effortOptions = selectedModel?.hasThinking ? thinkingEffortOptions : [];
   const modeDescription = modeOptions[currentModeIndex]?.description;
   const modeButtonClass = permissionModeColors(currentMode, currentModeIndex).button;
   const steerLabel = steerPending
@@ -689,12 +738,12 @@ export function ChatInputArea({
     selectedSkillCount: selectedSkills.length + selectedAppMentions.length,
     hasPendingContext,
   });
-  const composerCompact = compactWhenIdle && !mobileKeyboardOpen && !mobileActionExpanded && !hasDraft && !mention.isOpen && !slashCommand.isOpen;
+  const composerCompact = compactWhenIdle && !mobileKeyboardOpen && !mobileActionExpanded && !activeAction && !hasDraft && !mention.isOpen && !slashCommand.isOpen;
   const compactStopVisible = composerCompact && isGenerating;
   // Steer only shows once there is something to send; while it shows it is the
   // primary action and Stop steps back to ghost, so only one button is filled.
   const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0);
-  const voiceReady = !!voice && visible && !hasDraft && !isGenerating && !showSteer && !sendTime && !goalArmed && !changingEnvironment;
+  const voiceReady = !!voice && visible && !hasDraft && !isGenerating && !showSteer && !sendTime && !activeAction && !changingEnvironment;
   const submitVariant = showSteer ? 'ghost' : 'brand';
   const submitDisabled = changingEnvironment || availableModels.length === 0 || (!hasDraft && !isGenerating);
   const submitTitle = availableModels.length === 0
@@ -715,7 +764,7 @@ export function ChatInputArea({
         active={visible}
         value={input}
         onChange={(text, cursor) => { setInput(text); setCursorPos(cursor); setMentionCursor(cursor); }}
-        placeholder="Ask anything…"
+        placeholder={actionPlaceholder ?? "Ask anything…"}
         disabled={changingEnvironment || availableModels.length === 0}
         running={isGenerating}
         // Goal mode can turn a send down (attachments, a goal already starting) and keep the draft.
@@ -732,6 +781,8 @@ export function ChatInputArea({
             title: item.name,
             subtitle: (item.kind ?? 'file') === 'file' ? mention.getRelativePath(item) : (item.description ?? ''),
           })) : []}
+        modelTitle={composerModelTitle(selectedModel?.label || model || 'Model')}
+        contextWindow={contextWindow}
         menuTitle={[selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
         menu={[
           { id: 'models', title: selectedModel ? `Model: ${selectedModel.label}` : 'Model', symbol: 'model', children: availableModels.map((item) => ({ id: `model:${item.id}`, title: item.label, selected: item.id === model, disabled: settingsDisabled })) },
@@ -744,9 +795,9 @@ export function ChatInputArea({
             })),
           }] : []),
           ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: botManaged || (isGenerating && !canEditTurnSettings) })) }] : []),
-          ...(modeOptions.length > 0 ? [{ id: 'mode', title: `Mode: ${modeLabel}`, symbol: 'mode', children: modeOptions.map((option) => ({ id: `mode:${option.value}`, title: option.label, selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
+          ...(modeOptions.length > 0 ? [{ id: 'mode', title: `Mode: ${modeLabel}`, symbol: 'mode', children: modeOptions.map((option, index) => ({ id: `mode:${option.value}`, title: option.label, symbol: composerModeSymbol(option.value, index), selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
           ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: botManaged || (isGenerating && !canEditTurnSettings) }] : []),
-          ...(goalSupported ? [{ id: 'goal', title: 'Goal mode', symbol: 'goal', selected: goalArmed, disabled: isGenerating }] : []),
+          ...actions.map(action => ({ id: action.id, title: action.label, symbol: action.id === 'plan' ? 'thinking' : 'goal', selected: action.active, disabled: action.disabled })),
         ]}
         onAction={(action) => {
           if (action.startsWith('model:')) setModel(action.slice(6));
@@ -763,11 +814,31 @@ export function ChatInputArea({
           } else if (action.startsWith('thinking:')) setThinkingEffort(action.slice(9));
           else if (action.startsWith('mode:')) setMode(action.slice(5));
           else if (action === 'fast') toggleFastMode();
-          else if (action === 'goal') onToggleGoal?.();
+          else if (action.startsWith('dismiss:')) {
+            if (activeAction?.id === action.slice(8)) activeAction.toggle();
+          } else actions.find(item => item.id === action && !item.disabled)?.toggle();
         }}
       />
     </PromptInput>;
   }
+
+  const actionBadge = activeAction && (
+    <PromptInputButton
+      data-testid={`chat-${activeAction.id}-toggle`}
+      onMouseDown={event => event.preventDefault()}
+      onClick={activeAction.toggle}
+      aria-label={activeAction.description}
+      title={activeAction.description}
+      className={cn(
+        "shrink-0 rounded-full bg-brand/10 text-xs font-medium text-brand hover:bg-brand/15 hover:text-brand",
+        floating ? "h-7 gap-1 has-[>svg]:px-2" : "h-8 gap-1.5"
+      )}
+    >
+      {activeAction.id === 'goal' ? <Target className="size-4" /> : <Lightbulb className="size-4" />}
+      {!floating && activeAction.label}
+      <X className="size-3 opacity-75" strokeWidth={2.5} />
+    </PromptInputButton>
+  );
 
   return (
     <PromptInput
@@ -835,7 +906,7 @@ export function ChatInputArea({
             composerCompact ? "min-h-12 items-center py-1 pl-1 pr-3" : "min-h-[60px] items-start px-3 pt-2 pb-1.5"
           )}
         >
-          {composerCompact && <AttachmentButton compact />}
+          {composerCompact && <AttachmentButton compact actions={floating ? actions : undefined} />}
           <AppMentionChips
             items={selectedAppMentions}
             activeScopePath={activeScope?.chipPath}
@@ -889,7 +960,7 @@ export function ChatInputArea({
               onSelect={handleSelect}
               onScroll={handleTextareaScroll}
               value={input}
-              placeholder={scopedPlaceholder ?? activeSuggestion ?? messagePlaceholder ?? (composerCompact ? compactPlaceholder : fullPlaceholder)}
+              placeholder={scopedPlaceholder ?? actionPlaceholder ?? activeSuggestion ?? messagePlaceholder ?? (composerCompact ? compactPlaceholder : fullPlaceholder)}
               aria-description={activeSuggestion ? 'Suggested prompt. Press Tab to use it.' : undefined}
               className={cn(
                 "relative z-10 self-stretch resize-none field-sizing-content bg-transparent p-0 text-base leading-6",
@@ -952,8 +1023,8 @@ export function ChatInputArea({
           floating && !composerCompact && "max-h-16"
         )}
       >
-        <PromptInputTools ref={toolsRef} className={cn("min-w-0 flex-1 overflow-hidden", fold >= 6 && "gap-0.5 [&_button]:!px-1.5")} data-fold={fold}>
-          <AttachmentButton />
+        <PromptInputTools ref={toolsRef} className={cn("min-w-0 flex-1 overflow-hidden", fold >= 4 && "gap-0.5 [&_button]:!px-1.5")} data-fold={fold}>
+          <AttachmentButton actions={floating ? actions : undefined} />
 
           {!botManaged && (
             <ModelSelectorPanel
@@ -966,20 +1037,23 @@ export function ChatInputArea({
               onOpen={onOpenModelPicker}
               buttonClassName={btnCn}
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
-              iconOnly={fold >= 5}
+              iconOnly={fold >= 3}
             />
           )}
 
-          {!botManaged && selectedModel?.hasThinking && thinkingEffortOptions.length > 0 && (
+          {floating && actionBadge}
+
+          {!botManaged && (effortOptions.length > 0 || fastOption) && (
             <ThinkingEffortPicker
-              options={thinkingEffortOptions}
+              options={effortOptions}
+              fast={fastOption ? { enabled: fastEnabled, toggle: toggleFastMode, description: fastOption.description } : undefined}
               value={thinkingEffort}
               onChange={setThinkingEffort}
               open={openPicker === 'thinking'}
               onOpenChange={(next) => setOpenPicker((cur) => (next ? 'thinking' : cur === 'thinking' ? null : cur))}
               disabled={isGenerating && !canEditTurnSettings}
               buttonClassName={btnCn}
-              iconOnly={fold >= 4}
+              iconOnly={fold >= 2}
             />
           )}
 
@@ -997,91 +1071,16 @@ export function ChatInputArea({
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}
               buttonClassName={cn(btnCn, modeButtonClass)}
             >
-              {(!floating || fold >= 3) && <Shield aria-hidden="true" className={cn("size-3.5", fold < 3 && "@min-[400px]:hidden")} />}
+              {(!floating || fold >= 1) && <Shield aria-hidden="true" className={cn("size-3.5", fold < 1 && "@min-[400px]:hidden")} />}
               {/* Whole or icon only, never cut: the button's aria-label carries the mode either way. */}
-              <span className={cn("whitespace-nowrap", !floating && "@max-[400px]:sr-only", fold >= 3 && "sr-only")}>
+              <span className={cn("whitespace-nowrap", !floating && "@max-[400px]:sr-only", fold >= 1 && "sr-only")}>
                 {modeLabel}
               </span>
             </ComposerOptionPicker>
           )}
 
-          {showFast && fold < 2 && (
-            <PromptInputButton
-              data-testid="chat-fast-toggle"
-              onClick={toggleFastMode}
-              disabled={fastDisabled}
-              size="sm"
-              className={cn(
-                btnCn,
-                fastEnabled
-                  ? 'bg-status-warn/10 text-status-warn hover:bg-status-warn/15'
-                  : ''
-              )}
-              aria-label={fastLabel}
-              aria-pressed={fastEnabled}
-              title={fastOption?.description}
-            >
-              <Zap className="size-3.5" />
-              <span className={cn("@max-[440px]:sr-only", fold >= 1 && "sr-only")}>{fastLabel}</span>
-            </PromptInputButton>
-          )}
-
-          {goalSupported && fold < 2 && (
-            <PromptInputButton
-              data-testid="chat-goal-toggle"
-              type="button"
-              onClick={onToggleGoal}
-              disabled={isGenerating}
-              aria-pressed={goalArmed}
-              size="sm"
-              className={cn(
-                btnCn,
-                goalArmed
-                  ? 'bg-tint/10 text-tint hover:bg-tint/15 hover:text-tint'
-                  : ''
-              )}
-              aria-label={goalLabel}
-              title={goalTitle}
-            >
-              <Target aria-hidden="true" className="size-3.5" />
-              <span className={cn("@max-[440px]:sr-only", fold >= 1 && "sr-only")}>
-                <FormattedMessage id="editor.input.goal" defaultMessage="Goal" />
-              </span>
-            </PromptInputButton>
-          )}
-
-          {/* Out of room: Fast and Goal stay one click away instead of being clipped. */}
-          {fold >= 2 && (showFast || goalSupported) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <PromptInputButton
-                  data-testid="chat-toolbar-more"
-                  size="sm"
-                  className={cn(btnCn, (fastEnabled && showFast) || goalArmed ? 'text-tint' : '')}
-                  aria-label={intl.formatMessage({ id: 'editor.input.more', defaultMessage: 'More options' })}
-                  title={intl.formatMessage({ id: 'editor.input.more', defaultMessage: 'More options' })}
-                >
-                  <Ellipsis className="size-3.5" />
-                </PromptInputButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="min-w-44">
-                {showFast && (
-                  <DropdownMenuCheckboxItem data-testid="chat-fast-toggle" checked={fastEnabled} disabled={fastDisabled}
-                    onSelect={(event) => { event.preventDefault(); toggleFastMode(); }} title={fastOption?.description}>
-                    <Zap className="size-3.5" />{fastLabel}
-                  </DropdownMenuCheckboxItem>
-                )}
-                {goalSupported && (
-                  <DropdownMenuCheckboxItem data-testid="chat-goal-toggle" checked={goalArmed} disabled={isGenerating}
-                    onSelect={(event) => { event.preventDefault(); onToggleGoal?.(); }} title={goalTitle}>
-                    <Target className="size-3.5" />{goalLabel}
-                  </DropdownMenuCheckboxItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-
-          {contextFraction != null && fold < 7 && <ContextUsageIndicator fraction={contextFraction} />}
+          {!floating && actionBadge}
+          {contextWindow && fold < 5 && <ContextUsageIndicator fraction={contextWindow.fraction} details={floating ? contextWindow : undefined} />}
         </PromptInputTools>
         <div className="flex shrink-0 items-center gap-1.5">
           {voice && visible && <VoiceSlot {...voice} showTrigger={voiceReady} thinking={isGenerating} />}

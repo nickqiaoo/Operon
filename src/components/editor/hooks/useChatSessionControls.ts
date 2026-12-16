@@ -10,8 +10,7 @@ type ModeOption = {
 }
 
 export function useChatSessionControls({
-  providerId,
-  selectedModelProviderId,
+  exitPlan,
   addToolApprovalResponse,
   currentTabChatId,
   currentDbChatId,
@@ -23,8 +22,7 @@ export function useChatSessionControls({
   saveTurnSettings = false,
   modeOptions,
 }: {
-  providerId?: string
-  selectedModelProviderId?: string
+  exitPlan: () => void
   addToolApprovalResponse: (input: { id: string; approved: boolean; reason?: string }) => PromiseLike<void> | void
   currentTabChatId?: number
   currentDbChatId?: number
@@ -65,11 +63,7 @@ export function useChatSessionControls({
       if (outcome === 'deny') {
         await addToolApprovalResponse({ id, approved: false })
       } else {
-        const executionMode = modeOptions.find((option) => option.value.toLowerCase() !== 'plan')?.value
-        if (executionMode) {
-          setMode(executionMode)
-          chatBodyRef.current.modeId = executionMode
-        }
+        exitPlan()
         sendMessage({ text: 'Implement the plan.' })
       }
       return true
@@ -96,14 +90,10 @@ export function useChatSessionControls({
     }
   }, [
     addToolApprovalResponse,
-    chatBodyRef,
     currentDbChatId,
     currentTabChatId,
-    modeOptions,
-    providerId,
-    selectedModelProviderId,
+    exitPlan,
     sendMessage,
-    setMode,
   ])
 
   const handleSetModel = useCallback((id: string) => {

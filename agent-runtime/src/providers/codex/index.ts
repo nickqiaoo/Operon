@@ -101,6 +101,7 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
         followup: true,
         sessionResume: true,
         goal: true,
+        planMode: true,
         sideChat: true,
         // Mid-turn switches go through `turn/settings/update` (see `CodexRuntimeSession.set`).
         dynamicSwitch: true,

@@ -11,7 +11,16 @@ import { sameNode } from '@/lib/chat-ref';
 import { useChatNodeId } from '@/lib/chat-api-context';
 import type { SlashCommandItem } from '../hooks/useModelManagement';
 
-export type MentionEntryKind = 'plugin' | 'skill' | 'app-resource' | 'file';
+export interface ComposerAction {
+  id: 'goal' | 'plan';
+  label: string;
+  description: string;
+  active: boolean;
+  disabled: boolean;
+  toggle: () => void;
+}
+
+export type MentionEntryKind = 'action' | 'plugin' | 'skill' | 'app-resource' | 'file';
 
 export interface MentionSearchScope {
   /** MCP app runtime id passed to `appAction(appId, 'search', ...)` */
@@ -32,6 +41,7 @@ export interface ActiveMentionScope {
 
 export interface FileEntry {
   kind?: MentionEntryKind;
+  action?: ComposerAction;
   name: string;
   path: string;
   isDirectory: boolean;
@@ -109,6 +119,8 @@ export function parseMentionSearchItems(
 }
 
 export interface UseMentionSuggestionsOptions {
+  actions?: ComposerAction[];
+  localMentions?: boolean;
   skills?: SlashCommandItem[];
   selectedSkillNames?: ReadonlySet<string>;
   activeScope?: ActiveMentionScope | null;
@@ -121,7 +133,7 @@ export function useMentionSuggestions(
   enabled: boolean,
   options: UseMentionSuggestionsOptions = {},
 ) {
-  const { skills = NO_SKILLS, selectedSkillNames, activeScope = null, onExitScope } = options;
+  const { actions, localMentions = true, skills = NO_SKILLS, selectedSkillNames, activeScope = null, onExitScope } = options;
   const [mentionState, setMentionState] = useState<MentionState>({
     isOpen: false,
     query: '',
@@ -223,7 +235,7 @@ export function useMentionSuggestions(
   // Mode 1: top-level @ (Plugins, Skills on non-empty query, Workspace files)
   const trimmedQuery = mentionState.query.trim();
   const query = useDebouncedValue(trimmedQuery, trimmedQuery.length > 0 ? MENTION_SEARCH_DEBOUNCE_MS : 0);
-  const topLevelOpen = enabled && !activeScope && mentionState.isOpen;
+  const topLevelOpen = enabled && localMentions && !activeScope && mentionState.isOpen;
   const filesActive = topLevelOpen && !!workspacePath;
   const useGlobalSearch = query.length > 0 && !query.includes('/');
   const { dirPath, filter } = resolveDirectoryQuery(workspacePath ?? '', query);
@@ -358,8 +370,13 @@ export function useMentionSuggestions(
 
   const suggestions = useMemo<FileEntry[]>(() => {
     if (activeScope) return scopedSearch.data ?? NO_ENTRIES;
-    return [...pluginEntries, ...skillEntries, ...paths];
-  }, [activeScope, scopedSearch.data, pluginEntries, skillEntries, paths]);
+    const shortcuts = actions?.filter(action => matchRank(trimmedQuery.toLowerCase(), action.id, action.label))
+      .map((action): FileEntry => ({
+        kind: 'action', action, name: action.label, description: action.description,
+        path: action.id, isDirectory: false,
+      })) ?? [];
+    return [...shortcuts, ...pluginEntries, ...skillEntries, ...paths];
+  }, [activeScope, scopedSearch.data, actions, trimmedQuery, pluginEntries, skillEntries, paths]);
 
   useEffect(() => {
     if (selectedIndex >= suggestions.length) {

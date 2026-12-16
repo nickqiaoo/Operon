@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BrainIcon } from 'lucide-react';
+import { BrainIcon, Zap } from 'lucide-react';
 
 import { PromptInputButton } from '@/components/ai-elements/prompt-input';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
@@ -15,6 +15,7 @@ interface EffortOption {
 
 interface ThinkingEffortPickerProps {
   options: EffortOption[];
+  fast?: { enabled: boolean; toggle: () => void; description?: string };
   value: string;
   onChange: (value: string) => void;
   open: boolean;
@@ -40,6 +41,7 @@ const alongThumbPath = (fraction: number) =>
  */
 export function ThinkingEffortPicker({
   options,
+  fast,
   value,
   onChange,
   open,
@@ -54,7 +56,8 @@ export function ThinkingEffortPicker({
   const [draftIndex, setDraftIndex] = useState(committedIndex);
   useEffect(() => setDraftIndex(committedIndex), [committedIndex]);
 
-  const label = options[committedIndex]?.label ?? value;
+  const label = options[committedIndex]?.label ?? 'Fast';
+  const title = options.length ? `Thinking level: ${label}` : 'Fast mode';
   const draftLabel = options[draftIndex]?.label ?? label;
   const last = options.length - 1;
 
@@ -62,15 +65,15 @@ export function ThinkingEffortPicker({
     <PromptInputButton
       data-composer-dismiss-keyboard
       data-testid="chat-thinking-toggle"
-      aria-label={`Thinking level: ${label}`}
+      aria-label={title}
       aria-haspopup="dialog"
       aria-expanded={open}
-      title={`Thinking level: ${label}`}
+      title={title}
       disabled={disabled}
       onClick={isMobile ? () => onOpenChange(!open) : undefined}
       className={buttonClassName}
     >
-      <BrainIcon className="size-3.5" />
+      {options.length ? <BrainIcon className="size-3.5" /> : <Zap className={cn("size-3.5", fast?.enabled && "fill-current text-brand")} />}
       {/* Drops before the model name does (see ModelSelectorPanel). */}
       <span className={cn(!isMobile && '@max-[380px]:sr-only', iconOnly && 'sr-only')}>{label}</span>
     </PromptInputButton>
@@ -78,8 +81,27 @@ export function ThinkingEffortPicker({
 
   const body = (
     <div className="flex flex-col gap-2.5" data-composer-dismiss-keyboard>
-      <span data-testid="chat-thinking-level" className="text-center text-sm font-semibold text-brand">{draftLabel}</span>
-      <Slider
+      <div className="relative text-center text-sm font-semibold text-brand">
+        {fast && (
+          <button
+            type="button"
+            data-testid="chat-fast-toggle"
+            aria-label="Fast mode"
+            aria-pressed={fast.enabled}
+            title={fast.enabled ? 'Turn off Fast mode' : fast.description || 'Turn on Fast mode'}
+            disabled={disabled}
+            onClick={fast.toggle}
+            className={cn(
+              "absolute -left-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              fast.enabled ? "bg-brand/10 text-brand hover:bg-brand/15" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            )}
+          >
+            <Zap className={cn("size-4", fast.enabled && "fill-current")} />
+          </button>
+        )}
+        <span data-testid="chat-thinking-level">{draftLabel}</span>
+      </div>
+      {options.length > 0 && <Slider
         aria-label="Thinking level"
         min={0}
         max={Math.max(last, 1)}
@@ -114,7 +136,7 @@ export function ThinkingEffortPicker({
             ))}
           </span>
         }
-      />
+      />}
       {options.length > 1 && (
         <div className="flex justify-between px-1 text-xs text-muted-foreground">
           <span>{options[0].label}</span>
@@ -128,7 +150,7 @@ export function ThinkingEffortPicker({
     return (
       <>
         {trigger}
-        <MobileSheet open={open} onClose={() => onOpenChange(false)} title="Thinking level" bodyClassName="px-4 pb-6 pt-1">
+        <MobileSheet open={open} onClose={() => onOpenChange(false)} title={options.length ? "Thinking level" : "Fast mode"} bodyClassName="px-4 pb-6 pt-1">
           {body}
         </MobileSheet>
       </>
@@ -143,7 +165,7 @@ export function ThinkingEffortPicker({
         align="start"
         sideOffset={6}
         collisionPadding={8}
-        aria-label="Thinking level"
+        aria-label={options.length ? "Thinking level" : "Fast mode"}
         // Returning focus to the pill paints its focus ring after a mouse pick.
         onCloseAutoFocus={(event) => event.preventDefault()}
         className="w-64 max-w-[calc(100vw-1rem)] p-3"

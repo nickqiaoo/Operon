@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useIntl } from 'react-intl'
 import { toast, Toaster } from 'sonner'
 import { KeyRound, Loader2, Monitor, LogOut, RefreshCw, Github } from 'lucide-react'
@@ -7,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { OperonMark } from './OperonMark'
 import { ConnectionStrip, DETAILED_GUIDE_URL } from './LandingIntro'
 import { hasNativeTabBar, isNativeApp, NativeShell } from '@/lib/native'
+import { MobileStartup } from '@/components/mobile/MobileStartup'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { useThemeStore, applyTheme } from '@/stores/theme-store'
@@ -36,6 +38,8 @@ import { resetNodeScopedCaches } from '@/lib/node-cache-reset'
 import { syncAnalyticsIdentity } from '@/lib/analytics'
 import { MachineActionsContext, type PairMachineRequest } from './MachineSwitcher'
 import { hasRemotePairing } from '@/lib/e2ee/device-store'
+import { syncDevicePairings } from '@/lib/e2ee/introductions'
+import { delegationKeys, delegationMachinesQuery } from '@/lib/delegation-queries'
 import { nodeRequiresPairing } from '@/lib/e2ee/node-mode'
 import { SecurePairingCard } from './SecurePairingCard'
 import { E2EE_PAIRING_REQUIRED_EVENT } from '@/lib/e2ee/secure-fetch'
@@ -66,6 +70,7 @@ async function pairingRequired(nodeId: string): Promise<boolean> {
  */
 export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const intl = useIntl()
+  const mobile = useIsMobile()
   const [phase, setPhase] = useState<Phase>('loading')
   const [nodes, setNodes] = useState<WebNode[]>([])
   const [loadingNodes, setLoadingNodes] = useState(false)
@@ -84,13 +89,13 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const signedInWith = getAuthProvider()
 
   // Reloading to switch machines replaces the web document, but the native
-  // bars survive it. Only the ready app owns visible navigation.
-  const ready = phase === 'ready'
+  // bars survive it. Leave them in place across the phone startup handoff.
+  const phoneShell = mobile && (phase === 'loading' || phase === 'ready')
   useEffect(() => {
-    if (ready || !hasNativeTabBar()) return
+    if (phoneShell || !hasNativeTabBar()) return
     void NativeShell.setTabBarVisible({ visible: false }).catch(() => {})
     void NativeShell.setTopBar({ mode: 'hidden', title: '', unread: false, interactive: false }).catch(() => {})
-  }, [ready])
+  }, [phoneShell])
 
   // The login/picker phases render WITHOUT mounting <App/>, so App's own theme
   // effect never runs there. Apply the theme here so every gate phase honors the
@@ -316,7 +321,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
         onSignOut: logout,
         onPairMachine: setPairingOther,
       }}>
-        <DirectRouteSync />
+        <MachineSync />
         {children}
         {pairingOther && (
           <div className="fixed inset-0 z-50 overflow-auto bg-background">
@@ -389,7 +394,12 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     )
   }
 
-  // loading / picker — a quiet centered card.
+  // Let the phone navigate while we establish routing. Keep machine-scoped
+  // stores, streams and conversation data unmounted until the transport is ready.
+  if (mobile && phase === 'loading') {
+    return <>{gateToaster}<MobileStartup /></>
+  }
+
   return (
     <>
       {gateToaster}
@@ -922,8 +932,24 @@ function AppleMark({ className }: { className?: string }) {
   )
 }
 
-/** Keeps the selected machine's direct address (Tailscale) current for secure-fetch. Renders nothing. */
-function DirectRouteSync() {
+/** Pair the other available machines after entry. A slow peer never holds up the first screen. */
+function MachineSync() {
   useDirectInfoSync(getSelectedNodeId())
+  const client = useQueryClient()
+  const { data } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
+  const machines = data?.machines ?? []
+  const online = machines.filter(machine => machine.online)
+  useQuery({
+    queryKey: ['device-introductions', getSelectedNodeId(), online.map(m => [m.nodeId, m.paired])],
+    enabled: online.length > 0 && (isAccountless() || online.some(m => m.paired === false)),
+    queryFn: async ({ signal }) => {
+      const changed = await syncDevicePairings(online, signal)
+      if (changed) void client.invalidateQueries({ queryKey: delegationKeys.machines() })
+      return changed
+    },
+    retry: false,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
   return null
 }

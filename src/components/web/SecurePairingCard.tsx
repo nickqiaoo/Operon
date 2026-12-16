@@ -133,7 +133,7 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
           <div>
             <h1 className="text-sm font-medium">Securely pair this device</h1>
             <p className="mt-1 text-xs text-muted-foreground">
-              Open Remote settings on {nodeLabel}, create a pairing code, then scan it here.
+              Scan a pairing code from Remote settings on {nodeLabel}. Trusted machines that allow access will pair automatically.
             </p>
           </div>
         </div>

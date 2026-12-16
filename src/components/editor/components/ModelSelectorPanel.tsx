@@ -184,7 +184,7 @@ export function ModelSelectorPanel({
     >
       <ModelIcon model={selectedModel?.id ?? ''} provider={selectedModel?.provider} size={14} />
       {/* Whole or not at all: as the composer narrows, the toolbar drops labels
-          in steps (Fast/Goal 440 → Mode 400 → Thinking 380 → this, last) rather
+          in steps (Mode 400 → Thinking 380 → this, last) rather
           than ellipsizing the model name. */}
       <span className={cn('whitespace-nowrap', isMobile ? '@max-[460px]:hidden' : '@max-[345px]:hidden', iconOnly && 'hidden')}>
         {selectedModel?.label ?? intl.formatMessage({ id: 'editor.model.selectPlaceholder', defaultMessage: 'Select model...' })}

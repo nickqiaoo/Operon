@@ -20,7 +20,8 @@ import {
   answerPairingClaim, cancelPairingCode, joinWithPairingCode, pairingCodeStatus, receivePeerSync, schedulePeerSync, startPairingCode,
 } from '../services/machine-pairing.js'
 import { listMachinePeers, revokePeer } from '../services/machine-peers.js'
-import { getDirectLinkStatus, setBrokerEnabled, setDirectLinkSettings, setPeerMode } from '../services/direct-link.js'
+import { getDirectLinkStatus, ownPhoneAddress, setBrokerEnabled, setDirectLinkSettings, setPeerMode } from '../services/direct-link.js'
+import { offerDeviceIntroduction } from '../services/remote-e2ee.js'
 import { startSaasRuntime, stopSaasRuntime } from '../services/saas-runtime.js'
 import { trustedDelegationTunnel } from '../services/delegation-tunnel.js'
 import { createNodeEnrollmentCode, joinWithNodeEnrollmentCode, leaveAccount, nodeAccountStatus } from '../services/node-enrollment.js'
@@ -75,6 +76,19 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
     const encoded = c.req.header(DELEGATION_SOURCE_LABEL_HEADER)
     return { id: value.data, label: encoded ? Buffer.from(encoded, 'base64').toString('utf8') : undefined }
   }
+
+  app.post('/device-introduction', async c => {
+    source(c)
+    const { deviceId, label, publicKey, directOnly } = z.object({
+      deviceId: z.string().uuid(), label: z.string().trim().min(1).max(150),
+      publicKey: z.string().length(44), directOnly: z.boolean(),
+    }).strict().parse(await c.req.json())
+    const direct = ownPhoneAddress()
+    if (directOnly && !direct) return c.json({ error: 'direct_required' }, 409)
+    const offer = offerDeviceIntroduction(c.req.raw, deviceId, label, Buffer.from(publicKey, 'base64'), () => host.accepting())
+    if (!offer) return c.json({ error: 'introduction_denied' }, 403)
+    return c.json({ ...offer, ...(direct ? { direct } : {}) })
+  })
 
   app.get('/catalog', async (c) => {
     source(c)

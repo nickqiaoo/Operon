@@ -143,6 +143,8 @@ export interface ProviderFeatures {
   checkpoint?: boolean
   /** Provider supports a persisted thread goal (set/get/clear + autonomous pursuit). */
   goal?: boolean
+  /** Supports per-turn planning independently of the permission preset. */
+  planMode?: boolean
   /**
    * Provider honours `RuntimeSessionParams.forkFrom`, so a session can branch off
    * another one's history. Gates the side chat UI — without a real fork the only
@@ -336,6 +338,8 @@ export type AgentInput = string | Exclude<UserModelMessage['content'], string>
 
 export interface SendOptions {
   signal?: AbortSignal
+  /** Codex collaboration for this turn only. */
+  planMode?: boolean
 }
 
 export interface InjectOptions {

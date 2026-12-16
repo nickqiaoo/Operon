@@ -193,7 +193,7 @@ async function pairDevice(): Promise<void> {
       let answer: string
       try {
         const signal = AbortSignal.timeout(Math.max(0, code.expiresAt - Date.now()))
-        answer = await terminal.question(`Approve ${device} (${pairing.mobileFingerprint})? [y/N] `, { signal })
+        answer = await terminal.question(`Approve ${device} (${pairing.mobileFingerprint}) on this machine and trusted machines that allow access? [y/N] `, { signal })
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') throw new CliError(expired)
         throw error
