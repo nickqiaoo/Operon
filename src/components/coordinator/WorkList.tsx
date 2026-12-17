@@ -245,7 +245,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
   const unconfirmed = pending?.status === "unconfirmed"
   const pendingAction = pending?.input.action
   const showActions = sending || (!offline && !unconfirmed && canStop)
-  const source = item.worker === "private" || item.dispatchedByBot ? intl.formatMessage({ id: "bots.activityPrivate", defaultMessage: "Private chat" })
+  const source = item.worker === "private" || item.dispatchedByBot ? intl.formatMessage({ id: "bots.activityBackgroundTask", defaultMessage: "Background task" })
     : item.worker === "scheduled" ? intl.formatMessage({ id: "bots.scheduled", defaultMessage: "Scheduled" })
     : item.worker === "webhook" ? "Webhook"
     : item.sourceLabel ?? repo ?? intl.formatMessage({ id: "bots.assigned", defaultMessage: "Assigned work" })

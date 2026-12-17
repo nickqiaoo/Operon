@@ -15,6 +15,7 @@
 - Replaced the in-repo `packages/site-adapters` workspace package with the published `operon-site-adapters` (`0.3.0`) package, enabling site adapters and skills whenever either Browser Use or Chrome is enabled.
 - Sent Bot pending-input desktop notifications only while the app window is in the background, relying on sidebar badges and the Bot input bar when focused.
 - Rendered only the final completed reply text block in Bot home chat bubbles instead of intermediate commentary blocks between tool calls.
+- Renamed Bot activity task labels from "Private chat" to "Background task" (`后台任务` in Simplified Chinese).
 - Updated iOS project metadata to `1.0.8` (build `157`).
 
 ### Fixed
