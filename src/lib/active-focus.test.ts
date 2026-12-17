@@ -65,6 +65,23 @@ describe('desktop Focus', () => {
     expect(useNavigationStore.getState().boardTaskId).toBeNull()
   })
 
+  it('opens a private worker under its Bot even when the row names a repository', async () => {
+    const local = vi.fn()
+    const owner = { kind: 'bot', botId: 21 }
+    const thread = { chatId: 7, title: 'Release', providerId: 'fake' }
+    mocks.owner.mockResolvedValueOnce({ owner, thread })
+    await openFocusChat(entry(), local)
+    expect(useNavigationStore.getState().main).toEqual({ ...owner, thread })
+    expect(local).not.toHaveBeenCalled()
+  })
+
+  it('uses the workspace saved on a dispatched thread when its running row has none', async () => {
+    const local = vi.fn()
+    mocks.owner.mockResolvedValueOnce({ owner: null, workspaceId: 42 })
+    await openFocusChat({ ...entry(), workspaceId: null }, local)
+    expect(local).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: 42 }))
+  })
+
   it('does not let a delayed owner lookup replace a newer navigation', async () => {
     mocks.owner.mockResolvedValueOnce({ owner: { kind: 'bot', botId: 2 } })
     const opening = openFocusChat(entry('air'), vi.fn())

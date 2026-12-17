@@ -10,8 +10,8 @@ import { chatTabId, localChat } from "./chat-ref"
 import type { EditorTab } from "@/types/editor"
 
 /**
- * Entering a thread from a Project or a Bot: it opens in the workbench (its tab
- * reused if open), and its header leads back to where it was entered from.
+ * Root threads stay on their owner's page. Repository threads open in the
+ * workbench with a link back to the Project or Bot.
  * `localNodeId`: this machine's id as the Coordinator reported it.
  */
 export function openWorkItem(item: WorkItem, options: {
@@ -22,6 +22,18 @@ export function openWorkItem(item: WorkItem, options: {
   dispatched?: boolean
   unavailableMessage: string
 }): void {
+  const { origin } = options
+  if (options.dispatched && item.workspaceId == null && item.worker !== "webhook" &&
+      item.chat.nodeId === (origin.nodeId ?? options.localNodeId)) {
+    const { title, providerId } = item
+    const thread = { chatId: item.chat.chatId, title, providerId }
+    const nav = useNavigationStore.getState()
+    nav.requestChatLatest(thread.chatId)
+    nav.showMain(origin.kind === "bot"
+      ? { kind: "bot", botId: origin.botId, nodeId: origin.nodeId, thread }
+      : { kind: "project", logicalProjectId: origin.logicalProjectId, nodeId: origin.nodeId, thread })
+    return
+  }
   if (item.chat.nodeId !== options.localNodeId) {
     void openRemoteWork(item, options.origin, options.dispatched).catch(() => toast.message(options.unavailableMessage))
     return

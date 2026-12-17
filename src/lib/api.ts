@@ -45,7 +45,7 @@ import type {
 } from '@/types/im'
 import type { RemotePairingQrPayload, RemotePairingStatus } from '@shared/e2ee/protocol'
 import type {
-  BotChannel, BotHeartbeat, BotSchedule, BotScheduleAction, CoordinatorMemory, CoordinatorOwner, CoordinatorWork, CreateProjectTask, CreateLogicalProject, DispatchInput, DispatchReceipt, LogicalProject, OpenCoordinator, ProjectFromChat, ProjectLink, ResourceRef, UpdateLogicalProject,
+  BotChannel, BotHeartbeat, BotSchedule, BotScheduleAction, CoordinatorMemory, CoordinatorOwner, CoordinatorThread, CoordinatorWork, CreateProjectTask, CreateLogicalProject, DispatchInput, DispatchReceipt, LogicalProject, OpenCoordinator, ProjectFromChat, ProjectLink, ResourceRef, UpdateLogicalProject,
   WorkActionInput, WorkActionReceipt,
 } from '@shared/coordinators'
 
@@ -401,7 +401,7 @@ export function createApi(transport: ApiTransport) {
   return {
       // --- Coordinators: Projects and Bots (each owns a main chat on its host) ---
       /** Opens (and for a Bot, creates on first use) the owner's main chat. */
-      coordinatorOwner: (chatId: number) => get<{ owner: CoordinatorOwner | null }>(`/coordinators/${chatId}/owner`),
+      coordinatorOwner: (chatId: number) => get<{ owner: CoordinatorOwner | null; thread?: CoordinatorThread; workspaceId?: number }>(`/coordinators/${chatId}/owner`),
       coordinatorOpen: (owner: CoordinatorOwner, locale?: string) => post<OpenCoordinator>('/coordinators/open', { owner, locale }),
       threadPull: (id: number, link: string, input: PullAction) =>
         post<{ details?: PullDetails; diff?: string }>(`/project-threads/${id}/${encodeURIComponent(link)}/delivery`, input),

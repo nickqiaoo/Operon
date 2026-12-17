@@ -328,8 +328,9 @@ export function RecentConversations({ onOpenNotification, onOpenChat, onNavigate
   if (entries.length === 0) return null
 
   const handleOpen = (entry: ActiveEntry) => {
-    openEntry(entry)
-    onNavigate?.()
+    void openFocusChat(entry, openEntry).then(opened => {
+      if (opened !== false) onNavigate?.()
+    }).catch(() => toast.error("Could not open this conversation."))
   }
 
   return (
@@ -386,11 +387,13 @@ function useIsCurrentEntry() {
       activeChatId: tab?.type === "chat" ? chatIdOfTab(tab) ?? null : null,
     }
   }))
-  const onWorkbench = useNavigationStore((s) => s.main.kind === "workbench")
-  return useCallback((entry: ActiveEntry) => onWorkbench && (entry.chatId != null
+  const main = useNavigationStore(s => s.main)
+  return useCallback((entry: ActiveEntry) => (main.kind === "bot" || main.kind === "project")
+    ? !!main.thread && entry.nodeId === main.nodeId && entry.chatId === main.thread.chatId
+    : main.kind === "workbench" && (entry.chatId != null
     ? entry.nodeId === activeNode && entry.chatId === activeChatId
     : entry.tab != null && entry.tab.workspaceId === currentWorkspaceId && entry.tab.tabId === activeTabId),
-  [onWorkbench, activeChatId, activeNode, activeTabId, currentWorkspaceId])
+  [main, activeChatId, activeNode, activeTabId, currentWorkspaceId])
 }
 
 type DayGroup = "today" | "yesterday" | "earlier"

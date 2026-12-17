@@ -126,7 +126,7 @@ describe('ClaudeRuntimeSession live settings', () => {
     await runTurn(session);
     expect(sdkMock.query.mock.calls[0][0].options).toMatchObject({
       tools: ['AskUserQuestion'], strictMcpConfig: true,
-      allowedTools: expect.arrayContaining(['mcp__external_agent__helper_start']),
+      allowedTools: [],
     });
     await session.close();
   });

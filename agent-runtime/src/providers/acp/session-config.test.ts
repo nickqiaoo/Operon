@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as acp from '@agentclientprotocol/sdk/unstable'
+import { ANTIGRAVITY_CONFIG } from '../antigravity/config.js'
 import { createRuntimeContext } from '../../context.js'
 import { AcpRuntimeSession } from './session.js'
 import type { AcpSessionCallbacks } from './connection.js'
@@ -50,7 +51,8 @@ function harness(options: acp.SessionConfigOption[] | null = defaults()) {
     },
     initialize: { protocolVersion: 1, agentCapabilities: { loadSession: true } }, release: vi.fn(),
   })
-  return { setConfig, request, prompt, exit: () => callbacks?.onExit(new Error('crashed')), update: (next: acp.SessionConfigOption[]) => callbacks?.onSessionUpdate({
+  const permission = (params: acp.RequestPermissionRequest) => callbacks!.onRequestPermission(params)
+  return { setConfig, request, prompt, permission, exit: () => callbacks?.onExit(new Error('crashed')), update: (next: acp.SessionConfigOption[]) => callbacks?.onSessionUpdate({
     sessionId: 's', update: { sessionUpdate: 'config_option_update', configOptions: next },
   }) }
 }
@@ -209,5 +211,101 @@ describe('ACP session configuration', () => {
     expect(descriptor.thinkingLevels?.map(level => level.id)).toEqual(['low', 'high', 'xhigh'])
     expect(descriptor.currentThinkingLevel).toBe('high')
     expect(descriptor.features.dynamicSwitch).toBe(true)
+  })
+})
+
+describe('host MCP approvals', () => {
+  const rules = [{ server: 'docs', tools: ['lookup'], mode: 'auto' }]
+  const adapter = { ...config, permissionMcpTool: ANTIGRAVITY_CONFIG.permissionMcpTool }
+  const mcpServers = { docs: { command: 'docs' }, other: { command: 'other' } }
+  const allow = { optionId: 'ok', kind: 'allow_once', name: 'Allow' } as const
+  const deny = { optionId: 'no', kind: 'reject_once', name: 'Deny' } as const
+  const toolCall = {
+    toolCallId: 't', title: 'MCP Tool lookup',
+    rawInput: { ServerName: 'docs', ToolName: 'lookup', Arguments: {} },
+  }
+
+  async function run(
+    h: ReturnType<typeof harness>,
+    session: AcpRuntimeSession,
+    call: acp.ToolCallUpdate = toolCall,
+    options: acp.PermissionOption[] = [allow, deny],
+  ) {
+    let outcome: acp.RequestPermissionResponse['outcome'] | undefined
+    h.prompt.mockImplementationOnce(async () => {
+      outcome = (await h.permission({ sessionId: 's', toolCall: call, options })).outcome
+      return { stopReason: 'end_turn' }
+    })
+    const events = []
+    for await (const part of session.send('hello')) {
+      events.push(part.type)
+      if (part.type === 'tool-approval-request') session.respond(part.approvalId, { type: 'deny' })
+    }
+    return { events, outcome }
+  }
+
+  it('honors an unscoped grant across all Antigravity modes', async () => {
+    const h = harness()
+    const session = new AcpRuntimeSession({
+      cwd: '/tmp', mcpServers, mcpAutoApprove: [{ server: 'docs', tools: ['lookup'] }],
+    }, adapter, ctx)
+    for (const { id } of ANTIGRAVITY_CONFIG.modes) {
+      await session.set({ mode: id })
+      expect(session.state().currentModeId).toBe(id)
+      const result = await run(h, session)
+      expect(result.outcome).toEqual({ outcome: 'selected', optionId: 'ok' })
+      expect(result.events).not.toContain('tool-approval-request')
+    }
+  })
+
+  it('allows once, keeps the tool event and respects a live mode change', async () => {
+    const h = harness()
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'auto', mcpServers, mcpAutoApprove: rules }, adapter, ctx)
+    const result = await run(h, session)
+    expect(result.outcome).toEqual({ outcome: 'selected', optionId: 'ok' })
+    expect(result.events).toContain('tool-call')
+    expect(result.events).not.toContain('tool-approval-request')
+    await session.set({ mode: 'plan' })
+    expect((await run(h, session)).outcome).toEqual({ outcome: 'selected', optionId: 'no' })
+  })
+
+  it('keeps the normal approval path without a matching, mounted rule', async () => {
+    for (const params of [{ mcpServers }, { mcpAutoApprove: rules }]) {
+      const h = harness()
+      const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'auto', ...params }, adapter, ctx)
+      expect((await run(h, session)).events).toContain('tool-approval-request')
+    }
+  })
+
+  it('asks if the selected mode could not be applied', async () => {
+    const h = harness(null)
+    h.request.mockResolvedValueOnce({ sessionId: 's', configOptions: undefined }).mockRejectedValueOnce(new Error('unsupported mode'))
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'auto', mcpServers, mcpAutoApprove: rules }, adapter, ctx)
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+    expect(h.request).toHaveBeenCalledWith('session/set_mode', { sessionId: 's', modeId: 'auto' })
+  })
+
+  it('asks after a provider-side switch out of Auto', async () => {
+    const options = [select('mode', 'mode', 'auto', ['default', 'auto'])]
+    const h = harness(options)
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'auto', mcpServers, mcpAutoApprove: rules }, adapter, ctx)
+    await session.set({})
+    h.update([select('mode', 'mode', 'default', ['default', 'auto'])])
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+  })
+
+  it('never guesses identity, answers a question or grants persistent access', async () => {
+    const h = harness()
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'auto', mcpServers, mcpAutoApprove: rules }, adapter, ctx)
+    for (const call of [
+      { ...toolCall, title: 'Shell' },
+      { ...toolCall, rawInput: undefined },
+      { ...toolCall, rawInput: { ...toolCall.rawInput, ServerName: 'other' } },
+      { ...toolCall, title: 'MCP Tool remove', rawInput: { ...toolCall.rawInput, ToolName: 'remove' } },
+    ]) expect((await run(h, session, call)).events).toContain('tool-approval-request')
+    for (const kind of ['allow_always', 'allow_once'] as const) {
+      const options = [{ ...allow, kind, optionId: 'another' }, ...(kind === 'allow_once' ? [allow] : []), deny]
+      expect((await run(h, session, toolCall, options)).events).toContain('tool-approval-request')
+    }
   })
 })

@@ -66,11 +66,33 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount())
   client.clear()
-  useProjectStore.setState({ remoteProjects: {} })
+  useProjectStore.setState({ projects: [], projectsLoaded: false, remoteProjects: {} })
   Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView")
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+it.each([[undefined, "The project's own folder"], [42, "App / selected"]] as const)(
+  "defaults to the host project location (workspace %s) instead of the first repository workspace",
+  async (workspaceId, expected) => {
+    const linked: LogicalProject = {
+      ...project, workspaceId,
+      links: [{ linkId: "local", target: { kind: "repository", nodeId: "studio", id: 8 }, origin: "manual" }],
+    }
+    await act(async () => {
+      useProjectStore.setState({ projectsLoaded: true, projects: [{
+        id: 8, name: "App", rootPath: "/app", createdAt: 1, updatedAt: 1,
+        workspaces: [7, 42].map(id => ({
+          id, name: id === 7 ? "first" : "selected", branchName: "main", worktreePath: "/app/" + id,
+        })),
+      }] })
+      root.render(<QueryClientProvider client={client}><IntlProvider locale="en">
+        <NewThreadDialog project={linked} open onClose={vi.fn()} onStarted={vi.fn()} />
+      </IntlProvider></QueryClientProvider>)
+    })
+    expect(document.body.textContent).toContain(expected)
+  },
+)
 
 async function chooseAir() {
   await act(async () => {

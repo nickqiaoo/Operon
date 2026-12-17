@@ -4,6 +4,7 @@ import { appChatTab, clearAppContext, queueAppMessage, updateAppContext } from '
 import { bindFile } from './file-bridge'
 import type { AppFile } from '@/lib/mcp-app-queries'
 import { openWorkspaceFilePreview } from '@/lib/workspace-file-preview'
+import { useTabsStore } from '@/stores/tabs-store'
 import { useProjectStore } from '@/stores/project-store'
 import { hasMcpAppWebview, routeAppLink } from '@/lib/mcp-app-navigation'
 import { Z_FULL_PAGE } from '@/lib/z-index'
@@ -230,7 +231,8 @@ export default function McpAppFrame({
     host.setRequestHandler(
       z.object({ method: z.literal('openai/files/open'), params: z.object({ path: z.string() }) }),
       async ({ params }) => {
-        const root = content.file?.root ?? useProjectStore.getState().getActiveWorkspace()?.worktreePath
+        const scope = useTabsStore.getState().coordinator
+        const root = content.file?.root ?? (scope ? scope.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath)
         if (
           !root ||
           !params.path.startsWith(root.replace(/\/$/, '') + '/') ||

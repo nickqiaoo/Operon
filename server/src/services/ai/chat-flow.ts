@@ -33,7 +33,8 @@ import { notify } from '../notification-service.js'
 import { observePendingInputPart, clearPendingApprovals } from './chat-pending-input.js'
 // Registers the inbox as a subscriber to pending input.
 import './approval-inbox.js'
-import { OPERON_OWN_MCP_SERVERS, resolveMcpServersForSession } from '../mcp-config.js'
+import { OPERON_OWN_MCP_SERVERS, resolveSessionMcp } from '../mcp-config.js'
+import { operonMcpApprovals } from '../mcp-approval.js'
 import { ensurePluginsLoaded } from '../operon-runtime/plugins.js'
 import { additionalSshRefs, sshProfile } from '../ssh-environments.js'
 import { SPEC_CHAT_HINT } from '../spec/prompts.js'
@@ -226,8 +227,10 @@ async function startChat(
   await ensurePluginsLoaded().catch((error) => console.error('[plugins] load failed:', error))
   if (!workflowAgent && providerId !== 'custom') await preparePluginAppMounts()
   // Workflow sub-agents retain their existing tool set.
-  const mcpServers = imDirectory ? {} : workflowAgent ? undefined : resolveMcpServersForSession(providerId, mcpContext)
-  if (profile && mcpServers) scopeCoordinatorTools(profile, mcpServers)
+  const mounts = imDirectory || workflowAgent ? undefined : resolveSessionMcp(providerId, mcpContext)
+  const mcpServers = imDirectory ? {} : mounts?.servers
+  if (profile && mcpServers) scopeCoordinatorTools(profile, mcpServers, mounts?.builtins)
+  const mcpAutoApprove = mounts && operonMcpApprovals(providerId, mounts)
   // OperonSpec hint for a direct workspace chat (sourceChatId set): opt-in
   // guidance delivered as session
   // instructions layered once onto the provider's system prompt. It used to ride every user message
@@ -259,6 +262,7 @@ async function startChat(
     ...(profile?.memoryDir && { writableDirs: [profile.memoryDir] }),
     ...((profile?.isolatedTrigger || imDirectory) && { interactive: false }),
     mcpServers,
+    ...(mcpAutoApprove && { mcpAutoApprove }),
     ...((profile || imDirectory) && { privateMemory: true }),
     instructions: profile && providerId === 'custom' && !coordinationOnly ? withStandingAgentInstructions(instructions, true) : instructions,
     ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)

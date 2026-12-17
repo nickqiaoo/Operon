@@ -66,7 +66,7 @@ export type BuildMcpOptions = AgentMcpContext
  * The MCP servers that are wholly Operon's own plumbing — agents talking to the
  * channel, the board, memory and each other. Their calls carry the host's own
  * policy, so providers are told not to put them through an approval step
- * (Claude Code: OPERON_INFRA_ALLOWED_TOOLS in agent-runtime; Codex:
+ * (Claude Code and Qoder: operonMcpApprovals, Codex:
  * `approvedMcpServers`). An unattended channel or thread session would otherwise
  * stall on a prompt nobody in the channel can see.
  */
@@ -155,14 +155,19 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
  * Pass agentId (+ projectId for workspace/task-board; or imBridge: true for
  * IM) to also inject first-party agent communication MCP servers.
  */
-export function buildMcpServersForCli(
+export function buildMcpServersForCli(providerId: string, options?: BuildMcpOptions, callerProviderId?: string): McpServersConfig {
+  return buildMcpMountsForCli(providerId, options, callerProviderId).servers
+}
+
+function buildMcpMountsForCli(
   providerId: string,
   options?: BuildMcpOptions,
   /** Runtime provider id of the caller (`custom`, `claude-code`, …), as opposed to
    *  the CLI name `providerId` carries. Included in the external agent registration URL. */
   callerProviderId?: string,
-): McpServersConfig | undefined {
-  const servers = userMcpServersForCli(providerId, providerId === 'opencode' ? undefined : options?.chatId)
+) {
+  const userServers = userMcpServersForCli(providerId, providerId === 'opencode' ? undefined : options?.chatId)
+  const servers: McpServersConfig = {}
   const appPort = process.env.OPERON_PORT ?? '3100'
 
   if (getEmbeddingConfig()?.enabled) {
@@ -312,14 +317,15 @@ export function buildMcpServersForCli(
     )
   }
 
-  const serverEntries = Object.entries(servers)
+  const merged = { ...userServers, ...servers }
+  const serverEntries = Object.entries(merged)
   if (serverEntries.length > 0) {
     console.log(`[MCP] buildMcpServersForCli(${providerId}) OPERON_PORT=${appPort}`)
     for (const [name, entry] of serverEntries) {
       console.log(`[MCP] ${providerId}.${name} => ${formatMcpServerTarget(entry)}`)
     }
   }
-  return serverEntries.length > 0 ? servers : undefined
+  return { servers: merged, builtins: servers }
 }
 
 /**
@@ -354,7 +360,11 @@ export function resolveMcpServersForSession(
   providerId: string,
   options?: BuildMcpOptions,
 ): McpServersConfig | undefined {
-  const cliName = MCP_CLI_NAME_BY_PROVIDER[providerId]
-  if (!cliName) return undefined
-  return buildMcpServersForCli(cliName, options, providerId)
+  return resolveSessionMcp(providerId, options)?.servers
+}
+
+/** Keep host mounts separate so a plugin with a familiar name cannot inherit approvals. */
+export function resolveSessionMcp(providerId: string, options?: BuildMcpOptions) {
+  const cliName = mcpCliName(providerId)
+  return cliName ? buildMcpMountsForCli(cliName, options, providerId) : undefined
 }

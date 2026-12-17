@@ -194,7 +194,7 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
       )}
       <div className="relative min-h-0 flex-1">
         <ProjectThreads.Provider value={{ nodeId: host, items: activity, open: showActivity }}>
-          <CoordinatorChatStack current={{ chatId, nodeId, title: bot.name }} active={active} composerHeader={<BotInputBar inputs={inputs} />} conversationHeader={phone ? undefined : conversationHeader}>
+          <CoordinatorChatStack ownerKind="bot" current={{ chatId, nodeId, title: bot.name }} active={active} composerHeader={<BotInputBar inputs={inputs} />} conversationHeader={phone ? undefined : conversationHeader}>
             <ChatWelcome icon={avatar("size-28")} name={<button type="button" onClick={() => selectCoordinatorTab("bot")} className="hover:text-tint">{bot.name}</button>}
               description={botRole(bot) || intl.formatMessage({ id: "bots.welcome", defaultMessage: "Send a private message to {name} to get started." }, { name: bot.name })} />
           </CoordinatorChatStack>

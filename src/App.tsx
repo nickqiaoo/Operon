@@ -34,6 +34,8 @@ import { botOfHomeChat, projectOfMainChat } from "@/lib/coordinator-queries"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
 import { useBotInputAlerts } from "@/hooks/useBotInputAlerts"
+import { openChatDestination } from "@/lib/active-focus"
+import { toast } from "sonner"
 import { reviewPendingChat } from "@/lib/bot-input"
 import { useTrayCommands } from "@/hooks/useTrayCommands"
 import { useBackForwardNavigation } from "@/hooks/useBackForwardNavigation"
@@ -233,13 +235,13 @@ export default function App() {
         openTask(n.taskId)
         return
       }
-      // Also when the source is the tab already active: no tab change would bring the editor back.
-      showWorkbench()
-      if (n.chatId != null) {
-        // A notification is about what just happened, so it lands on the newest message.
-        requestChatLatest(n.chatId)
-        openChat({ chatId: n.chatId, workspaceId: n.workspaceId ?? undefined, title: n.title })
-      }
+      const chatId = n.chatId
+      if (chatId == null) return showWorkbench()
+      const nodeId = "nodeId" in n ? n.nodeId : undefined
+      void openChatDestination({ chatId, nodeId, workspaceId: n.workspaceId ?? null, title: n.title ?? "Chat" }, workspaceId => {
+        requestChatLatest(chatId)
+        openChat({ chatId, workspaceId: workspaceId ?? undefined, title: n.title })
+      }).catch(() => toast.error("Could not open this conversation."))
     },
     [openChat, openTask, requestChatLatest, showMain, showWorkbench],
   )

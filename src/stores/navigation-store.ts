@@ -1,3 +1,4 @@
+import type { CoordinatorThread } from "@shared/coordinators"
 import type { SkillScope } from "@/types/skill"
 import type { CronjobSchedule } from "@/types/cronjob"
 import { create } from "zustand"
@@ -23,10 +24,10 @@ export type MainView =
   | { kind: "assistant" }
   /** Every Project (logical, not the repositories in the tree), and one Project's main chat. */
   | { kind: "projects" }
-  | { kind: "project"; logicalProjectId: string; nodeId?: string }
+  | { kind: "project"; logicalProjectId: string; nodeId?: string; thread?: CoordinatorThread }
   /** Every Bot, and one Bot's Home Chat. */
   | { kind: "bots" }
-  | { kind: "bot"; botId: number; nodeId?: string }
+  | { kind: "bot"; botId: number; nodeId?: string; thread?: CoordinatorThread }
   /** Board and Channels are one page with two views, so they share state. */
   | { kind: "board"; view: BoardPageView; channelId?: number; messageId?: number | null; logicalProjectId?: string; nodeId?: string }
   /** A Spec keeps the workbench's panels and chat surface, with its own header. */

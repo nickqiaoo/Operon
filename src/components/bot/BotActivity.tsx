@@ -1,4 +1,5 @@
 import { usePhonePanels } from "@/components/coordinator/PhonePanels"
+import { useNavigationStore } from "@/stores/navigation-store"
 import { useStore } from "zustand"
 import type { ThreadSelection } from "@/components/logical-project/project-thread-context"
 import { useIntl } from "react-intl"
@@ -27,7 +28,8 @@ export function BotActivity({ chatId, machine, data, error, selection, onOpen }:
   const offset = usePhonePanels()?.contentOffset
   const items = data?.items.filter(item => item.chat.nodeId === machine.nodeId && item.worker !== "heartbeat" && !item.channelConversation) ?? []
   const selectedId = useStore(selection, s => s.chat?.chatId)
-  const selected = items.find(item => item.chat.chatId === selectedId)
+  const expanded = useNavigationStore(s => s.main.kind === "bot" ? s.main.thread?.chatId : undefined)
+  const selected = selectedId === expanded ? undefined : items.find(item => item.chat.chatId === selectedId)
   const dispatched = !!selected && isBotThread(selected)
   const readOnly = selected && !dispatched && !selected.allowed.includes("send") ? {
     chatId: selected.chat.chatId,

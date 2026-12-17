@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
+import { operonMcpApprovals } from '../mcp-approval.js'
 import type { McpServersConfig } from '../mcp-config.js'
 import { scopeCoordinatorTools, type CoordinatorProfile } from './runtime.js'
 import { contextNotice, parseSessionState, planSession, sessionState, type SessionState } from './session.js'
@@ -72,7 +73,11 @@ describe('Coordinator session scope', () => {
     scopeCoordinatorTools({ ...profile, role: 'worker' }, worker)
     expect(Object.keys(worker)).toEqual(['visual'])
     const notes = mounts()
-    scopeCoordinatorTools({ ...profile, role: 'worker', canReportProgress: true }, notes)
+    const builtins = { ...notes }
+    scopeCoordinatorTools({ ...profile, role: 'worker', canReportProgress: true }, notes, builtins)
+    expect(operonMcpApprovals('antigravity', { servers: notes, builtins })).toEqual([
+      { server: 'bot_progress', tools: ['helper_report_progress', 'heartbeat_finish'] },
+    ])
     expect(Object.keys(notes).sort()).toEqual(['bot_progress', 'visual'])
     expect(notes.bot_progress).toMatchObject({ url: expect.stringContaining('scope=bot-progress') })
     const thread = mounts()

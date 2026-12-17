@@ -203,6 +203,25 @@ describe('local project and bot coordinators', () => {
     expect(items.find(item => item.chat.chatId === dm)?.channelConversation).toBe(false)
   })
 
+  it('routes private workers and root threads to their owner, leaving repository threads in the workbench', async () => {
+    const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
+    const parent = app.storage.coordinators.openBot(bot.id)
+    const p = await create({ ...project(), workspaceId: app.workspaceId })
+    const route = async (chatId: number) => (await app.request('/api/coordinators/' + chatId + '/owner')).json()
+    const child = (id: number, workspaceId?: number) => allocateExternalChat(app.storage, {
+      providerId: 'fake', workspaceId, binding: {
+        parentChatId: id, rootCoordinatorChatId: workspaceId ? undefined : id,
+        ...(id === parent && { worker: 'private' as const, botId: bot.id }),
+        operationId: randomUUID(), description: 'Notes', model: 'fake-1',
+      },
+    }).chatId
+    const worker = child(parent)
+    expect(await route(worker)).toMatchObject({ owner: { kind: 'bot', botId: bot.id }, thread: { chatId: worker, title: 'Notes' } })
+    const root = child(p.coordinatorRef.chatId)
+    expect(await route(root)).toMatchObject({ owner: p.coordinatorRef.owner, thread: { chatId: root } })
+    expect(await route(child(p.coordinatorRef.chatId, app.workspaceId))).toEqual({ owner: null, workspaceId: app.workspaceId })
+  })
+
   it('resumes only interrupted private assignments in the original chat after startup', async () => {
     const store = app.storage.coordinators
     const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
@@ -1359,7 +1378,7 @@ describe('local project and bot coordinators', () => {
   })
 
   it('starts named work during the user turn and verifies every unanswered row before settling the form', async () => {
-    const project = await create()
+    const project = await create({ logicalProjectId: randomUUID(), name: 'Batch', ...provider, workspaceId: app.workspaceId })
     const { chatId, nodeId } = project.coordinatorRef
     const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
     app.storage.coordinators.link(nodeId, project.logicalProjectId, { nodeId, kind: 'bot', id: bot.id }, randomUUID())
@@ -1408,6 +1427,7 @@ describe('local project and bot coordinators', () => {
       { state: 'accepted', operationId: execute.operationId }] })
     const children = app.storage.listChatEntries({ tp: 'subagent' })
     expect(children).toHaveLength(2)
+    expect(children.map(child => child.workspaceId)).toEqual([app.workspaceId, app.workspaceId])
     await vi.waitFor(() => expect(children.every(child => !isChatTurnBusy(child.id))).toBe(true))
   })
 

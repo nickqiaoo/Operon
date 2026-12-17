@@ -15,6 +15,7 @@ import { assertIdle, CoordinatorService } from '../services/coordinator/service.
 import { listBotSchedules, changeBotSchedule } from '../services/coordinator/schedules.js'
 import { getHeartbeat, setHeartbeat } from '../services/coordinator/heartbeat.js'
 import { memoryFiles, readBotProfile, readMemory, saveMemory, upgradeMemoryLayout } from '../services/coordinator/memory.js'
+import { isPrivateWorker } from '../services/coordinator/role.js'
 import { coordinatorDirectory, coordinatorRoot, workspaceFor } from '../services/coordinator/runtime.js'
 
 const id = z.number().int().positive().safe()
@@ -143,7 +144,22 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     if (target.kind === 'bot' && locale) store.storage.set('bot:locale:' + target.botId, locale)
     return c.json({ ...opened, locale })
   })
-  router.get('/coordinators/:id/owner', c => c.json({ owner: store.owner(chatId.parse(c.req.param('id'))) ?? null }))
+  router.get('/coordinators/:id/owner', c => {
+    const id = chatId.parse(c.req.param('id'))
+    const main = store.owner(id)
+    if (main) return c.json({ owner: main })
+    const meta = store.storage.getChatMeta(id)
+    const child = meta?.metadata?.externalAgent
+    // Repository threads open in their own workspace, even if a Bot runs them.
+    if (meta?.workspaceId != null) return c.json({ owner: null, workspaceId: meta.workspaceId })
+    if (!meta || !child?.operationId || child.remoteParent ||
+        child.trigger || child.worker === 'webhook' || child.rootCoordinatorChatId !== child.parentChatId) {
+      return c.json({ owner: null })
+    }
+    const parent = store.owner(child.parentChatId)
+    if (!parent || (child.worker && !isPrivateWorker(meta, parent))) return c.json({ owner: null })
+    return c.json({ owner: parent, thread: { chatId: id, title: meta.title, providerId: meta.providerId } })
+  })
   router.get('/coordinators/:id/heartbeat', c => c.json(getHeartbeat(store, chatId.parse(c.req.param('id')))))
   router.post('/coordinators/:id/heartbeat', async c => {
     const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)

@@ -52,11 +52,14 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
   const linkedBots = machine?.botsAvailable ? machine.bots.filter(b => projectHas(project, { kind: "bot", nodeId, id: b.id })) : []
   const places = machine?.repositoriesAvailable ? machine.repositories
     .filter(repo => projectHas(project, { kind: "repository", nodeId, id: repo.id }))
-    .flatMap(repo => repo.workspaces.filter(w => w.originChatId == null && !w.missing).map(w => ({ id: String(w.id), label: repo.name + " / " + w.name }))) : []
+    .flatMap(repo => repo.workspaces
+      .filter(w => !w.missing && (w.originChatId == null || (nodeId === host && w.id === project.workspaceId)))
+      .map(w => ({ id: String(w.id), label: repo.name + " / " + w.name }))) : []
 
   const [prompt, setPrompt] = useState("")
   const [selectedPlace, setPlace] = useState<string>()
-  const place = selectedPlace ?? places[0]?.id ?? (nodeId === host ? ROOT : "")
+  const homePlace = project.workspaceId == null ? ROOT : String(project.workspaceId)
+  const place = selectedPlace ?? (nodeId === host ? homePlace : places[0]?.id ?? "")
   const [newWorktree, setNewWorktree] = useState(false)
   const [assignee, setAssignee] = useState<string>(AGENT)
   const [agent, setAgent] = useState<AgentModelValue>(() => remoteHost ? { providerId: "", model: "" } : defaultAgentModel())
@@ -127,7 +130,7 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
           <div className="space-y-1.5">
             <span className={FIELD_LABEL}><FormattedMessage id="thread.new.where" defaultMessage="Works in" /></span>
             <Select key={nodeId} value={place} onValueChange={value => { setPlace(value); setNewWorktree(false) }}>
-              <SelectTrigger size="sm" className={FIELD_SELECT}><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" className={FIELD_SELECT}><SelectValue placeholder="Choose a workspace" /></SelectTrigger>
               <SelectContent position="popper" sideOffset={6}>
                 {nodeId === host && <SelectItem value={ROOT}><ProjectMark id={project.logicalProjectId} className="size-4" /><FormattedMessage id="thread.new.projectFolder" defaultMessage="The project's own folder" /></SelectItem>}
                 {places.map((p) => <SelectItem key={p.id} value={String(p.id)}><FolderGit2 className="size-4" />{p.label}</SelectItem>)}

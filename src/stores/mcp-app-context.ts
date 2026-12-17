@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import type { ContentBlock } from '@modelcontextprotocol/sdk/types.js'
 import { record } from '@shared/mcp-apps'
+import { chatTabId } from '@/lib/chat-ref'
+import { useTabsStore } from './tabs-store'
 import { useEditorStore } from './editor-store'
 import { useNavigationStore } from './navigation-store'
 import { useProjectStore } from './project-store'
@@ -23,6 +25,10 @@ interface AppComposerState {
 
 export const useAppComposer = create<AppComposerState>(() => ({ groups: {}, messages: {} }))
 export function appChatTab(chatId?: number, nodeId?: string, editorTabId?: string) {
+  const scope = useTabsStore.getState().coordinator
+  if (scope && chatId != null && scope.chatId === chatId && scope.nodeId === nodeId) {
+    return { id: chatTabId({ chatId, nodeId }) }
+  }
   const editor = useEditorStore.getState()
   return editor.tabs.find(
     (t) =>
@@ -156,6 +162,9 @@ export async function queueAppMessage(
 ) {
   const config = record(options)
   let tab = appChatTab(chatId, nodeId, editorTabId)?.id
+  const scope = useTabsStore.getState().coordinator
+  if (scope && (scope.chatId !== chatId || scope.nodeId !== nodeId || config?.target === 'new'))
+    throw Error('Open the target conversation first')
   if (config?.target === 'new') {
     const project = useProjectStore.getState()
     if (!project.activeWorkspaceId || !project.activeProjectId || (project.activeNodeId ?? undefined) !== nodeId)
@@ -163,7 +172,9 @@ export async function queueAppMessage(
     tab = await startNewChatInWorkspace(project.activeWorkspaceId, project.activeProjectId, nodeId)
   }
   if (!tab || !text.trim()) throw Error('Open a conversation first')
-  useEditorStore.getState().setActiveTab(tab)
-  useNavigationStore.getState().showWorkbench()
+  if (!scope) {
+    useEditorStore.getState().setActiveTab(tab)
+    useNavigationStore.getState().showWorkbench()
+  }
   useAppComposer.setState((s) => ({ messages: { ...s.messages, [tab]: { text, send: config?.send !== false } } }))
 }

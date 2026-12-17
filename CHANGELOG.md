@@ -16,6 +16,13 @@
 - Deferred off-screen layout and painting for settled blocks in long Markdown replies and file previews after initial layout, keeping scroll position, heading jumps, in-page find, and text selection intact.
 - Unified Bot notification routing and cleared expired worker input notifications when pending requests are cleared.
 - Required the verified Operon Electron runtime on macOS desktop dev startup before Vite listens instead of silently falling back to upstream Electron.
+- Expanded private Bot workers and Project root threads inline inside their owning Bot or Project view, sharing the owner's panels and terminals while scoping Browser Use tabs, MCP App panels, and composer actions to the visible thread.
+- Defaulted new Project threads and local dispatches to the host Project's workspace or folder instead of selecting the first linked repository workspace.
+- Replaced hardcoded Claude and Qoder MCP allowlists with session-scoped host approval rules (`mcpAutoApprove`) bound strictly to built-in Operon servers, and added host MCP approval support for ACP providers.
+
+### Fixed
+
+- Routed Focus, notification, and mobile navigation jumps for private Bot workers and Project root threads back to their owner while preserving saved workspaces for repository threads, and excluded side-chat streaming from repository sidebar indicators.
 
 ## [1.7.3] - 2026-12-17
 

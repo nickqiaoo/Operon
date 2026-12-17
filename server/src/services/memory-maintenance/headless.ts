@@ -5,7 +5,8 @@ import { latestUserInput } from '../ai/message-utils.js'
 import { runAgentTurn } from '../ai/agent-turn.js'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 import { subagentMode } from '../agents/subagent-mode.js'
-import { resolveMcpServersForSession, type McpServerEntry } from '../mcp-config.js'
+import { resolveSessionMcp, type McpServerEntry } from '../mcp-config.js'
+import { operonMcpApprovals } from '../mcp-approval.js'
 import { createMaintenanceLogger } from './logger.js'
 import { MAINTENANCE_ORIGIN } from './extraction-source.js'
 
@@ -84,14 +85,17 @@ export async function runHeadlessMemoryAgent(params: HeadlessRunParams): Promise
 
   // Standalone sessions get no MCP servers on their own (only chats inject them), so hand over
   // the one this run is about. Just `memory`: the extractor has no use for the browser, tasks…
-  const memoryServer = withMaintenanceOrigin(resolveMcpServersForSession(params.providerId)?.memory)
+  const mounts = resolveSessionMcp(params.providerId)
+  const memory = mounts?.servers.memory
+  const memoryServer = withMaintenanceOrigin(memory)
+  const mcpAutoApprove = memory && operonMcpApprovals(params.providerId, { servers: { memory }, builtins: mounts.builtins })
   const session = await manager.createStandaloneSession(params.providerId, {
     cwd: params.cwd,
     model: params.modelId,
     // Nobody is there to approve a tool call: each provider's own non-interactive mode. (An
     // invented id falls back to the provider's ask-first mode, and the run hangs.)
     mode: subagentMode(params.providerId),
-    ...(memoryServer ? { mcpServers: { memory: memoryServer } } : {}),
+    ...(memoryServer ? { mcpServers: { memory: memoryServer }, mcpAutoApprove } : {}),
     // The extraction prompt rides as session instructions — providers ignore
     // system-role messages in `messages`.
     instructions: params.systemPrompt,

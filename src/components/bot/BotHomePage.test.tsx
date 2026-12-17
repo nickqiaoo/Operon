@@ -134,6 +134,20 @@ it("routes home, activity, records, profile, schedule and writes to the same rem
   expect(useNavigationStore.getState().main).toMatchObject({ kind: "board", view: "channels", nodeId: air, channelId: 1 })
 })
 
+it("expands a worker inside the same Bot without duplicating the chat or opening a repository tab", async () => {
+  await render()
+  await settle()
+  await act(async () => get("work-row-9")!.click())
+  await act(async () => get("project-thread-expand")!.click())
+  expect(useNavigationStore.getState().main).toMatchObject({ ...owner, nodeId: air, thread: { chatId: 9 } })
+  expect(get("expanded-thread")?.textContent).toContain("Notes")
+  expect(host.querySelectorAll(`[data-chat="chat:${air}:9"]`)).toHaveLength(1)
+  expect(useEditorStore.getState().findChatTab({ nodeId: air, chatId: 9 })).toBeUndefined()
+  await act(async () => get("expanded-thread")!.querySelector("button")!.click())
+  expect(get("expanded-thread")).toBeNull()
+  expect(useNavigationStore.getState().main).toEqual({ ...owner, nodeId: air })
+})
+
 it("shows missed checks and repeat windows on the owning machine", async () => {
   vi.mocked(remote.botHeartbeat).mockResolvedValue({
     ...heartbeat, enabled: true,

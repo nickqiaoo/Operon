@@ -287,6 +287,18 @@ export interface SessionOptions<Mode extends string = string, Effort extends str
    */
   mcpServers?: RuntimeMcpServers
   /**
+   * Opt in to automatic approval for mounted MCP servers. Omit for the provider's
+   * normal prompts. Tool names are exact. An explicit '*' trusts the whole server.
+   * ACP adapters that identify MCP calls can restrict rules to a live mode.
+   * Claude Code and Qoder only support unconditional rules (native allowedTools).
+   * Other providers ignore these rules.
+   */
+  mcpAutoApprove?: readonly {
+    server: string
+    tools: '*' | readonly string[]
+    mode?: Mode
+  }[]
+  /**
    * Session-scoped extra instructions (agent persona, collaboration rules,
    * workflow prompts) layered on top of the agent's own system prompt. Pass it
    * on EVERY session creation — a resumed session does not get it back on its

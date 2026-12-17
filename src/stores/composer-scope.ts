@@ -7,7 +7,7 @@ import { useTabsStore, type CoordinatorPanels } from "./tabs-store"
 export type ComposerScope = number | null | CoordinatorPanels["key"]
 
 export function usePanelComposerScope(): ComposerScope {
-  const key = useTabsStore(s => s.coordinator?.key)
+  const key = useTabsStore(s => s.coordinator?.threadKey ?? s.coordinator?.key)
   const workspaceId = useEditorStore(s => s.currentWorkspaceId)
   return key ?? workspaceId
 }
@@ -16,7 +16,7 @@ export function panelComposerTarget() {
   const { coordinator } = useTabsStore.getState()
   const editor = useEditorStore.getState()
   return {
-    workspaceId: coordinator?.key ?? editor.currentWorkspaceId,
-    nodeId: coordinator ? undefined : editor.currentNodeId ?? undefined,
+    workspaceId: coordinator?.threadKey ?? coordinator?.key ?? editor.currentWorkspaceId,
+    nodeId: coordinator ? coordinator.nodeId : editor.currentNodeId ?? undefined,
   }
 }

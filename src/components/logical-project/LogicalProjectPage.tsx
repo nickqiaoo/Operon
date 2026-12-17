@@ -159,7 +159,7 @@ function ProjectView({ project, active, onOpenChat, remoteHost }: { remoteHost?:
       )}
       <ProjectThreads.Provider value={{ nodeId: project.coordinatorRef.nodeId, items, open: showOverview, openDelivery, machines }}>
         <div className="relative min-h-0 flex-1">
-          <CoordinatorChatStack current={{ chatId, nodeId: remoteHost, title: project.name }} active={active}>
+          <CoordinatorChatStack ownerKind="project" current={{ chatId, nodeId: remoteHost, title: project.name }} active={active}>
             <ChatWelcome icon={<ProjectMark id={project.logicalProjectId} className="size-14" />} name={project.name}
               description={project.description || intl.formatMessage({ id: "project.welcome", defaultMessage: "Describe your goal here. Start a separate thread for work you want to follow independently." })}>
               {!project.archived && <>

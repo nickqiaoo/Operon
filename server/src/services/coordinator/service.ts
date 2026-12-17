@@ -69,6 +69,7 @@ export class CoordinatorService {
     const cwd = coordinatorCwd(this.store, owner, chat.workspaceId)
     const git = await isGitRepo(cwd).catch(() => false)
     return { ref: { nodeId: this.nodeId, chatId, owner }, title,
+      rootCwd: chat.workspaceId ? coordinatorRoot(owner) : cwd,
       workspaceId: chat.workspaceId, cwd, git, providerId: chat.providerId }
   }
 

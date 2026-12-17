@@ -10,6 +10,8 @@ export interface CoordinatorPanels {
   nodeId?: string
   key: `coordinator/${string}`
   sections: CoordinatorTab[]
+  threadKey?: `coordinator/thread/${string}`
+  rootCwd?: string
   cwd?: string
   git?: boolean
   chatId?: number
@@ -200,7 +202,10 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
 
   setActiveWorkspace: (workspaceId, coordinator) =>
     set((state) => {
-      if (workspaceId === state.currentWorkspaceId) return state.coordinator === coordinator ? state : { coordinator }
+      const same = workspaceId === state.currentWorkspaceId
+      if (same && (coordinator?.nodeId || !coordinator?.chatId || coordinator.chatId === state.coordinator?.chatId)) {
+        return state.coordinator === coordinator ? state : { coordinator }
+      }
       const byWorkspace = { ...state.byWorkspace }
       // A workspace-less chat can have live tools too.
       if (state.currentWorkspaceId != null || state.right.tabs.length || state.bottom.tabs.length) {
@@ -211,13 +216,21 @@ export const useTabsStore = create<TabsState & TabsActions>()((set) => ({
       // the reapers to keep alive).
       const restored = byWorkspace[workspaceId ?? "global"]
       delete byWorkspace[workspaceId ?? "global"]
-      return {
-        coordinator,
-        right: restored?.right ?? initialRight(coordinator),
-        bottom: restored?.bottom ?? emptyPanel(),
-        byWorkspace,
-        currentWorkspaceId: workspaceId,
+      const panels = restored ? { ...restored } : { right: initialRight(coordinator), bottom: emptyPanel() }
+      // A background Worker can open pages while a repository is on screen.
+      // Bring only its own local webviews along without recreating them.
+      const chatId = coordinator?.chatId
+      if (chatId != null && !coordinator?.nodeId) {
+        for (const [key, parked] of Object.entries(byWorkspace)) {
+          for (const side of ["right", "bottom"] as const) {
+            const pages = parked[side].tabs.filter(t => t.payload.type === "browser" && t.payload.chatId === chatId)
+            if (!pages.length) continue
+            byWorkspace[key] = { ...byWorkspace[key], [side]: pages.reduce((panel, t) => withClosed(panel, t.tabId), parked[side]) }
+            panels[side] = { ...panels[side], tabs: [...panels[side].tabs, ...pages] }
+          }
+        }
       }
+      return { coordinator, ...panels, byWorkspace, currentWorkspaceId: workspaceId }
     }),
 }))
 
