@@ -31,7 +31,7 @@ import type { PromptInputFile } from '@/components/ai-elements/prompt-input-cont
 import { ChatApiProvider, useChatApi, useChatNodeId, useChatRef, useChatTransport } from '@/lib/chat-api-context';
 import { useEditorStore } from '@/stores/editor-store';
 import { isOnNode, useExternalAgentsStore } from '@/stores/external-agents-store';
-import { chatRefFromTabId, parseWorkspaceBucketKey, sameNode } from '@/lib/chat-ref';
+import { chatKey, chatRefFromTabId, parseWorkspaceBucketKey, sameNode } from '@/lib/chat-ref';
 import { useStreamingStore } from '@/stores/streaming-store';
 import {
   Context,
@@ -624,12 +624,14 @@ function ChatPanelContent({
     toggleFastMode,
   ]);
 
+  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
   useChatNotifications(status, messages, {
+    botWorker: loadedParentChat?.botWorker,
+    botHome,
     modelLabel: selectedModel?.label,
     providerGroup: selectedModel?.group,
   });
 
-  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
   const sshEnvironment = loadedSshEnvironment ?? tab?.sshEnvironment;
   // Track whether this chat's workspace has been seen live in the store so that
   // deleting the worktree while the tab is open flips it to read-only immediately,
@@ -711,6 +713,26 @@ function ChatPanelContent({
   }, [historyLoaded, historyDbChatId, onHistoryLoaded]);
 
   const conversationRef = useRef<ConversationScrollHandle>(null);
+  const review = useNavigationStore(s => s.botReview?.chatId === dbChatId && s.botReview?.nodeId === chatNodeId ? s.botReview : undefined);
+  useEffect(() => {
+    if (!review || !visible || !historyLoaded || !transcriptRef.current) return;
+    const root = transcriptRef.current;
+    // The live approval can arrive after history when attaching to a running worker.
+    const reveal = () => {
+      const card = Array.from(root.querySelectorAll<HTMLElement>('[data-approval-id]'))
+        .find(node => node.dataset.approvalId === review.approvalId);
+      if (!card) return false;
+      card.scrollIntoView({ block: 'center', behavior: 'instant' });
+      useNavigationStore.setState({ botReview: undefined });
+      return true;
+    };
+    if (reveal()) return;
+    conversationRef.current?.scrollToEnd({ behavior: 'instant' });
+    const observer = new MutationObserver(() => { if (reveal()) observer.disconnect(); });
+    observer.observe(root, { childList: true, subtree: true });
+    const timeout = setTimeout(() => useNavigationStore.setState({ botReview: undefined }), 5000);
+    return () => { observer.disconnect(); clearTimeout(timeout); };
+  }, [review, visible, historyLoaded]);
   const latestRequested = useNavigationStore(
     (state) => state.latestChatRequest != null && state.latestChatRequest === tab?.chatId,
   );
@@ -1539,6 +1561,7 @@ function ChatPanelContent({
     <FileOpenProvider value={runsElsewhere ? null : isMobile ? openFileOnMobile : inheritedOpenFile}>
     <div
       ref={transcriptRef}
+      data-visible-chat={visible && chatRef ? chatKey(chatRef) : undefined}
       className={cn(
         "h-full flex flex-col relative",
         // Desktop: the session cards get a column of their own and the chat (composer

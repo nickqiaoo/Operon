@@ -187,6 +187,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private readonly cwd: string
   private readonly env: Record<string, string>
   private readonly mcpServers: acp.McpServer[]
+  private readonly mcpAutoApprove: NonNullable<SessionOptions['mcpAutoApprove']>
   private currentModelId: string
   private currentModeId: string
   private configOptions: acp.SessionConfigOption[] | undefined
@@ -230,6 +231,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     this.cwd = params.cwd
     this.env = ctx.env(params.env)
     this.mcpServers = toAcpMcpServers(params.mcpServers)
+    this.mcpAutoApprove = (params.mcpAutoApprove ?? []).filter(rule => this.mcpServers.some(s => s.name === rule.server))
     this.currentModelId = params.model ?? config.defaultModelId
     this.currentModeId = this.selected.mode ?? config.defaultModeId
     this.instructions = params.instructions?.trim() || undefined
@@ -659,6 +661,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
             this.updateConfigOptions(params.update.configOptions)
             return
           }
+          if (params.update.sessionUpdate === 'current_mode_update') this.currentModeId = params.update.currentModeId
           if (params.update.sessionUpdate === 'usage_update') this.latestUsageUpdate = params.update
           const turn = this.activeTurn
           if (!turn) return
@@ -715,6 +718,10 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     // model change can replace the effort options, so effort always goes last.
     const { model, mode, effort } = this.selected
     if (model && (model !== this.currentModelId || (!this.configOptions && model !== this.config.defaultModelId))) await this.applyModel(model)
+    // A requested mode alone is not evidence for a mode-scoped approval.
+    if (this.mcpAutoApprove.some(rule => rule.mode !== undefined) && !findConfigOption(this.configOptions ?? [], 'mode')) {
+      this.currentModeId = this.config.defaultModeId
+    }
     if (mode && (mode !== this.currentModeId || (!this.configOptions && mode !== this.config.defaultModeId))) await this.applyMode(mode)
     // Saved effort outlives the model it was picked for (an agent's settings, a
     // scheduled task). The model's own default is better than no answer.
@@ -927,9 +934,21 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     }
 
     const choice = isChoiceRequest(params.options)
+    const canDeny = params.options.some(option => option.kind === 'reject_once' || option.kind === 'reject_always')
+    const once = !choice && canDeny && params.options.find(option => option.kind === 'allow_once')
+    const mcp = once && this.mcpAutoApprove.length ? this.config.permissionMcpTool?.(params.toolCall) : undefined
+    const approved = mcp && this.mcpAutoApprove.some(rule =>
+      rule.server === mcp.server &&
+      (rule.tools === '*' || (Array.isArray(rule.tools) && rule.tools.includes(mcp.tool))) &&
+      (rule.mode === undefined || (rule.mode === this.selected.mode && rule.mode === this.currentModeId)))
     const toolCall = this.withToolTitle(params.toolCall)
     for (const part of turn.mapper.handlePermissionRequest(approvalId, toolCall, params.options)) {
+      if (approved && part.type === 'tool-approval-request') continue
       turn.queue.push(part)
+    }
+    if (approved && once) {
+      this.logger.info(`[approval] host approved once: ${mcp.server}/${mcp.tool}`)
+      return { outcome: { outcome: 'selected', optionId: once.optionId } }
     }
     this.logger.info(
       `[approval] enqueue ${approvalId} (${toolCall.title ?? toolCall.kind ?? 'tool'}` +

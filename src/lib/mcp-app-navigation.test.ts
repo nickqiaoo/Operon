@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { useNavigationStore } from '@/stores/navigation-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { useTabsStore } from '@/stores/tabs-store'
 import { useAppShellStore } from '@/stores/app-shell-store'
@@ -12,12 +13,25 @@ beforeEach(() => {
     right: { tabs: [], activeTabId: null },
     bottom: { tabs: [], activeTabId: null },
     byWorkspace: {},
-    currentWorkspaceId: null,
+    currentWorkspaceId: null, coordinator: undefined,
   })
   useAppShellStore.setState({ rightPanelOpen: false })
 })
 
 describe('local-only MCP Apps', () => {
+  it('opens only the visible worker’s app in the shared Bot panels', () => {
+    const main = { kind: 'bot', botId: 2, thread: { chatId: 7, title: 'Notes' } } as const
+    useNavigationStore.getState().showMain(main)
+    useTabsStore.setState({ coordinator: { key: 'coordinator/bot/2', sections: ['bot'], chatId: 7 } })
+    const app = { id: 'drawio', tool: 'diagram', uri: 'ui://drawio/app.html', title: 'draw.io' }
+    openThreadApp(app, 8)
+    expect(useTabsStore.getState().right.tabs).toHaveLength(0)
+    openThreadApp(app, 7)
+    expect(useTabsStore.getState().right.tabs[0].payload).toMatchObject({ chatId: 7 })
+    expect(useNavigationStore.getState().main).toEqual(main)
+    useNavigationStore.getState().showWorkbench()
+  })
+
   it('ignores remote panel requests, even with a matching local chat ID', () => {
     openThreadApp({ id: 'drawio', tool: 'diagram', uri: 'ui://drawio/app.html', title: 'draw.io', nodeId: 'air' }, 42)
     expect(useTabsStore.getState().right.tabs).toHaveLength(0)

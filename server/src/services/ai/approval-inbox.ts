@@ -11,15 +11,30 @@ import { notify, emitCounts } from '../notification-service.js'
 import { emitInboxEvent } from '../channel-bus.js'
 import { subscribePendingInput, type PendingApproval } from './chat-pending-input.js'
 
+/** Resolve the owner, not the executor of a project or channel assignment. */
+export function botInputContext(chatId: number) {
+  const store = getChatStorage()?.coordinators
+  if (!store) return
+  const meta = getChatHistoryService()?.getChatMeta(chatId)
+  const binding = meta?.metadata?.externalAgent
+  if (binding?.remoteParent || binding?.assistantActivityId || binding?.worker === 'heartbeat') return
+  const homeChatId = binding?.parentChatId ?? chatId
+  const owner = store.owner(homeChatId)
+  if (owner?.kind !== 'bot') return
+  return {
+    id: owner.botId, name: store.storage.getAgent(owner.botId)?.name || 'Bot', homeChatId,
+    threadTitle: binding && (binding.description || meta?.title),
+    quiet: quietUntil(store, homeChatId) !== undefined,
+  }
+}
+
 function announce(chatId: number, approval: PendingApproval, firstPending: boolean): void {
   if (!approval.userFacing) return
   const storage = getNotificationStorage()
   if (!storage) return
   const { toolName, origin } = approval
   const meta = getChatHistoryService()?.getChatMeta(chatId)
-  const worker = meta?.metadata?.externalAgent
-  const store = worker?.worker ? getChatStorage()?.coordinators : undefined
-  const quiet = store && worker && quietUntil(store, worker.parentChatId) !== undefined
+  const bot = botInputContext(chatId)
   notify(storage, {
     kind: 'chat_needs_input',
     severity: 'action',
@@ -30,8 +45,9 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
     // the chat from "running" to "waiting on you", so only that one is worth a
     // phone push. The rest still refresh the inbox row (the tool name in it
     // should be current) with push suppressed.
-    push: firstPending && !quiet,
-    title: meta?.title?.trim() || 'Workspace chat',
+    push: firstPending && !bot?.quiet,
+    agentId: bot?.id,
+    title: bot ? [bot.name, bot.threadTitle].filter(Boolean).join(' · ') : meta?.title?.trim() || 'Workspace chat',
     // Name the sub-agent: this conversation launched a workflow and is now idle,
     // so an unattributed "waiting for approval" reads as if the chat itself were
     // stuck.
@@ -76,5 +92,9 @@ function retire(chatId: number, markRead: boolean): void {
 subscribePendingInput((change) => {
   if (change.reason === 'requested') announce(change.chatId, change.approval, change.first)
   else if (change.reason === 'resolved' && change.pending.length === 0) retire(change.chatId, true)
-  else if (change.reason === 'cleared') retire(change.chatId, false)
+  else if (change.reason === 'cleared') {
+    // No chat_complete will replace a worker's expired request.
+    const worker = getChatHistoryService()?.getChatMeta(change.chatId)?.metadata?.externalAgent?.worker
+    retire(change.chatId, !!worker)
+  }
 })

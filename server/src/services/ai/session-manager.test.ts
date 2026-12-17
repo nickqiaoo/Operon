@@ -158,6 +158,16 @@ describe('SessionManager reconfigure', () => {
     expect(created).toHaveLength(1)
   })
 
+  it('rebuilds when host MCP approvals are revoked without changing the mounted servers', async () => {
+    const { manager } = stubProvider({ set: acceptAll })
+    const options = { cwd: '/tmp', mcpServers: { docs: { command: 'docs' } } }
+    const before = await manager.getOrCreate(1, 'stub', {
+      ...options, mcpAutoApprove: [{ server: 'docs', tools: ['lookup'] }],
+    })
+    const after = await manager.getOrCreate(1, 'stub', options)
+    expect(after.runtime).not.toBe(before.runtime)
+  })
+
   it('rebuilds when the provider cannot take a fast-mode change', async () => {
     const refuse = vi.fn(async () => [] as SessionPatchApplied)
     const { manager, created } = stubProvider({ set: refuse })

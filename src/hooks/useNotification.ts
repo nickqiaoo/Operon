@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useNotificationStore } from '@/stores/notification-store'
+import { isSupersededPart } from '@shared/superseded-part'
 import type { UIMessage } from 'ai'
 
 type ChatStatus = 'submitted' | 'streaming' | 'ready' | 'error'
@@ -15,6 +16,8 @@ async function sendNotification(title: string, body: string) {
 }
 
 interface NotificationContext {
+  botWorker?: boolean
+  botHome?: boolean
   modelLabel?: string
   providerGroup?: string
 }
@@ -41,21 +44,26 @@ export function useChatNotifications(
     const prev = prevStatusRef.current
     prevStatusRef.current = status
 
-    if (!enabled || !notifyOnComplete) return
+    if (!enabled || !notifyOnComplete || contextRef.current?.botWorker) return
     if ((prev === 'streaming' || prev === 'submitted') && status === 'ready') {
       const ctx = contextRef.current
+      if (ctx?.botHome) {
+        const reply = messages.at(-1)
+        if (reply?.role !== 'assistant' || !reply.parts.some(p => p.type === 'text' && !isSupersededPart(p) && p.text.trim())) return
+      }
       const who = ctx?.modelLabel
         ? `${ctx.modelLabel}${ctx.providerGroup ? ` (${ctx.providerGroup})` : ''}`
         : 'AI'
       sendNotification('Response Complete', `${who} has finished its response.`)
     }
-  }, [status, enabled, notifyOnComplete])
+  }, [status, messages, enabled, notifyOnComplete])
 
   // Notify when approval is requested
   // Include `status` in deps so the effect re-runs when streaming state changes,
   // since AI SDK may mutate part.state in-place without changing the messages reference.
   useEffect(() => {
-    if (!enabled || !notifyOnApproval) return
+    // Bot permissions are announced from the global status stream, even with no mounted tab.
+    if (!enabled || !notifyOnApproval || contextRef.current?.botHome || contextRef.current?.botWorker) return
 
     const lastMessage = messages[messages.length - 1]
     if (!lastMessage || lastMessage.role !== 'assistant') return

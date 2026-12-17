@@ -147,13 +147,14 @@ export async function dispatchThreads(service: CoordinatorService, parent: numbe
   const plans: Planned[] = inputs.map(input => {
     const target = input.target_node_id ?? nodeId
     if (!multi && target !== nodeId && !input.workspace_id) throw new CoordinatorError('remote_workspace_required', 422)
+    const workspaceId = input.workspace_id ?? (target === nodeId ? project?.workspaceId : undefined)
     return {
       row: {
         operationId: randomUUID(), description: input.description, prompt: input.prompt, workspace: '', worktree: input.worktree,
         locked: {}, suggested: { botId: input.bot_id, providerId: input.agent_type && providerForAgentType(input.agent_type),
           model: input.model, effort: input.effort },
       },
-      place: input.workspace_id ? { kind: 'workspace', nodeId: target, workspaceId: input.workspace_id }
+      place: workspaceId ? { kind: 'workspace', nodeId: target, workspaceId }
         : { kind: 'root', nodeId: target, coordinatorChatId: parent },
     }
   })

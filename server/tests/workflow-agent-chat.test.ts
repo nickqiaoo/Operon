@@ -10,9 +10,9 @@ vi.mock('../src/services/mcp-config.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/services/mcp-config.js')>()
   return {
     ...actual,
-    resolveMcpServersForSession: (...args: Parameters<typeof actual.resolveMcpServersForSession>) => {
+    resolveSessionMcp: (...args: Parameters<typeof actual.resolveSessionMcp>) => {
       mcp.resolved++
-      return actual.resolveMcpServersForSession(...args)
+      return actual.resolveSessionMcp(...args)
     },
   }
 })

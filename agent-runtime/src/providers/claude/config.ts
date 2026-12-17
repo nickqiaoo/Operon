@@ -1,3 +1,4 @@
+import { sdkAllowedTools } from '../../utils/mcp-approval.js'
 import type { McpServerConfig, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { RuntimeContext } from '../../context.js'
 import type { ProviderDescriptor, SessionOptions } from '../../types.js'
@@ -74,66 +75,6 @@ function resolveThinkingLevel(level?: string): ClaudeThinkingLevel {
   }
 }
 
-/**
- * Operon's own infrastructure tools (memory, external agents, chat, task board,
- * agent messaging): auto-approved so the host's plumbing never raises a prompt.
- * Shared with the other Claude-SDK-shaped providers (Qoder), which name MCP
- * tools the same way.
- *
- * The servers that are wholly the host's own are allowed by server name
- * (`mcp__<server>` matches every tool on it): a list of tool names went stale
- * each time one was added — channel agents stalled on approvals for
- * open_thread / update_thread and the newer taskboard tools, with nobody
- * watching the chat to answer. The per-tool names below stay for clients that
- * only match exact names.
- */
-export const OPERON_INFRA_ALLOWED_TOOLS = [
-  'mcp__memory',
-  'mcp__workspace_chat',
-  'mcp__taskboard',
-  'mcp__im_chat',
-  'mcp__team_inbox',
-  'mcp__memory__memory_search',
-  'mcp__memory__memory_upsert',
-  'mcp__external_agent__helper_start',
-  'mcp__external_agent__helper_continue',
-  'mcp__external_agent__helper_stop',
-  'mcp__external_agent__helper_list',
-  'mcp__bot_progress__helper_report_progress',
-  'mcp__bot_progress__heartbeat_finish',
-  'mcp__external_agent__external_agent_run',
-  'mcp__external_agent__external_agent_list_models',
-  'mcp__external_agent__external_agent_send',
-  'mcp__external_agent__external_agent_status',
-  'mcp__external_agent__external_agent_stop',
-  'mcp__workspace_chat__send_message',
-  'mcp__workspace_chat__check_messages',
-  'mcp__workspace_chat__read_history',
-  'mcp__workspace_chat__list_server',
-  'mcp__workspace_chat__open_thread',
-  'mcp__workspace_chat__list_threads',
-  'mcp__workspace_chat__update_thread',
-  'mcp__taskboard__list_project_tasks',
-  'mcp__taskboard__get_project_task',
-  'mcp__taskboard__create_project_task',
-  'mcp__taskboard__dispatch_project_task',
-  'mcp__taskboard__update_project_task',
-  'mcp__taskboard__comment_project_task',
-  // im_chat is the mate agent's reply channel to humans; treat it as
-  // infra (like memory), not a user-decision point. Without this, every
-  // message the agent sends back would raise an approval prompt.
-  'mcp__im_chat__send_message',
-  'mcp__im_chat__check_messages',
-  'mcp__im_chat__read_history',
-  // team_inbox is point-to-point agent-to-agent messaging. Treat as infra
-  // so collaboration does not require user approval on every message.
-  'mcp__team_inbox__send_to_agent',
-  'mcp__team_inbox__inbox_check',
-  'mcp__team_inbox__inbox_read_history',
-  'mcp__team_inbox__list_team_peers',
-  'mcp__team_inbox__list_agents',
-]
-
 export function buildClaudeEnv(ctx: RuntimeContext, sessionEnv?: Record<string, string | undefined>): Record<string, string> {
   // Identify our own client and override inherited sdk-* labels. Community
   // measurements report higher subscription usage for those labels:
@@ -171,7 +112,7 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
     // Without it a live session can't be switched into bypass mid-conversation.
     allowDangerouslySkipPermissions: true,
     ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
-    allowedTools: [...OPERON_INFRA_ALLOWED_TOOLS],
+    allowedTools: sdkAllowedTools(params),
     disallowedTools: permissionMode === 'bypassPermissions' ? ['EnterPlanMode'] : [],
     mcpServers: params.mcpServers as Record<string, McpServerConfig> | undefined,
     env,

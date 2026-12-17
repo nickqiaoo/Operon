@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.7.4] - 2026-12-17
+
+### Added
+
+- Bot pending-input bar, live toast alerts, and background desktop notifications that jump directly to the approval, question, or dispatch prompt across Bot home chats, Focus, Inbox, and mobile, while respecting quiet hours and keeping prompt details off lock-screen notifications.
+- Sidebar "Needs you" badges and counts on Bot rows (including pinned Bots and collapsed group headers) that lift Bots waiting on input or running tasks into view across local and remote machines.
+- Bot avatars on Focus, Inbox, Mobile Focus, and macOS menu-bar tray notifications.
+- `npm run electron:restore` command to fetch and verify the pinned Operon Electron runtime from R2 for macOS desktop development.
+
+### Changed
+
+- Deferred off-screen layout and painting for settled blocks in long Markdown replies and file previews after initial layout, keeping scroll position, heading jumps, in-page find, and text selection intact.
+- Unified Bot notification routing and cleared expired worker input notifications when pending requests are cleared.
+- Required the verified Operon Electron runtime on macOS desktop dev startup before Vite listens instead of silently falling back to upstream Electron.
+- Expanded private Bot workers and Project root threads inline inside their owning Bot or Project view, sharing the owner's panels and terminals while scoping Browser Use tabs, MCP App panels, and composer actions to the visible thread.
+- Defaulted new Project threads and local dispatches to the host Project's workspace or folder instead of selecting the first linked repository workspace.
+- Replaced hardcoded Claude and Qoder MCP allowlists with session-scoped host approval rules (`mcpAutoApprove`) bound strictly to built-in Operon servers, and added host MCP approval support for ACP providers.
+
+### Fixed
+
+- Routed Focus, notification, and mobile navigation jumps for private Bot workers and Project root threads back to their owner while preserving saved workspaces for repository threads, and excluded side-chat streaming from repository sidebar indicators.
+
 ## [1.7.3] - 2026-12-17
 
 ### Fixed

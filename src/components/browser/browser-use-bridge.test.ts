@@ -65,6 +65,27 @@ afterEach(() => {
 })
 
 describe("Browser Use renderer bridge", () => {
+  it("moves a background worker page into its Bot without taking over the repository", async () => {
+    const store = useTabsStore.getState()
+    store.setActiveWorkspace("64")
+    store.openTab("right", { tabId: "files", title: "Files", isClosable: true,
+      payload: { type: "workspace-browser", rootPath: "/blog", selectedPath: null } })
+    const uninstall = installBrowserUseBridge()
+    try {
+      await requestHandler?.({ id: 1, action: "createTab", payload: { chatId: "178" } })
+      const instanceId = respond.mock.calls[0][0].result
+      await requestHandler?.({ id: 2, action: "selectTab", payload: { instanceId } })
+      expect(useTabsStore.getState().right.activeTabId).toBe("files")
+      const key = "coordinator/bot/7"
+      store.setActiveWorkspace(key, { key, sections: ["activity"], chatId: 177 })
+      store.setActiveWorkspace(key, { key, sections: ["activity"], chatId: 178 })
+      expect(useTabsStore.getState().right.tabs.at(-1)?.payload).toMatchObject({ instanceId, chatId: 178 })
+      expect(useTabsStore.getState().byWorkspace["64"].right.tabs.map(t => t.tabId)).toEqual(["files"])
+    } finally {
+      uninstall()
+    }
+  })
+
   it("shows a requested Activity page without giving other threads control of the panel", async () => {
     const store = useTabsStore.getState()
     store.setActiveWorkspace("coordinator/bot/7", { key: "coordinator/bot/7", sections: ["activity"], chatId: 177 })

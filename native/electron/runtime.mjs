@@ -35,7 +35,7 @@ export function resolveRuntime(root, arch, required = true) {
   if (expected !== version) throw Error('Electron dependency and source revision must be upgraded together')
   if (!required && !existsSync(dist)) return undefined
   if (!existsSync(join(dist, 'operon.json'))) {
-    throw Error(`Missing Operon Electron for ${arch}. Run npm run electron:runtime -- ${arch} or npm run electron:install -- ${arch} <dist.zip> <sha256>.`)
+    throw Error(`Missing Operon Electron for ${arch}. Run "npm run electron:restore -- ${arch}" with R2 access or build from source with "npm run electron:runtime -- ${arch}". See native/electron/README.md.`)
   }
   checkDist(dist, arch)
   const manifest = JSON.parse(readFileSync(join(dist, 'operon.json'), 'utf8'))

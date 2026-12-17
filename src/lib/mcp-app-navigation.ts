@@ -43,6 +43,7 @@ function sameAppOwner(
 export function openThreadApp(selection: AppSelection, chatId?: number) {
   if (selection.nodeId) return
   const tabs = useTabsStore.getState()
+  if (tabs.coordinator && (tabs.coordinator.nodeId || chatId !== tabs.coordinator.chatId)) return
   const editorTabId = chatId == null ? selection.editorTabId : undefined
   const existing = tabs.right.tabs.find(
     (t) =>
@@ -64,7 +65,7 @@ export function openThreadApp(selection: AppSelection, chatId?: number) {
   const payload = { ...selection, type: 'mcp-app' as const, chatId, editorTabId }
   tabs.updateTab('right', tabId, { payload })
   tabs.openTab('right', { tabId, title: selection.title, isClosable: true, payload })
-  useNavigationStore.getState().showWorkbench()
+  if (!tabs.coordinator) useNavigationStore.getState().showWorkbench()
   useAppShellStore.getState().setRightPanelOpen(true)
 }
 

@@ -1,7 +1,10 @@
 import { LoadFailed, Loading } from "@/components/ui/load-state"
 import "./bot-presence.css"
 import { BotAvatar } from "@/components/icons/BotAvatar"
-import { useState } from "react"
+import { reviewBotInput, useBotInputs } from "@/lib/bot-input"
+import { BotInputBar } from "./BotInputBar"
+import { useAppShellStore } from "@/stores/app-shell-store"
+import { useEffect, useState } from "react"
 import { useIntl } from "react-intl"
 import { BellDot, ChevronRight } from "lucide-react"
 import type { Agent } from "@/types/channel"
@@ -120,7 +123,19 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
     selectCoordinatorTab("activity")
   }
   const activity = work?.items.filter(isBotThread) ?? []
-  const waiting = activity.some(item => item.state === "needs_input")
+  const inputs = useBotInputs().filter(input => input.nodeId === nodeId && input.bot.homeChatId === chatId)
+  const review = useNavigationStore(s => s.botReview)
+  useEffect(() => {
+    if (!active || !review || review.nodeId !== nodeId || review.botId !== bot.id || review.chatId === chatId) return
+    selection.setState({ chat: { nodeId: host, chatId: review.chatId } })
+    selectCoordinatorTab("activity")
+  }, [active, review, nodeId, bot.id, chatId, selection, host, selectCoordinatorTab])
+  useEffect(() => {
+    if (!active || !review || review.nodeId !== nodeId || review.chatId !== chatId) return
+    const shell = useAppShellStore.getState()
+    if (shell.rightPanelExpanded) shell.toggleRightPanelExpanded()
+  }, [active, review, nodeId, chatId])
+  const waiting = inputs.length > 0 || activity.some(item => item.state === "needs_input")
   const working = activity.some(item => item.state === "working")
   const replying = useChatRunningStore(s => s.runningChats.has(key))
   const detailsLabel = intl.formatMessage({ id: "bots.details", defaultMessage: "Details" })
@@ -128,7 +143,7 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
     : working ? intl.formatMessage({ id: "bots.activityWorking", defaultMessage: "Working in background" }) : detailsLabel
   usePhoneTitle(bot.name, waiting || working ? statusLabel : machine.label)
   const avatar = (size: string) => (
-    <button type="button" onClick={() => waiting || working ? showActivity() : selectCoordinatorTab("bot")}
+    <button type="button" onClick={() => inputs.length ? reviewBotInput(inputs[0]) : waiting || working ? showActivity() : selectCoordinatorTab("bot")}
       aria-label={waiting || working ? statusLabel : `${bot.name} · ${detailsLabel}`} title={statusLabel} data-testid="bot-presence"
       data-state={waiting ? "waiting" : working ? "working" : replying ? "replying" : "idle"}
       className="bot-presence relative shrink-0 rounded-2xl outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -179,7 +194,7 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
       )}
       <div className="relative min-h-0 flex-1">
         <ProjectThreads.Provider value={{ nodeId: host, items: activity, open: showActivity }}>
-          <CoordinatorChatStack current={{ chatId, nodeId, title: bot.name }} active={active} conversationHeader={phone ? undefined : conversationHeader}>
+          <CoordinatorChatStack ownerKind="bot" current={{ chatId, nodeId, title: bot.name }} active={active} composerHeader={<BotInputBar inputs={inputs} />} conversationHeader={phone ? undefined : conversationHeader}>
             <ChatWelcome icon={avatar("size-28")} name={<button type="button" onClick={() => selectCoordinatorTab("bot")} className="hover:text-tint">{bot.name}</button>}
               description={botRole(bot) || intl.formatMessage({ id: "bots.welcome", defaultMessage: "Send a private message to {name} to get started." }, { name: bot.name })} />
           </CoordinatorChatStack>

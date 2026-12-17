@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { afterEach, expect, it, vi } from "vitest"
+import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { SidebarProjectsGroup, SidebarBotsGroup } from "./SidebarGroups"
@@ -18,7 +19,7 @@ vi.mock("./Directory", () => ({
       coordinatorRef: { chatId: id }, archived: id === 4,
     })) }],
   }),
-  useBotDirectory: () => ({ sources: [], bots: [2, 1, 3].map(id => ({ source: { online: true }, bot: { id, name: "Bot " + id, createdAt: id } })) }),
+  useBotDirectory: () => ({ sources: [], bots: [2, 1, 3, 4, 5].map(id => ({ source: { online: true }, bot: { id, name: "Bot " + id, createdAt: id } })) }),
 }))
 
 afterEach(() => {
@@ -42,7 +43,7 @@ it("keeps Projects and Bots in creation order on selection and hides sidebar cou
       expect(heading?.textContent?.toLowerCase()).toBe(group + "s")
       const rows = () => Array.from(host.querySelectorAll<HTMLButtonElement>(`[data-testid^="sidebar-${group}-"]`))
       const ids = () => rows().map(row => row.dataset.testid)
-      const expected = [3, 2, 1].map(id => `sidebar-${group}-${id}`)
+      const expected = (group === "bot" ? [5, 4, 3] : [3, 2, 1]).map(id => `sidebar-${group}-${id}`)
       expect(ids()).toEqual(expected)
       await act(async () => rows()[2].click())
       expect(ids()).toEqual(expected)
@@ -51,13 +52,29 @@ it("keeps Projects and Bots in creation order on selection and hides sidebar cou
     const state = () => host.querySelector('[data-testid="sidebar-bot-1"] .bot-presence')?.getAttribute("data-state")
     const runs = useChatRunningStore.getState()
     await act(async () => runs.set({ chatId: 12, nodeId: "other" }, true, { botId: 1 }))
-    expect(state()).toBe("idle")
+    expect(state()).toBeUndefined()
     await act(async () => runs.sync("local", [{ chatId: 12, botId: 1 }, { chatId: 13, botId: 1 }]))
     expect(state()).toBe("working")
+    const ids = () => Array.from(host.querySelectorAll('[data-testid^="sidebar-bot-"]'), row => row.textContent)
+    expect(ids()).toEqual(["Bot 1", "Bot 5", "Bot 4", "Bot 3"])
     await act(async () => runs.set({ chatId: 12 }, false))
     expect(state()).toBe("working")
     await act(async () => runs.set({ chatId: 13 }, false))
-    expect(state()).toBe("idle")
+    expect(state()).toBeUndefined()
+    expect(ids()).toEqual(["Bot 5", "Bot 4", "Bot 3"])
+    await act(async () => runs.sync("local", [1, 2, 4, 5].map(botId => ({ chatId: botId, botId }))))
+    expect(ids()).toEqual(["Bot 5", "Bot 4", "Bot 2", "Bot 1", "Bot 3"])
+    const inputs = useChatPendingInputStore.getState()
+    const request = { approvalId: "req", requestedAt: 1, userFacing: true, toolName: "Bash",
+      bot: { id: 1, name: "Bot 1", homeChatId: 10, quiet: true } }
+    await act(async () => inputs.set({ chatId: 1, nodeId: "other" }, [request]))
+    expect(ids()[0]).toBe("Bot 5")
+    await act(async () => inputs.set({ chatId: 1 }, [request]))
+    expect(ids()[0]).toBe("Bot 1Needs you")
+    await act(async () => inputs.set({ chatId: 1 }, []))
+    expect(ids()[0]).toBe("Bot 5")
+    await act(async () => inputs.sync("other", []))
+    await act(async () => runs.sync("local", []))
     await act(async () => runs.sync("other", []))
   } finally {
     await act(async () => root.unmount())

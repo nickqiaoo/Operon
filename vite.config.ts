@@ -6,7 +6,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 import type { LoggingFunction, RollupLog } from 'rollup'
-import { onDevPreloadBuild, restartDevElectron } from './electron/dev-restart'
+import { devElectronPackage, onDevPreloadBuild, restartDevElectron } from './electron/dev-restart'
 
 const enableMemory = process.env.ENABLE_MEMORY !== 'false'
 const enableFastRefresh = process.env.REACT_FAST_REFRESH !== 'false'
@@ -41,6 +41,13 @@ export default defineConfig({
     __APP_NATIVE__: isNative,
   },
   plugins: [
+    !skipElectron && {
+      name: 'operon-dev-electron',
+      // Fail before Vite starts listening. The background restart hook only logs errors.
+      async configureServer() {
+        if (devElectronPackage) await import(devElectronPackage)
+      },
+    },
     !skipElectron && {
       name: 'operon-builtin-apps',
       async buildStart() {

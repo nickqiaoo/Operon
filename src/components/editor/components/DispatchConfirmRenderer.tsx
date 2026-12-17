@@ -150,7 +150,7 @@ function DispatchConfirm({ toolPart, input, onPermissionDecide }: {
       </Tool>
 
       {awaiting && (
-        <div className="not-prose flex flex-col gap-3 rounded-xl border border-border/60 bg-background p-4 dark:border-border/35" data-testid="dispatch-confirm-form">
+        <div className="not-prose flex flex-col gap-3 rounded-xl border border-border/60 bg-background p-4 dark:border-border/35" data-testid="dispatch-confirm-form" data-approval-id={approvalId}>
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1 text-sm font-medium text-foreground">{title}</div>
             {input.runs.length > 1 && (

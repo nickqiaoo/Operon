@@ -167,6 +167,12 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   probeModelEfforts: true,
   extractModels: extractAntigravityModels,
   toolTitle: antigravityToolTitle,
+  permissionMcpTool({ title, rawInput }) {
+    if (!rawInput || typeof rawInput !== 'object' || !('ServerName' in rawInput) || !('ToolName' in rawInput)) return
+    const { ServerName: server, ToolName: tool } = rawInput
+    if (typeof server !== 'string' || !server || typeof tool !== 'string' || !tool) return
+    if (title === `MCP Tool ${tool}`) return { server, tool }
+  },
   // Predates ACP's `systemPrompt`: the server reads instructions from
   // `_meta.antigravity.systemPrompt.append` on session/new|load|resume, and
   // says so in its initialize `_meta`. Older servers that don't advertise it

@@ -1,4 +1,5 @@
 import { usePhonePanels } from "@/components/coordinator/PhonePanels"
+import { useNavigationStore } from "@/stores/navigation-store"
 import { useStore } from "zustand"
 import type { ThreadSelection } from "./project-thread-context"
 import { useIntl } from "react-intl"
@@ -50,7 +51,9 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
   const dispatched = (item: WorkItem) => isDispatchedChat(project, item.chat.chatId, item.chat.nodeId)
   const canEmbed = (item: WorkItem) => !project.archived && !error && !unavailable.has(item.chat.nodeId) &&
     (item.allowed.includes("send") || item.allowed.includes("stop") || (item.state === "needs_input" && dispatched(item)))
-  const selected = work?.items.find(item => sameChat(item.chat, selectedChat) && canEmbed(item))
+  const expanded = useNavigationStore(s => s.main.kind === "project" ? s.main.thread?.chatId : undefined)
+  const selected = work?.items.find(item => sameChat(item.chat, selectedChat) && canEmbed(item) &&
+    !(item.chat.nodeId === project.coordinatorRef.nodeId && item.chat.chatId === expanded))
   const machine = machines.find(m => m.nodeId === selected?.chat.nodeId)
   const expand = (item: WorkItem) => openWorkItem(item, {
     localNodeId: machines.find(m => !m.remoteId)?.nodeId ?? "",

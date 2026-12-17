@@ -81,7 +81,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = fal
               <button type="button" disabled={entry.offline} onClick={() => onOpen(entry)}
                 className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left active:bg-muted disabled:opacity-60">
                 <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-muted/70">
-                  <AgentIcon providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
+                  <AgentIcon entry={entry} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{title}</span>

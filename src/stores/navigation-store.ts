@@ -1,3 +1,4 @@
+import type { CoordinatorThread } from "@shared/coordinators"
 import type { SkillScope } from "@/types/skill"
 import type { CronjobSchedule } from "@/types/cronjob"
 import { create } from "zustand"
@@ -23,10 +24,10 @@ export type MainView =
   | { kind: "assistant" }
   /** Every Project (logical, not the repositories in the tree), and one Project's main chat. */
   | { kind: "projects" }
-  | { kind: "project"; logicalProjectId: string; nodeId?: string }
+  | { kind: "project"; logicalProjectId: string; nodeId?: string; thread?: CoordinatorThread }
   /** Every Bot, and one Bot's Home Chat. */
   | { kind: "bots" }
-  | { kind: "bot"; botId: number; nodeId?: string }
+  | { kind: "bot"; botId: number; nodeId?: string; thread?: CoordinatorThread }
   /** Board and Channels are one page with two views, so they share state. */
   | { kind: "board"; view: BoardPageView; channelId?: number; messageId?: number | null; logicalProjectId?: string; nodeId?: string }
   /** A Spec keeps the workbench's panels and chat surface, with its own header. */
@@ -68,6 +69,7 @@ interface NavigationStore {
   boardTaskId: number | null
   /** A chat to show at its newest message; cleared once its transcript has moved there. */
   latestChatRequest: number | null
+  botReview?: import("@/types/tray").BotReview
 
   showMain: (view: MainView, taskId?: number) => void
   /** Back to the editor. */
@@ -103,11 +105,12 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   showMain: (view, taskId) =>
     set((state) => ({
       main: view,
+      botReview: undefined,
       boardTaskId: view.kind === "board" && view.view === "board" ? taskId ?? null : null,
       visited: state.visited.has(view.kind) ? state.visited : new Set([...state.visited, view.kind]),
       lastBoardView: view.kind === "board" ? view.view : state.lastBoardView,
     })),
-  showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null })),
+  showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null, botReview: undefined })),
   openTask: (taskId) => get().showMain({ kind: "board", view: "board" }, taskId),
   clearBoardTask: () => set({ boardTaskId: null }),
   requestChatLatest: (chatId) => set({ latestChatRequest: chatId }),

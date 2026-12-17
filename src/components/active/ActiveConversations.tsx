@@ -1,3 +1,5 @@
+import { BotAvatar } from "@/components/icons/BotAvatar"
+import { useBot } from "@/lib/bot-queries"
 import { Loading } from "@/components/ui/load-state"
 import { toast } from "sonner"
 import { notificationsByMachine, openFocusChat, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
@@ -195,17 +197,25 @@ const STATUS_DOT: Partial<Record<ActiveGroup, string>> = {
   running: "bg-status-info animate-pulse",
 }
 
+function MessageAvatar({ botId, nodeId }: { botId: number; nodeId?: string }) {
+  const { bot } = useBot(botId, nodeId)
+  return <BotAvatar bot={bot ?? { id: botId }} className="size-4" />
+}
+
 /** The agent the conversation runs on, with whose turn it is as a dot on its corner. */
-export function AgentIcon({ providerId, group, ringClassName = "ring-sidebar" }: {
+export function AgentIcon({ providerId, group, entry, ringClassName = "ring-sidebar" }: {
   providerId?: string
   group: ActiveGroup | null
+  entry?: ActiveEntry
   /** The dot's ring: the color of the surface the icon sits on. */
   ringClassName?: string
 }) {
   const dot = group ? STATUS_DOT[group] : undefined
   return (
     <span className="relative flex size-4 shrink-0 items-center justify-center">
-      {providerId
+      {(entry?.notification?.kind === "bot_message" || entry?.notification?.kind === "chat_needs_input") && entry.notification.agentId != null
+        ? <MessageAvatar botId={entry.notification.agentId} nodeId={entry.nodeId} />
+        : providerId
         ? <ProviderIcon id={providerId} size={14} />
         : <MessageSquare className="size-3.5 text-muted-foreground" strokeWidth={1.75} />}
       {dot && <span className={cn("absolute -bottom-0.5 -right-0.5 size-[7px] rounded-full ring-2", ringClassName, dot)} />}
@@ -263,7 +273,7 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
         view === "focus" && !entry.offline && entry.group === "running" && "animate-shimmer-sweep",
       )}
     >
-      <AgentIcon providerId={entry.providerId} group={entry.group} />
+      <AgentIcon entry={entry} providerId={entry.providerId} group={entry.group} />
       <span className={cn(
         "min-w-0 flex-1 sidebar-title-fade text-sm",
         wantsYou ? "font-medium text-foreground" : "text-foreground/70",
@@ -318,8 +328,9 @@ export function RecentConversations({ onOpenNotification, onOpenChat, onNavigate
   if (entries.length === 0) return null
 
   const handleOpen = (entry: ActiveEntry) => {
-    openEntry(entry)
-    onNavigate?.()
+    void openFocusChat(entry, openEntry).then(opened => {
+      if (opened !== false) onNavigate?.()
+    }).catch(() => toast.error("Could not open this conversation."))
   }
 
   return (
@@ -376,11 +387,13 @@ function useIsCurrentEntry() {
       activeChatId: tab?.type === "chat" ? chatIdOfTab(tab) ?? null : null,
     }
   }))
-  const onWorkbench = useNavigationStore((s) => s.main.kind === "workbench")
-  return useCallback((entry: ActiveEntry) => onWorkbench && (entry.chatId != null
+  const main = useNavigationStore(s => s.main)
+  return useCallback((entry: ActiveEntry) => (main.kind === "bot" || main.kind === "project")
+    ? !!main.thread && entry.nodeId === main.nodeId && entry.chatId === main.thread.chatId
+    : main.kind === "workbench" && (entry.chatId != null
     ? entry.nodeId === activeNode && entry.chatId === activeChatId
     : entry.tab != null && entry.tab.workspaceId === currentWorkspaceId && entry.tab.tabId === activeTabId),
-  [onWorkbench, activeChatId, activeNode, activeTabId, currentWorkspaceId])
+  [main, activeChatId, activeNode, activeTabId, currentWorkspaceId])
 }
 
 type DayGroup = "today" | "yesterday" | "earlier"

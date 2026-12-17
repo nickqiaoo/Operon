@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -26,7 +27,17 @@ test('app edits reuse the cache but changes to the patch or CPU select a new run
   assert.notEqual(runtimePath(root, 'arm64'), first)
 })
 
-test('development can detect an empty cache but packaging fails for either CPU', t => {
+test('the dev entry fails on an empty cache even with npm Electron installed', t => {
+  fixture(t)
+  const result = spawnSync(process.execPath, [join(import.meta.dirname, 'dev.mjs')], {
+    encoding: 'utf8', env: process.env,
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Missing Operon Electron/)
+  assert.match(result.stderr, /npm run electron:restore/)
+})
+
+test('the builder can detect an empty cache but packaging fails for either CPU', t => {
   const { root } = fixture(t)
   const packager = { projectDir: root, config: {} }
   assert.equal(resolveRuntime(root, 'arm64', false), undefined)

@@ -60,7 +60,14 @@ export type ExecutionPlace =
   | { kind: 'workspace'; nodeId: string; workspaceId: number }
   | { kind: 'root'; nodeId: string; coordinatorChatId: number }
 
+export interface CoordinatorThread {
+  chatId: number
+  title: string
+  providerId?: string
+}
+
 export interface OpenCoordinator {
+  rootCwd?: string
   locale?: string
   cwd: string
   git: boolean

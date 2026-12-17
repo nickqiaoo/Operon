@@ -4,6 +4,7 @@ import { queryClient } from '@/lib/query-client'
 import { answerAppCall, appCatalog } from '@/lib/mcp-app-queries'
 import { openThreadApp } from '@/lib/mcp-app-navigation'
 import { appChatTab } from '@/stores/mcp-app-context'
+import { useTabsStore } from '@/stores/tabs-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { nodeKeyOf } from '@/lib/chat-ref'
 
@@ -68,7 +69,8 @@ export const APP_CALL_OPEN_WAIT_MS = 10_000
 function openPanelFor(app: McpAppInfo, call: AppCallRequest): boolean {
   const editor = useEditorStore.getState()
   const tab = appChatTab(call.chatId)
-  if (!tab || tab.id !== editor.activeTabId) return false
+  const scope = useTabsStore.getState().coordinator
+  if (scope ? scope.nodeId || scope.chatId !== call.chatId : !tab || tab.id !== editor.activeTabId) return false
   const entry = app.entrypoints.find((e) => e.type === 'thread')
   if (!entry) return false
   openThreadApp({ id: app.id, tool: entry.tool, uri: entry.uri, title: app.title ?? app.id }, call.chatId)

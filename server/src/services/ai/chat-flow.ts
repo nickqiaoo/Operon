@@ -33,7 +33,8 @@ import { notify } from '../notification-service.js'
 import { observePendingInputPart, clearPendingApprovals } from './chat-pending-input.js'
 // Registers the inbox as a subscriber to pending input.
 import './approval-inbox.js'
-import { OPERON_OWN_MCP_SERVERS, resolveMcpServersForSession } from '../mcp-config.js'
+import { OPERON_OWN_MCP_SERVERS, resolveSessionMcp } from '../mcp-config.js'
+import { operonMcpApprovals } from '../mcp-approval.js'
 import { ensurePluginsLoaded } from '../operon-runtime/plugins.js'
 import { additionalSshRefs, sshProfile } from '../ssh-environments.js'
 import { SPEC_CHAT_HINT } from '../spec/prompts.js'
@@ -45,7 +46,7 @@ import type {
   StartChatOptions,
 } from './types.js'
 import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
-import { extractAssistantText, latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
+import { extractAssistantText, replySnippet, latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
 import {
   resolveProviderId,
   findLatestUserMessage,
@@ -226,8 +227,10 @@ async function startChat(
   await ensurePluginsLoaded().catch((error) => console.error('[plugins] load failed:', error))
   if (!workflowAgent && providerId !== 'custom') await preparePluginAppMounts()
   // Workflow sub-agents retain their existing tool set.
-  const mcpServers = imDirectory ? {} : workflowAgent ? undefined : resolveMcpServersForSession(providerId, mcpContext)
-  if (profile && mcpServers) scopeCoordinatorTools(profile, mcpServers)
+  const mounts = imDirectory || workflowAgent ? undefined : resolveSessionMcp(providerId, mcpContext)
+  const mcpServers = imDirectory ? {} : mounts?.servers
+  if (profile && mcpServers) scopeCoordinatorTools(profile, mcpServers, mounts?.builtins)
+  const mcpAutoApprove = mounts && operonMcpApprovals(providerId, mounts)
   // OperonSpec hint for a direct workspace chat (sourceChatId set): opt-in
   // guidance delivered as session
   // instructions layered once onto the provider's system prompt. It used to ride every user message
@@ -259,6 +262,7 @@ async function startChat(
     ...(profile?.memoryDir && { writableDirs: [profile.memoryDir] }),
     ...((profile?.isolatedTrigger || imDirectory) && { interactive: false }),
     mcpServers,
+    ...(mcpAutoApprove && { mcpAutoApprove }),
     ...((profile || imDirectory) && { privateMemory: true }),
     instructions: profile && providerId === 'custom' && !coordinationOnly ? withStandingAgentInstructions(instructions, true) : instructions,
     ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)
@@ -543,7 +547,7 @@ async function startChat(
         if (storage && text) {
           const urgent = delivery.batch.some(w => w.report.worker === 'heartbeat' && w.report.urgent)
           notify(storage, {
-            kind: 'bot_message', severity: 'info', chatId, sourceKey: `chat:${chatId}`,
+            kind: 'bot_message', severity: 'info', chatId, agentId: profile.owner.botId, sourceKey: `chat:${chatId}`,
             title: store.storage.getAgent(profile.owner.botId)?.name || 'Bot',
             body: botNotificationText(text), push: urgent || !quietUntil(store, chatId),
           })
@@ -881,24 +885,42 @@ function withChatLaunchContext(payload: AiChatRequest): AiChatRequest {
 }
 
 /** What a finished turn in a person's conversation sets off. */
-function afterUserFacingTurn(chatId: number, workspaceId: number | undefined): void {
+function afterUserFacingTurn(turn: ChatTurnFinished, workspaceId: number | undefined): void {
+  const { chatId } = turn
   try {
     getAgentFinishCallback()?.(chatId)
   } catch (err) {
     console.error('[AI] agent finish callback failed:', err)
   }
-  // Inbox: record a "finished responding" notification for this workspace chat.
-  const notificationStorage = getNotificationStorage()
-  if (!notificationStorage || chatId <= 0) return
-  const title = getChatHistoryService()?.getChatMeta(chatId)?.title
-  notify(notificationStorage, {
-    kind: 'chat_complete',
-    severity: 'info',
-    sourceKey: `chat:${chatId}`,
-    chatId,
+  notifyChatReply(turn, workspaceId)
+}
+
+// A worker can be resumed through the same entry point as a user chat.
+// Only its home bot decides whether the result merits a message.
+export function notifyChatReply(turn: ChatTurnFinished, workspaceId?: number, backgroundFallback?: string): void {
+  const { chatId, message } = turn
+  const storage = getNotificationStorage()
+  if (!storage || chatId <= 0) return
+  const meta = getChatHistoryService()?.getChatMeta(chatId)
+  if (meta?.metadata?.externalAgent?.worker) return
+  const store = getChatStorage()?.coordinators
+  const owner = store?.owner(chatId)
+  const sourceKey = `chat:${chatId}`
+  if (owner?.kind === 'bot') {
+    const text = turn.status === 'completed' && message && extractAssistantText(message)
+    if (text) notify(storage, {
+      kind: 'bot_message', severity: 'info', sourceKey, chatId, agentId: owner.botId,
+      title: store?.storage.getAgent(owner.botId)?.name || 'Bot',
+      body: botNotificationText(text), push: false,
+    })
+    return
+  }
+  notify(storage, {
+    kind: 'chat_complete', severity: 'info', sourceKey, chatId,
     workspaceId: workspaceId ?? null,
-    title: title?.trim() || 'Workspace chat',
-    body: finalReplySnippet(chatId) ?? 'Agent finished responding',
+    title: meta?.title?.trim() || 'Workspace chat',
+    body: backgroundFallback && message ? replySnippet(message) ?? backgroundFallback
+      : finalReplySnippet(chatId) ?? 'Agent finished responding',
   })
 }
 
@@ -1004,12 +1026,12 @@ export async function runChatTurn(payload: AiChatRequest, options: ChatTurnOptio
   const ended = (async (): Promise<ChatTurnFinished> => {
     await ctx.persistDone
     ctx.finish()
-    if (options.userFacing) afterUserFacingTurn(ctx.chatId, payload.workspaceId)
+    const completion = ctx.completion()
+    if (options.userFacing) afterUserFacingTurn(completion, payload.workspaceId)
     // Last, after the reply is saved: a viewer whose stream ends here and reads
     // history finds the reply there.
     ctx.stream.end()
     release()
-    const completion = ctx.completion()
     // Only still-open claims reach this fallback (e.g. storage failure during final save).
     closeCoordinatorTurn(inbox, options.coordinatorDelivery)
     emitChatTurnFinished(completion)

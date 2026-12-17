@@ -10,7 +10,8 @@ import { useNativePushNotifications } from "@/hooks/useNativePushNotifications"
 import { ArrowLeft, FolderOpen } from "lucide-react"
 import { useActiveConversations } from "@/components/active/ActiveConversations"
 import { activeAttentionCounts, entryNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
-import { focusChatOwner, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
+import { reviewPendingChat } from "@/lib/bot-input"
+import { focusChatTarget, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
 import { queryClient } from "@/lib/query-client"
 import { apiOn } from "@/lib/chat-api-context"
 import { ensureWorkspaceKnown, findWorkspace } from "@/lib/workspace-nav"
@@ -292,16 +293,20 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
     if (n.chatId == null) { chooseTab("focus"); return false }
     try {
-      const owner = fromHistory ? null : await focusChatOwner(n.chatId, nodeId)
+      if (!fromHistory && reviewPendingChat(n.chatId, nodeId)) {
+        setExtra(null)
+        return true
+      }
+      const target = fromHistory ? undefined : await focusChatTarget(n.chatId, nodeId)
+      const owner = target?.owner
       if (id !== request.current) return false
       if (owner) {
         setExtra(null)
         nav.showMain({ ...owner, nodeId })
         return true
       }
-      const workspaceId = fromHistory || n.workspaceId != null
-        ? n.workspaceId
-        : (await apiOn(nodeId).chatHistoryGet(n.chatId, { limit: 1 })).workspaceId
+      const workspaceId = fromHistory ? n.workspaceId : target?.workspaceId ?? n.workspaceId ??
+        (await apiOn(nodeId).chatHistoryGet(n.chatId, { limit: 1 })).workspaceId
       if (id !== request.current) return false
       let projectId: number | null = null
       if (workspaceId != null) {

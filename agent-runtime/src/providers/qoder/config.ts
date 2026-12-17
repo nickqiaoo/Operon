@@ -1,7 +1,7 @@
 import type { McpServerConfig } from '@qoder-ai/qoder-agent-sdk'
 import type { RuntimeContext } from '../../context.js'
 import type { ProviderDescriptor, SessionOptions } from '../../types.js'
-import { OPERON_INFRA_ALLOWED_TOOLS } from '../claude/config.js'
+import { sdkAllowedTools } from '../../utils/mcp-approval.js'
 import type { QoderEffort, QoderMode, QoderRuntimeSettings } from './types.js'
 
 /** `RuntimeHost.resolveBinary` id; the executable itself is `qodercli`. */
@@ -97,7 +97,7 @@ export function buildQoderRuntimeSettings(params: SessionOptions & QoderSessionO
     ...(params.writableDirs?.length ? { additionalDirectories: [...params.writableDirs] } : {}),
     pathToQoderCLIExecutable: cliPath,
     ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
-    allowedTools: [...OPERON_INFRA_ALLOWED_TOOLS],
+    allowedTools: sdkAllowedTools(params),
     mcpServers: withAlwaysLoad(params.mcpServers, params.qoder?.alwaysLoadTools),
     env: ctx.env(params.env),
     systemPrompt: append ? { type: 'preset', preset: 'qodercli', append } : undefined,

@@ -449,7 +449,7 @@ function useWorkspaceStreaming(workspaceId: number, nodeId?: string) {
       ? s.tabs
       : s.workspaceStates[workspaceBucketKey(workspaceId, nodeId)]?.tabs
   )
-  return useStreamingStore((s) => tabs?.some((tab) => tab.type === "chat" && s.streamingTabIds.has(tab.id)) ?? false)
+  return useStreamingStore((s) => tabs?.some((tab) => tab.type === "chat" && !tab.isSideChat && s.streamingTabIds.has(tab.id)) ?? false)
 }
 
 function WorkspaceRow({ workspaceId, nodeId, label, title, isActive, expanded, stats, onSelect, onNewChat }: {

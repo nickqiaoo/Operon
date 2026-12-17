@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 
+import { reviewBotInput } from "@/lib/bot-input"
 import { startNewChat } from "@/lib/new-chat"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useInboxStore } from "@/stores/inbox-store"
@@ -23,6 +24,9 @@ export function useTrayCommands(handlers: TrayCommandHandlers): void {
 
     const run = (command: TrayCommand) => {
       switch (command.type) {
+        case "review-bot-input":
+          reviewBotInput(command.review)
+          break
         case "new-chat":
           void startNewChat()
           break

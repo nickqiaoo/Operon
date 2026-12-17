@@ -34,6 +34,8 @@ function deliver(
 ) {
   const panel = panelEntry(catalog, app)
   if (!panel || opened.has(update.toolCallId)) return pushToPanels(app, chatId, nodeId, update)
+  const scope = useTabsStore.getState().coordinator
+  if (scope && (scope.nodeId || scope.chatId !== chatId)) return
   opened.add(update.toolCallId)
   openThreadApp(
     {

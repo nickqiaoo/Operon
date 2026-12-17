@@ -1,5 +1,6 @@
 import { createContext, useContext, useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
+import { chatKey } from "@/lib/chat-ref"
 import { switchPanelOwner } from "@/stores/workspace-sync"
 import { useOpenCoordinator } from "@/lib/coordinator-queries"
 import { useAppShellStore } from "@/stores/app-shell-store"
@@ -24,12 +25,19 @@ function usePanelOwner() {
   const scope = useMemo((): CoordinatorPanels | undefined => {
     if (main.kind !== "project" && main.kind !== "bot") return
     const project = main.kind === "project"
+    const thread = main.thread
+    const separateFolder = project && thread && opened?.workspaceId != null
     return {
       nodeId,
-      key: project ? `coordinator/project/${nodeId ? nodeId + "/" : ""}${main.logicalProjectId}` : `coordinator/bot/${nodeId ? nodeId + "/" : ""}${main.botId}`,
+      key: project ? `coordinator/project/${nodeId ? nodeId + "/" : ""}${main.logicalProjectId}${separateFolder ? "/root" : ""}` : `coordinator/bot/${nodeId ? nodeId + "/" : ""}${main.botId}`,
       sections: project ? ["overview", "pulls", "context"] : ["bot", "activity", "bot-schedule", "bot-files"],
-      cwd: opened?.cwd, git: opened?.git, chatId: opened?.ref.chatId,
-      providerId: opened?.providerId, workspaceId: opened?.workspaceId,
+      threadKey: thread ? `coordinator/thread/${chatKey({ chatId: thread.chatId, nodeId })}` : undefined,
+      rootCwd: opened?.rootCwd,
+      cwd: separateFolder ? opened.rootCwd : opened?.cwd,
+      git: separateFolder ? false : opened?.git,
+      chatId: thread?.chatId ?? opened?.ref.chatId,
+      providerId: thread?.providerId ?? opened?.providerId,
+      workspaceId: separateFolder ? undefined : opened?.workspaceId,
     }
   }, [main, nodeId, opened])
   useLayoutEffect(() => switchPanelOwner(scope), [scope])

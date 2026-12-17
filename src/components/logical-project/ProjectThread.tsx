@@ -43,13 +43,15 @@ export function ProjectThread({ item, activity = false, dispatched, onBack, onEx
   const stateLabel = workStateLabel(intl, item.state, activity)
   const back = activity ? intl.formatMessage({ id: "bots.activityBack", defaultMessage: "Back to activity" })
     : intl.formatMessage({ id: "project.thread.back", defaultMessage: "Back to threads" })
-  const expand = intl.formatMessage({ id: "project.thread.expand", defaultMessage: "Open in Workbench" })
+  const expand = dispatched && item.workspaceId == null
+    ? intl.formatMessage({ id: "thread.expand", defaultMessage: "Expand conversation" })
+    : intl.formatMessage({ id: "project.thread.expand", defaultMessage: "Open in Workbench" })
   const open = useAppShellStore(s => s.rightPanelOpen)
   const inOverview = useTabsStore(s => {
     const tab = s.right.tabs.find(t => t.tabId === s.right.activeTabId)
     return tab?.payload.type === "coordinator" && tab.payload.section === (activity ? "activity" : "overview")
   })
-  const projectCwd = useTabsStore(s => s.coordinator?.cwd)
+  const projectCwd = useTabsStore(s => s.coordinator?.rootCwd ?? (s.coordinator?.workspaceId == null ? s.coordinator?.cwd : undefined))
   const workspace = useProjectStore(s => item.workspaceId == null ? undefined : findWorkspaceOn(s, nodeId, item.workspaceId))
   const cwd = item.workspaceId == null && useHostFolder ? projectCwd : workspace?.worktreePath
   const chatId = item.chat.chatId

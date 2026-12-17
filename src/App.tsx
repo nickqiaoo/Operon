@@ -33,6 +33,10 @@ import { BotHomePage } from "@/components/bot/BotHomePage"
 import { botOfHomeChat, projectOfMainChat } from "@/lib/coordinator-queries"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
+import { useBotInputAlerts } from "@/hooks/useBotInputAlerts"
+import { openChatDestination } from "@/lib/active-focus"
+import { toast } from "sonner"
+import { reviewPendingChat } from "@/lib/bot-input"
 import { useTrayCommands } from "@/hooks/useTrayCommands"
 import { useBackForwardNavigation } from "@/hooks/useBackForwardNavigation"
 import { useInboxStream } from "@/hooks/useInboxStream"
@@ -168,6 +172,7 @@ export default function App() {
   // Keep the global inbox stream live for the whole session so the bell badge
   // updates even when the relevant chat/task tab is unmounted.
   useInboxStream()
+  useBotInputAlerts()
 
   /**
    * Open a conversation in its workspace's editor: from the Inbox, or a card in the assistant.
@@ -216,6 +221,11 @@ export default function App() {
   // Deep-link from an inbox notification to its source (task board / workspace chat).
   const handleOpenNotification = useCallback(
     (n: Notification | PushTarget) => {
+      if (n.kind === "chat_needs_input" && n.chatId != null && reviewPendingChat(n.chatId, "nodeId" in n ? n.nodeId : undefined)) return
+      if (n.kind === "bot_message" && "agentId" in n && n.agentId != null) {
+        showMain({ kind: "bot", botId: n.agentId })
+        return
+      }
       // Legacy notifications have no Bot identity. Never route them to a pinned Bot.
       if (n.kind === 'assistant_message' || n.kind === 'assistant_approval') {
         showMain({ kind: 'bots' })
@@ -225,13 +235,13 @@ export default function App() {
         openTask(n.taskId)
         return
       }
-      // Also when the source is the tab already active: no tab change would bring the editor back.
-      showWorkbench()
-      if (n.chatId != null) {
-        // A notification is about what just happened, so it lands on the newest message.
-        requestChatLatest(n.chatId)
-        openChat({ chatId: n.chatId, workspaceId: n.workspaceId ?? undefined, title: n.title })
-      }
+      const chatId = n.chatId
+      if (chatId == null) return showWorkbench()
+      const nodeId = "nodeId" in n ? n.nodeId : undefined
+      void openChatDestination({ chatId, nodeId, workspaceId: n.workspaceId ?? null, title: n.title ?? "Chat" }, workspaceId => {
+        requestChatLatest(chatId)
+        openChat({ chatId, workspaceId: workspaceId ?? undefined, title: n.title })
+      }).catch(() => toast.error("Could not open this conversation."))
     },
     [openChat, openTask, requestChatLatest, showMain, showWorkbench],
   )

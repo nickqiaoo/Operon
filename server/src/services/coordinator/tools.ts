@@ -60,7 +60,7 @@ export function coordinatorToolList(tools: Tool[]): Tool[] {
       target_node_id: target,
       agent_type: { type: 'string', description: 'An agent from external_agent_list_models for the selected machine.' },
       bot_id: { type: 'integer', description: 'A bot from list_bots on the execution machine. Omit agent_type, model and effort for a bot.' },
-      workspace_id: { type: 'integer', description: 'A workspace of a linked repository on that machine. Required remotely. Omit locally for the coordinator folder.' },
+      workspace_id: { type: 'integer', description: 'A workspace of a linked repository on that machine. Required remotely. Omit locally to inherit the main conversation’s workspace or its own folder.' },
       worktree: { type: 'string', enum: ['shared', 'new'], description: 'Default shared. For an explicitly requested isolated worktree, pass new and the base workspace_id. Each new row creates its own branch and worktree on the target machine after approval.' },
       description: { type: 'string', description: 'Short task title. For a batch, use the user’s exact task phrase so assignments can be matched.' },
     }

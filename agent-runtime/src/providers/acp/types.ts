@@ -117,6 +117,8 @@ export interface AcpProviderConfig {
    * spell MCP calls their own way; `mcpServers` are the names this session passed.
    */
   toolTitle?(title: string, mcpServers: readonly string[]): string
+  /** Decode a provider's structured MCP permission request. Never infer identity from display text alone. */
+  permissionMcpTool?(call: acp.ToolCallUpdate): { server: string; tool: string } | undefined
   /** Agent-specific fallback when the prompt response omits its optional usage field. */
   parseUsage?(meta: Record<string, unknown> | undefined): AcpUsage | undefined
   /**

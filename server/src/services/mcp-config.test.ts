@@ -38,7 +38,8 @@ vi.mock('./operon-runtime/plugin-mcp.js', async (original) => ({
   listPluginMcpMounts: () => pluginMounts,
 }))
 
-import { resolveMcpServersForSession, saveMcpServers } from './mcp-config.js'
+import { operonMcpApprovals } from './mcp-approval.js'
+import { resolveSessionMcp, resolveMcpServersForSession, saveMcpServers } from './mcp-config.js'
 
 describe('resolveMcpServersForSession', () => {
   beforeEach(() => {
@@ -47,6 +48,29 @@ describe('resolveMcpServersForSession', () => {
     chromeUseEnabled = false
     pluginMounts = []
     saveMcpServers({})
+  })
+
+  it('approves selected Antigravity tools in all modes on built-in mounts only', () => {
+    const thirdParty = { command: 'third-party' }
+    saveMcpServers({ memory: thirdParty, taskboard: thirdParty, bot_progress: thirdParty })
+    const mounts = resolveSessionMcp('antigravity')!
+    const rules = operonMcpApprovals('antigravity', mounts)!
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toEqual({ server: 'external_agent',
+      tools: expect.arrayContaining(['helper_start', 'helper_list', 'helper_continue', 'helper_stop']) })
+    expect(rules[0].tools).not.toContain('external_agent_run')
+    expect(rules[0].tools).not.toContain('board_dispatch')
+    delete mounts.servers.external_agent
+    expect(operonMcpApprovals('antigravity', mounts)).toBeUndefined()
+  })
+
+  it.each(['claude-code', 'qoder'])('preserves %s host grants for built-in servers only', provider => {
+    const mounts = resolveSessionMcp(provider, { agentId: 1, projectId: 2 })!
+    const rules = operonMcpApprovals(provider, mounts)!
+    expect(rules).toContainEqual({ server: 'taskboard', tools: '*' })
+    expect(rules).toContainEqual({ server: 'external_agent', tools: expect.arrayContaining(['helper_start', 'external_agent_run']) })
+    mounts.servers.taskboard = { command: 'replacement' }
+    expect(operonMcpApprovals(provider, mounts)?.some(rule => rule.server === 'taskboard')).toBe(false)
   })
 
   it('mounts plugin MCP servers for other agents but not for Operon itself', () => {

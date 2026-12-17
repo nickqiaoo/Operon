@@ -235,7 +235,11 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
     const { instanceId } = (payload ?? {}) as { instanceId?: string }
     if (typeof instanceId !== "string") throw new Error("selectTab requires instanceId")
     const found = findBrowserTab(instanceId)
-    if (found != null) useTabsStore.getState().activateTab(found.panel, found.tabId)
+    if (found != null) {
+      const state = useTabsStore.getState()
+      const page = state[found.panel].tabs.find(t => t.tabId === found.tabId)?.payload
+      if (page?.type === "browser" && browserInScope(page.chatId)) state.activateTab(found.panel, found.tabId)
+    }
     return null
   }
 
@@ -281,6 +285,7 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
         const chatId = tab.payload.chatId
         const editor = useEditorStore.getState()
         const chatTab = editor.tabs.find((item) => item.chatId === chatId && !item.isSideChat)
+        if (!chatTab && !browserInScope(chatId)) throw new Error("The browser tab belongs to a background conversation.")
         if (chatTab != null) editor.setActiveTab(chatTab.id)
       }
       useTabsStore.getState().activateTab(found.panel, found.tabId)

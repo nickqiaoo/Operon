@@ -90,7 +90,7 @@ export interface CoordinatorProfile {
 }
 
 /** Narrow the per-session map only. The global MCP settings stay unchanged. */
-export function scopeCoordinatorTools(profile: CoordinatorProfile, servers: McpServersConfig) {
+export function scopeCoordinatorTools(profile: CoordinatorProfile, servers: McpServersConfig, builtins?: McpServersConfig) {
   if (profile.isolatedTrigger) {
     for (const name of Object.keys(servers)) delete servers[name]
     return
@@ -111,6 +111,7 @@ export function scopeCoordinatorTools(profile: CoordinatorProfile, servers: McpS
       const url = new URL(servers.external_agent.url)
       url.searchParams.set('scope', 'bot-progress')
       servers.bot_progress = { ...servers.external_agent, url: url.href }
+      if (builtins?.external_agent === servers.external_agent) builtins.bot_progress = servers.bot_progress
     }
     delete servers.external_agent
     delete servers.workflow

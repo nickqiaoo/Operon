@@ -1,6 +1,6 @@
 {
   "name": "operon",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "author": "nickqiao",
   "description": "AI Vibe Coding Tool",
   "main": "dist-electron/main.js",
@@ -56,6 +56,7 @@
     "preview": "vite preview",
     "i18n:extract": "formatjs extract 'src/**/*.{ts,tsx}' --ignore '**/*.d.ts' --out-file src/i18n/extracted/en.json --format simple",
     "electron:runtime": "node native/electron/build.mjs",
+    "electron:restore": "node native/electron/restore.mjs",
     "electron:install": "node native/electron/install.mjs",
     "electron:dev": "npm run dev",
     "electron:build": "npm run check:optional-deps && npm run rebuild:native && npm run clean:build && npm run build:operon-runtime && npm run build:native-addons && npm run fetch:cua-driver && npm run prepare:open-artifacts && vite build && electron-builder",

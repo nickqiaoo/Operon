@@ -11,6 +11,7 @@ import type { InboxEvent, Notification } from "@/types/notification"
 import { apiOn, onNode } from "./chat-api-context"
 import { ApiError } from "./api-client"
 import { chatTabId, nodeEntries, nodeKeyOf } from "./chat-ref"
+import { reviewPendingChat } from "./bot-input"
 import { watchChatStatus } from "./chat-status-events"
 import { delegationMachinesQuery } from "./delegation-queries"
 import { subscribeEvents } from "./event-stream"
@@ -214,14 +215,14 @@ export async function readFocusNotifications(client: QueryClient, nodeId: string
   client.setQueryData<Notification[]>(unreadKey(nodeId), previous => previous?.filter(n => !ids.includes(n.id)))
 }
 
-export async function focusChatOwner(chatId: number, nodeId?: string) {
+export async function focusChatTarget(chatId: number, nodeId?: string) {
   const api = apiOn(nodeId)
-  const { owner } = await api.coordinatorOwner(chatId).catch(error => {
+  const { owner, thread, workspaceId } = await api.coordinatorOwner(chatId).catch(error => {
     // Older nodes have ordinary conversations but no coordinator lookup.
-    if (error instanceof ApiError && error.status === 404) return { owner: null }
+    if (error instanceof ApiError && error.status === 404) return { owner: null, thread: undefined, workspaceId: undefined }
     throw error
   })
-  return owner
+  return { owner: owner && thread ? { ...owner, thread } : owner, workspaceId }
 }
 
 /** Resolve a coordinator without opening or creating a Bot home chat. */
@@ -229,8 +230,6 @@ export async function openFocusChat(entry: ActiveEntry, openLocal: (entry: Activ
   const { chatId, nodeId } = entry
   if (entry.offline) return
   const nav = useNavigationStore.getState()
-  const before = nav.main
-  const current = () => before === useNavigationStore.getState().main
   if (entry.notification?.taskId != null && nodeId) {
     nav.showMain({ kind: "board", view: "board", nodeId }, entry.notification.taskId)
     return
@@ -239,21 +238,34 @@ export async function openFocusChat(entry: ActiveEntry, openLocal: (entry: Activ
     if (!nodeId) openLocal(entry)
     return
   }
-  const owner = await focusChatOwner(chatId, nodeId)
+  if (reviewPendingChat(chatId, nodeId)) return
+  return openChatDestination({ ...entry, chatId }, workspaceId => openLocal({ ...entry, workspaceId }))
+}
+
+export async function openChatDestination(
+  entry: Pick<ActiveEntry, "nodeId" | "title" | "workspaceId" | "providerId"> & { chatId: number },
+  openLocal: (workspaceId: number | null) => void,
+) {
+  const { chatId, nodeId } = entry
+  const nav = useNavigationStore.getState()
+  const before = nav.main
+  const current = () => before === useNavigationStore.getState().main
+  const { owner, workspaceId: savedWorkspace } = await focusChatTarget(chatId, nodeId)
   if (!current()) return false
   if (owner) {
+    nav.requestChatLatest(chatId)
     nav.showMain({ ...owner, nodeId })
     return
   }
   if (!nodeId) {
-    openLocal(entry)
+    openLocal(savedWorkspace ?? entry.workspaceId)
     return
   }
 
   const api = apiOn(nodeId)
   const ref = { nodeId, chatId }
   const existing = useEditorStore.getState().findChatTab(ref)
-  const workspaceId = existing ? existing.workspaceId : entry.workspaceId ?? (await api.chatHistoryGet(chatId, { limit: 1 })).workspaceId
+  const workspaceId = existing ? existing.workspaceId : savedWorkspace ?? entry.workspaceId ?? (await api.chatHistoryGet(chatId, { limit: 1 })).workspaceId
   if (!current()) return false
   if (workspaceId != null) {
     if (!findWorkspace(workspaceId, nodeId)) await useProjectStore.getState().loadRemoteProjects(nodeId)
