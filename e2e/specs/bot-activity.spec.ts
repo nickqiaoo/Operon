@@ -15,7 +15,7 @@ test.describe('Bot activity', () => {
       data: { owner: { kind: 'bot', botId: agent.id } },
     })).json()
     expect(cwd).toMatch(/operon-test-server-[^/\\]+[/\\]profile-/)
-    // Keep the foreground alert deterministic even during default quiet hours.
+    // Disable quiet hours so they cannot mask a foreground toast regression.
     const settings = await page.request.post(api + '/coordinators/' + ref.chatId + '/heartbeat', {
       data: { enabled: false, prompt: '', intervalMinutes: 60, revision: 0,
         quietHours: { enabled: false, start: '23:00', end: '08:00' } },
@@ -53,7 +53,10 @@ test.describe('Bot activity', () => {
       const result = await client.callTool({ name: 'helper_start', arguments: { title: 'Review release notes', prompt: 'Read the draft' } })
       expect(result.isError, JSON.stringify(result.content)).not.toBe(true)
       await expect(sidebarBot.getByRole('status')).toHaveText('2')
-      await page.getByRole('button', { name: 'Review', exact: true }).click()
+      await page.waitForTimeout(5_000)
+      await expect(page.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0)
+      await sidebarBot.click()
+      await requests.getByRole('button', { name: /Review release notes/ }).click()
       const task = page.getByTestId('project-thread')
       await expect(task.getByTestId('permission-dialog')).toBeVisible({ timeout: 30000 })
       await task.getByTestId('project-thread-back').click()

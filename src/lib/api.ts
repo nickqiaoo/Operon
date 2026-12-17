@@ -1301,7 +1301,7 @@ export function createApi(transport: ApiTransport) {
       agentDelete: httpClient.agentDelete,
       channelList: httpClient.channelList,
       channelCreate: httpClient.channelCreate,
-      channelDelete: httpClient.channelDelete,
+      channelSetArchived: httpClient.channelSetArchived,
       channelMemberList: httpClient.channelMemberList,
       channelMemberAdd: httpClient.channelMemberAdd,
       channelMemberRemove: httpClient.channelMemberRemove,

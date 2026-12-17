@@ -3,8 +3,10 @@ import { useMemo, useState } from 'react'
 import { useQuery } from "@tanstack/react-query"
 import { toast } from 'sonner'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { Folder, Hash, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Folder, Hash, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import { useChatNodeId } from '@/lib/chat-api-context'
@@ -33,7 +35,12 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
   const channels = useScopedChannelStore((s) => s.channels)
   const activeChannelId = useScopedChannelStore((s) => s.activeChannelId)
   const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
-  const deleteChannel = useScopedChannelStore((s) => s.deleteChannel)
+  const archivedChannels = useScopedChannelStore((s) => s.archivedChannels)
+  const setChannelArchived = useScopedChannelStore((s) => s.setChannelArchived)
+  const [archiveId, setArchiveId] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  const target = channels.find(c => c.id === archiveId)
+  const archiveLabel = intl.formatMessage({ id: 'channel.archiveChannel', defaultMessage: 'Archive channel' })
   const loadChannels = useScopedChannelStore((s) => s.loadChannels)
   const nodeId = useChatNodeId()
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
@@ -66,11 +73,16 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
     onNavigate?.()
   }
 
-  const remove = async (channelId: number) => {
+  const archived = archivedChannels.filter(c => projectFilter == null || c.projectId === projectFilter)
+  const changeArchive = async (id: number, archive: boolean) => {
+    setSaving(true)
     try {
-      await deleteChannel(channelId)
+      await setChannelArchived(id, archive)
+      setArchiveId(null)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Failed to delete channel')
+      toast.error(e instanceof Error ? e.message : 'Failed to update channel')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -80,7 +92,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
         <div className="space-y-2 pb-3 pt-2">
           {groups.length === 0 && !nodeId && localList.isLoadingError ? <LoadFailed retry={localList.refetch} />
             : groups.length === 0 && !nodeId && (localList.isPending || !projectsLoaded) ? <Loading />
-            : groups.length === 0 && (
+            : groups.length === 0 && archived.length === 0 && (
             <div className="mx-3 mt-2 rounded-lg border border-dashed border-border/50 px-3 py-4 text-center text-xs text-muted-foreground dark:border-border/35">
               <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />
             </div>
@@ -127,7 +139,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
                         onClick={() => open(channel.id)}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                          'flex w-full min-w-0 items-center gap-2 rounded-lg py-1 pl-5 pr-8 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2',
+                          'flex w-full min-w-0 items-center gap-2 rounded-lg py-1 pl-5 pr-8 [@media(hover:none)]:pr-14 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2',
                           active
                             ? 'bg-row-selected font-semibold text-foreground'
                             : unread || attention > 0
@@ -139,11 +151,11 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
                         <span className="min-w-0 flex-1 truncate">{channel.name}</span>
                         {/* Waiting on you: amber count. Else main-timeline messages get a
                             count; unread only in threads, a dot. Hidden on hover,
-                            where the delete button takes this spot — at once, not
+                            where the archive button takes this spot — at once, not
                             faded: both fading in the same spot showed them overlapping
                             for the length of the transition. */}
                         {(attention > 0 || unread) && (
-                          <span className="absolute right-2 top-1/2 -translate-y-1/2 group-hover/row:invisible group-has-[[data-delete]:focus-visible]/row:invisible">
+                          <span className="absolute right-2 [@media(hover:none)]:right-8 top-1/2 -translate-y-1/2 group-hover/row:invisible group-has-[[data-archive]:focus-visible]/row:invisible">
                             {attention > 0 ? (
                               <span className="block min-w-4 rounded-full bg-accent-warm px-1 text-center text-[10px] font-medium leading-4 tabular-nums text-white">
                                 {attention > 99 ? '99+' : attention}
@@ -160,13 +172,13 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void remove(channel.id)}
-                        data-delete
-                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-accent-hover hover:text-destructive focus-visible:opacity-100 group-hover/row:opacity-100"
-                        title={intl.formatMessage({ id: 'channel.deleteChannel', defaultMessage: 'Delete channel' })}
-                        aria-label={intl.formatMessage({ id: 'channel.deleteChannel', defaultMessage: 'Delete channel' })}
+                        onClick={() => setArchiveId(channel.id)}
+                        data-archive
+                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-accent-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
+                        title={archiveLabel}
+                        aria-label={archiveLabel}
                       >
-                        <Trash2 className="size-3.5" strokeWidth={1.5} />
+                        <Archive className="size-3.5" strokeWidth={1.5} />
                       </button>
                     </div>
                   )
@@ -174,8 +186,49 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
               </div>
             </div>
           ))}
+          {archived.length > 0 && (
+            <details className="group/archive mx-2 text-sm text-muted-foreground">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-row-hover">
+                <ChevronRight className="size-4 group-open/archive:rotate-90" />
+                <FormattedMessage id="channel.archivedChannels" defaultMessage="Archived channels ({count})" values={{ count: archived.length }} />
+              </summary>
+              {archived.map(channel => (
+                <div key={channel.id} className="flex items-center gap-2 pl-5 pr-1 py-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate" title={channel.name}>#{channel.name}</div>
+                    <div className="truncate text-xs">{projects.find(p => p.id === channel.projectId)?.name}</div>
+                  </div>
+                  <Button variant="ghost" size="icon-sm" disabled={saving}
+                    aria-label={`Restore #${channel.name}`} title="Restore channel"
+                    onClick={() => void changeArchive(channel.id, false)}>
+                    <ArchiveRestore />
+                  </Button>
+                </div>
+              ))}
+            </details>
+          )}
         </div>
       </ScrollArea>
+      <Dialog open={!!target} onOpenChange={open => { if (!open && !saving) setArchiveId(null) }}>
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle className="break-words">
+              <FormattedMessage id="channel.archiveTitle" defaultMessage="Archive #{name}?" values={{ name: target?.name }} />
+            </DialogTitle>
+            <DialogDescription>
+              <FormattedMessage id="channel.archiveDescription" defaultMessage="Messages, threads, and members will be kept. You can restore this channel from Archived channels." />
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" disabled={saving} onClick={() => setArchiveId(null)}>
+              <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
+            </Button>
+            <Button disabled={saving} onClick={() => target && void changeArchive(target.id, true)}>
+              <FormattedMessage id="channel.archive" defaultMessage="Archive" />
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

@@ -140,7 +140,7 @@ export function applyChannelUnread(queryClient: QueryClient, unread: ChannelUnre
   })
 }
 
-/** A deleted channel: drop its entry (the server says so too, for other clients). */
+/** An archived channel: drop its entry (the server says so too, for other clients). */
 export function removeChannelUnread(queryClient: QueryClient, channelId: number): void {
   queryClient.setQueryData<ChannelUnread[]>(channelUnreadKey, (prev) => prev?.filter((u) => u.channelId !== channelId))
 }

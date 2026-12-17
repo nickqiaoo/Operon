@@ -1,5 +1,5 @@
 import { isBotAvatarId } from '../../../shared/bot-avatars.js'
-import { Hono } from 'hono'
+import { Hono, type Handler } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type {
   ScopedChatStorageAdapter,
@@ -152,7 +152,31 @@ export function channelRoutes(storage: ChannelStorage) {
 
   router.get('/', (c) => {
     const projectId = parseInt(c.req.query('projectId') ?? '0', 10)
-    return c.json({ channels: storage.listChannels(projectId > 0 ? projectId : undefined) })
+    const project = projectId > 0 ? projectId : undefined
+    return c.json({ channels: storage.listChannels(project), archivedChannels: storage.listChannels(project, true) })
+  })
+
+  // Older clients still send DELETE. Keep their channels recoverable too.
+  const setArchived = (archived: boolean): Handler => (c) => {
+    const id = Number(c.req.param('id'))
+    if (!storage.setChannelArchived(id, archived)) return c.json({ error: 'Channel not found' }, 404)
+    if (archived) {
+      emitInboxEvent({ type: 'channel_unread', unread: { channelId: id, unread: 0, threads: {}, attention: 0 } })
+    } else {
+      publishChannelUnread(storage, id)
+    }
+    return c.json({ success: true })
+  }
+  router.delete('/:id', setArchived(true))
+  router.post('/:id/archive', setArchived(true))
+  router.post('/:id/restore', setArchived(false))
+
+  // A stale client must restore the channel before posting or changing members.
+  router.use('/:id/*', async (c, next) => {
+    if (c.req.method !== 'GET' && !storage.getChannel(Number(c.req.param('id')))) {
+      return c.json({ error: 'Channel is archived or unavailable.' }, 409)
+    }
+    await next()
   })
 
   // ---- The person's unread ----
@@ -189,22 +213,11 @@ export function channelRoutes(storage: ChannelStorage) {
     if (duplicate) {
       return c.json({ error: `A channel named "${input.name}" already exists in this project.` }, 409)
     }
+    if (storage.listChannels(input.projectId, true).some((ch) => ch.name === input.name)) {
+      return c.json({ error: `#${input.name} is archived. Restore it from Archived channels.` }, 409)
+    }
     const channel = storage.createChannel(input)
     return c.json({ channel })
-  })
-
-  router.delete('/:id', async (c) => {
-    const id = parseInt(c.req.param('id'), 10)
-    const sessions = [
-      ...storage.listChatsInScope('app', String(id)),
-      ...storage.listScopedChats({scopeKind:'thread'}).filter(s => storage.getThread(Number(s.scopeKey))?.channelId === id),
-    ]
-    storage.deleteChannel(id)
-    await Promise.all(sessions.map(session => resetScopedChat(storage, session, false)))
-    // Its row is gone from the unread list; every client drops its badges too
-    // (an empty entry removes it from their cache).
-    emitInboxEvent({ type: 'channel_unread', unread: { channelId: id, unread: 0, threads: {}, attention: 0 } })
-    return c.json({ success: true })
   })
 
   // ---- Members ----

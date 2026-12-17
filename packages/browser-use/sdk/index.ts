@@ -46,7 +46,7 @@ import {
 } from "./documentation.ts";
 import { CuaApi, DomCuaApi } from "./cua.ts";
 import { createWebMcpCapability } from "./webmcp.ts";
-import { installSiteAdapterBridge } from "./adapter-bridge.ts";
+import { installSiteAdapterBridge, registerAdapterBrowser } from "./adapter-bridge.ts";
 import {
   ensureFileTransferAllowed,
   ensureHistoryAllowed,
@@ -595,6 +595,13 @@ function filteredApiSurface<T extends object>(
   }
   cachedByInterface.set(cacheKey, proxy);
   filteredSurfaceTargets.set(proxy, rawTarget);
+  // Adapter calls receive the public proxy. Keep the connection private while
+  // letting the trusted bridge resolve that exact object to its tab.
+  if (rawTarget instanceof Tab) {
+    const core = tabCore(rawTarget);
+    attachTabCore(proxy, core);
+    registerTabResponseContext(proxy, core.conn, core.id, context);
+  }
   return proxy;
 }
 
@@ -1619,6 +1626,13 @@ export class Browser {
       },
     };
     this.user = filteredApiSurface(rawUser, "BrowserUser", this.#documentationContext);
+    const open = this.tabs.new?.bind(this.tabs);
+    if (open) registerAdapterBrowser(this, backend.info.id, backend.info.type, open, async () => {
+      if (!browserCapabilities.some(c => c.id === "visibility")) return;
+      await backend.conn.sendSessionRequest("executeUnhandledCommand", {
+        type: "browser_visibility_set", visible: true,
+      });
+    });
   }
 
   /**

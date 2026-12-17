@@ -1,6 +1,5 @@
 import { Hono } from 'hono'
 import * as aiService from '../services/ai.js'
-import type { PermissionOutcome, PermissionOutcomeKind } from '../services/ai.js'
 import type { ProjectStorageAdapter } from '../storage/interface.js'
 
 /**
@@ -87,12 +86,14 @@ export function pluginApiRoutes(storage: ProjectStorageAdapter) {
    * `optionId` picks one of the request's own options (see `ApprovalOption`).
    */
   router.post('/sessions/:chatId/permissions/:approvalId', async (c) => {
-    const chatId = parseInt(c.req.param('chatId'), 10)
-    const approvalId = c.req.param('approvalId')
-    const { type, optionId } = await c.req.json<{ type: PermissionOutcomeKind; optionId?: string }>()
-
-    const outcome: PermissionOutcome = optionId ? { outcome: type, optionId } : type
-    const result = aiService.handlePermissionResponse(approvalId, outcome, chatId)
+    const rawChatId = c.req.param('chatId')
+    const body = await c.req.json<{ type?: unknown; optionId?: unknown }>().catch(() => null)
+    if (!/^\d+$/.test(rawChatId) || !body || typeof body.type !== 'string') {
+      return c.json({ success: false }, 400)
+    }
+    const result = aiService.handlePermissionResponse(
+      c.req.param('approvalId'), { outcome: body.type, optionId: body.optionId }, Number(rawChatId),
+    )
     return c.json({ success: result })
   })
 

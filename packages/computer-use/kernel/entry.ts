@@ -45,6 +45,7 @@ const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Err
 /** One conversation's JavaScript world. */
 interface ContextState {
   id: string;
+  lifetime: AbortController;
   /** The vm context. `globalThis` for the model code running in it. */
   sandbox: Record<string, unknown>;
   /** Turn metadata for this context, replaced by the host every turn. */
@@ -64,6 +65,12 @@ const contexts = new Map<string, ContextState>();
  * for socket handlers.
  */
 const currentCtx = new AsyncLocalStorage<ContextState>();
+// A trusted adapter can stop outstanding work when the owning execution ends.
+// Keep this off the model's nodeRepl facade, including when multiple chats share a kernel.
+const executionSignal = new AsyncLocalStorage<AbortSignal>();
+Object.defineProperty(globalThis, Symbol.for("operon.execution.signal"), {
+  value: () => executionSignal.getStore(),
+});
 
 /**
  * Fallback context id for a request raised with no execution in progress.
@@ -167,7 +174,7 @@ function createContext(id: string): ContextState {
     });
   }
 
-  const state: ContextState = { id, sandbox, requestMeta: init.requestMeta };
+  const state: ContextState = { id, lifetime: new AbortController(), sandbox, requestMeta: init.requestMeta };
   contexts.set(id, state);
   return state;
 }
@@ -180,6 +187,7 @@ function createContext(id: string): ContextState {
 function disposeContext(id: string): void {
   const state = contexts.get(id);
   if (!state) return;
+  state.lifetime.abort();
   contexts.delete(id);
   forgetHooksInScope(state);
   const orphaned = forgetConnectionsInScope(state);
@@ -299,9 +307,17 @@ async function exec(id: number, ctxId: string, code: string, timeoutMs?: number)
     // Everything downstream — `send`, `requestMeta`, socket scopes — reads the
     // store this establishes. It survives the awaits inside model code.
     const value = await currentCtx.run(state, async () => {
-      const v = await script.runInContext(state.sandbox, { timeout: syncLimit });
-      await runAfterSubmittedCodeHooks(state);
-      return v;
+      const execution = new AbortController();
+      const signal = AbortSignal.any([state.lifetime.signal, execution.signal]);
+      try {
+        return await executionSignal.run(signal, async () => {
+          const v = await script.runInContext(state.sandbox, { timeout: syncLimit });
+          await runAfterSubmittedCodeHooks(state);
+          return v;
+        });
+      } finally {
+        execution.abort();
+      }
     });
     process.send!({ kind: "execResult", id, ok: true, result: value });
   } catch (e) {

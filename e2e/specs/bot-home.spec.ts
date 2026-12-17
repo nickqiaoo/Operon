@@ -81,6 +81,43 @@ test.describe('Bot home and sidebar', () => {
     }
   })
 
+  test('reorder the Bot directory and pin a bot independently', async ({ page }) => {
+    const port = Number(process.env.PW_CI_SERVER_PORT ?? 4100)
+    for (const name of ['Alex', 'Astra', 'Pip']) {
+      const response = await page.request.post(`http://127.0.0.1:${port}/api/agents`, {
+        data: { name, provider: 'fake', model: 'fake-1', instructions: 'Review changes.' },
+      })
+      expect(response.ok()).toBeTruthy()
+    }
+    await page.reload()
+    const sidebar = page.getByTestId('sidebar')
+    const directory = page.getByTestId('bots-page')
+    const rows = directory.locator('[data-testid^="bots-row-"]')
+    const pins = sidebar.getByTestId('pinned-bots')
+    const open = () => sidebar.getByTestId('sidebar-group-bots-title').click()
+    await open()
+    await expect(rows).toContainText(['Alex', 'Astra', 'Pip'])
+    await directory.getByRole('button', { name: 'More for Astra' }).click()
+    await page.getByRole('menuitem', { name: 'Move to top' }).click()
+    await expect(rows).toContainText(['Astra', 'Alex', 'Pip'])
+    await expect(sidebar.locator('[data-testid^="sidebar-bot-"]')).toHaveText(['Astra', 'Alex', 'Pip'])
+    const first = directory.getByRole('listitem').first()
+    await first.getByRole('button', { name: 'Pin to sidebar' }).click()
+    await expect(pins).toHaveText('Astra')
+    await expect(sidebar.getByRole('button', { name: 'Astra', exact: true })).toHaveCount(1)
+    await directory.getByRole('button', { name: 'Reorder Pip' }).dragTo(directory.getByRole('button', { name: 'Reorder Alex' }), { steps: 10 })
+    await expect(rows).toContainText(['Astra', 'Pip', 'Alex'])
+    await page.reload()
+    await expect(pins).toHaveText('Astra')
+    await open()
+    await expect(rows).toContainText(['Astra', 'Pip', 'Alex'])
+    await first.getByRole('button', { name: 'Unpin from sidebar' }).click()
+    await expect(pins).toHaveCount(0)
+    await expect(sidebar.locator('[data-testid^="sidebar-bot-"]')).toHaveText(['Astra', 'Pip', 'Alex'])
+    await directory.getByRole('button', { name: 'Reset order' }).click()
+    await expect(rows).toContainText(['Alex', 'Astra', 'Pip'])
+  })
+
   test('pin two colleagues, reorder, reopen and keep notes private after unpinning', async ({ page }) => {
     const port = Number(process.env.PW_CI_SERVER_PORT ?? 4100)
     for (const name of ['Alex', 'Pip']) {

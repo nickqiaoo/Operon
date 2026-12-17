@@ -14,7 +14,7 @@ import { useCopy, useLocale, type Locale } from "../lib/i18n";
 
 /**
  * Site adapters: ready-made read functions for popular sites
- * (`packages/site-adapters`). Sits right after Mobile on the sidebar tone; the
+ * (`nickqiaoo/operon-site-adapters`). Sits right after Mobile on the sidebar tone; the
  * bands after it are flipped so the page keeps alternating.
  *
  * Calls mirror real adapter signatures; every handle, title and number in the

@@ -5,7 +5,7 @@ import { apiOn } from "@/lib/chat-api-context"
 import { botsOn } from "@/lib/bot-queries"
 import { coordinatorKeys, missingCoordinatorRoute, useLogicalProjects } from "@/lib/coordinator-queries"
 import { MobileHeader, MobileHeaderContext, useMobileContentOffset } from "@/components/mobile/MobileHeader"
-import { useContext, useState, type ReactNode } from "react"
+import { useContext, useState, type ComponentPropsWithRef, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { Laptop, Loader2, MoreHorizontal, Plus, Search } from "lucide-react"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
@@ -172,18 +172,21 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
   )
 }
 
-export function DirectoryRow({ name, testId, onOpen, menu, machine, disabled, children }: {
+export function DirectoryRow({ name, testId, onOpen, menu, machine, disabled, children, rowProps, leading, actions }: {
+  rowProps?: ComponentPropsWithRef<"li">; leading?: ReactNode; actions?: ReactNode
   name: string; testId: string; onOpen: () => void; menu?: ReactNode; machine?: string; disabled?: boolean; children: ReactNode
 }) {
   const intl = useIntl()
   return (
-    <li className="py-1">
+    <li className="py-1" {...rowProps}>
       <div className="-mx-3 flex items-center gap-2 rounded-xl px-3 transition-colors hover:bg-row-hover focus-within:bg-row-hover">
+        {leading}
         <button type="button" onClick={onOpen} data-testid={testId} disabled={disabled}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60">
           {children}
           {machine && <span title={machine} className="max-w-[28%] truncate text-xs text-muted-foreground">{machine}</span>}
         </button>
+        {actions}
         {menu && !disabled ? <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="size-11 sm:size-7 rounded-md text-muted-foreground hover:text-foreground"

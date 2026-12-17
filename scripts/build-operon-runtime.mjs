@@ -21,6 +21,8 @@ await Promise.all([
   "computer-use-client.js",
   "node-repl-kernel.js",
   "site-adapters.js",
+  "site-adapters.mjs",
+  "OpenCLI-LICENSE",
   "connectors",
   "docs",
   "extensions",
@@ -51,7 +53,6 @@ const result = await build({
     "browser-client": "packages/browser-use/sdk/runtime.ts",
     "computer-use-client": "packages/computer-use/runtime.ts",
     "node-repl-kernel": "packages/computer-use/kernel/entry.ts",
-    "site-adapters": "packages/site-adapters/index.ts",
   },
   entryNames: "[name]",
   format: "esm",
@@ -75,6 +76,8 @@ if (proprietaryInputs.length > 0) {
 }
 
 await Promise.all([
+  cp(require_.resolve("operon-site-adapters"), path.join(outdir, "site-adapters.mjs")),
+  cp(require_.resolve("operon-site-adapters/SKILL.md"), path.join(outdir, "skills", "site-adapters", "SKILL.md")),
   cp(
     path.join(root, "packages", "browser-use", "docs"),
     path.join(outdir, "docs"),
@@ -88,11 +91,6 @@ await Promise.all([
   cp(
     path.join(root, "packages", "computer-use", "skill"),
     path.join(outdir, "skills", "computer"),
-    { recursive: true },
-  ),
-  cp(
-    path.join(root, "packages", "site-adapters", "skill", "site-adapters"),
-    path.join(outdir, "skills", "site-adapters"),
     { recursive: true },
   ),
   cp(

@@ -4,7 +4,6 @@ import { streamSSE } from 'hono/streaming'
 import type { FileUIPart } from 'ai'
 import * as aiService from '../services/ai.js'
 import { getChatStorage } from '../services/ai/state.js'
-import type { PermissionOutcome } from '../services/ai.js'
 import type { AiChatRequest } from '../services/ai/types.js'
 import { isChatTurnBusy, waitForChatTurnIdle } from '../services/ai/chat-turn-lifecycle.js'
 import { botInputContext } from '../services/ai/approval-inbox.js'
@@ -236,7 +235,11 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
 
   // POST /api/ai/permission-response
   router.post('/permission-response', async (c) => {
-    const { id, outcome, chatId } = await c.req.json<{ id: string; outcome: PermissionOutcome; chatId: number }>()
+    const body = await c.req.json<{ id: string; outcome: unknown; chatId: number }>().catch(() => null)
+    if (!body || typeof body.id !== 'string' || !Number.isSafeInteger(body.chatId)) {
+      return c.json({ success: false }, 400)
+    }
+    const { id, outcome, chatId } = body
     if (chatId && storage.getChatScope?.(chatId)?.closedAt != null) return c.json({error:'chat_closed'},409)
     const result = aiService.handlePermissionResponse(id, outcome, chatId)
     return c.json({ success: result })

@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.7.5] - 2026-12-17
+
+### Added
+
+- Channel archiving and restore in the sidebar, client store, and server storage (`0041_channel_archive.sql`), keeping archived channels recoverable and `DELETE` backward-compatible.
+- Drag-and-drop reordering and "Move to top" controls in the Bot directory, persisted independently from sidebar pins.
+- Expanded `SiteAdapterBridge` capabilities (frame text reading, page-initiated download tracking, input/upload helpers, and network request capture) with one-time user confirmation for site writes (`confirm_site_write`).
+
+### Changed
+
+- Replaced the in-repo `packages/site-adapters` workspace package with the published `operon-site-adapters` (`0.3.0`) package, enabling site adapters and skills whenever either Browser Use or Chrome is enabled.
+- Sent Bot pending-input desktop notifications only while the app window is in the background, relying on sidebar badges and the Bot input bar when focused.
+- Rendered only the final completed reply text block in Bot home chat bubbles instead of intermediate commentary blocks between tool calls.
+- Renamed Bot activity task labels from "Private chat" to "Background task" (`后台任务` in Simplified Chinese).
+- Updated iOS project metadata to `1.0.8` (build `157`).
+
+### Fixed
+
+- Handled `Page.reload` natively on guest `WebContents` in the Electron Browser Use driver so in-app browser reloads do not reload the host window, and enforced HTTPS URL checks on page-initiated download grants.
+- Validated `POST /api/ai/permission-response` payloads and prevented stale or rejected host-only approvals (`dispatch:` and `site-write:`) from falling through to provider queues.
+- Aborted active `operonrepl` kernel execution signals when a context is disposed or an execution finishes.
+
 ## [1.7.4] - 2026-12-17
 
 ### Added

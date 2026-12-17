@@ -15,6 +15,19 @@ import { buildNodeReplToolDescription, clampNodeReplOutput } from "./adapters/to
 const SOCK = "/tmp/opcu-surfaces-unused.sock";
 
 describe("the js description follows the enabled surfaces", () => {
+  it("uses the enabled browser for site adapters and explains write confirmation", () => {
+    for (const description of [
+      buildNodeReplToolDescription(["browser"]),
+      buildNodeReplToolDescription(["browser", "chrome"]),
+    ]) {
+      expect(description).toContain('agent.browsers.get("iab")');
+      expect(description).toContain("OPERON_SITE_ADAPTERS_PATH");
+      expect(description).toContain("one-time user confirmation");
+    }
+    expect(buildNodeReplToolDescription(["chrome"])).toContain('agent.browsers.get("extension")');
+    expect(buildNodeReplToolDescription(["computer"])).not.toContain("OPERON_SITE_ADAPTERS_PATH");
+  });
+
   it("a browser-only session is not told how to get an app", () => {
     const description = buildNodeReplToolDescription(["browser"]);
     expect(description).toContain('createBrowserTab("iab"');

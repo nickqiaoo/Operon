@@ -5,7 +5,6 @@ import { expect, it, vi } from "vitest"
 import { toast } from "sonner"
 import { useBotInputAlerts } from "./useBotInputAlerts"
 import { watchChatStatus } from "@/lib/chat-status-events"
-import { useNavigationStore } from "@/stores/navigation-store"
 import { useNotificationStore } from "@/stores/notification-store"
 
 let emit: (event: unknown) => void
@@ -15,14 +14,14 @@ vi.mock("@/lib/event-stream", () => ({
     return { close() {} }
   },
 }))
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(() => 1), { dismiss: vi.fn() }) }))
+vi.mock("sonner", () => ({ toast: vi.fn() }))
 
 function Alerts() {
   useBotInputAlerts()
   return null
 }
 
-it("alerts once per live Bot request, respects visibility and quiet hours, and targets the right remote chat", async () => {
+it("keeps foreground requests silent and sends one native alert per new background request", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
   const api = { isWindowFocused: vi.fn(async () => true), showNotification: vi.fn() }
   vi.stubGlobal("electronAPI", api)
@@ -42,14 +41,9 @@ it("alerts once per live Bot request, respects visibility and quiet hours, and t
     const next = { ...input, approvalId: "b" }
     await send(input, next)
     await send(next)
-    expect(toast).toHaveBeenCalledTimes(1)
-    const action = vi.mocked(toast).mock.calls[0][1]?.action
-    if (!action || typeof action !== "object" || !("onClick" in action)) throw new Error("Missing Review")
-    action.onClick({} as React.MouseEvent<HTMLButtonElement>)
-    expect(useNavigationStore.getState().botReview).toEqual({ botId: 4, nodeId: "remote", chatId: 14, approvalId: "b" })
-    await send(input)
-    expect(toast.dismiss).toHaveBeenCalledWith(1)
-    expect(toast).toHaveBeenCalledTimes(1)
+    await send({ ...input, toolName: "AskUserQuestion" })
+    expect(toast).not.toHaveBeenCalled()
+    expect(api.showNotification).not.toHaveBeenCalled()
     api.isWindowFocused.mockResolvedValue(false)
     await send({ ...input, approvalId: "quiet", bot: { ...bot, quiet: true } })
     useNotificationStore.getState().setNotifyOnApproval(false)
@@ -57,14 +51,20 @@ it("alerts once per live Bot request, respects visibility and quiet hours, and t
     expect(api.showNotification).not.toHaveBeenCalled()
     useNotificationStore.getState().setNotifyOnApproval(true)
     await send({ ...next, toolName: "AskUserQuestion" })
+    await send({ ...next, toolName: "AskUserQuestion" })
     expect(api.showNotification).toHaveBeenCalledTimes(1)
     expect(api.showNotification).toHaveBeenCalledWith({
       title: "Alex", body: "Question for you", review: { botId: 4, nodeId: "remote", chatId: 14, approvalId: "b" },
     })
+    await send(input)
+    expect(api.showNotification).toHaveBeenCalledTimes(2)
+    expect(api.showNotification).toHaveBeenLastCalledWith({
+      title: "Alex", body: "Approval required", review: { botId: 4, nodeId: "remote", chatId: 14, approvalId: "a" },
+    })
+    expect(toast).not.toHaveBeenCalled()
   } finally {
     release()
     await act(async () => root.unmount())
-    useNavigationStore.getState().showWorkbench()
     useNotificationStore.getState().setNotifyOnApproval(true)
     vi.unstubAllGlobals()
   }

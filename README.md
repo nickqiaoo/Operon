@@ -235,7 +235,6 @@ packages/
                      backend, and the SDK the model drives it with.
   computer-use/      The operonrepl runtime: a persistent JS session with a
                      privileged surface, plus the macOS Computer Use client.
-  site-adapters/     Deterministic commands for specific sites.
   external-agent/    Delegate work to coding agents in background tabs.
   workflow/          JavaScript workflow orchestration.
   spec/              OperonSpec skill instructions.
@@ -282,6 +281,7 @@ Found a bug or have a feature request?
 | Component | What it does | License |
 |---|---|---|
 | [operon-agents](https://www.npmjs.com/package/operon-agents) | The agent framework Operon builds on | MIT |
+| [operon-site-adapters](https://github.com/nickqiaoo/operon-site-adapters) | Site commands and agent instructions bundled from a pinned npm version | AGPL-3.0 |
 | [operon-diff-worker](https://github.com/Nickqiaoo/operon-diff-worker) | Cloudflare Worker that renders diffs | Apache-2.0 |
 
 ## License

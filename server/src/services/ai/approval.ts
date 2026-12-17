@@ -1,8 +1,8 @@
 import type { UIMessage } from 'ai'
 import type { PermissionDecision } from '@operon/agent-runtime'
-import type { ApprovalResponseSnapshot, PermissionOutcome, PermissionOutcomeKind } from './types.js'
+import type { ApprovalResponseSnapshot } from './types.js'
 import { getSessionManager } from './state.js'
-import { resolveHostApproval } from './host-approval-broker.js'
+import { isHostOnlyApproval, resolveHostApproval } from './host-approval-broker.js'
 import { resolvePendingApproval } from './chat-pending-input.js'
 
 const isObjectRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,36 +85,35 @@ export function applyApprovalResponseToHistory(
   return null
 }
 
-const isPermissionOutcomeObject = (
-  outcome: PermissionOutcome | unknown
-): outcome is Exclude<PermissionOutcome, PermissionOutcomeKind> => {
-  if (!outcome || typeof outcome !== 'object') return false
-  const record = outcome as { outcome?: unknown }
-  return record.outcome === 'allow' || record.outcome === 'deny' || record.outcome === 'allowAlways'
+// Requests arrive from HTTP and integrations. An invalid reply leaves the request pending.
+function parsePermissionDecision(value: unknown): PermissionDecision | null {
+  const reply = typeof value === 'string' ? { outcome: value } : value
+  if (!isObjectRecord(reply) || Array.isArray(reply) || !Object.hasOwn(reply, 'outcome')) return null
+  const { outcome, updatedInput, reason, optionId } = reply
+  if (optionId !== undefined && (typeof optionId !== 'string' || !optionId.trim())) return null
+  if (reason !== undefined && typeof reason !== 'string') return null
+  if (updatedInput !== undefined && (!isObjectRecord(updatedInput) || Array.isArray(updatedInput))) return null
+
+  switch (outcome) {
+    case 'allow':
+      return { type: 'allow', updatedInput, ...(optionId ? { optionId } : {}) }
+    case 'deny':
+      return { type: 'deny', reason, ...(optionId ? { optionId } : {}) }
+    case 'allowAlways':
+      return { type: 'allow-always', updatedInput }
+    default:
+      return null
+  }
 }
 
-export function handlePermissionResponse(id: string, outcome: PermissionOutcome, chatId: number): boolean {
-  const sessionManager = getSessionManager()
-  let decision: PermissionDecision
-  if (outcome === 'allow' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'allow')) {
-    const updatedInput = isPermissionOutcomeObject(outcome) ? outcome.updatedInput : undefined
-    const optionId = isPermissionOutcomeObject(outcome) ? outcome.optionId : undefined
-    decision = { type: 'allow', updatedInput, ...(optionId ? { optionId } : {}) }
-  } else if (outcome === 'deny' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'deny')) {
-    const reason = isPermissionOutcomeObject(outcome) ? outcome.reason : undefined
-    const optionId = isPermissionOutcomeObject(outcome) ? outcome.optionId : undefined
-    decision = { type: 'deny', reason, ...(optionId ? { optionId } : {}) }
-  } else if (outcome === 'allowAlways' || (isPermissionOutcomeObject(outcome) && outcome.outcome === 'allowAlways')) {
-    const updatedInput = isPermissionOutcomeObject(outcome) ? outcome.updatedInput : undefined
-    decision = { type: 'allow-always', updatedInput }
-  } else {
-    decision = { type: 'allow' }
-  }
-  // A rejected or stale dispatch form must not fall through to a provider that
-  // queues unknown approvals and reports them as successful.
-  const resolved = id?.startsWith('dispatch:')
+export function handlePermissionResponse(id: string, outcome: unknown, chatId: number): boolean {
+  if (typeof id !== 'string' || !id.trim() || !Number.isSafeInteger(chatId)) return false
+  const decision = parsePermissionDecision(outcome)
+  if (!decision) return false
+  // Providers may queue unknown IDs. Never forward a rejected or stale host-only reply.
+  const resolved = isHostOnlyApproval(id)
     ? resolveHostApproval(chatId, id, decision)
-    : sessionManager.resolvePermission(chatId, id, decision)
+    : getSessionManager().resolvePermission(chatId, id, decision)
   if (resolved) resolvePendingApproval(chatId, id)
   return resolved
 }

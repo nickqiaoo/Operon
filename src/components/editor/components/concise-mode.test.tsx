@@ -75,25 +75,24 @@ describe('bot conversation', () => {
     expect(html).toContain('max-w-[92%]');
   });
 
-  it.each(['desktop', 'phone'] as const)('keeps commentary in its own %s bubble through tool calls and history', layout => {
+  it.each(['desktop', 'phone'] as const)('hides commentary on %s while streaming and in history', layout => {
     const streaming = { type: 'text', text: 'I will reuse this tab.', state: 'streaming' } as const;
     const progress = { ...streaming, state: 'done', providerMetadata: { runtime: { phase: 'commentary' } } } as const;
     const final = { type: 'text', text: 'Preference saved.', providerMetadata: { runtime: { phase: 'final_answer' } } } as const;
     const html = (parts: UIMessage['parts'], status = 'streaming') =>
-      render(botMessages([user, { ...reply, parts }], layout), status);
-    expect(html([streaming])).toContain(streaming.text);
-    expect(html([progress, reply.parts[1]])).toContain(streaming.text);
+      render(botMessages([user, { ...reply, parts }], layout, status === 'streaming'), status);
+    expect(html([streaming])).not.toContain(streaming.text);
+    expect(html([progress, reply.parts[1]])).not.toContain(streaming.text);
     const history = html([progress, reply.parts[1], final], 'ready');
-    expect(history).toContain(streaming.text);
+    expect(history).not.toContain(streaming.text);
     expect(history).toContain(final.text);
-    expect(history.indexOf(streaming.text)).toBeLessThan(history.indexOf(final.text));
-    expect(history.match(/data-variant="muted"/g)).toHaveLength(2);
+    expect(history.match(/data-variant="muted"/g)).toHaveLength(1);
     expect(history).not.toContain('a.ts');
   });
 
   it('shows three dots between progress and the next reply, approval or stop', () => {
     const dots = (active: boolean, parts: UIMessage['parts']) => {
-      const messages = botMessages([user, { ...reply, parts }]);
+      const messages = botMessages([user, { ...reply, parts }], 'desktop', active);
       return renderToStaticMarkup(
         <IntlProvider locale="en"><BotTypingIndicator active={active} lastMessage={messages.at(-1)} /></IntlProvider>,
       );
@@ -101,12 +100,13 @@ describe('bot conversation', () => {
     expect(dots(true, []).match(/animate-bounce/g)).toHaveLength(3);
     expect(dots(true, [reply.parts[1]])).toContain('role="status"');
     const progress = { type: 'text', text: 'Checking', providerMetadata: { runtime: { phase: 'commentary' } } } as const;
-    expect(dots(true, [{ ...progress, state: 'streaming' }])).toBe('');
+    expect(dots(true, [{ ...progress, state: 'streaming' }])).toContain('role="status"');
     expect(dots(true, [progress])).toContain('role="status"');
     expect(dots(true, [progress, reply.parts[1]])).toContain('role="status"');
     expect(dots(true, reply.parts.slice(0, 2))).toContain('role="status"');
-    expect(dots(true, [progress, reply.parts[1], { type: 'text', state: 'streaming', text: 'Done' }])).toBe('');
-    expect(dots(true, reply.parts)).toBe('');
+    expect(dots(true, [progress, reply.parts[1], { type: 'text', state: 'streaming', text: 'Done' }])).toContain('role="status"');
+    expect(dots(true, reply.parts)).toContain('role="status"');
+    expect(dots(false, reply.parts)).toBe('');
     expect(dots(false, [progress])).toBe('');
     expect(dots(true, [{ type: 'dynamic-tool', toolName: 'Read', toolCallId: 't', input: {}, state: 'approval-requested', approval: { id: 'a' } }])).toBe('');
     expect(dots(false, [])).toBe('');

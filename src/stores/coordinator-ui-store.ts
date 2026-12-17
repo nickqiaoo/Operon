@@ -16,6 +16,8 @@ export type ThreadOrigin =
   | { kind: "bot"; botId: number; nodeId?: string; title: string }
 
 interface CoordinatorUiState {
+  botOrder: string[]
+  setBotOrder: (botOrder: string[]) => void
   pinOrder: string[]
   reorderPins: (keys: string[], from: string, to: string) => void
   pinnedBots: Record<string, number[]>
@@ -34,6 +36,8 @@ interface CoordinatorUiState {
 export const useCoordinatorUiStore = create<CoordinatorUiState>()(
   persist(
     (set) => ({
+      botOrder: [],
+      setBotOrder: botOrder => set({ botOrder }),
       pinnedBots: {},
       pinOrder: [],
       reorderPins: (keys, from, to) => set(s => {
@@ -74,6 +78,7 @@ export const useCoordinatorUiStore = create<CoordinatorUiState>()(
       version: 1,
       // Where a thread came from is this session's: a reload starts from the sidebar.
       partialize: (s) => ({
+        botOrder: s.botOrder,
         pinnedBots: s.pinnedBots,
         pinOrder: s.pinOrder,
         collapsedGroups: s.collapsedGroups,

@@ -52,7 +52,6 @@ function groupRows(entries: VoiceTranscript[]) {
 export interface DisplayMessage extends UIMessage {
   browserUrls?: ReadonlySet<string>
   botBubble?: 'desktop' | 'phone'
-  botProgress?: boolean
   voiceLine?: 'transcript' | 'handoff'
   voiceStreaming?: boolean
   voiceReview?: 'uncertain' | 'unsent'

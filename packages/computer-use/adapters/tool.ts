@@ -113,7 +113,15 @@ export function buildNodeReplToolDescription(
   const lines = ALL_NODE_REPL_SURFACES.map((surface) =>
     enabled.has(surface) ? SURFACE_DESCRIPTIONS[surface] : SURFACE_DISABLED[surface],
   );
-  if (enabled.has("browser") || enabled.has("chrome")) lines.push(BROWSER_COMMON);
+  if (enabled.has("browser") || enabled.has("chrome")) {
+    const backend = enabled.has("browser") ? "iab" : "extension";
+    lines.push(BROWSER_COMMON,
+      "Site Adapters: if nodeRepl.env.OPERON_SITE_ADAPTERS_PATH is set, use " +
+      "`const sa = await import(nodeRepl.env.OPERON_SITE_ADAPTERS_PATH)` and check `sa.search(query)` and `sa.help(id)`. " +
+      `For browser commands pass \`browser: await agent.browsers.get("${backend}")\` by default. ` +
+      "Reuse the user's selected browser and account. Writes preview by default. " +
+      "Only execute: true requests one-time user confirmation. Stop on denial or uncertain results.");
+  }
   return [BASE_DESCRIPTION, FIRST_CALL_DESCRIPTION, ...lines, OUTPUT_DESCRIPTION].join("\n\n");
 }
 

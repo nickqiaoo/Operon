@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { shouldAutoReviewBrowserOrigin } from './host-elicitation.js'
+import { describe, expect, it, vi } from 'vitest'
+import { requestOperonElicitation, shouldAutoReviewBrowserOrigin } from './host-elicitation.js'
+
+const getChatMeta = vi.hoisted(() => vi.fn())
+vi.mock('./state.js', () => ({
+  getChatHistoryService: () => ({ getChatMeta, getChat: () => ({ messages: [] }) }),
+}))
 
 const request = {
   message: 'Allow Browser Use to access https://www.bilibili.com?',
@@ -44,5 +49,20 @@ describe('Browser Use auto review', () => {
       ...request,
       meta: { ...request.meta, file_transfer: 'upload' },
     }, 'Upload this file to Bilibili')).toBe(false)
+  })
+})
+
+describe('Site adapter write confirmation', () => {
+  const write = {
+    message: 'Allow xiaohongshu.publish once?',
+    meta: { tool_name: 'confirm_site_write', origin: 'https://creator.xiaohongshu.com' },
+  }
+  it('never treats an explicit site name as write confirmation', () => {
+    expect(shouldAutoReviewBrowserOrigin(write, '帮我在小红书发布笔记')).toBe(false)
+  })
+
+  it.each(['scheduled', 'heartbeat'])('declines an unattended %s write', async worker => {
+    getChatMeta.mockReturnValueOnce({ metadata: { externalAgent: { worker } } })
+    await expect(requestOperonElicitation(15, write)).resolves.toEqual({ action: 'decline' })
   })
 })

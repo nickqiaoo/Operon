@@ -19,6 +19,7 @@ type ResourceTable = "origins" | "downloads" | "uploads" | "full_cdp";
 type ApprovalReviewer = "auto_review" | "guardian_subagent";
 
 interface ElicitationMeta {
+  site_write_confirmed?: boolean;
   persist?: PersistScope;
   approvals_reviewer?: ApprovalReviewer;
 }
@@ -433,6 +434,23 @@ export async function ensureFileTransferAllowed(
     deniedMessage: `The user has requested that files not be ${transfer === "download" ? "downloaded from" : "uploaded to"} ${origin}.`,
     unresolvedMessage: `Permission to ${transfer} files ${transfer === "download" ? "from" : "to"} ${origin} was not approved. Ask the user to confirm, then try again.`,
   });
+}
+
+/** Writes always need a fresh, interactive host decision, even on a trusted origin. */
+export async function confirmSiteWrite(command: string, details: Record<string, unknown>): Promise<void> {
+  const result = await trustedNodeRepl().createElicitation!({
+    message: `Allow ${command} once?\n${JSON.stringify(details, null, 2)}`,
+    meta: {
+      connector_id: "site-adapters",
+      tool_name: "confirm_site_write",
+      riskLevel: "high",
+      tool_params: { command, ...details },
+    },
+  });
+  // Hosts without an elicitation handler can return a bare accept.
+  if (result?.action !== "accept" || result._meta?.site_write_confirmed !== true || approvalReviewer(result)) {
+    throw policyError("Site write was not confirmed. Do not retry it.");
+  }
 }
 
 export async function ensureHistoryAllowed(options: Record<string, unknown>): Promise<void> {

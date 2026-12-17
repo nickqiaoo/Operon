@@ -3103,7 +3103,7 @@
   "bots.activityWorking": "后台工作中",
   "bots.activityEmpty": "暂无动态",
   "bots.activityHint": "在这里查看这个 Bot 的任务和定时运行进度。",
-  "bots.activityPrivate": "私聊",
+  "bots.activityBackgroundTask": "后台任务",
   "bots.activityEnded": "本轮已结束",
   "bots.activityReadOnly": "此对话在动态中仅供查看。",
   "bots.activityBack": "返回动态",
