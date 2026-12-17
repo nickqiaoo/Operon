@@ -254,11 +254,6 @@ export interface AssistantScheduleRun {
 export interface AssistantSchedule {
   id: number
   name: string
-  /**
-   * Heartbeat only: plugins it would look at but that aren't signed in, so it skips them. A
-   * standing state shown on the heartbeat, not a failure of each run.
-   */
-  notConnected?: Array<{ pluginId: string; name: string }>
   /** What the worker is told on each run. Empty for the heartbeat, which works through heartbeat.md and memory.md's "In progress". */
   prompt: string
   /** e.g. "Every 30 minutes", "Weekdays at 08:40". */

@@ -1,14 +1,9 @@
+import { readModelMenu, saveModelMenu } from './provider-models-snapshot.js'
 import { buildProviderModelsResult, type ProviderModelsResult } from './provider-config.js'
 import {
   getProviderBaseDescriptor,
   getProviderDescriptorPatch,
 } from './helpers.js'
-
-interface ProviderModelsCacheEntry {
-  result: ProviderModelsResult
-  fetchedAt: number
-  ready: boolean
-}
 
 interface ProviderModelsRefresh {
   generation: number
@@ -17,30 +12,63 @@ interface ProviderModelsRefresh {
 
 const FRESH_MS = 60_000
 
-const cache = new Map<string, ProviderModelsCacheEntry>()
+const cache = new Map<string, ProviderModelsResult>()
 const inflight = new Map<string, ProviderModelsRefresh>()
 const generations = new Map<string, number>()
 
 const getGeneration = (providerId: string): number => generations.get(providerId) ?? 0
 
-async function fetchAndStore(providerId: string, generation: number): Promise<void> {
-  const descriptor = await getProviderBaseDescriptor(providerId)
-  const result = buildProviderModelsResult(descriptor)
+async function fetchAndStore(providerId: string, generation: number, force: boolean): Promise<void> {
+  let previous = cache.get(providerId)
+  if (!previous) {
+    const saved = readModelMenu(providerId)
+    if (saved) {
+      previous = buildProviderModelsResult(undefined)
+      previous.modelsPending = true
+      previous.modelSource = 'cached'
+      applyMenu(previous, saved)
+      cache.set(providerId, previous)
+    }
+  }
+  let result: ProviderModelsResult
+  try {
+    result = buildProviderModelsResult(await getProviderBaseDescriptor(providerId, force))
+  } catch (error) {
+    if (!previous) throw error
+    console.warn(`[AI] Failed to refresh models for ${providerId}:`, error)
+    result = { ...previous, modelsPending: true }
+  }
   if (getGeneration(providerId) !== generation) return
 
-  cache.set(providerId, {
-    result,
-    fetchedAt: Date.now(),
-    ready: result.modelsPending !== true,
-  })
+  if (result.modelsPending) {
+    const attempts = (previous?.modelAttempts ?? 0) + 1
+    const saved = previous && (!previous.modelsPending || previous.modelSource === 'cached')
+      ? previous.configOptions.find(option => option.category === 'model')
+      : undefined
+    if (saved) applyMenu(result, saved)
+    result.modelSource = saved ? 'cached' : result.models.length ? 'fallback' : 'unavailable'
+    result.modelAttempts = attempts
+  } else if (result.models.length) {
+    saveModelMenu(providerId, result.configOptions.find(option => option.category === 'model'))
+  }
+
+  cache.set(providerId, result)
 }
 
-function refreshProviderModels(providerId: string): Promise<void> {
+function applyMenu(result: ProviderModelsResult, saved: ProviderModelsResult['configOptions'][number]) {
+  result.models = saved.options.map(({ value, name, description, providerId }) => ({
+    modelId: value, name, description, providerId,
+  }))
+  result.configOptions = [saved, ...result.configOptions.filter(option => option.category !== 'model')]
+  result.currentModelId = saved.currentValue ?? saved.options[0].value
+}
+
+function refreshProviderModels(providerId: string, force = false): Promise<void> {
   const generation = getGeneration(providerId)
   const current = inflight.get(providerId)
   if (current?.generation === generation) return current.promise
 
-  const refresh = fetchAndStore(providerId, generation).finally(() => {
+  const refresh = fetchAndStore(providerId, generation, force).finally(() => {
     if (inflight.get(providerId)?.promise === refresh) {
       inflight.delete(providerId)
     }
@@ -51,11 +79,8 @@ function refreshProviderModels(providerId: string): Promise<void> {
 
 function withDynamicState(
   providerId: string,
-  entry: ProviderModelsCacheEntry,
+  base: ProviderModelsResult,
 ): ProviderModelsResult {
-  const base = entry.ready
-    ? entry.result
-    : { ...entry.result, modelsPending: true }
   const patch = getProviderDescriptorPatch(providerId)
   if (!patch) return base
 
@@ -114,25 +139,27 @@ function withDynamicState(
 
 export function peekProviderModels(providerId: string) {
   const entry = cache.get(providerId)
-  return entry?.ready ? withDynamicState(providerId, entry) : undefined
+  return entry && !entry.modelsPending ? withDynamicState(providerId, entry) : undefined
 }
 
-export async function getProviderModelsCached(providerId: string): Promise<ProviderModelsResult> {
+export async function getProviderModelsCached(providerId: string, force = false): Promise<ProviderModelsResult> {
   const entry = cache.get(providerId)
-  if (entry) {
-    const stale = Date.now() - entry.fetchedAt > FRESH_MS
-    if (!entry.ready || stale) {
-      void refreshProviderModels(providerId).catch((error: unknown) => {
-        console.warn(
-          `[AI] Failed to refresh models for ${providerId}:`,
-          error instanceof Error ? error.message : String(error),
-        )
-      })
-    }
-    return withDynamicState(providerId, entry)
+  if (entry && !force && !entry.modelsPending) {
+    const result = withDynamicState(providerId, entry)
+    if (Date.now() - entry.fetchedAt <= FRESH_MS) return result
+    void refreshProviderModels(providerId).catch(error => console.warn('[AI] Model refresh failed', error))
+    return { ...result, modelsRefreshing: true }
   }
 
-  await refreshProviderModels(providerId)
+  // Await retries so the client receives the recovered list on this request.
+  const refresh = refreshProviderModels(providerId, force)
+  const snapshot = cache.get(providerId)
+  if (!force && snapshot?.modelSource === 'cached' && !snapshot.modelAttempts) {
+    // Serve the persisted list immediately while the first probe runs.
+    void refresh.catch(error => console.warn('[AI] Model refresh failed', error))
+    return { ...withDynamicState(providerId, snapshot), modelsRefreshing: true }
+  }
+  await refresh
   const fresh = cache.get(providerId)
   if (!fresh) {
     // The provider may have been invalidated while its cold request was in
@@ -150,6 +177,7 @@ export function invalidateProviderModels(providerId?: string): void {
   if (providerId) {
     generations.set(providerId, getGeneration(providerId) + 1)
     cache.delete(providerId)
+    saveModelMenu(providerId)
     return
   }
 

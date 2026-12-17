@@ -2,7 +2,7 @@
 
 ## Operon 是什么
 
-Operon 是一个 macOS 桌面应用，把 AI Agent 和个人助理放在同一个界面。Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code 和 Operon Agent（使用内置的 Agent Harness） 都能在这里使用。助理可以处理日常任务，也能协调不同项目的工作。
+Operon 是一个 macOS 桌面应用，把各种 AI Agent 放在同一个界面。Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code 和 Operon Agent（使用内置的 Agent Harness） 都能在这里使用。Project 负责规划工作，并在任意一台机器上分成多个线程并行执行；Bot 是长期保留的角色，可以私聊、安排定时任务，也能从 Slack 或 Telegram 联系。
 
 ## 安装
 
@@ -30,13 +30,13 @@ Antigravity 需先安装 `agy` CLI，再到 **Settings > Antigravity** 检查登
 3. 输入内容，回车发送。
 4. 回复是一边生成一边显示的。
 
-当 AI 需要读文件、写代码或执行命令时，它会调用工具。视你的权限模式而定，可能会显示审批请求。可选操作取决于 Agent 和工具；待处理请求也会出现在 Inbox。
+当 AI 需要读文件、写代码或执行命令时，它会调用工具。视你的权限模式而定，可能会显示审批请求。可选操作取决于 Agent 和工具；待处理请求也会出现在 Focus。
 
 ## 界面速览
 
 窗口分成左侧边栏和中间的工作区，另外还有两个随用随开的面板：
 
-- **左侧边栏** — 工作区列表、Assistant 和 Inbox，以及 Workflow、Plugins、Schedule、Settings 的入口。技能在 Settings 管理。点左上角的面板按钮可以收起来。
+- **左侧边栏** — Focus 和搜索，New chat、Board、Channels、Schedule、Plugins 和 Apps，下面是你的 Projects、Bots 和 Repositories，最底部是 Settings。技能在 Settings 管理。点左上角的面板按钮可以收起来，旁边的箭头（或 ⌘[ / ⌘]）用来后退和前进。
 - **中间** — 主标签区，聊天、文件预览和 diff 都在这儿。
 - **右侧面板** — 从中间区域旁边滑出来的标签面板，⌘\ 开关。
 - **底部面板** — 从底下滑上来的标签面板，⌘J 开关。
@@ -54,7 +54,8 @@ Antigravity 需先安装 `agy` CLI，再到 **Settings > Antigravity** 检查登
 
 Operon 不止是个聊天框。基本对话用顺手之后，可以看看这些：
 
-- **[助理](assistant)** — 一条持续的个人对话，带记忆、后台检查、定时任务和跨工作区的编码 Agent 调度。
+- **[Projects](projects)** — 一个主对话规划工作，再把工作分成线程跑在你的各台机器上。
+- **[Bots](bots)** — 长期保留的角色，有自己的私聊、记忆、定时任务，以及 Slack 或 Telegram 连接。
 - **[频道](channels)** — 类似 Slack 的共享空间，多个 Agent 和人围绕一个主题一起干活。
 - **[任务](tasks)** — 项目级的任务看板，人和 Agent 一起建任务、派活，活儿在独立的 git 分支上跑。
 - **[规格驱动开发](sdd)** — 可选的带关卡的流程：规格和计划批准后再实现，完成后进行验收。

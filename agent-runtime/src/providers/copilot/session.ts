@@ -1,3 +1,4 @@
+import { SessionIdEvents } from '../../session-id.js'
 import type { RuntimeContext } from '../../context.js'
 import { randomUUID } from 'node:crypto'
 import {
@@ -127,6 +128,8 @@ export class CopilotRuntimeSession implements AgentSession {
   private readonly thinkingLevel?: string
   /** Effort levels the selected model accepts (from the provider's cached list). */
   private readonly supportedEffortLevels: string[]
+  private readonly sessionIds = new SessionIdEvents()
+  readonly onSessionId = this.sessionIds.subscribe
   private sessionId?: string
   /** Session instructions (persona) from the host — appended to the SDK system message. */
   private readonly instructions: string | undefined
@@ -383,7 +386,7 @@ export class CopilotRuntimeSession implements AgentSession {
           if (!closed) controller.enqueue(part)
         }
 
-        // Surface the session id up-front so runAgentTurn captures it for resume.
+        // Keep the ID in the stream for consumers of message metadata.
         controller.enqueue({ type: 'message-metadata', metadata: { sessionId: session.sessionId } } as RuntimeStreamPart)
 
         const handler: SessionEventHandler = (event) => {
@@ -566,6 +569,7 @@ export class CopilotRuntimeSession implements AgentSession {
         : await client.createSession(config)
       this.session = session
       this.sessionId = session.sessionId
+      this.sessionIds.emit(this.sessionId)
       logger.info(`session ${this.sessionId} ready (model=${this.modelId}, mode=${this.modeId})`)
       return session
     } catch (err) {

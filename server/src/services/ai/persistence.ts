@@ -99,12 +99,19 @@ export const prepareChatRecord = (
   return { chatId: createdId }
 }
 
-export const persistSessionId = (chatId: number, sessionIdRef: { value?: string }, sessionId: string): void => {
-  if (sessionId === sessionIdRef.value) return
-  sessionIdRef.value = sessionId
-  const chatStorage = getChatStorage()
-  if (chatStorage && chatId > 0) {
-    chatStorage.updateChatSessionId(chatId, sessionId)
+/** The chat owns its native ID independently of any (possibly late) reply. */
+export function createSessionIdSaver(chatId: number, savedId: string | undefined, isCurrent: () => boolean) {
+  return (id: string | undefined) => {
+    if (!id || id === savedId || chatId <= 0 || !isCurrent()) return
+    const storage = getChatStorage()
+    if (!storage) return
+    try {
+      storage.updateChatSessionId(chatId, id)
+      savedId = id
+    } catch (error) {
+      // Keep the provider running. The next checkpoint or turn end retries the write.
+      console.error('[AI] Failed to save session ID', chatId, error)
+    }
   }
 }
 
@@ -185,7 +192,7 @@ export const isSettledPart = (part: UIMessage['parts'][number]): boolean => {
 
 export interface ReplyWriter {
   /** Save the reply as it stands: its first save adds it, later ones update it in place. */
-  save(message: UIMessage, sessionId?: string): { saved: true; bytes: number } | { saved: false }
+  save(message: UIMessage): { saved: true; bytes: number } | { saved: false }
 }
 
 /**
@@ -204,7 +211,7 @@ export function createReplyWriter(params: {
   const stored = new Set<number>()
 
   return {
-    save(message, sessionId) {
+    save(message) {
       const chatHistoryService = getChatHistoryService()
       if (!chatHistoryService || params.chatId <= 0) return { saved: false }
       const cleaned = stripSupersededParts(message)
@@ -215,7 +222,7 @@ export function createReplyWriter(params: {
       const result = chatHistoryService.putMessage(params.chatId, {
         message: toSave,
         partIndices: changed,
-        chat: { model: params.modelId, providerId: params.providerId, sessionId },
+        chat: { model: params.modelId, providerId: params.providerId },
       })
       if (!result) {
         console.error('[AI] Assistant persistence failed: chat not found', { chatId: params.chatId })

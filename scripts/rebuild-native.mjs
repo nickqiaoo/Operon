@@ -19,9 +19,8 @@ const require = createRequire(import.meta.url)
 // and runs the server under plain Node — the native modules it does use are
 // already built for that ABI by their own install scripts. Without this the
 // postinstall fails the whole install on a box that never wanted Electron.
-let electronVersion
 try {
-  electronVersion = require("electron/package.json").version
+  require.resolve("electron/package.json")
 } catch {
   console.log("[rebuild-native] Electron not installed — skipping (headless install).")
   process.exit(0)
@@ -39,37 +38,6 @@ function ensureFileExists(filePath, label) {
     console.error(`[rebuild-native] Missing ${label}: ${filePath}`)
     process.exit(1)
   }
-}
-
-const prebuildInstallBin = path.resolve(
-  import.meta.dirname,
-  "../node_modules/prebuild-install/bin.js",
-)
-
-const localPrebuildsDir = path.resolve(import.meta.dirname, "prebuilds")
-const localPrebuildsArgs = fs.existsSync(localPrebuildsDir)
-  ? ["--local-prebuilds", localPrebuildsDir]
-  : []
-
-function runPrebuildInstall(label, cwd, args, expectedArtifacts) {
-  console.log(`[rebuild-native] Installing prebuilt ${label}...`)
-
-  const result = spawnSync(
-    process.execPath,
-    [prebuildInstallBin, ...args],
-    { cwd, stdio: "inherit" },
-  )
-
-  if (result.status !== 0) {
-    console.error(`[rebuild-native] Failed to install prebuilt ${label}.`)
-    process.exit(result.status ?? 1)
-  }
-
-  for (const artifact of expectedArtifacts) {
-    ensureFileExists(path.join(cwd, artifact), `${label} artifact`)
-  }
-
-  console.log(`[rebuild-native] Prebuilt ${label} is ready.`)
 }
 
 function installPackageIfMissing(packageName, version, expectedArtifacts) {
@@ -191,33 +159,13 @@ function prepareSqliteVecPrebuilt() {
   console.log(`[rebuild-native] sqlite-vec extension is ready (${platform}-${targetArch}).`)
 }
 
-runPrebuildInstall(
-  "better-sqlite3",
-  resolvePackageDir("better-sqlite3"),
-  [
-    "--runtime", "electron",
-    "--target", electronVersion,
-    "--arch", targetArch,
-    "--dist-url", "https://electronjs.org/headers",
-    "--verbose",
-    ...localPrebuildsArgs,
-  ],
-  ["build/Release/better_sqlite3.node"],
-)
-
-try {
-  runPrebuildInstall(
-    "keytar",
-    resolvePackageDir("keytar"),
-    ["--arch", targetArch, "--verbose"],
-    ["build/Release/keytar.node"],
+// better-sqlite3 13 ships Node-API binaries shared by Node and Electron.
+// Validate the packaging target even when cross-building on Apple Silicon.
+if (platform === "darwin") {
+  ensureFileExists(
+    path.join(resolvePackageDir("better-sqlite3"), "prebuilds", `darwin-${targetArch}.node`),
+    "better-sqlite3 prebuild",
   )
-} catch (error) {
-  if (error && typeof error === "object" && "code" in error && error.code === "MODULE_NOT_FOUND") {
-    console.log("[rebuild-native] keytar not installed, skipping.")
-  } else {
-    throw error
-  }
 }
 
 prepareLydellNodePtyPrebuilt()

@@ -22,8 +22,8 @@ function detectSystem(): Locale {
 }
 
 const TITLES: Record<Locale, string> = {
-  en: 'Operon - One Interface, Every AI Coding Agent',
-  zh: 'Operon - 你常用的编程 Agent，都在一个 App 里',
+  en: 'Operon - The only agent app you need',
+  zh: 'Operon - The only agent app you need',
 }
 
 export function LocaleProvider({ children }: { children: ReactNode }) {

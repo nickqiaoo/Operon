@@ -1,0 +1,2 @@
+# Preserve the exact patch bytes used to identify the prebuilt Electron runtime.
+chromium-focus.patch -text -whitespace

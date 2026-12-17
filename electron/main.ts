@@ -2,7 +2,7 @@ import { parseAppLink } from '../shared/mcp-app-link'
 import './profile.js'
 import { readRemoteAttachment } from './remote-attachment.js'
 import { readLogTail } from './log-tail.js'
-import { type MenuItemConstructorOptions, app, BrowserWindow, ipcMain, dialog, session, shell, Menu, Notification, clipboard, nativeImage, nativeTheme, powerMonitor, safeStorage } from 'electron'
+import { type MenuItemConstructorOptions, app, BrowserWindow, ipcMain, dialog, session, shell, Menu, Notification, clipboard, ClipboardItem, nativeImage, nativeTheme, powerMonitor, safeStorage } from 'electron'
 import { spawn, execFile } from 'child_process'
 import http from 'node:http'
 import fs from 'fs'
@@ -917,9 +917,12 @@ function createWindow() {
   })
 
   // Browser toolbar: copy a page screenshot to the OS clipboard.
-  ipcMain.handle('browser:screenshot-to-clipboard', (_e, dataUrl: string) => {
+  ipcMain.handle('browser:screenshot-to-clipboard', async (_e, dataUrl: string) => {
     try {
-      clipboard.writeImage(nativeImage.createFromDataURL(dataUrl))
+      const image = nativeImage.createFromDataURL(dataUrl)
+      if (image.isEmpty()) return false
+      const png = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' })
+      await clipboard.write([new ClipboardItem({ 'image/png': png })])
       return true
     } catch {
       return false

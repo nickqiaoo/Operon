@@ -182,7 +182,8 @@ export function workGroupLabel(intl: IntlShape, group: WorkGroup): string {
 }
 
 /** The state word on a row; null where the table shows none (idle in a card). */
-export function workStateLabel(intl: IntlShape, state: WorkItem["state"]): string {
+export function workStateLabel(intl: IntlShape, state: WorkItem["state"], activity = false): string {
+  if (activity && state === "idle") return intl.formatMessage({ id: "bots.activityEnded", defaultMessage: "Turn ended" })
   switch (state) {
     case "needs_input": return intl.formatMessage({ id: "coordinator.state.needsInput", defaultMessage: "Needs you" })
     case "working": return intl.formatMessage({ id: "coordinator.state.working", defaultMessage: "Working" })

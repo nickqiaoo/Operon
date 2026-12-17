@@ -32,10 +32,11 @@ export class OpencodeRuntimeProvider
 
   async getDescriptor(): Promise<ProviderDescriptor> {
     // Live list from the OpenCode provider API only — no static model table.
-    const { models, currentModelId } = await listOpencodeDescriptorModels(this.ctx, this.cwd, this.currentModelId).catch(() => ({
+    const catalog = await listOpencodeDescriptorModels(this.ctx, this.cwd, this.currentModelId).catch(() => null)
+    const { models, currentModelId } = catalog ?? {
       models: [] as Model[],
       currentModelId: this.currentModelId,
-    }))
+    }
     this.currentModelId = currentModelId
 
     let slashCommands = [] as ProviderDescriptor['slashCommands']
@@ -70,6 +71,7 @@ export class OpencodeRuntimeProvider
       label: 'OpenCode',
       logo: 'opencode',
       models,
+      modelsPending: !catalog,
       thinkingLevels: [...new Set(models.flatMap((model) => model.supportedEffortLevels ?? []))].sort(byEffort).map((id) => ({ id, name: effortLevelName(id) })),
       modes: [
         { id: 'build', name: 'Build', description: 'Building with approval requests' },

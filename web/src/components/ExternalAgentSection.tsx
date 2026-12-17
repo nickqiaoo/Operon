@@ -12,7 +12,7 @@ const COPY = {
     titleA: 'Hand a task ',
     titleB: 'to another agent',
     lead: 'The agent you’re chatting with can ask another agent on this computer or a paired machine to take on a task. You can see the reply here or open the other agent’s conversation to follow up.',
-    alt: 'Claude Code plans invoice discounts and Codex implements the plan and runs the tests in the same conversation',
+    alt: 'In one conversation, Claude Code plans invoice discounts, Codex builds them and runs the tests, and Antigravity reviews the changes',
     remoteTitle: 'Give the job to an agent on another machine',
     remoteLead: 'You’re building a CSV export on your MacBook and using your Mac mini for testing. Push your branch, then ask Codex on the mini to pull it and run the export tests. The results come back to your conversation on the MacBook.',
     remoteAlt: 'The conversation shows Codex running the export tests in acme-web on Mac mini and reporting that all 14 tests passed.',
@@ -40,7 +40,7 @@ const COPY = {
     titleA: '把任务交给',
     titleB: '另一个 Agent',
     lead: '和你聊天的 Agent 可以请本机的其他 Agent 帮忙，也可以把任务交给另一台已配对电脑上的 Agent。你可以在这里看结果，也可以点开对方的对话继续问。',
-    alt: 'Claude Code 为发票折扣拟定方案，Codex 实现后在同一个对话里汇报测试结果',
+    alt: '同一个对话里：Claude Code 为发票折扣拟定方案，Codex 实现并跑测试，Antigravity 复查改动',
     remoteTitle: '让另一台电脑上的 Agent 接手',
     remoteLead: '比如，你平时在 MacBook 上开发，用 Mac mini 跑测试。写好 CSV 导出功能，把分支推上去，就可以在对话里说：「让 Mac mini 上的 Codex 拉一下这个分支，跑一下导出测试。」测完，结果就回到 MacBook 上的这个对话里。',
     remoteAlt: '对话中的委派记录显示 Codex 在 Mac mini 的 acme-web 工作区执行测试，随后回报 14 项测试全部通过。',
@@ -69,7 +69,7 @@ export function ExternalAgentSection() {
   const t = useCopy(COPY)
 
   return (
-    <Section id="orchestration">
+    <Section id="orchestration" tone="sidebar">
       <Reveal>
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>
@@ -80,7 +80,7 @@ export function ExternalAgentSection() {
         </div>
 
         <div className="mt-10">
-          <ThemedShot light={trioLight} dark={trioDark} alt={t.alt} aspect="1130 / 720" />
+          <ThemedShot light={trioLight} dark={trioDark} alt={t.alt} aspect="1440 / 900" />
         </div>
 
         <div className="mt-10">

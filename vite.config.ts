@@ -255,7 +255,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: {
-      ignored: ['**/e2e/**', '**/test-results/**', '**/playwright-report/**','.claude'],
+      ignored: ['**/.build/**', '**/e2e/**', '**/test-results/**', '**/playwright-report/**', '.claude'],
     },
   }
 })

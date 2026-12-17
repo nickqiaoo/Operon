@@ -148,6 +148,7 @@ async function doFetchModels(ctx: RuntimeContext): Promise<void> {
     const discoveredSlashCommands = await discoverSlashCommands(client)
 
     // Publish one coherent descriptor snapshot only after both probes finish.
+    if (!discoveredModels.length) return
     sharedModels = discoveredModels
     sharedSlashCommands = discoveredSlashCommands
     logger.info(`fetched ${sharedModels.length} models: ${sharedModels.map((m) => m.id).join(', ')}`)
@@ -185,8 +186,9 @@ export class CopilotRuntimeProvider implements RuntimeProviderFactory {
    * resolves, the live list is used on the next descriptor fetch.
    * Result is cached per process, so this runs at most once.
    */
-  async fetchInitInfo(): Promise<void> {
-    if (sharedModels || sharedFetchPromise) return
+  async fetchInitInfo(force = false): Promise<void> {
+    if (sharedFetchPromise || (sharedModels && !force)) return
+    sharedModels = null
     sharedFetchPromise = doFetchModels(this.ctx)
       .catch((err) => {
         logger.warn(`listModels failed: ${err instanceof Error ? err.message : String(err)}`)

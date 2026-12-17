@@ -66,11 +66,11 @@ files:
   # notarize upload is a 600 MB zip to Apple's S3, and every byte is also a byte
   # the user downloads.
   #
-  # C sources for prebuilt native modules. `npmRebuild: false` and both packages
-  # ship a prebuilt .node, so nothing here is ever compiled — better-sqlite3
-  # carries sqlite3.c twice (deps/ and a copy under build/Release/obj/).
+  # SQLite ships one Node-API binary per platform and CPU in prebuilds/.
   - "!**/better-sqlite3/deps/**"
-  - "!**/better-sqlite3/build/Release/obj/**"
+  - "!**/better-sqlite3/src/**"
+  - "!**/better-sqlite3/build/**"
+  - "!**/better-sqlite3/prebuilds/!(darwin-arm64.node)"
   - "!**/tree-sitter-bash/src/**"
   # node-llama-cpp keeps a git bundle to build llama.cpp from source. We ship the
   # prebuilt @node-llama-cpp/mac-* binaries, so it is 27 MB of nothing.
@@ -148,6 +148,7 @@ dmg:
       y: 150
       type: file
 
+beforePack: native/electron/runtime.mjs
 afterPack: scripts/after-pack.mjs
 afterSign: scripts/notarize.mjs
 

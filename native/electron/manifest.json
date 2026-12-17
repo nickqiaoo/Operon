@@ -1,0 +1,24 @@
+{
+  "version": "45.6.1-operon.1",
+  "electron": "45.6.1",
+  "chromium": "156.0.8078.129",
+  "revision": "5be310e6f2e0fe786f6496fb7cfbf113f99c8139",
+  "chromiumRevision": "1a2e4e6fe632976b81792a677a258fff32de7c05",
+  "patchSha256": "80e50664ae1b07723cfbde032776557afb2787dcf54ca4a597bf36e68be6a659",
+  "artifacts": {
+    "darwin-arm64": {
+      "file": "electron-darwin-arm64.zip",
+      "bytes": 120602330,
+      "sha256": "d4067e3e72e885a58cb93e9489769e8b12dc7f7421b81d7c26c341908cd853f9",
+      "frameworkSha256": "9c6223d152a5009da4b7840b81feddf90e172eb5bcea2721884df1b64e463a75",
+      "testsPassed": 13
+    },
+    "darwin-x64": {
+      "file": "electron-darwin-x64.zip",
+      "bytes": 124969536,
+      "sha256": "726c7bab967829a1c34596482bb7ac17415b8f7ca627987b837122711c7b8079",
+      "frameworkSha256": "b751735a1323f37d96bb9c251b957df3bf31334d19672035443e4fe1c117a1a0",
+      "testsPassed": 13
+    }
+  }
+}

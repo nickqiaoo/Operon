@@ -4,10 +4,16 @@ import { createRoot } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { expect, it, vi } from "vitest"
 import type { ActiveEntry } from "@/lib/active-conversations"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useDesktopFocus } from "@/lib/active-focus"
+import { useChatRunningStore } from "@/stores/chat-running-store"
 import { MobileFocus } from "./MobileFocus"
 import { MobileHeaderContext, type MobileHeaderShell } from "./MobileHeader"
 import { isMobileTab, MOBILE_TABS, MobileTabBar } from "./MobileTabBar"
 
+vi.mock("@/lib/delegation-queries", () => ({
+  delegationMachinesQuery: () => ({ queryKey: ["machines"], queryFn: async () => ({ machines: [] }) }),
+}))
 vi.mock("@/components/active/ActiveConversations", () => ({
   AgentIcon: () => null,
   activeEntryTitle: (row: ActiveEntry) => row.title,
@@ -208,5 +214,33 @@ it("refreshes Focus and paged history together only after a full pull at the top
     expect(container.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe("Refreshing…")
   } finally {
     await act(async () => root.unmount())
+  }
+})
+
+it("shows running bot and project threads without history and removes them when they stop", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  const client = new QueryClient()
+  const runs = useChatRunningStore.getState()
+  function Screen() {
+    const focus = useDesktopFocus([])
+    return <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
+  }
+  try {
+    runs.sync("local", [{ chatId: 7, botId: 3, workTitle: "Astra" }, { chatId: 8, workTitle: "Review PR" }, { chatId: 9 }])
+    await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><Screen /></IntlProvider></QueryClientProvider>))
+    expect(host.textContent).toContain("Working · 2")
+    expect(host.textContent).toContain("Astra")
+    expect(host.textContent).toContain("Review PR")
+    expect(host.textContent).not.toContain("Local duplicate")
+    await act(async () => runs.set({ chatId: 8 }, false))
+    expect(host.textContent).toContain("Working · 1")
+    expect(host.textContent).not.toContain("Review PR")
+  } finally {
+    await act(async () => root.unmount())
+    runs.sync("local", [])
+    client.clear()
+    vi.unstubAllGlobals()
   }
 })

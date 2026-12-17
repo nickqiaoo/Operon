@@ -2,6 +2,7 @@ import { defineProvider } from '../../runtime.js'
 import type { RuntimeContext } from '../../context.js'
 import type { AgentSession, ProviderDescriptor, ProviderInfo, RuntimeProviderFactory, SessionOptions } from '../../types.js'
 import { AcpRuntimeSession, buildAcpDescriptor, probeAcpModels } from '../acp/index.js'
+import { clearAcpModelProbe } from '../acp/discovery.js'
 import { createAntigravityAuth, createAntigravityAuthStatus, type AntigravityAuthStatus } from './auth.js'
 import { ANTIGRAVITY_CONFIG } from './config.js'
 import { createAntigravityUsage, type AcpAccountUsage } from './usage.js'
@@ -22,11 +23,11 @@ export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
 
   async getDescriptor(): Promise<ProviderDescriptor> {
     const ctx = await probeAcpModels(this.ctx, ANTIGRAVITY_CONFIG)
-    const { models, currentModelId } = ANTIGRAVITY_CONFIG.extractModels(ctx, this.currentModelId)
-    this.currentModelId = currentModelId
+    const discovery = ANTIGRAVITY_CONFIG.extractModels(ctx, this.currentModelId)
+    this.currentModelId = discovery.currentModelId
     return buildAcpDescriptor(
       ANTIGRAVITY_CONFIG,
-      { models, currentModelId, currentModeId: this.currentModeId },
+      { ...discovery, currentModeId: this.currentModeId },
       ctx,
     )
   }
@@ -62,7 +63,10 @@ export const antigravity = () =>
     native: (ctx) => {
       const usage = createAntigravityUsage(ctx)
       return {
-        auth: createAntigravityAuth(ctx, () => usage.clear()),
+        auth: createAntigravityAuth(ctx, () => {
+          usage.clear()
+          clearAcpModelProbe(ctx, ANTIGRAVITY_CONFIG.providerId)
+        }),
         authStatus: createAntigravityAuthStatus(ctx),
         accountUsage: (options) => usage.read(options),
       }

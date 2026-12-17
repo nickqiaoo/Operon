@@ -50,6 +50,21 @@ export function TabBar({ panelId, accessory, dragRegion, titlebarInset, classNam
   const onNewTabPage = tabs.find((t) => t.tabId === activeTabId)?.payload.type === "new-tab"
   const strip = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
+    const bar = strip.current
+    if (panelId !== "right" || !bar) return
+    const onWheel = (event: WheelEvent) => {
+      // Leave horizontal gestures, Shift+wheel and zoom to the browser.
+      if (event.deltaX || !event.deltaY || event.shiftKey || event.ctrlKey || event.metaKey) return
+      if (bar.scrollWidth <= bar.clientWidth) return
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bar.clientWidth : 1
+      event.preventDefault()
+      bar.scrollLeft += event.deltaY * unit
+    }
+    bar.addEventListener("wheel", onWheel, { passive: false })
+    return () => bar.removeEventListener("wheel", onWheel)
+  }, [panelId])
+
+  useLayoutEffect(() => {
     const tab = strip.current?.querySelector<HTMLElement>('[data-active="true"]')
     tab?.scrollIntoView?.({ inline: "nearest", block: "nearest" })
   }, [activeTabId])

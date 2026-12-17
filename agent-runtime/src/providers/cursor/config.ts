@@ -57,7 +57,7 @@ function extractCursorModels(ctx: AcpDiscoveryContext, preferredModelId?: string
         ? advertisedCurrent
         : resolved[0].id
 
-  return { models: resolved, currentModelId }
+  return { models: resolved, currentModelId, ...(models.length ? {} : { fallback: true }) }
 }
 
 export const CURSOR_CONFIG: AcpProviderConfig = {

@@ -193,7 +193,7 @@ export interface ProviderDescriptor {
   logo: string
 
   models: Model[]
-  /** True while a background provider probe is still resolving the live list. */
+  /** The live catalog is unavailable. Static defaults may still be present. */
   modelsPending?: boolean
   modes: Mode[]
   thinkingLevels?: ThinkingLevel[]
@@ -552,6 +552,8 @@ export type SessionState = Partial<
 export interface AgentSession<Native = unknown> {
   /** The provider-native session id — known once the first turn starts. Store it, pass it back as `resume`. */
   readonly id: string | undefined
+  /** Reports native IDs as soon as the provider opens a session. Read id for an already open session. */
+  onSessionId?(listener: (id: string) => void): () => void
   /** Run one turn. The agent keeps its own history; pass only this turn's input. */
   send(input: AgentInput, options?: SendOptions): AsyncIterable<RuntimeStreamPart>
   abort(): void
@@ -611,7 +613,7 @@ export interface RuntimeProviderFactory<Options extends SessionOptions = Session
   getDescriptor(): Promise<ProviderDescriptor>
   createSession(options: Options): Promise<AgentSession<Native>>
   /** Pre-fetch provider metadata (models, account, commands) without starting a session */
-  fetchInitInfo?(): Promise<void>
+  fetchInitInfo?(force?: boolean): Promise<void>
 }
 
 export interface ProviderInfo {

@@ -30,7 +30,7 @@ import {
 import { cn } from '@/lib/utils';
 import type { SlashCommandItem } from '../hooks/useModelManagement';
 import { MentionPopup } from './MentionPopup';
-import { ModelSelectorPanel, type DynamicModel } from './ModelSelectorPanel';
+import { ModelSelectorPanel, type DynamicModel, type ModelRefresh } from './ModelSelectorPanel';
 import { ComposerOptionPicker } from './ComposerOptionPicker';
 import { ThinkingEffortPicker } from './ThinkingEffortPicker';
 import { useToolbarFit } from './useToolbarFit';
@@ -74,6 +74,7 @@ interface ChatInputAreaProps {
   /** Other agents' models; picking one calls onSwitchAgent (a project chat moving to another agent). */
   otherAgentModels?: DynamicModel[];
   onSwitchAgent?: (model: DynamicModel) => void;
+  modelRefresh?: ModelRefresh;
   onOpenModelPicker?: () => void;
   thinkingEffort: string;
   setThinkingEffort: (value: string) => void;
@@ -132,14 +133,22 @@ function AttachmentButton({ compact = false, actions }: {
   actions?: ComposerAction[];
 }) {
   const attachments = usePromptInputAttachments();
-  if (actions?.length) {
+  if (actions) {
+    const hasMenu = actions.length > 0;
+    const button = (
+      <PromptInputButton
+        data-composer-attach
+        aria-label={hasMenu ? "Add" : "Attach files"}
+        onClick={hasMenu ? undefined : () => attachments.openFileDialog()}
+        className={cn("shrink-0 rounded-full", compact ? "size-10" : "size-8")}
+      >
+        <Plus className="size-[18px]" />
+      </PromptInputButton>
+    );
+    if (!hasMenu) return button;
     return (
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <PromptInputButton data-composer-attach aria-label="Add" className={cn("shrink-0 rounded-full", compact ? "size-10" : "size-8")}>
-            <Plus className="size-5" />
-          </PromptInputButton>
-        </DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="min-w-52 p-1.5">
           <DropdownMenuItem className="h-11 gap-3 px-3" onSelect={() => attachments.openFileDialog()}>
             <PaperclipIcon />Attach files
@@ -234,6 +243,7 @@ export function ChatInputArea({
   setModel,
   otherAgentModels,
   onSwitchAgent,
+  modelRefresh,
   onOpenModelPicker,
   thinkingEffort,
   setThinkingEffort,
@@ -277,6 +287,7 @@ export function ChatInputArea({
   const localMentions = useFileOpenHandler() !== null;
   const actions = useMemo(() => {
     const items: ComposerAction[] = [];
+    if (botManaged) return items;
     if (goalSupported && onToggleGoal) items.push({
       id: 'goal', active: goalArmed, toggle: onToggleGoal, disabled: isGenerating,
       label: intl.formatMessage({ id: 'editor.input.goal', defaultMessage: 'Goal' }),
@@ -292,7 +303,7 @@ export function ChatInputArea({
         : intl.formatMessage({ id: 'editor.input.planEnable', defaultMessage: 'Make a plan before implementing' }),
     });
     return items;
-  }, [intl, goalSupported, goalArmed, onToggleGoal, planArmed, onTogglePlan, isGenerating]);
+  }, [botManaged, intl, goalSupported, goalArmed, onToggleGoal, planArmed, onTogglePlan, isGenerating]);
   const activeAction = actions.find(action => action.active);
   const actionPlaceholder = goalArmed
     ? intl.formatMessage({ id: 'editor.input.goalPlaceholder', defaultMessage: 'Describe your goal and how to measure success…' })
@@ -752,7 +763,7 @@ export function ChatInputArea({
 
   if (floating && hasNativeComposer()) {
     const switchable = !isGenerating && !botManaged && onSwitchAgent ? otherAgentModels : undefined;
-    const settingsDisabled = botManaged || (isGenerating && !supportsDynamicSwitch && !canEditTurnSettings);
+    const settingsDisabled = isGenerating && !supportsDynamicSwitch && !canEditTurnSettings;
     return <PromptInput
       onSubmit={handleSubmitWithSkills}
       accept="image/*,application/pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.jsx,.tsx,.py,.java,.go,.rs,.c,.cpp,.h,.sh,.sql,.log,.env,.toml,.ini,.cfg"
@@ -781,10 +792,10 @@ export function ChatInputArea({
             title: item.name,
             subtitle: (item.kind ?? 'file') === 'file' ? mention.getRelativePath(item) : (item.description ?? ''),
           })) : []}
-        modelTitle={composerModelTitle(selectedModel?.label || model || 'Model')}
-        contextWindow={contextWindow}
-        menuTitle={[selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
-        menu={[
+        modelTitle={botManaged ? undefined : composerModelTitle(selectedModel?.label || model || 'Model')}
+        contextWindow={botManaged ? undefined : contextWindow}
+        menuTitle={botManaged ? undefined : [selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
+        menu={botManaged ? [] : [
           { id: 'models', title: selectedModel ? `Model: ${selectedModel.label}` : 'Model', symbol: 'model', children: availableModels.map((item) => ({ id: `model:${item.id}`, title: item.label, selected: item.id === model, disabled: settingsDisabled })) },
           ...(switchable?.length ? [{
             id: 'agents',
@@ -794,23 +805,24 @@ export function ChatInputArea({
               id: `agent:${item.providerId}:${item.id}`, title: `${item.group} · ${item.label}`,
             })),
           }] : []),
-          ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: botManaged || (isGenerating && !canEditTurnSettings) })) }] : []),
+          ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: isGenerating && !canEditTurnSettings })) }] : []),
           ...(modeOptions.length > 0 ? [{ id: 'mode', title: `Mode: ${modeLabel}`, symbol: 'mode', children: modeOptions.map((option, index) => ({ id: `mode:${option.value}`, title: option.label, symbol: composerModeSymbol(option.value, index), selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
-          ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: botManaged || (isGenerating && !canEditTurnSettings) }] : []),
+          ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: isGenerating && !canEditTurnSettings }] : []),
           ...actions.map(action => ({ id: action.id, title: action.label, symbol: action.id === 'plan' ? 'thinking' : 'goal', selected: action.active, disabled: action.disabled })),
         ]}
         onAction={(action) => {
-          if (action.startsWith('model:')) setModel(action.slice(6));
-          else if (action.startsWith('agent:')) {
-            const target = switchable?.find((item) => action === `agent:${item.providerId}:${item.id}`);
-            if (target) onSwitchAgent?.(target);
-          } else if (action.startsWith('skill:')) removeSkill(action.slice(6));
+          if (action.startsWith('skill:')) removeSkill(action.slice(6));
           else if (action.startsWith('suggestion:slash:')) {
             const item = slashCommand.suggestions.find((entry) => entry.name === action.slice(17));
             if (item) selectItem(item);
           } else if (action.startsWith('suggestion:mention:')) {
             const item = mention.suggestions.find((entry) => entry.path === action.slice(19));
             if (item) handleMentionSelect(item, cursorPos);
+          } else if (botManaged) return;
+          else if (action.startsWith('model:')) setModel(action.slice(6));
+          else if (action.startsWith('agent:')) {
+            const target = switchable?.find((item) => action === `agent:${item.providerId}:${item.id}`);
+            if (target) onSwitchAgent?.(target);
           } else if (action.startsWith('thinking:')) setThinkingEffort(action.slice(9));
           else if (action.startsWith('mode:')) setMode(action.slice(5));
           else if (action === 'fast') toggleFastMode();
@@ -906,7 +918,7 @@ export function ChatInputArea({
             composerCompact ? "min-h-12 items-center py-1 pl-1 pr-3" : "min-h-[60px] items-start px-3 pt-2 pb-1.5"
           )}
         >
-          {composerCompact && <AttachmentButton compact actions={floating ? actions : undefined} />}
+          {composerCompact && <AttachmentButton compact actions={floating || botManaged ? actions : undefined} />}
           <AppMentionChips
             items={selectedAppMentions}
             activeScopePath={activeScope?.chipPath}
@@ -1024,7 +1036,7 @@ export function ChatInputArea({
         )}
       >
         <PromptInputTools ref={toolsRef} className={cn("min-w-0 flex-1 overflow-hidden", fold >= 4 && "gap-0.5 [&_button]:!px-1.5")} data-fold={fold}>
-          <AttachmentButton actions={floating ? actions : undefined} />
+          <AttachmentButton actions={floating || botManaged ? actions : undefined} />
 
           {!botManaged && (
             <ModelSelectorPanel
@@ -1034,6 +1046,7 @@ export function ChatInputArea({
               setModel={setModel}
               otherAgentModels={isGenerating ? undefined : otherAgentModels}
               onSwitchAgent={onSwitchAgent}
+              modelRefresh={modelRefresh}
               onOpen={onOpenModelPicker}
               buttonClassName={btnCn}
               disabled={isGenerating && !supportsDynamicSwitch && !canEditTurnSettings}

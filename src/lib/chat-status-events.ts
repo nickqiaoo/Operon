@@ -2,7 +2,7 @@ import type { BackgroundTaskSummary } from '@shared/background-tasks'
 import type { PendingInputSummary } from '@shared/pending-input'
 import { useChatBackgroundTaskStore } from '@/stores/chat-background-task-store'
 import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
-import { useChatRunningStore } from '@/stores/chat-running-store'
+import { useChatRunningStore, type RunningTurn } from '@/stores/chat-running-store'
 import { useChatPromptSuggestionStore } from '@/stores/chat-prompt-suggestion-store'
 import { subscribeEvents } from './event-stream'
 import { nodeKeyOf, type ChatRef, type NodeKey } from './chat-ref'
@@ -29,8 +29,7 @@ import type { SseSubscription } from './sse.js'
  * subscribers and snapshot, and writes only its own chats into the stores.
  */
 
-export interface ChatTurnStatus {
-  botId?: number
+export interface ChatTurnStatus extends RunningTurn {
   chatId: number
   active: boolean
   turnId: string | null
@@ -142,7 +141,7 @@ function ensureStream(node: NodeState): void {
       const { status } = frame
       if (status.active) node.activeByChat.set(status.chatId, status)
       else node.activeByChat.delete(status.chatId)
-      useChatRunningStore.getState().set(ref(status.chatId), status.active, status.botId)
+      useChatRunningStore.getState().set(ref(status.chatId), status.active, status)
       deliver(node, status)
     },
     onError: () => {

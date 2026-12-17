@@ -248,22 +248,23 @@ it('mints a constrained Gemini token, requires user speech, and drains the clien
   expect(await saved.text()).not.toContain('gemini-secret')
   const start = { id, chatId: 7, provider: 'gemini', voice: 'Kore' }
   expect((await post('/start', { ...start, sdp: 'not-expected' })).status).toBe(400)
-  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ name: 'auth_tokens/ephemeral' }))
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ id: 'live_123' }))
+    .mockResolvedValueOnce(Response.json({ auth_token: 'auth_tokens/ephemeral' }))
   const response = await post('/start', start)
   const reader = response.body!.getReader()
   const line = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value))
-  expect(await line()).toEqual({ type: 'token', token: 'auth_tokens/ephemeral' })
-  const [url, init] = vi.mocked(fetch).mock.calls[0]
-  expect(String(url)).toBe('https://generativelanguage.googleapis.com/v1beta/auth_tokens')
-  expect(new Headers(init?.headers).get('x-goog-api-key')).toBe('gemini-secret')
-  expect(JSON.parse(String(init?.body))).toMatchObject({
-    uses: 1, bidiGenerateContentSetup: {
-      model: 'models/gemini-4-live', inputAudioTranscription: {}, outputAudioTranscription: {},
-      generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } },
-      tools: [{ functionDeclarations: [{ name: 'delegate_to_agent', behavior: 'NON_BLOCKING' }] }],
-      systemInstruction: { parts: [{ text: expect.stringContaining('Existing chat') }] },
-    },
+  expect(await line()).toEqual({ type: 'token', interactionId: 'live_123', token: 'auth_tokens/ephemeral' })
+  const requests = vi.mocked(fetch).mock.calls.map(([url, init]) => new Request(url, init))
+  const base = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+  expect(requests.map(request => request.url)).toEqual([base, base + '/live_123/auth_tokens'])
+  for (const request of requests) expect(request.headers.get('x-goog-api-key')).toBe('gemini-secret')
+  expect(await requests[0].json()).toMatchObject({
+    model: 'gemini-live-1', store: false,
+    generation_config: { thinking_level: 'low', speech_config: [{ voice: 'Kore' }] },
+    tools: [{ type: 'function', name: 'delegate_to_agent' }],
+    system_instruction: expect.stringContaining('Existing chat'),
   })
+  expect(await requests[1].json()).toMatchObject({ expire_time: expect.any(String) })
   const events = (batch: object[]) => post('/' + id + '/events', batch)
   expect((await events([{ type: 'session.closed' }])).status).toBe(400)
   await events([{ type: 'delegate', id: 'empty', summary: 'invented' }])
@@ -288,7 +289,7 @@ it('mints a constrained Gemini token, requires user speech, and drains the clien
   expect(deliverChatMessage).toHaveBeenCalledTimes(1)
   expect(persistInjectedUserMessage).toHaveBeenCalledWith(7, expect.objectContaining({
     parts: [{ type: 'data-voice-call', data: expect.objectContaining({
-      model: 'gemini-4-live', usage: { totalTokenCount: 13 }, leftover: [expect.objectContaining({ text: 'last sentence' })],
+      model: 'gemini-live-1', usage: { totalTokenCount: 13 }, leftover: [expect.objectContaining({ text: 'last sentence' })],
     }) }],
   }))
   expect(JSON.stringify(vi.mocked(persistInjectedUserMessage).mock.calls)).not.toContain('auth_tokens/')
@@ -305,6 +306,12 @@ it('redacts Gemini credential errors and never uses a proxy key for a Google con
   const result = await (await post('/start', start)).text()
   expect(result).toContain('Could not start Gemini Live')
   expect(result).not.toContain('google-secret')
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ id: 'live_123' }))
+    .mockResolvedValueOnce(Response.json({ error: { message: 'google-secret' } }, { status: 503 }))
+  const tokenFailure = await (await post('/start', { ...start, id: crypto.randomUUID() })).text()
+  expect(tokenFailure).toContain('Could not start Gemini Live')
+  expect(tokenFailure).not.toContain('google-secret')
+  expect(fetch).toHaveBeenCalledTimes(3)
 })
 
 async function startDraft() {

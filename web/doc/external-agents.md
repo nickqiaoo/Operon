@@ -11,7 +11,7 @@ External Agents let a primary agent delegate work to another configured agent in
 3. Results return to the parent conversation so it can continue.
 4. The primary agent can send follow-ups to the same conversation or stop its current turn.
 
-Delegation from a workspace chat uses that workspace. [Assistant](assistant) can choose among your workspaces and create one with a separate branch when needed. Agents sharing a workspace share its files, so use separate workspaces for changes that would conflict.
+Delegation from a workspace chat uses that workspace. A [Project](projects) runs each thread in its own worktree, on the machine you choose. Agents sharing a workspace share its files, so use separate workspaces for changes that would conflict.
 
 ## Supported Agent Types
 
@@ -46,4 +46,4 @@ Follow-up work can continue the original agent conversation, keeping its context
 
 ## Monitoring
 
-Delegation cards show progress and results and let you open the child conversation. Assistant also shows coding work in **Activity**, with its workspace and model. You can inspect tool calls, send another instruction, or stop the run from the corresponding conversation.
+Delegation cards show progress and results and let you open the child conversation. In a Project, each thread also shows a card in the main chat with its status and results. You can inspect tool calls, send another instruction, or stop the run from the corresponding conversation.

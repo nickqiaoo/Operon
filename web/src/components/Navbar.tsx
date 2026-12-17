@@ -11,9 +11,9 @@ import { useCopy, useLocale } from '../lib/i18n'
 const COPY = {
   en: {
     anchors: [
+      { label: 'Projects', href: '#projects' },
+      { label: 'Bots', href: '#bots' },
       { label: 'Agents', href: '#agents' },
-      { label: 'Channels', href: '#channels' },
-      { label: 'Assistant', href: '#assistant' },
       { label: 'Tasks', href: '#tasks' },
       { label: 'Plugins', href: '#plugins' },
       { label: 'Mobile', href: '#mobile' },
@@ -24,9 +24,9 @@ const COPY = {
   },
   zh: {
     anchors: [
+      { label: '项目', href: '#projects' },
+      { label: 'Bot', href: '#bots' },
       { label: 'Agent', href: '#agents' },
-      { label: '频道', href: '#channels' },
-      { label: '助理', href: '#assistant' },
       { label: '任务', href: '#tasks' },
       { label: '插件', href: '#plugins' },
       { label: '移动端', href: '#mobile' },

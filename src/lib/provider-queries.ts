@@ -70,6 +70,9 @@ export interface ProviderModelsResponse {
   // Set by the backend SWR cache when the provider's model list isn't ready yet
   // (e.g. copilot's background probe is still running). We poll until it clears.
   modelsPending?: boolean
+  modelSource?: 'cached' | 'fallback' | 'unavailable'
+  modelAttempts?: number
+  modelsRefreshing?: boolean
 }
 
 export const providerKeys = {
@@ -87,10 +90,17 @@ export const providerKeys = {
 // invalidate explicitly, so this only bounds how stale a quiet tab can get.
 const THIRTY_SECONDS = 30_000
 
-// How the frontend backs off while a provider is still warming up. copilot's
-// probe takes ~10-20s, so ~15 tries at 2s covers the cold-start window.
-const MODELS_PENDING_POLL_MS = 2_000
-const MODELS_PENDING_MAX_ATTEMPTS = 15
+const MODEL_RETRY_MS = [5_000, 15_000, 30_000, 60_000]
+
+function modelPollInterval(providerId: string, data: ProviderModelsResponse | undefined, errors: number) {
+  if (errors) return MODEL_RETRY_MS[errors - 1] ?? 300_000
+  if (data?.modelsRefreshing) return 2_000
+  if (!data?.modelsPending) return false
+  const attempts = data.modelAttempts ?? 1
+  // Copilot starts its own background process. Check it frequently during startup.
+  if (providerId === 'copilot' && attempts <= 15) return 2_000
+  return MODEL_RETRY_MS[attempts - 1] ?? 300_000
+}
 
 /** Shared by `useProviders` and imperative reads (`queryClient.fetchQuery`). */
 export const providersQuery = queryOptions({
@@ -129,18 +139,11 @@ export function useProviders(options?: { enabled?: boolean }) {
 export function providerModelsQuery(providerId: string, chatNodeId?: string) {
   return queryOptions({
     queryKey: providerKeys.models(providerId, chatNodeId),
-    queryFn: async () => (await apiOn(chatNodeId).getProviderModels(providerId)) as ProviderModelsResponse,
+    queryFn: () => apiOn(chatNodeId).getProviderModels(providerId),
     staleTime: THIRTY_SECONDS,
-    refetchInterval: (query) => {
-      const data = query.state.data
-      const stillWarming =
-        data?.modelsPending === true &&
-        !data.configOptions?.some((c) => c.category === 'model' && c.options.length > 0) &&
-        !data.models?.length
-      return stillWarming && query.state.dataUpdateCount <= MODELS_PENDING_MAX_ATTEMPTS
-        ? MODELS_PENDING_POLL_MS
-        : false
-    },
+    refetchOnReconnect: query => query.state.data?.modelsPending ? 'always' : true,
+    refetchInterval: ({ state }) =>
+      modelPollInterval(providerId, state.data, state.status === 'error' ? state.errorUpdateCount : 0),
   })
 }
 
@@ -208,7 +211,7 @@ export interface ProviderModelOption {
 export function useProviderModelOptions(providerId: string | undefined): ProviderModelOption[] | null {
   const { data, isError } = useProviderModels(providerId)
   return useMemo(() => {
-    if (!providerId || isError) return providerId ? [] : null
+    if (!providerId || (isError && !data)) return providerId ? [] : null
     if (!data) return null
     return (data.models ?? []).flatMap((m) => (m.modelId ? [{ modelId: m.modelId, name: m.name }] : []))
   }, [providerId, data, isError])

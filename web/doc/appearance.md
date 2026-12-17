@@ -6,7 +6,7 @@
 
 Choose **English**, **简体中文**, or **System** to follow your OS or browser language. Switching takes effect immediately — no restart.
 
-This selects the interface language, and Assistant uses it as its default reply language. For workspace agents, specify the reply language in your message or their instructions.
+This selects the interface language. For agents and Bots, specify the reply language in your message or their instructions.
 
 ## Theme
 

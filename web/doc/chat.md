@@ -2,7 +2,7 @@
 
 ## What is it
 
-Chat provides a streaming conversation with AI agents, with tool execution, file operations, permission controls, and session history. For a continuous personal conversation across projects, see [Assistant](assistant).
+Chat provides a streaming conversation with AI agents, with tool execution, file operations, permission controls, and session history. To plan work and run it in parallel threads, see [Projects](projects); for a reusable role with its own private chat, see [Bots](bots).
 
 ## How it works
 
@@ -36,7 +36,7 @@ AI responses stream in real time as they are generated.
 
 ### Tool Execution & Permissions
 
-Agents can read files, edit code, and run commands. When approval is required, the chat shows the request; the available choices depend on the agent and tool. Pending requests also appear in the [Inbox](notifications).
+Agents can read files, edit code, and run commands. When approval is required, the chat shows the request; the available choices depend on the agent and tool. Pending requests also appear in [Focus](notifications).
 
 Operating modes set the default behavior:
 

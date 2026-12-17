@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 import type { VoiceClientEvent, VoiceEvent } from '@shared/voice'
 import { VoiceCall } from '../voice'
 
-test('Gemini SDK streams microphone PCM, interrupts playback, routes tools and saves late speech', async () => {
+test('Gemini SDK negotiates WebRTC audio, routes tools and saves late speech', async () => {
   // Chromium requires user activation before an AudioContext can run.
   const button = document.body.appendChild(document.createElement('button'))
   await userEvent.click(button)
@@ -22,10 +22,27 @@ test('Gemini SDK streams microphone PCM, interrupts playback, routes tools and s
   const notify = vi.fn()
   const call = new VoiceCall(notify)
   const wait = (check: () => void) => vi.waitFor(check, { timeout: 4500, interval: 25 })
-  const frames: string[] = []
+
   const tools: unknown[] = []
   const events: VoiceClientEvent[] = []
-  let socket!: GoogleEndpoint
+  // Real SDK and native RTP/DataChannel, with a local peer standing in for Google.
+  const peer = new RTCPeerConnection()
+  const loopbackSdp = (sdp: string) => sdp.replace(/[a-f0-9-]+\.local\b/gi, '127.0.0.1')
+  let channel!: RTCDataChannel
+  peer.ondatachannel = event => {
+    channel = event.channel
+    channel.onmessage = ({ data }) => {
+      const message = JSON.parse(data)
+      if (message.event_type === 'interaction.complete') {
+        channel.send(JSON.stringify({ events: [
+          { event_type: 'output.transcript.start', transcript_id: 'm', source: 'model' },
+          { event_type: 'output.transcript.delta', transcript_id: 'm', text: 'tail' },
+          { event_type: 'output.transcript.stop', transcript_id: 'm' },
+          { event_type: 'interaction.completed' },
+        ] }))
+      } else tools.push(message)
+    }
+  }
   let stream!: ReadableStreamDefaultController<Uint8Array>
   const emit = (event: VoiceEvent) => stream.enqueue(new TextEncoder().encode(JSON.stringify(event) + '\n'))
   const stop = new Promise<void>(resolve => {
@@ -38,8 +55,17 @@ test('Gemini SDK streams microphone PCM, interrupts playback, routes tools and s
         expect(body).not.toHaveProperty('sdp')
         return new Response(new ReadableStream<Uint8Array>({ start(controller) {
           stream = controller
-          emit({ type: 'token', token: 'auth_tokens/short-lived' })
+          emit({ type: 'token', interactionId: 'test-live', token: 'auth_tokens/short-lived' })
         } }))
+      }
+      if (path.endsWith('/v1beta/interactions/test-live:webrtc')) {
+        expect(new Headers(init?.headers).get('x-goog-api-key')).toBe('auth_tokens/short-lived')
+        const { offer_sdp } = JSON.parse(String(init?.body))
+        await peer.setRemoteDescription({ type: 'offer', sdp: loopbackSdp(offer_sdp) })
+        peer.addTrack(mic.clone())
+        await peer.setLocalDescription(await peer.createAnswer())
+        await wait(() => expect(peer.iceGatheringState).toBe('complete'))
+        return Response.json({ answer_sdp: loopbackSdp(peer.localDescription!.sdp) })
       }
       if (path.endsWith('/events')) {
         const batch: VoiceClientEvent[] = JSON.parse(String(init?.body))
@@ -56,94 +82,57 @@ test('Gemini SDK streams microphone PCM, interrupts playback, routes tools and s
       return original(url, init)
     })
   })
-  class GoogleEndpoint {
-    onopen?: () => void
-    onmessage?: (event: MessageEvent) => void
-    onclose?: (event: CloseEvent) => void
-    closed = false
-    setup?: object
-    ends = 0
-    constructor(readonly url: string) {
-      socket = this
-      queueMicrotask(() => this.onopen?.())
-    }
-    receive(data: object) { this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) })) }
-    send(raw: string) {
-      const message = JSON.parse(raw)
-      if (message.setup) {
-        this.setup = message.setup
-      }
-      if (message.realtimeInput?.audio) frames.push(message.realtimeInput.audio.data)
-      if (message.realtimeInput?.audioStreamEnd) this.ends++
-      if (message.toolResponse) tools.push(...message.toolResponse.functionResponses)
-    }
-    close() { this.closed = true; this.onclose?.(new CloseEvent('close')) }
-  }
-  vi.stubGlobal('WebSocket', GoogleEndpoint)
   try {
     tone.start()
     void call.start(42, 'gemini', 'Kore')
-    await wait(() => expect(socket?.setup).toBeDefined())
-    expect(notify).not.toHaveBeenCalled()
-    expect(frames).toHaveLength(0)
-    socket.receive({ setupComplete: {} })
-    await wait(() => expect(notify).toHaveBeenCalled())
-    expect(notify.mock.calls[0]?.[0]).toEqual({ type: 'connected' })
-    expect(socket.url).toContain('v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=auth_tokens/short-lived')
-    expect(socket.setup).toMatchObject({ model: 'models/gemini-4-live' })
-    await wait(() => expect(frames.some(data => atob(data).length === 640 && /[^\0]/.test(atob(data)))).toBe(true))
+    await wait(() => expect(notify).toHaveBeenCalledWith({ type: 'connected' }))
+    await wait(() => expect(channel?.label).toBe('events'))
+    const remote = peer.getReceivers().find(receiver => receiver.track.kind === 'audio')!
+    const analyser = context.createAnalyser()
+    context.createMediaStreamSource(new MediaStream([remote.track])).connect(analyser)
+    const samples = new Float32Array(analyser.fftSize)
+    const hasAudio = () => {
+      analyser.getFloatTimeDomainData(samples)
+      return samples.some(value => Math.abs(value) > 0.01)
+    }
+    await wait(() => expect(hasAudio()).toBe(true))
+    await wait(() => expect(call.sampleAudio().output?.volume).toBeGreaterThan(0.1))
     call.mute(true)
     expect(mic.enabled).toBe(false)
-    expect(socket.ends).toBe(1)
-    const count = frames.length
-    const pcm = new Int16Array(24000)
-    for (let i = 0; i < pcm.length; i++) pcm[i] = Math.round(Math.sin(i / 8) * 12000)
-    const data = btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)))
-    for (let i = 0; i < 3; i++) socket.receive({ serverContent: { modelTurn: {
-      parts: [{ inlineData: { data, mimeType: 'audio/pcm;rate=24000' } }],
-    } } })
-    await wait(() => expect(call.sampleAudio().output?.volume).toBeGreaterThan(0.1))
-    socket.receive({ serverContent: { interrupted: true } })
-    await vi.waitFor(() => expect(call.sampleAudio().output?.volume).toBe(0), { timeout: 700 })
-    expect(frames.length).toBe(count)
+    await wait(() => expect(hasAudio()).toBe(false))
     call.mute(false)
-    await wait(() => expect(frames.length).toBeGreaterThan(count))
-    const delegate = (id: string) => socket.receive({ toolCall: {
-      functionCalls: [{ id, name: 'delegate_to_agent', args: { summary: 'inspect' } }],
-    } })
-    delegate('cancelled')
-    socket.receive({ toolCallCancellation: { ids: ['cancelled'] } })
-    delegate('one')
-    delegate('one')
-    socket.receive({ serverContent: { inputTranscription: { text: 'check', startOffset: '0.1s', finished: true } } })
+    expect(mic.enabled).toBe(true)
+    await wait(() => expect(hasAudio()).toBe(true))
+    const delegate = { event_type: 'function_call', call_id: 'one', name: 'delegate_to_agent', arguments: { summary: 'inspect' } }
+    channel.send(JSON.stringify({ events: [
+      { event_type: 'output.transcript.start', transcript_id: 'u', source: 'user' },
+      { event_type: 'output.transcript.delta', transcript_id: 'u', transcription_type: 'interim', text: 'wrong' },
+      delegate, delegate,
+      { event_type: 'output.transcript.delta', transcript_id: 'u', transcription_type: 'final', text: 'check' },
+      { event_type: 'output.transcript.stop', transcript_id: 'u' },
+      { event_type: 'usage_update', usage: { total_tokens: 10 } },
+      { event_type: 'usage_update', usage: { total_tokens: 3 } },
+    ] }))
     await wait(() => expect(events).toMatchObject([
-      { type: 'transcript', role: 'user', text: 'check', startMs: 100 },
+      { type: 'transcript', role: 'user', text: 'check' },
       { type: 'delegate', id: 'one', summary: 'inspect' },
+      { type: 'usage', totalTokenCount: 10 },
+      { type: 'usage', totalTokenCount: 13 },
     ]))
     emit({ type: 'update', update: { kind: 'receipt', text: 'started', delegationId: 'one', ongoing: true } })
     emit({ type: 'update', update: { kind: 'progress', text: 'working', delegationId: 'one' } })
     emit({ type: 'update', update: { kind: 'result', text: 'done', delegationId: 'one' } })
     await wait(() => expect(tools).toMatchObject([
-      { id: 'one', response: { output: 'started' }, scheduling: 'SILENT', willContinue: true },
-      { id: 'one', response: { output: 'working' }, scheduling: 'SILENT', willContinue: true },
-      { id: 'one', response: { output: 'done' }, scheduling: 'WHEN_IDLE', willContinue: false },
+      { event_type: 'input', content: [{ type: 'text', text: 'Chat context only: working' }] },
+      { event_type: 'function_result', call_id: 'one', name: 'delegate_to_agent', result: { output: 'done' } },
     ]))
-    socket.receive({ serverContent: { inputTranscription: { text: 'second', finished: true } } })
-    delegate('two')
-    await wait(() => expect(events).toContainEqual({ type: 'delegate', id: 'two', summary: 'inspect' }))
-    socket.receive({ toolCallCancellation: { ids: ['two'] } })
-    emit({ type: 'update', update: { kind: 'result', text: 'late', delegationId: 'two' } })
-    await wait(() => expect(events).toContainEqual({ type: 'cancel', id: 'two' }))
-    expect(tools).toHaveLength(3)
     call.stop('user')
     expect(mic.readyState).toBe('ended')
-    expect(socket.ends).toBe(2)
-    socket.receive({ serverContent: { outputTranscription: { text: 'tail' } } })
     await wait(() => expect(notify).toHaveBeenCalledWith({ type: 'saved' }))
-    expect(events.slice(-2)).toMatchObject([{ type: 'transcript', text: 'tail' }, { type: 'drained' }])
-    expect(socket.closed).toBe(true)
+    expect(events.slice(-2)).toMatchObject([{ type: 'transcript', role: 'assistant', text: 'tail' }, { type: 'drained' }])
     expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
   } finally {
+    peer.close()
     call.stop('user')
     mic.stop()
     tone.stop()

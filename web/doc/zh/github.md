@@ -2,7 +2,7 @@
 
 ## 这是什么
 
-Operon 有两条 GitHub 连接：**GitHub App** 用于任务 PR 和审查评论回传；本机 **GitHub CLI** 登录用于从审阅工具栏或[助理](assistant)创建 PR。
+Operon 有两条 GitHub 连接：**GitHub App** 用于任务 PR 和审查评论回传；本机 **GitHub CLI** 登录用于从审阅工具栏或 [Project](projects) 线程创建 PR。
 
 两者都显示在 **Settings > GitHub**。它们是独立连接；安装 App 不会让 `gh` 自动登录。
 
@@ -32,7 +32,7 @@ App 支持任务 PR，以及把审查评论送回负责的 Agent。用 **Manage 
 3. 确认创建。Operon 会准备分支、在需要时提交待提交的改动、推送，然后用 `gh` 创建 PR。
 4. 打开返回的 PR 链接，在 GitHub 上审阅。
 
-也可以让助理检查 PR 状态，或在指定工作区创建 PR。创建操作可能包含提交和推送，请在工作可以分享时再提出请求。
+也可以让 Project 线程推送分支并创建 PR，之后项目的 **Pull requests** 页签会跟踪它的检查和评审。创建操作可能包含提交和推送，请在工作可以分享时再提出请求。
 
 ## 移除
 

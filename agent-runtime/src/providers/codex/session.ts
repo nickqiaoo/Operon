@@ -1,3 +1,4 @@
+import { SessionIdEvents } from '../../session-id.js'
 import { QueuedFollowup } from '../../queued-followup.js'
 import { randomUUID } from 'node:crypto'
 import type { RuntimeContext } from '../../context.js'
@@ -222,6 +223,8 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private currentServiceTier: CodexServiceTier | undefined
   private cwd: string
   private readonly env: Record<string, string>
+  private readonly sessionIds = new SessionIdEvents()
+  readonly onSessionId = this.sessionIds.subscribe
   private threadId: string | undefined
   private codexSession: SessionImpl | null = null
   private activeRouter: NotificationRouter | null = null
@@ -613,6 +616,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         this.mcpStartupStatuses.clear()
       }
       this.threadId = id
+      this.sessionIds.emit(this.threadId)
       for (const update of early) {
         if (update.threadId === id) this.mcpStartupStatuses.set(update.server.name, update.server)
       }
@@ -1599,16 +1603,19 @@ export async function refreshCodexModels(ctx: RuntimeContext, modelState: CodexM
           : defaultModel?.id ?? normalized[0]?.id ?? modelState.currentModelId
         modelState.currentThinkingLevel = getDefaultThinkingLevelFromModelInfo(defaultModel, models)
       }
-      loaded = true
+      loaded = normalized.length > 0
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       logger.warn(`Failed to refresh models: ${message}`)
     } finally {
-      modelState.refreshInFlight = null
       modelState.hasLoaded = loaded
     }
   })()
 
   modelState.refreshInFlight = refresh
-  await refresh
+  try {
+    await refresh
+  } finally {
+    modelState.refreshInFlight = null
+  }
 }

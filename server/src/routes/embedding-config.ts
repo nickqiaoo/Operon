@@ -32,6 +32,11 @@ export function embeddingConfigRoutes() {
     } else if (!updated.enabled && prevConfig.enabled) {
       const store = SqliteVecStore.getInstance()
       if (store) store.close()
+      // The config is already off, so no new searches can enqueue inference.
+      // Wait for in-flight work before releasing the native contexts and models.
+      await getLocalLLM().unloadModels().catch((err) => {
+        console.error('[Embedding] Model unload failed:', err)
+      })
     }
 
     return c.json(updated)

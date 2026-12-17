@@ -6,7 +6,7 @@ import { byEffort } from '../../utils/effort-level.js'
 import { toSlashCommands } from './commands.js'
 import { configValues, findConfigOption, thinkingConfig } from './config-options.js'
 import { ACP_PROTOCOL_VERSION, AcpConnection } from './connection.js'
-import type { AcpDiscoveryContext, AcpModelEfforts, AcpNewSessionResponse, AcpProviderConfig } from './types.js'
+import type { AcpDiscoveryContext, AcpModelDiscovery, AcpModelEfforts, AcpNewSessionResponse, AcpProviderConfig } from './types.js'
 
 const logger = createRuntimeLogger('acp-discovery')
 
@@ -34,6 +34,22 @@ const STDERR_TAIL_LINES = 20
 /** Probes parked while their agent waits on a sign-in, by provider id. */
 const pendingLogins = new Map<string, AcpConnection>()
 
+// A slow session can still return a usable list. Hand it to the next retry once.
+interface LateProbe {
+  result?: AcpDiscoveryContext
+  expiresAt: number
+}
+function lateProbe(ctx: RuntimeContext, id: string) {
+  return ctx.shared<LateProbe>('acp:late-models:' + id, () => ({ expiresAt: 0 }))
+}
+
+export function clearAcpModelProbe(ctx: RuntimeContext, id: string) {
+  delete lateProbe(ctx, id).result
+  const pending = pendingLogins.get(id)
+  pendingLogins.delete(id)
+  void pending?.dispose()
+}
+
 function disposePendingLogins(): void {
   for (const [providerId, connection] of pendingLogins) {
     pendingLogins.delete(providerId)
@@ -49,13 +65,14 @@ function disposePendingLogins(): void {
 function parkForLogin(
   providerId: string,
   connection: AcpConnection,
-  pendingSession: Promise<unknown>,
+  pendingSession: Promise<AcpNewSessionResponse>,
+  onSession: (session: AcpNewSessionResponse) => void,
   stderrTail: string[],
 ): void {
   pendingLogins.set(providerId, connection)
   const tail = stderrTail.length > 0 ? `\n${stderrTail.join('\n')}` : ''
   logger.warn(
-    `${providerId} newSession still pending after ${NEW_SESSION_TIMEOUT_MS}ms — likely waiting for sign-in; ` +
+    `${providerId} newSession still pending after ${NEW_SESSION_TIMEOUT_MS}ms; ` +
       `keeping the probe alive for up to ${LOGIN_GRACE_MS / 60_000} min${tail}`,
   )
 
@@ -71,7 +88,10 @@ function parkForLogin(
   const timer = setTimeout(() => finish(`gave up after ${LOGIN_GRACE_MS / 60_000} min`), LOGIN_GRACE_MS)
   timer.unref?.()
   pendingSession.then(
-    () => finish('completed newSession (sign-in done)'),
+    session => {
+      if (!settled && pendingLogins.get(providerId) === connection) onSession(session)
+      finish('completed newSession')
+    },
     (error: unknown) => finish(`failed: ${error instanceof Error ? error.message : String(error)}`),
   )
 }
@@ -105,6 +125,11 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
 
   const cliPath = ctx.resolveBinary(config.cliId) ?? config.fallbackCommand
   if (!cliPath) return empty
+
+  const late = lateProbe(ctx, config.providerId)
+  const result = late.result
+  delete late.result
+  if (result && late.expiresAt > Date.now()) return result
 
   // An earlier probe is still waiting on a sign-in: spawning another would only
   // open a second login page. Fall back to static models until it settles.
@@ -163,7 +188,12 @@ export async function probeAcpModels(ctx: RuntimeContext, config: AcpProviderCon
       ])
       if (!settled) {
         // Hand the process over instead of killing it in `finally`.
-        parkForLogin(config.providerId, connection, pendingSession, stderrTail)
+        parkForLogin(config.providerId, connection, pendingSession, session => {
+          const option = findConfigOption(session.configOptions ?? [], 'model')
+          if (!session.models?.availableModels?.length && !(option && configValues(option).length)) return
+          late.result = { initialize, session, commands }
+          late.expiresAt = Date.now() + LOGIN_GRACE_MS
+        }, stderrTail)
         connection = null
         return empty
       }
@@ -263,12 +293,13 @@ const FALLBACK_SLASH_COMMANDS: ProviderDescriptor['slashCommands'] = [
 /** Assemble a `ProviderDescriptor` from a provider config and resolved models. */
 export function buildAcpDescriptor(
   config: AcpProviderConfig,
-  resolved: { models: ProviderDescriptor['models']; currentModelId: string; currentModeId: string },
+  resolved: AcpModelDiscovery & { currentModeId: string },
   ctx?: AcpDiscoveryContext,
 ): ProviderDescriptor {
   const discovered = toSlashCommands(config, ctx?.commands)
   const options = ctx?.session?.configOptions ?? []
-  const model = findConfigOption(options, 'model')
+  const option = findConfigOption(options, 'model')
+  const model = option && configValues(option).length ? option : undefined
   const mode = findConfigOption(options, 'mode')
   // Unprobed, a session still says what its own model offers; the others stay unknown.
   const ownEfforts = findConfigOption(options, 'thought_level') ? thinkingConfig(options) : undefined
@@ -276,6 +307,7 @@ export function buildAcpDescriptor(
     id: config.providerId,
     label: config.label,
     logo: config.logo,
+    ...(resolved.fallback && !model ? { modelsPending: true } : {}),
     models: model ? configValues(model).map((entry) => ({
       ...resolved.models.find((candidate) => candidate.id === entry.value),
       id: entry.value,

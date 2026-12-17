@@ -2,7 +2,7 @@ import { DeliveryLinks } from "@/components/logical-project/DeliveryLinks"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { BellDot, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, CirclePause, CircleSlash, CircleStop, Loader2, MessagesSquare, RotateCw, Search, WifiOff, X } from "lucide-react"
+import { BellDot, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, CirclePause, CircleSlash, CircleStop, ClockCheck, Loader2, MessagesSquare, RotateCw, Search, WifiOff, X } from "lucide-react"
 import { toast } from "sonner"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { ProviderIcon } from "@/components/icons/ProviderLabel"
@@ -236,8 +236,8 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
   const modelName = useModelDisplayName(item.providerId, item.model, machine?.remoteId)
   const who = bot?.name ?? modelName
   const showMachine = useShowMachine(machine)
-  const stateLabel = workStateLabel(intl, item.state)
-  const Status = statusIcons[item.state]
+  const stateLabel = workStateLabel(intl, item.state, activity)
+  const Status = activity && item.state === "idle" ? ClockCheck : statusIcons[item.state]
   const repo = useProjectStore(s => item.workspaceId ? projectsOn(s, machine?.remoteId).find(p => p.workspaces.some(w => w.id === item.workspaceId))?.name : undefined)
   const canStop = availableWorkActions(item).stop
   const failed = groupOf === "failed"
@@ -249,7 +249,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
     : item.worker === "scheduled" ? intl.formatMessage({ id: "bots.scheduled", defaultMessage: "Scheduled" })
     : item.worker === "webhook" ? "Webhook"
     : item.sourceLabel ?? repo ?? intl.formatMessage({ id: "bots.assigned", defaultMessage: "Assigned work" })
-  const metadata = activity ? [source, stateLabel].join(" · ") : [
+  const metadata = activity ? source : [
     ["idle", "cancelled", "paused", "interrupted"].includes(item.state) && stateLabel,
     showMachine && machine?.label, who, repo,
   ].filter(Boolean).join(" · ")
@@ -288,6 +288,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
             <span className="mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               {!activity && (bot ? <BotAvatar bot={bot} className="size-[18px]" /> : item.providerId && <ProviderIcon id={item.providerId} size={12} />)}
               <span className="min-w-0 truncate" title={metadata}>{metadata}</span>
+              {activity && <span className="shrink-0">· {stateLabel}</span>}
               {offline && <span className="shrink-0 text-status-warn"><FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" /></span>}
               <span className="ml-auto shrink-0 tabular-nums text-muted-foreground/80">{formatRelativeTime(intl, item.observedAt, { compact: true })}</span>
             </span>

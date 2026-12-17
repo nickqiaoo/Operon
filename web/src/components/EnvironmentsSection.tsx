@@ -48,7 +48,7 @@ export function EnvironmentsSection() {
         </>} visual={<figure className="min-w-0">
           <ZoomablePicture>
             <source media="(prefers-color-scheme: dark)" srcSet={dark} />
-            <img src={light} alt={t.caption} width={1030} height={690} loading="lazy" className="block h-auto w-full rounded-xl border border-border/60 shadow-float" />
+            <img src={light} alt={t.caption} width={1863} height={1002} loading="lazy" className="block h-auto w-full rounded-xl border border-border/60 shadow-float" />
           </ZoomablePicture>
           <figcaption className="mt-4 text-sm leading-relaxed text-muted-foreground">{t.caption}</figcaption>
         </figure>} />

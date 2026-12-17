@@ -1,3 +1,4 @@
+import { SessionIdEvents } from '../../session-id.js'
 import type {
   Options,
   PermissionMode,
@@ -149,6 +150,8 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
   private currentModelId: string
   private currentModeId: string
   private currentThinkingLevel: string
+  private readonly sessionIds = new SessionIdEvents()
+  readonly onSessionId = this.sessionIds.subscribe
   private sessionId: string | undefined
 
   // Warm session state — lives across all turns
@@ -418,6 +421,7 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
 
         if (message.type === 'result') {
           this.sessionId = message.session_id
+          this.sessionIds.emit(this.sessionId)
           this.logger.info(`Turn result received (session ${this.sessionId})`)
 
           turn.builder.handleResult(message, false, this.pendingFollowups.size === 0)
@@ -512,6 +516,7 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
       const systemInfo = builder.handleSystemMessage(message)
       if (systemInfo?.sessionId) {
         this.sessionId = systemInfo.sessionId
+        this.sessionIds.emit(this.sessionId)
         this.logger.info(`Session ID updated to ${systemInfo.sessionId}`)
       }
       if (systemInfo?.initData) this.cachedInitData = systemInfo.initData
@@ -520,6 +525,7 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
       if (message.subtype === 'init') {
         if (message.session_id) {
           this.sessionId = message.session_id
+          this.sessionIds.emit(this.sessionId)
           this.logger.info(`Session ID updated to ${message.session_id} (pre-turn)`)
         }
         this.cachedInitData = {

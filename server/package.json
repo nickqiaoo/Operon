@@ -28,7 +28,7 @@
     "@operon/site-adapters": "*",
     "@types/ws": "^8.18.1",
     "ai": "^7.0.85",
-    "better-sqlite3": "^12.6.2",
+    "better-sqlite3": "13.2.0",
     "chokidar": "^4.0.3",
     "fuzzysort": "3.1.0",
     "gray-matter": "^4.0.3",

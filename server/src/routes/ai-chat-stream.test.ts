@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import * as state from '../services/ai/state.js'
+import { describe, expect, it, vi } from 'vitest'
 import { aiRoutes } from './ai.js'
 import { beginChatTurn, emitChatTurnFinished, markChatTurnReady } from '../services/ai/chat-turn-lifecycle.js'
 import { TurnStream } from '../services/ai/turn-stream.js'
@@ -78,6 +79,37 @@ describe('GET /chat/status (every chat on one stream)', () => {
 
     await reader.cancel()
     finish(5151, 'r1')
+  })
+
+  it('identifies bot homes, project assignments and channel work without surfacing heartbeat checks', async () => {
+    const chats = [5161, 5162, 5163, 5164]
+    const mock = vi.spyOn(state, 'getChatStorage').mockReturnValue({
+      coordinators: {
+        owner: (id: number) => id === 5161 ? { kind: 'bot', botId: 7 } : id === 50 ? { kind: 'project' } : undefined,
+        storage: { getChatScope: (id: number) => id === 5163 ? { agentId: 8 } : null },
+      },
+      getChatMeta: (id: number) => {
+        if (id === 5162) return { metadata: { externalAgent: { parentChatId: 50, botId: 9, description: 'Review PR' } } }
+        if (id === 5164) return { metadata: { externalAgent: { parentChatId: 5161, worker: 'heartbeat' } } }
+        return { title: id === 5161 ? 'Astra' : '#Updates' }
+      },
+    } as unknown as ReturnType<typeof state.getChatStorage>)
+    try {
+      for (const id of chats) beginChatTurn(id, 'work')
+      const reader = (await aiRoutes(storage).request('/chat/status')).body!.getReader()
+      const frame = await readFrame(reader)
+      await reader.cancel()
+      const { turns } = JSON.parse(frame.slice(frame.indexOf('{')))
+      expect(turns).toEqual(expect.arrayContaining([
+        expect.objectContaining({ chatId: 5161, botId: 7, workTitle: 'Astra' }),
+        expect.objectContaining({ chatId: 5162, botId: 9, workTitle: 'Review PR' }),
+        expect.objectContaining({ chatId: 5163, botId: 8, workTitle: '#Updates' }),
+        expect.objectContaining({ chatId: 5164, workTitle: null }),
+      ]))
+    } finally {
+      mock.mockRestore()
+      for (const id of chats) finish(id, 'work')
+    }
   })
 
   it('omits idle chats from the snapshot — absence is how a client reads "no turn"', async () => {

@@ -105,7 +105,7 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
       <div className={rows}>
         <SettingsRow
           title={<FormattedMessage id="voice.model" defaultMessage="Voice model" />}
-          description={<span className="break-words">{profile.model} · {profile.transport === 'webrtc' ? 'WebRTC' : 'WebSocket'}</span>}
+          description={<span className="break-words">{profile.model} · WebRTC</span>}
           control={
             <Select value={provider} disabled={saving || !!loadingKey} onValueChange={(value: VoiceProvider) => {
               setRevealed(undefined)

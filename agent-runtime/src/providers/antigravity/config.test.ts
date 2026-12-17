@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_CONFIG, antigravityToolTitle, ANTIGRAVITY_DEFAULT_MODEL_ID, parseSystemHttpsProxy } from './config.js'
-import type { AcpDiscoveryContext } from '../acp/index.js'
+import { buildAcpDescriptor, type AcpDiscoveryContext } from '../acp/index.js'
 
 /** The shape Antigravity actually returns from `session/new`, trimmed. */
 const sessionCtx = (models: Array<{ modelId: string; name?: string }>, current?: string) =>
@@ -11,6 +11,14 @@ const sessionCtx = (models: Array<{ modelId: string; name?: string }>, current?:
   }) as unknown as AcpDiscoveryContext
 
 describe('ANTIGRAVITY_CONFIG.extractModels', () => {
+  it('distinguishes a static fallback from the same model advertised by the CLI', () => {
+    const descriptor = (ctx: AcpDiscoveryContext) => buildAcpDescriptor(ANTIGRAVITY_CONFIG, {
+      ...ANTIGRAVITY_CONFIG.extractModels(ctx), currentModeId: 'default',
+    }, ctx)
+    expect(descriptor(sessionCtx([])).modelsPending).toBe(true)
+    expect(descriptor(sessionCtx([{ modelId: ANTIGRAVITY_DEFAULT_MODEL_ID }])).modelsPending).toBeUndefined()
+  })
+
   it('reads the model list off session/new, not initialize', () => {
     const { models } = ANTIGRAVITY_CONFIG.extractModels(
       sessionCtx([

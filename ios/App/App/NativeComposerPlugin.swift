@@ -315,7 +315,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         suggestions.showsVerticalScrollIndicator = true
         suggestions.keyboardDismissMode = .none
         tokens.showsHorizontalScrollIndicator = false
-        attach.setImage(UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)), for: .normal)
+        attach.setImage(UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)), for: .normal)
         attach.tintColor = .label
         attach.accessibilityLabel = "Attachments"
         attach.showsMenuAsPrimaryAction = true

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { effortOptionsForModel } from '@/lib/effort-levels';
-import { useProviderModels, type ProviderModelsResponse } from '@/lib/provider-queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { apiOn, useChatNodeId } from '@/lib/chat-api-context';
+import { providerKeys, useProviderModels, type ProviderModelsResponse } from '@/lib/provider-queries';
 
 export interface DynamicModel {
   id: string;
@@ -183,6 +185,17 @@ export function useModelManagement(
   // one entry, a settings save refreshes them all (`invalidateProviderQueries`),
   // and the copilot warm-up poll lives in the query's `refetchInterval`.
   const modelsQuery = useProviderModels(providerId);
+  const client = useQueryClient();
+  const nodeId = useChatNodeId();
+  const refreshModels = useCallback(() => {
+    if (!providerId) return;
+    void client.fetchQuery({
+      queryKey: providerKeys.models(providerId, nodeId),
+      queryFn: () => apiOn(nodeId).getProviderModels(providerId, true),
+      staleTime: 0,
+      retry: false,
+    }).catch(() => { /* The shared query exposes the error to the picker. */ });
+  }, [client, nodeId, providerId]);
   const { data: modelsData, refetch: refetchModels } = modelsQuery;
   // `refetch` ignores `enabled`: never fire it without a provider.
   const refetch = useCallback(() => { if (providerId) void refetchModels(); }, [providerId, refetchModels]);
@@ -192,8 +205,7 @@ export function useModelManagement(
     [providerId, modelsData],
   );
   const availableModels = catalog?.models ?? NO_MODELS;
-  // Not loaded yet, or the agent is still starting (the server answers
-  // `modelsPending` with an empty model list). Saved selections must not be
+  // A pending catalog can be empty, static or cached. Saved selections must not be
   // checked against this stand-in catalog: with no model picked there is no
   // effort list, and the mode list may be the bare default, so a
   // remembered choice read as invalid and was replaced for good.
@@ -236,16 +248,16 @@ export function useModelManagement(
 
   // Auto-select first available model when the list changes
   useEffect(() => {
-    if (availableModels.length > 0 && (!model || (!initialOptions?.preserveModel && !availableModels.find((m) => m.id === model)))) {
+    if (availableModels.length > 0 && (!model || (!catalogPending && !initialOptions?.preserveModel && !availableModels.find((m) => m.id === model)))) {
       setModelState(availableModels[0].id);
     }
-  }, [availableModels, model, initialOptions?.preserveModel]);
+  }, [availableModels, model, initialOptions?.preserveModel, catalogPending]);
 
   // A server-owned chat may use a valid model absent from a short UI catalog.
   // Keep its actual model visible instead of labeling it as the first entry.
   // Memoized: this reaches every message row as `availableModels`, so a fresh
   // array per render re-rendered a sub-agent's whole transcript on each token.
-  const preserveModel = initialOptions?.preserveModel;
+  const preserveModel = initialOptions?.preserveModel || catalogPending;
   const visibleModels = useMemo<DynamicModel[]>(
     () => preserveModel && model && !availableModels.some((item) => item.id === model)
       ? [{ id: model, label: model === 'default' ? 'Default' : model,
@@ -344,6 +356,11 @@ export function useModelManagement(
     catalogPending,
     modelsLoading: !!providerId && modelsQuery.isPending,
     modelsFailed: modelsQuery.isLoadingError,
+    modelRefresh: providerId ? {
+      refresh: refreshModels,
+      busy: modelsQuery.isFetching || (!modelsQuery.isError && !!modelsData?.modelsRefreshing),
+      source: modelsData?.modelSource ?? (modelsQuery.isError ? (modelsData ? 'cached' : 'unavailable') : undefined),
+    } : undefined,
     setMode,
     setServiceTier, toggleFastMode,
     commands,

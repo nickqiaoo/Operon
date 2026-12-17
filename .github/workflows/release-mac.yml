@@ -121,6 +121,20 @@ jobs:
         env:
           SKIP_ELECTRON_REBUILD: '1'
 
+      - name: Download the pinned Operon Electron from private R2
+        env:
+          OPERON_ELECTRON_TOKEN: ${{ secrets.OPERON_ELECTRON_TOKEN }}
+        run: node native/electron/download.mjs "${{ matrix.arch }}" "$RUNNER_TEMP/operon-electron.zip"
+
+      - name: Verify the patched Electron distribution and run input isolation tests
+        run: |
+          arch="${{ matrix.arch }}"
+          if [[ "$arch" == x64 ]] && ! /usr/bin/arch -x86_64 /usr/bin/true; then
+            /usr/sbin/softwareupdate --install-rosetta --agree-to-license
+          fi
+          sha=$(node -p "require('./native/electron/manifest.json').artifacts['darwin-' + process.argv[1]].sha256" "$arch")
+          npm run electron:install -- "$arch" "$RUNNER_TEMP/operon-electron.zip" "$sha"
+
       - name: Build, sign and notarize
         env:
           NODE_OPTIONS: --max-old-space-size=4096

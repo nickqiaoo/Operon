@@ -1,3 +1,4 @@
+import { SessionIdEvents } from '../../session-id.js'
 import {
   deleteSession,
   ProcessTransport,
@@ -99,6 +100,8 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
   private currentModelId: string
   private currentMode: QoderMode
   private currentEffort: QoderEffort
+  private readonly sessionIds = new SessionIdEvents()
+  readonly onSessionId = this.sessionIds.subscribe
   private sessionId: string | undefined
 
   // Warm session state — lives across all turns
@@ -359,6 +362,7 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
           }
           case 'result':
             this.sessionId = message.session_id
+            this.sessionIds.emit(this.sessionId)
             this.logger.info(`Turn result received (session ${this.sessionId})`)
             turn.builder.handleResult(asClaudeResult(message), false, this.pendingFollowups.size === 0)
             if (this.pendingFollowups.size > 0) break
@@ -396,7 +400,10 @@ export class QoderRuntimeSession implements AgentSession<QoderSessionNative> {
   private handleSystemMessage(message: Extract<SDKMessage, { type: 'system' }>): void {
     switch (message.subtype) {
       case 'init':
-        if (message.session_id) this.sessionId = message.session_id
+        if (message.session_id) {
+          this.sessionId = message.session_id
+          this.sessionIds.emit(this.sessionId)
+        }
         this.initCommands = { skills: message.skills ?? [], slashCommands: message.slash_commands ?? [] }
         break
       // The agent can leave Plan Mode on its own (its plan was accepted); the

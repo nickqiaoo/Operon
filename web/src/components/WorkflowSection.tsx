@@ -11,7 +11,7 @@ const COPY = {
     titleA: 'Build AI pipelines ',
     titleB: 'on a canvas.',
     lead: 'Plan what to ask your agent each turn. The workflow sends each message in the same conversation, so the agent can build on its previous answer. You can also add shell commands, HTTP calls and branches.',
-    alt: 'Operon workflow editor showing a test suite branching into failure investigation and review, or a passing-run summary',
+    alt: 'Operon Canvas Workflows app: when npm test fails, Codex finds the cause while Claude Code proposes a fix, you approve, and a Board task is created; a passing run posts a summary',
     features: [
       {
         title: 'Plan a follow-up',
@@ -33,6 +33,10 @@ const COPY = {
         title: 'Parallel, scheduled, approved',
         desc: 'Nodes start the moment their inputs are ready, runs can be scheduled, and approval nodes pause for you on desktop or phone.',
       },
+      {
+        title: 'Ask for it in chat',
+        desc: 'Describe the pipeline to any agent. It draws the graph in the side panel, and you keep editing the same canvas.',
+      },
     ],
   },
   zh: {
@@ -40,7 +44,7 @@ const COPY = {
     titleA: '在画布上',
     titleB: '搭 AI 流水线。',
     lead: '你可以在画布上写好每一轮要发给 Agent 的消息。工作流运行时，这些消息会依次发到同一个对话里，Agent 会接着上一轮的回答往下做。流程里也可以加上 Shell 命令、HTTP 请求和条件分支。',
-    alt: 'Operon 工作流画布：运行测试后按结果分支，失败时交给 Claude Code 分析并由人复核，通过时记录结果。',
+    alt: 'Operon 画布工作流：npm test 失败时 Codex 查原因、Claude Code 同时给出修复方案，经你批准后建一张 Board 任务；通过时发一条总结',
     features: [
       {
         title: '给同一个对话安排下一轮',
@@ -62,6 +66,10 @@ const COPY = {
         title: '并行、定时、审批',
         desc: '节点的输入一齐就开始跑，整条流程可以定时运行。遇到审批节点会停下来，等你在桌面或手机上确认。',
       },
+      {
+        title: '在对话里说一声',
+        desc: '把流程讲给任意 Agent，它会在侧边面板里把图画出来，你接着在同一张画布上改。',
+      },
     ],
   },
 }
@@ -81,7 +89,7 @@ export function WorkflowSection() {
         </div>
 
         <div className="mt-10">
-          <ThemedShot light={light} dark={dark} alt={t.alt} aspect="1400 / 740" />
+          <ThemedShot light={light} dark={dark} alt={t.alt} aspect="1440 / 900" />
         </div>
 
         <div className="mt-10">

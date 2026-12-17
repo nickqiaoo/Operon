@@ -130,7 +130,7 @@ export class VoiceSession {
 
   private update(update: VoiceUpdate) {
     if (this.closing) return
-    if (update.kind === 'receipt' && update.ongoing && voiceProviders[this.settings.provider].transport === 'websocket') {
+    if (update.kind === 'receipt' && update.ongoing && this.settings.provider === 'gemini') {
       // A silent tool acknowledgement must not block the next speakable result.
       this.connection?.update(update)
       return
@@ -172,7 +172,7 @@ export class VoiceSession {
 
   receiveClient(event: VoiceClientEvent) {
     if (!this.connection) return
-    if (voiceProviders[this.settings.provider].transport !== 'websocket' &&
+    if (this.settings.provider !== 'gemini' &&
         !(this.settings.provider === 'qwen' && event.type === 'transcript' && event.eventId)) return
     switch (event.type) {
       case 'transcript':

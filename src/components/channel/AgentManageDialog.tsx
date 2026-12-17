@@ -1,5 +1,5 @@
 import { Loading, LoadFailed } from "@/components/ui/load-state"
-import { botAvatarId, BOT_AVATAR_IDS, type BotAvatarId } from '@shared/bot-avatars'
+import { botAvatarId, botAvatarParts, BOT_AVATAR_IDS, type BotAvatarId } from '@shared/bot-avatars'
 import { FIELD_LABEL, FIELD_SELECT, FIELD_SURFACE, FIELD_TEXTAREA } from '@/components/ui/form-styles'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { BotAvatarPicker } from '@/components/bot/BotAvatarPicker'
@@ -195,7 +195,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
   const openCreate = () => {
     setEditing(null)
     const known = directForm ? queryClient.getQueryData(botsOn(nodeId).queryKey) ?? agents : agents
-    const used = new Set(known.map(botAvatarId))
+    const used = new Set(known.map(bot => botAvatarParts(botAvatarId(bot)).shell))
     const avatarId = BOT_AVATAR_IDS.find(id => !used.has(id)) ?? BOT_AVATAR_IDS[known.length % BOT_AVATAR_IDS.length]
     setForm({ ...EMPTY_FORM, avatarId })
     setFormOpen(true)
@@ -419,10 +419,10 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
         <div className="min-h-0 overflow-y-auto -mx-6 px-6 code-scrollbar">
           <div className="space-y-5 pb-2">
             <div className="flex items-center gap-4">
-              {!mobile && <BotAvatarPicker
+              <BotAvatarPicker
                 value={form.avatarId ?? (editing ? botAvatarId(editing) : BOT_AVATAR_IDS[0])}
                 onChange={avatarId => setForm(f => ({ ...f, avatarId }))}
-              />}
+              />
               <label className="min-w-0 flex-1 space-y-1.5">
                 <span className={FIELD_LABEL}><FormattedMessage id="channel.form.name" defaultMessage="Name" /></span>
                 <FormInput

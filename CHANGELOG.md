@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-17
+
+### Fixed
+
+- Kept typing in the chat composer separate from Browser Use clicks, keystrokes, and text input on macOS, including while composing text with an input method.
+- Restored provider model lists after slow connections and saved agent session IDs earlier so interrupted conversations can resume.
+- Improved Chrome native host reconnection and browser handoff.
+
+### Changed
+
+- Switched both Apple Silicon and Intel builds to Operon’s patched Electron 45.6.1.
+- Released idle local embedding and reranking models sooner to reduce memory use.
+- Updated bot avatars, activity indicators, and project navigation.
+- Moved Gemini Live voice sessions to WebRTC and kept existing voice selections.
+
 ## [1.7.2] - 2026-12-16
 
 ### Added

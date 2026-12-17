@@ -69,7 +69,12 @@ it('streams ACP window updates and per-turn usage through stdio for a generic pr
   }, createRuntimeContext())
   try {
     const parts: RuntimeStreamPart[] = []
-    for await (const part of session.send('hello')) parts.push(part)
+    const ids: string[] = []
+    session.onSessionId(id => ids.push(id))
+    for await (const part of session.send('hello')) {
+      if (part.type === 'message-metadata') expect(ids).toEqual(['s'])
+      parts.push(part)
+    }
     const updates = parts.filter(part => part.type === 'message-metadata')
     expect(updates.map(part => part.metadata.contextUsage)).toEqual([
       { promptTokens: 0, contextWindow: 1000, percentUsed: 0 },

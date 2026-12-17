@@ -26,6 +26,9 @@ interface ProviderConfigOption {
 export interface ProviderModelsResult {
   models: Array<{ modelId: string; name: string; description?: string; providerId?: string }>
   modelsPending?: boolean
+  modelSource?: 'cached' | 'fallback' | 'unavailable'
+  modelAttempts?: number
+  modelsRefreshing?: boolean
   currentModelId: string
   /** From a fresh provider, before any open session overrides its selection. */
   defaultEffort?: string

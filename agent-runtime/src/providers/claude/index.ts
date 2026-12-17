@@ -84,10 +84,11 @@ export class ClaudeRuntimeProvider implements RuntimeProviderFactory<SessionOpti
   private currentModeId = DEFAULT_MODE_ID
   private currentThinkingLevel = DEFAULT_THINKING_LEVEL
 
-  async fetchInitInfo(): Promise<void> {
+  async fetchInitInfo(force = false): Promise<void> {
     const cache = initCache(this.ctx)
-    if (cache.info) return
     if (cache.fetching) return cache.fetching
+    if (!force && cache.info?.models?.length) return
+    cache.info = null
 
     cache.fetching = doFetchInitInfo(this.ctx)
     try {
@@ -151,6 +152,7 @@ export class ClaudeRuntimeProvider implements RuntimeProviderFactory<SessionOpti
       label: 'Claude Code',
       logo: 'anthropic',
       models,
+      modelsPending: !models.length,
       modes: CLAUDE_MODES,
       thinkingLevels: CLAUDE_THINKING_LEVELS,
       serviceTiers: CLAUDE_SERVICE_TIERS,

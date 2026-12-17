@@ -127,9 +127,6 @@ export function BotHeartbeatEditor({ chatId, runs, onOpenRun }: {
           {!draft && value.nextRunAt && <p className="text-xs text-muted-foreground">
             {intl.formatMessage({ id: "bots.heartbeatNext", defaultMessage: "Next check at {time}" }, { time: new Date(value.nextRunAt).toLocaleString(intl.locale) })}
           </p>}
-          {!!value.notConnected?.length && <p className="text-xs leading-relaxed text-muted-foreground">
-            Sign in under Plugins to enable checks for {value.notConnected.map(p => p.name).join(", ")}.
-          </p>}
           {!value.error && value.unchecked?.map(({ check, reason }, i) => <p key={i} className="break-words text-xs text-muted-foreground">
             {check} · {reason}
           </p>)}

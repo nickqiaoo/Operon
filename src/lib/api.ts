@@ -1,3 +1,4 @@
+import type { ProviderModelsResponse } from './provider-queries'
 import type { TriggerChange, TriggerResponse, TriggerRun } from '@shared/triggers'
 import type { PullAction, PullDetails } from '@shared/project-delivery'
 import type { ApprovalOption } from '@operon/agent-runtime'
@@ -589,8 +590,8 @@ export function createApi(transport: ApiTransport) {
         post<{ success: boolean }>('/ai/session/cleanup', { chatId }),
       getProviders: () =>
         get<{ id: string; label: string; logo: string; available: boolean }[]>('/ai/providers'),
-      getProviderModels: (providerId: string) =>
-        get<any>(`/ai/providers/${encodeURIComponent(providerId)}/models`),
+      getProviderModels: (providerId: string, force = false) =>
+        get<ProviderModelsResponse>(`/ai/providers/${encodeURIComponent(providerId)}/models${force ? '?force=1' : ''}`),
       /**
        * Rewind this chat's files to a checkpoint. Files another chat changed come
        * back in `skipped` instead of being reverted; re-call with `force` to revert

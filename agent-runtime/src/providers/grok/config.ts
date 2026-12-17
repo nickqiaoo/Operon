@@ -74,7 +74,7 @@ function extractGrokModels(ctx: AcpDiscoveryContext, preferredModelId?: string):
         ? advertisedCurrent
         : resolved[0].id
 
-  return { models: resolved, currentModelId }
+  return { models: resolved, currentModelId, ...(models.length ? {} : { fallback: true }) }
 }
 
 function num(value: unknown): number {

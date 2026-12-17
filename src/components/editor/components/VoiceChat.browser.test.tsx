@@ -357,7 +357,7 @@ test('voice settings select the media transport and default voice with the provi
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-controls="voice-key-openai"]')!.click())
     expect(key.type).toBe('text')
     for (const [model, voice, transport, provider] of [
-      ['Gemini 4 Live', 'Kore', 'WebSocket', 'gemini'],
+      ['Gemini Live 1', 'Kore', 'WebRTC', 'gemini'],
       ['Qwen Live', 'zhixia', 'WebRTC', 'qwen'],
       ['GPT-Live 1.1', 'marin', 'WebRTC', 'openai'],
     ]) {

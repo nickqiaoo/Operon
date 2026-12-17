@@ -5,36 +5,40 @@ import { ArrowIcon, DownloadIcon } from './Navbar'
 import { MaskIcon } from './ui'
 import { buttonPrimary, buttonSecondary, cn } from '../lib/styles'
 import { AGENT_MARKS } from './agentMarks'
-import heroLight from '../assets/shots/devices-light.webp'
-import heroDark from '../assets/shots/devices-dark.webp'
+import { LiveDemo } from './demo/LiveDemo'
+import heroLight from '../assets/shots/project-light.webp'
+import heroDark from '../assets/shots/project-dark.webp'
 import { useCopy } from '../lib/i18n'
+
+const SLOGAN = 'The only agent app you need'
 
 const COPY = {
   en: {
     newLabel: 'New',
-    shortBadge: 'One session, multiple machines',
-    badge: 'Run tools on multiple machines in the same session',
-    titleA: 'One app.',
-    titleB: 'Every coding agent.',
-    lead: 'Work with your coding agents in one channel. Operon uses the same interface on your phone, on iPad and in your browser, so you can switch devices and pick up where you left off.',
+    shortBadge: 'Projects and Bots',
+    badge: 'Projects and Bots: plan in one chat, run the work on any of your machines',
+    lead: 'Run Claude Code, Codex, Cursor and more side by side, each on its own branch. Plan a goal in a Project, hand out the work on your Mac, and follow along from your phone.',
     download: 'Download for macOS',
     openWeb: 'Open web app',
     platforms: 'Free · macOS · iOS · Android · Web',
-    alt: 'Operon showing a code review on desktop, the task board on iPad, and an agent conversation on a phone',
+    demoLabel: 'Interactive preview of the Operon desktop app',
+    demoHint: 'A live preview, not a video. Click Start 2 threads or a thread card, or switch to the Board, a Bot or Focus in the sidebar.',
+    alt: 'An Operon project: the main conversation started two threads on their own branches and both reported back',
   },
   zh: {
     newLabel: '新功能',
-    shortBadge: '一个会话，多台机器执行工具',
-    badge: '同一个会话中，原生支持在多台机器上执行工具。',
-    titleA: '你常用的编程 Agent',
-    titleB: '都在一个 App 里',
-    lead: 'Claude Code、Codex、Cursor 和 OpenCode 都可以在 Operon 里用。手机、iPad 和网页版用的是同一套界面，换个设备也能接着聊。',
+    shortBadge: 'Project 和 Bot',
+    badge: 'Project 和 Bot：在一个对话里规划，在任意一台机器上执行',
+    lead: 'Claude Code、Codex、Cursor 并排干活，各自一个分支。在 Project 里定好目标，在 Mac 上派活，手机上跟进。',
     download: '下载 macOS 版',
     openWeb: '打开网页版',
     platforms: '免费 · macOS · iOS · Android · 网页',
-    alt: '桌面上的 Operon 正在审阅代码，iPad 展示任务看板，手机显示 Agent 对话',
+    demoLabel: 'Operon 桌面版的可交互预览',
+    demoHint: '这是可以操作的预览，不是视频。可以点 Start 2 threads 或线程卡片，也可以在侧栏切到 Board、Bot 或 Focus。',
+    alt: 'Operon 的一个 Project：主对话派出两个线程，各自在独立分支上完成并汇报结果',
   },
 }
+
 
 /**
  * Settled, centred hero: what it is, who it works with, and the product
@@ -48,7 +52,7 @@ export function HeroSection() {
     <section id="top" className="relative overflow-hidden bg-gradient-to-b from-sidebar to-background pt-28 pb-16 md:pt-36 md:pb-24">
       <div className="mx-auto max-w-6xl px-4 text-center md:px-8">
         <a
-          href="#environments"
+          href="#projects"
           className="mx-auto mb-7 inline-flex max-w-full items-center gap-2 rounded-full border border-border/60 bg-background py-1 pr-3 pl-1 text-[13px] text-muted-foreground shadow-card transition-colors hover:bg-secondary-hover hover:text-foreground"
         >
           <span className="shrink-0 whitespace-nowrap rounded-full bg-brand-muted px-2 py-0.5 text-[12px] font-medium text-brand">{t.newLabel}</span>
@@ -57,10 +61,9 @@ export function HeroSection() {
           <ArrowIcon size={13} />
         </a>
 
-        <h1 className="font-display text-[clamp(32px,9.3vw,42px)] leading-[1.04] font-semibold tracking-[-0.035em] text-foreground sm:text-[56px] md:text-[72px]">
-          {t.titleA}
-          <br />
-          <span className="text-muted-foreground">{t.titleB}</span>
+        {/* The slogan stays in English for every locale; the lead below carries the details. */}
+        <h1 className="font-display text-[clamp(32px,9.3vw,42px)] leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-foreground sm:text-[56px] md:text-[72px]">
+          {SLOGAN}
         </h1>
 
         <p className="mx-auto mt-6 max-w-2xl text-pretty text-[16px] leading-[1.7] text-muted-foreground md:text-[18px]">
@@ -93,10 +96,15 @@ export function HeroSection() {
         </div>
         <p className="mt-4 text-[13px] text-muted-foreground">{t.platforms}</p>
 
-        <ZoomablePicture className="mx-auto mt-8 block w-full max-w-5xl md:mt-10">
+        <div className="mx-auto mt-10 hidden w-full max-w-6xl md:mt-10 md:block">
+          <LiveDemo label={t.demoLabel} />
+          <p className="mt-4 text-[13px] text-muted-foreground">{t.demoHint}</p>
+        </div>
+        <ZoomablePicture className="mx-auto mt-8 block w-full md:hidden">
           <source media="(prefers-color-scheme: dark)" srcSet={heroDark} />
-          <img src={heroLight} alt={t.alt} width={2400} height={1500} fetchPriority="high" className="block h-auto w-full" />
+          <img src={heroLight} alt={t.alt} width={2304} height={1440} fetchPriority="high" className="block h-auto w-full" />
         </ZoomablePicture>
+
 
         <div className="mx-auto mt-10 flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-3 text-muted-foreground">
           {AGENT_MARKS.map((mark) => (

@@ -55,10 +55,11 @@ async function doFetchInitInfo(ctx: RuntimeContext): Promise<void> {
 }
 
 /** Run the init handshake once per runtime; concurrent callers share the one in flight. */
-export async function fetchQoderInitInfo(ctx: RuntimeContext): Promise<void> {
+export async function fetchQoderInitInfo(ctx: RuntimeContext, force = false): Promise<void> {
   const cache = initCache(ctx)
-  if (cache.info) return
   if (cache.fetching) return cache.fetching
+  if (!force && cache.info?.models?.length) return
+  cache.info = null
 
   cache.fetching = doFetchInitInfo(ctx)
   try {

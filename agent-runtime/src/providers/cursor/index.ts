@@ -20,11 +20,11 @@ export class CursorRuntimeProvider implements RuntimeProviderFactory {
 
   async getDescriptor(): Promise<ProviderDescriptor> {
     const ctx = await probeAcpModels(this.ctx, CURSOR_CONFIG)
-    const { models, currentModelId } = CURSOR_CONFIG.extractModels(ctx, this.currentModelId)
-    this.currentModelId = currentModelId
+    const discovery = CURSOR_CONFIG.extractModels(ctx, this.currentModelId)
+    this.currentModelId = discovery.currentModelId
     return buildAcpDescriptor(
       CURSOR_CONFIG,
-      { models, currentModelId, currentModeId: this.currentModeId },
+      { ...discovery, currentModeId: this.currentModeId },
       ctx,
     )
   }

@@ -1,3 +1,4 @@
+import { SessionIdEvents } from '../../session-id.js'
 import { RuntimeInjectionUnavailableError, type ApprovalOption } from '../../types.js'
 import { opencodeApprovalOptions, opencodeReply } from './approval-options.js'
 import type { McpServer, OpenCodeEvent } from '@opencode/client'
@@ -142,6 +143,8 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
   private readonly clientManager: OpencodeClientManager
   private readonly logger: OpencodeLogger
   private readonly settings: OpencodeSettings
+  private readonly sessionIds = new SessionIdEvents()
+  readonly onSessionId = this.sessionIds.subscribe
   private sessionId: string | undefined
   private readonly hostConversationId: string | undefined
   private abortController: AbortController | null = null
@@ -989,6 +992,7 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         throw new Error('Failed to fork OpenCode session')
       }
       this.sessionId = forkedId
+      this.sessionIds.emit(this.sessionId)
       this.logger.info(`Forked session ${forkedId}`)
       return forkedId
     }
@@ -1002,6 +1006,7 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
       throw new Error('Failed to create OpenCode session')
     }
     this.sessionId = data.id
+    this.sessionIds.emit(this.sessionId)
     this.logger.info(`Created session ${this.sessionId}`)
     return this.sessionId
   }

@@ -25,9 +25,15 @@ Remote 卡片会显示连接状态，以及机器选择器中使用的名称。
 
 ## 在手机上使用
 
-手机布局提供 **Chats**、**Assistant**、**Channel**、**Changes**、**More** 标签。切换项目与工作区，可以继续对话、跟踪任务活动、审阅 diff。**More** 中包含文件、定时任务和设置。
+手机底栏有五个标签：**Focus**、**Chats**、**Projects**、**Bots** 和 **Board**。
 
-**Assistant** 与桌面端共享对话、Activity、Audit、Schedule、Profile。打开编码卡片可进入它的工作区聊天，也可以直接在卡片上回答支持的提问和审批。Inbox 收拢需要处理的工作；允许通知后，原生应用可以接收推送。
+- **Focus**：所有机器上等你处理的事（审批、提问、派发表单），以及最近的工作。审批和派发表单可以直接在这里处理。
+- **Chats**：当前工作区的对话，带 New chat、Files、Changes 和 Spec。
+- **Projects**：所有机器上的项目，可以打开主对话、线程或 Context。
+- **Bots**：置顶的和全部 Bot，可以打开私聊、Activity 或 Details。
+- **Board**：任务和频道。
+
+允许通知后，原生应用可以接收需要处理的工作的推送。
 
 ## 端到端加密
 

@@ -1947,6 +1947,7 @@ function ChatPanelContent({
           setModel={handleSetModelAndRemember}
           otherAgentModels={agentSwitch.otherAgentModels}
           onSwitchAgent={projectMainChat ? agentSwitch.requestSwitch : undefined}
+          modelRefresh={modelManagement.modelRefresh}
           onOpenModelPicker={projectMainChat ? loadGlobalModels : undefined}
           thinkingEffort={thinkingEffort}
           setThinkingEffort={setThinkingEffortAndRemember}

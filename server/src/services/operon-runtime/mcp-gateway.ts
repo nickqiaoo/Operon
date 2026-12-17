@@ -1,7 +1,6 @@
 import {
   catalogTools,
   callCatalogTool,
-  probeCatalogGrant,
   invalidateServerCatalog,
   toolAllowed,
 } from '../mcp-apps/host.js'
@@ -40,23 +39,6 @@ onMcpAuthChanged((runtimeName) => rejectedGrants.delete(runtimeName))
 /** Signed out as far as this process knows: never signed in, or the provider rejected the grant. */
 export function gatewaySignedOut(server: PluginMcpServerExport): boolean {
   return gatewayNeedsAuth(server) || rejectedGrants.has(server.runtimeName)
-}
-
-/**
- * Connect once (or reuse the pooled connection) to find out whether a signed-in server's grant
- * still works; a rejected one lands in `rejectedGrants`. Never throws, and gives up after
- * `timeoutMs` — a slow provider says nothing either way.
- */
-export async function probeGatewayGrant(server: PluginMcpServerExport, timeoutMs = 10_000): Promise<void> {
-  if (gatewayNeedsAuth(server)) return
-  let timer: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([
-    withGatewayAuth(server, () => probeCatalogGrant(server)).catch(() => undefined),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs)
-    }),
-  ])
-  clearTimeout(timer)
 }
 
 export function gatewayNeedsAuth(server: PluginMcpServerExport): boolean {

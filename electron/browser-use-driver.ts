@@ -286,6 +286,14 @@ export function createElectronCdpDriver(): CdpDriver {
       // so recover here rather than fail.
       ensureEventListener(tabId, wc)
       if (!wc.debugger.isAttached()) wc.debugger.attach(CDP_VERSION)
+      // The SDK sets this on initial attach, but navigation or a cold reattach
+      // can replace the widget. The native focus guard reads the target's flag.
+      if (method.startsWith('Input.')) {
+        await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId)
+        if (resolveWebContents(tabId) !== wc || !wc.debugger.isAttached()) {
+          throw new Error('Browser tab changed before input')
+        }
+      }
       // The third argument, sessionId, targets a child target such as an OOPIF or
       // cross-origin iframe. Pass undefined for the top-level tab.
       return await wc.debugger.sendCommand(
