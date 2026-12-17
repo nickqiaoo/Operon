@@ -30,6 +30,7 @@ import {
 } from '@operon/browser-use'
 import { getChromeUseConfig, updateChromeUseConfig } from '../services/chrome-use-config.js'
 import { syncChromeUseSkill } from '../services/chrome-use-skill.js'
+import { getBrowserUseConfig } from '../services/browser-use-config.js'
 import { syncSiteAdaptersSkill } from '../services/site-adapters-skill.js'
 import { disposeAllNodeReplSessions } from './node-repl-mcp.js'
 
@@ -121,8 +122,7 @@ export function chromeUseRoutes() {
     if (typeof enabled !== 'boolean') return c.json({ error: 'enabled must be a boolean' }, 400)
     try {
       await syncChromeUseSkill(enabled)
-      // Site-adapter index skill depends on Chrome session; keep it in lockstep.
-      await syncSiteAdaptersSkill(enabled)
+      await syncSiteAdaptersSkill(enabled || getBrowserUseConfig().enabled)
       // Chrome has one registration per host name. Dev can reuse the installed
       // host, but must never replace it with a temporary Electron executable.
       if (!isDevelopmentProfile()) {

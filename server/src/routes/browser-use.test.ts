@@ -22,6 +22,10 @@ vi.mock('@operon/computer-use', () => ({
 vi.mock('@operon/agent-runtime', () => ({ createRuntimeLogger: () => ({ info: () => {}, error: () => {} }) }))
 vi.mock('../services/browser-use-config.js', () => ({ getBrowserUseConfig: () => ({ enabled: true }), updateBrowserUseConfig: () => {} }))
 vi.mock('../services/browser-use-skill.js', () => ({ syncBrowserUseSkill: async () => {} }))
+const syncSiteAdaptersSkill = vi.hoisted(() => vi.fn())
+const chrome = vi.hoisted(() => ({ enabled: false }))
+vi.mock('../services/chrome-use-config.js', () => ({ getChromeUseConfig: () => chrome }))
+vi.mock('../services/site-adapters-skill.js', () => ({ syncSiteAdaptersSkill }))
 vi.mock('./node-repl-mcp.js', () => ({ disposeAllNodeReplSessions: async () => {} }))
 
 const { browserUseRoutes } = await import('./browser-use.js')
@@ -111,4 +115,15 @@ describe('browser permission settings', () => {
     expect(removedSessionFiles).toHaveLength(2)
     expect(removedSessionFiles.every((path) => !path.endsWith('empty.toml'))).toBe(true)
   })
+})
+
+it('keeps site adapters available while either browser is enabled', async () => {
+  await post('/enabled', { enabled: true })
+  expect(syncSiteAdaptersSkill).toHaveBeenLastCalledWith(true)
+  chrome.enabled = true
+  await post('/enabled', { enabled: false })
+  expect(syncSiteAdaptersSkill).toHaveBeenLastCalledWith(true)
+  chrome.enabled = false
+  await post('/enabled', { enabled: false })
+  expect(syncSiteAdaptersSkill).toHaveBeenLastCalledWith(false)
 })

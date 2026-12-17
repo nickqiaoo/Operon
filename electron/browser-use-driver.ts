@@ -64,6 +64,7 @@ import {
 const tabRegistry = new Map<string, { wcId: number; owner?: string }>()
 
 interface DownloadGrant {
+  fromPage?: boolean
   sessionId: string
   url: string
   grantedAt: number
@@ -107,7 +108,9 @@ function ensureDownloadSession(browserSession: Session): void {
     }
     const url = item.getURL()
     const chain = item.getURLChain()
-    if (grant.url !== url && !chain.includes(grant.url)) return
+    if (grant.fromPage) {
+      if (contents?.getURL() !== grant.url) return
+    } else if (grant.url !== url && !chain.includes(grant.url)) return
     downloadGrants.delete(wcId)
 
     const savePath = reserveDownloadPath(item.getFilename())
@@ -286,6 +289,16 @@ export function createElectronCdpDriver(): CdpDriver {
       // so recover here rather than fail.
       ensureEventListener(tabId, wc)
       if (!wc.debugger.isAttached()) wc.debugger.attach(CDP_VERSION)
+      // CDP Page.reload on a webview can reload its host window. Native guest
+      // reloads still emit the navigation events the SDK is waiting for.
+      if (method === 'Page.reload' && !sessionId) {
+        const options = (params ?? {}) as Record<string, unknown>
+        const unsupported = Object.keys(options).find(key => key !== 'ignoreCache')
+        if (unsupported !== undefined) throw new Error(`Unsupported in-app Page.reload option: ${unsupported}`)
+        if (options.ignoreCache === true) wc.reloadIgnoringCache()
+        else wc.reload()
+        return {}
+      }
       // The SDK sets this on initial attach, but navigation or a cold reattach
       // can replace the widget. The native focus guard reads the target's flag.
       if (method.startsWith('Input.')) {
@@ -328,10 +341,13 @@ export function createElectronCdpDriver(): CdpDriver {
       await askRenderer<void>('setBrowserUseCursor', { instanceId, cursor })
     },
 
-    async allowDownload(tabId, url, sessionId) {
+    async allowDownload(tabId, url, sessionId, fromPage) {
       const wc = resolveWebContents(tabId)
       ensureDownloadSession(wc.session)
-      downloadGrants.set(wc.id, { grantedAt: Date.now(), sessionId, url })
+      if (fromPage && (wc.getURL() !== url || new URL(url).protocol !== 'https:')) {
+        throw new Error('Download page changed')
+      }
+      downloadGrants.set(wc.id, { grantedAt: Date.now(), sessionId, url, fromPage })
     },
 
     async setVisible(tabId, visible) {

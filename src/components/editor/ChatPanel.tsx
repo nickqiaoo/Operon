@@ -31,7 +31,7 @@ import type { PromptInputFile } from '@/components/ai-elements/prompt-input-cont
 import { ChatApiProvider, useChatApi, useChatNodeId, useChatRef, useChatTransport } from '@/lib/chat-api-context';
 import { useEditorStore } from '@/stores/editor-store';
 import { isOnNode, useExternalAgentsStore } from '@/stores/external-agents-store';
-import { chatKey, chatRefFromTabId, parseWorkspaceBucketKey, sameNode } from '@/lib/chat-ref';
+import { chatRefFromTabId, parseWorkspaceBucketKey, sameNode } from '@/lib/chat-ref';
 import { useStreamingStore } from '@/stores/streaming-store';
 import {
   Context,
@@ -469,8 +469,8 @@ function ChatPanelContent({
   const botHome = coordinator?.key?.startsWith('coordinator/bot/');
   const transcript = useVoiceMessages(messages, transcripts, onTranscript);
   const displayMessages = useMemo(
-    () => botHome ? botMessages(transcript, isMobile ? 'phone' : 'desktop') : transcript,
-    [botHome, isMobile, transcript],
+    () => botHome ? botMessages(transcript, isMobile ? 'phone' : 'desktop', isGenerating) : transcript,
+    [botHome, isMobile, transcript, isGenerating],
   );
 
   // One rail tick per prompt, with the reply's opening line for the hover card.
@@ -1561,7 +1561,6 @@ function ChatPanelContent({
     <FileOpenProvider value={runsElsewhere ? null : isMobile ? openFileOnMobile : inheritedOpenFile}>
     <div
       ref={transcriptRef}
-      data-visible-chat={visible && chatRef ? chatKey(chatRef) : undefined}
       className={cn(
         "h-full flex flex-col relative",
         // Desktop: the session cards get a column of their own and the chat (composer

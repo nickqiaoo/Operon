@@ -2,7 +2,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { installSiteAdaptersSkill, uninstallSiteAdaptersSkill } from './site-adapters-skill.js'
+import { installSiteAdaptersSkill, syncSiteAdaptersSkill, uninstallSiteAdaptersSkill } from './site-adapters-skill.js'
 import { installChromeUseSkill } from './chrome-use-skill.js'
 
 const tempDirs: string[] = []
@@ -42,6 +42,14 @@ describe('installSiteAdaptersSkill', () => {
     await expect(readSkill(homeDir)).resolves.toContain('OPERON_SITE_ADAPTERS_PATH')
     await expect(readSkill(homeDir)).resolves.toContain('siteAdapters.list()')
     await expect(readSkill(homeDir)).resolves.toContain('bilibili')
+  })
+
+  it('installs the npm skill on enable and removes it on disable', async () => {
+    const homeDir = await tempHome()
+    await syncSiteAdaptersSkill(true, { homeDir })
+    await expect(readSkill(homeDir)).resolves.toContain('<!-- OPERON_MANAGED_SITE_ADAPTERS_SKILL -->')
+    await syncSiteAdaptersSkill(false, { homeDir })
+    await expect(readSkill(homeDir)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('uses operon branding, not opencli CLI commands', async () => {

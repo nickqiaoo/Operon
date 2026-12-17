@@ -178,7 +178,7 @@ export interface CdpDriver {
   /** Browser Use cursor overlay. `null` removes it when control is released. */
   setCursor?(tabId: number, cursor: BrowserUseCursor | null): Promise<void>;
   /** One-shot grant consumed by Electron's next matching `will-download`. */
-  allowDownload?(tabId: number, url: string, sessionId: string): Promise<void>;
+  allowDownload?(tabId: number, url: string, sessionId: string, fromPage?: boolean): Promise<void>;
   /** Browser-level capabilities exposed by getInfo(). */
   setVisible?(tabId: number, visible: boolean): Promise<void>;
   isVisible?(tabId: number): Promise<boolean>;
@@ -1004,7 +1004,8 @@ export class IabBackend {
         if (driver.allowDownload == null) {
           throw new Error("Downloads are not supported by this in-app browser");
         }
-        await driver.allowDownload(tabId, url, sessionId);
+        if ((p as { fromPage?: unknown }).fromPage === true) await driver.allowDownload(tabId, url, sessionId, true);
+        else await driver.allowDownload(tabId, url, sessionId);
         return null;
       },
 

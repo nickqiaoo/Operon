@@ -5,7 +5,7 @@ import { botMessages } from './bot-messages'
 const tool = { type: 'dynamic-tool', toolName: 'helper_start', toolCallId: 'call', input: {} } as const
 const reply = (...parts: UIMessage['parts']): UIMessage => ({ role: 'assistant', id: 'answer', parts })
 
-it('keeps all user-facing text in order without exposing tools or reasoning', () => {
+it('shows only the final answer without modifying the source transcript', () => {
   const user: UIMessage = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'Check' }] }
   const answer = reply(
     { type: 'reasoning', text: 'thinking' },
@@ -18,7 +18,7 @@ it('keeps all user-facing text in order without exposing tools or reasoning', ()
   )
   expect(botMessages([user, answer])).toEqual([
     { ...user, botBubble: 'desktop' },
-    { ...answer, botBubble: 'desktop', botProgress: false, parts: [answer.parts[1], answer.parts[3], answer.parts[4], answer.parts[6]] },
+    { ...answer, botBubble: 'desktop', parts: [answer.parts[6]] },
   ])
   expect(answer.parts).toHaveLength(7)
   expect(botMessages([reply({ ...tool, state: 'input-available' })])).toEqual([])
@@ -32,4 +32,30 @@ it('keeps approvals and follow-ups actionable while hiding automated notices', (
     { type: 'data-injected-input', data: { id: 'n', text: 'Internal', notice: true } },
   )
   expect(botMessages([approval])[0].parts).toEqual(approval.parts.slice(0, 3))
+})
+
+it('waits for an unlabelled turn to finish and skips pre-tool text', () => {
+  const progress = { type: 'text', text: 'Checking', state: 'done' } as const
+  const result = { type: 'text', text: 'Done' } as const
+  const call = { ...tool, state: 'output-available', output: 'ok' } as const
+  expect(botMessages([reply(progress)], 'desktop', true)).toEqual([])
+  expect(botMessages([reply(progress, call)])).toEqual([])
+  expect(botMessages([reply(progress, call, result)])[0].parts).toEqual([result])
+  expect(botMessages([reply(result)])[0].parts).toEqual([result])
+})
+
+it('keeps interactive questions when ordinary commentary is hidden', () => {
+  const question: UIMessage['parts'][number] = { type: 'text', text: 'Which one?', providerMetadata: {
+    runtime: { phase: 'commentary', questions: [{ title: 'Which one?' }] },
+  } }
+  expect(botMessages([reply(question)], 'phone', true)[0].parts).toEqual([question])
+})
+
+it('chooses the last complete text by position even if an earlier block was labelled final', () => {
+  const earlier = { type: 'text', text: 'Starting', providerMetadata: { runtime: { phase: 'final_answer' } } } as const
+  const result = { type: 'text', text: 'First paragraph.\n\nSecond paragraph.' } as const
+  const turn = reply(earlier, result, { type: 'text', text: ' ' },
+    { type: 'text', text: 'Discarded', providerMetadata: { runtime: { superseded: true } } })
+  expect(botMessages([turn], 'desktop', true)).toEqual([])
+  expect(botMessages([turn])[0].parts).toEqual([result])
 })

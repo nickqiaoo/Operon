@@ -53,7 +53,7 @@ import {
   BUILD_FLAVOR_ENV,
   OPERON_BROWSER_CLIENT_PATH_ENV,
 } from '@operon/browser-use'
-import { OPERON_SITE_ADAPTERS_PATH_ENV } from '@operon/site-adapters'
+import { siteAdapterFiles } from '../services/site-adapters-runtime.js'
 import { createRuntimeLogger } from '@operon/agent-runtime'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -118,21 +118,6 @@ const BROWSER_CLIENT_PATH = (() => {
   return BROWSER_USE_PKG_DIR ? path.join(BROWSER_USE_PKG_DIR, 'sdk', 'runtime.ts') : ''
 })()
 
-/** Site adapters package root — trusted import + env path for agent skills. */
-const SITE_ADAPTERS_DIR = (() => {
-  try {
-    const req = createRequire(import.meta.url)
-    return path.dirname(req.resolve('@operon/site-adapters'))
-  } catch {
-    return ''
-  }
-})()
-const SITE_ADAPTERS_ENTRY = PACKAGED_RUNTIME_DIR
-  ? path.join(PACKAGED_RUNTIME_DIR, 'site-adapters.js')
-  : SITE_ADAPTERS_DIR
-    ? path.join(SITE_ADAPTERS_DIR, 'index.ts')
-    : ''
-
 /**
  * `@operon/computer-use` is bundled into Electron's main chunk, so relative
  * `new URL(..., import.meta.url)` expressions inside that package are rewritten
@@ -177,7 +162,6 @@ function trustedModuleSha256(file: string): string {
 const TRUSTED_MODULE_SHA256S = [
   BROWSER_CLIENT_PATH,
   COMPUTER_USE_CLIENT_PATH,
-  SITE_ADAPTERS_ENTRY,
 ]
   .filter((file) => file && existsSync(file))
   .map(trustedModuleSha256)
@@ -311,6 +295,9 @@ function sharedNodeReplKernel(): NodeReplHost {
   // Constructing the service is free and derives the socket path from the pid,
   // so the kernel can be told where the daemon *would* be even while it is off.
   const service = cuaDriverServiceInstance()
+  const adapterPath = getBrowserUseConfig().enabled || getChromeUseConfig().enabled
+    ? siteAdapterFiles().entry
+    : undefined
   sharedKernel = new NodeReplHost({
     // `nodeRepl.env`, which the model reads. Every entry here is a module-level
     // constant, identical for every conversation, which is what makes one
@@ -321,10 +308,12 @@ function sharedNodeReplKernel(): NodeReplHost {
       [BUILD_FLAVOR_ENV]: isDevelopmentProfile() ? 'operon-dev' : OPERON_BUILD_FLAVOR,
       [OPERON_BROWSER_CLIENT_PATH_ENV]: BROWSER_CLIENT_PATH,
       [OPERON_COMPUTER_USE_CLIENT_PATH_ENV]: COMPUTER_USE_CLIENT_PATH,
-      [OPERON_SITE_ADAPTERS_PATH_ENV]: SITE_ADAPTERS_ENTRY,
+      ...(adapterPath ? { OPERON_SITE_ADAPTERS_PATH: adapterPath } : {}),
     },
     // The kernel process's own env, invisible to the model: the import allowlist.
-    processEnv: { NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S: TRUSTED_MODULE_SHA256S },
+    processEnv: {
+      NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S: [TRUSTED_MODULE_SHA256S, adapterPath && trustedModuleSha256(adapterPath)].filter(Boolean).join(','),
+    },
     configStore: createTomlConfigStore(),
     ...(KERNEL_ENTRY ? { kernelEntry: KERNEL_ENTRY, execArgv: KERNEL_EXEC_ARGV } : {}),
     // No `cuSocketPath`/`cuAuthToken`: auth framing was the Swift engine's

@@ -319,10 +319,11 @@ export interface ChannelStorageAdapter {
 
   // Channel CRUD
   createChannel(input: CreateChannelInput): Channel
+  /** Active channels only, including for agent routing. */
   getChannel(id: number): Channel | null
   /** Omit projectId for every project's channels (the global Channels view). */
-  listChannels(projectId?: number): Channel[]
-  deleteChannel(id: number): void
+  listChannels(projectId?: number, archived?: boolean): Channel[]
+  setChannelArchived(id: number, archived: boolean): boolean
 
   // Members
   addMember(channelId: number, agentId: number): ChannelMember

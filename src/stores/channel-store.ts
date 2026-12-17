@@ -3,12 +3,13 @@ import { createContext, useContext } from 'react'
 import { apiOn } from '@/lib/chat-api-context'
 import { queryClient } from '@/lib/query-client'
 import { invalidateBots } from '@/lib/bot-queries'
-import { removeChannelUnread } from '@/lib/channel-queries'
+import { channelUnreadKey, removeChannelUnread } from '@/lib/channel-queries'
 import type { Agent, AgentSessionStatus, Channel, ChannelMember, ChannelMessage, AgentSession, CreateAgentInput } from '@/types/channel'
 
 interface ChannelStore {
   agents: Agent[]
   channels: Channel[]
+  archivedChannels: Channel[]
   activeChannelId: number | null
   threadRootId: number | null
   threadRoots: ChannelMessage[]               // messages with replyCount > 0
@@ -22,7 +23,7 @@ interface ChannelStore {
   loadSessions: (projectId: number | null) => Promise<void>
 
   createChannel: (projectId: number, name: string, description?: string) => Promise<Channel>
-  deleteChannel: (id: number) => Promise<void>
+  setChannelArchived: (id: number, archived: boolean) => Promise<void>
   createAgent: (input: CreateAgentInput) => Promise<Agent>
   updateAgent: (id: number, updates: Partial<Agent>) => Promise<void>
   deleteAgent: (id: number) => Promise<void>
@@ -41,6 +42,7 @@ export function createChannelStore(nodeId?: string, client = queryClient) {
   return create<ChannelStore>((set, get) => ({
       agents: [],
       channels: [],
+      archivedChannels: [],
       activeChannelId: null,
       threadRootId: null,
       threadRoots: [],
@@ -53,8 +55,9 @@ export function createChannelStore(nodeId?: string, client = queryClient) {
       },
 
       loadChannels: async (projectId) => {
-        const { channels } = await api.channelList(projectId)
-        set({ channels })
+        const { channels, archivedChannels = [] } = await api.channelList(projectId)
+        set({ channels, archivedChannels })
+        if (archivedChannels.some(c => c.id === get().activeChannelId)) get().setActiveChannel(null)
       },
 
       loadMembers: async (channelId) => {
@@ -73,14 +76,24 @@ export function createChannelStore(nodeId?: string, client = queryClient) {
         return channel
       },
 
-      deleteChannel: async (id) => {
-        await api.channelDelete(id)
-        // The rail's badge reads the unread cache, not this list.
-        removeChannelUnread(client, id)
-        set((s) => ({
-          channels: s.channels.filter((c) => c.id !== id),
-          activeChannelId: s.activeChannelId === id ? null : s.activeChannelId,
-        }))
+      setChannelArchived: async (id, archived) => {
+        await api.channelSetArchived(id, archived)
+        if (archived) {
+          removeChannelUnread(client, id)
+          if (get().activeChannelId === id) get().setActiveChannel(null)
+        } else {
+          void client.invalidateQueries({ queryKey: channelUnreadKey })
+        }
+        set((s) => {
+          const from = archived ? 'channels' : 'archivedChannels'
+          const to = archived ? 'archivedChannels' : 'channels'
+          const channel = s[from].find(c => c.id === id)
+          if (!channel) return s
+          return {
+            [from]: s[from].filter(c => c.id !== id),
+            [to]: [...s[to], channel].sort((a, b) => a.createdAt - b.createdAt),
+          }
+        })
       },
 
       createAgent: async (input) => {

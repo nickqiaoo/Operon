@@ -183,8 +183,7 @@ export async function createApp(deps: AppDeps) {
       ['Browser Use', () => syncBrowserUseSkill(getBrowserUseConfig().enabled)],
       ['Computer Use', () => syncComputerUseSkill(getComputerUseConfig().enabled)],
       ['Chrome', () => syncChromeUseSkill(getChromeUseConfig().enabled)],
-      // Site-adapter index skill needs Chrome for cookie commands; gate on the same switch.
-      ['Site Adapters', () => syncSiteAdaptersSkill(getChromeUseConfig().enabled)],
+      ['Site Adapters', () => syncSiteAdaptersSkill(getBrowserUseConfig().enabled || getChromeUseConfig().enabled)],
     ] as const) {
       try {
         await sync()

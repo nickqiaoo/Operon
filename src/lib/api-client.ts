@@ -828,7 +828,7 @@ export function createHttpClient(transport: ApiTransport) {
 
   /** `projectId: null` → every project's channels. */
   function channelList(projectId: number | null) {
-    return request<{ channels: Channel[] }>(`/channels${projectQuery(projectId)}`)
+    return request<{ channels: Channel[]; archivedChannels?: Channel[] }>(`/channels${projectQuery(projectId)}`)
   }
 
 
@@ -837,8 +837,8 @@ export function createHttpClient(transport: ApiTransport) {
   }
 
 
-  function channelDelete(id: number) {
-    return request<{ success: boolean }>(`/channels/${id}`, { method: 'DELETE' })
+  function channelSetArchived(id: number, archived: boolean) {
+    return request<{ success: boolean }>(`/channels/${id}/${archived ? 'archive' : 'restore'}`, { method: 'POST' })
   }
 
 
@@ -1239,7 +1239,7 @@ export function createHttpClient(transport: ApiTransport) {
     agentDelete,
     channelList,
     channelCreate,
-    channelDelete,
+    channelSetArchived,
     channelMemberList,
     channelMemberAdd,
     channelMemberRemove,
@@ -1350,7 +1350,7 @@ export const {
   agentDelete,
   channelList,
   channelCreate,
-  channelDelete,
+  channelSetArchived,
   channelMemberList,
   channelMemberAdd,
   channelMemberRemove,

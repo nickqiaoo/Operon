@@ -25,7 +25,6 @@
     "@operon/agent-runtime": "*",
     "@operon/browser-use": "*",
     "@operon/computer-use": "*",
-    "@operon/site-adapters": "*",
     "@types/ws": "^8.18.1",
     "ai": "^7.0.85",
     "better-sqlite3": "13.2.0",

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as runtimeEntry from "./sdk/runtime.ts";
-import { ensureFileTransferAllowed, ensureNavigationAllowed } from "./sdk/security.ts";
+import { confirmSiteWrite, ensureFileTransferAllowed, ensureNavigationAllowed } from "./sdk/security.ts";
 
 interface SecurityHarness {
   readRequirements: ReturnType<typeof vi.fn>;
@@ -57,6 +57,21 @@ afterEach(() => {
 });
 
 describe("Browser runtime security contract", () => {
+  it("rejects bare accepts, automatic review and reused origin grants for site writes", async () => {
+    const { createElicitation } = installSecurityHarness();
+    const confirm = () => confirmSiteWrite("xiaohongshu.publish", { title: "Example" });
+    await expect(confirm()).rejects.toThrow("not confirmed");
+    createElicitation.mockResolvedValueOnce({ action: "accept", _meta: { persist: "always" } });
+    await expect(confirm()).rejects.toThrow("not confirmed");
+    createElicitation.mockResolvedValueOnce({ action: "accept", _meta: { site_write_confirmed: "false" } });
+    await expect(confirm()).rejects.toThrow("not confirmed");
+    createElicitation.mockResolvedValueOnce({ action: "accept", _meta: { site_write_confirmed: true, approvals_reviewer: "auto_review" } });
+    await expect(confirm()).rejects.toThrow("not confirmed");
+    createElicitation.mockResolvedValueOnce({ action: "accept", _meta: { site_write_confirmed: true } });
+    await confirm();
+    expect(createElicitation).toHaveBeenCalledTimes(5);
+  });
+
   it("packaged runtime entry exposes setup only, not raw transport or discovery", () => {
     expect(Object.keys(runtimeEntry).sort()).toEqual(["setupBrowserRuntime"]);
   });

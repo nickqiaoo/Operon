@@ -39,6 +39,29 @@ afterEach(() => {
 })
 
 describe('host approval broker', () => {
+  it('requires a single-use, chat-bound interactive approval for each site write', async () => {
+    const input = { command: 'xiaohongshu.comment', note: 'note-id', text: 'Sample' }
+    const request = { message: 'Confirm write', meta: { tool_name: 'confirm_site_write', tool_params: input } }
+    await expect(requestHostElicitation(42, request)).resolves.toEqual({ action: 'cancel' })
+    const events: RuntimeTextStreamPart[] = []
+    const detach = attachHostApprovalStream(42, part => events.push(part))
+    observeHostApprovalStreamPart(42, {
+      type: 'tool-call', toolCallId: 'outer', toolName: 'operonrepl__js', input: {}, dynamic: true,
+    })
+    const result = requestHostElicitation(42, request)
+    const card = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
+    expect(card.toolCall).toMatchObject({ toolName: 'confirm_site_write', input })
+    expect(card.options?.map(o => o.id)).toEqual(['allow-once', 'reject'])
+    expect(resolveHostApproval(43, card.approvalId, { type: 'allow' })).toBe(false)
+    expect(resolveHostApproval(42, card.approvalId, { type: 'allow-always' })).toBe(false)
+    expect(resolveHostApproval(42, card.approvalId, { type: 'allow', optionId: 'allow-once' })).toBe(true)
+    await expect(result).resolves.toEqual({ action: 'accept', _meta: { site_write_confirmed: true } })
+    expect(resolveHostApproval(42, card.approvalId, { type: 'allow' })).toBe(false)
+    const next = requestHostElicitation(42, request)
+    detach()
+    await expect(next).resolves.toEqual({ action: 'cancel' })
+  })
+
   it('injects an approval into the active stream and resolves a session grant', async () => {
     const events: RuntimeTextStreamPart[] = []
     attachHostApprovalStream(42, (part) => events.push(part))

@@ -66,7 +66,13 @@ afterEach(() => {
 it("distinguishes same-ID bots, filters by host and opens the remote chat on its own node", async () => {
   expect(button("bots-row-7")?.textContent).toContain("Studio")
   expect(button("bots-row-air-7")?.textContent).toContain("Air")
-  expect(button("bots-row-air-7")?.closest("li")?.querySelectorAll("button")).toHaveLength(2)
+  const pin = button("bots-row-air-7")!.closest("li")!.querySelector<HTMLButtonElement>('[aria-label="Pin to sidebar"]')!
+  await act(async () => pin.click())
+  expect(useCoordinatorUiStore.getState().pinnedBots.air).toEqual([7])
+  expect(pin.getAttribute("aria-pressed")).toBe("true")
+  expect(button("bots-row-7")!.closest("li")!.querySelector('[aria-pressed="true"]')).toBeNull()
+  await act(async () => pin.click())
+  expect(useCoordinatorUiStore.getState().pinnedBots.air).toEqual([])
   const filter = button("bots-machine-filter")!
   expect(filter.textContent).toBe("All machines")
   await act(async () => { filter.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true })) })

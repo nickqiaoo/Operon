@@ -1943,7 +1943,7 @@ export class SqliteStorage
   }
 
   getChannel(id: number): Channel | null {
-    const row = this.db.prepare('SELECT * FROM channels WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    const row = this.db.prepare('SELECT * FROM channels WHERE id = ? AND archived_at IS NULL').get(id) as Record<string, unknown> | undefined
     if (!row) return null
     return {
       id: row.id as number,
@@ -1954,12 +1954,11 @@ export class SqliteStorage
     }
   }
 
-  listChannels(projectId?: number): Channel[] {
-    const rows = (
-      projectId === undefined
-        ? this.db.prepare('SELECT * FROM channels ORDER BY created_at ASC').all()
-        : this.db.prepare('SELECT * FROM channels WHERE project_id = ? ORDER BY created_at ASC').all(projectId)
-    ) as Array<Record<string, unknown>>
+  listChannels(projectId?: number, archived = false): Channel[] {
+    const rows = this.db.prepare(
+      `SELECT * FROM channels WHERE (archived_at IS NOT NULL) = ?
+       AND (? IS NULL OR project_id = ?) ORDER BY created_at ASC`,
+    ).all(Number(archived), projectId ?? null, projectId ?? null) as Array<Record<string, unknown>>
     return rows.map(row => ({
       id: row.id as number,
       projectId: row.project_id as number,
@@ -1969,16 +1968,9 @@ export class SqliteStorage
     }))
   }
 
-  deleteChannel(id: number): void {
-    // Revoke current recipients atomically with the stream and its history.
-    this.db.transaction(() => {
-      for (const m of this.listMembers(id)) this.removeMember(id,m.agentId)
-      this.db.prepare('DELETE FROM agent_inbox WHERE message_id IN (SELECT id FROM channel_messages WHERE channel_id=?)').run(id)
-      this.db.prepare('DELETE FROM channel_threads WHERE channel_id = ?').run(id)
-      this.db.prepare('DELETE FROM channel_messages WHERE channel_id = ?').run(id)
-      this.db.prepare('DELETE FROM channel_members WHERE channel_id = ?').run(id)
-      this.db.prepare('DELETE FROM channels WHERE id = ?').run(id)
-    })()
+  setChannelArchived(id: number, archived: boolean): boolean {
+    return this.db.prepare('UPDATE channels SET archived_at = ? WHERE id = ?')
+      .run(archived ? Date.now() : null, id).changes > 0
   }
 
   // ---- Channel: Members ----
@@ -3287,7 +3279,7 @@ export class SqliteStorage
                 (SELECT COUNT(*) FROM (SELECT 1 FROM channel_messages m
                   WHERE m.channel_id = c.id AND m.thread_root_id IS NULL AND m.sender_type = 'agent'
                     AND m.id > c.human_last_read_id LIMIT ?)) AS n
-         FROM channels c`,
+         FROM channels c WHERE c.archived_at IS NULL`,
       )
       .all(UNREAD_CAP) as Array<{ channel_id: number; n: number }>
     const byChannel = new Map<number, ChannelUnread>()
@@ -3307,7 +3299,7 @@ export class SqliteStorage
 
   getChannelUnread(channelId: number): ChannelUnread | null {
     const channel = this.db
-      .prepare('SELECT human_last_read_id FROM channels WHERE id = ?')
+      .prepare('SELECT human_last_read_id FROM channels WHERE id = ? AND archived_at IS NULL')
       .get(channelId) as { human_last_read_id: number } | undefined
     if (!channel) return null
     const { n } = this.db
@@ -3329,7 +3321,7 @@ export class SqliteStorage
                 (SELECT COUNT(*) FROM (SELECT 1 FROM channel_messages m
                   WHERE m.thread_root_id = r.id AND m.sender_type = 'agent'
                     AND m.id > r.human_thread_read_id LIMIT ?)) AS n
-         FROM channel_messages r
+         FROM channel_messages r JOIN channels c ON c.id = r.channel_id AND c.archived_at IS NULL
          WHERE r.thread_root_id IS NULL AND r.reply_count > 0 AND (? IS NULL OR r.channel_id = ?)`,
       )
       .all(UNREAD_CAP, channelId, channelId) as Array<{ channel_id: number; root_id: number; n: number }>

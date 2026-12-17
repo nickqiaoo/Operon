@@ -33,6 +33,7 @@ export interface HostElicitationResult {
   }
   _meta?: {
     persist?: 'session' | 'always'
+    site_write_confirmed?: boolean
     approvals_reviewer?: 'auto_review' | 'guardian_subagent'
   }
 }
@@ -162,6 +163,13 @@ export function rememberComputerUseApproval(
   else setComputerUseCapabilityApproved(approval.capability, true)
 }
 
+const DISPATCH_PREFIX = 'dispatch:'
+const SITE_WRITE_PREFIX = 'site-write:'
+
+export function isHostOnlyApproval(id: string): boolean {
+  return id.startsWith(DISPATCH_PREFIX) || id.startsWith(SITE_WRITE_PREFIX)
+}
+
 const HOST_ONCE = 'allow-once'
 const HOST_SESSION = 'allow-session'
 const HOST_ALWAYS = 'allow-always'
@@ -177,7 +185,7 @@ const HOST_REJECT = 'reject'
  */
 export function hostApprovalOptions(request: HostElicitationRequest): ApprovalOption[] {
   const computerUse = computerUseApproval(request)
-  const persistence = persistenceOf(request)
+  const persistence = asRecord(request.meta)?.tool_name === 'confirm_site_write' ? [] : persistenceOf(request)
   const allowSession = computerUse ? computerUse.allowSession : persistence.includes('session')
   const allowAlways = computerUse ? computerUse.allowAlways : persistence.includes('always')
   const subject = computerUse
@@ -351,12 +359,15 @@ export function requestHostElicitation(
   const stream = streams.get(chatId)
   if (!stream) return Promise.resolve({ action: 'cancel' })
 
-  const approvalId = request.acceptAnswers ? 'dispatch:' + randomUUID() : randomUUID()
+  const siteWrite = asRecord(request.meta)?.tool_name === 'confirm_site_write'
+  const prefix = siteWrite ? SITE_WRITE_PREFIX : request.acceptAnswers ? DISPATCH_PREFIX : ''
+  const approvalId = prefix + randomUUID()
   // Prefer the owning provider call so the approval updates that existing card.
   // When there is none, stand the request up on its own rather than failing
   // closed — an unanswerable prompt reads to the user as "denied" for a
   // decision they were never shown.
-  const owningToolCall = request.form ? undefined : approvalToolCall(stream)
+  // A site write needs its own card showing the exact destination and payload.
+  const owningToolCall = request.form || siteWrite ? undefined : approvalToolCall(stream)
   const ownerAlreadyAwaitingApproval = owningToolCall !== undefined && [...pending.values()].some(
     (approval) => approval.chatId === chatId && approval.toolCallId === owningToolCall.toolCallId,
   )
@@ -409,6 +420,9 @@ export function resolveHostApproval(
 ): boolean {
   const approval = pending.get(approvalId)
   if (!approval || approval.chatId !== chatId) return false
+  const siteWrite = asRecord(approval.request.meta)?.tool_name === 'confirm_site_write'
+  if (siteWrite && decision.type !== 'deny' &&
+    (decision.type !== 'allow' || (decision.optionId !== undefined && decision.optionId !== HOST_ONCE))) return false
   if (decision.type !== 'deny' && approval.request.acceptAnswers) {
     if (decision.type !== 'allow' || !approval.request.acceptAnswers(asRecord(decision.updatedInput?.answers))) return false
   }
@@ -429,7 +443,7 @@ export function resolveHostApproval(
   const persist = option?.id === HOST_ALWAYS ? 'always' : 'session'
   rememberComputerUseApproval(chatId, approval.request, persist)
   closeSynthesizedCall(approval, 'allow')
-  approval.resolve({ action: 'accept', _meta: { persist } })
+  approval.resolve({ action: 'accept', _meta: siteWrite ? { site_write_confirmed: true } : { persist } })
   return true
 }
 

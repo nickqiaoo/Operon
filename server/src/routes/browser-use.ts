@@ -20,6 +20,8 @@ import fs from 'node:fs'
 import { getOperonHome } from '../../../shared/operon-home.js'
 import path from 'node:path'
 import { getBrowserUseConfig, updateBrowserUseConfig } from '../services/browser-use-config.js'
+import { syncSiteAdaptersSkill } from '../services/site-adapters-skill.js'
+import { getChromeUseConfig } from '../services/chrome-use-config.js'
 import { syncBrowserUseSkill } from '../services/browser-use-skill.js'
 import { disposeAllNodeReplSessions } from './node-repl-mcp.js'
 
@@ -169,6 +171,7 @@ export function browserUseRoutes() {
     if (typeof enabled !== 'boolean') return c.json({ error: 'enabled must be a boolean' }, 400)
     try {
       await syncBrowserUseSkill(enabled)
+      await syncSiteAdaptersSkill(enabled || getChromeUseConfig().enabled)
       updateBrowserUseConfig({ enabled })
       if (!enabled) await disposeAllNodeReplSessions()
       logger.info(`browser use ${enabled ? 'enabled' : 'disabled'}`)

@@ -60,7 +60,6 @@ vi.mock('@operon/computer-use', () => {
   }
 })
 vi.mock('@operon/browser-use', () => ({ OPERON_BUILD_FLAVOR: 'dev', BUILD_FLAVOR_ENV: 'F', OPERON_BROWSER_CLIENT_PATH_ENV: 'B' }))
-vi.mock('@operon/site-adapters', () => ({ OPERON_SITE_ADAPTERS_PATH_ENV: 'S' }))
 vi.mock('../services/browser-use-config.js', () => ({ getBrowserUseConfig: () => ({ enabled: true }) }))
 vi.mock('../services/computer-use-config.js', () => ({ getComputerUseConfig: () => ({ enabled: false }) }))
 vi.mock('../services/chrome-use-config.js', () => ({ getChromeUseConfig: () => ({ enabled: false }) }))

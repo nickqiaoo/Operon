@@ -5,7 +5,7 @@ import { BotStatusAvatar, BotStatusLabel } from "./BotPresence"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState } from "react"
 import { useIntl } from "react-intl"
-import { Pin, PinOff, Pencil, Trash2 } from "lucide-react"
+import { ArrowUpToLine, GripVertical, Pin, PinOff, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import type { Agent } from "@/types/channel"
 import { Directory, DirectoryRow, useBotDirectory, useDirectoryMachines, type DirectoryMachine } from "@/components/coordinator/Directory"
@@ -14,7 +14,10 @@ import { AgentManageDialog } from "@/components/channel/AgentManageDialog"
 import { ProviderIcon } from "@/components/icons/ProviderLabel"
 import { useBotPins, botRole, invalidateBots } from "@/lib/bot-queries"
 import { useModelDisplayName } from "@/lib/provider-queries"
-import { nodeKeyOf } from "@/lib/chat-ref"
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { Button } from "@/components/ui/button"
 import { ChannelScope } from "@/components/channel/ChannelScope"
 import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
 import { apiOn } from "@/lib/chat-api-context"
@@ -48,29 +51,46 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
   const order = useCoordinatorUiStore(s => s.pinOrder)
   useNativeShellOverlay(mobile && form != null, { fullscreen: true })
   const filter = query.trim().toLowerCase()
-  const rows = bots
-    .filter(({ bot, source }) => matches(source.nodeId) && (!filter ||
-      [bot.name, bot.instructions, source.label].some(value => value.toLowerCase().includes(filter))))
-    .sort((a, b) => botPriority(a.source) - botPriority(b.source)
+  const botOrder = useCoordinatorUiStore(s => s.botOrder)
+  const setBotOrder = useCoordinatorUiStore(s => s.setBotOrder)
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const rank = new Map(botOrder.map((key, i) => [key, i]))
+  const all = bots
+    .map(({ bot, source }) => ({ bot, source, key: machineStorageKey(source.nodeId) + ":" + bot.id }))
+    .sort((a, b) => (rank.get(a.key) ?? rank.size) - (rank.get(b.key) ?? rank.size)
+      || botPriority(a.source) - botPriority(b.source)
       || a.bot.name.localeCompare(b.bot.name) || a.source.label.localeCompare(b.source.label))
-  const pins = mobile && !filter ? rows.flatMap(({bot, source}) => {
-    const node = machineStorageKey(source.nodeId)
-    if (!pinned[node]?.includes(bot.id)) return []
-    const key = node + ":" + bot.id
-    return [{ bot, source, key, index: order.indexOf(key) }]
-  }).sort((a,b) => a.index - b.index) : []
+  const rows = all.filter(({ bot, source }) => matches(source.nodeId) && (!filter ||
+    [bot.name, bot.instructions, source.label].some(value => value.toLowerCase().includes(filter))))
+  const pins = mobile && !filter ? rows
+    .filter(({ bot, source }) => pinned[machineStorageKey(source.nodeId)]?.includes(bot.id))
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)) : []
+  function moveBot(from: string, to: string) {
+    // Retain positions for machines that have not loaded yet.
+    const keys = [...botOrder, ...all.map(row => row.key).filter(key => !rank.has(key))]
+    const start = keys.indexOf(from)
+    const end = keys.indexOf(to)
+    if (start >= 0 && end >= 0 && start !== end) setBotOrder(arrayMove(keys, start, end))
+  }
   const title = intl.formatMessage({ id: "sidebar.bots", defaultMessage: "Bots" })
   const searchLabel = intl.formatMessage({ id: "bots.search", defaultMessage: "Search bots" })
   const newLabel = intl.formatMessage({ id: "bots.new", defaultMessage: "New bot" })
 
   return (
-    <>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => {
+      if (over) moveBot(String(active.id), String(over.id))
+    }}>
       <BotFormDialog form={form} onClose={() => setForm(null)} />
       <Directory mobile={mobile} kind="bots" title={title} query={query} onSearch={setQuery} searchLabel={searchLabel} machines={{ ...directory, machines: sources }}
         newLabel={newLabel} onCreate={() => setForm({ kind: "create", nodeId: directory.selected === "all" ? undefined : directory.selected })} count={rows.length}
         loading={directory.discovering || loading}
         error={!multiple && queries[0].isLoadingError ? intl.formatMessage({ id: "bots.loadFailed", defaultMessage: "Could not load bots" }) : undefined}
-        filters={null}
+        filters={botOrder.length > 0 && <button type="button" className="hover:text-foreground" onClick={() => setBotOrder([])}>
+          {intl.formatMessage({ id: "bots.resetOrder", defaultMessage: "Reset order" })}
+        </button>}
         empty={bots.length ? undefined : {
           icon: <BotAvatar bot="headphones" className="size-24" />,
           title: intl.formatMessage({ id: "bots.empty.title", defaultMessage: "Create a bot" }),
@@ -85,17 +105,28 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
             {multiple && <span className="max-w-full truncate text-xs text-muted-foreground">{source.label}</span>}
           </button>)}
         </li>}
-        {rows.map(({ bot, source }) => <BotRow key={nodeKeyOf(source.nodeId) + ":" + bot.id} bot={bot} machine={multiple ? source : undefined}
-          onOpen={() => openBotHome(bot.id, source.nodeId)} onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />)}
+        <SortableContext items={rows.map(row => row.key)} strategy={verticalListSortingStrategy}>
+          {rows.map(({ bot, source, key }) => <BotRow key={key} rowKey={key} bot={bot} machine={multiple ? source : undefined}
+            sortable={rows.length > 1} onMoveToTop={key === all[0].key ? undefined : () => moveBot(key, all[0].key)}
+            onOpen={() => openBotHome(bot.id, source.nodeId)} onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />)}
+        </SortableContext>
       </Directory>
-    </>
+    </DndContext>
   )
 }
 
-function BotRow({ bot, machine, onOpen, onEdit }: { bot: Agent; machine?: DirectoryMachine & { chatUnsupported: boolean }; onOpen: () => void; onEdit: () => void }) {
+function BotRow({ bot, machine, rowKey, sortable, onMoveToTop, onOpen, onEdit }: {
+  bot: Agent; machine?: DirectoryMachine & { chatUnsupported: boolean }; rowKey: string; sortable: boolean
+  onMoveToTop?: () => void; onOpen: () => void; onEdit: () => void
+}) {
   const intl = useIntl()
   const { ids, setPinned } = useBotPins(machine?.nodeId)
   const pinned = ids.includes(bot.id)
+  const togglePin = () => setPinned(bot.id, !pinned)
+  const pinLabel = pinned ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
+    : intl.formatMessage({ id: "bots.pin", defaultMessage: "Pin to sidebar" })
+  const dragLabel = intl.formatMessage({ id: "bots.reorder", defaultMessage: "Reorder {name}" }, { name: bot.name })
+  const drag = useSortable({ id: rowKey, disabled: !sortable })
   const modelName = useModelDisplayName(bot.provider, bot.model, machine?.nodeId)
   const status = machine && !machine.online
     ? intl.formatMessage({ id: "sidebar.agents.offline", defaultMessage: "Offline" })
@@ -114,12 +145,28 @@ function BotRow({ bot, machine, onOpen, onEdit }: { bot: Agent; machine?: Direct
   }
   return (
     <DirectoryRow name={bot.name} testId={`bots-row-${machine?.nodeId ? machine.nodeId + "-" : ""}${bot.id}`}
+      rowProps={{ ref: drag.setNodeRef, style: {
+        transform: CSS.Translate.toString(drag.transform && { ...drag.transform, x: 0 }), transition: drag.transition,
+        ...(drag.isDragging && { position: "relative", zIndex: 1, background: "var(--background)" }),
+      } }}
+      leading={sortable && <button type="button" ref={drag.setActivatorNodeRef} {...drag.attributes} {...drag.listeners}
+        title={dragLabel} aria-label={dragLabel}
+        className="flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 hover:text-foreground active:cursor-grabbing">
+        <GripVertical className="size-4" />
+      </button>}
+      actions={<Button variant="ghost" size="icon" title={pinLabel} aria-label={pinLabel} aria-pressed={pinned}
+        onClick={togglePin} className="size-9 shrink-0 rounded-md text-muted-foreground hover:text-foreground aria-pressed:text-tint sm:size-7">
+        <Pin className="size-4" fill={pinned ? "currentColor" : "none"} />
+      </Button>}
       onOpen={onOpen} disabled={machine?.online === false} menu={machine?.online !== false && <>
-      <DropdownMenuItem onSelect={() => setPinned(bot.id, !pinned)} data-testid="bot-pin">
+      <DropdownMenuItem onSelect={togglePin} data-testid="bot-pin">
         {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
-        {pinned ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
-          : intl.formatMessage({ id: "bots.pin", defaultMessage: "Pin to sidebar" })}
+        {pinLabel}
       </DropdownMenuItem>
+      {onMoveToTop && <DropdownMenuItem onSelect={onMoveToTop}>
+        <ArrowUpToLine className="size-4" />
+        {intl.formatMessage({ id: "bots.moveToTop", defaultMessage: "Move to top" })}
+      </DropdownMenuItem>}
       <DropdownMenuItem onSelect={onEdit}>
         <Pencil className="size-4" />
         {intl.formatMessage({ id: "bots.edit", defaultMessage: "Edit bot" })}

@@ -15,7 +15,7 @@ import { reviewPendingChat } from "./bot-input"
 import { watchChatStatus } from "./chat-status-events"
 import { delegationMachinesQuery } from "./delegation-queries"
 import { subscribeEvents } from "./event-stream"
-import { inboxKeys } from "./inbox-queries"
+import { inboxKeys, inboxUnreadQuery } from "./inbox-queries"
 import { chatHistoryKeys } from "./chat-queries"
 import { findWorkspace } from "./workspace-nav"
 import { buildActiveEntries, unreadNotificationIds, type ActiveEntry } from "./active-conversations"
@@ -99,9 +99,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
   const pending = useChatPendingInputStore(s => s.pendingByChat)
   const running = useChatRunningStore(s => s.turns)
   const unread = useQueries({ queries: peers.map(({ nodeId, online }) => ({
-    queryKey: unreadKey(nodeId),
-    queryFn: async () => (await apiOn(nodeId).inboxList({ unreadOnly: true, limit: 100 })).notifications,
-    enabled: online && !isError, retry: false, staleTime: 15_000, refetchInterval: 60_000,
+    ...inboxUnreadQuery(nodeId), enabled: online && !isError, refetchInterval: 60_000,
   })) })
   const recent = useQueries({ queries: peers.flatMap(({ nodeId, online }) => Array.from({ length: pages }, (_, page) => ({
     queryKey: [...onNode(chatHistoryKeys.recent(), nodeId), page],

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
-import { useChatApi } from './chat-api-context'
+import { apiOn, onNode, useChatApi } from './chat-api-context'
 import { api } from './api'
 import type { InboxEvent, Notification } from '@/types/notification'
 
@@ -27,12 +27,17 @@ export function useInboxChatApprovals(chatId: number, version: number) {
 }
 
 /** Kept current by `applyInboxEventToUnread` from the inbox stream; refetched on focus to heal a dropped stream. */
+export function inboxUnreadQuery(nodeId?: string) {
+  return {
+    queryKey: onNode(inboxKeys.unread(), nodeId),
+    queryFn: async () => (await apiOn(nodeId).inboxList({ unreadOnly: true, limit: UNREAD_LIMIT })).notifications,
+    staleTime: nodeId ? 15_000 : 30_000,
+    ...(nodeId && { retry: false }),
+  }
+}
+
 export function useInboxUnread() {
-  return useQuery({
-    queryKey: inboxKeys.unread(),
-    queryFn: async () => (await api.inboxList({ unreadOnly: true, limit: UNREAD_LIMIT })).notifications,
-    staleTime: 30_000,
-  })
+  return useQuery(inboxUnreadQuery())
 }
 
 /** Fold one live inbox event into the cached unread list, so it changes without a refetch. */

@@ -117,7 +117,7 @@ export class CoordinatorStore {
     if (owner?.kind !== 'bot') throw new CoordinatorError('bot_unavailable', 404)
     this.bot(owner.botId)
     return this.db.prepare(`SELECT c.id, c.name, c.project_id projectId FROM channels c
-      JOIN channel_members m ON c.id = m.channel_id WHERE m.agent_id = ? ORDER BY c.name COLLATE NOCASE`)
+      JOIN channel_members m ON c.id = m.channel_id WHERE m.agent_id = ? AND c.archived_at IS NULL ORDER BY c.name COLLATE NOCASE`)
       .all(owner.botId) as import('@shared/coordinators').BotChannel[]
   }
 
