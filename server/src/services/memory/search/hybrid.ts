@@ -13,6 +13,7 @@
 import type { MemoryEngine, MemoryReadFilter, KeywordHit, VectorHit } from '../engine.js'
 import { normalizeSlugKey } from '../engine.js'
 import type { MemoryPageResult, MemoryTimelineEntry, MemoryType } from '../types.js'
+import { getEmbeddingConfig } from '../../vector/embeddings.js'
 import { getLocalLLM } from '../../vector/local-llm.js'
 
 export interface MemorySearchOpts {
@@ -80,7 +81,7 @@ export async function memorySearch(
   const [pageHitsRaw, timelineHitsRaw, vectorHitsRaw] = await Promise.all([
     Promise.resolve(timeBounded ? [] : engine.searchPageFTS(query, types, perSource, filter)),
     Promise.resolve(engine.searchTimelineFTS(query, types, perSource, filter)),
-    engine.searchVector(query, types, perSource, filter),
+    getEmbeddingConfig().enabled ? engine.searchVector(query, types, perSource, filter) : [],
   ])
 
   // Single-source relevance gate, applied BEFORE fusion: RRF only ranks, so a
@@ -268,6 +269,15 @@ async function rerankResults(
   if (results.length <= 1) return results.slice(0, limit)
 
   const boosts = computeEntityBoosts(results, queryEntities, opts.entityBoostWeight)
+  // Keyword searches can produce multiple candidates even with embeddings off.
+  // Recheck after the asynchronous vector lookup in case the user disabled it.
+  const fusionOrder = () => results
+    .map((result, i) => ({ result, boost: boosts[i] ?? 0 }))
+    .sort((a, b) => b.boost - a.boost)
+    .slice(0, limit)
+    .map((x) => x.result)
+  if (!getEmbeddingConfig().enabled) return fusionOrder()
+
   const floor = opts.rerankFloor ?? 0
   const docs = results.map((r, i) => ({
     id: String(i),
@@ -292,13 +302,7 @@ async function rerankResults(
       .map((x) => ({ ...x.result, score: x.score }))
   } catch (err) {
     console.warn('[memory] rerank unavailable, using fusion order:', err)
-    // Degraded path: keep fusion order but float entity-mentioning results up.
-    // Stable sort — equal boosts (the common case) preserve the fusion order.
-    return results
-      .map((result, i) => ({ result, i, boost: boosts[i] ?? 0 }))
-      .sort((a, b) => b.boost - a.boost || a.i - b.i)
-      .slice(0, limit)
-      .map((x) => x.result)
+    return fusionOrder()
   }
 }
 

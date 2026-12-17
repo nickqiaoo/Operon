@@ -230,10 +230,11 @@ export function useLocationLabel() {
 }
 
 /** One line per conversation, to keep the list short; the project and workspace are in its tooltip. */
-function ActiveRow({ entry, current, location, view, onOpen }: {
+function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
   entry: ActiveEntry
   current: boolean
   location: string
+  showMachine?: boolean
   view: "recent" | "focus"
   onOpen: (entry: ActiveEntry) => void
 }) {
@@ -271,7 +272,10 @@ function ActiveRow({ entry, current, location, view, onOpen }: {
         {title}
       </span>
       {view === "focus" ? location && (
-        <span className="max-w-[40%] shrink-0 truncate text-[11px] text-muted-foreground/60">
+        <span className={cn(
+          "shrink-0 truncate text-[11px] text-muted-foreground/60",
+          showMachine ? "max-w-[22%]" : "max-w-[40%]",
+        )}>
           {location.split(" / ")[0]}
         </span>
       ) : wantsYou && entry.at > 0 && (
@@ -444,7 +448,7 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
     const location = focus.multiple ? entry.machine ?? "" : locationOf(entry)
     return (
       <div key={entry.key} className="flex min-w-0 items-center gap-0.5">
-        <ActiveRow entry={entry} location={location} view="focus" current={isCurrent(entry)} onOpen={handleOpen} />
+        <ActiveRow entry={entry} location={location} showMachine={focus.multiple} view="focus" current={isCurrent(entry)} onOpen={handleOpen} />
         {reviewable && entry.group === "needs" && !entry.offline && entry.chatId != null && (
           <FocusApproval entry={entry} chatId={entry.chatId} title={activeEntryTitle(entry, intl)}
             onOpen={() => void handleOpen(entry)} />

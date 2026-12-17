@@ -56,10 +56,10 @@ function extractAntigravityModels(
   // A stale preference (a model id that no longer exists) must not survive as the
   // label: it would name a model the agent cannot select.
 
-  return { models: resolved, currentModelId }
+  return { models: resolved, currentModelId, ...(models.length ? {} : { fallback: true }) }
 }
 
-/** macOS system proxy, read once per process. `null` once we know there is none. */
+/** Share concurrent reads only. A network change can enable or replace the proxy. */
 let cachedSystemProxy: Promise<string | null> | undefined
 const execFileAsync = promisify(execFile)
 
@@ -94,7 +94,7 @@ async function patchAntigravityEnv(env: Record<string, string>): Promise<Record<
   const alreadySet = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy']
   if (alreadySet.some((key) => env[key]?.trim())) return env
 
-  cachedSystemProxy ??= readMacSystemHttpsProxy()
+  cachedSystemProxy ??= readMacSystemHttpsProxy().finally(() => { cachedSystemProxy = undefined })
   const proxy = await cachedSystemProxy
   if (!proxy) return env
   // The commands the agent runs inherit this; keep local servers off the proxy.

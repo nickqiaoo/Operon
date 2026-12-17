@@ -51,13 +51,10 @@ jobs:
         if: matrix.suite == 'App'
         run: npm run prepare:open-artifacts
 
-      - name: Rebuild better-sqlite3 for system Node
-        if: matrix.suite == 'App'
-        run: npm rebuild better-sqlite3
-
       - name: Run application tests
         if: matrix.suite == 'App'
         run: |
+          node --test native/electron/runtime.test.mjs cloudflare/electron-runtime/worker.test.mjs
           read -ra chrome_tests <<< "$REAL_CHROME_TESTS"
           exclude=()
           for file in "${chrome_tests[@]}"; do
@@ -124,10 +121,6 @@ jobs:
         run: npm ci
         env:
           SKIP_ELECTRON_REBUILD: '1'
-
-      # The test server runs under system Node, not Electron.
-      - name: Rebuild better-sqlite3 for system Node
-        run: npm rebuild better-sqlite3
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium

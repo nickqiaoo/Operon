@@ -1,3 +1,4 @@
+import { SessionIdEvents } from '../../session-id.js'
 import { QueuedFollowup } from '../../queued-followup.js'
 import { randomUUID } from 'node:crypto'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
@@ -200,6 +201,8 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   /** Releases this session's hold on the shared agent process. */
   private connectionLease: (() => void) | null = null
   private canCloseSession = false
+  private readonly sessionIds = new SessionIdEvents()
+  readonly onSessionId = this.sessionIds.subscribe
   private sessionId: string | undefined
   private initPromise: Promise<void> | null = null
   private activeTurn: ActiveTurn | null = null
@@ -702,6 +705,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
         ...this.sessionInstructions(lease.initialize),
       })
       this.sessionId = newSession.sessionId
+      this.sessionIds.emit(this.sessionId)
       this.updateConfigOptions(newSession.configOptions)
       this.unregisterSession = connection.registerSession(this.sessionId, sessionCallbacks)
       this.logger.info(`${this.config.label} session created: ${this.sessionId}`)

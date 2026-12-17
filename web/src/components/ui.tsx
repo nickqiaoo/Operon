@@ -219,7 +219,7 @@ const AGENT_COLORS: Record<string, string> = {
   Copilot: '#2f81f7',
 }
 
-/** Coloured initial avatar, the way agents appear on the board and in the assistant. */
+/** Coloured initial avatar, the way agents appear on the board and in chats. */
 export function AgentAvatar({ name, size = 20 }: { name: string; size?: number }) {
   return (
     <span

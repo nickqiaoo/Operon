@@ -233,7 +233,7 @@ export class CoordinatorService {
     const { store, nodeId } = this
     const owner = store.owner(chatId)
     if (!owner) throw new CoordinatorError('coordinator_not_found', 404)
-    const sourceLabels = new Map<number, string>()
+    const scopedSources = new Map<number, Pick<WorkItem, 'sourceLabel' | 'channelConversation'>>()
     const byChat = new Map<number, ResourceRef[]>()
     const add = (id: number, source: ResourceRef) => {
       const refs = byChat.get(id) ?? []
@@ -277,7 +277,12 @@ export class CoordinatorService {
           add(binding.id, { nodeId, kind: 'task', id: task.id })
         }
         const label = binding.scopeKind === 'app' ? store.storage.getChannel(Number(binding.scopeKey))?.name : binding.scopeDisplayName
-        if (label) sourceLabels.set(binding.id, binding.scopeKind === 'app' ? '#' + label : label)
+        const channelConversation = binding.scopeKind === 'app' || binding.scopeKind === 'thread' ||
+          ((binding.scopeKind === 'slack' || binding.scopeKind === 'telegram') && binding.channelKind === 'channel')
+        scopedSources.set(binding.id, {
+          sourceLabel: label && binding.scopeKind === 'app' ? '#' + label : label ?? undefined,
+          channelConversation,
+        })
         add(binding.id, bot)
       }
     }
@@ -294,9 +299,9 @@ export class CoordinatorService {
       const allowed = this.allowed(chatId, id, meta, link, !archived && (owner.kind === 'bot' || !!link))
       const parentId = meta.metadata?.externalAgent?.parentChatId
       const parent = owner.kind === 'bot' && parentId ? store.owner(parentId) : undefined
-      const sourceLabel = parent?.kind === 'project' ? store.get(nodeId, parent.logicalProjectId).name : sourceLabels.get(id)
+      const source = parent?.kind === 'project' ? { sourceLabel: store.get(nodeId, parent.logicalProjectId).name } : scopedSources.get(id)
       const dispatchedByBot = owner.kind === 'bot' && view && !view.worker && ownedBy(view, chatId)
-      items.push({ ...(dispatchedByBot && { dispatchedByBot }), worker: view?.worker, summary: view?.lastTurn?.summary, ...(link && threadDelivery(store, link.linkId, id, turn.active)), sourceLabel, chat: { nodeId, chatId: id }, title: view?.description || meta.title || 'Conversation',
+      items.push({ ...(dispatchedByBot && { dispatchedByBot }), worker: view?.worker, summary: view?.lastTurn?.summary, ...(link && threadDelivery(store, link.linkId, id, turn.active)), ...source, chat: { nodeId, chatId: id }, title: view?.description || meta.title || 'Conversation',
         workspaceId: meta.workspaceId, providerId: meta.providerId, model: meta.model,
         botId: view?.botId ?? sources.find(s => s.kind === 'bot')?.id, turnId: turn.turnId ?? view?.turnId,
         state, observedAt: meta.updatedAt, allowed, sources, linkId: link?.linkId,

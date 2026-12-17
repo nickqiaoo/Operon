@@ -17,7 +17,9 @@ const rl = require('readline').createInterface({ input: process.stdin })
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 let pending = null
 process.on('SIGUSR2', () => {
-  if (pending !== null) send({ jsonrpc: '2.0', id: pending, result: { sessionId: 's1' } })
+  if (pending !== null) send({ jsonrpc: '2.0', id: pending, result: { sessionId: 's1', ...(process.env.LATE_MODELS ? {
+    configOptions: [{ id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: 'live', options: [{ value: 'live', name: 'Live' }] }]
+  } : {}) } })
 })
 rl.on('line', (line) => {
   const m = JSON.parse(line)
@@ -106,6 +108,23 @@ describe('probeAcpModels sign-in parking', () => {
     // Park it too, so afterEach's dispose reaps it.
     await vi.advanceTimersByTimeAsync(12000)
     await third
+  })
+
+  it('uses a model list that arrived after the timeout on the next retry', async () => {
+    ctx = createRuntimeContext({
+      resolveBinary: () => process.execPath,
+      env: () => ({ MARKER: marker, LATE_MODELS: '1' }),
+    })
+    const first = probeAcpModels(ctx, config)
+    await until(() => pids().length === 1)
+    const [pid] = pids()
+    await vi.advanceTimersByTimeAsync(12000)
+    expect((await first).session).toBeNull()
+    process.kill(pid, 'SIGUSR2')
+    await until(() => !isAlive(pid))
+    const result = await probeAcpModels(ctx, config)
+    expect(result.session?.configOptions?.[0].currentValue).toBe('live')
+    expect(pids()).toHaveLength(1)
   })
 
   it('kills a parked probe when the runtime is disposed', async () => {

@@ -69,11 +69,6 @@ export function callCatalogTool(
   })
 }
 
-export function probeCatalogGrant(target: Target) {
-  // Explicit sign-in checks must reach the provider, even with a warm inventory.
-  return host.probe(server(target))
-}
-
 export function appClassification(target: Target) {
   return host.isApp(server(target))
 }

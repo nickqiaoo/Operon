@@ -10,12 +10,13 @@ import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChromeNativeHost } from "./ChromeNativeHost.ts";
 import { decodeFrames, encodeFrame } from "./wire.ts";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
+  vi.useRealTimers();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -338,6 +339,31 @@ describe("ChromeNativeHost", () => {
     const { host, socketPath } = await startHost();
     await host.close();
     await expect(connectClient(socketPath)).rejects.toThrow();
+  });
+
+  it.each([true, false])("rechecks a silent host after the discovery client leaves (answers: %s)", async (answers) => {
+    const { extension, socketPath, errors } = await startHost();
+    const client = await connectClient(socketPath);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    client.send({ jsonrpc: "2.0", id: 1, method: "getInfo" });
+    await extension.next(1);
+    client.socket.destroy();
+    extension.send({ jsonrpc: "2.0", method: "heartbeat" });
+    vi.advanceTimersByTime(10_000);
+    const check = extension.received[1];
+    expect(check?.method).toBe("getInfo");
+    if (answers) extension.send({ jsonrpc: "2.0", id: check.id, result: { type: "extension" } });
+    vi.advanceTimersByTime(10_000);
+    vi.useRealTimers();
+    await expect.poll(() => existsSync(socketPath)).toBe(answers);
+    expect(errors).toHaveLength(answers ? 0 : 1);
+  });
+
+  it("closes the relay on a failed native write", async () => {
+    const { extension, socketPath, errors } = await startHost();
+    extension.stdout.destroy(new Error("broken native pipe"));
+    await expect.poll(() => existsSync(socketPath)).toBe(false);
+    expect(errors[0]?.message).toBe("broken native pipe");
   });
 
   it("shuts down when Chrome closes the pipe", async () => {

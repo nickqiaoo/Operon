@@ -2,7 +2,7 @@
 
 ## What is it
 
-Operon has two GitHub connections: the **GitHub App** for task pull requests and review-comment steering, and your local **GitHub CLI** login for pull requests opened from the review toolbar or [Assistant](assistant).
+Operon has two GitHub connections: the **GitHub App** for task pull requests and review-comment steering, and your local **GitHub CLI** login for pull requests opened from the review toolbar or a [Project](projects) thread.
 
 Both are shown in **Settings > GitHub**. They are separate connections; an App installation does not sign you in to `gh`.
 
@@ -32,7 +32,7 @@ After reviewing your changes:
 3. Confirm creation. Operon prepares the branch, commits pending changes when needed, pushes it, and opens the PR using `gh`.
 4. Open the returned PR URL to review it on GitHub.
 
-You can also ask Assistant to check PR status or create a PR in a selected workspace. Creating one can commit and push changes, so request it when the work is ready to share.
+You can also ask a Project thread to push its branch and open a PR; the project's **Pull requests** tab then tracks its checks and reviews. Creating one can commit and push changes, so request it when the work is ready to share.
 
 ## Removing it
 

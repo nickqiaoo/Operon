@@ -11,20 +11,20 @@ export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<D
   return messages.flatMap(message => {
     if (message.role === 'user') return isAutomatedUserMessage(message) ? [] : [{ ...message, botBubble }]
     if (message.role !== 'assistant') return []
-    // Providers without explicit phases may put progress text before tool calls.
-    let lastTool = -1
-    message.parts.forEach((part, index) => { if (isToolPart(part)) lastTool = index })
-    const parts = message.parts.filter((part, index) => {
+    // Keep each text block in place even when its phase arrives at text-end.
+    const parts = message.parts.filter(part => {
       if (isSupersededPart(part)) return false
-      if (part.type === 'text') {
-        const runtime = part.providerMetadata?.runtime
-        return !!runtime?.questions || (!!part.text.trim() && (runtime?.phase === 'final_answer' ||
-          (index > lastTool && runtime?.phase !== 'commentary')))
-      }
+      if (part.type === 'text') return !!part.text.trim() || !!part.providerMetadata?.runtime?.questions
       if (getInjectedInput(part) || part.type === 'data-approval-options') return true
       return isToolPart(part) && 'state' in part && part.state === 'approval-requested'
     })
     if (!parts.some(part => part.type !== 'data-approval-options')) return []
-    return [{ ...message, parts, botBubble, browserUrls: shownBrowserUrls(message.parts) }]
+    const last = parts.at(-1)
+    const runtime = last?.type === 'text' ? last.providerMetadata?.runtime : undefined
+    const phase = runtime?.phase
+    const progress = last?.type === 'text' && last.state !== 'streaming' && !runtime?.questions &&
+      (phase === 'commentary' || phase === 'partial_answer' ||
+        (!phase && message.parts.slice(message.parts.lastIndexOf(last) + 1).some(isToolPart)))
+    return [{ ...message, parts, botBubble, botProgress: progress, browserUrls: shownBrowserUrls(message.parts) }]
   })
 }

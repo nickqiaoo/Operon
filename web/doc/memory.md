@@ -2,7 +2,7 @@
 
 ## What is it
 
-Memory gives agents long-term context about you and your projects: preferences, people, decisions, and past work that can be recalled across conversations. It is separate from [Assistant](assistant)'s editable profile memory and daily notes.
+Memory gives agents long-term context about you and your projects: preferences, people, decisions, and past work that can be recalled across conversations. It is separate from each [Bot](bots)'s own `memory.md` and daily notes.
 
 Memory is available in builds that include it. If **Settings > Memory** is absent, this library is not enabled in that build.
 

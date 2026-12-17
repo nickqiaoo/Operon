@@ -25,9 +25,15 @@ Pairing is required once per browser profile or native installation. Removing br
 
 ## Using it on your phone
 
-The phone layout has **Chats**, **Assistant**, **Channel**, **Changes**, and **More** tabs. Switch projects and workspaces to continue chats, follow task activity, and review diffs. **More** includes files, schedules, and settings.
+The phone layout has five tabs: **Focus**, **Chats**, **Projects**, **Bots**, and **Board**.
 
-**Assistant** shares the desktop's conversation, Activity, Audit, Schedule, and Profile. Open a coding card to continue in its workspace chat, or answer supported questions and approvals on the card. The Inbox collects work needing attention; native apps can receive push notifications when allowed.
+- **Focus** — what needs you across all your machines (approvals, questions, dispatch forms), then recent work. Answer approvals and dispatch forms right there.
+- **Chats** — the current workspace's chats, with New chat, Files, Changes and Spec.
+- **Projects** — projects from every machine; open the main chat, its threads or its Context.
+- **Bots** — pinned and all Bots; open a private chat, Activity or Details.
+- **Board** — tasks and Channels.
+
+Native apps can receive push notifications for work that needs attention when allowed.
 
 ## End-to-end encryption
 

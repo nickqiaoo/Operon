@@ -2,7 +2,7 @@
 
 ## What is Operon
 
-Operon is a macOS desktop application for working with AI agents and a personal Assistant. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and Operon Agent (powered by the built-in Agent Harness) share one interface. Assistant helps with everyday tasks and coordinates work across your projects.
+Operon is a macOS desktop application for working with AI agents. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and Operon Agent (powered by the built-in Agent Harness) share one interface. Projects plan work and run it in parallel threads on any of your machines; Bots are reusable roles you can chat with, schedule, and reach from Slack or Telegram.
 
 ## Installation
 
@@ -30,13 +30,13 @@ For Antigravity, install the `agy` CLI and check sign-in in **Settings > Antigra
 3. Type your message and press Enter.
 4. The AI responds in real-time with streaming output.
 
-When the AI needs to read files, write code, or run commands, it will use tools. Depending on your permission mode, you may see an approval request. The available choices depend on the agent and tool; pending requests also appear in the Inbox.
+When the AI needs to read files, write code, or run commands, it will use tools. Depending on your permission mode, you may see an approval request. The available choices depend on the agent and tool; pending requests also appear in Focus.
 
 ## Interface Overview
 
 The window is organized around a left sidebar and a central work area, plus two collapsible panels you open as needed:
 
-- **Left Sidebar** — Workspaces list, Assistant and Inbox, plus Workflow, Plugins, Schedule, and Settings. Skills are managed in Settings. Toggle it with the panel button in the top-left corner.
+- **Left Sidebar** — Focus and search, New chat, Board, Channels, Schedule, Plugins and Apps, then your Projects, Bots and Repositories, and Settings. Skills are managed in Settings. Toggle it with the panel button in the top-left corner; use the arrows next to it (or ⌘[ / ⌘]) to go back and forward.
 - **Center** — The main tabbed area for chat, file preview, and diffs.
 - **Right Panel** — A collapsible, tabbed panel that slides in beside the center area. Toggle it with ⌘\.
 - **Bottom Panel** — A collapsible, tabbed panel that slides up from the bottom. Toggle it with ⌘J.
@@ -54,7 +54,8 @@ Each workspace remembers its own open tabs, so switching workspaces restores the
 
 Operon is more than a chat box. Once you're comfortable with a basic conversation, explore:
 
-- **[Assistant](assistant)** — one ongoing personal conversation, with memory, background checks, schedules, and coding-agent dispatch across workspaces.
+- **[Projects](projects)** — a main chat that plans work and runs it in threads across your machines.
+- **[Bots](bots)** — reusable roles with their own private chat, memory, schedules, and Slack or Telegram connections.
 - **[Channels](channels)** — Slack-like shared spaces where multiple agents and people collaborate around a topic.
 - **[Tasks](tasks)** — a project task board where humans and agents create, assign, and dispatch work that runs on isolated git branches.
 - **[Spec-Driven Development](sdd)** — an optional, gated workflow that takes a change from spec → plan → acceptance with approvals for the spec and plan before implementation, then acceptance review afterward.

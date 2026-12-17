@@ -2,7 +2,7 @@ import { appClassification, classifyApp } from '../mcp-apps/host.js'
 import { getApiToken, API_TOKEN_HEADER, isApiTokenAuthDisabled } from '../api-token.js'
 import type { McpServerEntry } from '../mcp-config.js'
 import type { PluginMcpServerExport } from './codex-plugin-apps.js'
-import { gatewayNeedsAuth, gatewaySignedOut, probeGatewayGrant } from './mcp-gateway.js'
+import { gatewayNeedsAuth } from './mcp-gateway.js'
 import { hasMcpTokens } from './mcp-oauth.js'
 import { pluginManager } from './plugins.js'
 
@@ -70,40 +70,6 @@ export async function preparePluginAppMounts(): Promise<void> {
     clearTimeout(timer)
   }
 }
-/**
- * Plugin servers that need a sign-in: never connected, or the provider has since rejected the
- * grant. Mounted, but all they offer is `connect_required` until the user connects in Plugins.
- */
-export function pluginMcpNeedingSignIn(): Array<{
-  name: string
-  runtimeName: string
-  pluginId: string
-  pluginName: string
-}> {
-  return pluginManager
-    .mcpServerExports(hasMcpTokens)
-    .filter(gatewaySignedOut)
-    .map((server) => ({
-      name: pluginMcpMountName(server.runtimeName),
-      runtimeName: server.runtimeName,
-      pluginId: server.pluginId,
-      pluginName: server.pluginName,
-    }))
-}
-
-/**
- * Try each OAuth plugin that has tokens on disk once, so a grant revoked on the provider's side
- * shows up in {@link pluginMcpNeedingSignIn}. One already marked rejected is tried again too: the
- * mark can come from a failure that has since passed, and nothing else would ever clear it.
- * Requires the plugin store to be loaded.
- */
-export async function checkPluginSignIns(): Promise<void> {
-  const servers = pluginManager
-    .mcpServerExports(hasMcpTokens)
-    .filter((server) => server.requiresOAuth && !gatewayNeedsAuth(server))
-  await Promise.allSettled(servers.map((server) => probeGatewayGrant(server)))
-}
-
 /** The gateway-routed server a `/api/mcp-gateway/<name>` request refers to, if it still is one. */
 export function findGatewayServer(name: string): PluginMcpServerExport | undefined {
   return pluginManager

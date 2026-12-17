@@ -5,6 +5,9 @@ import { IntlProvider } from "react-intl"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { useNavigationStore } from "@/stores/navigation-store"
+import { useChatRunningStore } from "@/stores/chat-running-store"
+import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
+import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { BotsPage } from "./BotsPage"
 import { MobileHeaderContext, type MobileHeaderShell } from "@/components/mobile/MobileHeader"
 
@@ -26,6 +29,7 @@ vi.mock("@/lib/api", () => ({
     return { agentList: mocks.remote }
   },
 }))
+vi.mock("@/lib/chat-status-events", () => ({ watchChatStatus: () => () => {} }))
 vi.mock("@/lib/web-auth", () => ({}))
 
 let host: HTMLDivElement
@@ -110,4 +114,35 @@ it("uses one native search field, machine menu and create action on iOS", async 
   expect(header().menu?.nodes).toContainEqual(expect.objectContaining({ id: "air", selected: true }))
   await act(async () => header().search?.onChange(""))
   expect(button("bots-row-7")).toBeNull()
+})
+
+it("shows live work and pending requests on mobile rows and pins for the owning machine", async () => {
+  const runs = useChatRunningStore.getState()
+  const pending = useChatPendingInputStore.getState()
+  const chat = { nodeId: "air", chatId: 3 }
+  try {
+    await act(async () => {
+      useCoordinatorUiStore.setState({ pinnedBots: { air: [7] } })
+      runs.sync("air", [{ chatId: 3, botId: 7 }, { chatId: 4, botId: 7 }])
+      root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><BotsPage mobile /></IntlProvider></QueryClientProvider>)
+    })
+    const pin = () => host.querySelector('[aria-label="Pinned bots"] [role="img"]')?.getAttribute("aria-label")
+    expect(button("bots-row-7")?.textContent).not.toContain("Working")
+    expect(button("bots-row-air-7")?.textContent).toContain("Working")
+    expect(pin()).toBe("Working")
+    await act(async () => pending.set(chat, [{ approvalId: "1", toolName: "Read", requestedAt: 1, userFacing: true }]))
+    expect(button("bots-row-air-7")?.textContent).toContain("Waiting for you")
+    expect(pin()).toBe("Waiting for you")
+    await act(async () => runs.set(chat, false))
+    expect(pin()).toBe("Working")
+    await act(async () => runs.sync("air", []))
+    expect(pin()).toBeUndefined()
+    expect(button("bots-row-air-7")?.textContent).not.toContain("Working")
+  } finally {
+    await act(async () => {
+      runs.sync("air", [])
+      pending.set(chat, [])
+      useCoordinatorUiStore.setState({ pinnedBots: {} })
+    })
+  }
 })

@@ -40,8 +40,8 @@ export class QoderRuntimeProvider implements RuntimeProviderFactory<SessionOptio
   private currentModeId: QoderMode = DEFAULT_MODE_ID
   private currentEffort: QoderEffort = DEFAULT_EFFORT
 
-  async fetchInitInfo(): Promise<void> {
-    await fetchQoderInitInfo(this.ctx)
+  async fetchInitInfo(force = false): Promise<void> {
+    await fetchQoderInitInfo(this.ctx, force)
   }
 
   async getDescriptor(): Promise<ProviderDescriptor> {
@@ -83,6 +83,7 @@ export class QoderRuntimeProvider implements RuntimeProviderFactory<SessionOptio
     return {
       ...QoderRuntimeProvider.providerInfo,
       models,
+      modelsPending: !models.length,
       modes: QODER_MODES,
       thinkingLevels: QODER_THINKING_LEVELS,
       commands: [],

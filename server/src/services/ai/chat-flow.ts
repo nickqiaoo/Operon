@@ -56,7 +56,7 @@ import {
 import { captureCheckpointIfNeeded, captureTurnEndSnapshot } from './rewind.js'
 import {
   prepareChatRecord,
-  persistSessionId,
+  createSessionIdSaver,
   createReplyWriter,
   hasPersistableAssistantMessage,
   hasCheckpointContent,
@@ -327,6 +327,9 @@ async function startChat(
   const memoryBefore = profile?.memoryDir && memoryStamp(profile.memoryDir)
   const session = await sessionManager.getOrCreate(chatId, providerId, sessionOptions)
   const request = sessionManager.startRequest(chatId, requestId)
+  const saveSessionId = createSessionIdSaver(chatId, chatRecord.sessionId,
+    () => sessionManager.get(chatId) === session && session.activeRequest === request)
+  saveSessionId(session.runtime.id)
 
   if (clientSignal) {
     if (clientSignal.aborted) request.abortController.abort()
@@ -348,8 +351,6 @@ async function startChat(
 
   let resultMessage: UIMessage | undefined
   let turnError: string | undefined
-  const sessionIdRef: { value?: string } = { value: chatRecord.sessionId }
-  if ((sshEnvironment || additional.length) && session.runtime.id) persistSessionId(chatId, sessionIdRef, session.runtime.id)
   // The session declares them now; leaving the request would make it a second record.
   if (additional.length && session.runtime.id) {
     const storage = getChatStorage()
@@ -386,7 +387,7 @@ async function startChat(
             ? mergeAssistantMetadata(toPersist, coordinatorReplyMetadata(delivery, requestId, profile))
             : toPersist
           if (!silent && hasPersistableAssistantMessage(mergeAssistantMetadata(reply, options?.assistantMetadata))) {
-            const result = replyWriter.save(reply, sessionIdRef.value)
+            const result = replyWriter.save(reply)
             if (!result.saved) turnError = 'Failed to save the assistant response'
           }
           if (commitsTurn) commitChatTurn({ chatId, turnId: requestId,
@@ -403,10 +404,7 @@ async function startChat(
       turnError = err instanceof Error ? err.message : String(err)
       console.error('[AI] Background persistence error:', err)
     } finally {
-      const runtimeSessionId = session.runtime.id
-      if (runtimeSessionId) {
-        persistSessionId(chatId, sessionIdRef, runtimeSessionId)
-      }
+      saveSessionId(session.runtime.id)
     }
   }
 
@@ -417,8 +415,9 @@ async function startChat(
   const checkpointEnabled = chatHistoryService != null && chatId > 0 && !options?.skipUserMessagePersistence
   const onCheckpoint = checkpointEnabled
     ? (message: UIMessage): number | void => {
+        saveSessionId(session.runtime.id)
         if (!hasCheckpointContent(message)) return
-        const result = replyWriter.save(message, sessionIdRef.value)
+        const result = replyWriter.save(message)
         if (result.saved) return checkpointGapMs(result.bytes)
       }
     : undefined
@@ -454,13 +453,14 @@ async function startChat(
     ? withHandoffStep(session.runtime, handoff.from, handoff.run, (input, result) => result.note
       ? withHandoffContext(input, handoff!.from, result.note) : withRecentConversation(input, result.history))
     : session.runtime
+  const unsubscribeSessionId = session.runtime.onSessionId?.(saveSessionId)
   const { done } = runAgentTurn(turnSession, {
     requestId,
     input: turnInput,
     signal: request.abortController.signal,
     assistantMessageId,
     originalMessages: normalizedMessages,
-    onSessionId: (sessionId) => persistSessionId(chatId, sessionIdRef, sessionId),
+    onSessionId: (id) => saveSessionId(session.runtime.id ?? id),
     onCheckpoint,
     onChunk: (chunk) => {
       if (pendingReport) pendingReport.add(chunk)
@@ -555,6 +555,7 @@ async function startChat(
       console.error('[AI] Persistence stream error:', err)
     })
     .finally(async () => {
+      unsubscribeSessionId?.()
       endAssistantMessage(chatId, assistantMessageId)
       // The agent edits its memory with file tools: tell open editors when it did.
       if (store && profile?.memoryDir && memoryStamp(profile.memoryDir) !== memoryBefore) {
@@ -632,7 +633,6 @@ function startOutputTurn(
   }
   const writer = createReplyWriter({ chatId, modelId: payload.modelId, providerId: payload.providerId,
     assistantMetadata: options.assistantMetadata })
-  const sessionId = getChatHistoryService()?.getChatMeta(chatId)?.sessionId
   let resultMessage: UIMessage | undefined
   let turnError: string | undefined
   let aborted = false
@@ -648,7 +648,7 @@ function startOutputTurn(
     onChunk: (chunk) => stream.publish(chunk),
     onCheckpoint: (message) => {
       if (!hasCheckpointContent(message)) return
-      const result = writer.save(message, sessionId)
+      const result = writer.save(message)
       if (result.saved) return checkpointGapMs(result.bytes)
     },
     onError: userFacingStreamError,
@@ -674,7 +674,7 @@ function startOutputTurn(
         ? message
         : { ...message, parts: [...message.parts, { type: 'text', text: `Error: ${turnError}` }] }
       const finalMessage = aborted || signal.aborted || turnError ? closeInterruptedApprovals(toPersist) : toPersist
-      if (!writer.save(finalMessage, sessionId).saved) {
+      if (!writer.save(finalMessage).saved) {
         turnError = 'Failed to save the assistant response'
         return
       }

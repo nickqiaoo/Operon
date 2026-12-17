@@ -10,7 +10,7 @@ import { useProjectStore } from "@/stores/project-store"
 import type { InboxEvent, Notification } from "@/types/notification"
 import { apiOn, onNode } from "./chat-api-context"
 import { ApiError } from "./api-client"
-import { chatTabId, nodeChatIds, nodeEntries, nodeKeyOf } from "./chat-ref"
+import { chatTabId, nodeEntries, nodeKeyOf } from "./chat-ref"
 import { watchChatStatus } from "./chat-status-events"
 import { delegationMachinesQuery } from "./delegation-queries"
 import { subscribeEvents } from "./event-stream"
@@ -96,7 +96,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
   }, [client, peers, isError])
 
   const pending = useChatPendingInputStore(s => s.pendingByChat)
-  const running = useChatRunningStore(s => s.runningChats)
+  const running = useChatRunningStore(s => s.turns)
   const unread = useQueries({ queries: peers.map(({ nodeId, online }) => ({
     queryKey: unreadKey(nodeId),
     queryFn: async () => (await apiOn(nodeId).inboxList({ unreadOnly: true, limit: 100 })).notifications,
@@ -127,7 +127,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     // A pending child may have no ordinary chat-history row or unread notification.
     // Keep it independently actionable even after Mark all read.
     const byChat = nodeEntries(pending, nodeKeyOf(nodeId))
-    const working = nodeChatIds(running, nodeKeyOf(nodeId))
+    const working = nodeEntries(running, nodeKeyOf(nodeId))
     for (const entry of entries) {
       if (entry.chatId != null) {
         byChat.delete(entry.chatId)
@@ -135,19 +135,21 @@ export function useDesktopFocus(local: ActiveEntry[]) {
       }
       rows.push({ ...entry, nodeId, machine, offline, syncedAt, key: focusKey(nodeId, entry.key) })
     }
-    if (nodeId) for (const chatId of working) {
-      if (byChat.has(chatId)) continue
+    for (const [chatId, turn] of working) {
+      // Ordinary local children can already be folded into a lead. Only add
+      // independent work here. Older peers may have no work metadata.
+      if (byChat.has(chatId) || turn.workTitle === null || (!nodeId && !turn.workTitle && turn.botId == null)) continue
       rows.push({
         key: focusKey(nodeId, `chat:${chatId}`), nodeId, chatId, machine, offline, syncedAt, group: "running",
-        title: fallbackTitle(chatId, nodeId),
-        at: syncedAt ?? 0, workspaceId: null, projectId: null,
+        title: turn.workTitle || fallbackTitle(chatId, nodeId),
+        at: turn.startedAt ?? syncedAt ?? 0, workspaceId: null, projectId: null,
       })
     }
     for (const [chatId, requests] of byChat) {
       if (!requests.length) continue
       rows.push({
         key: focusKey(nodeId, `chat:${chatId}`), nodeId, chatId, machine, offline, syncedAt, group: "needs",
-        title: fallbackTitle(chatId, nodeId),
+        title: working.get(chatId)?.workTitle || fallbackTitle(chatId, nodeId),
         at: Math.max(...requests.map(r => r.requestedAt)), workspaceId: null, projectId: null,
       })
     }
@@ -167,7 +169,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     if (!offline && history.at(-1)?.data?.length === PAGE_SIZE) hasMore = true
     const entries = buildActiveEntries({
       recentChats: history.flatMap(page => page.data ?? []), unread: unread[i].data ?? [],
-      pendingChatIds: new Set(nodeEntries(pending, nodeId).keys()), runningChatIds: nodeChatIds(running, nodeId),
+      pendingChatIds: new Set(nodeEntries(pending, nodeId).keys()), runningChatIds: new Set(nodeEntries(running, nodeId).keys()),
       buckets: [], streamingTabIds: new Set(), unseenTabIds: new Set(), projectOfWorkspace: () => null,
       includeInfo: true, recentLimit: PAGE_SIZE * pages,
     })

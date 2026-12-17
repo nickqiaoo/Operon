@@ -1,4 +1,4 @@
-import { createAudioTransport, type AudioTransport, type TransportHost } from './voice/transport'
+import { createAudioTransport, type AudioTransport, type Handshake, type TransportHost } from './voice/transport'
 import type { VoiceCallRecord, VoiceDraft, VoiceEvent, VoiceProvider } from '@shared/voice'
 import { apiAuthHeaders, getBaseUrl, request } from './api-client'
 
@@ -150,7 +150,7 @@ export class VoiceCall {
             .catch(() => this.fail('Unable to play voice audio.'))
         },
         // The control stream stays open after the initial SDP answer or ephemeral token.
-        exchange: sdp => new Promise<string>((resolve, reject) => {
+        exchange: sdp => new Promise<Handshake>((resolve, reject) => {
           void this.stream(provider, voice, sdp, resolve).catch(error => {
             reject(error)
             this.fail(error instanceof Error ? error.message : 'Voice connection failed.')
@@ -163,13 +163,13 @@ export class VoiceCall {
       const transport = await createAudioTransport(provider, host)
       if (this.stopped) { transport.close(); return }
       this.transport = transport
-      await this.transport.start(mic, context)
+      await this.transport.start(mic)
     } catch (error) {
       this.fail(error instanceof Error ? error.message : 'Voice connection failed.')
     }
   }
 
-  private async stream(provider: VoiceProvider, voice: string, sdp: string | undefined, answer: (value: string) => void) {
+  private async stream(provider: VoiceProvider, voice: string, sdp: string | undefined, answer: (value: Handshake) => void) {
     const base = await getBaseUrl()
     this.signal.throwIfAborted()
     this.requested = true
@@ -200,7 +200,7 @@ export class VoiceCall {
         if (event.type === 'answer' || event.type === 'token') {
           if ((event.type === 'answer') !== !!sdp) throw Error('Unexpected voice transport.')
           this.finishSetup()
-          answer(event.type === 'answer' ? event.sdp : event.token)
+          answer(event)
         } else if (event.type === 'chat.required') {
           void this.ensureChat().catch(() => { /* The server returns a failed delivery or save error. */ })
         } else if (event.type === 'chat.bound') this.acceptBound(event.chatId)
@@ -235,7 +235,6 @@ export class VoiceCall {
 
   mute(muted: boolean) {
     this.mic?.getAudioTracks().forEach(track => { track.enabled = !muted })
-    this.transport?.mute?.(muted)
   }
 
   private fail(message: string) {
@@ -251,7 +250,6 @@ export class VoiceCall {
     if (active === this) active = undefined
     clearTimeout(this.timeout)
     clearInterval(this.meter)
-    this.transport?.stopAudio?.()
     this.mic?.getTracks().forEach(track => track.stop())
     if (this.connected) {
       console.info('[voice] Playback summary', {

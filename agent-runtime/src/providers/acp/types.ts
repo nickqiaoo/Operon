@@ -7,6 +7,7 @@ export type AcpUsage = Extract<RuntimeTextStreamPart, { type: 'finish-step' }>['
 /** Result of resolving the model list for a provider descriptor. */
 export interface AcpModelDiscovery {
   models: Model[]
+  fallback?: boolean
   currentModelId: string
 }
 

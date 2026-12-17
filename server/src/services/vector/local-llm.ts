@@ -12,6 +12,7 @@ import type {
   Llama,
   LlamaModel,
   LlamaEmbeddingContext,
+  LlamaRankingContext,
 } from 'node-llama-cpp'
 import { join } from 'path'
 import {
@@ -63,7 +64,8 @@ const EMBED_MODEL = 'hf:Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0
 const RERANK_MODEL = 'hf:ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/qwen3-reranker-0.6b-q8_0.gguf'
 
 const MODEL_CACHE_DIR = join(getOperonHome(), 'models')
-const DEFAULT_INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000 // 5 minutes
+const MODEL_IDLE_MS = 30_000
+const CONTEXT_SIZE = 2048
 
 // =============================================================================
 // Types
@@ -139,72 +141,78 @@ function findCachedModel(filename: string): string | null {
 // LocalLLM Class
 // =============================================================================
 
+// Each context owns native buffers, even when it has never processed a token.
+// Queue work and teardown together: an arriving query must not use a model
+// halfway through disposal or allocate a second copy while the first unloads.
+class IdleModel<T extends LlamaEmbeddingContext | LlamaRankingContext> {
+  private context: T | null = null
+  private idleTimer?: ReturnType<typeof setTimeout>
+  private pending = Promise.resolve()
+
+  constructor(private readonly create: () => Promise<T>) {}
+
+  private enqueue<R>(task: () => Promise<R>): Promise<R> {
+    const result = this.pending.then(task)
+    this.pending = result.then(() => {}, () => {})
+    return result
+  }
+
+  run<R>(evaluate: (context: T) => Promise<R>): Promise<R> {
+    return this.enqueue(async () => {
+      clearTimeout(this.idleTimer)
+      this.context ??= await this.create()
+      try {
+        return await evaluate(this.context)
+      } finally {
+        this.idleTimer = setTimeout(() => {
+          this.unload().catch((err) => console.error('[LocalLLM] Idle unload failed:', err))
+        }, MODEL_IDLE_MS)
+        this.idleTimer.unref()
+      }
+    })
+  }
+
+  unload(): Promise<void> {
+    return this.enqueue(async () => {
+      clearTimeout(this.idleTimer)
+      const context = this.context
+      if (!context) return
+      this.context = null
+      const model = context.model
+      try {
+        await context.dispose()
+      } finally {
+        await model.dispose()
+      }
+    })
+  }
+}
+
 export class LocalLLM {
-  private llama: Llama | null = null
-  private embedModel: LlamaModel | null = null
-  private embedContexts: LlamaEmbeddingContext[] = []
-  private rerankModel: LlamaModel | null = null
-  private rerankContexts: Awaited<ReturnType<LlamaModel['createRankingContext']>>[] = []
-
-  private embedModelLoadPromise: Promise<LlamaModel> | null = null
-  private rerankModelLoadPromise: Promise<LlamaModel> | null = null
-  private embedContextsCreatePromise: Promise<LlamaEmbeddingContext[]> | null = null
-
-  private inactivityTimer: ReturnType<typeof setTimeout> | null = null
-  private disposed = false
+  private llama: Promise<Llama> | null = null
   private downloading = false
-
-  // ---- Activity management ----
-
-  private touchActivity(): void {
-    if (this.inactivityTimer) {
-      clearTimeout(this.inactivityTimer)
-      this.inactivityTimer = null
-    }
-
-    if (this.hasLoadedContexts()) {
-      this.inactivityTimer = setTimeout(() => {
-        this.unloadIdleResources().catch((err) => {
-          console.error('[LocalLLM] Error unloading idle resources:', err)
-        })
-      }, DEFAULT_INACTIVITY_TIMEOUT_MS)
-      this.inactivityTimer.unref()
-    }
-  }
-
-  private hasLoadedContexts(): boolean {
-    return this.embedContexts.length > 0 || this.rerankContexts.length > 0
-  }
-
-  private async unloadIdleResources(): Promise<void> {
-    if (this.disposed) return
-
-    if (this.inactivityTimer) {
-      clearTimeout(this.inactivityTimer)
-      this.inactivityTimer = null
-    }
-
-    for (const ctx of this.embedContexts) {
-      await ctx.dispose()
-    }
-    this.embedContexts = []
-
-    for (const ctx of this.rerankContexts) {
-      await ctx.dispose()
-    }
-    this.rerankContexts = []
-
-    console.log('[LocalLLM] Unloaded idle contexts (models kept warm)')
-  }
+  private disposed = false
+  private readonly embedding = new IdleModel(() =>
+    this.createContext(EMBED_MODEL, (model, options) => model.createEmbeddingContext(options)),
+  )
+  private readonly ranking = new IdleModel(() =>
+    this.createContext(RERANK_MODEL, (model, options) => model.createRankingContext(options)),
+  )
 
   // ---- Initialization ----
 
   private async ensureLlama(): Promise<Llama> {
-    if (this.llama) return this.llama
+    if (this.disposed) throw new Error('[LocalLLM] Already disposed')
+    this.llama ??= this.initLlama().catch((error) => {
+      this.llama = null
+      throw error
+    })
+    return this.llama
+  }
 
+  private async initLlama(): Promise<Llama> {
     const { getLlama, getLlamaGpuTypes, LlamaLogLevel } = await llamaAPI()
-    // @ts-expect-error node-llama-cpp API compat
-    const gpuTypes = await getLlamaGpuTypes()
+    const gpuTypes = await getLlamaGpuTypes('allValid')
     const preferred = (['cuda', 'metal', 'vulkan'] as const).find((g) => gpuTypes.includes(g))
 
     let llama: Llama
@@ -223,7 +231,6 @@ export class LocalLLM {
       console.warn('[LocalLLM] No GPU acceleration, running on CPU (slower embeddings).')
     }
 
-    this.llama = llama
     return llama
   }
 
@@ -299,171 +306,31 @@ export class LocalLLM {
     }
   }
 
-  // ---- Embed model/context ----
-
-  private async ensureEmbedModel(): Promise<LlamaModel> {
-    if (this.embedModel) return this.embedModel
-    if (this.embedModelLoadPromise) return await this.embedModelLoadPromise
-
-    this.embedModelLoadPromise = (async () => {
-      const llama = await this.ensureLlama()
-      const modelPath = await this.resolveModel(EMBED_MODEL)
-      const model = await llama.loadModel({ modelPath })
-      this.embedModel = model
-      this.touchActivity()
-      return model
-    })()
-
-    try {
-      return await this.embedModelLoadPromise
-    } finally {
-      this.embedModelLoadPromise = null
-    }
-  }
-
-  private async computeParallelism(perContextMB: number): Promise<number> {
+  private async createContext<T>(
+    uri: string,
+    create: (model: LlamaModel, options: { contextSize: number; threads?: number }) => Promise<T>,
+  ): Promise<T> {
     const llama = await this.ensureLlama()
-
-    if (llama.gpu) {
-      try {
-        const vram = await llama.getVramState()
-        const freeMB = vram.free / (1024 * 1024)
-        const maxByVram = Math.floor((freeMB * 0.25) / perContextMB)
-        return Math.max(1, Math.min(2, maxByVram))
-      } catch {
-        return 2
-      }
-    }
-
-    const cores = llama.cpuMathCores || 4
-    const maxContexts = Math.floor(cores / 4)
-    return Math.max(1, Math.min(4, maxContexts))
-  }
-
-  private async threadsPerContext(parallelism: number): Promise<number> {
-    const llama = await this.ensureLlama()
-    if (llama.gpu) return 0
-    const cores = llama.cpuMathCores || 4
-    return Math.max(1, Math.floor(cores / parallelism))
-  }
-
-  private async ensureEmbedContexts(): Promise<LlamaEmbeddingContext[]> {
-    if (this.embedContexts.length > 0) {
-      this.touchActivity()
-      return this.embedContexts
-    }
-    if (this.embedContextsCreatePromise) return await this.embedContextsCreatePromise
-
-    this.embedContextsCreatePromise = (async () => {
-      const model = await this.ensureEmbedModel()
-      const n = await this.computeParallelism(150)
-      const threads = await this.threadsPerContext(n)
-      for (let i = 0; i < n; i++) {
-        try {
-          this.embedContexts.push(
-            await model.createEmbeddingContext({
-              contextSize: LocalLLM.EMBED_CONTEXT_SIZE,
-              ...(threads > 0 ? { threads } : {}),
-            }),
-          )
-        } catch {
-          if (this.embedContexts.length === 0)
-            throw new Error('[LocalLLM] Failed to create any embedding context')
-          break
-        }
-      }
-      this.touchActivity()
-      return this.embedContexts
-    })()
-
+    const model = await llama.loadModel({ modelPath: await this.resolveModel(uri) })
     try {
-      return await this.embedContextsCreatePromise
-    } finally {
-      this.embedContextsCreatePromise = null
+      return await create(model, {
+        contextSize: CONTEXT_SIZE,
+        ...(!llama.gpu && llama.cpuMathCores ? { threads: llama.cpuMathCores } : {}),
+      })
+    } catch (error) {
+      await model.dispose()
+      throw error
     }
-  }
-
-  private async ensureEmbedContext(): Promise<LlamaEmbeddingContext> {
-    const contexts = await this.ensureEmbedContexts()
-    return contexts[0]!
-  }
-
-  // ---- Context size limits ----
-  // Embedding inputs are short (queries/memory chunks), 2048 tokens is plenty.
-  // Without this limit, Qwen3 defaults to 32K+ context which eats gigabytes per context.
-  private static readonly EMBED_CONTEXT_SIZE = 2048
-  private static readonly RERANK_CONTEXT_SIZE = 2048
-
-  private async ensureRerankModel(): Promise<LlamaModel> {
-    if (this.rerankModel) return this.rerankModel
-    if (this.rerankModelLoadPromise) return await this.rerankModelLoadPromise
-
-    this.rerankModelLoadPromise = (async () => {
-      const llama = await this.ensureLlama()
-      const modelPath = await this.resolveModel(RERANK_MODEL)
-      const model = await llama.loadModel({ modelPath })
-      this.rerankModel = model
-      this.touchActivity()
-      return model
-    })()
-
-    try {
-      return await this.rerankModelLoadPromise
-    } finally {
-      this.rerankModelLoadPromise = null
-    }
-  }
-
-  private async ensureRerankContexts(): Promise<
-    Awaited<ReturnType<LlamaModel['createRankingContext']>>[]
-  > {
-    if (this.rerankContexts.length > 0) {
-      this.touchActivity()
-      return this.rerankContexts
-    }
-
-    const model = await this.ensureRerankModel()
-    const n = await this.computeParallelism(1000)
-    const threads = await this.threadsPerContext(n)
-    for (let i = 0; i < n; i++) {
-      try {
-        this.rerankContexts.push(
-          await model.createRankingContext({
-            contextSize: LocalLLM.RERANK_CONTEXT_SIZE,
-            flashAttention: true,
-            ...(threads > 0 ? { threads } : {}),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          } as any),
-        )
-      } catch {
-        if (this.rerankContexts.length === 0) {
-          // Flash attention might not be supported - retry without
-          try {
-            this.rerankContexts.push(
-              await model.createRankingContext({
-                contextSize: LocalLLM.RERANK_CONTEXT_SIZE,
-                ...(threads > 0 ? { threads } : {}),
-              }),
-            )
-          } catch {
-            throw new Error('[LocalLLM] Failed to create any rerank context')
-          }
-        }
-        break
-      }
-    }
-    this.touchActivity()
-    return this.rerankContexts
   }
 
   // ---- Public API ----
 
   async embed(text: string): Promise<number[] | null> {
-    this.touchActivity()
     try {
-      const context = await this.ensureEmbedContext()
-      const embedding = await context.getEmbeddingFor(text)
-      return Array.from(embedding.vector)
+      return await this.embedding.run(async (context) => {
+        const embedding = await context.getEmbeddingFor(text)
+        return Array.from(embedding.vector)
+      })
     } catch (error) {
       console.error('[LocalLLM] Embedding error:', error)
       return null
@@ -474,45 +341,20 @@ export class LocalLLM {
     query: string,
     documents: Array<{ id: string; text: string }>,
   ): Promise<RerankResult[]> {
-    this.touchActivity()
-
     if (documents.length === 0) return []
 
-    const contexts = await this.ensureRerankContexts()
-    const model = await this.ensureRerankModel()
-
-    // Truncate documents that exceed rerank context size
-    const queryTokens = model.tokenize(query).length
-    const maxDocTokens = LocalLLM.RERANK_CONTEXT_SIZE - 200 - queryTokens
-
-    const truncatedDocs = documents.map((doc) => {
-      const tokens = model.tokenize(doc.text)
-      if (tokens.length <= maxDocTokens) return doc
-      const truncatedText = model.detokenize(tokens.slice(0, maxDocTokens))
-      return { ...doc, text: truncatedText }
+    return this.ranking.run(async (context) => {
+      const model = context.model
+      const maxDocTokens = CONTEXT_SIZE - 200 - model.tokenize(query).length
+      const texts = documents.map(({ text }) => {
+        const tokens = model.tokenize(text)
+        return tokens.length <= maxDocTokens ? text : model.detokenize(tokens.slice(0, maxDocTokens))
+      })
+      const scores = await context.rankAll(query, texts)
+      return documents
+        .map((doc, index) => ({ id: doc.id, score: scores[index]!, index }))
+        .sort((a, b) => b.score - a.score)
     })
-
-    const texts = truncatedDocs.map((d) => d.text)
-
-    // Split across contexts for parallelism
-    const n = contexts.length
-    const chunkSize = Math.ceil(texts.length / n)
-    const chunks = Array.from({ length: n }, (_, i) =>
-      texts.slice(i * chunkSize, (i + 1) * chunkSize),
-    ).filter((chunk) => chunk.length > 0)
-
-    const allScores = await Promise.all(
-      chunks.map((chunk, i) => contexts[i]!.rankAll(query, chunk)),
-    )
-
-    const flatScores = allScores.flat()
-    return documents
-      .map((doc, i) => ({
-        id: doc.id,
-        score: flatScores[i]!,
-        index: i,
-      }))
-      .sort((a, b) => b.score - a.score)
   }
 
   // ---- Status ----
@@ -567,29 +409,20 @@ export class LocalLLM {
 
   // ---- Lifecycle ----
 
+  async unloadModels(): Promise<void> {
+    await Promise.all([this.embedding.unload(), this.ranking.unload()])
+  }
+
   async dispose(): Promise<void> {
     if (this.disposed) return
     this.disposed = true
-
-    if (this.inactivityTimer) {
-      clearTimeout(this.inactivityTimer)
-      this.inactivityTimer = null
+    try {
+      await this.unloadModels()
+    } finally {
+      const llama = await this.llama
+      this.llama = null
+      if (llama) await llama.dispose()
     }
-
-    if (this.llama) {
-      const disposePromise = this.llama.dispose()
-      const timeoutPromise = new Promise<void>((resolve) => setTimeout(resolve, 1000))
-      await Promise.race([disposePromise, timeoutPromise])
-    }
-
-    this.embedContexts = []
-    this.rerankContexts = []
-    this.embedModel = null
-    this.rerankModel = null
-    this.llama = null
-    this.embedModelLoadPromise = null
-    this.embedContextsCreatePromise = null
-    this.rerankModelLoadPromise = null
   }
 }
 

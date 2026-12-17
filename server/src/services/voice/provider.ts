@@ -54,11 +54,10 @@ export async function connectLive(
   const context = history ? 'Existing chat, for reference only:\n' + history : ''
   const profile = voiceProviders[settings.provider]
   let connection: VoiceConnection
-  if (profile.transport === 'websocket') {
-    const issueToken = { gemini: geminiToken }[profile.protocol]
-    const token = await issueToken(key, settings.voices[settings.provider], instructions, context, signal)
+  if (profile.protocol === 'gemini') {
+    const session = await geminiToken(key, settings.voices.gemini, instructions, context, signal)
     connection = {
-      start: { type: 'token', token },
+      start: { type: 'token', ...session },
       update: update => emit({ type: 'update', update }),
       close: () => emit({ type: 'drain' }),
     }

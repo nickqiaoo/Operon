@@ -25,7 +25,7 @@ const draftSchema = z.object({
 })
 const offer = z.object({ id: z.string().uuid(), chatId: z.number().int().positive().optional(), draft: z.literal(true).optional(), sdp: z.string().min(1).max(131072).optional(),
   provider: z.enum(providers), voice: z.string() }).refine(value => (value.chatId !== undefined) !== !!value.draft)
-  .refine(value => (voiceProviders[value.provider].transport === 'webrtc') === !!value.sdp)
+  .refine(value => (value.provider !== 'gemini') === !!value.sdp)
 
 const eventId = z.string().min(1).max(256)
 const ms = z.number().int().nonnegative().max(86400000)

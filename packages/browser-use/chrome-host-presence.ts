@@ -139,12 +139,13 @@ function probe(socketPath: string, timeoutMs = 1500): Promise<ConnectedExtension
     const finish = (result: ConnectedExtension | null) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       socket.destroy();
       resolve(result);
     };
 
     // A socket that connects but never replies must not hold the settings page.
-    socket.setTimeout(timeoutMs, () => finish(null));
+    const timer = setTimeout(() => finish(null), timeoutMs);
     socket.once("error", () => finish(null));
     socket.once("close", () => finish(null));
 
@@ -157,7 +158,9 @@ function probe(socketPath: string, timeoutMs = 1500): Promise<ConnectedExtension
       const { messages, remainingData } = decodeFrames(buffer);
       buffer = remainingData;
       for (const message of messages) {
-        finish(parseInfo(message));
+        const info = parseInfo(message);
+        if (info === undefined) continue; // Notification or unrelated reply.
+        finish(info);
         return;
       }
     });
@@ -165,13 +168,14 @@ function probe(socketPath: string, timeoutMs = 1500): Promise<ConnectedExtension
 }
 
 /** Keep only Chrome extensions; `iab` is Operon's own browser on the same socket dir. */
-function parseInfo(message: string): ConnectedExtension | null {
+function parseInfo(message: string): ConnectedExtension | null | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(message);
   } catch {
     return null;
   }
+  if ((parsed as { id?: unknown } | null)?.id !== 1) return undefined;
   const result = (parsed as { result?: unknown }).result;
   if (result == null || typeof result !== "object") return null;
   const info = result as { type?: unknown; metadata?: Record<string, unknown> };

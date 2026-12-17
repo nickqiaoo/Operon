@@ -22,11 +22,11 @@ export class GrokRuntimeProvider implements RuntimeProviderFactory {
 
   async getDescriptor(): Promise<ProviderDescriptor> {
     const ctx = await probeAcpModels(this.ctx, GROK_CONFIG)
-    const { models, currentModelId } = GROK_CONFIG.extractModels(ctx, this.currentModelId)
-    this.currentModelId = currentModelId
+    const discovery = GROK_CONFIG.extractModels(ctx, this.currentModelId)
+    this.currentModelId = discovery.currentModelId
     return buildAcpDescriptor(
       GROK_CONFIG,
-      { models, currentModelId, currentModeId: this.currentModeId },
+      { ...discovery, currentModeId: this.currentModeId },
       ctx,
     )
   }

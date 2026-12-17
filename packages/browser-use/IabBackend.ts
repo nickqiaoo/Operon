@@ -10,6 +10,14 @@ import {
   type BrowserInfo,
 } from "./wire.ts";
 
+// Synthetic touch and gesture events can move the host's keyboard focus.
+// Keep this list aligned with the input paths used by the in-app SDK.
+const IAB_INPUT_METHODS = new Set([
+  "Input.dispatchMouseEvent",
+  "Input.dispatchKeyEvent",
+  "Input.insertText",
+]);
+
 /**
  * The IAB backend: serves the Operon Browser Use wire contract on
  * `/tmp/operon-browser-use/<id>.sock`, turning each RPC into CDP calls against
@@ -559,6 +567,9 @@ export class IabBackend {
       commandParams?: unknown;
     };
     if (typeof method !== "string") throw new Error("executeCdp requires method");
+    if (!this.isMcpApps() && method.startsWith("Input.") && !IAB_INPUT_METHODS.has(method)) {
+      throw new Error(`Unsupported in-app browser input method: ${method}`);
+    }
 
     let tabId: number;
     if (target?.tabId != null) {

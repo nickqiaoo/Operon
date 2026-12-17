@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { botAvatarId, BOT_AVATAR_IDS, isBotAvatarId } from "@shared/bot-avatars"
+import { botAvatarId, botAvatarParts, BOT_AVATAR_IDS, BOT_EYES, composeBotAvatar, isBotAvatarId } from "@shared/bot-avatars"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 
 describe("Bot avatars", () => {
@@ -12,6 +12,29 @@ describe("Bot avatars", () => {
       return html.slice(html.indexOf(">") + 1)
     })
     expect(new Set(drawings).size).toBe(12)
+  })
+
+  it("round-trips every shell and expression and keeps the animated eyes", () => {
+    const drawings = new Set<string>()
+    for (const shell of BOT_AVATAR_IDS) {
+      for (const eyes of BOT_EYES) {
+        const avatarId = composeBotAvatar(shell, eyes)
+        expect(isBotAvatarId(avatarId)).toBe(true)
+        expect(botAvatarParts(avatarId)).toEqual({ shell, eyes })
+        const html = renderToStaticMarkup(<BotAvatar bot={{ id: 1, avatarId }} />)
+        expect(html).toContain('class="bot-eyes"')
+        drawings.add(html.slice(html.indexOf(">") + 1))
+      }
+    }
+    expect(drawings.size).toBe(BOT_AVATAR_IDS.length * BOT_EYES.length)
+    expect(composeBotAvatar("fox", "smile")).toBe("fox")
+    expect(composeBotAvatar("saucer", "wink")).toBe("saucer")
+  })
+
+  it("rejects malformed combinations", () => {
+    for (const id of ["fox:", "fox:unknown", "unknown:wink", "fox:wink:", "fox:open:rest", null]) {
+      expect(isBotAvatarId(id)).toBe(false)
+    }
   })
 
   it("keeps the same fallback when an existing bot is renamed or the model changes", () => {

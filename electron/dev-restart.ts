@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
+import { pathToFileURL } from 'node:url'
 import { startup } from 'vite-plugin-electron'
 
 const devProcess: NodeJS.Process & {
@@ -25,7 +26,12 @@ async function replaceElectron(): Promise<void> {
 
   // startup() also stops the child it finds in this slot.
   delete devProcess.electronApp
-  await startup()
+  // A clean Electron npm install may not yet have a macOS path.txt.
+  // Give the plugin the actual executable via its custom package hook.
+  const runtime = process.platform === 'darwin'
+    ? pathToFileURL('native/electron/dev.mjs').href
+    : undefined
+  await startup(undefined, undefined, runtime)
 }
 
 export function restartDevElectron(): Promise<void> {

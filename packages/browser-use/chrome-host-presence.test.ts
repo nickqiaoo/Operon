@@ -47,6 +47,7 @@ async function fakeBackend(
   dir: string,
   name: string,
   info: Record<string, unknown> | null,
+  notifyFirst = false,
 ): Promise<void> {
   const server = net.createServer((socket) => {
     let buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
@@ -57,6 +58,7 @@ async function fakeBackend(
       for (const message of messages) {
         const request = JSON.parse(message) as { id: number; method: string };
         if (request.method !== "getInfo" || info === null) continue; // Silent backend.
+        if (notifyFirst) socket.write(encodeFrame(JSON.stringify({ jsonrpc: "2.0", method: "heartbeat" })));
         socket.write(encodeFrame(JSON.stringify({ jsonrpc: "2.0", id: request.id, result: info })));
       }
     });
@@ -80,6 +82,13 @@ describe("chrome presence", () => {
    * something the profile registry cannot establish at any price, and this costs
    * no privacy grant.
    */
+  it("waits for the matching reply when a notification arrives first", async () => {
+    const dir = await fakeSocketDir();
+    const home = await tempDir("operon-presence-home-");
+    await fakeBackend(dir, "chrome.sock", extensionInfo(), true);
+    expect((await readChromePresence(home)).connected).toBe(true);
+  });
+
   it("reports connected when the extension answers getInfo", async () => {
     const dir = await fakeSocketDir();
     const home = await tempDir("operon-presence-home-");

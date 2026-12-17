@@ -50,7 +50,7 @@ it("keeps Projects and Bots in creation order on selection and hides sidebar cou
     }
     const state = () => host.querySelector('[data-testid="sidebar-bot-1"] .bot-presence')?.getAttribute("data-state")
     const runs = useChatRunningStore.getState()
-    await act(async () => runs.set({ chatId: 12, nodeId: "other" }, true, 1))
+    await act(async () => runs.set({ chatId: 12, nodeId: "other" }, true, { botId: 1 }))
     expect(state()).toBe("idle")
     await act(async () => runs.sync("local", [{ chatId: 12, botId: 1 }, { chatId: 13, botId: 1 }]))
     expect(state()).toBe("working")

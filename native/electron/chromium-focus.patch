@@ -1,0 +1,187 @@
+diff --git a/content/browser/devtools/protocol/input_handler.cc b/content/browser/devtools/protocol/input_handler.cc
+--- a/content/browser/devtools/protocol/input_handler.cc
++++ b/content/browser/devtools/protocol/input_handler.cc
+@@ -60,6 +60,16 @@
+ 
+ namespace {
+ 
++// Focus the emulated target in its renderer without asking the outer
++// WebContents for the widget that owns the user's keyboard focus.
++void FocusForDevToolsInput(RenderWidgetHostImpl& widget) {
++  if (widget.IsEmulatingInnerPageFocus()) {
++    widget.SetPageFocus(true);
++    return;
++  }
++  widget.Focus();
++}
++
+ gfx::PointF CssPixelsToPointF(double x, double y, float scale_factor) {
+   return gfx::PointF(x * scale_factor, y * scale_factor);
+ }
+@@ -708,7 +718,7 @@
+       return;
+     }
+ 
+-    widget_host_->Focus();
++    FocusForDevToolsInput(*widget_host_);
+     input_queued_ = false;
+     pending_mouse_callbacks_.push_back(std::move(callback));
+     // This may destroy the injector if the events get discarded.
+@@ -748,7 +758,7 @@
+       return;
+     }
+ 
+-    widget_host_->Focus();
++    FocusForDevToolsInput(*widget_host_);
+     input_queued_ = false;
+     pending_mouse_callbacks_.push_back(std::move(callback));
+     // This may destroy the injector if the events get discarded.
+@@ -773,7 +783,7 @@
+       return;
+     }
+ 
+-    widget_host_->Focus();
++    FocusForDevToolsInput(*widget_host_);
+     input_queued_ = false;
+     pending_key_callbacks_.push_back(std::move(callback));
+     ui::LatencyInfo latency;
+@@ -804,7 +814,7 @@
+       return;
+     }
+ 
+-    widget_host_->Focus();
++    FocusForDevToolsInput(*widget_host_);
+     widget_host_->GetTouchEmulator(/*create_if_necessary=*/true)
+         ->Enable(input::TouchEmulator::Mode::kInjectingTouchEvents,
+                  ui::GestureProviderConfigType::CURRENT_PLATFORM);
+@@ -1260,7 +1270,8 @@
+   }
+ 
+   RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
+-  if (!host_->GetParent() && widget_host->delegate()) {
++  if (!host_->GetParent() && widget_host->delegate() &&
++      !widget_host->IsEmulatingInnerPageFocus()) {
+     RenderWidgetHostImpl* target_host =
+         widget_host->delegate()->GetFocusedRenderWidgetHost(widget_host);
+     if (target_host)
+@@ -1287,7 +1298,8 @@
+   }
+ 
+   RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
+-  if (!host_->GetParent() && widget_host->delegate()) {
++  if (!host_->GetParent() && widget_host->delegate() &&
++      !widget_host->IsEmulatingInnerPageFocus()) {
+     RenderWidgetHostImpl* target_host =
+         widget_host->delegate()->GetFocusedRenderWidgetHost(widget_host);
+     if (target_host)
+@@ -1297,7 +1309,7 @@
+   base::OnceClosure closure =
+       base::BindOnce(&InsertTextCallback::sendSuccess, std::move(callback));
+ 
+-  widget_host->Focus();
++  FocusForDevToolsInput(*widget_host);
+   widget_host->GetWidgetInputHandler()->ImeCommitText(
+       text16, std::vector<ui::ImeTextSpan>(), gfx::Range::InvalidRange(), 0,
+       /*target_dom_node_id=*/blink::DOMNodeIdType(), std::move(closure));
+@@ -1324,7 +1336,7 @@
+   // |RenderFrameHostImpl::GetRenderWidgetHost| returns the RWHImpl of the
+   // nearest local root of |host_|.
+   RenderWidgetHostImpl* widget_host = host_->GetRenderWidgetHost();
+-  if (widget_host->delegate()) {
++  if (widget_host->delegate() && !widget_host->IsEmulatingInnerPageFocus()) {
+     RenderWidgetHostImpl* target_host =
+         widget_host->delegate()->GetFocusedRenderWidgetHost(widget_host);
+     if (target_host)
+@@ -1350,7 +1362,7 @@
+   base::OnceClosure closure = base::BindOnce(
+       &ImeSetCompositionCallback::sendSuccess, std::move(callback));
+ 
+-  widget_host->Focus();
++  FocusForDevToolsInput(*widget_host);
+ 
+   widget_host->GetWidgetInputHandler()->ImeSetComposition(
+       text16, std::vector<ui::ImeTextSpan>(), replacement_range,
+diff --git a/content/browser/renderer_host/render_widget_host_impl.cc b/content/browser/renderer_host/render_widget_host_impl.cc
+--- a/content/browser/renderer_host/render_widget_host_impl.cc
++++ b/content/browser/renderer_host/render_widget_host_impl.cc
+@@ -1477,6 +1477,22 @@
+   has_lost_focus_ = true;
+ }
+ 
++bool RenderWidgetHostImpl::IsEmulatingInnerPageFocus() const {
++  // A top-level DevTools session keeps Chromium's normal focus semantics.
++  return focus_emulation_enabled_ && frame_tree_ && frame_tree_->is_primary() &&
++         !frame_tree_->delegate()->GetOuterDelegateFrameTreeNodeId().is_null();
++}
++
++void RenderWidgetHostImpl::SetFocusEmulationEnabled(bool enabled) {
++  const bool reset =
++      !enabled && IsEmulatingInnerPageFocus() && is_focused_ && delegate_ &&
++      delegate_->GetRenderWidgetHostWithPageFocus() != this;
++  focus_emulation_enabled_ = enabled;
++  if (reset && IsInitializedAndNotDead()) {
++    SetPageFocus(false);
++  }
++}
++
+ void RenderWidgetHostImpl::Focus() {
+   // TODO(crbug.com/40505391): This sends it to the main frame RenderWidgetHost
+   // should it be going to the local root instead?
+@@ -3026,6 +3042,13 @@
+ void RenderWidgetHostImpl::OnInputEventPreDispatch(
+     const blink::WebInputEvent& event) {
+   if (!delegate_) {
++    return;
++  }
++
++  // Deliver the event normally, but leave the user's focus with the
++  // embedder. Non-debugger pointer input can still transfer focus.
++  if (IsEmulatingInnerPageFocus() &&
++      (event.GetModifiers() & blink::WebInputEvent::kFromDebugger)) {
+     return;
+   }
+ 
+diff --git a/content/browser/renderer_host/render_frame_host_impl.cc b/content/browser/renderer_host/render_frame_host_impl.cc
+--- a/content/browser/renderer_host/render_frame_host_impl.cc
++++ b/content/browser/renderer_host/render_frame_host_impl.cc
+@@ -160,6 +160,7 @@
+ #include "content/browser/renderer_host/render_process_host_impl.h"
+ #include "content/browser/renderer_host/render_view_host_delegate.h"
+ #include "content/browser/renderer_host/render_view_host_impl.h"
++#include "content/browser/renderer_host/render_widget_host_delegate.h"
+ #include "content/browser/renderer_host/render_widget_host_factory.h"
+ #include "content/browser/renderer_host/render_widget_host_impl.h"
+ #include "content/browser/renderer_host/render_widget_host_view_base.h"
+@@ -7668,6 +7669,17 @@
+   RenderFrameHostImpl* parent_or_outer_document =
+       GetParentOrOuterDocumentOrEmbedder();
+   if (parent_or_outer_document) {
++    // Tab reached a boundary of an emulated inner page. If the user still
++    // owns focus elsewhere, wrap inside the page instead of advancing into
++    // the embedder. Keep the normal handoff after a real click in the guest.
++    auto* widget = GetRenderWidgetHost();
++    if (widget && widget->IsEmulatingInnerPageFocus() &&
++        !IsNestedWithinFencedFrame() && widget->delegate() &&
++        widget->delegate()->GetRenderWidgetHostWithPageFocus() != widget) {
++      render_view_host_->SetInitialFocus(reverse);
++      return;
++    }
++
+     RenderFrameProxyHost* proxy_host = GetProxyToOuterDelegate();
+     CHECK(proxy_host);
+ 
+diff --git a/content/browser/renderer_host/render_widget_host_impl.h b/content/browser/renderer_host/render_widget_host_impl.h
+--- a/content/browser/renderer_host/render_widget_host_impl.h
++++ b/content/browser/renderer_host/render_widget_host_impl.h
+@@ -560,9 +560,8 @@
+   bool is_focused() const { return is_focused_; }
+ 
+   // Sets and returns whether DevTools emulates focus for the renderer page.
+-  void SetFocusEmulationEnabled(bool enabled) {
+-    focus_emulation_enabled_ = enabled;
+-  }
++  void SetFocusEmulationEnabled(bool enabled);
++  bool IsEmulatingInnerPageFocus() const;
+   bool IsFocusEmulationEnabled() const { return focus_emulation_enabled_; }
+ 
+   // Support for focus tracking on multi-FrameTree cases. This will notify all

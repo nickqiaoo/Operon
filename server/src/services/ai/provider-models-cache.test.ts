@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderDescriptor } from '@operon/agent-runtime'
 
+vi.mock('./provider-models-snapshot.js', () => ({ readModelMenu: vi.fn(), saveModelMenu: vi.fn() }))
+import { readModelMenu, saveModelMenu } from './provider-models-snapshot.js'
+
 const helpersMock = vi.hoisted(() => ({
   getProviderBaseDescriptor: vi.fn(),
   getProviderDescriptorPatch: vi.fn(),
@@ -222,13 +225,44 @@ describe('provider models cache', () => {
     expect(pending.models).toEqual([])
     expect(pending.modelsPending).toBe(true)
 
-    const stillPending = await getProviderModelsCached('copilot')
-    expect(stillPending.modelsPending).toBe(true)
+    const ready = await getProviderModelsCached('copilot')
+    expect(ready.models[0]?.modelId).toBe('gpt-5')
+    expect(ready.modelsPending).toBeUndefined()
+  })
 
-    await vi.waitFor(async () => {
-      const ready = await getProviderModelsCached('copilot')
-      expect(ready.models[0]?.modelId).toBe('gpt-5')
-      expect(ready.modelsPending).toBeUndefined()
+  it('retries nonempty defaults and stops after one real model', async () => {
+    helpersMock.getProviderBaseDescriptor
+      .mockResolvedValueOnce(descriptor('antigravity', ['default'], true))
+      .mockResolvedValueOnce(descriptor('antigravity', ['live']))
+    expect(await getProviderModelsCached('antigravity')).toMatchObject({
+      modelsPending: true, modelSource: 'fallback', modelAttempts: 1,
+    })
+    expect((await getProviderModelsCached('antigravity')).models[0].modelId).toBe('live')
+    expect((await getProviderModelsCached('antigravity')).modelsPending).toBeUndefined()
+    expect(helpersMock.getProviderBaseDescriptor).toHaveBeenCalledTimes(2)
+  })
+
+  it('forces a live probe and retains the last good menu until recovery', async () => {
+    helpersMock.getProviderBaseDescriptor
+      .mockResolvedValueOnce(descriptor('antigravity', ['first', 'second']))
+      .mockResolvedValueOnce(descriptor('antigravity', ['default'], true))
+      .mockResolvedValueOnce(descriptor('antigravity', ['new']))
+    await getProviderModelsCached('antigravity')
+    const stale = await getProviderModelsCached('antigravity', true)
+    expect(helpersMock.getProviderBaseDescriptor).toHaveBeenLastCalledWith('antigravity', true)
+    expect(stale.modelSource).toBe('cached')
+    expect(stale.models.map(m => m.modelId)).toEqual(['first', 'second'])
+    expect(stale.configOptions[0].options.map(m => m.value)).toEqual(['first', 'second'])
+    expect((await getProviderModelsCached('antigravity')).models[0].modelId).toBe('new')
+    invalidateProviderModels('antigravity')
+    expect(saveModelMenu).toHaveBeenLastCalledWith('antigravity')
+  })
+
+  it('restores a saved menu on a cold failure without trusting it as live', async () => {
+    vi.mocked(readModelMenu).mockReturnValueOnce({ category: 'model', options: [{ value: 'saved', name: 'Saved' }] })
+    helpersMock.getProviderBaseDescriptor.mockResolvedValue(descriptor('antigravity', ['default'], true))
+    expect(await getProviderModelsCached('antigravity')).toMatchObject({
+      modelsPending: true, modelsRefreshing: true, modelSource: 'cached', currentModelId: 'saved', models: [{ modelId: 'saved' }],
     })
   })
 

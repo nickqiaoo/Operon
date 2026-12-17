@@ -1,145 +1,212 @@
-import {
-  FunctionResponseScheduling as Schedule, GoogleGenAI, Modality,
-  type LiveServerMessage, type Session, type Transcription,
-} from '@google/genai/web'
-import { delegateTool, voiceProviders, type VoiceUpdate } from '@shared/voice'
-import type { PcmSocket } from './transport'
+import { GoogleGenAI, InteractionWebRTCTransport, type InteractionWebRTCConnection } from '@google/genai/web'
+import { delegateTool, type VoiceClientEvent, type VoiceUpdate } from '@shared/voice'
+import type { AudioTransport, TransportHost } from './transport'
 
-type Callbacks = Parameters<PcmSocket['connect']>[1]
-
-function offset(value: string | undefined, fallback: number) {
-  return value && /^\d+(\.\d+)?s$/.test(value) ? Math.round(parseFloat(value) * 1000) : fallback
+// The SDK's ServerEvent union doesn't yet include the Live Interactions events.
+interface LiveEvent {
+  event_type: string
+  transcript_id?: string
+  transcription_type?: string
+  source?: string
+  text?: string
+  call_id?: string
+  name?: string
+  arguments?: { summary?: string }
+  usage?: { total_tokens?: number }
+  status?: unknown
 }
 
-export class GeminiSocket implements PcmSocket {
-  private session?: Session
-  private callbacks!: Callbacks
+export class GeminiTransport implements AudioTransport {
+  private transport?: InteractionWebRTCTransport
+  private session?: InteractionWebRTCConnection
   private startedAt = 0
   private closed = false
+  private draining = false
+  private finished = false
+  private drainTimer?: number
+  private transcripts = new Map<string, 'user' | 'assistant'>()
   private inputFinished = false
   private pending = new Map<string, { summary: string; timer: number }>()
   private active = new Set<string>()
   private seen = new Set<string>()
+  private updates: VoiceUpdate[] = []
+  private totalTokens = 0
+  private events: VoiceClientEvent[] = []
+  private sending = false
+  private flushTimer?: number
 
-  async connect(token: string, callbacks: Callbacks) {
-    if (!token.startsWith('auth_tokens/')) throw Error('Invalid Gemini Live session credential.')
-    this.callbacks = callbacks
-    this.startedAt = performance.now()
-    const lost = () => { if (!this.closed) callbacks.fail('Gemini Live connection lost.') }
-    // The 3.6.1 SDK still warns about v1alpha. Both the current token and Live APIs use v1beta.
-    const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: 'v1beta' } })
-    const session = await ai.live.connect({
-      model: voiceProviders.gemini.model, config: { responseModalities: [Modality.AUDIO] },
-      callbacks: {
-        onmessage: message => {
-          if (this.closed) return
-          try { this.receive(message) } catch { callbacks.fail('Invalid Gemini Live response.') }
-        },
-        onerror: lost, onclose: lost,
+  constructor(private host: TransportHost) {}
+
+  async start(mic: MediaStream) {
+    const credential = await this.host.exchange()
+    if (this.closed || this.draining) return
+    if (credential.type !== 'token' || !credential.token.startsWith('auth_tokens/') || !credential.interactionId) {
+      throw Error('Invalid Gemini Live session credential.')
+    }
+    const ai = new GoogleGenAI({ apiKey: credential.token, apiVersion: 'v1beta' })
+    const transport = this.transport = new InteractionWebRTCTransport({
+      mediaStream: mic,
+      onPeerConnection: pc => {
+        if (pc instanceof RTCPeerConnection) pc.addEventListener('track', ({ track }) => {
+          if (track.kind === 'audio') this.host.output(new MediaStream([track]))
+        })
       },
-    }).catch(() => { throw Error('Could not connect to Gemini Live.') })
-    if (this.closed) session.close()
-    else this.session = session
+    })
+    this.startedAt = performance.now()
+    const session = await ai.interactions.connect(credential.interactionId, {
+      transport, api_version: 'v1beta',
+    }, { timeout_ms: 30000 }).catch(() => { throw Error('Could not connect to Gemini Live.') })
+    if (this.closed || this.draining) { void session.cancel().catch(() => transport.close()); return }
+    this.session = session
+    void this.listen(session)
+    for (const update of this.updates.splice(0)) this.update(update)
+    this.host.ready()
   }
 
-  private transcript(role: 'user' | 'assistant', part?: Transcription) {
-    if (!part) return
-    if (part.text) {
-      const startMs = offset(part.startOffset, Math.round(performance.now() - this.startedAt))
-      this.callbacks.event({ type: 'transcript', role, text: part.text, startMs, endMs: offset(part.endOffset, startMs) })
-    }
-    if (role === 'user') this.inputFinished = !!part.finished
-  }
-
-  private receive(message: LiveServerMessage) {
-    const content = message.serverContent
-    if (content?.interrupted) this.callbacks.interrupt()
-    else for (const part of content?.modelTurn?.parts ?? []) {
-      const inline = part.inlineData
-      if (inline?.data && inline.mimeType?.startsWith('audio/pcm')) {
-        this.callbacks.audio(inline.data, Number(inline.mimeType.match(/rate=(\d+)/)?.[1]) || 24000)
+  private async listen(session: InteractionWebRTCConnection) {
+    try {
+      for await (const event of session.receive()) {
+        if (this.closed) return
+        this.receive(event)
       }
+    } catch {
+      // SDK errors can include the signaling request. Only report a generic error.
     }
-    this.transcript('user', content?.inputTranscription)
-    this.transcript('assistant', content?.outputTranscription)
-    const totalTokenCount = message.usageMetadata?.totalTokenCount
-    if (totalTokenCount !== undefined) this.callbacks.event({ type: 'usage', totalTokenCount })
+    if (this.draining) this.finish()
+    else if (!this.closed) this.host.fail('Gemini Live connection lost.')
+  }
 
-    for (const id of message.toolCallCancellation?.ids ?? []) {
-      clearTimeout(this.pending.get(id)?.timer)
-      this.pending.delete(id)
-      this.seen.add(id)
-      if (this.active.delete(id)) this.callbacks.event({ type: 'cancel', id })
-    }
-    for (const call of message.toolCall?.functionCalls ?? []) {
-      const id = call.id
-      if (!id || call.name !== delegateTool || this.seen.has(id)) continue
-      this.seen.add(id)
-      const summary = typeof call.args?.summary === 'string' ? call.args.summary.slice(0, 2000) : ''
-      // Tool calls and user transcripts are independent streams. Wait for final input, with a
-      // bounded fallback for turns without a finished marker. The server still requires speech.
-      const timer = window.setTimeout(() => this.delegate(id), 1100)
-      this.pending.set(id, { summary, timer })
-    }
-    if (this.inputFinished) {
-      for (const id of this.pending.keys()) this.delegate(id)
-      if (content?.turnComplete) this.inputFinished = false
+  private receive(event: LiveEvent) {
+    const id = event.transcript_id
+    switch (event.event_type) {
+      case 'output.transcript.start':
+        if (event.source === 'user') this.inputFinished = false
+        if (id) this.transcripts.set(id, event.source === 'user' ? 'user' : 'assistant')
+        break
+      case 'output.transcript.delta': {
+        const role = id && this.transcripts.get(id)
+        if (!role || event.transcription_type === 'interim' || !event.text) return
+        const now = Math.round(performance.now() - this.startedAt)
+        this.enqueue({ type: 'transcript', role, text: event.text, startMs: now, endMs: now })
+        break
+      }
+      case 'output.transcript.stop':
+        if (!id) return
+        if (this.transcripts.get(id) === 'user') {
+          this.inputFinished = true
+          for (const callId of this.pending.keys()) this.delegate(callId)
+        }
+        this.transcripts.delete(id)
+        break
+      case 'function_call': {
+        const callId = event.call_id
+        if (this.draining || !callId || event.name !== delegateTool || this.seen.has(callId)) return
+        this.seen.add(callId)
+        const summary = typeof event.arguments?.summary === 'string' ? event.arguments.summary.slice(0, 2000) : ''
+        // The call can precede its transcript. The server still requires actual user speech.
+        const timer = window.setTimeout(() => this.delegate(callId), 1100)
+        this.pending.set(callId, { summary, timer })
+        if (this.inputFinished) this.delegate(callId)
+        break
+      }
+      case 'usage_update': {
+        const count = event.usage?.total_tokens
+        if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0) {
+          this.totalTokens += count
+          this.enqueue({ type: 'usage', totalTokenCount: this.totalTokens })
+        }
+        break
+      }
+      case 'interaction.status_update':
+        if (event.status === 'failed') this.host.fail('Gemini Live session failed.')
+        break
+      case 'error':
+        this.host.fail('Gemini Live session failed.')
+        break
     }
   }
 
   private delegate(id: string) {
     const pending = this.pending.get(id)
-    if (!pending) return
+    if (!pending || this.draining) return
     clearTimeout(pending.timer)
     this.pending.delete(id)
     this.inputFinished = false
     this.active.add(id)
-    this.callbacks.event({ type: 'delegate', id, summary: pending.summary })
+    this.enqueue({ type: 'delegate', id, summary: pending.summary })
   }
 
-  private send(write: (session: Session) => void) {
-    if (!this.session || this.closed) return
-    try { write(this.session) } catch { this.callbacks.fail('Gemini Live connection lost.') }
+  // One ordered stream of control events, never audio. A delegate must follow its transcript.
+  private enqueue(event: VoiceClientEvent) {
+    if (this.closed) return
+    this.events.push(event)
+    if (!this.sending && this.flushTimer === undefined) {
+      this.flushTimer = window.setTimeout(() => void this.flush(), 35)
+    }
   }
 
-  audio(data: string) {
-    this.send(session => session.sendRealtimeInput({ audio: { data, mimeType: 'audio/pcm;rate=16000' } }))
-  }
-
-  endAudio() {
-    this.send(session => session.sendRealtimeInput({ audioStreamEnd: true }))
+  private async flush() {
+    this.flushTimer = undefined
+    this.sending = true
+    try {
+      while (this.events.length && !this.closed) await this.host.send(this.events.splice(0, 64))
+    } catch {
+      this.host.fail('Could not sync voice chat.')
+    } finally {
+      this.sending = false
+    }
   }
 
   update(update: VoiceUpdate) {
+    if (this.closed || this.draining) return
+    const session = this.session
+    if (!session) { this.updates.push(update); return }
     const id = update.delegationId
-    this.send(session => {
-      if (!id) {
-        session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: 'Chat context only: ' + update.text }] }], turnComplete: false })
-        return
-      }
-      // One agent turn may include several injected instructions. Complete older calls silently.
-      for (const previous of update.completedIds ?? []) {
-        if (this.active.delete(previous)) session.sendToolResponse({ functionResponses: [{
-          id: previous, name: delegateTool, response: {}, willContinue: false, scheduling: Schedule.SILENT,
-        }] })
-      }
-      if (!this.active.has(id)) return
-      const progress = update.kind === 'progress'
-      const willContinue = progress || !!update.ongoing
-      const silent = progress || (update.ongoing && update.kind === 'receipt')
-      session.sendToolResponse({ functionResponses: [{
-        name: delegateTool, id, response: update.kind === 'error' ? { error: update.text } : { output: update.text },
-        scheduling: silent ? Schedule.SILENT : Schedule.WHEN_IDLE, willContinue,
-      }] })
-      if (!willContinue) this.active.delete(id)
-    })
+    const lost = () => this.host.fail('Gemini Live connection lost.')
+    // Live Interactions has one function_result per call. Keep the tool open during progress.
+    if (!id || update.ongoing || update.kind === 'progress') {
+      if (id && (!this.active.has(id) || update.kind === 'receipt')) return
+      void session.send('Chat context only: ' + update.text).catch(lost)
+      return
+    }
+    for (const callId of [...(update.completedIds ?? []), id]) {
+      if (!this.active.delete(callId)) continue
+      void session.send({
+        event_type: 'function_result', call_id: callId, name: delegateTool,
+        is_error: update.kind === 'error',
+        result: { output: callId === id ? update.text : 'Included in the latest request.' },
+      }).catch(lost)
+    }
+  }
+
+  drain() {
+    if (this.draining || this.closed) return
+    this.draining = true
+    if (!this.session) { this.finish(); return }
+    // Leave time for the last captions and for the ordered batch to reach Operon.
+    this.drainTimer = window.setTimeout(() => this.finish(), 1200)
+    void this.session.complete().catch(() => this.finish())
+  }
+
+  private finish() {
+    if (this.finished || this.closed) return
+    this.finished = true
+    clearTimeout(this.drainTimer)
+    this.enqueue({ type: 'drained' })
+    this.closeMedia()
+  }
+
+  private closeMedia() {
+    for (const item of this.pending.values()) clearTimeout(item.timer)
+    this.pending.clear()
+    this.session?.detach()
+    this.transport?.close()
   }
 
   close() {
-    if (this.closed) return
     this.closed = true
-    for (const pending of this.pending.values()) clearTimeout(pending.timer)
-    this.pending.clear()
-    this.session?.close()
+    clearTimeout(this.drainTimer)
+    clearTimeout(this.flushTimer)
+    this.closeMedia()
   }
 }

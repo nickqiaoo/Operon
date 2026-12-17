@@ -77,7 +77,7 @@ export function PluginsSection() {
               </div>
             </>
           }
-          visual={<ThemedShot light={pluginsLight} dark={pluginsDark} alt={t.alt} aspect="1340 / 920" />}
+          visual={<ThemedShot light={pluginsLight} dark={pluginsDark} alt={t.alt} aspect="1440 / 900" />}
         />
       </Reveal>
     </Section>

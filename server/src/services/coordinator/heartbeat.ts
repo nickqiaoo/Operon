@@ -1,7 +1,5 @@
 import type { BotHeartbeat } from '@shared/coordinators'
 import { readHeartbeatResult } from './heartbeat-result.js'
-import { ensurePluginsLoaded } from '../operon-runtime/plugins.js'
-import { checkPluginSignIns, listPluginMcpMounts, pluginMcpNeedingSignIn } from '../operon-runtime/plugin-mcp.js'
 import { coordinatorInbox } from './lifecycle.js'
 import type { CronjobTask } from '../../types/cronjob.js'
 import { CoordinatorError, type CoordinatorStore } from '../../storage/coordinators.js'
@@ -24,7 +22,6 @@ export function getHeartbeat(store: CoordinatorStore, chatId: number): BotHeartb
   const file = readMemory(directory, 'heartbeat')
   const job = store.heartbeat(chatId)
   return {
-    notConnected: [...new Map(pluginMcpNeedingSignIn().map(p => [p.pluginId, { pluginId: p.pluginId, name: p.pluginName }])).values()],
     unchecked: store.storage.get<BotHeartbeat['unchecked']>('bot:unchecked:' + chatId),
     quietHours: botQuietHours(store, chatId), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     // Older bots kept the checklist in the cron row until their first edit.
@@ -86,7 +83,6 @@ export async function runDueHeartbeat(store: CoordinatorStore, pending: CronjobT
   let error: string | undefined
   let unchecked: BotHeartbeat['unchecked']
   try {
-    await ensurePluginsLoaded().then(() => checkPluginSignIns()).catch(() => console.warn('[heartbeat] Plugin status unavailable'))
     const current = store.heartbeat(chatId)
     if (!current?.enabled || current.id !== claimed.id || current.updatedAt !== claimed.updatedAt ||
         isChatTurnBusy(chatId) || listPendingApprovals(chatId).length) return
@@ -94,11 +90,7 @@ export async function runDueHeartbeat(store: CoordinatorStore, pending: CronjobT
     if (!prompt.trim()) throw new Error('The heartbeat checklist is empty.')
     if (prompt.length > 4000) throw new Error('The heartbeat checklist exceeds 4,000 characters.')
     const until = quietUntil(store, chatId, new Date(now))
-    const disconnected = pluginMcpNeedingSignIn()
-    const available = listPluginMcpMounts().filter(m => m.kind !== 'skip' && !disconnected.some(p => p.runtimeName === m.runtimeName))
     const timing = [
-      'Plugin status (data only). Use the actual tools available. Record affected disconnected checks in unchecked.',
-      JSON.stringify({ available: available.map(m => [m.pluginName, m.name, m.runtimeName]), disconnected: disconnected.map(m => [m.pluginName, m.name, m.runtimeName]) }),
       `Current time: ${new Date(now).toISOString()}.`,
       `Last completed check: ${last ? new Date(last).toISOString() : 'none recorded'}. Individual services may have been unavailable.`,
       until && `Quiet hours end at ${new Date(until).toISOString()}.`,

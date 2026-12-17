@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, RefreshCwIcon } from 'lucide-react';
 
 import { PromptInputButton } from '@/components/ai-elements/prompt-input';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
@@ -25,7 +25,14 @@ export interface DynamicModel {
   hasThinking: boolean;
 }
 
+export interface ModelRefresh {
+  refresh: () => void;
+  busy: boolean;
+  source?: 'cached' | 'fallback' | 'unavailable';
+}
+
 interface ModelSelectorPanelProps {
+  modelRefresh?: ModelRefresh;
   selectedModel: DynamicModel | undefined;
   availableModels: DynamicModel[];
   model: string;
@@ -67,6 +74,7 @@ export function ModelSelectorPanel({
   iconOnly = false,
   otherAgentModels,
   onSwitchAgent,
+  modelRefresh,
   onOpen,
 }: ModelSelectorPanelProps) {
   const intl = useIntl();
@@ -82,8 +90,12 @@ export function ModelSelectorPanel({
   // Packaged apps: the picker is the native list sheet (PickerSheet.swift /
   // PickerSheet.kt); the web sheet stays for the browser and older shells.
   const switchable = onSwitchAgent ? otherAgentModels ?? NO_MODELS : NO_MODELS;
-  const openPicker = () => {
+  const handleOpen = () => {
     onOpen?.();
+    if (modelRefresh?.source && !modelRefresh.busy) modelRefresh.refresh();
+  };
+  const openPicker = () => {
+    handleOpen();
     if (!hasNativeTabBar()) {
       setOpen((value) => !value);
       return;
@@ -113,16 +125,32 @@ export function ModelSelectorPanel({
   const title = intl.formatMessage({ id: 'editor.model.selectTitle', defaultMessage: 'Select model' });
   const modelList = (
     <Command shouldFilter={false} defaultValue={model} className="h-auto">
-      <ModelSelectorInput
-        value={modelSearch}
-        onValueChange={setModelSearch}
-        aria-label={title}
-        placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models...' })}
-        className="text-base md:text-sm"
-      />
+      <div className="relative">
+        <ModelSelectorInput
+          value={modelSearch}
+          onValueChange={setModelSearch}
+          aria-label={title}
+          placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models...' })}
+          className="pr-7 text-base md:text-sm"
+        />
+        {modelRefresh && (
+          <button type="button" aria-label="Refresh models" title="Refresh models"
+            className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
+            disabled={modelRefresh.busy} onClick={modelRefresh.refresh}>
+            <RefreshCwIcon className={cn('size-3.5', modelRefresh.busy && 'animate-spin')} />
+          </button>
+        )}
+      </div>
+      {modelRefresh?.source && (
+        <div role="status" className="px-3 pt-2 text-xs text-muted-foreground">
+          {modelRefresh.busy ? 'Refreshing models…' : modelRefresh.source === 'cached'
+            ? "Couldn't refresh models. Showing cached models."
+            : modelRefresh.source === 'fallback' ? 'Showing default models. Retrying…' : 'Waiting for models…'}
+        </div>
+      )}
       <ModelSelectorList data-testid="model-selector-list" className="max-h-[min(18rem,50vh)] py-1">
         <ModelSelectorEmpty>
-          {availableModels.length === 0
+          {availableModels.length === 0 && modelRefresh?.source ? null : availableModels.length === 0
             ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings -> AI Providers.' })
             : intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' })}
         </ModelSelectorEmpty>
@@ -205,7 +233,7 @@ export function ModelSelectorPanel({
     <Popover open={open} onOpenChange={(next) => {
       if (next && hasNativeTabBar()) openPicker();
       else {
-        if (next) onOpen?.();
+        if (next) handleOpen();
         setOpen(next);
       }
     }}>

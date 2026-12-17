@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { useChatReadOnlyReason } from "@/lib/chat-read-only"
 import { ApiError } from "@/lib/api-client"
 import { api, apiFor } from "@/lib/api"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
@@ -16,8 +17,12 @@ vi.mock("@/components/coordinator/CoordinatorPanels", () => ({
   CoordinatorPanel: ({ children }: { children: ReactNode }) => children, selectCoordinatorTab: vi.fn(),
 }))
 vi.mock("@/components/editor/ChatPanel", () => ({
-  ChatPanel: ({ chatId, conversationHeader }: { chatId: string; conversationHeader?: ReactNode }) =>
-    <div data-chat={chatId}>{conversationHeader}</div>,
+  ChatPanel: function ChatPanel({ chatId, conversationHeader, embeddedThread }: {
+    chatId: string; conversationHeader?: ReactNode; embeddedThread?: { chatId: number; isSubAgent?: boolean }
+  }) {
+    const reason = useChatReadOnlyReason(embeddedThread?.chatId)
+    return <div data-chat={chatId} data-dispatched={embeddedThread?.isSubAgent}>{conversationHeader}{reason}</div>
+  },
 }))
 vi.mock("@/components/channel/AgentManageDialog", () => ({ AgentManageDialog: () => null }))
 vi.mock("@/components/app-shell/TitlebarRow", () => ({ TitlebarRow: ({ children }: { children: ReactNode }) => children }))
@@ -76,7 +81,7 @@ beforeEach(() => {
   vi.spyOn(remote, "coordinatorOpen").mockResolvedValue(home)
   vi.spyOn(remote, "coordinatorWork").mockResolvedValue({ items: [
     { chat: { nodeId: air, chatId: 9 }, worker: "private", state: "completed", allowed: ["inspect"], title: "Notes", observedAt: 1, sources: [] },
-    { chat: { nodeId: air, chatId: 10 }, state: "idle", allowed: ["inspect"], title: "Review", observedAt: 1, sources: [] },
+    { chat: { nodeId: air, chatId: 10 }, state: "idle", allowed: ["inspect"], title: "Review", sourceLabel: "Release", observedAt: 1, sources: [] },
   ], unavailableNodes: [] })
   vi.spyOn(remote, "botOutputs").mockResolvedValue({ files: [], dir: "/remote/outputs" })
   vi.spyOn(remote, "botHeartbeat").mockResolvedValue(heartbeat)
@@ -125,13 +130,13 @@ it("routes home, activity, records, profile, schedule and writes to the same rem
   await act(async () => host.querySelector<HTMLButtonElement>('form button[type=submit]')!.click())
   expect(remote.saveBotHeartbeat).toHaveBeenCalledWith(12, { ...heartbeat, enabled: true })
   expect(api.saveBotHeartbeat).not.toHaveBeenCalled()
-  await act(async () => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes("Updates"))!.click())
+  await act(async () => Array.from(get("bot-details")!.querySelectorAll("button")).find(b => b.textContent?.includes("Updates"))!.click())
   expect(useNavigationStore.getState().main).toMatchObject({ kind: "board", view: "channels", nodeId: air, channelId: 1 })
 })
 
-it("shows missed checks, disconnected plugins and repeat windows on the owning machine", async () => {
+it("shows missed checks and repeat windows on the owning machine", async () => {
   vi.mocked(remote.botHeartbeat).mockResolvedValue({
-    ...heartbeat, enabled: true, notConnected: [{ pluginId: "ph", name: "PostHog" }],
+    ...heartbeat, enabled: true,
     unchecked: [{ check: "Errors", reason: "Sign-in required" }],
   })
   vi.mocked(remote.botSchedules).mockResolvedValue({ items: [{
@@ -143,7 +148,6 @@ it("shows missed checks, disconnected plugins and repeat windows on the owning m
   await settle()
   expect(remote.coordinatorOpen).toHaveBeenCalledWith(owner, "en")
   const panel = get("bot-schedules")?.textContent
-  expect(panel).toContain("PostHog")
   expect(panel).toContain("Errors · Sign-in required")
   expect(panel).toContain("08:00–11:00 · every 45 min")
 })
@@ -266,11 +270,13 @@ it("uses the avatar for background work, prioritizes waiting and keeps the name 
   expect(selectCoordinatorTab).toHaveBeenLastCalledWith("bot")
 })
 
-it("shows all activity except heartbeat checks and opens scheduled runs in Activity", async () => {
+it("hides channel conversations and heartbeat checks and opens scheduled runs in Activity", async () => {
   const check = { chat: { nodeId: air, chatId: 31 }, state: "working" as const, title: "Heartbeat",
     allowed: [], observedAt: 1, sources: [], worker: "heartbeat" as const }
   vi.mocked(remote.coordinatorWork).mockResolvedValue({ items: [
     check,
+    { ...check, chat: { nodeId: air, chatId: 37 }, worker: undefined, channelConversation: true, title: "Channel reply" },
+    { ...check, chat: { nodeId: air, chatId: 38 }, worker: undefined, channelConversation: true, sourceLabel: "#Updates", title: "Channel history", state: "idle" },
     { ...check, chat: { nodeId: air, chatId: 32 }, worker: "scheduled", title: "Brief" },
     { ...check, chat: { nodeId: air, chatId: 33 }, worker: "webhook", title: "Webhook" },
     { ...check, chat: { nodeId: air, chatId: 34 }, worker: undefined, title: "Assigned" },
@@ -281,6 +287,8 @@ it("shows all activity except heartbeat checks and opens scheduled runs in Activ
   await settle()
   expect(get("bot-activity")?.textContent).toContain("Delegated")
   expect(get("bot-activity")?.textContent).not.toContain("Heartbeat")
+  expect(get("bot-activity")?.textContent).not.toContain("Channel reply")
+  expect(get("bot-activity")?.textContent).not.toContain("Channel history")
   for (const title of ["Brief", "Webhook", "Assigned"]) expect(get("bot-activity")?.textContent).toContain(title)
   expect(get("bot-presence")?.dataset.state).toBe("working")
   await act(async () => get("work-row-32")!.click())
@@ -288,4 +296,30 @@ it("shows all activity except heartbeat checks and opens scheduled runs in Activ
   expect(get("heartbeat-history")?.textContent).toContain("No changes")
   expect(get("heartbeat-history")?.textContent).toContain("Working")
   expect(get("bot-details")?.textContent).toContain("Assigned")
+})
+
+it("opens past assigned work in place and returns to the same list", async () => {
+  await render()
+  await settle()
+  await settle()
+  const row = get("work-row-10")!
+  expect(row.textContent).toContain("Release")
+  expect(row.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("Turn ended")
+  expect(get("work-row-9")?.textContent).toContain("Done")
+  await act(async () => row.click())
+  expect(useNavigationStore.getState().main).toMatchObject({ ...owner, nodeId: air })
+  expect(host.querySelector(`[data-chat="chat:${air}:12"]`)).toBeTruthy()
+  const thread = get("project-thread")!
+  expect(thread.querySelector(`[data-chat="chat:${air}:10"]`)?.getAttribute("data-dispatched")).toBe("false")
+  expect(thread.textContent).toContain("Turn ended")
+  expect(thread.textContent).toContain("read-only in Activity")
+  expect(get("project-thread-expand")).toBeTruthy()
+  expect(get("project-thread-back")?.getAttribute("aria-label")).toBe("Back to activity")
+  await act(async () => get("project-thread-back")!.click())
+  expect(get("project-thread")).toBeNull()
+  expect(get("work-row-10")).toBe(row)
+  await act(async () => row.click())
+  await act(async () => get("project-thread-expand")!.click())
+  expect(useNavigationStore.getState().main.kind).toBe("workbench")
+  expect(useEditorStore.getState().findChatTab({ nodeId: air, chatId: 10 })).toBeTruthy()
 })

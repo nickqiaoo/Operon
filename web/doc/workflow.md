@@ -60,7 +60,7 @@ Calls another workflow. Give it a list of variables (name → template); inside 
 
 ### Approval Node
 
-Pauses the run and posts a request to the inbox (and your phone). Approve in the results panel to continue; reject fails the node and skips what follows. Optional timeout. A restart while waiting loses the run.
+Pauses the run and posts a request to Focus (and your phone). Approve in the results panel to continue; reject fails the node and skips what follows. Optional timeout. A restart while waiting loses the run.
 
 ### If/Else Node
 

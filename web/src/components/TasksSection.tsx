@@ -9,8 +9,8 @@ const COPY = {
     eyebrow: 'Tasks',
     titleA: 'Turn decisions ',
     titleB: 'into tracked work.',
-    lead: 'One durable board across your projects, shared by people and agents. Work comes in from chats, from the assistant or from Linear, gets its own branch, and leaves as a pull request.',
-    alt: 'Operon task board across two projects, with tasks assigned to Claude Code, Codex and Cursor',
+    lead: 'One durable board across your projects, shared by people and agents. Work comes in from chats, Project threads, Bots or Linear, gets its own branch, and leaves as a pull request.',
+    alt: 'Operon task board across two repositories, with tasks assigned to Bots and agents',
     features: [
       {
         title: 'One board, every project',
@@ -34,7 +34,7 @@ const COPY = {
     eyebrow: '任务',
     titleA: '在看板上跟进',
     titleB: '每个任务的进度',
-    lead: '打开看板，就能看到各个项目里谁在做什么、哪些改动等你审。你可以从对话、助理或 Linear 创建任务，交给 Agent 在独立分支上完成并提交 PR。',
+    lead: '打开看板，就能看到各个项目里谁在做什么、哪些改动等你审。你可以从对话、项目线程、Bot 或 Linear 创建任务，交给 Agent 在独立分支上完成并提交 PR。',
     alt: '跨两个项目的 Operon 任务看板，任务分别指派给 Claude Code、Codex 和 Cursor',
     features: [
       {

@@ -95,6 +95,7 @@ export class ChromeNativeHost {
   private extensionBuffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   private nextRequestId = 0;
   private closed = false;
+  private discoveryTimer?: NodeJS.Timeout;
 
   constructor(options: ChromeNativeHostOptions = {}) {
     this.opts = options;
@@ -118,7 +119,8 @@ export class ChromeNativeHost {
 
     this.stdin.on("data", (chunk: Buffer) => this.onExtensionData(chunk));
     this.stdin.on("end", () => this.onExtensionEnd());
-    this.stdin.on("error", (error: Error) => this.fail(error));
+    this.stdin.on("error", (error: Error) => this.onExtensionEnd(error));
+    this.stdout.on("error", (error: Error) => this.onExtensionEnd(error));
 
     const server = net.createServer((socket) => {
       // Code-signature peer verification. Off by default and enforced only in
@@ -174,6 +176,7 @@ export class ChromeNativeHost {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.discoveryTimer);
     const server = this.server;
     this.server = null;
     // Destroy live connections first: server.close() only stops new ones and would
@@ -283,6 +286,7 @@ export class ChromeNativeHost {
     const originalId = message.id;
     this.pending.set(hostId, { client, originalId, responseTransform });
     try {
+      if (message.method === "getInfo") this.watchDiscovery();
       this.writeToExtension(JSON.stringify({ ...outbound, id: hostId }));
     } catch (error) {
       this.pending.delete(hostId);
@@ -292,6 +296,19 @@ export class ChromeNativeHost {
         error: { code: -32000, message: asError(error).message },
       });
     }
+  }
+
+  // A one-way pipe can still deliver heartbeats indefinitely. Outlive the SDK's
+  // 5s timeout and confirm with one independent, read-only round trip before
+  // dropping the port shared by all clients. Never replay a client action.
+  private watchDiscovery(): void {
+    if (this.discoveryTimer || this.closed) return;
+    this.discoveryTimer = setTimeout(() => {
+      this.discoveryTimer = setTimeout(() => {
+        this.onExtensionEnd(new Error("Chrome native host did not answer two getInfo probes"));
+      }, 10_000);
+      this.writeToExtension(JSON.stringify({ jsonrpc: "2.0", id: "operon:health", method: "getInfo", params: {} }));
+    }, 10_000);
   }
 
   private onExtensionData(chunk: Buffer): void {
@@ -328,6 +345,12 @@ export class ChromeNativeHost {
       return;
     }
     if (typeof message.id === "string") {
+      // Any RPC reply proves both directions work, even after the caller left.
+      if ("result" in message || "error" in message) {
+        clearTimeout(this.discoveryTimer);
+        this.discoveryTimer = undefined;
+        if (message.id === "operon:health") return;
+      }
       const request = this.pending.get(message.id);
       if (request) {
         this.pending.delete(message.id);
@@ -374,9 +397,11 @@ export class ChromeNativeHost {
     this.stdout.write(encodeFrame(raw));
   }
 
-  private onExtensionEnd(): void {
-    this.opts.onExtensionDisconnect?.();
+  private onExtensionEnd(error?: Error): void {
+    if (this.closed) return;
+    if (error) this.fail(error);
     void this.close();
+    this.opts.onExtensionDisconnect?.();
   }
 
   private fail(error: Error): void {

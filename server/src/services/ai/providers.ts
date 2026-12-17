@@ -32,6 +32,6 @@ function providerAllowlist(): Set<string> | null {
 // Reads through the process-level SWR cache: returns instantly from cache when
 // warm (refreshing in the background if stale), only fetching live on a cold
 // miss. See provider-models-cache.ts.
-export async function getProviderModels(providerId: string) {
-  return getProviderModelsCached(providerId)
+export async function getProviderModels(providerId: string, force = false) {
+  return getProviderModelsCached(providerId, force)
 }

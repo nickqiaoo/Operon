@@ -13,7 +13,7 @@ const config: AcpProviderConfig = {
   providerId: 'test', cliId: 'test', label: 'Test', logo: 'test', agentArgs: [], fallbackCommand: 'test',
   defaultModelId: 'old-default', defaultModeId: 'default', modes: [], modelProbe: 'session',
   features: { permissions: true, attachments: false, injection: false, sessionResume: true },
-  extractModels: () => ({ models: [], currentModelId: 'old-default' }),
+  extractModels: () => ({ models: [], fallback: true, currentModelId: 'old-default' }),
 }
 const select = (id: string, category: string, currentValue: string, values: string[]): acp.SessionConfigOption => ({
   id, name: id, category, type: 'select', currentValue,
@@ -201,9 +201,10 @@ describe('ACP session configuration', () => {
   })
 
   it('exposes discovered effort choices to the existing model endpoint', () => {
-    const descriptor = buildAcpDescriptor(config, { models: [], currentModelId: 'old-default', currentModeId: 'default' }, {
+    const descriptor = buildAcpDescriptor(config, { models: [], fallback: true, currentModelId: 'old-default', currentModeId: 'default' }, {
       initialize: null, session: { sessionId: 's', configOptions: defaults() }, commands: null,
     })
+    expect(descriptor.modelsPending).toBeUndefined()
     expect(descriptor.currentModelId).toBe('model-a')
     expect(descriptor.thinkingLevels?.map(level => level.id)).toEqual(['low', 'high', 'xhigh'])
     expect(descriptor.currentThinkingLevel).toBe('high')

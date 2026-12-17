@@ -17,7 +17,12 @@ export class WebRTCTransport implements AudioTransport {
     pc.ontrack = ({ track }) => {
       if (track.kind === 'audio') host.output(new MediaStream([track]))
     }
-    if (!live) return this.connectQwen(pc, track, host.exchange)
+    const exchangeSdp = async (sdp: string) => {
+      const answer = await host.exchange(sdp)
+      if (answer.type !== 'answer') throw Error('Missing WebRTC answer.')
+      return answer.sdp
+    }
+    if (!live) return this.connectQwen(pc, track, exchangeSdp)
     pc.addTrack(track, mic)
     let started = false
     live.on('session.started', () => {
@@ -28,7 +33,7 @@ export class WebRTCTransport implements AudioTransport {
       if (event.type === 'closed' && event.reason === 'remote') host.fail('Voice connection lost.')
       if (event.type === 'error' && event.fatal) host.fail('Voice connection lost.')
     })
-    await live.connect({ exchangeSdp: host.exchange, signal: host.signal, timeoutMs: 35000 })
+    await live.connect({ exchangeSdp, signal: host.signal, timeoutMs: 35000 })
     if (started) host.ready()
   }
 

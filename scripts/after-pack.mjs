@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import { digest, framework } from '../native/electron/runtime.mjs'
 
 const electronBuilderArchNames = new Map([
   [1, 'x64'],
@@ -28,6 +29,14 @@ export default async function afterPack(context) {
     `${appName}.app`,
     'Contents', 'Resources',
   )
+  const manifest = JSON.parse(fs.readFileSync(path.join(context.packager.config.electronDist, 'operon.json'), 'utf8'))
+  const packedFramework = path.join(context.appOutDir, `${appName}.app`, path.relative('Electron.app', framework))
+  if (digest(packedFramework) !== manifest.framework) {
+    throw new Error('The packaged Electron framework does not match the verified runtime')
+  }
+  const sqlite = path.join(resourcesDir, 'app.asar.unpacked', 'node_modules', 'better-sqlite3',
+    'prebuilds', `darwin-${targetArch}.node`)
+  if (!fs.existsSync(sqlite)) throw new Error(`Missing packaged SQLite binding: ${sqlite}`)
 
   const executablePaths = [
     path.join(resourcesDir, 'app.asar.unpacked', 'node_modules', '@lydell', `node-pty-${process.platform}-${targetArch}`, 'spawn-helper'),

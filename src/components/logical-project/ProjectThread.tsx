@@ -21,7 +21,8 @@ import { useEditorStore } from "@/stores/editor-store"
 import { findWorkspaceOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 
-export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, machine, task, composerHeader, useHostFolder = true }: {
+export function ProjectThread({ item, activity = false, dispatched, onBack, onExpand, nodeId, machine, task, composerHeader, useHostFolder = true }: {
+  activity?: boolean
   useHostFolder?: boolean
   nodeId?: string
   machine?: string
@@ -39,14 +40,14 @@ export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, mach
   useBackHandler(!!phone, onBack)
   const create = intl.formatMessage({ id: "task.new.create", defaultMessage: "Create task" })
   const title = workTitle(intl, item)
-  const botActivity = item.worker || item.dispatchedByBot
-  const back = botActivity ? intl.formatMessage({ id: "bots.activityBack", defaultMessage: "Back to activity" })
+  const stateLabel = workStateLabel(intl, item.state, activity)
+  const back = activity ? intl.formatMessage({ id: "bots.activityBack", defaultMessage: "Back to activity" })
     : intl.formatMessage({ id: "project.thread.back", defaultMessage: "Back to threads" })
   const expand = intl.formatMessage({ id: "project.thread.expand", defaultMessage: "Open in Workbench" })
   const open = useAppShellStore(s => s.rightPanelOpen)
   const inOverview = useTabsStore(s => {
     const tab = s.right.tabs.find(t => t.tabId === s.right.activeTabId)
-    return tab?.payload.type === "coordinator" && tab.payload.section === (botActivity ? "activity" : "overview")
+    return tab?.payload.type === "coordinator" && tab.payload.section === (activity ? "activity" : "overview")
   })
   const projectCwd = useTabsStore(s => s.coordinator?.cwd)
   const workspace = useProjectStore(s => item.workspaceId == null ? undefined : findWorkspaceOn(s, nodeId, item.workspaceId))
@@ -98,7 +99,7 @@ export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, mach
       <Dialog open={creating} onOpenChange={setCreating}>
         {phone?.native ? <MobileHeader
           navigation={{
-            title, subtitle: [workStateLabel(intl, item.state), machine, workspace?.name].filter(Boolean).join(" · "),
+            title, subtitle: [stateLabel, machine, workspace?.name].filter(Boolean).join(" · "),
             onBack,
           }}
           actions={task ? [{
@@ -114,7 +115,7 @@ export function ProjectThread({ item, dispatched, onBack, onExpand, nodeId, mach
             <h3 className="truncate text-sm font-medium" title={title}>{title}</h3>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {item.state === "working" && <Loader2 className="size-3 animate-spin text-status-info" />}
-              <span className="shrink-0">{workStateLabel(intl, item.state)}</span>
+              <span className="shrink-0">{stateLabel}</span>
               {machine && <span className="truncate" title={machine}>· {machine}</span>}
               {workspace && <span className="truncate" title={cwd}>· {workspace.name}</span>}
             </div>

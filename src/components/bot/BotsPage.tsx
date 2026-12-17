@@ -1,6 +1,7 @@
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { machineStorageKey } from "@/lib/machine-storage"
+import { BotStatusAvatar, BotStatusLabel } from "./BotPresence"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState } from "react"
 import { useIntl } from "react-intl"
@@ -79,7 +80,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
           {pins.map(({ bot, source, key }) => <button key={key} type="button"
             disabled={!source.online || source.chatUnsupported} onClick={() => openBotHome(bot.id, source.nodeId)}
             className="flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl p-1 text-sm active:bg-muted disabled:opacity-50">
-            <BotAvatar bot={bot} className="size-12" />
+            <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online && !source.chatUnsupported} badge className="size-12" />
             <span className="max-w-full wrap-anywhere">{bot.name}</span>
             {multiple && <span className="max-w-full truncate text-xs text-muted-foreground">{source.label}</span>}
           </button>)}
@@ -133,7 +134,8 @@ function BotRow({ bot, machine, onOpen, onEdit }: { bot: Agent; machine?: Direct
         <span className="min-w-0 @2xl:flex-1">
           <span className="flex flex-wrap items-center gap-x-2 @2xl:flex-nowrap">
             <span className="wrap-anywhere text-[15px] font-semibold @2xl:truncate">{bot.name}</span>
-            {status && <span className="shrink-0 text-xs text-muted-foreground">{status}</span>}
+            {status ? <span className="shrink-0 text-xs text-muted-foreground">{status}</span>
+              : <BotStatusLabel botId={bot.id} nodeId={machine?.nodeId} />}
           </span>
           <span className="mt-0.5 block truncate text-[13px] text-muted-foreground empty:hidden" title={botRole(bot)}>{botRole(bot)}</span>
         </span>

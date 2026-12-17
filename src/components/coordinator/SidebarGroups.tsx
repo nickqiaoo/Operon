@@ -1,11 +1,5 @@
-import { BotAvatar } from "@/components/icons/BotAvatar"
-import "../bot/bot-presence.css"
-import { watchChatStatus } from "@/lib/chat-status-events"
-import { chatKeyNode, nodeKeyOf } from "@/lib/chat-ref"
-import { useChatRunningStore } from "@/stores/chat-running-store"
-import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
-import type { Agent } from "@/types/channel"
-import { memo, useEffect, useState, type ReactNode } from "react"
+import { BotStatusAvatar } from "@/components/bot/BotPresence"
+import { memo, useState, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { ChevronRight, PinOff, Plus } from "lucide-react"
 import type { LogicalProject } from "@shared/coordinators"
@@ -162,26 +156,6 @@ function rowKey(nodeId: string | undefined, id: string | number) {
   return nodeId ? nodeId + ":" + id : String(id)
 }
 
-function SidebarBotAvatar({ bot, nodeId, online, className }: {
-  bot: Agent; nodeId?: string; online: boolean; className: string
-}) {
-  const intl = useIntl()
-  useEffect(() => nodeId && online ? watchChatStatus(nodeId) : undefined, [nodeId, online])
-  const running = useChatRunningStore(s => s.botByChat)
-  const pending = useChatPendingInputStore(s => s.pendingByChat)
-  let state = "idle"
-  if (online) for (const [key, id] of running) {
-    if (id !== bot.id || chatKeyNode(key) !== nodeKeyOf(nodeId)) continue
-    state = pending.has(key) ? "waiting" : "working"
-    if (state === "waiting") break
-  }
-  const label = state === "waiting" ? intl.formatMessage({ id: "bots.activityWaiting", defaultMessage: "Waiting for you" })
-    : state === "working" ? intl.formatMessage({ id: "coordinator.state.working", defaultMessage: "Working" }) : undefined
-  return <span className="bot-presence shrink-0" data-state={state} role={label ? "img" : undefined} aria-label={label}>
-    <BotAvatar bot={bot} className={className} />
-  </span>
-}
-
 function useSidebarBots() {
   const { machines } = useDirectoryMachines()
   const { bots } = useBotDirectory(machines)
@@ -224,7 +198,7 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
             }} aria-current={current === key ? "page" : undefined}
               data-testid={`sidebar-bot-${key}`} title={title}
               className={cn(rowClassName, current === key ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground")}>
-              <SidebarBotAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="size-6" />
+              <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="size-6" />
               <span className="min-w-0 flex-1 truncate">{bot.name}</span>
             </button>
           ))}
@@ -275,7 +249,7 @@ export function PinnedBots({ onNavigate }: { onNavigate: () => void }) {
             onClick={() => { useNavigationStore.getState().showMain({ kind: "bot", botId: bot.id, nodeId: source.nodeId }); onNavigate() }}
             className={cn(rowClassName, "gap-2.5 pr-8", current === key ? "font-medium" : "text-foreground/85")}>
             <span className="flex size-4 shrink-0 items-center justify-center">
-              <SidebarBotAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="pointer-events-none size-5" />
+              <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="pointer-events-none size-5" />
             </span>
             <span className="truncate">{bot.name}</span>
           </button>

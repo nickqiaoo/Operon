@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import * as pluginMcp from '../src/services/operon-runtime/plugin-mcp.js'
 import * as workspaceCreation from '../src/services/chat-workspace.js'
 import * as workspaceProvision from '../src/services/workspace-provision.js'
 import * as externalAgent from '../src/services/external-agent.js'
@@ -191,6 +190,19 @@ describe('local project and bot coordinators', () => {
     expect(app.storage.getAgent(agent.id)?.backgroundModel).toBeUndefined()
   })
 
+  it('distinguishes channel conversations from private messages in bot work', () => {
+    const store = app.storage.coordinators
+    const bot = app.storage.createAgent({ name: 'Scout', provider: 'fake', model: 'fake-1' })
+    const parent = store.openBot(bot.id)
+    const createSession = (scopeKind: 'app' | 'thread' | 'slack' | 'telegram', channelKind: 'channel' | 'dm') =>
+      app.storage.ensureScopedChat({ agentId: bot.id, scopeKind, scopeKey: '123', channelKind, firstStartedAt: Date.now() }).id
+    const channels = [createSession('app', 'channel'), createSession('thread', 'channel'), createSession('slack', 'channel')]
+    const dm = createSession('telegram', 'dm')
+    const { items } = new CoordinatorService(store, 'studio').work(parent)
+    for (const id of channels) expect(items.find(item => item.chat.chatId === id)?.channelConversation).toBe(true)
+    expect(items.find(item => item.chat.chatId === dm)?.channelConversation).toBe(false)
+  })
+
   it('resumes only interrupted private assignments in the original chat after startup', async () => {
     const store = app.storage.coordinators
     const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
@@ -224,10 +236,6 @@ describe('local project and bot coordinators', () => {
     const quietHours = { enabled: true, start: '00:00', end: '23:59' }
     await post('coordinators/' + parent + '/heartbeat', { enabled: true, intervalMinutes: 30, prompt: 'Read updates', revision: 0, quietHours })
     const unchecked = [{ check: 'PostHog', reason: 'Not signed in' }]
-    const probe = vi.spyOn(pluginMcp, 'checkPluginSignIns').mockResolvedValue(undefined)
-    const disconnected = vi.spyOn(pluginMcp, 'pluginMcpNeedingSignIn').mockReturnValue([
-      { name: 'ph', runtimeName: 'ph-server', pluginId: 'ph', pluginName: 'PostHog' },
-    ])
     let input = ''
     registerFakeScript('mixed', async function* ({ session }) {
       input = session.userMessage
@@ -236,16 +244,9 @@ describe('local project and bot coordinators', () => {
       yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
     })
     const job = store.heartbeat(parent)!
-    try {
-      await runDueHeartbeat(store, job, job.nextRunAt!)
-      expect(probe).toHaveBeenCalledOnce()
-      expect(input).toContain('"disconnected":[["PostHog","ph","ph-server"]]')
-      expect(getHeartbeat(store, parent).notConnected).toEqual([{ pluginId: 'ph', name: 'PostHog' }])
-      expect(getHeartbeat(store, parent).unchecked).toEqual(unchecked)
-    } finally {
-      probe.mockRestore()
-      disconnected.mockRestore()
-    }
+    await runDueHeartbeat(store, job, job.nextRunAt!)
+    expect(input).not.toContain('Plugin status')
+    expect(getHeartbeat(store, parent).unchecked).toEqual(unchecked)
     const immediate = store.wakes.claim('studio', parent, 'now', { background: true, quiet: true })
     expect(immediate.map(w => w.report.result)).toEqual(['Urgent'])
     expect(store.wakes.claim('studio', parent, 'later', { background: true }).map(w => w.report.result)).toEqual(['Routine'])
@@ -912,12 +913,13 @@ describe('local project and bot coordinators', () => {
     const { agent } = await created.json() as { agent: { id: number; avatarId: string } }
     expect(agent.avatarId).toBe('sprout')
     const path = 'agents/' + agent.id
-    expect((await post(path, { avatarId: 'wizard' }, 'PUT')).ok).toBe(true)
+    expect((await post(path, { avatarId: 'wizard:stars' }, 'PUT')).ok).toBe(true)
     expect((await post(path, { name: 'Merlin' }, 'PUT')).ok).toBe(true)
+    expect((await post(path, { avatarId: 'wizard:invalid' }, 'PUT')).status).toBe(400)
     expect((await post(path, { avatarId: 12 }, 'PUT')).status).toBe(400)
-    expect(app.storage.getAgent(agent.id)).toMatchObject({ name: 'Merlin', avatarId: 'wizard' })
+    expect(app.storage.getAgent(agent.id)).toMatchObject({ name: 'Merlin', avatarId: 'wizard:stars' })
     expect(await (await app.request('/api/agents')).json()).toMatchObject({
-      agents: expect.arrayContaining([expect.objectContaining({ id: agent.id, avatarId: 'wizard' })]),
+      agents: expect.arrayContaining([expect.objectContaining({ id: agent.id, avatarId: 'wizard:stars' })]),
     })
   })
 

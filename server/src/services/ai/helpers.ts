@@ -67,6 +67,7 @@ export const getProviderDescriptorPatch = (
 
 export const getProviderBaseDescriptor = async (
   providerId: string,
+  force = false,
 ): Promise<ProviderDescriptor | undefined> => {
   const sessionManager = getSessionManager()
   if (!sessionManager.hasProvider(providerId)) {
@@ -74,7 +75,7 @@ export const getProviderBaseDescriptor = async (
   }
 
   const provider = sessionManager.createProvider(providerId)
-  await provider.fetchInitInfo?.()
+  await provider.fetchInitInfo?.(force)
   return provider.getDescriptor()
 }
 

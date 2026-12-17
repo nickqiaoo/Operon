@@ -233,6 +233,31 @@ describe("Codex IAB full wire contract", () => {
     ]);
   });
 
+  it("limits in-app input to mouse, keyboard and text on both CDP paths", async () => {
+    const { call, commands } = await boot();
+    const tab = (await call("createTab", session)) as BrowserUseTab;
+    const target = { tabId: tab.id };
+    const allowed = ["Input.dispatchMouseEvent", "Input.dispatchKeyEvent", "Input.insertText"];
+    for (const method of allowed) {
+      await call("executeCdp", { ...session, target, method });
+    }
+    for (const method of [
+      "Input.dispatchTouchEvent", "Input.synthesizeTapGesture",
+      "Input.emulateTouchFromMouseEvent", "Input.imeSetComposition", "Input.futureMethod",
+    ]) {
+      await expect(call("executeCdp", { ...session, target, method }))
+        .rejects.toThrow(`Unsupported in-app browser input method: ${method}`);
+    }
+    await expect(call("executeCdpWithCachedExpression", {
+      ...session,
+      target: { ...target, sessionId: "child-session" },
+      method: "Input.dispatchTouchEvent",
+      expressionCacheKey: "touch",
+      commandParams: { expression: "0" },
+    })).rejects.toThrow(/Input\.dispatchTouchEvent/);
+    expect(commands.filter(c => c.method.startsWith("Input.")).map(c => c.method)).toEqual(allowed);
+  });
+
   it("attaches an OOPIF target and routes target commands through its CDP session", async () => {
     const { call, commands } = await boot();
     const tab = (await call("createTab", session)) as BrowserUseTab;

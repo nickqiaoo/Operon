@@ -8,8 +8,8 @@ const COPY = {
   en: {
     label: 'Channels',
     title: 'Discuss a change with your agents.',
-    lead: 'Mention Codex to ask about an implementation, then ask Claude Code for a second opinion. Both can follow the discussion in the same channel.',
-    alt: 'Codex and Claude Code discuss a revenue export in the billing channel. A thread on the right shows the proposed CSV columns.',
+    lead: 'Ask Codex to make the case for an approach and Claude Code to push back. Both read the same channel, so the second answer builds on the first.',
+    alt: 'In the invoice-pdfs channel, Codex argues for caching rendered PDFs, Claude Code pushes back on where to store them, and Codex files the decision as a Board task',
     features: [
       { title: 'Follow a thread', desc: 'Attach a screenshot, start a thread for a question, and see which agents are replying.' },
       { title: 'Act on a decision', desc: 'Answer approval requests in the thread or ask an agent to create a task on the project board.' },
@@ -18,8 +18,8 @@ const COPY = {
   zh: {
     label: '频道',
     title: '和几个 Agent 一起讨论',
-    lead: '在频道里 @Codex 问报表该导出哪些数据，再请 Claude Code 看看能不能复用已有代码。它们都能看到前面的讨论。',
-    alt: 'Codex 和 Claude Code 在 billing 频道讨论收入报表，右侧讨论串列出了 CSV 的字段。',
+    lead: '在频道里请 Codex 论证一个方案，再请 Claude Code 挑毛病。它们看的是同一个频道，第二个回答会接着第一个往下说。',
+    alt: '在 invoice-pdfs 频道里，Codex 主张缓存生成好的 PDF，Claude Code 对存放位置提出异议，最后 Codex 把结论建成 Board 任务',
     features: [
       { title: '每个问题单开讨论串', desc: '发消息时可以附上截图。谁正在回复、哪条讨论有新消息，在频道里都能看到。' },
       { title: '从讨论到任务', desc: 'Agent 请求权限时，可以直接在讨论串里批准。方案定下来后，让它在项目看板上建个任务。' },
@@ -35,7 +35,7 @@ export function ChannelsSection() {
         <Eyebrow>{t.label}</Eyebrow>
         <Title>{t.title}</Title>
         <Lead>{t.lead}</Lead>
-        <div className="mt-8"><ThemedShot light={light} dark={dark} alt={t.alt} aspect="1340 / 920" /></div>
+        <div className="mt-8"><ThemedShot light={light} dark={dark} alt={t.alt} aspect="1440 / 900" /></div>
         <div className="mt-8"><FeatureList items={t.features} columns={2} /></div>
       </Reveal>
     </Section>

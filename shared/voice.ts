@@ -8,10 +8,8 @@ export const voiceProviders = {
       'nuri', 'juni', 'flitz', 'brise', 'sillage', 'nira', 'harema', 'shida', 'noeul'],
   },
   gemini: {
-    name: 'Gemini 4 Live', model: 'gemini-4-live', transport: 'websocket', protocol: 'gemini',
-    // The 30 classic prebuilt voices plus the library's only four Chinese voices, all tested against
-    // gemini-4-live on 2026-12-14. The API also accepts its 2,000+ library voices (a sample of 50 tested);
-    // we deliberately offer only these. Kore is the default.
+    name: 'Gemini Live 1', model: 'gemini-live-1', transport: 'webrtc', protocol: 'gemini',
+    // Keep saved voice selections, including the Mandarin and Cantonese presets.
     voices: ['Kore', 'zh-cn-concierge-1', 'zh-cn-techagent-1', 'yue-hk-advisor-1', 'yue-hk-concierge-1', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe',
       'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia',
       'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix',
@@ -103,7 +101,7 @@ export interface VoiceUpdate {
   completedIds?: string[]
 }
 
-// Only control data crosses the app server. Gemini media stays on the client socket.
+// Only control data crosses the app server. Media flows directly over WebRTC.
 export type VoiceClientEvent =
   | { type: 'transcript'; eventId?: string; role: VoiceTranscript['role']; text: string; startMs: number; endMs: number }
   | { type: 'delegate'; id: string; summary: string }
@@ -130,7 +128,7 @@ export type VoiceEvent =
   | VoiceTranscriptEvent
   | { type: 'chat.required' }
   | { type: 'chat.bound'; chatId: number }
-  | { type: 'token'; token: string }
+  | { type: 'token'; token: string; interactionId: string }
   | { type: 'update'; update: VoiceUpdate }
   | { type: 'drain' }
   | { type: 'answer'; sdp: string }

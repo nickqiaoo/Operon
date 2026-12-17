@@ -11,7 +11,7 @@ interface FooterColumn {
 
 const COPY: Record<Locale, { tagline: string; rights: string; columns: FooterColumn[] }> = {
   en: {
-    tagline: 'One interface for every coding agent.',
+    tagline: 'The only agent app you need.',
     rights: '© 2026 Operon. All rights reserved.',
     columns: [
       {
@@ -41,7 +41,7 @@ const COPY: Record<Locale, { tagline: string; rights: string; columns: FooterCol
     ],
   },
   zh: {
-    tagline: '你常用的编程 Agent，都在一个 App 里',
+    tagline: 'The only agent app you need.',
     rights: '© 2026 Operon. 保留所有权利。',
     columns: [
       {

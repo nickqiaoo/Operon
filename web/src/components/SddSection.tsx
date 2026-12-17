@@ -73,7 +73,7 @@ export function SddSection() {
               </div>
             </>
           }
-          visual={<ThemedShot light={specLight} dark={specDark} alt={t.alt} aspect="1340 / 920" />}
+          visual={<ThemedShot light={specLight} dark={specDark} alt={t.alt} aspect="1440 / 900" />}
         />
       </Reveal>
     </Section>

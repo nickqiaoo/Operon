@@ -17,15 +17,20 @@ import { replaceLiveAgent, steerLiveAgent } from '../services/workflow/live-agen
 import { workspaceChatAgentContext, type WorkspaceChatContextStorage } from '../services/workspace-assistant.js'
 import { nameWorkspaceFromMessage, type WorkspaceNamingStorage } from '../services/workspace-naming.js'
 
-// Include the owning Bot on the existing stream so the sidebar never needs
-// to open a home chat or poll every Bot's full history.
-function withBot(status: aiService.ChatTurnStatus) {
+// Coordinator homes and dispatched threads are absent from ordinary chat history.
+// Give Focus a title and the Bot directory an identity on the existing status stream.
+function withWork(status: aiService.ChatTurnStatus) {
   const storage = getChatStorage()
   if (!status.active || !storage?.coordinators) return status
-  const binding = storage.getChatMeta(status.chatId)?.metadata?.externalAgent
-  if (binding?.remoteParent || binding?.assistantActivityId || binding?.worker === 'heartbeat') return status
-  const owner = storage.coordinators.owner(binding?.parentChatId ?? status.chatId)
-  return owner?.kind === 'bot' ? { ...status, botId: owner.botId } : status
+  const meta = storage.getChatMeta(status.chatId)
+  const binding = meta?.metadata?.externalAgent
+  if (binding?.assistantActivityId || binding?.worker === 'heartbeat') return { ...status, workTitle: null }
+  const store = storage.coordinators
+  const owner = binding?.remoteParent ? undefined : store.owner(binding?.parentChatId ?? status.chatId)
+  const scope = !binding && !owner ? store.storage.getChatScope(status.chatId) : undefined
+  const botId = owner?.kind === 'bot' ? owner.botId : binding?.botId ?? scope?.agentId
+  if (!owner && botId == null && !binding?.operationId && meta?.tp !== 'chat') return status
+  return { ...status, botId, workTitle: binding?.description || meta?.title }
 }
 
 type AiRouteStorage = WorkspaceChatContextStorage & WorkspaceNamingStorage
@@ -167,7 +172,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       // be recovered at all.
       const unsub = aiService.onChatTurnStatus((status) => {
         if (closed) return
-        stream.writeSSE({ data: JSON.stringify({ type: 'turn', status: withBot(status) }) }).catch(close)
+        stream.writeSSE({ data: JSON.stringify({ type: 'turn', status: withWork(status) }) }).catch(close)
       })
       // What each chat is waiting on a person for (chat-pending-input.ts). Same
       // subscribe-before-snapshot order, same idempotent frames: each one carries
@@ -196,7 +201,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
         .writeSSE({
           data: JSON.stringify({
             type: 'sync',
-            turns: aiService.listActiveChatTurns().map(withBot),
+            turns: aiService.listActiveChatTurns().map(withWork),
             pendingInput: aiService.listChatsAwaitingInput(),
             backgroundTasks: aiService.listChatBackgroundTasks(),
             promptSuggestions: aiService.listChatPromptSuggestions(),
@@ -573,7 +578,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
   // GET /api/ai/providers/:id/models
   router.get('/providers/:id/models', async (c) => {
     const providerId = c.req.param('id')
-    const result = await aiService.getProviderModels(providerId)
+    const result = await aiService.getProviderModels(providerId, c.req.query('force') === '1')
     return c.json(result)
   })
 

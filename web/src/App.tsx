@@ -4,7 +4,8 @@ import { BackToTop } from './components/BackToTop'
 import { EnvironmentsSection } from './components/EnvironmentsSection'
 import { HeroSection } from './components/HeroSection'
 import { AdaptersSection } from './components/AdaptersSection'
-import { AssistantSection } from './components/AssistantSection'
+import { ProjectsSection } from './components/ProjectsSection'
+import { BotsSection } from './components/BotsSection'
 import { IntelligentUiSection } from './components/IntelligentUiSection'
 import { ExternalAgentSection } from './components/ExternalAgentSection'
 import { WorkflowSection } from './components/WorkflowSection'
@@ -31,11 +32,12 @@ function App() {
 
       <main>
         <HeroSection />
+        <ProjectsSection />
+        <BotsSection />
         <EnvironmentsSection />
         <ExternalAgentSection />
         <AdaptersSection />
         <ChannelsSection />
-        <AssistantSection />
         <IntelligentUiSection />
         <TasksSection />
         <SddSection />

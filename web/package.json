@@ -11,6 +11,7 @@
     "deploy": "npm run build && wrangler pages deploy dist --project-name operon-web --commit-dirty=true"
   },
   "dependencies": {
+    "lucide-react": "^0.562.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-markdown": "^10.1.0",

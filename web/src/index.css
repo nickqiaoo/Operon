@@ -46,6 +46,15 @@
 
   --color-scrim: rgba(2, 6, 23, 0.55);
   --color-link: #0357a6;
+  --color-accent: #eef1f7;
+  --color-accent-hover: color-mix(in srgb, var(--color-accent) 92%, var(--color-foreground));
+  --color-row-hover: color-mix(in srgb, var(--color-foreground) 4%, transparent);
+  --color-row-selected: color-mix(in srgb, var(--color-foreground) 7%, transparent);
+  --color-destructive: #ef4444;
+  --color-diff-add: #15803d;
+  --color-diff-remove: #c53030;
+  --color-diff-add-bg: rgba(21, 128, 61, 0.09);
+  --color-diff-remove-bg: rgba(197, 48, 48, 0.08);
 
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-input: 0 2px 8px rgba(15, 23, 42, 0.07);
@@ -83,6 +92,15 @@
 
     --color-scrim: rgba(0, 0, 0, 0.75);
     --color-link: #8cadd4;
+    --color-accent: #202024;
+    --color-accent-hover: color-mix(in srgb, var(--color-accent) 92%, var(--color-foreground));
+    --color-row-hover: color-mix(in srgb, var(--color-foreground) 4%, transparent);
+    --color-row-selected: color-mix(in srgb, var(--color-foreground) 7%, transparent);
+    --color-destructive: #991b1b;
+    --color-diff-add: #4ade80;
+    --color-diff-remove: #f87171;
+    --color-diff-add-bg: rgba(74, 222, 128, 0.1);
+    --color-diff-remove-bg: rgba(248, 113, 113, 0.1);
 
     --shadow-card: 0 12px 30px -24px rgba(0, 0, 0, 0.9);
     --shadow-input: 0 2px 8px rgba(0, 0, 0, 0.6);
@@ -188,4 +206,71 @@ html:lang(zh) .font-display {
  */
 html:lang(zh) .title-tail {
   display: inline-block;
+}
+
+/*
+ * Pieces of the app's own stylesheet that the live product demo in the hero
+ * needs (src/styles/globals.css): the rail's group headings and the shimmer
+ * that marks a running step. Keep them in step with the app.
+ */
+.heading-section {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--color-muted-foreground) 80%, transparent);
+}
+
+@keyframes tw-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+@utility shimmer {
+  --_spread: calc(3ch + 40px);
+  --_highlight: oklch(from currentColor l c h / calc(alpha * 0.2));
+  background-image: linear-gradient(
+    90deg,
+    currentColor calc(50% - var(--_spread)),
+    color-mix(in oklch, var(--_highlight), currentColor 50%) calc(50% - var(--_spread) * 0.5),
+    var(--_highlight) 50%,
+    color-mix(in oklch, var(--_highlight), currentColor 50%) calc(50% + var(--_spread) * 0.5),
+    currentColor calc(50% + var(--_spread))
+  );
+  background-repeat: no-repeat;
+  background-size: calc(200% + var(--_spread) * 2) 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: tw-shimmer 2s linear infinite;
+
+  @media (prefers-color-scheme: dark) {
+    --_highlight: oklch(from currentColor max(0.8, calc(l + 0.4)) c h / calc(alpha + 0.4));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+/* Demo caret and the typing cursor in the composer. */
+@keyframes demo-caret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.demo-caret {
+  animation: demo-caret 1s steps(1) infinite;
+}
+
+@keyframes demo-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.demo-in {
+  animation: demo-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-in, .demo-caret { animation: none; }
 }

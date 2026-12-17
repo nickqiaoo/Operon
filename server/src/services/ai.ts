@@ -26,9 +26,6 @@ export { getSubagentTranscript } from './ai/background-events.js'
 // Rewind / Checkpoints
 export { rewindToCheckpoint, undoRewind, listCheckpoints, getTurnDiffs, getTurnFileDiffs } from './ai/rewind.js'
 
-// Persistence (exposed for compact-service tests)
-export { persistSessionId } from './ai/persistence.js'
-
 // Session / Agent operations
 export {
   handleSessionCleanup,

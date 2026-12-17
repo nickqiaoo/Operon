@@ -6,7 +6,8 @@ import { useLocale, type Locale } from '../lib/i18n'
 
 // English docs
 import gettingStartedEn from '@doc/getting-started.md?raw'
-import assistantEn from '@doc/assistant.md?raw'
+import projectsEn from '@doc/projects.md?raw'
+import botsEn from '@doc/bots.md?raw'
 import chatEn from '@doc/chat.md?raw'
 import browserEn from '@doc/browser.md?raw'
 import chromeEn from '@doc/chrome.md?raw'
@@ -35,7 +36,8 @@ import appearanceEn from '@doc/appearance.md?raw'
 
 // Chinese docs
 import gettingStartedZh from '@doc/zh/getting-started.md?raw'
-import assistantZh from '@doc/zh/assistant.md?raw'
+import projectsZh from '@doc/zh/projects.md?raw'
+import botsZh from '@doc/zh/bots.md?raw'
 import chatZh from '@doc/zh/chat.md?raw'
 import browserZh from '@doc/zh/browser.md?raw'
 import chromeZh from '@doc/zh/chrome.md?raw'
@@ -72,7 +74,8 @@ interface DocSection {
 
 const docs: DocSection[] = [
   { slug: 'getting-started', title: { en: 'Getting Started', zh: '快速上手' }, content: { en: gettingStartedEn, zh: gettingStartedZh } },
-  { slug: 'assistant', title: { en: 'Assistant', zh: '助理' }, content: { en: assistantEn, zh: assistantZh } },
+  { slug: 'projects', title: { en: 'Projects', zh: 'Projects' }, content: { en: projectsEn, zh: projectsZh } },
+  { slug: 'bots', title: { en: 'Bots', zh: 'Bots' }, content: { en: botsEn, zh: botsZh } },
   { slug: 'chat', title: { en: 'Chat', zh: '聊天' }, content: { en: chatEn, zh: chatZh } },
   { slug: 'browser', title: { en: 'Browser', zh: '浏览器' }, content: { en: browserEn, zh: browserZh } },
   { slug: 'chrome', title: { en: 'Chrome', zh: 'Chrome' }, content: { en: chromeEn, zh: chromeZh } },

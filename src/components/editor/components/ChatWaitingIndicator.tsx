@@ -14,7 +14,7 @@ import { chatKey } from '@/lib/chat-ref';
 
 // Use the visible transcript so internal tool calls don't interrupt the dots.
 export function BotTypingIndicator({ active, lastMessage }: { active: boolean; lastMessage?: DisplayMessage }) {
-  if (!active || lastMessage?.role !== 'user') return null;
+  if (!active || !lastMessage || (lastMessage.role !== 'user' && !lastMessage.botProgress)) return null;
   return (
     <ConversationItem>
       <div role="status" className={cn(

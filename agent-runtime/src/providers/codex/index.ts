@@ -39,6 +39,10 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
   private currentServiceTier: ProviderDescriptor['currentServiceTier']
   private cwd = process.cwd()
 
+  async fetchInitInfo(force = false): Promise<void> {
+    if (force) this.modelState.hasLoaded = false
+  }
+
   async getDescriptor(): Promise<ProviderDescriptor> {
     await refreshCodexModels(this.ctx, this.modelState)
     let slashCommands = [] as ProviderDescriptor['slashCommands']
@@ -63,6 +67,7 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
       label: 'Codex',
       logo: 'openai',
       models: this.modelState.models,
+      modelsPending: !this.modelState.hasLoaded,
       modes: [
         {
           id: 'requestApproval',

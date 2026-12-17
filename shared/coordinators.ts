@@ -34,7 +34,6 @@ export interface BotQuietHours {
 }
 
 export interface BotHeartbeat {
-  notConnected?: { pluginId: string; name: string }[]
   unchecked?: { check: string; reason: string }[]
   /** Optional for older hosts. Wall-clock times refer to the bot's machine. */
   checklistRevision?: string
@@ -138,6 +137,7 @@ export interface WorkItem extends ThreadDelivery {
   dispatchedByBot?: boolean
   worker?: 'private' | 'heartbeat' | 'scheduled' | 'webhook'
   sourceLabel?: string
+  channelConversation?: boolean
   chat: WireChatRef
   linkId?: string
   error?: string

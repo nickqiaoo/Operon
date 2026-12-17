@@ -13,6 +13,9 @@ const ICONS: ReactNode[] = [
   <path d="M3 3h18v18H3zM3 9h18M9 21V9" />,
   <path d="M12 6v6l4 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z" />,
   <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a18 18 0 0 1 0 20 18 18 0 0 1 0-20z" />,
+  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3" />,
+  <path d="M17 3l4 4-4 4M21 7H9M7 21l-4-4 4-4M3 17h12" />,
+  <path d="M15 18l-6-6 6-6" />,
 ]
 
 /** Same order in both languages: each feature takes the icon at its index. */
@@ -31,6 +34,9 @@ const COPY = {
       { title: 'Context window', desc: 'See where your tokens go, broken down and colour-coded by what is using them.' },
       { title: 'Scheduled tasks', desc: 'Any agent can set up a recurring job from the conversation — daily, weekly or on an interval.' },
       { title: 'Web search and page reading', desc: 'Choose which services Operon Agent uses to search the web and read pages. Your choices apply to new sessions.' },
+      { title: 'Voice chat', desc: 'Talk to any chat in real time with a live voice model. Hand work to agents, steer them or cancel mid-call.' },
+      { title: 'Agent handoff', desc: 'Switch a conversation to another agent; the previous one writes a handoff so the next picks up where it stopped.' },
+      { title: 'Back and forward', desc: 'One history across pages, workspaces and chats: titlebar arrows, ⌘[ / ⌘] or your mouse’s side buttons.' },
     ],
   },
   zh: {
@@ -47,6 +53,9 @@ const COPY = {
       { title: '上下文窗口', desc: 'token 都花在了哪儿，按用途分好类，用不同颜色标出来。' },
       { title: '定时任务', desc: '在对话里就能让任何 Agent 定期干活：每天、每周，或者每隔一段时间。' },
       { title: '网页搜索与读取', desc: '可以分别选择 Operon Agent 用哪个服务搜索、用哪个服务读取网页。新开的对话会使用这些设置。' },
+      { title: '语音对话', desc: '用实时语音模型和任意对话直接说话，通话中就能把活交给 Agent、调整方向或取消。' },
+      { title: '换 Agent 接手', desc: '把对话切给另一个 Agent，前一个会写好交接，下一个从它停下的地方继续。' },
+      { title: '后退与前进', desc: '页面、工作区和对话共用一条历史：标题栏箭头、⌘[ / ⌘] 或鼠标侧键都能用。' },
     ],
   },
 }

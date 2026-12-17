@@ -1,42 +1,35 @@
 # Notifications
 
-Operon tells you about finished and blocked work in two places: an **Inbox** inside the app, and **system notifications** from macOS.
+Operon tells you about finished and blocked work in two places: **Focus** inside the app, and **system notifications** from macOS.
 
-## Inbox
+## Focus
 
-Agents run in the background, across workspaces, often in tabs you are not looking at. The Inbox is the one place that collects what happened while you were elsewhere.
+Agents run in the background, across workspaces and machines, often in tabs you are not looking at. Focus is the one place that collects what happened while you were elsewhere.
 
-Open **Inbox** from the left sidebar, or use the inbox button on mobile. The badge highlights items waiting on you; completion notices are listed separately.
+Select the **Focus** button next to the Operon name at the top of the sidebar; the sidebar switches to a priority list. On iOS and Android, Focus is the first tab. The sidebar toggle shows a dot when something is waiting: amber when work needs you, tinted when there are only unread replies.
 
-### What lands there
+### What it shows
 
-| Kind | When |
-| --- | --- |
-| **Response complete** | An agent finished a turn in a workspace chat |
-| **Ready for review** | A dispatched task moved to `in_review` and needs your sign-off |
-| **Done** | A task finished |
-| **Failed** | A task failed or was cancelled |
-| **Needs input** | A chat is waiting for a tool approval or answer |
-| **Workflow approval** | A workflow pauses for a decision |
-| **Device paired** | A remote device completes pairing |
+- **Needs you** — tool approvals, questions, [project](projects) dispatch forms and workflow approvals that are waiting for an answer.
+- **Working** — chats and threads that are running.
+- **Unread** — finished replies, tasks moved to review, done or failed, paired devices and other Board and device notices.
+- Below that, all other conversations grouped by date.
 
-Filter with **Needs you** to see only the things that are blocked on you, or **Done** for the completion notices.
+Items come from every paired machine; each row is labelled with its machine when you have more than one.
 
 ### One row per source
 
-The Inbox is a status list, not an event log. Each chat or task occupies exactly one row that reflects its current state. If the same conversation finishes again, its existing row updates and goes unread again instead of stacking up a second entry — so a long session does not flood the panel.
+Focus is a status list, not an event log. Each chat or task occupies one row that reflects its current state. If the same conversation finishes again, its row goes unread again instead of stacking a second entry.
 
-Clicking a row marks it read and jumps to the source: a chat opens in its workspace, a task opens its detail view. **Mark all read** clears unread counts; it does not approve or dismiss pending requests. Tool approvals and supported questions can be answered inline. Open the conversation for plan review.
-
-When there is nothing outstanding, the panel says you are all caught up.
+Selecting a row opens the source and marks it read: a chat opens in its workspace, Project or Bot, a task opens its detail view. Approvals and supported questions can be answered right on the card: **Allow once**, **Always allow** (saves a rule for that command pattern) or **Reject**. Marking items read never approves or dismisses a pending request.
 
 ### Why it is server-side
 
-Notifications are saved on the desktop server, independently of which chat tab you are viewing. They remain available when a client reconnects; the desktop must stay running for work to continue. This is also why the Inbox is consistent across the desktop app, the [mobile](mobile) client, and [Remote Web Access](remote-access): they all read the same records.
+Notifications are saved on each desktop, independently of which chat tab you are viewing. They remain available when a client reconnects; the desktop must stay running for work to continue. This is also why Focus is consistent across the desktop app, the [mobile](mobile) client, and [Remote Web Access](remote-access): they all read the same records.
 
 ## System notifications
 
-The Inbox is for when you come back. System notifications are for when you are in another app.
+Focus is for when you come back. System notifications are for when you are in another app.
 
 Go to **Settings > Notifications**:
 

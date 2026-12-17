@@ -45,7 +45,7 @@ Repeat every N minutes within a daily start/end window on selected days, for exa
 
 ### Monitoring
 
-- [Assistant](assistant) manages its own heartbeat and scheduled tasks in its **Schedule** panel; those jobs do not appear here.
+- Each [Bot](bots) manages its own heartbeat and scheduled tasks in its **Scheduled tasks** panel; those jobs do not appear here.
 - The job list shows each job's next run time and last run status.
 - Click a job to view its execution history with timestamps, status, and duration.
 - Click "Open Chat" on any execution to see the full AI conversation.

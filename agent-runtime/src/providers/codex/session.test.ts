@@ -61,6 +61,23 @@ describe('Codex model info mapping', () => {
   })
 })
 
+it('reports a new thread before the first turn starts, even if the turn never streams', async () => {
+  const ctx = createRuntimeContext({ resolveBinary: () => '/mock/codex' })
+  ctx.shared('codex:accounts', () => ({ generation: 0, enterTurn: async () => () => {} }))
+  const session = new CodexRuntimeSession({ cwd: '/tmp' }, ctx)
+  const opened = vi.fn()
+  const unsubscribe = session.onSessionId(opened)
+  const startTurn = vi.fn(async () => { throw Error('interrupted') })
+  Object.assign(session, { client: {
+    startThread: async () => ({ thread: { id: 'native-thread' } }),
+    retainThread: vi.fn(), startTurn,
+  } })
+  await expect(session.send('hello')[Symbol.asyncIterator]().next()).rejects.toThrow('interrupted')
+  expect(opened).toHaveBeenCalledWith('native-thread')
+  expect(opened.mock.invocationCallOrder[0]).toBeLessThan(startTurn.mock.invocationCallOrder[0]!)
+  unsubscribe()
+})
+
 describe('Codex permission modes', () => {
   it('uses the new request approval mode id as the default fallback', () => {
     expect(resolveCodexModeId()).toBe('requestApproval')
