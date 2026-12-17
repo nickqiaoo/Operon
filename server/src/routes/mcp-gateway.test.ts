@@ -186,19 +186,35 @@ describe('mcp gateway route', () => {
 
   it('pushes tools/list_changed on sign-in so the same session picks up the real tools', async () => {
     tokensStored = false
-    const c = await client('plugin_acme_cloud')
-    expect((await c.listTools()).tools.map((t) => t.name)).toEqual(['connect_required'])
-    const changed = new Promise<void>((resolve) => {
-      c.setNotificationHandler(ToolListChangedNotificationSchema, async () => resolve())
+    // connect() starts the standalone GET in the background. A tools/list POST
+    // can finish before that stream exists, losing the one-shot notification.
+    let onStreamOpen!: (status: number) => void
+    const streamStatus = new Promise<number>((resolve) => { onStreamOpen = resolve })
+    const c = new Client({ name: 'test', version: '1.0.0' })
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/plugin_acme_cloud`), {
+      async fetch(url, init) {
+        const response = await fetch(url, init)
+        if (init?.method === 'GET') onStreamOpen(response.status)
+        return response
+      },
     })
+    try {
+      await c.connect(transport)
+      expect(await streamStatus).toBe(200)
+      expect((await c.listTools()).tools.map((t) => t.name)).toEqual(['connect_required'])
+      const changed = new Promise<void>((resolve) => {
+        c.setNotificationHandler(ToolListChangedNotificationSchema, async () => resolve())
+      })
 
-    tokensStored = true
-    authListeners.forEach((listener) => listener('plugin-acme:cloud'))
-    await changed
+      tokensStored = true
+      authListeners.forEach((listener) => listener('plugin-acme:cloud'))
+      await changed
 
-    expect((await c.listTools()).tools.map((t) => t.name)).toEqual(['echo', 'secret'])
-    await c.close()
-    tokensStored = false
+      expect((await c.listTools()).tools.map((t) => t.name)).toEqual(['echo', 'secret'])
+    } finally {
+      tokensStored = false
+      await c.close()
+    }
   })
 
   it('refreshes an expired OAuth access token and uses the replacement on a read call', async () => {
