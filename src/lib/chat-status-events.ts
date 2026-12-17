@@ -5,7 +5,7 @@ import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
 import { useChatRunningStore, type RunningTurn } from '@/stores/chat-running-store'
 import { useChatPromptSuggestionStore } from '@/stores/chat-prompt-suggestion-store'
 import { subscribeEvents } from './event-stream'
-import { nodeKeyOf, type ChatRef, type NodeKey } from './chat-ref'
+import { chatKey, nodeKeyOf, type ChatRef, type NodeKey } from './chat-ref'
 import type { SseSubscription } from './sse.js'
 
 /**
@@ -53,6 +53,14 @@ type Frame =
   | { type: 'background-tasks'; chatId: number; tasks: BackgroundTaskSummary[] }
   /** A chat's next-prompt guess; null once its next turn starts. */
   | { type: 'prompt-suggestion'; chatId: number; text: string | null }
+
+// Snapshots restore badges only. Reopening a tab or reconnecting must not replay alerts.
+const inputListeners = new Set<(chat: ChatRef, item: PendingInputSummary) => void>()
+
+export function onNewPendingInput(listener: (chat: ChatRef, item: PendingInputSummary) => void) {
+  inputListeners.add(listener)
+  return () => { inputListeners.delete(listener) }
+}
 
 interface Subscriber {
   onStatus: (status: ChatTurnStatus) => void
@@ -126,7 +134,14 @@ function ensureStream(node: NodeState): void {
         return
       }
       if (frame.type === 'pending-input') {
-        useChatPendingInputStore.getState().set(ref(frame.chatId), frame.pending)
+        const chat = ref(frame.chatId)
+        const store = useChatPendingInputStore.getState()
+        const previous = store.pendingByChat.get(chatKey(chat))
+        store.set(chat, frame.pending)
+        for (const item of frame.pending) {
+          if (previous?.some(p => p.approvalId === item.approvalId)) continue
+          for (const listener of inputListeners) listener(chat, item)
+        }
         return
       }
       if (frame.type === 'background-tasks') {

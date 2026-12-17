@@ -175,10 +175,14 @@ or browse the [full documentation](https://operon.chatcode.top/docs).
 
 ## Build from source
 
-Requires macOS, Node 22 or newer, and the Xcode command line tools.
+Requires macOS, Node 24, and the Xcode command line tools. Desktop development
+requires [Operon Electron](native/electron/README.md). With authenticated Wrangler
+access to the private R2 bucket, use `npm run electron:restore` in place of the
+source build below. The verified runtime is cached across app restarts.
 
 ```bash
 npm install
+npm run electron:runtime    # one-time source build with Xcode and Metal
 npm run dev            # desktop app in development
 npm test               # unit tests
 npm run build:mac:unsigned  # Apple Silicon build without a signing identity

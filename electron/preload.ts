@@ -3,7 +3,7 @@ import type { OpenInIdeRequest, OpenInIdeResult } from '../src/types/open-in-ide
 import type { OpenWithApp, OpenWithRequest, OpenWithResult } from '../src/types/open-with.ts'
 import type { LocalServerProbe } from '../src/types/local-server.ts'
 import type { MobilePairingSummary } from '../src/types/mobile.ts'
-import type { TrayCommand } from '../src/types/tray.ts'
+import type { DesktopNotification, TrayCommand } from '../src/types/tray.ts'
 import type { AppCsp } from '../shared/mcp-apps.ts'
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -98,7 +98,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('e2ee:approve-pairing', pairingId),
 
   // Notifications
-  showNotification: (payload: { title: string; body: string }) =>
+  showNotification: (payload: DesktopNotification) =>
     ipcRenderer.invoke('notification:show', payload),
   isWindowFocused: () => ipcRenderer.invoke('notification:is-focused') as Promise<boolean>,
 

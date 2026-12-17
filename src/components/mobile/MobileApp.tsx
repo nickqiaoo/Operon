@@ -10,6 +10,7 @@ import { useNativePushNotifications } from "@/hooks/useNativePushNotifications"
 import { ArrowLeft, FolderOpen } from "lucide-react"
 import { useActiveConversations } from "@/components/active/ActiveConversations"
 import { activeAttentionCounts, entryNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
+import { reviewPendingChat } from "@/lib/bot-input"
 import { focusChatOwner, readFocusNotifications, useDesktopFocus } from "@/lib/active-focus"
 import { queryClient } from "@/lib/query-client"
 import { apiOn } from "@/lib/chat-api-context"
@@ -292,6 +293,10 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
     if (n.chatId == null) { chooseTab("focus"); return false }
     try {
+      if (!fromHistory && reviewPendingChat(n.chatId, nodeId)) {
+        setExtra(null)
+        return true
+      }
       const owner = fromHistory ? null : await focusChatOwner(n.chatId, nodeId)
       if (id !== request.current) return false
       if (owner) {

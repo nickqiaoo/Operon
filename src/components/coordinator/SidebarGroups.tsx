@@ -1,13 +1,17 @@
 import { BotStatusAvatar } from "@/components/bot/BotPresence"
-import { memo, useState, type ReactNode } from "react"
+import { memo, useEffect, useState, type ReactNode } from "react"
 import { useIntl } from "react-intl"
-import { ChevronRight, PinOff, Plus } from "lucide-react"
+import { BellDot, ChevronRight, PinOff, Plus } from "lucide-react"
 import type { LogicalProject } from "@shared/coordinators"
 import { Button } from "@/components/ui/button"
 import { useChatAttention } from "@/components/active/ActiveConversations"
 import { ProjectMark } from "./Identity"
 import { BotFormDialog, type BotForm } from "@/components/bot/BotsPage"
 import { NewProjectDialog } from "@/components/logical-project/NewProjectDialog"
+import { chatKeyNode, nodeIdOf } from "@/lib/chat-ref"
+import { useBotInputs } from "@/lib/bot-input"
+import { watchChatStatus } from "@/lib/chat-status-events"
+import { useChatRunningStore } from "@/stores/chat-running-store"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { useBotDirectory, useDirectoryMachines, useProjectDirectory } from "./Directory"
 import { cn } from "@/lib/utils"
@@ -156,20 +160,40 @@ function rowKey(nodeId: string | undefined, id: string | number) {
   return nodeId ? nodeId + ":" + id : String(id)
 }
 
+function NeedsYou({ count, compact }: { count: number; compact?: boolean }) {
+  if (!count) return null
+  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-status-warn/10 px-1.5 py-0.5 text-xs font-medium text-status-warn"
+    role="status" title="Needs you" aria-label={count === 1 ? "1 pending request" : `${count} pending requests`}>
+    <BellDot className="size-3.5" />{compact || count > 1 ? count : "Needs you"}
+  </span>
+}
+
 function useSidebarBots() {
   const { machines } = useDirectoryMachines()
   const { bots } = useBotDirectory(machines)
   const pinned = useCoordinatorUiStore(s => s.pinnedBots)
   const order = useCoordinatorUiStore(s => s.pinOrder)
   const current = useNavigationStore(s => s.main.kind === "bot" ? rowKey(s.main.nodeId, s.main.botId) : null)
+  const inputs = useBotInputs()
+  const counts = new Map<string, number>()
+  for (const input of inputs) {
+    const key = rowKey(input.nodeId, input.botId)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
   const rows = bots.map(({ bot, source }) => {
     const node = machineStorageKey(source.nodeId)
     const key = rowKey(source.nodeId, bot.id)
     const pin = node + ":" + bot.id
-    return { bot, key, pin, node, source, pinned: pinned[node]?.includes(bot.id),
+    return { bot, key, pin, node, source, count: counts.get(key) ?? 0, pinned: pinned[node]?.includes(bot.id),
       title: machines.length > 1 ? bot.name + " · " + source.label : bot.name }
   })
   return { current, rows, order }
+}
+
+// Hidden remote rows need a status subscription before they can move into view.
+function RemoteBotStatus({ nodeId }: { nodeId: string }) {
+  useEffect(() => watchChatStatus(nodeId), [nodeId])
+  return null
 }
 
 export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
@@ -178,20 +202,34 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
   const [form, setForm] = useState<BotForm | null>(null)
   const { current, rows } = useSidebarBots()
   const unpinned = rows.filter(b => !b.pinned)
+  const turns = useChatRunningStore(s => s.turns)
+  const running = new Set<string>()
+  for (const [key, turn] of turns) {
+    if (turn.botId != null) running.add(rowKey(nodeIdOf(chatKeyNode(key)), turn.botId))
+  }
   const sorted = unpinned
     .filter(({ source }) => source.online && !source.chatUnsupported && !source.checkingChat)
-    .sort((a, b) => Number(!!a.source.nodeId) - Number(!!b.source.nodeId)
+    .sort((a, b) => Number(b.count > 0) - Number(a.count > 0)
+      || Number(running.has(b.key)) - Number(running.has(a.key))
+      || Number(!!a.source.nodeId) - Number(!!b.source.nodeId)
       || b.bot.createdAt - a.bot.createdAt || b.bot.id - a.bot.id || a.key.localeCompare(b.key))
+  const visible = sorted.filter((b, index) => index < SHOWN || b.count > 0 || running.has(b.key) || b.key === current)
+  const waiting = sorted.reduce((sum, b) => sum + b.count, 0)
+  const peers = new Set(sorted.flatMap(b => b.source.nodeId ? [b.source.nodeId] : []))
   const title = intl.formatMessage({ id: "sidebar.bots", defaultMessage: "Bots" })
   return (
     <section aria-label={title} className="pt-2">
       <BotFormDialog form={form} onClose={() => setForm(null)} />
+      {Array.from(peers, nodeId => <RemoteBotStatus key={"status:" + nodeId} nodeId={nodeId} />)}
       <SidebarGroupHeading group="bots" title={title}
+        actions={collapsed && waiting > 0 && <button type="button" onClick={() => useCoordinatorUiStore.getState().setGroupCollapsed("bots", false)}>
+          <NeedsYou count={waiting} compact />
+        </button>}
         onOpenPage={() => { useNavigationStore.getState().showMain({ kind: "bots" }); onNavigate() }}
         addLabel={intl.formatMessage({ id: "bots.new", defaultMessage: "New bot" })} onAdd={() => setForm({ kind: "create" })} />
       {!collapsed && (
         <div className="space-y-px px-2">
-          {sorted.filter((b, index) => index < SHOWN || b.key === current).map(({ bot, key, source, title }) => (
+          {visible.map(({ bot, key, source, title, count }) => (
             <button key={key} type="button" disabled={!source.online} onClick={() => {
               useNavigationStore.getState().showMain({ kind: "bot", botId: bot.id, nodeId: source.nodeId })
               onNavigate()
@@ -200,9 +238,10 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
               className={cn(rowClassName, current === key ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground")}>
               <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="size-6" />
               <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+              <NeedsYou count={count} />
             </button>
           ))}
-          {(sorted.length > SHOWN || unpinned.some(({ source }) => !source.online || source.chatUnsupported)) && (
+          {(sorted.length > visible.length || unpinned.some(({ source }) => !source.online || source.chatUnsupported)) && (
             <ViewAllRow testId="sidebar-bots-view-all" onClick={() => { useNavigationStore.getState().showMain({ kind: "bots" }); onNavigate() }} />
           )}
         </div>
@@ -221,7 +260,7 @@ export function PinnedBots({ onNavigate }: { onNavigate: () => void }) {
   const unpin = intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
   return (
     <div className="max-h-[24vh] space-y-px overflow-y-auto" data-testid="pinned-bots">
-      {pins.map(({ bot, key, pin, source, node, title }) => (
+      {pins.map(({ bot, key, pin, source, node, title, count }) => (
         <div key={key} draggable={pins.length > 1}
           className={cn("group/pin relative rounded-md hover:bg-row-hover",
             current === key && "bg-row-selected", over === pin && "bg-tint/10")}
@@ -251,7 +290,8 @@ export function PinnedBots({ onNavigate }: { onNavigate: () => void }) {
             <span className="flex size-4 shrink-0 items-center justify-center">
               <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="pointer-events-none size-5" />
             </span>
-            <span className="truncate">{bot.name}</span>
+            <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+            <NeedsYou count={count} />
           </button>
           <Button size="icon" variant="ghost" aria-label={unpin} title={unpin}
             onClick={() => useCoordinatorUiStore.getState().setBotPinned(node, bot.id, false)}

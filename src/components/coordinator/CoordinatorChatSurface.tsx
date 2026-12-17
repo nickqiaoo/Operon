@@ -13,9 +13,10 @@ import { useEditorStore } from "@/stores/editor-store"
  * shown in the tab strip, never activated, so it does not pull the window back
  * to the workbench.
  */
-export function CoordinatorChatSurface({ chatId, nodeId, title, visible, emptyState, conversationHeader }: {
+export function CoordinatorChatSurface({ chatId, nodeId, title, visible, emptyState, conversationHeader, composerHeader }: {
   emptyState?: React.ReactNode
   conversationHeader?: React.ReactNode
+  composerHeader?: React.ReactNode
   chatId: number
   nodeId?: string
   title: string
@@ -35,7 +36,7 @@ export function CoordinatorChatSurface({ chatId, nodeId, title, visible, emptySt
   }, [chat, title, registered])
 
   if (!registered) return null
-  return <ChatPanel emptyState={emptyState} conversationHeader={conversationHeader} coordinator={scope ?? EMPTY_SCOPE}
+  return <ChatPanel emptyState={emptyState} conversationHeader={conversationHeader} composerHeader={composerHeader} coordinator={scope ?? EMPTY_SCOPE}
     coordinatorTitle={title} chatId={tabId} providerId={providerId} floatingHeader={phone?.native} mobileKeyboardOpen={phone?.keyboardOpen} visible={visible && !phone?.section} />
 }
 

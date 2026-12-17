@@ -8,6 +8,10 @@ const devProcess: NodeJS.Process & {
   operonElectronRestart?: Promise<void>
 } = process
 
+export const devElectronPackage = process.platform === 'darwin'
+  ? pathToFileURL('native/electron/dev.mjs').href
+  : undefined
+
 async function replaceElectron(): Promise<void> {
   const child = devProcess.electronApp
   if (child?.pid && child.exitCode === null && child.signalCode === null) {
@@ -26,12 +30,7 @@ async function replaceElectron(): Promise<void> {
 
   // startup() also stops the child it finds in this slot.
   delete devProcess.electronApp
-  // A clean Electron npm install may not yet have a macOS path.txt.
-  // Give the plugin the actual executable via its custom package hook.
-  const runtime = process.platform === 'darwin'
-    ? pathToFileURL('native/electron/dev.mjs').href
-    : undefined
-  await startup(undefined, undefined, runtime)
+  await startup(undefined, undefined, devElectronPackage)
 }
 
 export function restartDevElectron(): Promise<void> {

@@ -37,6 +37,31 @@ afterEach(async () => {
   container.remove()
 })
 
+test('defers distant blocks of a long reply without remounting prose or moving the chat tail', async () => {
+  container.style.cssText = 'height: 300px; overflow: auto; width: 360px'
+  const reply = Array.from({ length: 140 }, (_, i) => `**Paragraph ${i}.** ${'Long reply text. '.repeat(8)}`).join('\n\n')
+  const render = (text: string, active: boolean) => act(async () => {
+    root.render(<MessageResponse mode="streaming" isAnimating={active}>{text}</MessageResponse>)
+  })
+  await render(reply, true)
+  await act(async () => { await import('./words-message-markdown') })
+  await expect.poll(() => container.querySelectorAll('p').length).toBe(140)
+  const first = container.querySelector('p')!
+  expect(getComputedStyle(first).contentVisibility).toBe('visible')
+  container.scrollTop = container.scrollHeight
+  const height = container.scrollHeight
+  await render(reply, false)
+  const label = first.querySelector('strong')!
+  await expect.poll(() => label.checkVisibility({ contentVisibilityAuto: true })).toBe(false)
+  expect(container.querySelector('p')).toBe(first)
+  expect(container.scrollHeight).toBe(height)
+  expect(container.scrollTop + container.clientHeight).toBe(height)
+  container.scrollTop = 0
+  await expect.poll(() => label.checkVisibility({ contentVisibilityAuto: true })).toBe(true)
+  await render('Short reply', false)
+  expect(getComputedStyle(container.querySelector('p')!).contentVisibility).toBe('visible')
+})
+
 test('opens relative chat links and local images inside the source workspace only', async () => {
   const render = (directory: string, source?: string | null) => act(async () => {
     root.render(

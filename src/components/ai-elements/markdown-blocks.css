@@ -1,0 +1,9 @@
+/* Keep headings, interactive embeds and nested markup out of containment.
+   The DOM stays intact for find, selection and heading navigation. */
+[data-long-markdown] > [data-markdown="root"] > :is(p, ul, ol, .markdown-table-scroll, [data-markdown="code-block"]) {
+  contain-intrinsic-block-size: auto 3lh;
+}
+
+[data-defer-markdown] > [data-markdown="root"] > :is(p, ul, ol, .markdown-table-scroll, [data-markdown="code-block"]) {
+  content-visibility: auto;
+}

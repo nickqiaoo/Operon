@@ -44,21 +44,11 @@ Mac. Use a fresh checkout when changing the patch or source revision.
 The private R2 bucket `operon-runtime` stores builds under
 `electron/<version>/`. Use the repository's `native/electron/manifest.json`
 as the trusted pin. Run these commands from the repository root with an
-authenticated Wrangler CLI and read access to the bucket. Choose `arm64`
-for Apple Silicon or `x64` for Intel.
+authenticated Wrangler CLI and read access to the bucket. The default architecture is the one running Node.
 
 ```sh
-(
-  set -eu
-  arch=arm64
-  version=$(node -p "require('./native/electron/manifest.json').version")
-  file=$(node -p "require('./native/electron/manifest.json').artifacts['darwin-' + process.argv[1]].file" "$arch")
-  sha=$(node -p "require('./native/electron/manifest.json').artifacts['darwin-' + process.argv[1]].sha256" "$arch")
-  archive=$(mktemp)
-  trap 'rm -f "$archive"' EXIT
-  wrangler r2 object get "operon-runtime/electron/$version/$file" --remote --file "$archive"
-  npm run electron:install -- "$arch" "$archive" "$sha"
-)
+npm run electron:restore
+npm run electron:restore -- x64  # Intel when cross-building on Apple Silicon
 ```
 
 Keep published ZIP keys immutable. For each new build, verify the downloaded
@@ -83,9 +73,9 @@ The installer checks the archive, source revision, patch hash, architecture
 and version. Before activating a new build it runs the hidden local probe with
 the real IAB handler and Electron driver. Only a passing build is promoted to
 `.build/electron/<version>-<arch>-<patch hash>` by default.
-Restart the dev server to pick up the new runtime. Development
-without a cached build warns and uses upstream Electron, which can mix input.
-An invalid cache fails verification. The installed Operon app is unaffected.
+Restart the dev server to pick up the new runtime. On macOS, desktop development
+requires a verified Operon Electron. A missing or invalid runtime stops startup
+before Vite listens. Web development and renderer-only tests skip this check.
 
 Both Mac packagers require a verified runtime. They verify the framework
 copied into the app before signing and check for the SQLite Node-API binding

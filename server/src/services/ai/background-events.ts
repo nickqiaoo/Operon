@@ -14,12 +14,10 @@
 
 import type { RuntimeBackgroundEvent, RuntimeStreamPart } from '@operon/agent-runtime'
 import type { SubagentTranscript } from '../../../../shared/background-tasks.js'
-import { notify } from '../notification-service.js'
 import { setChatBackgroundTasks } from './chat-background-tasks.js'
 import { setChatPromptSuggestion } from './chat-prompt-suggestions.js'
-import { replySnippet } from './message-utils.js'
-import { runChatTurn } from './chat-flow.js'
-import { getChatHistoryService, getNotificationStorage, getRuntime, getSessionManager } from './state.js'
+import { notifyChatReply, runChatTurn } from './chat-flow.js'
+import { getChatHistoryService, getRuntime, getSessionManager } from './state.js'
 
 export function handleRuntimeBackgroundEvent(chatId: number, event: RuntimeBackgroundEvent): void {
   if (event.type === 'tasks') {
@@ -54,21 +52,11 @@ async function runAgentStartedTurn(chatId: number, parts: AsyncIterable<RuntimeS
       notifyInbox: meta.tp === 'chat',
     },
   )
-  const { message, status, error } = await turn.ended
+  const result = await turn.ended
+  const { message, status, error } = result
   if (status === 'failed') console.warn(`[AI] agent-started turn on chat ${chatId} failed: ${error}`)
 
-  // Same rule as handleChat: only the user's own conversations reach the inbox.
-  const storage = getNotificationStorage()
-  if (!message || !storage || meta.tp !== 'chat') return
-  notify(storage, {
-    kind: 'chat_complete',
-    severity: 'info',
-    sourceKey: `chat:${chatId}`,
-    chatId,
-    workspaceId: meta.workspaceId ?? null,
-    title: meta.title?.trim() || 'Workspace chat',
-    body: replySnippet(message) ?? 'Agent finished responding',
-  })
+  if (message && meta.tp === 'chat') notifyChatReply(result, meta.workspaceId, 'Agent finished responding')
 }
 
 /**

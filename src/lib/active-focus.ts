@@ -11,6 +11,7 @@ import type { InboxEvent, Notification } from "@/types/notification"
 import { apiOn, onNode } from "./chat-api-context"
 import { ApiError } from "./api-client"
 import { chatTabId, nodeEntries, nodeKeyOf } from "./chat-ref"
+import { reviewPendingChat } from "./bot-input"
 import { watchChatStatus } from "./chat-status-events"
 import { delegationMachinesQuery } from "./delegation-queries"
 import { subscribeEvents } from "./event-stream"
@@ -239,6 +240,7 @@ export async function openFocusChat(entry: ActiveEntry, openLocal: (entry: Activ
     if (!nodeId) openLocal(entry)
     return
   }
+  if (reviewPendingChat(chatId, nodeId)) return
   const owner = await focusChatOwner(chatId, nodeId)
   if (!current()) return false
   if (owner) {

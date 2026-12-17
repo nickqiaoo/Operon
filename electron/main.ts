@@ -43,7 +43,7 @@ declare const __ENABLE_MEMORY__: boolean
 import type { OpenInIdeApp, OpenInIdeRequest, OpenInIdeResult } from '../src/types/open-in-ide.ts'
 import type { OpenWithApp, OpenWithKind, OpenWithRequest, OpenWithResult } from '../src/types/open-with.ts'
 import type { LocalServerProbe } from '../src/types/local-server.ts'
-import type { TrayCommand } from '../src/types/tray.ts'
+import type { DesktopNotification, TrayCommand } from '../src/types/tray.ts'
 
 // —— Chrome native messaging host mode ——
 //
@@ -1106,7 +1106,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('logging:read-tail', () => readLogTail(logFile).catch(() => ''))
 
   // Notification support
-  ipcMain.handle('notification:show', (_event, payload: { title: string; body: string }) => {
+  ipcMain.handle('notification:show', (_event, payload: DesktopNotification) => {
     if (!Notification.isSupported()) return
     const notification = new Notification({
       title: payload.title,
@@ -1114,6 +1114,7 @@ app.whenReady().then(async () => {
       silent: false,
     })
     notification.on('click', () => {
+      if (payload.review) return sendTrayCommand({ type: 'review-bot-input', review: payload.review })
       if (mainWindow) {
         if (mainWindow.isMinimized()) mainWindow.restore()
         mainWindow.focus()

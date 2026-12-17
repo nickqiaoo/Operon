@@ -208,7 +208,7 @@ export function AskUserQuestionRenderer({
 
       {awaiting && questions.length > 0 && (
         <Questionnaire
-          data-testid="ask-user-question"
+          data-testid="ask-user-question" data-approval-id={approvalId}
           onSubmit={handleSubmit}
           className="not-prose gap-4 rounded-xl border border-border/60 bg-background p-4 dark:border-border/35"
         >

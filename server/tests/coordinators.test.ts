@@ -579,6 +579,7 @@ describe('local project and bot coordinators', () => {
       finish(chatId, 'first')
     }
     await say(chatId, 'Can we keep talking?')
+    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', agentId: bot.id, chatId, body: 'ack' }])
     const items = service.work(chatId).items
     const home = getSessionManager().get(chatId)!
     expect(home.params.model).toBe('fake-1')
@@ -638,6 +639,7 @@ describe('local project and bot coordinators', () => {
       app.storage.updateAgent(bot.id, { workerModel: 'another' })
       expect(await tool('helper_continue', { task_id, prompt: 'finish' })).toMatchObject({ state: 'accepted' })
       await vi.waitFor(() => expect(service.work(chatId).items.find(i => i.chat.chatId === items[0].chat.chatId)?.summary).toBe('ack'))
+      expect(app.storage.notificationList({}).some(row => row.chatId === workerId)).toBe(false)
       expect(getSessionManager().get(workerId)?.params.model).toBe('worker')
       expect(await tool('helper_list', {})).toHaveLength(2)
       expect(app.storage.getChatEntry(chatId)?.messages.map(m => m.role)).toEqual(['user', 'assistant'])
@@ -751,7 +753,7 @@ describe('local project and bot coordinators', () => {
     }
     expect(JSON.stringify((await report()).chunks)).toContain(output)
     expect(inputs[0]).toContain('NO_REPLY')
-    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', chatId: parent, body: output, title: 'Monitor' }])
+    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', chatId: parent, agentId: bot.id, body: output, title: 'Monitor' }])
     expect(store.wakes.recentHeartbeatNotices(parent)).toMatchObject([{ text: output }])
     await getSessionManager().destroy(parent, 'rebuild')
     output = 'NO_REPLY'
@@ -775,6 +777,7 @@ describe('local project and bot coordinators', () => {
     ] })
     await response.text()
     expect(app.storage.getChatEntry(parent)?.messages).toHaveLength(3)
+    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', agentId: bot.id, chatId: parent }])
   })
 
   it('declines unattended permissions and carries the last completed time across a failed check', async () => {

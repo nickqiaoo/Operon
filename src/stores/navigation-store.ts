@@ -68,6 +68,7 @@ interface NavigationStore {
   boardTaskId: number | null
   /** A chat to show at its newest message; cleared once its transcript has moved there. */
   latestChatRequest: number | null
+  botReview?: import("@/types/tray").BotReview
 
   showMain: (view: MainView, taskId?: number) => void
   /** Back to the editor. */
@@ -103,11 +104,12 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   showMain: (view, taskId) =>
     set((state) => ({
       main: view,
+      botReview: undefined,
       boardTaskId: view.kind === "board" && view.view === "board" ? taskId ?? null : null,
       visited: state.visited.has(view.kind) ? state.visited : new Set([...state.visited, view.kind]),
       lastBoardView: view.kind === "board" ? view.view : state.lastBoardView,
     })),
-  showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null })),
+  showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null, botReview: undefined })),
   openTask: (taskId) => get().showMain({ kind: "board", view: "board" }, taskId),
   clearBoardTask: () => set({ boardTaskId: null }),
   requestChatLatest: (chatId) => set({ latestChatRequest: chatId }),

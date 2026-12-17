@@ -6,8 +6,8 @@ const inbox = vi.hoisted(() => ({ notify: vi.fn(), settle: vi.fn((): number[] =>
 vi.mock('./state.js', () => ({
   getChatHistoryService: () => ({ getChatMeta: () => ({ title: 'Child chat', workspaceId: 42, metadata: workerMeta() }) }),
   getChatStorage: () => ({ coordinators: {
-    owner: (id: number) => id === 88 ? { kind: 'bot' } : undefined,
-    storage: { get: () => undefined },
+    owner: (id: number) => id === 88 ? { kind: 'bot', botId: 18 } : undefined,
+    storage: { get: () => undefined, getAgent: () => ({ name: "Astra" }) },
   } }),
   getNotificationStorage: () => ({ notificationSettleNeedsInput: inbox.settle, notificationGet: () => undefined }),
 }))
@@ -45,8 +45,9 @@ describe('chat pending input', () => {
       vi.setSystemTime(new Date(2026, 11, 1, 23, 30))
       workerMeta.mockReturnValue({ externalAgent: { worker: 'private', parentChatId: 88 } })
       registry.observePendingInputPart(7, request('night', 'Bash'), { userFacing: true })
-      expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, push: false }))
+      expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, agentId: 18, push: false }))
       registry.clearPendingApprovals(7)
+      expect(inbox.settle).toHaveBeenLastCalledWith('chat:7', { markRead: true })
       vi.setSystemTime(new Date(2026, 11, 2, 8))
       registry.observePendingInputPart(7, request('day', 'Bash'), { userFacing: true })
       expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ chatId: 7, push: true }))

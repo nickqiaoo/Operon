@@ -2,11 +2,9 @@ import { randomUUID } from 'node:crypto'
 import type { UIMessage } from 'ai'
 import type { AgentEvent, ApprovalResponse, HarnessSession, QuestionResult } from 'operon-agents'
 import type { PermissionDecision, RuntimeStreamPart } from '@operon/agent-runtime'
-import { replySnippet } from '../ai/message-utils.js'
-import { runChatTurn } from '../ai/chat-flow.js'
+import { notifyChatReply, runChatTurn } from '../ai/chat-flow.js'
 import { persistInjectedUserMessage } from '../ai/persistence.js'
-import { getChatStorage, getNotificationStorage } from '../ai/state.js'
-import { notify } from '../notification-service.js'
+import { getChatStorage } from '../ai/state.js'
 import { answerPending, cancelPending, interactiveHandlers } from './interactive-handlers.js'
 import { OperonStreamMapper } from './message-mapper.js'
 import { PartQueue } from './part-queue.js'
@@ -280,24 +278,10 @@ async function runPassiveTurn(run: ActiveRun, options: ObserveOptions): Promise<
       notifyInbox: chat.tp === 'chat',
     },
   )
-  const { message, status, error } = await turn.ended
+  const result = await turn.ended
+  const { message, status, error } = result
   if (status === 'failed') console.warn(`[operon.peers] passive turn on chat ${chat.chatId} failed: ${error}`)
-  if (!message) return
-
-  if (options.notifyOnTurnEnd) {
-    const storage = getNotificationStorage()
-    if (storage) {
-      notify(storage, {
-        kind: 'chat_complete',
-        severity: 'info',
-        sourceKey: `chat:${chat.chatId}`,
-        chatId: chat.chatId,
-        workspaceId: chat.workspaceId ?? null,
-        title: chat.title?.trim() || 'Workspace chat',
-        body: replySnippet(message) ?? 'A teammate reported back',
-      })
-    }
-  }
+  if (message && options.notifyOnTurnEnd) notifyChatReply(result, chat.workspaceId, 'A teammate reported back')
 }
 
 function userUiMessage(text: string, peerFrom?: string): UIMessage {

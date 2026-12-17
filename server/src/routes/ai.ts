@@ -7,6 +7,7 @@ import { getChatStorage } from '../services/ai/state.js'
 import type { PermissionOutcome } from '../services/ai.js'
 import type { AiChatRequest } from '../services/ai/types.js'
 import { isChatTurnBusy, waitForChatTurnIdle } from '../services/ai/chat-turn-lifecycle.js'
+import { botInputContext } from '../services/ai/approval-inbox.js'
 import { listPendingApprovals } from '../services/ai/chat-pending-input.js'
 import { coordinatorCwd } from '../services/coordinator/runtime.js'
 import { parseSessionState, sessionState } from '../services/coordinator/session.js'
@@ -31,6 +32,11 @@ function withWork(status: aiService.ChatTurnStatus) {
   const botId = owner?.kind === 'bot' ? owner.botId : binding?.botId ?? scope?.agentId
   if (!owner && botId == null && !binding?.operationId && meta?.tp !== 'chat') return status
   return { ...status, botId, workTitle: binding?.description || meta?.title }
+}
+
+function withBotInput({ chatId, pending }: { chatId: number; pending: aiService.PendingInputSummary[] }) {
+  const bot = pending.length ? botInputContext(chatId) : undefined
+  return { chatId, pending: bot ? pending.map(item => ({ ...item, bot })) : pending }
 }
 
 type AiRouteStorage = WorkspaceChatContextStorage & WorkspaceNamingStorage
@@ -180,7 +186,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
       const unsubPending = aiService.subscribePendingInput((change) => {
         if (closed) return
         const pending = change.pending.map(aiService.summarizePendingInput)
-        stream.writeSSE({ data: JSON.stringify({ type: 'pending-input', chatId: change.chatId, pending }) }).catch(close)
+        stream.writeSSE({ data: JSON.stringify({ type: 'pending-input', ...withBotInput({ chatId: change.chatId, pending }) }) }).catch(close)
       })
       // Background sub-agents per chat (chat-background-tasks.ts), whole list per
       // frame like pending input.
@@ -202,7 +208,7 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
           data: JSON.stringify({
             type: 'sync',
             turns: aiService.listActiveChatTurns().map(withWork),
-            pendingInput: aiService.listChatsAwaitingInput(),
+            pendingInput: aiService.listChatsAwaitingInput().map(withBotInput),
             backgroundTasks: aiService.listChatBackgroundTasks(),
             promptSuggestions: aiService.listChatPromptSuggestions(),
           }),

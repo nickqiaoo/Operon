@@ -18,6 +18,7 @@ import { MARKDOWN_INLINE_HTML, prepareMarkdownHtml } from "@/lib/markdown-html";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
 import type { RichMarkdownProps } from "./rich-markdown";
 import { UiBlock } from "./ui-block";
+import "./markdown-blocks.css";
 
 const MermaidBlock = lazy(() => import("./mermaid-block"));
 const MarkdownHtmlBlock = lazy(() => import("./markdown-html-block"));
@@ -191,6 +192,7 @@ function allowAppUrlTransform(url: string) {
 }
 
 const Words = memo(Markdown);
+const LONG_MARKDOWN_CHARS = 4096;
 
 export default function WordsMessageMarkdown({
   children, className, uiBlocks = false, citations = false, headingIds = false, onLocalLink, onHeadingsReady,
@@ -201,6 +203,21 @@ export default function WordsMessageMarkdown({
   const [slots, setSlots] = useState<Slot[]>([]);
   const slotsRef = useRef<Slot[]>([]);
   const source = useMemo(() => prepareMarkdownHtml(children), [children]);
+  const long = source.length >= LONG_MARKDOWN_CHARS;
+  // Give settled blocks a layout pass at their real height before the browser
+  // can skip them. This keeps the reading position and the chat tail stable.
+  useLayoutEffect(() => {
+    const scope = root.current;
+    if (!scope || stream.isAnimating || !long) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => scope.setAttribute("data-defer-markdown", ""));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      scope.removeAttribute("data-defer-markdown");
+    };
+  }, [long, source, stream.isAnimating]);
+
   const mentionMatcher = useMemo(() => {
     const pattern = mentions?.length ? mentionPattern(mentions, escapeHtml) : null;
     return pattern && mentions ? { pattern, mentions } : null;
@@ -248,7 +265,7 @@ export default function WordsMessageMarkdown({
   }, [source, onHeadingsReady]);
 
   return (
-    <div ref={root} onClick={onClick}>
+    <div ref={root} onClick={onClick} data-long-markdown={long || undefined}>
       <Words
         {...stream}
         className={className}

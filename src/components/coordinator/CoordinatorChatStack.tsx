@@ -15,11 +15,12 @@ interface StackEntry {
  * opened before it kept mounted beneath (draft, scroll and a running turn's
  * view survive switching between Projects), oldest dropped past a few.
  */
-export function CoordinatorChatStack({ current, active, children, conversationHeader }: {
+export function CoordinatorChatStack({ current, active, children, conversationHeader, composerHeader }: {
   current: StackEntry
   active: boolean
   children?: React.ReactNode
   conversationHeader?: React.ReactNode
+  composerHeader?: React.ReactNode
 }) {
   const [entries, setEntries] = useState<StackEntry[]>([current])
   const same = (entry: StackEntry) => entry.chatId === current.chatId && entry.nodeId === current.nodeId
@@ -34,7 +35,7 @@ export function CoordinatorChatStack({ current, active, children, conversationHe
           <div key={`${entry.nodeId ?? "local"}/${entry.chatId}`} className="absolute inset-0 bg-background" aria-hidden={!shown} inert={!shown}
             style={{ opacity: shown ? 1 : 0, zIndex: shown ? 1 : 0, pointerEvents: shown ? "auto" : "none" }}>
             <CoordinatorChatSurface nodeId={entry.nodeId} chatId={entry.chatId} title={shown ? current.title : entry.title}
-              conversationHeader={shown ? conversationHeader : undefined} emptyState={shown ? children : undefined} visible={shown && active} />
+              composerHeader={shown ? composerHeader : undefined} conversationHeader={shown ? conversationHeader : undefined} emptyState={shown ? children : undefined} visible={shown && active} />
           </div>
         )
       })}

@@ -92,7 +92,7 @@ export const Confirmation = ({
   return (
     <ConfirmationContext.Provider value={{ approval, state }}>
       <Item
-        data-testid="confirmation"
+        data-testid="confirmation" data-approval-id={state === "approval-requested" ? approval.id : undefined}
         variant="outline"
         size="sm"
         className={cn(

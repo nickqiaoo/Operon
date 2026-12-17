@@ -123,7 +123,7 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
       >
         <span className={cn("mt-0.5 shrink-0", wantsYou ? "text-status-warn" : "text-muted-foreground")}>
           {entry.chatId != null
-            ? <AgentIcon providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
+            ? <AgentIcon entry={entry} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
             : <Icon className="size-4" />}
         </span>
 
