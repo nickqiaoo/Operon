@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [1.7.6] - 2026-12-18
+
+### Added
+
+- Bypass permission mode for Antigravity, which automatically allows edits, commands, and MCP calls once. Existing chats keep their current permission mode.
+
+### Changed
+
+- Updated iOS build number to `158`.
+
+### Fixed
+
+- Bot replies that are only the silence marker stay hidden even when the model adds formatting or an extra character.
+- Android back closes the frontmost sheet, dialog, or screen first instead of leaving the whole conversation.
+- iPhone edge swipe returns correctly from worker threads and file previews, with live edge feedback.
+
 ## [1.7.5] - 2026-12-17
 
 ### Added
