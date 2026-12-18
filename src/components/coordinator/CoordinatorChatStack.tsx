@@ -33,6 +33,7 @@ export function CoordinatorChatStack({ current, ownerKind, active, children, con
   composerHeader?: React.ReactNode
 }) {
   const thread = useNavigationStore(s => s.main.kind === ownerKind ? s.main.thread : undefined)
+  const previewingHome = usePhonePanels()?.previewingHome
   const [entries, setEntries] = useState<StackEntry[]>([current])
   const same = (entry: StackEntry) => entry.chatId === current.chatId && entry.nodeId === current.nodeId
   if (!same(entries[entries.length - 1])) {
@@ -41,7 +42,7 @@ export function CoordinatorChatStack({ current, ownerKind, active, children, con
   return (
     <>
       {entries.map((entry) => {
-        const shown = !thread && same(entry)
+        const shown = (!thread || !!previewingHome) && same(entry)
         return (
           <div key={`${entry.nodeId ?? "local"}/${entry.chatId}`} className="absolute inset-0 bg-background" aria-hidden={!shown} inert={!shown}
             style={{ opacity: shown ? 1 : 0, zIndex: shown ? 1 : 0, pointerEvents: shown ? "auto" : "none" }}>
@@ -73,7 +74,7 @@ function ExpandedThread({ thread, parent, active }: { thread: CoordinatorThread;
     const nav = useNavigationStore.getState()
     if (nav.main.kind === "bot" || nav.main.kind === "project") nav.showMain({ ...nav.main, thread: undefined })
   }
-  return <div className="absolute inset-0 z-10 flex flex-col bg-background" data-testid="expanded-thread"
+  return <div hidden={phone?.previewingHome} className="absolute inset-0 z-10 flex flex-col bg-background" data-testid="expanded-thread"
     style={{ paddingTop: phone?.contentOffset }}>
     <div className="flex min-w-0 items-center gap-2 px-3 py-2 text-sm">
       <button data-testid="header-coordinator-origin" className="flex max-w-[45%] items-center gap-1 rounded-md px-2 py-1 text-muted-foreground hover:bg-row-hover" onClick={back}>
@@ -83,7 +84,7 @@ function ExpandedThread({ thread, parent, active }: { thread: CoordinatorThread;
     </div>
     <div className="relative min-h-0 flex-1">
       <ChatPanel chatId={tab.id} providerId={providerId} embeddedThread={tab} coordinator={coordinator}
-        mobileKeyboardOpen={phone?.keyboardOpen} visible={active && !phone?.section} />
+        mobileKeyboardOpen={phone?.keyboardOpen} visible={active && !phone?.section && !phone?.previewingHome} />
     </div>
   </div>
 }

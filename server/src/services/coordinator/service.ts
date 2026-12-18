@@ -20,7 +20,7 @@ import { allocateExternalChat, externalAgentView, ownedBy, resolveAgentConfig, s
 import { provisionWorkspace } from '../workspace-provision.js'
 import { getHeadSha, isGitRepo } from '../git.js'
 import type { Workspace } from '../../types/project.js'
-import { coordinatorCwd, coordinatorRoot, workspaceFor } from './runtime.js'
+import { childDirectory, coordinatorCwd, coordinatorRoot, workspaceFor } from './runtime.js'
 
 export function assertIdle(chatId: number) {
   if (isChatTurnBusy(chatId) || listPendingApprovals(chatId).length) throw new CoordinatorError('chat_busy')
@@ -302,7 +302,8 @@ export class CoordinatorService {
       const parent = owner.kind === 'bot' && parentId ? store.owner(parentId) : undefined
       const source = parent?.kind === 'project' ? { sourceLabel: store.get(nodeId, parent.logicalProjectId).name } : scopedSources.get(id)
       const dispatchedByBot = owner.kind === 'bot' && view && !view.worker && ownedBy(view, chatId)
-      items.push({ ...(dispatchedByBot && { dispatchedByBot }), worker: view?.worker, summary: view?.lastTurn?.summary, ...(link && threadDelivery(store, link.linkId, id, turn.active)), ...source, chat: { nodeId, chatId: id }, title: view?.description || meta.title || 'Conversation',
+      const cwd = meta.metadata?.externalAgent?.separateDirectory && view && ownedBy(view, chatId) ? childDirectory(owner, id) : undefined
+      items.push({ cwd, ...(dispatchedByBot && { dispatchedByBot }), worker: view?.worker, summary: view?.lastTurn?.summary, ...(link && threadDelivery(store, link.linkId, id, turn.active)), ...source, chat: { nodeId, chatId: id }, title: view?.description || meta.title || 'Conversation',
         workspaceId: meta.workspaceId, providerId: meta.providerId, model: meta.model,
         botId: view?.botId ?? sources.find(s => s.kind === 'bot')?.id, turnId: turn.turnId ?? view?.turnId,
         state, observedAt: meta.updatedAt, allowed, sources, linkId: link?.linkId,
@@ -317,7 +318,7 @@ export class CoordinatorService {
     }
   }
 
-  private resolve(chatId: number, { place, assignee, worktree }: DispatchInput) {
+  private resolve(chatId: number, { place, assignee, worktree, directory }: DispatchInput) {
     const { store, nodeId } = this
     if (place.nodeId !== nodeId || (assignee.kind === 'bot' && assignee.nodeId !== nodeId)) {
       throw new CoordinatorError('remote_dispatch_unavailable', 422)
@@ -327,6 +328,7 @@ export class CoordinatorService {
     if (owner.kind === 'bot' && !store.bot(owner.botId).canDelegate) throw new CoordinatorError('delegation_disabled', 403)
     const project = owner.kind === 'project' ? store.get(nodeId, owner.logicalProjectId, true) : undefined
     const workspace = place.kind === 'workspace' ? workspaceFor(store, place.workspaceId) : undefined
+    if (directory === 'new' && place.kind !== 'root') throw new CoordinatorError('invalid_place', 422)
     if (place.kind === 'root') {
       if (place.coordinatorChatId !== chatId || worktree === 'new') throw new CoordinatorError('invalid_root', 422)
       coordinatorRoot(owner)
@@ -430,7 +432,7 @@ export class CoordinatorService {
     const resolve = () => {
       if (!peer) return this.resolve(chatId, input)
       const { place, assignee } = input
-      if (place.kind !== 'workspace' || place.nodeId !== nodeId || (assignee.kind === 'bot' && assignee.nodeId !== nodeId)) {
+      if (input.directory === 'new' || place.kind !== 'workspace' || place.nodeId !== nodeId || (assignee.kind === 'bot' && assignee.nodeId !== nodeId)) {
         throw new CoordinatorError('invalid_place', 422)
       }
       const workspace = workspaceFor(store, place.workspaceId)
@@ -474,6 +476,7 @@ export class CoordinatorService {
         const allocated = allocateExternalChat(store.storage, {
           workspaceId: ws?.id, providerId, modelId, effort, modeId: bot?.permissionMode || undefined,
           binding: { parentChatId: source ? 0 : chatId, remoteParent: source ? { nodeId: source, chatId } : undefined,
+            ...(input.directory === 'new' && { separateDirectory: true }),
             ...(trigger && { trigger: true }), projectInstructions: peer?.instructions, description: threadTitle(input.prompt, description), model: config.model,
             operationId, botId: bot?.id, rootCoordinatorChatId: ws ? undefined : chatId },
         })

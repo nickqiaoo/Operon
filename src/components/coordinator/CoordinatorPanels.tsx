@@ -27,14 +27,15 @@ function usePanelOwner() {
     const project = main.kind === "project"
     const thread = main.thread
     const separateFolder = project && thread && opened?.workspaceId != null
+    const folderKey = thread?.cwd ? `/chat-${thread.chatId}` : ""
     return {
       nodeId,
-      key: project ? `coordinator/project/${nodeId ? nodeId + "/" : ""}${main.logicalProjectId}${separateFolder ? "/root" : ""}` : `coordinator/bot/${nodeId ? nodeId + "/" : ""}${main.botId}`,
+      key: project ? `coordinator/project/${nodeId ? nodeId + "/" : ""}${main.logicalProjectId}${folderKey}${separateFolder ? "/root" : ""}` : `coordinator/bot/${nodeId ? nodeId + "/" : ""}${main.botId}${folderKey}`,
       sections: project ? ["overview", "pulls", "context"] : ["bot", "activity", "bot-schedule", "bot-files"],
       threadKey: thread ? `coordinator/thread/${chatKey({ chatId: thread.chatId, nodeId })}` : undefined,
       rootCwd: opened?.rootCwd,
-      cwd: separateFolder ? opened.rootCwd : opened?.cwd,
-      git: separateFolder ? false : opened?.git,
+      cwd: thread?.cwd ?? (separateFolder ? opened.rootCwd : opened?.cwd),
+      git: separateFolder || thread?.cwd ? false : opened?.git,
       chatId: thread?.chatId ?? opened?.ref.chatId,
       providerId: thread?.providerId ?? opened?.providerId,
       workspaceId: separateFolder ? undefined : opened?.workspaceId,

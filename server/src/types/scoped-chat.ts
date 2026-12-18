@@ -78,7 +78,7 @@ export interface UpdateScopedChatInput {
 export interface ListScopedChatsQuery {
   scopeKind?: ChatScopeKind
   agentId?: number
-  projectId?: number
+  projectId?: number | null
   imProviderInstanceId?: number
   status?: ScopedChatStatus
 }

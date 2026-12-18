@@ -36,7 +36,7 @@ describe('wake-up prompts carry the messages themselves', () => {
   it('separates history from unread messages without assigning work', () => {
     const messages = { identity: 'You are @Nova.', earlier: ['prior post'], lines: [line], omitted: 0 }
     const channel = buildWakeUpPrompt('#test', messages)
-    const thread = buildThreadStartPrompt({ target: '#test:abc', context: [], root: 'root', earlier: [], messages, busy: [] })
+    const thread = buildThreadStartPrompt({ target: '#test:abc', context: [], root: 'root', earlier: [], messages })
     for (const prompt of [channel, thread]) {
       expect(prompt).toContain('You are @Nova.')
       expect(prompt.indexOf('prior post')).toBeLessThan(prompt.indexOf(line))

@@ -13,6 +13,9 @@ import { runBotSchedule } from '../src/services/coordinator/schedules.js'
 import { botInstructions } from '../src/services/coordinator/bot-prompts.js'
 import { allocateExternalChat } from '../src/services/external-agent.js'
 import { quietUntil } from '../src/services/quiet-hours.js'
+import { WorkspaceChatService } from '../src/services/agent-comm/workspace-chat-service.js'
+import { toShortId } from '../src/services/agent-comm/channel-message-format.js'
+import { routeMessageToAgents, wakeUpChatForRecovery } from '../src/services/channel/agent-orchestrator.js'
 import { buildAgentSystemPrompt } from '../src/services/channel/agent-system-prompt.js'
 import { getHeartbeat, runDueHeartbeat } from '../src/services/coordinator/heartbeat.js'
 import { coordinatorTool } from '../src/services/coordinator/tools.js'
@@ -590,7 +593,7 @@ describe('local project and bot coordinators', () => {
     try {
       writeFileSync(join(cwd, '..', 'memory.md'), '- [Preferences](user_preferences.md) — Private preferences\n')
       await expect(tool('helper_start', { title: 'Wrong', prompt: 'go', bot_id: other.id })).rejects.toThrow()
-      await Promise.all(['One', 'Two', 'One'].map(title => tool('helper_start', { title, prompt: 'hold' })))
+      await Promise.all(['One', 'Two', 'One'].map(title => tool('helper_start', { title, prompt: 'hold', directory: title === 'Two' ? 'new' : 'shared' })))
       expect(service.work(chatId).items.map(i => i.state)).toEqual(['working', 'working'])
       expect(await tool('external_agent_list', {})).toEqual([])
       expect(service.work(otherId).items).toEqual([])
@@ -611,7 +614,8 @@ describe('local project and bot coordinators', () => {
       expect(child.params.instructions).not.toMatch(/personal assistant|NO_REPLY|bot_schedule_save/)
       expect(child).not.toBe(home)
       expect(child.params.coordinationOnly).toBeUndefined()
-      expect(child.params.cwd).toBe(cwd)
+      expect(child.params.cwd).toBe(item.title === 'Two' ? join(cwd, '..', 'chat-' + item.chat.chatId) : cwd)
+      if (item.title === 'Two') expect(child.params.instructions).toContain(join(cwd, 'outputs', 'task-' + item.chat.chatId))
       expect(child.params.instructions).toContain('Careful reviewer')
       expect(child.params.instructions).toContain('Private preferences')
       expect(child.params.instructions).not.toContain('bot_day_note')
@@ -1018,7 +1022,7 @@ describe('local project and bot coordinators', () => {
     expect(app.storage.coordinators.owner(side.chatId)).toBeFalsy()
   })
 
-  it('retains the original history and workspace on upgrade and forbids conflicting links', async () => {
+  it('retains history and repository links in a dedicated project folder on upgrade', async () => {
     const id = app.storage.createChat({ tp: 'chat', ...provider, title: 'existing', workspaceId: app.workspaceId, updatedAt: Date.now() })
     await say(id, 'before', app.workspaceId)
     const before = app.storage.getChatEntry(id)?.messages
@@ -1037,13 +1041,15 @@ describe('local project and bot coordinators', () => {
     finally { emitChatTurnFinished({ chatId: id, turnId: 'busy', status: 'completed' }) }
     const upgraded: LogicalProject = await (await promote()).json()
     expect(upgraded.coordinatorRef.chatId).toBe(id)
-    expect(upgraded.workspaceId).toBe(app.workspaceId)
+    expect(upgraded.workspaceId).toBeUndefined()
     const opened = await post('coordinators/open', { owner: upgraded.coordinatorRef.owner })
-    expect(await opened.json()).toMatchObject({ cwd: app.workspaceCwd, workspaceId: app.workspaceId })
+    const root = join(home, 'logical-projects', upgraded.logicalProjectId, 'workspace')
+    expect(await opened.json()).toMatchObject({ cwd: root })
     expect(app.storage.getChatEntry(id)?.messages).toEqual(before)
     expect(upgraded.links[0].target.kind).toBe('repository')
     await say(id, 'after')
     expect(getSessionManager().get(id)?.params.instructions).toContain('Upgrade')
+    expect(getSessionManager().get(id)?.params.cwd).toBe(root)
     expect((await post(path(b), input)).status).toBe(409)
   })
 
@@ -1285,6 +1291,69 @@ describe('local project and bot coordinators', () => {
     } finally { await reader.cancel() }
   })
 
+  it('keeps channel folders separate and resumes shared, empty and Git thread directories', async () => {
+    const storage = app.storage
+    const bot = storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
+    const projectId = storage.getWorkspace(app.workspaceId)!.projectId
+    const linked = storage.createChannel({ name: 'team', projectId })
+    const standalone = storage.createChannel({ name: 'team' })
+    const folder = join(home, 'bots', String(bot.id))
+    const postMessage = (channelId: number) => storage.createMessage({ channelId, senderType: 'human', senderName: 'Me', content: 'Check the report' })
+    const check = async (id: number, cwd: string) => {
+      await vi.waitFor(() => {
+        expect(storage.getScopedChat(id)?.firstStartedAt).toBeTruthy()
+        expect(isChatTurnBusy(id)).toBe(false)
+      }, { timeout: 5000 })
+      const params = getSessionManager().get(id)!.params
+      expect(params.cwd).toBe(cwd)
+      expect(params.instructions).not.toContain('.agent-memory')
+      expect(existsSync(cwd)).toBe(true)
+    }
+    for (const channel of [linked, standalone]) {
+      storage.addMember(channel.id, bot.id)
+      const root = postMessage(channel.id)
+      await routeMessageToAgents(channel.id, root)
+      const session = storage.findScopedChat('app', String(channel.id), bot.id)!
+      expect(session.workspaceId).toBeNull()
+      const cwd = join(folder, 'channel-' + channel.id)
+      await check(session.id, cwd)
+      const service = new WorkspaceChatService(storage, channel.projectId, channel.id)
+      const input = { agentId: bot.id, message: toShortId(root.id), brief: 'Review' }
+      if (!channel.projectId) {
+        await expect(service.openThread({ ...input, worktree: 'new' })).rejects.toThrow('linked')
+        expect(storage.getThread(root.id)).toBeNull()
+      }
+      await service.openThread(input)
+      await check(storage.findScopedChat('thread', String(root.id), bot.id)!.id, cwd)
+      const other = postMessage(channel.id)
+      await service.openThread({ ...input, message: toShortId(other.id), directory: 'new' })
+      const own = storage.findScopedChat('thread', String(other.id), bot.id)!
+      await check(own.id, join(folder, 'thread-' + other.id))
+      await wakeUpChatForRecovery(own.id)
+      await check(own.id, join(folder, 'thread-' + other.id))
+    }
+    expect(storage.listWorkspaces(projectId)).toHaveLength(1)
+    vi.stubEnv('OPERON_WORKTREES_DIR', join(home, 'worktrees'))
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: app.workspaceCwd, encoding: 'utf8' }).trim()
+    git('init', '-q', '-b', 'main')
+    git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'base')
+    writeFileSync(join(app.workspaceCwd, 'private.txt'), 'uncommitted')
+    const message = postMessage(linked.id)
+    const service = new WorkspaceChatService(storage, projectId, linked.id)
+    const args = { agentId: bot.id, message: toShortId(message.id), brief: 'Fix', worktree: 'new' as const }
+    await expect(service.openThread({ ...args, directory: 'new' })).rejects.toThrow('Choose')
+    await expect(service.openThread(args)).resolves.toMatchObject({ status: 'opened', branch: 'operon/thread-' + message.id })
+    const thread = storage.findScopedChat('thread', String(message.id), bot.id)!
+    const ws = storage.getWorkspace(thread.workspaceId!)!
+    expect(ws.projectId).toBe(projectId)
+    await check(thread.id, ws.worktreePath)
+    expect(existsSync(join(ws.worktreePath, 'private.txt'))).toBe(false)
+    await wakeUpChatForRecovery(thread.id)
+    await check(thread.id, ws.worktreePath)
+    await expect(service.openThread(args)).resolves.toMatchObject({ status: 'exists' })
+    expect(storage.listWorkspaces(projectId)).toHaveLength(2)
+  }, 30000)
+
   it('runs natural-language assignments in separate Git worktrees from the linked workspace', async () => {
     vi.stubEnv('OPERON_WORKTREES_DIR', join(home, 'worktrees'))
     const git = (...args: string[]) => execFileSync('git', args, { cwd: app.workspaceCwd, encoding: 'utf8' }).trim()
@@ -1394,7 +1463,7 @@ describe('local project and bot coordinators', () => {
         runs: [
           { description: '修复', prompt: 'fix this', bot_id: bot.id },
           { description: '测试', prompt: 'test this', bot_id: bot.id, selection_confirmed: true },
-          { description: '整理文档', prompt: 'write docs' },
+          { description: '整理文档', prompt: 'write docs', directory: 'new' },
         ],
       }, ['fake'])
       yield { type: 'text-start', id: 'text' }
@@ -1431,7 +1500,12 @@ describe('local project and bot coordinators', () => {
       { state: 'accepted', operationId: execute.operationId }] })
     const children = app.storage.listChatEntries({ tp: 'subagent' })
     expect(children).toHaveLength(2)
-    expect(children.map(child => child.workspaceId)).toEqual([app.workspaceId, app.workspaceId])
+    expect(children.map(child => child.workspaceId)).toEqual([null, null])
+    const projectDir = join(home, 'logical-projects', project.logicalProjectId)
+    for (const child of children) {
+      const cwd = join(projectDir, child.title === '整理文档' ? 'chat-' + child.id : 'workspace')
+      expect(getSessionManager().get(child.id)?.params.cwd).toBe(cwd)
+    }
     await vi.waitFor(() => expect(children.every(child => !isChatTurnBusy(child.id))).toBe(true))
   })
 

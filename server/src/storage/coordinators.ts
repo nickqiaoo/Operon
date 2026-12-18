@@ -200,10 +200,13 @@ export class CoordinatorStore {
       this.db.prepare(`INSERT INTO logical_projects (id,name,description,instructions,created_at,updated_at,creation_hash)
         VALUES (?,?,?,?,?,?,?)`).run(id, input.name, input.description ?? '', input.instructions ?? '', now, now, fingerprint)
       const chatId = fromChat ? input.chatId : this.storage.createChat({
-        tp: 'chat', title: input.name, workspaceId, providerId: input.providerId,
+        tp: 'chat', title: input.name, providerId: input.providerId,
         model: input.model === 'default' ? undefined : input.model, thinkingLevel: input.effort,
         metadata: { modeId: input.permissionMode }, updatedAt: now,
       })
+      if (fromChat && workspace) {
+        this.db.prepare('UPDATE chats SET workspace_id=NULL, session_id=NULL WHERE id=?').run(chatId)
+      }
       this.db.prepare("INSERT INTO coordinators VALUES (?, 'project', ?, ?)").run(chatId, id, now)
       const repositories = fromChat ? [] : [...(input.repositories ?? [])]
       if (workspace) repositories.push({ kind: 'repository', nodeId, id: workspace.projectId })

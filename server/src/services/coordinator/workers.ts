@@ -18,7 +18,10 @@ const task = { type: 'string', description: 'task_id from helper_list or helper_
 const prompt = { type: 'string', description: 'Self-contained instructions. Include only context needed for this task.' }
 export const botTools: Tool[] = [
   { name: 'helper_start', description: 'Do work in the background as this bot. Start once per independent task. Results come back automatically.',
-    inputSchema: { type: 'object', properties: { title: { type: 'string' }, prompt }, required: ['title', 'prompt'] } },
+    inputSchema: { type: 'object', properties: {
+      title: { type: 'string' }, prompt,
+      directory: { type: 'string', enum: ['shared', 'new'], description: 'Default shared. Use new for a dedicated empty working directory for this task. This does not create a Git worktree.' },
+    }, required: ['title', 'prompt'] } },
   { name: 'helper_list', description: 'Look up this bot’s own background work, current turns and results.',
     inputSchema: { type: 'object', properties: {} } },
   { name: 'helper_continue', description: 'Continue or steer an existing task in its original session.',
@@ -52,7 +55,7 @@ export function workerModel(bot: Agent, background: boolean) {
 
 /** Only the host chooses identity, execution place and permissions. A worker has
  * its own transcript and turn, even while its bot is answering a new message. */
-export async function startBotWorker(store: CoordinatorStore, parent: number, title: string, text: string, source: 'private' | 'heartbeat' | 'scheduled', options: { scheduleId?: number } = {}) {
+export async function startBotWorker(store: CoordinatorStore, parent: number, title: string, text: string, source: 'private' | 'heartbeat' | 'scheduled', options: { scheduleId?: number; directory?: 'shared' | 'new' } = {}) {
   const owner = store.owner(parent)
   if (owner?.kind !== 'bot') throw new CoordinatorError('bot_unavailable', 404)
   const bot = store.bot(owner.botId)
@@ -62,6 +65,7 @@ export async function startBotWorker(store: CoordinatorStore, parent: number, ti
     providerId: bot.provider, modelId: model === 'default' ? undefined : model,
     effort: model === bot.model ? bot.thinkingLevel || undefined : undefined, modeId: bot.permissionMode || undefined,
     binding: { parentChatId: parent, rootCoordinatorChatId: parent, botId: bot.id,
+      ...(options.directory === 'new' && { separateDirectory: true }),
       worker: source, scheduleId: options.scheduleId, description: title, model, operationId },
   }))
   const turn = await runChatTurn({
@@ -119,7 +123,7 @@ export async function botTool(service: CoordinatorService, parent: number, name:
     return listBotSchedules(store, parent).find(job => job.id === savedId)
   }
   if (name === 'helper_start') {
-    const input = z.object({ title: z.string().trim().min(1).max(200), prompt: text }).strict().parse(args)
+    const input = z.object({ title: z.string().trim().min(1).max(200), prompt: text, directory: z.enum(['shared', 'new']).default('shared') }).strict().parse(args)
     const key = parent + '/' + turn.turnId
     let tasks = starts.get(key)
     if (!tasks) {
@@ -129,7 +133,7 @@ export async function botTool(service: CoordinatorService, parent: number, name:
     const fingerprint = JSON.stringify(input)
     const previous = tasks.get(fingerprint)
     if (previous) return previous
-    const pending: Promise<WorkerReceipt> = startBotWorker(store, parent, input.title, input.prompt, 'private').then(({ taskId, turn }) => ({
+    const pending: Promise<WorkerReceipt> = startBotWorker(store, parent, input.title, input.prompt, 'private', { directory: input.directory }).then(({ taskId, turn }) => ({
       state: 'accepted', chat: { nodeId: service.nodeId, chatId: turn.chatId },
       task_id: taskId, turn_id: turn.requestId, message: 'Started. Acknowledge the task and end your turn. Results arrive automatically. Do not poll.',
     }))

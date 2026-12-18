@@ -1,13 +1,12 @@
-import { FIELD_LABEL, FIELD_SELECT, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
+import { FIELD_LABEL, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
 import { useCallback, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { ChevronRight, Loader2 } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { ProjectMark } from "@/components/coordinator/Identity"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AgentModelPicker, defaultAgentModel, type AgentModelValue } from "@/components/coordinator/AgentModelPicker"
 import { ChatApiProvider, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
@@ -15,13 +14,9 @@ import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
 import { coordinatorErrorMessage, storeLogicalProject } from "@/lib/coordinator-queries"
 import { moveChatOutOfWorkbench } from "@/lib/coordinator-navigation"
 import { useNavigationStore } from "@/stores/navigation-store"
-import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { cn } from "@/lib/utils"
 import type { ResourceRef } from "@shared/coordinators"
 import { RepositoryPicker } from "./RepositoryPicker"
-
-/** Radix Select can't hold '' as a value. */
-const PROJECT_FOLDER = "__project_folder__"
 
 /**
  * New project, from the Projects page or the sidebar's +, or (with `fromChat`)
@@ -57,13 +52,7 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
   const [instructions, setInstructions] = useState("")
   const [repositories, setRepositories] = useState<ResourceRef[]>([])
   const [agent, setAgent] = useState<AgentModelValue>(() => nodeId ? { providerId: "", model: "" } : defaultAgentModel())
-  const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [workspaceId, setWorkspaceId] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
-  const allRepositories = useProjectStore((s) => projectsOn(s, nodeId))
-  const workspaces = allRepositories
-    .filter((repo) => repositories.some(ref => ref.nodeId === (nodeId ?? "local") && ref.id === repo.id))
-    .flatMap((repo) => repo.workspaces.filter((w) => w.originChatId == null).map((w) => ({ ...w, repoName: repo.name })))
   const onAgentChange = useCallback((value: AgentModelValue) => setAgent(value), [])
 
   const canSubmit = name.trim().length > 0 && (fromChat != null || (agent.providerId !== "" && agent.model !== "")) && !saving
@@ -80,7 +69,6 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
         : await api.logicalProjectCreate({
           logicalProjectId, name: name.trim(), providerId: agent.providerId, model: agent.model,
           ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
-          ...(workspaceId != null && workspaces.some((w) => w.id === workspaceId) ? { workspaceId } : {}),
           // 'local': this machine resolves its own repository ids.
           repositories,
         })
@@ -107,7 +95,7 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
         </DialogTitle>
         <DialogDescription>
           {fromChat
-            ? <FormattedMessage id="project.fromChat.description" defaultMessage="This chat becomes the project's main chat. Its history and agent stay as they are." />
+            ? <FormattedMessage id="project.fromChat.description" defaultMessage="Keep this chat’s history and agent in a new project folder. Its repository stays linked." />
             : <FormattedMessage id="project.new.description" defaultMessage="Plan work in one chat and follow each thread in the overview." />}
         </DialogDescription>
       </DialogHeader>
@@ -137,32 +125,6 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
               <span className={FIELD_LABEL}><FormattedMessage id="project.form.agentModel" defaultMessage="Agent / Model" /></span>
               <AgentModelPicker value={agent} onChange={onAgentChange} />
             </div>
-            {workspaces.length > 0 && (
-              <div>
-                <button type="button" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(!advancedOpen)}
-                  className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-                  <ChevronRight className={cn("size-3.5 transition-transform", advancedOpen && "rotate-90")} />
-                  <FormattedMessage id="project.form.advanced" defaultMessage="Advanced" />
-                </button>
-                {advancedOpen && (
-                  <div className="mt-2 space-y-1.5">
-                    <span className={FIELD_LABEL}><FormattedMessage id="project.form.workingDirectory" defaultMessage="Main chat works in" /></span>
-                    <Select value={workspaceId == null ? PROJECT_FOLDER : String(workspaceId)}
-                      onValueChange={(v) => setWorkspaceId(v === PROJECT_FOLDER ? null : Number(v))}>
-                      <SelectTrigger size="sm" className={FIELD_SELECT}><SelectValue /></SelectTrigger>
-                      <SelectContent position="popper" sideOffset={6}>
-                        <SelectItem value={PROJECT_FOLDER}>
-                          <FormattedMessage id="project.form.projectFolder" defaultMessage="The project's own folder" />
-                        </SelectItem>
-                        {workspaces.map((w) => (
-                          <SelectItem key={w.id} value={String(w.id)}>{w.repoName} / {w.name}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-              </div>
-            )}
           </>
         )}
         <button type="submit" hidden />

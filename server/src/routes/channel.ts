@@ -209,11 +209,11 @@ export function channelRoutes(storage: ChannelStorage) {
     // agent routing resolves #name to a single channel, so a duplicate name
     // would shadow the newer channel. Reject early with a clear 409 instead of
     // letting the UNIQUE index throw a raw SQLite error.
-    const duplicate = storage.listChannels(input.projectId).some((ch) => ch.name === input.name)
+    const duplicate = storage.listChannels(input.projectId ?? null).some((ch) => ch.name === input.name)
     if (duplicate) {
-      return c.json({ error: `A channel named "${input.name}" already exists in this project.` }, 409)
+      return c.json({ error: `A channel named "${input.name}" already exists.` }, 409)
     }
-    if (storage.listChannels(input.projectId, true).some((ch) => ch.name === input.name)) {
+    if (storage.listChannels(input.projectId ?? null, true).some((ch) => ch.name === input.name)) {
       return c.json({ error: `#${input.name} is archived. Restore it from Archived channels.` }, 409)
     }
     const channel = storage.createChannel(input)
@@ -390,7 +390,7 @@ export function channelRoutes(storage: ChannelStorage) {
 
       // Also forward agent_status events from the channel's project
       const channel = storage.getChannel(channelId)
-      const unsubProject = channel
+      const unsubProject = channel?.projectId != null
         ? onProjectEvent(channel.projectId, (event) => {
             if (closed) return
             stream.writeSSE({ data: JSON.stringify(event) }).catch(() => {})

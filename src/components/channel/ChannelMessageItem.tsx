@@ -89,19 +89,8 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
     ? (agent?.name ?? message.senderName)
     : intl.formatMessage({ id: 'channel.message.you', defaultMessage: 'You' })
 
-  const actions = (
-    <div className={cn(
-      'absolute z-10 flex items-center gap-0.5 rounded-lg border border-border/60 bg-popover p-0.5 shadow-float dark:border-border/35',
-      // Keyboard focus keeps it open; a mouse click must not — focus-within
-      // left the bar pinned after clicking Copy, so two bars showed at once.
-      'opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto has-[:focus-visible]:opacity-100 has-[:focus-visible]:pointer-events-auto',
-      // Yours: beside the bubble, in the empty space on its left — anchored
-      // over the bubble it covered short messages ("hi") and ran past the
-      // column edge. Agents': on the name row's empty right end, not poking up
-      // into the previous message; grouped lines have no name row, so it sits
-      // above as before.
-      isUser ? 'right-full top-0 mr-1.5' : cn('right-2', grouped ? '-top-3.5' : 'top-1.5'),
-    )}>
+  const buttons = (
+    <>
       <ActionButton icon={<MessageSquare className="size-3.5" />} label={intl.formatMessage({ id: 'channel.message.reply', defaultMessage: 'Reply' })} onClick={() => onReply(message.id)} />
       <ActionButton
         icon={copied
@@ -112,11 +101,32 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
           : intl.formatMessage({ id: 'common.copy', defaultMessage: 'Copy' })}
         onClick={() => void handleCopy()}
       />
+    </>
+  )
+
+  const actions = (
+    <div className={cn(
+      'absolute z-10 flex [@media(hover:none)]:hidden items-center gap-0.5 rounded-lg border border-border/60 bg-popover p-0.5 shadow-float dark:border-border/35',
+      // Keyboard focus keeps it open; a mouse click must not — focus-within
+      // left the bar pinned after clicking Copy, so two bars showed at once.
+      'opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto has-[:focus-visible]:opacity-100 has-[:focus-visible]:pointer-events-auto',
+      // Yours: beside the bubble, in the empty space on its left — anchored
+      // over the bubble it covered short messages ("hi") and ran past the
+      // column edge. Agents': on the name row's empty right end, not poking up
+      // into the previous message; grouped lines have no name row, so it sits
+      // above as before.
+      isUser ? 'right-full top-0 mr-1.5' : cn('right-2', grouped ? '-top-3.5' : 'top-1.5'),
+    )}>
+      {buttons}
     </div>
   )
 
   const footer = (
     <>
+      {/* Touch screens have no hover. Keep actions in flow so they never cover a message. */}
+      {message.localState == null && <div className="hidden items-center [@media(hover:none)]:flex">
+        {buttons}
+      </div>}
       {(message.replyCount > 0 || thread) && (
         <ThreadSummary
           count={message.replyCount}
@@ -381,7 +391,7 @@ function ActionButton({ icon, label, onClick }: { icon: ReactNode; label: string
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="flex size-7 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35"
+      className="flex size-7 [@media(hover:none)]:size-10 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35"
     >
       {icon}
     </button>

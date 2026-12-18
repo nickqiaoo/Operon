@@ -8,7 +8,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { AgentStackIcon } from '@/components/icons/AgentStackIcon'
 import { useLogicalProject } from '@/lib/coordinator-queries'
 import { Plus, X } from 'lucide-react'
-import { LOCAL_NODE } from '@/lib/chat-ref'
+import { LOCAL_NODE, nodeIdOf } from '@/lib/chat-ref'
 import { useMachineBoards } from '@/lib/machine-task-queries'
 import { MachineFilter, distinctMachineLabel } from '@/components/coordinator/MachineFilter'
 import { Button } from '@/components/ui/button'
@@ -19,9 +19,9 @@ import { useChannelStore } from '@/stores/channel-store'
 import { BOARD_PROJECT_FILTER_KEY, channelProjectFilterKey, ProjectFilterSelect, useProjectFilter } from '@/components/project/ProjectFilterSelect'
 import { useTaskStore } from '@/stores/task-store'
 import { AgentMenu, ProjectAgentDialog } from './AgentMenu'
+import { useLocalChannelList } from './ChannelList'
 import { ChannelsView } from './ChannelsView'
 import { TasksPage } from '@/components/task/TasksPage'
-import { AgentManageDialog } from './AgentManageDialog'
 import type { Agent } from '@/types/channel'
 import type { SpecChatRef } from '@shared/spec'
 
@@ -50,8 +50,8 @@ interface BoardPageProps {
  * shows the tasks made from it.
  */
 export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, onOpenWorkspace, onOpenChat, initialTaskId, onInitialTaskConsumed }: BoardPageProps) {
+  useLocalChannelList(true)
   const loadAgents = useChannelStore((s) => s.loadAgents)
-  const loadChannels = useChannelStore((s) => s.loadChannels)
   const loadSessions = useChannelStore((s) => s.loadSessions)
   const setActiveChannel = useChannelStore((s) => s.setActiveChannel)
   const agentCount = useChannelStore((s) => s.agents.length)
@@ -62,17 +62,12 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
   const channelFilterKey = channelProjectFilterKey(channel.nodeId)
   const [channelFilter, changeChannelFilter] = useProjectFilter(channelFilterKey, channel.nodeId)
   const route = useNavigationStore(s => s.main.kind === 'board' && s.main.view === 'channels' ? s.main : null)
-  const channelFocus = route?.channelId != null && channel.nodeId === route.nodeId
-    ? { channelId: route.channelId, messageId: route.messageId ?? null } : null
   const chooseChannelHost = channel.select
   useEffect(() => {
-    if (route?.channelId == null) return
-    chooseChannelHost(route.nodeId ?? LOCAL_NODE)
-    if (route.nodeId === channel.nodeId) changeChannelFilter(null)
-  }, [route, chooseChannelHost, changeChannelFilter, channel.nodeId])
+    if (route) chooseChannelHost(route.nodeId ?? LOCAL_NODE)
+  }, [route, chooseChannelHost])
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [detailAgent, setDetailAgent] = useState<Agent | null>(null)
-  const [showAgentManage, setShowAgentManage] = useState(false)
   const [newChannelOpen, setNewChannelOpen] = useState(false)
   // Board and Channels each mount on first visit and then stay, so flipping between them
   // keeps the open channel, the task detail and their scroll.
@@ -100,11 +95,11 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
   // Both views read everything, filtered on the client: switching project or view
   // is instant, and the channel view's task chips need the tasks too.
   useEffect(() => {
-    void Promise.allSettled([loadAgents(), loadChannels(null), loadSessions(null), loadTasks(null)])
+    void Promise.allSettled([loadAgents(), loadSessions(null), loadTasks(null)])
     return () => {
       setActiveChannel(null)
     }
-  }, [loadAgents, loadChannels, loadSessions, loadTasks, setActiveChannel])
+  }, [loadAgents, loadSessions, loadTasks, setActiveChannel])
 
   useEffect(() => {
     if (!pageVisible || !failed) return
@@ -118,9 +113,10 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
   const openTask = (taskId: number) => {
     useNavigationStore.getState().showMain({ kind: 'board', view: 'board', nodeId: channel.nodeId }, taskId)
   }
-  const clearChannelFocus = useCallback(() => {
-    useNavigationStore.getState().showMain({ kind: 'board', view: 'channels' })
-  }, [])
+  const showDirectory = (nodeId?: string) => {
+    setNewChannelOpen(false)
+    useNavigationStore.getState().showMain({ kind: 'board', view: 'channels', nodeId })
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -136,12 +132,8 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
         <div className="flex-1" />
 
         {view === 'channels' && <>
-          <MachineSelect target={channel} onSelect={value => {
-            setNewChannelOpen(false)
-            clearChannelFocus()
-            channel.select(value)
-          }} />
-          {channel.online && <ProjectFilterSelect nodeId={channel.nodeId} value={channelFilter} onChange={changeChannelFilter} />}
+          <MachineSelect target={channel} onSelect={value => showDirectory(nodeIdOf(value))} />
+          {channel.online && route?.channelId == null && <ProjectFilterSelect nodeId={channel.nodeId} value={channelFilter} onChange={changeChannelFilter} />}
           <Button disabled={!channel.online}
             size="sm"
             variant="ghost"
@@ -176,12 +168,11 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
         {view === 'board' && !logicalProjectId && localView && <ProjectFilterSelect value={filter} onChange={changeFilter} />}
         {view === 'board' && !logicalProjectId && !localView && remoteId && <ProjectFilterSelect nodeId={remoteId} value={remoteFilter} onChange={setRemoteFilter} />}
 
-        {/* The management dialog uses the current host's bot directory. */}
-        {localView && <Popover open={agentsOpen} onOpenChange={setAgentsOpen}>
+        {view === 'board' && localView && <Popover open={agentsOpen} onOpenChange={setAgentsOpen}>
           <PopoverTrigger asChild>
             <Button size="sm" variant="ghost" className="no-drag h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground">
               <AgentStackIcon className="h-3.5 w-3.5" />
-              <FormattedMessage id="channel.section.agents" defaultMessage="Agents" />
+              <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />
               {agentCount > 0 && <span className="text-xs tabular-nums text-muted-foreground/60">{agentCount}</span>}
             </Button>
           </PopoverTrigger>
@@ -193,7 +184,7 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
               }}
               onManageAgents={() => {
                 setAgentsOpen(false)
-                setShowAgentManage(true)
+                useNavigationStore.getState().showMain({ kind: 'bots' })
               }}
             />
           </PopoverContent>
@@ -225,33 +216,30 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
         {mountedViews.has('channels') && (
           <div className={cn('h-full', view !== 'channels' && 'hidden')}>
             <PageVisibleContext value={pageVisible && view === 'channels'}>
-              {!channel.online ? <MachineUnavailable /> : <ChannelScope nodeId={channel.nodeId}>
-              <ChannelsView
-                projectFilter={channelFilter}
-                focus={channelFocus}
-                onFocusConsumed={clearChannelFocus}
-                onOpenTask={openTask}
-                newChannelOpen={newChannelOpen}
-                onNewChannelOpenChange={setNewChannelOpen}
-              />
-              </ChannelScope>}
+              {route && route.nodeId !== channel.nodeId ? null : !channel.online ? <MachineUnavailable /> : (
+                <ChannelScope nodeId={channel.nodeId}>
+                  <ChannelsView
+                    projectFilter={route?.channelId == null ? channelFilter : null}
+                    onOpenTask={openTask}
+                    newChannelOpen={newChannelOpen}
+                    onNewChannelOpenChange={setNewChannelOpen}
+                  />
+                </ChannelScope>
+              )}
             </PageVisibleContext>
           </div>
         )}
       </div>
 
-      {detailAgent && (
+      {view === 'board' && detailAgent && (
         <ProjectAgentDialog
           agent={detailAgent}
-          projectId={view === 'channels' ? channelFilter : filter}
+          projectId={filter}
           onClose={() => setDetailAgent(null)}
           onOpenWorkspace={onOpenWorkspace}
         />
       )}
 
-      {showAgentManage && (
-        <AgentManageDialog open onClose={() => setShowAgentManage(false)} />
-      )}
     </div>
   )
 }

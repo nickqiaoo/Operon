@@ -57,14 +57,14 @@ export interface UpdateAgentInput {
 
 export interface Channel {
   id: number
-  projectId: number
+  projectId: number | null
   name: string
   description: string
   createdAt: number
 }
 
 export interface CreateChannelInput {
-  projectId: number
+  projectId?: number | null
   name: string
   description?: string
 }

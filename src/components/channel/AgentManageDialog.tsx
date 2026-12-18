@@ -313,7 +313,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
           {agents.length === 0 ? (
             <div className="text-center py-10 text-muted-foreground/50">
               <Bot className="w-8 h-8 mx-auto mb-2 opacity-40" />
-              <p className="text-sm"><FormattedMessage id="channel.noAgents" defaultMessage="No agents yet" /></p>
+              <p className="text-sm"><FormattedMessage id="channel.noAgents" defaultMessage="No bots yet" /></p>
               <p className="text-xs mt-0.5"><FormattedMessage id="channel.manage.emptyHint" defaultMessage="Create your first agent to get started" /></p>
             </div>
           ) : (

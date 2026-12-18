@@ -169,7 +169,7 @@ describe.skipIf(!opened)('channel threads', () => {
     }
   })
 
-  it('open_thread claims the thread, posts the brief and hands it to a thread session in the shared workspace', async () => {
+  it('open_thread claims the thread, posts the brief and hands it to a thread session without inheriting a legacy worktree', async () => {
     const { channel, alice, human, service } = setup()
     const root = human('the build is flaky, can someone look?')
 
@@ -185,8 +185,7 @@ describe.skipIf(!opened)('channel threads', () => {
     await vi.waitFor(() => expect(toThread).toHaveLength(1))
     const session = toThread[0]
     expect(session).toMatchObject({ scopeKind: 'thread', scopeKey: String(root.id), agentId: alice.id })
-    // Shared with its channel session, but kept on its own binding.
-    expect(session.workspaceId).toBe(100 + alice.id)
+    expect(session.workspaceId).toBeNull()
     expect(storage.getUnreadThreadMessages(alice.id, root.id).map((m) => m.content)).toEqual(['Looking into the flaky build.'])
   })
 

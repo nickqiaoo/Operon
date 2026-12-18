@@ -1,4 +1,4 @@
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
 import { PatchDiff } from "@pierre/diffs/react"
@@ -283,10 +283,11 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     setDiff("")
     setDiffError(null)
   }
-  useBackHandler(viewMode !== "stacked" && !!selectedFile, closeFile)
+  const previewList = usePageBack(viewMode !== "stacked" && !!selectedFile, closeFile)
+  let detail: ReactNode
   if (viewMode !== "stacked" && selectedFile) {
-    return (
-      <div className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: contentBottom }}>
+    detail = (
+      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: contentBottom }}>
         <div className="shrink-0 border-b border-border/50" style={{ paddingTop: topInset }}>
         <div className="flex h-11 items-center px-2">
           <button
@@ -317,6 +318,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
         </div>
       </div>
     )
+    if (!previewList) return detail
   }
 
   // Expand / collapse all and refresh, as data: the Changes tab hands them to its
@@ -379,7 +381,8 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   ) : null
   const header = viewMode === "stacked" ? null : listHeader
 
-  return (
+  return <>
+    {detail}
     <div className={cn("flex h-full min-h-0 flex-col", className)}>
       {renderHeader ? renderHeader(headerActionSpecs) : (
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/50 px-4">
@@ -482,7 +485,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
         </div>
       )}
     </div>
-  )
+  </>
 }
 
 /**

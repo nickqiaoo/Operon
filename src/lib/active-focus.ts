@@ -12,6 +12,7 @@ import { apiOn, onNode } from "./chat-api-context"
 import { ApiError } from "./api-client"
 import { chatTabId, nodeEntries, nodeKeyOf } from "./chat-ref"
 import { reviewPendingChat } from "./bot-input"
+import { applyChannelUnread, channelUnreadKey } from "./channel-queries"
 import { watchChatStatus } from "./chat-status-events"
 import { delegationMachinesQuery } from "./delegation-queries"
 import { subscribeEvents } from "./event-stream"
@@ -53,9 +54,13 @@ function startWatch(client: QueryClient, nodeId: string) {
     }, 150)
   }
   const subscription = subscribeEvents<InboxEvent>("inbox", {
-    onOpen: refresh,
+    onOpen: () => {
+      refresh()
+      void client.invalidateQueries({ queryKey: onNode(channelUnreadKey, nodeId) })
+    },
     onEvent: event => {
-      if (event.type !== "counts" && event.type !== "channel_unread") refresh()
+      if (event.type === "channel_unread") applyChannelUnread(client, event.unread, nodeId)
+      else if (event.type !== "counts") refresh()
     },
   }, nodeId)
   return () => {

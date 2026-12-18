@@ -1938,7 +1938,7 @@ export class SqliteStorage
       .prepare(
         'INSERT INTO channels (project_id, name, description, created_at) VALUES (?, ?, ?, ?)',
       )
-      .run(input.projectId, input.name, input.description ?? '', now)
+      .run(input.projectId ?? null, input.name, input.description ?? '', now)
     return this.getChannel(result.lastInsertRowid as number)!
   }
 
@@ -1947,21 +1947,21 @@ export class SqliteStorage
     if (!row) return null
     return {
       id: row.id as number,
-      projectId: row.project_id as number,
+      projectId: row.project_id as number | null,
       name: row.name as string,
       description: row.description as string,
       createdAt: row.created_at as number,
     }
   }
 
-  listChannels(projectId?: number, archived = false): Channel[] {
+  listChannels(projectId?: number | null, archived = false): Channel[] {
     const rows = this.db.prepare(
       `SELECT * FROM channels WHERE (archived_at IS NOT NULL) = ?
-       AND (? IS NULL OR project_id = ?) ORDER BY created_at ASC`,
-    ).all(Number(archived), projectId ?? null, projectId ?? null) as Array<Record<string, unknown>>
+       AND (? OR project_id IS ?) ORDER BY created_at ASC`,
+    ).all(Number(archived), Number(projectId === undefined), projectId ?? null) as Array<Record<string, unknown>>
     return rows.map(row => ({
       id: row.id as number,
-      projectId: row.project_id as number,
+      projectId: row.project_id as number | null,
       name: row.name as string,
       description: row.description as string,
       createdAt: row.created_at as number,
@@ -2139,6 +2139,8 @@ export class SqliteStorage
   private rowToChannelThread(row: Record<string, unknown>): ChannelThread {
     return {
       rootMessageId: row.root_message_id as number,
+      separateDirectory: !!row.separate_directory,
+      workspaceId: row.workspace_id as number | null,
       channelId: row.channel_id as number,
       ownerAgentId: (row.owner_agent_id as number | null) ?? null,
       status: row.status as ChannelThreadStatus,
@@ -2194,10 +2196,18 @@ export class SqliteStorage
 
   updateThread(
     rootMessageId: number,
-    updates: { status?: ChannelThreadStatus; summary?: string; ownerAgentId?: number | null },
+    updates: { separateDirectory?: boolean; workspaceId?: number; status?: ChannelThreadStatus; summary?: string; ownerAgentId?: number | null },
   ): ChannelThread | null {
     const sets: string[] = []
     const values: unknown[] = []
+    if (updates.separateDirectory !== undefined) {
+      sets.push('separate_directory = ?')
+      values.push(Number(updates.separateDirectory))
+    }
+    if (updates.workspaceId !== undefined) {
+      sets.push('workspace_id = ?')
+      values.push(updates.workspaceId)
+    }
     if (updates.status !== undefined) {
       sets.push('status = ?')
       values.push(updates.status)
@@ -3665,7 +3675,7 @@ export class SqliteStorage
       ["json_extract(scope_data,'$.imProviderInstanceId')",query.imProviderInstanceId],
     ] as const) {
       if (value === undefined) continue
-      clauses.push(field+'=?')
+      clauses.push(field+' IS ?')
       params.push(value)
     }
     const rows = this.db.prepare(`SELECT * FROM chats WHERE ${clauses.join(' AND ')} ORDER BY id`)

@@ -1,4 +1,4 @@
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Plus, List as ListIcon, LayoutGrid, Loader2, Archive } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -118,9 +118,9 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
   const detail = useStore(active.store, s => s.detail)
   const detailPending = useStore(active.store, s => s.detailPending)
   const detailOpen = detail != null || detailPending != null
-  useEffect(() => { onDetailChange?.(detailOpen) }, [detailOpen, onDetailChange])
   const closeDetail = useStore(active.store, s => s.closeDetail)
-  useBackHandler(!!onDetailChange && detailOpen, closeDetail)
+  const previewList = usePageBack(!!onDetailChange && detailOpen, closeDetail)
+  useEffect(() => { onDetailChange?.(detailOpen && !previewList) }, [detailOpen, previewList, onDetailChange])
   const open = (source: BoardSource, taskId: number) => {
     if (!source.online) {
       toast.error(intl.formatMessage({ id: 'board.unavailable', defaultMessage: '{name} is unavailable' }, { name: source.label }))
@@ -284,14 +284,15 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
     }
   }
 
+  let detailPage: ReactNode
   if (detailPending || detail) {
     const remote = !!active.nodeId
     const pending = detailPending && detailPending.id !== detail?.id
-    return (
+    detailPage = (
       <ChatApiProvider nodeId={active.nodeId}>
         <TaskStoreContext.Provider value={active.store}>
           <TaskScopeContext.Provider value={{ mixed: remote || mixed, nodeId: active.nodeId, machine: active.label }}>
-            <div className="flex h-full min-h-0 flex-col">
+            <div hidden={previewList} className="flex h-full min-h-0 flex-col">
               {!active.online && (
                 <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground">
                   <FormattedMessage id="board.unavailable" defaultMessage="{name} is unavailable" values={{ name: active.label }} />
@@ -316,9 +317,11 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
         </TaskStoreContext.Provider>
       </ChatApiProvider>
     )
+    if (!previewList) return detailPage
   }
 
-  return (
+  return <>
+    {detailPage}
     <TaskScopeContext.Provider value={{ mixed }}>
     <div className="flex flex-col h-full bg-background">
       {/* Toolbar — scrolls horizontally on phones so controls keep their size
@@ -462,7 +465,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
       )}
     </div>
     </TaskScopeContext.Provider>
-  )
+  </>
 }
 
 function ToolbarToggle({

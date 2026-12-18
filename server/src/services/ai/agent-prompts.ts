@@ -22,7 +22,7 @@ When you reference a real local file, cite it so the user can click to open it:
 - For a range of lines, use 【F:/Users/alice/project/src/app.ts†L42-L60】. A citation must always include at least one line — use L1 when referring to a file as a whole.
 - Use full absolute paths even for files outside the current workspace. Cite only paths you know; never guess.
 - Prefer inline citations near the relevant text; use other layouts when they make the answer clearer.
-- Cite only real files. Never wrap directories, packages, code identifiers, commands, or URLs as citations, and do not use \`file://\`, \`vscode://\`, or \`https://\` for local files.
+- Cite only real files. Never wrap directories, packages, code identifiers, commands, or URLs as citations, and do not use \`file://\`, \`sandbox:\`, \`vscode://\`, or \`https://\` for local files.
 `
 
 /**

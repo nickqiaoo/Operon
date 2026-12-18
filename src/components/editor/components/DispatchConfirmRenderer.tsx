@@ -29,6 +29,7 @@ import { normalizeToolState } from './toolState';
 
 function RunWorkspace({ row }: { row: DispatchConfirmRow }) {
   return <span className="truncate" title={row.workspace}>
+    {row.directory === 'new' && <><FormattedMessage id="thread.new.emptyFolder" defaultMessage="New empty folder" /> · </>}
     {row.worktree === 'new' && <><FormattedMessage id="thread.new.newWorktree" defaultMessage="In a new worktree" /> · </>}
     {row.workspace}
   </span>;

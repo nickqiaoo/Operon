@@ -8,6 +8,7 @@ import type {
 } from './message-surface.js'
 import type {
   ScopedChatStorageAdapter,
+  ProjectStorageAdapter,
   ChannelStorageAdapter,
 } from '../../storage/interface.js'
 import { publishChannelMessage } from '../channel-bus.js'
@@ -54,8 +55,8 @@ function parseTarget(target: string): { channelName: string; threadRootId?: numb
 
 export class WorkspaceChatService implements AgentMessageSurface {
   constructor(
-    private readonly storage: ChannelStorageAdapter & ScopedChatStorageAdapter,
-    private readonly projectId: number,
+    private readonly storage: ChannelStorageAdapter & ScopedChatStorageAdapter & Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
+    private readonly projectId: number | null,
     /**
      * The channel the calling session belongs to (one session per channel).
      * Its read cursor is that session's alone: check_messages and the send
@@ -300,7 +301,9 @@ export class WorkspaceChatService implements AgentMessageSurface {
    * open_thread (channel sessions): take on the work under a message in a
    * thread — the caller's own thread session, or the named member's.
    */
-  async openThread({ agentId, message, brief, agent, channel }: {
+  async openThread({ agentId, message, brief, agent, channel, worktree, directory }: {
+    directory?: 'shared' | 'new'
+    worktree?: 'shared' | 'new'
     agentId: number
     message: string
     brief: string
@@ -341,6 +344,7 @@ export class WorkspaceChatService implements AgentMessageSurface {
       callerAgentId: agentId,
       callerChatId: this.storage.findScopedChat('app', String(channelObj.id), agentId)?.id ?? null,
       ownerAgentId: ownerId,
+      worktree, directory,
       brief,
     })
   }

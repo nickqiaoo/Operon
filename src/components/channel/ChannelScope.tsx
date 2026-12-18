@@ -48,7 +48,7 @@ function RemoteChannels({ nodeId, children, formOnly, onExit }: { nodeId: string
 
   if (!formOnly && directory.isPending) return <Loading className="h-full" />
   if (directory.isLoadingError) return <>
-    {onExit && <button className="mt-[env(safe-area-inset-top)] h-12 px-4 text-tint" onClick={onExit}>Back to tasks</button>}
+    {onExit && <button className="mt-[env(safe-area-inset-top)] h-12 px-4 text-tint" onClick={onExit}>Back</button>}
     <LoadFailed retry={directory.refetch} />
   </>
   return <ChannelStoreContext.Provider value={store}>

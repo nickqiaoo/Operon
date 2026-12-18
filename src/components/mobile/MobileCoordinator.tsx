@@ -4,7 +4,7 @@ import { useNavigationStore } from "@/stores/navigation-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { switchPanelOwner } from "@/stores/workspace-sync"
 import { Activity, ArrowLeft, Ellipsis, MessagesSquare } from "lucide-react"
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import type { OpenChat } from "@/lib/active-conversations"
 import { BotHomePage } from "@/components/bot/BotHomePage"
 import { LogicalProjectPage } from "@/components/logical-project/LogicalProjectPage"
@@ -27,11 +27,12 @@ type Section = keyof typeof sections
 const projectSections: Section[] = ["overview", "context", "pulls"]
 const botSections: Section[] = ["activity", "bot", "bot-schedule", "bot-files"]
 
-export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat }: {
+export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, onPreviewRoot }: {
   project: boolean
   keyboardOpen: boolean
   onBack: () => void
   onOpenChat: OpenChat
+  onPreviewRoot: (show: boolean) => void
 }) {
   const intl = useIntl()
   useLayoutEffect(() => () => switchPanelOwner(undefined), [])
@@ -54,27 +55,40 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat }:
       else onBack()
     }
   }
-  useBackHandler(true, back)
+  const previewing = usePageBack(true, back)
+  const expanded = useNavigationStore(s => (s.main.kind === "project" || s.main.kind === "bot") && !!s.main.thread)
+  const previewRoot = previewing && !section && !expanded
+  const previewingHome = previewing && !section && expanded
+  useLayoutEffect(() => {
+    if (!previewRoot) return
+    onPreviewRoot(true)
+    return () => onPreviewRoot(false)
+  }, [previewRoot, onPreviewRoot])
+  // The slot stays mounted while its chat and header are revealed beneath it.
+  const visibleSection = previewing ? undefined : section
   const select = (next: CoordinatorTab) => {
     const item = items.find(id => id === next)
     if (item) setSection(item)
     setMenu(false)
   }
   const primary = intl.formatMessage(sections[items[0]])
-  const title = section ? intl.formatMessage(sections[section]) : identity?.title ?? (project ? "Project" : "Bot")
+  const title = visibleSection ? intl.formatMessage(sections[visibleSection]) : identity?.title ?? (project ? "Project" : "Bot")
   const Page = project ? LogicalProjectPage : BotHomePage
   return <CoordinatorPanelProvider>
-    <PhonePanels.Provider value={{ section, select, keyboardOpen, setTitle, native, previewingThreads, setPreviewingThreads, contentOffset: native ? offset : undefined }}>
+    <PhonePanels.Provider value={{
+      section: visibleSection, select, keyboardOpen, setTitle, native, contentOffset: native ? offset : undefined,
+      previewingHome, previewingThreads, setPreviewingThreads,
+    }}>
       <div className="flex h-full min-h-0 flex-col" style={{ paddingTop: native ? undefined : top }}>
-        {!(section && inThread) && (native ? <MobileHeader
-          navigation={{ title, subtitle: section ? identity?.title : identity?.subtitle, onBack: back }}
-          actions={section || !identity ? [] : [{
+        {!(visibleSection && inThread) && (native ? <MobileHeader
+          navigation={{ title, subtitle: visibleSection ? identity?.title : identity?.subtitle, onBack: back }}
+          actions={visibleSection || !identity ? [] : [{
             id: items[0], label: primary, symbol: project ? "bubble.left.and.bubble.right" : "waveform.path.ecg",
             icon: project ? <MessagesSquare /> : <Activity />, onClick: () => select(items[0]),
           }]}
           menu={identity && {
             label: "More options", icon: <Ellipsis />, symbol: "ellipsis",
-            nodes: items.map(id => ({ kind: "item", id, label: intl.formatMessage(sections[id]), selected: id === section })),
+            nodes: items.map(id => ({ kind: "item", id, label: intl.formatMessage(sections[id]), selected: id === visibleSection })),
             onSelect: id => {
               const next = items.find(item => item === id)
               if (next) select(next)
@@ -84,20 +98,20 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat }:
           <button className="grid size-11 place-items-center rounded-full active:bg-muted" aria-label="Back" onClick={back}>
             <ArrowLeft className="size-5" />
           </button>
-          {section ? <span className="flex-1 truncate font-medium">{title}</span> :
+          {visibleSection ? <span className="flex-1 truncate font-medium">{title}</span> :
             <div className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{title}</span>
               <span className="block truncate text-xs text-muted-foreground">{identity?.subtitle}</span>
             </div>}
-          {!section && <button className="h-11 px-3 text-sm font-medium text-tint" onClick={() => select(items[0])}>{primary}</button>}
+          {!visibleSection && <button className="h-11 px-3 text-sm font-medium text-tint" onClick={() => select(items[0])}>{primary}</button>}
           <button className="grid size-11 place-items-center rounded-full active:bg-muted" aria-label="More options" onClick={() => setMenu(true)}>
             <Ellipsis className="size-5" />
           </button>
         </header>)}
-        <div className={section ? "hidden" : "min-h-0 flex-1"}>
+        <div className={visibleSection ? "hidden" : "min-h-0 flex-1"}>
           <Page active onOpenChat={onOpenChat} />
         </div>
-        {section && <div className={inThread ? "min-h-0 flex-1" : "min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]"} key={section}
+        {section && <div hidden={!visibleSection} className={inThread ? "min-h-0 flex-1" : "min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]"} key={section}
           style={{ paddingTop: native && !inThread && section !== items[0] ? offset : undefined }}>
           <CoordinatorSlot section={section} active />
         </div>}

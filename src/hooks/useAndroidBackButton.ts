@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { App as CapacitorApp } from "@capacitor/app"
 import { NativeShell, nativePlatform } from "@/lib/native"
 
@@ -26,12 +26,13 @@ let sequence = 0
 /** Keep the entry's position across renders, even when its callback changes. */
 export function useBackHandler(active: boolean, handler: BackHandler, options?: {
   fallback?: boolean
-  preview?: { id: string; show: (active: boolean) => void }
+  preview?: { id?: string; show: (active: boolean) => void }
 }): void {
   const { preview, fallback } = options ?? {}
   const ref = useRef(handler)
   ref.current = handler
   const id = preview?.id
+  const hasPreview = !!preview
 
   useEffect(() => {
     if (!active) return
@@ -50,7 +51,14 @@ export function useBackHandler(active: boolean, handler: BackHandler, options?: 
       stack.splice(stack.indexOf(entry), 1)
       notify()
     }
-  }, [active, id, fallback])
+  }, [active, id, fallback, hasPreview])
+}
+
+/** Keep the current page mounted, but show its parent under the iOS snapshot. */
+export function usePageBack(active: boolean, back: BackHandler) {
+  const [previewing, setPreviewing] = useState(false)
+  useBackHandler(active, back, { preview: { show: setPreviewing } })
+  return active && previewing
 }
 
 // Peek, don't pop. Cleanup removes the entry once its page actually closes.

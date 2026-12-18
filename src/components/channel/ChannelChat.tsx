@@ -1,4 +1,4 @@
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ArrowLeft, Users, ChevronDown, Hash, X } from 'lucide-react'
@@ -10,6 +10,7 @@ import { taskNumbersIn } from '@/lib/task-mentions'
 import { useScopedTaskStore } from '@/stores/task-store'
 import type { TaskListItem } from '@/types/task'
 import { useChannel } from '@/hooks/useChannel'
+import { usePageVisible } from '@/lib/page-visibility'
 import { useAutoMarkRead, useChannelThreadMap, useChannelUnreadMap, useChannelWaitingSessions, useChannelWorkingAgents } from '@/lib/channel-queries'
 import { SessionApprovals } from './SessionApprovals'
 import { ChannelMessageItem } from './ChannelMessageItem'
@@ -121,8 +122,9 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   })
   const threads = useChannelThreadMap(channelId)
   // On screen, the channel and its open thread stay read; other threads keep their unread.
-  useAutoMarkRead(channelId)
-  useAutoMarkRead(channelId, threadRootId, threadRootId != null)
+  const visible = usePageVisible()
+  useAutoMarkRead(channelId, null, visible)
+  useAutoMarkRead(channelId, threadRootId, visible && threadRootId != null)
   const threadUnread = useChannelUnreadMap().get(channelId)?.threads
   // Channel sessions blocked on an approval or a question; thread sessions' show in their thread.
   const { data: waitingSessions = [] } = useChannelWaitingSessions(channelId)
@@ -472,8 +474,9 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
 
   // On a phone the thread is a full-screen overlay; the native iOS tab bar
   // would otherwise sit on top of it.
-  useNativeShellOverlay(threadOpen)
-  useBackHandler(threadOpen, () => setThreadRootId(null))
+  const previewChannel = usePageBack(threadOpen, () => setThreadRootId(null))
+  const showingThread = threadOpen && !previewChannel
+  useNativeShellOverlay(showingThread)
 
   return (
     <div className="flex h-full min-h-0">
@@ -515,7 +518,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
               <>
                 <Users className="w-3.5 h-3.5" />
                 <span className="font-medium">
-                  <FormattedMessage id="channel.addAgents" defaultMessage="Add agents" />
+                  <FormattedMessage id="channel.addAgents" defaultMessage="Add bots" />
                 </span>
               </>
             ) : (
@@ -644,7 +647,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                 </div>
               )}
               {nativeComposer ? <NativeChatComposer
-                active={!threadOpen && !membersOpen}
+                active={!showingThread && !membersOpen}
                 value={input}
                 onChange={(text, cursor) => {
                   setInput(text)
@@ -699,6 +702,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
           doesn't reflow mid-slide); on a phone it slides in from the right
           like a pushed page. */}
       <div
+        hidden={previewChannel}
         ref={threadWrapperRef}
         aria-hidden={!threadOpen}
         // The status-bar inset only belongs to the full-screen overlay. As a side
@@ -741,7 +745,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
           <div className="flex min-h-0 flex-1 flex-col md:absolute md:inset-y-0 md:right-0 md:w-[var(--thread-full-w)]">
             <ThreadPanel
               key={panelRootId}
-              nativeComposerActive={threadOpen && threadComposerReady}
+              nativeComposerActive={showingThread && threadComposerReady}
               channelName={channel?.name ?? null}
               rootMessage={rootMessage}
               thread={threads.get(panelRootId)}

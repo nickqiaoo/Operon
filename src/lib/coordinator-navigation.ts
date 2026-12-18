@@ -26,7 +26,7 @@ export function openWorkItem(item: WorkItem, options: {
   if (options.dispatched && item.workspaceId == null && item.worker !== "webhook" &&
       item.chat.nodeId === (origin.nodeId ?? options.localNodeId)) {
     const { title, providerId } = item
-    const thread = { chatId: item.chat.chatId, title, providerId }
+    const thread = { chatId: item.chat.chatId, title, providerId, cwd: item.cwd }
     const nav = useNavigationStore.getState()
     nav.requestChatLatest(thread.chatId)
     nav.showMain(origin.kind === "bot"

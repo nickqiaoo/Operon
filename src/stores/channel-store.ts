@@ -22,7 +22,7 @@ interface ChannelStore {
   loadMembers: (channelId: number) => Promise<void>
   loadSessions: (projectId: number | null) => Promise<void>
 
-  createChannel: (projectId: number, name: string, description?: string) => Promise<Channel>
+  createChannel: (projectId: number | null, name: string, description?: string) => Promise<Channel>
   setChannelArchived: (id: number, archived: boolean) => Promise<void>
   createAgent: (input: CreateAgentInput) => Promise<Agent>
   updateAgent: (id: number, updates: Partial<Agent>) => Promise<void>
@@ -36,6 +36,8 @@ interface ChannelStore {
   setActiveChannel: (id: number | null) => void
   setThreadRootId: (id: number | null) => void
 }
+
+export const remoteChannelsKey = (nodeId: string) => ['sidebar-channels', nodeId] as const
 
 export function createChannelStore(nodeId?: string, client = queryClient) {
   const api = apiOn(nodeId)
@@ -73,11 +75,13 @@ export function createChannelStore(nodeId?: string, client = queryClient) {
       createChannel: async (projectId, name, description) => {
         const { channel } = await api.channelCreate({ projectId, name, description })
         set((s) => ({ channels: [...s.channels, channel] }))
+        if (nodeId) void queryClient.invalidateQueries({ queryKey: remoteChannelsKey(nodeId) })
         return channel
       },
 
       setChannelArchived: async (id, archived) => {
         await api.channelSetArchived(id, archived)
+        if (nodeId) void queryClient.invalidateQueries({ queryKey: remoteChannelsKey(nodeId) })
         if (archived) {
           removeChannelUnread(client, id)
           if (get().activeChannelId === id) get().setActiveChannel(null)

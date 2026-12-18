@@ -12,6 +12,7 @@ export interface ExternalAgentBinding {
   /** A private execution session owned by this Bot's home. */
   trigger?: boolean
   worker?: 'private' | 'heartbeat' | 'scheduled' | 'webhook'
+  separateDirectory?: boolean
   scheduleId?: number
   /** Local coordinator dispatch. The execution session remains independent of the bot's home. */
   botId?: number

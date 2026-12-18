@@ -62,14 +62,14 @@ export interface UpdateAgentInput {
 
 export interface Channel {
   id: number
-  projectId: number
+  projectId: number | null
   name: string
   description: string
   createdAt: number
 }
 
 export interface CreateChannelInput {
-  projectId: number
+  projectId?: number | null
   name: string
   description?: string
 }
@@ -133,6 +133,8 @@ export interface CreateMessageInput {
 export type ChannelThreadStatus = 'open' | 'waiting' | 'done'
 
 export interface ChannelThread {
+  separateDirectory?: boolean
+  workspaceId?: number | null
   rootMessageId: number
   channelId: number
   ownerAgentId: number | null

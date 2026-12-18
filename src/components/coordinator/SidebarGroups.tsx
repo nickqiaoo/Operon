@@ -21,7 +21,7 @@ import { useCoordinatorUiStore, type SidebarGroup } from "@/stores/coordinator-u
 import { useNavigationStore } from "@/stores/navigation-store"
 
 /** Rows a group shows before "View all" (PROJECTS-UI 2.1, option B). */
-const SHOWN = 3
+export const SHOWN = 3
 
 const iconButton = "size-6 rounded-md text-muted-foreground hover:text-foreground"
 
@@ -29,8 +29,9 @@ const iconButton = "size-6 rounded-md text-muted-foreground hover:text-foregroun
  * One sidebar group's heading: the title opens its page (when it has one), the
  * chevron beside it folds the group, + creates. Folding is remembered.
  */
-export function SidebarGroupHeading({ group, title, onOpenPage, addLabel, onAdd, actions }: {
+export function SidebarGroupHeading({ group, title, onOpenPage, addLabel, onAdd, actions, active }: {
   group: SidebarGroup
+  active?: boolean
   title: string
   onOpenPage?: () => void
   addLabel?: string
@@ -48,7 +49,7 @@ export function SidebarGroupHeading({ group, title, onOpenPage, addLabel, onAdd,
     // pr-3: the action icons end where the rows' content does.
     <div className="group/group-heading flex h-8 items-center gap-1 pl-4 pr-3" data-testid={`sidebar-group-${group}`}>
       {onOpenPage ? (
-        <button type="button" onClick={onOpenPage} data-testid={`sidebar-group-${group}-title`}
+        <button type="button" onClick={onOpenPage} aria-current={active ? "page" : undefined} data-testid={`sidebar-group-${group}-title`}
           className="heading-section -mx-1 min-w-0 truncate rounded-md px-1 text-left outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
           {title}
         </button>
@@ -85,7 +86,7 @@ export function useGroupCollapsed(group: SidebarGroup): boolean {
 
 const rowClassName = "disabled:opacity-50 group/coord-row flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-10"
 
-function ViewAllRow({ onClick, testId }: { onClick: () => void; testId: string }) {
+export function ViewAllRow({ onClick, testId }: { onClick: () => void; testId: string }) {
   const intl = useIntl()
   return (
     <button type="button" onClick={onClick} data-testid={testId}
@@ -143,6 +144,7 @@ const ProjectRow = memo(function ProjectRow({ project, active, onOpen, nodeId, m
   const attention = useChatAttention(project.coordinatorRef.chatId, nodeId)
   return (
     <button type="button" onClick={() => onOpen(project.logicalProjectId)} aria-current={active ? "page" : undefined}
+      data-sidebar-activity={attention === "needs" || attention === "done" ? "" : undefined}
       data-testid={`sidebar-project-${rowKey(nodeId, project.logicalProjectId)}`} title={[project.name, machine, project.description].filter(Boolean).join(" · ")} disabled={!online}
       className={cn(rowClassName, active ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground")}>
       <ProjectMark id={project.logicalProjectId} className="size-[18px]" />
@@ -208,7 +210,7 @@ function useSidebarBots() {
 }
 
 // Hidden remote rows need a status subscription before they can move into view.
-function RemoteBotStatus({ nodeId }: { nodeId: string }) {
+export function RemoteNodeStatus({ nodeId }: { nodeId: string }) {
   const client = useQueryClient()
   useEffect(() => watchFocusNode(client, nodeId), [client, nodeId])
   return null
@@ -242,9 +244,9 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
   return (
     <section aria-label={title} className="pt-2">
       <BotFormDialog form={form} onClose={() => setForm(null)} />
-      {Array.from(peers, nodeId => <RemoteBotStatus key={"status:" + nodeId} nodeId={nodeId} />)}
+      {Array.from(peers, nodeId => <RemoteNodeStatus key={"status:" + nodeId} nodeId={nodeId} />)}
       <SidebarGroupHeading group="bots" title={title}
-        actions={collapsed && (waiting > 0 || hasUnread) && <button type="button" className="flex size-auto min-h-6 min-w-6 items-center justify-center gap-1" onClick={() => useCoordinatorUiStore.getState().setGroupCollapsed("bots", false)}>
+        actions={collapsed && (waiting > 0 || hasUnread) && <button data-sidebar-activity="" type="button" className="flex size-auto min-h-6 min-w-6 items-center justify-center gap-1" onClick={() => useCoordinatorUiStore.getState().setGroupCollapsed("bots", false)}>
           <NeedsYou count={waiting} compact />
           {hasUnread && <UnreadDot />}
         </button>}
@@ -257,6 +259,7 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
               useNavigationStore.getState().showMain({ kind: "bot", botId: bot.id, nodeId: source.nodeId })
               onNavigate()
             }} aria-current={current === key ? "page" : undefined}
+              data-sidebar-activity={count > 0 || unread ? "" : undefined}
               data-testid={`sidebar-bot-${key}`} title={title}
               className={cn(rowClassName, current === key ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground")}>
               <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="size-6" />

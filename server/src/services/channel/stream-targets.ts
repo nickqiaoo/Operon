@@ -42,11 +42,7 @@ export function wakeTargets(
 
 // ---- Sessions ----
 
-/**
- * The (agent × channel) channel session, created on first encounter. Its
- * workspace is the agent's shared one in the project: any other channel
- * session of the agent there already points at it.
- */
+/** One independent Bot session per channel, created on first delivery. */
 export function ensureChannelSession(
   storage: ThreadStorage,
   channel: Pick<Channel, 'id' | 'name' | 'projectId'>,
@@ -54,9 +50,6 @@ export function ensureChannelSession(
 ): ScopedChat {
   const existing = storage.findScopedChat('app', String(channel.id), agentId)
   if (existing) return existing
-  const sharedWorkspaceId = storage
-    .listScopedChats({ scopeKind: 'app', agentId, projectId: channel.projectId })
-    .find((b) => b.workspaceId != null)?.workspaceId ?? null
   return storage.ensureScopedChat({
     agentId,
     scopeKind: 'app',
@@ -64,25 +57,14 @@ export function ensureChannelSession(
     scopeDisplayName: `#${channel.name}`,
     channelKind: 'channel',
     projectId: channel.projectId,
-    workspaceId: sharedWorkspaceId,
     status: 'offline',
   })
 }
 
-/**
- * The agent's session for this thread, created on first need. Its workspace is
- * copied from the agent's channel session (shared, not a worktree of its own)
- * and kept on the binding, so a later move to an isolated worktree only has to
- * change this binding's workspace.
- */
 export function ensureThreadChat(storage: ThreadStorage, thread: ChannelThread, agentId: number): ScopedChat {
   const existing = storage.findScopedChat('thread', String(thread.rootMessageId), agentId)
   if (existing) return existing
   const channel = storage.getChannel(thread.channelId)
-  const channelSession = storage.findScopedChat('app', String(thread.channelId), agentId)
-  const workspaceId = channelSession?.workspaceId
-    ?? (channel ? storage.listScopedChats({ scopeKind: 'app', agentId, projectId: channel.projectId }).find((b) => b.workspaceId != null)?.workspaceId : null)
-    ?? null
   return storage.ensureScopedChat({
     agentId,
     scopeKind: 'thread',
@@ -90,7 +72,7 @@ export function ensureThreadChat(storage: ThreadStorage, thread: ChannelThread, 
     scopeDisplayName: channel ? `${threadTarget(channel.name, thread.rootMessageId)}` : null,
     channelKind: 'channel',
     projectId: channel?.projectId ?? null,
-    workspaceId,
+    workspaceId: thread.workspaceId ?? null,
     status: 'offline',
   })
 }

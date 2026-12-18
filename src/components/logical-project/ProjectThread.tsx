@@ -53,7 +53,7 @@ export function ProjectThread({ item, activity = false, dispatched, backToList =
   })
   const projectCwd = useTabsStore(s => s.coordinator?.rootCwd ?? (s.coordinator?.workspaceId == null ? s.coordinator?.cwd : undefined))
   const workspace = useProjectStore(s => item.workspaceId == null ? undefined : findWorkspaceOn(s, nodeId, item.workspaceId))
-  const cwd = item.workspaceId == null && useHostFolder ? projectCwd : workspace?.worktreePath
+  const cwd = item.cwd ?? (item.workspaceId == null && useHostFolder ? projectCwd : workspace?.worktreePath)
   const chatId = item.chat.chatId
   const ref = chatRefOf(chatId, nodeId)!
   // A chat first created in Workbench may still have its original draft tab id.

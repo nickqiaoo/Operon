@@ -14,6 +14,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js'
 import type {
   ScopedChatStorageAdapter,
+  ProjectStorageAdapter,
   ChannelStorageAdapter,
 } from '../storage/interface.js'
 import { WorkspaceChatService } from '../services/agent-comm/workspace-chat-service.js'
@@ -97,6 +98,14 @@ const TOOLS: Tool[] = [
           type: 'string',
           description:
             'The first reply in the thread, readable by everyone: what is being asked and what from the channel the work needs. The thread session starts from the message, the channel messages just before it and this brief — nothing else from your session.',
+        },
+        directory: {
+          type: 'string', enum: ['shared', 'new'],
+          description: 'Default shared uses the Bot’s channel folder. Use new for a separate empty folder without Git. Do not combine with worktree=new.',
+        },
+        worktree: {
+          type: 'string', enum: ['shared', 'new'],
+          description: 'Default shared. Only when the user requests isolation, use new to start this thread in a new Git worktree from the linked repository HEAD.',
         },
         agent: {
           type: 'string',
@@ -241,8 +250,13 @@ async function dispatch(
     }
 
     case 'open_thread': {
+      const directory = args.directory
+      if (directory !== undefined && directory !== 'shared' && directory !== 'new') throw new Error('directory must be shared or new.')
+      const worktree = args.worktree
+      if (worktree !== undefined && worktree !== 'shared' && worktree !== 'new') throw new Error('worktree must be shared or new.')
       const result = await bridge.openThread({
         agentId,
+        worktree, directory,
         message: String(args.message ?? ''),
         brief: String(args.brief ?? ''),
         agent: typeof args.agent === 'string' ? args.agent : undefined,
@@ -257,7 +271,7 @@ async function dispatch(
       if (result.status === 'exists') {
         return `Not opened. @${result.owner} already has a session in ${result.target}. Nothing was posted.`
       }
-      return `Thread ${result.target} is open. Owner: @${result.owner}. The brief was posted and the thread session is starting.`
+      return `Thread ${result.target} is open. Owner: @${result.owner}. The brief was posted and the thread session is starting.${result.branch ? ` Worktree branch: ${result.branch}.` : ''}`
     }
 
     case 'list_threads': {
@@ -312,17 +326,15 @@ async function dispatch(
 }
 
 export function workspaceChatMcpRoutes(
-  storage: ChannelStorageAdapter & ScopedChatStorageAdapter,
+  storage: ChannelStorageAdapter & ScopedChatStorageAdapter & Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
 ) {
   const router = new Hono()
 
   const handle = async (c: Context) => {
     const agentId = parseInt(c.req.header('x-agent-id') ?? c.req.query('agentId') ?? '0', 10)
-    const projectId = parseInt(c.req.header('x-project-id') ?? c.req.query('projectId') ?? '0', 10)
-    if (!agentId || !projectId) {
-      console.warn('[workspace-chat-mcp] Missing X-Agent-Id/X-Project-Id (header or query)')
-      return c.json({ error: 'agentId and projectId required (header or query)' }, 400)
-    }
+    const project = c.req.header('x-project-id') ?? c.req.query('projectId')
+    const projectId = project == null ? null : Number(project)
+    if (!agentId) return c.json({ error: 'agentId required' }, 400)
     const channelId = parseInt(c.req.query('channelId') ?? '', 10)
     const threadRootId = parseInt(c.req.query('threadRootId') ?? '', 10)
     const session = storage.getScopedChat(Number(c.req.query('sessionChatId')))

@@ -45,7 +45,9 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
   const [current, setCurrent] = useState<OpenChat | null>(null)
   const sessions = spec ? listSpecSessions(spec).filter((row) => row.chat.chatId !== spec.sourceChat?.chatId) : []
   const conversation = section === 'Discussion' ? spec?.sourceChat : section === 'Sessions' ? sessions.find((row) => row.chat.chatId === sessionId)?.chat : null
-  const chatting = conversation != null
+  const [previewList, setPreviewList] = useState(false)
+  const chatting = conversation != null && !previewList
+  const visibleSection = previewList && section === 'Discussion' ? 'Overview' : section
   // Its worktree gone, the conversation is history and can't be continued.
   const removed = project != null && conversation != null && specSessionWorkspace(project, conversation) == null
   const readOnly = useMemo(() => removed && conversation
@@ -88,7 +90,9 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
     else if (section === 'Discussion') setSection('Overview')
     else onExit()
   }
-  useBackHandler(true, back)
+  useBackHandler(true, back, {
+    preview: conversation ? { id: `spec:${taskId}:${conversation.chatId}`, show: setPreviewList } : undefined,
+  })
 
   const title = section === 'Discussion' ? 'Discussion' : sessions.find((row) => row.chat.chatId === sessionId)?.label
   const workspaces = project?.workspaces.filter((workspace) => workspace.task?.id === taskId || workspace.task?.parentTaskId === taskId) ?? []
@@ -104,11 +108,11 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
     </div>
     <div className={cn('flex min-h-0 flex-1 flex-col', chatting && 'hidden')} style={{ paddingTop: contentOffset }}>
       <nav aria-label="Spec navigation" className="flex shrink-0 gap-4 overflow-x-auto border-b border-border/40 px-4">
-        {(['Overview', 'Discussion', 'Sessions', 'Changes'] as const).map((item) => <button key={item} type="button" aria-current={section === item ? 'page' : undefined} onClick={() => { setSessionId(null); setSection(item) }} className="h-11 shrink-0 border-b-2 border-transparent text-[13px] font-medium text-muted-foreground aria-[current=page]:border-tint aria-[current=page]:text-foreground">{item}</button>)}
+        {(['Overview', 'Discussion', 'Sessions', 'Changes'] as const).map((item) => <button key={item} type="button" aria-current={visibleSection === item ? 'page' : undefined} onClick={() => { setSessionId(null); setSection(item) }} className="h-11 shrink-0 border-b-2 border-transparent text-[13px] font-medium text-muted-foreground aria-[current=page]:border-tint aria-[current=page]:text-foreground">{item}</button>)}
       </nav>
       {!spec && <div role="status" className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-muted-foreground">{!error && <Loader2 className="size-4 animate-spin" />}{error ?? 'Loading Spec…'}</div>}
       {spec && <>
-        {section === 'Overview' && <div className="min-h-0 flex-1 overflow-auto px-4 py-4" style={{ paddingBottom: `calc(${contentBottom} + 1rem)` }}>
+        {visibleSection === 'Overview' && <div className="min-h-0 flex-1 overflow-auto px-4 py-4" style={{ paddingBottom: `calc(${contentBottom} + 1rem)` }}>
           <h1 className="text-lg font-semibold">{fileCitationsToText(spec.title)}</h1>
           <SpecOverview spec={spec} onOpenChat={openChat} onOpenWorkspace={onOpenWorkspace} />
         </div>}

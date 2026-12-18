@@ -61,6 +61,7 @@ export type ExecutionPlace =
   | { kind: 'root'; nodeId: string; coordinatorChatId: number }
 
 export interface CoordinatorThread {
+  cwd?: string
   chatId: number
   title: string
   providerId?: string
@@ -111,6 +112,7 @@ export interface CreateLogicalProject extends Omit<ProjectFromChat, 'chatId'> {
   model: string
   effort?: string
   permissionMode?: string
+  /** Legacy clients may select a workspace to link its repository. The main chat keeps its own folder. */
   workspaceId?: number
   repositories?: ResourceRef[]
 }
@@ -141,6 +143,7 @@ export type CoordinatorChange =
   | { type: 'work-changed'; coordinatorChatId: number }
 
 export interface WorkItem extends ThreadDelivery {
+  cwd?: string
   dispatchedByBot?: boolean
   worker?: 'private' | 'heartbeat' | 'scheduled' | 'webhook'
   sourceLabel?: string
@@ -189,6 +192,7 @@ export interface DispatchInput {
   operationId: string
   prompt: string
   place: ExecutionPlace
+  directory?: 'shared' | 'new'
   worktree: 'shared' | 'new'
   assignee:
     | { kind: 'provider'; providerId: string; model: string; effort?: string }
@@ -212,6 +216,7 @@ export interface DispatchConfirmRow {
   description: string
   prompt: string
   workspace: string
+  directory?: DispatchInput['directory']
   worktree?: DispatchInput['worktree']
   locked: DispatchSettings
   suggested: DispatchSettings & { botId?: number }
