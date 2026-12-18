@@ -11,7 +11,7 @@ Choose an agent and model above the input. Operon currently integrates nine agen
 - **Operon** — uses Operon’s built-in Agent Harness with [AI Providers](providers), tools, skills, MCP, and memory. Its permission modes are Manual, Workspace, Auto, and YOLO.
 - **Claude Code** — Default, Auto, Accept Edits, Plan, Bypass, and Don't Ask modes, with model-dependent thinking controls.
 - **Codex** — Request Approval, Approve for Me, Full Access, and Plan modes, plus sandboxed execution and Goal mode.
-- **Antigravity** — Google's agent over ACP, with Default, Accept edits, Auto, and Plan modes. Install the `agy` CLI and check sign-in in **Settings > Antigravity**.
+- **Antigravity** — Google's agent over ACP, with Default, Accept edits, Auto, Plan, and Bypass modes. Install the `agy` CLI and check sign-in in **Settings > Antigravity**.
 - **GitHub Copilot** — Normal, Plan, and Autopilot modes, with account-specific models and reasoning controls.
 - **Grok** — ACP integration with Default, Plan, Auto, and Full Access modes.
 - **Cursor** — ACP integration with Agent, Plan, and Ask modes.
@@ -45,6 +45,8 @@ Operating modes set the default behavior:
 - **Auto / Approve for Me** let the agent review actions and escalate when needed.
 - **Plan / Ask** focus on planning or questions, with restrictions specific to the agent.
 - **Bypass / Full Access / YOLO / Autopilot** remove approval prompts according to that agent's mode. Choose them deliberately.
+
+In Antigravity's **Bypass** mode, Operon runs `agy` in Default and automatically selects **Allow once** for tool requests, including file edits, commands, and MCP calls. This can allow irreversible actions without confirmation. You still answer multiple-choice questions and decide on requests that offer only permanent access.
 
 ### File Attachments
 

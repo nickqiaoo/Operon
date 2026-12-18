@@ -214,9 +214,11 @@ describe('ACP session configuration', () => {
   })
 })
 
-describe('host MCP approvals', () => {
+describe('host approvals', () => {
   const rules = [{ server: 'docs', tools: ['lookup'], mode: 'auto' }]
   const adapter = { ...config, permissionMcpTool: ANTIGRAVITY_CONFIG.permissionMcpTool }
+  const antigravity = { ...ANTIGRAVITY_CONFIG, fallbackCommand: 'agy' }
+  const modes = (current: string) => [select('mode', 'mode', current, ['default', 'auto', 'plan'])]
   const mcpServers = { docs: { command: 'docs' }, other: { command: 'other' } }
   const allow = { optionId: 'ok', kind: 'allow_once', name: 'Allow' } as const
   const deny = { optionId: 'no', kind: 'reject_once', name: 'Deny' } as const
@@ -243,6 +245,78 @@ describe('host MCP approvals', () => {
     }
     return { events, outcome }
   }
+
+  it('adds Bypass to both live and fallback Antigravity menus without changing the default', () => {
+    for (const session of [null, { sessionId: 's', configOptions: modes('default') }]) {
+      const descriptor = buildAcpDescriptor(antigravity, { models: [], currentModelId: 'a', currentModeId: 'default' },
+        { session, initialize: null, commands: null })
+      expect(descriptor.currentModeId).toBe('default')
+      expect(descriptor.modes.map(m => m.id)).toEqual([
+        'default', ...(session ? [] : ['accept-edits']), 'auto', 'plan', 'bypassPermissions',
+      ])
+    }
+  })
+
+  it('runs Bypass over Default on resume, approves each tool once and keeps tool calls visible', async () => {
+    const h = harness(modes('auto'))
+    const session = new AcpRuntimeSession({ cwd: '/tmp', resume: 's', mode: 'bypassPermissions' }, antigravity, ctx)
+    const always = { optionId: 'always', kind: 'allow_always', name: 'Always allow' } as const
+    for (const call of [toolCall, { toolCallId: 'cmd', title: 'Run command' }, { toolCallId: 'edit', title: 'Edit file' }]) {
+      const result = await run(h, session, call, [always, allow, deny])
+      expect(result.outcome).toEqual({ outcome: 'selected', optionId: 'ok' })
+      expect(result.events).toContain('tool-call')
+      expect(result.events).not.toContain('tool-approval-request')
+    }
+    expect(h.setConfig).toHaveBeenCalledOnce()
+    expect(h.setConfig).toHaveBeenCalledWith({ sessionId: 's', configId: 'mode', value: 'default' })
+    expect(session.state().currentModeId).toBe('bypassPermissions')
+  })
+
+  it('switches Bypass independently of the native mode and leaves questions and persistent grants to the user', async () => {
+    const h = harness(modes('default'))
+    const session = new AcpRuntimeSession({ cwd: '/tmp' }, antigravity, ctx)
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+    expect(await session.set({ mode: 'bypassPermissions' })).toEqual(['mode'])
+    h.update(modes('default'))
+    expect(session.state().currentModeId).toBe('bypassPermissions')
+    expect((await run(h, session)).outcome).toEqual({ outcome: 'selected', optionId: 'ok' })
+    const other = { ...allow, name: 'Other answer', optionId: 'other' }
+    for (const options of [[allow, other, deny], [{ ...allow, kind: 'allow_always' as const }, deny]]) {
+      expect((await run(h, session, toolCall, options)).events).toContain('tool-approval-request')
+    }
+    expect(await session.set({ mode: 'default' })).toEqual(['mode'])
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+    expect(h.setConfig).not.toHaveBeenCalled()
+    await session.set({ mode: 'auto' })
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+  })
+
+  it('does not bypass when the CLI refuses Default or changes to Plan', async () => {
+    const h = harness(modes('auto'))
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'bypassPermissions' }, antigravity, ctx)
+    h.setConfig.mockResolvedValueOnce({ configOptions: modes('auto') })
+    await expect(session.set({})).rejects.toThrow('could not enter Bypass')
+    expect(h.prompt).not.toHaveBeenCalled()
+    await session.set({})
+    h.update(modes('plan'))
+    expect(session.state().currentModeId).toBe('plan')
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+  })
+
+  it('does not intercept another provider’s native mode with the same id', async () => {
+    const h = harness(null)
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'bypassPermissions' }, config, ctx)
+    expect((await run(h, session)).events).toContain('tool-approval-request')
+    expect(h.request).toHaveBeenCalledWith('session/set_mode', { sessionId: 's', modeId: 'bypassPermissions' })
+  })
+
+  it('rejects late permission requests even with Bypass selected', async () => {
+    const h = harness(modes('default'))
+    const session = new AcpRuntimeSession({ cwd: '/tmp', mode: 'bypassPermissions' }, antigravity, ctx)
+    await session.set({})
+    const response = await h.permission({ sessionId: 's', toolCall, options: [allow, deny] })
+    expect(response.outcome).toEqual({ outcome: 'selected', optionId: 'no' })
+  })
 
   it('honors an unscoped grant across all Antigravity modes', async () => {
     const h = harness()

@@ -79,6 +79,8 @@ export interface AcpProviderConfig {
   /** UI modes surfaced in the descriptor; each `id` must be a valid ACP `modeId`. */
   readonly modes: Mode[]
   readonly defaultModeId: string
+  /** Optional host-only mode. Run the agent in its default mode and approve each tool request once. */
+  readonly hostBypassMode?: Mode
   /**
    * Mode ids the agent used to have → the ones that replaced them. Chats, agents
    * and queued messages keep the mode they were saved with, and sending an id
