@@ -1,4 +1,4 @@
-import { SILENT_REPLY } from './bot-prompts.js'
+import { isSilentBotReply } from './bot-prompts.js'
 import { extractAssistantText } from '../ai/message-utils.js'
 import type { UIMessage } from 'ai'
 import type { CoordinatorStore } from '../../storage/coordinators.js'
@@ -81,7 +81,7 @@ export function checkCoordinatorSend(store: CoordinatorStore | undefined, inbox:
 export function silentReport(delivery: Delivery | undefined, message: UIMessage, bot = false) {
   if (!delivery?.background) return false
   const text = extractAssistantText(message)
-  return !text || (bot && text === SILENT_REPLY)
+  return !text || (bot && isSilentBotReply(text))
 }
 
 /** What a reply that relayed reports records about them. */
