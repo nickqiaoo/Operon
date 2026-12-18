@@ -142,8 +142,12 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
     { id: 'auto', name: 'Auto', description: 'Approve edits and safe commands; ask before irreversible actions' },
     { id: 'plan', name: 'Plan', description: 'Plan carefully before executing a task' },
   ],
-  // Ids of the ACP server operon used before `agy acp`, still stored on chats.
-  // There is no never-ask mode over `agy acp`; `auto` is its most permissive.
+  hostBypassMode: {
+    id: 'bypassPermissions',
+    name: 'Bypass',
+    description: 'Operon automatically approves tool requests, including edits, commands and MCP calls.',
+  },
+  // Keep old chats on their existing permission policy. Bypass is opt-in.
   modeAliases: { auto_edit: 'accept-edits', yolo: 'auto' },
   defaultModeId: 'default',
   defaultModelId: ANTIGRAVITY_DEFAULT_MODEL_ID,

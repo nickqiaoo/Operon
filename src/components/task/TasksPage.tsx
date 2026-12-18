@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Plus, List as ListIcon, LayoutGrid, Loader2, Archive } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -119,6 +120,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
   const detailOpen = detail != null || detailPending != null
   useEffect(() => { onDetailChange?.(detailOpen) }, [detailOpen, onDetailChange])
   const closeDetail = useStore(active.store, s => s.closeDetail)
+  useBackHandler(!!onDetailChange && detailOpen, closeDetail)
   const open = (source: BoardSource, taskId: number) => {
     if (!source.online) {
       toast.error(intl.formatMessage({ id: 'board.unavailable', defaultMessage: '{name} is unavailable' }, { name: source.label }))

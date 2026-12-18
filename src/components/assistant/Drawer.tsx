@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useEffect, useState } from "react"
 import { usePageVisible } from "@/lib/page-visibility"
 import { cn } from "@/lib/utils"
@@ -27,6 +28,7 @@ export function useDrawer<T>(value: T | null, onClose: () => void): { shown: T |
   const open = value != null
   // The page stays mounted while another one is shown: an Escape there isn't for this drawer.
   const pageVisible = usePageVisible()
+  useBackHandler(open && pageVisible, onClose)
   useEffect(() => {
     if (!open || !pageVisible) return
     const onKey = (e: KeyboardEvent) => {

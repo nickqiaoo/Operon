@@ -271,11 +271,21 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     }))
   }
 
+  private get bypassActive(): boolean {
+    const bypass = this.config.hostBypassMode
+    return !!bypass && this.selected.mode === bypass.id && this.currentModeId === this.config.defaultModeId
+  }
+
+  private get displayModeId(): string {
+    if (this.config.hostBypassMode) return this.bypassActive ? this.config.hostBypassMode.id : this.currentModeId
+    return findConfigOption(this.configOptions ?? [], 'mode')?.currentValue ?? this.activeTurn?.mapper.getCurrentModeId() ?? this.currentModeId
+  }
+
   state(): SessionState {
     return {
       ...(this.configOptions !== undefined ? thinkingConfig(this.configOptions) : {}),
       currentModelId: this.currentModelId,
-      currentModeId: findConfigOption(this.configOptions ?? [], 'mode')?.currentValue ?? this.activeTurn?.mapper.getCurrentModeId() ?? this.currentModeId,
+      currentModeId: this.displayModeId,
       // Only override the descriptor's static list once the agent has actually
       // told us its commands; an empty patch would blank the menu.
       ...(this.slashCommands.length > 0 ? { slashCommands: this.slashCommands } : {}),
@@ -551,7 +561,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const { connection, sessionId } = this
     turn.inFlight += 1
     turn.prompts += 1
-    this.logger.info(`Prompting ${this.config.providerId} session ${sessionId} (model=${this.currentModelId}, mode=${this.currentModeId})`)
+    this.logger.info(`Prompting ${this.config.providerId} session ${sessionId} (model=${this.currentModelId}, mode=${this.displayModeId})`)
     const answer: Promise<acp.PromptResponse> = connection && sessionId
       ? connection.agent.request('session/prompt', { sessionId, prompt })
       : Promise.reject(new Error(`${this.config.label} runtime is not initialized`))
@@ -722,7 +732,11 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     if (this.mcpAutoApprove.some(rule => rule.mode !== undefined) && !findConfigOption(this.configOptions ?? [], 'mode')) {
       this.currentModeId = this.config.defaultModeId
     }
-    if (mode && (mode !== this.currentModeId || (!this.configOptions && mode !== this.config.defaultModeId))) await this.applyMode(mode)
+    if (mode && mode === this.config.hostBypassMode?.id) {
+      if (!await this.applyMode(mode)) throw new UserFacingRuntimeError(`${this.config.label} could not enter Bypass mode`)
+    } else if (mode && (mode !== this.currentModeId || (!this.configOptions && mode !== this.config.defaultModeId))) {
+      await this.applyMode(mode)
+    }
     // Saved effort outlives the model it was picked for (an agent's settings, a
     // scheduled task). The model's own default is better than no answer.
     if (effort && !this.offersEffort(effort)) {
@@ -900,8 +914,9 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     return mode && (this.config.modeAliases?.[mode] ?? mode)
   }
 
-  private async applyMode(value: string): Promise<boolean> {
+  private async applyMode(mode: string): Promise<boolean> {
     if (!this.connection || !this.sessionId) return false
+    const value = mode === this.config.hostBypassMode?.id ? this.config.defaultModeId : mode
     if (findConfigOption(this.configOptions ?? [], 'mode')) return this.applyConfig('mode', value)
     try {
       await this.connection.agent.request('session/set_mode', { sessionId: this.sessionId, modeId: value })
@@ -925,7 +940,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   ): Promise<acp.RequestPermissionResponse> {
     const approvalId = randomUUID()
     const turn = this.activeTurn
-    if (!turn) {
+    if (!turn || turn.aborted) {
       this.logger.warn(`[approval] auto-reject ${approvalId} — no active turn`)
       const optionId = selectPermissionOption(params.options, { type: 'deny' })
       return optionId
@@ -935,19 +950,20 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
     const choice = isChoiceRequest(params.options)
     const canDeny = params.options.some(option => option.kind === 'reject_once' || option.kind === 'reject_always')
-    const once = !choice && canDeny && params.options.find(option => option.kind === 'allow_once')
-    const mcp = once && this.mcpAutoApprove.length ? this.config.permissionMcpTool?.(params.toolCall) : undefined
-    const approved = mcp && this.mcpAutoApprove.some(rule =>
+    const once = !choice && params.options.find(option => option.kind === 'allow_once')
+    const mcp = once && canDeny && this.mcpAutoApprove.length ? this.config.permissionMcpTool?.(params.toolCall) : undefined
+    const mcpApproved = mcp && this.mcpAutoApprove.some(rule =>
       rule.server === mcp.server &&
       (rule.tools === '*' || (Array.isArray(rule.tools) && rule.tools.includes(mcp.tool))) &&
       (rule.mode === undefined || (rule.mode === this.selected.mode && rule.mode === this.currentModeId)))
+    const approved = once && (this.bypassActive || mcpApproved)
     const toolCall = this.withToolTitle(params.toolCall)
     for (const part of turn.mapper.handlePermissionRequest(approvalId, toolCall, params.options)) {
       if (approved && part.type === 'tool-approval-request') continue
       turn.queue.push(part)
     }
-    if (approved && once) {
-      this.logger.info(`[approval] host approved once: ${mcp.server}/${mcp.tool}`)
+    if (approved) {
+      this.logger.info(`[approval] host approved once: ${mcp ? mcp.server + '/' + mcp.tool : toolCall.toolCallId}`)
       return { outcome: { outcome: 'selected', optionId: once.optionId } }
     }
     this.logger.info(

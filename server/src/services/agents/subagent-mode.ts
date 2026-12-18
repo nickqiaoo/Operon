@@ -44,8 +44,7 @@ const SUBAGENT_MODE: Record<string, string> = {
   grok: 'bypassPermissions',
   // default | auto | acceptEdits | plan | bypassPermissions   (providers/qoder/config.ts)
   qoder: 'bypassPermissions',
-  // default | accept-edits | auto | plan                      (providers/antigravity/config.ts)
-  // No never-ask mode; `auto` runs edits and commands itself and asks for MCP tools.
+  // Antigravity's host-side Bypass requires explicit selection. Keep existing workers on Auto.
   antigravity: 'auto',
 }
 

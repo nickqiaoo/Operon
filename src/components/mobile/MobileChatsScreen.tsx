@@ -24,7 +24,6 @@ import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChat
 import { formatRelativeTime } from "@/lib/format"
 import { specKeys } from "@/lib/spec-queries"
 import { PullToRefresh } from "./PullToRefresh"
-import { useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
 import { PageVisibleContext } from "@/lib/page-visibility"
 import { getChatDraft } from "@/lib/chat-drafts"
 
@@ -118,7 +117,6 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   const providers = providersQuery.isSuccess ? providersQuery.data : []
   const operonModels = operonModelsQuery.isSuccess ? operonModelsQuery.data : undefined
   const ios = nativePlatform() === "ios"
-  const overlays = useNativeShellOverlayCount()
   const [previewId, setPreviewId] = useState<string | null>(null)
   const nativePickerRequested = useRef(false)
   const emptyPickerText = (failed: boolean) => failed
@@ -221,49 +219,10 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     if (openIdRef.current) discardRef.current(openIdRef.current)
   }, [])
 
-  useBackHandler(immersive, handleChatBack)
-  useBackHandler(pickerOpen, () => setPickerOpen(false))
-
-  // A native snapshot follows the finger. Reveal the list underneath without
-  // unmounting the transcript or discarding an unsent draft on cancellation.
-  const afterSwipe = useRef(onChatBack)
-  afterSwipe.current = onChatBack
-  const swipeTarget = ios && !pickerOpen && overlays === 0 ? openTab?.id : undefined
-  useEffect(() => {
-    if (!swipeTarget) return
-    let active = true
-    let gesture: string | undefined
-    const listener = NativeShell.addListener("chatSwipe", (event) => {
-      if (!active || event.id !== swipeTarget || openIdRef.current !== swipeTarget) return
-      if (event.phase === "begin") {
-        gesture = event.gesture
-        setPreviewId(swipeTarget)
-      } else if (gesture === event.gesture) {
-        gesture = undefined
-        setPreviewId(null)
-        if (event.phase === "commit") {
-          discardRef.current(swipeTarget)
-          afterSwipe.current?.()
-          setOpenId(null)
-        } else {
-          // Give WebKit a frame to paint the restored chat before UIKit
-          // removes its cover. A stale acknowledgement cannot end a new drag.
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            void NativeShell.finishChatSwipe({ gesture: event.gesture }).catch(() => {})
-          }))
-        }
-      }
-    })
-    void listener.then(() => {
-      if (active) return NativeShell.setChatSwipeTarget({ id: swipeTarget })
-    }).catch(() => {})
-    return () => {
-      active = false
-      setPreviewId(null)
-      void NativeShell.setChatSwipeTarget({ id: null }).catch(() => {})
-      void listener.then((handle) => handle.remove()).catch(() => {})
-    }
-  }, [swipeTarget])
+  // Remain registered while UIKit reveals the list under its snapshot.
+  useBackHandler(!!openTab, handleChatBack, {
+    preview: openTab ? { id: openTab.id, show: show => setPreviewId(show ? openTab.id : null) } : undefined,
+  })
 
   // Inbox deep-link: open the target chat's conversation directly (mirrors
   // openHistory). ChatPanel loads the transcript from the DB chat id. One-shot —

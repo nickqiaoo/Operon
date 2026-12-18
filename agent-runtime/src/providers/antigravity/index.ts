@@ -34,13 +34,14 @@ export class AntigravityRuntimeProvider implements RuntimeProviderFactory {
 
   async createSession(params: SessionOptions): Promise<AgentSession> {
     if (params.model) this.currentModelId = params.model
-    if (params.mode) this.currentModeId = params.mode
+    // A session's local bypass must never become the provider-wide fallback.
+    if (params.mode && params.mode !== ANTIGRAVITY_CONFIG.hostBypassMode?.id) this.currentModeId = params.mode
     return new AcpRuntimeSession(params, ANTIGRAVITY_CONFIG, this.ctx)
   }
 }
 
 /** Modes known today; an ACP agent may announce others at runtime. */
-export type AntigravityMode = 'default' | 'accept-edits' | 'auto' | 'plan' | (string & {})
+export type AntigravityMode = 'default' | 'accept-edits' | 'auto' | 'plan' | 'bypassPermissions' | (string & {})
 
 /** Antigravity extras that need no session. */
 export interface AntigravityNative {

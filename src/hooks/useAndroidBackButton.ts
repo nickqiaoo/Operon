@@ -1,76 +1,146 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { App as CapacitorApp } from "@capacitor/app"
-import { isNativeApp, nativePlatform } from "@/lib/native"
+import { NativeShell, nativePlatform } from "@/lib/native"
 
-/**
- * Android hardware/gesture back.
- *
- * iOS has no equivalent, and without this the system default applies: back
- * closes the whole app. In an app whose main surface is a full-screen
- * conversation, that means one careless swipe throws the user out.
- *
- * Two tiers, because they need different ordering rules:
- *
- *   - Dismissible things (`useBackHandler`) form a LIFO stack, so back closes
- *     whatever was opened most recently.
- *   - The shell's own fallback (`useAndroidBackButton`) runs only when that
- *     stack is empty. It is deliberately NOT a stack entry: React runs child
- *     effects before parent ones, so a shell-level entry would register *above*
- *     the screens it contains and swallow their back presses.
- *
- * When nothing handles it, back exits the app — what Android users expect from
- * a home surface.
- */
 type BackHandler = () => void
-
-const stack: BackHandler[] = []
-
-/**
- * Intercept back while `active`; popped automatically when it goes inactive or
- * the component unmounts.
- *
- * The handler lives in a ref so it can close over fresh state without
- * re-registering — re-registering would quietly promote it above things opened
- * after it.
- */
-export function useBackHandler(active: boolean, handler: BackHandler): void {
-  const ref = useRef(handler)
-  ref.current = handler
-
-  useEffect(() => {
-    // Any packaged app: Android feeds this from the hardware button, iOS from
-    // the native top bar's back button (`MobileApp`). In the browser nothing
-    // ever dispatches, so nothing is registered.
-    if (!active || !isNativeApp()) return
-    const entry: BackHandler = () => ref.current()
-    stack.push(entry)
-    return () => {
-      const index = stack.lastIndexOf(entry)
-      if (index !== -1) stack.splice(index, 1)
-    }
-  }, [active])
+type BackEntry = {
+  id: string
+  back: BackHandler
+  preview?: (active: boolean) => void
 }
 
-/**
- * Run the most recently registered back handler. Peek, don't pop: the entry
- * is removed by its own cleanup once the handler actually closes something.
- * Popping here would deregister a handler that declined to act, and the
- * *next* back press would then exit the app out from under a still-open
- * overlay. Returns false when nothing is registered.
- */
+// The native header, edge gestures and Android system back all pop the same layer.
+const stack: BackEntry[] = []
+const top = () => stack.at(-1)
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+function notify() {
+  for (const listener of listeners) listener()
+}
+
+let sequence = 0
+
+/** Keep the entry's position across renders, even when its callback changes. */
+export function useBackHandler(active: boolean, handler: BackHandler, options?: {
+  fallback?: boolean
+  preview?: { id: string; show: (active: boolean) => void }
+}): void {
+  const { preview, fallback } = options ?? {}
+  const ref = useRef(handler)
+  ref.current = handler
+  const id = preview?.id
+
+  useEffect(() => {
+    if (!active) return
+    const entry: BackEntry = {
+      id: id ?? `page:${++sequence}`,
+      back: () => ref.current(),
+      // Cleanup must restore the page that began this drag even if its ID changes.
+      preview: preview?.show,
+    }
+    // Child effects run first. A shell fallback must stay below a detail
+    // opened in the same render (e.g. a project board deep link).
+    if (fallback) stack.unshift(entry)
+    else stack.push(entry)
+    notify()
+    return () => {
+      stack.splice(stack.indexOf(entry), 1)
+      notify()
+    }
+  }, [active, id, fallback])
+}
+
+// Peek, don't pop. Cleanup removes the entry once its page actually closes.
 export function dispatchBack(): boolean {
-  const top = stack[stack.length - 1]
-  if (!top) return false
-  top()
+  const entry = top()
+  if (!entry) return false
+  entry.back()
   return true
 }
 
-/**
- * Install the listener. Called once, by the shell.
- *
- * `onFallback` returns true if it consumed the press; returning false exits
- * the app. No-op off Android.
- */
+/** Only the phone shell installs gestures. Root tabs have no target. */
+export function useMobileSwipeBack() {
+  const entry = useSyncExternalStore(subscribe, top, () => undefined)
+  useEffect(() => {
+    if (!entry) return
+    const platform = nativePlatform()
+    // Android already delivers edge gestures through Capacitor's backButton.
+    if (platform === "android") return
+    if (platform === "web") return listenForEdgeSwipe(entry)
+
+    let active = true
+    let gesture: string | undefined
+    const listener = NativeShell.addListener("chatSwipe", (event) => {
+      if (!active || top() !== entry || event.id !== entry.id) return
+      if (event.phase === "begin") {
+        gesture = event.gesture
+        entry.preview?.(true)
+      } else if (gesture === event.gesture) {
+        gesture = undefined
+        entry.preview?.(false)
+        if (event.phase === "commit") entry.back()
+        // Allow WebKit to paint before UIKit removes its snapshot.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          void NativeShell.finishChatSwipe({ gesture: event.gesture }).catch(() => {})
+        }))
+      }
+    })
+    void listener.then(() => {
+      if (active) return NativeShell.setChatSwipeTarget({ id: entry.id, preview: !!entry.preview })
+    }).catch(() => {})
+    return () => {
+      active = false
+      if (gesture) entry.preview?.(false)
+      void NativeShell.setChatSwipeTarget({ id: null }).catch(() => {})
+      void listener.then((handle) => handle.remove()).catch(() => {})
+    }
+  }, [entry])
+}
+
+function listenForEdgeSwipe(entry: BackEntry) {
+  let start: Touch | undefined
+  let horizontal = false
+  const begin = (event: TouchEvent) => {
+    const touch = event.touches[0]
+    start = event.touches.length === 1 && touch.clientX <= 20 ? touch : undefined
+    horizontal = false
+  }
+  const move = (event: TouchEvent) => {
+    if (!start) return
+    if (event.touches.length !== 1) return cancel()
+    const touch = event.touches[0]
+    const dx = touch.clientX - start.clientX
+    const dy = Math.abs(touch.clientY - start.clientY)
+    if (!horizontal && Math.max(Math.abs(dx), dy) < 8) return
+    if (dx <= dy) return cancel()
+    horizontal = true
+    if (event.cancelable) event.preventDefault()
+  }
+  const cancel = () => { start = undefined }
+  const end = (event: TouchEvent) => {
+    const touch = event.changedTouches[0]
+    if (start && horizontal && touch.identifier === start.identifier &&
+        touch.clientX - start.clientX >= Math.min(100, window.innerWidth * 0.25) && top() === entry) {
+      entry.back()
+    }
+    cancel()
+  }
+  document.addEventListener("touchstart", begin, { capture: true, passive: true })
+  document.addEventListener("touchmove", move, { capture: true, passive: false })
+  document.addEventListener("touchend", end, true)
+  document.addEventListener("touchcancel", cancel, true)
+  return () => {
+    document.removeEventListener("touchstart", begin, true)
+    document.removeEventListener("touchmove", move, true)
+    document.removeEventListener("touchend", end, true)
+    document.removeEventListener("touchcancel", cancel, true)
+  }
+}
+
+/** The shell fallback runs after every screen and overlay has had its turn. */
 export function useAndroidBackButton(onFallback?: () => boolean): void {
   const fallback = useRef(onFallback)
   fallback.current = onFallback

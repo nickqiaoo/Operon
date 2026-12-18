@@ -76,7 +76,9 @@ export function MobileChannelScreen(props: BoardProps) {
     setSection("channels")
   }
   const top = useMobileTopInset()
-  if (nodeId && !machines.boards.some(b => b.nodeId === nodeId && b.online)) {
+  const offline = !!nodeId && !machines.boards.some(b => b.nodeId === nodeId && b.online)
+  useBackHandler(offline, leave)
+  if (offline) {
     return <div className="space-y-4 px-5" style={{ paddingTop: top }}>
       <button className="h-12 text-tint" onClick={leave}>Back to tasks</button>
       <p>This machine is offline.</p>

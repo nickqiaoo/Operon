@@ -1,5 +1,4 @@
 import { MobileSheet } from "@/components/mobile/MobileSheet"
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { MessageCircleQuestion } from "lucide-react"
@@ -24,7 +23,6 @@ export function FocusApproval({ entry, chatId, title, onOpen, mobile }: {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const label = intl.formatMessage({ id: "focus.review", defaultMessage: "Review requests for {title}" }, { title })
-  useBackHandler(!!mobile && open, () => setOpen(false))
   const content = <>
     <ChatApiProvider nodeId={entry.nodeId}>
       <Requests nodeId={entry.nodeId} chatId={chatId} />

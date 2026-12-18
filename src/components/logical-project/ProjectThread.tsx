@@ -21,8 +21,9 @@ import { useEditorStore } from "@/stores/editor-store"
 import { findWorkspaceOn, useProjectStore } from "@/stores/project-store"
 import { useTabsStore } from "@/stores/tabs-store"
 
-export function ProjectThread({ item, activity = false, dispatched, onBack, onExpand, nodeId, machine, task, composerHeader, useHostFolder = true }: {
+export function ProjectThread({ item, activity = false, dispatched, backToList = true, onBack, onExpand, nodeId, machine, task, composerHeader, useHostFolder = true }: {
   activity?: boolean
+  backToList?: boolean
   useHostFolder?: boolean
   nodeId?: string
   machine?: string
@@ -37,7 +38,6 @@ export function ProjectThread({ item, activity = false, dispatched, onBack, onEx
   const phone = usePhonePanels()
   const [creating, setCreating] = useState(false)
   useNativeShellOverlay(!!phone && creating, { fullscreen: true })
-  useBackHandler(!!phone, onBack)
   const create = intl.formatMessage({ id: "task.new.create", defaultMessage: "Create task" })
   const title = workTitle(intl, item)
   const stateLabel = workStateLabel(intl, item.state, activity)
@@ -58,6 +58,11 @@ export function ProjectThread({ item, activity = false, dispatched, onBack, onEx
   const ref = chatRefOf(chatId, nodeId)!
   // A chat first created in Workbench may still have its original draft tab id.
   const tabId = useEditorStore(s => s.findChatTab(ref)?.tabId ?? chatTabId(ref))
+  // Keep the worker mounted while UIKit slides its snapshot over the list.
+  // A thread entered from a PR returns to a different, unmounted panel.
+  useBackHandler(!!phone, onBack, {
+    preview: phone && backToList ? { id: tabId, show: phone.setPreviewingThreads } : undefined,
+  })
   const tab = useMemo<EditorTab>(() => ({
     id: tabId, type: "chat", chatId, nodeId, title, providerId: item.providerId, isSubAgent: dispatched, isSideChat: true,
   }), [tabId, chatId, nodeId, title, item.providerId, dispatched])
@@ -97,9 +102,9 @@ export function ProjectThread({ item, activity = false, dispatched, onBack, onEx
   }), [chatId, nodeId, item.workspaceId, cwd])
 
   return (
-    <section data-testid="project-thread" className="flex min-h-0 flex-1 flex-col">
+    <section data-testid="project-thread" className={phone?.previewingThreads ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
       <Dialog open={creating} onOpenChange={setCreating}>
-        {phone?.native ? <MobileHeader
+        {phone?.native && !phone.previewingThreads ? <MobileHeader
           navigation={{
             title, subtitle: [stateLabel, machine, workspace?.name].filter(Boolean).join(" · "),
             onBack,
@@ -136,7 +141,7 @@ export function ProjectThread({ item, activity = false, dispatched, onBack, onEx
       <div className="relative min-h-0 flex-1">
         {ownsChat && readyTab === tabId ? <ChatPanel key={tabId} chatId={tabId} providerId={tab.providerId} embeddedThread={tab}
           coordinator={coordinator} composerHeader={composerHeader}
-          floatingHeader={phone?.native} mobileKeyboardOpen={phone?.keyboardOpen} visible={!!phone || (open && inOverview)} /> : (
+          floatingHeader={phone?.native} mobileKeyboardOpen={phone?.keyboardOpen} visible={phone ? !phone.previewingThreads : open && inOverview} /> : (
             <div className="flex h-full items-center justify-center" aria-busy="true">
               <Loader2 className="size-4 text-muted-foreground motion-safe:animate-spin" />
             </div>

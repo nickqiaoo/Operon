@@ -301,6 +301,10 @@ export function buildAcpDescriptor(
   const option = findConfigOption(options, 'model')
   const model = option && configValues(option).length ? option : undefined
   const mode = findConfigOption(options, 'mode')
+  const modes = mode
+    ? configValues(mode).map(({ value, name, description }) => ({ id: value, name, description: description ?? undefined }))
+    : config.modes
+  const bypass = config.hostBypassMode
   // Unprobed, a session still says what its own model offers; the others stay unknown.
   const ownEfforts = findConfigOption(options, 'thought_level') ? thinkingConfig(options) : undefined
   return {
@@ -318,7 +322,7 @@ export function buildAcpDescriptor(
       providerLogo: config.logo,
       ...modelEffortFields(ctx?.modelEfforts?.get(entry.value) ?? (entry.value === model.currentValue ? ownEfforts : undefined)),
     })) : resolved.models,
-    modes: mode ? configValues(mode).map((entry) => ({ id: entry.value, name: entry.name, description: entry.description ?? undefined })) : config.modes,
+    modes: bypass && !modes.some(m => m.id === bypass.id) ? [...modes, bypass] : modes,
     commands: [],
     slashCommands: discovered.length > 0 ? discovered : FALLBACK_SLASH_COMMANDS,
     currentModelId: model?.currentValue ?? resolved.currentModelId,

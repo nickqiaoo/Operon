@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, type ReactNode } from "react"
+import { act, useState, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -12,7 +12,28 @@ import { useNavigationStore } from "@/stores/navigation-store"
 import { useEditorStore } from "@/stores/editor-store"
 import { selectCoordinatorTab } from "@/components/coordinator/CoordinatorPanels"
 import { BotHomePage } from "./BotHomePage"
+import { PhonePanels } from "@/components/coordinator/PhonePanels"
+import { MobileFilePreviewSheet } from "@/components/mobile/MobileFilePreviewSheet"
+import { useMobileSwipeBack } from "@/hooks/useAndroidBackButton"
 
+type SwipeEvent = { id: string; gesture: string; phase: "begin" | "cancel" | "commit" }
+const swipe = vi.hoisted(() => ({
+  ios: false,
+  target: vi.fn(async (_options: { id: string | null; preview?: boolean }) => {}),
+  listener: undefined as ((event: SwipeEvent) => void) | undefined,
+}))
+vi.mock("@/lib/native", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/native")>(),
+  nativePlatform: () => swipe.ios ? "ios" : "web",
+  NativeShell: {
+    setChatSwipeTarget: swipe.target,
+    finishChatSwipe: async () => {},
+    addListener: async (name: string, listener: (event: SwipeEvent) => void) => {
+      if (name === "chatSwipe") swipe.listener = listener
+      return { remove: async () => { if (swipe.listener === listener) swipe.listener = undefined } }
+    },
+  },
+}))
 vi.mock("@/components/coordinator/CoordinatorPanels", () => ({
   CoordinatorPanel: ({ children }: { children: ReactNode }) => children, selectCoordinatorTab: vi.fn(),
 }))
@@ -24,6 +45,7 @@ vi.mock("@/components/editor/ChatPanel", () => ({
     return <div data-chat={chatId} data-dispatched={embeddedThread?.isSubAgent}>{conversationHeader}{reason}</div>
   },
 }))
+vi.mock("@/components/workspace-browser/FilePreviewPane", () => ({ FilePreviewPane: () => null }))
 vi.mock("@/components/channel/AgentManageDialog", () => ({ AgentManageDialog: () => null }))
 vi.mock("@/components/app-shell/TitlebarRow", () => ({ TitlebarRow: ({ children }: { children: ReactNode }) => children }))
 vi.mock("@/components/app-shell/TopBarControlsReserve", () => ({ TopBarControlsReserve: () => null }))
@@ -98,6 +120,7 @@ afterEach(() => {
   client.clear()
   useNavigationStore.getState().showWorkbench()
   useEditorStore.setState({ tabs: [], activeTabId: "" })
+  swipe.ios = false
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -132,6 +155,95 @@ it("routes home, activity, records, profile, schedule and writes to the same rem
   expect(api.saveBotHeartbeat).not.toHaveBeenCalled()
   await act(async () => Array.from(get("bot-details")!.querySelectorAll("button")).find(b => b.textContent?.includes("Updates"))!.click())
   expect(useNavigationStore.getState().main).toMatchObject({ kind: "board", view: "channels", nodeId: air, channelId: 1 })
+})
+
+function PhoneBot({ preview, close }: { preview: boolean; close: () => void }) {
+  useMobileSwipeBack()
+  const [previewingThreads, setPreviewingThreads] = useState(false)
+  return <QueryClientProvider client={client}>
+    <IntlProvider locale="en">
+      <PhonePanels.Provider value={{
+        section: "activity", native: swipe.ios, keyboardOpen: false, previewingThreads, setPreviewingThreads,
+        select: vi.fn(), setTitle: vi.fn(),
+      }}>
+        <BotHomePage active onOpenChat={vi.fn()} />
+      </PhonePanels.Provider>
+      {preview && <MobileFilePreviewSheet preview={{ path: "/report.md", nonce: 1 }} rootPath="/" onClose={close} />}
+    </IntlProvider>
+  </QueryClientProvider>
+}
+
+it("reveals Activity during an iOS worker swipe and keeps the worker mounted on cancellation", async () => {
+  swipe.ios = true
+  const close = vi.fn()
+  const renderPhone = (preview: boolean) => act(async () => root.render(<PhoneBot preview={preview} close={close} />))
+  await renderPhone(false)
+  await settle()
+  await settle()
+  await act(async () => get("work-row-9")!.click())
+  const worker = get("project-thread")
+  const id = `chat:${air}:9`
+  expect(swipe.target).toHaveBeenLastCalledWith({ id, preview: true })
+  const phase = (gesture: string, phase: SwipeEvent["phase"]) =>
+    act(async () => swipe.listener?.({ id, gesture, phase }))
+  await phase("first", "begin")
+  expect(worker?.classList.contains("hidden")).toBe(true)
+  expect(get("bot-activity")?.classList.contains("hidden")).toBe(false)
+  await phase("first", "cancel")
+  expect(get("project-thread")).toBe(worker)
+  expect(worker?.classList.contains("hidden")).toBe(false)
+  await renderPhone(true)
+  const file = swipe.target.mock.calls.at(-1)?.[0]
+  expect(file?.preview).toBe(false)
+  const fileId = file?.id
+  if (!fileId) throw new Error("Expected a swipe target for the open file")
+  const filePhase = (phase: SwipeEvent["phase"]) =>
+    act(async () => swipe.listener?.({ id: fileId, gesture: "file", phase }))
+  await filePhase("begin")
+  await phase("first", "commit")
+  expect(close).not.toHaveBeenCalled()
+  await filePhase("commit")
+  expect(close).toHaveBeenCalledOnce()
+  expect(get("project-thread")).toBe(worker)
+  await renderPhone(false)
+  expect(swipe.target).toHaveBeenLastCalledWith({ id, preview: true })
+  await phase("next", "begin")
+  await phase("next", "commit")
+  expect(get("project-thread")).toBeNull()
+  expect(swipe.target).toHaveBeenLastCalledWith({ id: null })
+})
+
+it("swipes out of a file preview before leaving the worker conversation", async () => {
+  const close = vi.fn()
+  const renderPhone = (preview = false) => act(async () => root.render(<PhoneBot preview={preview} close={close} />))
+  const drag = (from: number, dx: number, dy = 0) => act(async () => {
+    const start = { clientX: from, clientY: 50, identifier: 1 }
+    const end = { ...start, clientX: from + dx, clientY: 50 + dy }
+    for (const type of ["touchstart", "touchmove", "touchend"]) {
+      document.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+        touches: type === "touchstart" ? [start] : type === "touchmove" ? [end] : [],
+        changedTouches: [end],
+      }))
+    }
+  })
+  await renderPhone()
+  await settle()
+  await settle()
+  await act(async () => get("work-row-9")!.click())
+  const worker = get("project-thread")
+  expect(worker).toBeTruthy()
+  await renderPhone(true)
+  await drag(50, 150)
+  await drag(2, 150, 200)
+  await drag(2, 15)
+  expect(close).not.toHaveBeenCalled()
+  await drag(2, 150)
+  expect(close).toHaveBeenCalledOnce()
+  expect(get("project-thread")).toBe(worker)
+  await renderPhone()
+  await drag(2, 150)
+  expect(get("project-thread")).toBeNull()
+  expect(get("work-row-9")).toBeTruthy()
 })
 
 it("expands a worker inside the same Bot without duplicating the chat or opening a repository tab", async () => {

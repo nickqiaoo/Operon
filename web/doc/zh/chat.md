@@ -11,7 +11,7 @@
 - **Operon** — 使用 Operon 内置的 Agent Harness，支持 [AI Providers](providers)、工具、技能、MCP 和记忆。权限模式为 Manual、Workspace、Auto、YOLO。
 - **Claude Code** — 提供 Default、Auto、Accept Edits、Plan、Bypass、Don't Ask 模式，思考控制取决于模型。
 - **Codex** — 提供 Request Approval、Approve for Me、Full Access、Plan 模式，以及沙箱执行和 Goal 模式。
-- **Antigravity** — Google 的 ACP Agent，提供 Default、Accept edits、Auto、Plan 模式。安装 `agy` CLI 后在 **Settings > Antigravity** 检查登录。
+- **Antigravity** — Google 的 ACP Agent，提供 Default、Accept edits、Auto、Plan 和 Bypass 模式。安装 `agy` CLI 后在 **Settings > Antigravity** 检查登录。
 - **GitHub Copilot** — 提供 Normal、Plan、Autopilot 模式，模型和推理控制取决于账户。
 - **Grok** — ACP 接入，提供 Default、Plan、Auto、Full Access 模式。
 - **Cursor** — ACP 接入，提供 Agent、Plan、Ask 模式。
@@ -45,6 +45,8 @@ Agent 可以读文件、改代码、跑命令。需要审批时，聊天中会�
 - **Auto / Approve for Me**：由 Agent 审查动作，必要时交给你决定。
 - **Plan / Ask**：侧重规划或问答，限制因 Agent 而异。
 - **Bypass / Full Access / YOLO / Autopilot**：按照各 Agent 的模式取消审批提示，请有意识地选择。
+
+在 Antigravity 的 **Bypass** 模式下，Operon 让 `agy` 使用 Default，并对文件编辑、命令执行和 MCP 调用等工具请求自动选择「允许一次」。不可逆操作也可能直接执行。选择题和只能永久授权的请求仍由你决定。
 
 ### 附件
 

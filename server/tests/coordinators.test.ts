@@ -753,10 +753,12 @@ describe('local project and bot coordinators', () => {
     registerFakeScript('report', async function* ({ session }) {
       inputs.push(session.userMessage)
       yield { type: 'start' }
-      yield { type: 'text-start', id: 'answer' }
-      yield { type: 'text-delta', id: 'answer', text: output.slice(0, 3) }
-      yield { type: 'text-delta', id: 'answer', text: output.slice(3) }
-      yield { type: 'text-end', id: 'answer' }
+      if (output) {
+        yield { type: 'text-start', id: 'answer' }
+        yield { type: 'text-delta', id: 'answer', text: output.slice(0, 3) }
+        yield { type: 'text-delta', id: 'answer', text: output.slice(3) }
+        yield { type: 'text-end', id: 'answer' }
+      }
       if (output === 'partial') yield { type: 'error', error: '404 upstream error' }
       yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
     })
@@ -771,17 +773,19 @@ describe('local project and bot coordinators', () => {
       return { result, chunks: turn.stream.snapshotChunks() }
     }
     expect(JSON.stringify((await report()).chunks)).toContain(output)
-    expect(inputs[0]).toContain('NO_REPLY')
+    expect(inputs[0]).toContain('end the turn without writing anything')
+    expect(inputs[0]).toContain('[[NO_REPLY]]')
     expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', chatId: parent, agentId: bot.id, body: output, title: 'Monitor' }])
     expect(store.wakes.recentHeartbeatNotices(parent)).toMatchObject([{ text: output }])
     await getSessionManager().destroy(parent, 'rebuild')
-    output = 'NO_REPLY'
-    const quiet = await report()
+    for (output of ['', '[[NO_REPLY]]', 'NO_REPLY', 'NO_REPLY残\n']) {
+      const quiet = await report()
+      expect(quiet.chunks).toEqual([])
+      expect(quiet.result.message).toBeUndefined()
+      expect(quiet.result.status).toBe('completed')
+    }
     expect(inputs[1]).toContain('Already told the user')
     expect(inputs[1]).toContain('Reconnect PostHog')
-    expect(quiet.chunks).toEqual([])
-    expect(quiet.result.message).toBeUndefined()
-    expect(quiet.result.status).toBe('completed')
     output = 'partial'
     const failed = await report()
     expect(failed.chunks).toEqual([])

@@ -226,6 +226,32 @@ test('renders branded chat links with short or authored labels and the original 
   expect(container.querySelector('code')?.textContent).toBe(issue)
 })
 
+test('ends bare links before Chinese punctuation and keeps surrounding Markdown intact', async () => {
+  const pr = 'https://github.com/nickqiaoo/Operon/pull/25'
+  const linear = 'https://linear.app/example/issue/eng-123/fix-login'
+  const other = 'https://example.org/report?q=abc&v=2#results'
+  const authored = 'https://example.org/wiki/Operon（软件）'
+  const example = '**' + pr + '**（示例）'
+  const source = [
+    '发版 PR 已开：**' + pr + '**（`release/1.7.6` → `main`）。还没有正式发布。',
+    '**' + linear + '**，详见 ' + other + '（报告）。',
+    '[Wiki](' + authored + ')。',
+    '`' + example + '`',
+    fence + 'md\n' + example + '\n' + fence,
+  ].join('\n\n')
+  await act(async () => root.render(<MessageResponse>{source}</MessageResponse>))
+  await expect.poll(() => container.querySelectorAll('a').length).toBe(4)
+  const links = Array.from(container.querySelectorAll('a'))
+  expect(links.map(link => link.href)).toEqual([pr, linear, other, encodeURI(authored)])
+  expect(links.map(link => link.textContent)).toEqual(['PR #25', 'ENG-123', other, 'Wiki'])
+  expect(container.querySelectorAll('strong a svg')).toHaveLength(2)
+  const first = container.querySelector('p')!
+  expect(first.textContent).toBe('发版 PR 已开：PR #25（release/1.7.6 → main）。还没有正式发布。')
+  expect(Array.from(first.querySelectorAll('code'), code => code.textContent)).toEqual(['release/1.7.6', 'main'])
+  expect(container.querySelectorAll('p code')[2].textContent).toBe(example)
+  expect(container.querySelector('pre')?.textContent?.trim()).toBe(example)
+})
+
 test('renders an actionable branded Open Artifacts link with its artboard target', async () => {
   const url = 'operon://plugins/open-artifacts/app/ShowArtifact?path=/a/art_123#artboard-main'
   await act(async () => root.render(<MessageResponse>{'[查看海报](' + url + ')'}</MessageResponse>))

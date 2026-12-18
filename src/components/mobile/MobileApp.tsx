@@ -5,7 +5,7 @@ import { useIntl } from "react-intl"
 import { hasNativeHeaderBar, NativeShell, nativePlatform, nativeTopBarTakesSpace, type NativeMenuNode, type NativeTopBarHeader } from "@/lib/native"
 import { observeIosKeyboard } from "@/lib/ios-keyboard"
 import { useNativeShellFullscreenCount, useNativeShellOverlayCount } from "@/hooks/useNativeShellOverlay"
-import { dispatchBack, useAndroidBackButton } from "@/hooks/useAndroidBackButton"
+import { dispatchBack, useBackHandler, useAndroidBackButton, useMobileSwipeBack } from "@/hooks/useAndroidBackButton"
 import { useNativePushNotifications } from "@/hooks/useNativePushNotifications"
 import { ArrowLeft, FolderOpen } from "lucide-react"
 import { useActiveConversations } from "@/components/active/ActiveConversations"
@@ -253,6 +253,13 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   }, [intl, selectedSpec, machineTrees, thisMachineLabel, refreshMachineTrees, openWebContextSheet])
 
   useInboxStream()
+  useMobileSwipeBack()
+  useBackHandler(!!extra || !!board?.logicalProjectId, () => {
+    if (extra) setExtra(null)
+    else if (board?.logicalProjectId) useNavigationStore.getState().showMain({
+      kind: "project", logicalProjectId: board.logicalProjectId, nodeId: board.nodeId,
+    })
+  }, { fallback: true })
   // Last resorts, after every screen has had its turn: close the context
   // sheet, then fall back to Focus, and only then let back exit the app.
   useAndroidBackButton(() => {
@@ -263,11 +270,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
     if (switcherOpen) {
       setSwitcherOpen(false)
-      return true
-    }
-    if (extra) { setExtra(null); return true }
-    if (board?.logicalProjectId) {
-      useNavigationStore.getState().showMain({ kind: "project", logicalProjectId: board.logicalProjectId, nodeId: board.nodeId })
       return true
     }
     if (tab !== "focus" || board) {

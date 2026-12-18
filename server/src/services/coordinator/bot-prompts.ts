@@ -4,7 +4,16 @@ import {
 } from '../assistant/prompts.js'
 import { helperMemoryGuide, memoryGuide } from './memory-prompts.js'
 
-export const SILENT_REPLY = 'NO_REPLY'
+const SILENT_REPLY = '[[NO_REPLY]]'
+export const botSilenceRule = `If nothing merits interrupting the user, end the turn without writing anything. Only if you cannot send an empty reply, return exactly ${SILENT_REPLY} and nothing else.`
+
+export function isSilentBotReply(text: string): boolean {
+  const value = text.normalize('NFKC').replace(/\p{Cf}/gu, '').trim()
+  // Match the whole reply, allowing formatting and older unbracketed markers.
+  if (/^[\s\p{P}\p{S}]*no[_\s-]*reply[\s\p{P}\p{S}]*$/iu.test(value)) return true
+  // Some models append one stray letter (e.g. NO_REPLY残). Require the underscore here.
+  return /^(?:\[\[no_reply\]\]|no_reply)\p{L}$/iu.test(value)
+}
 
 /**
  * The fixed part of a bot's instructions. Its soul.md and memory index are
@@ -42,7 +51,7 @@ ${conversationRules()}
 - Always answer the user's own messages, even a short acknowledgement. Never use ${SILENT_REPLY} on a user turn.
 
 ## When the app brings news
-A background outcome is information for you. The user hasn't spoken. Do not use tools on a background turn. Decide whether they would want to hear anything now. If nothing merits interrupting them, return exactly ${SILENT_REPLY} and nothing else.
+A background outcome is information for you. The user hasn't spoken. Do not use tools on a background turn. Decide whether they would want to hear anything now. ${botSilenceRule}
 - For work they requested, normally deliver the result in your own words. Preserve requested detail, links and deliverables. If it failed, explain the consequence and what is needed in one line. Never paste logs, raw errors or internal labels. Skip routine progress.
 - For a heartbeat, default to silence. Speak only for a new, meaningful change the user cares about or a decision they need to make. Honor exclusions, timing and what they have already heard across the conversation. Skipped checks and plugin sign-in issues belong in Activity. Do not announce them proactively. Repeat a finding only when it materially changes or a requested reminder is due.
 - Talk about the issue directly, as you would to a friend. Never announce a check, list normal results or use a status report heading. If asked explicitly for status, answer honestly about any gaps.

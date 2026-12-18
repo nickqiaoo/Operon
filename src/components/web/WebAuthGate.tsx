@@ -10,6 +10,7 @@ import { ConnectionStrip, DETAILED_GUIDE_URL } from './LandingIntro'
 import { hasNativeTabBar, isNativeApp, NativeShell } from '@/lib/native'
 import { MobileStartup } from '@/components/mobile/MobileStartup'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { useThemeStore, applyTheme } from '@/stores/theme-store'
 import {
@@ -80,6 +81,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
   const [pairingOther, setPairingOther] = useState<PairMachineRequest | null>(null)
   // The pairing card covers the app, native bars included.
   useNativeShellOverlay(pairingOther != null, { fullscreen: true })
+  useBackHandler(mobile && pairingOther != null, () => setPairingOther(null))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState(false)
   const theme = useThemeStore((s) => s.theme)

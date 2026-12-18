@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ArrowLeft, Users, ChevronDown, Hash, X } from 'lucide-react'
@@ -472,6 +473,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   // On a phone the thread is a full-screen overlay; the native iOS tab bar
   // would otherwise sit on top of it.
   useNativeShellOverlay(threadOpen)
+  useBackHandler(threadOpen, () => setThreadRootId(null))
 
   return (
     <div className="flex h-full min-h-0">
