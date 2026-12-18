@@ -66,6 +66,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
     // UIKit moves a snapshot of the entire conversation (including the native
     // composer and navigation bar). React paints the live list behind it.
     private var chatTarget: String?
+    private var hasSwipePreview = true
     private var edgePan: UIScreenEdgePanGestureRecognizer?
     private var swipeID: String?
     private var cover: UIView?
@@ -89,6 +90,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
                 self.clearSwipe()
                 self.chatTarget = target
             }
+            self.hasSwipePreview = call.getBool("preview") ?? true
             self.edgePan?.isEnabled = target != nil
             call.resolve()
         }
@@ -121,29 +123,44 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
         let distance = min(width, max(0, pan.translation(in: host).x))
         switch pan.state {
         case .began:
-            guard swipeID == nil, presenter?.presentedViewController == nil,
-                  let snapshot = host.snapshotView(afterScreenUpdates: false) else { return }
+            guard swipeID == nil, presenter?.presentedViewController == nil else { return }
             let id = UUID().uuidString
             let shield = UIView(frame: host.bounds)
             shield.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            snapshot.frame = shield.bounds
-            shield.addSubview(snapshot)
+            if hasSwipePreview {
+                guard let snapshot = host.snapshotView(afterScreenUpdates: false) else { return }
+                snapshot.frame = shield.bounds
+                shield.addSubview(snapshot)
+                foreground = snapshot
+                host.endEditing(true)
+            } else {
+                // The previous page may be unmounted. Give live edge feedback
+                // without changing navigation, focus or a draft until commit.
+                let arrow = UIImageView(image: UIImage(systemName: "chevron.left"))
+                arrow.contentMode = .center
+                arrow.backgroundColor = .secondarySystemBackground
+                arrow.tintColor = .label
+                arrow.layer.cornerRadius = 20
+                arrow.frame = CGRect(x: -40, y: pan.location(in: host).y - 20, width: 40, height: 40)
+                shield.addSubview(arrow)
+                foreground = arrow
+            }
             host.addSubview(shield)
-            host.endEditing(true)
-            foreground = snapshot
             cover = shield
             swipeID = id
             notifyListeners("chatSwipe", data: ["id": target, "gesture": id, "phase": "begin"])
         case .changed:
-            foreground?.transform = CGAffineTransform(translationX: distance, y: 0)
+            let offset = hasSwipePreview ? distance : min(60, distance * 0.75)
+            foreground?.transform = CGAffineTransform(translationX: offset, y: 0)
         case .ended, .cancelled, .failed:
-            guard let snapshot = foreground, let id = swipeID else { return }
+            guard let moving = foreground, let id = swipeID else { return }
             let velocity = pan.velocity(in: host).x
             let commit = pan.state == .ended && velocity > -250 &&
                 (distance > width * 0.5 || (distance > 20 && velocity > 550))
-            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2,
+            let destination = commit && hasSwipePreview ? width : 0
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : (hasSwipePreview ? 0.2 : 0.1),
                            delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-                snapshot.transform = CGAffineTransform(translationX: commit ? width : 0, y: 0)
+                moving.transform = CGAffineTransform(translationX: destination, y: 0)
             } completion: { [weak self] _ in
                 guard let self, self.swipeID == id else { return }
                 self.notifyListeners("chatSwipe", data: ["id": target, "gesture": id, "phase": commit ? "commit" : "cancel"])

@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRight, FileText, NotebookText, Plus, X } from "lucide-react"
@@ -32,6 +33,7 @@ export function MemoryEditor({ chatId, nodeId, readOnly = false, projectName, bo
   const [error, setError] = useState<string>()
   const close = () => { if (!saving) setOpen(false) }
   const { shown, active } = useDrawer(open ? true : null, close)
+  useBackHandler(open && (snapshot != null || newFile != null), () => { if (!saving) showFiles() })
   const files = query.data?.topics ?? []
   const duplicate = newFile !== undefined && files.includes(newFile)
   const canCreate = !!newFile && MEMORY_FILE_NAME.test(newFile) && !duplicate

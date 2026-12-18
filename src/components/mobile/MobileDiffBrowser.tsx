@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
 import { PatchDiff } from "@pierre/diffs/react"
@@ -276,6 +277,13 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     })
   }, [files])
 
+  const closeFile = () => {
+    openSeq.current++
+    setSelectedPath(null)
+    setDiff("")
+    setDiffError(null)
+  }
+  useBackHandler(viewMode !== "stacked" && !!selectedFile, closeFile)
   if (viewMode !== "stacked" && selectedFile) {
     return (
       <div className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: contentBottom }}>
@@ -283,11 +291,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
         <div className="flex h-11 items-center px-2">
           <button
             type="button"
-            onClick={() => {
-              setSelectedPath(null)
-              setDiff("")
-              setDiffError(null)
-            }}
+            onClick={closeFile}
             aria-label="Back"
             className="flex shrink-0 items-center rounded-md px-2 py-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground"
           >

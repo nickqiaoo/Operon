@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useState } from "react"
 import { defineMessages, useIntl } from "react-intl"
+import { useNavigationStore } from "@/stores/navigation-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { switchPanelOwner } from "@/stores/workspace-sync"
 import { Activity, ArrowLeft, Ellipsis, MessagesSquare } from "lucide-react"
@@ -39,13 +40,19 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat }:
   const native = !!useContext(MobileHeaderContext)?.nativeRootHeaders
   const offset = useMobileContentOffset()
   const [menu, setMenu] = useState(false)
-  const inThread = useCoordinatorUiStore(s => !!s.embeddedThreadTabId)
+  const [previewingThreads, setPreviewingThreads] = useState(false)
+  const inThread = useCoordinatorUiStore(s => !!s.embeddedThreadTabId) && !previewingThreads
   const items = project ? projectSections : botSections
   const top = useMobileTopInset()
   const back = () => {
     if (menu) setMenu(false)
     else if (section) setSection(undefined)
-    else onBack()
+    else {
+      const nav = useNavigationStore.getState()
+      const main = nav.main
+      if ((main.kind === "project" || main.kind === "bot") && main.thread) nav.showMain({ ...main, thread: undefined })
+      else onBack()
+    }
   }
   useBackHandler(true, back)
   const select = (next: CoordinatorTab) => {
@@ -57,7 +64,7 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat }:
   const title = section ? intl.formatMessage(sections[section]) : identity?.title ?? (project ? "Project" : "Bot")
   const Page = project ? LogicalProjectPage : BotHomePage
   return <CoordinatorPanelProvider>
-    <PhonePanels.Provider value={{ section, select, keyboardOpen, setTitle, native, contentOffset: native ? offset : undefined }}>
+    <PhonePanels.Provider value={{ section, select, keyboardOpen, setTitle, native, previewingThreads, setPreviewingThreads, contentOffset: native ? offset : undefined }}>
       <div className="flex h-full min-h-0 flex-col" style={{ paddingTop: native ? undefined : top }}>
         {!(section && inThread) && (native ? <MobileHeader
           navigation={{ title, subtitle: section ? identity?.title : identity?.subtitle, onBack: back }}

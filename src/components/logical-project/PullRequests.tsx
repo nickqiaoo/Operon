@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { Loading } from "@/components/ui/load-state"
 import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
@@ -76,6 +77,8 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   const intl = useIntl()
   const [search, setSearch] = useState("")
   const rows = collectPulls(items)
+  const phone = usePhonePanels()
+  useBackHandler(!!phone && !!target, () => onSelect())
   const item = target && items.find(i => i.linkId === target.linkId)
   const machine = machines.find(m => m.nodeId === item?.chat.nodeId)
   // Read-only fallback for archived or unavailable conversations, and phone diffs.
@@ -201,6 +204,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
     if ((open || expanded) && latest > (pr?.fetchedAt ?? 0)) void refetch()
   }, [open, expanded, latest, pr?.fetchedAt, refetch])
   const [mobileDiff, setMobileDiff] = useState(false)
+  useBackHandler(mobileDiff, () => setMobileDiff(false))
   const source = snapshot && { chatId: id, linkId, nodeId: node, url, head: snapshot.headRefOid, base: snapshot.baseRefOid }
   const review = () => {
     if (!source) return

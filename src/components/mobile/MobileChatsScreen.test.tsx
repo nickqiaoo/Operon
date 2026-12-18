@@ -5,7 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { IntlProvider } from "react-intl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { queryClient } from "@/lib/query-client"
-import { dispatchBack } from "@/hooks/useAndroidBackButton"
+import { dispatchBack, useBackHandler, useMobileSwipeBack } from "@/hooks/useAndroidBackButton"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { providerKeys } from "@/lib/provider-queries"
 import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScreen"
@@ -59,9 +59,19 @@ vi.mock("@/lib/spec-queries", () => ({ specKeys: {} }))
 vi.mock("@/components/editor/ChatPanel", () => ({ ChatPanel: () => <textarea aria-label="Draft" /> }))
 vi.mock("@/components/editor/components/ModelSelectorPanel", () => ({ ProviderIcon: () => null }))
 vi.mock("./MobileSpecChatsList", () => ({ MobileSpecChatsList: () => null }))
-vi.mock("./MobileSheet", () => ({ MobileSheet: ({ open, children }: { open: boolean; children: ReactNode }) => open ? children : null }))
+vi.mock("./MobileSheet", () => ({
+  MobileSheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+    useBackHandler(open, onClose)
+    return open ? children : null
+  },
+}))
 vi.mock("./MobileHeader", () => ({ MobileHeader: () => null, useMobileContentBottom: () => "0px", useMobileContentOffset: () => "0px" }))
 vi.mock("./PullToRefresh", () => ({ PullToRefresh: ({ children }: { children: ReactNode }) => children }))
+
+function SwipeBridge() {
+  useMobileSwipeBack()
+  return null
+}
 
 let root: Root
 let container: HTMLDivElement
@@ -151,6 +161,7 @@ it("reveals the existing list, preserves the chat on cancellation, and leaves on
   fixtures.editor.tabs = [{ id: "chat:1", type: "chat", title: "First chat", chatId: 1 }]
   await act(async () => root.render(
     <QueryClientProvider client={queryClient}>
+      <SwipeBridge />
       <IntlProvider locale="en"><MobileChatsScreen onOpenSpecChat={() => {}} /></IntlProvider>
     </QueryClientProvider>,
   ))
@@ -161,7 +172,7 @@ it("reveals the existing list, preserves the chat on cancellation, and leaves on
   const swipe = async (gesture: string, phase: "begin" | "cancel" | "commit") => {
     await act(async () => fixtures.swipe?.({ id: "chat:1", gesture, phase }))
   }
-  expect(fixtures.setChatSwipeTarget).toHaveBeenCalledWith({ id: "chat:1" })
+  expect(fixtures.setChatSwipeTarget).toHaveBeenCalledWith({ id: "chat:1", preview: true })
   await swipe("first", "begin")
   expect(row.closest("[inert]")).toBeNull()
   expect(draft.closest("[inert]")).not.toBeNull()
@@ -241,6 +252,7 @@ it("previews Focus instead of Chats throughout a swipe, preserves the draft on c
   const back = vi.fn()
   await act(async () => root.render(
     <QueryClientProvider client={queryClient}>
+      <SwipeBridge />
       <IntlProvider locale="en">
         <MobileChatsScreen initialChatTabId={id} onOpenSpecChat={() => {}} onPreviewFocus={preview} onChatBack={back} />
       </IntlProvider>

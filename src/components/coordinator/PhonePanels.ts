@@ -8,6 +8,8 @@ export const PhonePanels = createContext<{
   select: (section: CoordinatorTab) => void
   setTitle: (title?: PhoneTitle) => void
   native: boolean
+  previewingThreads: boolean
+  setPreviewingThreads: (show: boolean) => void
   contentOffset?: string
   keyboardOpen: boolean
 } | null>(null)

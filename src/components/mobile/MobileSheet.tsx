@@ -1,3 +1,4 @@
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
@@ -61,6 +62,7 @@ export function MobileSheet(props: MobileSheetProps) {
   // The iOS tab bar is a native view above the web page; it must step aside
   // for the sheet or it would float over it.
   useNativeShellOverlay(open)
+  useBackHandler(open, onClose)
   // A flick that closes the sheet hands its speed to the exit animation.
   const [exitVelocity, setExitVelocity] = useState(0)
 

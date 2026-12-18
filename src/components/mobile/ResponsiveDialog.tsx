@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 
 /**
@@ -18,7 +17,6 @@ export function ResponsiveDialog({ open, onClose, className, flush, children }: 
   children: ReactNode
 }) {
   const mobile = useIsMobileShell()
-  useBackHandler(mobile && open, onClose)
   if (mobile) {
     return (
       <MobileSheet open={open} onClose={onClose} showClose={false} titleInBody

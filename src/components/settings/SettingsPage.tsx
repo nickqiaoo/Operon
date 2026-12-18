@@ -1,4 +1,5 @@
 declare const __ENABLE_MEMORY__: boolean
+import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { FileText, Keyboard, Bell, Bot, CircleHelp, ExternalLink } from "lucide-react"
 import { openExternalUrl } from "@/lib/open-external"
 import { SpecIcon } from "@/components/icons/SpecIcon"
@@ -70,6 +71,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
     // pane (the in-pane back button returns to the list). Ignored at md+, where
     // both panes always show. A deep link lands straight on its pane.
     const [mobileDetail, setMobileDetail] = useState(initialTab != null)
+    useBackHandler(mobileDetail, () => setMobileDetail(false))
     const intl = useIntl()
     const target = useMachineTarget()
     const projects = useProjectStore(s => projectsOn(s, target.nodeId))

@@ -31,7 +31,6 @@ import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { openExternalUrl } from '@/lib/open-external'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
-import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -186,7 +185,6 @@ export function TaskDetailView({
   const intl = useIntl()
   const mobile = useIsMobileShell()
   const [actionsOpen, setActionsOpen] = useState(false)
-  useBackHandler(mobile && actionsOpen, () => setActionsOpen(false))
   const nodeId = useChatNodeId()
   const scopedStore = useContext(TaskStoreContext)
   const localChannel = useChannelStore((s) =>

@@ -6,6 +6,8 @@ import { expect, it, vi } from "vitest"
 import { usePhoneTitle } from "@/components/coordinator/PhonePanels"
 import { MobileHeaderContext, type MobileHeaderShell } from "./MobileHeader"
 import { MobileCoordinator } from "./MobileCoordinator"
+import { useNavigationStore } from "@/stores/navigation-store"
+import { dispatchBack } from "@/hooks/useAndroidBackButton"
 
 vi.mock("@/stores/workspace-sync", () => ({ switchPanelOwner: vi.fn() }))
 vi.mock("@/stores/coordinator-ui-store", () => ({ useCoordinatorUiStore: () => false }))
@@ -51,9 +53,15 @@ it.each([
     await act(async () => header().menu?.onSelect(details))
     expect(container.textContent).toBe(details)
     await act(async () => header().navigation?.onBack())
-    header().navigation?.onBack()
+    const owner = project ? { kind: "project", logicalProjectId: "test" } as const : { kind: "bot", botId: 7 } as const
+    useNavigationStore.getState().showMain({ ...owner, thread: { chatId: 9, title: "Worker" } })
+    expect(dispatchBack()).toBe(true)
+    expect(useNavigationStore.getState().main).toEqual(owner)
+    expect(onBack).not.toHaveBeenCalled()
+    expect(dispatchBack()).toBe(true)
     expect(onBack).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())
+    useNavigationStore.getState().showWorkbench()
   }
 })

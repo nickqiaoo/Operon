@@ -38,7 +38,8 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
   onOpenChat: OpenChat
 }) {
   const intl = useIntl()
-  const offset = usePhonePanels()?.contentOffset
+  const phone = usePhonePanels()
+  const offset = phone?.contentOffset
   const selectedChat = useStore(selection, s => s.chat)
   const onSelect = (chat?: WireChatRef) => selection.setState({ chat })
   const attempts = useThreadAttempts(s => s.attempts).filter(a => a.projectId === project.logicalProjectId && a.remoteHost === remoteHost && sameChat(a.host, project.coordinatorRef))
@@ -65,7 +66,7 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
   const viaPull = !!pullTarget?.url && selected?.linkId === pullTarget.linkId
   return (
     <>
-      {selected && <ProjectThread key={chatKey(selected.chat)} item={selected} dispatched={dispatched(selected)}
+      {selected && <ProjectThread key={chatKey(selected.chat)} item={selected} dispatched={dispatched(selected)} backToList={!viaPull}
         nodeId={machine?.remoteId} useHostFolder={selected.chat.nodeId === project.coordinatorRef.nodeId}
         machine={machine?.label} task={{ project, remoteHost }}
         composerHeader={selected.linkId && selected.pulls?.length ? (
@@ -73,7 +74,7 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
             parent={project.coordinatorRef.chatId} host={remoteHost} url={viaPull ? pullTarget.url : undefined} />
         ) : null}
         onBack={() => { onSelect(); if (viaPull) onBackToPulls?.() }} onExpand={() => expand(selected)} />}
-      <div className={selected ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+      <div className={selected && !phone?.previewingThreads ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y py-2" data-testid="project-overview"
           style={offset ? { paddingTop: `calc(${offset} + 0.5rem)` } : undefined}>
           {attempts.map(attempt => (
