@@ -132,6 +132,12 @@ describe('resolveMcpServersForSession', () => {
     )
   })
 
+  it('mounts only channel messaging for a channel without a repository', () => {
+    const servers = resolveMcpServersForSession('codex', { chatId: 42, agentId: 1, channelId: 5 })
+    expect(servers?.workspace_chat).toMatchObject({ url: expect.stringContaining('sessionChatId=42&agentId=1&channelId=5') })
+    expect(servers?.taskboard).toBeUndefined()
+  })
+
   it('mounts operonrepl for Codex without adding a conflicting node_repl entry', () => {
     const servers = resolveMcpServersForSession('codex', {
       chatId: 42,

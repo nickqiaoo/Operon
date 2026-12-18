@@ -63,7 +63,7 @@ import { TaskWorkspaceLabel, TaskWorkspaceSelect, useWorkspaceName } from './Tas
 import { SubtaskProposalCard, readProposal } from './SubtaskProposalCard'
 import type { Agent, AgentSession } from '@/types/channel'
 import type { LinearPublishOptions } from '@/types/integrations'
-import { AgentManageDialog } from '@/components/channel/AgentManageDialog'
+import { useNavigationStore } from '@/stores/navigation-store'
 import { cn } from '@/lib/utils'
 import { toastTaskError } from './task-error-toast'
 import type { SpecChatRef } from '@shared/spec'
@@ -226,7 +226,6 @@ export function TaskDetailView({
   const workspaceName = useWorkspaceName(detail.workspaceId)
   // The Workspace row opens the workspace itself; a spec and its tickets have no such row.
   const hasWorkspaceRow = detail.specStage == null && detail.ticketState == null
-  const [manageAgents, setManageAgents] = useState(false)
   const isArchived = detail.archivedAt != null
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(detail.title)
@@ -360,7 +359,7 @@ export function TaskDetailView({
           value={detail.assignedAgentId ? String(detail.assignedAgentId) : 'unassigned'}
           onValueChange={(v) => {
             // The last item is a way to the agents, not one of them.
-            if (v === MANAGE_AGENTS) return setManageAgents(true)
+            if (v === MANAGE_AGENTS) return useNavigationStore.getState().showMain({ kind: 'bots' })
             updateDetail({
               assignedAgentId: v === 'unassigned' ? null : Number(v),
             })
@@ -386,12 +385,11 @@ export function TaskDetailView({
               <SelectSeparator />
               <SelectItem value={MANAGE_AGENTS} className="text-muted-foreground">
                 <Settings2 className="h-3.5 w-3.5" />
-                <FormattedMessage id="task.detail.manageAgents" defaultMessage="Manage agents…" />
+                <FormattedMessage id="task.detail.manageAgents" defaultMessage="Manage bots…" />
               </SelectItem>
             </>}
           </SelectContent>
         </Select>
-        {manageAgents && <AgentManageDialog open onClose={() => setManageAgents(false)} />}
         {/* The agent's session in the task worktree (not a channel session of
             the same agent). Absent until dispatched. */}
         {detail.specStage == null && detail.assignedAgentId && detail.executionStatus && (

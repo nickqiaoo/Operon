@@ -9,6 +9,7 @@ export const PhonePanels = createContext<{
   setTitle: (title?: PhoneTitle) => void
   native: boolean
   previewingThreads: boolean
+  previewingHome?: boolean
   setPreviewingThreads: (show: boolean) => void
   contentOffset?: string
   keyboardOpen: boolean

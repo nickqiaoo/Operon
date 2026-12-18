@@ -21,6 +21,7 @@ import { ProjectMachineSelect } from "./ProjectMachineSelect"
 import { cn } from "@/lib/utils"
 
 const ROOT = "root"
+const SEPARATE = "separate"
 const AGENT = "agent"
 
 /**
@@ -73,7 +74,7 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
     setAgent(machines.find(m => m.nodeId === next)?.remoteId ? { providerId: "", model: "" } : defaultAgentModel())
   }
   const canSubmit = prompt.trim().length > 0 && !saving && hostOnline && !!machine?.repositoriesAvailable && !machine.repositoriesPending &&
-    (inWorkspace || (nodeId === host && place === ROOT)) &&
+    (inWorkspace || (nodeId === host && (place === ROOT || place === SEPARATE))) &&
     (assignee === AGENT ? !!agent.providerId && !!agent.model : linkedBots.some(bot => String(bot.id) === assignee))
 
   const submit = async () => {
@@ -85,6 +86,7 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
         ? { kind: "workspace", nodeId, workspaceId: Number(place) }
         : { kind: "root", nodeId, coordinatorChatId: project.coordinatorRef.chatId },
       worktree: inWorkspace && newWorktree ? "new" : "shared",
+      ...(place === SEPARATE && { directory: "new" }),
       assignee: assignee === AGENT
         ? { kind: "provider", providerId: agent.providerId, model: agent.model }
         : { kind: "bot", nodeId, botId: Number(assignee) },
@@ -130,9 +132,10 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
           <div className="space-y-1.5">
             <span className={FIELD_LABEL}><FormattedMessage id="thread.new.where" defaultMessage="Works in" /></span>
             <Select key={nodeId} value={place} onValueChange={value => { setPlace(value); setNewWorktree(false) }}>
-              <SelectTrigger size="sm" className={FIELD_SELECT}><SelectValue placeholder="Choose a workspace" /></SelectTrigger>
+              <SelectTrigger aria-label={intl.formatMessage({ id: "thread.new.where", defaultMessage: "Works in" })} size="sm" className={FIELD_SELECT}><SelectValue placeholder="Choose a workspace" /></SelectTrigger>
               <SelectContent position="popper" sideOffset={6}>
                 {nodeId === host && <SelectItem value={ROOT}><ProjectMark id={project.logicalProjectId} className="size-4" /><FormattedMessage id="thread.new.projectFolder" defaultMessage="The project's own folder" /></SelectItem>}
+                {nodeId === host && <SelectItem value={SEPARATE}><FormattedMessage id="thread.new.emptyFolder" defaultMessage="New empty folder" /></SelectItem>}
                 {places.map((p) => <SelectItem key={p.id} value={String(p.id)}><FolderGit2 className="size-4" />{p.label}</SelectItem>)}
               </SelectContent>
             </Select>

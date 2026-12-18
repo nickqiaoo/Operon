@@ -1,5 +1,5 @@
 declare const __ENABLE_MEMORY__: boolean
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { FileText, Keyboard, Bell, Bot, CircleHelp, ExternalLink } from "lucide-react"
 import { openExternalUrl } from "@/lib/open-external"
 import { SpecIcon } from "@/components/icons/SpecIcon"
@@ -71,7 +71,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
     // pane (the in-pane back button returns to the list). Ignored at md+, where
     // both panes always show. A deep link lands straight on its pane.
     const [mobileDetail, setMobileDetail] = useState(initialTab != null)
-    useBackHandler(mobileDetail, () => setMobileDetail(false))
+    const previewList = usePageBack(mobileDetail, () => setMobileDetail(false))
     const intl = useIntl()
     const target = useMachineTarget()
     const projects = useProjectStore(s => projectsOn(s, target.nodeId))
@@ -168,7 +168,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             <div
                 className={cn(
                     "flex-col border-r border-border/60 bg-muted/10 md:flex md:w-64 md:flex-shrink-0",
-                    mobileDetail ? "hidden" : "flex w-full"
+                    mobileDetail && !previewList ? "hidden" : "flex w-full"
                 )}
                 style={{ paddingTop: "env(safe-area-inset-top)" }}
             >
@@ -257,7 +257,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             <div
                 className={cn(
                     "overflow-auto bg-background code-scrollbar md:block md:flex-1 md:scroll-fade-y",
-                    mobileDetail ? "block flex-1" : "hidden"
+                    mobileDetail && !previewList ? "block flex-1" : "hidden"
                 )}
             >
                 <div className="hidden h-10 drag-region shrink-0 md:block" />

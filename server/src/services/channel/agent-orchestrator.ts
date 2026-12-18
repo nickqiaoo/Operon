@@ -69,9 +69,7 @@ import {
   buildRecoveryPrompt,
   buildThreadSessionPrompt,
   buildThreadStartPrompt,
-  buildThreadWakePrompt,
   buildWakeUpPrompt,
-  FIRST_STARTUP_PROMPT,
   type WakeMessages,
 } from './agent-system-prompt.js'
 import { formatChannelMessage } from '../agent-comm/channel-message-format.js'
@@ -147,15 +145,6 @@ export function initOrchestrator(storage: Storage): void {
   })
 }
 
-// ---- Binding lifecycle ----
-
-/**
- * Look up the (agent × channel) binding, creating it on first encounter.
- * Workspace is shared per-(agent, project) — multiple bindings of the same
- * agent in the same project point at the same workspace_id.
- */
-
-
 // ---- Core routing ----
 
 /**
@@ -215,77 +204,17 @@ async function deliverToChannelSessions(channelId: number, message: ChannelMessa
   }
 }
 
-// ---- Worktree lifecycle ----
-
-/**
- * Provision (or reuse) the agent's permanent worktree for this project,
- * returning the workspace_id. Called from message-router for offline
- * bindings that have no workspace_id yet.
- *
- * Reuses the workspace_id of any other (agent, project) binding when present.
- */
-const provisioning = new Map<string, Promise<number>>()
-function provisionChatWorkspace(agentId: number, projectId: number): Promise<number> {
-  const key = projectId + '/' + agentId
-  const existing = provisioning.get(key)
-  if (existing) return existing
-  const work = provisionWorkspace(agentId, projectId).finally(() => provisioning.delete(key))
-  provisioning.set(key, work)
-  return work
-}
-
-async function provisionWorkspace(agentId: number, projectId: number): Promise<number> {
-  const storage = _storage
-  if (!storage) throw new Error('Orchestrator not initialised')
-
-  // Reuse from any other binding of (agent, project) — there might already
-  // be a workspace registered in the workspaces table even if this binding
-  // didn't pick it up yet. Task bindings don't count: their workspace belongs to
-  // the task (its own throwaway worktree, or — in 'shared' mode — whichever
-  // workspace the user ran it in, often main), never the agent's permanent one.
-  // Reusing it put the agent's channel sessions straight into main.
-  const peers = storage.listScopedChats({ agentId, projectId }).filter((b) => b.scopeKind !== 'task')
-  const existingWs = peers.find((b) => b.workspaceId != null)?.workspaceId
-  if (existingWs != null) return existingWs
-
-  const workspace = await provisionAgentWorkspace(agentId, projectId)
-  return workspace.id
-}
-
-/**
- * Public alias for callers that want to ensure a worktree without going via
- * the message-router path (e.g. dispatchTask).
- */
-export async function ensureAgentWorktree(agentId: number, projectId: number): Promise<void> {
-  await provisionChatWorkspace(agentId, projectId)
-}
-
-/**
- * Create a git worktree + workspace row for an agent in a project, seeding
- * .agent-memory/ files. Idempotent at the git layer (reuses existing worktree
- * when the branch already exists), but every call registers a new workspace
- * row — callers must decide if they already have one.
- *
- * `suffix` disambiguates worktree path + branch when the same agent needs
- * multiple worktrees in the same project (e.g. one per IM channel, one per
- * task). Worktrees live under ~/.operon/worktrees/<projectId>-<repo>/ (see
- * worktree-paths.ts), not in the repo's sibling directory.
- *
- * `branchName` / `baseBranch` / `worktreeName` override the default per-agent
- * naming — used by spec ticket dispatch to put a change-scoped branch
- * (`operon/task-<N>`) cut off the spec's change branch into a change-scoped
- * worktree, so the branch belongs to the change, not the agent.
- */
-export async function provisionAgentWorkspace(
+// Only dispatched tasks that need a checkout enter this path.
+async function provisionTaskWorkspace(
   agentId: number,
   projectId: number,
   options: {
     suffix?: string
-    workspaceName?: string
+    workspaceName: string
     branchName?: string
     baseBranch?: string
     worktreeName?: string
-  } = {},
+  },
 ) {
   const storage = _storage
   if (!storage) throw new Error('Orchestrator not initialised')
@@ -311,13 +240,7 @@ export async function provisionAgentWorkspace(
   // worktree directory exists first.
   await fs.mkdir(path.dirname(worktreePath), { recursive: true })
 
-  // A worktree may already be checked out at this path — from a prior session, a
-  // restart, or an orphaned pointer left after its owning binding was deleted
-  // (the workspace is shared per-(agent, project), so losing the last binding
-  // that referenced it doesn't remove the git worktree). `git worktree add`
-  // refuses an already-registered path with a fatal "already exists", and the
-  // no-branch retry below would hit the same wall — so reuse it instead of
-  // recreating. Only add when this path isn't registered yet.
+  // Reuse a checkout left by an earlier dispatch of this task.
   const alreadyRegistered = (await worktreeList(repoPath)).some(
     (w) => path.resolve(w.path) === path.resolve(worktreePath),
   )
@@ -359,12 +282,12 @@ export async function provisionAgentWorkspace(
   const workspace =
     storage.listWorkspaces(projectId).find((w) => w.worktreePath === worktreePath) ??
     storage.createWorkspace(projectId, {
-      name: options.workspaceName ?? `${agent.name} (agent)`,
+      name: options.workspaceName,
       branchName,
       worktreePath,
     })
   console.log(
-    `[Orchestrator] provisionAgentWorkspace: agent=${agentId} project=${projectId} ` +
+    `[Orchestrator] provisionTaskWorkspace: agent=${agentId} project=${projectId} ` +
       `workspace=${workspace.id} path=${worktreePath}`,
   )
   return workspace
@@ -492,22 +415,6 @@ function latestUniqueImages(files: FileUIPart[]): FileUIPart[] {
 const THREAD_CONTEXT_MESSAGES = 8
 
 /**
- * Other running sessions of this agent in the same workspace — a thread session
- * shares its agent's workspace, so it is told who else may be changing files.
- */
-function busySiblings(storage: Storage, binding: ScopedChat): string[] {
-  if (binding.workspaceId == null) return []
-  return storage
-    .listScopedChats({ agentId: binding.agentId, status: 'active' })
-    .filter((b) => b.id !== binding.id && b.workspaceId === binding.workspaceId)
-    .map((b) => b.scopeKind === 'app'
-      ? `your channel session in ${b.scopeDisplayName ?? 'a channel'}`
-      : b.scopeKind === 'thread'
-        ? `your thread session ${b.scopeDisplayName ?? ''}`.trim()
-        : `your ${b.scopeKind} session ${b.scopeDisplayName ?? ''}`.trim())
-}
-
-/**
  * The prompt a thread session's turn starts with. Its first turn gets the
  * message it is under and the channel messages before it; later turns only
  * what is new in the thread.
@@ -520,12 +427,11 @@ function buildThreadTurnPrompt(
   const channelName = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
   const target = streamTarget(channelName, stream)
   const wake = collectWakeMessages(storage, binding, channelName)
-  const busy = busySiblings(storage, binding)
   if (binding.firstStartedAt != null) {
     const followUp = getFollowUps(storage, binding.id)
     const prompt = followUp > 0
       ? buildPeerFollowUpPrompt(target, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
-      : buildThreadWakePrompt(target, wake.messages, busy)
+      : buildWakeUpPrompt(target, wake.messages)
     return { prompt, batch: wake.batch, files: wake.files }
   }
   const excerpt = (m: ChannelMessage) => formatChannelMessage(
@@ -554,7 +460,6 @@ function buildThreadTurnPrompt(
     context,
     earlier,
     messages: wake.messages,
-    busy,
   })
   // The first turn also sees the images on the message the thread is under.
   const files = root ? latestUniqueImages([...wakeImages([root]), ...wake.files]) : wake.files
@@ -575,7 +480,7 @@ export function scopedTurnProfile(binding: ScopedChat) {
   // The persona travels as session instructions, re-derived on EVERY start (not
   // just first startup) — providers bake instructions at session creation and
   // resume does not restore a previous value.
-  let instructions = buildAgentSystemPrompt(agent)
+  let instructions = buildAgentSystemPrompt(agent, binding.scopeKind === 'task' ? 'task' : binding.projectId == null ? 'standalone' : 'channel')
   // A task that is visible on Linear / GitHub gets told how to talk there and
   // how code leaves the worktree (design.md §12).
   if (binding.scopeKind === 'task') {
@@ -591,6 +496,8 @@ export function scopedTurnProfile(binding: ScopedChat) {
   if (stream?.kind === 'thread') {
     const channelName = storage.getChannel(stream.channelId)?.name ?? String(stream.channelId)
     const ownerName = thread?.ownerAgentId != null ? storage.getAgent(thread.ownerAgentId)?.name ?? null : null
+    if (thread?.separateDirectory) instructions += '\nThis thread has a separate working directory. Use the current directory for its files.'
+    if (binding.workspaceId != null) instructions += '\nThis thread has its own Git worktree. Work in the current directory and preserve other participants’ changes.'
     instructions += `\n\n${buildThreadSessionPrompt({
       target: streamTarget(channelName, stream),
       channelName,
@@ -612,7 +519,7 @@ async function startScopedChat(
 ): Promise<number> {
   const storage = _storage
   if (!storage) throw new Error('Orchestrator not initialised')
-  if (binding.projectId == null) {
+  if (binding.scopeKind === 'task' && binding.projectId == null) {
     throw new Error(`binding ${binding.id} has no project_id — cannot start chat`)
   }
 
@@ -660,7 +567,7 @@ async function startScopedChat(
     },
   ]
 
-  emitProjectEvent(binding.projectId, {
+  if (binding.projectId != null) emitProjectEvent(binding.projectId, {
     type: 'agent_status',
     agentId: agent.id,
     projectId: binding.projectId,
@@ -705,7 +612,7 @@ async function startScopedChat(
     )
     storage.updateScopedChat(binding.id, { status: 'idle' })
     taskTurnStartedAt.delete(binding.id)
-    emitProjectEvent(binding.projectId, {
+    if (binding.projectId != null) emitProjectEvent(binding.projectId, {
       type: 'agent_status',
       agentId: agent.id,
       projectId: binding.projectId,
@@ -848,21 +755,16 @@ export async function wakeUpChatForRecovery(executionChatId: number): Promise<vo
   const channel = stream ? storage.getChannel(stream.channelId) : null
   if (!stream || !channel) return
 
-  let workspaceId = binding.workspaceId
-  if (workspaceId == null) {
-    workspaceId = await provisionChatWorkspace(binding.agentId, channel.projectId)
-    storage.updateScopedChat(binding.id, { workspaceId })
-  }
   storage.updateScopedChat(binding.id, { status: 'active' })
   // A thread session that never started gets its full first prompt instead.
   if (stream.kind === 'thread' && binding.firstStartedAt == null) {
     const turn = buildThreadTurnPrompt(storage, binding, stream)
-    await startScopedChat(binding, turn.prompt, workspaceId, true, turn.files, turn.batch)
+    await startScopedChat(binding, turn.prompt, binding.workspaceId, true, turn.files, turn.batch)
     storage.updateScopedChat(binding.id, { firstStartedAt: Date.now() })
     return
   }
   const wake = collectWakeMessages(storage, binding, channel.name)
-  await startScopedChat(binding, buildRecoveryPrompt(streamTarget(channel.name, stream), wake.messages), workspaceId, true, wake.files, wake.batch)
+  await startScopedChat(binding, buildRecoveryPrompt(streamTarget(channel.name, stream), wake.messages), binding.workspaceId, true, wake.files, wake.batch)
   storage.updateScopedChat(binding.id, { firstStartedAt: Date.now() })
 }
 
@@ -875,7 +777,7 @@ export async function wakeUpChatForRecovery(executionChatId: number): Promise<vo
 async function triggerAutoCompact(binding: ScopedChat): Promise<void> {
   const storage = _storage
   if (!storage) return
-  if (binding.firstStartedAt == null || binding.projectId == null) return
+  if (binding.firstStartedAt == null) return
 
   const agent = storage.getAgent(binding.agentId)
   if (!agent) return
@@ -1071,13 +973,13 @@ export async function dispatchProjectTask(
   const workspace = shared
     ? resolveSharedWorkspace(storage, task, options.workspaceId)
     : specParent
-    ? await provisionAgentWorkspace(assignedAgentId, task.projectId, {
+    ? await provisionTaskWorkspace(assignedAgentId, task.projectId, {
         workspaceName: `${agent.name} · task #${task.number}`,
         branchName: changeBranchName(task.number),
         baseBranch: specParent.branchName ?? undefined,
         worktreeName: `task-${task.number}`,
       })
-    : await provisionAgentWorkspace(assignedAgentId, task.projectId, {
+    : await provisionTaskWorkspace(assignedAgentId, task.projectId, {
         suffix: `task-${task.number}`,
         workspaceName: `${agent.name} · task #${task.number}`,
       })
@@ -1842,12 +1744,7 @@ const channelAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['app']),
   logTag: 'Orchestrator',
   buildInjectNotification: binding => buildStreamNotification(binding),
-  ensureWorkspace: (binding) => {
-    const projectId = binding.projectId
-    if (projectId == null) return Promise.resolve(null)
-    return provisionChatWorkspace(binding.agentId, projectId)
-  },
-  startChat: async (binding, workspaceId) => {
+  startChat: async (binding) => {
     const storage = _storage
     if (!storage) throw new Error('Orchestrator not initialised')
     const name = storage.getChannel(Number(binding.scopeKey))?.name ?? binding.scopeKey
@@ -1866,7 +1763,7 @@ const channelAdapter: ChatPlatformAdapter = {
     const prompt = followUp > 0
       ? buildPeerFollowUpPrompt(`#${name}`, wake.messages, followUp >= MAX_AGENT_FOLLOW_UPS)
       : buildWakeUpPrompt(`#${name}`, wake.messages)
-    return startScopedChat(binding, prompt, workspaceId, false, wake.files, wake.batch)
+    return startScopedChat(binding, prompt, null, false, wake.files, wake.batch)
   },
   getUnreadCount: (binding) => streamUnreadCount(binding),
   planRewake: (binding) => {
@@ -1919,29 +1816,19 @@ function postBreakerNotice(binding: ScopedChat, unreadCount: number): void {
 /**
  * Thread sessions ('thread' bindings): the same turn loop as a channel session,
  * on the thread's stream. The first turn starts from the thread's root and the
- * channel messages before it; the workspace is the one the binding was created
- * with (its agent's shared workspace).
+ * channel messages before it.
  */
 const threadAdapter: ChatPlatformAdapter = {
   scopeKinds: new Set(['thread']),
   logTag: 'Thread',
   buildInjectNotification: binding => buildStreamNotification(binding),
-  ensureWorkspace: (binding) => {
-    const projectId = binding.projectId
-    if (projectId == null) return Promise.resolve(null)
-    const channelSession = _storage?.listScopedChats({ scopeKind: 'app', agentId: binding.agentId, projectId })
-      .find((b) => b.workspaceId != null)
-    return channelSession?.workspaceId != null
-      ? Promise.resolve(channelSession.workspaceId)
-      : provisionChatWorkspace(binding.agentId, projectId)
-  },
-  startChat: async (binding, workspaceId) => {
+  startChat: async (binding) => {
     const storage = _storage
     if (!storage) throw new Error('Orchestrator not initialised')
     const stream = streamOfChat(storage, binding)
     if (stream?.kind !== 'thread') throw new Error(`binding ${binding.id} is not a thread session`)
     const turn = buildThreadTurnPrompt(storage, binding, stream)
-    const chatId = await startScopedChat(binding, turn.prompt, workspaceId, false, turn.files, turn.batch)
+    const chatId = await startScopedChat(binding, turn.prompt, binding.workspaceId, false, turn.files, turn.batch)
     return chatId
   },
   getUnreadCount: (binding) => streamUnreadCount(binding),
@@ -1977,7 +1864,3 @@ export async function handleScopedChatFinish(executionChatId: number): Promise<v
   const adapter = kind === 'task' ? taskFinishAdapter : kind === 'thread' ? threadAdapter : channelAdapter
   await driverHandleFinish(_storage, adapter, executionChatId)
 }
-
-// Re-export so unchanged callers compile — first-startup prompt constant is
-// referenced in agent-recovery.
-export { FIRST_STARTUP_PROMPT }

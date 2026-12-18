@@ -94,6 +94,14 @@ it.each([[undefined, "The project's own folder"], [42, "App / selected"]] as con
   },
 )
 
+it("offers a separate empty directory even without a local repository", async () => {
+  await act(async () => { useProjectStore.setState({ projectsLoaded: true, projects: [] }) })
+  await enter(select("Works in"))
+  await enter(option("New empty folder"))
+  expect(select("Works in").textContent).toContain("New empty folder")
+  expect(document.body.textContent).not.toContain("In a new worktree")
+})
+
 async function chooseAir() {
   await act(async () => {
     const prompt = document.querySelector("textarea")!

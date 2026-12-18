@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.7.7] - 2026-12-18
+
+### Added
+
+- Open and pin channels directly in the desktop sidebar. Resize the space above Repositories and scroll each section independently. A New activity button takes you to unread messages or pending requests below the fold without marking them as read.
+- Bot background tasks, channel threads, and project threads can share their parent’s working directory or start in a separate empty folder. Threads linked to a Git repository can also use a new worktree.
+
+### Changed
+
+- Manage bots in Bots and invite them to channels. Each bot has its own working directory for each channel, separate from its private conversations. Channels can also be created without a repository.
+- Existing channel and project conversations that used a repository checkout keep their transcripts. Their next model session starts in the new working directory. Existing files, branches, and uncommitted changes stay in the original checkout.
+- On phones, Chats remembers your choice of Dev chats or Channels. Search, pin, archive, and restore channels there. Board now focuses on tasks.
+- Updated the iOS TestFlight build to `1.0.8 (160)`.
+
+### Fixed
+
+- On phones, channel links in bot details open the right conversation. Tap Reply to open a thread, then swipe back to the channel and again to the list.
+- Local file links in Markdown replies now open when the model uses a `sandbox:` or `file://` URL.
+
 ## [1.7.6] - 2026-12-18
 
 ### Added

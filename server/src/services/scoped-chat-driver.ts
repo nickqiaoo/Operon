@@ -68,7 +68,7 @@ export interface ChatPlatformAdapter {
    * Provision / look up the workspace_id for an offline binding. Returns null
    * to skip the wake.
    */
-  ensureWorkspace(binding: ScopedChat): Promise<number | null>
+  ensureWorkspace?(binding: ScopedChat): Promise<number | null>
   /**
    * Start a turn in this Chat and return its id. Owns
    * system-prompt assembly, MCP tool wiring, drain start, and wake-prompt
@@ -100,13 +100,14 @@ export async function deliverScopedChat(
   adapter: ChatPlatformAdapter,
   binding: ScopedChat,
 ): Promise<void> {
+  const ensureWorkspace = adapter.ensureWorkspace
   await deliverToChat(
     storage,
     {
       binding,
       injectNotification: (count) => adapter.buildInjectNotification(binding, count),
       wakePrompt: '', // adapter.startChat owns prompt selection
-      ensureWorkspace: () => adapter.ensureWorkspace(binding),
+      ensureWorkspace: ensureWorkspace && (() => ensureWorkspace(binding)),
       startChat: (_prompt, workspaceId) => adapter.startChat(binding, workspaceId),
     },
     { logTag: adapter.logTag, debounceMs: DEBOUNCE_MS },
@@ -137,7 +138,7 @@ export async function handleScopedChatFinish(
 
   if (unreadCount > 0 && (adapter.planRewake?.(binding) ?? true)) {
     const workspaceId = binding.workspaceId
-    if (workspaceId == null) {
+    if (workspaceId == null && adapter.ensureWorkspace) {
       console.warn(
         `[${adapter.logTag}] handleScopedChatFinish: binding=${executionChatId} has unread but no workspace — idling`,
       )

@@ -61,28 +61,31 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
 })
 
-const DESTINATIONS = ['New chat', 'Board', 'Channels', 'Schedule', 'Plugins']
+const DESTINATIONS = ['New chat', 'Board', 'Schedule', 'Plugins']
 
 test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   const sidebar = page.getByTestId('sidebar')
   await expect(sidebar.getByRole('button', { name: 'Assistant', exact: true })).toHaveCount(0)
   const boxes = []
+  const navigation = sidebar.getByRole('navigation', { name: 'Workspace navigation' })
   for (const name of DESTINATIONS) {
-    const button = sidebar.getByRole('button', { name, exact: true })
+    const button = navigation.getByRole('button', { name, exact: true })
     // Named in the row itself: no tooltips to learn them from.
     await expect(button).toHaveText(name)
     boxes.push((await button.boundingBox())!)
   }
   expect(new Set(boxes.map(box => box.x)).size).toBe(1)
+  expect(new Set(boxes.slice(1).map((box, i) => box.y - boxes[i].y)).size).toBe(1)
   for (let index = 1; index < boxes.length; index++) expect(boxes[index].y).toBeGreaterThan(boxes[index - 1].y)
   const tree = (await page.getByTestId('project-tree').boundingBox())!
   expect(tree.y).toBeGreaterThan(boxes[boxes.length - 1].y)
   await expect(page.getByTestId('project-tree').getByText('Repositories', { exact: true })).toBeVisible()
-  // Projects and Bots are groups between the destinations and the repository tree.
-  for (const group of ['projects', 'bots']) {
+  let previous = boxes[boxes.length - 1].y
+  for (const group of ['projects', 'bots', 'channels']) {
     const heading = (await page.getByTestId(`sidebar-group-${group}-title`).boundingBox())!
-    expect(heading.y).toBeGreaterThan(boxes[boxes.length - 1].y)
+    expect(heading.y).toBeGreaterThan(previous)
+    previous = heading.y
     expect(heading.y).toBeLessThan(tree.y)
   }
   // A wide browser uses the desktop layout but has no Electron MCP App webview.
@@ -160,14 +163,136 @@ test('the Focus switch and chat search sit beside the app name', async ({ page }
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('Channels lists its channels in the page, beside the conversation', async ({ page }) => {
-  await page.getByTestId('sidebar').getByRole('button', { name: 'Channels', exact: true }).click()
+test('sidebar panes resize independently, remember the split and return unused space to repositories', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 680 })
+  const project = await seededProject(page)
+  const projects = Array.from({ length: 16 }, (_, i) => ({
+    ...project, id: i + 1, name: 'Repo ' + i, workspaces: i ? [] : project.workspaces,
+  }))
+  const channels = Array.from({ length: 14 }, (_, i) => ({
+    id: i + 1, projectId: null, name: 'room-' + i, description: '', createdAt: i,
+  }))
+  await page.route('**/api/projects?include=workspaces', route => route.fulfill({ json: { projects } }))
+  await page.route('**/api/channels', route => route.fulfill({ json: { channels } }))
+  await page.route('**/api/channels/unread', route => route.fulfill({ json: {
+    channels: channels.map(c => ({ channelId: c.id, unread: 1, threads: {} })),
+  } }))
+  await page.reload()
+
+  const sidebar = page.getByTestId('sidebar')
+  const separator = sidebar.getByRole('separator', { name: 'Resize sidebar sections' })
+  const panes = sidebar.locator('[data-slot="scroll-area-viewport"]')
+  const upper = panes.first()
+  const lower = panes.last()
+  const position = () => separator.evaluate(el => el.getBoundingClientRect().top)
+  await expect(upper).toContainText('room-0')
+  const hint = sidebar.getByRole('button', { name: 'New activity', exact: true })
+  await expect(hint).toBeVisible()
+  await upper.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect(hint).toHaveCount(0)
+  await expect(lower).toContainText('Repo 15')
+  const initial = await position()
+  const height = (pane: typeof upper) => pane.evaluate(el => el.clientHeight)
+  expect(await height(lower)).toBeGreaterThanOrEqual(await height(upper) * 0.68)
+  await upper.evaluate(el => { el.scrollTop = 80 })
+  await lower.evaluate(el => { el.scrollTop = 40 })
+  expect(await upper.evaluate(el => el.scrollTop)).toBe(80)
+  expect(await lower.evaluate(el => el.scrollTop)).toBe(40)
+  const rect = (await separator.boundingBox())!
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + rect.width / 2, rect.y - 60, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(position).toBeLessThan(initial - 50)
+  const resized = await position()
+  await page.reload()
+  await expect(upper).toContainText('room-0')
+  await expect.poll(position).toBeCloseTo(resized, 0)
+  await separator.dblclick()
+  await expect.poll(position).toBeCloseTo(initial, 0)
+  await sidebar.getByTestId('sidebar-group-channels-toggle').click()
+  await expect.poll(position).toBeLessThan(initial - 50)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  expect(await height(upper)).toBeLessThan(150)
+  expect(await height(lower)).toBeGreaterThan(400)
+})
+
+test('activity below the split scrolls only the upper pane without opening or reading the bot', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 680 })
+  const { agent } = await (await page.request.post(apiUrl + '/agents', {
+    data: { name: 'Scout', provider: 'fake', model: 'fake-1', instructions: '' },
+  })).json()
+  await page.reload()
+  const sidebar = page.getByTestId('sidebar')
+  const separator = sidebar.getByRole('separator', { name: 'Resize sidebar sections' })
+  const hint = sidebar.getByRole('button', { name: 'New activity', exact: true })
+  const bot = sidebar.getByTestId('sidebar-bot-' + agent.id)
+  const panes = sidebar.locator('[data-slot="scroll-area-viewport"]')
+  await expect(bot).toBeVisible()
+  await separator.press('Home')
+  await expect(bot).not.toBeInViewport({ ratio: 0.5 })
+  await expect(hint).toHaveCount(0)
+  const notify = (unread: boolean) => page.evaluate(async ({ agentId, unread }) => {
+    const { queryClient } = await import('/src/lib/query-client.ts' as string)
+    queryClient.setQueryData(['inbox', 'unread'], unread ? [{
+      id: 98, agentId, kind: 'bot_message', title: 'Scout', body: 'Ready', severity: 'info', createdAt: Date.now(),
+    }] : [])
+  }, { agentId: agent.id, unread })
+  await notify(true)
+  await expect(hint).toBeVisible()
+  await notify(false)
+  await expect(hint).toHaveCount(0)
+  await notify(true)
+  await hint.click()
+  await expect(bot).toBeInViewport({ ratio: 0.95 })
+  await expect(hint).toHaveCount(0)
+  await expect(bot).not.toHaveAttribute('aria-current', 'page')
+  await expect(bot.getByRole('img', { name: 'Unread' })).toBeVisible()
+  expect(await panes.last().evaluate(el => el.scrollTop)).toBe(0)
+  await panes.first().evaluate(el => { el.scrollTop = 0 })
+  await expect(hint).toBeVisible()
+  await separator.press('End')
+  await expect(hint).toHaveCount(0)
+})
+
+test('Channels opens a conversation directly and keeps its searchable directory separate', async ({ page }) => {
+  const group = page.getByRole('region', { name: 'Channels', exact: true })
   const list = page.getByTestId('channel-list')
+  const row = (name: string) => group.getByRole('button', { name, exact: true })
+  for (const name of ['design', 'docs', 'planning', 'release']) {
+    await row('New channel').click()
+    await page.getByPlaceholder('channel-name').fill(name)
+    await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    await expect(row(name)).toHaveAttribute('aria-current', 'page')
+  }
+  await expect(row('design')).toHaveCount(0)
+  await row('View all').click()
+  await list.getByRole('searchbox').fill('#des')
+  await expect(list.getByText('release', { exact: true })).toHaveCount(0)
+  await list.getByText('design', { exact: true }).click()
+  await expect(row('design')).toHaveAttribute('aria-current', 'page')
+  await expect(list).toHaveCount(0)
+  await row('design').hover()
+  await row('Pin to sidebar').last().click()
+  await row('release').click()
+  await expect(page.getByRole('heading', { name: 'release' })).toBeVisible()
+  await expect(page.getByPlaceholder(/Message this channel/)).toBeVisible()
+  await expect(row('design')).toBeVisible()
+  await page.waitForTimeout(100) // Navigation history groups changes within 50 ms.
+  await page.getByTestId('navigate-back').click()
+  await expect(page.getByRole('heading', { name: 'design' })).toBeVisible()
+  await page.getByTestId('navigate-forward').click()
+  await expect(page.getByRole('heading', { name: 'release' })).toBeVisible()
+  await row('Hide Channels').click()
+  await page.reload()
+  await expect(row('design')).toHaveCount(0)
+  await row('Show Channels').click()
+  await expect(row('Unpin from sidebar')).toHaveCount(1)
+  await row('design').click()
+  await expect(page.getByRole('heading', { name: 'design' })).toBeVisible()
+  await row('Channels').click()
   await expect(list).toBeVisible()
-  const listBox = (await list.boundingBox())!
-  const sidebarBox = (await page.getByTestId('left-sidebar').boundingBox())!
-  expect(listBox.x).toBeGreaterThanOrEqual(sidebarBox.x + sidebarBox.width)
-  await expect(page.getByText('Pick a channel', { exact: true })).toBeVisible()
 })
 
 test('Schedule lists its tasks in the page, and a task leads back to the list', async ({ page }) => {

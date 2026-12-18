@@ -3,77 +3,73 @@ import { useMemo, useState } from 'react'
 import { useQuery } from "@tanstack/react-query"
 import { toast } from 'sonner'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { Archive, ArchiveRestore, ChevronRight, Folder, Hash, Plus } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Folder, Hash, Plus, Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { useScopedChannelStore } from '@/stores/channel-store'
+import { useChannelStore, useScopedChannelStore } from '@/stores/channel-store'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
-import { isChannelsView } from '@/stores/app-shell-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { channelProjectFilterKey, useProjectFilter } from '@/components/project/ProjectFilterSelect'
 import { attentionOf, hasUnread, useChannelUnreadMap } from '@/lib/channel-queries'
 import { UNREAD_CAP } from '@/types/channel'
 
+export function useLocalChannelList(enabled: boolean, refresh = false) {
+  const loadChannels = useChannelStore(s => s.loadChannels)
+  return useQuery({
+    queryKey: ['local-channel-list'],
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: refresh ? 60_000 : false,
+    queryFn: async () => { await loadChannels(null); return true },
+  })
+}
+
 interface ChannelListProps {
   /** On screen: loads the channels the first time. */
   shown: boolean
-  /** A channel was picked. */
-  onNavigate?: () => void
 }
 
-/**
- * Every project's channels, grouped by project — the list column of the
- * Channels page. A channel lives in a project (its agents work in that repo),
- * so each project heading carries its own "new channel". Narrowed by the same
- * project filter as the page's header.
- */
-export function ChannelList({ shown, onNavigate }: ChannelListProps) {
+export function ChannelList({ shown }: ChannelListProps) {
   const intl = useIntl()
   const channels = useScopedChannelStore((s) => s.channels)
-  const activeChannelId = useScopedChannelStore((s) => s.activeChannelId)
-  const setActiveChannel = useScopedChannelStore((s) => s.setActiveChannel)
+  const searchLabel = intl.formatMessage({ id: 'channel.search', defaultMessage: 'Search channels' })
+  const [search, setSearch] = useState('')
+  const query = search.trim().replace(/^#/, '').toLowerCase()
   const archivedChannels = useScopedChannelStore((s) => s.archivedChannels)
   const setChannelArchived = useScopedChannelStore((s) => s.setChannelArchived)
   const [archiveId, setArchiveId] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const target = channels.find(c => c.id === archiveId)
   const archiveLabel = intl.formatMessage({ id: 'channel.archiveChannel', defaultMessage: 'Archive channel' })
-  const loadChannels = useScopedChannelStore((s) => s.loadChannels)
   const nodeId = useChatNodeId()
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
-  const onChannelsPage = useNavigationStore((s) => isChannelsView(s.main))
   const showMain = useNavigationStore((s) => s.showMain)
   const [projectFilter] = useProjectFilter(channelProjectFilterKey(nodeId), nodeId)
-  const [creatingIn, setCreatingIn] = useState<number | null>(null)
+  const [creatingIn, setCreatingIn] = useState<number | null>()
+  const standalone = intl.formatMessage({ id: 'channel.noRepository', defaultMessage: 'No repository' })
   const unreadByChannel = useChannelUnreadMap()
 
   // Remote lists are already loaded by ChannelScope.
-  const localList = useQuery({
-    queryKey: ['local-channel-list'],
-    enabled: !nodeId && shown,
-    queryFn: async () => { await loadChannels(null); return true },
-  })
+  const localList = useLocalChannelList(!nodeId && shown)
   const projectsLoaded = useProjectStore(s => s.projectsLoaded)
 
   // Projects with channels, in the sidebar's order. A project picked in the filter
   // shows even while empty, so its "+" is there to start one.
   const groups = useMemo(() => {
-    const visible = projectFilter == null ? projects : projects.filter((p) => p.id === projectFilter)
+    const visible = projectFilter == null ? [{ id: null, name: standalone }, ...projects] : projects.filter((p) => p.id === projectFilter)
     return visible
-      .map((p) => ({ project: p, channels: channels.filter((c) => c.projectId === p.id) }))
-      .filter((g) => g.channels.length > 0 || g.project.id === projectFilter)
-  }, [projects, channels, projectFilter])
+      .map((p) => ({ project: p, channels: channels.filter(c => c.projectId === p.id && c.name.toLowerCase().includes(query)) }))
+      .filter((g) => g.channels.length > 0 || (!query && projectFilter != null && g.project.id === projectFilter))
+  }, [projects, channels, projectFilter, standalone, query])
 
   const open = (channelId: number) => {
-    setActiveChannel(channelId)
-    if (!onChannelsPage) showMain({ kind: 'board', view: 'channels' })
-    onNavigate?.()
+    showMain({ kind: 'board', view: 'channels', nodeId, channelId })
   }
 
-  const archived = archivedChannels.filter(c => projectFilter == null || c.projectId === projectFilter)
+  const archived = archivedChannels.filter(c => (projectFilter == null || c.projectId === projectFilter) && c.name.toLowerCase().includes(query))
   const changeArchive = async (id: number, archive: boolean) => {
     setSaving(true)
     try {
@@ -88,17 +84,24 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
 
   return (
     <>
+      <label className="mx-2 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg bg-muted/50 px-3 text-muted-foreground focus-within:ring-1 focus-within:ring-ring/40">
+        <Search className="size-4 shrink-0" />
+        <input type="search" aria-label={searchLabel} value={search} onChange={e => setSearch(e.target.value)}
+          placeholder={searchLabel}
+          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+      </label>
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
         <div className="space-y-2 pb-3 pt-2">
           {groups.length === 0 && !nodeId && localList.isLoadingError ? <LoadFailed retry={localList.refetch} />
             : groups.length === 0 && !nodeId && (localList.isPending || !projectsLoaded) ? <Loading />
             : groups.length === 0 && archived.length === 0 && (
-            <div className="mx-3 mt-2 rounded-lg border border-dashed border-border/50 px-3 py-4 text-center text-xs text-muted-foreground dark:border-border/35">
-              <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              {query ? <FormattedMessage id="chatSearch.empty" defaultMessage="No results" />
+                : <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />}
             </div>
           )}
           {groups.map(({ project, channels: list }) => (
-            <div key={project.id} className="group/project px-2">
+            <div key={project.id ?? 'none'} className="group/project px-2">
               <div className="relative mb-0.5 flex items-center gap-1.5 rounded-lg py-1 pl-2 pr-1 text-sm font-medium text-foreground/80 [@media(pointer:coarse)]:py-2">
                 <Folder className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden />
                 <span className="min-w-0 flex-1 truncate" title={project.name}>{project.name}</span>
@@ -117,7 +120,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
                 <InlineChannelName
                   projectId={project.id}
                   onDone={(channelId) => {
-                    setCreatingIn(null)
+                    setCreatingIn(undefined)
                     if (channelId != null) open(channelId)
                   }}
                 />
@@ -125,26 +128,20 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
 
               <div className="space-y-0.5">
                 {list.map((channel) => {
-                  const active = onChannelsPage && activeChannelId === channel.id
-                  // The open channel is being read as it arrives; don't flash a count on it.
-                  // What waits on you shows even there: reading doesn't settle it.
                   const entry = unreadByChannel.get(channel.id)
                   const attention = attentionOf(entry)
-                  const unread = !active && hasUnread(entry)
+                  const unread = hasUnread(entry)
                   const mainCount = entry?.unread ?? 0
                   return (
                     <div key={channel.id} className="group/row relative">
                       <button
                         type="button"
                         onClick={() => open(channel.id)}
-                        aria-current={active ? 'page' : undefined}
                         className={cn(
                           'flex w-full min-w-0 items-center gap-2 rounded-lg py-1 pl-5 pr-8 [@media(hover:none)]:pr-14 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2',
-                          active
-                            ? 'bg-row-selected font-semibold text-foreground'
-                            : unread || attention > 0
-                              ? 'font-semibold text-foreground hover:bg-row-hover'
-                              : 'font-medium text-foreground/70 hover:bg-row-hover hover:text-foreground',
+                          unread || attention > 0
+                            ? 'font-semibold text-foreground hover:bg-row-hover'
+                            : 'font-medium text-foreground/70 hover:bg-row-hover hover:text-foreground',
                         )}
                       >
                         <Hash className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
@@ -187,7 +184,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
             </div>
           ))}
           {archived.length > 0 && (
-            <details className="group/archive mx-2 text-sm text-muted-foreground">
+            <details open={query ? true : undefined} className="group/archive mx-2 text-sm text-muted-foreground">
               <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-row-hover">
                 <ChevronRight className="size-4 group-open/archive:rotate-90" />
                 <FormattedMessage id="channel.archivedChannels" defaultMessage="Archived channels ({count})" values={{ count: archived.length }} />
@@ -196,7 +193,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
                 <div key={channel.id} className="flex items-center gap-2 pl-5 pr-1 py-1">
                   <div className="min-w-0 flex-1">
                     <div className="truncate" title={channel.name}>#{channel.name}</div>
-                    <div className="truncate text-xs">{projects.find(p => p.id === channel.projectId)?.name}</div>
+                    <div className="truncate text-xs">{projects.find(p => p.id === channel.projectId)?.name ?? standalone}</div>
                   </div>
                   <Button variant="ghost" size="icon-sm" disabled={saving}
                     aria-label={`Restore #${channel.name}`} title="Restore channel"
@@ -234,7 +231,7 @@ export function ChannelList({ shown, onNavigate }: ChannelListProps) {
 }
 
 /** Name a new channel right under its project's heading. */
-function InlineChannelName({ projectId, onDone }: { projectId: number; onDone: (channelId: number | null) => void }) {
+function InlineChannelName({ projectId, onDone }: { projectId: number | null; onDone: (channelId: number | null) => void }) {
   const intl = useIntl()
   const createChannel = useScopedChannelStore((s) => s.createChannel)
   const [name, setName] = useState('')

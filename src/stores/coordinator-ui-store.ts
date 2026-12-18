@@ -8,7 +8,7 @@ import { chatKey, type ChatKey, type ChatRef } from "@/lib/chat-ref"
  * Server data (projects, bots, work) lives in TanStack Query.
  */
 
-export type SidebarGroup = "projects" | "bots" | "repositories"
+export type SidebarGroup = "projects" | "bots" | "channels" | "repositories"
 
 /** Where a thread was entered from: its header offers the way back. */
 export type ThreadOrigin =
@@ -16,6 +16,10 @@ export type ThreadOrigin =
   | { kind: "bot"; botId: number; nodeId?: string; title: string }
 
 interface CoordinatorUiState {
+  sidebarGroupShare?: number
+  setSidebarGroupShare: (percent: number) => void
+  pinnedChannels: string[]
+  toggleChannelPin: (key: string) => void
   botOrder: string[]
   setBotOrder: (botOrder: string[]) => void
   pinOrder: string[]
@@ -36,6 +40,12 @@ interface CoordinatorUiState {
 export const useCoordinatorUiStore = create<CoordinatorUiState>()(
   persist(
     (set) => ({
+      setSidebarGroupShare: sidebarGroupShare => set({ sidebarGroupShare }),
+      pinnedChannels: [],
+      toggleChannelPin: key => set(s => ({
+        pinnedChannels: s.pinnedChannels.includes(key)
+          ? s.pinnedChannels.filter(k => k !== key) : [...s.pinnedChannels, key],
+      })),
       botOrder: [],
       setBotOrder: botOrder => set({ botOrder }),
       pinnedBots: {},
@@ -78,6 +88,8 @@ export const useCoordinatorUiStore = create<CoordinatorUiState>()(
       version: 1,
       // Where a thread came from is this session's: a reload starts from the sidebar.
       partialize: (s) => ({
+        sidebarGroupShare: s.sidebarGroupShare,
+        pinnedChannels: s.pinnedChannels,
         botOrder: s.botOrder,
         pinnedBots: s.pinnedBots,
         pinOrder: s.pinOrder,

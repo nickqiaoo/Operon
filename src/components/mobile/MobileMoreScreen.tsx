@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useThemeStore } from "@/stores/theme-store"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
 import { SettingsPage } from "@/components/settings/SettingsPage"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -50,10 +50,10 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
 
   // Android back closes whichever full-screen overlay is up. These sit above
   // the shell's own fallback, so back never skips past an open panel.
-  useBackHandler(privacyOpen && !confirmDelete && !deleting, () => setPrivacyOpen(false))
-  useBackHandler(settingsOpen, () => setSettingsOpen(false))
-  useBackHandler(cronjobOpen, () => setCronjobOpen(false))
-  useBackHandler(filesOpen, () => setFilesOpen(false))
+  const previewAccount = usePageBack(privacyOpen && !confirmDelete && !deleting, () => setPrivacyOpen(false))
+  const previewFromSettings = usePageBack(settingsOpen, () => setSettingsOpen(false))
+  const previewFromCronjob = usePageBack(cronjobOpen, () => setCronjobOpen(false))
+  const previewFromFiles = usePageBack(filesOpen, () => setFilesOpen(false))
   useBackHandler(confirmDelete && !deleting, () => setConfirmDelete(false))
 
   const runDeleteAccount = async () => {
@@ -84,7 +84,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: contentBottom }}>
       <div className="space-y-6 p-4">
-        {!privacyOpen && <>
+        {(!privacyOpen || previewAccount) && <>
         {__APP_TARGET__ === "web" && (
           <Section title={<FormattedMessage id="mobile.more.machines" defaultMessage="Machines" />}>
             <div className="overflow-hidden rounded-lg border border-border/40 bg-muted/10">
@@ -180,7 +180,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
           <ChevronRight className="size-4 text-muted-foreground/50" />
         </button>
         </>}
-        {privacyOpen && <>
+        {privacyOpen && !previewAccount && <>
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -283,7 +283,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
 
       {settingsOpen &&
         createPortal(
-          <div className="fixed inset-0 z-50 bg-background">
+          <div hidden={previewFromSettings} className="fixed inset-0 z-50 bg-background">
             <SettingsPage onBack={() => setSettingsOpen(false)} />
           </div>,
           document.body
@@ -291,7 +291,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
 
       {cronjobOpen &&
         createPortal(
-          <div className="fixed inset-0 z-50 bg-background">
+          <div hidden={previewFromCronjob} className="fixed inset-0 z-50 bg-background">
             <MobileCronjobScreen onBack={() => setCronjobOpen(false)} />
           </div>,
           document.body
@@ -299,7 +299,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
 
       {filesOpen &&
         createPortal(
-          <div className="fixed inset-0 z-50 bg-background">
+          <div hidden={previewFromFiles} className="fixed inset-0 z-50 bg-background">
             <MobileFilesScreen onBack={() => setFilesOpen(false)} />
           </div>,
           document.body

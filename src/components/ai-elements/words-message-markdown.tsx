@@ -8,7 +8,7 @@ import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useS
 import { CITATION_TOKEN_RE, parseCitationPath } from "@/lib/file-citation";
 import openArtifactsLogo from "../../../server/src/builtin-plugins/open-artifacts/assets/icon.svg";
 import { parseAppLink } from "@shared/mcp-app-link";
-import { decodeOperonAppHref, encodeOperonAppHref, useMarkdownLinkHandler } from "@/lib/markdown-links";
+import { decodeOperonAppHref, encodeOperonAppHref, localFileHref, useMarkdownLinkHandler } from "@/lib/markdown-links";
 import { FileCitationChip } from "@/components/editor/FileCitationChip";
 import { matchGithubLink, type GithubLinkRef } from "@/lib/github-links";
 import { GithubIcon } from "@/components/icons/GithubIcon";
@@ -188,7 +188,7 @@ interface Slot {
 }
 
 function allowAppUrlTransform(url: string) {
-  return encodeOperonAppHref(url) ?? defaultUrlTransform(url);
+  return encodeOperonAppHref(url) ?? defaultUrlTransform(localFileHref(url) ?? url);
 }
 
 const Words = memo(Markdown);

@@ -16,7 +16,7 @@ import { COORDINATOR_DISABLED_TOOLS, FILE_TOOLS, type HostSessionOptions } from 
 import { parseSessionState, planSession, recentConversation, sessionState, withContextNotice, withRecentConversation } from '../coordinator/session.js'
 import { HANDOFF_TOOL, providerLabel, withHandoffContext, withHandoffStep, writeHandoff, type HandoffResult } from '../coordinator/handoff.js'
 import { memoryStamp } from '../coordinator/memory.js'
-import { coordinatorDirectory, prepareCoordinatorTurn, scopeCoordinatorTools } from '../coordinator/runtime.js'
+import { coordinatorDirectory, channelCwd, prepareCoordinatorTurn, scopeCoordinatorTools } from '../coordinator/runtime.js'
 import { preparePluginAppMounts } from '../operon-runtime/plugin-mcp.js'
 import { chatEnvironments, clearPendingEnvironments, guardEnvironmentChange } from '../chat-environments.js'
 import { randomUUID } from 'crypto'
@@ -195,15 +195,18 @@ async function startChat(
     ? (existingChat?.sessionId ? await chatEnvironments(existingChat) : additional).find(ref => ref.id === 'local')?.cwd
       ?? (payload.workspaceId ? getProjectStorage()?.getWorkspace(payload.workspaceId)?.worktreePath : undefined)
     : undefined
-  const imScope = options.imConnectionId ? store?.storage.getChatScope(chatId) : null
+  const scope = store?.storage?.getChatScope?.(chatId)
+  const channelDirectory = store && (scope?.scopeKind === 'app' || scope?.scopeKind === 'thread')
+    ? channelCwd(store, scope)
+    : undefined
   let imDirectory: string | undefined
-  if (imScope && (imScope.scopeKind === 'telegram' || imScope.scopeKind === 'slack')) {
-    const root = coordinatorDirectory({ kind: 'bot', botId: imScope.agentId })
+  if (options.imConnectionId && scope && (scope.scopeKind === 'telegram' || scope.scopeKind === 'slack')) {
+    const root = coordinatorDirectory({ kind: 'bot', botId: scope.agentId })
     imDirectory = join(root, 'conversation-' + chatId)
     mkdirSync(imDirectory, { recursive: true, mode: 0o700 })
     if (!lstatSync(imDirectory).isDirectory()) throw new Error('Invalid conversation directory')
   }
-  const cwd = imDirectory ?? sshEnvironment?.cwd ?? workflowAgentCwd(workflowAgent) ?? profile?.cwd ?? resolveWorkspaceCwd(payload.workspaceId)
+  const cwd = channelDirectory ?? imDirectory ?? sshEnvironment?.cwd ?? workflowAgentCwd(workflowAgent) ?? profile?.cwd ?? resolveWorkspaceCwd(payload.workspaceId)
   // Backfill the spec source chat with the server-assigned chatId. The route
   // sets agentId/projectId but leaves sourceChatId unset because a new chat's
   // first message has no chatId yet; chatRecord.chatId is the real id even on
@@ -304,7 +307,9 @@ async function startChat(
           ? `This conversation has just become a ${profile.owner.kind} conversation in Operon. Your standing instructions changed with it; follow the current ones from now on.`
           : undefined)
       if (plan.kind === 'fresh') {
-        if (chatRecord.sessionId) await dropSession()
+        // A promoted chat can still have a live process in the repository it left.
+        const live = sessionManager.get(chatId)
+        if (chatRecord.sessionId || (live && live.params.cwd !== cwd)) await dropSession()
         if (!sessionManager.get(chatId)) history = recentConversation(store, chatId, latestPayloadMessage?.id)
       } else if (plan.kind === 'handoff') {
         const from = plan.from

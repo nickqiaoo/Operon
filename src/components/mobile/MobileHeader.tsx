@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, Check, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { usePageVisible } from "@/lib/page-visibility"
 import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, nativeTopBarTakesSpace } from "@/lib/native"
 
@@ -13,7 +14,7 @@ export interface MobileHeaderAction {
   onClick: () => void
 }
 
-/** A segmented switch in place of the context switcher (the Board's Tasks | Channels). */
+/** A segmented switch in place of the context switcher (Dev chats | Channels). */
 export interface MobileHeaderSegments {
   items: { id: string; label: string }[]
   selected: string
@@ -133,6 +134,7 @@ export function MobileHeader(props: MobileHeaderSpec) {
   const spec = shell?.rootActions && !props.navigation
     ? { ...props, menu: props.menu ?? shell.rootMenu, actions: [...(props.actions ?? []), ...shell.rootActions] } : props
   const native = shell?.native ?? false
+  const visible = usePageVisible()
   const owner = useRef({}).current
   const publishHeader = shell?.publishHeader
   const clearHeader = shell?.clearHeader
@@ -140,12 +142,12 @@ export function MobileHeader(props: MobileHeaderSpec) {
   // Re-published every render so the native bar's taps reach this render's
   // callbacks; the shell only redraws the bar when what it shows changes.
   useEffect(() => {
-    if (native) publishHeader?.(owner, spec)
+    if (native && visible) publishHeader?.(owner, spec)
   })
   useEffect(() => {
-    if (!native) return
+    if (!native || !visible) return
     return () => clearHeader?.(owner)
-  }, [native, clearHeader, owner])
+  }, [native, visible, clearHeader, owner])
 
   // Android's native bar sits above the web view: nothing to draw or reserve.
   if (native && nativeTopBarTakesSpace()) return null
@@ -214,6 +216,7 @@ function Segments({ items, selected, onSelect }: MobileHeaderSegments) {
         <button
           key={item.id}
           type="button"
+          aria-pressed={selected === item.id}
           onClick={() => onSelect(item.id)}
           className={cn(
             "flex h-8 items-center rounded-md px-3 text-[14px] font-medium transition-colors",
@@ -228,7 +231,7 @@ function Segments({ items, selected, onSelect }: MobileHeaderSegments) {
 }
 
 /** `project › workspace ▾`, left-aligned and only as wide as its text. */
-function MobileContextChip() {
+export function MobileContextChip() {
   const shell = useContext(MobileHeaderContext)
   return (
     <button

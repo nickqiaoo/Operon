@@ -100,7 +100,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
           <p className="text-xs text-muted-foreground/60 mt-0.5">
             <FormattedMessage
               id="channel.agentCount"
-              defaultMessage="{count, plural, one {# agent} other {# agents}}"
+              defaultMessage="{count, plural, one {# bot} other {# bots}}"
               values={{ count: selectedIds.size }}
             />
           </p>
@@ -114,7 +114,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
         <div className="space-y-1 pb-2">
           {agents.length === 0 && (
             <div className="text-xs text-muted-foreground/60 text-center py-4">
-              <FormattedMessage id="channel.members.noAgents" defaultMessage="No agents yet. Create agents first." />
+              <FormattedMessage id="channel.members.noAgents" defaultMessage="No bots yet. Create one in Bots." />
             </div>
           )}
           {agents.map((agent) => {

@@ -1,13 +1,13 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, Hash, ListFilter, Monitor, Search, Settings, Package, LayoutDashboard, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, ListFilter, Monitor, Search, Settings, Package, LayoutDashboard, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
 import { Fragment, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
-import { ScrollArea } from "@/components/ui/scroll-area"
+import { SidebarScroll, SidebarSplit, revealSidebarRow } from "./SidebarSplit"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -24,7 +24,7 @@ import { UpdateReadyPill } from "@/components/update/UpdateReadyPill"
 import { AccountUsageRail } from "@/components/app-shell/AccountUsageRail"
 import { MachineActionsContext, MachineSwitcher } from "@/components/web/MachineSwitcher"
 import { LEFT_SIDEBAR_DEFAULT_WIDTH } from "@/components/app-shell/constants"
-import { useChannelsAttention } from "@/components/app-shell/use-sidebar-attention"
+import { SidebarChannelsGroup } from "@/components/channel/SidebarChannelsGroup"
 import { AgentIcon, FocusConversations, RecentConversations, useChatAttention } from "@/components/active/ActiveConversations"
 import { chatIdOfTab, type ActiveGroup, type OpenChat } from "@/lib/active-conversations"
 import { childCounts, type ChatChild, type ChildState } from "@/lib/chat-children"
@@ -366,6 +366,7 @@ function DispatchedWorkspaceRow({
       <button
         type="button"
         data-testid={`sidebar-dispatched-workspace-${workspace.id}`}
+        ref={isActive ? revealSidebarRow : undefined}
         aria-current={isActive ? "page" : undefined}
         onClick={onSelect}
         title={title}
@@ -479,6 +480,7 @@ function WorkspaceRow({ workspaceId, nodeId, label, title, isActive, expanded, s
     <button
       type="button"
       onClick={onSelect}
+      ref={isActive ? revealSidebarRow : undefined}
       aria-current={isActive ? 'page' : undefined}
       aria-expanded={expanded}
       data-testid={nodeId ? `workspace-row-${nodeId}-${workspaceId}` : `workspace-row-${workspaceId}`}
@@ -552,6 +554,7 @@ const ChatRow = memo(function ChatRow({ chat, workspaceId, nodeId, onOpen }: {
     <button
       type="button"
       data-testid={nodeId ? `sidebar-chat-${nodeId}-${chat.id}` : `sidebar-chat-${chat.id}`}
+      ref={current ? revealSidebarRow : undefined}
       aria-current={current ? "page" : undefined}
       onClick={() => onOpen(chat, workspaceId)}
       title={title}
@@ -699,6 +702,7 @@ function AgentRow({ agent, parentWorkspaceId, current }: {
     <button
       type="button"
       data-testid={`sidebar-agent-${agent.childChatId}`}
+      ref={current ? revealSidebarRow : undefined}
       aria-current={current ? "page" : undefined}
       aria-disabled={offline || undefined}
       onClick={() => void openChildChat(agent)}
@@ -837,15 +841,10 @@ interface SidebarNavItemProps extends ComponentProps<"button"> {
   icon: LucideIcon | ComponentType<{ className?: string }>
   label: string
   active?: boolean
-  /** Unread things: a quiet number at the row's end. */
-  count?: number
-  /** Things waiting on the user: an amber pill, in place of `count`. */
-  actionCount?: number
 }
 
 /** One of the app's destinations above the tree: icon and name, like the tree's rows. */
-function SidebarNavItem({ icon: Icon, label, active, count = 0, actionCount = 0, className, ...props }: SidebarNavItemProps) {
-  const total = actionCount || count
+function SidebarNavItem({ icon: Icon, label, active, className, ...props }: SidebarNavItemProps) {
   return (
     <button
       type="button"
@@ -859,22 +858,8 @@ function SidebarNavItem({ icon: Icon, label, active, count = 0, actionCount = 0,
     >
       <Icon className="size-4 shrink-0 text-foreground/70" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {total > 0 && (
-        <span className={cn(
-          "shrink-0 text-[11px] font-medium tabular-nums animate-in fade-in duration-150",
-          actionCount > 0 ? "min-w-4 rounded-full bg-accent-warm px-1 text-center leading-4 text-white" : "text-tint",
-        )}>
-          {total > 99 ? "99+" : total}
-        </span>
-      )}
     </button>
   )
-}
-
-/** Its own component: the counts follow every channel message. */
-function ChannelsNavItem(props: Omit<SidebarNavItemProps, "icon" | "count" | "actionCount">) {
-  const { action, count } = useChannelsAttention()
-  return <SidebarNavItem icon={Hash} count={count} actionCount={action} {...props} />
 }
 
 const NO_MACHINE_PAGES: DelegationMachine[] = []
@@ -899,7 +884,7 @@ const sidebarIconButtonClassName = "h-6 w-6 rounded-md text-muted-foreground hov
  * The sidebar, one column like Codex's: the app's destinations on top, then
  * the projects (each workspace with its latest conversations), then Settings
  * and the account's usage at the foot. Pages that used to keep a list here
- * (Schedule, Plugins, Apps, Channels) carry their own now. Collapsed, the
+ * (Schedule, Plugins, Apps) carry their own now. Collapsed, the
  * whole column goes; the content keeps its width and is clipped meanwhile.
  */
 export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, width = LEFT_SIDEBAR_DEFAULT_WIDTH, maxWidth }: ProjectSidebarProps) {
@@ -1101,7 +1086,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
       </div>
 
       {/* Fixed: the destinations used most, whatever the groups below hold. */}
-      <nav aria-label="Workspace navigation" className="shrink-0 space-y-px px-2 pb-1 pt-1">
+      <nav aria-label="Workspace navigation" className="shrink-0 space-y-px px-2 py-1">
         <SidebarNavItem icon={SquarePen} label={intl.formatMessage({ id: "sidebar.newChat", defaultMessage: "New chat" })}
           data-testid="sidebar-new-chat"
           onClick={() => void startNewChat()} />
@@ -1109,20 +1094,31 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
         <SidebarNavItem icon={LayoutDashboard} label={intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" })}
           active={mainView.kind === "board" && mainView.view === "board"}
           onClick={() => go({ kind: "board", view: "board" }, "board")} />
-        <ChannelsNavItem label={intl.formatMessage({ id: "sidebar.channels", defaultMessage: "Channels" })}
-          active={mainView.kind === "board" && mainView.view === "channels"}
-          onClick={() => go({ kind: "board", view: "channels" }, "channels")} />
         <SidebarNavItem icon={CalendarClock} label={intl.formatMessage({ id: "sidebar.schedule", defaultMessage: "Schedule" })}
           active={mainView.kind === "schedule"}
           // From anywhere, and again from a schedule's detail, it lands on the list.
           onClick={() => useNavigationStore.getState().selectSchedule(null)} />
+        {!sidebarFocus && <>
+          <SidebarNavItem icon={Package} label={intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" })}
+            active={mainView.kind === "plugins"}
+            onClick={() => {
+              const nav = useNavigationStore.getState()
+              // Already there: back to the section's landing page.
+              if (mainView.kind === "plugins") {
+                const { section } = nav.pluginsView
+                nav.selectPlugins(section === "skills" ? { section, skill: null } : { section, pluginId: null })
+              }
+              else go({ kind: "plugins" })
+            }} />
+          {hasMcpAppWebview() && (
+            <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
+              active={mainView.kind === "apps"}
+              onClick={() => go({ kind: "apps" })} />
+          )}
+        </>}
       </nav>
-
-      <ScrollArea
-        className="min-h-0 flex-1 border-t border-border/40 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0"
-        viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]"
-      >
-        {sidebarFocus ? (
+      {sidebarFocus ? (
+        <SidebarScroll>
           <section aria-label={focusLabel} data-testid="project-tree" className="pt-3">
             <div className="flex h-8 items-center pl-4 pr-3">
               <span className="heading-section">{focusLabel}</span>
@@ -1131,32 +1127,16 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
               <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />
             </div>
           </section>
-        ) : (
-          <>
-            {/* Less used destinations scroll with the groups, so a short window keeps the tree. */}
-            <nav aria-label="More destinations" className="space-y-px px-2 pt-2">
-              <SidebarNavItem icon={Package} label={intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" })}
-                active={mainView.kind === "plugins"}
-                onClick={() => {
-                  const nav = useNavigationStore.getState()
-                  // Already there: back to the section's landing page.
-                  if (mainView.kind === "plugins") {
-                    const { section } = nav.pluginsView
-                    nav.selectPlugins(section === "skills" ? { section, skill: null } : { section, pluginId: null })
-                  }
-                  else go({ kind: "plugins" })
-                }} />
-              {hasMcpAppWebview() && (
-                <SidebarNavItem icon={Shapes} label={intl.formatMessage({ id: "sidebar.apps", defaultMessage: "Apps" })}
-                  active={mainView.kind === "apps"}
-                  onClick={() => go({ kind: "apps" })} />
-              )}
-            </nav>
-
+        </SidebarScroll>
+      ) : (
+        <SidebarSplit folded={repositoriesCollapsed} groups={
+          <div className="[&>section]:pt-1">
             <SidebarProjectsGroup onNavigate={afterNavigate} />
             <SidebarBotsGroup onNavigate={afterNavigate} />
-
-            <section aria-label={repositoriesLabel} data-testid="project-tree" className="pt-2">
+            <SidebarChannelsGroup onNavigate={afterNavigate} />
+          </div>
+        }>
+            <section aria-label={repositoriesLabel} data-testid="project-tree">
               <SidebarGroupHeading group="repositories" title={repositoriesLabel}
                 {...(canAddProject && shownNodeId == null ? { addLabel: addRepositoryLabel, onAdd: () => void handleAddProject() } : {})} />
               {!repositoriesCollapsed && (
@@ -1249,9 +1229,8 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
                 </>
               )}
             </section>
-          </>
-        )}
-      </ScrollArea>
+        </SidebarSplit>
+      )}
 
       {/* The foot: Settings, then the app-level status (a pending update, the account's quota). */}
       <footer

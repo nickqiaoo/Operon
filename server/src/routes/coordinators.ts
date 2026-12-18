@@ -16,7 +16,7 @@ import { listBotSchedules, changeBotSchedule } from '../services/coordinator/sch
 import { getHeartbeat, setHeartbeat } from '../services/coordinator/heartbeat.js'
 import { memoryFiles, readBotProfile, readMemory, saveMemory, upgradeMemoryLayout } from '../services/coordinator/memory.js'
 import { isPrivateWorker } from '../services/coordinator/role.js'
-import { coordinatorDirectory, coordinatorRoot, workspaceFor } from '../services/coordinator/runtime.js'
+import { childDirectory, coordinatorDirectory, coordinatorRoot, workspaceFor } from '../services/coordinator/runtime.js'
 
 const id = z.number().int().positive().safe()
 const chatId = z.coerce.number().int().positive().safe()
@@ -45,6 +45,7 @@ export const workAction = z.discriminatedUnion('action', [
   action.extend({ action: z.literal('stop'), expectedTurnId: name }).strict(),
 ])
 export const dispatch = z.object({
+  directory: z.enum(['shared', 'new']).optional(),
   operationId: uuid, prompt: z.string().trim().min(1).max(100000), worktree: z.enum(['shared', 'new']),
   place: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('root'), nodeId: name, coordinatorChatId: id }).strict(),
@@ -158,7 +159,7 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     }
     const parent = store.owner(child.parentChatId)
     if (!parent || (child.worker && !isPrivateWorker(meta, parent))) return c.json({ owner: null })
-    return c.json({ owner: parent, thread: { chatId: id, title: meta.title, providerId: meta.providerId } })
+    return c.json({ owner: parent, thread: { cwd: child.separateDirectory ? childDirectory(parent, id) : undefined, chatId: id, title: meta.title, providerId: meta.providerId } })
   })
   router.get('/coordinators/:id/heartbeat', c => c.json(getHeartbeat(store, chatId.parse(c.req.param('id')))))
   router.post('/coordinators/:id/heartbeat', async c => {
@@ -247,9 +248,12 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     if (input.action === 'changes') {
       const changes = threadDelivery(store, linkId, thread, false).changes
       const cp = CheckpointStore.get(thread, input.messageUid)
-      const ws = store.storage.getChatMeta(thread)?.workspaceId
+      const meta = store.storage.getChatMeta(thread)
+      const ws = meta?.workspaceId
       if ((!ws && !parent) || !cp?.endSnapshotId || changes?.messageUid !== input.messageUid) throw new CoordinatorError('changes_unavailable', 404)
-      const cwd = ws ? workspaceFor(store, ws).worktreePath : coordinatorRoot({ kind: 'project', logicalProjectId: link.projectId })
+      const owner = { kind: 'project', logicalProjectId: link.projectId } as const
+      const cwd = ws ? workspaceFor(store, ws).worktreePath
+        : meta?.metadata?.externalAgent?.separateDirectory ? childDirectory(owner, thread) : coordinatorRoot(owner)
       const files = await RewindService.turnFileDiffsBetween(cwd, cp.snapshotId, cp.endSnapshotId)
       return c.json({ files, cwd: ws ? cwd : undefined })
     }

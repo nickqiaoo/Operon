@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ChannelThread, ChannelUnread, WaitingSession } from '@/types/channel'
-import { useChatApi } from './chat-api-context'
+import { onNode, useChatApi } from './chat-api-context'
 
 /**
  * TanStack Query layer for channel threads: each thread's owner, the status and
@@ -117,7 +117,7 @@ export function useChannelUnreadMap(): Map<number, ChannelUnread> {
   return data ?? NO_UNREAD
 }
 
-function toUnreadMap(list: ChannelUnread[]): Map<number, ChannelUnread> {
+export function toUnreadMap(list: ChannelUnread[]): Map<number, ChannelUnread> {
   return new Map(list.map((u) => [u.channelId, u]))
 }
 
@@ -132,8 +132,8 @@ export function attentionOf(u: ChannelUnread | undefined): number {
 }
 
 /** Fold one channel's fresh counts (a `channel_unread` event) into the cache. */
-export function applyChannelUnread(queryClient: QueryClient, unread: ChannelUnread): void {
-  queryClient.setQueryData<ChannelUnread[]>(channelUnreadKey, (prev) => {
+export function applyChannelUnread(queryClient: QueryClient, unread: ChannelUnread, nodeId?: string): void {
+  queryClient.setQueryData<ChannelUnread[]>(onNode(channelUnreadKey, nodeId), (prev) => {
     if (!prev) return prev
     const rest = prev.filter((u) => u.channelId !== unread.channelId)
     return hasUnread(unread) || attentionOf(unread) > 0 ? [...rest, unread] : rest

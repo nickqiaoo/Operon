@@ -27,12 +27,14 @@
  * functions here at init, so the agent-facing tools need not import it.
  */
 
-import type { ScopedChatStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
+import type { ProjectStorageAdapter, ScopedChatStorageAdapter, ChannelStorageAdapter } from '../../storage/interface.js'
 import type { ScopedChat } from '../../types/scoped-chat.js'
 import type { Channel, ChannelMessage, ChannelThread, ChannelThreadStatus, ChannelThreadView, WaitingSession } from '../../types/channel.js'
 import { emitChannelEvent, publishChannelMessage, publishChannelUnread } from '../channel-bus.js'
 import { listPendingApprovals } from '../ai/chat-pending-input.js'
 import { getFollowUps, MAX_AGENT_FOLLOW_UPS, nudgeActivePeers, setFollowUps } from './peer-awareness.js'
+import { getHeadSha } from '../git.js'
+import { provisionWorkspace } from '../workspace-provision.js'
 import { threadTarget } from './session-stream.js'
 
 export type ThreadStorage = ChannelStorageAdapter & ScopedChatStorageAdapter
@@ -149,7 +151,7 @@ export function ensureThreadForHumanReply(storage: ThreadStorage, root: ChannelM
 // ---- Agent tools ----
 
 export type OpenThreadResult =
-  | { status: 'opened'; target: string; owner: string; messageId: number }
+  | { status: 'opened'; target: string; owner: string; messageId: number; branch?: string }
   /**
    * Someone else owns it; `latest` is what the thread says so far (the owner's
    * brief first), so the caller can tell whether it has anything to add.
@@ -187,13 +189,15 @@ function threadExcerpt(storage: ThreadStorage, rootMessageId: number): ThreadExc
  * far — the caller may still have something to pass on to the owner.
  */
 export async function openThread(
-  storage: ThreadStorage,
+  storage: ThreadStorage & Pick<ProjectStorageAdapter, 'getProject' | 'createWorkspace'>,
   input: {
     channel: Channel
     root: ChannelMessage
     callerAgentId: number
     callerChatId: number | null
     ownerAgentId: number
+    worktree?: 'shared' | 'new'
+    directory?: 'shared' | 'new'
     brief: string
   },
 ): Promise<OpenThreadResult> {
@@ -201,7 +205,38 @@ export async function openThread(
   const target = threadTarget(channel.name, root.id)
   const ownerName = storage.getAgent(input.ownerAgentId)?.name ?? `Agent ${input.ownerAgentId}`
 
-  let thread = storage.ensureThread({
+  let thread = storage.getThread(root.id)
+  const separate = input.directory === 'new'
+  if (separate && input.worktree === 'new') throw new Error('Choose a new folder or a Git worktree, not both.')
+  const canClaim = thread?.ownerAgentId == null || thread.ownerAgentId === input.ownerAgentId
+  const changeDirectory = (separate && !thread?.separateDirectory) || (input.worktree === 'new' && thread?.workspaceId == null)
+  if (canClaim && changeDirectory) {
+    if (thread?.workspaceId != null || thread?.separateDirectory || storage.listChatsInScope('thread', String(root.id)).length) {
+      throw new Error('This thread already started. Open a new thread to use a separate directory.')
+    }
+  }
+  let workspace
+  if (canClaim && input.worktree === 'new' && thread?.workspaceId == null) {
+    const project = channel.projectId != null && storage.getProject(channel.projectId)
+    if (!project) throw new Error('A new worktree requires a channel linked to a repository.')
+    const base = await getHeadSha(project.rootPath)
+    if (!base) throw new Error('Cannot determine the linked repository HEAD.')
+    workspace = await provisionWorkspace(storage, {
+      projectId: project.id, name: `#${channel.name} · thread ${root.id}`, branch: `operon/thread-${root.id}`, base,
+    })
+    // Git yields to other messages. Never move an already running thread or
+    // deliver a brief after the channel or either membership has gone away.
+    thread = storage.getThread(root.id)
+    const members = storage.listMembers(channel.id)
+    if (storage.getChannel(channel.id)?.projectId !== project.id ||
+        ![input.callerAgentId, input.ownerAgentId].every(id => members.some(m => m.agentId === id)) ||
+        (input.callerChatId != null && !storage.getScopedChat(input.callerChatId)) ||
+        (thread?.ownerAgentId != null && thread.ownerAgentId !== input.ownerAgentId) ||
+        storage.listChatsInScope('thread', String(root.id)).length) {
+      throw new Error(`Thread changed during setup. Nothing was posted. Worktree retained at ${workspace.worktreePath}.`)
+    }
+  }
+  thread ??= storage.ensureThread({
     rootMessageId: root.id,
     channelId: channel.id,
     ownerAgentId: null,
@@ -219,7 +254,9 @@ export async function openThread(
   if (storage.findScopedChat('thread', String(root.id), input.ownerAgentId) != null) {
     return { status: 'exists', target, owner: ownerName }
   }
-  if (thread.status !== 'open') storage.updateThread(root.id, { status: 'open' })
+  if (separate || workspace || thread.status !== 'open') {
+    thread = storage.updateThread(root.id, { status: 'open', workspaceId: workspace?.id, separateDirectory: separate || undefined })!
+  }
 
   const caller = storage.getAgent(input.callerAgentId)
   // The brief is the caller's channel session's message — never "the owner's
@@ -243,7 +280,7 @@ export async function openThread(
   emitThreadUpdated(storage, root.id)
   // Starting a session can take a while; the tool call doesn't wait for it.
   void deliverToSession(session)
-  return { status: 'opened', target, owner: ownerName, messageId: brief.id }
+  return { status: 'opened', target, owner: ownerName, messageId: brief.id, ...(workspace && { branch: workspace.branchName }) }
 }
 
 /**

@@ -23,6 +23,7 @@ const positive = z.number().int().positive().safe()
 const run = z.object({
   bot_id: positive.optional(), agent_type: setting.optional(), model: setting.optional(), effort: setting.optional(),
   target_node_id: z.string().regex(DELEGATION_NODE_ID).optional(), workspace_id: positive.optional(),
+  directory: z.enum(['shared', 'new']).optional(),
   worktree: z.enum(['shared', 'new']).optional(),
   prompt: z.string().trim().min(1).max(100000),
   description: z.string().trim().min(1).max(300), selection_confirmed: z.boolean().optional(),
@@ -66,7 +67,7 @@ function selected(row: DispatchConfirmRow, answer: DispatchConfirmAnswer, form: 
 
 function prepare(service: CoordinatorService, parent: number, plan: Planned, assignee: Choice, { form, remote }: Group): PreparedDispatch {
   const { row, place } = plan
-  const input: DispatchInput = { operationId: row.operationId, prompt: row.prompt, place, worktree: row.worktree ?? 'shared', assignee }
+  const input: DispatchInput = { operationId: row.operationId, prompt: row.prompt, place, directory: row.directory, worktree: row.worktree ?? 'shared', assignee }
   const prepared = remote ? preparePeer(service.store, service.nodeId, parent, input, row.description, remote)
     : service.prepare(parent, input, row.description)
   const { providerId, model, effort } = prepared.config
@@ -150,7 +151,7 @@ export async function dispatchThreads(service: CoordinatorService, parent: numbe
     const workspaceId = input.workspace_id ?? (target === nodeId ? project?.workspaceId : undefined)
     return {
       row: {
-        operationId: randomUUID(), description: input.description, prompt: input.prompt, workspace: '', worktree: input.worktree,
+        operationId: randomUUID(), description: input.description, prompt: input.prompt, workspace: '', directory: input.directory, worktree: input.worktree,
         locked: {}, suggested: { botId: input.bot_id, providerId: input.agent_type && providerForAgentType(input.agent_type),
           model: input.model, effort: input.effort },
       },
@@ -205,6 +206,7 @@ export async function dispatchThreads(service: CoordinatorService, parent: numbe
         const { row, place } = plan
         if (place.nodeId !== target) continue
         try {
+          if (row.directory === 'new' && place.kind !== 'root') throw new CoordinatorError('invalid_place', 422)
           if (row.worktree === 'new' && place.kind !== 'workspace') {
             throw new CoordinatorError('worktree_workspace_required', 422)
           }

@@ -322,7 +322,7 @@ export interface ChannelStorageAdapter {
   /** Active channels only, including for agent routing. */
   getChannel(id: number): Channel | null
   /** Omit projectId for every project's channels (the global Channels view). */
-  listChannels(projectId?: number, archived?: boolean): Channel[]
+  listChannels(projectId?: number | null, archived?: boolean): Channel[]
   setChannelArchived(id: number, archived: boolean): boolean
 
   // Members
@@ -353,7 +353,7 @@ export interface ChannelStorageAdapter {
    * owner is someone else when the thread was already taken.
    */
   claimThread(rootMessageId: number, agentId: number): ChannelThread | null
-  updateThread(rootMessageId: number, updates: { status?: ChannelThreadStatus; summary?: string; ownerAgentId?: number | null }): ChannelThread | null
+  updateThread(rootMessageId: number, updates: { separateDirectory?: boolean; workspaceId?: number; status?: ChannelThreadStatus; summary?: string; ownerAgentId?: number | null }): ChannelThread | null
   /** An agent left the channel: the threads it owned there go back to nobody. */
   releaseThreadsOwnedBy(channelId: number, agentId: number): void
 

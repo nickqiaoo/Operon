@@ -34,6 +34,15 @@ export function decodeOperonAppHref(href: string): string | undefined {
   return parseAppLink(href) ? href : undefined;
 }
 
+/**
+ * Some models link local files as `sandbox:/abs/path` or `file:///abs/path`. The default
+ * transform drops both schemes, leaving a dead link; map them to the absolute path so the
+ * local-file branch below opens them. Network paths (`file://host/...`) stay rejected.
+ */
+export function localFileHref(url: string): string | undefined {
+  return /^(?:sandbox:|file:\/\/)(\/(?![/\\]).*)$/i.exec(url.trim())?.[1];
+}
+
 function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, root: HTMLElement, nodeId?: string) {
   const appUrl = decodeOperonAppHref(href);
   if (appUrl) {

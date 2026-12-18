@@ -85,6 +85,38 @@ describe('chat inbox upgrade', () => {
     expect(s.findScopedChat('slack','C',1,23)).toBeNull()
   })
 
+  it('detaches old channel and project checkouts without touching archived channels, workspaces or tasks', () => {
+    const { dir, db, path } = legacy()
+    const migrations = fileURLToPath(new URL('./migrations/', import.meta.url))
+    for (const file of readdirSync(migrations)) {
+      if (file.endsWith('.sql') && file < '0042') copyFileSync(join(migrations, file), join(dir, file))
+    }
+    runMigrations(db, { migrationsDir: dir })
+    db.exec(`
+      INSERT INTO workspaces(id,project_id,name,branch_name,worktree_path,created_at,updated_at) VALUES(50,1,'Bee (agent)','bee','/bee',1,1);
+      INSERT INTO channels(id,project_id,name,archived_at) VALUES(9,1,'archive',123);
+      INSERT INTO channels(id,project_id,name) VALUES(20,1,'removed');
+      DELETE FROM channels WHERE id=20;
+      UPDATE chats SET workspace_id=50 WHERE id IN (7,12);
+      INSERT INTO chats(id,title,workspace_id,session_id) VALUES(301,'Project',50,'old');
+      INSERT INTO coordinators VALUES(301,'project','example',1);
+    `)
+    runMigrations(db)
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+    db.close()
+    const s = open(path)
+    expect(s.getScopedChat(7)?.workspaceId).toBeNull()
+    expect(s.getChatMeta(7)?.title).toBe('My history')
+    expect(s.getChatMeta(7)?.sessionId).toBeUndefined()
+    expect(s.getChatMeta(301)?.workspaceId).toBeUndefined()
+    expect(s.getChatMeta(12)?.workspaceId).toBe(50)
+    expect(s.getWorkspace(50)?.worktreePath).toBe('/bee')
+    expect(s.listChannels(1, true).map(c => c.id)).toEqual([9])
+    expect(s.createChannel({ name: 'main' }).id).toBeGreaterThan(20)
+    expect(s.listChannels(null)).toHaveLength(1)
+    expect(() => s.createChannel({ name: 'main' })).toThrow()
+  })
+
   it('adopts a development database that ran the replaced migrations and refuses a partial one', () => {
     const dev = (versions: string[]) => {
       const db = new Database(':memory:')
@@ -168,7 +200,7 @@ describe('chat-addressed stream', () => {
 
   it('closes the previous execution on reassignment and preserves repeated attachment', () => {
     const {s,agent,channel} = setup()
-    const task = s.taskCreate({projectId:channel.projectId,title:'task',assignedAgentId:agent.id})
+    const task = s.taskCreate({projectId:channel.projectId!,title:'task',assignedAgentId:agent.id})
     const input = {scopeKind:'task' as const, scopeKey:String(task.id), agentId:agent.id}
     const chat = s.ensureScopedChat(input)
     s.taskUpdate(task.id,{executionChatId:chat.id})

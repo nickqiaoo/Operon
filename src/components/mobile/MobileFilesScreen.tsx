@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react"
 import { ArrowLeft, FolderTree, RefreshCw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
-import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
 import {
@@ -42,7 +42,7 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   }, [projects, activeWorkspaceId])
 
   const [selected, setSelected] = useState<string | null>(null)
-  useBackHandler(selected != null, () => setSelected(null))
+  const previewTree = usePageBack(selected != null, () => setSelected(null))
   const treeApiRef = useRef<WorkspaceFileTreeHandle | null>(null)
   // The iOS tab bar floats over this page (it is portaled above the shell),
   // so the tree's viewport stops above it — the last row must be able to
@@ -55,9 +55,10 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   useNativeShellOverlay(selected != null)
 
   // A file is open → full-screen preview with a back affordance in the header.
-  if (selected != null) {
-    return (
+  return <>
+    {selected != null && (
       <div
+        hidden={previewTree}
         className="flex h-full flex-col bg-background"
         style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       >
@@ -77,11 +78,8 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
           }
         />
       </div>
-    )
-  }
-
-  return (
-    <div
+    )}
+    {(selected == null || previewTree) && <div
       className="flex h-full flex-col bg-background"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
@@ -126,13 +124,13 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
         <WorkspaceFileTree
           key={rootPath}
           rootPath={rootPath}
-          selectedPath={selected}
+          selectedPath={null}
           onSelectFile={setSelected}
           apiRef={treeApiRef}
           bottomInset={contentBottom}
           className="min-h-0 flex-1"
         />
       )}
-    </div>
-  )
+    </div>}
+  </>
 }

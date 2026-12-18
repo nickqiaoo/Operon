@@ -152,7 +152,7 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
 /**
  * Build full MCP servers config for a CLI adapter.
  * Merges user-configured servers + memory + external_agent.
- * Pass agentId (+ projectId for workspace/task-board; or imBridge: true for
+ * Pass agentId (+ channelId for messaging, projectId for taskboard, or imBridge: true for
  * IM) to also inject first-party agent communication MCP servers.
  */
 export function buildMcpServersForCli(providerId: string, options?: BuildMcpOptions, callerProviderId?: string): McpServersConfig {
@@ -284,23 +284,21 @@ function buildMcpMountsForCli(
   // Agent identity goes in the URL query string (not HTTP headers): some
   // MCP clients (notably the Python SDK used by kimi) silently drop server
   // entries that include a `headers` field they don't recognize.
-  if (options?.agentId && options.projectId) {
-    // workspace_chat = agent-to-agent messaging within the project. Only for
-    // channel/binding agents; a direct user chat (sourceChatId) is solo and has
-    // no peers to message, so it gets taskboard but not workspace_chat.
-    if (!options.sourceChatId) {
-      servers['workspace_chat'] = {
-        type: 'http',
-        url: withApiToken(
-          `http://127.0.0.1:${appPort}/api/workspace-chat-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}&projectId=${options.projectId}` +
-          // The session's own channel: each channel has its own session, so
-          // check_messages must not read (and mark read) another channel's.
-          (options.channelId ? `&channelId=${options.channelId}` : '') +
-          // A thread session reads only its thread.
-          (options.threadRootId ? `&threadRootId=${options.threadRootId}` : ''),
-        ),
-      }
+  if (options?.agentId && (options.channelId || options.projectId) && !options.sourceChatId) {
+    servers['workspace_chat'] = {
+      type: 'http',
+      url: withApiToken(
+        `http://127.0.0.1:${appPort}/api/workspace-chat-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}` +
+        (options.projectId ? `&projectId=${options.projectId}` : '') +
+        // The session's own channel: each channel has its own session, so
+        // check_messages must not read (and mark read) another channel's.
+        (options.channelId ? `&channelId=${options.channelId}` : '') +
+        // A thread session reads only its thread.
+        (options.threadRootId ? `&threadRootId=${options.threadRootId}` : ''),
+      ),
     }
+  }
+  if (options?.agentId && options.projectId) {
     servers['taskboard'] = {
       type: 'http',
       url: withApiToken(

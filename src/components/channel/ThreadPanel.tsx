@@ -176,7 +176,7 @@ export function ThreadPanel({
                   <FormattedMessage
                     id="channel.typing"
                     defaultMessage="{name} is typing"
-                    values={{ name: agent?.name ?? intl.formatMessage({ id: 'channel.agentFallback', defaultMessage: 'Agent' }) }}
+                    values={{ name: agent?.name ?? intl.formatMessage({ id: 'channel.agentFallback', defaultMessage: 'Bot' }) }}
                   />
                 </span>
                 <TypingDots />
@@ -287,7 +287,7 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-1">
         <div className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
-          <FormattedMessage id="channel.thread.membersHint" defaultMessage="Everyone here hears every reply. @mention an agent to bring them in." />
+          <FormattedMessage id="channel.thread.membersHint" defaultMessage="Everyone here hears every reply. @mention a bot to bring it in." />
         </div>
         {members.map((a) => {
           const isOwner = a.id === thread.ownerAgentId
