@@ -714,8 +714,10 @@ export class AppServerClient {
     if (!this.rateLimitsInFlight) {
       this.rateLimitsInFlight = this.request<AccountRateLimitsReadResult>('account/rateLimits/read', {})
         .then((value) => {
-          this.rateLimitsCache = { at: Date.now(), value }
-          return value
+          if (!value) return null
+          const at = Date.now()
+          this.rateLimitsCache = { at, value: { ...value, fetchedAt: at } }
+          return this.rateLimitsCache.value
         })
         .catch((error: unknown) => {
           this.logger.debug(

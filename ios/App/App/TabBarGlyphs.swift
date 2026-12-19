@@ -26,7 +26,7 @@ enum TabGlyph: String, CaseIterable {
         ctx.saveGState()
         defer { ctx.restoreGState() }
         ctx.scaleBy(x: size / Self.grid, y: size / Self.grid)
-        ctx.setLineWidth(Self.line)
+        ctx.setLineWidth(self == .channel && filled ? 2.6 : Self.line)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
 
@@ -103,14 +103,17 @@ enum TabGlyph: String, CaseIterable {
             return (head, eyes, nil)
 
         case .channel:
-            // A board: frame with three lanes hanging from the top.
-            let frame = CGPath(roundedRect: CGRect(x: 3.75, y: 3.75, width: 16.5, height: 16.5), cornerWidth: 4, cornerHeight: 4, transform: nil)
-            let lanes = CGMutablePath()
-            for (x, end) in [(8.25, 16.25), (12, 14), (15.75, 11.25)] as [(CGFloat, CGFloat)] {
-                lanes.move(to: CGPoint(x: x, y: 7.75))
-                lanes.addLine(to: CGPoint(x: x, y: end))
+            // An open hash uses a heavier stroke for the selected tab.
+            let hash = CGMutablePath()
+            for x in [9, 16] as [CGFloat] {
+                hash.move(to: CGPoint(x: x + 1, y: 3))
+                hash.addLine(to: CGPoint(x: x - 2, y: 21))
             }
-            return (frame, lanes, nil)
+            for y in [8.5, 15.5] as [CGFloat] {
+                hash.move(to: CGPoint(x: 3.5, y: y))
+                hash.addLine(to: CGPoint(x: 20.5, y: y))
+            }
+            return (hash, nil, nil)
 
         case .changes:
             // A page with a `+` line over a `−` line.

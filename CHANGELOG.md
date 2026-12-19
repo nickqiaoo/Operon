@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.7.8] - 2026-12-19
+
+### Added
+
+- Support ACP form elicitations (`elicitation/create`) mapped to interactive `AskUserQuestion` questionnaires, including companion free-text "Other" responses.
+- Automatically continue interrupted Codex conversations after account rotation on usage limit exhaustion, and group shared Claude/Codex subscriptions across machines via `quotaKey`.
+
+### Changed
+
+- Replaced the mobile `Board` tab with `Channels` (with native hash tab icons on iOS and Android) and moved task Board navigation into Focus and native title headers.
+- Updated the account usage rail tooltip and popover to group identical subscriptions across machines and show associated machine names.
+- Updated the iOS TestFlight build to `1.0.8 (162)`.
+
+### Fixed
+
+- Retired the opening request timeout once a remote E2EE delegation stream opens so long-running streams are not aborted prematurely.
+- Skipped browser-origin auto-review on scheduled Bot worker elicitations, and aligned `ConversationLoading` padding with the desktop Session panel inset.
+
 ## [1.7.7] - 2026-12-18
 
 ### Added

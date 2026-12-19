@@ -913,6 +913,8 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
   const otherMachines = useOtherMachines()
   const thisMachine = useThisMachine()
   const machinePages = useMachinePages(otherMachines)
+  const remoteProjects = useProjectStore((s) => s.remoteProjects)
+  const localLabel = thisMachine.label ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })
   // Whose tree shows (null: this machine's). Looking at another machine's does
   // not make it current; the current workspace changing brings its machine's into view.
   const [pickedNodeId, setPickedNodeId] = useState(activeNodeId)
@@ -1117,6 +1119,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
           )}
         </>}
       </nav>
+      <RemoteMachinesSync machines={otherMachines} />
       {sidebarFocus ? (
         <SidebarScroll>
           <section aria-label={focusLabel} data-testid="project-tree" className="pt-3">
@@ -1141,14 +1144,13 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
                 {...(canAddProject && shownNodeId == null ? { addLabel: addRepositoryLabel, onAdd: () => void handleAddProject() } : {})} />
               {!repositoriesCollapsed && (
                 <>
-                  <RemoteMachinesSync machines={otherMachines} />
                   {/* With other machines to show, each is a page beside this one's. */}
                   {pages.length > 0 && (
                     <MachineStrip
                       machines={[
                         {
                           nodeId: null,
-                          label: thisMachine.label ?? intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" }),
+                          label: localLabel,
                           device: thisMachine.device,
                         },
                         ...pages,
@@ -1241,13 +1243,17 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
           type="button"
           data-testid="settings-button"
           onClick={() => openPage({ kind: "settings" })}
-          className="flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-sm text-foreground/85 transition-colors outline-none hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+          className="@container flex h-8 min-w-8 flex-1 items-center gap-2 rounded-lg px-2 text-left text-sm text-foreground/85 transition-colors outline-none hover:bg-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
           <Settings className="size-4 shrink-0 text-foreground/70" strokeWidth={1.75} />
-          <span className="truncate">{intl.formatMessage({ id: "sidebar.settings", defaultMessage: "Settings" })}</span>
+          <span className="sr-only @min-[78px]:not-sr-only">{intl.formatMessage({ id: "sidebar.settings", defaultMessage: "Settings" })}</span>
         </button>
         <UpdateReadyPill />
-        <AccountUsageRail className="flex-row" />
+        <AccountUsageRail
+          className="flex-row [&>*]:w-9"
+          machines={[{ label: localLabel }, ...machinePages.filter(m => remoteProjects[m.nodeId]?.error == null)]}
+          selected={sidebarFocus ? activeNodeId : shownNodeId}
+        />
         {machine && <MachineSwitcher machine={machine} />}
       </footer>
     </div>

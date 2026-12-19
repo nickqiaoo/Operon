@@ -1,3 +1,4 @@
+import { quotaKey } from '../quota-key.js'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import type {
   Query,
@@ -217,6 +218,8 @@ export class ClaudeUsageProbe {
   private windows: Record<string, RuntimeUsageLimitWindow> = {}
   /** When a push last set each window (epoch ms); cleared once a poll takes the window over. */
   private pushedAt: Record<string, number> = {}
+  private quotaKey?: string
+  private fetchedAt?: number
   private subscriptionType: string | undefined
   /** Epoch ms before which polling is suppressed; 0 once a poll succeeds. */
   private retryAt = 0
@@ -373,6 +376,7 @@ export class ClaudeUsageProbe {
     }
 
     this.logChangedWindows(merged)
+    this.fetchedAt = now
     this.windows = merged
     this.pushedAt = pushedAt
   }
@@ -403,6 +407,7 @@ export class ClaudeUsageProbe {
     if (Object.keys(this.windows).length === 0) return null
     return {
       windows: this.windows,
+      ...(this.quotaKey ? { quotaKey: this.quotaKey, fetchedAt: this.fetchedAt } : {}),
       ...(this.subscriptionType ? { subscriptionType: this.subscriptionType } : {}),
     }
   }
@@ -441,7 +446,17 @@ export class ClaudeUsageProbe {
         },
       })
 
-      await withTimeout(started.initializationResult(), INIT_TIMEOUT_MS)
+      const { account } = await withTimeout(started.initializationResult(), INIT_TIMEOUT_MS)
+      const email = account?.email?.trim().toLowerCase()
+      const organization = account?.organization?.trim()
+      const key = email && organization ? quotaKey('claude-code', email, organization) : undefined
+      // A restarted probe may now belong to a different subscription.
+      if (this.quotaKey !== key && this.quotaKey !== undefined) {
+        this.windows = {}
+        this.pushedAt = {}
+        this.subscriptionType = undefined
+      }
+      this.quotaKey = key
 
       // Nobody reads this process's messages; drain so they can't pile up.
       void (async () => {

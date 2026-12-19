@@ -279,6 +279,37 @@ describe('another machine as this one\'s server (/api/remote)', () => {
     expect(await res.text()).toBe('data: 1\n\ndata: 2\n\ndata: 3\n\n')
   })
 
+  it('keeps an active remote reply open past five minutes and still forwards cancellation', async () => {
+    vi.useFakeTimers()
+    // Node's native AbortSignal.timeout bypasses the fake clock.
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(), ms)
+      return controller.signal
+    })
+    try {
+      apps[target].post('/api/ai/chat', (c) => streamSSE(c, async (stream) => {
+        for (let i = 0; i < 12; i++) {
+          await stream.writeSSE({ data: String(i) })
+          await stream.sleep(30_000)
+        }
+      }))
+      const res = await relay('/ai/chat', { method: 'POST', body: '{}' })
+      const reader = res.body!.getReader()
+      const upstream = forwarded[0].init.signal
+      for (let i = 0; i < 12; i++) {
+        if (i) await vi.advanceTimersByTimeAsync(30_000)
+        expect(new TextDecoder().decode((await reader.read()).value)).toContain(`data: ${i}\n`)
+        expect(upstream?.aborted).toBe(false)
+      }
+      await reader.cancel()
+      expect(upstream?.aborted).toBe(true)
+    } finally {
+      timeout.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
   it('is refused while the other machine does not serve others, and never reaches who-may-reach-it settings', async () => {
     accepting[target] = false
     expect((await relay('/echo/a')).status).toBe(403)

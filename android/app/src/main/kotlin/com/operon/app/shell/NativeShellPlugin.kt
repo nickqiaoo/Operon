@@ -179,6 +179,7 @@ class NativeShellPlugin : Plugin() {
     private fun parseHeader(raw: JSONObject): ShellChrome.HeaderSpec? {
         val leadingRaw = raw.optJSONObject("leading") ?: return null
         val leading = when (leadingRaw.optString("kind")) {
+            "title" -> ShellChrome.HeaderSpec.Leading.Title(leadingRaw.optString("title"))
             "context" -> ShellChrome.HeaderSpec.Leading.Context(
                 leadingRaw.optString("title", "operon"),
                 leadingRaw.optString("subtitle").takeIf { leadingRaw.has("subtitle") && it.isNotEmpty() },

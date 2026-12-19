@@ -54,8 +54,35 @@ export const aiUsageKeys = {
   context: (chatId: number, node = 'local') => ['ai', 'context-usage', node, chatId] as const,
 }
 
-/** ACP agents' quota polls (Antigravity, Grok); account-level, so as slow as the other quota reads. */
-const ACP_USAGE_POLL_MS = 120_000
+// Chat panels and the sidebar share each machine's raw reading, including
+// Claude's live updates. A failed read should leave the last good value intact.
+const USAGE_POLL_MS = 120_000
+
+function usageQuery<T>(
+  queryKey: readonly string[],
+  read: () => Promise<{ success: boolean; data?: T | null; error?: string }>,
+) {
+  return {
+    queryKey,
+    queryFn: async (): Promise<T | null> => {
+      const result = await read()
+      if (!result.success) throw new Error(result.error ?? 'Usage unavailable')
+      return result.data ?? null
+    },
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(5_000 * 2 ** attempt, 30_000),
+    staleTime: USAGE_POLL_MS,
+    refetchInterval: USAGE_POLL_MS,
+    refetchIntervalInBackground: false,
+  }
+}
+
+export const usageQueries = {
+  claude: (nodeId?: string) => usageQuery(aiUsageKeys.claude(nodeId), () => apiOn(nodeId).aiGetClaudeUsage()),
+  codex: (nodeId?: string) => usageQuery(aiUsageKeys.codex(nodeId), () => apiOn(nodeId).aiGetCodexUsage()),
+  antigravity: (nodeId?: string) => usageQuery(aiUsageKeys.antigravity(nodeId), () => apiOn(nodeId).aiGetAntigravityUsage()),
+  grok: (nodeId?: string) => usageQuery(aiUsageKeys.grok(nodeId), () => apiOn(nodeId).aiGetGrokUsage()),
+}
 
 export function orderAntigravityUsage(usage: AcpAccountUsage | null): AcpAccountUsage | null {
   if (!usage) return null
@@ -78,22 +105,7 @@ export function orderAntigravityUsage(usage: AcpAccountUsage | null): AcpAccount
  * so both read one cache slot.
  */
 export function useAntigravityUsage(enabled = true) {
-  return useQuery({
-    queryKey: aiUsageKeys.antigravity(),
-    select: orderAntigravityUsage,
-    queryFn: async (): Promise<AcpAccountUsage | null> => {
-      const result = await api.aiGetAntigravityUsage()
-      // Throw rather than resolve to null: React Query keeps the last good reading.
-      if (!result.success) throw new Error(result.error ?? 'Antigravity usage unavailable')
-      return result.data ?? null
-    },
-    enabled,
-    retry: 2,
-    retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
-    staleTime: ACP_USAGE_POLL_MS,
-    refetchInterval: ACP_USAGE_POLL_MS,
-    refetchIntervalInBackground: false,
-  })
+  return useQuery({ ...usageQueries.antigravity(useChatNodeId()), select: orderAntigravityUsage, enabled })
 }
 
 /**
@@ -102,21 +114,7 @@ export function useAntigravityUsage(enabled = true) {
  * when there is none. Shared by the rail ring and the Session panel card.
  */
 export function useGrokUsage(enabled = true) {
-  return useQuery({
-    queryKey: aiUsageKeys.grok(),
-    queryFn: async (): Promise<AcpAccountUsage | null> => {
-      const result = await api.aiGetGrokUsage()
-      // Throw rather than resolve to null: React Query keeps the last good reading.
-      if (!result.success) throw new Error(result.error ?? 'Grok usage unavailable')
-      return result.data ?? null
-    },
-    enabled,
-    retry: 2,
-    retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
-    staleTime: ACP_USAGE_POLL_MS,
-    refetchInterval: ACP_USAGE_POLL_MS,
-    refetchIntervalInBackground: false,
-  })
+  return useQuery({ ...usageQueries.grok(useChatNodeId()), enabled })
 }
 
 /** Keeps the first row per id when an update moves a chat across a page boundary. */

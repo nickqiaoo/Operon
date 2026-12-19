@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, type ReactNode } from "rea
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useIntl } from "react-intl"
 import { Folder, FolderOpen, KeyRound } from "lucide-react"
+import { useCodexSelection } from "@/components/app-shell/useAccountUsage"
 import { MachineActionsContext } from "@/components/web/MachineSwitcher"
 import { cn } from "@/lib/utils"
 import { subscribeEvents } from "@/lib/event-stream"
@@ -201,6 +202,7 @@ function RemoteMachineSync({ machine }: { machine: DelegationMachine }) {
   const tree = useProjectStore((s) => s.remoteProjects[nodeId])
   const loadRemoteProjects = useProjectStore((s) => s.loadRemoteProjects)
   const reachable = tree?.loaded === true && tree.error == null
+  useCodexSelection(nodeId, online && reachable)
   const failed = tree?.loaded === true && tree.error != null
   const retryable = failed && tree.retryable === true
 

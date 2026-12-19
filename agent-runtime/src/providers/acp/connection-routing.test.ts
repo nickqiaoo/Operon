@@ -29,6 +29,10 @@ rl.on('line', (line) => {
     const id = 'permission-' + message.id
     pending.set(id, message.id)
     send({ id, method: 'session/request_permission', params: message.params })
+  } else if (message.method === 'fixture/elicitation') {
+    const id = 'elicitation-' + message.id
+    pending.set(id, message.id)
+    send({ id, method: 'elicitation/create', params: message.params })
   } else if (pending.has(message.id)) {
     send({ id: pending.get(message.id), result: message.result })
     pending.delete(message.id)
@@ -70,6 +74,8 @@ function routingHarness() {
     sessionUpdate: (params: acp.SessionNotification) => connection.agent.request('fixture/update', params),
     requestPermission: (params: acp.RequestPermissionRequest) =>
       connection.agent.request<acp.RequestPermissionResponse>('fixture/permission', params),
+    createElicitation: (params: acp.CreateElicitationRequest) =>
+      connection.agent.request<acp.CreateElicitationResponse>('fixture/elicitation', params),
     exit: (error?: Error) =>
       (connection as unknown as { handleExit(error?: Error): void }).handleExit(error),
     sessionCount: () => connection.sessionCount,
@@ -82,13 +88,22 @@ const update = (sessionId: string): acp.SessionNotification =>
 const permission = (sessionId: string): acp.RequestPermissionRequest =>
   ({ sessionId, options: [], toolCall: { toolCallId: 'tool-1', title: 'Read file', status: 'pending' } })
 
+const elicitation = (sessionId: string): acp.CreateElicitationRequest => ({
+  sessionId,
+  mode: 'form',
+  message: 'Pick one',
+  requestedSchema: { type: 'object', properties: { q1: { type: 'string', title: 'Pick' } } },
+})
+
 const callbacks = (): AcpSessionCallbacks & {
   onSessionUpdate: ReturnType<typeof vi.fn>
   onRequestPermission: ReturnType<typeof vi.fn>
+  onCreateElicitation: ReturnType<typeof vi.fn>
   onExit: ReturnType<typeof vi.fn>
 } => ({
   onSessionUpdate: vi.fn(),
   onRequestPermission: vi.fn(async () => ({ outcome: { outcome: 'cancelled' as const } })),
+  onCreateElicitation: vi.fn(async () => ({ action: 'cancel' as const })),
   onExit: vi.fn(),
 })
 
@@ -179,6 +194,20 @@ describe('acp session routing', () => {
 
     expect(b.onRequestPermission).not.toHaveBeenCalled()
     expect(result).toEqual({ outcome: { outcome: 'cancelled' } })
+  })
+
+  it('routes elicitation/create to the owning session and cancels orphan requests', async () => {
+    const conn = routingHarness()
+    const a = callbacks()
+    const b = callbacks()
+    a.onCreateElicitation.mockResolvedValue({ action: 'accept', content: { q1: 'yes' } })
+    conn.registerSession('s-a', a)
+    conn.registerSession('s-b', b)
+
+    expect(await conn.createElicitation(elicitation('s-a'))).toEqual({ action: 'accept', content: { q1: 'yes' } })
+    expect(b.onCreateElicitation).not.toHaveBeenCalled()
+
+    expect(await conn.createElicitation(elicitation('s-gone'))).toEqual({ action: 'cancel' })
   })
 
   it('stops delivering once a session detaches', async () => {

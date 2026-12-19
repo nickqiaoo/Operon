@@ -35,13 +35,16 @@ export class QueuedFollowup {
   }
 
   async *run(input: AgentInput, options: SendOptions | undefined,
-    send: (input: AgentInput, options?: SendOptions) => AsyncIterable<RuntimeStreamPart>,
+    send: (input: AgentInput, options: SendOptions | undefined, canContinue: () => boolean) => AsyncIterable<RuntimeStreamPart>,
   ): AsyncIterable<RuntimeStreamPart> {
     const previous = this.current
     let settle!: () => void
     const run: Run = { stopped: false, pending: [], settled: new Promise<void>((resolve) => { settle = resolve }) }
     this.current = run
     const abort = () => stop(run)
+    // A provider's automatic continuation must yield to input the caller queued
+    // for this run, or to a new run that has replaced it.
+    const canContinue = () => !run.stopped && !run.pending.length
     options?.signal?.addEventListener('abort', abort, { once: true })
     let started = false
     let finish: FinishPart | undefined
@@ -56,7 +59,7 @@ export class QueuedFollowup {
       while (next !== undefined && !run.stopped && !options?.signal?.aborted) {
         finish = undefined
         try {
-          for await (const part of send(next, options)) {
+          for await (const part of send(next, options, canContinue)) {
             if (part.type === 'start') {
               if (started) continue
               started = true

@@ -59,6 +59,8 @@ export interface RuntimeUsageLimitWindow {
 }
 
 export interface RuntimeUsageLimits {
+  quotaKey?: string
+  fetchedAt?: number
   windows: Record<string, RuntimeUsageLimitWindow>
   subscriptionType?: string
 }

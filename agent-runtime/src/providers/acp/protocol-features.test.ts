@@ -46,6 +46,7 @@ const AGENT = `
     log({
       method,
       sessionId: params?.sessionId,
+      clientCapabilities: params?.clientCapabilities,
       systemPrompt: params?.systemPrompt,
       modeId: params?.modeId,
       meta: params?._meta,
@@ -182,6 +183,41 @@ const AGENT = `
         }, 30)
         return
       }
+      if (text === 'elicit') {
+        update(params.sessionId, {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'call_ask',
+          title: 'Run ask_question',
+          status: 'in_progress',
+          rawInput: { questions: [{ question: 'Scope?' }] },
+        })
+        const requestId = nextRequest++
+        waiting.set(requestId, (result) => {
+          update(params.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'call_ask', title: 'Run ask_question', status: 'completed' })
+          update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'elicit:' + JSON.stringify(result) } })
+          send({ id, result: { stopReason: 'end_turn' } })
+        })
+        send({
+          id: requestId,
+          method: 'elicitation/create',
+          params: {
+            sessionId: params.sessionId,
+            toolCallId: 'call_ask',
+            mode: 'form',
+            message: 'The agent has 2 questions.',
+            requestedSchema: {
+              type: 'object',
+              properties: {
+                q1: { type: 'string', title: 'Scope?', oneOf: [{ const: '1', title: 'New 14' }, { const: '2', title: 'All 18' }] },
+                q1_other: { type: 'string', title: 'Other' },
+                q2: { type: 'array', title: 'Tags?', items: { anyOf: [{ const: 'a', title: 'Tech' }, { const: 'b', title: 'Casual' }] } },
+                q2_other: { type: 'string', title: 'Other' },
+              },
+            },
+          },
+        })
+        return
+      }
       if (text === 'ask') {
         update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 'q1', title: 'Pick a color', status: 'pending', rawInput: {} })
         const requestId = nextRequest++
@@ -238,6 +274,7 @@ function setup(env: Record<string, string> = {}) {
 interface LoggedCall {
   method: string
   sessionId?: string
+  clientCapabilities?: Record<string, unknown>
   systemPrompt?: unknown
   modeId?: string
   meta?: unknown
@@ -295,6 +332,82 @@ describe('permission requests with several options of one kind', () => {
     const parts = await ask((approvalId, session) => session.respond(approvalId, { type: 'deny' }))
     expect(textOf(parts)).toBe('picked:none')
     expect(parts.find((part) => part.type === 'tool-result')).toMatchObject({ output: { answers: {} } })
+  })
+})
+
+describe('form elicitations (elicitation/create)', () => {
+  async function elicit(
+    answer: (approvalId: string, session: AcpRuntimeSession) => void,
+    overrides: Partial<AcpProviderConfig> = {},
+    sessionMode?: string,
+  ) {
+    const { ctx, methods, cwd } = setup()
+    const session = new AcpRuntimeSession({ cwd, ...(sessionMode ? { mode: sessionMode } : {}) }, config(overrides), ctx)
+    const parts: RuntimeStreamPart[] = []
+    try {
+      for await (const part of session.send('elicit')) {
+        parts.push(part)
+        if (part.type === 'tool-approval-request') answer(part.approvalId, session)
+      }
+    } finally {
+      await session.close()
+    }
+    return { parts, methods }
+  }
+
+  it('advertises form elicitation support and round-trips structured answers (even in Bypass mode)', async () => {
+    const { parts, methods } = await elicit(
+      (approvalId, session) => {
+        session.respond(approvalId, {
+          type: 'allow',
+          updatedInput: { answers: { q1: 'Custom scope', q2: 'Tech, Casual' } },
+        })
+      },
+      { hostBypassMode: { id: 'bypassPermissions', name: 'Bypass', description: 'Bypass' } },
+      'bypassPermissions',
+    )
+
+    const init = methods().find((entry) => entry.method === 'initialize')
+    expect(init?.clientCapabilities).toMatchObject({ elicitation: { form: {} } })
+
+    const askCall = parts.find((part) => part.type === 'tool-call' && part.toolName === 'AskUserQuestion')
+    expect(askCall).toMatchObject({ toolCallId: 'call_ask:elicitation', toolName: 'AskUserQuestion' })
+    expect(JSON.parse(askCall?.type === 'tool-call' ? String(askCall.input) : '{}')).toEqual({
+      questions: [
+        {
+          id: 'q1',
+          question: 'Scope?',
+          header: 'Scope?',
+          type: 'choice',
+          options: [{ label: 'New 14' }, { label: 'All 18' }],
+          multiSelect: false,
+          allowOther: true,
+        },
+        {
+          id: 'q2',
+          question: 'Tags?',
+          header: 'Tags?',
+          type: 'choice',
+          options: [{ label: 'Tech' }, { label: 'Casual' }],
+          multiSelect: true,
+          allowOther: true,
+        },
+      ],
+    })
+    expect(textOf(parts)).toBe('elicit:{"action":"accept","content":{"q1_other":"Custom scope","q2":["a","b"]}}')
+    expect(
+      parts.find((part) => part.type === 'tool-result' && part.toolName === 'AskUserQuestion'),
+    ).toMatchObject({
+      output: { answers: { q1: 'Custom scope', q2: 'Tech, Casual' } },
+    })
+  })
+
+  it('maps Cancel to action: cancel', async () => {
+    const { parts } = await elicit((approvalId, session) => session.respond(approvalId, { type: 'deny' }))
+    expect(textOf(parts)).toBe('elicit:{"action":"cancel"}')
+    expect(
+      parts.find((part) => part.type === 'tool-result' && part.toolName === 'AskUserQuestion'),
+    ).toMatchObject({ output: { answers: {} } })
   })
 })
 

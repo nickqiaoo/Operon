@@ -1,20 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useChatApi, useChatNodeKey } from '@/lib/chat-api-context';
-import { aiUsageKeys } from '@/lib/chat-queries';
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context';
+import { aiUsageKeys, usageQueries } from '@/lib/chat-queries';
 import type { DetailedContextUsage } from '@/types/context-usage';
 import type { ClaudeRateLimits } from '../utils/chatMetadata';
 
 const CONTEXT_USAGE_POLL_MS = 5_000;
-/**
- * Quota is now pushed onto the live stream as it moves (`rate_limit_event`, one
- * per 1% step), so this poll no longer carries the live number — it covers what
- * a push cannot see: spend by other clients (phone, another workspace, another
- * Claude Code) and windows resetting while this app sends nothing. Both are slow
- * relative to a turn, so it runs at a fraction of the old 30s.
- */
-const CLAUDE_USAGE_POLL_MS = 120_000;
-
 interface ClaudeUsagePollingOptions {
   chatId?: number;
   /** Gates the subscription-quota poll — that number only exists for Claude. */
@@ -52,7 +43,7 @@ export function useClaudeUsagePolling({
   claudeRateLimits: ClaudeRateLimits | null;
 } {
   const api = useChatApi();
-  const node = useChatNodeKey();
+  const node = useChatNodeId();
   const claudeUsageQueryKey = aiUsageKeys.claude(node);
   const hasContextSession = supportsContextUsage && chatId !== undefined;
   const shouldPollContext = hasContextSession && isActive;
@@ -80,21 +71,8 @@ export function useClaudeUsagePolling({
   // `rate_limit_event` updates are folded into, so this poll returns those
   // without waiting for its own round trip.
   const { data: claudeRateLimits = null, refetch: refetchClaudeUsage } = useQuery({
-    queryKey: claudeUsageQueryKey,
-    queryFn: async (): Promise<ClaudeRateLimits | null> => {
-      const result = await api.aiGetClaudeUsage();
-      // A failed read throws instead of resolving to null: React Query then
-      // keeps the last good reading (and retries soon), where a null would
-      // overwrite it and drop the provider from the rail until the next poll.
-      if (!result.success) throw new Error(result.error ?? 'Claude usage unavailable');
-      return result.data ?? null;
-    },
+    ...usageQueries.claude(node),
     enabled: isClaudeCode && isActive,
-    retry: 2,
-    retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
-    staleTime: CLAUDE_USAGE_POLL_MS,
-    refetchInterval: isClaudeCode && isActive ? CLAUDE_USAGE_POLL_MS : false,
-    refetchIntervalInBackground: false,
   });
 
   // Write the push into the poll's cache instead of letting the UI choose

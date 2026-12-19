@@ -72,6 +72,8 @@ export type RateLimitSnapshot = {
  * against, plus each bucket keyed by its limit id.
  */
 export type CodexRateLimits = {
+  quotaKey?: string;
+  fetchedAt?: number;
   rateLimits?: RateLimitSnapshot | null;
   rateLimitsByLimitId?: Record<string, RateLimitSnapshot> | null;
 };
@@ -87,6 +89,8 @@ export type ClaudeRateLimitWindow = {
 
 /** Claude subscription plan quota snapshot, keyed by window type. */
 export type ClaudeRateLimits = {
+  quotaKey?: string;
+  fetchedAt?: number;
   windows: Record<string, ClaudeRateLimitWindow>;
   /** claude.ai plan ('pro' / 'max' / …) when the SDK reports it. */
   subscriptionType?: string;
@@ -97,6 +101,7 @@ export type ClaudeRateLimits = {
  * per model group) and Grok (`x.ai/billing`, the plan's budget plus on-demand).
  */
 export type AcpAccountUsage = {
+  quotaKey?: string;
   buckets: Array<{
     group: string;
     label: string;

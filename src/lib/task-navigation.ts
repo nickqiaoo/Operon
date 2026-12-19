@@ -19,7 +19,7 @@ type TaskNavigationHandler = (request: TaskNavigationRequest) => void
 
 let handler: TaskNavigationHandler | null = null
 
-/** Open a task wherever the mounted shell keeps tasks (Board on desktop, Channel on the phone). */
+/** Open a task wherever the mounted shell keeps tasks (the board in either layout). */
 export function requestOpenTask(request: TaskNavigationRequest): void {
   handler?.(request)
 }

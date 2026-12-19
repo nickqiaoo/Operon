@@ -670,6 +670,8 @@ export interface AccountRateLimitSnapshot {
 export type CodexResetOutcome = 'reset' | 'nothingToReset' | 'noCredit' | 'alreadyRedeemed'
 
 export interface AccountRateLimitsReadResult {
+  quotaKey?: string
+  fetchedAt?: number
   rateLimitResetCredits?: {
     availableCount: number
     credits: { id: string; title: string | null; description: string | null; expiresAt: number | null; status: string }[] | null

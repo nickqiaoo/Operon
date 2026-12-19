@@ -576,6 +576,54 @@ export class AcpEventMapper {
   }
 
   /**
+   * Synthesize an `AskUserQuestion` tool-call and approval request for an ACP
+   * form elicitation (`elicitation/create`). Reuses `toolCallId` when the agent
+   * has not already committed that call; otherwise allocates a sibling id so a
+   * shipped tool call keeps its own name and input.
+   */
+  handleElicitationRequest(
+    approvalId: string,
+    toolCallId: string | null | undefined,
+    input: Record<string, unknown>,
+  ): { toolCallId: string; parts: RuntimeStreamPart[] } {
+    const parts: RuntimeStreamPart[] = []
+    let questionId: string
+    if (toolCallId) {
+      const committed = this.toolStates.get(toolCallId)?.callEmitted === true
+      if (!committed) {
+        questionId = toolCallId
+      } else {
+        const sibling = `${toolCallId}:elicitation`
+        questionId = this.toolStates.has(sibling) ? `${sibling}:${approvalId}` : sibling
+      }
+    } else {
+      questionId = `elicitation:${approvalId}`
+    }
+    const synthesized = this.ensureToolCall(parts, questionId, CHOICE_TOOL_NAME, toJsonString(input), true)
+    parts.push({ type: 'tool-approval-request', approvalId, toolCall: synthesized })
+    return { toolCallId: questionId, parts }
+  }
+
+  /** Settle a form elicitation with the user's answers (empty object on cancel). */
+  resolveElicitation(toolCallId: string, answers: Record<string, string>): RuntimeStreamPart[] {
+    const parts: RuntimeStreamPart[] = []
+    const state = this.toolStates.get(toolCallId)
+    if (!state || state.toolName !== CHOICE_TOOL_NAME || state.resultEmitted) return parts
+    const toolCall = this.ensureToolCall(parts, toolCallId, CHOICE_TOOL_NAME, undefined, true)
+    parts.push({
+      type: 'tool-result',
+      toolCallId,
+      toolName: CHOICE_TOOL_NAME,
+      input: toolCall.input,
+      output: { answers },
+      providerExecuted: true,
+      dynamic: true,
+    })
+    state.resultEmitted = true
+    return parts
+  }
+
+  /**
    * Fold usage from a settled `session/prompt` response into this turn's total.
    *
    * Mid-turn steering can settle more than one `session/prompt` inside a single

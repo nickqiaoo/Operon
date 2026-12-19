@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { requestOperonElicitation, shouldAutoReviewBrowserOrigin } from './host-elicitation.js'
 
-const getChatMeta = vi.hoisted(() => vi.fn())
+const { getChatMeta, getChat } = vi.hoisted(() => ({
+  getChatMeta: vi.fn(),
+  getChat: vi.fn().mockReturnValue({ messages: [] }),
+}))
 vi.mock('./state.js', () => ({
-  getChatHistoryService: () => ({ getChatMeta, getChat: () => ({ messages: [] }) }),
+  getChatHistoryService: () => ({ getChatMeta, getChat }),
 }))
 
 const request = {
@@ -15,6 +18,12 @@ const request = {
 }
 
 describe('Browser Use auto review', () => {
+  it('does not grant browser access from a generated schedule title without an approval stream', async () => {
+    getChatMeta.mockReturnValueOnce({ metadata: { externalAgent: { worker: 'scheduled' } } })
+    getChat.mockReturnValue({ messages: [{ role: 'user', content: 'Scheduled task "Bilibili news"' }] })
+    await expect(requestOperonElicitation(15, request)).resolves.toEqual({ action: 'cancel' })
+  })
+
   it('accepts an explicitly named host or known site alias', () => {
     expect(shouldAutoReviewBrowserOrigin(request, 'Fetch Bilibili hot top 10')).toBe(true)
     expect(shouldAutoReviewBrowserOrigin(request, '帮我获取 B站 热门视频')).toBe(true)
@@ -61,8 +70,8 @@ describe('Site adapter write confirmation', () => {
     expect(shouldAutoReviewBrowserOrigin(write, '帮我在小红书发布笔记')).toBe(false)
   })
 
-  it.each(['scheduled', 'heartbeat'])('declines an unattended %s write', async worker => {
-    getChatMeta.mockReturnValueOnce({ metadata: { externalAgent: { worker } } })
+  it('declines a heartbeat write', async () => {
+    getChatMeta.mockReturnValueOnce({ metadata: { externalAgent: { worker: 'heartbeat' } } })
     await expect(requestOperonElicitation(15, write)).resolves.toEqual({ action: 'decline' })
   })
 })

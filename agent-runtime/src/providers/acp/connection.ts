@@ -80,6 +80,7 @@ function createNotificationFilter(): Transform {
 export interface AcpSessionCallbacks {
   onSessionUpdate(params: acp.SessionNotification): void
   onRequestPermission(params: acp.RequestPermissionRequest): Promise<acp.RequestPermissionResponse>
+  onCreateElicitation?(params: acp.CreateElicitationRequest): Promise<acp.CreateElicitationResponse>
   /** A notification outside the protocol (`_vendor/…`) about this session. */
   onExtNotification?(method: string, params: Record<string, unknown>): void
   /** The agent process went away, taking this session with it. */
@@ -105,8 +106,8 @@ export interface AcpConnectionOptions {
 /**
  * The client half of an ACP connection over a spawned CLI's stdio. Uses the
  * official `@agentclientprotocol/sdk` SDK for all JSON-RPC framing
- * and correlation; we register the two client handlers
- * (`session/update`, `session/request_permission`) and drive the agent via `this.agent`.
+ * and correlation; we register the client handlers
+ * (`session/update`, `session/request_permission`, `elicitation/create`) and drive the agent via `this.agent`.
  */
 export class AcpConnection {
   readonly agent: acp.ClientContext
@@ -201,6 +202,15 @@ export class AcpConnection {
           return { outcome: { outcome: 'cancelled' } }
         }
         return session.onRequestPermission(params)
+      })
+      .onRequest(acp.methods.client.elicitation.create, ({ params }) => {
+        logProviderRaw(this.options.providerId, { dir: 'request', method: 'elicitation/create', params })
+        const sessionId = 'sessionId' in params && typeof params.sessionId === 'string' ? params.sessionId : undefined
+        const session = sessionId ? this.sessions.get(sessionId) : undefined
+        if (!session?.onCreateElicitation) {
+          return { action: 'cancel' }
+        }
+        return session.onCreateElicitation(params)
       })
       // Fallback: only what no handler above took.
       .onNotification('*', ({ method, params }) => {

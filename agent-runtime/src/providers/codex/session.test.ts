@@ -70,7 +70,7 @@ it('reports a new thread before the first turn starts, even if the turn never st
   const startTurn = vi.fn(async () => { throw Error('interrupted') })
   Object.assign(session, { client: {
     startThread: async () => ({ thread: { id: 'native-thread' } }),
-    retainThread: vi.fn(), startTurn,
+    retainThread: vi.fn(), onNotification: () => () => {}, startTurn,
   } })
   await expect(session.send('hello')[Symbol.asyncIterator]().next()).rejects.toThrow('interrupted')
   expect(opened).toHaveBeenCalledWith('native-thread')
@@ -108,7 +108,7 @@ describe('Codex permission modes', () => {
     const session = new CodexRuntimeSession({ cwd: '/tmp', mode: 'approveForMe', effort: 'high' }, ctx)
     const startTurn = vi.fn(async () => { throw Error('captured turn') })
     const thread = async () => ({ thread: { id: 't' } })
-    Object.assign(session, { client: { startThread: thread, resumeThread: thread, retainThread: vi.fn(), startTurn } })
+    Object.assign(session, { client: { startThread: thread, resumeThread: thread, retainThread: vi.fn(), onNotification: () => () => {}, startTurn } })
     for (const planMode of [true, false]) {
       const stream = session.send('Draft', { planMode })
       await expect(stream[Symbol.asyncIterator]().next()).rejects.toThrow('captured turn')
@@ -486,7 +486,7 @@ describe('Codex goal pursuit', () => {
     expect(parts).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'Done' }))
     expect(parts).toContainEqual({ type: 'message-metadata', metadata: expect.objectContaining({ goal: null }) })
     expect(client.setGoal).toHaveBeenCalledWith(expect.objectContaining({ origin: 'user', objective: 'Finish' }))
-    expect(internals.resolveThreadId).toHaveBeenCalledWith(client, expect.objectContaining({ configOverrides: expect.objectContaining({ model_reasoning_effort: 'xhigh' }) }), undefined, 'persistent')
+    expect(internals.resolveThreadId).toHaveBeenCalledWith(client, expect.objectContaining({ configOverrides: expect.objectContaining({ model_reasoning_effort: 'xhigh' }) }), undefined, 'persistent', undefined)
     expect([...handlers.values()].every((set) => set.size === 0)).toBe(true)
   })
 

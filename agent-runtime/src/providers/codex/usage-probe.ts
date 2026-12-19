@@ -16,7 +16,8 @@ import { createRuntimeLogger } from '../../logger.js'
 import type { AppServerLease } from './sdk/client-registry.js'
 import type { AccountRateLimitsReadResult } from './sdk/protocol/index.js'
 
-import { codexAccounts } from './accounts.js'
+import { quotaKey } from '../quota-key.js'
+import { codexAccounts, type CodexIdentity } from './accounts.js'
 
 const logger = createRuntimeLogger('codex-usage')
 
@@ -73,7 +74,16 @@ export async function getCodexAccountUsage(
   if (!client) return null
 
   try {
-    return await client.readRateLimits(maxAgeMs)
+    const generation = codexAccounts(ctx).generation
+    const limits = await client.readRateLimits(maxAgeMs)
+    if (!limits) return null
+    // Ask the same app-server, without enumerating or refreshing other logins.
+    // Older CLIs may return limits but no workspace identity.
+    const identity = await client.request<CodexIdentity>('account/read', {}, 2_000).catch(() => null)
+    if (generation !== codexAccounts(ctx).generation) return null
+    const user = identity?.userId?.trim() || identity?.account?.email?.trim().toLowerCase()
+    const workspace = identity?.workspaceRouting?.chatgptAccountId?.trim()
+    return user && workspace ? { ...limits, quotaKey: quotaKey('codex', user, workspace) } : limits
   } catch (error) {
     logger.info(`usage read failed: ${error instanceof Error ? error.message : String(error)}`)
     return null

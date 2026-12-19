@@ -9,11 +9,12 @@ import { acquireAppServerClient, retireAppServerClient, type AppServerLease } fr
 import type { CodexAppServerSettings } from './sdk/types/index.js'
 import type { AccountRateLimitSnapshot, AccountRateLimitsReadResult, CodexResetOutcome } from './sdk/protocol/index.js'
 
-type Identity = { account: { type: string; email?: string; planType?: string } | null; userId?: string; workspaceRouting?: { chatgptAccountId?: string } | null }
+export type CodexIdentity = { account: { type: string; email?: string; planType?: string } | null; userId?: string; workspaceRouting?: { chatgptAccountId?: string } | null }
 const accountId = z.union([z.literal('default'), z.string().uuid()])
 const configuration = z.object({ ids: z.array(accountId), current: accountId, automatic: z.boolean() })
   .refine(c => c.ids.includes('default') && c.ids.includes(c.current))
 type Configuration = z.infer<typeof configuration>
+type AutomaticSwitch = { from: number; kind: 'account' | 'workspace' }
 interface Workspace { accountId: string; name: string | null; kind: 'personal' | 'workspace' | null }
 interface Memberships { activeSessionId: string | null; sessions: { sessionId: string; selectedWorkspaceAccountId: string | null; workspaces: Workspace[] }[] }
 interface AccountInfo { resetCredits?: AccountRateLimitsReadResult['rateLimitResetCredits']; workspaceId?: string; workspaces?: Workspace[]; id: string; email: string | null; plan: string | null; signedIn: boolean; quota: AccountRateLimitSnapshot | null }
@@ -37,7 +38,7 @@ export class CodexAccounts {
   private readonly base: string
   private readonly directory: string
   private config: Configuration
-  private cache = new Map<string, { at: number; info: AccountInfo; identity: Identity }>()
+  private cache = new Map<string, { at: number; info: AccountInfo; identity: CodexIdentity }>()
   private pending?: { id: string; lease: AppServerLease; login?: Login; unsubscribe?: () => void; timer: ReturnType<typeof setTimeout> }
   private notice: CodexAccountsView['notice']
   private message: string | null = null
@@ -47,6 +48,7 @@ export class CodexAccounts {
   private errors = new Map<string, number>()
   private reads = new Map<string, Promise<AccountInfo>>()
   generation = 0
+  private lastSwitch?: AutomaticSwitch
   private readonly listeners = new Set<(revision: string) => void>()
   private revision = randomUUID()
   subscribeSelection(listener: (revision: string) => void) {
@@ -56,6 +58,7 @@ export class CodexAccounts {
   }
   private selectionChanged() {
     this.generation++
+    this.lastSwitch = undefined
     this.revision = randomUUID()
     for (const listener of this.listeners) listener(this.revision)
   }
@@ -134,11 +137,19 @@ export class CodexAccounts {
     if (existing) return existing
     const lease = this.acquire({}, id)
     const read = (async () => {
-      const identity = await lease.client.request<Identity>('account/read', {})
+      const identity = await lease.client.request<CodexIdentity>('account/read', {})
       const limits = identity.account ? await lease.client.readRateLimits(0) : null
       const bucket = limits?.rateLimits
       const quota = limits?.rateLimitsByLimitId?.codex ?? (!bucket?.limitId || bucket.limitId === 'codex' ? bucket : null) ?? null
       const info = { id, resetCredits: limits?.rateLimitResetCredits, workspaceId: identity.workspaceRouting?.chatgptAccountId, signedIn: !!identity.account, email: identity.account?.email ?? null, plan: quota?.planType ?? identity.account?.planType ?? null, quota }
+      // The first account/read can omit workspace routing. Scope a pending limit
+      // as soon as the workspace is known, before trying its siblings.
+      const unscoped = this.errors.get(this.slot(id))
+      if (info.workspaceId && unscoped) {
+        const key = this.slot(id, info.workspaceId)
+        this.errors.set(key, Math.max(this.errors.get(key) ?? 0, unscoped))
+        this.errors.delete(this.slot(id))
+      }
       if (info.workspaceId && info.plan) this.workspacePlans.set(this.slot(id, info.workspaceId), info.plan)
       this.cache.set(id, { at: Date.now(), info, identity })
       return info
@@ -225,7 +236,7 @@ export class CodexAccounts {
       if (!this.config.ids.includes(id)) throw new Error('Unknown Codex account')
       const lease = this.acquire({}, id)
       try {
-        const identity = await lease.client.request<Identity>('account/read', {})
+        const identity = await lease.client.request<CodexIdentity>('account/read', {})
         if (!identity.account || (identity.account.email ?? null) !== target.email ||
             (identity.workspaceRouting?.chatgptAccountId ?? null) !== target.workspaceId) {
           throw new Error('Account or workspace changed. Refresh and try again.')
@@ -247,14 +258,21 @@ export class CodexAccounts {
     })
   }
 
-  setAutomatic(automatic: boolean) { this.save({ ...this.config, automatic }) }
+  setAutomatic(automatic: boolean) {
+    this.save({ ...this.config, automatic })
+    if (!automatic) this.lastSwitch = undefined
+  }
 
   private async rotate() {
     if (!this.config.automatic) return
     if (this.config.ids.length === 1 && !this.ctx.resolveBinary('codex') && !this.cache.size) return
     const { current, ids } = this.config
+    const previousGeneration = this.generation
     const blocked = (id: string, workspace?: string) => (this.errors.get(this.slot(id, workspace)) ?? 0) > Date.now()
-    const active = await this.inspect(current).catch(() => null)
+    const active = await this.inspect(current).catch(() => {
+      const previous = this.cache.get(current)?.info
+      return previous && blocked(current, previous.workspaceId) ? previous : null
+    })
     // Failed reads alone never trigger a switch. A typed usage error does.
     if (!blocked(current, active?.workspaceId) && !exhausted(active?.quota ?? null)) return
     if (active) this.rememberExhaustion(active)
@@ -290,6 +308,11 @@ export class CodexAccounts {
       const spent = [active?.quota?.primary, active?.quota?.secondary].find(w => w && w.usedPercent >= 100)
       this.notice = { type: 'switched', email: label || null, minutes: spent?.windowDurationMins ?? null }
       this.message = 'Switched to ' + label + '.'
+      // A workspace probe can change the selection even when it, too, is spent.
+      // Only a confirmed automatic switch to a usable candidate can resume work.
+      if (this.generation !== previousGeneration) {
+        this.lastSwitch = { from: previousGeneration, kind: id === current ? 'workspace' : 'account' }
+      }
       return
     }
     const resets = unavailable.flatMap(a => {
@@ -313,14 +336,51 @@ export class CodexAccounts {
   }
 
   // Queue admissions with switches; existing turns release without entering the queue.
+  private admitTurn() {
+    this.turns++
+    return () => {
+      if (--this.turns === 0) { this.drained?.(); this.drained = undefined }
+    }
+  }
+
   enterTurn() {
     return this.serial(async () => {
       await this.rotate()
-      this.turns++
-      return () => {
-        if (--this.turns === 0) { this.drained?.(); this.drained = undefined }
-      }
+      return this.admitTurn()
     })
+  }
+
+  // observeUsage has already queued the switch. Join it after releasing the old
+  // turn, without starting a second rotation or waiting on other chats after Stop.
+  enterContinuation(generation: number, signal: AbortSignal) {
+    type Admission = { release: () => void; kind: AutomaticSwitch['kind']; isCurrent: () => boolean }
+    return new Promise<Admission | undefined>(resolve => {
+      const cancel = () => resolve(undefined)
+      if (signal.aborted || !this.config.automatic) return cancel()
+      signal.addEventListener('abort', cancel, { once: true })
+      void this.serial(async () => {
+        signal.removeEventListener('abort', cancel)
+        const switched = this.lastSwitch
+        if (signal.aborted || !this.config.automatic || switched?.from !== generation) return cancel()
+        resolve({ release: this.admitTurn(), kind: switched.kind, isCurrent: () => this.lastSwitch === switched && !signal.aborted })
+      })
+    })
+  }
+
+  private scheduleRotation() {
+    if (this.config.automatic)
+      void this.serial(() => this.rotate()).catch(error => { this.message = error instanceof Error ? error.message : 'Could not switch accounts.' })
+  }
+
+  reportUsageLimit() {
+    const id = this.config.current
+    const cached = this.cache.get(id)
+    const key = this.slot(id, cached?.info.workspaceId)
+    this.errors.set(key, Math.max(this.errors.get(key) ?? 0, Date.now() + 60_000))
+    // Refresh the quota, but retain which workspace failed if the read fails or
+    // a second conversation reports the same limit before the refresh returns.
+    if (cached) cached.at = 0
+    this.scheduleRotation()
   }
 
   private observed = new WeakSet<AppServerLease['client']>()
@@ -328,23 +388,18 @@ export class CodexAccounts {
     if (this.observed.has(lease.client)) return
     this.observed.add(lease.client)
     const id = this.config.current
-    const scheduleRotation = () => {
-      if (this.config.automatic)
-        void this.serial(() => this.rotate()).catch(error => { this.message = error instanceof Error ? error.message : 'Could not switch accounts.' })
-    }
+    const generation = this.generation
     lease.client.onNotification('account/rateLimits/updated', raw => {
       const { rateLimits } = raw as { rateLimits?: AccountRateLimitSnapshot }
-      if (!rateLimits || (rateLimits.limitId && rateLimits.limitId !== 'codex') || id !== this.config.current) return
+      if (!rateLimits || (rateLimits.limitId && rateLimits.limitId !== 'codex') || generation !== this.generation) return
       const cached = this.cache.get(id)
       if (cached) cached.info.quota = { ...rateLimits, primary: rateLimits.primary ?? cached.info.quota?.primary ?? null, secondary: rateLimits.secondary ?? cached.info.quota?.secondary ?? null }
-      if (exhausted(rateLimits)) scheduleRotation()
+      if (exhausted(rateLimits)) this.scheduleRotation()
     })
     lease.client.onNotification('turn/completed', raw => {
       const event = raw as { turn?: { error?: { codexErrorInfo?: unknown } } }
-      if (event.turn?.error?.codexErrorInfo !== 'usageLimitExceeded' || id !== this.config.current) return
-      this.errors.set(this.slot(id, this.cache.get(id)?.info.workspaceId), Date.now() + 60_000)
-      this.cache.delete(id)
-      scheduleRotation()
+      if (event.turn?.error?.codexErrorInfo === 'usageLimitExceeded' && generation === this.generation)
+        this.reportUsageLimit()
     })
   }
 

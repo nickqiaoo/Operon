@@ -40,7 +40,7 @@ export type EventChannel =
  * there, then dropped from that machine's connection for the session and its
  * subscribers told (`onUnsupported`) so they can fall back to polling.
  */
-const OPTIONAL_CHANNELS: ReadonlySet<EventChannel> = new Set<EventChannel>(['coordinators'])
+const OPTIONAL_CHANNELS: ReadonlySet<EventChannel> = new Set<EventChannel>(['coordinators', 'codex-selection'])
 
 interface Listener {
   onEvent: (data: unknown) => void

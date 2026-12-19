@@ -196,6 +196,30 @@ describe('app-server connection sharing', () => {
 })
 
 describe('account queries and discovery share the conversation connection', () => {
+  it('matches the same user and workspace only, retaining usage if identity is unavailable', async () => {
+    const ctx = createRuntimeContext({ resolveBinary: () => '/usr/local/bin/codex' })
+    const limits = { rateLimits: null }
+    vi.spyOn(AppServerClient.prototype, 'readRateLimits').mockResolvedValue(limits)
+    const request = vi.spyOn(AppServerClient.prototype, 'request')
+    const read = async (userId: string, chatgptAccountId?: string) => {
+      request.mockResolvedValueOnce({ userId, workspaceRouting: { chatgptAccountId } })
+      return getCodexAccountUsage(ctx)
+    }
+    try {
+      const first = await read('alice', 'workspace-1')
+      expect(first?.quotaKey).toMatch(/^[a-f0-9]{64}$/)
+      expect(JSON.stringify(first)).not.toMatch(/alice|workspace-1/)
+      expect(await read('alice', 'workspace-1')).toEqual(first)
+      expect((await read('bob', 'workspace-1'))?.quotaKey).not.toBe(first?.quotaKey)
+      expect((await read('alice', 'workspace-2'))?.quotaKey).not.toBe(first?.quotaKey)
+      expect(await read('alice')).toEqual(limits)
+      request.mockRejectedValueOnce(new Error('unsupported'))
+      expect(await getCodexAccountUsage(ctx)).toEqual(limits)
+    } finally {
+      await ctx.disposeShared()
+    }
+  })
+
   it.each(['usage first', 'conversation first'])('%s retains one client until runtime and chats release it', async (order) => {
     const ctx = createRuntimeContext({
       resolveBinary: () => '/usr/local/bin/codex',

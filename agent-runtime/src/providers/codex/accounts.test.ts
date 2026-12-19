@@ -2,14 +2,17 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRuntimeContext } from '../../context.js'
-import { CodexAccounts } from './accounts.js'
+import { createRuntimeContext, type RuntimeContext } from '../../context.js'
+import type { RuntimeStreamPart } from '../../types.js'
+import { CodexAccounts, codexAccounts } from './accounts.js'
+import { CodexRuntimeSession } from './session.js'
 import { AppServerClient } from './sdk/app-server-client.js'
 import { disposeAllAppServerClients } from './sdk/client-registry.js'
-import type { AccountRateLimitSnapshot } from './sdk/protocol/index.js'
+import type { AccountRateLimitSnapshot, TurnStartParams } from './sdk/protocol/index.js'
 
 describe('Codex account rotation', () => {
   let base: string
+  let ctx: RuntimeContext
   let accounts: CodexAccounts
   let loginClient: AppServerClient
   let selected: Map<string, string>
@@ -24,7 +27,8 @@ describe('Codex account rotation', () => {
 
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), 'operon-account-'))
-    accounts = new CodexAccounts(createRuntimeContext({ env: () => ({ CODEX_HOME: base }) }))
+    ctx = createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) })
+    accounts = codexAccounts(ctx)
     identity = new Map([[base, 'A']])
     limits = new Map()
     plans = new Map()
@@ -32,6 +36,10 @@ describe('Codex account rotation', () => {
     selected = new Map()
     vi.spyOn(AppServerClient.prototype, 'request').mockImplementation(async function (this: AppServerClient, method, params) {
       const path = home(this)
+      if (method === 'thread/resume') return { thread: { id: (params as { threadId: string }).threadId } }
+      if (method === 'thread/start') return { thread: { id: 'new-thread' } }
+      if (method === 'thread/fork') return { thread: { id: 'side' } }
+      if (method === 'thread/inject_items') return {}
       if (method === 'account/login/start') {
         loginClient = this
         identity.set(path, loginUser)
@@ -120,7 +128,7 @@ describe('Codex account rotation', () => {
     expect((await new CodexAccounts(createRuntimeContext({ env: () => ({ CODEX_HOME: base }) })).getState()).current).toBe(target)
   })
 
-  it('never rotates on a transient rate limit and never retries an exhausted turn', async () => {
+  it('ignores transient rate limits and rotates only once on duplicate exhaustion events', async () => {
     await login('B')
     const lease = accounts.acquire()
     accounts.observeUsage(lease)
@@ -135,6 +143,303 @@ describe('Codex account rotation', () => {
     ;(await accounts.enterTurn())()
     expect(accounts.generation).toBe(1)
     lease.release()
+  })
+
+  describe('continuing interrupted conversations', () => {
+    type Started = { client: AppServerClient; params: TurnStartParams; id: string }
+    const turns: Started[] = []
+    const sessions: CodexRuntimeSession[] = []
+    const limit = { codexErrorInfo: 'usageLimitExceeded', message: 'Usage limit reached' }
+    function session(resume?: string) {
+      const chat = new CodexRuntimeSession({ cwd: base, resume, model: 'gpt-5', effort: 'high', mode: 'approveForMe' }, ctx)
+      sessions.push(chat)
+      return chat
+    }
+    async function collect(stream: AsyncIterable<RuntimeStreamPart>) {
+      const parts: RuntimeStreamPart[] = []
+      for await (const part of stream) parts.push(part)
+      return parts
+    }
+    async function started(count: number) {
+      await vi.waitFor(() => expect(turns).toHaveLength(count), { interval: 5 })
+      return turns[count - 1]
+    }
+    function complete({ client, params, id }: Started, error?: typeof limit, status = error ? 'failed' : 'completed') {
+      push(client, 'turn/completed', { threadId: params.threadId, turn: { id, status, error } })
+    }
+    function reply({ client, params, id }: Started, text: string, inputTokens: number) {
+      const ref = { threadId: params.threadId, turnId: id }
+      push(client, 'thread/tokenUsage/updated', { ...ref, tokenUsage: { last: { inputTokens } } })
+      push(client, 'item/completed', { ...ref, item: { type: 'agentMessage', id: 'item-' + id, text } })
+    }
+
+    beforeEach(() => {
+      vi.spyOn(AppServerClient.prototype, 'startTurn').mockImplementation(async function (this: AppServerClient, params) {
+        const id = 'turn-' + turns.length
+        turns.push({ client: this, params, id })
+        push(this, 'turn/started', { threadId: params.threadId, turn: { id } })
+        return { turn: { id, status: 'inProgress', items: [] } }
+      })
+    })
+    afterEach(async () => {
+      await Promise.all(sessions.splice(0).map(chat => chat.close()))
+      turns.length = 0
+    })
+
+    it('continues only the failed threads after a shared switch and preserves the reply and plan settings', async () => {
+      const b = await login('B')
+      const a = collect(session().send('Draft a plan', { planMode: true }))
+      const other = collect(session('other').send('Other task'))
+      const done = collect(session('done').send('Done task'))
+      await started(3)
+      const [first, second, third] = turns
+      reply(first, 'Before', 10)
+      push(first.client, 'account/rateLimits/updated', { rateLimits: { primary: { usedPercent: 100 } } })
+      complete(first, limit)
+      complete(first, limit)
+      complete(second, limit)
+      await new Promise(resolve => setImmediate(resolve))
+      expect(turns).toHaveLength(3)
+      complete(third)
+      await started(5)
+      expect(accounts.generation).toBe(1)
+      const resumed = turns.slice(3)
+      expect(resumed.map(t => t.params.threadId).sort()).toEqual(['new-thread', 'other'])
+      for (const turn of resumed) {
+        expect(home(turn.client)).toBe(b)
+        expect(turn.params.input).toEqual([{ type: 'text', text: 'continue' }])
+        reply(turn, 'After', 5)
+        complete(turn)
+      }
+      expect(resumed.find(t => t.params.threadId === 'new-thread')?.params).toMatchObject({
+        model: 'gpt-5', effort: 'high', approvalsReviewer: 'auto_review',
+        sandboxPolicy: { type: 'readOnly' }, collaborationMode: { mode: 'plan' },
+      })
+      const parts = await a
+      expect(parts.filter(p => p.type === 'start')).toHaveLength(1)
+      expect(parts.filter(p => p.type === 'finish')).toEqual([
+        expect.objectContaining({ finishReason: 'stop', totalUsage: expect.objectContaining({ inputTokens: 15 }) }),
+      ])
+      expect(parts.filter(p => p.type === 'text-delta').map(p => p.text)).toEqual(['Before', 'After'])
+      expect(parts.filter(p => p.type === 'injected-input')).toEqual([
+        expect.objectContaining({ notice: true, text: expect.stringContaining('continue') }),
+      ])
+      expect((await other).filter(p => p.type === 'injected-input')).toHaveLength(1)
+      expect((await done).some(p => p.type === 'injected-input')).toBe(false)
+    })
+
+    it('resumes after a workspace change, including a failure delivered with the start response', async () => {
+      selected.set(base, 'personal')
+      const start = vi.mocked(AppServerClient.prototype.startTurn)
+      const normal = start.getMockImplementation()!
+      start.mockImplementationOnce(async function (this: AppServerClient, params) {
+        const result = await normal.call(this, params)
+        complete(turns[0], limit)
+        return result
+      })
+      const run = collect(session('original').send('Build'))
+      const next = await started(2)
+      expect(selected.get(base)).toBe('team')
+      expect(next.client).not.toBe(turns[0].client)
+      expect(next.params).toMatchObject({ threadId: 'original', input: [{ type: 'text', text: 'continue' }] })
+      complete(next)
+      expect((await run).at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' })
+    })
+
+    it('keeps a confirmed workspace failure when refreshing the account fails', async () => {
+      selected.set(base, 'team')
+      const b = await login('B')
+      const run = collect(session('original').send('Build'))
+      const first = await started(1)
+      vi.mocked(AppServerClient.prototype.request).mockRejectedValueOnce(new Error('Offline'))
+      complete(first, limit)
+      const next = await started(2)
+      expect(home(next.client)).toBe(b)
+      complete(next)
+      expect((await run).at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' })
+    })
+
+    it('applies the failure to the original workspace when the first read lacked a workspace ID', async () => {
+      const run = collect(session('original').send('Build'))
+      const first = await started(1)
+      selected.set(base, 'personal')
+      complete(first, limit)
+      const next = await started(2)
+      expect(selected.get(base)).toBe('team')
+      complete(next)
+      expect((await run).at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' })
+    })
+
+    it('does not recreate an ephemeral side chat on a new account', async () => {
+      await login('B')
+      const chat = new CodexRuntimeSession({ cwd: base, fork: { from: 'parent', ephemeral: true } }, ctx)
+      sessions.push(chat)
+      const fork = vi.spyOn(AppServerClient.prototype, 'forkThread')
+      const run = collect(chat.send('Review'))
+      complete(await started(1), limit)
+      expect((await run).at(-1)).toMatchObject({ type: 'finish', finishReason: 'error' })
+      ;(await accounts.enterTurn())()
+      expect(accounts.generation).toBe(1)
+      expect(fork).toHaveBeenCalledTimes(1)
+      expect(turns).toHaveLength(1)
+    })
+
+    it.each(['disabled', 'no account', 'spent workspace', 'manual switch', 'rate limit', 'interrupted'])(
+      'does not send a continuation for %s', async reason => {
+        if (reason === 'spent workspace') {
+          selected.set(base, 'personal')
+          limits.set(base + ':team', [100, 0])
+        } else if (reason !== 'no account') await login('B')
+        if (reason === 'disabled') accounts.setAutomatic(false)
+        const run = collect(session('original').send('Build'))
+        const first = await started(1)
+        const manual = reason === 'manual switch' ? accounts.select((await accounts.getState()).accounts[1].id) : undefined
+        complete(first, reason === 'rate limit' ? { ...limit, codexErrorInfo: 'rateLimitExceeded' } : limit,
+          reason === 'interrupted' ? 'interrupted' : 'failed')
+        const parts = await run
+        await manual
+        expect(turns).toHaveLength(1)
+        expect(parts.some(p => p.type === 'injected-input')).toBe(false)
+        if (reason !== 'interrupted') {
+          expect(parts.at(-1)).toMatchObject({ type: 'finish', finishReason: 'error' })
+          expect(parts.some(p => p.type === 'text-delta' && p.text.includes(limit.message))).toBe(true)
+        }
+      },
+    )
+
+    it('stops immediately while a different thread is holding up the switch', async () => {
+      await login('B')
+      const release = await accounts.enterTurn()
+      const chat = session('paused')
+      const run = collect(chat.send('Build'))
+      complete(await started(1), limit)
+      await new Promise(resolve => setImmediate(resolve))
+      chat.abort()
+      await run
+      release()
+      ;(await accounts.enterTurn())()
+      expect(accounts.generation).toBe(1)
+      expect(turns).toHaveLength(1)
+    })
+
+    it('lets a queued user follow-up take the place of an automatic continue', async () => {
+      await login('B')
+      const chat = session('original')
+      const run = collect(chat.send('Build'))
+      const first = await started(1)
+      await chat.followup('Just review', { id: 'followup' })
+      complete(first, limit)
+      const next = await started(2)
+      expect(next.params.input).toEqual([{ type: 'text', text: 'Just review' }])
+      complete(next)
+      expect((await run).filter(p => p.type === 'injected-input')).toEqual([
+        { type: 'injected-input', id: 'followup', text: 'Just review' },
+      ])
+    })
+
+    it('checks for new input again after reconnecting to the thread', async () => {
+      await login('B')
+      const chat = session()
+      const resume = AppServerClient.prototype.resumeThread
+      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(async function (this: AppServerClient, params) {
+        await chat.followup('Stop after the tests', { id: 'late' })
+        return resume.call(this, params)
+      })
+      const run = collect(chat.send('Build'))
+      complete(await started(1), limit)
+      const next = await started(2)
+      expect(next.params.input).toEqual([{ type: 'text', text: 'Stop after the tests' }])
+      complete(next)
+      expect((await run).filter(p => p.type === 'injected-input')).toEqual([
+        { type: 'injected-input', id: 'late', text: 'Stop after the tests' },
+      ])
+    })
+
+    it('honors automatic switching being disabled while resuming the thread', async () => {
+      await login('B')
+      const resume = AppServerClient.prototype.resumeThread
+      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(function (this: AppServerClient, params) {
+        accounts.setAutomatic(false)
+        return resume.call(this, params)
+      })
+      const run = collect(session().send('Build'))
+      complete(await started(1), limit)
+      expect((await run).some(p => p.type === 'injected-input')).toBe(false)
+      expect(accounts.generation).toBe(1)
+      expect(turns).toHaveLength(1)
+    })
+
+    it('will not send continue to a different thread or replay a prompt if resume fails', async () => {
+      await login('B')
+      const chat = session()
+      const resume = AppServerClient.prototype.resumeThread
+      vi.spyOn(AppServerClient.prototype, 'resumeThread').mockImplementationOnce(function (this: AppServerClient, params) {
+        return resume.call(this, { ...params, threadId: 'unrelated' })
+      })
+      const run = collect(chat.send('Build'))
+      complete(await started(1), limit)
+      await expect(run).rejects.toMatchObject({ userFacing: true, message: expect.stringContaining('usage limit') })
+      expect(chat.id).toBe('new-thread')
+      expect(turns).toHaveLength(1)
+      ;(await accounts.enterTurn())()
+    })
+
+    it.each(['failed', 'usageLimited', 'budgetLimited', 'paused', 'new home', 'cleared during switch'] as const)(
+      'continues the original goal only for quota exhaustion (%s)', async outcome => {
+        const b = await login('B')
+        const chat = session('goal')
+        const goal = { threadId: 'goal', objective: 'Build', tokenBudget: 1000, tokensUsed: 90 }
+        const newHome = outcome === 'new home' || outcome === 'cleared during switch'
+        vi.spyOn(AppServerClient.prototype, 'clearGoal').mockResolvedValue({ cleared: true })
+        const set = vi.spyOn(AppServerClient.prototype, 'setGoal').mockImplementation(async function (this: AppServerClient) {
+          const first = home(this) === base
+          const id = first ? 'first' : 'second'
+          push(this, 'turn/started', { threadId: goal.threadId, turn: { id } })
+          const failure = first && (outcome === 'failed' || newHome)
+          push(this, 'turn/completed', { threadId: goal.threadId, turn: {
+            id, status: failure ? 'failed' : 'completed', error: failure ? limit : null,
+          } })
+          return { goal: { ...goal, status: 'active' } }
+        })
+        vi.spyOn(AppServerClient.prototype, 'getGoal').mockImplementation(async function (this: AppServerClient) {
+          if (newHome && set.mock.calls.length === 1) {
+            // A fresh CODEX_HOME announces an empty goal even after thread/resume.
+            push(this, 'thread/goal/cleared', { threadId: 'goal' })
+            if (outcome === 'cleared during switch') await chat.goal.clear()
+            return { goal: null }
+          }
+          if (home(this) === b) return { goal: { ...goal, status: set.mock.calls.length === 1 ? 'usageLimited' : 'complete' } }
+          return { goal: { ...goal, status: outcome === 'failed' || newHome ? 'active' : outcome } }
+        })
+        const parts = await collect(chat.goal.run('Build'))
+        if (outcome === 'budgetLimited' || outcome === 'paused' || outcome === 'cleared during switch') {
+          expect(set).toHaveBeenCalledTimes(1)
+          expect(accounts.generation).toBe(outcome === 'cleared during switch' ? 1 : 0)
+          expect(parts.some(p => p.type === 'injected-input')).toBe(false)
+          return
+        }
+        expect(set).toHaveBeenCalledTimes(2)
+        expect(set).toHaveBeenLastCalledWith({
+          threadId: 'goal', origin: 'automatic', status: 'active',
+          ...(newHome ? { objective: 'Build', tokenBudget: 910 } : { objective: undefined }),
+        })
+        expect(parts.filter(p => p.type === 'injected-input')).toEqual([expect.objectContaining({ notice: true })])
+        expect(parts.filter(p => p.type === 'finish')).toHaveLength(1)
+        expect(turns).toHaveLength(0)
+      },
+    )
+
+    it('never recursively continues a failed automatic continue', async () => {
+      await login('B')
+      await login('C')
+      const run = collect(session('original').send('Build'))
+      complete(await started(1), limit)
+      complete(await started(2), limit)
+      expect((await run).at(-1)).toMatchObject({ type: 'finish', finishReason: 'error' })
+      ;(await accounts.enterTurn())()
+      expect(accounts.generation).toBe(2)
+      expect(turns).toHaveLength(2)
+    })
   })
 
   it('drains a background thread after the parent finishes', async () => {
