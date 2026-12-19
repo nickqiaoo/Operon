@@ -47,7 +47,7 @@ it("keeps same-number chats separate, hides offline actions and deduplicates his
   const onOpen = vi.fn()
   try {
     await act(async () => root.render(<IntlProvider locale="en">
-      <MobileFocus focus={focus} onOpen={onOpen} onAccount={vi.fn()} onNewChat={vi.fn()} />
+      <MobileFocus focus={focus} onOpen={onOpen} onAccount={vi.fn()} onBoard={vi.fn()} onNewChat={vi.fn()} />
     </IntlProvider>))
     expect(container.textContent).toContain("Review on Air")
     expect(container.textContent).not.toContain("Review on Mini")
@@ -78,7 +78,7 @@ it("shows conversation loading during routing and preserves the list when cancel
   const root = createRoot(container)
   const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const render = (opening: boolean) => act(async () => root.render(<IntlProvider locale="en">
-    <MobileFocus opening={opening} focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
+    <MobileFocus opening={opening} focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onBoard={vi.fn()} onNewChat={vi.fn()} />
   </IntlProvider>))
   try {
     await render(false)
@@ -107,7 +107,7 @@ it("renders the same five navigation targets on Web and native shells", async ()
     expect(MOBILE_TABS).toEqual(["focus", "chats", "projects", "bots", "channel"])
     expect(["assistant", "changes", "more"].some(isMobileTab)).toBe(false)
     const buttons = Array.from(container.querySelectorAll("button"))
-    expect(buttons.map(b => b.textContent)).toEqual(["Focus", "Chats", "Projects", "Bots", "Board"])
+    expect(buttons.map(b => b.textContent)).toEqual(["Focus", "Chats", "Projects", "Bots", "Channels"])
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe("Projects")
     buttons[3].click()
     expect(change).toHaveBeenCalledWith("bots")
@@ -122,6 +122,7 @@ it("publishes the native Focus controls only while its tab is visible", async ()
   const root = createRoot(container)
   const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const onAccount = vi.fn()
+  const onBoard = vi.fn()
   const publishHeader = vi.fn<MobileHeaderShell["publishHeader"]>()
   const clearHeader = vi.fn()
   const shell: MobileHeaderShell = {
@@ -130,7 +131,7 @@ it("publishes the native Focus controls only while its tab is visible", async ()
   }
   const render = (active: boolean) => act(async () => root.render(
     <IntlProvider locale="en"><MobileHeaderContext.Provider value={shell}>
-      <MobileFocus active={active} focus={focus} onOpen={vi.fn()} onAccount={onAccount} onNewChat={vi.fn()} />
+      <MobileFocus active={active} focus={focus} onOpen={vi.fn()} onAccount={onAccount} onBoard={onBoard} onNewChat={vi.fn()} />
     </MobileHeaderContext.Provider></IntlProvider>,
   ))
   try {
@@ -141,8 +142,11 @@ it("publishes the native Focus controls only while its tab is visible", async ()
     expect(list.parentElement?.style.paddingTop).toBe("")
     expect(list.style.paddingTop).toContain("44px")
     const [owner, spec] = publishHeader.mock.calls[0]
-    expect(spec.actions?.[0].symbol).toBe("person.crop.circle")
+    expect(spec.actions?.map(action => action.symbol)).toEqual(["square.grid.2x2", "person.crop.circle"])
     spec.actions?.[0].onClick()
+    expect(onBoard).toHaveBeenCalledOnce()
+    expect(onAccount).not.toHaveBeenCalled()
+    spec.actions?.[1].onClick()
     expect(onAccount).toHaveBeenCalledOnce()
     expect(spec.title).toBe("Focus")
     expect(spec.segments).toBeUndefined()
@@ -166,7 +170,7 @@ it("offers a new chat only after history loads successfully with no conversation
   const render = async (isInitialLoading: boolean, isError: boolean) => {
     history.mockReturnValueOnce({ items: [], isInitialLoading, isError, refresh: vi.fn() })
     await act(async () => root.render(<IntlProvider locale="en">
-      <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={onNewChat} />
+      <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onBoard={vi.fn()} onNewChat={onNewChat} />
     </IntlProvider>))
   }
   try {
@@ -194,7 +198,7 @@ it("refreshes Focus and paged history together only after a full pull at the top
   history.mockReturnValueOnce({ items: [], isInitialLoading: false, isError: false, refresh })
   try {
     await act(async () => root.render(<IntlProvider locale="en">
-      <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
+      <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onBoard={vi.fn()} onNewChat={vi.fn()} />
     </IntlProvider>))
     const list = container.querySelector(".overflow-y-auto")!
     const pull = (distance: number) => act(async () => {
@@ -225,7 +229,7 @@ it("shows running bot and project threads without history and removes them when 
   const runs = useChatRunningStore.getState()
   function Screen() {
     const focus = useDesktopFocus([])
-    return <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onNewChat={vi.fn()} />
+    return <MobileFocus focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onBoard={vi.fn()} onNewChat={vi.fn()} />
   }
   try {
     runs.sync("local", [{ chatId: 7, botId: 3, workTitle: "Astra" }, { chatId: 8, workTitle: "Review PR" }, { chatId: 9 }])

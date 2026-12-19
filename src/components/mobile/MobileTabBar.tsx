@@ -1,4 +1,4 @@
-import { Bot, Layers, LayoutDashboard, MessageSquare, Scan } from "lucide-react"
+import { Bot, Layers, Hash, MessageSquare, Scan } from "lucide-react"
 import { defineMessages, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
 
@@ -31,10 +31,10 @@ export const MOBILE_TAB_LABELS = defineMessages({
   focus: { id: "mobile.tab.focus", defaultMessage: "Focus" },
   projects: { id: "mobile.tab.projects", defaultMessage: "Projects" },
   bots: { id: "mobile.tab.bots", defaultMessage: "Bots" },
-  channel: { id: "mobile.tab.channel", defaultMessage: "Board" },
+  channel: { id: "mobile.channel.channels", defaultMessage: "Channels" },
 })
 
-const TAB_ICONS = { focus: Scan, chats: MessageSquare, projects: Layers, bots: Bot, channel: LayoutDashboard }
+const TAB_ICONS = { focus: Scan, chats: MessageSquare, projects: Layers, bots: Bot, channel: Hash }
 
 interface MobileTabBarProps {
   pending: number

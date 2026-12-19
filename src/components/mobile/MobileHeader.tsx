@@ -14,7 +14,7 @@ export interface MobileHeaderAction {
   onClick: () => void
 }
 
-/** A segmented switch in place of the context switcher (Dev chats | Channels). */
+/** A segmented switch in place of the context switcher. */
 export interface MobileHeaderSegments {
   items: { id: string; label: string }[]
   selected: string
@@ -55,12 +55,7 @@ export interface MobileHeaderSpec {
   actions?: MobileHeaderAction[]
 }
 
-/**
- * What the shell ({@link MobileApp}) hands every page's header: where the status
- * bar ends, the current project/workspace and how to switch it, the Board tab's
- * project filter, the inbox bell — and, where the native bar draws the row
- * (`native`), the way to hand it this page's spec.
- */
+/** Shared workspace context, root actions and native bar integration. */
 export interface MobileHeaderShell {
   /** Top padding that clears the status bar (and the native bar, when it is up). */
   topInset: string
@@ -123,12 +118,7 @@ export function useMobileContentOffset(): string {
   return shell?.native && !nativeTopBarTakesSpace() ? `calc(${shell.topInset} + ${shell.barHeight}px)` : "0px"
 }
 
-/**
- * The one row at the top of a phone list screen: context on the left, the
- * page's own actions and the inbox bell on the right, no page title (the tab bar
- * already says where you are). In the apps the native bar draws it from the
- * spec (floating on iOS, above the web view on Android); in a browser it is drawn here.
- */
+/** Native bars float over the list on iOS and sit above it on Android. */
 export function MobileHeader(props: MobileHeaderSpec) {
   const shell = useContext(MobileHeaderContext)
   const spec = shell?.rootActions && !props.navigation
@@ -231,7 +221,7 @@ function Segments({ items, selected, onSelect }: MobileHeaderSegments) {
 }
 
 /** `project › workspace ▾`, left-aligned and only as wide as its text. */
-export function MobileContextChip() {
+function MobileContextChip() {
   const shell = useContext(MobileHeaderContext)
   return (
     <button

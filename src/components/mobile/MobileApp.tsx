@@ -28,7 +28,7 @@ import { useProjectTreeStream } from "@/hooks/useProjectTreeStream"
 import type { Notification } from "@/types/notification"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useEditorStore } from "@/stores/editor-store"
-import { useNavigationStore } from "@/stores/navigation-store"
+import { useNavigationStore, type MainView } from "@/stores/navigation-store"
 import { MOBILE_WORKSPACE_SYNC, useWorkspaceStoreSync } from "@/stores/workspace-sync"
 import { useTaskNavigationHandler, type TaskNavigationRequest } from "@/lib/task-navigation"
 import { useThemeStore, applyTheme } from "@/stores/theme-store"
@@ -59,13 +59,6 @@ const SESSION_PANEL_ACTION = "session"
 /** Its partner to the left (`action:new-chat`): start a fresh chat with the same agent. */
 const NEW_CHAT_ACTION = "new-chat"
 
-const CHAT_SECTION_KEY = "operon.mobile.chatSection"
-
-function prefersChannels() {
-  try { return localStorage.getItem(CHAT_SECTION_KEY) === "channels" }
-  catch { return false }
-}
-
 type NotificationTarget = Partial<
   Pick<Notification, "chatId" | "taskId" | "projectId" | "workspaceId" | "title">
 > & {
@@ -84,20 +77,19 @@ type NotificationTarget = Partial<
 export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boolean }) {
   useTaskStream()
   useProjectTreeStream()
-  const [entry] = useState<{ tab: MobileTab; chatTabId?: string; restoreChannels?: boolean }>(() => {
+  const [entry] = useState<{ tab: MobileTab; chatTabId?: string }>(() => {
     if (resumeWorkbench) {
       const { main } = useNavigationStore.getState()
       if (main.kind === "project" || main.kind === "projects") return { tab: "projects" }
       if (main.kind === "bot" || main.kind === "bots") return { tab: "bots" }
-      if (main.kind === "board") return { tab: main.view === "channels" ? "chats" : "channel" }
+      if (main.kind === "board") return { tab: main.view === "channels" ? "channel" : main.logicalProjectId ? "projects" : "focus" }
       if (main.kind === "workbench") {
         const { activeTabId, tabs } = useEditorStore.getState()
         const chat = tabs.find((item) => item.id === activeTabId && item.type === "chat")
         return { tab: "chats", chatTabId: chat?.id }
       }
     }
-    const tab = readSavedTab()
-    return { tab, restoreChannels: !resumeWorkbench && tab === "chats" && prefersChannels() }
+    return { tab: readSavedTab() }
   })
   const [tab, setTab] = useState(entry.tab)
   const [initialChatTabId, setInitialChatTabId] = useState(entry.chatTabId)
@@ -116,8 +108,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const [selectedSpec, setSelectedSpec] = useState<{ id: number; projectId: number; returnWorkspaceId: number | null; returnProjectId: number | null; returnNodeId: string | null } | null>(null)
-  // The Board tab spans every project; its header menu narrows it to one
-  // instead of switching the workspace. Same filter as the desktop board.
+  // Filtering the board never switches the active workspace.
   const [boardFilter, setBoardFilter] = useProjectFilter("operon.boardProjectFilter")
 
   const [keyboardOpen, setKeyboardOpen] = useState(false)
@@ -135,20 +126,17 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const main = useNavigationStore(s => s.main)
   const boardTaskId = useNavigationStore(s => s.boardTaskId)
   const coordinator = main.kind === "project" || main.kind === "bot" ? main : null
-  const board = main.kind === "board" ? main : null
-  const channelRoute = board?.view === "channels" ? board : null
-  // Restore a list on cold launch. A handoff from a wider layout already has a route.
+  const board = main.kind === "board" && main.view === "board" ? main : null
+  const channelRoute = main.kind === "board" && main.view === "channels" ? main : null
+  const boardOrigin = useRef<MainView | null>(null)
   useLayoutEffect(() => {
-    const nav = useNavigationStore.getState()
-    if (entry.restoreChannels && nav.main.kind === "workbench") {
-      nav.showMain({ kind: "board", view: "channels" })
-    }
-  }, [entry])
+    if (!board) boardOrigin.current = null
+  }, [board])
 
   // Bot details and task links can open a channel directly on another machine.
   useEffect(() => {
     if (!channelRoute) return
-    setTab("chats")
+    setTab("channel")
     setSelectedSpec(null)
     setReturnTab(undefined)
     setDeepLink(null)
@@ -157,7 +145,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const pending = activeAttentionCounts(focus.rows).needs
   const [openingChat, setOpeningChat] = useState(false)
   const request = useRef(0)
-  const chooseTab = useCallback((next: MobileTab, forceWorkspace = false) => {
+  const chooseTab = useCallback((next: MobileTab) => {
     request.current++
     setOpeningChat(false)
     setReturnTab(undefined)
@@ -167,10 +155,26 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     setTab(next)
     const nav = useNavigationStore.getState()
     if (next === "projects" || next === "bots") nav.showMain({ kind: next })
-    else if (next === "channel") nav.showMain({ kind: "board", view: "board" })
-    else if (next === "chats" && !forceWorkspace && prefersChannels()) nav.showMain({ kind: "board", view: "channels" })
+    else if (next === "channel") nav.showMain({ kind: "board", view: "channels" })
     else nav.showWorkbench()
   }, [])
+  // Board is a pushed page. Keep the current tab (and any open channel) underneath.
+  const openBoard = useCallback((taskId?: number, nodeId?: string) => {
+    const nav = useNavigationStore.getState()
+    if (nav.main.kind !== "board" || nav.main.view !== "board") boardOrigin.current = nav.main
+    request.current++
+    setOpeningChat(false)
+    setExtra(null)
+    setDeepLink(null)
+    nav.showMain({ kind: "board", view: "board", nodeId }, taskId)
+  }, [])
+  const closeBoard = () => {
+    const nav = useNavigationStore.getState()
+    if (board?.logicalProjectId) {
+      nav.showMain({ kind: "project", logicalProjectId: board.logicalProjectId, nodeId: board.nodeId })
+    } else if (boardOrigin.current) nav.showMain(boardOrigin.current)
+    else chooseTab(tab)
+  }
   const openAccount = () => {
     request.current++
     setOpeningChat(false)
@@ -179,7 +183,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const startFromFocus = useRef(false)
   const newFocusChat = () => {
     setSelectedSpec(null)
-    chooseTab("chats", true)
+    chooseTab("chats")
     startFromFocus.current = true
   }
   // The Chats screen registers its agent picker when it mounts.
@@ -198,7 +202,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const { trees: machineTrees, refresh: refreshMachineTrees } = useMobileMachineTrees()
   const thisMachineLabel = useThisMachineLabel()
   const loadProjects = useProjectStore((s) => s.loadProjects)
-  const setActiveProject = useProjectStore((s) => s.setActiveProject)
   const setActiveWorkspace = useProjectStore((s) => s.setActiveWorkspace)
   const theme = useThemeStore((s) => s.theme)
   const intl = useIntl()
@@ -206,24 +209,11 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const overlayCount = useNativeShellOverlayCount()
   const fullscreenOverlayCount = useNativeShellFullscreenCount()
   const [previewRoot, setPreviewRoot] = useState(false)
-  const showRoot = previewRoot || (!coordinator && !extra)
+  const showRoot = previewRoot || (!coordinator && !extra && !board)
   const tabBarVisible = !keyboardOpen && !immersive && showRoot
-  const screen = channelRoute ? "chats" : board ? "channel" : tab
-  const chatSegments = {
-    items: [
-      { id: "workspace", label: intl.formatMessage({ id: "mobile.chats.workspace", defaultMessage: "Dev chats" }) },
-      { id: "channels", label: intl.formatMessage({ id: "mobile.channel.channels", defaultMessage: "Channels" }) },
-    ],
-    selected: channelRoute ? "channels" : "workspace",
-    onSelect: (id: string) => {
-      try { localStorage.setItem(CHAT_SECTION_KEY, id) } catch { /* Storage blocked. */ }
-      const nav = useNavigationStore.getState()
-      if (id === "channels" && !channelRoute) nav.showMain({ kind: "board", view: "channels" })
-      if (id === "workspace" && channelRoute) nav.showWorkbench()
-    },
-  }
+  const screen = channelRoute ? "channel" : tab
   const [previewFocus, setPreviewFocus] = useState(false)
-  const fromFocus = screen === "chats" && !channelRoute && returnTab === "focus" && !selectedSpec
+  const fromFocus = screen === "chats" && returnTab === "focus" && !selectedSpec
   const showFocus = showRoot && (screen === "focus" || (fromFocus && previewFocus))
   const activeTab = fromFocus ? "focus" : screen
   const { nativeTabBar, nativeTabs, nativeRootHeaders, nativeTabBarHeight, nativeTopBarHeight } =
@@ -296,12 +286,14 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   useInboxStream()
   useMobileSwipeBack()
-  useBackHandler(!!extra || !!board?.logicalProjectId, () => {
+  useBackHandler(!!extra || !!board, () => {
     if (extra) setExtra(null)
-    else if (board?.logicalProjectId) useNavigationStore.getState().showMain({
-      kind: "project", logicalProjectId: board.logicalProjectId, nodeId: board.nodeId,
-    })
-  }, { fallback: true, preview: extra ? { id: extra, show: setPreviewRoot } : undefined })
+    else closeBoard()
+  }, {
+    fallback: true,
+    preview: extra || (board && !board.logicalProjectId && tab === "focus")
+      ? { id: extra ?? "board", show: setPreviewRoot } : undefined,
+  })
   // Last resorts, after every screen has had its turn: close the context
   // sheet, then fall back to Focus, and only then let back exit the app.
   useAndroidBackButton(() => {
@@ -328,11 +320,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     const nodeId = n.nodeId && n.nodeId !== getSelectedNodeId() ? n.nodeId : undefined
     const nav = useNavigationStore.getState()
     if (n.taskId != null) {
-      setExtra(null)
-      setSelectedSpec(null)
-      nav.showMain({ kind: "board", view: "board", nodeId })
-      setTab("channel")
-      setDeepLink({ ...n, nodeId })
+      openBoard(n.taskId, nodeId)
       return true
     }
     if (n.chatId == null) { chooseTab("focus"); return false }
@@ -378,7 +366,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     } finally {
       if (id === request.current) setOpeningChat(false)
     }
-  }, [chooseTab, setActiveWorkspace, tab])
+  }, [chooseTab, openBoard, setActiveWorkspace, tab])
 
   const openContextChat = useCallback((target: { chatId: number; workspaceId?: number; title?: string; subAgent?: boolean }) => {
     const store = useProjectStore.getState()
@@ -453,21 +441,19 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     void handleOpenNotification(target)
   })
 
-  // A task card in a chat transcript asked to open that task — mirrors App.tsx's
-  // desktop handler, landing on the same surface as an inbox task notification:
-  // Channel tab, Tasks view, detail open.
+  // A task is addressed by id. Switching projects here would reset the
+  // conversation underneath the board to its project's first workspace.
   useTaskNavigationHandler(useCallback((request: TaskNavigationRequest) => {
-    setActiveProject(request.projectId)
-    chooseTab("channel")
-    setDeepLink({ taskId: request.taskId })
-  }, [setActiveProject, chooseTab]))
+    openBoard(request.taskId)
+  }, [openBoard]))
 
   // Same reason as the desktop shell: navigation is state, not URL, so the
   // screen has to be reported. `immersive` is the difference between a list and
   // the thing it opened, which is worth keeping separate.
   useEffect(() => {
-    setAnalyticsScreen(immersive ? `${tab}-detail` : tab)
-  }, [tab, immersive])
+    const page = board ? "board" : screen
+    setAnalyticsScreen(immersive ? `${page}-detail` : page)
+  }, [screen, board, immersive])
 
   // Theme must be applied here too — on mobile this component renders instead
   // of <App/>, which is where the desktop applies it.
@@ -727,7 +713,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         actions: spec.actions?.map((a) => ({ id: a.id, symbol: a.symbol, label: a.label })) ?? [],
       }
     }
-    const mode = header ? "header" : !coordinator && !channelRoute && immersive && tab === "chats" ? "back" : "hidden"
+    const mode = header ? "header" : !coordinator && !board && immersive && screen === "chats" ? "back" : "hidden"
     void NativeShell.setTopBar({
       mode,
       title: topBarTitle,
@@ -748,7 +734,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           ]
         : [],
     }).catch(() => {})
-  }, [nativeTabBar, nativeHeader, nativeRootHeaders, tab, coordinator, channelRoute, extra, showRoot, immersive, topBarTitle, topBarSubtitle, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, intl])
+  }, [nativeTabBar, nativeHeader, nativeRootHeaders, screen, coordinator, board, extra, showRoot, immersive, topBarTitle, topBarSubtitle, overlayCount, fullscreenOverlayCount, headerKey, sessionPanelOffered, selectedSpec, intl])
 
   // With no bar above it, a page's own top clears the status bar — except on
   // Android, whose shell already keeps the web view below it (and below its
@@ -767,7 +753,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     workspaceName: specTitle ?? activeInfo?.workspace.name ?? null,
     openContext: () => (nativeTabBar ? void openNativeContextSheet() : openWebContextSheet()),
     bell: null,
-    rootMenu: showRoot && screen === "chats" && !channelRoute && !selectedSpec ? {
+    rootMenu: showRoot && screen === "chats" && !selectedSpec ? {
       label: "Workspace", symbol: "folder", icon: <FolderOpen className="size-5" />,
       nodes: [{ kind: "item", id: "files", label: "Files" }, { kind: "item", id: "changes", label: "Changes" }],
       onSelect: id => setExtra(id === "files" ? "files" : "changes"),
@@ -823,15 +809,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           </PageVisibleContext>
         </div>}
         <div className="h-full" hidden={!showFocus}>
-          <MobileFocus opening={openingChat} active={showFocus} focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} onNewChat={newFocusChat} />
+          <MobileFocus opening={openingChat} active={showFocus} focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} onBoard={() => openBoard()} onNewChat={newFocusChat} />
         </div>
         {/* Preserve the directory's search and scroll position without running its effects while covered. */}
         <Activity mode={showRoot ? "visible" : "hidden"}>
           {screen === "projects" && <ProjectsPage mobile />}
           {screen === "bots" && <BotsPage mobile />}
         </Activity>
-        {showRoot && <>
-          {screen === "chats" && !channelRoute && selectedSpec && <MobileSpecScreen
+        {(showRoot || board) && <Activity mode={showRoot ? "visible" : "hidden"}>
+          {screen === "chats" && selectedSpec && <MobileSpecScreen
             key={selectedSpec.id}
             taskId={selectedSpec.id}
             projectId={selectedSpec.projectId}
@@ -843,54 +829,54 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
             }}
             onOpenWorkspace={(workspaceId) => selectWorkspace(selectedSpec.projectId, workspaceId)}
           />}
-          {screen === "chats" && !channelRoute && !selectedSpec && (
+          {screen === "chats" && !selectedSpec && (
             // Bound to the current workspace's machine: its agents for New chat.
             <WorkspaceApiProvider>
-            <MobileChatsScreen
-              key={`workspace:${activeNodeId ?? "local"}:${activeWorkspaceId}`}
-              segments={chatSegments}
-              onOpenSpecChat={openContextChat}
-              keyboardOpen={keyboardOpen}
-              initialChatTabId={initialChatTabId}
-              onPreviewFocus={fromFocus ? setPreviewFocus : undefined}
-              onChatBack={returnTab ? () => chooseTab(returnTab) : undefined}
-              openChatId={deepLink?.chatId ?? null}
-              openChatTitle={deepLink?.title}
-              openChatSubAgent={deepLink?.subAgent}
-              onDeepLinkConsumed={() => setDeepLink(null)}
-              onImmersiveChange={setImmersive}
-            />
+              <MobileChatsScreen
+                key={`workspace:${activeNodeId ?? "local"}:${activeWorkspaceId}`}
+                onOpenSpecChat={openContextChat}
+                keyboardOpen={keyboardOpen}
+                initialChatTabId={initialChatTabId}
+                onPreviewFocus={fromFocus ? setPreviewFocus : undefined}
+                onChatBack={returnTab ? () => chooseTab(returnTab) : undefined}
+                openChatId={deepLink?.chatId ?? null}
+                openChatTitle={deepLink?.title}
+                openChatSubAgent={deepLink?.subAgent}
+                onDeepLinkConsumed={() => setDeepLink(null)}
+                onImmersiveChange={setImmersive}
+              />
             </WorkspaceApiProvider>
           )}
-          {(screen === "channel" || channelRoute) && (
-            <MobileChannelScreen
-              key={channelRoute ? "channels" : "tasks"}
-              channel={channelRoute ?? undefined}
-              segments={channelRoute ? chatSegments : undefined}
-              onChannelTask={(taskId) => {
-                setTab("channel")
-                useNavigationStore.getState().showMain({ kind: "board", view: "board", nodeId: channelRoute?.nodeId }, taskId)
-              }}
-              keyboardOpen={keyboardOpen}
-              logicalProjectId={board?.logicalProjectId}
-              projectNode={board?.nodeId}
-              openTaskNode={deepLink?.nodeId ?? board?.nodeId}
-              projectFilter={board?.logicalProjectId ? null : boardFilter}
-              onProjectFilterChange={setBoardFilter}
-              onImmersiveChange={setImmersive}
-              openTaskId={channelRoute ? null : deepLink?.taskId ?? boardTaskId}
-              onDeepLinkConsumed={() => { setDeepLink(null); useNavigationStore.getState().clearBoardTask() }}
-              onOpenChat={(chat) =>
-                handleOpenNotification({
-                  chatId: chat.chatId,
-                  workspaceId: chat.workspaceId,
-                  title: chat.title,
-                  subAgent: chat.subAgent || undefined,
-                })
-              }
-            />
-          )}
-        </>}
+        </Activity>}
+        {(board || (showRoot && screen === "channel")) && (
+          <div className="h-full" hidden={!!board && previewRoot}>
+            <PageVisibleContext value={!board || !previewRoot}>
+              <MobileChannelScreen
+                key={board ? "tasks" : "channels"}
+                channel={board ? undefined : channelRoute ?? {}}
+                onBoardBack={closeBoard}
+                onChannelTask={taskId => openBoard(taskId, channelRoute?.nodeId)}
+                keyboardOpen={keyboardOpen}
+                logicalProjectId={board?.logicalProjectId}
+                projectNode={board?.nodeId}
+                openTaskNode={board?.nodeId}
+                projectFilter={board?.logicalProjectId ? null : boardFilter}
+                onProjectFilterChange={setBoardFilter}
+                onImmersiveChange={setImmersive}
+                openTaskId={boardTaskId}
+                onDeepLinkConsumed={() => useNavigationStore.getState().clearBoardTask()}
+                onOpenChat={(chat) =>
+                  handleOpenNotification({
+                    chatId: chat.chatId,
+                    workspaceId: chat.workspaceId,
+                    title: chat.title,
+                    subAgent: chat.subAgent || undefined,
+                  })
+                }
+              />
+            </PageVisibleContext>
+          </div>
+        )}
       </main>
       </MobileHeaderContext.Provider>
 

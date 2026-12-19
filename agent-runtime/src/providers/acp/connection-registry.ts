@@ -83,7 +83,11 @@ export async function acquireAcpConnection(options: AcquireAcpOptions): Promise<
       // Handshake once per process, not once per conversation.
       initialize: connection.agent.request('initialize', {
         protocolVersion: ACP_PROTOCOL_VERSION,
-        clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+        clientCapabilities: {
+          fs: { readTextFile: false, writeTextFile: false },
+          terminal: false,
+          elicitation: { form: {} },
+        },
       }),
       refCount: 0,
     }

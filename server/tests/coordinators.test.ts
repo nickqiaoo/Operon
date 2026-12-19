@@ -370,6 +370,42 @@ describe('local project and bot coordinators', () => {
     await vi.waitFor(() => expect(app.storage.getChatEntry(parent)?.messages).toHaveLength(1))
   })
 
+  it('waits for one-time site write approval on a scheduled run', async () => {
+    const store = app.storage.coordinators
+    const bot = app.storage.createAgent({ name: 'Publisher', provider: 'fake', model: 'fake-1' })
+    const parent = store.openBot(bot.id)
+    const input = { name: 'Weekly post', enabled: true, prompt: 'Publish to Xiaohongshu', revision: 0, time: '08:30', days: [1] }
+    await post('coordinators/' + parent + '/schedules', { action: 'save', input })
+    const job = app.storage.listCronjobs()[0]
+    const decisions: string[] = []
+    registerFakeScript('scheduled-write', async function* ({ session }) {
+      yield { type: 'start' }
+      if (session.userMessage.includes('Scheduled task')) {
+        const [chatId] = store.botThreads(bot.id, parent)
+        const result = await requestOperonElicitation(chatId, {
+          message: 'Allow xiaohongshu.publish once?',
+          meta: { tool_name: 'confirm_site_write', tool_params: { command: 'xiaohongshu.publish' } },
+        })
+        decisions.push(result.action)
+      }
+      yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
+    })
+    const run = runBotSchedule(store, job, job.nextRunAt!)
+    const service = new CoordinatorService(store, 'studio')
+    await vi.waitFor(() => expect(service.work(parent).items).toMatchObject([{ worker: 'scheduled', state: 'needs_input' }]))
+    const [chatId] = store.botThreads(bot.id, parent)
+    const [approval] = listPendingApprovals(chatId)
+    expect(approval).toMatchObject({ toolName: 'confirm_site_write', userFacing: true, toolInput: { command: 'xiaohongshu.publish' } })
+    expect(app.storage.notificationList({})).toMatchObject([{ kind: 'chat_needs_input', chatId, agentId: bot.id }])
+    expect(decisions).toEqual([])
+    const response = await post('ai/permission-response', { chatId, id: approval.approvalId, outcome: 'allow' })
+    expect(await response.json()).toEqual({ success: true })
+    await run
+    expect(decisions).toEqual(['accept'])
+    expect(listPendingApprovals(chatId)).toEqual([])
+    expect(app.storage.listCronjobRuns(job.id)).toMatchObject([{ chatId, status: 'success' }])
+  })
+
   it('saves quiet hours on the bot host without moving the next check or resetting legacy edits', async () => {
     const store = app.storage.coordinators
     const open = (name: string) => store.openBot(app.storage.createAgent({ name, provider: 'fake', model: 'fake-1' }).id)
@@ -547,7 +583,7 @@ describe('local project and bot coordinators', () => {
     expect(heartbeat).toContain('heartbeat_finish')
     expect(heartbeat).toContain('Never edit anything in that folder')
     expect(heartbeat).not.toContain('Home voice')
-    expect(botInstructions(directory, 'scheduled')).toContain('Skip steps needing approval')
+    expect(botInstructions(directory, 'scheduled')).toContain('Use the normal approval interface')
     beginChatTurn(chatId, 'edit')
     try {
       for (const name of ['bot_memory', 'memory_search', 'bot_day_note']) {

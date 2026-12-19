@@ -1,24 +1,8 @@
 import { useEffect } from 'react';
+import { useQueries, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { subscribeEvents } from '@/lib/event-stream';
-import { useQueryClient, useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
-import { aiUsageKeys, useAntigravityUsage, useGrokUsage } from '@/lib/chat-queries';
-import { useCodexUsagePolling } from '@/components/editor/hooks/useCodexUsagePolling';
+import { aiUsageKeys, orderAntigravityUsage, usageQueries } from '@/lib/chat-queries';
 import type { AcpAccountUsage, ClaudeRateLimits, CodexRateLimits, RateLimitSnapshot } from '@/components/editor/utils/chatMetadata';
-
-/**
- * Account quota polls for the window's top bar. Both are account-scoped, so
- * they run regardless of which provider the open chat uses — the bar is a
- * property of the app, not of the conversation.
- *
- * Slow on purpose. For Claude this shares its cache key with the composer
- * badge, which `rate_limit_event` pushes are folded into mid-turn, so the bar
- * follows a running turn without polling for it. Codex has no such push, but
- * the runtime caches the read, and a quota window moves too slowly to be worth
- * asking about more often.
- */
-const USAGE_POLL_MS = 120_000;
-
 
 /** One provider's two headline windows, already normalized to 0-100. */
 export interface ProviderUsage {
@@ -171,72 +155,79 @@ export const grokUsage = (usage: AcpAccountUsage | null): ProviderUsage | null =
   };
 };
 
-/**
- * Waiting on the first answer. Not plain `isLoading`: a provider that is not
- * signed in has no data, so every later poll would count as loading again.
- */
+export type UsageMachine = { nodeId?: string; label: string };
+export type UsageGroup = ProviderUsage & { machines: string[] };
+
+const LOCAL_ONLY: UsageMachine[] = [{ label: 'This machine' }];
+
+/** Keep one complete snapshot per known subscription. Equal balances or reset
+ * times don't imply the same account. Unknown identities stay machine-scoped. */
+function groupUsage<T extends { quotaKey?: string; fetchedAt?: number }>(
+  machines: UsageMachine[],
+  queries: UseQueryResult<T | null>[],
+  normalize: (reading: T) => ProviderUsage | null,
+): UsageGroup[] {
+  const groups = new Map<string, { usage: ProviderUsage; at: number; machines: string[] }>();
+  queries.forEach(({ data, dataUpdatedAt }, index) => {
+    if (!data) return;
+    const usage = normalize(data);
+    if (!usage) return;
+    const key = data.quotaKey ? 'account:' + data.quotaKey : 'machine:' + index;
+    const at = data.fetchedAt ?? dataUpdatedAt;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { usage, at, machines: [machines[index].label] });
+    } else {
+      group.machines.push(machines[index].label);
+      if (at > group.at) {
+        group.usage = usage;
+        group.at = at;
+      }
+    }
+  });
+  return Array.from(groups.values(), ({ usage, machines }) => ({ ...usage, machines }));
+}
+
+/** Only the first read gets a spinner, never a later retry after a failed poll. */
 const firstLoad = (query: { isLoading: boolean; isFetched: boolean }) => query.isLoading && !query.isFetched;
 
-export function useAccountUsage(): {
-  providers: ProviderUsage[];
-  /** Providers whose first reading is still on its way. */
-  loading: Record<'claude-code' | 'codex' | 'antigravity' | 'grok', boolean>;
-} {
-  const claude = useQuery({
-    queryKey: aiUsageKeys.claude(),
-    queryFn: async (): Promise<ClaudeRateLimits | null> => {
-      const result = await api.aiGetClaudeUsage();
-      // A failed read throws instead of resolving to null: React Query then
-      // keeps the last good reading (and retries soon), where a null would
-      // overwrite it and drop the provider from the rail until the next poll.
-      if (!result.success) throw new Error(result.error ?? 'Claude usage unavailable');
-      return result.data ?? null;
+export function useAccountUsage(machines: UsageMachine[] = LOCAL_ONLY, selected?: string | null) {
+  // First available account drives the ring. Prefer the machine in view, then local.
+  const ordered = [...machines].sort((a, b) => Number(b.nodeId === selected) - Number(a.nodeId === selected));
+  const claude = useQueries({ queries: ordered.map(m => usageQueries.claude(m.nodeId)) });
+  const codex = useQueries({ queries: ordered.map(m => usageQueries.codex(m.nodeId)) });
+  const antigravity = useQueries({ queries: ordered.map(m => usageQueries.antigravity(m.nodeId)) });
+  const grok = useQueries({ queries: ordered.map(m => usageQueries.grok(m.nodeId)) });
+
+  useCodexSelection();
+  return {
+    providers: [
+      ...groupUsage(ordered, claude, claudeUsage),
+      ...groupUsage(ordered, codex, codexUsage),
+      ...groupUsage(ordered, antigravity, data => antigravityUsage(orderAntigravityUsage(data))),
+      ...groupUsage(ordered, grok, grokUsage),
+    ],
+    loading: {
+      'claude-code': claude.some(firstLoad),
+      codex: codex.some(firstLoad),
+      antigravity: antigravity.some(firstLoad),
+      grok: grok.some(firstLoad),
     },
-    retry: 2,
-    retryDelay: (attempt) => Math.min(5_000 * 2 ** attempt, 30_000),
-    staleTime: USAGE_POLL_MS,
-    refetchInterval: USAGE_POLL_MS,
-    refetchIntervalInBackground: false,
-  });
+  };
+}
 
-  const antigravity = useAntigravityUsage();
-  const grok = useGrokUsage();
-
-  const codex = useCodexUsagePolling();
+/** A workspace switch invalidates only the machine that changed. */
+export function useCodexSelection(nodeId?: string, enabled = true) {
   const client = useQueryClient();
   useEffect(() => {
+    if (!enabled) return;
     let lastRevision: string | undefined;
     const sub = subscribeEvents<string>('codex-selection', { onEvent(revision) {
       if (revision === lastRevision) return;
       lastRevision = revision;
-      // Clear old percentages immediately, including while the new request is pending.
-      void client.resetQueries({ queryKey: aiUsageKeys.codex(), exact: true });
-      void client.invalidateQueries({ queryKey: ['settings', 'codex-accounts'] });
-    } });
+      void client.resetQueries({ queryKey: aiUsageKeys.codex(nodeId), exact: true });
+      if (!nodeId) void client.invalidateQueries({ queryKey: ['settings', 'codex-accounts'] });
+    } }, nodeId);
     return () => sub.close();
-  }, [client]);
-
-  // A provider with nothing to report is left out rather than shown empty: not
-  // signed in, no CLI, or a plan without limits are all "there is no number
-  // here", and a placeholder would only take space in the title bar.
-  const providers = [
-    claudeUsage(claude.data ?? null),
-    codexUsage(codex.data ?? null),
-    antigravityUsage(antigravity.data ?? null),
-    grokUsage(grok.data ?? null),
-  ].filter(
-    (usage) => usage != null,
-  );
-
-  // No manual refresh: both windows poll every two minutes, which is finer
-  // than a 5-hour / weekly budget moves.
-  return {
-    providers,
-    loading: {
-      'claude-code': firstLoad(claude),
-      codex: firstLoad(codex),
-      antigravity: firstLoad(antigravity),
-      grok: firstLoad(grok),
-    },
-  };
+  }, [client, nodeId, enabled]);
 }

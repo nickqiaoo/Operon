@@ -54,6 +54,22 @@ describe('ClaudeUsageProbe merge', () => {
     queryMock.mockReturnValue(fakeQuery(async () => usageResponse()))
   })
 
+  it('matches email and organization without exposing either in the snapshot', async () => {
+    const read = async (email: string, organization?: string) => {
+      queryMock.mockReturnValueOnce({
+        ...fakeQuery(async () => usageResponse()),
+        initializationResult: async () => ({ account: { email, organization } }),
+      })
+      return new ClaudeUsageProbe(ctx).get()
+    }
+    const first = await read('One@example.com', 'First org')
+    expect(first?.quotaKey).toMatch(/^[a-f0-9]{64}$/)
+    expect(JSON.stringify(first)).not.toMatch(/example.com|First org/)
+    expect((await read('one@example.com', 'First org'))?.quotaKey).toBe(first?.quotaKey)
+    expect((await read('one@example.com', 'Second org'))?.quotaKey).not.toBe(first?.quotaKey)
+    expect((await read('one@example.com'))?.quotaKey).toBeUndefined()
+  })
+
   it('drops a reading that predates the one it holds', async () => {
     const probe = new ClaudeUsageProbe(ctx)
     await probe.get()

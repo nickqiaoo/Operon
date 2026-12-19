@@ -13,7 +13,7 @@ import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatKey, chatRefFromTabId, chatTabId, type ChatRef } from "@/lib/chat-ref"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, MobileContextChip, type MobileHeaderSegments, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
+import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
 import { ChatPanel } from "@/components/editor/ChatPanel"
 import { hasNativeTabBar, NativeShell, nativePlatform } from "@/lib/native"
 import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
@@ -47,7 +47,6 @@ export function requestNewChatFromOpenChat() {
 type ChatHistoryItem = ChatHistoryListItem
 
 interface MobileChatsScreenProps {
-  segments?: MobileHeaderSegments
   specId?: number
   onOpenSpecChat: (target: MobileSpecChatTarget) => void
   keyboardOpen?: boolean
@@ -83,12 +82,11 @@ const CHATS_PAGE_SIZE = 30
  * the active workspace — otherwise switching workspace or reloading the web app
  * would show "No chats yet" even though past conversations exist.
  */
-export function MobileChatsScreen({ segments, specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange, onChatBack, onPreviewFocus }: MobileChatsScreenProps) {
+export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange, onChatBack, onPreviewFocus }: MobileChatsScreenProps) {
   const intl = useIntl()
   const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && !s.open)
   const setSessionPanelOpen = useSessionPanelStore((s) => s.setOpen)
-  const headerOffset = useMobileContentOffset()
-  const contentOffset = segments ? "0px" : headerOffset
+  const contentOffset = useMobileContentOffset()
   const contentBottom = useMobileContentBottom()
   const tabs = useEditorStore((s) => s.tabs)
   const currentWorkspaceId = useEditorStore((s) => s.currentWorkspaceId)
@@ -465,7 +463,6 @@ export function MobileChatsScreen({ segments, specId, onOpenSpecChat, keyboardOp
   const list = (!openTab || (ios && !onPreviewFocus)) && (
     <div className={cn("flex h-full flex-col", immersive && "invisible")} inert={immersive}>
       <MobileHeader
-        segments={segments}
         actions={specId != null ? [] : [{
           id: "new",
           label: intl.formatMessage({ id: "common.new", defaultMessage: "New" }),
@@ -475,9 +472,6 @@ export function MobileChatsScreen({ segments, specId, onOpenSpecChat, keyboardOp
         }]}
       />
 
-      {segments && <div className="shrink-0 px-3" style={{ paddingTop: headerOffset }}>
-        <MobileContextChip />
-      </div>}
       {isEmpty ? (
         <PullToRefresh onRefresh={refreshList} indicatorTop={contentOffset}>
           <EmptyChats onNew={openPicker} topOffset={contentOffset} />

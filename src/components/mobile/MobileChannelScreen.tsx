@@ -26,7 +26,7 @@ import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, NativeShell } from "@/lib/native"
 import { PageVisibleContext } from "@/lib/page-visibility"
 import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileHeaderSegments, type MobileMenuNode } from "./MobileHeader"
+import { MobileHeader, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
 import type { SpecChatRef } from "@shared/spec"
 
 const DEFAULT_CONTROLS: TaskViewControls = {
@@ -39,7 +39,7 @@ const DEFAULT_CONTROLS: TaskViewControls = {
 
 type BoardProps = {
   channel?: ChannelTarget
-  segments?: MobileHeaderSegments
+  onBoardBack: () => void
   onChannelTask: (id: number) => void
   /** Opens a conversation a task links to (a spec's agents and tickets). */
   onOpenChat?: (chat: SpecChatRef) => void
@@ -93,7 +93,7 @@ export function MobileChannelScreen(props: BoardProps) {
 }
 
 function BoardContent({
-  machines: { boards, currentLabel }, segments, channel, selectChannel, onChannelTask,
+  machines: { boards, currentLabel }, onBoardBack, channel, selectChannel, onChannelTask,
   machine, setMachine, controls, setControls,
   keyboardOpen = false,
   projectFilter,
@@ -425,14 +425,13 @@ function BoardContent({
     {page}
     <div className="flex h-full flex-col">
       {!showingTaskDetail && <MobileHeader
-        navigation={logicalProjectId ? {
-          title: scoped.data?.name ?? "Project tasks",
-          subtitle: "Tasks",
-          onBack: () => useNavigationStore.getState().showMain({ kind: "project", logicalProjectId, nodeId: projectNode }),
-          onTitlePress: () => useNavigationStore.getState().showMain({ kind: "project", logicalProjectId, nodeId: projectNode }),
-        } : undefined}
-        title={!logicalProjectId && !channel ? intl.formatMessage({ id: "mobile.board.tasks", defaultMessage: "Tasks" }) : undefined}
-        segments={segments}
+        title={channel ? intl.formatMessage({ id: "mobile.channel.channels", defaultMessage: "Channels" }) : undefined}
+        navigation={channel ? undefined : {
+          title: logicalProjectId ? scoped.data?.name ?? "Project tasks" : intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" }),
+          subtitle: logicalProjectId ? intl.formatMessage({ id: "mobile.board.tasks", defaultMessage: "Tasks" }) : undefined,
+          onBack: onBoardBack,
+          onTitlePress: logicalProjectId ? onBoardBack : undefined,
+        }}
         menu={{
           label: intl.formatMessage({ id: "mobile.board.filter", defaultMessage: "Filter" }),
           // Filled while anything narrows the list, so a short list explains itself.
@@ -526,7 +525,7 @@ function AgentsPage({
           className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-base text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
         >
           <ArrowLeft className="size-4" />
-          <FormattedMessage id="mobile.tab.channel" defaultMessage="Board" />
+          <FormattedMessage id="sidebar.board" defaultMessage="Board" />
         </button>
         <span className="min-w-0 flex-1 truncate text-center text-base font-semibold text-foreground/90">
           <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />

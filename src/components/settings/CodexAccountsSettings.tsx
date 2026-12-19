@@ -48,7 +48,7 @@ const labels = defineMessages({
   code: { id: 'settings.codexAccounts.code', defaultMessage: 'Enter this code:' },
   reopen: { id: 'settings.codexAccounts.reopen', defaultMessage: 'Open browser again' },
   automatic: { id: 'settings.codexAccounts.automatic', defaultMessage: 'Switch workspaces and accounts when usage runs out' },
-  description: { id: 'settings.codexAccounts.description', defaultMessage: 'Try other workspaces on this account before switching accounts.' },
+  description: { id: 'settings.codexAccounts.description', defaultMessage: 'Try other workspaces first, then other accounts. After switching, automatically resume chats interrupted by the usage limit.' },
   switching: { id: 'settings.codexAccounts.switching', defaultMessage: 'Switching…' },
   updating: { id: 'settings.codexAccounts.updating', defaultMessage: 'Updating accounts…' },
   weekly: { id: 'settings.codexAccounts.weekly', defaultMessage: 'Weekly' },

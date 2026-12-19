@@ -1,6 +1,6 @@
 import { useContext } from "react"
 import { useIntl } from "react-intl"
-import { CircleUserRound, SquarePen } from "lucide-react"
+import { CircleUserRound, LayoutDashboard, SquarePen } from "lucide-react"
 import { AgentIcon, activeEntryTitle, useLocationLabel } from "@/components/active/ActiveConversations"
 import { ConversationLoading } from "@/components/editor/components/ConversationLoading"
 import { FocusApproval } from "@/components/active/FocusApproval"
@@ -21,12 +21,13 @@ const groups = [
   ["recent", "Recent"],
 ] as const
 
-export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = false, active = true }: {
+export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, opening = false, active = true }: {
   active?: boolean
   opening?: boolean
   focus: ReturnType<typeof useDesktopFocus>
   onOpen: (entry: ActiveEntry) => void
   onAccount: () => void
+  onBoard: () => void
   onNewChat: () => void
 }) {
   const intl = useIntl()
@@ -51,19 +52,24 @@ export function MobileFocus({ focus, onOpen, onAccount, onNewChat, opening = fal
   const refresh = () => Promise.all([focus.refresh(), history.refresh()])
   const loading = focus.loading || history.isInitialLoading
 
+  const actions = [
+    {
+      id: "board", label: intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" }), symbol: "square.grid.2x2",
+      icon: <LayoutDashboard className="size-[22px]" strokeWidth={1.6} />, onClick: onBoard,
+    },
+    {
+      id: "account", label: "Account and settings", symbol: "person.crop.circle",
+      icon: <CircleUserRound className="size-6" strokeWidth={1.6} />, onClick: onAccount,
+    },
+  ]
+
   return <div className="relative flex h-full flex-col" style={{ paddingTop: native ? undefined : top }}>
-    {native ? active && <MobileHeader
-      title="Focus"
-      actions={[{
-        id: "account", label: "Account and settings", symbol: "person.crop.circle",
-        icon: <CircleUserRound className="size-6" />, onClick: onAccount,
-      }]}
-    /> : <header className="flex h-16 shrink-0 items-center justify-between px-5">
-      <h1 className="text-[28px] font-semibold tracking-tight">Focus</h1>
-      <button type="button" aria-label="Account and settings" onClick={onAccount}
+    {native ? active && <MobileHeader title="Focus" actions={actions} /> : <header className="flex h-16 shrink-0 items-center px-5">
+      <h1 className="flex-1 text-[28px] font-semibold tracking-tight">Focus</h1>
+      {actions.map(action => <button key={action.id} type="button" aria-label={action.label} onClick={action.onClick}
         className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground active:bg-muted">
-        <CircleUserRound className="size-6" strokeWidth={1.6} />
-      </button>
+        {action.icon}
+      </button>)}
     </header>}
     <PullToRefresh inert={opening} onRefresh={refresh} indicatorTop={native ? offset : undefined} className="px-5"
       style={{ paddingTop: native ? offset : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>

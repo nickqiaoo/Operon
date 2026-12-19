@@ -77,6 +77,7 @@ class ShellChrome(private val activity: AppCompatActivity) {
     /** `bell`: the inbox bell at the end; only the Chats tab keeps it. */
     data class HeaderSpec(val leading: Leading, val menu: Menu?, val actions: List<Action>, val back: Boolean = false, val bell: Boolean = true) {
         sealed class Leading {
+            data class Title(val title: String) : Leading()
             data class Context(val title: String, val subtitle: String?) : Leading()
             data class Segments(val items: List<Pair<String, String>>, val selected: String) : Leading()
         }
@@ -435,6 +436,7 @@ class ShellChrome(private val activity: AppCompatActivity) {
         container.setBackgroundColor(color(R.attr.operonBackground))
 
         // The menu is rebuilt per mode: `header` carries the page's own items.
+        bar.title = null
         bar.menu.clear()
         val actions = mutableMapOf<Int, String>()
         segments?.visibility = View.GONE
@@ -478,6 +480,10 @@ class ShellChrome(private val activity: AppCompatActivity) {
                     bar.navigationContentDescription = activity.getString(R.string.operon_back)
                 }
                 when (val leading = header?.leading) {
+                    is HeaderSpec.Leading.Title -> {
+                        button.visibility = View.GONE
+                        bar.title = leading.title
+                    }
                     is HeaderSpec.Leading.Context -> {
                         button.visibility = View.VISIBLE
                         button.text = leading.subtitle?.let { "${leading.title} › $it" } ?: leading.title

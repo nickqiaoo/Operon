@@ -32,8 +32,8 @@ export function chatBinding(meta: Pick<ChatMeta, 'metadata'> | undefined): ChatB
 }
 
 export function isUnattendedWorker(meta?: ChatMeta) {
-  const worker = meta?.metadata?.externalAgent?.worker
-  return worker === 'heartbeat' || worker === 'scheduled'
+  // Scheduled runs can wait for approval in the bot's Activity view.
+  return meta?.metadata?.externalAgent?.worker === 'heartbeat'
 }
 
 /**

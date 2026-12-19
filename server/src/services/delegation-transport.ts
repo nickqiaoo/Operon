@@ -291,27 +291,36 @@ async function send(target: string, options: SendOptions): Promise<OpenedRespons
   if (hasBody) headers.set('Content-Type', 'application/json')
   else headers.set(E2EE_PROOF_HEADER, payload)
 
-  // The timeout covers getting an answer; a stream then stays open as long as it is alive.
-  const opening = AbortSignal.timeout(options.openTimeoutMs ?? REQUEST_TIMEOUT_MS)
-  const { response, direct } = await machineFetch(target, apiPath, {
-    method, headers, body: hasBody ? payload : undefined,
-    signal: options.signal ? AbortSignal.any([options.signal, opening]) : opening,
-  }, opening)
-  if (response.headers.get(E2EE_HEADER) !== REMOTE_E2EE_VERSION) {
-    const text = await readText(response)
-    throw response.ok ? new DelegationHttpError(502, 'The machine returned an unencrypted response') : errorFromBody(response.status, text)
+  // fetch also aborts an already-open body. Retire only the opening deadline
+  // once the response is ready, leaving caller cancellation and idle checks live.
+  const deadline = new AbortController()
+  const opening = deadline.signal
+  const timer = setTimeout(() => {
+    deadline.abort(new DOMException('The machine did not answer in time', 'TimeoutError'))
+  }, options.openTimeoutMs ?? REQUEST_TIMEOUT_MS)
+  try {
+    const { response, direct } = await machineFetch(target, apiPath, {
+      method, headers, body: hasBody ? payload : undefined,
+      signal: options.signal ? AbortSignal.any([options.signal, opening]) : opening,
+    }, opening)
+    if (response.headers.get(E2EE_HEADER) !== REMOTE_E2EE_VERSION) {
+      const text = await readText(response)
+      throw response.ok ? new DelegationHttpError(502, 'The machine returned an unencrypted response') : errorFromBody(response.status, text)
+    }
+    const framing = response.headers.get(E2EE_FRAMING_HEADER)
+    if (response.headers.get(E2EE_CONTEXT_HEADER) !== context || (framing !== 'ndjson' && framing !== 'sse') || !response.body) {
+      throw new DelegationHttpError(502, 'Invalid encrypted response')
+    }
+    const innerType = response.headers.get(E2EE_INNER_CONTENT_TYPE_HEADER) ?? ''
+    const aad = (seq: number, final: boolean) => responseFrameAad({
+      deviceId, keyId, context, status: response.status, framing, innerContentType: innerType, seq, final,
+    })
+    const chunks = decryptFrames(response.body, framing, keys.response, aad,
+      framing === 'sse' ? STREAM_IDLE_MS : options.bodyIdleMs ?? STREAM_IDLE_MS)
+    return { response, innerType, chunks: direct ? watchDirect(chunks, target, direct, options.signal) : chunks }
+  } finally {
+    clearTimeout(timer)
   }
-  const framing = response.headers.get(E2EE_FRAMING_HEADER)
-  if (response.headers.get(E2EE_CONTEXT_HEADER) !== context || (framing !== 'ndjson' && framing !== 'sse') || !response.body) {
-    throw new DelegationHttpError(502, 'Invalid encrypted response')
-  }
-  const innerType = response.headers.get(E2EE_INNER_CONTENT_TYPE_HEADER) ?? ''
-  const aad = (seq: number, final: boolean) => responseFrameAad({
-    deviceId, keyId, context, status: response.status, framing, innerContentType: innerType, seq, final,
-  })
-  const chunks = decryptFrames(response.body, framing, keys.response, aad,
-    framing === 'sse' ? STREAM_IDLE_MS : options.bodyIdleMs ?? STREAM_IDLE_MS)
-  return { response, innerType, chunks: direct ? watchDirect(chunks, target, direct, options.signal) : chunks }
 }
 
 /**

@@ -26,12 +26,6 @@ export function MobileStartup() {
         ? intl.formatMessage({ id: "projects.search", defaultMessage: "Search projects" })
         : intl.formatMessage({ id: "bots.search", defaultMessage: "Search bots" }),
     }
-    if (tab === "channel") leading = {
-      kind: "segments", selected: "tasks", items: [
-        { id: "tasks", title: intl.formatMessage({ id: "mobile.board.tasks", defaultMessage: "Tasks" }) },
-        { id: "channels", title: intl.formatMessage({ id: "mobile.channel.channels", defaultMessage: "Channels" }) },
-      ],
-    }
     void NativeShell.setTopBar({
       mode: nativeHeader ? "header" : "hidden", title, unread: false, interactive: false,
       header: { leading, actions: [], bell: false },

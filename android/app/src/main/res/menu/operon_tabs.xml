@@ -10,5 +10,5 @@
     <item android:id="@+id/operon_tab_chats" android:icon="@drawable/ic_message_square" android:title="Chats" />
     <item android:id="@+id/operon_tab_projects" android:icon="@drawable/ic_projects" android:title="Projects" />
     <item android:id="@+id/operon_tab_bots" android:icon="@drawable/ic_bots" android:title="Bots" />
-    <item android:id="@+id/operon_tab_channel" android:icon="@drawable/ic_layout_dashboard" android:title="Board" />
+    <item android:id="@+id/operon_tab_channel" android:icon="@drawable/ic_hash" android:title="Channels" />
 </menu>

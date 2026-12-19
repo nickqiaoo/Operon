@@ -32,18 +32,27 @@ import type { AcpConnection, AcpSessionCallbacks } from './connection.js'
 import { acquireAcpConnection, disposeAllAcpConnections, isRetiredConnection } from './connection-registry.js'
 import { AcpEventMapper } from './event-mapper.js'
 import { convertToAcpPrompt, prependTextToPrompt } from './message-mapper.js'
+import { elicitationResponse, parseElicitationForm, type ElicitationForm } from './elicitation.js'
 import { acpApprovalOptions, choiceAnswer, isChoiceRequest, selectChoiceOption } from './permission-choice.js'
 import { chooseApprovalOption } from '../../approval-options.js'
 import { SteerReadTracker } from './steer-read-tracker.js'
 import type { AcpProviderConfig, AcpRetryState, AcpSteering } from './types.js'
 
-interface PendingDecision {
-  resolve: (response: acp.RequestPermissionResponse) => void
-  options: acp.PermissionOption[]
-  toolCallId: string
-  /** Asked as a question rather than Allow/Deny (see ./permission-choice.ts). */
-  choice: boolean
-}
+type PendingDecision =
+  | {
+      kind: 'permission'
+      resolve: (response: acp.RequestPermissionResponse) => void
+      options: acp.PermissionOption[]
+      toolCallId: string
+      /** Asked as a question rather than Allow/Deny (see ./permission-choice.ts). */
+      choice: boolean
+    }
+  | {
+      kind: 'elicitation'
+      resolve: (response: acp.CreateElicitationResponse) => void
+      toolCallId: string
+      form: ElicitationForm
+    }
 
 /**
  * How long a steer sent as a second `session/prompt` waits to hear that the agent
@@ -688,6 +697,8 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
         onExtNotification: (method: string, params: Record<string, unknown>) => this.handleExtNotification(method, params),
         onRequestPermission: (params: acp.RequestPermissionRequest) =>
           this.handlePermissionRequest(params),
+        onCreateElicitation: (params: acp.CreateElicitationRequest) =>
+          this.handleElicitationRequest(params),
         onExit: (error?: Error) => {
           if (error) {
             this.logger.error(`${this.config.label} agent exited: ${describeError(error)}`)
@@ -973,10 +984,43 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
     return new Promise<acp.RequestPermissionResponse>((resolve) => {
       this.pendingDecisions.set(approvalId, {
+        kind: 'permission',
         resolve,
         options: params.options,
         toolCallId: params.toolCall.toolCallId,
         choice,
+      })
+    })
+  }
+
+  private async handleElicitationRequest(
+    params: acp.CreateElicitationRequest,
+  ): Promise<acp.CreateElicitationResponse> {
+    const approvalId = randomUUID()
+    const turn = this.activeTurn
+    if (!turn || turn.aborted) {
+      this.logger.warn(`[elicitation] auto-cancel ${approvalId} — no active turn`)
+      return { action: 'cancel' }
+    }
+
+    const form = parseElicitationForm(params)
+    if (!form) {
+      this.logger.warn(`[elicitation] declining unsupported or empty request (mode=${params.mode})`)
+      return { action: 'decline' }
+    }
+
+    const parentToolCallId =
+      'toolCallId' in params && typeof params.toolCallId === 'string' ? params.toolCallId : undefined
+    const { toolCallId, parts } = turn.mapper.handleElicitationRequest(approvalId, parentToolCallId, form.input)
+    for (const part of parts) turn.queue.push(part)
+    this.logger.info(`[elicitation] enqueue ${approvalId} (${form.fields.length} question(s))`)
+
+    return new Promise<acp.CreateElicitationResponse>((resolve) => {
+      this.pendingDecisions.set(approvalId, {
+        kind: 'elicitation',
+        resolve,
+        toolCallId,
+        form,
       })
     })
   }
@@ -986,10 +1030,20 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     if (!pending) return false
     this.pendingDecisions.delete(approvalId)
 
+    const turn = this.activeTurn
+    if (pending.kind === 'elicitation') {
+      const { response, answers } = elicitationResponse(pending.form, decision)
+      if (turn) {
+        for (const part of turn.mapper.resolveElicitation(pending.toolCallId, answers)) turn.queue.push(part)
+      }
+      this.logger.info(`Resolving elicitation ${approvalId} with ${decision.type} → action=${response.action}`)
+      pending.resolve(response)
+      return true
+    }
+
     const optionId = pending.choice
       ? selectChoiceOption(pending.options, decision)
       : selectPermissionOption(pending.options, decision)
-    const turn = this.activeTurn
     if (pending.choice && turn) {
       const answer = pending.options.find((option) => option.optionId === optionId)
       const answered = answer && choiceAnswer(decision) ? answer.name : undefined
@@ -1002,15 +1056,18 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     return true
   }
 
+  private cancelPendingDecisions(): void {
+    for (const pending of this.pendingDecisions.values()) {
+      if (pending.kind === 'elicitation') pending.resolve({ action: 'cancel' })
+      else pending.resolve({ outcome: { outcome: 'cancelled' } })
+    }
+    this.pendingDecisions.clear()
+  }
+
   abort(): void {
     this.followups.cancel()
     if (!this.connection || !this.sessionId) return
-    if (this.pendingDecisions.size > 0) {
-      for (const [, pending] of this.pendingDecisions) {
-        pending.resolve({ outcome: { outcome: 'cancelled' } })
-      }
-      this.pendingDecisions.clear()
-    }
+    if (this.pendingDecisions.size > 0) this.cancelPendingDecisions()
     if (!this.activeTurn) return
     this.activeTurn.aborted = true
     this.stopAwaitingOwnTurn(this.activeTurn)
@@ -1067,10 +1124,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
   async close(): Promise<void> {
     this.followups.cancel()
-    for (const pending of this.pendingDecisions.values()) {
-      pending.resolve({ outcome: { outcome: 'cancelled' } })
-    }
-    this.pendingDecisions.clear()
+    this.cancelPendingDecisions()
     this.activeTurn?.queue.close()
     this.activeTurn?.resolveSettled()
     this.activeTurn = null

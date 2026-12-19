@@ -8,8 +8,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatAcpQuotaLabel } from '@/i18n/acp-quota';
 import { CLOCK_24H } from '@/lib/format';
 import { openExternalUrl } from '@/lib/open-external';
+import { machineDisplayName } from '@/lib/machine-device';
 import { cn } from '@/lib/utils';
-import { useAccountUsage, type ProviderUsage } from './useAccountUsage';
+import { useAccountUsage, type UsageGroup, type UsageMachine } from './useAccountUsage';
 
 /**
  * One ring, cut in two like a dual-SIM status bar: the short top arc is the
@@ -188,17 +189,21 @@ function DetailRow({ label, value, hint }: { label: string; value: string; hint?
 }
 
 /** What a click on the ring opens: both windows, when they reset, and the plan they come from. */
-function UsageDetails({ usage, onNavigate }: { usage: ProviderUsage; onNavigate: () => void }) {
+function UsageDetails({ usage, showMachines }: { usage: UsageGroup; showMachines: boolean }) {
   const intl = useIntl();
   const resetLabel = useResetLabel();
   const name = PROVIDER_NAME[usage.providerId] ?? usage.providerId;
-  const manageUrl = MANAGE_USAGE_URL[usage.providerId];
   const percentLeft = (used: number) =>
     intl.formatMessage({ id: 'usageRail.percentLeft', defaultMessage: '{percent}% left' }, { percent: left(used) });
 
   return (
     <>
       <div className="px-3.5 pb-2 pt-2.5 text-xs text-muted-foreground">
+        {showMachines && (
+          <div className="mb-1 break-words font-medium text-foreground">
+            {usage.machines.map(machineDisplayName).join(' · ')}
+          </div>
+        )}
         {usage.plan
           ? intl.formatMessage(
               { id: 'usageRail.planHeader', defaultMessage: '{provider} · {plan} plan' },
@@ -248,26 +253,14 @@ function UsageDetails({ usage, onNavigate }: { usage: ProviderUsage; onNavigate:
           />
         )}
       </div>
-      {manageUrl && (
-        <div className="border-t border-border/40 p-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              openExternalUrl(manageUrl);
-              onNavigate();
-            }}
-            className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2 text-sm outline-none transition-colors hover:bg-row-hover focus-visible:bg-row-hover"
-          >
-            {intl.formatMessage({ id: 'usageRail.manage', defaultMessage: 'Manage usage' })}
-            <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
-          </button>
-        </div>
-      )}
     </>
   );
 }
 
-function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
+function ProviderUsageRing({ groups, showMachines }: { groups: UsageGroup[]; showMachines: boolean }) {
+  const usage = groups[0];
+  const sources = showMachines ? usage.machines.map(machineDisplayName).join(' · ') : '';
+  const manageUrl = MANAGE_USAGE_URL[usage.providerId];
   const intl = useIntl();
   const name = PROVIDER_NAME[usage.providerId] ?? usage.providerId;
   const [drawn, setDrawn] = useState(false);
@@ -337,7 +330,7 @@ function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
           <TooltipTrigger asChild>
             <button
               type="button"
-              aria-label={`${name}: ${[shortLabel, longLabel].filter(Boolean).join(', ')}`}
+              aria-label={`${name}: ${[sources, shortLabel, longLabel].filter(Boolean).join(', ')}`}
               data-testid={`rail-usage-${usage.providerId}`}
               data-window={tooltipOpen ? shown : undefined}
               onPointerEnter={pickWindow}
@@ -371,18 +364,24 @@ function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
                 <span className="opacity-70">
                   <ProviderIcon id={usage.providerId} size={11} />
                 </span>
+                {groups.length > 1 && (
+                  <span className="absolute -right-1.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-floating px-0.5 text-[10px] font-medium tabular-nums text-muted-foreground shadow-sm">
+                    {groups.length}
+                  </span>
+                )}
               </span>
             </button>
           </TooltipTrigger>
         </PopoverTrigger>
-        <TooltipContent side="right" className="overflow-hidden">
+        <TooltipContent side="top" sideOffset={5} collisionPadding={8} className="pointer-events-none overflow-hidden">
           {/* Swapped in place, no transition: it has to keep up with the pointer. */}
+          {sources && <span className="block max-w-60 break-words text-xs opacity-80">{sources}</span>}
           <span className="block tabular-nums">{label}</span>
         </TooltipContent>
       </Tooltip>
       <PopoverContent
-        side="right"
-        align="end"
+        side="top"
+        collisionPadding={8}
         sideOffset={8}
         data-testid={`rail-usage-details-${usage.providerId}`}
         className="w-64 p-0"
@@ -394,7 +393,28 @@ function ProviderUsageRing({ usage }: { usage: ProviderUsage }) {
           dismissedByPointer.current = false;
         }}
       >
-        <UsageDetails usage={usage} onNavigate={() => setDetailsOpen(false)} />
+        <div className="max-h-[min(60vh,26rem)] divide-y divide-border/50 overflow-y-auto overscroll-contain">
+          {groups.map((group, index) => (
+            <section key={index}>
+              <UsageDetails usage={group} showMachines={showMachines} />
+            </section>
+          ))}
+        </div>
+        {manageUrl && (
+          <div className="border-t border-border/40 p-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                openExternalUrl(manageUrl);
+                setDetailsOpen(false);
+              }}
+              className="flex h-8 w-full items-center justify-between gap-2 rounded-lg px-2 text-sm outline-none transition-colors hover:bg-row-hover focus-visible:bg-row-hover"
+            >
+              {intl.formatMessage({ id: 'usageRail.manage', defaultMessage: 'Manage usage' })}
+              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+            </button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -407,18 +427,23 @@ const RAIL_ORDER = ['claude-code', 'codex', 'antigravity', 'grok'] as const;
  * group: one split ring per provider, its logo in the middle. It is the app's,
  * not a conversation's, so it sits with the app-level chrome.
  */
-export function AccountUsageRail({ className }: { className?: string }) {
-  const { providers, loading } = useAccountUsage();
+export function AccountUsageRail({ className, machines, selected }: {
+  className?: string;
+  machines?: UsageMachine[];
+  selected?: string | null;
+}) {
+  const { providers, loading } = useAccountUsage(machines, selected);
+  const showMachines = (machines?.length ?? 1) > 1;
   const slots = RAIL_ORDER.flatMap((id) => {
-    const usage = providers.find((provider) => provider.providerId === id);
-    return usage || loading[id] ? [{ id, usage }] : [];
+    const groups = providers.filter((provider) => provider.providerId === id);
+    return groups.length || loading[id] ? [{ id, groups }] : [];
   });
   if (slots.length === 0) return null;
   return (
     <div data-testid="rail-usage" className={cn('flex flex-col', className)}>
-      {slots.map(({ id, usage }) =>
-        usage ? (
-          <ProviderUsageRing key={id} usage={usage} />
+      {slots.map(({ id, groups }) =>
+        groups.length ? (
+          <ProviderUsageRing key={id} groups={groups} showMachines={showMachines} />
         ) : (
           // The ring's own cell, so the ring replaces the spinner in place.
           <span key={id} className="flex size-10 items-center justify-center self-center">

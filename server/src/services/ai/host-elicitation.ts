@@ -131,8 +131,10 @@ export function requestOperonElicitation(
   chatId: number,
   request: HostElicitationRequest,
 ): Promise<HostElicitationResult> {
-  if (isUnattendedWorker(getChatHistoryService()?.getChatMeta(chatId))) return Promise.resolve({ action: 'decline' })
-  if (shouldAutoReviewBrowserOrigin(request, latestUserText(chatId))) {
+  const chat = getChatHistoryService()?.getChatMeta(chatId)
+  if (isUnattendedWorker(chat)) return Promise.resolve({ action: 'decline' })
+  // The scheduler generates the initial user message, including the task name.
+  if (chat?.metadata?.externalAgent?.worker !== 'scheduled' && shouldAutoReviewBrowserOrigin(request, latestUserText(chatId))) {
     return Promise.resolve({
       action: 'accept',
       _meta: { approvals_reviewer: 'auto_review' },

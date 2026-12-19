@@ -23,6 +23,7 @@ import type {
 } from '../../types.js'
 import type { ModelMessage } from 'ai'
 import { inputText, toUserMessages } from '../../utils/agent-input.js'
+import { addUsage } from '../../utils/add-usage.js'
 import { UserFacingRuntimeError, RuntimeInjectionUnavailableError, type InjectOptions } from '../../types.js'
 import { readStreamAsAsyncIterable } from '../../utils/read-stream.js'
 import { createRuntimeLogger } from '../../logger.js'
@@ -79,6 +80,7 @@ import type {
   GoalClearedParams,
   GoalUpdatedParams,
   ToolRequestUserInputParams,
+  Turn,
   TurnError,
   TurnSettingsUpdateParams,
   TurnStartParams,
@@ -93,6 +95,32 @@ import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
 
 /** What a switch can change on a turn that is already running. */
 type LiveTurnSettingsPatch = Omit<TurnSettingsUpdateParams, 'threadId' | 'turnId'>
+
+// Keep the failure local until we know whether the account switch succeeded.
+// In particular, don't stream an error paragraph into a reply that will continue.
+type CodexTurnPart = RuntimeStreamPart | { type: 'usage-limit'; finish: (resuming: boolean) => void }
+type Continuation = { threadId: string; kind: 'workspace' | 'account'; isCurrent: () => boolean }
+
+function switchNotice({ kind }: Continuation, action: string): RuntimeStreamPart {
+  const target = kind === 'account' ? 'accounts' : 'workspaces'
+  return { type: 'injected-input', id: randomUUID(), notice: true, text: `Operon switched Codex ${target} and ${action}.` }
+}
+
+function finishTurn(
+  controller: ReadableStreamDefaultController<CodexTurnPart>,
+  emitter: CodexTextStreamEmitter,
+  status?: string,
+  error?: TurnError | null,
+) {
+  const finish = (resuming: boolean) => {
+    if (resuming) emitter.emitFinish('interrupted')
+    else if (status !== undefined || error !== undefined) emitter.emitFinish(status, error)
+    emitter.close()
+  }
+  if (status?.toLowerCase() === 'failed' && error?.codexErrorInfo === 'usageLimitExceeded') {
+    controller.enqueue({ type: 'usage-limit', finish })
+  } else finish(false)
+}
 
 type CommandExecutionApprovalDecision = import('./sdk/protocol/messages.js').CommandExecutionApprovalDecision
 type FileChangeApprovalDecision = import('./sdk/protocol/messages.js').FileChangeApprovalDecision
@@ -252,6 +280,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private readonly writableDirs: string[]
   /** Latest known thread goal, mirrored from goal RPC responses + notifications. */
   private currentGoal: CodexGoal | null = null
+  private goalEdits = 0
   private backgroundListener: ((event: RuntimeBackgroundEvent) => void) | null = null
   /** Sub-agents outlive the turn that spawned them; tracked on the connection, not the turn's router. */
   private readonly subagents = new CodexBackgroundSubagents(
@@ -599,6 +628,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     effectiveSettings: CodexAppServerSettings,
     instructions: string | undefined,
     threadMode: string,
+    continuation?: Continuation,
   ): Promise<string> {
     // stdout may deliver startup notifications in the same chunk as thread/start's
     // response, before its promise gives us the thread id. Keep only our thread's.
@@ -606,6 +636,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     if (!this.threadId || threadMode === 'stateless') this.pendingMcpUpdates = early
     try {
       const id = await this.openThread(client, effectiveSettings, instructions, threadMode)
+      if (continuation && id !== continuation.threadId) {
+        await client.unsubscribeUnusedThread(id)
+        throw new UserFacingRuntimeError('Codex could not resume the original conversation after switching.')
+      }
       if (client !== this.client) {
         await client.unsubscribeUnusedThread(id)
         throw new Error('Codex session closed while opening its thread')
@@ -759,17 +793,60 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   }
 
   send(input: AgentInput, options?: SendOptions): AsyncIterable<RuntimeStreamPart> {
-    return this.followups.run(input, options, (next, opts) => this.withAccountTurn(this.runTurn(toUserMessages(next), opts?.signal, opts?.planMode), opts?.signal))
+    return this.followups.run(input, options, (next, opts, canContinue) => this.withAccountTurn(
+      (signal, continuation) => this.runTurn(toUserMessages(continuation ? 'continue' : next), signal, opts?.planMode, continuation),
+      opts?.signal, canContinue,
+    ))
   }
 
-  private async *withAccountTurn(stream: AsyncIterable<RuntimeStreamPart>, signal?: AbortSignal) {
-    const release = await codexAccounts(this.ctx).enterTurn()
+  private async *withAccountTurn(
+    run: (signal: AbortSignal, continuation?: Continuation) => AsyncIterable<CodexTurnPart>,
+    signal: AbortSignal | undefined,
+    canContinue: () => boolean,
+  ): AsyncIterable<RuntimeStreamPart> {
+    const accounts = codexAccounts(this.ctx)
+    const abortSignal = this.createAbortSignal(signal)
+    let release: (() => void) | undefined = await accounts.enterTurn()
+    const generation = accounts.generation
     try {
-      if (!signal?.aborted) yield* stream
-    } finally { release() }
+      if (abortSignal.aborted) return
+      let continuation: Continuation | undefined
+      let interrupted: Extract<RuntimeStreamPart, { type: 'finish' }> | undefined
+      for await (const part of run(abortSignal)) {
+        if (part.type === 'usage-limit') {
+          const threadId = this.threadId
+          if (release && threadId && !this.forkFrom && !abortSignal.aborted && canContinue()) {
+            // Rotation waits for ALL old turns, including this one, to drain.
+            release()
+            release = undefined
+            const next = await accounts.enterContinuation(generation, abortSignal)
+            if (next) {
+              release = next.release
+              const isCurrent = () => next.isCurrent() && this.threadId === threadId && canContinue()
+              if (isCurrent()) continuation = { threadId, kind: next.kind, isCurrent }
+            }
+          }
+          part.finish(!!continuation || abortSignal.aborted)
+        } else if (continuation && part.type === 'finish') {
+          interrupted = part
+        } else yield part
+      }
+      if (!continuation) return
+      // One continuation per input, on the original thread. Never replay its prompt.
+      if (continuation.isCurrent()) {
+        for await (const part of run(abortSignal, continuation)) {
+          if (part.type === 'usage-limit') part.finish(false)
+          else if (part.type === 'finish' && interrupted) {
+            yield { ...part, totalUsage: addUsage(interrupted.totalUsage, part.totalUsage) }
+            interrupted = undefined
+          } else if (part.type !== 'start') yield part
+        }
+      }
+      if (interrupted) yield interrupted
+    } finally { release?.() }
   }
 
-  private async *runTurn(messages: ModelMessage[], signal: AbortSignal | undefined, planMode?: boolean) {
+  private async *runTurn(messages: ModelMessage[], abortSignal: AbortSignal, planMode?: boolean, continuation?: Continuation) {
     const client = this.getClient()
     this.logger.info(`Starting stream with model ${this.currentModelId} in mode ${this.currentModeId}`)
     if (isCompactCommand(messages)) {
@@ -799,10 +876,15 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     let threadId = ''
     let turnId = ''
     let session: SessionImpl
+    const earlyCompletions = new Map<string, Turn>()
 
     try {
-      threadId = await this.resolveThreadId(client, effectiveSettings, this.instructions, threadMode)
+      threadId = await this.resolveThreadId(client, effectiveSettings, this.instructions, threadMode, continuation)
 
+      if (abortSignal.aborted || (continuation && !continuation.isCurrent())) {
+        cleanupTempFiles(tempFiles)
+        return
+      }
       session = new SessionImpl(client, threadId)
       this.codexSession = session
 
@@ -829,20 +911,30 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         turnParams.collaborationMode = collaborationMode
       }
 
-      const turnResult = await client.startTurn(turnParams)
+      // A fast quota failure can share the turn/start response's stdout chunk.
+      // Capture it until we know the turn ID and can attach the regular router.
+      const unsubscribe = client.onNotification('turn/completed', raw => {
+        const event = raw as { threadId: string; turn: Turn }
+        if (event.threadId === threadId) earlyCompletions.set(String(event.turn.id), event.turn)
+      })
+      const turnResult = await client.startTurn(turnParams).finally(unsubscribe)
       this.lastTurnWasPlan = collaborationMode?.mode === 'plan'
       turnId = String(turnResult.turn.id)
       this.logger.info(`Started turn ${turnId} on thread ${threadId}`)
       session._setTurnId(turnId)
     } catch (error) {
       cleanupTempFiles(tempFiles)
+      if (continuation) {
+        this.logger.warn(`Failed to continue Codex thread ${continuation.threadId}: ${String(error)}`)
+        throw new UserFacingRuntimeError('Codex reached its usage limit. Operon switched but could not confirm that this conversation resumed.')
+      }
       throw error
     }
 
-    const abortSignal = this.createAbortSignal(signal)
-    const stream = new ReadableStream<import('../../types.js').RuntimeStreamPart>({
+    const stream = new ReadableStream<CodexTurnPart>({
       start: (controller) => {
         controller.enqueue({ type: 'start' })
+        if (continuation) controller.enqueue(switchNotice(continuation, 'sent “continue” automatically'))
         controller.enqueue({
           type: 'start-step',
           request: { body: { threadId, input: inputs, cwd: effectiveSettings.cwd } },
@@ -875,20 +967,17 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         ]
         let finalized = false
         let router: NotificationRouter | undefined
-        const finalize = (status?: string, error?: { code?: string; message?: string } | null) => {
+        const finalize = (status?: string, error?: TurnError | null) => {
           if (finalized) return
           finalized = true
           session._setInactive()
-          if (status !== undefined || error !== undefined) {
-            emitter.emitFinish(status, error)
-          }
           router?.unsubscribe()
           for (const unsubscribe of goalUnsubscribers) unsubscribe()
           if (this.activeRouter === router) {
             this.activeRouter = null
           }
-          emitter.close()
           cleanup()
+          finishTurn(controller, emitter, status, error)
         }
 
         router = new NotificationRouter(client, emitter, {
@@ -903,18 +992,18 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         this.activeRouter = router
         router.subscribe()
 
-        abortSignal.addEventListener(
-          'abort',
-          async () => {
-            try {
-              await session.interrupt()
-            } catch {
-              // ignore
-            }
-            finalize()
-          },
-          { once: true },
-        )
+        const interrupt = async () => {
+          try {
+            await session.interrupt()
+          } catch {
+            // ignore
+          }
+          finalize()
+        }
+        const early = earlyCompletions.get(turnId)
+        if (early) finalize(early.status, early.error)
+        else if (abortSignal.aborted) void interrupt()
+        else abortSignal.addEventListener('abort', interrupt, { once: true })
       },
       cancel: async () => {
         try {
@@ -946,7 +1035,9 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
    * we pause the goal (and interrupt the active turn), exactly like codex's
    * "owner became unavailable → pause".
    */
-  private async *streamGoalLoop(messages: ModelMessage[], signal: AbortSignal | undefined) {
+  private async *streamGoalLoop(messages: ModelMessage[], abortSignal: AbortSignal, continuation?: Continuation) {
+    const previous = this.currentGoal
+    const edits = this.goalEdits
     const client = this.getClient()
     const settings = await this.withDisabledMcpServers(client, this.buildSettings())
     const threadMode = settings.threadMode ?? DEFAULT_THREAD_MODE
@@ -972,16 +1063,36 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       .trim()
 
     let threadId: string
+    let transfer: { objective: string; tokenBudget?: number } | undefined
     try {
-      threadId = await this.resolveThreadId(client, effectiveSettings, this.instructions, threadMode)
+      threadId = await this.resolveThreadId(client, effectiveSettings, this.instructions, threadMode, continuation)
+      if (continuation) {
+        // Workspaces share goal state. Separate CODEX_HOMEs share rollouts but
+        // not goals: resuming the same thread there can emit goal/cleared.
+        const { goal } = await client.getGoal({ threadId })
+        if (edits !== this.goalEdits || abortSignal.aborted) {
+          cleanupTempFiles(tempFiles)
+          return
+        }
+        if (!goal && previous && continuation.kind === 'account') {
+          transfer = { objective: previous.objective }
+          if (previous.tokenBudget != null) {
+            if (previous.tokensUsed == null || previous.tokensUsed >= previous.tokenBudget) {
+              throw new UserFacingRuntimeError('Codex could not confirm a remaining token budget for this goal.')
+            }
+            transfer.tokenBudget = previous.tokenBudget - previous.tokensUsed
+          }
+          this.currentGoal = previous
+        } else if (!goal || goal.objective !== previous?.objective) {
+          throw new UserFacingRuntimeError('Codex could not find the original goal after switching.')
+        } else this.currentGoal = goal
+      }
     } catch (error) {
       cleanupTempFiles(tempFiles)
       throw error
     }
 
-    const abortSignal = this.createAbortSignal(signal)
-
-    const stream = new ReadableStream<import('../../types.js').RuntimeStreamPart>({
+    const stream = new ReadableStream<CodexTurnPart>({
       start: (controller) => {
         controller.enqueue({ type: 'start' })
         controller.enqueue({
@@ -1027,15 +1138,24 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
           activeRouter?.unsubscribe()
           if (this.activeRouter === activeRouter) this.activeRouter = null
           this.codexSession?._setInactive()
-          emitter.emitFinish(status ?? 'stop', error ?? null)
-          emitter.close()
           cleanupTempFiles(tempFiles)
           this.cleanupSteerTempFiles()
+          if (status === 'length' && this.currentGoal?.status === 'usageLimited') {
+            // Codex can end a pursuit with only a goal status, without an errored turn.
+            codexAccounts(this.ctx).reportUsageLimit()
+            finishTurn(controller, emitter, 'failed', { codexErrorInfo: 'usageLimitExceeded', message: 'Usage limit reached.' })
+          } else finishTurn(controller, emitter, status ?? 'stop', error)
         }
 
         const runLoop = async () => {
           try {
-            let iteration = 0
+            // A switched account resumes the existing goal, including its budget.
+            if (continuation && !continuation.isCurrent()) {
+              emitter.emitGoalUpdate(this.currentGoal)
+              finalize()
+              return
+            }
+            let iteration = continuation ? 1 : 0
             while (!stopped && !abortSignal.aborted) {
               pendingTurnWait = new AbortController()
               let outcomePromise: ReturnType<CodexRuntimeSession['runGoalTurn']> | undefined
@@ -1044,6 +1164,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
                 (turnId) => {
                   // Subscribe synchronously inside turn/started: more notifications
                   // can arrive in the same stdout chunk, before await resumes.
+                  if (continuation && iteration === 1) controller.enqueue(switchNotice(continuation, 'resumed this goal automatically'))
                   this.codexSession = new SessionImpl(client, threadId)
                   this.codexSession._setTurnId(turnId)
                   outcomePromise = this.runGoalTurn(client, emitter, effectiveSettings, threadId, turnId, (router) => {
@@ -1058,6 +1179,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
                 const result = await client.setGoal({
                   threadId,
                   objective: iteration === 0 ? objective : undefined,
+                  ...(iteration === 1 && transfer),
                   status: 'active',
                   origin: iteration === 0 ? 'user' : 'automatic',
                 })
@@ -1106,7 +1228,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
 
               const turnStatus = String(outcome.status).toLowerCase()
               if (turnStatus === 'failed') {
-                finalize('error', outcome.error)
+                finalize('failed', outcome.error)
                 return
               }
 
@@ -1138,6 +1260,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         abortSignal.addEventListener(
           'abort',
           () => {
+            if (finalized) return
             stopped = true
             void this.pauseActiveGoal(client, threadId).finally(() => {
               if (finalized) return
@@ -1462,7 +1585,11 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     clear: () => this.clearGoal(),
     run: (objective, options) => {
       this.logger.info('Running goal pursuit loop')
-      return this.withAccountTurn(this.streamGoalLoop(toUserMessages(objective), options?.signal), options?.signal)
+      const edits = this.goalEdits
+      return this.withAccountTurn(
+        (signal, continuation) => this.streamGoalLoop(toUserMessages(objective), signal, continuation),
+        options?.signal, () => edits === this.goalEdits && (this.currentGoal?.status === 'active' || this.currentGoal?.status === 'usageLimited'),
+      )
     },
   }
 
@@ -1474,6 +1601,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   }
 
   private async setGoalStatus(status: 'active' | 'paused'): Promise<CodexGoal | null> {
+    this.goalEdits++
     if (!this.threadId) return this.currentGoal
     const { goal } = await this.getClient().setGoal({ threadId: this.threadId, status, origin: 'user' })
     this.currentGoal = goal ?? null
@@ -1481,6 +1609,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   }
 
   private async clearGoal(): Promise<void> {
+    this.goalEdits++
     if (this.threadId) await this.getClient().clearGoal({ threadId: this.threadId, origin: 'user' })
     this.currentGoal = null
   }

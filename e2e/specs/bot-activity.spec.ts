@@ -5,6 +5,33 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { test, expect, fakeOnly, setFakeScript, approvePermission } from '../ci-fixtures'
 
 test.describe('Bot activity', () => {
+  test('review a scheduled task from the bot input bar and resume it', async ({ page }) => {
+    fakeOnly()
+    const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/api'
+    const { agent } = await (await page.request.post(api + '/agents', {
+      data: { name: 'Alex', provider: 'fake', model: 'fake-1' },
+    })).json()
+    const { ref } = await (await page.request.post(api + '/coordinators/open', {
+      data: { owner: { kind: 'bot', botId: agent.id } },
+    })).json()
+    const schedules = api + '/coordinators/' + ref.chatId + '/schedules'
+    const input = { name: 'Review release notes', prompt: 'Read the draft', enabled: false, revision: 0, time: '08:30', days: [1] }
+    const { items: [{ id, revision }] } = await (await page.request.post(schedules, { data: { action: 'save', input } })).json()
+    await page.reload()
+    await page.getByTestId('sidebar-bot-' + agent.id).click()
+    const requests = page.getByTestId('bot-input-bar')
+    await setFakeScript('claude-permission')
+    expect((await page.request.post(schedules, { data: { action: 'run', id, revision } })).ok()).toBe(true)
+    await expect(requests).toContainText('Approval required')
+    await requests.getByRole('button', { name: /Review release notes/ }).click()
+    const task = page.getByTestId('project-thread')
+    await expect(task.getByTestId('permission-dialog')).toBeInViewport({ timeout: 30000 })
+    await setFakeScript('default')
+    await approvePermission(page)
+    await expect(task).toContainText('Command finished.')
+    await expect(requests).toHaveCount(0)
+  })
+
   test('work with delegation disabled, keep chatting and approve in Activity', async ({ page }) => {
     fakeOnly()
     const api = 'http://127.0.0.1:' + (process.env.PW_CI_SERVER_PORT ?? 4100) + '/api'
