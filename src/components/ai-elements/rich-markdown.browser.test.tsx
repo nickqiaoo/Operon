@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { IntlProvider } from 'react-intl'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { apiFor } from '@/lib/api'
+import { ChatApiProvider } from '@/lib/chat-api-context'
 import { ChatDirectoryProvider, CitationRootProvider, FileOpenProvider } from '@/lib/file-open-context'
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer'
 import { queryClient } from '@/lib/query-client'
@@ -145,6 +148,78 @@ test('adds clickable citations and incremental charts without replacing the Word
   expect(chartNode?.textContent).toContain('RAM')
   expect(markdownRoot?.textContent).toContain('After it.')
   expect(markdownRoot?.textContent).not.toContain('<metric')
+})
+
+test('renders a streamed visualization from the chat machine in place, inside the HTML sandbox', async () => {
+  const api = apiFor('viz-host')
+  const stat = vi.spyOn(api, 'stat').mockResolvedValue({ isFile: true, isDirectory: false, size: 128, mtime: '' })
+  const read = vi.spyOn(api, 'readVisualization').mockResolvedValue(
+    '<div id="plot"></div><script>document.getElementById("plot").style.height = "317px"</script>',
+  )
+  const client = new QueryClient()
+  const render = (text: string, streaming = false, enabled = true) => act(async () => {
+    root.render(
+      <IntlProvider locale="en">
+        <QueryClientProvider client={client}>
+          <ChatApiProvider nodeId="viz-host">
+            <ChatDirectoryProvider value="/project">
+              <FileOpenProvider value={enabled ? openFile : null}>
+                <MessageResponse mode="streaming" isAnimating={streaming}>{text}</MessageResponse>
+              </FileOpenProvider>
+            </ChatDirectoryProvider>
+          </ChatApiProvider>
+        </QueryClientProvider>
+      </IntlProvider>,
+    )
+  })
+  const path = '/project/dist/visualize/agent_loop.html'
+  const token = '\ue200visualize\ue202' + JSON.stringify({ path, title: 'Agent loop', mode: 'wide' }) + '\ue201'
+  const before = 'Before\n\n'
+  // Flush the async file query and the sandbox's size messages inside act.
+  const settle = async (check: () => void) => vi.waitFor(async () => {
+    await act(async () => { await new Promise(requestAnimationFrame) })
+    check()
+  }, { timeout: 3000, interval: 1 })
+  try {
+    await render(before + token.slice(0, -1), true)
+    await expect.poll(() => container.querySelector('p')?.textContent).toBe('Before')
+    expect(container.textContent).not.toContain('visualize')
+    expect(stat).not.toHaveBeenCalled()
+    await render(before + token, true)
+    await act(async () => { await import('./visualize-block') })
+    await settle(() => expect(container.querySelector('iframe')?.parentElement?.style.height).toBe('317px'))
+    const frame = container.querySelector('iframe')!
+    expect(frame.title).toBe('Agent loop')
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
+    expect(frame.srcdoc).toContain('Content-Security-Policy')
+    expect(frame.contentDocument).toBeNull()
+    expect(read).toHaveBeenCalledWith(path, '/project', expect.any(AbortSignal))
+    await render(before + token + '\n\n---\n\n## After')
+    expect(container.querySelector('iframe')).toBe(frame)
+    expect(container.querySelector('h2')?.textContent).toBe('After')
+    expect(container.textContent).not.toContain(path)
+    expect(read).toHaveBeenCalledTimes(1)
+
+    read.mockResolvedValueOnce('<div style="height:190px">Updated</div>')
+    await act(async () => { await client.invalidateQueries({ queryKey: ['fs'] }) })
+    await settle(() => expect(frame.parentElement?.style.height).toBe('190px'))
+    expect(frame.srcdoc).toContain('Updated')
+
+    await render(token, false, false)
+    await expect.poll(() => container.textContent).toContain('Visualization unavailable')
+    expect(container.querySelector('iframe')).toBeNull()
+    read.mockRejectedValueOnce(new Error('Missing'))
+    await render(token.replace('agent_loop', 'missing'))
+    await settle(() => expect(container.textContent).toContain('Unable to load Agent loop'))
+    expect(container.textContent).not.toContain('/project')
+    await render([fence + 'text', token, fence].join('\n'))
+    expect(container.querySelector('pre')?.textContent).toContain(token)
+    expect(read).toHaveBeenCalledTimes(3)
+  } finally {
+    stat.mockRestore()
+    read.mockRestore()
+    client.clear()
+  }
 })
 
 test('renders duplicate heading anchors, single line breaks and sanitized HTML in previews', async () => {

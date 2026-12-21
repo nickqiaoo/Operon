@@ -86,6 +86,20 @@ export function planSession(previous: SessionState | 'legacy' | undefined, next:
   }
 }
 
+/** The session a handoff note is written from. */
+export type HandoffSource = Extract<SessionPlan, { kind: 'handoff' }>['from']
+
+/**
+ * The provider (and where) a scoped chat's session was opened by. Chats from
+ * before scoped chats kept a state fall back to the chat row, which still names
+ * the last turn's provider when read before this turn's record is written.
+ */
+export function scopedSessionOwner(stored: SessionState | 'legacy' | undefined,
+  chat: { providerId?: string; model?: string } | undefined, cwd: string): Omit<HandoffSource, 'sessionId'> | undefined {
+  if (stored && stored !== 'legacy') return { provider: stored.provider, ...(stored.model && { model: stored.model }), cwd: stored.cwd }
+  return chat?.providerId ? { provider: chat.providerId, ...(chat.model && { model: chat.model }), cwd } : undefined
+}
+
 /** The changed sections, whole: each is short, and the agent needs no earlier version to read it. */
 export function contextNotice(changed: [name: string, text: string][]): string {
   const parts = changed.map(([name, text]) => text.trim()

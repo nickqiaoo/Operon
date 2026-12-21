@@ -2027,6 +2027,35 @@ describe('Coordinator session profiles', () => {
     }
   })
 
+  it('hands a scoped bot chat over instead of resuming its session on a new provider', async () => {
+    const bot = app.storage.createAgent({ name: 'Relay', provider: 'custom', model: 'original' })
+    const id = app.storage.ensureScopedChat({ agentId: bot.id, scopeKind: 'telegram', scopeKey: '9', channelKind: 'dm', firstStartedAt: Date.now() }).id
+    // A chat from before scoped chats kept a state: only the row names its provider.
+    app.storage.switchChatAgent(id, 'custom', 'original')
+    app.storage.updateChatSessionId(id, 'original-session')
+    expect(app.storage.coordinators.sessionState(id)).toBeNull()
+    const manager = getSessionManager()
+    const standalone = manager.createStandaloneSession.bind(manager)
+    const writer = vi.spyOn(manager, 'createStandaloneSession').mockImplementation((_, params) => standalone('fake', params))
+    const turn = async (text: string) => (await runChatTurn({
+      chatId: id, providerId: 'fake', modelId: 'fake-1', workspaceId: app.workspaceId,
+      messages: [{ id: randomUUID(), role: 'user', parts: [{ type: 'text', text }] }],
+    })).ended
+    try {
+      await turn('Continue')
+      expect(writer).toHaveBeenCalledWith('custom', expect.objectContaining({ resume: 'original-session', model: 'original' }))
+      expect(manager.get(id)?.params.resume).toBeUndefined()
+      expect(app.storage.getChatEntry(id)!.messages.at(-1)!.parts).toContainEqual(expect.objectContaining({
+        type: 'dynamic-tool', toolName: 'operon_handoff', output: expect.objectContaining({ note: 'ack' }),
+      }))
+      expect(JSON.parse(app.storage.coordinators.sessionState(id)!).provider).toBe('fake')
+      await turn('Next')
+      expect(writer).toHaveBeenCalledOnce()
+    } finally {
+      writer.mockRestore()
+    }
+  })
+
   it('moves a project chat to another agent only when idle, and starts the new one from a handoff step', async () => {
     const p = await create()
     const id = p.coordinatorRef.chatId

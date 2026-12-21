@@ -1,6 +1,6 @@
 import { createHighlightsPlugin } from "@pierre/words/highlights";
 import { defaultUrlTransform, escapeHtml } from "@pierre/words/html";
-import { Markdown, type Components, type PluginConfig } from "@pierre/words/react";
+import { Markdown, type Components, type PluginConfig, type ReactiveIslands } from "@pierre/words/react";
 import { PIERRE_HIGHLIGHTS_THEME } from "@shared/tool-rendering/pierre-theme";
 import GithubSlugger from "github-slugger";
 import { createPortal } from "react-dom";
@@ -15,6 +15,7 @@ import { GithubIcon } from "@/components/icons/GithubIcon";
 import { LinearIcon } from "@/components/icons/LinearIcon";
 import { GithubLinkChip } from "./github-link-chip";
 import { MARKDOWN_INLINE_HTML, prepareMarkdownHtml } from "@/lib/markdown-html";
+import { prepareVisualizations } from "@/lib/visualize";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
 import type { RichMarkdownProps } from "./rich-markdown";
 import { UiBlock } from "./ui-block";
@@ -22,6 +23,16 @@ import "./markdown-blocks.css";
 
 const MermaidBlock = lazy(() => import("./mermaid-block"));
 const MarkdownHtmlBlock = lazy(() => import("./markdown-html-block"));
+const VisualizeBlock = lazy(() => import("./visualize-block"));
+
+// Words owns the surrounding markup. An island preserves the iframe and its
+// interactive state as more prose streams in or the block is replaced.
+const chatIslands: ReactiveIslands = {
+  visualize: {
+    fallback: "",
+    render: ({ source }) => typeof source === "string" ? <Suspense><VisualizeBlock source={source} /></Suspense> : null,
+  },
+};
 
 const code = PIERRE_HIGHLIGHTS_THEME ? createHighlightsPlugin({ theme: PIERRE_HIGHLIGHTS_THEME }) : undefined;
 const codeControls = { code: { copy: true, download: false } };
@@ -202,7 +213,10 @@ export default function WordsMessageMarkdown({
   const onClick = useMarkdownLinkHandler(onLocalLink, chatLinks);
   const [slots, setSlots] = useState<Slot[]>([]);
   const slotsRef = useRef<Slot[]>([]);
-  const source = useMemo(() => prepareMarkdownHtml(children), [children]);
+  const source = useMemo(
+    () => prepareMarkdownHtml(uiBlocks ? prepareVisualizations(children, !!stream.isAnimating) : children),
+    [children, uiBlocks, stream.isAnimating],
+  );
   const long = source.length >= LONG_MARKDOWN_CHARS;
   // Give settled blocks a layout pass at their real height before the browser
   // can skip them. This keeps the reading position and the chat tail stable.
@@ -272,6 +286,7 @@ export default function WordsMessageMarkdown({
         cjk math components={components}
         allowedHtml={MARKDOWN_INLINE_HTML}
         urlTransform={allowAppUrlTransform}
+        islands={uiBlocks ? chatIslands : undefined}
         plugins={uiBlocks ? withUi : withoutUi}
         controls={showControls ? codeControls : false} lineNumbers={false}
       >

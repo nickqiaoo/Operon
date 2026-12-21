@@ -53,13 +53,10 @@ export function agentRoutes(storage: ChannelStorage) {
   router.put('/:id', async (c) => {
     const id = parseInt(c.req.param('id'), 10)
     const raw = (await c.req.json<Record<string, unknown>>()) ?? {}
-    // provider is locked at create-time. Reject any attempt to change it so
-    // we never orphan native session state (Claude SDK / Codex / Kimi).
-    if ('provider' in raw) {
-      return c.json(
-        { error: 'provider cannot be changed; delete and recreate the agent to switch provider' },
-        400,
-      )
+    // A provider change is safe for existing chats: each hands its session over
+    // to the new provider on its next turn instead of resuming it there.
+    if ('provider' in raw && (typeof raw.provider !== 'string' || !raw.provider.trim() || raw.provider.length > 64)) {
+      return c.json({ error: 'Invalid provider' }, 400)
     }
     if ([raw.workerModel, raw.backgroundModel].some(m => m !== undefined && (typeof m !== 'string' || m.length > 256 || m !== m.trim()))) return c.json({ error: 'Invalid worker model' }, 400)
     if ('canDelegate' in raw && typeof raw.canDelegate !== 'boolean') return c.json({ error: 'Invalid delegation setting' }, 400)

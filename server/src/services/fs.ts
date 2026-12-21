@@ -5,6 +5,7 @@ import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { randomUUID } from 'crypto'
 import fuzzysort from 'fuzzysort'
+import { VISUALIZE_MAX_BYTES } from '@shared/html-render'
 import type { FileInfo, FileStat } from '../types/fs.js'
 
 const DEFAULT_PATH_SEARCH_LIMIT = 50
@@ -214,9 +215,23 @@ export async function readFile(filePath: string): Promise<string> {
   return fsPromises.readFile(filePath, 'utf-8')
 }
 
-export async function readPreviewText(filePath: string): Promise<string | null> {
+/** A reply loads a visualization automatically. Check the resolved path as
+ * well as the name so a workspace symlink cannot pull in an unrelated file. */
+export async function readVisualization(filePath: string, root: string): Promise<string | null> {
+  if (!path.isAbsolute(root) || !path.isAbsolute(filePath) || !/\.html$/i.test(filePath)) return null
+  const [realRoot, realFile] = await Promise.all([fsPromises.realpath(root), fsPromises.realpath(filePath)])
+  const relative = path.relative(realRoot, realFile)
+  if (relative.startsWith('..' + path.sep) || path.isAbsolute(relative) || !/\.html$/i.test(realFile)) return null
+  return readPreviewText(realFile, VISUALIZE_MAX_BYTES)
+}
+
+export async function readPreviewText(filePath: string, maxBytes?: number): Promise<string | null> {
   const handle = await fsPromises.open(filePath, 'r')
   try {
+    if (maxBytes !== undefined) {
+      const stat = await handle.stat()
+      if (!stat.isFile() || !stat.size || stat.size > maxBytes) return null
+    }
     const sample = Buffer.alloc(8192)
     const { bytesRead } = await handle.read(sample, 0, sample.length, 0)
     const bytes = sample.subarray(0, bytesRead)

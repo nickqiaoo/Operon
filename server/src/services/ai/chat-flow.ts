@@ -13,7 +13,7 @@ import {
 import type { ReportSource } from '../../storage/coordinator-wakes.js'
 import { withStandingAgentInstructions } from './agent-prompts.js'
 import { COORDINATOR_DISABLED_TOOLS, FILE_TOOLS, type HostSessionOptions } from './session-options.js'
-import { parseSessionState, planSession, recentConversation, sessionState, withContextNotice, withRecentConversation } from '../coordinator/session.js'
+import { parseSessionState, planSession, recentConversation, scopedSessionOwner, sessionState, withContextNotice, withRecentConversation, type HandoffSource } from '../coordinator/session.js'
 import { HANDOFF_TOOL, providerLabel, withHandoffContext, withHandoffStep, writeHandoff, type HandoffResult } from '../coordinator/handoff.js'
 import { memoryStamp } from '../coordinator/memory.js'
 import { coordinatorDirectory, channelCwd, prepareCoordinatorTurn, scopeCoordinatorTools } from '../coordinator/runtime.js'
@@ -289,13 +289,24 @@ async function startChat(
   let notice: string | undefined
   let commitState: (() => void) | undefined
   let handoff: { from: string; run: () => Promise<HandoffResult> } | undefined
-  if (profile && store && (profile.role !== 'side' || profile.owner.kind === 'bot')) {
-    const dropSession = async () => {
-      store.dropSession(chatId)
-      chatRecord.sessionId = undefined
-      sessionOptions.resume = undefined
-      await sessionManager.destroy(chatId, 'rebuild')
+  const dropSession = async () => {
+    store?.dropSession(chatId)
+    chatRecord.sessionId = undefined
+    sessionOptions.resume = undefined
+    await sessionManager.destroy(chatId, 'rebuild')
+  }
+  /** The previous provider's live process goes; its session stays on disk for the note. */
+  const handOver = async (from: HandoffSource) => {
+    await dropSession()
+    handoff = {
+      from: providerLabel(from.provider),
+      run: async () => {
+        const note = await writeHandoff(from, providerId, request.abortController.signal)
+        return note ? { note } : { history: store && recentConversation(store, chatId, latestPayloadMessage?.id) }
+      },
     }
+  }
+  if (profile && store && (profile.role !== 'side' || profile.owner.kind === 'bot')) {
     if (profile.isolatedTrigger) {
       // Every trigger runs in a session of its own.
       await dropSession()
@@ -312,17 +323,7 @@ async function startChat(
         if (chatRecord.sessionId || (live && live.params.cwd !== cwd)) await dropSession()
         if (!sessionManager.get(chatId)) history = recentConversation(store, chatId, latestPayloadMessage?.id)
       } else if (plan.kind === 'handoff') {
-        const from = plan.from
-        const label = providerLabel(from.provider)
-        // The previous provider's live process goes; its session stays on disk for the note.
-        await dropSession()
-        handoff = {
-          from: label,
-          run: async () => {
-            const note = await writeHandoff(from, providerId, request.abortController.signal)
-            return note ? { note } : { history: recentConversation(store, chatId, latestPayloadMessage?.id) }
-          },
-        }
+        await handOver(plan.from)
       } else {
         // A restart resumes the same session, now with the current instructions.
         if (plan.restart) await sessionManager.destroy(chatId, 'rebuild')
@@ -332,6 +333,20 @@ async function startChat(
       // it leaves the notice to be sent again.
       commitState = () => store.saveSessionState(chatId, JSON.stringify(next))
     }
+  } else if (store && scope && !profile) {
+    // A scoped chat (channel, thread, Board task, IM conversation) speaks as a
+    // bot, and a bot's provider can change. Its session belongs to the provider
+    // that opened it, so hand over as a coordinator chat does rather than resume
+    // that id on another provider. Only the provider is tracked here: these
+    // chats never restarted on instruction changes, and still do not.
+    const previous = scopedSessionOwner(parseSessionState(store.sessionState(chatId)), existingChat, cwd)
+    if (previous && previous.provider !== providerId) {
+      if (chatRecord.sessionId) await handOver({ ...previous, sessionId: chatRecord.sessionId })
+      // A handoff that never reached the new provider already dropped the session.
+      else if (!sessionManager.get(chatId)) history = recentConversation(store, chatId, latestPayloadMessage?.id)
+    }
+    const next = sessionState({ provider: providerId, model: payload.modelId, cwd, sections: {} })
+    commitState = () => store.saveSessionState(chatId, JSON.stringify(next))
   }
   const memoryBefore = profile?.memoryDir && memoryStamp(profile.memoryDir)
   const session = await sessionManager.getOrCreate(chatId, providerId, sessionOptions)

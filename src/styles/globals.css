@@ -866,6 +866,13 @@ samp {
   padding-inline-start: 0;
 }
 
+/* Keep short row labels like "AgentLoop" whole on phones, but leave
+   room for the other columns even when the label is a long path. */
+.mobile-shell .markdown-table-scroll tr > :first-child:not(:only-child) {
+  max-width: min(40ch, 40vw);
+  overflow-wrap: break-word;
+}
+
 .markdown-table-scroll tr > :last-child {
   padding-inline-end: 0;
 }

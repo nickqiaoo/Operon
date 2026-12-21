@@ -1886,12 +1886,13 @@ export class SqliteStorage
   }
 
   updateAgent(id: number, updates: UpdateAgentInput): void {
-    // provider is intentionally NOT updatable — switching providers would
-    // orphan the LLM-native session state (Claude SDK sessions, Codex session
-    // files, Kimi --session ids). Delete + recreate the agent to switch.
+    // A new provider never resumes the old one's native sessions: every chat
+    // remembers which provider opened its session and hands over on its next
+    // turn (chat-flow.ts). Private workers keep the provider they started with.
     const fields: string[] = []
     const values: unknown[] = []
     if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name) }
+    if (updates.provider !== undefined) { fields.push('provider = ?'); values.push(updates.provider) }
     if (updates.avatarId !== undefined) { fields.push('avatar_id = ?'); values.push(updates.avatarId) }
     if (updates.model !== undefined) { fields.push('model = ?'); values.push(updates.model) }
     if (updates.instructions !== undefined) { fields.push('instructions = ?'); values.push(updates.instructions) }

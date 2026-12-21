@@ -50,6 +50,8 @@ export interface CreateAgentInput {
 export interface UpdateAgentInput {
   avatarId?: BotAvatarId
   name?: string
+  /** Each of the bot's chats hands over to the new provider on its next turn (see coordinator/session.ts). */
+  provider?: string
   model?: string
   instructions?: string
   permissionMode?: string

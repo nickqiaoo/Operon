@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { fsRoutes } from '../src/routes/fs.js'
+import { VISUALIZE_MAX_BYTES } from '@shared/html-render'
 
 const app = fsRoutes()
 let dir: string
@@ -38,4 +39,28 @@ it('detects binary text previews and preserves extensionless text', async () => 
   const path = join(dir, 'README')
   await writeFile(path, '中文 README')
   expect(await (await preview(path)).json()).toEqual({ content: '中文 README' })
+})
+
+it('limits automatic visualization previews to small HTML files in the workspace, including through links', async () => {
+  const root = join(dir, 'project')
+  await mkdir(root)
+  const preview = (path: string) => app.request('/read-file', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path, preview: true, visualizationRoot: root }),
+  })
+  const fragment = '<button>Next</button>'
+  const valid = join(root, 'loop.html')
+  const outside = join(dir, 'outside.html')
+  const link = join(root, 'link.html')
+  const text = join(root, 'notes.txt')
+  await writeFile(valid, fragment)
+  await writeFile(outside, fragment)
+  await writeFile(text, fragment)
+  await symlink(outside, link)
+  expect(await (await preview(valid)).json()).toEqual({ content: fragment })
+  for (const file of [outside, link, text]) expect((await preview(file)).status).toBe(415)
+  await writeFile(valid, Buffer.alloc(VISUALIZE_MAX_BYTES + 1, 32))
+  expect((await preview(valid)).status).toBe(415)
+  await writeFile(valid, data)
+  expect((await preview(valid)).status).toBe(415)
 })

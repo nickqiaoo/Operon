@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.7.9] - 2026-12-21
+
+### Added
+
+- Support rendering inline Codex workspace HTML visualizations inside the sandboxed reply frame via `/fs/read-file`.
+- Added an "Ask" action to the iOS text-selection menu on assistant replies to attach quoted passages as inline composer chips.
+
+### Changed
+
+- Allowed switching a Bot's adapter (`provider`) after creation, automatically handing over existing chats to the new adapter on their next turn and passing updated `developerInstructions` on Codex session resume.
+- Bumped pinned `cua-driver-rs` dependency to `0.81.1` and improved mobile Markdown table first-column wrapping.
+- Updated the iOS TestFlight build to `1.0.8 (163)`.
+
 ## [1.7.8] - 2026-12-19
 
 ### Added

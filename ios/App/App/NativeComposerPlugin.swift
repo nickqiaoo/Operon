@@ -18,11 +18,39 @@ public final class NativeComposerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocument
         CAPPluginMethod(name: "hide", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setScrollButton", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSelectionAsk", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "focus", returnType: CAPPluginReturnPromise),
     ]
     private var editor: NativeComposerView?
     private var pickingOwner: String?
     private var scrollButton: UIVisualEffectView?
     private var scrollOwner = ""
+
+    override public func load() {
+        NotificationCenter.default.addObserver(self, selector: #selector(askSelection), name: ShellWebView.askSelection, object: nil)
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    @objc private func askSelection() {
+        notifyListeners("askSelection", data: [:])
+    }
+
+    /// Whether the text-selection menu offers Ask; see `ShellWebView.buildMenu`.
+    @objc func setSelectionAsk(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            ShellWebView.selectionAskEnabled = call.getBool("enabled") ?? false
+            call.resolve()
+        }
+    }
+
+    /// After an Ask: start the question right away, keyboard up.
+    @objc func focus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            self?.editor?.focusEditor()
+            call.resolve()
+        }
+    }
 
     @objc func setScrollButton(_ call: CAPPluginCall) {
         DispatchQueue.main.async { [weak self] in
@@ -131,6 +159,7 @@ public final class NativeComposerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocument
             self.pickingOwner = nil
             self.scrollButton?.removeFromSuperview()
             self.scrollOwner = ""
+            ShellWebView.selectionAskEnabled = false
             call.resolve()
         }
     }
@@ -388,13 +417,17 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
             guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
             return ("attachment:\(id)", title, item["thumbnail"] as? String)
         }
-        inlineTokenItems = (next["skills"] as? [JSObject] ?? []).compactMap { item in
+        // Quotes (from Ask in the selection menu) lead, then skills: both are inline chips.
+        inlineTokenItems = (next["quotes"] as? [JSObject] ?? []).compactMap { item in
+            guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
+            return ("quote:\(id)", title)
+        } + (next["skills"] as? [JSObject] ?? []).compactMap { item in
             guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
             return ("skill:\(id)", title)
         }
         suggestionItems = next["suggestions"] as? [JSObject] ?? []
         // Rebuilding a token/list while a finger is down would interrupt its tap.
-        if changedOwner || !NSArray(array: previous["attachments"] as? [JSObject] ?? []).isEqual(to: next["attachments"] as? [JSObject] ?? []) || !NSArray(array: previous["skills"] as? [JSObject] ?? []).isEqual(to: next["skills"] as? [JSObject] ?? []) { rebuildTokens() }
+        if changedOwner || !NSArray(array: previous["attachments"] as? [JSObject] ?? []).isEqual(to: next["attachments"] as? [JSObject] ?? []) || !NSArray(array: previous["skills"] as? [JSObject] ?? []).isEqual(to: next["skills"] as? [JSObject] ?? []) || !NSArray(array: previous["quotes"] as? [JSObject] ?? []).isEqual(to: next["quotes"] as? [JSObject] ?? []) { rebuildTokens() }
         if changedOwner || !NSArray(array: previous["suggestions"] as? [JSObject] ?? []).isEqual(to: suggestionItems) { rebuildSuggestions() }
         let menuItems = next["menu"] as? [JSObject] ?? []
         if changedOwner || previous["modelTitle"] as? String != next["modelTitle"] as? String ||
@@ -710,7 +743,7 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         }
         for item in tokenItems.filter({ $0.thumbnail == nil }).map({ (id: $0.id, title: $0.title) }) + inlineTokenItems {
             let button = UIButton(type: .system)
-            let isInline = item.id.hasPrefix("skill:")
+            let isInline = Self.isInlineToken(item.id)
             let font = isInline ? UIFont.preferredFont(forTextStyle: .body) : UIFont.systemFont(ofSize: 14, weight: .medium)
             var config = UIButton.Configuration.tinted()
             config.title = item.title
@@ -736,8 +769,18 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
                 guard let self else { return }
                 self.emitAction(item.id)
             }, for: .touchUpInside)
-            (item.id.hasPrefix("skill:") ? inlineTokens : tokens).addSubview(button)
+            (isInline ? inlineTokens : tokens).addSubview(button)
         }
+    }
+
+    /// Skills and quotes flow in the text; attachments sit in the strip above it.
+    private static func isInlineToken(_ id: String) -> Bool {
+        id.hasPrefix("skill:") || id.hasPrefix("quote:")
+    }
+
+    func focusEditor() {
+        guard superview != nil, !isHidden else { return }
+        textView.becomeFirstResponder()
     }
 
     /// Reserve space in the text container so the caret and prose flow beside the tokens.

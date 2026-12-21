@@ -44,6 +44,8 @@ export interface NativeComposerState {
   hasContext: boolean
   attachments: ComposerToken[]
   skills: ComposerToken[]
+  /** Text quoted from the transcript ("Ask" in the selection menu), shown as inline chips like skills. */
+  quotes: ComposerToken[]
   suggestions: ComposerSuggestion[]
   menu: ComposerMenuItem[]
   menuTitle: string
@@ -68,6 +70,12 @@ interface NativeComposerPlugin {
   addListener(name: 'action', listener: (event: ComposerSnapshot & { action: string }) => void): Promise<PluginListenerHandle>
   addListener(name: 'resize', listener: (event: { id: string; height: number }) => void): Promise<PluginListenerHandle>
   addListener(name: 'files', listener: (event: { id: string; files: { name: string; type: string; url: string }[] }) => void): Promise<PluginListenerHandle>
+  /** Whether the WebView's text-selection menu offers "Ask" (see `selection-ask.ts`). Older builds reject it as unimplemented. */
+  setSelectionAsk(options: { enabled: boolean }): Promise<void>
+  /** Focus whichever composer is on screen (raises the keyboard). */
+  focus(): Promise<void>
+  /** "Ask" was chosen in the selection menu. */
+  addListener(name: 'askSelection', listener: () => void): Promise<PluginListenerHandle>
 }
 
 export const NativeComposer = registerPlugin<NativeComposerPlugin>('NativeComposer')

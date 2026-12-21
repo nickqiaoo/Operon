@@ -496,6 +496,8 @@ export function createApi(transport: ApiTransport) {
       findPaths: httpClient.findPaths,
       searchFiles: httpClient.searchFiles,
       readFile: httpClient.readFile,
+      readVisualization: (path: string, visualizationRoot: string, signal?: AbortSignal) =>
+        post<{ content: string }>('/fs/read-file', { path, preview: true, visualizationRoot }, signal).then((r) => r.content),
       getFileUrl: httpClient.getFileUrl,
       writeFile: httpClient.writeFile,
       saveTempFile: httpClient.saveTempFile,

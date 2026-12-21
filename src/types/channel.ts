@@ -37,15 +37,11 @@ export interface CreateAgentInput {
   env?: AgentEnvVar[]
 }
 
-/**
- * Provider is locked at create-time and cannot be updated. Switching providers
- * would orphan the native LLM session state (Claude SDK / Codex / Kimi). Server
- * rejects any update body containing `provider` with HTTP 400. To switch
- * provider, delete and recreate the agent.
- */
 export interface UpdateAgentInput {
   avatarId?: BotAvatarId
   name?: string
+  /** Each of the bot's chats hands its session over to the new provider on its next turn. */
+  provider?: string
   model?: string
   instructions?: string
   permissionMode?: string

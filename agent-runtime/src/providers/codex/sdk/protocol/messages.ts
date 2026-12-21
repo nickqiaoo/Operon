@@ -121,6 +121,8 @@ export interface ThreadResumeParams {
   approvalPolicy?: ProtocolApprovalPolicy;
   approvalsReviewer?: ProtocolApprovalsReviewer;
   sandbox?: ProtocolSandboxMode;
+  /** Replaces the instructions the thread was started with, from the next turn on. */
+  developerInstructions?: string;
   config?: Record<string, unknown>;
 }
 
