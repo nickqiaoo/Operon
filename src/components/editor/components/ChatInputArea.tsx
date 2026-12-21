@@ -112,6 +112,9 @@ interface ChatInputAreaProps {
   mobileKeyboardOpen?: boolean;
   /** Queued review comments or browser annotations sent with the next message. */
   hasPendingContext?: boolean;
+  /** iOS composer: passages quoted from the transcript, drawn as removable inline chips. */
+  quotes?: { id: string; text: string }[];
+  onRemoveQuote?: (id: string) => void;
   /**
    * Claude Code's guess at the next prompt. Shown as the placeholder of an empty
    * composer; Tab or → fills it in (without sending), as in the Claude apps.
@@ -275,6 +278,8 @@ export function ChatInputArea({
   floating = false,
   mobileKeyboardOpen = false,
   hasPendingContext = false,
+  quotes,
+  onRemoveQuote,
   pendingSkill = null,
   onPendingSkillConsumed,
   initialSkills,
@@ -785,6 +790,8 @@ export function ChatInputArea({
         onStop={onStop}
         onSteer={() => void handleSteer()}
         skills={selectedSkills.map((skill) => ({ id: skill.name, title: skill.name }))}
+        // Just a label: the passage itself is long and the chip only needs to say one is attached.
+        quotes={quotes?.map((quote) => ({ id: quote.id, title: intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }) }))}
         suggestions={slashCommand.isOpen
           ? slashCommand.suggestions.map((item) => ({ id: `slash:${item.name}`, title: item.name, type: item.type }))
           : mention.isOpen ? mention.suggestions.map((item) => ({
@@ -812,6 +819,7 @@ export function ChatInputArea({
         ]}
         onAction={(action) => {
           if (action.startsWith('skill:')) removeSkill(action.slice(6));
+          else if (action.startsWith('quote:')) onRemoveQuote?.(action.slice(6));
           else if (action.startsWith('suggestion:slash:')) {
             const item = slashCommand.suggestions.find((entry) => entry.name === action.slice(17));
             if (item) selectItem(item);

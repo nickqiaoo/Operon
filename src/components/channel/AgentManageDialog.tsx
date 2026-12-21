@@ -248,13 +248,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
         .map((e) => ({ key: e.key.trim(), value: e.value, enabled: e.enabled }))
         .filter((e) => e.key.length > 0)
       if (editing) {
-        // Server rejects any update payload containing `provider` — provider
-        // is locked at create time to keep native SDK session state intact.
+        // A changed provider is handed over chat by chat on the server.
         await updateAgent(editing.id, {
-          avatarId: form.avatarId, name: form.name, model: modelId,
+          avatarId: form.avatarId, name: form.name, provider: form.provider, model: modelId,
           ...models, instructions: form.instructions, canDelegate: form.canDelegate, permissionMode, thinkingLevel, env,
         })
-        onSaved?.({ ...editing, avatarId: form.avatarId, name: form.name, model: modelId, ...models, instructions: form.instructions, canDelegate: form.canDelegate, permissionMode: permissionMode ?? '', thinkingLevel, env })
+        onSaved?.({ ...editing, avatarId: form.avatarId, name: form.name, provider: form.provider, model: modelId, ...models, instructions: form.instructions, canDelegate: form.canDelegate, permissionMode: permissionMode ?? '', thinkingLevel, env })
       } else {
         const created = await createAgent({
           avatarId: form.avatarId, name: form.name, provider: form.provider, model: modelId,
@@ -449,13 +448,11 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
             <div className="divide-y divide-border/40">
               <RuntimeRow
                 label={<FormattedMessage id="channel.form.adapter" defaultMessage="Adapter" />}
-                hint={editing ? <FormattedMessage id="channel.form.adapterLocked" defaultMessage="Can't be changed after creation" /> : undefined}
+                hint={editing && form.provider !== editing.provider
+                  ? <FormattedMessage id="channel.form.adapterHandoff" defaultMessage="Existing conversations hand over to the new adapter on their next message. Tasks already running keep the old one." />
+                  : undefined}
               >
-                {editing ? (
-                  <span className="block truncate text-right text-sm text-muted-foreground">
-                    {providers.find((p) => p.id === form.provider)?.label ?? form.provider}
-                  </span>
-                ) : !givenProviders && providerQuery.isPending ? <Loading className="py-1 text-xs" />
+                {!givenProviders && providerQuery.isPending ? <Loading className="py-1 text-xs" />
                   : !givenProviders && providerQuery.isLoadingError ? <LoadFailed retry={providerQuery.refetch} /> : (
                   <Select value={form.provider} onValueChange={(v) => setForm((f) => ({ ...f, provider: v, workerModel: '', backgroundModel: '' }))}>
                     <SelectTrigger size="sm" className={FIELD_SELECT}>

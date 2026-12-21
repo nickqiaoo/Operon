@@ -716,6 +716,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         approvalPolicy: mapApprovalMode(effectiveSettings.approvalMode),
         approvalsReviewer: effectiveSettings.approvalsReviewer,
         sandbox: mapSandboxMode(effectiveSettings.sandboxMode),
+        // Without this the thread keeps the instructions it started with: a host
+        // that restarts the session because its instructions changed (a bot
+        // granted delegation, an edited persona) would otherwise change nothing.
+        developerInstructions: buildDeveloperInstructions(effectiveSettings, instructions),
         config: { ...buildConfigOverrides(effectiveSettings), 'features.instant_interrupt': false },
       })
       return resumeResult.thread.id

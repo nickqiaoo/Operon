@@ -22,6 +22,11 @@ export const HTML_RENDER_MAX_FIT_HEIGHT = 20_000
 export const HTML_RENDER_MAX_TITLE_LENGTH = 200
 /** The HTML the agent sends, before images are inlined. */
 export const HTML_RENDER_MAX_SOURCE_BYTES = 512_000
+/** Codex visualize fragments are files up to 1 MB. */
+export const VISUALIZE_MAX_BYTES = 1_000_000
+// A viewport-sized page grows with its frame as the frame tries to fit it.
+// Skip base64 runs, such as an inlined image that happens to contain "1vh".
+export const VIEWPORT_HEIGHT_UNIT = /(?<![\w.+/])(?:\d+(?:\.\d+)?|\.\d+)[sld]?vh(?![\w-])/i
 /** The stored page, after images are inlined. */
 export const HTML_RENDER_MAX_PAGE_BYTES = 8 * 1024 * 1024
 /** The reply column on desktop, and html_preview's default width. */

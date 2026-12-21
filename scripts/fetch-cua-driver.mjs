@@ -35,12 +35,12 @@ import { fileURLToPath } from "node:url";
 
 /** Pinned deliberately: an engine that drives the user's Mac is not something to
  *  float on "latest". Update the version, asset ID and checksum together. */
-const VERSION = "0.73.0";
+const VERSION = "0.81.1";
 const ASSET = `cua-driver-rs-${VERSION}-darwin-universal-binary.tar.gz`;
 const URL = `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${VERSION}/${ASSET}`;
-const ASSET_API_URL = "https://api.github.com/repos/trycua/cua/releases/assets/824694857";
+const ASSET_API_URL = "https://api.github.com/repos/trycua/cua/releases/assets/912161531";
 // SHA-256 of the universal binary archive from the upstream release metadata.
-const ARCHIVE_SHA256 = "0997559cdde4679cfa2df7cca1f2aff5f4c8927e25d488d9447a027cc7232a81";
+const ARCHIVE_SHA256 = "34c931d2bc803cdc64ecc989844c1ee2775ab1591d4636aa69697b39211ffe67";
 
 /** Node's arch names (what TARGET_ARCH is spelled in) to Mach-O's (what lipo
  *  wants). The rest of the build speaks the left column; lipo only knows the

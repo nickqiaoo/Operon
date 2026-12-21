@@ -45,8 +45,12 @@ export function fsRoutes() {
   })
 
   router.post('/read-file', async (c) => {
-    const { path, preview } = await c.req.json<{ path: string; preview?: boolean }>()
+    const { path, preview, visualizationRoot } = await c.req.json<{ path: string; preview?: boolean; visualizationRoot?: string }>()
     try {
+      if (visualizationRoot !== undefined) {
+        const content = await fsService.readVisualization(path, visualizationRoot)
+        return content === null ? c.json({ error: 'Visualization unavailable' }, 415) : c.json({ content })
+      }
       const content = preview ? await fsService.readPreviewText(path) : await fsService.readFile(path)
       if (content === null) return c.json({ error: 'Binary file' }, 415)
       return c.json({ content })

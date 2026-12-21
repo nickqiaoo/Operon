@@ -34,6 +34,25 @@ final class ShellWebView: WKWebView {
         get { super.frame }
         set { super.frame = superview?.bounds ?? newValue }
     }
+
+    /// Set by the page (`NativeComposer.setSelectionAsk`, see `selection-ask.ts`)
+    /// while the selection sits in an assistant reply. The web view cannot tell
+    /// a reply from any other text, so it only offers Ask when told to.
+    static var selectionAskEnabled = false
+    static let askSelection = Notification.Name("OperonAskSelection")
+
+    /// "Ask" first in the text-selection menu, ahead of Copy: it quotes the
+    /// selected passage into the composer. iOS 16+ builds the edit menu through
+    /// the responder chain, which passes through the web view.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        // Not the iPad's menu bar, which is built through here as well.
+        guard builder.system != .main, Self.selectionAskEnabled else { return }
+        let ask = UIAction(title: "Ask", image: UIImage(systemName: "text.bubble")) { _ in
+            NotificationCenter.default.post(name: Self.askSelection, object: nil)
+        }
+        builder.insertChild(UIMenu(options: .displayInline, children: [ask]), atStartOfMenu: .root)
+    }
 }
 
 @main

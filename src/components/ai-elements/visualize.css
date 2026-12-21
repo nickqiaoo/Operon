@@ -1,0 +1,44 @@
+/* The visualize format supplies a fragment. These defaults live inside its
+   sandbox only, using the same live theme as html_render. */
+:root {
+  --font-size-base: 14px;
+  --blue: var(--chart-1);
+  --orange: var(--chart-2);
+  --green: var(--chart-3);
+  --yellow: var(--chart-4);
+  --purple: var(--accent);
+  --red: var(--danger);
+  --viz-series-1: var(--chart-1);
+  --viz-series-2: var(--chart-2);
+  --viz-series-3: var(--chart-3);
+  --viz-series-4: var(--chart-4);
+  --viz-series-5: var(--chart-5);
+  --viz-series-6: var(--chart-6);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+h1, h2, h3, p { margin: 0; }
+hr { margin: 1em 0; border: 0; border-top: 1px solid var(--border); }
+.viz-controls, .viz-row, .nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.viz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.card { background: var(--card); color: var(--card-foreground); border-radius: var(--radius); padding: 12px; }
+.text-small { font-size: 12px; }
+.text-muted { color: var(--muted-foreground); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.btn, .nav-link {
+  padding: 6px 10px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.btn-primary, .btn[aria-pressed="true"], .btn.is-selected, [aria-selected="true"].nav-link {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+@media (pointer: coarse) {
+  .btn, .nav-link { min-height: 44px; min-width: 44px; }
+  input, select, textarea { font-size: 16px; }
+}

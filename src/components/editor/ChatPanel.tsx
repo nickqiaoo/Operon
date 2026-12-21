@@ -20,6 +20,7 @@ import { useNavigationStore } from '@/stores/navigation-store';
 import { buildChatNavigatorEntries, ChatNavigator } from './components/ChatNavigator';
 import { pickEffort } from '@/lib/effort-levels';
 import { hasNativeComposer } from '@/lib/native-composer';
+import { registerSelectionAsk } from '@/lib/selection-ask';
 import { hasNativeTabBar, nativePlatform, nativeTopBarTakesSpace } from '@/lib/native';
 import { getSelectedNodeId } from '@/lib/web-auth';
 import { ConversationLoading } from './components/ConversationLoading';
@@ -666,6 +667,33 @@ function ChatPanelContent({
   // that machine, and so are the file browser, Review and terminal beside it.
   const remoteTab = chatNodeId != null;
   const runsElsewhere = sshEnvironment;
+  const selectedTextItems = useSelectedTextStore((state) => state.items);
+  // Quotes waiting to ride along with this chat's next message.
+  const pendingQuotes = useMemo(
+    () => runsElsewhere ? [] : selectedTextForChat(selectedTextItems, composerScope, dbChatId, chatNodeId),
+    [runsElsewhere, selectedTextItems, composerScope, dbChatId, chatNodeId],
+  );
+  const nativeComposer = isMobile && hasNativeComposer();
+
+  // iOS: "Ask" in the system text-selection menu quotes part of a reply into
+  // the composer, the phone's counterpart of the desktop's "Add to chat".
+  useEffect(() => {
+    if (!visible || !nativeComposer || runsElsewhere) return;
+    return registerSelectionAsk({
+      container: () => transcriptRef.current,
+      targetSelector: '[data-message-item-role="assistant"]',
+      onAsk: (text) => {
+        useSelectedTextStore.getState().add({
+          id: crypto.randomUUID(),
+          workspaceId: composerScope,
+          nodeId: chatNodeId,
+          chatId: dbChatId,
+          text,
+          createdAt: Date.now(),
+        });
+      },
+    });
+  }, [visible, nativeComposer, runsElsewhere, composerScope, chatNodeId, dbChatId]);
 
   // Reopening a conversation waits for its transcript (a WAN round trip on web
   // and iPad). Until it lands the panel is one loading state — no transcript,
@@ -1374,17 +1402,22 @@ function ChatPanelContent({
 
   const handleSteer = useCallback(async (text: string) => {
     const files = attachments.files;
-    if (!text.trim() && files.length === 0) return;
+    // Quoted passages go along as text: a steer carries no context files.
+    const selectedStore = useSelectedTextStore.getState();
+    const quotes = runsElsewhere ? [] : selectedTextForChat(selectedStore.items, composerScope, dbChatId, chatNodeId);
+    if (!text.trim() && files.length === 0 && quotes.length === 0) return;
+    const outgoing = [...quotes.map((quote) => selectedTextToFile(quote).content ?? ''), text].filter(Boolean).join('\n\n');
     setInput('');
-    await enqueueSteer(text, files, (taken) => {
+    await enqueueSteer(outgoing, files, (taken) => {
       if (taken) {
         attachments.clear();
+        for (const quote of quotes) selectedStore.remove(quote.id);
         return;
       }
       toast.error('Failed to upload attachments. Please try again.');
       if (!getInput()) setInput(text);
     });
-  }, [attachments, getInput, setInput, enqueueSteer]);
+  }, [attachments, getInput, setInput, enqueueSteer, runsElsewhere, composerScope, dbChatId, chatNodeId]);
 
   // Answer independently of the composer's draft, attachments, and selected context.
   const handleAnswerQuestion = useCallback(async (questionKey: string, text: string) => {
@@ -1886,7 +1919,8 @@ function ChatPanelContent({
         {!runsElsewhere && (
           <>
             <AnnotationTray workspaceId={composerScope} nodeId={chatNodeId} />
-            <SelectedTextTray workspaceId={composerScope} nodeId={chatNodeId} chatId={dbChatId} />
+            {/* The iOS composer draws these itself, as inline chips. */}
+            {!nativeComposer && <SelectedTextTray workspaceId={composerScope} nodeId={chatNodeId} chatId={dbChatId} />}
             <LineCommentTray workspaceId={composerScope} nodeId={chatNodeId} />
           </>
         )}
@@ -1996,7 +2030,9 @@ function ChatPanelContent({
           compactWhenIdle={isMobile}
           floating={isMobile}
           mobileKeyboardOpen={isMobile && mobileKeyboardOpen}
-          hasPendingContext={!runsElsewhere && (pendingAnnotationCount > 0 || pendingLineCommentCount > 0)}
+          hasPendingContext={!runsElsewhere && (pendingAnnotationCount > 0 || pendingLineCommentCount > 0 || pendingQuotes.length > 0)}
+          quotes={nativeComposer ? pendingQuotes : undefined}
+          onRemoveQuote={(id) => useSelectedTextStore.getState().remove(id)}
           pendingSkill={pendingSkill}
           onPendingSkillConsumed={consumePendingSkill}
           initialSkills={initialSkills}

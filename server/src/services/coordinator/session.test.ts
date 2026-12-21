@@ -3,7 +3,7 @@ import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
 import { operonMcpApprovals } from '../mcp-approval.js'
 import type { McpServersConfig } from '../mcp-config.js'
 import { scopeCoordinatorTools, type CoordinatorProfile } from './runtime.js'
-import { contextNotice, parseSessionState, planSession, sessionState, type SessionState } from './session.js'
+import { contextNotice, parseSessionState, planSession, scopedSessionOwner, sessionState, type SessionState } from './session.js'
 
 const profile: CoordinatorProfile = {
   role: 'bot', owner: { kind: 'bot', botId: 3 }, cwd: '/work',
@@ -91,5 +91,22 @@ describe('Coordinator session scope', () => {
     const instructions = withStandingAgentInstructions('notes', true)
     expect(instructions).not.toContain('memory_search')
     expect(instructions).toContain('notes')
+  })
+})
+
+describe('Scoped chat session owner', () => {
+  it('reads the stored provider and directory', () => {
+    const stored = sessionState({ provider: 'claude-code', model: 'opus', cwd: '/channel', sections: {} })
+    expect(scopedSessionOwner(stored, { providerId: 'codex' }, '/now')).toEqual({ provider: 'claude-code', model: 'opus', cwd: '/channel' })
+  })
+
+  it('falls back to the chat row for chats from before the state was kept', () => {
+    expect(scopedSessionOwner(undefined, { providerId: 'codex', model: 'gpt' }, '/now')).toEqual({ provider: 'codex', model: 'gpt', cwd: '/now' })
+    expect(scopedSessionOwner('legacy', { providerId: 'codex' }, '/now')).toEqual({ provider: 'codex', cwd: '/now' })
+  })
+
+  it('knows nothing about a chat that names no provider', () => {
+    expect(scopedSessionOwner(undefined, {}, '/now')).toBeUndefined()
+    expect(scopedSessionOwner(undefined, undefined, '/now')).toBeUndefined()
   })
 })

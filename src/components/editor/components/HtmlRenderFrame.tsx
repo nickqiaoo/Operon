@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@/components/ui/trace'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { AppWindowIcon, ChevronRightIcon, ChevronUpIcon, DownloadIcon, Maximize2Icon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
@@ -95,8 +95,7 @@ function usePage(url: string): { page: string | null; failed: boolean } {
   return state.url === url ? state : { page: null, failed: false }
 }
 
-// Collapsing is how a reader puts a page away once they're done with it, so it
-// outlives the session. Pages are content-addressed: the URL is the page.
+// A reader's choice to collapse a page outlives the session.
 const COLLAPSED_KEY = 'operon.htmlRender.collapsed'
 const MAX_COLLAPSED = 500
 
@@ -182,9 +181,10 @@ function HtmlRenderDocument({
   onOpenImage: (image: { src: string; name: string }) => void
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null)
-  // Built with the theme at load time and then frozen: a theme change is posted
-  // to the page instead, which keeps whatever state its scripts had.
-  const [srcDoc] = useState(() => buildHtmlRenderDocument(page, theme))
+  // A workspace file can change at the same path. Only new content reloads
+  // the frame. Theme changes are posted to it to preserve interaction state.
+  const [initialTheme] = useState(theme)
+  const srcDoc = useMemo(() => buildHtmlRenderDocument(page, initialTheme), [page, initialTheme])
   const latest = useRef({ theme, zoom, onContentHeight, onOpenImage })
   latest.current = { theme, zoom, onContentHeight, onOpenImage }
 
@@ -239,13 +239,13 @@ function HtmlRenderDocument({
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 2]
 
 function HtmlRenderFullScreen({
-  visual,
+  title,
   page,
   theme,
   onSave,
   onOpenImage,
 }: {
-  visual: HtmlRenderRef
+  title: string
   page: string
   theme: HtmlRenderTheme
   onSave: () => void
@@ -262,7 +262,7 @@ function HtmlRenderFullScreen({
       showCloseButton={false}
     >
       <header className="flex shrink-0 items-center gap-2 border-b border-border/40 px-4 py-2.5">
-        <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{visual.title}</DialogTitle>
+        <DialogTitle className="min-w-0 flex-1 truncate text-sm font-medium">{title}</DialogTitle>
         <div className="flex items-center gap-0.5" role="group" aria-label={intl.formatMessage({ id: 'editor.htmlRender.zoomControls', defaultMessage: 'Zoom' })}>
           <Button
             variant="ghost"
@@ -317,7 +317,7 @@ function HtmlRenderFullScreen({
       </header>
       {/* At its own width the page lays out again, so it scrolls inside the frame here. */}
       <div className="min-h-0 flex-1">
-        <HtmlRenderDocument page={page} title={visual.title} theme={theme} zoom={zoom} onOpenImage={onOpenImage} />
+        <HtmlRenderDocument page={page} title={title} theme={theme} zoom={zoom} onOpenImage={onOpenImage} />
       </div>
     </DialogContent>
   )
@@ -325,18 +325,29 @@ function HtmlRenderFullScreen({
 
 /** A visual reply, inline where its call appears. */
 export function HtmlRenderFrame({ visual }: { visual: HtmlRenderRef }) {
+  const { page, failed } = usePage(visual.url)
+  return <HtmlPageFrame id={visual.url} title={visual.title} height={visual.height} page={page} failed={failed} />
+}
+
+/** Both published attachments and workspace visualizations use this sandbox. */
+export function HtmlPageFrame({ id, title, height: initialHeight, page, failed }: {
+  id: string
+  title: string
+  height: number
+  page: string | null
+  failed: boolean
+}) {
   const intl = useIntl()
   const theme = useHtmlRenderTheme()
-  const { page, failed } = usePage(visual.url)
-  const [contentHeight, setContentHeight] = useState(() => measuredHeights.get(visual.url))
+  const [contentHeight, setContentHeight] = useState(() => measuredHeights.get(id))
   const [fullScreen, setFullScreen] = useState(false)
   // The phone shell (same test as Root): the page already spans the screen, and
   // a dialog there runs under the native bars, so it has no full-screen view.
   const phone = useIsMobileShell()
   const [image, setImage] = useState<{ src: string; name: string } | null>(null)
-  const [collapsed, setCollapsed] = useState(() => readCollapsed().includes(visual.url))
+  const [collapsed, setCollapsed] = useState(() => readCollapsed().includes(id))
   const toggleCollapsed = (next: boolean) => {
-    writeCollapsed(visual.url, next)
+    writeCollapsed(id, next)
     setCollapsed(next)
   }
 
@@ -350,11 +361,11 @@ export function HtmlRenderFrame({ visual }: { visual: HtmlRenderRef }) {
           onClick={() => toggleCollapsed(false)}
           aria-expanded={false}
           className="items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
-          aria-label={intl.formatMessage({ id: 'editor.htmlRender.expand', defaultMessage: 'Show {title}' }, { title: visual.title })}
+          aria-label={intl.formatMessage({ id: 'editor.htmlRender.expand', defaultMessage: 'Show {title}' }, { title })}
         >
           <TraceLine>
             <TraceIcon><AppWindowIcon /></TraceIcon>
-            <TraceTitle>{visual.title}</TraceTitle>
+            <TraceTitle>{title}</TraceTitle>
           </TraceLine>
           <TraceIcon><ChevronRightIcon /></TraceIcon>
         </button>
@@ -365,7 +376,7 @@ export function HtmlRenderFrame({ visual }: { visual: HtmlRenderRef }) {
   if (failed) {
     return (
       <p className="my-2 text-xs text-muted-foreground">
-        <FormattedMessage id="editor.htmlRender.unavailable" defaultMessage="Unable to load {title}" values={{ title: visual.title }} />
+        <FormattedMessage id="editor.htmlRender.unavailable" defaultMessage="Unable to load {title}" values={{ title }} />
       </p>
     )
   }
@@ -373,21 +384,21 @@ export function HtmlRenderFrame({ visual }: { visual: HtmlRenderRef }) {
   // The page's own height wins over the agent's guess: fonts here often wrap it
   // taller, and a frame even a few pixels short scrolls and steals the reader's wheel.
   const height = contentHeight === undefined
-    ? visual.height
+    ? initialHeight
     : Math.min(HTML_RENDER_MAX_FIT_HEIGHT, Math.max(HTML_RENDER_MIN_HEIGHT, Math.ceil(contentHeight)))
-  const save = () => page !== null && savePage(page, visual.title, theme)
+  const save = () => page !== null && savePage(page, title, theme)
 
   return (
     <div className="group/html-render relative my-2" style={{ height }}>
       {page !== null && (
         <>
           <HtmlRenderDocument
-            key={visual.url}
+            key={id}
             page={page}
-            title={visual.title}
+            title={title}
             theme={theme}
             onContentHeight={(next) => {
-              measuredHeights.set(visual.url, next)
+              measuredHeights.set(id, next)
               setContentHeight(next)
             }}
             onOpenImage={setImage}
@@ -429,7 +440,7 @@ export function HtmlRenderFrame({ visual }: { visual: HtmlRenderRef }) {
             )}
           </div>
           <Dialog open={fullScreen && !phone} onOpenChange={setFullScreen}>
-            {fullScreen && !phone && <HtmlRenderFullScreen visual={visual} page={page} theme={theme} onSave={save} onOpenImage={setImage} />}
+            {fullScreen && !phone && <HtmlRenderFullScreen title={title} page={page} theme={theme} onSave={save} onOpenImage={setImage} />}
           </Dialog>
         </>
       )}

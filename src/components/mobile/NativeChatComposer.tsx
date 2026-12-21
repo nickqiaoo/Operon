@@ -26,6 +26,7 @@ interface NativeChatComposerProps {
   modelTitle?: string
   contextWindow?: NativeComposerState['contextWindow']
   skills?: ComposerToken[]
+  quotes?: ComposerToken[]
   attachments?: ComposerToken[]
   suggestions?: ComposerSuggestion[]
   onAction?: (action: string) => void
@@ -149,7 +150,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     disabled: props.disabled ?? false, submitting: props.submitting ?? false,
     running: props.running ?? false, canSteer: props.canSteer ?? false,
     hasContext: props.hasContext ?? false,
-    attachments: props.attachments ?? [], skills: props.skills ?? [], suggestions: props.suggestions ?? [],
+    attachments: props.attachments ?? [], skills: props.skills ?? [], quotes: props.quotes ?? [], suggestions: props.suggestions ?? [],
     menu: props.menu ?? [], menuTitle: props.menuTitle ?? 'Options', allowAttachments: !!props.onFiles,
     modelTitle: props.modelTitle, contextWindow: props.contextWindow,
     keepTextOnSend: props.keepTextOnSend ?? false,

@@ -10,6 +10,7 @@ import {
   buildHtmlRenderDocument,
   HTML_RENDER_MAX_SOURCE_BYTES,
   HTML_RENDER_MAX_TITLE_LENGTH,
+  VIEWPORT_HEIGHT_UNIT,
   clampHtmlRenderHeight,
   type HtmlRenderRef,
 } from '@shared/html-render'
@@ -39,9 +40,6 @@ const LOCAL_IMAGE_PATTERN = new RegExp(
     String.raw`|url\(\s*(/(?!/)[^\s"'\x60()]{0,2048}?\.(?:${IMAGE_EXTENSIONS}))\s*\)`,
   'gi',
 )
-
-// The lookbehind skips base64 runs, such as an inlined image that happens to contain "1vh".
-const VIEWPORT_HEIGHT_UNIT = /(?<![\w.+/])(?:\d+(?:\.\d+)?|\.\d+)[sld]?vh(?![\w-])/i
 
 export class HtmlRenderError extends Error {}
 
