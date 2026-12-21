@@ -1,8 +1,11 @@
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { defineMessages, useIntl, type IntlShape } from 'react-intl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { Circle, CircleDot, GripVertical, Loader2, MoreHorizontal, Plus, RefreshCw } from 'lucide-react'
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import type { CodexAccountsView } from '@operon/agent-runtime/codex'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -42,15 +45,22 @@ const labels = defineMessages({
   current: { id: 'settings.codexAccounts.current', defaultMessage: 'Current' },
   use: { id: 'settings.codexAccounts.use', defaultMessage: 'Use account' },
   options: { id: 'settings.codexAccounts.options', defaultMessage: 'Account options' },
-  remove: { id: 'settings.codexAccounts.remove', defaultMessage: 'Remove from rotation' },
+  remove: { id: 'settings.codexAccounts.remove', defaultMessage: 'Remove account' },
+  reorder: { id: 'settings.codexAccounts.reorder', defaultMessage: 'Drag to reorder {name}' },
+  rotationTitle: { id: 'settings.codexAccounts.rotationTitle', defaultMessage: 'Use for automatic switching' },
+  rotationFor: { id: 'settings.codexAccounts.rotationFor', defaultMessage: 'Use {name} for automatic switching' },
+  switchTo: { id: 'settings.codexAccounts.switchTo', defaultMessage: 'Switch to {name}' },
+  reserved: { id: 'settings.codexAccounts.reserved', defaultMessage: 'Accounts kept in reserve are not used automatically.' },
+  orderChanged: { id: 'settings.codexAccounts.orderChanged', defaultMessage: 'Account list changed. Refresh and try again.' },
   chatgpt: { id: 'settings.codexAccounts.chatgpt', defaultMessage: 'Sign in with ChatGPT' },
   waiting: { id: 'settings.codexAccounts.waiting', defaultMessage: 'Waiting for sign-in…' },
   code: { id: 'settings.codexAccounts.code', defaultMessage: 'Enter this code:' },
   reopen: { id: 'settings.codexAccounts.reopen', defaultMessage: 'Open browser again' },
   automatic: { id: 'settings.codexAccounts.automatic', defaultMessage: 'Switch workspaces and accounts when usage runs out' },
-  description: { id: 'settings.codexAccounts.description', defaultMessage: 'Try other workspaces first, then other accounts. After switching, automatically resume chats interrupted by the usage limit.' },
+  description: { id: 'settings.codexAccounts.description', defaultMessage: 'Accounts are tried from top to bottom, including their other workspaces. Turn one off to keep it in reserve; you can still select it yourself. After switching, automatically resume chats interrupted by the usage limit.' },
   switching: { id: 'settings.codexAccounts.switching', defaultMessage: 'Switching…' },
   updating: { id: 'settings.codexAccounts.updating', defaultMessage: 'Updating accounts…' },
+  probing: { id: 'settings.codexAccounts.probing', defaultMessage: 'Checking the plan of each workspace…' },
   weekly: { id: 'settings.codexAccounts.weekly', defaultMessage: 'Weekly' },
   fiveHours: { id: 'settings.codexAccounts.fiveHours', defaultMessage: '5h' },
   minutes: { id: 'settings.codexAccounts.minutes', defaultMessage: '{minutes}m' },
@@ -95,10 +105,29 @@ function status(intl: IntlShape, data: CodexAccountsView) {
   if (notice?.type === 'switched') return intl.formatMessage(labels.switched, {
     account: notice.email ?? intl.formatMessage(labels.next), limit: windowLabel(intl, notice.minutes),
   })
-  if (notice?.type === 'unavailable') return notice.resetAt
+  if (notice?.type === 'unavailable') return [notice.resetAt
     ? intl.formatMessage(labels.nextReset, { time: resetTime(intl, notice.resetAt) })
-    : intl.formatMessage(labels.unavailable)
+    : intl.formatMessage(labels.unavailable), notice.excluded && intl.formatMessage(labels.reserved)].filter(Boolean).join(' ')
   return data.message && localizeError(intl, data.message)
+}
+
+type Workspace = NonNullable<Account['workspaces']>[number]
+
+function workspaceName(intl: IntlShape, w: Workspace) {
+  return w.name || (w.kind === 'personal' ? intl.formatMessage(labels.personal) : intl.formatMessage(labels.workspaceUnknown, { id: w.accountId.slice(0, 8) }))
+}
+
+/** One account row. With a handle, it can be dragged to change the switching order. */
+function SortableAccount({ id, label, sortable, children }: { id: string; label: string; sortable: boolean; children: ReactNode }) {
+  const drag = useSortable({ id, disabled: !sortable })
+  return <div ref={drag.setNodeRef} style={{ transform: CSS.Translate.toString(drag.transform && { ...drag.transform, x: 0 }), transition: drag.transition }}
+    className={'flex gap-1.5 border-t border-border/40 py-3 last:pb-0 dark:border-border/35' + (drag.isDragging ? ' relative z-10 rounded-xl border-transparent bg-background shadow-float' : '')}>
+    {sortable && <button type="button" ref={drag.setActivatorNodeRef} {...drag.attributes} {...drag.listeners} title={label} aria-label={label}
+      className="-ml-1.5 flex h-5 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 hover:text-foreground active:cursor-grabbing">
+      <GripVertical className="size-4" />
+    </button>}
+    <div className="min-w-0 flex-1">{children}</div>
+  </div>
 }
 
 function usage(intl: IntlShape, account: Account) {
@@ -123,7 +152,7 @@ export function CodexAccountsSettings() {
   const query = useQuery({
     queryKey: accountsKey,
     queryFn: () => api.codexAccounts(),
-    refetchInterval: q => q.state.data?.login ? 1500 : 60_000,
+    refetchInterval: q => q.state.data?.login || q.state.data?.probing ? 1500 : 60_000,
     retry: false,
   })
   const action = useMutation({
@@ -164,6 +193,22 @@ export function CodexAccountsSettings() {
   const creditLabel = (card: typeof credits[number]) => [card.title || t(labels.card),
     card.expiresAt && t(labels.expires, { time: resetTime(intl, card.expiresAt * 1000) })].filter(Boolean).join(' · ')
   const error = action.error ?? query.error
+  const rotates = !!data && (signedIn.length > 1 || signedIn.some(a => (a.workspaces?.length ?? 0) > 1))
+  const ordering = rotates && !!data?.automatic && signedIn.length > 1
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const move = (from: string, to: string) => {
+    if (!data || from === to) return
+    const ids = data.accounts.map(a => a.id)
+    const order = arrayMove(ids, ids.indexOf(from), ids.indexOf(to))
+    // Show the new order at once; a failed save refetches the stored one.
+    client.setQueryData<CodexAccountsView>(accountsKey, { ...data, accounts: order.map(id => data.accounts.find(a => a.id === id)!) })
+    action.mutate(() => api.codexAccountOrder(order), { onError: () => void client.invalidateQueries({ queryKey: accountsKey }) })
+  }
+  const shown = data?.accounts.filter(a => a.signedIn || a.id !== 'default' || signedIn.length > 0) ?? []
+  const choosing = rotates && !!data?.automatic
   return (
     <SettingsSection title={t(labels.title)} action={
       <>
@@ -177,46 +222,74 @@ export function CodexAccountsSettings() {
       </>
     }>
       {query.isLoading && <p className="text-sm text-muted-foreground">{t(labels.loading)}</p>}
-      {data?.accounts.filter(a => a.signedIn || a.id !== 'default' || signedIn.length > 0).map(a => (
-        <SettingsRow key={a.id} title={a.email ?? (a.id === 'default' ? t(labels.defaultAccount) : t(labels.account))}
-          description={<>
-            {[a.signedIn ? a.plan : t(labels.signedOut), usage(intl, a)].filter(Boolean).join(' · ')}
-            {!!a.resetCredits?.availableCount && a.signedIn && <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span>{t(labels.cardCount, { count: a.resetCredits.availableCount })}</span>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" disabled={busy} onClick={() => {
-                action.reset()
-                setReceipt(undefined)
-                setAttempt({ id: a.id, workspaceId: a.workspaceId, email: a.email, key: crypto.randomUUID(),
-                  creditId: a.resetCredits?.credits?.find(card => card.status === 'available')?.id })
-              }}>{t(labels.useReset)}</Button>
-            </div>}
-            {receipt?.id === a.id && <p role="status" className="mt-1">{receipt.text}</p>}
-            {a.workspaceId && !a.workspaces && <div className="mt-2">
-              <Button size="sm" variant="ghost" disabled={busy} onClick={refresh}>{t(labels.reloadWorkspaces)}</Button>
-            </div>}
-            {a.workspaces && a.workspaces.length > 1 && <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label htmlFor={`workspace-${a.id}`}>{t(labels.workspace)}</label>
-              <select id={`workspace-${a.id}`} value={switching?.accountId === a.id ? switching.workspaceId : a.workspaceId ?? ''} disabled={busy} className="max-w-48 rounded bg-background text-foreground"
-                onChange={event => action.mutate({ accountId: a.id, workspaceId: event.target.value })}>
-                {a.workspaces.map(w => <option key={w.accountId} value={w.accountId}>
-                  {w.name || (w.kind === 'personal' ? t(labels.personal) : t(labels.workspaceUnknown, { id: w.accountId.slice(0, 8) }))}
-                </option>)}
-              </select>
-              {switching?.accountId === a.id && <span role="status" className="inline-flex items-center gap-1.5">
-                <Loader2 aria-hidden="true" className="size-3 motion-safe:animate-spin" /> {t(labels.switching)}
-              </span>}
-            </div>}
-          </>}
-          control={<div className="flex items-center gap-2">
-            {!a.signedIn ? <Button variant="ghost" size="sm" disabled={busy || !!login} onClick={() => signIn(a.id)}>{t(labels.signIn)}</Button> : a.id === data?.current
-              ? <span className="flex items-center gap-2 text-xs"><span className="size-1.5 rounded-full bg-emerald-500" />{t(labels.current)}</span>
-              : <Button variant="ghost" size="sm" disabled={busy} onClick={() => action.mutate(() => api.codexAccountSelect(a.id))}>{t(labels.use)}</Button>}
-            {a.id !== 'default' && a.id !== data?.current && <DropdownMenu>
-              <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t(labels.options)}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
-              <DropdownMenuContent><DropdownMenuItem disabled={busy} onSelect={() => action.mutate(() => api.codexAccountRemove(a.id))}>{t(labels.remove)}</DropdownMenuItem></DropdownMenuContent>
-            </DropdownMenu>}
-          </div>} />
-      ))}
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={({ active, over }) => { if (over) move(String(active.id), String(over.id)) }}>
+      <SortableContext items={shown.map(a => a.id)} strategy={verticalListSortingStrategy}>
+      {shown.map(a => {
+        const label = a.email ?? (a.id === 'default' ? t(labels.defaultAccount) : t(labels.account))
+        // Spaces automatic switching never uses (no paid plan) stay out of the way, except the one in use.
+        const workspaces = a.workspaces?.filter(w => w.eligible || w.accountId === a.workspaceId) ?? []
+        const multiple = workspaces.length > 1
+        const rotation = (workspaceId: string | null, name: string) => choosing && a.signedIn && <Switch
+          aria-label={t(labels.rotationFor, { name })} title={t(labels.rotationTitle)} disabled={busy}
+          checked={!(data?.excluded ?? []).some(e => e.accountId === a.id && e.workspaceId === workspaceId)}
+          onCheckedChange={next => action.mutate(() => api.codexAccountRotation(a.id, workspaceId, next))} />
+        return <SortableAccount key={a.id} id={a.id} sortable={ordering && !busy} label={t(labels.reorder, { name: label })}>
+          <div className="flex items-center justify-between gap-6">
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-sm font-medium">{label}</div>
+              <div className="text-xs text-muted-foreground">
+                {[a.signedIn ? a.plan : t(labels.signedOut), usage(intl, a)].filter(Boolean).join(' · ')}
+                {!!a.resetCredits?.availableCount && a.signedIn && <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span>{t(labels.cardCount, { count: a.resetCredits.availableCount })}</span>
+                  <Button variant="link" size="sm" className="h-auto p-0 text-xs" disabled={busy} onClick={() => {
+                    action.reset()
+                    setReceipt(undefined)
+                    setAttempt({ id: a.id, workspaceId: a.workspaceId, email: a.email, key: crypto.randomUUID(),
+                      creditId: a.resetCredits?.credits?.find(card => card.status === 'available')?.id })
+                  }}>{t(labels.useReset)}</Button>
+                </div>}
+                {receipt?.id === a.id && <p role="status" className="mt-1">{receipt.text}</p>}
+                {a.workspaceId && !a.workspaces && <div className="mt-2">
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={refresh}>{t(labels.reloadWorkspaces)}</Button>
+                </div>}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {!a.signedIn ? <Button variant="ghost" size="sm" disabled={busy || !!login} onClick={() => signIn(a.id)}>{t(labels.signIn)}</Button> : a.id === data?.current
+                ? <span className="flex items-center gap-2 text-xs"><span className="size-1.5 rounded-full bg-emerald-500" />{t(labels.current)}</span>
+                : <Button variant="ghost" size="sm" disabled={busy} onClick={() => action.mutate(() => api.codexAccountSelect(a.id))}>{t(labels.use)}</Button>}
+              {/* Keep the menu's width on every row so the switches line up in one column. */}
+              {a.id !== 'default' && a.id !== data?.current ? <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t(labels.options)}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent><DropdownMenuItem disabled={busy} onSelect={() => action.mutate(() => api.codexAccountRemove(a.id))}>{t(labels.remove)}</DropdownMenuItem></DropdownMenuContent>
+              </DropdownMenu> : <span aria-hidden="true" className="size-9" />}
+              {choosing && <span className="flex w-8 justify-end">{!multiple && a.plan !== 'free' && rotation(a.workspaceId ?? null, label)}</span>}
+            </div>
+          </div>
+          {multiple && <ul role="radiogroup" aria-label={t(labels.workspace)} className="mt-2 space-y-0.5">
+            {workspaces.map(w => {
+              const name = workspaceName(intl, w)
+              const selected = a.workspaceId === w.accountId
+              const pending = switching?.accountId === a.id && switching.workspaceId === w.accountId
+              return <li key={w.accountId} className="flex items-center justify-between gap-6">
+                <button type="button" role="radio" aria-checked={selected} aria-label={name} title={selected ? undefined : t(labels.switchTo, { name })}
+                  disabled={busy || !a.signedIn} onClick={() => { if (!selected) action.mutate({ accountId: a.id, workspaceId: w.accountId }) }}
+                  className="-ml-2 flex h-7 min-w-0 items-center gap-2 rounded-lg px-2 text-xs text-foreground/85 hover:bg-row-hover aria-checked:cursor-default aria-checked:hover:bg-transparent disabled:cursor-default disabled:hover:bg-transparent">
+                  {pending ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+                    : selected ? <CircleDot aria-hidden="true" className="size-3.5 shrink-0" />
+                      : <Circle aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/60" />}
+                  <span className="truncate">{name}</span>
+                  {w.plan && w.plan !== 'unknown' && <span className="text-muted-foreground">{w.plan}</span>}
+                  {pending && <span role="status" className="text-muted-foreground">{t(labels.switching)}</span>}
+                </button>
+                {rotation(w.accountId, [label, name].join(' · '))}
+              </li>
+            })}
+          </ul>}
+        </SortableAccount>
+      })}
+      </SortableContext>
+      </DndContext>
       {data && signedIn.length === 0 && !login && <Button size="sm" disabled={busy} onClick={() => signIn()}>{t(labels.chatgpt)}</Button>}
       {login && <div className="space-y-2 text-sm" role="status">
         <p>{t(labels.waiting)}</p>
@@ -224,11 +297,14 @@ export function CodexAccountsSettings() {
         <Button variant="outline" size="sm" onClick={() => openExternalUrl(login.url)}>{t(labels.reopen)}</Button>
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => action.mutate(api.codexAccountCancel)}>{t(labels.cancel)}</Button>
       </div>}
-      {(signedIn.length > 1 || signedIn.some(a => (a.workspaces?.length ?? 0) > 1)) && data && <SettingsRow title={t(labels.automatic)}
+      {rotates && data && <SettingsRow title={t(labels.automatic)}
         description={t(labels.description)}
         control={<Switch aria-label={t(labels.automatic)} checked={data.automatic} disabled={busy}
           onCheckedChange={enabled => action.mutate(() => api.codexAccountAutomatic(enabled))} />} />}
       {busy && !switching && !login && <p className="text-xs text-muted-foreground" role="status">{t(labels.updating)}</p>}
+      {data?.probing && !busy && <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+        <Loader2 aria-hidden="true" className="size-3 motion-safe:animate-spin" />{t(labels.probing)}
+      </p>}
       {data?.message && <p className="text-xs text-muted-foreground" role="status">{status(intl, data)}</p>}
       {target && attempt && <Dialog open onOpenChange={open => { if (!open && !busy) setAttempt(undefined) }}>
         <DialogContent className="sm:max-w-md" showCloseButton={false} onOpenAutoFocus={event => {

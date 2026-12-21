@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -489,6 +489,8 @@ describe('Codex account rotation', () => {
     await accounts.getState(true)
     ;(await accounts.enterTurn())()
     const view = await accounts.getState()
+    expect(view.accounts[0].workspaces?.find(w => w.accountId === 'personal')).toMatchObject({ plan, eligible: plan === 'plus' })
+    expect(view.accounts[0].workspaces?.find(w => w.accountId === 'team')?.eligible).toBe(true)
     expect(view.accounts[0].workspaceId).toBe(plan === 'plus' ? 'personal' : 'team')
     expect(view.current).toBe(plan === 'plus' ? 'default' : view.accounts[1].id)
   })
@@ -517,6 +519,156 @@ describe('Codex account rotation', () => {
     await accounts.select('default', 'personal')
     expect((await accounts.getState()).accounts[0].workspaceId).toBe('personal')
     await expect(accounts.select('default', 'missing')).rejects.toThrow('Unknown Codex workspace')
+  })
+
+  describe('switching order and exclusions', () => {
+    async function three() {
+      const b = await login('B')
+      const c = await login('C')
+      const [, idB, idC] = (await accounts.getState()).accounts.map(a => a.id)
+      return { b, c, idB, idC }
+    }
+
+    const switches = () => vi.mocked(AppServerClient.prototype.request).mock.calls.filter(([method]) => method === 'accountSession/switch').length
+    const personal = async (fresh = accounts) => (await fresh.getState()).accounts[0].workspaces?.find(w => w.accountId === 'personal')
+
+    it('learns a personal plan on refresh, returns to the workspace in use and remembers it', async () => {
+      selected.set(base, 'team')
+      plans.set(base + ':personal', 'plus')
+      expect(await personal()).toMatchObject({ plan: null, eligible: false })
+      expect((await accounts.getState(true)).probing).toBe(true)
+      await vi.waitFor(async () => expect((await accounts.getState()).probing).toBe(false))
+      expect(await personal()).toMatchObject({ plan: 'plus', eligible: true })
+      expect(selected.get(base)).toBe('team')
+      expect((await accounts.getState()).accounts[0].workspaceId).toBe('team')
+      expect(switches()).toBe(2)
+      const reopened = new CodexAccounts(createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) }))
+      expect(await personal(reopened)).toMatchObject({ plan: 'plus', eligible: true })
+    })
+
+    it('keeps a free personal space hidden without visiting it again', async () => {
+      selected.set(base, 'team')
+      plans.set(base + ':personal', 'free')
+      await accounts.getState(true)
+      await vi.waitFor(async () => expect((await accounts.getState()).probing).toBe(false))
+      expect(await personal()).toMatchObject({ plan: 'free', eligible: false })
+      await accounts.getState(true)
+      await vi.waitFor(async () => expect((await accounts.getState()).probing).toBe(false))
+      expect(switches()).toBe(2)
+    })
+
+    it('does not visit another workspace of the account in use during a turn', async () => {
+      selected.set(base, 'team')
+      plans.set(base + ':personal', 'plus')
+      await accounts.getState()
+      const release = await accounts.enterTurn()
+      await accounts.getState(true)
+      await vi.waitFor(async () => expect((await accounts.getState()).probing).toBe(false))
+      release()
+      expect(switches()).toBe(0)
+      expect(await personal()).toMatchObject({ plan: null, eligible: false })
+      await accounts.getState(true)
+      await vi.waitFor(async () => expect(await personal()).toMatchObject({ plan: 'plus', eligible: true }))
+    })
+
+    it('reads a configuration saved before exclusions existed', async () => {
+      const { idB } = await three()
+      const path = join(base, 'operon-accounts', 'accounts.json')
+      writeFileSync(path, JSON.stringify({ ids: ['default', idB], current: 'default', automatic: true }))
+      const view = await new CodexAccounts(createRuntimeContext({ resolveBinary: () => '/mock/codex', env: () => ({ CODEX_HOME: base }) })).getState()
+      expect(view.excluded).toEqual([])
+      expect(view.accounts.map(a => a.id)).toEqual(['default', idB])
+    })
+
+    it('takes the first usable account from the top instead of the one after the current account', async () => {
+      const { b, idB } = await three()
+      await accounts.select(idB)
+      limits.set(b, [100, 0])
+      await accounts.getState(true)
+      ;(await accounts.enterTurn())()
+      expect((await accounts.getState()).current).toBe('default')
+    })
+
+    it('follows a saved order and rejects a stale one', async () => {
+      const { idB, idC } = await three()
+      expect(() => accounts.reorder(['default', idC])).toThrow('Account list changed')
+      expect(() => accounts.reorder(['default', idC, idC])).toThrow('Account list changed')
+      accounts.reorder(['default', idC, idB])
+      limits.set(base, [100, 0])
+      await accounts.getState(true)
+      ;(await accounts.enterTurn())()
+      const view = await accounts.getState()
+      expect(view.current).toBe(idC)
+      expect(view.accounts.map(a => a.id)).toEqual(['default', idC, idB])
+    })
+
+    it('skips an excluded account and forgets the exclusion when the account is removed', async () => {
+      const { idB, idC } = await three()
+      accounts.setRotation(idB, null, false)
+      expect((await accounts.getState()).excluded).toEqual([{ accountId: idB, workspaceId: null }])
+      limits.set(base, [100, 0])
+      await accounts.getState(true)
+      ;(await accounts.enterTurn())()
+      expect((await accounts.getState()).current).toBe(idC)
+      await accounts.select('default')
+      await accounts.remove(idB)
+      expect((await accounts.getState()).excluded).toEqual([])
+    })
+
+    it('skips an excluded workspace of the same login', async () => {
+      selected.set(base, 'personal')
+      const b = await login('B')
+      accounts.setRotation('default', 'team', false)
+      limits.set(base + ':personal', [100, 0])
+      await accounts.getState(true)
+      ;(await accounts.enterTurn())()
+      const view = await accounts.getState()
+      expect(view.current).toBe(view.accounts[1].id)
+      expect(selected.get(base)).toBe('personal')
+      expect(selected.has(b)).toBe(false)
+    })
+
+    it('reports that excluded accounts were held back when nothing else is usable', async () => {
+      const { b, idB, idC } = await three()
+      accounts.setRotation(idC, null, false)
+      limits.set(base, [100, 0])
+      limits.set(b, [0, 100])
+      await accounts.getState(true)
+      await expect(accounts.enterTurn()).rejects.toMatchObject({
+        userFacing: true, message: expect.stringContaining('excluded from automatic switching'),
+      })
+      const view = await accounts.getState()
+      expect(view.current).toBe('default')
+      expect(view.notice).toMatchObject({ type: 'unavailable', excluded: true })
+      expect(view.accounts.find(a => a.id === idB)?.email).toBe('B@example.test')
+    })
+
+    it('moves off the account in use when it is excluded, but keeps a later manual choice', async () => {
+      const { idB } = await three()
+      const changes = vi.fn()
+      accounts.subscribeSelection(changes)
+      accounts.setRotation('default', null, false)
+      await vi.waitFor(async () => expect((await accounts.getState()).current).toBe(idB))
+      expect((await accounts.getState()).notice).toBeUndefined()
+      await accounts.select('default')
+      ;(await accounts.enterTurn())()
+      expect((await accounts.getState()).current).toBe('default')
+      accounts.setRotation('default', null, true)
+      expect((await accounts.getState()).excluded).toEqual([])
+      expect(changes).toHaveBeenCalledTimes(3)
+    })
+
+    it('stays on an excluded account when no other account is usable', async () => {
+      const b = await login('B')
+      limits.set(b, [100, 0])
+      await accounts.getState(true)
+      accounts.setRotation('default', null, false)
+      ;(await accounts.enterTurn())()
+      const view = await accounts.getState()
+      expect(view.current).toBe('default')
+      expect(view.notice).toBeUndefined()
+      expect(view.message).toBeNull()
+    })
   })
 
   it('honors manual mode and reports exhaustion of all accounts without switching', async () => {

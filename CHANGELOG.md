@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.7.10] - 2026-12-21
+
+### Added
+
+- Added drag-and-drop account ordering and per-account or workspace automatic-switching toggles in Codex Accounts settings (`PUT /codex-accounts/order` and `PUT /codex-accounts/:id/rotation`), allowing selected accounts or workspaces to be kept in reserve for manual use.
+- Persisted workspace subscription plans and added background plan probing for personal Codex workspaces so paid personal spaces become eligible for rotation while free personal spaces stay hidden.
+
+### Changed
+
+- Updated automatic Codex account rotation to try accounts strictly from top to bottom in the configured order instead of starting after the active account, moving off a newly excluded active account when another eligible slot is available.
+- Replaced the Codex workspace `<select>` dropdown with an inline radio list showing each workspace's plan and aligned automatic-switching switches in Settings.
+
 ## [1.7.9] - 2026-12-21
 
 ### Added

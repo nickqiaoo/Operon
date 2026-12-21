@@ -11,7 +11,7 @@ import { api } from '@/lib/api'
 import { openExternalUrl } from '@/lib/open-external'
 
 vi.mock('@/lib/api', () => ({ api: {
-  codexAccounts: vi.fn(), codexAccountLogin: vi.fn(), codexAccountSelect: vi.fn(), codexWorkspaceSelect: vi.fn(), codexAccountReset: vi.fn(),
+  codexAccounts: vi.fn(), codexAccountLogin: vi.fn(), codexAccountSelect: vi.fn(), codexWorkspaceSelect: vi.fn(), codexAccountReset: vi.fn(), codexAccountRotation: vi.fn(),
 } }))
 vi.mock('@/lib/open-external', () => ({ openExternalUrl: vi.fn() }))
 
@@ -19,7 +19,7 @@ it.each(['en', 'zh-CN'])('selects and signs in using the %s settings', async loc
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const data: CodexAccountsView = {
     accounts: ['a', 'b'].map(id => ({ id, email: id + '@example.test', plan: 'plus', signedIn: true, quota: null })),
-    current: 'a', automatic: true, login: null, message: null,
+    current: 'a', automatic: true, excluded: [], probing: false, login: null, message: null,
   }
   vi.mocked(api.codexAccounts).mockImplementation(async () => ({ ...data }))
   vi.mocked(api.codexAccountSelect).mockImplementation(async id => { data.current = id })
@@ -65,9 +65,9 @@ it.each(['success', 'failure'])('shows the pending workspace and settles on %s',
     }
   }))
   vi.mocked(api.codexAccounts).mockImplementation(async () => ({
-    current: 'a', automatic: true, login: null, message: null,
+    current: 'a', automatic: true, excluded: [], probing: false, login: null, message: null,
     accounts: [{ id: 'a', email: null, signedIn: true, quota: null, plan: null, workspaceId: active,
-      workspaces: [{ accountId: 'personal', name: 'Personal', kind: 'personal' }, { accountId: 'team', name: 'Team', kind: 'workspace' }] }],
+      workspaces: [{ accountId: 'personal', name: 'Personal', kind: 'personal', plan: 'plus', eligible: true }, { accountId: 'team', name: 'Team', kind: 'workspace', plan: null, eligible: true }] }],
   }))
   const client = new QueryClient()
   const container = document.createElement('div')
@@ -76,19 +76,17 @@ it.each(['success', 'failure'])('shows the pending workspace and settles on %s',
   try {
     await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><CodexAccountsSettings /></IntlProvider></QueryClientProvider>))
     await act(settle)
-    const select = container.querySelector('select')!
-    await act(async () => {
-      select.value = 'team'
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-      await settle()
-    })
-    expect(select.value).toBe('team')
-    expect(select.disabled).toBe(true)
-    expect(select.parentElement?.querySelector('[role=status]')?.textContent).toContain('Switching')
+    const radio = (name: string) => container.querySelector<HTMLButtonElement>(`[role="radio"][aria-label="${name}"]`)!
+    expect(radio('Personal').getAttribute('aria-checked')).toBe('true')
+    expect(radio('Personal').textContent).toContain('plus')
+    await act(async () => { radio('Team').click(); await settle() })
+    expect(radio('Team').querySelector('[role=status]')?.textContent).toContain('Switching')
+    expect(radio('Team').disabled).toBe(true)
+    expect(api.codexWorkspaceSelect).toHaveBeenCalledWith('a', 'team')
     await act(async () => { finish(); await settle() })
-    expect(select.disabled).toBe(false)
-    expect(select.value).toBe(active)
-    expect(select.parentElement?.querySelector('[role=status]')).toBeNull()
+    expect(container.querySelector('[role=radiogroup] [role=status]')).toBeNull()
+    expect(radio(active === 'team' ? 'Team' : 'Personal').getAttribute('aria-checked')).toBe('true')
+    expect(radio('Team').disabled).toBe(false)
     if (outcome === 'failure') expect(container.querySelector('[role=alert]')?.textContent).toBe('Switch failed')
   } finally {
     await act(async () => root.unmount())
@@ -102,7 +100,7 @@ it('confirms count-only resets and reuses the attempt key after a failed request
   const account = { id: 'b', email: 'b@example.test', plan: 'plus', signedIn: true, quota: null,
     resetCredits: { availableCount: 1, credits: null } }
   vi.mocked(api.codexAccounts).mockImplementation(async () => ({
-    accounts: [account], current: 'a', automatic: true, login: null, message: null,
+    accounts: [account], current: 'a', automatic: true, excluded: [], probing: false, login: null, message: null,
   }))
   const reset = vi.mocked(api.codexAccountReset).mockRejectedValueOnce(new Error('Disconnected'))
     .mockImplementationOnce(async () => { account.resetCredits.availableCount = 0; return { outcome: 'reset' } })
@@ -132,6 +130,41 @@ it('confirms count-only resets and reuses the attempt key after a failed request
     expect(reset.mock.calls[1]).toEqual(reset.mock.calls[0])
     expect(container.textContent).toContain('Usage reset.')
     expect(container.textContent).not.toContain('Use reset')
+  } finally {
+    await act(async () => root.unmount())
+    client.clear()
+  }
+})
+
+
+it('lists every account and workspace for automatic switching and keeps one in reserve', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  const data: CodexAccountsView = {
+    current: 'a', automatic: true, excluded: [{ accountId: 'b', workspaceId: 'b-team' }], probing: false, login: null, message: null,
+    accounts: [
+      { id: 'a', email: 'a@example.test', signedIn: true, quota: null, plan: 'plus', workspaceId: 'personal',
+        workspaces: [{ accountId: 'personal', name: null, kind: 'personal', plan: 'plus', eligible: true }, { accountId: 'team', name: 'Team', kind: 'workspace', plan: 'team', eligible: true }] },
+      { id: 'b', email: 'b@example.test', signedIn: true, quota: null, plan: 'team', workspaceId: 'b-team',
+        workspaces: [{ accountId: 'b-personal', name: null, kind: 'personal', plan: 'free', eligible: false }, { accountId: 'b-team', name: 'B Team', kind: 'workspace', plan: 'team', eligible: true }] },
+    ],
+  }
+  vi.mocked(api.codexAccounts).mockImplementation(async () => data)
+  const rotation = vi.mocked(api.codexAccountRotation).mockResolvedValue(undefined)
+  const client = new QueryClient()
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20))
+  try {
+    await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><CodexAccountsSettings /></IntlProvider></QueryClientProvider>))
+    await act(settle)
+    const toggle = (name: string) => container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="Use ${name} for automatic switching"]`)!
+    expect(toggle('a@example.test · Personal').getAttribute('aria-checked')).toBe('true')
+    expect(toggle('a@example.test · Team').getAttribute('aria-checked')).toBe('true')
+    // b's free personal space is hidden, so its only space is toggled on the account row.
+    expect(toggle('b@example.test').getAttribute('aria-checked')).toBe('false')
+    expect(container.querySelectorAll('[role=radiogroup]')).toHaveLength(1)
+    await act(async () => { toggle('a@example.test · Personal').click(); await settle() })
+    expect(rotation).toHaveBeenCalledWith('a', 'personal', false)
   } finally {
     await act(async () => root.unmount())
     client.clear()
