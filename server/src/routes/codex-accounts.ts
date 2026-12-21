@@ -28,6 +28,16 @@ export function codexAccountRoutes() {
     accounts().setAutomatic(enabled)
     return c.json({ success: true })
   })
+  router.put('/order', async c => {
+    const { ids } = z.object({ ids: z.array(z.string()) }).parse(await c.req.json())
+    accounts().reorder(ids)
+    return c.json({ success: true })
+  })
+  router.put('/:id/rotation', async c => {
+    const { workspaceId, included } = z.object({ workspaceId: z.string().nullable(), included: z.boolean() }).parse(await c.req.json())
+    accounts().setRotation(c.req.param('id'), workspaceId, included)
+    return c.json({ success: true })
+  })
   router.post('/:id/workspaces/:workspace/select', async c => {
     await accounts().select(c.req.param('id'), c.req.param('workspace'))
     return c.json({ success: true })

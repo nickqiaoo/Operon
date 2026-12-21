@@ -752,6 +752,9 @@ export function createApi(transport: ApiTransport) {
       codexAccountSelect: (id: string) => post('/codex-accounts/' + encodeURIComponent(id) + '/select', {}),
       codexAccountRemove: (id: string) => del('/codex-accounts/' + encodeURIComponent(id)),
       codexAccountAutomatic: (enabled: boolean) => put('/codex-accounts/automatic', { enabled }),
+      codexAccountRotation: (id: string, workspaceId: string | null, included: boolean) =>
+        put('/codex-accounts/' + encodeURIComponent(id) + '/rotation', { workspaceId, included }),
+      codexAccountOrder: (ids: string[]) => put('/codex-accounts/order', { ids }),
 
       // --- CLI Paths ---
       cliPathsGet: () =>

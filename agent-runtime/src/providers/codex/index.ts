@@ -125,7 +125,7 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
 
 /** Codex extras that need no session. */
 export interface CodexNative {
-  readonly accounts: Pick<CodexAccounts, 'subscribeSelection' | 'getState' | 'startLogin' | 'cancelLogin' | 'select' | 'setAutomatic' | 'redeemReset' | 'remove'>
+  readonly accounts: Pick<CodexAccounts, 'subscribeSelection' | 'getState' | 'startLogin' | 'cancelLogin' | 'select' | 'setAutomatic' | 'setRotation' | 'reorder' | 'redeemReset' | 'remove'>
   /**
    * Every rate-limit bucket on the signed-in account; null when Codex cannot
    * answer. `maxAgeMs` bounds how stale a cached read may be (0 = read now).
