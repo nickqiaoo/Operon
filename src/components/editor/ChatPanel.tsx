@@ -1736,7 +1736,8 @@ function ChatPanelContent({
           button. Lift it clear of that row so the two never overlap.
         */}
         {isMobile ? (
-          <ConversationScrollButton glass style={{ bottom: "calc(var(--composer-height, 0px) + 12px + var(--keyboard-height, 0px))" }} />
+          // iOS draws this button above the WebView, even when Activity covers the mounted chat.
+          visible && <ConversationScrollButton glass style={{ bottom: "calc(var(--composer-height, 0px) + 12px + var(--keyboard-height, 0px))" }} />
         ) : (
           <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2">
             <ConversationScrollButton glass className="pointer-events-auto" style={{ bottom: '100%' }} />

@@ -8,8 +8,8 @@ import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
 import { chatKey } from "@/lib/chat-ref"
 import type { ActiveEntry } from "@/lib/active-conversations"
 import type { useDesktopFocus } from "@/lib/active-focus"
-import { formatRelativeTime } from "@/lib/format"
 import { useChatHistoryList } from "@/lib/chat-queries"
+import { MobileConversationRow } from "./MobileConversationRow"
 import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { PullToRefresh } from "./PullToRefresh"
 import { MobileListSkeleton } from "./MobileListSkeleton"
@@ -83,22 +83,17 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
             const review = entry.group === "needs" && !entry.offline && entry.chatId != null &&
               (entry.notification?.kind === "chat_needs_input" || entry.notification?.kind === "task_needs_input" ||
               pending.has(chatKey({ nodeId: entry.nodeId, chatId: entry.chatId })))
+            const updatedAt = entry.offline ? entry.syncedAt ?? entry.at : entry.at
             return <div key={entry.key} className="flex items-center gap-2">
-              <button type="button" disabled={entry.offline} onClick={() => onOpen(entry)}
-                className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left active:bg-muted disabled:opacity-60">
-                <span className="grid size-10 shrink-0 place-items-center">
-                  <AgentIcon entry={entry} size={26} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-medium">{title}</span>
-                  <span className="block truncate text-[13px] text-muted-foreground">
-                    {[entry.offline && "Offline", entry.machine, location(entry)].filter(Boolean).join(" · ")}
-                  </span>
-                </span>
-                {!review && entry.at > 0 && entry.at < Number.MAX_SAFE_INTEGER && <span className="text-xs text-muted-foreground">
-                  {formatRelativeTime(intl, entry.offline ? entry.syncedAt ?? entry.at : entry.at, { compact: true })}
-                </span>}
-              </button>
+              <MobileConversationRow
+                className="flex-1"
+                disabled={entry.offline}
+                onClick={() => onOpen(entry)}
+                icon={<AgentIcon entry={entry} size={26} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />}
+                label={title}
+                subtitle={[entry.offline && "Offline", entry.machine, location(entry)].filter(Boolean).join(" · ")}
+                updatedAt={!review && entry.at > 0 && entry.at < Number.MAX_SAFE_INTEGER ? updatedAt : undefined}
+              />
               {review && entry.chatId != null && <FocusApproval mobile entry={entry} title={title}
                 chatId={entry.chatId} onOpen={() => onOpen(entry)} />}
             </div>

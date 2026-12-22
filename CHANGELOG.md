@@ -16,10 +16,12 @@
 - Mobile message sharing opens the system share sheet. Desktop message actions now keep just the relevant conversation controls.
 - Bot conversations and notifications show the sender's identity. Mobile mentions include icons for skills, plugins and files.
 - On iOS, channels, tasks, files and diffs use native navigation. Conversation details open from the bottom, and channel replies and timestamps take up less space.
-- Updated the iOS TestFlight build to 1.0.8 (164).
+- Focus and Chats now use the same row layout on mobile. Longer chat titles can wrap onto a second line.
+- Updated the iOS TestFlight build to 1.0.8 (165).
 
 ### Fixed
 
+- Hid the conversation's scroll-to-bottom button while viewing Bot activity on iOS.
 - Corrected the Android notification icon and improved iOS file search alignment and content visibility near the bottom of the screen.
 - Fixed missing Intel dependencies in Mac builds and verified native modules against the target architecture before signing.
 

@@ -22,7 +22,7 @@ import { AgentAvatar } from "@/components/icons/AgentAvatar"
 import { MobileSheet } from "./MobileSheet"
 import { NativeFeaturesContext } from "./useMobileTabs"
 import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChatsList"
-import { formatRelativeTime } from "@/lib/format"
+import { MobileConversationRow } from "./MobileConversationRow"
 import { specKeys } from "@/lib/spec-queries"
 import { PullToRefresh } from "./PullToRefresh"
 import { PageVisibleContext } from "@/lib/page-visibility"
@@ -509,41 +509,26 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
         >
           {specId != null ? <MobileSpecChatsList key={specId} specId={specId} onOpenChat={onOpenSpecChat} /> : <>
           {liveTabs.map((tab) => (
-            <button
+            <MobileConversationRow
               key={tab.id}
-              type="button"
+              className="w-full px-3 hover:bg-row-hover"
               onClick={() => openChat(tab.id)}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-row-hover"
-              )}
-            >
-              <AgentAvatar provider={tab.providerId} size="sm" />
-              <span className="truncate text-base text-foreground/85">{tab.title}</span>
-              {tab.chatId != null && isRunning({ nodeId: tab.nodeId, chatId: tab.chatId }) && (
-                <Loader2 className="ml-auto size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />
-              )}
-            </button>
+              icon={<AgentAvatar provider={tab.providerId} size="lg" />}
+              label={tab.title}
+              running={tab.chatId != null && isRunning({ nodeId: tab.nodeId, chatId: tab.chatId })}
+            />
           ))}
 
           {history.map((item) => (
-            <button
+            <MobileConversationRow
               key={item.id}
-              type="button"
+              className="w-full px-3 hover:bg-row-hover"
               onClick={() => openHistory(item)}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-row-hover"
-              )}
-            >
-              <AgentAvatar provider={item.providerId} size="sm" />
-              <span className="truncate text-base text-foreground/85">{item.title}</span>
-              {isRunning({ nodeId, chatId: item.id }) ? (
-                <Loader2 className="ml-auto size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />
-              ) : (
-                <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground/60">
-                  {formatRelativeTime(intl, item.updatedAt)}
-                </span>
-              )}
-            </button>
+              icon={<AgentAvatar provider={item.providerId} size="lg" />}
+              label={item.title}
+              running={isRunning({ nodeId, chatId: item.id })}
+              updatedAt={item.updatedAt}
+            />
           ))}
 
           {loadingMore && (
