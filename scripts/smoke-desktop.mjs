@@ -43,7 +43,8 @@ try {
   window.on('pageerror', error => errors.push(error.message))
   await window.waitForFunction(() => !!document.querySelector('#root')?.innerText.trim(), undefined, { timeout: 60_000 })
   const info = JSON.parse(await readFile(join(home, 'plugin-server.json'), 'utf8'))
-  assert.equal(info.pid, app.process().pid)
+  // On Windows Playwright's launcher PID belongs to cmd.exe, not Electron.
+  assert.equal(info.pid, await app.evaluate(() => process.pid))
   const response = await fetch(`http://127.0.0.1:${info.port}/api/health`, { signal: AbortSignal.timeout(10_000) })
   assert.equal((await response.json()).status, 'ok')
   const cli = async (suffix, init = {}) => {
