@@ -4,13 +4,14 @@ import { ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from "lucide-react"
 import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
 import { FormattedMessage, useIntl } from "react-intl"
 import { queryClient } from "@/lib/query-client"
-import { providerModelsQuery, providersQueryFor, type ProviderModelsResponse, type ProviderSummary } from "@/lib/provider-queries"
+import { modelDisplayName, providerKeys, providerModelsQuery, providersQueryFor, type ProviderModelsResponse, type ProviderSummary } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
 import { useChatHistoryList, type ChatHistoryListItem } from "@/lib/chat-queries"
 import { ChatsListSkeleton } from "./MobileListSkeleton"
 import { useEditorStore } from "@/stores/editor-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
-import { chatKey, chatRefFromTabId, chatTabId, type ChatRef } from "@/lib/chat-ref"
+import { chatKey, chatRefFromTabId, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
+import { fileCitationsToText } from "@/lib/file-citation"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
@@ -146,6 +147,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     nodeId,
     tp: currentWorkspaceId == null ? "chat" : undefined,
     pageSize: CHATS_PAGE_SIZE,
+    preview: true,
     enabled: specId == null && (openId === null || (!onPreviewFocus && previewId === openId)),
     staleTime: 0,
   })
@@ -159,18 +161,33 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   // Open chats that aren't in the fetched history yet (freshly created, not yet
   // persisted, or created since the last refresh). Shown above the history so a
   // brand-new chat stays visible immediately.
-  const historyIds = useMemo(() => new Set(history.map((h) => h.id)), [history])
-  const liveTabs = useMemo(
-    () =>
-      chatTabs.filter((t) => {
-        if (t.isSideChat || (t.chatId != null && historyIds.has(t.chatId))) return false
-        // `chat:12`, or `chat:<nodeId>:12` in another machine's workspace.
-        const ref = chatRefFromTabId(t.id)
-        if (ref && historyIds.has(ref.chatId)) return false
-        return true
-      }),
-    [chatTabs, historyIds]
-  )
+  const { liveTabs, historyTabIds } = useMemo(() => {
+    const historyIds = new Set(history.map((item) => item.id))
+    const historyTabIds = new Map<number, string>()
+    const liveTabs = chatTabs.filter((tab) => {
+      if (tab.isSideChat) return false
+      const ref = chatRefFromTabId(tab.id) ?? chatRefOfTab(tab)
+      if (!ref || ref.nodeId !== nodeId || !historyIds.has(ref.chatId)) return true
+      // A chat started here keeps its original tab id (and draft) after its first send.
+      historyTabIds.set(ref.chatId, tab.id)
+      return false
+    })
+    return { liveTabs, historyTabIds }
+  }, [chatTabs, history, nodeId])
+
+  const subtitle = (tabId: string, { title, preview, providerId, model }: Pick<ChatHistoryItem, "title" | "preview" | "providerId" | "model">) => {
+    const draft = getChatDraft(tabId).trim()
+    if (draft) return intl.formatMessage({ id: "mobile.chats.draft", defaultMessage: "Draft · {text}" }, { text: draft })
+
+    // A first message often doubles as the auto-generated title.
+    const text = preview && fileCitationsToText(preview).replace(/^(?:#{1,6}|[-*])\s+/, "").replace(/\*\*|`/g, "").trim()
+    if (text && text !== title && !(title.length === 48 && text.startsWith(title))) return text
+
+    // Older machines don't send previews. Use the already loaded catalog.
+    const provider = providers.find((p) => p.id === providerId)?.label ?? providerId
+    const catalog = providerId ? queryClient.getQueryData<ProviderModelsResponse>(providerKeys.models(providerId, nodeId)) : undefined
+    return [provider, modelDisplayName(catalog, model)].filter(Boolean).join(" · ")
+  }
 
   // If the open chat disappears (workspace switch parks its tabs), fall back to
   // the list rather than rendering a dangling ChatPanel.
@@ -515,6 +532,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
               onClick={() => openChat(tab.id)}
               icon={<AgentAvatar provider={tab.providerId} size="lg" />}
               label={tab.title}
+              subtitle={subtitle(tab.id, { ...tab, model: tab.options?.modelId })}
               running={tab.chatId != null && isRunning({ nodeId: tab.nodeId, chatId: tab.chatId })}
             />
           ))}
@@ -526,6 +544,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
               onClick={() => openHistory(item)}
               icon={<AgentAvatar provider={item.providerId} size="lg" />}
               label={item.title}
+              subtitle={subtitle(historyTabIds.get(item.id) ?? chatTabId({ nodeId, chatId: item.id }), item)}
               running={isRunning({ nodeId, chatId: item.id })}
               updatedAt={item.updatedAt}
             />

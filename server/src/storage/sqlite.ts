@@ -974,20 +974,32 @@ export class SqliteStorage
       }
     }
 
+    // Walk the message/part indexes backwards and look up finished text by
+    // rowid. This skips tool payloads and never loads a transcript into JS.
+    const preview = query?.preview ? `, (
+      SELECT substr(s.text, 1, 160)
+      FROM chat_messages m
+      JOIN chat_message_parts p ON p.message_id = m.id
+      JOIN chat_search s ON s.rowid = p.id
+      WHERE m.chat_id = chats.id AND s.kind = 'text' AND s.role IN ('user', 'assistant')
+      ORDER BY m.message_index DESC, p.idx DESC
+      LIMIT 1
+    ) AS preview` : ''
     const sql = `
-      SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id, actor_agent_id
+      SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id, actor_agent_id${preview}
       FROM chats
       ${where}
       ORDER BY updated_at DESC, id DESC
       ${pagination}
     `
-    const rows = this.db.prepare(sql).all(...params) as ChatRow[]
+    const rows = this.db.prepare(sql).all(...params) as (ChatRow & { preview?: string | null })[]
 
     return rows.map((row) => ({
       id: row.id,
       ...chatIdentity(row),
       tp: row.tp as ChatType,
       title: row.title,
+      ...(row.preview && { preview: row.preview }),
       updatedAt: row.updated_at,
       model: row.model ?? undefined,
       providerId: row.provider_id ?? undefined,

@@ -313,6 +313,7 @@ interface ChatHistoryItem {
   botId?: number
   tp: string
   title: string
+  preview?: string
   updatedAt: number
   model?: string
   providerId?: string
@@ -744,13 +745,14 @@ export function createHttpClient(transport: ApiTransport) {
   function chatHistoryList(
     workspaceId?: number,
     tp?: string,
-    paging?: { limit?: number; offset?: number },
+    paging?: { limit?: number; offset?: number; preview?: boolean },
   ) {
     const searchParams = new URLSearchParams()
     if (workspaceId !== undefined) searchParams.set('workspaceId', String(workspaceId))
     if (tp) searchParams.set('tp', tp)
     if (paging?.limit !== undefined) searchParams.set('limit', String(paging.limit))
     if (paging?.offset) searchParams.set('offset', String(paging.offset))
+    if (paging?.preview) searchParams.set('preview', '1')
     const params = searchParams.toString() ? `?${searchParams.toString()}` : ''
     return request<ChatHistoryItem[]>(`/chat-history${params}`)
   }

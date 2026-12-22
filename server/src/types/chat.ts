@@ -90,6 +90,7 @@ export interface ChatHistoryListItem {
   botId?: number
   tp: ChatType
   title: string
+  preview?: string
   updatedAt: number
   model?: string
   providerId?: string

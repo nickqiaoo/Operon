@@ -86,6 +86,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     const workspaceId = workspaceIdStr ? parseInt(workspaceIdStr, 10) : undefined
     const tp = c.req.query('tp')
     const withRemoteAgents = c.req.query('remoteAgents') === '1'
+    const preview = c.req.query('preview') === '1'
     const limitStr = c.req.query('limit')
     const offsetStr = c.req.query('offset')
     const limit = limitStr ? parseInt(limitStr, 10) : undefined
@@ -104,7 +105,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
         return c.json({ error: 'Invalid chat history cursor' }, 400)
       }
       const rows = service.listChats(workspaceId, tp, {
-        excludeCoordinators: true, withRemoteAgents,
+        excludeCoordinators: true, withRemoteAgents, preview,
         limit: pageSize + 1,
         before: match ? { updatedAt, id } : undefined,
       })
@@ -115,8 +116,11 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
         nextCursor: last && rows.length > pageSize ? `${last.updatedAt}:${last.id}` : null,
       })
     }
+    if (preview && (limit == null || !(limit >= 1 && limit <= 100))) {
+      return c.json({ error: 'Message previews require a limit between 1 and 100' }, 400)
+    }
     const result = service.listChats(workspaceId, tp, {
-      excludeCoordinators: true, withRemoteAgents,
+      excludeCoordinators: true, withRemoteAgents, preview,
       limit: Number.isFinite(limit) ? limit : undefined,
       offset: Number.isFinite(offset) ? offset : undefined,
     })

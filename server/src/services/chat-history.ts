@@ -80,10 +80,19 @@ export class ChatHistoryService {
     tp?: string,
     paging?: Omit<ListChatEntriesQuery, 'workspaceId' | 'tp'>,
   ): ChatHistoryListItem[] {
-    return this.chatStorage.listChatEntries({
+    const rows = this.chatStorage.listChatEntries({
       workspaceId,
       tp,
       ...paging,
     })
+    if (paging?.preview) {
+      for (const row of rows) {
+        if (!row.preview) continue
+        const text = stripContextBlocks(row.preview).replace(/\s+/g, ' ').trim()
+        // A quote longer than the excerpt has no closing tag to strip.
+        row.preview = text.startsWith('[File:') ? undefined : text || undefined
+      }
+    }
+    return rows
   }
 }
