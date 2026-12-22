@@ -34,6 +34,40 @@ const partRows = (): number =>
   (storage.getDatabase().prepare('SELECT COUNT(*) AS n FROM chat_message_parts').get() as { n: number }).n
 
 describe.skipIf(!opened)('workspace chat history paging', () => {
+  it('opts in to one short, finished text preview per chat on either kind of page', async () => {
+    const workspaceId = 403
+    const create = (updatedAt: number, ...messages: Msg[]) =>
+      storage.createChat({ tp: 'chat', workspaceId, title: 'Chat', updatedAt, messages })
+    const empty = create(1)
+    const long = create(2, msg('q', 'user', '文'.repeat(300)))
+    const quoted = create(3, msg('q', 'user', '[File: a.txt]\nquoted\n[/File]\nReview this'))
+    const truncated = create(4, msg('q', 'user', '[File: a.txt]\n' + 'private'.repeat(100) + '\n[/File]\nRead'))
+    const latest = create(5, msg('q', 'user', 'Question'), {
+      id: 'a', role: 'assistant', parts: [
+        { type: 'text', text: 'First step' },
+        { type: 'text', state: 'done', text: 'All\n  done' },
+        { type: 'dynamic-tool', state: 'output-available', input: { text: 'command' }, output: 'log' },
+        { type: 'reasoning', text: 'reasoning' },
+        { type: 'text', state: 'streaming', text: 'unfinished' },
+      ],
+    }, { id: 's', role: 'system', parts: [{ type: 'text', text: 'system' }] },
+    msg('event', 'user', '<background-task-done />'))
+
+    const history = chatHistoryRoutes(storage)
+    const path = `/?workspaceId=${workspaceId}&limit=3`
+    const legacy = await (await history.request(path)).json() as unknown[]
+    expect(legacy[0]).not.toHaveProperty('preview')
+    const page = await (await history.request(path + '&preview=1&cursor=')).json() as { items: unknown[] }
+    expect(page.items).toMatchObject([
+      { id: latest, preview: 'All done' }, { id: truncated }, { id: quoted, preview: 'Review this' },
+    ])
+    expect(page.items[1]).not.toHaveProperty('preview')
+    const more = await (await history.request(path + '&preview=1&offset=3')).json() as unknown[]
+    expect(more).toMatchObject([{ id: long, preview: '文'.repeat(160) }, { id: empty }])
+    expect(more[1]).not.toHaveProperty('preview')
+    expect((await history.request('/?preview=1&limit=101')).status).toBe(400)
+  })
+
   it('uses an exclusive boundary for tied timestamps and keeps the legacy array response', async () => {
     const workspaceId = 401
     const insertChat = (updatedAt: number, ws = workspaceId) =>

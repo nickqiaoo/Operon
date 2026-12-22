@@ -5,6 +5,9 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { IntlProvider } from "react-intl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { queryClient } from "@/lib/query-client"
+import { clearChatDraft, setChatDraft } from "@/lib/chat-drafts"
+import type { ChatHistoryListItem } from "@/lib/chat-queries"
+import type { EditorTab } from "@/types/editor"
 import { dispatchBack, useBackHandler, useMobileSwipeBack } from "@/hooks/useAndroidBackButton"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { providerKeys } from "@/lib/provider-queries"
@@ -14,8 +17,9 @@ import { NativeFeaturesContext } from "./useMobileTabs"
 const fixtures = vi.hoisted(() => ({
   editor: {
     openChatTab: vi.fn((id: string) => id), setTabChatId: vi.fn(),
-    tabs: [] as { id: string; type: "chat"; title: string; chatId: number; isSideChat?: boolean }[], currentWorkspaceId: 1, currentNodeId: "headless", createChatTab: vi.fn(() => "draft"), setActiveTab: vi.fn(),
+    tabs: [] as EditorTab[], currentWorkspaceId: 1, currentNodeId: "headless", createChatTab: vi.fn(() => "draft"), setActiveTab: vi.fn(),
   },
+  history: [] as ChatHistoryListItem[],
   localProviders: vi.fn(),
   remoteProviders: vi.fn(),
   remoteModels: vi.fn(),
@@ -64,7 +68,7 @@ vi.mock("@/lib/native", () => ({
     },
   },
 }))
-vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: () => ({ items: [] }) }))
+vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: () => ({ items: fixtures.history }) }))
 vi.mock("@/lib/spec-queries", () => ({ specKeys: {} }))
 vi.mock("@/components/editor/ChatPanel", () => ({ ChatPanel: () => <textarea aria-label="Draft" /> }))
 vi.mock("@/components/editor/components/ModelSelectorPanel", () => ({ ProviderIcon: () => null }))
@@ -91,6 +95,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   fixtures.ios = false
   fixtures.editor.tabs = []
+  fixtures.history = []
   fixtures.native = false
   fixtures.remoteProviders.mockResolvedValue([
     { id: "codex", label: "Codex", logo: "codex", available: false },
@@ -122,6 +127,44 @@ const openPicker = async (liveAgentPicker = false) => {
   ))
   await act(async () => button("New chat").click())
 }
+
+it("shows recent text, keeps drafts with their own tabs and falls back to the cached agent and model", async () => {
+  const row = { tp: "chat", updatedAt: Date.now(), providerId: "codex", model: "model-id" }
+  fixtures.history = [
+    { ...row, id: 1, title: "Release", preview: "**Ready** for review" },
+    { ...row, id: 2, title: "Offline mode", preview: "Sent text" },
+    { ...row, id: 3, title: "First question", preview: "First question" },
+    { ...row, id: 4, title: "Older machine" },
+  ]
+  fixtures.editor.tabs = [
+    { id: "chat:uuid", type: "chat", nodeId: "headless", chatId: 2, title: "Offline mode" },
+    { id: "chat:unsent", type: "chat", nodeId: "headless", title: "New task" },
+  ]
+  queryClient.setQueryData(providerKeys.list("headless"), await fixtures.remoteProviders())
+  queryClient.setQueryData(providerKeys.models("codex", "headless"), { models: [{ id: "model-id", name: "Example model" }] })
+  setChatDraft("chat:1", "Different machine")
+  setChatDraft("chat:uuid", "Check airplane mode")
+  setChatDraft("chat:unsent", "Start here")
+  try {
+    await act(async () => root.render(
+      <QueryClientProvider client={queryClient}>
+        <IntlProvider locale="en"><MobileChatsScreen onOpenSpecChat={() => {}} /></IntlProvider>
+      </QueryClientProvider>,
+    ))
+    const rows = Array.from(container.querySelectorAll("button"), row => row.textContent)
+    expect(rows).toEqual([
+      expect.stringContaining("New taskDraft · Start here"),
+      expect.stringContaining("ReleaseReady for review"),
+      expect.stringContaining("Offline modeDraft · Check airplane mode"),
+      expect.stringContaining("First questionCodex · Example model"),
+      expect.stringContaining("Older machineCodex · Example model"),
+    ])
+    expect(container.textContent).not.toContain("Different machine")
+    expect(container.textContent).not.toContain("Sent text")
+  } finally {
+    for (const id of ["chat:1", "chat:uuid", "chat:unsent"]) clearChatDraft(id)
+  }
+})
 
 it("opens a deep link on its workspace machine and excludes side chats from the ordinary list", async () => {
   fixtures.editor.tabs = [
