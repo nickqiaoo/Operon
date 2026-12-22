@@ -74,6 +74,19 @@ afterEach(() => {
 const toggle = () => container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Direct connections (Tailscale)"]')!
 
 describe('RemoteDirectSettings', () => {
+  it('can pair on Local Network with both Broker and Tailscale off', async () => {
+    const local = { ...off, broker: { enabled: false, signedIn: false }, lan: { enabled: false, addresses: [] } }
+    render(local)
+    api.setDirectLink.mockResolvedValue({ ...local, lan: { enabled: true, addresses: ['192.168.1.4:47422'] } })
+    const lan = () => container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Local Network"]')!
+    await vi.waitFor(() => expect(lan().getAttribute('aria-checked')).toBe('false'))
+    await act(async () => lan().click())
+    expect(api.setDirectLink).toHaveBeenCalledWith({ lan: true })
+    await vi.waitFor(() => expect(container.textContent).toContain('192.168.1.4:47422'))
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    expect(lan().getAttribute('aria-checked')).toBe('true')
+  })
+
   it('says what Tailscale is doing while off, and turns on', async () => {
     render(off)
     await vi.waitFor(() => expect(container.textContent).toContain('Installed, not signed in'))

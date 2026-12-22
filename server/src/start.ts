@@ -222,8 +222,7 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
         console.log(`OPERON server running on http://${hostname}:${info.port}`)
         // If the user has already signed in to the SaaS, bring the tunnel up now.
         startSaasRuntime()
-        // And, if turned on, the direct listener for paired machines on the tailnet.
-        if (process.env.NODE_ENV !== 'test') startDirectLink()
+        if (process.env.NODE_ENV !== 'test') server.once('close', startDirectLink())
         server.once('close', () => scheduledMessages.stop())
         server.once('close', closeOpenArtifacts)
         coordinatorInbox(storage.coordinators)?.resumeInterrupted()

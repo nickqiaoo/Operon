@@ -1,10 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bytesToBase64, E2EE_DEVICE_HEADER, E2EE_HEADER, type StoredRemotePairing } from '@shared/e2ee/protocol'
-import { createDeviceKeypair, fingerprintPublicKey } from '@shared/e2ee/crypto'
+import {
+  bytesToBase64, decodeEnvelope, E2EE_CONTEXT_HEADER, E2EE_DEVICE_HEADER, E2EE_FRAMING_HEADER, E2EE_HEADER,
+  E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_PROOF_HEADER, encodeStreamFrame, responseContext, responseFrameAad, utf8,
+  type StoredRemotePairing,
+} from '@shared/e2ee/protocol'
+import { createDeviceKeypair, deriveRemoteDirectionKeys, fingerprintPublicKey, seal } from '@shared/e2ee/crypto'
+import { lanOrigin, type LanEndpoint, type LanInfo } from '@shared/lan'
+import { DIRECT_INFO_PATH } from '@shared/delegations'
 
 /**
- * Which way a sealed request from the phone app goes (remote-route.ts): the
- * machine's direct address over Tailscale when it answers, Broker otherwise.
+ * Which way a sealed request from the phone app goes (remote-route.ts):
+ * authenticated Local Network, Tailscale, or Broker.
  * The machine and Broker are stand-ins that record what reached them.
  */
 
@@ -23,12 +29,19 @@ vi.stubGlobal('localStorage', {
 })
 
 const pairing = vi.hoisted(() => ({ value: null as StoredRemotePairing | null }))
+const native = vi.hoisted(() => ({
+  supportsLan: vi.fn(() => false),
+  lanFetch: vi.fn<(_endpoint: LanEndpoint, request: Request) => Promise<Response>>(),
+  discoverLan: vi.fn<() => Promise<LanEndpoint>>(),
+}))
+vi.mock('../lan-transport', () => native)
 vi.mock('./device-store', () => ({
   getRemotePairing: async () => pairing.value,
   removeRemotePairing: async () => undefined,
 }))
 
 const { secureBrokerFetch } = await import('./secure-fetch')
+const { saveLanInfo } = await import('../lan-route')
 const {
   clearRouteProbe, clientRouteStatus, directOnlyNodeBaseUrl, listLocalMachines, rememberLocalMachine, remoteRouteTestUtils, saveDirectAddress,
   setAccountless, setRouteMode,
@@ -75,6 +88,9 @@ beforeEach(() => {
   machine = 'up'
   pinged = 0
   fetchImpl.mockClear()
+  native.supportsLan.mockReturnValue(false)
+  native.lanFetch.mockReset()
+  native.discoverLan.mockReset().mockRejectedValue(new Error('Not found'))
   localStorage.clear()
   remoteRouteTestUtils.reset()
 })
@@ -205,5 +221,193 @@ describe('without an account', () => {
     rememberLocalMachine({ nodeId: node, label: 'Mini' })
     rememberLocalMachine({ nodeId: node, label: 'Mac mini' })
     expect(listLocalMachines()).toEqual([{ nodeId: node, label: 'Mac mini' }])
+  })
+})
+
+const local: LanEndpoint = { host: '192.168.1.27', port: 47422, pin: '8'.repeat(64) }
+const localInfo: LanInfo = { hosts: [local.host], port: local.port, pin: local.pin }
+
+/** A real, nonce-bound response, like the one returned by the desktop's E2EE middleware. */
+function directInfoResponse(request: Request, info: LanInfo) {
+  const { deviceId, keyId } = pairing.value!
+  const { nonce } = decodeEnvelope(request.headers.get(E2EE_PROOF_HEADER)!)
+  const context = responseContext({ method: 'GET', apiPath: DIRECT_INFO_PATH, requestNonce: nonce })
+  const key = deriveRemoteDirectionKeys(pairing.value!).response
+  const innerContentType = 'application/json'
+  const aad = responseFrameAad({ deviceId, keyId, context, status: 200, framing: 'ndjson', innerContentType, seq: 0, final: true })
+  const envelope = seal(utf8(JSON.stringify({ lan: info, address: null })), key, aad)
+  return new Response(encodeStreamFrame({ ...envelope, seq: 0, final: true }, 'ndjson'), { headers: {
+    [E2EE_HEADER]: 'v1', [E2EE_CONTEXT_HEADER]: context, [E2EE_FRAMING_HEADER]: 'ndjson',
+    [E2EE_INNER_CONTENT_TYPE_HEADER]: innerContentType,
+  } })
+}
+
+describe('Local Network on a paired phone', () => {
+  beforeEach(() => {
+    native.supportsLan.mockReturnValue(true)
+    saveLanInfo(node, localInfo)
+    native.lanFetch.mockImplementation(async (_, request) => {
+      if (new URL(request.url).pathname === DIRECT_INFO_PATH) return directInfoResponse(request, localInfo)
+      sent.push({ url: request.url, method: request.method, headers: request.headers, body: await request.text() })
+      return Response.json({ error: 'not_found' }, { status: 404 })
+    })
+  })
+
+  it('proves the device once for concurrent calls and prefers LAN to Tailscale and Broker', async () => {
+    saveDirectAddress(node, direct)
+    await Promise.all([call('/read'), call('/write', { method: 'POST', body: 'private text' })])
+    expect(native.lanFetch).toHaveBeenCalledTimes(3)
+    expect(native.discoverLan).not.toHaveBeenCalled()
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(sent).toHaveLength(2)
+    for (const request of sent) {
+      expect(request.url.startsWith(lanOrigin(local) + '/api/')).toBe(true)
+      expect(request.headers.get(E2EE_HEADER)).toBe('v1')
+      expect(request.headers.has('authorization')).toBe(false)
+      expect(request.body).not.toContain('private text')
+    }
+    expect(await clientRouteStatus(fetchImpl, node)).toMatchObject({ mode: 'auto', route: 'lan' })
+  })
+
+  it('finds an existing direct-only pairing even with an old Tailscale address and no LAN hint', async () => {
+    setAccountless(true)
+    saveLanInfo(node, null)
+    saveDirectAddress(node, direct)
+    native.discoverLan.mockResolvedValue(local)
+    await call('/read')
+    expect(native.discoverLan).toHaveBeenCalledOnce()
+    expect(sent[0].url).toBe(lanOrigin(local) + '/api/read')
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('refuses a discovered certificate not named in the paired desktop’s sealed reply', async () => {
+    saveLanInfo(node, null)
+    native.discoverLan.mockResolvedValue({ ...local, pin: 'a'.repeat(64) })
+    setAccountless(true)
+    expect((await call('/read')).status).toBe(503)
+    expect(native.lanFetch).toHaveBeenCalledTimes(1)
+    expect(sent).toEqual([])
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('discovers a new local address after DHCP, authenticates it and remembers it', async () => {
+    const moved = { ...local, host: '10.1.2.7' }
+    native.discoverLan.mockResolvedValue(moved)
+    native.lanFetch.mockImplementation(async (endpoint, request) => {
+      if (endpoint.host !== moved.host) throw new TypeError('No route')
+      return directInfoResponse(request, { ...localInfo, hosts: [moved.host] })
+    })
+    expect(await clientRouteStatus(fetchImpl, node, true)).toMatchObject({ address: lanOrigin(moved), route: 'lan' })
+    clearRouteProbe(node)
+    expect((await clientRouteStatus(fetchImpl, node, true)).route).toBe('lan')
+    expect(native.discoverLan).toHaveBeenCalledTimes(1)
+  })
+
+  it('moves existing subscriptions off Broker once LAN recovers without a network change', async () => {
+    const previousWindow = globalThis.window
+    const reconnect = vi.fn()
+    const events = new EventTarget()
+    events.addEventListener('operon:network-change', reconnect)
+    vi.stubGlobal('window', events)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      native.lanFetch.mockRejectedValueOnce(new TypeError('Local Network permission pending'))
+      await call('/read')
+      expect(sent[0].url).toBe(brokerUrl('/read'))
+      expect(reconnect).not.toHaveBeenCalled()
+      vi.setSystemTime(Date.now() + 16_000)
+      await Promise.all([call('/events'), call('/read')])
+      expect(sent).toHaveLength(3)
+      expect(sent.slice(1).every(request => request.url.startsWith(lanOrigin(local)))).toBe(true)
+      expect(reconnect).toHaveBeenCalledOnce()
+      // Rechecking the same healthy route must not restart the live streams.
+      vi.setSystemTime(Date.now() + 46_000)
+      await call('/read')
+      expect(reconnect).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+      vi.stubGlobal('window', previousWindow)
+    }
+  })
+
+  it('tries Tailscale, then Broker, if both direct paths lose a read', async () => {
+    saveDirectAddress(node, direct)
+    expect((await clientRouteStatus(fetchImpl, node, true)).route).toBe('lan')
+    native.lanFetch.mockRejectedValue(new TypeError('Wi-Fi lost'))
+    machine = 'turns-away'
+    await call('/read')
+    expect(sent.map(r => new URL(r.url).origin)).toEqual([direct, broker])
+  })
+
+  it('never duplicates a write with an ambiguous outcome on Wi-Fi', async () => {
+    saveDirectAddress(node, direct)
+    await clientRouteStatus(fetchImpl, node, true)
+    native.lanFetch.mockRejectedValue(new TypeError('Wi-Fi lost'))
+    await expect(call('/write', { method: 'POST', body: 'once' })).rejects.toThrow('Wi-Fi lost')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    await call('/read')
+    expect(sent.map(r => new URL(r.url).origin)).toEqual([direct])
+  })
+
+  it('keeps direct-only traffic off Broker even on failure', async () => {
+    setRouteMode(node, 'direct')
+    saveDirectAddress(node, direct)
+    await clientRouteStatus(fetchImpl, node, true)
+    native.lanFetch.mockRejectedValue(new TypeError('Wi-Fi lost'))
+    machine = 'down'
+    expect((await call('/read')).status).toBe(503)
+    expect(sent).toEqual([])
+  })
+
+  it('does not expose a request to Broker after a Direct only pairing is removed', async () => {
+    setRouteMode(node, 'direct')
+    vi.stubGlobal('window', { dispatchEvent: vi.fn() })
+    pairing.value = null
+    expect((await call('/write', { method: 'POST', body: 'private' })).status).toBe(426)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(native.lanFetch).not.toHaveBeenCalled()
+  })
+
+  it('never probes a LAN address in Broker only or in a browser', async () => {
+    setRouteMode(node, 'broker')
+    await call('/read')
+    await clientRouteStatus(fetchImpl, node, true)
+    setRouteMode(node, 'auto')
+    native.supportsLan.mockReturnValue(false)
+    await call('/read')
+    expect(sent.map(r => new URL(r.url).origin)).toEqual([broker, broker])
+    expect(native.lanFetch).not.toHaveBeenCalled()
+    expect(native.discoverLan).not.toHaveBeenCalled()
+  })
+
+  it('authenticates only the Broker hop and can use LAN with an expired account token', async () => {
+    vi.stubEnv('VITE_BROKER_URL', broker)
+    const refresh = vi.fn().mockRejectedValue(new Error('Offline'))
+    const originalFetch = globalThis.fetch
+    vi.stubGlobal('fetch', refresh)
+    vi.stubGlobal('window', { fetch: fetchImpl, dispatchEvent: vi.fn() })
+    try {
+      const { installFetchAuthInterceptor } = await import('../web-auth')
+      const token = (exp: number) => 'h.' + btoa(JSON.stringify({ sub: 'user-1', exp })) + '.s'
+      localStorage.setItem('operon.web.access', token(1))
+      installFetchAuthInterceptor()
+      await window.fetch(brokerUrl('/read'))
+      expect(refresh).not.toHaveBeenCalled()
+      expect(fetchImpl).not.toHaveBeenCalled()
+      expect(sent[0].headers.has('authorization')).toBe(false)
+      const access = token(Math.floor(Date.now() / 1000) + 3600)
+      localStorage.setItem('operon.web.access', access)
+      saveDirectAddress(node, direct)
+      native.lanFetch.mockRejectedValue(new TypeError('Wi-Fi lost'))
+      machine = 'turns-away'
+      await window.fetch(brokerUrl('/second'))
+      expect(sent[1].headers.has('authorization')).toBe(false)
+      expect(sent[2].headers.get('authorization')).toBe('Bearer ' + access)
+      await window.fetch(broker + '.unrelated.test/other')
+      expect(sent[3].headers.has('authorization')).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.stubGlobal('fetch', originalFetch)
+    }
   })
 })

@@ -141,6 +141,8 @@ mac:
   category: public.app-category.developer-tools
   hardenedRuntime: true
   extendInfo:
+    NSLocalNetworkUsageDescription: Operon lets your paired phones connect directly to this computer on your local network.
+    NSBonjourServices: ["_operon._tcp"]
     NSMicrophoneUsageDescription: Operon uses your microphone for live voice conversations in chat.
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist

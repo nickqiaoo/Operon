@@ -1,16 +1,18 @@
 import http, { type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http'
+import https from 'node:https'
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { DELEGATION_NODE_ID, DIRECT_PING_PATH, MACHINE_PAIR_CLAIM_PATH, type DirectPing } from '@shared/delegations'
 import type { MachineDevice } from '@shared/machine-device'
 import {
   DELEGATION_PUBLIC_KEY_HEADER, DELEGATION_SOURCE_HEADER, DELEGATION_SOURCE_LABEL_HEADER, DELEGATION_TUNNEL_HEADER,
-  E2EE_DEVICE_HEADER, PAIRING_HEADER, REMOTE_TUNNEL_HEADER,
+  E2EE_DEVICE_HEADER, E2EE_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_KEY_HEADER, E2EE_PROOF_HEADER,
+  E2EE_TIME_HEADER, PAIRING_HEADER, REMOTE_E2EE_VERSION, REMOTE_TUNNEL_HEADER,
 } from '@shared/e2ee/protocol'
 import { API_TOKEN_HEADER } from './api-token.js'
 
 /**
- * The door other machines use to reach this one over Tailscale, without Broker.
+ * Direct connections over Tailscale, plus a separate local HTTPS listener for phones.
  *
  * It does for a direct request what the tunnel agent does for one Broker
  * relays (tunnel-agent/src/forward.ts), then hands it to this machine's server
@@ -37,6 +39,8 @@ import { API_TOKEN_HEADER } from './api-token.js'
  */
 
 export interface DirectIngressOptions {
+  /** The LAN door only serves native phones, never other machines or browser origins. */
+  lan?: { key: string; cert: string }
   /** The port of this machine's server on 127.0.0.1. */
   localPort: () => number | null
   /** The local API token; undefined when token auth is off. */
@@ -85,6 +89,21 @@ type Admitted = { source: string; label: string | null; pairing?: false } | { so
 /** A phone's pairing claim and status poll, sealed under the code in its QR (routes/remote-e2ee.ts). */
 const PHONE_PAIRING = /^\/api\/e2ee\/pair\/(claim|status\/[^/]+)$/
 
+const LAN_HEADERS = new Set([
+  'accept', 'content-type', 'content-length', 'last-event-id',
+  'connection', 'upgrade', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions',
+  E2EE_HEADER, E2EE_DEVICE_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER, E2EE_KEY_HEADER, E2EE_PROOF_HEADER, E2EE_TIME_HEADER,
+].map(name => name.toLowerCase()))
+
+// The path checked here must also be the path the loopback server will see.
+function requestUrl(path: string | undefined): URL | null {
+  if (!path?.startsWith('/') || path.startsWith('//') || path.includes('\\') || path.includes('#')) return null
+  try {
+    const url = new URL(path, 'http://direct.invalid')
+    return url.pathname === path.split('?', 1)[0] ? url : null
+  } catch { return null }
+}
+
 /** Who a request is from, or why it is refused. */
 function admit(options: DirectIngressOptions, method: string, url: URL, deviceId: string | undefined, pairing: boolean): Admitted | Refusal {
   if (!options.e2eeRequired()) {
@@ -96,7 +115,9 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
   if (lower.startsWith('/api/integrations/')) {
     return { status: 403, error: 'forbidden', message: 'Not available directly' }
   }
-  if (pairing && PHONE_PAIRING.test(url.pathname)) return { source: null, label: null, pairing: true }
+  if (pairing && PHONE_PAIRING.test(url.pathname) && (url.pathname.endsWith('/claim') ? method === 'POST' : method === 'GET')) {
+    return { source: null, label: null, pairing: true }
+  }
   // Every other pairing route is this machine's own window's.
   if (pairing || lower.startsWith('/api/e2ee/pair')) {
     return { status: 403, error: 'forbidden', message: 'Not available directly' }
@@ -105,6 +126,7 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
     return { status: 403, error: 'direct_device_unknown', message: 'Only paired machines and devices can connect directly' }
   }
   if (DELEGATION_NODE_ID.test(deviceId)) {
+    if (options.lan) return { status: 403, error: 'forbidden', message: 'Only phones can use Local Network' }
     const peer = options.trustedPeer(deviceId)
     if (peer) return { source: deviceId, label: peer.label }
     // A machine pairing with this one: it says who it is, and the sealed claim must agree.
@@ -120,6 +142,7 @@ function admit(options: DirectIngressOptions, method: string, url: URL, deviceId
 function forwardedHeaders(options: DirectIngressOptions, headers: IncomingHttpHeaders, port: number, from: Admitted): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {}
   for (const [name, value] of Object.entries(headers)) {
+    if (options.lan && !LAN_HEADERS.has(name)) continue
     // `tailscale-*`: what Tailscale Serve says about the caller, which nothing here reads.
     if (value === undefined || STRIPPED.has(name) || name.startsWith('x-operon-webhook') || name.startsWith('tailscale-')) continue
     out[name] = value
@@ -161,7 +184,9 @@ function header(headers: IncomingHttpHeaders, name: string): string | undefined 
 }
 
 function handleRequest(options: DirectIngressOptions, req: IncomingMessage, res: ServerResponse): void {
-  const url = new URL(req.url ?? '/', 'http://direct.invalid')
+  if (options.lan && (req.headers.origin || req.method === 'OPTIONS')) return sendJson(res, 403, { error: 'forbidden' })
+  const url = requestUrl(req.url)
+  if (!url) return sendJson(res, 400, { error: 'bad_request' })
   setCors(req, res)
   if (req.method === 'OPTIONS') {
     res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS')
@@ -173,6 +198,8 @@ function handleRequest(options: DirectIngressOptions, req: IncomingMessage, res:
     return
   }
   if (req.method === 'GET' && url.pathname === DIRECT_PING_PATH) {
+    // A QR code pins the TLS certificate. No identity, label or hardware on a public LAN.
+    if (options.lan) return sendJson(res, 200, { v: 1 })
     const nodeId = options.selfNodeId()
     if (!nodeId) return sendJson(res, 503, { error: 'not_connected' })
     const label = options.selfLabel?.()
@@ -189,6 +216,9 @@ function handleRequest(options: DirectIngressOptions, req: IncomingMessage, res:
     return sendJson(res, 400, { error: 'pairing_version', message: 'Update Operon on this device' })
   }
   if ('error' in admitted) return sendJson(res, admitted.status, { error: admitted.error, message: admitted.message })
+  if (options.lan && !admitted.pairing && header(req.headers, E2EE_HEADER) !== REMOTE_E2EE_VERSION) {
+    return sendJson(res, 426, { error: 'e2ee_required' })
+  }
 
   const upstream = http.request({
     host: '127.0.0.1',
@@ -260,7 +290,12 @@ function refuseUpgrade(socket: Duplex, status: number, body: unknown): void {
 }
 
 function handleUpgrade(options: DirectIngressOptions, req: IncomingMessage, socket: Duplex, head: Buffer): void {
-  const url = new URL(req.url ?? '/', 'http://direct.invalid')
+  const url = requestUrl(req.url)
+  if (!url) return refuseUpgrade(socket, 400, { error: 'bad_request' })
+  if (options.lan && (req.headers.origin || req.method !== 'GET' || req.headers.upgrade?.toLowerCase() !== 'websocket'
+    || url.pathname !== '/api/terminal/ws' || url.searchParams.get('e2ee') !== REMOTE_E2EE_VERSION)) {
+    return refuseUpgrade(socket, 403, { error: 'forbidden' })
+  }
   const port = options.localPort()
   if (!port) return refuseUpgrade(socket, 503, { error: 'starting' })
   // A browser cannot set headers on a WebSocket, so the terminal names its
@@ -296,10 +331,13 @@ function handleUpgrade(options: DirectIngressOptions, req: IncomingMessage, sock
 }
 
 export function createDirectIngress(options: DirectIngressOptions): http.Server {
-  const server = http.createServer((req, res) => handleRequest(options, req, res))
+  const serve = (req: IncomingMessage, res: ServerResponse) => handleRequest(options, req, res)
+  const server: http.Server = options.lan
+    ? https.createServer({ ...options.lan, minVersion: 'TLSv1.2', handshakeTimeout: 8_000 }, serve)
+    : http.createServer(serve)
   server.on('upgrade', (req, socket, head) => handleUpgrade(options, req, socket, head))
   // Event streams and long requests stay open as long as they are alive.
-  server.requestTimeout = 0
+  server.requestTimeout = options.lan ? 120_000 : 0
   server.headersTimeout = 30_000
   server.on('clientError', (_error, socket) => {
     if (!socket.destroyed && socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n')

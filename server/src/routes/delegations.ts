@@ -20,7 +20,7 @@ import {
   answerPairingClaim, cancelPairingCode, joinWithPairingCode, pairingCodeStatus, receivePeerSync, schedulePeerSync, startPairingCode,
 } from '../services/machine-pairing.js'
 import { listMachinePeers, revokePeer } from '../services/machine-peers.js'
-import { getDirectLinkStatus, ownPhoneAddress, setBrokerEnabled, setDirectLinkSettings, setPeerMode } from '../services/direct-link.js'
+import { getDirectLinkStatus, ownLanInfo, ownPhoneAddress, setBrokerEnabled, setDirectLinkSettings, setPeerMode } from '../services/direct-link.js'
 import { offerDeviceIntroduction } from '../services/remote-e2ee.js'
 import { startSaasRuntime, stopSaasRuntime } from '../services/saas-runtime.js'
 import { trustedDelegationTunnel } from '../services/delegation-tunnel.js'
@@ -84,10 +84,11 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
       publicKey: z.string().length(44), directOnly: z.boolean(),
     }).strict().parse(await c.req.json())
     const direct = ownPhoneAddress()
-    if (directOnly && !direct) return c.json({ error: 'direct_required' }, 409)
+    const lan = ownLanInfo()
+    if (directOnly && !direct && !lan) return c.json({ error: 'direct_required' }, 409)
     const offer = offerDeviceIntroduction(c.req.raw, deviceId, label, Buffer.from(publicKey, 'base64'), () => host.accepting())
     if (!offer) return c.json({ error: 'introduction_denied' }, 403)
-    return c.json({ ...offer, ...(direct ? { direct } : {}) })
+    return c.json({ ...offer, ...(direct ? { direct } : {}), ...(lan ? { lan } : {}) })
   })
 
   app.get('/catalog', async (c) => {
@@ -276,7 +277,7 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
     onThisMachine(c)
     return c.json(await leaveAccount())
   })
-  // Direct connections over Tailscale (direct-link.ts).
+  // Direct connections over Tailscale and the local network.
   app.get('/local/direct', async (c) => {
     onThisMachine(c)
     return c.json(await getDirectLinkStatus({ probe: c.req.query('probe') === '1' }))
@@ -284,6 +285,7 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
   app.post('/local/direct', async (c) => {
     onThisMachine(c)
     const input = z.object({
+      lan: z.boolean().optional(),
       enabled: z.boolean().optional(),
       // One above it is the phone address (directHttpsPort).
       port: z.number().int().min(1024).max(65_534).optional(),
@@ -295,7 +297,7 @@ export function delegationRoutes(host: DelegationHost, store?: CoordinatorStore)
       if (broker) startSaasRuntime()
       else stopSaasRuntime()
     }
-    if (link.enabled !== undefined || link.port !== undefined) await setDirectLinkSettings(link)
+    if (link.enabled !== undefined || link.port !== undefined || link.lan !== undefined) await setDirectLinkSettings(link)
     return c.json(await getDirectLinkStatus({ probe: true }))
   })
   app.post('/local/direct/peers/:nodeId', async (c) => {

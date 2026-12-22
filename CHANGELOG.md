@@ -7,6 +7,7 @@
 ### Added
 
 - Install Operon on Windows x64 with the NSIS installer or on Linux x64 with an AppImage or Debian package.
+- Pair a phone with a computer by scanning its QR code, then discover and connect to it directly on the same local network without a relay.
 - Discover Claude Code and Codex in a selected WSL distribution and use the existing CLI login from Windows.
 - Adjust sliders, checkboxes and other controls inside interactive replies to explore results without sending another message.
 

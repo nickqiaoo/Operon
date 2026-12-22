@@ -1,34 +1,16 @@
-import {
-  E2EE_DEVICE_HEADER,
-  E2EE_CONTEXT_HEADER,
-  E2EE_FRAMING_HEADER,
-  E2EE_HEADER,
-  E2EE_INNER_CONTENT_TYPE_HEADER,
-  E2EE_KEY_HEADER,
-  E2EE_PROOF_HEADER,
-  E2EE_TIME_HEADER,
-  PAIRING_HEADER,
-  REMOTE_E2EE_VERSION,
-  apiPathFromBrokerUrl,
-  decodeStreamFrame,
-  encodeEnvelope,
-  requestAad,
-  responseFrameAad,
-  responseContext,
-} from '@shared/e2ee/protocol'
-import { RecordReader } from '@shared/e2ee/records'
-import { deriveRemoteDirectionKeys, open, seal } from '@shared/e2ee/crypto'
+import { E2EE_HEADER, PAIRING_HEADER, REMOTE_E2EE_VERSION, apiPathFromBrokerUrl } from '@shared/e2ee/protocol'
+import { lanFetch } from '../lan-transport'
+import { sealHttp } from './sealed-http'
 import { getRemotePairing, removeRemotePairing } from './device-store'
-import { DIRECT_TURNED_AWAY, DirectRouteError, isDirectOnlyUrl, markDirectFailed, noteRoute, routeFor, type ClientRoute } from '../remote-route'
+import { DIRECT_TURNED_AWAY, DirectRouteError, getRouteMode, isDirectOnlyUrl, markDirectFailed, noteRoute, routeFor, type ClientRoute } from '../remote-route'
 
-/** How long decrypting may hold the page before it lets it draw. */
-const DECRYPT_SLICE_MS = 8
 export const E2EE_PAIRING_REQUIRED_EVENT = 'operon:e2ee-pairing-required'
 
 export async function secureBrokerFetch(
   fetchImpl: typeof window.fetch,
   input: RequestInfo | URL,
   init?: RequestInit,
+  attempt = 0,
 ): Promise<Response> {
   const request = new Request(input, init)
   const remote = parseRemoteApiUrl(request.url)
@@ -37,86 +19,43 @@ export async function secureBrokerFetch(
   if (!pairing) {
     // An introduction is only valid over an existing authenticated device channel.
     if (apiPathFromBrokerUrl(request.url) === '/api/e2ee/introductions') throw new Error('Pair this device first')
-    // Without an account there is nowhere to ask but the machine, and no key to ask it with.
-    if (isDirectOnlyUrl(request.url)) {
+    // A direct listener requires a pairing. Never send an unpaired request to Broker in Direct only.
+    if (isDirectOnlyUrl(request.url) || getRouteMode(remote.nodeId) === 'direct') {
       window.dispatchEvent(new CustomEvent(E2EE_PAIRING_REQUIRED_EVENT, { detail: { nodeId: remote.nodeId } }))
       return Response.json({ error: 'e2ee_required', message: 'Pair this device with the machine first' }, { status: 426 })
     }
     return unpairedFetch(fetchImpl, request, remote.nodeId)
   }
-  // Directly over Tailscale when the machine shared an address that answers
-  // (remote-route.ts); sealed the same either way.
+  // LAN, Tailscale and Broker all carry the same encrypted requests.
   let route: ClientRoute
   try {
-    route = await routeFor(fetchImpl, remote.nodeId)
+    route = await routeFor(fetchImpl, remote.nodeId, pairing, attempt > 0)
   } catch (error) {
     if (error instanceof DirectRouteError) return Response.json({ error: 'direct_unreachable', message: error.message }, { status: 503 })
     throw error
   }
-  // To send again through Broker, should the direct route turn out not to work.
-  const retry = route.kind === 'direct' && route.fallback ? request.clone() : null
-  const keys = deriveRemoteDirectionKeys(pairing)
-  const headers = new Headers(request.headers)
-  const method = request.method.toUpperCase()
-  const apiPath = apiPathFromBrokerUrl(request.url)
-  const innerContentType = headers.get('content-type') ?? ''
-  const hasBody = method !== 'GET' && method !== 'HEAD'
-  const plaintext = hasBody ? new Uint8Array(await request.arrayBuffer()) : new Uint8Array()
-  const time = Date.now()
-  const envelope = seal(plaintext, keys.request, requestAad({
-    method,
-    apiPath,
-    deviceId: pairing.deviceId,
-    keyId: pairing.keyId,
-    innerContentType,
-    time,
-  }))
-  const context = responseContext({ method, apiPath, requestNonce: envelope.nonce })
-  headers.set(E2EE_HEADER, REMOTE_E2EE_VERSION)
-  headers.set(E2EE_DEVICE_HEADER, pairing.deviceId)
-  headers.set(E2EE_KEY_HEADER, pairing.keyId)
-  headers.set(E2EE_INNER_CONTENT_TYPE_HEADER, innerContentType)
-  headers.set(E2EE_TIME_HEADER, String(time))
-  headers.delete('content-length')
-  if (hasBody) headers.set('content-type', 'application/json')
-  else headers.set(E2EE_PROOF_HEADER, encodeEnvelope(envelope))
-  // The Broker token is for Broker; the machine's direct listener never needs it.
-  if (route.kind === 'direct') headers.delete('authorization')
-
-  const encryptedRequest = new Request(route.kind === 'direct' ? `${route.base}${apiPath}` : request.url, {
-    method,
-    headers,
-    body: hasBody ? encodeEnvelope(envelope) : undefined,
-    credentials: route.kind === 'direct' ? 'omit' : request.credentials,
-    // Ciphertext is bound to this request's nonce, so a cached response can
-    // never decrypt. The node says no-store, but nodes before that fix leaked a
-    // route's immutable Cache-Control, and webviews still hold those copies.
-    cache: 'no-store',
-    redirect: request.redirect,
-    referrer: request.referrer,
-    referrerPolicy: request.referrerPolicy,
-    integrity: request.integrity,
-    keepalive: request.keepalive,
-    signal: request.signal,
-  })
+  // Keep a copy only while there is another allowed route.
+  const retry = route.kind === 'direct' && route.fallback && attempt < 2 ? request.clone() : null
+  const method = request.method
+  const sealed = await sealHttp(request, pairing, apiPathFromBrokerUrl(request.url), route.kind === 'direct' ? route.base : undefined)
   let response: Response
   try {
-    response = await fetchImpl(encryptedRequest)
+    response = route.kind === 'direct' && route.lan ? await lanFetch(route.lan, sealed.request) : await fetchImpl(sealed.request)
   } catch (error) {
     if (route.kind !== 'direct' || request.signal.aborted) throw error
     markDirectFailed(remote.nodeId, route.base)
     // A read is safe to send again; anything else may have arrived, and is not sent twice.
-    if (retry && (method === 'GET' || method === 'HEAD')) return secureBrokerFetch(fetchImpl, retry)
+    if (retry && (method === 'GET' || method === 'HEAD')) return secureBrokerFetch(fetchImpl, retry, undefined, attempt + 1)
     throw error
   }
   if (route.kind === 'direct') {
     const refusal = await turnedAway(response)
     if (refusal !== null) {
-      // Turned away before reaching the machine's server: Broker may carry it.
+      // The listener refused the request before forwarding it, so another route may carry it.
       markDirectFailed(remote.nodeId, route.base, refusal)
       if (retry) {
         void response.body?.cancel().catch(() => undefined)
-        return secureBrokerFetch(fetchImpl, retry)
+        return secureBrokerFetch(fetchImpl, retry, undefined, attempt + 1)
       }
       return response
     }
@@ -137,11 +76,10 @@ export async function secureBrokerFetch(
     }
     throw new Error('The machine returned an unencrypted response')
   }
-  if (response.headers.get(E2EE_CONTEXT_HEADER) !== context) throw new Error('Encrypted response does not belong to this request')
   const onLost = route.kind === 'direct'
     ? (() => { const base = route.base; return () => markDirectFailed(remote.nodeId, base) })()
     : undefined
-  return decryptResponse(response, keys.response, pairing.deviceId, pairing.keyId, context, onLost)
+  return sealed.open(response, onLost)
 }
 
 async function turnedAway(response: Response): Promise<string | null> {
@@ -178,87 +116,4 @@ function parseRemoteApiUrl(url: string): { nodeId: string } | null {
   const parsed = new URL(url)
   const match = parsed.pathname.match(/^\/u\/[^/]+\/n\/([^/]+)\/api(?:\/|$)/)
   return match?.[1] ? { nodeId: decodeURIComponent(match[1]) } : null
-}
-
-/** `onLost`: the body broke off midway (not cancelled by the reader), which says the direct route is gone. */
-function decryptResponse(
-  response: Response, key: Uint8Array, deviceId: string, keyId: string, context: string, onLost?: () => void,
-): Response {
-  const headers = new Headers(response.headers)
-  const framing = headers.get(E2EE_FRAMING_HEADER)
-  if (framing !== 'sse' && framing !== 'ndjson') throw new Error('Invalid encrypted response framing')
-  const innerContentType = headers.get(E2EE_INNER_CONTENT_TYPE_HEADER)
-  for (const name of [E2EE_HEADER, E2EE_CONTEXT_HEADER, E2EE_FRAMING_HEADER, E2EE_INNER_CONTENT_TYPE_HEADER]) headers.delete(name)
-  if (innerContentType) headers.set('content-type', innerContentType)
-  else headers.delete('content-type')
-  headers.delete('content-length')
-  if (!response.body) return new Response(null, { status: response.status, statusText: response.statusText, headers })
-
-  const reader = response.body.getReader()
-  const decoder = new TextDecoder()
-  const records = new RecordReader(framing)
-  let sliceStart = performance.now()
-  let expectedSeq = 0
-  let sawFinal = false
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        while (!sawFinal) {
-          const record = records.next()
-          if (record !== null) {
-            const frame = decodeStreamFrame(record)
-            if (frame.seq !== expectedSeq) throw new Error('Encrypted response frame is out of order')
-            const plaintext = open(frame, key, responseFrameAad({
-              deviceId,
-              keyId,
-              context,
-              status: response.status,
-              framing,
-              innerContentType: innerContentType ?? '',
-              seq: frame.seq,
-              final: frame.final,
-            }))
-            expectedSeq += 1
-            sawFinal = frame.final
-            if (plaintext.length > 0) controller.enqueue(plaintext)
-            if (sawFinal) controller.close()
-            if (plaintext.length === 0) continue
-            // Buffered frames would otherwise all open within one task, however many.
-            if (performance.now() - sliceStart > DECRYPT_SLICE_MS) {
-              await nextTask()
-              sliceStart = performance.now()
-            }
-            return
-          }
-          const { value, done } = await reader.read()
-          records.push(decoder.decode(value, { stream: !done }))
-          if (done) {
-            if (!sawFinal) throw new Error('Encrypted response ended before its final frame')
-            controller.close()
-            return
-          }
-        }
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) onLost?.()
-        controller.error(error)
-      }
-    },
-    cancel(reason) {
-      return reader.cancel(reason)
-    },
-  })
-
-  return new Response(body, { status: response.status, statusText: response.statusText, headers })
-}
-
-/** A macrotask boundary. Not setTimeout: background pages throttle that to a second. */
-function nextTask(): Promise<void> {
-  return new Promise((resolve) => {
-    const { port1, port2 } = new MessageChannel()
-    port1.onmessage = () => {
-      port1.close()
-      resolve()
-    }
-    port2.postMessage(null)
-  })
 }

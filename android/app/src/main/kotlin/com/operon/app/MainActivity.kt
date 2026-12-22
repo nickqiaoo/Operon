@@ -12,6 +12,7 @@ class MainActivity : BridgeActivity() {
         // before the bridge starts, or the JS call rejects with
         // "SecureStorage plugin is not implemented".
         registerPlugin(SecureStoragePlugin::class.java)
+        registerPlugin(LocalNetworkPlugin::class.java)
         registerPlugin(NativeShellPlugin::class.java)
         super.onCreate(savedInstanceState)
     }

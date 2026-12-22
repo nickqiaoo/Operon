@@ -42,7 +42,7 @@ export function RemoteDirectSettings() {
 
   const save = (next: DirectLinkStatus) => queryClient.setQueryData(directLinkKeys.status(), next)
   const update = useMutation({
-    mutationFn: (input: { enabled?: boolean; port?: number; broker?: boolean }) => api.setDirectLink(input),
+    mutationFn: (input: { enabled?: boolean; port?: number; broker?: boolean; lan?: boolean }) => api.setDirectLink(input),
     onSuccess: save,
   })
   const setMode = useMutation({
@@ -58,6 +58,7 @@ export function RemoteDirectSettings() {
   const portValid = Number.isInteger(portValue) && portValue >= 1024 && portValue <= 65_534
   const error = update.error?.message ?? setMode.error?.message ?? status.error?.message
   const title = intl.formatMessage({ id: 'settings.remote.direct.title', defaultMessage: 'Direct connections (Tailscale)' })
+  const lanTitle = intl.formatMessage({ id: 'settings.remote.lan.title', defaultMessage: 'Local Network' })
 
   return (
     <>
@@ -69,8 +70,8 @@ export function RemoteDirectSettings() {
             </h3>
             <p className="text-xs text-muted-foreground">
               <FormattedMessage
-                id="settings.remote.direct.broker.desc"
-                defaultMessage="Off: this machine stays signed in but does not connect to Broker, and reaches your other machines and phones over Tailscale only. Notifications to phones, the web app and integrations need Broker."
+                id="settings.remote.broker.description"
+                defaultMessage="Relay remote connections and deliver notifications. Turn this off to stay signed in and use direct connections only."
               />
             </p>
           </div>
@@ -80,6 +81,22 @@ export function RemoteDirectSettings() {
             disabled={update.isPending}
             onCheckedChange={(broker) => update.mutate({ broker })}
           />
+        </section>
+      )}
+      {data?.lan && (
+        <section className="flex items-start justify-between gap-3 border-t border-border/40 pt-4">
+          <div className="min-w-0 space-y-1">
+            <h3 className="text-sm font-medium">{lanTitle}</h3>
+            <p className="text-xs text-muted-foreground">
+              <FormattedMessage id="settings.remote.lan.description" defaultMessage="Let paired phones connect directly on the same Wi-Fi or Ethernet network. No account or Tailscale needed." />
+            </p>
+            {data.lan.enabled && data.lan.addresses.length > 0 && (
+              <p className="select-all break-words font-mono text-xs text-status-ok">{data.lan.addresses.join(' · ')}</p>
+            )}
+            {data.lan.enabled && data.lan.error && <p role="status" className="text-xs text-status-warn">{data.lan.error}</p>}
+          </div>
+          <Switch aria-label={lanTitle} checked={data.lan.enabled} disabled={update.isPending}
+            onCheckedChange={(lan) => update.mutate({ lan })} />
         </section>
       )}
       <section className="space-y-3 border-t border-border/40 pt-4">
@@ -101,7 +118,7 @@ export function RemoteDirectSettings() {
           />
         </div>
 
-        {data && !data.broker.enabled && !data.enabled && (
+        {data && !data.broker.enabled && !data.enabled && !data.lan?.enabled && (
           <p className="text-xs text-status-warn">
             <FormattedMessage
               id="settings.remote.direct.broker.offHint"

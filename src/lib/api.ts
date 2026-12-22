@@ -455,7 +455,7 @@ export function createApi(transport: ApiTransport) {
       /** Direct connections to paired machines over Tailscale. `probe` checks each machine's route now. */
       directLinkStatus: (probe = false) => get<DirectLinkStatus>(`/delegations/local/direct${probe ? '?probe=1' : ''}`),
       /** `phones`: publish this machine for paired phones through Tailscale Serve. */
-      setDirectLink: (input: { enabled?: boolean; port?: number; broker?: boolean }) => post<DirectLinkStatus>('/delegations/local/direct', input),
+      setDirectLink: (input: { enabled?: boolean; port?: number; broker?: boolean; lan?: boolean }) => post<DirectLinkStatus>('/delegations/local/direct', input),
       /** Sealed, from a paired phone or browser: where this machine can be reached directly (`DIRECT_INFO_PATH`). */
       directInfo: () => get<DirectInfo>('/e2ee/direct'),
       setDirectPeerMode: (nodeId: string, mode: DirectRouteMode) =>

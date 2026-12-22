@@ -15,6 +15,7 @@
 		AA5EC0DE0000000000000002 /* SecureStoragePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000001 /* SecureStoragePlugin.swift */; };
 		AA5EC0DE0000000000000007 /* WebAuthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000006 /* WebAuthPlugin.swift */; };
 		AA5EC0DE000000000000000B /* NativeShellPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000000A /* NativeShellPlugin.swift */; };
+		AC110CA10000000000000002 /* LocalNetworkPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC110CA10000000000000001 /* LocalNetworkPlugin.swift */; };
 		AA5EC0DE000000000000000D /* ContextSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000000C /* ContextSheet.swift */; };
 		AA5EC0DE000000000000000F /* AgentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE000000000000000E /* AgentSheet.swift */; };
 		AA5EC0DE0000000000000011 /* PickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA5EC0DE0000000000000010 /* PickerSheet.swift */; };
@@ -68,6 +69,7 @@
 		AA5EC0DE0000000000000001 /* SecureStoragePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureStoragePlugin.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000006 /* WebAuthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebAuthPlugin.swift; sourceTree = "<group>"; };
 		AA5EC0DE000000000000000A /* NativeShellPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShellPlugin.swift; sourceTree = "<group>"; };
+		AC110CA10000000000000001 /* LocalNetworkPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNetworkPlugin.swift; sourceTree = "<group>"; };
 		AA5EC0DE000000000000000C /* ContextSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE000000000000000E /* AgentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSheet.swift; sourceTree = "<group>"; };
 		AA5EC0DE0000000000000010 /* PickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerSheet.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				AA5EC0DE0000000000000001 /* SecureStoragePlugin.swift */,
 				AA5EC0DE0000000000000006 /* WebAuthPlugin.swift */,
 				AA5EC0DE000000000000000A /* NativeShellPlugin.swift */,
+				AC110CA10000000000000001 /* LocalNetworkPlugin.swift */,
 				AA5EC0DE0000000000000018 /* NativeComposerPlugin.swift */,
 				AA5EC0DE000000000000000C /* ContextSheet.swift */,
 				AA5EC0DE000000000000000E /* AgentSheet.swift */,
@@ -337,6 +340,7 @@
 				AA5EC0DE0000000000000002 /* SecureStoragePlugin.swift in Sources */,
 				AA5EC0DE0000000000000007 /* WebAuthPlugin.swift in Sources */,
 				AA5EC0DE000000000000000B /* NativeShellPlugin.swift in Sources */,
+				AC110CA10000000000000002 /* LocalNetworkPlugin.swift in Sources */,
 				AA5EC0DE0000000000000019 /* NativeComposerPlugin.swift in Sources */,
 				AA5EC0DE000000000000000D /* ContextSheet.swift in Sources */,
 				AA5EC0DE000000000000000F /* AgentSheet.swift in Sources */,

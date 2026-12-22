@@ -5,6 +5,7 @@
  */
 
 import type { MachineDevice } from './machine-device'
+import type { LanInfo } from './lan'
 
 export const DELEGATION_NODE_ID = /^[0-9a-f]{32}$/
 export const DELEGATION_PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -138,6 +139,8 @@ export interface DirectPeerStatus {
 }
 
 export interface DirectLinkStatus {
+  /** Independent from Tailscale. Off until explicitly enabled on this machine. */
+  lan?: { enabled: boolean; addresses: string[]; error?: string }
   enabled: boolean
   port: number
   tailscale: TailscaleInfo
@@ -157,6 +160,7 @@ export interface DirectLinkStatus {
  */
 export const DIRECT_INFO_PATH = '/api/e2ee/direct'
 export interface DirectInfo {
+  lan?: LanInfo | null
   /** `https://<name>.ts.net:<port>`, or null while not published. */
   address: string | null
 }

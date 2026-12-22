@@ -415,7 +415,7 @@ describe('a paired phone through the direct listener', () => {
       const response = await fetch(`${base}/api/e2ee/direct`, request.init)
       expect(response.status).toBe(200)
       // Not published in this test.
-      expect(await request.read(response)).toEqual({ address: null })
+      expect(await request.read(response)).toEqual({ address: null, lan: null })
     })
   })
 })

@@ -61,6 +61,7 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Android 13+ makes notifications an explicit runtime grant. Without
          this the permission request silently resolves to denied and push never

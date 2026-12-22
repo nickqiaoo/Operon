@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha256'
+import type { LanInfo } from '../lan'
 
 export const REMOTE_E2EE_VERSION = 'v1' as const
 
@@ -50,8 +51,9 @@ export interface EncryptedWebSocketFrame extends SealedEnvelope {
 
 export interface RemotePairingQrPayload {
   v: 1
-  /** Absent when the machine does not use Broker: the code then pairs over `direct` only. */
+  /** Absent for direct-only pairing. */
   brokerUrl?: string
+  lan?: LanInfo
   nodeId: string
   desktopId: string
   desktopName: string
@@ -60,12 +62,7 @@ export interface RemotePairingQrPayload {
   pairingId: string
   pairingSecret: string
   expiresAt: number
-  /**
-   * Where the machine can be reached directly over Tailscale
-   * (`DirectInfo.address`), when it is published. With `brokerUrl` the code
-   * pairs through Broker and this is a hint older clients ignore; without it,
-   * pairing goes here.
-   */
+  /** Optional Tailscale Serve address. Phones in Auto mode prefer LAN, then Tailscale, then Broker. */
   direct?: string
 }
 
@@ -80,6 +77,7 @@ export interface RemotePairingClaim {
 /** A trusted machine relays only public information. The device and target
  * prove possession of their keys to one another using the fresh pairingId. */
 export interface DeviceIntroduction {
+  lan?: LanInfo
   nodeId: string
   desktopId: string
   desktopName: string

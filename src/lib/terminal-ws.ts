@@ -3,8 +3,11 @@ import { ensureAccessToken, getBrokerWsProtocols, getSelectedNodeId, notifyNodeO
 import { WEBSOCKET_NONCE_PARAM, WEBSOCKET_TIME_PARAM, decodeWebSocketFrame, utf8, webSocketFrameAad, webSocketSession } from '@shared/e2ee/protocol'
 import { deriveRemoteDirectionKeys, open, seal } from '@shared/e2ee/crypto'
 import { getRemotePairing } from './e2ee/device-store'
-import { DirectRouteError, isAccountless, markDirectFailed, noteRoute, routeFor } from './remote-route'
+import type { LanEndpoint } from '@shared/lan'
+import { LanSocket } from './lan-transport'
+import { getRouteMode, isAccountless, markDirectFailed, noteRoute, routeFor } from './remote-route'
 
+type TerminalSocket = WebSocket | LanSocket
 
 type CreateOptions = { cwd?: string; cols?: number; rows?: number; launch?: string }
 
@@ -62,9 +65,9 @@ export function createTerminalClient(transport: ApiTransport) {
   const getBaseUrl = () => transport.baseUrl()
 
 
-  let ws: WebSocket | null = null
+  let ws: TerminalSocket | null = null
 
-  let connectingPromise: Promise<WebSocket> | null = null
+  let connectingPromise: Promise<TerminalSocket> | null = null
 
 
   let secureSocket: SecureSocketState | null = null
@@ -177,18 +180,17 @@ export function createTerminalClient(transport: ApiTransport) {
   }
 
 
-  async function ensureConnection(): Promise<WebSocket> {
+  async function ensureConnection(): Promise<TerminalSocket> {
     // Already open
     if (ws && ws.readyState === WebSocket.OPEN) return ws
 
     // Connection in progress — wait for it
     if (connectingPromise) return connectingPromise
 
-    connectingPromise = (async () => {
+    const connect = async (attempt = 0): Promise<TerminalSocket> => {
       const baseUrl = await getBaseUrl()
       let wsUrl = new URL(baseUrl.replace(/^http/, 'ws') + '/terminal/ws')
-      /** Straight to the machine over Tailscale (remote-route.ts): no Broker token to present. */
-      let direct: { nodeId: string; base: string } | null = null
+      let direct: { nodeId: string; base: string; lan?: LanEndpoint; fallback: boolean } | null = null
 
       // Web target tunnels through the broker, which authenticates the WS handshake via
       // a bearer subprotocol (no Authorization header on browser WebSockets). Electron
@@ -198,25 +200,20 @@ export function createTerminalClient(transport: ApiTransport) {
         const token = getApiTokenSync()
         if (token) wsUrl.searchParams.set('token', token)
       }
-      if (__APP_TARGET__ === 'web' && !isAccountless() && !(await ensureAccessToken())) {
-        throw new Error('Not authenticated')
-      }
       if (__APP_TARGET__ === 'web') {
         // The machine this socket goes to: another one carries its own pairing key.
         const nodeId = transport.nodeId ?? getSelectedNodeId()
         const pairing = nodeId ? await getRemotePairing(nodeId) : null
+        if (!pairing && nodeId && getRouteMode(nodeId) === 'direct') throw new Error('Pair this device first')
         // No key for this machine: offer a plain handshake and let the machine
         // rule on it, the same way secure-fetch does. One running with E2EE off
         // accepts it; one that requires E2EE answers 426 (routes/terminal.ts).
         // Refusing here instead would decide that in the machine's place.
         if (pairing && nodeId) {
-          const route = await routeFor(window.fetch.bind(window), nodeId).catch((error: unknown) => {
-            if (error instanceof DirectRouteError) throw error
-            return { kind: 'broker' } as const
-          })
+          const route = await routeFor(window.fetch.bind(window), nodeId, pairing, attempt > 0)
           if (route.kind === 'direct') {
             wsUrl = new URL(`${route.base.replace(/^http/, 'ws')}/api/terminal/ws`)
-            direct = { nodeId, base: route.base }
+            direct = { nodeId, ...route }
           }
           noteRoute(nodeId, route.kind)
           const keys = deriveRemoteDirectionKeys(pairing)
@@ -242,29 +239,37 @@ export function createTerminalClient(transport: ApiTransport) {
       } else {
         secureSocket = null
       }
+      if (__APP_TARGET__ === 'web' && !direct && (isAccountless() || !(await ensureAccessToken()))) {
+        throw new Error('Not authenticated')
+      }
       const protocols = __APP_TARGET__ === 'web' && !direct ? getBrokerWsProtocols() : undefined
-      const socket = new WebSocket(wsUrl, protocols)
+      const socket = direct?.lan ? new LanSocket(direct.lan, wsUrl) : new WebSocket(wsUrl, protocols)
 
-      await new Promise<void>((resolve, reject) => {
+      const connected = await new Promise<boolean>((resolve, reject) => {
         const cleanup = () => {
           socket.onopen = null
           socket.onerror = null
         }
         socket.onopen = () => {
           cleanup()
-          resolve()
+          resolve(true)
         }
         socket.onerror = () => {
           cleanup()
-          // The direct route failing says nothing about the machine: the next try goes through Broker.
-          if (direct) markDirectFailed(direct.nodeId, direct.base)
+          // A failed handshake can still use another permitted route.
+          if (direct) {
+            markDirectFailed(direct.nodeId, direct.base)
+            if (direct.fallback && attempt < 2) return resolve(false)
+          }
           // Another machine going away only hides it in the sidebar; this one is the whole app.
           else if (__APP_TARGET__ === 'web' && !transport.nodeId) notifyNodeOffline()
           reject(new Error('Failed to connect terminal websocket'))
         }
       })
+      // No terminal frame has been sent yet. Start a fresh handshake on the next route.
+      if (!connected) return connect(attempt + 1)
 
-      socket.onmessage = (event) => { void handleMessage(event) }
+      socket.onmessage = (event: MessageEvent) => { void handleMessage(event) }
       socket.onclose = () => {
         if (ws === socket) {
           ws = null
@@ -274,6 +279,7 @@ export function createTerminalClient(transport: ApiTransport) {
       }
       socket.onerror = () => {
         if (ws === socket) {
+          if (direct) markDirectFailed(direct.nodeId, direct.base)
           ws = null
           secureSocket = null
         }
@@ -283,7 +289,8 @@ export function createTerminalClient(transport: ApiTransport) {
       ws = socket
       connectingPromise = null
       return socket
-    })()
+    }
+    connectingPromise = connect()
 
     connectingPromise.catch((e) => {
       console.warn('[terminal-ws] Connection failed:', e)
@@ -356,7 +363,7 @@ export function createTerminalClient(transport: ApiTransport) {
   }
 
 
-  function sendSecure(socket: WebSocket, payload: ClientMessage): void {
+  function sendSecure(socket: TerminalSocket, payload: ClientMessage): void {
     const plaintext = JSON.stringify(payload)
     if (!secureSocket) {
       socket.send(plaintext)

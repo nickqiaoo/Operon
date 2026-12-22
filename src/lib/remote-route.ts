@@ -1,9 +1,12 @@
 import { DIRECT_PING_PATH, isPhoneDirectAddress, type DirectRouteMode } from '@shared/delegations'
+import { lanOrigin, type LanEndpoint } from '@shared/lan'
+import type { StoredRemotePairing } from '@shared/e2ee/protocol'
+import { cachedLan, clearLanProbe, markLanFailed, reachableLan, saveLanInfo } from './lan-route'
 
 /**
  * Which way this client (the phone app, or the web client in a browser)
- * reaches a machine: through Broker, or directly over Tailscale at the
- * address the machine shares with its paired devices (`DIRECT_INFO_PATH`).
+ * reaches a machine. Native phones prefer authenticated LAN, then Tailscale.
+ * Broker is the last choice in Auto mode.
  *
  * Requests are sealed the same either way (secure-fetch.ts), so the route
  * changes nothing about who can read them. Every request still names the
@@ -17,7 +20,7 @@ import { DIRECT_PING_PATH, isPhoneDirectAddress, type DirectRouteMode } from '@s
  * view of one machine, not server data.
  *
  * Without an account (`isAccountless`): this device never talks to Broker. It
- * pairs with machines over Tailscale (the QR code carries the address), keeps
+ * pairs with machines on the LAN or over Tailscale, keeps
  * the list of them here, and names each one by a virtual Broker URL
  * (`DIRECT_ONLY_ORIGIN`) so the rest of the app builds its requests exactly as
  * with an account; secure-fetch sends every one of them directly.
@@ -30,12 +33,12 @@ const PROBE_FAILED_MS = 20_000
 interface SavedAddress { url: string; at: number }
 interface Probe { url: string; ok: boolean; at: number; error?: string }
 
-export type ClientRoute = { kind: 'direct'; base: string; fallback: boolean } | { kind: 'broker' }
+export type ClientRoute = { kind: 'direct'; base: string; fallback: boolean; lan?: LanEndpoint } | { kind: 'broker' }
 
 export interface ClientRouteStatus {
   mode: DirectRouteMode
   address?: string
-  route: 'direct' | 'broker' | 'unknown'
+  route: 'lan' | 'direct' | 'broker' | 'unknown'
   error?: string
 }
 
@@ -61,19 +64,19 @@ export function directOnlyNodeBaseUrl(nodeId: string): string {
   return `${DIRECT_ONLY_ORIGIN}/u/local/n/${encodeURIComponent(nodeId)}/api`
 }
 
-/** This device uses no account: everything goes over Tailscale. */
+/** This device uses no account and only connects directly. */
 export function isAccountless(): boolean {
   return read(ACCOUNTLESS_KEY) === '1'
 }
 
 export function setAccountless(on: boolean): void {
   write(ACCOUNTLESS_KEY, on ? '1' : null)
-  probes.clear()
+  resetNetworkRoutes()
 }
 
 export interface LocalMachine { nodeId: string; label: string }
 
-/** The machines this device paired with over Tailscale, without an account. */
+/** The machines this device paired with without an account. */
 export function listLocalMachines(): LocalMachine[] {
   try {
     const parsed = JSON.parse(read(LOCAL_MACHINES_KEY) ?? '[]') as unknown
@@ -92,6 +95,7 @@ export function rememberLocalMachine(machine: LocalMachine): void {
 export function forgetLocalMachine(nodeId: string): void {
   write(LOCAL_MACHINES_KEY, JSON.stringify(listLocalMachines().filter((item) => item.nodeId !== nodeId)))
   saveDirectAddress(nodeId, null)
+  saveLanInfo(nodeId, null)
 }
 
 const addressKey = (nodeId: string) => `operon.remote.direct.${nodeId}`
@@ -136,7 +140,7 @@ export function getRouteMode(nodeId: string): DirectRouteMode {
 
 export function setRouteMode(nodeId: string, mode: DirectRouteMode): void {
   write(modeKey(nodeId), mode === 'auto' ? null : mode)
-  probes.delete(nodeId)
+  clearRouteProbe(nodeId)
 }
 
 async function probe(fetchImpl: typeof fetch, nodeId: string, url: string): Promise<Probe> {
@@ -146,7 +150,7 @@ async function probe(fetchImpl: typeof fetch, nodeId: string, url: string): Prom
   if (!pending) {
     pending = (async (): Promise<Probe> => {
       try {
-        const response = await fetchImpl(`${url}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), cache: 'no-store' })
+        const response = await fetchImpl(`${url}${DIRECT_PING_PATH}`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS), cache: 'no-store', credentials: 'omit', redirect: 'error' })
         const body = response.ok ? await response.json() as { nodeId?: unknown } : null
         if (body?.nodeId !== nodeId) return { url, ok: false, at: Date.now(), error: 'Another machine answers at that address' }
         return { url, ok: true, at: Date.now() }
@@ -165,23 +169,33 @@ async function probe(fetchImpl: typeof fetch, nodeId: string, url: string): Prom
   return pending
 }
 
+/** An Auto pairing code may offer both Tailscale and Broker. Check before sending the claim. */
+export async function pairingTailscale(nodeId: string, url: string | undefined) {
+  if (!isPhoneDirectAddress(url)) return false
+  const result = await probe(window.fetch.bind(window), nodeId, url)
+  return result.ok && result.url === url
+}
+
 /** Which way the next request to `nodeId` goes. `fetchImpl` is the unwrapped fetch. */
-export async function routeFor(fetchImpl: typeof fetch, nodeId: string): Promise<ClientRoute> {
+export async function routeFor(fetchImpl: typeof fetch, nodeId: string, pairing?: StoredRemotePairing, skipLan = false): Promise<ClientRoute> {
   const mode = getRouteMode(nodeId)
   if (mode === 'broker') return { kind: 'broker' }
   const address = getDirectAddress(nodeId)
+  const lan = skipLan ? null : await reachableLan(nodeId, mode === 'direct', pairing)
+  if (lan) return { kind: 'direct', base: lanOrigin(lan), lan, fallback: !!address || mode === 'auto' }
   if (!address) {
-    if (mode === 'direct') throw new DirectRouteError('This device has no Tailscale address saved for this machine.')
+    if (mode === 'direct') throw new DirectRouteError('Check Local Network or Tailscale in Remote settings on your computer.')
     return { kind: 'broker' }
   }
   const result = await probe(fetchImpl, nodeId, address)
   if (result.ok) return { kind: 'direct', base: address, fallback: mode === 'auto' }
-  if (mode === 'direct') throw new DirectRouteError(`${result.error ?? 'Not reachable over Tailscale'}. Check that Tailscale is on, on this device and the machine.`)
+  if (mode === 'direct') throw new DirectRouteError('Check that both devices can reach each other over Wi-Fi or Tailscale.')
   return { kind: 'broker' }
 }
 
 /** A direct request failed or was turned away: go through Broker until it answers again. */
 export function markDirectFailed(nodeId: string, base: string, error = 'The direct connection dropped'): void {
+  if (!isPhoneDirectAddress(base)) return markLanFailed(nodeId, base)
   probes.set(nodeId, { url: base, ok: false, at: Date.now(), error })
 }
 
@@ -191,14 +205,26 @@ export function noteRoute(nodeId: string, route: 'direct' | 'broker'): void {
 
 /** A probe started before the app was suspended cannot describe the resumed connection. */
 export function clearRouteProbe(nodeId: string): void {
+  clearLanProbe(nodeId)
   probes.delete(nodeId)
   probing.delete(nodeId)
+}
+
+export function resetNetworkRoutes() {
+  clearLanProbe()
+  probes.clear()
+  probing.clear()
+  lastRoute.clear()
 }
 
 /** For the Connection setting; `check` probes the address first. */
 export async function clientRouteStatus(fetchImpl: typeof fetch, nodeId: string, check = false): Promise<ClientRouteStatus> {
   const mode = getRouteMode(nodeId)
   const address = getDirectAddress(nodeId) ?? undefined
+  if (mode !== 'broker') {
+    const lan = check ? await reachableLan(nodeId, mode === 'direct') : cachedLan(nodeId)
+    if (lan) return { mode, address: lanOrigin(lan), route: 'lan' }
+  }
   let result = probes.get(nodeId)
   if (check && address && mode !== 'broker') result = await probe(fetchImpl, nodeId, address)
   const route: ClientRouteStatus['route'] = mode === 'direct' ? (address && result?.ok && result.url === address ? 'direct' : 'unknown')
@@ -220,9 +246,5 @@ export async function clientRouteStatus(fetchImpl: typeof fetch, nodeId: string,
 export const DIRECT_TURNED_AWAY = new Set(['direct_unavailable', 'starting', 'direct_device_unknown'])
 
 export const remoteRouteTestUtils = {
-  reset(): void {
-    probes.clear()
-    probing.clear()
-    lastRoute.clear()
-  },
+  reset: resetNetworkRoutes,
 }

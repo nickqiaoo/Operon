@@ -4,6 +4,8 @@ import type { DirectRouteMode } from "@shared/delegations"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { isAccountless, setRouteMode } from "@/lib/remote-route"
+import { reachableLan } from "@/lib/lan-route"
+import { supportsLan } from "@/lib/lan-transport"
 import { directInfoQuery, remoteRouteKeys, useClientRouteStatus } from "@/lib/remote-route-queries"
 
 const MODES: DirectRouteMode[] = ["auto", "direct", "broker"]
@@ -14,10 +16,7 @@ const MODE_LABELS = defineMessages({
   broker: { id: "mobile.more.connection.broker", defaultMessage: "Broker only" },
 })
 
-/**
- * How this device reaches the selected machine: directly over Tailscale when
- * the machine shares an address (remote-route.ts), or through Broker.
- */
+/** Connection preference and current route for the selected machine on this device. */
 export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
   const intl = useIntl()
   const queryClient = useQueryClient()
@@ -27,13 +26,15 @@ export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
   const changeMode = useMutation({
     mutationFn: async (next: DirectRouteMode) => {
       const info = () => queryClient.fetchQuery({ ...directInfoQuery(nodeId), staleTime: 0 })
-      if (next === "direct" && !status?.address) {
-        if (!(await info()).address) throw new Error(intl.formatMessage({
-          id: "mobile.more.connection.addressMissing",
-          defaultMessage: "To connect directly, turn on Direct connections in Settings → Remote on your computer and open Tailscale on both devices.",
+      if (next === "direct" && !status?.address && !await reachableLan(nodeId, true)) {
+        const addresses = await info()
+        if (!addresses.address && !(supportsLan() && addresses.lan)) throw new Error(intl.formatMessage({
+          id: "mobile.more.connection.directSetup",
+          defaultMessage: "Open Settings → Remote on your computer and enable Local Network for the mobile app or Tailscale.",
         }))
       }
       setRouteMode(nodeId, next)
+      if (supportsLan()) window.dispatchEvent(new Event("operon:network-change"))
       if (next !== "direct") await info()
     },
     onError: (error) => { toast.error(error.message) },
@@ -48,8 +49,8 @@ export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
       {accountless ? (
         <p className="px-1 text-xs text-muted-foreground">
           <FormattedMessage
-            id="mobile.more.connection.accountless"
-            defaultMessage="Without an account, this device reaches the machine over Tailscale only."
+            id="mobile.more.connection.noRelay"
+            defaultMessage="Without an account, only direct connections are available."
           />
         </p>
       ) : (
@@ -58,6 +59,7 @@ export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
           <button
             key={m}
             type="button"
+            aria-pressed={mode === m}
             disabled={changeMode.isPending}
             onClick={() => changeMode.mutate(m)}
             className={cn(
@@ -73,30 +75,27 @@ export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
       </div>
       )}
       <div className="space-y-0.5 px-1 text-xs text-muted-foreground">
-        {isFetching && status?.error ? (
+        {!status || (isFetching && status.error) ? (
           <p><FormattedMessage id="mobile.more.connection.checking" defaultMessage="Checking connection…" /></p>
+        ) : status.route === "lan" ? (
+          <p className="text-status-ok">
+            <FormattedMessage id="mobile.more.connection.lan" defaultMessage="Connected via Local Network" />
+          </p>
         ) : status?.route === "direct" ? (
           <p className="text-status-ok">
-            <FormattedMessage id="mobile.more.connection.viaDirect" defaultMessage="Your phone connects directly to your computer over Tailscale." />
+            <FormattedMessage id="mobile.more.connection.tailscale" defaultMessage="Connected via Tailscale" />
           </p>
         ) : accountless || mode === "direct" ? (
           <p className="text-status-warn">
-            <FormattedMessage id="mobile.more.connection.unreachable" defaultMessage="Can’t reach your computer directly. Check that Tailscale is running on both devices." />
-          </p>
-        ) : mode === "auto" ? (
-          <p>
-            <FormattedMessage
-              id="mobile.more.connection.autoRelay"
-              defaultMessage="Your phone tries to connect directly to your computer. If it can’t, Operon relays the connection."
-            />
+            <FormattedMessage id="mobile.more.connection.directUnavailable" defaultMessage="Can’t reach your computer. Check Wi-Fi, Local Network access or Tailscale." />
           </p>
         ) : (
-          <p>
-            <FormattedMessage id="mobile.more.connection.viaBroker" defaultMessage="Operon relays the connection between your phone and your computer." />
-          </p>
+          <p><FormattedMessage id="mobile.more.connection.brokerRoute" defaultMessage="Connected via Broker" /></p>
         )}
-        {status?.address && <p className="truncate font-mono text-[11px] text-muted-foreground/70">{status.address}</p>}
-        {!isFetching && mode === "direct" && status?.error && <p className="text-status-warn">{status.error}</p>}
+        {status?.address && (status.route === "lan" || status.route === "direct") && <p className="truncate font-mono text-[11px] text-muted-foreground/70">{status.address}</p>}
+        {!accountless && mode === "auto" && supportsLan() && (
+          <p><FormattedMessage id="mobile.more.connection.preference" defaultMessage="Auto tries Local Network first, then Tailscale and Broker." /></p>
+        )}
       </div>
     </div>
   )

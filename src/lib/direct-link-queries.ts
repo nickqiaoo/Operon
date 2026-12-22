@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { getBaseUrlSync } from './api-client'
 
-/** Direct connections to paired machines over Tailscale (Remote settings). */
+/** Direct connections to paired devices (Remote settings). */
 export const directLinkKeys = {
   all: ['direct-link'] as const,
   status: () => ['direct-link', getBaseUrlSync(), 'status'] as const,

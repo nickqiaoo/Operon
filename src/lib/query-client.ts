@@ -8,7 +8,10 @@ import { QueryClient } from '@tanstack/react-query'
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // A Wi-Fi network without Internet can still reach a native LAN transport.
+      networkMode: __APP_NATIVE__ ? 'always' : 'online',
       retry: (failureCount) => failureCount < 3,
     },
+    mutations: { networkMode: __APP_NATIVE__ ? 'always' : 'online' },
   },
 })

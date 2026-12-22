@@ -191,8 +191,8 @@ function gcPendingPairings(): void {
 
 /**
  * A pairing code for a phone or browser. `broker`: whether the device may
- * pair, and later connect, through Broker; without it the code only works
- * over Tailscale, at the `direct` address the route adds (no account needed).
+ * pair, and later connect, through Broker. The route also adds any available
+ * Local Network and Tailscale addresses for account-free pairing.
  */
 export function startRemotePairing(options: { broker?: boolean } = {}): RemotePairingQrPayload {
   gcPendingPairings()

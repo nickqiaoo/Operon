@@ -12,6 +12,7 @@ class BridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(SecureStoragePlugin())
+        bridge?.registerPluginInstance(LocalNetworkPlugin())
         bridge?.registerPluginInstance(WebAuthPlugin())
         bridge?.registerPluginInstance(NativeShellPlugin())
         bridge?.registerPluginInstance(NativeComposerPlugin())

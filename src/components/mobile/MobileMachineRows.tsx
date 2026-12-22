@@ -27,7 +27,7 @@ export function MobileMachineRows({ accountless }: { accountless: boolean }) {
   const loadRemoteProjects = useProjectStore((s) => s.loadRemoteProjects)
   const { data, isPending, isError, error, refetch } = useQuery({ ...delegationMachinesQuery(), refetchInterval: 30_000 })
   // Without an account the list cannot say who is online: the machine in use
-  // answering over Tailscale is its status.
+  // answering directly is its status.
   const route = useClientRouteStatus(accountless ? getSelectedNodeId() : null)
 
   const onPaired = (nodeId?: string) => () => {
@@ -61,7 +61,7 @@ export function MobileMachineRows({ accountless }: { accountless: boolean }) {
       </div>
     )}
     {machines.map((machine, index) => {
-      const online = accountless && machine.current ? route.data?.route === "direct" : machine.online
+      const online = accountless && machine.current ? route.data?.route === "direct" || route.data?.route === "lan" : machine.online
       const canPair = !accountless && online && !machine.current && machine.paired === false && actions
       return (
         <div
