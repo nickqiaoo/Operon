@@ -64,7 +64,7 @@
     "electron:dev": "npm run dev",
     "electron:build": "npm run build",
     "test": "vitest run",
-    "test:desktop": "vitest run electron/desktop-release.test.ts agent-runtime/src/local-cli.test.ts server/src/services/adapter/wsl-discovery.test.ts server/src/services/ai/wsl-mcp.test.ts packages/browser-use/desktop-platform.test.ts src/components/settings/CliPathSetting.test.tsx src/lib/file-citation.test.ts --no-file-parallelism",
+    "test:desktop": "vitest run electron/desktop-release.test.ts server/src/storage/sqlite-path.test.ts agent-runtime/src/local-cli.test.ts server/src/services/adapter/wsl-discovery.test.ts server/src/services/ai/wsl-mcp.test.ts packages/browser-use/desktop-platform.test.ts src/components/settings/CliPathSetting.test.tsx src/lib/file-citation.test.ts --no-file-parallelism",
     "test:watch": "vitest",
     "test:computer-use:e2e": "OPERON_RUN_COMPUTER_USE_FIXTURE_E2E=1 vitest run packages/computer-use/desktop-appkit-fixture.e2e.test.ts packages/computer-use/desktop-electron-fixture.e2e.test.ts --no-file-parallelism --reporter=verbose",
     "test:browser": "vitest run -c vitest.browser.config.ts",

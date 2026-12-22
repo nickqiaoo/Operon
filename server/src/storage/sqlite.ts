@@ -6,7 +6,7 @@ import { CHAT_SEARCH_VERSION, INDEXED_PART_TYPES, SEARCH_FIELDS_SQL, searchChats
 import { broadcastTask } from '../services/task-events.js'
 import { emitChannelEvent, emitProjectTreeEvent, workingAgentIds } from '../services/channel-bus.js'
 import fs from 'fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import Database from 'better-sqlite3'
 import type {
   ChatConfigPatch,
@@ -347,7 +347,7 @@ export class SqliteStorage
   private readonly taskChangeListeners = new Set<TaskChangeListener>()
 
   constructor(dbPath: string, options: SqliteStorageOptions = {}) {
-    fs.mkdirSync(dbPath.replace(/\/[^/]+$/, ''), { recursive: true })
+    fs.mkdirSync(dirname(dbPath), { recursive: true })
 
     this.db = new Database(dbPath)
 
