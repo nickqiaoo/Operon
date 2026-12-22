@@ -53,7 +53,7 @@ const HIDDEN_RECONNECT_MS = 2_000
  * consulted to *suppress* attempts, never to declare the connection good.
  */
 function isOffline(): boolean {
-  return typeof navigator !== 'undefined' && navigator.onLine === false
+  return !__APP_NATIVE__ && typeof navigator !== 'undefined' && navigator.onLine === false
 }
 
 /**
@@ -235,6 +235,7 @@ export function subscribeSse<T>({
   }
   const watchesVisibility = typeof document !== 'undefined'
   if (watchesVisibility) document.addEventListener('visibilitychange', onVisibility)
+  if (__APP_NATIVE__) window.addEventListener('operon:network-change', reconnectNow)
 
   void run()
 
@@ -245,6 +246,7 @@ export function subscribeSse<T>({
       retryTimer = null
       detachOnline()
       if (watchesVisibility) document.removeEventListener('visibilitychange', onVisibility)
+      if (__APP_NATIVE__) window.removeEventListener('operon:network-change', reconnectNow)
       ac.abort()
     },
   }

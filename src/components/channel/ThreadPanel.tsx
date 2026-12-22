@@ -22,6 +22,7 @@ import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
 
 interface ThreadPanelProps {
   nativeComposerActive: boolean
+  floatingHeaderOffset?: string
   /** Which channel the thread belongs to — shown in the header so a resized or long-open panel keeps its context. */
   channelName: string | null
   rootMessage: ChannelMessage | null
@@ -45,6 +46,7 @@ interface ThreadPanelProps {
 
 export function ThreadPanel({
   nativeComposerActive,
+  floatingHeaderOffset,
   channelName,
   rootMessage,
   thread,
@@ -88,6 +90,12 @@ export function ThreadPanel({
     ? [...new Set([...(thread.ownerAgentId != null ? [thread.ownerAgentId] : []), ...thread.participantAgentIds])]
     : []
   const members = memberIds.map((id) => agents.find((a) => a.id === id)).filter((a): a is Agent => a != null)
+  const threadInfo = thread && (members.length > 0 || running || thread.status !== 'open' || thread.waiting.length > 0) && (
+    <div className="flex min-w-0 shrink items-center gap-2 text-xs">
+      <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />
+      {members.length > 0 && <ThreadMembers thread={thread} members={members} />}
+    </div>
+  )
 
   return (
     // On a phone the thread is a full-screen page whose wrapper paints the safe
@@ -95,7 +103,7 @@ export function ThreadPanel({
     <div className="flex flex-col h-full bg-background md:border-l md:border-border/50 dark:md:border-border/35">
       {/* Header — fixed h-10, matching the channel header on the left so both
           bottom borders land on the same line regardless of their contents. */}
-      <div className="flex h-10 items-center justify-between gap-2 px-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
+      {!floatingHeaderOffset && <div className="flex h-10 items-center justify-between gap-2 px-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
         {/* Phone: a page you go back from, like every other one pushed over a list. */}
         <button
           type="button"
@@ -115,12 +123,7 @@ export function ThreadPanel({
             </span>
           )}
         </div>
-        {thread && (members.length > 0 || running || thread.status !== 'open' || thread.waiting.length > 0) && (
-          <div className="flex min-w-0 shrink items-center gap-2 text-xs">
-            <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />
-            {members.length > 0 && <ThreadMembers thread={thread} members={members} />}
-          </div>
-        )}
+        {threadInfo}
         <button
           type="button"
           onClick={onClose}
@@ -130,10 +133,11 @@ export function ThreadPanel({
         >
           <X className="h-4 w-4" />
         </button>
-      </div>
+      </div>}
 
-      <ScrollArea className="flex-1 min-h-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
-        <div className="space-y-4 p-4">
+      <ScrollArea className="flex-1 min-h-0" viewportClassName={floatingHeaderOffset ? undefined : 'scroll-fade-y [--scroll-fade-gutter:0px]'}>
+        <div className="space-y-4 p-4" style={floatingHeaderOffset ? { paddingTop: `calc(${floatingHeaderOffset} + 12px)` } : undefined}>
+          {floatingHeaderOffset && threadInfo}
           {/* Root message */}
           <MessageBubble message={rootMessage} agents={agents} isRoot />
 
@@ -210,7 +214,7 @@ export function ThreadPanel({
             keepTextOnSend
             submitting={images.uploading}
             placeholder="Reply in thread…"
-            overlayLevel={1}
+            overlayLevel={floatingHeaderOffset ? 0 : 1}
           />
         ) : (
           <ComposerFrame {...images.inputProps}>

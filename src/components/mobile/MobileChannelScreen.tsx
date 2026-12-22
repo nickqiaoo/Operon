@@ -26,7 +26,7 @@ import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, NativeShell } from "@/lib/native"
 import { PageVisibleContext } from "@/lib/page-visibility"
 import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
+import { MobileHeader, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
 import type { SpecChatRef } from "@shared/spec"
 
 const DEFAULT_CONTROLS: TaskViewControls = {
@@ -139,6 +139,7 @@ function BoardContent({
   const [newTaskOpen, setNewTaskOpen] = useState(false)
   const agents = useScopedChannelStore((s) => s.agents)
   const topInset = useMobileTopInset()
+  const floatingOffset = useFloatingHeaderOffset()
   const contentOffset = useMobileContentOffset()
   const contentBottom = useMobileContentBottom()
   const [search, setSearch] = useState("")
@@ -211,23 +212,17 @@ function BoardContent({
     }}</CreateOnMachine>
   } else if (activeChannelId != null) {
     detail = (
-      <div
-        className="flex h-full flex-col"
-        // The bottom inset is the floating composer's to clear (ChannelChat):
-        // the transcript runs on to the screen's edge under it.
-        style={{ paddingTop: topInset }}
-      >
-        <div className="min-h-0 flex-1">
-          <ChannelChat
-            key={activeChannelId}
-            channelId={activeChannelId}
-            onBack={() => { setActiveChannel(null); selectChannel({ nodeId: channel?.nodeId }) }}
-            mobileKeyboardOpen={keyboardOpen}
-            onOpenTask={openTask}
-            focusMessageId={channelFocus}
-            onFocusConsumed={() => setChannelFocus(null)}
-          />
-        </div>
+      <div className="h-full" style={{ paddingTop: floatingOffset ? undefined : topInset }}>
+        <ChannelChat
+          key={activeChannelId}
+          channelId={activeChannelId}
+          onBack={() => { setActiveChannel(null); selectChannel({ nodeId: channel?.nodeId }) }}
+          floatingHeaderOffset={floatingOffset}
+          mobileKeyboardOpen={keyboardOpen}
+          onOpenTask={openTask}
+          focusMessageId={channelFocus}
+          onFocusConsumed={() => setChannelFocus(null)}
+        />
       </div>
     )
   } else if (agentsOpen) {
@@ -451,11 +446,9 @@ function BoardContent({
         }]}
       />}
 
-      {/* Lists scroll under a floating native bar (they pad their first row below
-          it); an open task's back row only has the status bar to clear. */}
       <div
         className="min-h-0 flex-1"
-        style={showingTaskDetail ? { paddingTop: topInset } : undefined}
+        style={showingTaskDetail && !floatingOffset ? { paddingTop: topInset } : undefined}
       >
         {section === "tasks" ? (
           <TasksPage

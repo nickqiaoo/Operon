@@ -26,13 +26,16 @@ export function prepareVisualizations(text: string, streaming: boolean): string 
 
 /** Only the conversation's own workspace may supply an inline page. */
 export function parseVisualizationRef(source: string, root: string | null) {
-  if (!root || !root.startsWith("/")) return null;
+  if (!root) return null;
+  const windows = /^(?:[a-z]:[\\/]|\\\\wsl(?:\.localhost|\$)\\)/i.test(root);
+  if (windows) root = root.replaceAll("\\", "/");
+  else if (!root.startsWith("/")) return null;
   let value: unknown;
   try { value = JSON.parse(source); } catch { return null; }
   if (!value || typeof value !== "object" || !("path" in value)) return null;
-  const { path } = value;
+  const path = windows && typeof value.path === "string" ? value.path.replaceAll("\\", "/") : value.path;
   if (typeof path !== "string" || !/\.html$/i.test(path) || /[\\\p{Cc}]/u.test(path)) return null;
-  if (path.startsWith("//") || !path.startsWith(root.replace(/\/+$/, "") + "/") || path.split("/").includes("..")) return null;
+  if ((!windows && path.startsWith("//")) || !path.startsWith(root.replace(/\/+$/, "") + "/") || path.split("/").includes("..")) return null;
   const title = "title" in value && typeof value.title === "string" ? value.title.trim() : "";
   return { path, title: title.slice(0, HTML_RENDER_MAX_TITLE_LENGTH) || "Visualization" };
 }

@@ -86,8 +86,11 @@ export interface ChatHistoryStore {
 
 export interface ChatHistoryListItem {
   id: number
+  /** Identity on the chat's own machine, independent of its model provider. */
+  botId?: number
   tp: ChatType
   title: string
+  preview?: string
   updatedAt: number
   model?: string
   providerId?: string
@@ -100,6 +103,7 @@ export interface ChatHistoryListItem {
 
 /** Lightweight chat metadata (no messages loaded) */
 export interface ChatMeta {
+  botId?: number
   tp: ChatType
   title?: string
   workspaceId?: number

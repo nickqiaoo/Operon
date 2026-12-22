@@ -1,3 +1,5 @@
+import { isMacPlatform } from '@/lib/shortcuts/accelerator'
+
 // Sizes match Codex defaults so the UX feels consistent.
 export const RIGHT_PANEL_DEFAULT_WIDTH = 720
 export const COORDINATOR_PANEL_DEFAULT_WIDTH = 340
@@ -21,7 +23,7 @@ export const RIGHT_PANEL_AUTO_CLOSE_BELOW = 320
 // a New chat button joins them on their right, and titlebars beside them start
 // their content past all four.
 const SIDEBAR_TOGGLE_SIZE = 24
-export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ === "web" ? 12 : 80
+export const SIDEBAR_TOGGLE_LEFT = __APP_TARGET__ !== "web" && isMacPlatform() ? 80 : 12
 const HISTORY_BUTTON_SIZE = 24
 // Codex's spacing; the sidebar's filter / search buttons below use the same
 // gap (ProjectSidebar), so the two pairs line up.

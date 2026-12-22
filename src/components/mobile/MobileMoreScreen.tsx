@@ -17,6 +17,7 @@ import { MobileCronjobScreen } from "./MobileCronjobScreen"
 import { MobileConnectionSetting } from "./MobileConnectionSetting"
 import { isAccountless } from "@/lib/remote-route"
 import { MobileFilesScreen } from "./MobileFilesScreen"
+import { PageVisibleContext, usePageVisible } from "@/lib/page-visibility"
 import { useMobileContentBottom, useMobileTopInset } from "./MobileHeader"
 
 type Theme = "light" | "dark" | "system"
@@ -54,6 +55,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   const previewFromSettings = usePageBack(settingsOpen, () => setSettingsOpen(false))
   const previewFromCronjob = usePageBack(cronjobOpen, () => setCronjobOpen(false))
   const previewFromFiles = usePageBack(filesOpen, () => setFilesOpen(false))
+  const visible = usePageVisible()
   useBackHandler(confirmDelete && !deleting, () => setConfirmDelete(false))
 
   const runDeleteAccount = async () => {
@@ -300,7 +302,9 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
       {filesOpen &&
         createPortal(
           <div hidden={previewFromFiles} className="fixed inset-0 z-50 bg-background">
-            <MobileFilesScreen onBack={() => setFilesOpen(false)} />
+            <PageVisibleContext value={visible && !previewFromFiles}>
+              <MobileFilesScreen onBack={() => setFilesOpen(false)} />
+            </PageVisibleContext>
           </div>,
           document.body
         )}

@@ -1,3 +1,4 @@
+import { nativeCliEntry } from '../../local-cli.js'
 import {
   ProcessTransport,
   qodercliAuth,
@@ -37,7 +38,7 @@ async function doFetchInitInfo(ctx: RuntimeContext): Promise<void> {
       options: {
         auth: qodercliAuth(),
         transport: ProcessTransport.default,
-        pathToQoderCLIExecutable: cliPath,
+        pathToQoderCLIExecutable: nativeCliEntry(cliPath),
         env: ctx.env(),
         persistSession: false,
         settingSources: ['user', 'project'],

@@ -361,7 +361,10 @@ export class OperonStreamMapper {
         } else if (up.text) {
           // Other tools (e.g. MCP auth status): plain accumulated text, bounded tail.
           const lines = this.toolProgress.get(event.toolCallId) ?? []
-          lines.push(up.text)
+          // Text streams already include their separators. Status messages are individual lines.
+          const stream = up.kind === 'stdout' || up.kind === 'stderr'
+          const separator = !stream && lines.length && !lines.at(-1)?.endsWith('\n') ? '\n' : ''
+          lines.push(separator + up.text.slice(-16_384))
           if (lines.length > PROGRESS_TAIL) lines.splice(0, lines.length - PROGRESS_TAIL)
           this.toolProgress.set(event.toolCallId, lines)
           push({
@@ -369,7 +372,7 @@ export class OperonStreamMapper {
             toolCallId: event.toolCallId,
             toolName: event.toolName,
             input: undefined,
-            output: lines.join('\n'),
+            output: lines.join('').slice(-16_384),
             dynamic: true,
           } as RuntimeStreamPart)
         }

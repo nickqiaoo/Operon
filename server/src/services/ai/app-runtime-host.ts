@@ -1,5 +1,6 @@
 import type { RuntimeHost } from '@operon/agent-runtime'
 import {
+  getCliPathInfo,
   getClaudeCliPath,
   getCodexBinaryPath,
   getAntigravityCliPath,
@@ -19,6 +20,7 @@ const CLI_RESOLVERS: Record<string, () => string | undefined> = {
   kimi: getKimiCliPath,
   grok: getGrokCliPath,
   qoder: getQoderCliPath,
+  cursor: () => getCliPathInfo('cursor').resolvedPath,
   copilot: getCopilotCliPath,
   antigravity: getAntigravityCliPath,
 }

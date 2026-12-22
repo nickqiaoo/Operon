@@ -134,6 +134,8 @@ interface UseChatHistoryListOptions {
   /** Server-side `tp` filter ("chat", "canvas", …). Omit for every kind. */
   tp?: string
   pageSize: number
+  /** Request the latest text excerpt for two-line conversation rows. */
+  preview?: boolean
   /** Skip fetching while the surface is hidden (popover closed, conversation open). */
   enabled?: boolean
   /**
@@ -149,13 +151,15 @@ export function useChatHistoryList({
   nodeId,
   tp,
   pageSize,
+  preview,
   enabled = true,
   staleTime = 5_000,
 }: UseChatHistoryListOptions) {
+  const key = onNode(chatHistoryKeys.list(workspaceId, tp), nodeId)
   const query = useInfiniteQuery({
-    queryKey: onNode(chatHistoryKeys.list(workspaceId, tp), nodeId),
+    queryKey: preview ? [...key, { preview }] : key,
     queryFn: ({ pageParam }) =>
-      apiOn(nodeId).chatHistoryList(workspaceId ?? undefined, tp, { limit: pageSize, offset: pageParam }),
+      apiOn(nodeId).chatHistoryList(workspaceId ?? undefined, tp, { limit: pageSize, offset: pageParam, preview }),
     initialPageParam: 0,
     // A short page means the server ran out of rows. Offset counts raw rows, not
     // deduped ones, or the next page would skip whatever we dropped.

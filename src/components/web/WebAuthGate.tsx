@@ -14,7 +14,6 @@ import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { useThemeStore, applyTheme } from '@/stores/theme-store'
 import {
-  fetchNodes,
   handleCallback,
   ensureAccessToken,
   isCallbackRoute,
@@ -34,7 +33,7 @@ import {
   type CallbackResult,
   type WebNode,
 } from '@/lib/web-auth'
-import { bootstrapTransport, webMachines } from '@/lib/web-machines'
+import { bootstrapTransport, preferredLanMachine, webMachines } from '@/lib/web-machines'
 import { resetNodeScopedCaches } from '@/lib/node-cache-reset'
 import { syncAnalyticsIdentity } from '@/lib/analytics'
 import { MachineActionsContext, type PairMachineRequest } from './MachineSwitcher'
@@ -178,8 +177,20 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
           return setPhase('login')
         }
       }
-      // Without an account: the machines this device paired with over Tailscale.
-      if (!isAccountless() && !(await ensureAccessToken())) return setPhase('login')
+      // Do not hold the last paired desktop behind a token refresh or a cloud directory lookup.
+      if (!isAccountless()) {
+        const local = await preferredLanMachine()
+        if (local) {
+          attachTransport(local)
+          return setPhase('ready')
+        }
+        if (!await ensureAccessToken()) {
+          const offline = await preferredLanMachine(true)
+          if (!offline) return setPhase('login')
+          attachTransport(offline)
+          return setPhase('ready')
+        }
+      }
       await enterApp()
     }
     void boot()
@@ -258,12 +269,9 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
       // reads as an error. They stay in the broker's response for
       // MobileMoreScreen, which has to tell a user their *selected* machine was
       // revoked.
-      const result = await fetchNodes()
-      if (result.ok) {
-        setNodes(result.nodes.filter((n) => !n.revoked))
-      } else {
-        setNodesError(result.message)
-      }
+      setNodes(await webMachines())
+    } catch (error) {
+      setNodesError(error instanceof Error ? error.message : String(error))
     } finally {
       setLoadingNodes(false)
     }
@@ -279,7 +287,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
     setPhase('pairing')
   }
 
-  /** Use this device without an account: pair with machines over Tailscale only. */
+  /** Use this device without an account over a direct connection. */
   const startAccountless = () => {
     setAccountless(true)
     clearSelectedNode()
@@ -444,7 +452,10 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
               ) : nodes.length === 0 && isAccountless() ? (
                 <div className="space-y-2 rounded-lg border border-dashed border-border/50 p-4 text-xs text-muted-foreground">
                   <p>
-                    {intl.formatMessage({
+                    {isNativeApp() ? intl.formatMessage({
+                      id: 'web.auth.accountless.localSetup',
+                      defaultMessage: 'On your computer, open Settings → Remote. Turn on Local Network or Tailscale, then select Pair device. Scan the code here.',
+                    }) : intl.formatMessage({
                       id: 'web.auth.accountless.empty',
                       defaultMessage:
                         'No machines yet. Turn on Tailscale on this device and on your computer. On the computer, open Settings → Remote, enable Direct connections (Tailscale), then show a pairing code and scan it here.',
@@ -496,7 +507,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                       <span className="flex-1 truncate text-sm">{n.label || n.nodeId.slice(0, 8)}</span>
                       <span className={`text-xs ${n.online ? 'text-status-ok' : 'text-muted-foreground'}`}>
                         {isAccountless()
-                          ? 'Tailscale'
+                          ? intl.formatMessage({ id: 'web.auth.accountless.direct', defaultMessage: 'Direct' })
                           : n.online
                           ? intl.formatMessage({ id: 'web.auth.status.online', defaultMessage: 'online' })
                           : intl.formatMessage({ id: 'web.auth.status.offline', defaultMessage: 'offline' })}
@@ -593,7 +604,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
  */
 interface LoginProps {
   onSignedIn: (result: CallbackResult) => void | Promise<void>
-  /** Use this device without an account, over Tailscale only. */
+  /** Pair and connect directly without an account. */
   onAccountless: () => void
 }
 
@@ -812,7 +823,7 @@ function LoginCard({ onSignedIn, onAccountless }: LoginProps) {
   )
 }
 
-/** The way in without an account: machines paired over Tailscale only. */
+/** Native phones can also pair over the local network. */
 function AccountlessLink({ onClick }: { onClick: () => void }) {
   const intl = useIntl()
   return (
@@ -822,10 +833,15 @@ function AccountlessLink({ onClick }: { onClick: () => void }) {
         onClick={onClick}
         className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
-        {intl.formatMessage({ id: 'web.auth.accountless.start', defaultMessage: 'Use without an account (Tailscale)' })}
+        {isNativeApp()
+          ? intl.formatMessage({ id: 'web.auth.accountless.startLocal', defaultMessage: 'Use without an account' })
+          : intl.formatMessage({ id: 'web.auth.accountless.start', defaultMessage: 'Use without an account (Tailscale)' })}
       </button>
       <p className="text-[11px] leading-relaxed text-muted-foreground/70">
-        {intl.formatMessage({
+        {isNativeApp() ? intl.formatMessage({
+          id: 'web.auth.accountless.localHint',
+          defaultMessage: 'Connect directly over Wi-Fi or Tailscale. No push notifications.',
+        }) : intl.formatMessage({
           id: 'web.auth.accountless.hint',
           defaultMessage: 'Connect to your machines over your own Tailscale network. No notifications.',
         })}

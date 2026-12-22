@@ -13,8 +13,6 @@
  * See docs/cua-driver-migration/design.md.
  */
 import net from "node:net";
-import os from "node:os";
-import path from "node:path";
 import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CuaDriverService } from "./CuaDriverService.ts";
@@ -23,7 +21,7 @@ import { CuaDaemonTransport } from "./computer/cua/daemon.ts";
 import type { NativePipeConnection } from "./computer/wire.ts";
 
 const CUA_BIN = process.env.OPERON_CUA_DRIVER_BIN ?? "";
-const RUN = process.platform === "darwin" && CUA_BIN !== "" && fs.existsSync(CUA_BIN);
+const RUN = CUA_BIN !== "" && fs.existsSync(CUA_BIN);
 const describeLive = RUN ? describe : describe.skip;
 
 /** node net socket in the shape the kernel's nativePipe hands us. */
@@ -43,7 +41,6 @@ describeLive("cua-driver, live daemon", () => {
   beforeAll(async () => {
     service = new CuaDriverService({
       binaryPath: CUA_BIN,
-      socketPath: path.join(os.homedir(), ".operon", "run", `cua-live-${process.pid}.sock`),
       cursorOverlay: false,
       onStderrLine: (line) => { stderr += `${line}\n`; },
     });
@@ -88,13 +85,16 @@ describeLive("cua-driver, live daemon", () => {
 
   it("lists running apps through the backend", async () => {
     const apps = await backend!.listApps();
+    // CI can be an empty Xvfb display without any installed .desktop files.
+    expect(Array.isArray(apps)).toBe(true);
+    if (process.platform !== "darwin" && !apps.length) return;
     expect(apps.length).toBeGreaterThan(0);
     const withBundle = apps.filter((app) => typeof app.bundleIdentifier === "string");
     expect(withBundle.length).toBeGreaterThan(0);
     expect(withBundle[0]).toHaveProperty("displayName");
   }, 30_000);
 
-  it("computes policy locally, allowing Finder", async () => {
+  it.runIf(process.platform === "darwin")("computes policy locally, allowing Finder", async () => {
     const finder = await backend!.getAppPolicy("com.apple.finder");
     expect(finder.decision).toBe("allowed");
     expect(finder.target.bundleIdentifier).toBe("com.apple.finder");

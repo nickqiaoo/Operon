@@ -143,3 +143,6 @@ web/public/download/*.apk
 /skills/
 /dist-app-extension-market/
 /dist-app-extension-market-r2/
+
+# Local archive of the standalone Swift iOS prototype
+/archive/ios-native/

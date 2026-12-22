@@ -18,6 +18,7 @@ import { isDesktopUserPresent } from './desktop-presence.js'
 import { brokerUsable } from './direct-link.js'
 
 export interface PushMessage {
+  icon?: import('../../../shared/notification-sender.js').NotificationIcon
   /** Action requests and proactive assistant messages can reach a phone. */
   severity: NotificationSeverity
   /** The inbox row's coalescing key ('chat:42'); the broker reuses it as the

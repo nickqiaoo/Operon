@@ -10,6 +10,7 @@
 // next to the old one (or replace files a running process already has open),
 // so a running chat keeps its process and the next session picks up the new one.
 
+import { cliInvocation } from '@operon/agent-runtime/local-cli'
 import { spawn } from 'node:child_process'
 import process from 'node:process'
 import {
@@ -82,6 +83,9 @@ export function setCliAutoUpdateEnabled(adapterId: CliAutoUpdateAdapterId, enabl
 }
 
 function isDue(adapterId: CliAutoUpdateAdapterId, now = Date.now()): boolean {
+  // An opt-in for a native Windows installation is not consent to
+  // wake up a distribution or change the packages installed there.
+  if (process.platform === 'win32' && getCliPathInfo(adapterId).wslDistro) return false
   const last = readState().lastRun?.[adapterId]
   return !last || now - last.finishedAt >= CHECK_INTERVAL_MS
 }
@@ -112,11 +116,13 @@ function runUpdateCommand(binaryPath: string): Promise<{ code: number | null; ou
   return new Promise((resolve) => {
     let output = ''
     let timedOut = false
-    const child = spawn(binaryPath, ['update'], {
+    const cli = cliInvocation(binaryPath, ['update'], { ...process.env, ...getShellEnv(), NO_COLOR: '1' })
+    const child = spawn(cli.command, cli.args, {
+      windowsHide: true,
       // No TTY and no stdin: an updater that wants to ask something gets EOF
       // instead of hanging until the timeout.
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...getShellEnv(), NO_COLOR: '1' },
+      env: cli.env,
     })
     const append = (chunk: Buffer) => {
       // Only the tail is ever shown; don't let a chatty npm grow this unbounded.
@@ -177,7 +183,10 @@ async function performUpdate(
   trigger: CliAutoUpdateLastRun['trigger'],
 ): Promise<CliAutoUpdateLastRun> {
   const command = COMMANDS[adapterId]
-  const resolvedPath = getCliPathInfo(adapterId).resolvedPath
+  const { resolvedPath, wslDistro } = getCliPathInfo(adapterId)
+  if (wslDistro) {
+    return { finishedAt: Date.now(), trigger, outcome: 'failed', error: 'Update this CLI inside its WSL distribution.' }
+  }
   if (!resolvedPath) {
     return {
       finishedAt: Date.now(),

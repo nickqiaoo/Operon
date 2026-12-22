@@ -133,11 +133,13 @@ export function useDesktopFocus(local: ActiveEntry[]) {
     const byChat = nodeEntries(pending, nodeKeyOf(nodeId))
     const working = nodeEntries(running, nodeKeyOf(nodeId))
     for (const entry of entries) {
+      let botId = entry.botId
       if (entry.chatId != null) {
+        botId ??= working.get(entry.chatId)?.botId ?? byChat.get(entry.chatId)?.[0]?.bot?.id
         byChat.delete(entry.chatId)
         working.delete(entry.chatId)
       }
-      rows.push({ ...entry, nodeId, machine, offline, syncedAt, key: focusKey(nodeId, entry.key) })
+      rows.push({ ...entry, botId, nodeId, machine, offline, syncedAt, key: focusKey(nodeId, entry.key) })
     }
     for (const [chatId, turn] of working) {
       // Ordinary local children can already be folded into a lead. Only add
@@ -145,7 +147,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
       if (byChat.has(chatId) || turn.workTitle === null || (!nodeId && !turn.workTitle && turn.botId == null)) continue
       rows.push({
         key: focusKey(nodeId, `chat:${chatId}`), nodeId, chatId, machine, offline, syncedAt, group: "running",
-        title: turn.workTitle || fallbackTitle(chatId, nodeId),
+        botId: turn.botId, title: turn.workTitle || fallbackTitle(chatId, nodeId),
         at: turn.startedAt ?? syncedAt ?? 0, workspaceId: null, projectId: null,
       })
     }
@@ -153,6 +155,7 @@ export function useDesktopFocus(local: ActiveEntry[]) {
       if (!requests.length) continue
       rows.push({
         key: focusKey(nodeId, `chat:${chatId}`), nodeId, chatId, machine, offline, syncedAt, group: "needs",
+        botId: requests[0]?.bot?.id ?? working.get(chatId)?.botId,
         title: working.get(chatId)?.workTitle || fallbackTitle(chatId, nodeId),
         at: Math.max(...requests.map(r => r.requestedAt)), workspaceId: null, projectId: null,
       })

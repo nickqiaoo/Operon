@@ -1,13 +1,13 @@
 ---
 name: operon-computer-use
-description: Control local Mac apps through Operon Computer Use for tasks that require reading or operating app UI. Prefer purpose-built connectors, APIs, or CLIs when available.
+description: Control local desktop apps through Operon Computer Use for tasks that require reading or operating app UI. Prefer purpose-built connectors, APIs, or CLIs when available.
 ---
 
 <!-- OPERON_MANAGED_COMPUTER_SKILL -->
 
 # Operon Computer Use
 
-Use the `operonrepl` MCP `js` tool (it may be namespaced, as `mcp__operonrepl__js`) for every action in a Mac app. Do not use other ways of driving apps, such as AppleScript, `osascript`, JXA, System Events or synthesized events, unless the user asks for one. Prefer a dedicated plugin, skill, API or CLI when it can do the task.
+Use the `operonrepl` MCP `js` tool (it may be namespaced, as `mcp__operonrepl__js`) for every action in a desktop app. Do not use other ways of driving apps, such as AppleScript, `osascript`, JXA, System Events or synthesized events, unless the user asks for one. Prefer a dedicated plugin, skill, API or CLI when it can do the task.
 
 `cua` is already installed in every session. Do not import a client or write a setup guard. Start by getting the app, as the only thing in the first call:
 

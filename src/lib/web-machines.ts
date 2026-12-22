@@ -1,13 +1,37 @@
-import { fetchNodes, getSelectedNodeId, type WebNode } from './web-auth'
-import { isAccountless, listLocalMachines } from './remote-route'
+import { fetchNodes, getSelectedNodeId, getSelectedNodeLabel, getUserId, type WebNode } from './web-auth'
+import { getRouteMode, isAccountless, listLocalMachines } from './remote-route'
+import { reachableLan } from './lan-route'
+import { supportsLan } from './lan-transport'
 import { hasRemotePairing } from './e2ee/device-store'
 import { nodeRequiresPairing } from './e2ee/node-mode'
 
+/** The cached account selection only names a candidate. A sealed LAN probe must succeed. */
+export async function preferredLanMachine(discoverWithoutHint = false): Promise<WebNode | null> {
+  if (!supportsLan() || isAccountless() || !getUserId()) return null
+  const nodeId = getSelectedNodeId()
+  if (!nodeId || getRouteMode(nodeId) === 'broker' || !await reachableLan(nodeId, discoverWithoutHint)) return null
+  return { nodeId, label: getSelectedNodeLabel() || nodeId.slice(0, 8), online: true, revoked: false }
+}
+
 export async function webMachines(): Promise<WebNode[]> {
   if (isAccountless()) return listLocalMachines().map(m => ({ ...m, online: true, revoked: false }))
+  if (supportsLan() && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const local = await preferredLanMachine(true)
+    if (local) return [local]
+  }
   const result = await fetchNodes()
-  if (!result.ok) throw new Error(result.message)
-  return [...new Map(result.nodes.filter(n => !n.revoked).map(n => [n.nodeId, n])).values()]
+  if (!result.ok) {
+    const local = await preferredLanMachine(true)
+    if (local) return [local]
+    throw new Error(result.message)
+  }
+  const nodes = [...new Map(result.nodes.filter(n => !n.revoked).map(n => [n.nodeId, n])).values()]
+  if (!supportsLan()) return nodes
+  // An offline tunnel alone does not make a paired LAN desktop offline.
+  return Promise.all(nodes.map(async node => {
+    if (node.online || getRouteMode(node.nodeId) === 'broker') return node
+    return await reachableLan(node.nodeId, true) ? { ...node, online: true } : node
+  }))
 }
 
 // Legacy local-only stores need a transport for the lifetime of this document.

@@ -75,7 +75,7 @@ export interface Runtime<P extends readonly AnyProviderDefinition[] = readonly A
    * Its `createSession` is untyped beyond `SessionOptions`, for hosts that pick
    * the provider at run time.
    */
-  provider(id: string): RuntimeProviderFactory
+  provider(id: string, cliPath?: string): RuntimeProviderFactory
   /** Models, modes, effort levels, commands and features, as the provider reports them now. */
   describe(id: ProviderIdOf<P>): Promise<ProviderDescriptor>
   /** Warm the provider's metadata (models, account) in the background, without a session. */
@@ -105,7 +105,20 @@ export function createRuntime<const P extends readonly AnyProviderDefinition[]>(
     if (!definition) throw new Error(`No runtime provider registered for: ${id}`)
     return definition
   }
-  const provider = (id: string): RuntimeProviderFactory => definitionOf(id).create(context)
+  // Bind each Windows/WSL installation to its own model and account caches.
+  const contextFor = (id: string, binary?: string): RuntimeContext => {
+    if (!binary && process.platform === 'win32' && (id === 'claude-code' || id === 'codex')) {
+      binary = context.resolveBinary(id)
+    }
+    if (!binary) return context
+    return {
+      ...context,
+      resolveBinary: key => key === id ? binary : context.resolveBinary(key),
+      shared: (key, create) => context.shared(JSON.stringify([id, binary, key]), create),
+    }
+  }
+  const provider = (id: string, cliPath?: string): RuntimeProviderFactory =>
+    definitionOf(id).create(contextFor(id, cliPath))
 
   return {
     context,
@@ -122,7 +135,8 @@ export function createRuntime<const P extends readonly AnyProviderDefinition[]>(
       const definition = definitionOf(id)
       if (!definition.native) throw new Error(`Provider ${id} has no provider-level native API`)
       const build = definition.native
-      return context.shared(`${id}:native`, () => build(context)) as ProviderNativeOf<ProviderOf<P, typeof id>>
+      const scoped = contextFor(id)
+      return scoped.shared(`${id}:native`, () => build(scoped)) as ProviderNativeOf<ProviderOf<P, typeof id>>
     },
     dispose: () => context.disposeShared(),
   }

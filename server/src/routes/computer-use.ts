@@ -50,10 +50,10 @@ export function computerUseRoutes() {
    */
   router.get('/permissions', async (c) => {
     if (!getComputerUseConfig().enabled) {
-      return c.json({ enabled: false, running: false, accessibility: false, screenRecording: false })
+      return c.json({ platform: process.platform, enabled: false, running: false, accessibility: false, screenRecording: false })
     }
     try {
-      return c.json({ enabled: true, ...(await getComputerUsePermissions()) })
+      return c.json({ platform: process.platform, enabled: true, ...(await getComputerUsePermissions()) })
     } catch (e) {
       logger.warn(`failed to read computer use permissions: ${e}`)
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 500)
@@ -61,6 +61,7 @@ export function computerUseRoutes() {
   })
 
   router.post('/permissions/open', async (c) => {
+    if (process.platform !== 'darwin') return c.json({ error: 'System Settings is only available on macOS.' }, 400)
     const { permission } = await c.req.json<{ permission?: string }>()
     if (permission !== 'accessibility' && permission !== 'screenRecording') {
       return c.json({ error: 'permission must be accessibility or screenRecording' }, 400)

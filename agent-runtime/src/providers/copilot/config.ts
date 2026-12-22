@@ -1,3 +1,4 @@
+import { nativeCliEntry } from '../../local-cli.js'
 import type { ModelMessage } from 'ai'
 import type { RuntimeContext } from '../../context.js'
 import type { Model, ProviderDescriptor } from '../../types.js'
@@ -28,7 +29,7 @@ export function resolveCopilotCliPath(ctx: RuntimeContext): string {
       'GitHub Copilot CLI not found. Install it (`brew install copilot-cli` or `npm i -g @github/copilot`), or set the path in Settings.',
     )
   }
-  return cliPath
+  return nativeCliEntry(cliPath)
 }
 
 /**

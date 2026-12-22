@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { useIntl } from "react-intl"
 import { Loader2, Search, X } from "lucide-react"
 import {
@@ -77,7 +77,7 @@ ${LINE_STAT_CSS}
  * chevron up against the file name (default 16px outer inset + 8px level gap
  * leaves a wide empty band on the left, especially in a narrow side panel).
  */
-function treeStyle(mode: string): React.CSSProperties {
+function treeStyle(mode: string, touch = false): React.CSSProperties {
   return {
     height: "100%",
     // Pierre themes via light-dark() (follows the OS, not our `.dark`
@@ -93,10 +93,15 @@ function treeStyle(mode: string): React.CSSProperties {
     "--trees-selected-focused-border-color-override": "transparent",
     "--trees-focus-ring-color-override": "var(--color-ring)",
     "--trees-fg-muted-override": "var(--color-muted-foreground)",
-    "--trees-padding-inline-override": "6px",
-    "--trees-level-gap-override": "6px",
+    "--trees-padding-inline-override": touch ? "14px" : "6px",
+    "--trees-level-gap-override": touch ? "10px" : "6px",
     "--trees-item-padding-x-override": "4px",
     "--trees-item-margin-x-override": "2px",
+    ...(touch && {
+      "--trees-font-size-override": "16px",
+      "--trees-icon-width-override": "20px",
+      "--trees-item-row-gap-override": "10px",
+    }),
   } as React.CSSProperties
 }
 
@@ -127,6 +132,8 @@ interface WorkspaceFileTreeProps {
    * (jitter at the bottom, last rows stuck under the bar).
    */
   bottomInset?: string
+  /** On iOS the navigation bar owns the filter and the rows are touch targets. */
+  navigationSearch?: boolean
   className?: string
 }
 
@@ -145,18 +152,31 @@ export function WorkspaceFileTree({
   gitStatus,
   lineStats,
   bottomInset,
+  navigationSearch = false,
   className,
 }: WorkspaceFileTreeProps) {
   const api = useChatApi()
   const nodeId = useChatNodeId()
   const [initialPaths, setInitialPaths] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const treeRef = useRef<WorkspaceFileTreeHandle | null>(null)
   const queryClient = useQueryClient()
   // Kept per workspace outside this component, like Codex: switching apps,
   // tabs or panes and coming back finds the filter as it was left.
   const query = useFileTreeSearchStore((s) => s.queryByRoot[rootPath] ?? "")
   const setQuery = useFileTreeSearchStore((s) => s.setQuery)
   const searching = query.trim() !== ""
+
+  // The toolbar still works while search results or a failed root listing
+  // are visible. Only a loaded directory tree can reconcile rows in place.
+  useImperativeHandle(apiRef, () => ({
+    refresh() {
+      void queryClient.invalidateQueries({ queryKey: ["workspace-file-search", rootPath] })
+      if (error != null) setAttempt(n => n + 1)
+      else treeRef.current?.refresh()
+    },
+  }), [queryClient, rootPath, error])
 
   useEffect(() => {
     let cancelled = false
@@ -182,7 +202,7 @@ export function WorkspaceFileTree({
     return () => {
       cancelled = true
     }
-  }, [rootPath, queryClient, api, nodeId])
+  }, [rootPath, queryClient, api, nodeId, attempt])
 
   const tree =
     error != null ? (
@@ -194,9 +214,10 @@ export function WorkspaceFileTree({
         key={rootPath}
         rootPath={rootPath}
         initialPaths={initialPaths}
+        touch={navigationSearch}
         selectedPath={selectedPath}
         onSelectFile={onSelectFile}
-        apiRef={apiRef}
+        apiRef={treeRef}
         gitStatus={gitStatus}
         lineStats={lineStats}
         className="h-full"
@@ -205,7 +226,7 @@ export function WorkspaceFileTree({
 
   return (
     <div className={cn("flex flex-col", className)}>
-      <FileFilterInput value={query} onChange={(value) => setQuery(rootPath, value)} />
+      {!navigationSearch && <FileFilterInput value={query} onChange={(value) => setQuery(rootPath, value)} />}
       <div className="relative min-h-0 flex-1">
         {/* Hidden, not unmounted, while a filter is up: clearing it brings the
             tree back with the folders that were open. */}
@@ -218,6 +239,7 @@ export function WorkspaceFileTree({
         {searching && (
           <div className="absolute inset-x-0 top-0" style={{ bottom: bottomInset ?? 0 }}>
             <SearchResults
+              touch={navigationSearch}
               rootPath={rootPath}
               query={query.trim()}
               selectedPath={selectedPath}
@@ -281,6 +303,7 @@ const SEARCH_DEBOUNCE_MS = 120
  * open — Codex's layout. The previous results stay up while the next ones load.
  */
 function SearchResults({
+  touch,
   rootPath,
   query,
   selectedPath,
@@ -288,6 +311,7 @@ function SearchResults({
   gitStatus,
   lineStats,
 }: {
+  touch: boolean
   rootPath: string
   query: string
   selectedPath: string | null
@@ -336,6 +360,7 @@ function SearchResults({
   }
   return (
     <ResultsTree
+      touch={touch}
       // A new set of results is a new tree: Pierre reads its paths only once.
       key={files.join("\n")}
       rootPath={rootPath}
@@ -366,6 +391,7 @@ function FormattedSearchStatus({ kind }: { kind: "searching" | "empty" | "failed
 }
 
 function ResultsTree({
+  touch,
   rootPath,
   files,
   selectedPath,
@@ -373,6 +399,7 @@ function ResultsTree({
   gitStatus,
   lineStats,
 }: {
+  touch: boolean
   rootPath: string
   files: string[]
   selectedPath: string | null
@@ -386,6 +413,7 @@ function ResultsTree({
   const fileTreeOptions = useMemo(
     () => ({
       paths: files,
+      itemHeight: touch ? 44 : undefined,
       initialExpansion: "open" as const,
       flattenEmptyDirectories: true,
       search: false,
@@ -419,10 +447,11 @@ function ResultsTree({
     onSelectFileRef.current(toAbsolutePath(rootPath, treePath))
   }, [selectedPaths, rootPath])
 
-  return <PierreFileTree model={model} style={treeStyle(mode)} className="h-full" />
+  return <PierreFileTree model={model} style={treeStyle(mode, touch)} className="h-full" />
 }
 
 interface TreeInnerProps {
+  touch: boolean
   rootPath: string
   /** The root's listing, already loaded — caller guarantees non-null. */
   initialPaths: string[]
@@ -482,6 +511,7 @@ function waitForTree(
  * also draws each folder's loading / failed state.
  */
 function TreeInner({
+  touch,
   rootPath,
   initialPaths,
   selectedPath,
@@ -528,6 +558,7 @@ function TreeInner({
   const fileTreeOptions = useMemo(
     () => ({
       paths: initialPaths,
+      itemHeight: touch ? 44 : undefined,
       unloadedDirectories: initialPaths.filter(isDirectoryPath),
       initialExpansion: "closed" as const,
       flattenEmptyDirectories: true,
@@ -685,7 +716,7 @@ function TreeInner({
   return (
     <PierreFileTree
       model={model}
-      style={treeStyle(mode)}
+      style={treeStyle(mode, touch)}
       className={className}
     />
   )

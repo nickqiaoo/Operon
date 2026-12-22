@@ -32,7 +32,12 @@ it('persists independent selections, reuses saved keys and runs the two DeepSeek
   try {
     const [search, read] = configuredWebTools()
     expect([search.schema.name, read.schema.name]).toEqual(['WebSearch', 'WebFetch'])
-    const ctx = { environment: new LocalEnvironment(process.cwd()), signal: new AbortController().signal, turnId: 't', toolCallId: 'tc', suspend: (): never => { throw new Error('unexpected suspension') } }
+    const ctx = {
+      environment: new LocalEnvironment(process.cwd()), signal: new AbortController().signal, turnId: 't', toolCallId: 'tc',
+      output: { progress: vi.fn(), write: vi.fn(), tryWrite: vi.fn(), toolCompleted: vi.fn() },
+      runTask: (): never => { throw new Error('unexpected task') },
+      suspend: (): never => { throw new Error('unexpected suspension') },
+    }
     for (const [tool, args, endpoint, payload, output] of [
       [search, { query: 'example' }, 'search', { query: 'example', count: 5, need_content: false }, 'summary'],
       [read, { url: 'https://example.com' }, 'fetch', { url: 'https://example.com' }, 'Page body'],

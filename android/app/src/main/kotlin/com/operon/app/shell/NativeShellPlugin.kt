@@ -1,5 +1,6 @@
 package com.operon.app.shell
 
+import android.content.Intent
 import android.text.InputType
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -94,6 +95,27 @@ class NativeShellPlugin : Plugin() {
         activity.runOnUiThread { body(activity) }
     }
 
+    @PluginMethod
+    fun shareText(call: PluginCall) {
+        val text = call.getString("text")
+        if (text.isNullOrBlank()) {
+            call.reject("No message to share")
+            return
+        }
+        onMainSheet(call) { activity ->
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            try {
+                activity.startActivity(Intent.createChooser(send, null))
+                call.resolve()
+            } catch (error: Exception) {
+                call.reject("Share sheet unavailable", error)
+            }
+        }
+    }
+
     // MARK: - Bars
 
     @PluginMethod
@@ -122,7 +144,8 @@ class NativeShellPlugin : Plugin() {
             chrome.onTopBarAction = { action ->
                 notifyListeners("topBarAction", JSObject().put("action", action))
             }
-            call.resolve(JSObject().put("tabBarInset", chrome.tabBarInset).put("workbenchTabs", true))
+            call.resolve(JSObject().put("tabBarInset", chrome.tabBarInset).put("workbenchTabs", true)
+                .put("features", JSObject().put("shareText", true)))
         }
     }
 

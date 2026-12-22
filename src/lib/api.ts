@@ -455,7 +455,7 @@ export function createApi(transport: ApiTransport) {
       /** Direct connections to paired machines over Tailscale. `probe` checks each machine's route now. */
       directLinkStatus: (probe = false) => get<DirectLinkStatus>(`/delegations/local/direct${probe ? '?probe=1' : ''}`),
       /** `phones`: publish this machine for paired phones through Tailscale Serve. */
-      setDirectLink: (input: { enabled?: boolean; port?: number; broker?: boolean }) => post<DirectLinkStatus>('/delegations/local/direct', input),
+      setDirectLink: (input: { enabled?: boolean; port?: number; broker?: boolean; lan?: boolean }) => post<DirectLinkStatus>('/delegations/local/direct', input),
       /** Sealed, from a paired phone or browser: where this machine can be reached directly (`DIRECT_INFO_PATH`). */
       directInfo: () => get<DirectInfo>('/e2ee/direct'),
       setDirectPeerMode: (nodeId: string, mode: DirectRouteMode) =>
@@ -758,7 +758,11 @@ export function createApi(transport: ApiTransport) {
 
       // --- CLI Paths ---
       cliPathsGet: () =>
-        get<Record<string, { path?: string; resolvedPath?: string; available: boolean; source: 'manual' | 'auto' | 'missing'; command: string }>>('/cli-paths'),
+        get<Record<string, { path?: string; resolvedPath?: string; available: boolean; source: 'manual' | 'auto' | 'missing'; command: string; windows?: boolean; wslDistro?: string }>>('/cli-paths'),
+      cliInstallations: (id: string) =>
+        get<{ native: string[]; distros: string[] }>(`/cli-paths/${encodeURIComponent(id)}/installations`),
+      cliDiscoverWsl: (id: string, distro: string) =>
+        post<{ path: string | null }>(`/cli-paths/${encodeURIComponent(id)}/discover-wsl`, { distro }),
       cliPathSet: (adapterId: string, path: string | undefined) =>
         put<{
           success: boolean
@@ -769,6 +773,8 @@ export function createApi(transport: ApiTransport) {
             available: boolean
             source: 'manual' | 'auto' | 'missing'
             command: string
+            windows?: boolean
+            wslDistro?: string
           }
         }>(`/cli-paths/${encodeURIComponent(adapterId)}`, { path }),
       /**
@@ -969,6 +975,7 @@ export function createApi(transport: ApiTransport) {
       computerUseGetPermissions: () =>
         get<{
           enabled: boolean
+          platform?: string
           running: boolean
           accessibility: boolean
           screenRecording: boolean

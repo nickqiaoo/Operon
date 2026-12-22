@@ -7,10 +7,14 @@
   },
   "files": {
     "mac-arm64": "Operon-1.0.0-beta.3-arm64.dmg",
-    "mac-x64": "Operon-1.0.0-beta.3.dmg"
+    "mac-x64": "Operon-1.0.0-beta.3.dmg",
+    "windows-x64": "Operon-1.0.0-beta.3-windows-x64.exe",
+    "linux-x64": "Operon-1.0.0-beta.3-linux-x64.AppImage"
   },
   "fallbacks": {
-    "mac": "mac-arm64"
+    "mac": "mac-arm64",
+    "windows": "windows-x64",
+    "linux": "linux-x64"
   },
   "defaultTarget": "mac-arm64"
 }

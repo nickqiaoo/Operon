@@ -91,6 +91,8 @@ export interface StorageAdapter {
 export interface ListChatEntriesQuery {
   /** The workbench picker must not expose the dedicated Project and Bot main chats. */
   excludeCoordinators?: boolean
+  /** Include a short excerpt of the latest readable message on each row. */
+  preview?: boolean
   workspaceId?: number
   tp?: string
   /**

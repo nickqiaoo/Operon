@@ -59,7 +59,7 @@ export function RemoteEncryptionSettings() {
     setError(null)
     try {
       const payload = await api.remoteE2eePairStart()
-      const imageUrl = await QRCode.toDataURL(JSON.stringify(payload), { margin: 1, width: 260 })
+      const imageUrl = await QRCode.toDataURL(JSON.stringify(payload), { margin: 4, scale: 6 })
       setPairStatus('waiting')
       setPendingDevice(null)
       clearCopied()
@@ -128,7 +128,7 @@ export function RemoteEncryptionSettings() {
       {session && (
         <div className="grid gap-4 py-4 sm:grid-cols-[220px_1fr]">
           <div className="space-y-2">
-            <img src={session.imageUrl} alt={intl.formatMessage({ id: 'settings.remote.devices.qrAlt', defaultMessage: 'Secure pairing QR code' })} className="h-[220px] w-[220px] rounded-md" />
+            <img src={session.imageUrl} alt={intl.formatMessage({ id: 'settings.remote.devices.qrAlt', defaultMessage: 'Secure pairing QR code' })} className="h-[220px] w-[220px] rounded-md [image-rendering:pixelated]" />
             <Button
               size="sm"
               variant="secondary"

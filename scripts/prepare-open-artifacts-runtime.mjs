@@ -94,7 +94,8 @@ async function main() {
     let archivePath = tgzPath
     if (!archivePath) {
       console.log(`[open-artifacts] fetching @openartifactsai/cli@${cliVersion}...`)
-      execFileSync('npm', ['pack', `@openartifactsai/cli@${cliVersion}`, '--pack-destination', packDir], {
+      const npm = process.env.npm_execpath
+      execFileSync(npm ? process.execPath : 'npm', [...(npm ? [npm] : []), 'pack', `@openartifactsai/cli@${cliVersion}`, '--pack-destination', packDir], {
         stdio: 'inherit',
       })
       const packed = (await readdir(packDir)).find((name) => name.endsWith('.tgz'))

@@ -1,4 +1,5 @@
 import { coordinatorInbox } from './services/coordinator/lifecycle.js'
+import { configuredWslCli } from './services/cli-path-config.js'
 import { refreshLoginShellEnv } from './services/adapter/login-shell-env.js'
 import { serve } from '@hono/node-server'
 import { getOperonHome } from '../../shared/operon-home.js'
@@ -221,8 +222,7 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
         console.log(`OPERON server running on http://${hostname}:${info.port}`)
         // If the user has already signed in to the SaaS, bring the tunnel up now.
         startSaasRuntime()
-        // And, if turned on, the direct listener for paired machines on the tailnet.
-        if (process.env.NODE_ENV !== 'test') startDirectLink()
+        if (process.env.NODE_ENV !== 'test') server.once('close', startDirectLink())
         server.once('close', () => scheduledMessages.stop())
         server.once('close', closeOpenArtifacts)
         coordinatorInbox(storage.coordinators)?.resumeInterrupted()
@@ -233,7 +233,8 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
         if (process.env.NODE_ENV !== 'test') {
           setImmediate(() => {
             const availableProviderIds = getProviders()
-              .filter((provider) => provider.available)
+              // Warming a WSL provider would start its distribution at login.
+              .filter((provider) => provider.available && !configuredWslCli(provider.id))
               .map((provider) => provider.id)
             void warmAllProviders(availableProviderIds)
           })

@@ -1,9 +1,12 @@
 import http, { type IncomingHttpHeaders } from 'node:http'
+import https from 'node:https'
+import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
+import { generate } from 'selfsigned'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { DIRECT_PING_PATH } from '@shared/delegations'
-import { E2EE_DEVICE_HEADER, PAIRING_HEADER } from '@shared/e2ee/protocol'
+import { E2EE_DEVICE_HEADER, E2EE_HEADER, PAIRING_HEADER } from '@shared/e2ee/protocol'
 import { createDirectIngress, type DirectIngressOptions } from './direct-ingress.js'
 
 const self = 'a'.repeat(32)
@@ -84,6 +87,58 @@ afterEach(async () => {
 })
 
 const fromPeer = { [E2EE_DEVICE_HEADER]: peer }
+
+describe('Local Network TLS listener', () => {
+  it('exposes only a minimal ping, pairing, sealed phone requests and encrypted terminal upgrades', async () => {
+    const { cert, private: key } = await generate([{ name: 'commonName', value: 'operon.local' }], {
+      keyType: 'ec', curve: 'P-256', algorithm: 'sha256',
+    })
+    await start({ lan: { key, cert }, selfLabel: () => 'Private desktop name' })
+    const tls = { ca: cert, servername: 'operon.local' }
+    const host = base.replace('http:', 'https:')
+    const request = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+      new Promise<{ status?: number; body: string }>((resolve, reject) => {
+        const req = https.request(host, { ...tls, path, headers, method, agent: false }, res => {
+          let body = ''
+          res.on('data', chunk => { body += chunk })
+          res.on('end', () => resolve({ status: res.statusCode, body }))
+        })
+        req.on('error', reject)
+        req.end()
+      })
+    const valid = { [E2EE_DEVICE_HEADER]: phone, [E2EE_HEADER]: 'v1' }
+    const pairing = { [PAIRING_HEADER]: 'v1' }
+    expect(JSON.parse((await request(DIRECT_PING_PATH)).body)).toEqual({ v: 1 })
+    expect((await request(DIRECT_PING_PATH, { origin: 'https://example.org' })).status).toBe(403)
+    expect((await request('/api/chat', fromPeer)).status).toBe(403)
+    expect((await request('/api/chat', { [E2EE_DEVICE_HEADER]: phone })).status).toBe(426)
+    expect((await request('/api/chat', { ...valid, origin: 'https://localhost' })).status).toBe(403)
+    expect((await request('/api/integrations/events/linear', valid, 'POST')).status).toBe(403)
+    expect((await request('/api/e2ee/pair/start', pairing, 'POST')).status).toBe(403)
+    expect((await request('/api/e2ee/pair/claim', pairing)).status).toBe(403)
+    expect((await request('//bad/api/chat', valid)).status).toBe(400)
+    expect(received).toEqual([])
+    expect((await request('/api/e2ee/pair/claim', pairing, 'POST')).status).toBe(200)
+    expect((await request('/api/e2ee/pair/status/code', pairing)).status).toBe(200)
+    expect((await request('/api/chat', { ...valid, cookie: 'test', authorization: 'Bearer ignored', 'x-operon-origin': 'bad' })).status).toBe(200)
+    expect(received[2].headers).toMatchObject({ 'x-operon-remote-tunnel': '1', 'x-operon-token': 'local-token' })
+    expect(received[2].headers.cookie).toBeUndefined()
+    expect(received[2].headers.authorization).toBeUndefined()
+    expect(received[2].headers['x-operon-origin']).toBeUndefined()
+
+    const wsBase = host.replace('https:', 'wss:') + '/api/terminal/ws?deviceId=' + phone
+    const refused = new WebSocket(wsBase, tls)
+    const [error] = await once(refused, 'error')
+    expect(error.message).toContain('403')
+    const socket = new WebSocket(wsBase + '&e2ee=v1', tls)
+    await once(socket, 'open')
+    socket.send('frame')
+    expect(String((await once(socket, 'message'))[0])).toBe('echo:frame')
+    socket.close()
+    await once(socket, 'close')
+    expect(upgraded).toHaveLength(1)
+  })
+})
 
 describe('the direct listener', () => {
   it('answers a ping with which machine this is, unauthenticated', async () => {

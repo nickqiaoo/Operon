@@ -66,16 +66,3 @@ export function withBotClock(input: AgentInput): AgentInput {
   const prefix = `Local time: ${localDate(date)} ${date.toTimeString().slice(0, 5)} (${Intl.DateTimeFormat().resolvedOptions().timeZone}).\n\nCurrent user message:\n`
   return typeof input === 'string' ? prefix + input : [{ type: 'text', text: prefix }, ...input]
 }
-
-/** Markdown down to one plain line that fits a banner. */
-export function botNotificationText(text: string): string {
-  const plain = text
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
-    .replace(/[*_~`]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return plain.length > 180 ? `${plain.slice(0, 180 - 1).trimEnd()}…` : plain
-}

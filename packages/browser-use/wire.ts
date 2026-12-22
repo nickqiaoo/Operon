@@ -9,8 +9,6 @@ import path from "node:path";
  * JSON. The length is written and read with `os.endianness()`, not fixed to
  * little-endian.
  *
- * Computer Use's native pipe uses the same framing; being macOS-only it can
- * hardcode `readUInt32LE`, since macOS is always little-endian.
  */
 
 /** Header size in bytes. */
@@ -62,6 +60,19 @@ export function decodeFrames(buffer: Buffer): DecodedFrames {
  */
 export function backendSocketDir(platform: string = process.platform): string {
   return platform === "win32" ? "\\\\.\\pipe\\operon-browser-use" : "/tmp/operon-browser-use";
+}
+
+// Windows exposes one flat named-pipe namespace. Only probe our own prefix.
+export function backendSocketListing(dir: string) {
+  if (dir === backendSocketDir("win32")) {
+    const root = "\\\\.\\pipe\\";
+    const prefix = dir.slice(root.length) + "-";
+    return {
+      root,
+      paths: (names: string[]) => names.filter((name) => name.startsWith(prefix)).map((name) => root + name),
+    };
+  }
+  return { root: dir, paths: (names: string[]) => names.map((name) => path.join(dir, name)) };
 }
 
 /** This backend's own socket path; `id` has to be unique within the directory. */

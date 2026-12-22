@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { SpecChatRef } from '@shared/spec'
 import { ChatPanel } from '@/components/editor/ChatPanel'
@@ -16,7 +16,7 @@ import { resolveDefaultBase } from '@/lib/git-queries'
 import { loadReview } from '@/components/app-shell/content/review/load-review'
 import type { FileChange } from '@/components/app-shell/content/review/types'
 import { cn } from '@/lib/utils'
-import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset } from './MobileHeader'
+import { MobileHeader, MobileHeaderContext, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset } from './MobileHeader'
 import { MobileSpecChatsList, type MobileSpecChatTarget } from './MobileSpecChatsList'
 import { MobileSheet } from './MobileSheet'
 import { MobileDiffBrowser } from './MobileDiffBrowser'
@@ -36,6 +36,7 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
   const { spec, error } = useSpecView(taskId)
   const project = useProjectStore((state) => state.projects.find((item) => item.id === projectId))
   const shell = useContext(MobileHeaderContext)
+  const floatingOffset = useFloatingHeaderOffset()
   const contentOffset = useMobileContentOffset()
   const contentBottom = useMobileContentBottom()
   const [section, setSection] = useState<Section>('Overview')
@@ -97,7 +98,10 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
   const title = section === 'Discussion' ? 'Discussion' : sessions.find((row) => row.chat.chatId === sessionId)?.label
   const workspaces = project?.workspaces.filter((workspace) => workspace.task?.id === taskId || workspace.task?.parentTaskId === taskId) ?? []
 
-  return <div className="relative flex h-full min-h-0 flex-col" data-testid="mobile-spec-page">
+  // In Changes the list owns the Spec controls, so a pushed file gets the
+  // whole viewport and is the only page publishing a native header.
+  const changesHeader = !!floatingOffset && section === 'Changes' && !!spec && workspaces.length > 0
+  const navigation = <>
     <div className={cn(chatting && 'absolute inset-x-0 top-0 z-30')}>
       <MobileHeader navigation={{
         title: chatting ? fileCitationsToText(title ?? conversation.title) : `Spec #${spec?.taskNumber ?? taskId}`,
@@ -106,10 +110,16 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
         onTitlePress: () => chatting ? setPickerOpen(true) : shell?.openContext(),
       }} />
     </div>
-    <div className={cn('flex min-h-0 flex-1 flex-col', chatting && 'hidden')} style={{ paddingTop: contentOffset }}>
+    {!chatting && <div className="shrink-0" style={{ paddingTop: contentOffset }}>
       <nav aria-label="Spec navigation" className="flex shrink-0 gap-4 overflow-x-auto border-b border-border/40 px-4">
         {(['Overview', 'Discussion', 'Sessions', 'Changes'] as const).map((item) => <button key={item} type="button" aria-current={visibleSection === item ? 'page' : undefined} onClick={() => { setSessionId(null); setSection(item) }} className="h-11 shrink-0 border-b-2 border-transparent text-[13px] font-medium text-muted-foreground aria-[current=page]:border-tint aria-[current=page]:text-foreground">{item}</button>)}
       </nav>
+    </div>}
+  </>
+
+  return <div className="relative flex h-full min-h-0 flex-col" data-testid="mobile-spec-page">
+    {!changesHeader && navigation}
+    <div className={cn('flex min-h-0 flex-1 flex-col', chatting && 'hidden')}>
       {!spec && <div role="status" className="flex flex-1 items-center justify-center gap-2 p-6 text-sm text-muted-foreground">{!error && <Loader2 className="size-4 animate-spin" />}{error ?? 'Loading Spec…'}</div>}
       {spec && <>
         {visibleSection === 'Overview' && <div className="min-h-0 flex-1 overflow-auto px-4 py-4" style={{ paddingBottom: `calc(${contentBottom} + 1rem)` }}>
@@ -120,7 +130,7 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
         <div className={cn('min-h-0 flex-1 overflow-auto p-2', section !== 'Sessions' && 'hidden')} style={{ paddingBottom: `calc(${contentBottom} + 0.5rem)` }}>
           <MobileSpecChatsList specId={taskId} view={spec} includeDiscussion={false} selectedChatId={sessionId ?? undefined} onOpenChat={openChat} />
         </div>
-        {section === 'Changes' && <MobileSpecChanges workspaces={workspaces} contentBottom={contentBottom} />}
+        {section === 'Changes' && <MobileSpecChanges workspaces={workspaces} contentBottom={contentBottom} header={changesHeader && navigation} />}
       </>}
     </div>
     {chatting && current?.chatId !== conversation.chatId && <div role="status" className="grid flex-1 place-items-center text-sm text-muted-foreground">Loading conversation…</div>}
@@ -138,7 +148,7 @@ export function MobileSpecScreen({ taskId, projectId, keyboardOpen, onExit, onOp
   </div>
 }
 
-function MobileSpecChanges({ workspaces, contentBottom }: { workspaces: Workspace[]; contentBottom: string }) {
+function MobileSpecChanges({ workspaces, contentBottom, header }: { workspaces: Workspace[]; contentBottom: string; header: ReactNode }) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const workspace = workspaces.find((item) => item.id === selectedId) ?? workspaces[0]
   const [result, setResult] = useState<{ path: string; files: FileChange[]; error?: string } | null>(null)
@@ -154,10 +164,22 @@ function MobileSpecChanges({ workspaces, contentBottom }: { workspaces: Workspac
   }, [workspace?.worktreePath])
   if (!workspace) return <p className="p-6 text-sm text-muted-foreground">The workspaces for this Spec have been removed. Conversations and review documents remain available.</p>
   const loaded = result?.path === workspace.worktreePath ? result : null
+  const picker = <select aria-label="Spec workspace" className="m-3 min-h-11 min-w-0 rounded-lg bg-muted/30 px-3 text-sm" value={workspace.id} onChange={(event) => setSelectedId(Number(event.target.value))}>
+    {workspaces.map((item) => <option key={item.id} value={item.id}>{item.branchName}</option>)}
+  </select>
   return <div className="flex min-h-0 flex-1 flex-col">
-    <select aria-label="Spec workspace" className="m-3 min-h-11 min-w-0 rounded-lg bg-muted/30 px-3 text-sm" value={workspace.id} onChange={(event) => setSelectedId(Number(event.target.value))}>
-      {workspaces.map((item) => <option key={item.id} value={item.id}>{item.branchName}</option>)}
-    </select>
-    <MobileDiffBrowser key={workspace.id} title="Changes" files={loaded?.files ?? []} loadDiff={(file) => Promise.resolve(file.diff)} loading={!loaded} error={loaded?.error} emptyTitle="No changes" emptyDescription="No changes against the base branch." contentBottom={contentBottom} />
+    {!header && picker}
+    <MobileDiffBrowser
+      key={workspace.id}
+      title="Changes"
+      files={loaded?.files ?? []}
+      loadDiff={(file) => Promise.resolve(file.diff)}
+      loading={!loaded}
+      error={loaded?.error}
+      emptyTitle="No changes"
+      emptyDescription="No changes against the base branch."
+      renderHeader={header ? () => <>{header}{picker}</> : undefined}
+      contentBottom={contentBottom}
+    />
   </div>
 }

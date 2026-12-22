@@ -1,3 +1,4 @@
+import { chromeProfileDir } from "./chrome-platform.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,14 +29,6 @@ import { DEFAULT_EXTENSION_IDS } from "./chrome-native-host-install.ts";
  * disabled, each entry being a reason code (1 = disabled by the user). Reading `state` gets
  * `undefined` for everything and cannot distinguish enabled from disabled at all.
  */
-
-/** Chrome-family user data directories on macOS, keyed the same as the host installer. */
-const USER_DATA_DIRS_MACOS: Record<string, string> = {
-  chrome: "Google/Chrome",
-  chromium: "Chromium",
-  edge: "Microsoft Edge",
-  brave: "BraveSoftware/Brave-Browser",
-};
 
 /** Chrome's Manifest::Location for an unpacked extension — a dev build, not a Store install. */
 const LOCATION_UNPACKED = 4;
@@ -96,9 +89,7 @@ interface ExtensionEntry {
 export function chromeUserDataDir(options: DetectOptions = {}): string {
   if (options.userDataDir != null) return options.userDataDir;
   const homeDir = options.homeDir ?? os.homedir();
-  const browserDir = USER_DATA_DIRS_MACOS[options.browser ?? "chrome"];
-  if (browserDir === undefined) throw new Error(`Unknown browser "${options.browser}"`);
-  return path.join(homeDir, "Library", "Application Support", browserDir);
+  return chromeProfileDir(options.browser ?? "chrome", homeDir);
 }
 
 function resolveExtensionIds(options: DetectOptions): readonly string[] {

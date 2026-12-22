@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Check, CircleDashed, FileDiff, GitCommitHorizontal, History } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
@@ -11,7 +11,7 @@ import { queryClient } from "@/lib/query-client"
 import { cn } from "@/lib/utils"
 import { loadRangeFiles } from "@/components/app-shell/content/review/load-review"
 import { MobileDiffBrowser } from "./MobileDiffBrowser"
-import { MobileHeader, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
+import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
 
 /** The native picker's id for "Uncommitted changes" (never a commit sha). */
@@ -30,6 +30,7 @@ type ReviewFile =
   | { kind: "commit"; path: string; status: string; diff: string; additions: number; deletions: number }
 
 interface MobileReviewScreenProps {
+  onBack: () => void
   /** Active workspace's git worktree path, or null when none is selected. */
   worktreePath: string | null
 }
@@ -44,8 +45,15 @@ interface MobileReviewScreenProps {
  * file tree and staging machinery don't fit a phone. Editing/staging stays on
  * desktop.
  */
-export function MobileReviewScreen({ worktreePath }: MobileReviewScreenProps) {
+export function MobileReviewScreen({ worktreePath, onBack }: MobileReviewScreenProps) {
   const intl = useIntl()
+  const shell = useContext(MobileHeaderContext)
+  const navigation = shell?.nativeRootHeaders ? {
+    title: shell.projectName ?? intl.formatMessage({ id: "mobile.changes.title", defaultMessage: "Changes" }),
+    subtitle: shell.workspaceName ?? undefined,
+    onTitlePress: shell.openContext,
+    onBack,
+  } : undefined
   const topInset = useMobileTopInset()
   const contentOffset = useMobileContentOffset()
   const contentBottom = useMobileContentBottom()
@@ -172,7 +180,7 @@ export function MobileReviewScreen({ worktreePath }: MobileReviewScreenProps) {
   if (!worktreePath) {
     return (
       <div className="flex h-full flex-col">
-        <MobileHeader />
+        <MobileHeader navigation={navigation} />
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center" style={{ paddingTop: contentOffset }}>
           <FileDiff className="size-6 text-muted-foreground/60" />
           <p className="text-base font-medium text-foreground/85">
@@ -207,7 +215,7 @@ export function MobileReviewScreen({ worktreePath }: MobileReviewScreenProps) {
         }
         diffErrorMessage={intl.formatMessage({ id: "mobile.changes.diffError", defaultMessage: "Couldn't load diff." })}
         onRefresh={refresh}
-        renderHeader={(actions) => <MobileHeader actions={actions} />}
+        renderHeader={(actions) => <MobileHeader navigation={navigation} actions={actions} />}
         extraActions={[{
           id: "pickSource",
           label: intl.formatMessage({ id: "mobile.changes.pickSource", defaultMessage: "Choose which changes to show" }),

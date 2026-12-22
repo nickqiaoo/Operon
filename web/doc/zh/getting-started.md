@@ -2,11 +2,11 @@
 
 ## Operon 是什么
 
-Operon 是一个 macOS 桌面应用，把各种 AI Agent 放在同一个界面。Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code 和 Operon Agent（使用内置的 Agent Harness） 都能在这里使用。Project 负责规划工作，并在任意一台机器上分成多个线程并行执行；Bot 是长期保留的角色，可以私聊、安排定时任务，也能从 Slack 或 Telegram 联系。
+Operon 是一个桌面应用，把各种 AI Agent 放在同一个界面。Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code 和 Operon Agent（使用内置的 Agent Harness） 都能在这里使用。Project 负责规划工作，并在任意一台机器上分成多个线程并行执行；Bot 是长期保留的角色，可以私聊、安排定时任务，也能从 Slack 或 Telegram 联系。
 
 ## 安装
 
-从网站的[直接下载链接](/download)拿最新版。桌面应用运行在 macOS 上；也可以通过[移动端](mobile)或[网页端](remote-access)远程连接。
+从网站的[直接下载链接](/download)拿最新版。桌面版可选 macOS（Apple Silicon 或 Intel）、Windows x64 和 Linux x64（AppImage 或 Debian 安装包）。也可以通过[移动端](mobile)或[网页端](remote-access)远程连接。
 
 ## 建第一个工作区
 
@@ -20,6 +20,10 @@ Operon 是一个 macOS 桌面应用，把各种 AI Agent 放在同一个界面�
 ## 接上一个 Agent
 
 本机装好的 CLI Agent（Claude Code、Codex、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code），Operon 会自己找到。要是没找着，去 **Settings** 手动填一下 CLI 路径。
+
+Windows 下进入 **Settings**，选择 Claude Code 或 Codex。CLI 路径设置会列出本机的 Windows 安装项。要用已有的 WSL 环境，点击对应发行版的 **Scan WSL**，选中找到的 CLI 并保存。扫描可能会启动该发行版。无需配对或额外安装，新对话使用选中的 CLI 及其已有登录，旧对话沿用原来的安装项。
+
+使用 WSL 时，请保留 Windows 互操作功能，供 Operon 内置工具使用。工作区可选同一发行版中的目录，或使用默认挂载位置的 Windows 磁盘，例如 `/mnt/c`。
 
 Antigravity 需先安装 `agy` CLI，再到 **Settings > Antigravity** 检查登录。Operon Agent 的模型访问在 **Settings > AI Providers** 配置。
 

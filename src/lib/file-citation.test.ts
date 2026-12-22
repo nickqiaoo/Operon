@@ -138,3 +138,16 @@ describe('compact citation text and source paths', () => {
     expect(resolveCitationFile('/', 'app.ts')).toBe('/app.ts')
   })
 })
+
+it("resolves drive paths, WSL shares and mounted Windows workspaces", async () => {
+  const { resolveCitationFile } = await import('./file-citation')
+  const root = 'C:\\repo name'
+  expect(resolveCitationFile(root, 'src\\app.ts')).toBe('C:/repo name/src/app.ts')
+  expect(resolveCitationFile(root, '..\\outside.txt')).toBeNull()
+  expect(resolveCitationFile(root, '/mnt/c/repo name/src/app.ts')).toBe('C:/repo name/src/app.ts')
+  expect(resolveCitationFile(null, 'D:\\a\\b\\..\\c.ts')).toBe('D:/a/c.ts')
+  expect(resolveCitationFile(null, '\\\\server\\share\\file')).toBeNull()
+  expect(resolveCitationFile('\\\\wsl.localhost\\Ubuntu\\home\\me', '/home/me/app.ts'))
+    .toBe('//wsl.localhost/Ubuntu/home/me/app.ts')
+  expect(resolveCitationFile('\\\\wsl$\\Debian\\home', '../escape.ts')).toBeNull()
+})

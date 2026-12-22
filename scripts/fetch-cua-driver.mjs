@@ -1,5 +1,6 @@
 /**
- * Fetch the `cua-driver` daemon into `dist-operon-runtime/`, thinned to one arch.
+ * Fetch the pinned `cua-driver` for each desktop target. Windows also
+ * needs the UI Automation helper. Only macOS needs the thinning step below.
  *
  * cua-driver is the Computer Use engine (trycua/cua, MIT). Unlike the Swift
  * engine it was never built from this repo — upstream publishes signed release
@@ -16,9 +17,8 @@
  * Each slice of a universal binary carries its own signature, so the thinned
  * file is still validly signed (electron-builder re-signs it as ours anyway).
  *
- * Arch-specific, so it must run once per arch, like `build:native-addons`. Both
- * passes in `build-all-mac.sh` are separate builds separated by `clean:build`,
- * which is what makes a per-arch artifact correct here.
+ * Arch-specific, so it must run once per arch, like `build:native-addons`.
+ * `build-all-mac.sh` runs each arch in its own build directory.
  *
  * Idempotent via the stamp file next to the binary: the arch is read with
  * `lipo`, never by executing the binary, because a cross-compiled build has a
@@ -33,37 +33,34 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Pinned deliberately: an engine that drives the user's Mac is not something to
+/** Pinned deliberately: an engine that drives the desktop is not something to
  *  float on "latest". Update the version, asset ID and checksum together. */
 const VERSION = "0.81.1";
-const ASSET = `cua-driver-rs-${VERSION}-darwin-universal-binary.tar.gz`;
+const platform = process.platform;
+const requestedArch = process.env.TARGET_ARCH ?? process.env.npm_config_arch ?? process.arch;
+const arch = ({ arm64: "arm64", aarch64: "arm64", x64: "x86_64", x86_64: "x86_64" })[requestedArch];
+const slice = platform === "darwin" ? "darwin-universal" : (platform === "win32" ? "windows" : platform) + "-" + arch;
+const ARCHIVE_SHA256 = {
+  "darwin-universal": "34c931d2bc803cdc64ecc989844c1ee2775ab1591d4636aa69697b39211ffe67",
+  "linux-x86_64": "8df5b60b3f552e0f9800d606a029deb08e33cd2ac6d5e05b39f6cc791fd38707",
+  "linux-arm64": "b0b95ecdee17120b6446a167ac2c54f236549cc8b799bb617f5e7ab545b1a039",
+  "windows-x86_64": "32e385fdd8c4ec0af95bb87bf5f1a4552f5d0d98214fb6f6663124b466641471",
+  "windows-arm64": "9bcce0b0d2c47970b09934621e175b5301c7f159be47d26074f6957a4d77031e",
+}[slice];
+if (!arch || !ARCHIVE_SHA256) throw new Error(`cua-driver: unsupported ${platform}-${requestedArch}`);
+const windows = platform === "win32";
+const ASSET = `cua-driver-rs-${VERSION}-${slice}-binary.${windows ? "zip" : "tar.gz"}`;
 const URL = `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${VERSION}/${ASSET}`;
-const ASSET_API_URL = "https://api.github.com/repos/trycua/cua/releases/assets/912161531";
-// SHA-256 of the universal binary archive from the upstream release metadata.
-const ARCHIVE_SHA256 = "34c931d2bc803cdc64ecc989844c1ee2775ab1591d4636aa69697b39211ffe67";
-
-/** Node's arch names (what TARGET_ARCH is spelled in) to Mach-O's (what lipo
- *  wants). The rest of the build speaks the left column; lipo only knows the
- *  right one. */
-const MACHO_ARCH = { arm64: "arm64", aarch64: "arm64", x64: "x86_64", x86_64: "x86_64" };
+const ASSET_API_URL = platform === "darwin" ? "https://api.github.com/repos/trycua/cua/releases/assets/912161531" : URL;
+const binaries = windows ? ["cua-driver.exe", "cua-driver-uia.exe"] : ["cua-driver"];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cacheDir = path.join(root, ".build", "cua-driver");
 const cachedArchive = path.join(cacheDir, ASSET);
 const outdir = path.join(root, "dist-operon-runtime");
-const target = path.join(outdir, "cua-driver");
+const target = path.join(outdir, binaries[0]);
 const stampPath = path.join(outdir, ".cua-driver.json");
 const force = process.argv.includes("--force");
-
-if (process.platform !== "darwin") {
-  console.log("cua-driver: skipping, macOS only");
-  process.exit(0);
-}
-
-const requestedArch = process.env.TARGET_ARCH ?? process.env.npm_config_arch ?? process.arch;
-const arch = MACHO_ARCH[requestedArch];
-if (!arch) throw new Error(`cua-driver: unsupported TARGET_ARCH ${requestedArch}`);
-const hostArch = MACHO_ARCH[process.arch];
 
 /** Architectures present in a Mach-O file, without running it. */
 function archsOf(file) {
@@ -85,10 +82,11 @@ function readStamp() {
 const stamp = readStamp();
 if (
   !force
-  && existsSync(target)
+  && stamp?.platform === platform
+  && binaries.every((bin) => existsSync(path.join(outdir, bin)) && stamp.hashes?.[bin] === sha256(readFileSync(path.join(outdir, bin))))
   && stamp?.version === VERSION
   && stamp?.arch === arch
-  && archsOf(target).join() === arch
+  && (platform !== "darwin" || archsOf(target).join() === arch)
 ) {
   console.log(`cua-driver ${VERSION} (${arch}) already present`);
   process.exit(0);
@@ -143,47 +141,47 @@ try {
       throw new Error(`cua-driver: checksum mismatch\n  expected ${ARCHIVE_SHA256}\n  actual   ${actual}`);
     }
   }
-  // Only the driver: the archive also carries an SDK dylib, a node addon and a
-  // cursor-theme CLI, none of which this integration goes through.
-  execFileSync("tar", ["xzf", "-", "-C", staging, "cua-driver"], { input: archive });
+  // Windows ships a second executable for UI Automation. The system tar
+  // (bsdtar on Windows) can read both the ZIP and tar.gz formats.
   if (!cacheHit) {
-    const tarball = path.join(staging, ASSET);
-    writeFileSync(tarball, archive);
-    renameSync(tarball, cachedArchive);
+    const temp = path.join(staging, ASSET);
+    writeFileSync(temp, archive);
+    renameSync(temp, cachedArchive);
   }
-  const extracted = path.join(staging, "cua-driver");
-
-  const present = archsOf(extracted);
-  if (!present.includes(arch)) {
-    throw new Error(`cua-driver: ${ASSET} has no ${arch} slice (found ${present.join(", ") || "none"})`);
-  }
-  const thinned = path.join(staging, `cua-driver-${arch}`);
-  if (present.length > 1) {
-    execFileSync("lipo", ["-thin", arch, extracted, "-output", thinned]);
-  } else {
-    renameSync(extracted, thinned);
-  }
-
+  const tar = windows ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+  execFileSync(tar, ["-xf", cachedArchive, "-C", staging, ...binaries]);
   mkdirSync(outdir, { recursive: true });
-  rmSync(target, { force: true });
-  writeFileSync(target, readFileSync(thinned));
-  chmodSync(target, 0o755);
+  for (const bin of binaries) {
+    const extracted = path.join(staging, bin);
+    const destination = path.join(outdir, bin);
+    rmSync(destination, { force: true });
+    if (platform === "darwin") {
+      const present = archsOf(extracted);
+      if (!present.includes(arch)) throw new Error(`cua-driver: ${ASSET} has no ${arch} slice`);
+      if (present.length > 1) execFileSync("lipo", ["-thin", arch, extracted, "-output", destination]);
+      else renameSync(extracted, destination);
+    } else {
+      renameSync(extracted, destination);
+    }
+    if (!windows) chmodSync(destination, 0o755);
+  }
 } finally {
   rmSync(staging, { recursive: true, force: true });
 }
 
-if (archsOf(target).join() !== arch) {
+if (platform === "darwin" && archsOf(target).join() !== arch) {
   throw new Error(`cua-driver: thinning produced ${archsOf(target).join(", ") || "nothing"}, expected ${arch}`);
 }
 // Only runnable when it was built for this machine; a cross-arch build has to
 // trust the checksum and the slice check above.
-if (arch === hostArch) {
+if (requestedArch === process.arch) {
   const reported = execFileSync(target, ["--version"], { encoding: "utf8" }).trim().split(/\s+/).pop();
   if (reported !== VERSION) {
     throw new Error(`cua-driver: installed binary reports ${reported ?? "nothing"}, expected ${VERSION}`);
   }
 }
 
-writeFileSync(stampPath, `${JSON.stringify({ version: VERSION, arch }, null, 2)}\n`);
+const hashes = Object.fromEntries(binaries.map((bin) => [bin, sha256(readFileSync(path.join(outdir, bin)))]));
+writeFileSync(stampPath, `${JSON.stringify({ version: VERSION, platform, arch, hashes }, null, 2)}\n`);
 const mb = (readFileSync(target).byteLength / 1024 / 1024).toFixed(1);
 console.log(`cua-driver ${VERSION} (${arch}, ${mb} MB) → ${path.relative(root, target)}`);

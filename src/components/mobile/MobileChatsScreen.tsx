@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from "lucide-react"
 import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
 import { FormattedMessage, useIntl } from "react-intl"
 import { queryClient } from "@/lib/query-client"
-import { providerModelsQuery, providersQueryFor, type ProviderModelsResponse, type ProviderSummary } from "@/lib/provider-queries"
+import { modelDisplayName, providerKeys, providerModelsQuery, providersQueryFor, type ProviderModelsResponse, type ProviderSummary } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
 import { useChatHistoryList, type ChatHistoryListItem } from "@/lib/chat-queries"
 import { ChatsListSkeleton } from "./MobileListSkeleton"
 import { useEditorStore } from "@/stores/editor-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
-import { chatKey, chatRefFromTabId, chatTabId, type ChatRef } from "@/lib/chat-ref"
+import { chatKey, chatRefFromTabId, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
+import { fileCitationsToText } from "@/lib/file-citation"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
@@ -20,8 +21,9 @@ import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
 import { providerLogoName } from "@/lib/provider-logos"
 import { AgentAvatar } from "@/components/icons/AgentAvatar"
 import { MobileSheet } from "./MobileSheet"
+import { NativeFeaturesContext } from "./useMobileTabs"
 import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChatsList"
-import { formatRelativeTime } from "@/lib/format"
+import { MobileConversationRow } from "./MobileConversationRow"
 import { specKeys } from "@/lib/spec-queries"
 import { PullToRefresh } from "./PullToRefresh"
 import { PageVisibleContext } from "@/lib/page-visibility"
@@ -119,6 +121,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   const ios = nativePlatform() === "ios"
   const [previewId, setPreviewId] = useState<string | null>(null)
   const nativePickerRequested = useRef(false)
+  const livePicker = useContext(NativeFeaturesContext).liveAgentPicker
   const emptyPickerText = (failed: boolean) => failed
     ? intl.formatMessage({ id: "mobile.chats.agentsLoadFailed", defaultMessage: "Could not load agents." })
     : intl.formatMessage({ id: "mobile.chats.noAgents", defaultMessage: "No agents available on this machine." })
@@ -144,6 +147,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     nodeId,
     tp: currentWorkspaceId == null ? "chat" : undefined,
     pageSize: CHATS_PAGE_SIZE,
+    preview: true,
     enabled: specId == null && (openId === null || (!onPreviewFocus && previewId === openId)),
     staleTime: 0,
   })
@@ -157,18 +161,33 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   // Open chats that aren't in the fetched history yet (freshly created, not yet
   // persisted, or created since the last refresh). Shown above the history so a
   // brand-new chat stays visible immediately.
-  const historyIds = useMemo(() => new Set(history.map((h) => h.id)), [history])
-  const liveTabs = useMemo(
-    () =>
-      chatTabs.filter((t) => {
-        if (t.isSideChat || (t.chatId != null && historyIds.has(t.chatId))) return false
-        // `chat:12`, or `chat:<nodeId>:12` in another machine's workspace.
-        const ref = chatRefFromTabId(t.id)
-        if (ref && historyIds.has(ref.chatId)) return false
-        return true
-      }),
-    [chatTabs, historyIds]
-  )
+  const { liveTabs, historyTabIds } = useMemo(() => {
+    const historyIds = new Set(history.map((item) => item.id))
+    const historyTabIds = new Map<number, string>()
+    const liveTabs = chatTabs.filter((tab) => {
+      if (tab.isSideChat) return false
+      const ref = chatRefFromTabId(tab.id) ?? chatRefOfTab(tab)
+      if (!ref || ref.nodeId !== nodeId || !historyIds.has(ref.chatId)) return true
+      // A chat started here keeps its original tab id (and draft) after its first send.
+      historyTabIds.set(ref.chatId, tab.id)
+      return false
+    })
+    return { liveTabs, historyTabIds }
+  }, [chatTabs, history, nodeId])
+
+  const subtitle = (tabId: string, { title, preview, providerId, model }: Pick<ChatHistoryItem, "title" | "preview" | "providerId" | "model">) => {
+    const draft = getChatDraft(tabId).trim()
+    if (draft) return intl.formatMessage({ id: "mobile.chats.draft", defaultMessage: "Draft · {text}" }, { text: draft })
+
+    // A first message often doubles as the auto-generated title.
+    const text = preview && fileCitationsToText(preview).replace(/^(?:#{1,6}|[-*])\s+/, "").replace(/\*\*|`/g, "").trim()
+    if (text && text !== title && !(title.length === 48 && text.startsWith(title))) return text
+
+    // Older machines don't send previews. Use the already loaded catalog.
+    const provider = providers.find((p) => p.id === providerId)?.label ?? providerId
+    const catalog = providerId ? queryClient.getQueryData<ProviderModelsResponse>(providerKeys.models(providerId, nodeId)) : undefined
+    return [provider, modelDisplayName(catalog, model)].filter(Boolean).join(" · ")
+  }
 
   // If the open chat disappears (workspace switch parks its tabs), fall back to
   // the list rather than rendering a dangling ChatPanel.
@@ -236,30 +255,49 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     onDeepLinkConsumed?.()
   }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, onDeepLinkConsumed])
 
+  const pickerTitle = intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })
+  const pickerEmptyText = providersQuery.isPending || providersQuery.isFetching
+    ? intl.formatMessage({ id: "mobile.chats.loadingAgents", defaultMessage: "Loading agents…" })
+    : emptyPickerText(providersQuery.isError)
+  const modelsLoading = needsModels && !operonModels?.models?.length &&
+    (operonModelsQuery.isFetching || !!operonModels?.modelsPending)
+  const picker = useMemo(() => ({
+    title: pickerTitle,
+    emptyText: pickerEmptyText,
+    agents: providers.map(p => ({
+      id: p.id, label: p.label, logo: providerLogoName(p.id) ?? undefined,
+      enabled: canStartChat(p, operonModels),
+      loading: p.id === OPERON_PROVIDER_ID && modelsLoading,
+    })),
+  }), [pickerTitle, pickerEmptyText, providers, operonModels, modelsLoading])
+  useEffect(() => {
+    if (livePicker && nativePickerRequested.current) {
+      void NativeShell.updateAgentSheet(picker).catch(() => {})
+    }
+  }, [livePicker, picker])
+
   const openPicker = async () => {
     const workspace = useEditorStore.getState()
     if (workspace.currentWorkspaceId !== currentWorkspaceId || (workspace.currentNodeId ?? undefined) !== nodeId) return
-    // Native sheets snapshot the rows. While the catalog is changing, open
-    // the live sheet immediately so each agent becomes usable as it arrives.
+    if (livePicker && nativePickerRequested.current) return
+    // Older shells can only take a snapshot. Use the web picker there
+    // until the catalog is stable so a slow agent never blocks the others.
     const providersReady = providersQuery.isSuccess && !providersQuery.isStale && !providersQuery.isFetching
     const modelsReady = !needsModels || (operonModelsQuery.isSuccess && !operonModelsQuery.isStale &&
       !operonModelsQuery.isFetching && !operonModels?.modelsPending)
-    if (!hasNativeTabBar() || !providersReady || !modelsReady) {
-      setPickerOpen(true)
+    if (!providersReady || !modelsReady) {
       if (providersQuery.isStale) void providersQuery.refetch({ cancelRefetch: false })
       if (needsModels && operonModelsQuery.isStale) void operonModelsQuery.refetch({ cancelRefetch: false })
+    }
+    if (!hasNativeTabBar() || (!livePicker && (!providersReady || !modelsReady))) {
+      setPickerOpen(true)
       return
     }
     nativePickerRequested.current = true
     try {
-      await NativeShell.presentAgentSheet({
-        title: intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" }),
-        emptyText: emptyPickerText(false),
-        agents: providers.map((p) => ({
-          id: p.id, label: p.label, logo: providerLogoName(p.id) ?? undefined, enabled: canStartChat(p, operonModels),
-        })),
-      })
+      await NativeShell.presentAgentSheet(picker)
     } catch {
+      if (!nativePickerRequested.current) return
       nativePickerRequested.current = false
       setPickerOpen(true)
     }
@@ -304,11 +342,16 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       nativePickerRequested.current = false
       startChat(id)
     })
+    const dismiss = livePicker && NativeShell.addListener("agentSheetDismissed", () => {
+      nativePickerRequested.current = false
+    })
     return () => {
+      if (livePicker && nativePickerRequested.current) void NativeShell.dismissAgentSheet().catch(() => {})
       nativePickerRequested.current = false
       void handle.then((h) => h.remove()).catch(() => {})
+      if (dismiss) void dismiss.then(h => h.remove()).catch(() => {})
     }
-  }, [startChat])
+  }, [startChat, livePicker])
 
   const openChat = (id: string) => {
     setActiveTab(id)
@@ -344,13 +387,11 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     <MobileSheet
       open={pickerOpen}
       onClose={() => setPickerOpen(false)}
-      title={intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })}
+      title={pickerTitle}
     >
       {providers.length === 0 ? (
         <p className="px-2 py-6 text-center text-base text-muted-foreground/70">
-          {providersQuery.isPending || providersQuery.isFetching
-            ? <FormattedMessage id="mobile.chats.loadingAgents" defaultMessage="Loading agents…" />
-            : emptyPickerText(providersQuery.isError)}
+          {pickerEmptyText}
         </p>
       ) : (
         <div className="space-y-0.5">
@@ -364,8 +405,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
             >
               <ProviderIcon id={provider.id} size={18} />
               {provider.label}
-              {provider.id === OPERON_PROVIDER_ID && needsModels && !operonModels?.models?.length &&
-                (operonModelsQuery.isFetching || operonModels?.modelsPending) && <Loader2 className="size-4 animate-spin" />}
+              {provider.id === OPERON_PROVIDER_ID && modelsLoading && <Loader2 className="size-4 animate-spin" />}
             </button>
           ))}
         </div>
@@ -486,41 +526,28 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
         >
           {specId != null ? <MobileSpecChatsList key={specId} specId={specId} onOpenChat={onOpenSpecChat} /> : <>
           {liveTabs.map((tab) => (
-            <button
+            <MobileConversationRow
               key={tab.id}
-              type="button"
+              className="w-full px-3 hover:bg-row-hover"
               onClick={() => openChat(tab.id)}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-row-hover"
-              )}
-            >
-              <AgentAvatar provider={tab.providerId} size="sm" />
-              <span className="truncate text-base text-foreground/85">{tab.title}</span>
-              {tab.chatId != null && isRunning({ nodeId: tab.nodeId, chatId: tab.chatId }) && (
-                <Loader2 className="ml-auto size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />
-              )}
-            </button>
+              icon={<AgentAvatar provider={tab.providerId} size="lg" />}
+              label={tab.title}
+              subtitle={subtitle(tab.id, { ...tab, model: tab.options?.modelId })}
+              running={tab.chatId != null && isRunning({ nodeId: tab.nodeId, chatId: tab.chatId })}
+            />
           ))}
 
           {history.map((item) => (
-            <button
+            <MobileConversationRow
               key={item.id}
-              type="button"
+              className="w-full px-3 hover:bg-row-hover"
               onClick={() => openHistory(item)}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-row-hover"
-              )}
-            >
-              <AgentAvatar provider={item.providerId} size="sm" />
-              <span className="truncate text-base text-foreground/85">{item.title}</span>
-              {isRunning({ nodeId, chatId: item.id }) ? (
-                <Loader2 className="ml-auto size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />
-              ) : (
-                <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground/60">
-                  {formatRelativeTime(intl, item.updatedAt)}
-                </span>
-              )}
-            </button>
+              icon={<AgentAvatar provider={item.providerId} size="lg" />}
+              label={item.title}
+              subtitle={subtitle(historyTabIds.get(item.id) ?? chatTabId({ nodeId, chatId: item.id }), item)}
+              running={isRunning({ nodeId, chatId: item.id })}
+              updatedAt={item.updatedAt}
+            />
           ))}
 
           {loadingMore && (

@@ -12,6 +12,7 @@ import { appCatalog } from '@/lib/mcp-app-queries'
 import { useEditorStore } from '@/stores/editor-store'
 import { useTabsStore } from '@/stores/tabs-store'
 import { MessageResponse } from './message'
+import type { UiProgram } from '@shared/ui-program'
 import { Reasoning, ReasoningContent } from './reasoning'
 
 let root: Root
@@ -39,6 +40,62 @@ afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
 })
+
+test('activates only a matching program and preserves local state through streaming and remounts', async () => {
+  const fallback = '<metric label="Count" value="Default"/>'
+  const body = fence + 'ui\n<title>First</title>\n' + fence + '\n\n' + fence + 'ui\n' + fallback + '\n' + fence
+  const id = crypto.randomUUID()
+  const program = (revision: number): UiProgram => ({
+    id, revision, ordinal: 1, fallback,
+    program: `const reply = (useState, h) => {
+      const [n, set] = useState(3)
+      return h("col", null, h("slider", {label:"Runners", min:1, max:12, value:n, onChange:set})
+        ${revision === 1 ? '' : ',h("text", null, n * 2, " tasks"), h("button", {onClick:()=>set(3)}, "Reset")'})
+    }`,
+  })
+  const render = (block?: UiProgram, key = 0) => act(async () => {
+    const done = block?.revision === 2
+    root.render(<MessageResponse key={key} mode="streaming" isAnimating={!done} uiPrograms={block && [block]}>
+      {done ? body + '\n\nAfter' : body}
+    </MessageResponse>)
+  })
+  const slider = () => container.querySelector<HTMLInputElement>('input[type=range]')
+  const waitForText = async (text: string) => {
+    // Worker messages can arrive between Vitest's polling intervals. Keep
+    // React inside act until the resulting frame has actually been painted.
+    const end = performance.now() + 5500
+    while (!container.textContent?.includes(text) && performance.now() < end) {
+      await act(async () => { await new Promise(requestAnimationFrame) })
+    }
+    expect(container.textContent).toContain(text)
+  }
+  await render()
+  await waitForText('Default')
+  expect(slider()).toBeNull()
+  await render({ ...program(1), ordinal: 0 })
+  expect(slider()).toBeNull()
+  await render(program(1))
+  await waitForText('Runners3')
+  expect(slider()?.value).toBe('3')
+  expect(slider()?.closest('.ph-no-capture')).not.toBeNull()
+  act(() => {
+    slider()!.value = '7'
+    slider()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await waitForText('Runners7')
+  await render(program(2))
+  await waitForText('14 tasks')
+  expect(container.textContent).toContain('After')
+  expect(slider()?.value).toBe('7')
+  await render(program(2), 1)
+  await waitForText('14 tasks')
+  act(() => container.querySelector<HTMLButtonElement>('[data-ui-block] button')!.click())
+  await waitForText('6 tasks')
+  await render(undefined, 1)
+  expect(slider()).toBeNull()
+  expect(container.textContent).toContain('Default')
+  expect(container.querySelector('.ph-no-capture')).toBeNull()
+}, 15000)
 
 test('defers distant blocks of a long reply without remounting prose or moving the chat tail', async () => {
   container.style.cssText = 'height: 300px; overflow: auto; width: 360px'

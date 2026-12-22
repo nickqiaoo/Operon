@@ -4,6 +4,7 @@
 // turn finishing or a task status change must not fail because the inbox did).
 
 import type { NotificationStorageAdapter } from '../storage/interface.js'
+import { notificationIcon, type NotificationBot } from '../../../shared/notification-sender.js'
 import type { NotificationKind, NotificationSeverity, NotifyInput } from '../types/notification.js'
 import type { TaskStatus } from '../types/task.js'
 import { emitInboxEvent } from './channel-bus.js'
@@ -14,7 +15,7 @@ import { relayPush } from './push-relay.js'
  * Record (or coalesce) a notification and broadcast it to all connected inbox
  * streams. Same sourceKey → updates the existing live row and re-unreads it.
  */
-export function notify(storage: NotificationStorageAdapter, input: NotifyInput): void {
+export function notify(storage: NotificationStorageAdapter & { getAgent?(id: number): NotificationBot | null }, input: NotifyInput): void {
   // A turn that finished in front of the user is not news. Skipped rather than
   // written as read: otherwise every conversation still piles into the list.
   if ((input.kind === 'bot_message' || input.kind === 'chat_complete' || input.kind === 'task_reply') && input.chatId != null && isChatBeingViewed(input.chatId)) {
@@ -31,6 +32,7 @@ export function notify(storage: NotificationStorageAdapter, input: NotifyInput):
         severity: notification.severity,
         sourceKey: notification.sourceKey,
         title: notification.title,
+        icon: input.icon ?? (input.agentId != null ? notificationIcon(storage.getAgent?.(input.agentId) ?? undefined) : undefined),
         body: notification.body ?? undefined,
         chatId: notification.chatId ?? undefined,
         taskId: notification.taskId ?? undefined,

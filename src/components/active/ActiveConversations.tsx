@@ -16,7 +16,8 @@ import { chatHistoryKeys, useChatHistoryList, useRecentChats } from "@/lib/chat-
 import { formatRelativeTime } from "@/lib/format"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { useInboxUnread } from "@/lib/inbox-queries"
-import { useLogicalProjects } from "@/lib/coordinator-queries"
+import { botOfHomeChat, useLogicalProjects } from "@/lib/coordinator-queries"
+import { providerLogoSrc } from "@/lib/provider-logos"
 import {
   activeAttentionCounts,
   buildActiveEntries,
@@ -199,25 +200,29 @@ const STATUS_DOT: Partial<Record<ActiveGroup, string>> = {
 
 function MessageAvatar({ botId, nodeId }: { botId: number; nodeId?: string }) {
   const { bot } = useBot(botId, nodeId)
-  return <BotAvatar bot={bot ?? { id: botId }} className="size-4" />
+  return <BotAvatar bot={bot ?? { id: botId }} className="size-full" />
 }
 
 /** The agent the conversation runs on, with whose turn it is as a dot on its corner. */
-export function AgentIcon({ providerId, group, entry, ringClassName = "ring-sidebar" }: {
+export function AgentIcon({ providerId, group, entry, size = 14, ringClassName = "ring-sidebar" }: {
   providerId?: string
   group: ActiveGroup | null
   entry?: ActiveEntry
+  size?: number
   /** The dot's ring: the color of the surface the icon sits on. */
   ringClassName?: string
 }) {
   const dot = group ? STATUS_DOT[group] : undefined
+  // A just-opened home can already be streaming before its status event arrives.
+  const botId = entry?.botId ?? (entry?.tab && !entry.nodeId && !entry.fromHistory && entry.chatId != null
+    ? botOfHomeChat(entry.chatId) : undefined)
   return (
-    <span className="relative flex size-4 shrink-0 items-center justify-center">
-      {(entry?.notification?.kind === "bot_message" || entry?.notification?.kind === "chat_needs_input") && entry.notification.agentId != null
-        ? <MessageAvatar botId={entry.notification.agentId} nodeId={entry.nodeId} />
-        : providerId
-        ? <ProviderIcon id={providerId} size={14} />
-        : <MessageSquare className="size-3.5 text-muted-foreground" strokeWidth={1.75} />}
+    <span className="relative flex shrink-0 items-center justify-center" style={{ width: size + 2, height: size + 2 }}>
+      {botId != null
+        ? <MessageAvatar botId={botId} nodeId={entry?.nodeId} />
+        : providerId && providerLogoSrc(providerId)
+        ? <ProviderIcon id={providerId} size={size} />
+        : <MessageSquare size={size} className="text-muted-foreground" strokeWidth={1.75} />}
       {dot && <span className={cn("absolute -bottom-0.5 -right-0.5 size-[7px] rounded-full ring-2", ringClassName, dot)} />}
     </span>
   )
@@ -436,7 +441,7 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
     if (covered.has(chat.id)) continue
     covered.add(chat.id)
     byDay[dayGroupOf(chat.updatedAt, now)].push({
-      key: `chat:${chat.id}`, group: "recent", chatId: chat.id, title: chat.title, providerId: chat.providerId,
+      key: `chat:${chat.id}`, group: "recent", chatId: chat.id, title: chat.title, providerId: chat.providerId, botId: chat.botId,
       workspaceId: chat.workspaceId ?? null, projectId: null, at: chat.updatedAt, machine: local?.machine,
     })
   }

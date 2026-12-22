@@ -112,10 +112,10 @@ export class ChromeNativeHost {
     const dir = this.opts.socketDir ?? backendSocketDir();
     const id = randomId();
     this.socketPath = this.opts.socketPath ?? (this.opts.socketDir ? path.join(dir, `${id}.sock`) : backendSocketPath(id));
-    // The client discovers backends by reading this directory, so it has to exist.
-    await fs.promises.mkdir(path.dirname(this.socketPath), { recursive: true, mode: 0o700 });
-    // A killed process leaves its socket file behind, and the leftover would EADDRINUSE us.
-    await fs.promises.rm(this.socketPath, { force: true });
+    if (process.platform !== "win32") {
+      await fs.promises.mkdir(path.dirname(this.socketPath), { recursive: true, mode: 0o700 });
+      await fs.promises.rm(this.socketPath, { force: true });
+    }
 
     this.stdin.on("data", (chunk: Buffer) => this.onExtensionData(chunk));
     this.stdin.on("end", () => this.onExtensionEnd());
@@ -139,7 +139,7 @@ export class ChromeNativeHost {
         resolve();
       });
     });
-    await fs.promises.chmod(this.socketPath, 0o600);
+    if (process.platform !== "win32") await fs.promises.chmod(this.socketPath, 0o600);
     // Deliberately not awaited: we are reachable now, and nothing about being discoverable
     // should wait on a scan of someone else's litter.
     void this.sweepStaleSockets();
@@ -188,7 +188,7 @@ export class ChromeNativeHost {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
     if (this.socketPath) {
-      await fs.promises.rm(this.socketPath, { force: true }).catch(() => {});
+      if (process.platform !== "win32") await fs.promises.rm(this.socketPath, { force: true }).catch(() => {});
     }
   }
 

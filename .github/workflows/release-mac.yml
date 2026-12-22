@@ -1,6 +1,6 @@
-name: Release macOS
+name: Release desktop
 
-# Builds, signs and notarizes both macOS architectures in parallel, one runner each.
+# Build both signed macOS architectures, Windows, Linux and the headless node in parallel.
 #
 # Protected main accepts up-to-date PRs after all four test suites pass.
 on:
@@ -242,9 +242,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  desktop:
+    name: Native packages
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      release_version: ${{ needs.version.outputs.version }}
+    secrets:
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
   publish:
     name: Publish
-    needs: [version, build, node-package]
+    needs: [version, build, desktop, node-package]
     if: needs.version.outputs.version != ''
     permissions:
       contents: write

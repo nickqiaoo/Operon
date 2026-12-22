@@ -217,7 +217,13 @@ export class CuaDriverBackend implements ComputerUseBackend {
   private async listCuaApps(): Promise<CuaApp[]> {
     const result = await this.call("list_apps", {});
     const apps = result.structuredContent?.apps;
-    return Array.isArray(apps) ? (apps as CuaApp[]) : [];
+    if (!Array.isArray(apps)) return [];
+    // Loose Windows executables and Linux processes without a desktop
+    // entry have no installed identity. Allow session approval by PID only.
+    return (apps as CuaApp[]).map(app =>
+      process.platform !== "darwin" && !app.bundle_id && app.pid
+        ? { ...app, bundle_id: `process:${app.pid}:${app.name ?? ""}` }
+        : app);
   }
 
   private static matchesQuery(app: CuaApp, query: string): boolean {
@@ -476,7 +482,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     // No built-in block list: every app goes through the normal approval flow
     // (ask, or the user's own allow / block rules).
     return {
-      allowPersistentApproval: true,
+      allowPersistentApproval: !bundleIdentifier.startsWith("process:"),
       decision: "allowed",
       target: {
         appPath: match?.launch_path ?? bundleIdentifier,

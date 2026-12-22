@@ -14,6 +14,13 @@ const classOf = (html: string, marker: string) => {
 }
 
 describe('ui block in a reply', () => {
+  it('renders only the readable default without a matching program, even for a pasted example', () => {
+    const html = render(UI_GUIDE_EXAMPLES.interaction[0])
+    expect(html).toContain('24 min')
+    expect(html).not.toMatch(/<button|<input|onChange|useState|setRunners|Reset inputs/)
+    expect(render('<button onClick="0:onClick">Send</button>')).not.toContain('<button')
+  })
+
   it('draws building blocks, not their source', () => {
     const html = render(diagram)
     expect(html).toContain('data-ui-block')

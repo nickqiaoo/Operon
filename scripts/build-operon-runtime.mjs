@@ -17,6 +17,7 @@ if (typeof injectedModule.source !== "string") {
 }
 
 await Promise.all([
+  "wsl-mcp-stdio.js",
   "browser-client.js",
   "computer-use-client.js",
   "node-repl-kernel.js",
@@ -50,6 +51,7 @@ const result = await build({
   absWorkingDir: root,
   bundle: true,
   entryPoints: {
+    ...(process.platform === "win32" ? { "wsl-mcp-stdio": "scripts/wsl-mcp-stdio.mjs" } : {}),
     "browser-client": "packages/browser-use/sdk/runtime.ts",
     "computer-use-client": "packages/computer-use/runtime.ts",
     "node-repl-kernel": "packages/computer-use/kernel/entry.ts",

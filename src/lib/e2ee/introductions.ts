@@ -7,6 +7,9 @@ import {
 import { remoteTransport, requestVia } from '../api-client'
 import { getRouteMode, isAccountless, rememberLocalMachine, saveDirectAddress } from '../remote-route'
 import { getRemotePairing, removeRemotePairing, saveRemotePairing } from './device-store'
+import { lanOrigin } from '@shared/lan'
+import { pairingLan, saveLanInfo } from '../lan-route'
+import { lanFetch } from '../lan-transport'
 
 // The QR-approved machine vouches for the device ID and forwards a fresh
 // public key. Only the phone and its target can complete the second hop.
@@ -24,8 +27,9 @@ async function introduce(source: StoredRemotePairing, target: string, signal: Ab
   const offer = await requestVia<DeviceIntroduction>(remoteTransport(source.nodeId), '/e2ee/introductions', {
     method: 'POST', signal, body: JSON.stringify({ target, publicKey, directOnly }),
   })
-  if (offer.nodeId !== target || !offer.pairingId.startsWith('intro:') || !offer.desktopId ||
-      (directOnly && !isPhoneDirectAddress(offer.direct))) return false
+  if (offer.nodeId !== target || !offer.pairingId.startsWith('intro:') || !offer.desktopId) return false
+  const lan = getRouteMode(target) === 'broker' ? null : await pairingLan(target, offer.lan, signal)
+  if (directOnly && !lan && !isPhoneDirectAddress(offer.direct)) return false
   const peer = base64ToBytes(offer.nodePublicKey)
   const key = deviceIntroductionKey(keys.privateKey, peer, offer.pairingId, target, source.deviceId)
   const pairing: StoredRemotePairing = {
@@ -35,18 +39,21 @@ async function introduce(source: StoredRemotePairing, target: string, signal: Ab
     keyId: fingerprintPublicKey(keys.publicKey), pairedAt: Date.now(), introducedBy: source.nodeId,
   }
   await saveRemotePairing({ ...pairing, nodeId: draftId })
-  const base = directOnly ? `${offer.direct}/api` : await remoteTransport(target).baseUrl()
+  const base = lan ? lanOrigin(lan) + '/api' : directOnly ? `${offer.direct}/api` : await remoteTransport(target).baseUrl()
   const envelope = seal(new Uint8Array(), key, pairingAad(offer.pairingId, 'claim'))
-  const result = await fetch(`${base}/e2ee/pair/claim`, {
+  const init: RequestInit = {
     method: 'POST', signal, redirect: 'error',
     headers: { 'content-type': 'application/json', [PAIRING_HEADER]: REMOTE_E2EE_VERSION },
     body: JSON.stringify({ pairingId: offer.pairingId, envelope }),
-  })
+  }
+  const url = `${base}/e2ee/pair/claim`
+  const result = lan ? await lanFetch(lan, new Request(url, init)) : await fetch(url, init)
   if (!result.ok) return false
   const confirmation = open(decodeEnvelope(await result.text()), key, pairingAad(offer.pairingId, 'status-response'))
   if (new TextDecoder().decode(confirmation) !== offer.desktopId || signal.aborted || await getRemotePairing(target)) return false
   await saveRemotePairing(pairing)
   if (offer.direct) saveDirectAddress(target, offer.direct)
+  if (offer.lan) saveLanInfo(target, offer.lan)
   if (isAccountless()) rememberLocalMachine({ nodeId: target, label: offer.desktopName })
   await removeRemotePairing(draftId)
   return true

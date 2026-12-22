@@ -2,7 +2,8 @@ import { isUnattendedWorker } from '../coordinator/role.js'
 import { lstatSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { recordChanges } from '../coordinator/delivery.js'
-import { botNotificationText, withBotClock } from '../coordinator/bot-prompts.js'
+import { botNotificationText, botReplyText, notificationIcon } from '../../../../shared/notification-sender.js'
+import { withBotClock } from '../coordinator/bot-prompts.js'
 import { withReports, type Delivery } from '../coordinator/inbox.js'
 import { heartbeatMessage } from '../coordinator/heartbeat-result.js'
 import { coordinatorInbox, coordinatorLifecycle } from '../coordinator/lifecycle.js'
@@ -12,6 +13,7 @@ import {
 } from '../coordinator/turn.js'
 import type { ReportSource } from '../../storage/coordinator-wakes.js'
 import { withStandingAgentInstructions } from './agent-prompts.js'
+import { rememberSessionCli } from '../cli-path-config.js'
 import { COORDINATOR_DISABLED_TOOLS, FILE_TOOLS, type HostSessionOptions } from './session-options.js'
 import { parseSessionState, planSession, recentConversation, scopedSessionOwner, sessionState, withContextNotice, withRecentConversation, type HandoffSource } from '../coordinator/session.js'
 import { HANDOFF_TOOL, providerLabel, withHandoffContext, withHandoffStep, writeHandoff, type HandoffResult } from '../coordinator/handoff.js'
@@ -46,7 +48,7 @@ import type {
   StartChatOptions,
 } from './types.js'
 import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
-import { extractAssistantText, replySnippet, latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments } from './message-utils.js'
+import { replySnippet, latestUserInput, mergeConsecutiveSameRole, normalizeUiMessagesFileAttachments, withoutUiPrograms } from './message-utils.js'
 import {
   resolveProviderId,
   findLatestUserMessage,
@@ -352,7 +354,8 @@ async function startChat(
   const session = await sessionManager.getOrCreate(chatId, providerId, sessionOptions)
   const request = sessionManager.startRequest(chatId, requestId)
   const saveSessionId = createSessionIdSaver(chatId, chatRecord.sessionId,
-    () => sessionManager.get(chatId) === session && session.activeRequest === request)
+    () => sessionManager.get(chatId) === session && session.activeRequest === request,
+    id => { if (session.cliPath) rememberSessionCli(providerId, id, session.cliPath) })
   saveSessionId(session.runtime.id)
 
   if (clientSignal) {
@@ -364,7 +367,7 @@ async function startChat(
   // Every provider keeps its own session history (Operon's own `custom` agent
   // included), so a turn hands the runtime only its latest user message.
   const messages = normalizedMessages.length > 0
-    ? mergeConsecutiveSameRole(await convertToModelMessages(normalizedMessages))
+    ? mergeConsecutiveSameRole(await convertToModelMessages(withoutUiPrograms(normalizedMessages)))
     : []
   const checkpointMessageUid = await captureCheckpointIfNeeded({
     chatId,
@@ -563,12 +566,13 @@ async function startChat(
       if (pendingReport && resultMessage && !turnError && delivery && store && profile?.owner.kind === 'bot') {
         for (const chunk of pendingReport.chunks()) stream.publish(chunk)
         const storage = getNotificationStorage()
-        const text = extractAssistantText(resultMessage)
+        const text = botReplyText(resultMessage)
         if (storage && text) {
           const urgent = delivery.batch.some(w => w.report.worker === 'heartbeat' && w.report.urgent)
+          const bot = store.storage.getAgent(profile.owner.botId)
           notify(storage, {
             kind: 'bot_message', severity: 'info', chatId, agentId: profile.owner.botId, sourceKey: `chat:${chatId}`,
-            title: store.storage.getAgent(profile.owner.botId)?.name || 'Bot',
+            title: bot?.name || 'Bot', icon: notificationIcon(bot ?? undefined),
             body: botNotificationText(text), push: urgent || !quietUntil(store, chatId),
           })
         }
@@ -926,11 +930,14 @@ export function notifyChatReply(turn: ChatTurnFinished, workspaceId?: number, ba
   const store = getChatStorage()?.coordinators
   const owner = store?.owner(chatId)
   const sourceKey = `chat:${chatId}`
-  if (owner?.kind === 'bot') {
-    const text = turn.status === 'completed' && message && extractAssistantText(message)
+  const botId = owner?.kind === 'bot' ? owner.botId : meta?.botId
+  if (botId != null) {
+    const text = turn.status === 'completed' && botReplyText(message)
     if (text) notify(storage, {
-      kind: 'bot_message', severity: 'info', sourceKey, chatId, agentId: owner.botId,
-      title: store?.storage.getAgent(owner.botId)?.name || 'Bot',
+      // An activity still opens its own chat. Only a home reply routes to the Bot page.
+      kind: owner?.kind === 'bot' ? 'bot_message' : 'chat_complete',
+      severity: 'info', sourceKey, chatId, agentId: botId, workspaceId,
+      title: store?.storage.getAgent(botId)?.name || 'Bot',
       body: botNotificationText(text), push: false,
     })
     return

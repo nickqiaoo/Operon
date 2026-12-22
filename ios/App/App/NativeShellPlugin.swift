@@ -28,6 +28,8 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "setChatSwipeTarget", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finishChatSwipe", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "capturePage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "revealPage", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "configure", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "selectTab", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTabBarVisible", returnType: CAPPluginReturnPromise),
@@ -35,17 +37,21 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
         CAPPluginMethod(name: "presentContextSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentAgentSheet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateAgentSheet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "dismissAgentSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentPickerSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentInfoSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "presentInboxSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateInboxSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismissInboxSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "promptText", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
     ]
 
     /// The live inbox sheet, while one is up.
     private var inboxModel: InboxSheetModel?
     private var inboxDismisser: SheetDismisser?
+    private weak var agentSheet: AgentSheetModel?
 
     private var presenter: UIViewController? { bridge?.viewController?.parent }
 
@@ -71,6 +77,63 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
     private var swipeID: String?
     private var cover: UIView?
     private var foreground: UIView?
+
+    // Cover the old page, including both native bars, while WebKit commits
+    // the next route. Only the outgoing view needs a snapshot.
+    private var outgoingPage: UIView?
+
+    @objc func capturePage(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [self] in
+            guard !UIAccessibility.isReduceMotionEnabled, self.swipeID == nil,
+                  self.outgoingPage == nil, let host = self.presenter?.viewIfLoaded,
+                  let parent = host.superview, let snapshot = host.snapshotView(afterScreenUpdates: false) else {
+                call.resolve(["captured": false])
+                return
+            }
+            snapshot.frame = host.frame
+            parent.insertSubview(snapshot, aboveSubview: host)
+            self.outgoingPage = snapshot
+            call.resolve(["captured": true])
+            // Never leave a cover over the app if the web process reloads.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self, weak snapshot] in
+                if self?.outgoingPage === snapshot {
+                    snapshot?.removeFromSuperview()
+                    self?.outgoingPage = nil
+                }
+            }
+        }
+    }
+
+    @objc func revealPage(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            defer { call.resolve() }
+            guard let snapshot = self.outgoingPage else { return }
+            guard let host = self.presenter?.viewIfLoaded, let parent = host.superview,
+                  host.transform.isIdentity, snapshot.superview === parent, snapshot.bounds.size == host.bounds.size else {
+                snapshot.removeFromSuperview()
+                self.outgoingPage = nil
+                return
+            }
+            let push = call.getString("direction") == "push"
+            let width = host.bounds.width
+            if push { parent.insertSubview(snapshot, belowSubview: host) }
+            // Separate two light pages only while they overlap.
+            let shade = UIView(frame: host.frame)
+            shade.backgroundColor = .black
+            shade.alpha = push ? 0 : 0.075
+            parent.insertSubview(shade, belowSubview: push ? host : snapshot)
+            host.transform = CGAffineTransform(translationX: push ? width : -width * 0.24, y: 0)
+            UIView.animate(withDuration: 0.29, delay: 0, options: .curveEaseOut) {
+                host.transform = .identity
+                shade.alpha = push ? 0.075 : 0
+                snapshot.transform = CGAffineTransform(translationX: push ? -width * 0.24 : width, y: 0)
+            } completion: { _ in
+                shade.removeFromSuperview()
+                snapshot.removeFromSuperview()
+                self.outgoingPage = nil
+            }
+        }
+    }
 
     @objc func setChatSwipeTarget(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
@@ -113,7 +176,7 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
     public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIScreenEdgePanGestureRecognizer else { return true }
         let velocity = pan.velocity(in: pan.view)
-        return chatTarget != nil && swipeID == nil && presenter?.presentedViewController == nil &&
+        return chatTarget != nil && swipeID == nil && outgoingPage == nil && presenter?.presentedViewController == nil &&
             velocity.x > abs(velocity.y)
     }
 
@@ -201,7 +264,11 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
             shell.onTopBarHeightChanged = { height in
                 self?.notifyListeners("topBarLayout", data: ["height": height])
             }
-            call.resolve(["tabBarInset": shell.tabBarInset, "workbenchTabs": true, "nativeRootHeaders": true])
+            let inset: Bool
+            if #available(iOS 26.0, *) { inset = true } else { inset = false }
+            call.resolve(["tabBarInset": shell.tabBarInset, "workbenchTabs": true, "nativeRootHeaders": true,
+                          "features": ["insetSheets": inset, "liveAgentPicker": true,
+                                       "navigationSearch": true, "shareText": true, "pageTransition": true]])
         }
     }
 
@@ -299,28 +366,46 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
         }
     }
 
-    /// "New chat" agent picker as a system sheet; the pick arrives as
-    /// `agentPicked { id }`.
-    @objc func presentAgentSheet(_ call: CAPPluginCall) {
+    private func agentSheetState(_ call: CAPPluginCall) -> AgentSheetState {
         let title = call.getString("title") ?? "New chat"
         let emptyText = call.getString("emptyText") ?? "No agents available on this machine."
         let agents: [AgentSheetAgent] = (call.getArray("agents", JSObject.self) ?? []).compactMap { raw in
             guard let id = raw["id"] as? String, let label = raw["label"] as? String else { return nil }
-            return AgentSheetAgent(id: id, label: label, logo: raw["logo"] as? String, enabled: raw["enabled"] as? Bool ?? false)
+            return AgentSheetAgent(id: id, label: label, logo: raw["logo"] as? String,
+                                   enabled: raw["enabled"] as? Bool ?? false, loading: raw["loading"] as? Bool ?? false)
         }
+        return AgentSheetState(title: title, emptyText: emptyText, agents: agents)
+    }
+
+    @objc func presentAgentSheet(_ call: CAPPluginCall) {
+        let state = agentSheetState(call)
         DispatchQueue.main.async { [weak self] in
-            guard let presenter = self?.bridge?.viewController?.parent else {
-                call.reject("Native shell is not the root view controller")
+            guard let self, let presenter = self.presenter, presenter.presentedViewController == nil else {
+                call.reject("Native shell is not available to present the picker")
                 return
             }
+            let model = AgentSheetModel(state)
+            self.agentSheet = model
             AgentSheetView.present(
-                from: presenter,
-                title: title,
-                emptyText: emptyText,
-                agents: agents,
-                onPick: { id in self?.notifyListeners("agentPicked", data: ["id": id]) },
-                onDismiss: {}
+                from: presenter, model: model,
+                onPick: { [weak self] id in self?.notifyListeners("agentPicked", data: ["id": id]) },
+                onDismiss: { [weak self] in self?.notifyListeners("agentSheetDismissed", data: [:]) }
             )
+            call.resolve()
+        }
+    }
+
+    @objc func updateAgentSheet(_ call: CAPPluginCall) {
+        let state = agentSheetState(call)
+        DispatchQueue.main.async { [weak self] in
+            self?.agentSheet?.state = state
+            call.resolve()
+        }
+    }
+
+    @objc func dismissAgentSheet(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            self?.agentSheet?.dismisser.dismiss()
             call.resolve()
         }
     }
@@ -489,6 +574,31 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
                 call.resolve(["value": value.isEmpty ? NSNull() : value])
             })
             presenter.present(alert, animated: true)
+        }
+    }
+
+    @objc func shareText(_ call: CAPPluginCall) {
+        guard let text = call.getString("text"), !text.isEmpty else {
+            call.reject("No message to share")
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let presenter = self?.presenter, presenter.presentedViewController == nil else {
+                call.reject("Share sheet unavailable")
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController, let view = self?.bridge?.webView {
+                let x = CGFloat(min(1, max(0, call.getDouble("x") ?? 0.5))) * view.bounds.width
+                let y = CGFloat(min(1, max(0, call.getDouble("y") ?? 0.5))) * view.bounds.height
+                popover.sourceView = view
+                popover.sourceRect = CGRect(x: x - 10, y: y - 10, width: 20, height: 20)
+            }
+            sheet.completionWithItemsHandler = { _, _, _, error in
+                if let error { call.reject(error.localizedDescription) }
+                else { call.resolve() }
+            }
+            presenter.present(sheet, animated: true)
         }
     }
 

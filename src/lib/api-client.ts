@@ -310,8 +310,10 @@ export interface GitCommitEntry {
 
 interface ChatHistoryItem {
   id: number
+  botId?: number
   tp: string
   title: string
+  preview?: string
   updatedAt: number
   model?: string
   providerId?: string
@@ -698,7 +700,7 @@ export function createHttpClient(transport: ApiTransport) {
     if (opts?.before !== undefined) params.set('before', String(opts.before))
     if (held?.size) params.set('known', [...held.keys()].join(','))
     const qs = params.toString() ? `?${params.toString()}` : ''
-    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef; workspaceId?: number | null; workspaceRemoved?: boolean; parentChat?: { chatId: number; botWorker?: boolean; title: string; workspaceId: number | null; providerId: string | null } }>(
+    const { digests, ...page } = await request<{ messages: Array<UIMessage | null>; digests?: string[]; bot?: import('@shared/notification-sender').NotificationBot; model?: string; providerId?: string; thinkingLevel?: string; modeId?: string; total?: number; hasMore?: boolean; nextCursor?: number; updatedAt?: number; sshEnvironment?: SshEnvironmentRef; workspaceId?: number | null; workspaceRemoved?: boolean; parentChat?: { chatId: number; botWorker?: boolean; title: string; workspaceId: number | null; providerId: string | null } }>(
       `/chat-history/${chatId}${qs}`
     )
     const messages = page.messages.flatMap((message, i) => message ?? held?.get(digests?.[i] ?? '') ?? [])
@@ -743,13 +745,14 @@ export function createHttpClient(transport: ApiTransport) {
   function chatHistoryList(
     workspaceId?: number,
     tp?: string,
-    paging?: { limit?: number; offset?: number },
+    paging?: { limit?: number; offset?: number; preview?: boolean },
   ) {
     const searchParams = new URLSearchParams()
     if (workspaceId !== undefined) searchParams.set('workspaceId', String(workspaceId))
     if (tp) searchParams.set('tp', tp)
     if (paging?.limit !== undefined) searchParams.set('limit', String(paging.limit))
     if (paging?.offset) searchParams.set('offset', String(paging.offset))
+    if (paging?.preview) searchParams.set('preview', '1')
     const params = searchParams.toString() ? `?${searchParams.toString()}` : ''
     return request<ChatHistoryItem[]>(`/chat-history${params}`)
   }

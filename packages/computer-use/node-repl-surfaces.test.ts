@@ -31,7 +31,7 @@ describe("the js description follows the enabled surfaces", () => {
   it("a browser-only session is not told how to get an app", () => {
     const description = buildNodeReplToolDescription(["browser"]);
     expect(description).toContain('createBrowserTab("iab"');
-    expect(description).toContain("Control of Mac apps is disabled");
+    expect(description).toContain("Control of desktop apps is disabled");
     expect(description).not.toContain("let app = await cua.getApp");
   });
 

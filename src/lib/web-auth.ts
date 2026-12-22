@@ -161,6 +161,8 @@ export function getAccessToken(): string | null {
 }
 
 function setToken(t: string): void {
+  const previous = getUserId()
+  if (previous && previous !== decode(t)?.sub) clearSelectedNode()
   localStorage.setItem(TOKEN_KEY, t)
 }
 
@@ -335,8 +337,10 @@ async function runRefresh(): Promise<string | null> {
   if (!res.ok) {
     // A rejected refresh session is terminal — drop the stored credential too,
     // or every later attempt replays the same dead token.
-    clearToken()
-    if (isNativeApp() && res.status === 401) await secureRemove(NATIVE_REFRESH_KEY)
+    if (res.status === 401 || res.status === 403) {
+      clearToken()
+      if (isNativeApp()) await secureRemove(NATIVE_REFRESH_KEY)
+    }
     return null
   }
   const data = (await res.json()) as { access?: string; refresh?: string }
@@ -671,7 +675,7 @@ export function installFetchAuthInterceptor(): void {
       await notifyIfDirectUnreachable(url, res)
       return res
     }
-    if (!BROKER || !url.startsWith(BROKER)) return orig(input, init)
+    if (!BROKER || !url.startsWith(`${BROKER}/`)) return orig(input, init)
 
     const isRefresh = url.startsWith(`${BROKER}/auth/refresh`)
     const isToken = url.startsWith(`${BROKER}/auth/token`)
@@ -679,22 +683,22 @@ export function installFetchAuthInterceptor(): void {
     const usesRefreshCookie = isRefresh || isToken || isLogout
     const shouldAttachBearer = !usesRefreshCookie
 
-    let token = getAccessToken()
-    if (shouldAttachBearer && shouldRefreshAccessToken(token)) {
-      token = await refreshAccessToken()
+    // Resolve credentials only after routing. Local requests must work with
+    // no Internet, including when the account's access token has expired.
+    let throughBroker = false
+    const send: typeof fetch = async (target, options) => {
+      const request = new Request(target, options)
+      if (request.url !== new URL(url).href) return orig(request)
+      throughBroker = true
+      let token = getAccessToken()
+      if (shouldAttachBearer && shouldRefreshAccessToken(token)) token = await refreshAccessToken()
+      if (shouldAttachBearer && token && !request.headers.has('authorization')) {
+        request.headers.set('authorization', `Bearer ${token}`)
+      }
+      return orig(request)
     }
-
-    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
-    if (shouldAttachBearer && token && !headers.has('authorization')) {
-      headers.set('authorization', `Bearer ${token}`)
-    }
-    const requestInit = {
-      ...init,
-      headers,
-      credentials: usesRefreshCookie ? 'include' : init?.credentials,
-    } satisfies RequestInit
-
-    const res = await secureBrokerFetch(orig, input, requestInit)
+    const res = await secureBrokerFetch(send, input, usesRefreshCookie ? { ...init, credentials: 'include' } : init)
+    if (!throughBroker) return res
     await notifyIfNodeOffline(url, res)
     if (res.status !== 401 || !shouldAttachBearer || !canRetryWithFreshToken(input, init)) {
       return res
@@ -725,7 +729,7 @@ export function brokerNodeIdOf(url: string): string | null {
   }
 }
 
-/** Without an account, the selected machine not answering over Tailscale is what offline means. */
+/** Without an account, the selected machine is offline when all direct routes fail. */
 async function notifyIfDirectUnreachable(url: string, res: Response): Promise<void> {
   if (res.status !== 503 || brokerNodeIdOf(url) !== getSelectedNodeId()) return
   const body = asRecord(await res.clone().json().catch(() => null))

@@ -47,9 +47,10 @@ import { fileCitationsToText } from '@/lib/file-citation'
 import { ChildrenSection } from './ChildrenSection'
 import type { BackgroundTaskSummary } from '@shared/background-tasks'
 import { useEditorStore } from '@/stores/editor-store'
-import { hasNativeTabBar } from '@/lib/native'
+import { hasNativeTabBar, nativePlatform } from '@/lib/native'
 import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useMobileBackBarOffset } from '@/components/mobile/MobileHeader'
+import { MobileSheet } from '@/components/mobile/MobileSheet'
 import type { PeerMemberDTO, PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from '@/types/peers'
 import * as agent from './agentControl'
 import { CARD, IconButton, INDENT, ROW, ROWS, RowStatus, Section, type RowState } from './session-panel-parts'
@@ -84,8 +85,8 @@ interface AgentPanelProps {
   onUseSkill?: (skill: OperonSkillDTO) => void
   /**
    * `inline` (desktop): a column of cards the chat makes room for, toggled from the
-   * chat's top-right button. `overlay` (phone): a full-screen page sliding in over
-   * the chat, closed by the shell's back button (or its own close in a browser).
+   * chat's top-right button. `overlay` uses a floating sheet on iOS and a
+   * full-screen inspector in the other phone shells.
    */
   variant?: 'inline' | 'overlay'
   /**
@@ -176,9 +177,10 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   /** The panel's second layer: a skill read out in full. `null` = the list. */
   const [skillDetail, setSkillDetail] = useState<OperonSkillDTO | null>(null)
   const overlay = variant === 'overlay'
+  const sheet = overlay && nativePlatform() === 'ios'
   // On the phone the native back button (iOS bar, Android key) steps out of a
   // skill, then out of the panel, before it leaves the conversation.
-  useBackHandler(open && live && overlay, () => (skillDetail ? setSkillDetail(null) : onClose()))
+  useBackHandler(open && live && overlay && !sheet, () => (skillDetail ? setSkillDetail(null) : onClose()))
   const overlayTop = useMobileBackBarOffset()
 
   // Mount immediately on open; on close, defer the unmount until the exit finishes.
@@ -194,23 +196,24 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
 
   // Slide to on-screen one frame after mounting; slide off-screen as soon as we close.
   useEffect(() => {
+    if (sheet) return
     if (open && render) {
       const id = requestAnimationFrame(() => setActive(true))
       return () => cancelAnimationFrame(id)
     }
     if (!open) setActive(false)
-  }, [open, render])
+  }, [open, render, sheet])
 
   // Close on Escape while open.
   useEffect(() => {
-    if (!open || !live) return
+    if (!open || !live || sheet) return
     const onKey = (e: KeyboardEvent) => {
       // Already handled (the composer stopping a reply, a menu closing): not ours.
       if (e.key === 'Escape' && !e.defaultPrevented) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, live, onClose])
+  }, [open, live, onClose, sheet])
 
   // Fetching lives up here rather than per-section so the summary strip, the
   // single refresh control and the no-session check all see the same data.
@@ -287,16 +290,18 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
 
   if (!render) return null
 
+  const refreshLabel = intl.formatMessage({ id: 'editor.session.refresh', defaultMessage: 'Refresh session state' })
+  const RefreshIcon = refreshing ? Loader2 : RefreshCw
   const overview = (
     // The overview card replaces the old title bar + summary strip: what the session
     // is and whether anything is wrong, readable without expanding a thing.
-    <section className={cn(CARD, 'shrink-0 px-3 py-2.5')}>
+    <section className={cn(CARD, 'shrink-0 px-3 py-2.5', sheet && 'px-3.5 py-3')}>
       {/* No icon: the top-bar button that opened it already says what this is. */}
-      <div className="flex items-center gap-2">
+      {!sheet && <div className="flex items-center gap-2">
         <span className="flex-1 text-[13px] font-semibold tracking-tight"><FormattedMessage id="editor.session.title" defaultMessage="Session" /></span>
         {!noSession && !skillDetail && (
-          <IconButton onClick={reloadAll} disabled={refreshing} label={intl.formatMessage({ id: 'editor.session.refresh', defaultMessage: 'Refresh session state' })}>
-            {refreshing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          <IconButton onClick={reloadAll} disabled={refreshing} label={refreshLabel}>
+            <RefreshIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
           </IconButton>
         )}
         {/* Inline, the top-bar button closes it; in the apps the shell's back does.
@@ -306,11 +311,11 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
             <X className="h-4 w-4" />
           </IconButton>
         )}
-      </div>
+      </div>}
       {/* Workspace facts first: they hold before the first message, too. */}
-      <SessionFactRows cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} parentChat={facts?.parentChat} />
+      <SessionFactRows sheet={sheet} cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} parentChat={facts?.parentChat} />
       {noSession ? (
-        <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+        <div className={cn("mt-1 text-[11px] leading-relaxed text-muted-foreground", sheet && "mt-3 text-[13px] leading-5")}>
           <div className="font-medium text-foreground/80"><FormattedMessage id="editor.session.none" defaultMessage="No active session" /></div>
           <FormattedMessage
             id="editor.session.noneHint"
@@ -359,7 +364,9 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
     </section>
   )
 
-  const agentsSection = !skillDetail && childAgents.length > 0 ? (
+  // Preserve the list's open sections and scroll position beneath the skill.
+  const showList = sheet || !skillDetail
+  const agentsSection = showList && childAgents.length > 0 ? (
     <ChildrenSection key={`agents:${sessionKey}`} chatId={id} agents={childAgents} />
   ) : null
 
@@ -376,14 +383,22 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
       <div className="px-3 pb-3">{content}</div>
     </section>
   )
-  const contextCards = !skillDetail ? usageCards.filter((c) => c.key === 'context') : EMPTY_USAGE_CARDS
-  const quotaCards = !skillDetail ? usageCards.filter((c) => c.key !== 'context') : EMPTY_USAGE_CARDS
+  const contextCards = showList ? usageCards.filter((c) => c.key === 'context') : EMPTY_USAGE_CARDS
+  const quotaCards = showList ? usageCards.filter((c) => c.key !== 'context') : EMPTY_USAGE_CARDS
+  const detail = skillDetail && <SkillDetail
+    skill={skillDetail}
+    onBack={sheet ? undefined : () => setSkillDetail(null)}
+    onUse={() => {
+      onUseSkill?.(skillDetail)
+      setSkillDetail(null)
+    }}
+  />
 
   const cards = (
     <>
       {overview}
       {contextCards.map(renderUsageCard)}
-      {!skillDetail && (
+      {showList && (
         <>
           {providerId === 'claude-code' && claudeTasks.length > 0 && (
             <ClaudeTasksSection key={`tasks:${sessionKey}`} chatId={id} providerId={providerId} tasks={claudeTasks} />
@@ -394,17 +409,10 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         </>
       )}
       {quotaCards.map(renderUsageCard)}
-      {skillDetail ? (
+      {!showList ? (
         // The skill's file gets the rest of the column as one card of its own.
         <section className={cn(CARD, 'flex min-h-0 flex-1 flex-col overflow-hidden')}>
-          <SkillDetail
-            skill={skillDetail}
-            onBack={() => setSkillDetail(null)}
-            onUse={() => {
-              onUseSkill?.(skillDetail)
-              setSkillDetail(null)
-            }}
-          />
+          {detail}
         </section>
       ) : noSession ? (
         // A chat with no session right now can still have agents out: each runs in a
@@ -449,6 +457,39 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
       )}
     </>
   )
+
+  if (sheet) {
+    // A portal can escape a hidden chat. Only the visible one owns the sheet.
+    return (
+      <MobileSheet
+        open={open && live}
+        onClose={onClose}
+        onBack={skillDetail ? () => setSkillDetail(null) : undefined}
+        expandable
+        title={skillDetail?.name ?? intl.formatMessage({ id: 'editor.session.title', defaultMessage: 'Session' })}
+        titleAction={!noSession && !skillDetail && (
+          <button type="button" onClick={reloadAll} disabled={refreshing} aria-label={refreshLabel}
+            className="grid size-11 place-items-center rounded-full text-foreground active:bg-row-hover disabled:text-muted-foreground">
+            <RefreshIcon className={cn('size-[18px]', refreshing && 'animate-spin')} />
+          </button>
+        )}
+        sheetClassName="bg-[#f2f2f7] dark:bg-[#1c1c1e]"
+        bodyClassName="relative flex min-h-0 max-h-none flex-auto flex-col overflow-hidden p-0"
+      >
+        <div className={cn(
+          'min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-[var(--sheet-bottom,1rem)]',
+          '[&>section]:rounded-[14px] [&>section]:border-0 [&>section]:bg-background [&>section]:shadow-none dark:[&>section]:bg-[#2c2c2e]',
+          '[&>section>[aria-expanded]]:h-11 [&>section>[aria-expanded]>span:first-of-type]:text-sm',
+          detail && 'invisible',
+        )} inert={!!detail}>
+          {cards}
+        </div>
+        {detail && <div className="absolute inset-x-4 bottom-[var(--sheet-bottom,1rem)] top-0 flex flex-col overflow-hidden rounded-[14px] bg-background dark:bg-[#2c2c2e]">
+          {detail}
+        </div>}
+      </MobileSheet>
+    )
+  }
 
   if (overlay) {
     return (
@@ -497,6 +538,7 @@ function shortPath(path: string): string {
 }
 
 function SessionFactRows({
+  sheet,
   cwd,
   git,
   diffStat,
@@ -506,6 +548,7 @@ function SessionFactRows({
   sshName,
   parentChat,
 }: {
+  sheet: boolean
   cwd: string | null
   git?: { current: string | null; ahead: number; behind: number; files: unknown[] }
   diffStat?: WorkspaceDiffStat
@@ -515,10 +558,10 @@ function SessionFactRows({
   sshName?: string
   parentChat?: ParentChatInfo | null
 }) {
-  const row = 'flex min-w-0 items-center gap-1.5'
-  const icon = 'h-3 w-3 shrink-0 text-muted-foreground/70'
+  const row = cn('flex min-w-0 items-center gap-1.5', sheet && 'gap-2.5')
+  const icon = cn('size-3 shrink-0 text-muted-foreground/70', sheet && 'size-4')
   return (
-    <div className="mt-1.5 space-y-1 text-xs text-muted-foreground">
+    <div className={cn('mt-1.5 space-y-1 text-xs text-muted-foreground', sheet && 'mt-0 space-y-2 text-sm')}>
       <MachineFactRow nodeId={nodeId} sshName={sshName} row={row} icon={icon} />
       {git && (
         <div className={row}>
@@ -553,7 +596,7 @@ function SessionFactRows({
       {model && (
         <div className={row}>
           {/* The same logo as the composer's model picker, dimmed to the line icons above it. */}
-          <span className="shrink-0 opacity-60"><ModelIcon model={model.id} provider={model.provider} size={12} /></span>
+          <span className="shrink-0 opacity-60"><ModelIcon model={model.id} provider={model.provider} size={sheet ? 16 : 12} /></span>
           <span className="truncate">{effort ? `${model.label} · ${effort}` : model.label}</span>
         </div>
       )}

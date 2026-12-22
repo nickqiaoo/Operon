@@ -13,24 +13,48 @@ struct AgentSheetAgent: Identifiable {
     /// Imageset name; nil or unknown draws a neutral placeholder tile.
     let logo: String?
     let enabled: Bool
+    let loading: Bool
 }
 
-struct AgentSheetView: View {
+struct AgentSheetState {
     let title: String
     let emptyText: String
     let agents: [AgentSheetAgent]
+
+    var height: CGFloat {
+        NativeSheet.titleHeight + (agents.isEmpty ? 76 : CGFloat(agents.count) * 50)
+    }
+}
+
+/// The catalog and the local agent's models may finish loading independently.
+final class AgentSheetModel: ObservableObject {
+    let dismisser = SheetDismisser()
+    @Published var state: AgentSheetState {
+        didSet {
+            if oldValue.height != state.height {
+                NativeSheet.resize(dismisser, contentHeight: state.height)
+            }
+        }
+    }
+
+    init(_ state: AgentSheetState) { self.state = state }
+}
+
+struct AgentSheetView: View {
+    @ObservedObject var model: AgentSheetModel
     let onPick: (String) -> Void
 
     var body: some View {
+        let agents = model.state.agents
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title)
+                Text(model.state.title)
                     .font(.title3.weight(.semibold))
                     .padding(.horizontal, 4)
                     .padding(.top, 4)
 
                 if agents.isEmpty {
-                    Text(emptyText)
+                    Text(model.state.emptyText)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -47,6 +71,7 @@ struct AgentSheetView: View {
                                         .foregroundStyle(.primary)
                                         .lineLimit(1)
                                     Spacer(minLength: 0)
+                                    if agent.loading { ProgressView().controlSize(.small) }
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 11)
@@ -88,18 +113,14 @@ struct AgentSheetView: View {
 extension AgentSheetView {
     static func present(
         from presenter: UIViewController,
-        title: String,
-        emptyText: String,
-        agents: [AgentSheetAgent],
+        model: AgentSheetModel,
         onPick: @escaping (String) -> Void,
         onDismiss: @escaping () -> Void
     ) {
-        let dismisser = SheetDismisser()
-        let view = AgentSheetView(title: title, emptyText: emptyText, agents: agents) { id in
+        let view = AgentSheetView(model: model) { id in
             onPick(id)
-            dismisser.dismiss()
+            model.dismisser.dismiss()
         }
-        let height = NativeSheet.titleHeight + CGFloat(agents.count) * NativeSheet.rowHeight + (agents.isEmpty ? 76 : 0)
-        NativeSheet.present(from: presenter, content: view, contentHeight: height, dismisser: dismisser, onDismiss: onDismiss)
+        NativeSheet.present(from: presenter, content: view, contentHeight: model.state.height, dismisser: model.dismisser, onDismiss: onDismiss)
     }
 }

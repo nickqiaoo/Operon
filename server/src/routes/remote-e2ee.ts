@@ -20,7 +20,7 @@ import {
   revokeRemoteDevice,
   startRemotePairing,
 } from '../services/remote-e2ee.js'
-import { brokerUsable, ownPhoneAddress } from '../services/direct-link.js'
+import { brokerUsable, ownLanInfo, ownPhoneAddress } from '../services/direct-link.js'
 import { DELEGATION_NODE_ID, DEVICE_INTRODUCTION_PATH, type DirectInfo } from '@shared/delegations'
 import { trustedPeerIds, trustedPeerKey } from '../services/machine-peers.js'
 import { delegationRequest } from '../services/delegation-transport.js'
@@ -69,14 +69,14 @@ export function remoteE2EERoutes(): Hono {
     if (isRemote(c)) return c.json({ error: 'local_only' }, 403)
     const direct = ownPhoneAddress()
     const broker = brokerUsable()
-    // Without Broker the code can only be used over Tailscale.
-    if (!broker && !direct) {
+    const lan = ownLanInfo()
+    if (!broker && !direct && !lan) {
       return c.json({
         error: 'direct_required',
-        message: 'This machine does not use Broker. Turn on direct connections in Remote settings to pair a phone.',
+        message: 'Turn on Local Network or Tailscale in Remote settings to pair a phone without Broker.',
       }, 409)
     }
-    return c.json({ ...startRemotePairing({ broker }), ...(direct ? { direct } : {}) })
+    return c.json({ ...startRemotePairing({ broker }), ...(direct ? { direct } : {}), ...(lan ? { lan } : {}) })
   })
 
   app.post('/pair/claim', async (c) => {
@@ -148,7 +148,7 @@ export function remoteE2EERoutes(): Hono {
   // Remote callers only get here sealed (the E2EE middleware requires it), so
   // only paired devices learn the address.
   app.get('/direct', (c) => {
-    const info: DirectInfo = { address: ownPhoneAddress() }
+    const info: DirectInfo = { address: ownPhoneAddress(), lan: ownLanInfo() }
     return c.json(info)
   })
 

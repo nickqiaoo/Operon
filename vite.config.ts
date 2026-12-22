@@ -152,6 +152,7 @@ export default defineConfig({
                 // Let Rollup inline JSON imports (ESM can't import JSON without attributes)
                 if (id.endsWith('/package.json')) return false
                 const nativeModules = [
+                  'esbuild',
                   'better-sqlite3',
                   'sharp',
                   '@anthropic-ai/claude-agent-sdk',

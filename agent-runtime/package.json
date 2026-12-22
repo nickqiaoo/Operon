@@ -7,6 +7,7 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./local-cli": "./src/local-cli.ts",
     "./claude-code": "./src/claude-code.ts",
     "./codex": "./src/codex.ts",
     "./opencode": "./src/opencode.ts",

@@ -34,7 +34,8 @@ import { useTaskNavigationHandler, type TaskNavigationRequest } from "@/lib/task
 import { useThemeStore, applyTheme } from "@/stores/theme-store"
 import { MobileHeaderContext, type MobileHeaderShell, type MobileHeaderSpec, type MobileMenuNode } from "./MobileHeader"
 import { MobileTabBar, readSavedTab, TAB_STORAGE_KEY, type MobileTab } from "./MobileTabBar"
-import { useMobileTabs } from "./useMobileTabs"
+import { NativeFeaturesContext, useMobileTabs } from "./useMobileTabs"
+import { transitionPage } from "./page-transition"
 import { MobileContextSwitcher } from "./MobileContextSwitcher"
 import { useProjectFilter } from "@/components/project/ProjectFilterSelect"
 import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScreen"
@@ -216,7 +217,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const fromFocus = screen === "chats" && returnTab === "focus" && !selectedSpec
   const showFocus = showRoot && (screen === "focus" || (fromFocus && previewFocus))
   const activeTab = fromFocus ? "focus" : screen
-  const { nativeTabBar, nativeTabs, nativeRootHeaders, nativeTabBarHeight, nativeTopBarHeight } =
+  const { nativeTabBar, nativeTabs, nativeRootHeaders, nativeTabBarHeight, nativeTopBarHeight, features } =
     useMobileTabs(activeTab, chooseTab, pending, tabBarVisible && overlayCount === 0)
 
   const selectWorkspace = useCallback((projectId: number, workspaceId: number | null, nodeId?: string) => {
@@ -286,12 +287,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
 
   useInboxStream()
   useMobileSwipeBack()
-  useBackHandler(!!extra || !!board, () => {
-    if (extra) setExtra(null)
-    else closeBoard()
-  }, {
+  const focusBoard = board && !board.logicalProjectId && tab === "focus"
+  const backFromPage = () => {
+    const close = extra ? () => setExtra(null) : closeBoard
+    if (!previewRoot && (extra === "more" || focusBoard)) void transitionPage("pop", close, features.pageTransition)
+    else close()
+  }
+  useBackHandler(!!extra || !!board, backFromPage, {
     fallback: true,
-    preview: extra || (board && !board.logicalProjectId && tab === "focus")
+    preview: extra || focusBoard
       ? { id: extra ?? "board", show: setPreviewRoot } : undefined,
   })
   // Last resorts, after every screen has had its turn: close the context
@@ -672,9 +676,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     headerRef.current = null
     setHeaderKey(null)
   }, [])
-  // The open conversation can show its Session panel (context, quota, MCP…): offer
-  // it from the bar, and drop the button while the panel is up over the chat.
-  const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && !s.open)
+  // Keep both icons in place behind the iOS sheet. Its overlay disables taps.
+  const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && (!s.open || nativePlatform() === "ios"))
   const specProject = selectedSpec ? projects.find((p) => p.id === selectedSpec.projectId) : undefined
   const specTitle = selectedSpec
     ? specProject?.specs?.find((s) => s.id === selectedSpec.id)?.title
@@ -684,18 +687,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const topBarSubtitle = specTitle ?? activeInfo?.workspace.name
   useEffect(() => {
     if (!nativeTabBar) return
-    if (fullscreenOverlayCount > 0 || (!showRoot && ((coordinator && !nativeRootHeaders) || extra === "more" || extra === "files"))) {
+    const spec = nativeHeader ? headerRef.current?.spec ?? null : null
+    // Files can be pushed directly from Chats or from Settings.
+    const webOnlyPage = (extra === "more" || extra === "files") && !spec?.navigation
+    if (fullscreenOverlayCount > 0 || (!showRoot && ((coordinator && !nativeRootHeaders) || webOnlyPage))) {
       void NativeShell.setTopBar({ mode: "hidden", title: topBarTitle, unread: false, interactive: true }).catch(() => {})
       return
     }
-    const spec = nativeHeader ? headerRef.current?.spec ?? null : null
     let header: NativeTopBarHeader | undefined
-    // Only a page that mounts a MobileHeader gets one: every list screen does,
-    // and a page pushed over a list (an open task, a file's diff…) unmounts it
-    // and draws its own back row where the bar would sit. Filling in a default
-    // header there covered that row. More has none either: its rows aren't
-    // about the current project, and the full-screen pages it opens (Settings,
-    // Files…) put their own back button there too.
+    // A page with its own web toolbar must not get a second row over it.
     if (spec && (!immersive || spec.navigation)) {
       header = {
         back: spec.navigation != null,
@@ -791,16 +791,17 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       <ExternalAgentsSync />
       {/* The same feeds from each other machine with a chat open here. */}
       <RemoteNodeFeeds />
+      <NativeFeaturesContext value={features}>
       <MobileHeaderContext.Provider value={headerShell}>
       <main className="min-h-0 flex-1 overflow-hidden" style={{
         paddingBottom: nativeTabs && tabBarVisible && !tabBarFloats ? nativeTabBarHeight : undefined,
       }}>
         {(extra || coordinator) && <div className="h-full" hidden={previewRoot}>
           <PageVisibleContext value={!previewRoot}>
-            {extra === "more" && <MobileMoreScreen onBack={() => setExtra(null)} />}
+            {extra === "more" && <MobileMoreScreen onBack={backFromPage} />}
             {extra === "files" && <MobileFilesScreen onBack={() => setExtra(null)} />}
             {extra === "changes" && <WorkspaceApiProvider>
-              <MobileReviewScreen key={activeNodeId ?? "local"} worktreePath={activeInfo?.workspace.worktreePath ?? null} />
+              <MobileReviewScreen key={activeNodeId ?? "local"} worktreePath={activeInfo?.workspace.worktreePath ?? null} onBack={backFromPage} />
             </WorkspaceApiProvider>}
             {coordinator && <MobileCoordinator key={coordinator.kind + ":" + coordinator.nodeId + ":" +
               (coordinator.kind === "project" ? coordinator.logicalProjectId : coordinator.botId)}
@@ -809,7 +810,10 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
           </PageVisibleContext>
         </div>}
         <div className="h-full" hidden={!showFocus}>
-          <MobileFocus opening={openingChat} active={showFocus} focus={focus} onOpen={handleOpenFocusEntry} onAccount={openAccount} onBoard={() => openBoard()} onNewChat={newFocusChat} />
+          <MobileFocus opening={openingChat} active={showFocus} focus={focus} onOpen={handleOpenFocusEntry}
+            onAccount={() => void transitionPage("push", openAccount, features.pageTransition)}
+            onBoard={() => void transitionPage("push", openBoard, features.pageTransition)}
+            onNewChat={newFocusChat} />
         </div>
         {/* Preserve the directory's search and scroll position without running its effects while covered. */}
         <Activity mode={showRoot ? "visible" : "hidden"}>
@@ -854,7 +858,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
               <MobileChannelScreen
                 key={board ? "tasks" : "channels"}
                 channel={board ? undefined : channelRoute ?? {}}
-                onBoardBack={closeBoard}
+                onBoardBack={backFromPage}
                 onChannelTask={taskId => openBoard(taskId, channelRoute?.nodeId)}
                 keyboardOpen={keyboardOpen}
                 logicalProjectId={board?.logicalProjectId}
@@ -893,6 +897,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       />
 
       <InstallPrompt />
+      </NativeFeaturesContext>
     </div>
   )
 }

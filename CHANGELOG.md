@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [1.7.11] - 2026-12-22
+
+### Added
+
+- Install Operon on Windows x64 with the NSIS installer or on Linux x64 with an AppImage or Debian package.
+- Pair a phone with a computer by scanning its QR code, then discover and connect to it directly on the same local network without a relay.
+- Discover Claude Code and Codex in a selected WSL distribution and use the existing CLI login from Windows.
+- Adjust sliders, checkboxes and other controls inside interactive replies to explore results without sending another message.
+
+### Changed
+
+- Mobile message sharing opens the system share sheet. Desktop message actions now keep just the relevant conversation controls.
+- Bot conversations and notifications show the sender's identity. Mobile mentions include icons for skills, plugins and files.
+- On iOS, channels, tasks, files and diffs use native navigation. Conversation details open from the bottom, and channel replies and timestamps take up less space.
+- The mobile Focus and Chats lists now share a layout. In Chats, a preview of the latest message appears below the title.
+- Updated the iOS TestFlight build to 1.0.8 (166).
+
+### Fixed
+
+- Hid the conversation's scroll-to-bottom button while viewing Bot activity on iOS.
+- Corrected the Android notification icon and improved iOS file search alignment and content visibility near the bottom of the screen.
+- Fixed missing Intel dependencies in Mac builds and verified native modules against the target architecture before signing.
+
 ## [1.7.10] - 2026-12-21
 
 ### Added

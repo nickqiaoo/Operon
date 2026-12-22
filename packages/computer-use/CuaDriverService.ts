@@ -28,6 +28,7 @@ import { getOperonHome } from "../../shared/operon-home.js";
  * See docs/cua-driver-migration/design.md.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createConnection } from "node:net";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -50,11 +51,13 @@ export interface CuaDriverServiceOptions {
   restartDelaysMs?: readonly number[];
 }
 
+export const cuaDriverFileName = process.platform === "win32" ? "cua-driver.exe" : "cua-driver";
+
 function defaultBinaryPath(): string {
   const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
   const candidates = [
-    path.join(repoRoot, "dist-operon-runtime", "cua-driver"),
-    path.join(repoRoot, "native/cua-driver/cua-driver"),
+    path.join(repoRoot, "dist-operon-runtime", cuaDriverFileName),
+    path.join(repoRoot, "native/cua-driver", cuaDriverFileName),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;
@@ -65,6 +68,7 @@ function defaultBinaryPath(): string {
 /** Same reasoning as the Swift service: `~/.operon/run` is 0700 and short, while
  *  the macOS temp dir overruns the ~104-byte sun_path limit. */
 function defaultSocketPath(): string {
+  if (process.platform === "win32") return `\\\\.\\pipe\\operon-cua-${process.pid}-${randomUUID()}`;
   return path.join(getOperonHome(), "run", `cua-${process.pid}.sock`);
 }
 
@@ -155,8 +159,10 @@ export class CuaDriverService {
       );
     }
     if (this.running) await this.stop();
-    mkdirSync(path.dirname(this.socketPath), { recursive: true, mode: 0o700 });
-    rmSync(this.socketPath, { force: true });
+    if (process.platform !== "win32") {
+      mkdirSync(path.dirname(this.socketPath), { recursive: true, mode: 0o700 });
+      rmSync(this.socketPath, { force: true });
+    }
 
     const args = ["serve", "--embedded", "--socket", this.socketPath];
     if (this.cursorOverlay) args.push("--glide-ms", String(CURSOR_GLIDE_MS));
@@ -164,6 +170,7 @@ export class CuaDriverService {
 
     const child = spawn(this.binaryPath, args, {
       // stdin stays a pipe on purpose: it is the daemon's liveness signal.
+      windowsHide: true,
       stdio: ["pipe", "ignore", "pipe"],
       env: {
         ...process.env,
@@ -199,7 +206,7 @@ export class CuaDriverService {
     child.once("exit", (code, signal) => {
       if (this.proc !== child) return;
       this.proc = undefined;
-      rmSync(this.socketPath, { force: true });
+      if (process.platform !== "win32") rmSync(this.socketPath, { force: true });
       this.onExit?.({ code, signal, stderr: stderr.trim() });
       this.scheduleRestart();
     });
@@ -331,6 +338,6 @@ export class CuaDriverService {
         resolve();
       });
     });
-    rmSync(this.socketPath, { force: true });
+    if (process.platform !== "win32") rmSync(this.socketPath, { force: true });
   }
 }

@@ -92,7 +92,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
   const buttons = (
     <>
       <ActionButton icon={<MessageSquare className="size-3.5" />} label={intl.formatMessage({ id: 'channel.message.reply', defaultMessage: 'Reply' })} onClick={() => onReply(message.id)} />
-      <ActionButton
+      {hasText && <ActionButton
         icon={copied
           ? <Check className="size-3.5 text-status-ok" />
           : <Copy className="size-3.5" />}
@@ -100,7 +100,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
           ? intl.formatMessage({ id: 'common.copied', defaultMessage: 'Copied' })
           : intl.formatMessage({ id: 'common.copy', defaultMessage: 'Copy' })}
         onClick={() => void handleCopy()}
-      />
+      />}
     </>
   )
 
@@ -123,10 +123,20 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
 
   const footer = (
     <>
-      {/* Touch screens have no hover. Keep actions in flow so they never cover a message. */}
-      {message.localState == null && <div className="hidden items-center [@media(hover:none)]:flex">
-        {buttons}
-      </div>}
+      {/* Align the outer glyph with the content edge, keeping the full button tappable. */}
+      {message.localState == null && (
+        <div className={cn(
+          '-mb-1 hidden items-center [@media(hover:none)]:flex',
+          isUser ? '-mr-2' : '-ml-2',
+        )}>
+          {isUser && !grouped && (
+            <span className="mr-1.5 text-[11px] text-muted-foreground/60 tabular-nums">
+              {formatTime(message.createdAt)}
+            </span>
+          )}
+          {buttons}
+        </div>
+      )}
       {(message.replyCount > 0 || thread) && (
         <ThreadSummary
           count={message.replyCount}
@@ -172,7 +182,10 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
         )}
       >
         {!grouped && (
-          <span className="mb-1 pr-1 text-[11px] leading-none text-muted-foreground/60 tabular-nums">
+          <span className={cn(
+            'mb-1 pr-1 text-[11px] leading-none text-muted-foreground/60 tabular-nums',
+            message.localState == null && '[@media(hover:none)]:hidden',
+          )}>
             {formatTime(message.createdAt)}
           </span>
         )}
@@ -294,7 +307,7 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
       onClick={onClick}
       className="group/thread mt-1.5 flex max-w-full flex-col items-start gap-0.5 rounded-lg border border-border/50 bg-background px-2.5 py-1 text-left text-xs transition-colors hover:bg-row-hover dark:border-border/35"
     >
-      <span className="flex max-w-full items-center gap-2">
+      <span className="flex max-w-full items-center gap-2 [@media(hover:none)]:gap-1.5">
         <MessageSquare className="size-3.5 shrink-0 text-link" />
         <span className="shrink-0 font-medium text-link">
           <FormattedMessage
@@ -322,14 +335,17 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
         {thread && <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />}
         {lastReplyAt != null && !running && (
           <span className="truncate text-muted-foreground/70 tabular-nums">
-            <FormattedMessage
-              id="channel.message.lastReply"
-              defaultMessage="Last reply {time}"
-              values={{ time: formatReplyTime(lastReplyAt) }}
-            />
+            <span className="[@media(hover:none)]:sr-only">
+              <FormattedMessage
+                id="channel.message.lastReply"
+                defaultMessage="Last reply {time}"
+                values={{ time: formatReplyTime(lastReplyAt) }}
+              />
+            </span>
+            <span aria-hidden="true" className="hidden [@media(hover:none)]:inline">{formatReplyTime(lastReplyAt)}</span>
           </span>
         )}
-        <ChevronRight className="-mr-1 size-3.5 shrink-0 text-muted-foreground/60 opacity-0 transition-opacity group-hover/thread:opacity-100" />
+        <ChevronRight className="-mr-1 size-3.5 shrink-0 text-muted-foreground/60 opacity-0 transition-opacity group-hover/thread:opacity-100 [@media(hover:none)]:hidden" />
       </span>
       {thread?.summary && (
         <span className="max-w-full truncate pl-5.5 text-muted-foreground">{thread.summary}</span>
@@ -391,7 +407,7 @@ function ActionButton({ icon, label, onClick }: { icon: ReactNode; label: string
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="flex size-7 [@media(hover:none)]:size-10 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35"
+      className="flex size-7 [@media(hover:none)]:size-8 items-center justify-center rounded-md text-muted-foreground/70 transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35"
     >
       {icon}
     </button>

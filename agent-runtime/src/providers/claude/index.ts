@@ -1,3 +1,4 @@
+import { claudeLauncher } from './launcher.js'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { defineProvider } from '../../runtime.js'
 import type { RuntimeUsageLimits } from '../../types.js'
@@ -48,7 +49,7 @@ async function doFetchInitInfo(ctx: RuntimeContext): Promise<void> {
     q = query({
       prompt: '',
       options: {
-        pathToClaudeCodeExecutable: cliPath,
+        ...claudeLauncher(cliPath),
         env: buildClaudeEnv(ctx),
         persistSession: false,
         settingSources: ['user', 'project'],

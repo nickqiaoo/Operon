@@ -223,8 +223,8 @@ export function SaasSettings() {
                   status?.label || status?.nodeId
                 ) : (
                   <FormattedMessage
-                    id="settings.saas.accountHint"
-                    defaultMessage="Sign in to use Broker, or connect directly with Tailscale."
+                    id="settings.saas.directAccountHint"
+                    defaultMessage="Sign in to use Broker, or connect over Local Network or Tailscale."
                   />
                 )}
               </p>
@@ -289,11 +289,11 @@ export function SaasSettings() {
             </div>
           )}
 
-          {/* All of these work without an account too, over Tailscale (RemoteDirectSettings). */}
+          {/* Pairing can also work without an account. */}
           <RemoteDirectSettings />
+          <RemoteEncryptionSettings />
           <RemoteMachines />
           <RemoteDelegationSettings />
-          <RemoteEncryptionSettings />
         </>
       )}
 

@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense } from "react";
 import type { MarkdownMention } from "@/lib/markdown-mentions";
+import type { UiProgram } from "@shared/ui-program";
 
 export interface RichMarkdownProps {
   children: string;
@@ -8,6 +9,7 @@ export interface RichMarkdownProps {
   isAnimating?: boolean;
   parseIncompleteMarkdown?: boolean;
   uiBlocks?: boolean;
+  uiPrograms?: UiProgram[];
   citations?: boolean;
   headingIds?: boolean;
   onLocalLink?: (href: string) => boolean;

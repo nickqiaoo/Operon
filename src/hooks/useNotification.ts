@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react'
 import { useNotificationStore } from '@/stores/notification-store'
-import { isSupersededPart } from '@shared/superseded-part'
+import { botNotificationText, botReplyText, notificationIcon, type NotificationBot, type NotificationIcon } from '@shared/notification-sender'
 import type { UIMessage } from 'ai'
 
 type ChatStatus = 'submitted' | 'streaming' | 'ready' | 'error'
 
-async function sendNotification(title: string, body: string) {
+async function sendNotification(title: string, body: string, icon?: NotificationIcon) {
   try {
     const focused = await window.electronAPI?.isWindowFocused()
     if (focused) return
-    await window.electronAPI?.showNotification({ title, body })
+    await window.electronAPI?.showNotification({ title, body, icon })
   } catch {
     // Notification not available (e.g. in browser dev mode)
   }
@@ -18,6 +18,9 @@ async function sendNotification(title: string, body: string) {
 interface NotificationContext {
   botWorker?: boolean
   botHome?: boolean
+  bot?: NotificationBot
+  botName?: string
+  providerId?: string | null
   modelLabel?: string
   providerGroup?: string
 }
@@ -47,14 +50,15 @@ export function useChatNotifications(
     if (!enabled || !notifyOnComplete || contextRef.current?.botWorker) return
     if ((prev === 'streaming' || prev === 'submitted') && status === 'ready') {
       const ctx = contextRef.current
-      if (ctx?.botHome) {
-        const reply = messages.at(-1)
-        if (reply?.role !== 'assistant' || !reply.parts.some(p => p.type === 'text' && !isSupersededPart(p) && p.text.trim())) return
+      if (ctx?.bot || ctx?.botHome) {
+        const text = botReplyText(messages.at(-1))
+        if (text) void sendNotification(ctx.bot?.name || ctx.botName || 'Bot', botNotificationText(text), notificationIcon(ctx.bot))
+        return
       }
       const who = ctx?.modelLabel
         ? `${ctx.modelLabel}${ctx.providerGroup ? ` (${ctx.providerGroup})` : ''}`
         : 'AI'
-      sendNotification('Response Complete', `${who} has finished its response.`)
+      void sendNotification('Response Complete', `${who} has finished its response.`, notificationIcon(undefined, ctx?.providerId))
     }
   }, [status, messages, enabled, notifyOnComplete])
 
@@ -93,12 +97,16 @@ export function useChatNotifications(
       if (isApproval || needsInput) {
         notifiedApprovalIdsRef.current.add(id)
         const ctx = contextRef.current
+        if (ctx?.bot) {
+          void sendNotification(ctx.bot.name, isQuestion ? 'Question for you' : 'Approval required', notificationIcon(ctx.bot))
+          continue
+        }
         const who = ctx?.providerGroup ?? 'AI'
         const title = isQuestion ? 'Question from Agent' : 'Approval Required'
         const body = isQuestion
           ? `${who} is asking a question.`
           : `${who}: "${toolName}" needs your permission.`
-        sendNotification(title, body)
+        void sendNotification(title, body, notificationIcon(undefined, ctx?.providerId))
       }
     }
   }, [messages, status, enabled, notifyOnApproval])

@@ -1,3 +1,4 @@
+import type { NotificationBot } from './notification-sender.js'
 import type { ApprovalOption } from '@operon/agent-runtime'
 
 /**
@@ -19,7 +20,7 @@ export interface PendingInputSummary {
   /** Raised by a turn a person drives; background turns are tracked but not announced. */
   userFacing: boolean
   /** Present on the status stream for a Bot home or one of its own threads. */
-  bot?: { id: number; name: string; homeChatId: number; threadTitle?: string; quiet: boolean }
+  bot?: NotificationBot & { homeChatId: number; threadTitle?: string; quiet: boolean }
 }
 
 /** Needs the conversation's own UI (a form or a plan), not a plain allow / deny. */

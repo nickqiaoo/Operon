@@ -1,4 +1,5 @@
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context';
+import type { NotificationBot } from '@shared/notification-sender';
 import type { Api } from '@/lib/api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UIMessage } from 'ai';
@@ -85,6 +86,7 @@ export function useChatHistory(
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<number | null>(null);
   const [loadedWorkspaceRemoved, setLoadedWorkspaceRemoved] = useState(false);
   /** The parent conversation that spawned this child agent, if any. */
+  const [loadedBot, setLoadedBot] = useState<NotificationBot>();
   const [loadedParentChat, setLoadedParentChat] = useState<ParentChatInfo | null>(null);
   /**
    * Why the first page did not load (the machine the chat lives on is offline, a
@@ -118,6 +120,7 @@ export function useChatHistory(
     setLoadedUpdatedAt(null);
     setLoadedWorkspaceId(null);
     setLoadedWorkspaceRemoved(false);
+    setLoadedBot(undefined);
     setLoadedParentChat(null);
     setLoadedSshEnvironment(undefined);
     setLoadedModeId(null);
@@ -162,6 +165,7 @@ export function useChatHistory(
         }
         setLoadedWorkspaceId(typeof result?.workspaceId === 'number' ? result.workspaceId : null);
         setLoadedWorkspaceRemoved(Boolean(result?.workspaceRemoved));
+        setLoadedBot(result?.bot);
         const parentChat = result?.parentChat ?? null;
         setLoadedParentChat(parentChat);
         useChatParentStore.getState().setParent(dbChatId, parentChat, chatNodeId);
@@ -218,5 +222,5 @@ export function useChatHistory(
     }
   }, [hasMore]);
 
-  return { historyLoaded, loadError, retry, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore, loadingMore, loadMore };
+  return { historyLoaded, loadError, retry, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedBot, loadedParentChat, loadedSshEnvironment, hasMore, loadingMore, loadMore };
 }

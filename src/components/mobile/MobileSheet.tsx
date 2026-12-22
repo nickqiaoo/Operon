@@ -1,16 +1,20 @@
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
-import { useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react"
+import { useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { X } from "lucide-react"
+import { ChevronLeft, X } from "lucide-react"
 import { useIntl } from "react-intl"
-import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from "motion/react"
+import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, type MotionValue } from "motion/react"
 import { cn } from "@/lib/utils"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
+import { NativeFeaturesContext } from "./useMobileTabs"
 
 interface MobileSheetProps {
   open: boolean
   onClose: () => void
+  /** A nested screen can handle system Back before the sheet closes. */
+  onBack?: () => void
   title?: string
+  titleAction?: ReactNode
   /** The body renders its own Radix dialog title. */
   titleInBody?: boolean
   children: ReactNode
@@ -59,10 +63,8 @@ const OWN_GESTURE = 'textarea, [contenteditable="true"], [role="slider"], [data-
 /** Radix owns modal focus, dismissal and scroll locking; this owns the gesture and the motion. */
 export function MobileSheet(props: MobileSheetProps) {
   const { open, onClose } = props
-  // The iOS tab bar is a native view above the web page; it must step aside
-  // for the sheet or it would float over it.
-  useNativeShellOverlay(open)
-  useBackHandler(open, onClose)
+  const { insetSheets } = useContext(NativeFeaturesContext)
+  useBackHandler(open, props.onBack ?? onClose)
   // A flick that closes the sheet hands its speed to the exit animation.
   const [exitVelocity, setExitVelocity] = useState(0)
 
@@ -74,7 +76,7 @@ export function MobileSheet(props: MobileSheetProps) {
         <div className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden">
           <DialogPrimitive.Overlay forceMount asChild>
           <motion.div
-            className="absolute inset-0 bg-scrim backdrop-blur-[1px]"
+            className={cn("absolute inset-0", insetSheets ? "bg-black/20" : "bg-scrim backdrop-blur-[1px]")}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -99,7 +101,9 @@ export function MobileSheet(props: MobileSheetProps) {
 /** Mounted while open, so every opening starts from fresh motion values. */
 function SheetPanel({
   onFling,
+  onBack,
   title,
+  titleAction,
   titleInBody,
   children,
   expandable = false,
@@ -109,6 +113,11 @@ function SheetPanel({
   showClose = true,
 }: Omit<MobileSheetProps, "open" | "onClose"> & { onFling: (velocity: number) => void }) {
   const intl = useIntl()
+  // Diff, preview and other live web content share the installed shell's
+  // presentation. Keep native controls out of the way until the sheet exits.
+  const { insetSheets: floating } = useContext(NativeFeaturesContext)
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  useNativeShellOverlay(true)
   const openerRef = useRef<HTMLElement | null>(null)
   const sheetRef = useRef<HTMLDivElement | null>(null)
 
@@ -125,9 +134,20 @@ function SheetPanel({
   // Starts below the screen and rises in on mount, from the same value a drag moves.
   const y = useMotionValue(viewport)
   const height = useMotionValue(collapsed)
+  // A short inspector should hug its contents. At the large detent keep
+  // clear of the native navigation buttons, which sit above the web view.
+  const floatingLimit = useMotionTemplate`min(${height}px, 100dvh - env(safe-area-inset-top) - 4.5rem)`
   useEffect(() => {
-    void animate(y, 0, SPRING)
-  }, [y])
+    if (reduceMotion) return y.jump(0)
+    if (floating && sheetRef.current) {
+      // A compact sheet should travel its own height and bottom margin.
+      // Moving it a screenful makes most of the transition happen offscreen.
+      y.jump(sheetRef.current.offsetHeight + 8)
+      void animate(y, 0, { duration: 0.28, ease: [0.23, 0.72, 0.22, 1] })
+    } else {
+      void animate(y, 0, SPRING)
+    }
+  }, [y, floating, reduceMotion])
   // Follow the screen (rotation, the browser's bars). Not on `expanded`: a
   // release animates that change itself.
   const expandedRef = useRef(expanded)
@@ -157,6 +177,7 @@ function SheetPanel({
 
   return (
     <DialogPrimitive.Content forceMount asChild aria-describedby={undefined}
+      onEscapeKeyDown={onBack ? event => { event.preventDefault(); onBack() } : undefined}
       onOpenAutoFocus={(event) => {
         const active = document.activeElement
         if (active instanceof HTMLElement && !sheetRef.current?.contains(active)) openerRef.current = active
@@ -181,33 +202,49 @@ function SheetPanel({
       className={cn(
         "relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-2xl border-t border-border/50 bg-background outline-none",
         expandable && "flex max-h-none flex-col",
+        floating && "mb-2 flex w-[calc(100%-1rem)] max-w-[540px] flex-col rounded-t-[36px] rounded-b-[46px] border-0 [--sheet-bottom:max(1rem,env(safe-area-inset-bottom)-8px)]",
         sheetClassName
       )}
       style={{
         y,
-        height: expandable ? height : undefined,
-        // A sheet with an input in it (e.g. "New channel") opens the keyboard
-        // right away; pad past it so the field stays visible. The keyboard
-        // covers the home-indicator strip, so the insets don't stack.
-        paddingBottom: "max(env(safe-area-inset-bottom), var(--keyboard-height))",
+        height: expandable && !floating ? height : undefined,
+        maxHeight: expandable && floating ? floatingLimit : undefined,
+        // Only the keyboard occludes a floating sheet. The home indicator's
+        // clearance belongs at the end of the list, inside its scroll range.
+        paddingBottom: floating
+          ? "var(--keyboard-height, 0px)"
+          : "max(env(safe-area-inset-bottom), var(--keyboard-height))",
         // The bottom-sheet shadow, plus a solid block of the sheet's own colour
         // under it (spread past the sides, offset below the top corners): pulled
         // up past rest, or overshooting on a spring, the sheet leaves the
         // screen's bottom edge, and this is what shows there instead of the page.
-        boxShadow: "0 -8px 30px -12px rgba(0,0,0,0.4), 0 92px 0 76px var(--color-background)",
+        boxShadow: floating ? "0 8px 32px rgba(0,0,0,0.14)" : "0 -8px 30px -12px rgba(0,0,0,0.4), 0 92px 0 76px var(--color-background)",
       }}
-      variants={{ exit: (velocity: number) => ({ y: viewport, transition: { ...SPRING, velocity } }) }}
+      variants={{ exit: (velocity: number) => ({
+        y: floating && sheetRef.current ? Math.max(y.get(), sheetRef.current.offsetHeight + 8) : viewport,
+        transition: reduceMotion ? { duration: 0 }
+          : floating && !velocity ? { duration: 0.23, ease: [0.4, 0, 0.6, 1] }
+          : { ...SPRING, velocity },
+      }) }}
       exit="exit"
     >
       {showClose && <DialogPrimitive.Close aria-label={intl.formatMessage({ id: "mobile.sheet.close", defaultMessage: "Close" })}
-        className="absolute right-3 top-3 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring">
-        <X className="size-4" />
+        className={cn("absolute right-3 top-3 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring",
+          (floating || titleAction) && "right-2.5 top-3.5 size-11 rounded-full text-foreground/70")}>
+        <X className={floating ? "size-[18px]" : "size-4"} />
       </DialogPrimitive.Close>}
-      <div className="flex touch-none flex-col items-center pt-2.5">
-        <div className="h-1 w-9 rounded-full bg-muted-foreground/25" />
+      <div className={cn("flex shrink-0 touch-none flex-col items-center pt-2.5", floating && "pt-1.5")}>
+        <div className={cn("h-1 w-9 rounded-full bg-muted-foreground/25", floating && "w-14 bg-foreground/20")} />
         {title && (
-          <div className="w-full px-5 pb-2 pt-3">
-            <DialogPrimitive.Title className="text-base font-semibold text-foreground/90">{title}</DialogPrimitive.Title>
+          <div className={cn("w-full px-5 pb-2 pt-3", (floating || titleAction || onBack) && "flex h-[52px] shrink-0 items-center py-0 pr-14")}>
+            {onBack && (
+              <button type="button" onClick={onBack} aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
+                className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full active:bg-row-hover">
+                <ChevronLeft className="size-5" />
+              </button>
+            )}
+            <DialogPrimitive.Title className={cn("min-w-0 flex-1 truncate text-base font-semibold text-foreground/90", floating && "text-xl text-foreground")}>{title}</DialogPrimitive.Title>
+            {titleAction}
           </div>
         )}
       </div>
@@ -216,6 +253,7 @@ function SheetPanel({
         data-slot="mobile-sheet-body"
         className={cn(
           "max-h-[70vh] min-w-0 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3 [-webkit-overflow-scrolling:touch]",
+          floating && "min-h-0 px-4 pb-[var(--sheet-bottom)]",
           bodyClassName
         )}
       >
@@ -259,6 +297,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       startY: number
       mode: "pending" | "sheet" | "native"
       scroller: HTMLElement | null
+      height: MotionValue<number> | null
       baseY: number
       baseHeight: number
       samples: { t: number; y: number }[]
@@ -271,11 +310,16 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         gesture = null
         return
       }
+      const { height, collapsed } = latest.current
       gesture = {
         startX: touch.clientX,
         startY: touch.clientY,
         mode: "pending",
         scroller: scrollerOf(target, root),
+        // When all rows fit below the first detent, an upward pull should
+        // stretch and return. There is no taller state to collapse on the
+        // next downward swipe.
+        height: height && root.offsetHeight >= collapsed - 1 ? height : null,
         baseY: 0,
         baseHeight: 0,
         samples: [],
@@ -285,7 +329,8 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
     // Where the finger has taken the sheet, `dy` from where the sheet took over.
     const follow = (dy: number) => {
       if (!gesture) return
-      const { y, height, collapsed, extended } = latest.current
+      const { y, collapsed, extended } = latest.current
+      const { height } = gesture
       if (!height) {
         const next = gesture.baseY + dy
         y.set(next >= 0 ? next : -rubberBand(-next))
@@ -313,8 +358,8 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       const dy = touch.clientY - gesture.startY
       if (gesture.mode === "pending") {
         if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return
-        const { expanded, height } = latest.current
-        const scroller = gesture.scroller
+        const { expanded } = latest.current
+        const { scroller, height } = gesture
         const takesSheet =
           Math.abs(dy) > Math.abs(dx) &&
           (
@@ -334,7 +379,9 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         height?.stop()
         gesture.startY = touch.clientY
         gesture.baseY = y.get()
-        gesture.baseHeight = height?.get() ?? 0
+        // A fitted list can end between detents. Start dragging at its
+        // visible edge, even when the upper limit is taller than the list.
+        gesture.baseHeight = height ? Math.min(height.get(), root.offsetHeight) : 0
       }
       if (event.cancelable) event.preventDefault()
       follow(touch.clientY - gesture.startY)
@@ -347,7 +394,7 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
         gesture = null
         return
       }
-      const samples = gesture.samples
+      const { samples, height } = gesture
       const first = samples[0]
       const last = samples[samples.length - 1]
       // A finger held still before lifting has no speed, however fast it came.
@@ -357,14 +404,14 @@ function useSheetGesture(ref: RefObject<HTMLDivElement | null>, options: SheetGe
       const offset = (last?.y ?? gesture.startY) - gesture.startY
       gesture = null
 
-      const { y, height, expanded, onSettle } = latest.current
+      const { y, expanded, onSettle } = latest.current
       const travelled = y.get()
       if (height && (offset < -50 || velocity < -500)) return onSettle("expanded", velocity)
       // Pulled past its resting height and let go far down or still moving: gone.
       if (travelled > 120 || (travelled > 0 && velocity > 600)) return onSettle("close", velocity)
       // From full height, a pull down (even a flick) stops at rest first.
       if (height && expanded && offset > 60) return onSettle("collapsed", velocity)
-      onSettle(expanded ? "expanded" : "collapsed", velocity)
+      onSettle(height && expanded ? "expanded" : "collapsed", velocity)
     }
 
     const onCancel = () => {

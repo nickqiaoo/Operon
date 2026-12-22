@@ -161,6 +161,26 @@ describe('chat-addressed stream', () => {
     return {s,channel,agent,post,current,unread}
   }
 
+  it('returns the acting Bot on started channel chats in paged Focus history', () => {
+    const { s, agent, post, current } = setup()
+    post('please review')
+    const id = current()!.id
+    s.updateScopedChat(id, { firstStartedAt: Date.now() })
+    const chats = s.listChatEntries({ tp: 'chat', limit: 10, excludeCoordinators: true })
+    expect(chats.find(chat => chat.id === id)?.botId).toBe(agent.id)
+    expect(s.getChatMeta(id)?.botId).toBe(agent.id)
+  })
+
+  it('keeps the Bot of a local delegated chat after the turn stops', () => {
+    const { s, agent } = setup()
+    const id = s.createChat({
+      tp: 'subagent', title: 'Review', updatedAt: 1,
+      metadata: { externalAgent: { agentId: 'codex', botId: agent.id, parentChatId: 1, description: 'Review', model: 'default' } },
+    })
+    expect(s.getChatMeta(id)?.botId).toBe(agent.id)
+    expect(s.listChatEntries({ tp: 'subagent' }).find(chat => chat.id === id)?.botId).toBe(agent.id)
+  })
+
   it('moves only unsent stream receipts on reset and isolates old claims, direct outcomes and re-joins', () => {
     const {s,channel,agent,post,current,unread} = setup()
     expect(current()).toBeNull()

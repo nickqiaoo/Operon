@@ -43,6 +43,7 @@ import {
   listNodeReplTools,
   createTomlConfigStore,
   CuaDriverService,
+  cuaDriverFileName,
   CUA_DRIVER_SOCKET_ENV,
   NodeReplHost,
   OPERON_COMPUTER_USE_CLIENT_PATH_ENV,
@@ -182,9 +183,9 @@ const KERNEL_ENTRY = PACKAGED_RUNTIME_DIR
  * entirely.
  */
 const CUA_DRIVER_BINARY = PACKAGED_RUNTIME_DIR
-  ? path.join(PACKAGED_RUNTIME_DIR, 'cua-driver')
+  ? path.join(PACKAGED_RUNTIME_DIR, cuaDriverFileName)
   : COMPUTER_USE_PKG_DIR
-    ? path.resolve(COMPUTER_USE_PKG_DIR, '..', '..', 'dist-operon-runtime', 'cua-driver')
+    ? path.resolve(COMPUTER_USE_PKG_DIR, '..', '..', 'dist-operon-runtime', cuaDriverFileName)
     : undefined
 const KERNEL_EXEC_ARGV = PACKAGED_RUNTIME_DIR
   ? ['--experimental-vm-modules']
@@ -338,6 +339,9 @@ export async function getComputerUsePermissions(): Promise<{
   const socketPath = await ensureComputerUseService()
   const service = cuaDriverService
   if (!socketPath || !service) return { running: false, accessibility: false, screenRecording: false }
+  // These two checks are macOS TCC grants. Other platforms use the
+  // driver's native session permissions, with no TCC settings to open.
+  if (process.platform !== 'darwin') return { running: service.running, accessibility: false, screenRecording: false }
   let permissions = await service.permissions().catch(() => undefined)
   if (!permissions) return { running: false, accessibility: false, screenRecording: false }
 

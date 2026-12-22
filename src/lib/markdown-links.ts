@@ -40,7 +40,7 @@ export function decodeOperonAppHref(href: string): string | undefined {
  * local-file branch below opens them. Network paths (`file://host/...`) stay rejected.
  */
 export function localFileHref(url: string): string | undefined {
-  return /^(?:sandbox:|file:\/\/)(\/(?![/\\]).*)$/i.exec(url.trim())?.[1];
+  return /^(?:sandbox:|file:\/\/)(\/(?![/\\]).*)$/i.exec(url.trim())?.[1]?.replace(/^\/([a-z]:\/)/i, "$1");
 }
 
 function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, root: HTMLElement, nodeId?: string) {
@@ -55,7 +55,7 @@ function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, ro
     target?.scrollIntoView({ behavior: "smooth" });
   } else if (href.startsWith("http://") || href.startsWith("https://")) {
     openExternalUrl(href);
-  } else if (href.startsWith("/") && !href.startsWith("//")) {
+  } else if ((href.startsWith("/") && !href.startsWith("//")) || /^[a-z]:[\\/]/i.test(href)) {
     const match = href.match(/#L(\d+)$/);
     openFile?.(decodeLocalPath(href.split("#")[0]), match ? { line: Number.parseInt(match[1], 10) } : undefined);
   }

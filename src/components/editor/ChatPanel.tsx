@@ -97,6 +97,7 @@ import { draftWorktreeIntent, useDraftChatStore } from '@/stores/draft-chat-stor
 import { createAutoWorkspace } from '@/lib/workspace-actions';
 import { gitBranchesQuery } from '@/lib/git-queries';
 import { queryClient } from '@/lib/query-client';
+import { botsOn } from '@/lib/bot-queries';
 import { scheduleText } from './components/schedule-messages';
 import { ScheduledTray, scheduledKey } from './components/ScheduledTray';
 import { quotaSendTime } from './utils/quota-send-time';
@@ -133,6 +134,7 @@ import { usePageVisible } from '@/lib/page-visibility';
 import { useChatReadOnlyReason } from '@/lib/chat-read-only';
 import { useSessionPanelStore } from '@/stores/session-panel-store';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
+import { Title as DialogTitle } from '@radix-ui/react-dialog';
 import { MobileFilePreviewSheet, type MobileFilePreview } from '@/components/mobile/MobileFilePreviewSheet';
 import { ChatDirectoryProvider, FileOpenProvider, useFileOpenHandler, type FileOpenHandler } from '@/lib/file-open-context';
 import { resolveCitationFile } from '@/lib/file-citation';
@@ -625,10 +627,13 @@ function ChatPanelContent({
     toggleFastMode,
   ]);
 
-  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
+  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedBot, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
   useChatNotifications(status, messages, {
     botWorker: loadedParentChat?.botWorker,
     botHome,
+    bot: loadedBot && (queryClient.getQueryData(botsOn(chatNodeId).queryKey)?.find(bot => bot.id === loadedBot.id) ?? loadedBot),
+    botName: botHome ? coordinatorTitle : undefined,
+    providerId: selectedModel?.providerId ?? providerId ?? loadedProviderId,
     modelLabel: selectedModel?.label,
     providerGroup: selectedModel?.group,
   });
@@ -1731,7 +1736,8 @@ function ChatPanelContent({
           button. Lift it clear of that row so the two never overlap.
         */}
         {isMobile ? (
-          <ConversationScrollButton glass style={{ bottom: "calc(var(--composer-height, 0px) + 12px + var(--keyboard-height, 0px))" }} />
+          // iOS draws this button above the WebView, even when Activity covers the mounted chat.
+          visible && <ConversationScrollButton glass style={{ bottom: "calc(var(--composer-height, 0px) + 12px + var(--keyboard-height, 0px))" }} />
         ) : (
           <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2">
             <ConversationScrollButton glass className="pointer-events-auto" style={{ bottom: '100%' }} />
@@ -2055,23 +2061,24 @@ function ChatPanelContent({
         onClose={closeSessionPanel}
         onUseSkill={handleSessionPanelSkill}
       />
-      {isMobile && dbChatId !== undefined && reviewCwd && mobileReviewMessageUid ? (
+      {isMobile && dbChatId !== undefined && reviewCwd && (
         <MobileSheet
-          open
+          open={!!mobileReviewMessageUid}
           onClose={() => setMobileReviewMessageUid(null)}
           bodyClassName="px-0 pb-0"
           showClose={false}
+          titleInBody
         >
-          <Suspense fallback={<div className="h-[70vh] p-4 text-xs text-muted-foreground/70">Loading review...</div>}>
+          {mobileReviewMessageUid && <Suspense fallback={<DialogTitle className="p-5 text-base font-semibold">Loading review...</DialogTitle>}>
             <MobileTurnDiffReview
               chatId={dbChatId}
               rootPath={reviewCwd}
               messageUid={mobileReviewMessageUid}
               onClose={() => setMobileReviewMessageUid(null)}
             />
-          </Suspense>
+          </Suspense>}
         </MobileSheet>
-      ) : null}
+      )}
       {isMobile && (
         <MobileFilePreviewSheet
           preview={mobilePreview}

@@ -23,8 +23,12 @@ export function ChatsListSkeleton() {
   return (
     <>
       {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 px-3 py-3" style={{ opacity: 1 - i * 0.1 }}>
-          <Skeleton className="h-4 flex-1" />
+        <div key={i} className="flex min-h-16 items-center gap-3 px-3" style={{ opacity: 1 - i * 0.1 }}>
+          <Skeleton className="size-10 rounded-2xl" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-2/3" />
+            <Skeleton className="h-3 w-5/6" />
+          </div>
           <Skeleton className="h-3 w-10 shrink-0" />
         </div>
       ))}

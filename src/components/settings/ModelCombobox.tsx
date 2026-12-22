@@ -121,7 +121,7 @@ export function ModelCombobox({
     return (
       <>
         {trigger}
-        <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="px-1 pb-3">
+        <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="px-1">
           {list}
         </MobileSheet>
       </>

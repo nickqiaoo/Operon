@@ -79,7 +79,7 @@ async function fetchWithHeadersTimeout(input: RequestInfo | URL, init: RequestIn
 
 /** A network drop we wait out rather than retry into: offline or in the background. */
 const unreachable = (): boolean =>
-  (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+  (!__APP_NATIVE__ && typeof navigator !== 'undefined' && navigator.onLine === false) ||
   (typeof document !== 'undefined' && document.visibilityState === 'hidden')
 
 /**
@@ -619,9 +619,11 @@ export function useChatRuntime({
       else reconcileRef.current()
     }
     window.addEventListener('online', onWake)
+    if (__APP_NATIVE__) window.addEventListener('operon:network-change', onWake)
     document.addEventListener('visibilitychange', onWake)
     return () => {
       window.removeEventListener('online', onWake)
+      if (__APP_NATIVE__) window.removeEventListener('operon:network-change', onWake)
       document.removeEventListener('visibilitychange', onWake)
     }
   }, [attach])

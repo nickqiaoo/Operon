@@ -1,0 +1,117 @@
+name: Build Windows and Linux
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_version:
+        required: true
+        type: string
+    secrets:
+      WIN_CSC_LINK:
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.platform }} x64)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-latest
+            target: win
+            driver: release/win-unpacked/resources/operon-runtime/cua-driver.exe
+          - platform: linux
+            runner: ubuntu-24.04
+            target: linux
+            driver: release/linux-unpacked/resources/operon-runtime/cua-driver
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          architecture: x64
+          cache: npm
+
+      - name: Identify the desktop version
+        id: desktop
+        env:
+          EXPECTED: ${{ inputs.release_version }}
+        run: node -e "const v = require('./package.json').version; if (process.env.EXPECTED && process.env.EXPECTED !== v) throw Error('Release version changed'); require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'version='+v+'\n')"
+
+      - name: Install native dependencies
+        # better-sqlite3 ships Node-API prebuilds. npm's implicit node-gyp
+        # install otherwise compiles a host binding with the runner's MSVC.
+        # The packaging step prepares and verifies the target binaries.
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm rebuild esbuild
+          node -e "const db = require('better-sqlite3')(':memory:'); db.prepare('SELECT 1').get(); db.close()"
+
+      - name: Check CLI discovery, launch and desktop integrations
+        run: npm run test:desktop
+
+      - name: Package with official Electron and verify the installer
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+          WIN_CSC_LINK: ${{ matrix.target == 'win' && github.ref == 'refs/heads/main' && inputs.release_version != '' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.target == 'win' && github.ref == 'refs/heads/main' && inputs.release_version != '' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+        run: npm run build:${{ matrix.target }}
+
+      - name: Test packaged Computer Use driver
+        shell: bash
+        env:
+          OPERON_HOME: ${{ runner.temp }}/operon-driver
+          OPERON_CUA_DRIVER_BIN: ${{ matrix.driver }}
+        run: |
+          test -s "$OPERON_CUA_DRIVER_BIN"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a npm test -- packages/computer-use/cua-driver-live.e2e.test.ts
+          else
+            npm test -- packages/computer-use/cua-driver-live.e2e.test.ts
+          fi
+
+      - name: Exercise the packaged WSL stdio bridge on Windows
+        if: runner.os == 'Windows'
+        env:
+          OPERON_TEST_ELECTRON: release/win-unpacked/Operon.exe
+          OPERON_TEST_MCP_SCRIPT: release/win-unpacked/resources/operon-runtime/wsl-mcp-stdio.js
+        run: npm test -- server/src/services/ai/wsl-mcp.test.ts
+
+      - name: Smoke test packaged Windows desktop
+        if: runner.os == 'Windows'
+        env:
+          DEBUG: pw:browser
+        run: node scripts/smoke-desktop.mjs
+
+      - name: Smoke test packaged Linux desktop
+        if: runner.os == 'Linux'
+        env:
+          DEBUG: pw:browser
+        # The unpacked CI copy lacks the installed setuid sandbox helper.
+        # Limit this flag to this disposable Xvfb process.
+        run: xvfb-run -a node scripts/smoke-desktop.mjs --no-sandbox
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: desktop-${{ steps.desktop.outputs.version }}-${{ matrix.platform }}-x64
+          path: |
+            release/Operon-${{ steps.desktop.outputs.version }}-${{ matrix.platform }}-x64.*
+            release/latest*.yml
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7

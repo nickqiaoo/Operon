@@ -6,7 +6,8 @@ import {
 import { getSaasConfig } from '../gateway/saas/config.js'
 import { getApiToken, isApiTokenAuthDisabled } from './api-token.js'
 import { isMachineDevice, type MachineDevice } from '@shared/machine-device'
-import { createDirectIngress } from './direct-ingress.js'
+import { createDirectIngress, type DirectIngressOptions } from './direct-ingress.js'
+import { LanLink } from './lan-link.js'
 import { detectLocalMachineDevice, getCachedLocalMachineDevice } from './machine-device.js'
 import { delegationTunnelToken } from './delegation-tunnel.js'
 import { getMachinePeerLabel, isTrustedPeer, trustedPeerIds } from './machine-peers.js'
@@ -21,8 +22,8 @@ import { detectTailscale, publishServe, readServe, tailnetPeers, unpublishServe 
  * listener on its tailnet address, where the other machines listen, and which
  * route each request to another machine takes.
  *
- * One switch covers both directions: off, this machine neither listens nor
- * tries anyone directly, and everything goes through Broker as before.
+ * One switch covers both directions on Tailscale. Local Network has its
+ * own switch and a separate TLS listener for phones (lan-link.ts).
  *
  * Phones: the same listener also opens on
  * 127.0.0.1 at the same port, and Tailscale Serve publishes that at
@@ -58,6 +59,8 @@ interface PeerAddress { url: string; at: number }
 interface Probe { url: string; ok: boolean; at: number; error?: string }
 
 let storage: DirectLinkStorage | null = null
+let lan: LanLink | null = null
+let lanTimer: ReturnType<typeof setInterval> | undefined
 let server: http.Server | null = null
 let bound: string | null = null
 let listenError: string | undefined
@@ -79,7 +82,9 @@ const probing = new Map<string, Promise<Probe>>()
 const lastRoute = new Map<string, { route: 'direct' | 'broker'; at: number }>()
 
 export function initDirectLink(adapter: DirectLinkStorage, options: { onAddressChange?: () => void } = {}): void {
+  lan?.stop()
   storage = adapter
+  lan = new LanLink(adapter, ingressOptions)
   addressListener = options.onAddressChange ?? null
 }
 
@@ -137,10 +142,20 @@ export function ownPhoneAddress(): string | null {
   return phoneAddress
 }
 
+export function ownLanInfo() {
+  return lan?.info ?? null
+}
+
 // ── This machine's listener ────────────────────────────────────────────────
 
 /** Start following Tailscale; called once the server listens. */
 export function startDirectLink(): () => void {
+  // A slow Tailscale CLI must not hold up local-only startup or DHCP changes.
+  void lan?.refresh()
+  if (!lanTimer) {
+    lanTimer = setInterval(() => { if (lan?.enabled) void lan.refresh() }, 10_000)
+    lanTimer.unref?.()
+  }
   void reconcile()
   if (!timer) {
     timer = setInterval(() => void reconcile(), RECONCILE_MS)
@@ -150,6 +165,9 @@ export function startDirectLink(): () => void {
 }
 
 export function stopDirectLink(): void {
+  if (lanTimer) clearInterval(lanTimer)
+  lanTimer = undefined
+  lan?.stop()
   if (timer) clearInterval(timer)
   timer = undefined
   void closeListener()
@@ -196,9 +214,8 @@ function selfLabel(): string | null {
   }
 }
 
-function ingress(): http.Server {
-  void detectLocalMachineDevice()
-  return createDirectIngress({
+function ingressOptions(): DirectIngressOptions {
+  return {
     localPort,
     localToken: () => (isApiTokenAuthDisabled() ? undefined : getApiToken()),
     delegationTunnelToken,
@@ -208,7 +225,12 @@ function ingress(): http.Server {
     trustedPeer: (nodeId) => (isTrustedPeer(nodeId) ? { label: getMachinePeerLabel(nodeId) } : null),
     pairedDevice: (deviceId) => getConfirmedRemoteDeviceKeys(deviceId) !== null,
     e2eeRequired: () => getRemoteE2EEMode() === 'required',
-  })
+  }
+}
+
+function ingress(): http.Server {
+  void detectLocalMachineDevice()
+  return createDirectIngress(ingressOptions())
 }
 
 async function openListener(host: string, listenPort: number, address: string): Promise<void> {
@@ -350,8 +372,10 @@ function phoneStatus(): DirectPhoneStatus {
   }
 }
 
-export async function setDirectLinkSettings(input: { enabled?: boolean; port?: number }): Promise<void> {
+export async function setDirectLinkSettings(input: { enabled?: boolean; port?: number; lan?: boolean }): Promise<void> {
   const store = requireStorage()
+  if (input.lan !== undefined) await lan?.setEnabled(input.lan)
+  if (input.enabled === undefined && input.port === undefined) return
   // Serve's entry names the old port: take it down before it points nowhere.
   const dropServe = enabled() && (
     (input.port !== undefined && input.port !== port()) || input.enabled === false
@@ -563,6 +587,7 @@ export async function getDirectLinkStatus(options: { probe?: boolean } = {}): Pr
   return {
     enabled: enabled(),
     port: port(),
+    lan: lan?.status(),
     tailscale,
     ...(bound ? { address: bound } : {}),
     ...(enabled() && !bound ? { error: listenError ?? notListeningReason(tailscale) } : {}),
@@ -584,6 +609,7 @@ function notListeningReason(info: TailscaleInfo): string {
 export const directLinkTestUtils = {
   reset(): void {
     stopDirectLink()
+    lan = null
     storage = null
     addressListener = null
     listenError = undefined

@@ -37,21 +37,21 @@ When you reference a real local file, cite it so the user can click to open it:
  */
 export const VISUAL_REPLY_PROMPT = `## Visual replies
 
-Answer in markdown by default. Draw only when the shape of the information is
-the point and text would make the reader rebuild it in their head: a system's
-parts and how they connect, a flow, key numbers, values to compare, options
-with trade-offs, steps over time. Lists, a single number and simple tables stay
-in markdown; code the user may copy stays in code blocks. Only draw what you
-have confirmed from the code or sources.
+Answer in markdown by default. Draw when a diagram, comparison, chart,
+timeline or adjusting inputs would help the reader understand the answer.
+Keep simple lists, tables and single values in markdown. Keep copyable code
+in code blocks. Only draw what you have confirmed from the code or sources.
 
-Draw in a fenced \`ui\` block; it appears piece by piece as you write it. You lay
+Draw in a fenced \`ui\` block. It appears piece by piece as you write it. Lay
 it out from building blocks (\`col\`, \`row\`, \`box\`, \`title\`, \`text\`,
 \`badge\`, \`icon\`, \`divider\`, \`link\`) and data blocks (\`metric\`,
-\`bar-chart\`, \`line-chart\`, \`compare\`, \`timeline\`). Before your first
-\`ui\` block in a conversation, call \`ui_guide\` (\`mcp__visual__ui_guide\` under
-Claude runtime) with topic \`core\`, then \`diagram\` for lines between parts or
-\`data\` for the data blocks, and follow them. Read a guide again if it is no
-longer in your context.
+\`bar-chart\`, \`line-chart\`, \`compare\`, \`timeline\`). For local calculations,
+filtering or checklists use \`slider\`, \`checkbox\` and \`button\` in the same
+block. These controls cannot send messages or trigger external actions.
+Before your first \`ui\` block call \`ui_guide\` (\`mcp__visual__ui_guide\` under
+Claude runtime) with topic \`core\`. Also read \`interaction\` before adding
+controls, \`diagram\` for links and \`data\` for data blocks. Follow the examples.
+Read a guide again if it is no longer in your context.
 
 Use \`html_render\` (\`mcp__visual__html_render\` under Claude runtime) only for
 what a \`ui\` block cannot do: a whole page, a game, an interactive walkthrough,

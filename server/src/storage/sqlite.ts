@@ -6,13 +6,14 @@ import { CHAT_SEARCH_VERSION, INDEXED_PART_TYPES, SEARCH_FIELDS_SQL, searchChats
 import { broadcastTask } from '../services/task-events.js'
 import { emitChannelEvent, emitProjectTreeEvent, workingAgentIds } from '../services/channel-bus.js'
 import fs from 'fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import Database from 'better-sqlite3'
 import type {
   ChatConfigPatch,
   ChatHistoryEntry,
   ChatHistoryListItem,
   ChatMeta,
+  ChatMetadata,
   ChatType,
   CreateChatInput,
   PutChatMessageInput,
@@ -191,6 +192,7 @@ function isTicketState(value: unknown): value is SpecTicketState {
 
 interface ChatRow {
   id: number
+  actor_agent_id: number | null
   tp: string
   title: string
   workspace_id: number | null
@@ -200,6 +202,16 @@ interface ChatRow {
   thinking_level: string | null
   updated_at: number
   metadata: string | null
+}
+
+/** Channel sessions have an actor column. A locally delegated Bot thread has a binding instead. */
+function chatIdentity(row: ChatRow) {
+  const metadata: ChatMetadata | undefined = row.metadata ? JSON.parse(row.metadata) : undefined
+  const binding = metadata?.externalAgent
+  return {
+    metadata,
+    botId: row.actor_agent_id ?? (binding?.remoteParent ? undefined : binding?.botId),
+  }
 }
 
 /** A `chat_messages` row: the message minus its parts (see migration 0022). */
@@ -247,19 +259,6 @@ function prepareChatStatements(db: Database.Database) {
 }
 
 type ChatStatements = ReturnType<typeof prepareChatStatements>
-
-interface ChatListRow {
-  id: number
-  tp: string
-  title: string
-  model: string | null
-  provider_id: string | null
-  session_id: string | null
-  thinking_level: string | null
-  updated_at: number
-  metadata: string | null
-  workspace_id: number | null
-}
 
 interface CronjobRow {
   id: number
@@ -348,7 +347,7 @@ export class SqliteStorage
   private readonly taskChangeListeners = new Set<TaskChangeListener>()
 
   constructor(dbPath: string, options: SqliteStorageOptions = {}) {
-    fs.mkdirSync(dbPath.replace(/\/[^/]+$/, ''), { recursive: true })
+    fs.mkdirSync(dirname(dbPath), { recursive: true })
 
     this.db = new Database(dbPath)
 
@@ -605,12 +604,13 @@ export class SqliteStorage
 
   getChatMeta(chatId: number): ChatMeta | undefined {
     const row = this.db
-      .prepare('SELECT id, tp, title, workspace_id, model, provider_id, session_id, thinking_level, updated_at, metadata FROM chats WHERE id = ?')
+      .prepare('SELECT id, tp, title, workspace_id, model, provider_id, session_id, thinking_level, updated_at, metadata, actor_agent_id FROM chats WHERE id = ?')
       .get(chatId) as ChatRow | undefined
     if (!row) return undefined
 
     return {
       tp: row.tp as ChatType,
+      ...chatIdentity(row),
       title: row.title,
       workspaceId: row.workspace_id ?? undefined,
       model: row.model ?? undefined,
@@ -618,7 +618,6 @@ export class SqliteStorage
       sessionId: row.session_id ?? undefined,
       thinkingLevel: row.thinking_level ?? undefined,
       updatedAt: row.updated_at,
-      metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
     }
   }
 
@@ -975,25 +974,37 @@ export class SqliteStorage
       }
     }
 
+    // Walk the message/part indexes backwards and look up finished text by
+    // rowid. This skips tool payloads and never loads a transcript into JS.
+    const preview = query?.preview ? `, (
+      SELECT substr(s.text, 1, 160)
+      FROM chat_messages m
+      JOIN chat_message_parts p ON p.message_id = m.id
+      JOIN chat_search s ON s.rowid = p.id
+      WHERE m.chat_id = chats.id AND s.kind = 'text' AND s.role IN ('user', 'assistant')
+      ORDER BY m.message_index DESC, p.idx DESC
+      LIMIT 1
+    ) AS preview` : ''
     const sql = `
-      SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id
+      SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id, actor_agent_id${preview}
       FROM chats
       ${where}
       ORDER BY updated_at DESC, id DESC
       ${pagination}
     `
-    const rows = this.db.prepare(sql).all(...params) as ChatListRow[]
+    const rows = this.db.prepare(sql).all(...params) as (ChatRow & { preview?: string | null })[]
 
     return rows.map((row) => ({
       id: row.id,
+      ...chatIdentity(row),
       tp: row.tp as ChatType,
       title: row.title,
+      ...(row.preview && { preview: row.preview }),
       updatedAt: row.updated_at,
       model: row.model ?? undefined,
       providerId: row.provider_id ?? undefined,
       sessionId: row.session_id ?? undefined,
       thinkingLevel: row.thinking_level ?? undefined,
-      metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
       workspaceId: row.workspace_id ?? null,
     }))
   }

@@ -25,9 +25,51 @@ const HEADING_SELECTOR = "h1, h2, h3, h4"
 /** Breathing room above a heading after jumping to it. */
 const SCROLL_OFFSET = 12
 /** A one- or two-heading document does not need a table of contents. */
-const MIN_HEADINGS = 2
+export const MIN_HEADINGS = 2
 /** Leaving the icon closes the panel after this, so a diagonal exit forgives. */
 const CLOSE_DELAY_MS = 120
+
+/** Read the renderer's actual heading IDs for both the web and native menus. */
+export function useMarkdownHeadings(contentRef?: RefObject<HTMLElement | null>, content?: string) {
+  const [headings, setHeadings] = useState<TocHeading[]>([])
+  // The renderer loads on demand, including when this preview is first opened.
+  useEffect(() => {
+    const container = contentRef?.current
+    if (!container) {
+      setHeadings([])
+      return
+    }
+    let raf = 0
+    const scan = () => {
+      const found = Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR))
+        .filter((el) => el.id !== "")
+        .map((el) => ({
+          id: el.id,
+          text: (el.textContent ?? "").trim(),
+          level: Number(el.tagName.slice(1)),
+        }))
+        .filter((h) => h.text !== "")
+      const minLevel = found.reduce((min, h) => Math.min(min, h.level), 6)
+      const next = found.map(({ id, text, level }) => ({ id, text, depth: Math.min(level - minLevel, 3) }))
+      setHeadings((previous) => previous.length === next.length && previous.every(
+        (heading, index) => heading.id === next[index].id && heading.text === next[index].text && heading.depth === next[index].depth,
+      ) ? previous : next)
+    }
+    const schedule = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(scan)
+    }
+    const observer = new MutationObserver(schedule)
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["id"] })
+    schedule()
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(raf)
+    }
+  }, [content, contentRef])
+
+  return headings
+}
 
 /**
  * Table of contents for a markdown preview, rendered as a toolbar button that drops
@@ -52,7 +94,7 @@ export function MarkdownToc({
   className,
   buttonClassName,
 }: MarkdownTocProps) {
-  const [headings, setHeadings] = useState<TocHeading[]>([])
+  const headings = useMarkdownHeadings(contentRef, content)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const closeTimerRef = useRef<number | null>(null)
@@ -65,40 +107,6 @@ export function MarkdownToc({
       container.parentElement
     )
   }, [contentRef])
-
-  // The renderer loads on demand, including when this preview is first opened.
-  useEffect(() => {
-    const container = contentRef.current
-    if (!container) return
-    let raf = 0
-    const scan = () => {
-      const found = Array.from(container.querySelectorAll<HTMLElement>(HEADING_SELECTOR))
-        .filter((el) => el.id !== "")
-        .map((el) => ({
-          id: el.id,
-          text: (el.textContent ?? "").trim(),
-          level: Number(el.tagName.slice(1)),
-        }))
-        .filter((h) => h.text !== "")
-      const minLevel = found.reduce((min, h) => Math.min(min, h.level), 6)
-      const next = found.map(({ id, text, level }) => ({ id, text, depth: Math.min(level - minLevel, 3) }))
-      setHeadings((previous) => previous.length === next.length && previous.every(
-        (heading, index) => heading.id === next[index].id && heading.text === next[index].text && heading.depth === next[index].depth,
-      ) ? previous : next)
-      setActiveId((previous) => found.some(({ id }) => id === previous) ? previous : found[0]?.id ?? null)
-    }
-    const schedule = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(scan)
-    }
-    const observer = new MutationObserver(schedule)
-    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["id"] })
-    schedule()
-    return () => {
-      observer.disconnect()
-      cancelAnimationFrame(raf)
-    }
-  }, [content, contentRef])
 
   // Highlight the heading the reader is currently under.
   useEffect(() => {

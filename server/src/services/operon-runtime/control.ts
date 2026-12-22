@@ -27,7 +27,7 @@ type PluginSummary = ReturnType<HarnessSession['plugins']['summaries']>[number]
 // ── DTOs ───────────────────────────────────────────────────────────────────
 export interface OperonMcpServerDTO {
   name: string
-  transport: 'stdio' | 'http'
+  transport: 'stdio' | 'http' | 'custom'
   status: 'pending' | 'connected' | 'failed' | 'disabled' | 'needs-auth'
   error?: string
 }

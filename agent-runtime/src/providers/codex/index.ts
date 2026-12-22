@@ -1,3 +1,4 @@
+import { parseWslPath, toWslPath } from '../../local-cli.js'
 import { defineProvider } from '../../runtime.js'
 import type { CodexModeId, CodexSessionOptions } from './config.js'
 import type { AccountRateLimitsReadResult } from './sdk/protocol/index.js'
@@ -49,7 +50,8 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
     try {
       const codexPath = this.ctx.resolveBinary('codex')
       if (codexPath) {
-        const skills = await listSkills({ acquire: settings => codexAccounts(this.ctx).acquire(settings), codexPath, cwds: [this.cwd], env: this.ctx.env() })
+        const wsl = parseWslPath(codexPath)
+        const skills = await listSkills({ acquire: settings => codexAccounts(this.ctx).acquire(settings), codexPath, cwds: [wsl ? toWslPath(this.cwd, wsl.distro) : this.cwd], env: this.ctx.env() })
         slashCommands = skills.map((skill) => ({
           name: skill.name,
           description: skill.description,

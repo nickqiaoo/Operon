@@ -2,11 +2,9 @@
 
 ## What is it
 
-Computer Use lets an agent operate **native Mac apps** — read what is on screen, then click, type, scroll, and press keys in it. It is for work that has no API, no CLI, and no MCP server: a desktop mail client, a design tool, a legacy internal app, a settings panel.
+Computer Use runs the local `cua-driver` to read desktop windows, click, type, scroll and press keys. It works on the computer running Operon. If you choose a CLI in WSL, Computer Use still operates the Windows desktop.
 
-Clicks are delivered to the target window directly, so an agent can drive an app sitting in the background while you keep working in another window.
-
-It runs on the connected Mac. Enable it and grant macOS permissions from the desktop; remote clients do not have this local settings page.
+Enable it in the desktop app. On Linux, use an X11 session where possible. Wayland may restrict screen capture, input and window access.
 
 ## Turning it on
 
@@ -15,7 +13,7 @@ It runs on the connected Mac. Enable it and grant macOS permissions from the des
 
 Turning it on installs the Computer Use skill for your agents and starts the native engine. Turning it off removes the skill and stops the engine — agents can then no longer see or operate your apps.
 
-## System permissions
+## macOS permissions
 
 macOS grants these to the native engine, not to Operon's main window. The settings tab lists both with a live status and a button that opens the right pane of System Settings.
 
@@ -37,7 +35,7 @@ The agent does not work from pixels by default. It reads the app's **accessibili
 - Repeat reads return a **diff** of the tree — only what was added, removed, or changed — so long sessions stay cheap.
 - Screenshots are a fallback for when the accessibility tree is incomplete, which happens with canvas-heavy or custom-drawn UI.
 
-An app can be named by display name (`Google Chrome`), full path, or bundle identifier (`com.google.Chrome`). If the app is not running, reading its state launches it in the background.
+On macOS, an app can be named by display name (`Google Chrome`), full path, or bundle identifier (`com.google.Chrome`). If the app is not running, reading its state launches it in the background.
 
 ## What an agent can do
 
@@ -51,9 +49,9 @@ An app can be named by display name (`Google Chrome`), full path, or bundle iden
 | `select_text` | Select text inside an editable element, or place the cursor around it |
 | `perform_secondary_action` | Invoke an accessibility action the element exposes — expand a row, show a menu, cancel |
 
-Key presses and typing are delivered to the target app, so they cannot trigger global system shortcuts.
+Input and background window control depend on the application and operating system.
 
-## Live preview
+## Live preview on macOS
 
 While an agent is operating an app, Operon shows a native **live preview** window next to the conversation, so you can watch what is happening in real time without switching to the app yourself. The preview is independent of screenshots — the agent does not need to capture anything to keep it running.
 
@@ -65,6 +63,8 @@ Computer Use is deliberately more cautious than file edits.
 - Actions with real consequences require confirmation at the moment they happen, even if you approved the overall task up front.
 - A short list of actions is **hand-off only**: the agent stops and asks you to do it yourself. This covers entering or changing passwords, bypassing browser security warnings, and financial transactions.
 - Some actions are never confirmed because they change nothing — reading, searching, listing, summarizing.
+
+When the driver cannot identify an app across launches, access lasts only for the current conversation.
 
 **Settings > Computer > App access** lists saved app decisions. Choose **Always allow** to remember access, **Block** to refuse it without asking, or remove a rule to ask again. Conversation-only access can be cleared separately. Password managers, terminals, other agents, macOS security prompts, and Operon itself remain off-limits.
 

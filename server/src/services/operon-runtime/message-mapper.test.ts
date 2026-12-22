@@ -505,6 +505,16 @@ describe('OperonStreamMapper move to background', () => {
   const result = (id: string) => ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
   const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachable: ids } })
 
+  it('preserves exact stream chunks and replaces the preview with the receipt', () => {
+    const m = new OperonStreamMapper()
+    const write = (text: string) => m.map(ev('main', { type: 'tool.progress', toolCallId: 'a', toolName: 'RunCode', args: {}, update: { kind: 'stdout', text } }))
+    write('abc')
+    write('def\n')
+    expect(write('ghi\n')).toContainEqual(expect.objectContaining({ output: 'abcdef\nghi\n' }))
+    expect(m.map(toolResult('main', { toolCallId: 'a', toolName: 'RunCode', text: 'Moved to background task c-1.' })))
+      .toContainEqual(expect.objectContaining({ output: 'Moved to background task c-1.' }))
+  })
+
   it('lists a call from when it can be moved until it answers', () => {
     const m = new OperonStreamMapper()
     expect(m.map(offered('a'))).toContainEqual(detachable('a'))

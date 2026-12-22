@@ -82,6 +82,15 @@ files:
   - "!**/__tests__/**"
   - "!**/*.test.js"
   - "!**/*.spec.js"
+  - "!node_modules/esbuild/bin/**"
+  - "!node_modules/@esbuild/darwin-arm64/**"
+  - "!node_modules/@*/*-darwin-arm64/**"
+  - "!node_modules/sqlite-vec-darwin-arm64/**"
+  - "!node_modules/@node-llama-cpp/mac-arm64-metal/**"
+  # npm builds these optional ssh2 accelerators for host Node, not Electron.
+  # Use ssh2's built-in fallback on both CPUs.
+  - "!**/ssh2/lib/protocol/crypto/build/**"
+  - "!**/cpu-features/build/**"
   # Prebuilt binaries for platforms this build will never run on. Keep this in
   # step with the arch: the intel config excludes darwin-arm64 instead.
   - "!**/prebuilds/darwin-arm64/**"
@@ -104,6 +113,8 @@ extraResources:
 asar: true
 npmRebuild: false
 asarUnpack:
+  - "node_modules/esbuild/**"
+  - "node_modules/@esbuild/**"
   # Only unpack packages that need real filesystem access (native .node / wasm / vendor binaries)
   - "**/*.node"
   - "**/*.wasm"
@@ -129,6 +140,8 @@ mac:
   category: public.app-category.developer-tools
   hardenedRuntime: true
   extendInfo:
+    NSLocalNetworkUsageDescription: Operon lets your paired phones connect directly to this computer on your local network.
+    NSBonjourServices: ["_operon._tcp"]
     NSMicrophoneUsageDescription: Operon uses your microphone for live voice conversations in chat.
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist

@@ -197,6 +197,7 @@ export const detectPlatformFromUserAgent = (
 ): DownloadPlatform | null => {
   const ua = userAgent.toLowerCase()
 
+  if (/android|ipad|iphone|ipod/.test(ua)) return null
   if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac'
   if (ua.includes('windows')) return 'windows'
   if (ua.includes('linux')) return 'linux'
@@ -280,12 +281,12 @@ export const resolveDownloadTarget = (
 
   if (platform) {
     const fallback = config.fallbacks?.[platform]
-    if (fallback) {
+    if (fallback?.startsWith(`${platform}-`)) {
       candidateKeys.push(fallback)
     }
   }
 
-  if (config.defaultTarget) {
+  if (config.defaultTarget && !platform) {
     candidateKeys.push(config.defaultTarget)
   }
 
@@ -300,6 +301,7 @@ export const resolveDownloadTarget = (
   }
 
   for (const key of candidateKeys) {
+    if (platform === 'linux' && arch && key !== `linux-${arch}`) continue
     const asset = config.files[key]
     if (!asset) continue
 

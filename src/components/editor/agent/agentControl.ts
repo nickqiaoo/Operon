@@ -17,7 +17,7 @@ import type { OperonPluginDTO } from '@/types/plugin'
 // ── DTOs (mirror of control.ts) ─────────────────────────────────────────────
 export interface McpServerDTO {
   name: string
-  transport?: 'stdio' | 'http' | 'sse' | 'sdk' | 'claudeai-proxy'
+  transport?: 'stdio' | 'http' | 'custom' | 'sse' | 'sdk' | 'claudeai-proxy'
   status:
     | 'pending'
     | 'connected'

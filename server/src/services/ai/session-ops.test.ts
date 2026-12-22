@@ -3,6 +3,7 @@ import type { RuntimeUsageLimits } from '@operon/agent-runtime';
 
 const stateMock = vi.hoisted(() => ({
   getSession: vi.fn(),
+  findByProvider: vi.fn<() => { cliPath: string }[]>(() => []),
   destroySession: vi.fn(async () => undefined),
   finishRequest: vi.fn(),
   getOrCreate: vi.fn(),
@@ -25,6 +26,7 @@ const persistenceMock = vi.hoisted(() => ({
 vi.mock('./state.js', () => ({
   getSessionManager: () => ({
     get: stateMock.getSession,
+    findByProvider: stateMock.findByProvider,
     destroy: stateMock.destroySession,
     finishRequest: stateMock.finishRequest,
     getOrCreate: stateMock.getOrCreate,
@@ -253,6 +255,29 @@ describe('injectIntoChat', () => {
     expect(injectMessage).not.toHaveBeenCalled();
   });
 
+});
+
+describe('WSL usage limits', () => {
+  it('keeps idle distributions asleep until a refresh or a chat using the selected CLI', async () => {
+    const { getClaudeUsageLimits, getCodexUsageLimits } = await loadSessionOps();
+    const binary = String.raw`\\wsl.localhost\Ubuntu\home\me\.local\bin\claude`;
+    const selected = vi.spyOn(await import('../cli-path-config.js'), 'configuredWslCli').mockReturnValue(binary);
+    runtimeMock.getClaudeAccountUsage.mockReset().mockResolvedValue(usage);
+    try {
+      stateMock.findByProvider.mockReturnValueOnce([{ cliPath: 'C:\\bin\\claude.exe' }]);
+      await expect(getClaudeUsageLimits()).resolves.toEqual({ success: true });
+      await expect(getCodexUsageLimits()).resolves.toEqual({ success: true });
+      expect(runtimeMock.getClaudeAccountUsage).not.toHaveBeenCalled();
+
+      await getCodexUsageLimits({ force: true });
+      expect(runtimeMock.getClaudeAccountUsage).toHaveBeenCalledWith(0);
+      stateMock.findByProvider.mockReturnValueOnce([{ cliPath: binary }]);
+      await expect(getClaudeUsageLimits()).resolves.toEqual({ success: true, data: usage });
+      expect(runtimeMock.getClaudeAccountUsage).toHaveBeenCalledTimes(2);
+    } finally {
+      selected.mockRestore();
+    }
+  });
 });
 
 describe('getClaudeUsageLimits', () => {

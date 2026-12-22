@@ -179,14 +179,15 @@ function AgentHeader({ agent, status, info }: { agent: AgentSettingsEntry; statu
     const intl = useIntl()
     const Icon = agent.icon
     const adapterId = agent.cliAdapterId
-    const { data: version } = useCliVersion(adapterId ?? "", adapterId ? info : undefined)
+    const { data: version, refetch: probeVersion } = useCliVersion(adapterId ?? "", adapterId ? info : undefined)
     const [refreshing, setRefreshing] = useState(false)
 
     const redetect = async () => {
         setRefreshing(true)
         try {
-            // The version probes sit under the same prefix, so they re-run too.
+            // Native version probes re-run on invalidation. WSL probes are manual.
             await queryClient.invalidateQueries({ queryKey: settingsKeys.cliPaths() })
+            if (info?.wslDistro) await probeVersion()
         } finally {
             setRefreshing(false)
         }

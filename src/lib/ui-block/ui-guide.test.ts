@@ -7,7 +7,9 @@ describe('ui_guide', () => {
   it('teaches only what the catalog accepts', () => {
     for (const topic of UI_GUIDE_TOPICS) {
       for (const example of UI_GUIDE_EXAMPLES[topic]) {
-        const { diagnostics } = validateUi(parseUi(example).nodes)
+        const [defaults] = example.split('\n---\n')
+        const { elements, diagnostics } = validateUi(parseUi(defaults).nodes)
+        expect(elements.length).toBeGreaterThan(0)
         expect({ topic, diagnostics }).toEqual({ topic, diagnostics: [] })
         expect(UI_GUIDES[topic]).toContain(example)
       }

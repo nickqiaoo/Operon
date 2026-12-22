@@ -1,5 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { useChatApi } from '@/lib/chat-api-context'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
+import { providerKeys } from '@/lib/provider-queries'
+import { aiUsageKeys } from '@/lib/chat-queries'
 import { useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { settingsKeys, useCliPaths, useCliVersion } from "@/lib/settings-queries"
@@ -18,6 +20,7 @@ type CliPathSource = "manual" | "auto" | "missing"
 
 export function CliPathSetting({ adapterId, label, description, placeholder }: CliPathSettingProps) {
   const api = useChatApi()
+  const nodeId = useChatNodeId()
   const queryClient = useQueryClient()
   const intl = useIntl()
   const { data: configs, isLoading: loading } = useCliPaths()
@@ -30,6 +33,32 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
   if (seededFrom !== originalPath) {
     setSeededFrom(originalPath)
     setPath(originalPath)
+  }
+  const { data: installs } = useQuery({
+    queryKey: [...settingsKeys.cliPaths(), "installations", adapterId],
+    queryFn: () => api.cliInstallations(adapterId),
+    enabled: config?.windows === true,
+  })
+  const [checking, setChecking] = useState("")
+  const [scanMessage, setScanMessage] = useState("")
+  async function scan(distro: string) {
+    setChecking(distro)
+    setScanMessage("")
+    try {
+      const { path: found } = await api.cliDiscoverWsl(adapterId, distro)
+      if (found) setPath(found)
+      else setScanMessage(intl.formatMessage({
+        id: "settings.cli.wslMissing",
+        defaultMessage: "Could not find {command} in {distro}. You can enter its full WSL path below.",
+      }, { command: config?.command, distro }))
+    } catch {
+      setScanMessage(intl.formatMessage({
+        id: "settings.cli.wslFailed",
+        defaultMessage: "Could not open {distro}. Check that it starts in Windows Terminal.",
+      }, { distro }))
+    } finally {
+      setChecking("")
+    }
   }
   const available = config?.available ?? false
   const source: CliPathSource = config?.source ?? "missing"
@@ -52,9 +81,22 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
     try {
       const res = await api.cliPathSet(adapterId, path.trim() || undefined)
       queryClient.setQueryData(settingsKeys.cliPaths(), { ...configs, [adapterId]: res.info })
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.cliPaths(), exact: true })
+      if (res.info.wslDistro && res.info.resolvedPath) {
+        void queryClient.prefetchQuery({
+          queryKey: settingsKeys.cliVersion(adapterId, res.info.resolvedPath),
+          queryFn: () => api.cliPathVersionProbe(adapterId),
+        })
+      }
+      void queryClient.invalidateQueries({ queryKey: providerKeys.list(nodeId), exact: true })
+      void queryClient.resetQueries({ queryKey: providerKeys.models(adapterId, nodeId), exact: true })
+      if (config?.windows && (adapterId === "codex" || adapterId === "claude-code")) {
+        const queryKey = adapterId === "codex" ? aiUsageKeys.codex(nodeId) : aiUsageKeys.claude(nodeId)
+        void queryClient.resetQueries({ queryKey, exact: true })
+      }
       flashSavedOk()
-    } catch {
-      setError(intl.formatMessage({ id: "common.saveFailed", defaultMessage: "Failed to save" }))
+    } catch (error) {
+      setError(error instanceof Error ? error.message : intl.formatMessage({ id: "common.saveFailed", defaultMessage: "Failed to save" }))
       setTimeout(() => setError(""), 3000)
     } finally {
       setSaving(false)
@@ -93,23 +135,59 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
           <span>{versionInfo.error}</span>
         </div>
       )}
-      <details open={!available || isInvalidOverride}>
+      <details open={config?.windows || !available || isInvalidOverride}>
         <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground">{label}</summary>
         <div className="mt-3 space-y-3">
-          <label htmlFor={`cli-path-${adapterId}`} className="block text-xs text-muted-foreground">{description}</label>
+          {config?.windows && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant={!path ? "secondary" : "ghost"} disabled={!!checking || saving}
+                  onClick={() => { setPath(""); setScanMessage("") }}>
+                  <FormattedMessage id="settings.cli.windowsAuto" defaultMessage="Windows (automatic)" />
+                </Button>
+                {installs?.distros.map(distro => (
+                  <Button key={distro} size="sm" variant={path.includes(`\\${distro}\\`) ? "secondary" : "ghost"}
+                    disabled={!!checking || saving} onClick={() => void scan(distro)}>
+                    {checking === distro && <Loader2 className="size-3 animate-spin" />}
+                    <FormattedMessage id="settings.cli.scanDistro" defaultMessage="Scan WSL · {distro}" values={{ distro }} />
+                  </Button>
+                ))}
+              </div>
+              {!!installs?.distros.length && (
+                <p className="text-xs text-muted-foreground">
+                  <FormattedMessage id="settings.cli.wslHint" defaultMessage="Scanning can start the selected distribution. Save to use this installation for new chats. Existing chats keep their original environment." />
+                </p>
+              )}
+              {installs?.native.map(file => (
+                <button key={file} type="button" disabled={!!checking || saving} title={file}
+                  className="flex w-full items-center gap-2 rounded-lg bg-muted/30 px-3 py-2 text-left text-xs hover:bg-muted"
+                  onClick={() => { setPath(file); setScanMessage("") }}>
+                  {file === (path || installs.native[0]) && <Check className="size-3 shrink-0 text-tint" />}
+                  <span className="truncate font-mono">{file}</span>
+                </button>
+              ))}
+              {scanMessage && <p role="status" className="text-xs text-status-warn">{scanMessage}</p>}
+            </div>
+          )}
+          <label htmlFor={`cli-path-${adapterId}`} className="block text-xs text-muted-foreground">
+            {config?.windows ? <FormattedMessage id="settings.cli.windowsPath" defaultMessage="Choose an installation above or enter its full path." /> : description}
+          </label>
           <input
             id={`cli-path-${adapterId}`}
             type="text"
             value={path}
             onChange={(e) => setPath(e.target.value)}
-            placeholder={placeholder ?? "/usr/local/bin/…"}
+            disabled={!!checking}
+            placeholder={config?.windows ? installs?.native[0] ?? `C:\\Users\\…\\.local\\bin\\${command}.exe` : placeholder ?? "/usr/local/bin/…"}
             className={inputCn}
             spellCheck={false}
           />
 
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted-foreground">
-              {isInvalidOverride
+              {config?.windows
+                ? <FormattedMessage id="settings.cli.windowsHint" defaultMessage="Leave blank to detect the Windows CLI automatically." />
+                : isInvalidOverride
                 ? source === "auto"
                   ? <FormattedMessage id="settings.cli.hintInvalidAuto" defaultMessage="Saved override is unavailable. The app is falling back to the auto-detected path." />
                   : <FormattedMessage id="settings.cli.hintInvalidNone" defaultMessage="Saved override is unavailable, and no CLI was detected automatically." />
@@ -134,7 +212,7 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
                 size="sm"
                 variant="secondary"
                 onClick={handleSave}
-                disabled={saving || !isDirty}
+                disabled={saving || !!checking || !isDirty}
                 className="h-8 gap-1.5"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

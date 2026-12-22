@@ -39,6 +39,7 @@ const normalizeArch = (value: string | null | undefined): DownloadArch | null =>
 const detectPlatformFromUserAgent = (userAgent: string): DownloadPlatform | null => {
   const ua = userAgent.toLowerCase()
 
+  if (/android|ipad|iphone|ipod/.test(ua)) return null
   if (ua.includes('mac os') || ua.includes('macintosh')) return 'mac'
   if (ua.includes('windows')) return 'windows'
   if (ua.includes('linux')) return 'linux'

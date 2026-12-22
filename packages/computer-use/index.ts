@@ -19,7 +19,7 @@ export { defaultIntegration } from "./integration.ts";
 // ---- Engine lifecycle ----
 // The cua-driver daemon is the only engine; the Swift service that used to be
 // the other option no longer has a TypeScript half. See computer/backend.ts.
-export { CuaDriverService } from "./CuaDriverService.ts";
+export { CuaDriverService, cuaDriverFileName } from "./CuaDriverService.ts";
 export type { CuaDriverServiceOptions } from "./CuaDriverService.ts";
 export { CUA_DRIVER_SOCKET_ENV } from "./computer/backend.ts";
 

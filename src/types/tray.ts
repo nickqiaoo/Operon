@@ -1,3 +1,4 @@
+import type { NotificationIcon } from "@shared/notification-sender"
 import type { Notification } from "./notification"
 
 export interface BotReview {
@@ -10,6 +11,7 @@ export interface BotReview {
 export interface DesktopNotification {
   title: string
   body: string
+  icon?: NotificationIcon
   review?: BotReview
 }
 

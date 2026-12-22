@@ -31,6 +31,7 @@ vi.mock('@operon/computer-use', () => {
   })
   return {
     CuaDriverService,
+    cuaDriverFileName: process.platform === 'win32' ? 'cua-driver.exe' : 'cua-driver',
     NodeReplHost,
     CUA_DRIVER_SOCKET_ENV: 'CUA',
     OPERON_COMPUTER_USE_CLIENT_PATH_ENV: 'CU_PATH',

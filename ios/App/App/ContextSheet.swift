@@ -275,6 +275,22 @@ enum NativeSheet {
     /// Bottom padding + a little slack.
     private static let footer: CGFloat = 16 + 8
 
+    @available(iOS 16.0, *)
+    private static func fittedDetent(_ height: CGFloat) -> UISheetPresentationController.Detent {
+        // UIKit adds the bottom safe area to a custom detent.
+        .custom(identifier: .init("content")) { context in
+            min(height + footer, context.maximumDetentValue * 0.6)
+        }
+    }
+
+    /// A user who already expanded the sheet stays at .large when rows arrive.
+    static func resize(_ dismisser: SheetDismisser, contentHeight: CGFloat) {
+        guard #available(iOS 16.0, *), let sheet = dismisser.host?.sheetPresentationController else { return }
+        sheet.animateChanges {
+            sheet.detents = [fittedDetent(contentHeight), .large()]
+        }
+    }
+
     static func present<Content: View>(
         from presenter: UIViewController,
         content: Content,
@@ -288,13 +304,7 @@ enum NativeSheet {
         dismisser.host = host
         if let sheet = host.sheetPresentationController {
             if #available(iOS 16.0, *) {
-                // The detent value excludes the bottom safe area (measured: a
-                // 217pt detent made a 245pt sheet on a 34pt home indicator).
-                let estimated = contentHeight + footer
-                let fitted = UISheetPresentationController.Detent.custom { context in
-                    min(estimated, context.maximumDetentValue * 0.6)
-                }
-                sheet.detents = [fitted, .large()]
+                sheet.detents = [fittedDetent(contentHeight), .large()]
             } else {
                 sheet.detents = [.medium(), .large()]
             }

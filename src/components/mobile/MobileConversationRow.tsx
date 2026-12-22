@@ -1,0 +1,35 @@
+import type { ComponentProps, ReactNode } from "react"
+import { Loader2 } from "lucide-react"
+import { useIntl } from "react-intl"
+import { formatRelativeTime } from "@/lib/format"
+import { cn } from "@/lib/utils"
+
+export function MobileConversationRow({ icon, label, subtitle, running, updatedAt, className, ...props }: ComponentProps<"button"> & {
+  icon: ReactNode
+  label: string
+  subtitle?: string
+  running?: boolean
+  updatedAt?: number
+}) {
+  const intl = useIntl()
+  return (
+    <button
+      type="button"
+      className={cn("flex min-h-16 min-w-0 items-center gap-3 rounded-xl py-2 text-left active:bg-muted disabled:opacity-60", className)}
+      {...props}
+    >
+      <span className="grid size-10 shrink-0 place-items-center">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className={cn("text-[15px] font-medium", subtitle ? "block truncate" : "line-clamp-2 wrap-anywhere")}>{label}</span>
+        {subtitle && <span className="block truncate text-[13px] text-muted-foreground">{subtitle}</span>}
+      </span>
+      {running ? (
+        <Loader2 className="size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />
+      ) : updatedAt != null && (
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {formatRelativeTime(intl, updatedAt, { compact: true })}
+        </span>
+      )}
+    </button>
+  )
+}

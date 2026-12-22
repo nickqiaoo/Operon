@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useState } from "react"
+import { createContext, useEffect, useLayoutEffect, useState } from "react"
 import { useIntl } from "react-intl"
-import { hasNativeTabBar, NativeShell, nativePlatform } from "@/lib/native"
+import { hasNativeTabBar, NativeShell, nativePlatform, type NativeShellFeatures } from "@/lib/native"
 import { isMobileTab, MOBILE_TABS, MOBILE_TAB_LABELS, type MobileTab } from "./MobileTabBar"
+
+export const NativeFeaturesContext = createContext<NativeShellFeatures>({})
 
 /** Startup and the connected app drive the same system bar. Never paint a
  * web bar while waiting for the bridge to report its capabilities. */
@@ -12,6 +14,7 @@ export function useMobileTabs(active: MobileTab, onChange: (tab: MobileTab) => v
   const [nativeRootHeaders, setNativeRootHeaders] = useState(nativeTabBar && nativePlatform() === "ios")
   const [nativeTabBarHeight, setNativeTabBarHeight] = useState(0)
   const [nativeTopBarHeight, setNativeTopBarHeight] = useState(44)
+  const [features, setFeatures] = useState<NativeShellFeatures>({})
 
   useLayoutEffect(() => {
     document.documentElement.classList.add("mobile-shell")
@@ -24,8 +27,9 @@ export function useMobileTabs(active: MobileTab, onChange: (tab: MobileTab) => v
     const tabs = MOBILE_TABS.map((id) => ({
       id, title: intl.formatMessage(MOBILE_TAB_LABELS[id]), badge: id === "focus" ? pending : 0,
     }))
-    void NativeShell.configure({ tabs }).then(({ tabBarInset, workbenchTabs, nativeRootHeaders }) => {
+    void NativeShell.configure({ tabs }).then(({ tabBarInset, workbenchTabs, nativeRootHeaders, features }) => {
       if (cancelled) return
+      setFeatures(features ?? {})
       setNativeRootHeaders(!!nativeRootHeaders)
       setNativeTabs(!!workbenchTabs)
       if (tabBarInset > 0) setNativeTabBarHeight(tabBarInset)
@@ -64,5 +68,5 @@ export function useMobileTabs(active: MobileTab, onChange: (tab: MobileTab) => v
     if (nativeTabBar) void NativeShell.setTabBarVisible({ visible: nativeTabs && visible }).catch(() => {})
   }, [nativeTabBar, nativeTabs, visible])
 
-  return { nativeTabBar, nativeTabs, nativeRootHeaders, nativeTabBarHeight, nativeTopBarHeight }
+  return { nativeTabBar, nativeTabs, nativeRootHeaders, nativeTabBarHeight, nativeTopBarHeight, features }
 }

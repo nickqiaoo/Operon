@@ -79,10 +79,8 @@ const entry = [
   { name: "node-llama-cpp", why: "embedding + rerank runtime" },
 ]
 
-// Platform packages are gated on os/cpu, so npm only ever installs the host's
-// own. Cross-arch builds (`build:mac:intel` from an arm64 machine) therefore
-// cannot have them, which is a pre-existing limitation rather than a broken
-// install — warn instead of failing, so the intel build still runs.
+// npm installs the host's binaries. Mac builds fetch target prebuilds in
+// rebuild:native after this preflight and verify them in afterPack.
 const platformPkgs = []
 if (SQLITE_VEC_PLATFORM[key]) {
   platformPkgs.push({ name: SQLITE_VEC_PLATFORM[key], why: "vec0 loadable extension for this platform" })
@@ -92,7 +90,9 @@ if (LLAMA_PLATFORM[key]) {
 }
 
 const missingPlatform = platformPkgs.filter((dep) => !isInstalled(dep.name))
-if (missingPlatform.length > 0) {
+if (missingPlatform.length > 0 && platform === "darwin" && arch !== process.arch) {
+  console.log(`[check-optional-deps] Deferring ${key} binary checks until after cross-build preparation.`)
+} else if (missingPlatform.length > 0) {
   const crossArch = arch !== process.arch
   console.warn("")
   console.warn(`[check-optional-deps] WARNING: no ${key} binaries in node_modules:`)

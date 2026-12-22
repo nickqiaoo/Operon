@@ -67,6 +67,22 @@ const input = (overrides: Partial<ActiveInput>): ActiveInput => ({
 const summary = (entries: ReturnType<typeof buildActiveEntries>) => entries.map((e) => [e.key, e.group])
 
 describe("buildActiveEntries", () => {
+  it("keeps the Bot identity across history, tab changes and merged notifications", () => {
+    const entries = buildActiveEntries(input({
+      recentChats: [recent(1, 10, { botId: 7 }), recent(2)],
+      buckets: [{ workspaceId: 10, tabs: [tab("chat:1", 1)] }],
+      unread: [
+        notification(1, { chatId: 3, agentId: 8, kind: "bot_message", updatedAt: 2 }),
+        notification(2, { chatId: 3, kind: "chat_complete", updatedAt: 3 }),
+        notification(3, { chatId: 4, agentId: 12, kind: "chat_complete", updatedAt: 4 }),
+      ],
+    }))
+    expect(entries.find(e => e.chatId === 1)?.botId).toBe(7)
+    expect(entries.find(e => e.chatId === 2)?.botId).toBeUndefined()
+    expect(entries.find(e => e.chatId === 3)?.botId).toBe(8)
+    expect(entries.find(e => e.chatId === 4)?.botId).toBe(12)
+  })
+
   it("groups conversations by whose turn it is, most urgent first", () => {
     const entries = buildActiveEntries(input({
       recentChats: [recent(5, 50), recent(4, 40), recent(3, 30), recent(2, 20), recent(1, 10)],

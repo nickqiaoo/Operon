@@ -33,7 +33,7 @@ const renderTool = (canPreview: boolean): Tool => ({
   description: [
     'Show an HTML page inline in this conversation, where this call appears, for what a `ui` block in the reply cannot do:',
     'a whole page, a game, an interactive walkthrough, a UI mockup, a live example of a visual effect.',
-    'Diagrams, charts, comparisons, timelines and key numbers go in a `ui` block. Explanations that read well as text, code, lists or simple tables stay in markdown.',
+    'Diagrams, charts, comparisons, timelines, local calculators and checklists go in a `ui` block. Explanations that read well as text, code, lists or simple tables stay in markdown.',
     'Not for an image the user wants as a file to post or send: write a .png and give its path instead. Never start a server for it.',
     canPreview ? `Check the page with ${HTML_RENDER_PREVIEW_TOOL_NAME} first, fix what it shows, and pass its contentHeight as height.` : '',
     PAGE_RULES,
@@ -89,7 +89,8 @@ const guideTool: Tool = {
   name: UI_GUIDE_TOOL_NAME,
   description: [
     'The manual for ```ui blocks in your reply. Read `core` before your first ui block in a conversation,',
-    'then `diagram` before drawing lines between parts, or `data` before using metric, bar-chart, line-chart, compare or timeline.',
+    'then `interaction` for local controls and state,',
+    '`diagram` before drawing lines between parts, or `data` before using metric, bar-chart, line-chart, compare or timeline.',
     'Read a topic again only if it is no longer in your context.',
   ].join(' '),
   inputSchema: {
