@@ -28,7 +28,10 @@ try {
   }
   app = await _electron.launch({
     executablePath,
-    args: ['--user-data-dir=' + join(profile, 'chromium'), '--disable-gpu'],
+    args: [
+      '--user-data-dir=' + join(profile, 'chromium'), '--disable-gpu',
+      ...(!win && process.env.GITHUB_ACTIONS === 'true' && process.argv.includes('--no-sandbox') ? ['--no-sandbox'] : []),
+    ],
     env: {
       ...env, PATH: bin + delimiter + process.env.PATH,
       OPERON_HOME: home, OPERON_PACKAGED_SMOKE: '1', OPERON_API_TOKEN: token,
