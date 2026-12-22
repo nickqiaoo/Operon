@@ -1,3 +1,4 @@
+import { parseWslPath, toWslPath } from '../../local-cli.js'
 import { SessionIdEvents } from '../../session-id.js'
 import { QueuedFollowup } from '../../queued-followup.js'
 import { randomUUID } from 'node:crypto'
@@ -250,6 +251,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private currentThinkingLevel: string | undefined
   private currentServiceTier: CodexServiceTier | undefined
   private cwd: string
+  private readonly agentPath: (path: string) => string
   private readonly env: Record<string, string>
   private readonly sessionIds = new SessionIdEvents()
   readonly onSessionId = this.sessionIds.subscribe
@@ -292,7 +294,9 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     this.currentModelId = params.model ?? DEFAULT_CODEX_MODEL_ID
     this.currentModeId = resolveCodexModeId(params.mode)
     if (params.effort) this.currentThinkingLevel = params.effort
-    this.cwd = params.cwd
+    const wsl = parseWslPath(ctx.resolveBinary('codex'))
+    this.agentPath = value => wsl ? toWslPath(value, wsl.distro) : value
+    this.cwd = this.agentPath(params.cwd)
     this.env = withLocalMcpNoProxy(ctx.env(params.env))
     this.currentServiceTier = params.serviceTier
     this.threadId = params.resume
@@ -307,7 +311,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     this.disabledMcpServers = this.nativeOptions.disabledMcpServers ?? []
     this.instructions = params.instructions?.trim() || undefined
     this.forkFrom = params.fork
-    this.writableDirs = params.writableDirs ?? []
+    this.writableDirs = params.writableDirs?.map(this.agentPath) ?? []
   }
 
   private buildMemoryInstructions(): string | undefined {
@@ -871,7 +875,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       mcpServers: resolvedMcpServers as Record<string, CodexSdkMcpServerConfig>,
     }
 
-    const { inputs, warnings, tempFiles } = convertPrompt(messages, threadMode)
+    const { inputs, warnings, tempFiles } = convertPrompt(messages, threadMode, this.agentPath)
     const willReuseThread = threadMode !== 'stateless' && !!(effectiveSettings.resume || this.threadId)
     if (willReuseThread && this.instructions) {
       warnings.push({ type: 'other', message: 'Session instructions are ignored when reusing an existing thread.' })
@@ -1059,7 +1063,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       },
     }
 
-    const { inputs, warnings, tempFiles } = convertPrompt(messages, threadMode)
+    const { inputs, warnings, tempFiles } = convertPrompt(messages, threadMode, this.agentPath)
     const objective = inputs
       .filter((input): input is { type: 'text'; text: string } => input.type === 'text')
       .map((input) => input.text)
@@ -1564,7 +1568,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       inputs = content
     } else {
       // Same conversion as a turn's own input, so images steer in as images.
-      const converted = convertPrompt(toUserMessages(content), DEFAULT_THREAD_MODE)
+      const converted = convertPrompt(toUserMessages(content), DEFAULT_THREAD_MODE, this.agentPath)
       this.steerTempFiles.push(...converted.tempFiles)
       inputs = converted.inputs.flatMap((input): CodexUserInput[] => {
         switch (input.type) {

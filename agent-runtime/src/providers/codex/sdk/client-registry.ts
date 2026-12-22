@@ -1,5 +1,5 @@
 /**
- * Shared app-server connections, one per host.
+ * Shared app-server connections, one per host and Windows installation.
  *
  * The codex app-server is thread-multiplexed: every request and notification
  * carries a `threadId`, and the per-thread settings a conversation needs — cwd,
@@ -31,6 +31,11 @@ interface Entry {
 
 const connections = new Map<string, Entry>();
 
+function connectionKey(hostId: string, cliPath?: string) {
+  // POSIX deployments retain the existing one-process-per-host contract.
+  return cliPath && /^(?:[a-z]:[\\/]|\\\\)/i.test(cliPath) ? JSON.stringify([hostId, cliPath]) : hostId;
+}
+
 /**
  * The Codex desktop app keys connections by host id. We only ever talk to the
  * local machine, so all projects and account queries share the local entry.
@@ -39,7 +44,7 @@ export function acquireAppServerClient(
   settings: CodexAppServerSettings,
   hostId = 'local',
 ): AppServerLease {
-  const key = hostId;
+  const key = connectionKey(hostId, settings.codexPath);
   let entry = connections.get(key);
 
   if (!entry) {
@@ -89,7 +94,8 @@ export function acquireAppServerClient(
   };
 }
 
-export async function retireAppServerClient(key: string): Promise<void> {
+export async function retireAppServerClient(hostId: string, cliPath?: string): Promise<void> {
+  const key = connectionKey(hostId, cliPath);
   const entry = connections.get(key);
   if (!entry) return;
   connections.delete(key);

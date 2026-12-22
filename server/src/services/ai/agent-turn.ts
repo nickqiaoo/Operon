@@ -8,7 +8,7 @@
  * itself. Nothing the caller does (or fails to do) can stall or buffer it:
  * observers get callbacks, not a stream they are obliged to drain.
  *
- *   - `onPart`  — every raw runtime part (approvals, errors, telemetry, IM relays).
+ *   - `onPart`  — runtime parts with readable reply text (approvals, errors, telemetry, IM relays).
  *   - `onChunk` — every UI chunk (the chat's turn stream, a run panel).
  *   - `done`    — the assembled reply (persistence, "give me the answer" callers).
  *
@@ -35,6 +35,7 @@ import { createTrafficRecorder } from '@operon/agent-runtime'
 import { readStreamAsAsyncIterable } from '@operon/agent-runtime'
 import { inputText } from './message-utils.js'
 import { stripSupersededParts } from '../../../../shared/superseded-part.js'
+import { UiReplyStream } from '../visual/ui-stream.js'
 import {
   attachHostApprovalStream,
   observeHostApprovalStreamPart,
@@ -137,7 +138,7 @@ export interface AgentTurnInput {
    */
   onUsage?: (usage: LanguageModelUsage) => void
   /**
-   * Observe every raw stream part server-side (host-injected approval parts
+   * Observe runtime parts with UI source removed (host-injected approval parts
    * included). Driven by the turn itself, so it keeps firing whoever is or is
    * not watching — used for the inbox's pending-approval tracking, error
    * detection, IM relays.
@@ -291,9 +292,15 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
   const iterator = parts[Symbol.asyncIterator]()
   let detachHostApprovalStream: (() => void) | undefined
   let streamClosed = false
+  let ui: UiReplyStream
 
   const preparedStream = new ReadableStream<PreparedTextStreamPart<UiMessageMetadata>>({
     start(controller) {
+      ui = new UiReplyStream(part => {
+        if (streamClosed) return
+        if (part.text) input.onPart?.(part)
+        controller.enqueue({ part })
+      }, { signal: input.signal })
       const chatId = input.traffic?.chatId
       if (chatId == null || chatId <= 0) return
       detachHostApprovalStream = attachHostApprovalStream(chatId, (part) => {
@@ -308,11 +315,13 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
       try {
         next = await iterator.next()
       } catch (error) {
+        ui.close()
         streamClosed = true
         detachHostApprovalStream?.()
         throw error
       }
       if (next.done) {
+        ui.close()
         streamClosed = true
         detachHostApprovalStream?.()
         if (!turnEndStamped) controller.enqueue({ metadata: { turnEndedAt: Date.now() } })
@@ -328,7 +337,19 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         next.value = { ...next.value, text: next.value.text.replace(/^<voice_conversation_background>[\s\S]*?<\/voice_conversation_background>\s*/, '') }
       }
       logPart(next.value)
-      input.onPart?.(next.value)
+      const hadText = next.value.type === 'text-delta' && !!next.value.text
+      next.value = ui.project(next.value)
+      // A program-only revision goes directly to the UI assembly above. Do
+      // not relay private source or the compiled program to IM consumers.
+      if (hadText && next.value.type === 'text-delta' && !next.value.text && !next.value.providerMetadata) {
+        // Fulfil this pull without producing an empty SSE event.
+        controller.enqueue({})
+        return
+      }
+      if ((next.value.type === 'text-end' || next.value.type === 'text-delta') && next.value.providerMetadata?.operonUI) {
+        const { operonUI: _ui, ...providerMetadata } = next.value.providerMetadata
+        input.onPart?.({ ...next.value, providerMetadata })
+      } else input.onPart?.(next.value)
       let preparedPart = prepareTextStreamPart({ part: next.value, state: metaState })
       // The bounds ride on the reply's own `start` / `finish` chunks.
       if (next.value.type === 'start' && turnStartPending) {
@@ -347,6 +368,7 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
     },
     async cancel(reason) {
       streamClosed = true
+      ui.close()
       detachHostApprovalStream?.()
       if (typeof iterator.return === 'function') {
         await iterator.return(reason)

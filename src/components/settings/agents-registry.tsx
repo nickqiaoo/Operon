@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from "react"
 import { FileJson, FileText, Keyboard } from "lucide-react"
 import { FormattedMessage } from "react-intl"
 import { CodexAccountsSettings } from "./CodexAccountsSettings"
+import { useCliPaths } from "@/lib/settings-queries"
 import { ConfigEditor } from "./ConfigEditor"
 import { CliPathSetting } from "./CliPathSetting"
 import { CliAutoUpdateSettings } from "./CliAutoUpdateSettings"
@@ -77,15 +78,32 @@ function cliPath(adapterId: string, name: string, placeholder: string, descripti
     )
 }
 
+/** Windows config files and managed accounts belong to the native CLI. */
+function HostSettings({ adapterId, children }: { adapterId: string; children: ReactNode }) {
+    const { data } = useCliPaths()
+    if (!data) return null
+    const distro = data[adapterId]?.wslDistro
+    if (!distro) return <>{children}</>
+    return (
+        <p className="text-xs text-muted-foreground">
+            <FormattedMessage id="settings.cli.wslAccount"
+                defaultMessage="This agent uses its existing login and configuration in {distro}. Manage them in that distribution."
+                values={{ distro }} />
+        </p>
+    )
+}
+
 export const AGENT_SETTINGS: readonly AgentSettingsEntry[] = [
     {
         id: "claude-code", legacyTabId: "code", label: "Claude Code", icon: ClaudeCodeIcon, cliAdapterId: "claude-code",
         content: () => (
             <>
                 {cliPath("claude-code", "Claude Code", "/usr/local/bin/claude")}
-                <CliAutoUpdateSettings adapterId="claude-code" name="Claude Code" />
                 <ClaudeTogglesSettings />
-                <ConfigEditor configDir=".claude" files={CLAUDE_CODE_FILES} />
+                <HostSettings adapterId="claude-code">
+                    <CliAutoUpdateSettings adapterId="claude-code" name="Claude Code" />
+                    <ConfigEditor configDir=".claude" files={CLAUDE_CODE_FILES} />
+                </HostSettings>
             </>
         ),
     },
@@ -94,10 +112,12 @@ export const AGENT_SETTINGS: readonly AgentSettingsEntry[] = [
         content: () => (
             <>
                 {cliPath("codex", "Codex", "/usr/local/bin/codex")}
-                <CodexAccountsSettings />
-                <CliAutoUpdateSettings adapterId="codex" name="Codex" />
                 <CodexTogglesSettings />
-                <ConfigEditor configDir=".codex" files={CODEX_FILES} />
+                <HostSettings adapterId="codex">
+                    <CodexAccountsSettings />
+                    <CliAutoUpdateSettings adapterId="codex" name="Codex" />
+                    <ConfigEditor configDir=".codex" files={CODEX_FILES} />
+                </HostSettings>
             </>
         ),
     },

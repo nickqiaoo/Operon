@@ -9,6 +9,7 @@ import { dispatchBack, useBackHandler, useMobileSwipeBack } from "@/hooks/useAnd
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { providerKeys } from "@/lib/provider-queries"
 import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScreen"
+import { NativeFeaturesContext } from "./useMobileTabs"
 
 const fixtures = vi.hoisted(() => ({
   editor: {
@@ -19,6 +20,9 @@ const fixtures = vi.hoisted(() => ({
   remoteProviders: vi.fn(),
   remoteModels: vi.fn(),
   presentAgentSheet: vi.fn(async () => {}),
+  updateAgentSheet: vi.fn(async () => {}),
+  dismissAgentSheet: vi.fn(async () => {}),
+  onAgentSheetDismissed: undefined as (() => void) | undefined,
   native: false,
   ios: false,
   swipe: undefined as ((event: { id: string; gesture: string; phase: "begin" | "cancel" | "commit" }) => void) | undefined,
@@ -42,9 +46,15 @@ vi.mock("@/lib/native", () => ({
   hasNativeTabBar: () => fixtures.native,
   NativeShell: {
     presentAgentSheet: fixtures.presentAgentSheet,
+    updateAgentSheet: fixtures.updateAgentSheet,
+    dismissAgentSheet: fixtures.dismissAgentSheet,
     setChatSwipeTarget: fixtures.setChatSwipeTarget,
     finishChatSwipe: fixtures.finishChatSwipe,
-    addListener: async (name: string, listener: typeof fixtures.onAgentPicked | typeof fixtures.swipe) => {
+    addListener: async (name: string, listener: typeof fixtures.onAgentPicked | typeof fixtures.swipe | (() => void)) => {
+      if (name === "agentSheetDismissed") {
+        fixtures.onAgentSheetDismissed = listener as () => void
+        return { remove: async () => { fixtures.onAgentSheetDismissed = undefined } }
+      }
       if (name === "chatSwipe") {
         fixtures.swipe = listener as typeof fixtures.swipe
         return { remove: async () => { fixtures.swipe = undefined } }
@@ -100,11 +110,13 @@ afterEach(async () => {
 })
 
 const button = (label: string) => Array.from(container.querySelectorAll("button")).find((item) => item.textContent?.trim() === label)!
-const openPicker = async () => {
+const openPicker = async (liveAgentPicker = false) => {
   await act(async () => root.render(
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale="en">
-        <MobileChatsScreen onOpenSpecChat={() => {}} />
+        <NativeFeaturesContext value={{ liveAgentPicker }}>
+          <MobileChatsScreen onOpenSpecChat={() => {}} />
+        </NativeFeaturesContext>
       </IntlProvider>
     </QueryClientProvider>,
   ))
@@ -153,6 +165,34 @@ it("passes availability to the native picker and rejects a disabled agent event"
   await act(async () => button("New chat").click())
   await act(async () => fixtures.onAgentPicked?.({ id: "custom" }))
   expect(fixtures.editor.createChatTab).toHaveBeenCalledWith("custom", "Chat")
+})
+
+it("keeps one native sheet open while the catalog loads and stops listening when dismissed", async () => {
+  fixtures.native = fixtures.ios = true
+  let resolveProviders!: (rows: { id: string; label: string; available: boolean }[]) => void
+  fixtures.remoteProviders.mockReturnValue(new Promise(resolve => { resolveProviders = resolve }))
+  fixtures.remoteModels.mockReturnValue(new Promise(() => {}))
+  await openPicker(true)
+  await act(async () => requestNewChatFromOpenChat())
+  expect(fixtures.presentAgentSheet).toHaveBeenCalledOnce()
+  expect(fixtures.presentAgentSheet).toHaveBeenCalledWith(expect.objectContaining({
+    agents: [], emptyText: "Loading agents…",
+  }))
+  expect(container.textContent).not.toContain("Loading agents…")
+  await act(async () => {
+    resolveProviders([{ id: "codex", label: "Codex", available: true }, { id: "custom", label: "Operon", available: true }])
+    await vi.waitFor(() => expect(queryClient.getQueryData(providerKeys.list("headless"))).toBeDefined())
+  })
+  expect(fixtures.updateAgentSheet).toHaveBeenLastCalledWith(expect.objectContaining({
+    agents: [expect.objectContaining({ id: "codex", enabled: true }), expect.objectContaining({ id: "custom", loading: true, enabled: false })],
+  }))
+  await act(async () => fixtures.onAgentSheetDismissed?.())
+  await act(async () => fixtures.onAgentPicked?.({ id: "codex" }))
+  expect(fixtures.editor.createChatTab).not.toHaveBeenCalled()
+  await act(async () => requestNewChatFromOpenChat())
+  expect(fixtures.presentAgentSheet).toHaveBeenCalledTimes(2)
+  await act(async () => root.render(null))
+  expect(fixtures.dismissAgentSheet).toHaveBeenCalledOnce()
 })
 
 it("reveals the existing list, preserves the chat on cancellation, and leaves on commit", async () => {

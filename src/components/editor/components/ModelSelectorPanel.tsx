@@ -223,7 +223,7 @@ export function ModelSelectorPanel({
   if (isMobile) {
     return <>
       {trigger}
-      <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="px-1 pb-3">
+      <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="px-1">
         <div data-composer-dismiss-keyboard>{modelList}</div>
       </MobileSheet>
     </>;

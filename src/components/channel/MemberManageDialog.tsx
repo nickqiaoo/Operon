@@ -92,9 +92,9 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
 
   return (
     <ResponsiveDialog open onClose={onClose} className="max-h-[70vh] max-w-sm overflow-hidden flex flex-col">
-      <DialogHeader className="px-1 pt-1 pb-2 flex flex-row items-center justify-between shrink-0">
-        <div>
-          <DialogTitle>
+      <DialogHeader className="px-1 pt-1 pb-2 flex flex-row items-center justify-between shrink-0 phone:px-0 phone:text-left">
+        <div className="min-w-0">
+          <DialogTitle className="phone:truncate phone:text-xl">
             <FormattedMessage id="channel.members.title" defaultMessage="Members of #{name}" values={{ name: channel.name }} />
           </DialogTitle>
           <p className="text-xs text-muted-foreground/60 mt-0.5">
@@ -105,7 +105,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
             />
           </p>
         </div>
-        <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
+        <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 phone:-mr-3 phone:min-h-11 phone:min-w-11 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
           <XIcon className="h-4 w-4" />
         </Button>
       </DialogHeader>
@@ -168,7 +168,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
       </div>
 
       <DialogFooter>
-        <Button size="sm" variant="secondary" onClick={() => void handleDone()} disabled={saving} className="h-8 gap-1.5">
+        <Button size="sm" variant="secondary" onClick={() => void handleDone()} disabled={saving} className="h-8 gap-1.5 phone:min-h-11 phone:rounded-full phone:text-base">
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           <FormattedMessage id="common.done" defaultMessage="Done" />
         </Button>

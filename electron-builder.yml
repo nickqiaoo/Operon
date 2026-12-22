@@ -82,6 +82,16 @@ files:
   - "!**/__tests__/**"
   - "!**/*.test.js"
   - "!**/*.spec.js"
+  # The CLI is a second copy of the host binary. The JS API resolves @esbuild.
+  - "!node_modules/esbuild/bin/**"
+  - "!node_modules/@esbuild/darwin-x64/**"
+  - "!node_modules/@*/*-darwin-x64/**"
+  - "!node_modules/sqlite-vec-darwin-x64/**"
+  - "!node_modules/@node-llama-cpp/mac-x64/**"
+  # npm builds these optional ssh2 accelerators for host Node, not Electron.
+  # Use ssh2's built-in fallback on both CPUs.
+  - "!**/ssh2/lib/protocol/crypto/build/**"
+  - "!**/cpu-features/build/**"
   # Prebuilt binaries for platforms this build will never run on. Keep this in
   # step with the arch: the intel config excludes darwin-arm64 instead.
   - "!**/prebuilds/darwin-x64/**"
@@ -104,6 +114,8 @@ extraResources:
 asar: true
 npmRebuild: false
 asarUnpack:
+  - "node_modules/esbuild/**"
+  - "node_modules/@esbuild/**"
   # Only unpack packages that need real filesystem access (native .node / wasm / vendor binaries)
   - "**/*.node"
   - "**/*.wasm"

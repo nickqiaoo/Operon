@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const posthogMock = vi.hoisted(() => ({
   init: vi.fn((_token: string, _config: Record<string, unknown>): void => {}),
+  set_config: vi.fn(),
   capture: vi.fn((_event: string, _properties?: Record<string, unknown>): void => {}),
   identify: vi.fn((_userId: string, _traits?: Record<string, unknown>): void => {}),
   reset: vi.fn((): void => {}),
@@ -62,6 +63,26 @@ beforeEach(() => {
 })
 
 describe('analytics privacy', () => {
+  it('keeps coordinates local until the last interactive reply is gone', async () => {
+    const { initAnalytics, pauseReplyHeatmaps } = await import('./analytics')
+    initAnalytics()
+    const first = pauseReplyHeatmaps()
+    const second = pauseReplyHeatmaps()
+    first()
+    expect(posthogMock.set_config.mock.calls).toEqual([[{ capture_heatmaps: false }]])
+    second()
+    expect(posthogMock.set_config).toHaveBeenLastCalledWith({ capture_heatmaps: true })
+  })
+
+  it('also excludes already mounted controls when analytics starts later', async () => {
+    const { initAnalytics, pauseReplyHeatmaps } = await import('./analytics')
+    const release = pauseReplyHeatmaps()
+    initAnalytics()
+    expect(posthogMock.init.mock.calls[0]?.[1].capture_heatmaps).toBe(false)
+    release()
+    expect(posthogMock.set_config).toHaveBeenLastCalledWith({ capture_heatmaps: true })
+  })
+
   it('removes query parameters and fragments from web URLs', async () => {
     const { sanitizeAnalyticsUrl } = await import('./analytics')
 

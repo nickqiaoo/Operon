@@ -4,7 +4,7 @@ import { chatHistoryRoutes } from './chat-history.js'
 const { getSessionSummary } = vi.hoisted(() => ({ getSessionSummary: vi.fn() }))
 
 vi.mock('../services/operon-runtime/index.js', () => ({
-  getOperonHarness: async () => ({ getSessionSummary }),
+  getOperonHarness: async () => ({ sessions: { summary: getSessionSummary } }),
   loadedOperonSession: () => undefined,
 }))
 
@@ -39,6 +39,25 @@ it('creates a voice-first chat with the selected workspace and agent settings', 
 })
 
 describe('GET /chat-history/:chatId', () => {
+  it.each(['home', 'activity'])('returns only the notification sender of a Bot %s chat', async kind => {
+    const bot = { id: 17, name: 'Mira', avatarId: 'fox:hearts' }
+    const getAgent = vi.fn(() => ({ ...bot, instructions: 'Private instructions' }))
+    const routes = chatHistoryRoutes({
+      ...storage,
+      getChatMeta: () => ({ ...storage.getChatMeta(7)!, botId: kind === 'activity' ? bot.id : undefined }),
+      coordinators: {
+        owner: () => kind === 'home' ? { kind: 'bot', botId: bot.id } : undefined,
+        storage: { getAgent },
+      } as unknown as Storage['coordinators'],
+    })
+    const latest = await (await routes.request('/7?limit=50')).json()
+    expect(latest).toHaveProperty('bot', bot)
+    expect(getAgent).toHaveBeenCalledWith(bot.id)
+    const older = await (await routes.request('/7?limit=50&before=100')).json()
+    expect(older).not.toHaveProperty('bot')
+    expect(getAgent).toHaveBeenCalledTimes(1)
+  })
+
   it('returns the mode the chat last ran in, so it reopens in it', async () => {
     const response = await chatHistoryRoutes(storage).request('/7?limit=50')
     expect(await response.json()).toMatchObject({ providerId: 'claude-code', thinkingLevel: 'high', modeId: 'auto' })

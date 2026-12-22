@@ -17,46 +17,9 @@ import copilotLogo from '@/assets/logos/copilot.svg';
 import cursorLogo from '@/assets/logos/cursor.svg';
 import antigravityLogo from '@/assets/logos/antigravity.svg';
 import { lobeProviderLogo } from './lobe-icons';
+import { providerLogoName } from '@shared/provider-logo';
 
-/** Logo file (basename in `src/assets/logos`; also the iOS imageset and the Android drawable suffix) per provider / agent id. */
-const PROVIDER_LOGO_NAMES: Record<string, string> = {
-  anthropic: 'claude',
-  openai: 'openai',
-  google: 'google',
-  deepseek: 'deepseek',
-  kimi: 'kimi',
-  moonshot: 'kimi',
-  moonshotai: 'kimi',
-  'moonshotai-cn': 'kimi',
-  'kimi-coding': 'kimi',
-  glm: 'zhipuai',
-  zhipuai: 'zhipuai',
-  zai: 'zhipuai',
-  'zai-coding-cn': 'zhipuai',
-  minimax: 'minimax',
-  'minimax-cn': 'minimax',
-  grok: 'grok',
-  xai: 'grok',
-  mistral: 'mistral',
-  qoder: 'qoder',
-  claude: 'claude',
-  opencode: 'opencode',
-  'opencode-go': 'opencode',
-  vercel: 'vercel',
-  'vercel-ai-gateway': 'vercel',
-  openrouter: 'openrouter',
-  custom: 'custom',
-  // A user-added model provider (Settings → Providers → Custom).
-  endpoint: 'endpoint',
-  // Agent/adapter ID aliases
-  'claude-code': 'claude',
-  gemini: 'google',
-  codex: 'openai',
-  copilot: 'copilot',
-  'github-copilot': 'copilot',
-  cursor: 'cursor',
-  antigravity: 'antigravity',
-};
+export { providerLogoName };
 
 const LOGO_FILES: Record<string, string> = {
   claude: anthropicLogo,
@@ -78,12 +41,6 @@ const LOGO_FILES: Record<string, string> = {
   cursor: cursorLogo,
   antigravity: antigravityLogo,
 };
-
-/** The logo name for a provider / agent id, or null when there is none. Shared with both native shells, which name their own assets to match. */
-export function providerLogoName(id: string | undefined | null): string | null {
-  if (!id) return null;
-  return PROVIDER_LOGO_NAMES[id] ?? PROVIDER_LOGO_NAMES[id.toLowerCase()] ?? null;
-}
 
 /** The logo image for a provider / agent id, or null when there is none. */
 export function providerLogoSrc(id: string | undefined | null): string | null {

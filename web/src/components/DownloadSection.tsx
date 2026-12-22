@@ -1,5 +1,5 @@
 import { getDownloadHref, redirectToDownload } from '../lib/download'
-import { ANDROID_APK_URL, APP_URL, IOS_APP_STORE_URL } from '../lib/links'
+import { ANDROID_APK_URL, APP_URL, GITHUB_URL, IOS_APP_STORE_URL } from '../lib/links'
 import { OperonGlyph } from './Logo'
 import { ArrowIcon, DownloadIcon } from './Navbar'
 import { Reveal } from './Reveal'
@@ -11,16 +11,18 @@ import { useCopy } from '../lib/i18n'
 const COPY = {
   en: {
     title: 'Ready when you are.',
-    lead: 'Install Operon on your Mac and start running agents in minutes. Pair your phone or open the web app to keep going away from your desk.',
-    download: 'Download for macOS',
+    lead: 'Install Operon on macOS, Windows or Linux to use your local agents. Pair your phone or open the web app to keep going away from your desk.',
+    download: 'Download desktop app',
+    allInstallers: 'All installers, including Linux .deb',
     openWeb: 'Open web app',
     appStore: 'Download on the App Store',
     android: 'Android (APK)',
   },
   zh: {
     title: '下载 Operon',
-    lead: '先在 Mac 上安装桌面版，再配对手机或打开网页版。',
-    download: '下载 macOS 版',
+    lead: '在 macOS、Windows 或 Linux 上使用本机的 Agent。配对手机或打开网页版，离开电脑也能继续。',
+    download: '下载桌面版',
+    allInstallers: '全部安装包（含 Linux .deb）',
     openWeb: '打开网页版',
     appStore: '在 App Store 下载',
     android: 'Android（APK）',
@@ -62,6 +64,14 @@ export function DownloadSection() {
               {t.openWeb}
               <ArrowIcon />
             </a>
+          </div>
+
+          <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground [&_a:hover]:text-foreground">
+            <a href="/download?platform=mac&arch=arm64">macOS Apple Silicon</a>
+            <a href="/download?platform=mac&arch=x64">macOS Intel</a>
+            <a href="/download?platform=windows&arch=x64">Windows x64</a>
+            <a href="/download?platform=linux&arch=x64">Linux x64</a>
+            <a href={`${GITHUB_URL}/releases/latest`}>{t.allInstallers}</a>
           </div>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-5">

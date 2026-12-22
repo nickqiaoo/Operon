@@ -64,8 +64,8 @@ fi
 # The build overwrites the working tree's native binaries with $arch ones.
 # Restore the host versions on every exit so an Intel build cannot leave DEV
 # using x86_64 addons on an ARM Mac (or vice versa). Packaged files in release/
-# stay untouched. CI runners are thrown away, and build-all-mac.sh restores once
-# after both architectures, so both skip it.
+# stay untouched. CI runners and the parallel build's private workspaces are
+# disposable, so both skip restoration.
 if [ -z "$CI" ] && [ -z "$OPERON_SKIP_DEV_RESTORE" ]; then
   restore_dev_binaries() {
     local build_status=$?

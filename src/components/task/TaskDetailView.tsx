@@ -30,6 +30,7 @@ import { toast } from 'sonner'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { openExternalUrl } from '@/lib/open-external'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
+import { MobileHeader, useFloatingHeaderOffset, type MobileHeaderSpec } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { Button } from '@/components/ui/button'
 import {
@@ -49,7 +50,7 @@ import { useScopedTaskStore as useTaskStore, TaskStoreContext } from '@/stores/t
 import { useScrollActivity } from '@/hooks/useScrollActivity'
 import { useProjectStore } from '@/stores/project-store'
 import { useChannelStore } from '@/stores/channel-store'
-import { StatusIcon, PriorityIcon, LabelChip, TaskRef } from './task-meta'
+import { StatusIcon, PriorityIcon, LabelChip, TaskRef, TaskScopeContext, useProjectName } from './task-meta'
 import { SpecPanel } from '@/components/spec/SpecPanel'
 import { STATUS_MESSAGES, ACTOR_MESSAGES, priorityMessage, activityEventMessage } from './task-i18n'
 import {
@@ -71,6 +72,7 @@ import { formatDateTime, formatRelativeTime } from '@/lib/format'
 
 interface TaskDetailViewProps {
   detail: TaskDetail
+  offline?: boolean
   agents: Agent[]
   sessions: AgentSession[]
   onClose: () => void
@@ -79,6 +81,23 @@ interface TaskDetailViewProps {
   onOpenChat?: (chat: SpecChatRef) => void
   /** Jump to the channel (and message) the task was captured from. */
   onOpenChannel?: (channelId: number, messageId: number | null) => void
+}
+
+function TaskNavigation({ task, onBack, menu, actions }: {
+  task?: TaskDetail | TaskListItem
+  onBack: () => void
+} & Pick<MobileHeaderSpec, 'menu' | 'actions'>) {
+  const { nodeId, machine } = useContext(TaskScopeContext)
+  const project = useProjectName(task?.projectId ?? -1, nodeId)
+  return <MobileHeader
+    navigation={{
+      title: task ? `${project || 'Task'} #${task.number}` : 'Tasks',
+      subtitle: [machine, task?.archivedAt != null && 'Archived'].filter(Boolean).join(' · ') || undefined,
+      onBack,
+    }}
+    menu={menu}
+    actions={actions}
+  />
 }
 
 /**
@@ -136,14 +155,17 @@ export function TaskDetailPlaceholder({
   task,
   error,
   onClose,
+  offline,
 }: {
   task?: TaskListItem
   error: string | null
   onClose: () => void
+  offline?: boolean
 }) {
+  const offset = useFloatingHeaderOffset()
   return (
     <div className="flex h-full flex-col">
-      <div className="h-11 flex items-center gap-2 pr-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
+      {offset ? <TaskNavigation task={task} onBack={onClose} /> : <div className="h-11 flex items-center gap-2 pr-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
         <Button
           variant="ghost"
           size="sm"
@@ -154,8 +176,9 @@ export function TaskDetailPlaceholder({
           <FormattedMessage id="task.detail.back" defaultMessage="Tasks" />
         </Button>
         {task && <TaskRef projectId={task.projectId} number={task.number} className="text-xs text-muted-foreground/50" />}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6 md:py-5">
+      </div>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 md:px-6 md:py-5"
+        style={offset && !offline ? { paddingTop: `calc(${offset} + 1rem)` } : undefined}>
         <div className="mx-auto w-full max-w-3xl space-y-6">
           {task && <h1 className={cn("text-xl font-semibold leading-snug [overflow-wrap:anywhere]", task.titlePending && "shimmer motion-reduce:shimmer-none")}>{task.title}</h1>}
           {error ? (
@@ -176,6 +199,7 @@ export function TaskDetailPlaceholder({
 
 export function TaskDetailView({
   detail,
+  offline,
   agents,
   onClose,
   onOpenWorkspace,
@@ -184,6 +208,7 @@ export function TaskDetailView({
 }: TaskDetailViewProps) {
   const intl = useIntl()
   const mobile = useIsMobileShell()
+  const headerOffset = useFloatingHeaderOffset()
   const [actionsOpen, setActionsOpen] = useState(false)
   const nodeId = useChatNodeId()
   const scopedStore = useContext(TaskStoreContext)
@@ -304,7 +329,7 @@ export function TaskDetailView({
 
   const actionsLabel = intl.formatMessage({ id: 'task.detail.actions', defaultMessage: 'Task actions' })
   const properties = (
-    <div className="space-y-5 p-4">
+    <div className={cn("space-y-5 p-4", headerOffset && "space-y-2.5 pt-1 [&_button[role=combobox]]:min-h-11")}>
       <PropertyRow label={intl.formatMessage({ id: 'task.detail.statusLabel', defaultMessage: 'Status' })}>
         <Select
           value={detail.status}
@@ -543,12 +568,29 @@ export function TaskDetailView({
     </div>
   )
 
+  const top = offline ? undefined : headerOffset
   return (
     <GithubLinkProvider value={githubLinks}>
-    <div ref={pageScrollRef} className={cn('transcript-scrollbar flex h-full flex-col overflow-y-auto', !mobile && 'md:flex-row md:overflow-hidden')}>
+    <div ref={pageScrollRef} className={cn('transcript-scrollbar flex h-full flex-col overflow-y-auto', !mobile && 'md:flex-row md:overflow-hidden')}
+      style={{ paddingTop: top, scrollPaddingTop: top }}>
       {/* Left: content */}
       <div className={mobile ? "contents" : "flex flex-col min-w-0 md:flex-1 md:min-h-0"}>
-        <div className="h-11 flex items-center gap-2 pr-3 md:px-4 border-b border-border/40 shrink-0 sticky top-0 z-10 bg-background">
+        {headerOffset ? <TaskNavigation task={detail} onBack={onClose}
+          actions={offline ? [] : [{
+            id: 'task-actions', label: actionsLabel, icon: <Ellipsis />, symbol: 'ellipsis', onClick: () => setActionsOpen(true),
+          }]}
+          menu={!offline && (parentTask || (sourceChannel && onOpenChannel)) ? {
+            label: 'Related links', icon: <ExternalLink />, symbol: 'link',
+            nodes: [
+              ...(parentTask ? [{ kind: 'item' as const, id: 'parent', label: `#${parentTask.number} ${parentTask.title}` }] : []),
+              ...(sourceChannel && onOpenChannel ? [{ kind: 'item' as const, id: 'source', label: '#' + sourceChannel.name }] : []),
+            ],
+            onSelect: id => {
+              if (id === 'parent' && parentTask) void openDetail(parentTask.id)
+              if (id === 'source' && sourceChannel) onOpenChannel?.(sourceChannel.id, detail.sourceMessageId)
+            },
+          } : undefined}
+        /> : <div className="h-11 flex items-center gap-2 pr-3 md:px-4 border-b border-border/40 shrink-0 sticky top-0 z-10 bg-background">
           <Button
             variant="ghost"
             size="sm"
@@ -595,7 +637,7 @@ export function TaskDetailView({
               <Ellipsis className="size-5 text-muted-foreground" />
             </Button>
           )}
-        </div>
+        </div>}
 
         <div ref={contentScrollRef} className={cn('transcript-scrollbar min-w-0 px-3 py-4', !mobile && 'md:min-h-0 md:flex-1 md:overflow-y-auto md:px-6 md:py-5')}>
           {/* Reading width, centered: the column keeps a text-friendly measure and splits leftover space evenly on wide windows. */}
@@ -801,7 +843,7 @@ export function TaskDetailView({
       )}
       {mobile ? (
         <MobileSheet open={actionsOpen} onClose={() => setActionsOpen(false)} title={actionsLabel}
-          expandable bodyClassName="min-h-0 max-h-none flex-1 px-0 pb-0">
+          expandable bodyClassName="min-h-0 max-h-none flex-1 px-0 pb-[var(--sheet-bottom,0px)]">
           {properties}
         </MobileSheet>
       ) : (

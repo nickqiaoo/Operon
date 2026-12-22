@@ -1,4 +1,6 @@
 import { usePageBack } from "@/hooks/useAndroidBackButton"
+import { useFloatingHeaderOffset } from '@/components/mobile/MobileHeader'
+import { PageVisibleContext, usePageVisible } from '@/lib/page-visibility'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Plus, List as ListIcon, LayoutGrid, Loader2, Archive } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
@@ -120,6 +122,8 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
   const detailOpen = detail != null || detailPending != null
   const closeDetail = useStore(active.store, s => s.closeDetail)
   const previewList = usePageBack(!!onDetailChange && detailOpen, closeDetail)
+  const pageVisible = usePageVisible()
+  const headerOffset = useFloatingHeaderOffset()
   useEffect(() => { onDetailChange?.(detailOpen && !previewList) }, [detailOpen, previewList, onDetailChange])
   const open = (source: BoardSource, taskId: number) => {
     if (!source.online) {
@@ -292,27 +296,33 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
       <ChatApiProvider nodeId={active.nodeId}>
         <TaskStoreContext.Provider value={active.store}>
           <TaskScopeContext.Provider value={{ mixed: remote || mixed, nodeId: active.nodeId, machine: active.label }}>
-            <div hidden={previewList} className="flex h-full min-h-0 flex-col">
-              {!active.online && (
-                <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground">
-                  <FormattedMessage id="board.unavailable" defaultMessage="{name} is unavailable" values={{ name: active.label }} />
-                  <Button size="sm" variant="ghost" onClick={closeDetail}><FormattedMessage id="board.back" defaultMessage="Back to board" /></Button>
+            <PageVisibleContext value={pageVisible && !previewList}>
+              <div hidden={previewList} className="flex h-full min-h-0 flex-col">
+                {!active.online && (
+                  <div style={{ paddingTop: headerOffset }}>
+                    <div className="flex items-center justify-between px-4 py-2 text-xs text-muted-foreground">
+                      <FormattedMessage id="board.unavailable" defaultMessage="{name} is unavailable" values={{ name: active.label }} />
+                      {!headerOffset && <Button size="sm" variant="ghost" onClick={closeDetail}><FormattedMessage id="board.back" defaultMessage="Back to board" /></Button>}
+                    </div>
+                  </div>
+                )}
+                <div className="min-h-0 flex-1" inert={!active.online}>
+                  {pending ? <TaskDetailPlaceholder
+                    offline={!active.online}
+                    task={active.store.getState().tasks.find(t => t.id === detailPending.id)}
+                    error={detailPending.error} onClose={closeDetail} />
+                  : detail && <TaskDetailView
+                    key={boardKey(active.nodeId, detail.id)}
+                    offline={!active.online}
+                    detail={detail} agents={active.agents} sessions={remote ? [] : sessions}
+                    onClose={closeDetail}
+                    onOpenWorkspace={onOpenWorkspace && (id => onOpenWorkspace(id, active.nodeId))}
+                    onOpenChat={remote ? undefined : onOpenChat}
+                    onOpenChannel={onOpenChannel && ((id, message) => onOpenChannel(id, message, active.nodeId))}
+                  />}
                 </div>
-              )}
-              <div className="min-h-0 flex-1" inert={!active.online}>
-                {pending ? <TaskDetailPlaceholder
-                  task={active.store.getState().tasks.find(t => t.id === detailPending.id)}
-                  error={detailPending.error} onClose={closeDetail} />
-                : detail && <TaskDetailView
-                  key={boardKey(active.nodeId, detail.id)}
-                  detail={detail} agents={active.agents} sessions={remote ? [] : sessions}
-                  onClose={closeDetail}
-                  onOpenWorkspace={onOpenWorkspace && (id => onOpenWorkspace(id, active.nodeId))}
-                  onOpenChat={remote ? undefined : onOpenChat}
-                  onOpenChannel={onOpenChannel && ((id, message) => onOpenChannel(id, message, active.nodeId))}
-                />}
               </div>
-            </div>
+            </PageVisibleContext>
           </TaskScopeContext.Provider>
         </TaskStoreContext.Provider>
       </ChatApiProvider>

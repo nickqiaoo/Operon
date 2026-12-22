@@ -27,9 +27,9 @@ import { SPEC_CHAT_HINT } from '../spec/prompts.js'
  *
  * What is left here is what the HOST does for every session, teammates included:
  * - a teammate gets the workspace's private MCP servers and permission policy like any other
- *   session (the harness's `resolveSession`, see index.ts);
+ *   session (the harness's session capability setup, see index.ts);
  * - a new teammate gets a chat row — its transcript in the sidebar — found through the harness's
- *   `onSessionOpened` with `teammateOf` (`createTeammateChat`);
+ *   `sessions.onOpened` with `teammateOf` (`createTeammateChat`);
  * - the Settings / Agent panel views of the roster (`rosterForSession`, `rosterAll`, `disbandTeam`).
  *
  * The network is the extension's HARNESS half: one roster, mailbox and budget for the whole
@@ -79,7 +79,7 @@ export async function peersSettings(): Promise<PeersSettings> {
 /**
  * The host's part of a session's setup when it is restored without the UI handing one in: a peer
  * message to a recipient that is not loaded (`host.resumeSession`), or any other bare
- * `harness.resumeSession(id)`. Called from the harness's `resolveSession`, which lays it over
+ * `harness.sessions.resume(id)`. Called from the harness's session capability setup, which lays it over
  * what the session stored, so its own model, mode, prompt and extension parameters (a teammate's
  * seat and standing orders) survive. The conversation-scoped MCP servers are rebuilt from the chat
  * record because they carry this process's ports and identities.
@@ -94,8 +94,7 @@ export async function restoredSessionConfig(
   const storage = getChatStorage()
   const chat = storage?.findChatBySessionId(session.id)
     ?? (record ? withId(storage?.getChatMeta(record.chatId), record.chatId) : undefined)
-  // A teammate's prompt was written into its stored setup when it was created; naming none here
-  // keeps it (an `appendSystemPrompt` given would replace it).
+  // The SDK supplies a teammate's stored persona. Only rebuild chat instructions here.
   const instructions = chat?.metadata?.peer
     ? undefined
     : record?.params.instructions ?? (chat?.tp === 'chat' && chat.workspaceId != null ? SPEC_CHAT_HINT : undefined)
@@ -120,7 +119,7 @@ export async function restoredSessionConfig(
 
 /**
  * Make a newly spawned teammate a conversation in the sidebar: the chat row that is its
- * transcript, filed under its lead's workspace. Called from the harness's `onSessionOpened` for a
+ * transcript, filed under its lead's workspace. Called from the harness's `sessions.onOpened` for a
  * create, so the row exists before the teammate's first turn. Throws when the row cannot be made —
  * the harness then rolls the spawn back and the lead is told, instead of a teammate running that
  * nobody can see.
@@ -178,7 +177,7 @@ export async function disbandTeam(label: string): Promise<{ members: number }> {
   const net = harness.services.handle<PeerNetworkHandle>(PEERS_SERVICE)
   if (!(await net.list()).some((ref) => ref.labels?.includes(label))) throw new Error(`No team ${label} on the roster`)
   const { members } = await net.disbandTeam(label)
-  for (const ref of members) await harness.closeSession(ref.sessionId).catch(() => undefined)
+  for (const ref of members) await harness.sessions.close(ref.sessionId).catch(() => undefined)
   return { members: members.length }
 }
 
@@ -251,7 +250,7 @@ async function toMemberDTO(ref: AgentRef, settings: PeersSettings): Promise<Peer
   const storage = getChatStorage()
   const cfg = settings.types?.[ref.type]
   const chat = storage?.findChatBySessionId(ref.sessionId)
-  const session = deps?.harness()?.getSession(ref.sessionId)
+  const session = deps?.harness()?.sessions.get(ref.sessionId)
   let pendingApprovals = 0
   if (session) {
     try {

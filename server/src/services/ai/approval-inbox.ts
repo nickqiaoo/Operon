@@ -5,6 +5,7 @@
 // lists pendings via GET /ai/pending-approvals and resolves them through the
 // normal POST /permission-response path like every other approval surface.
 
+import { notificationIcon } from '../../../../shared/notification-sender.js'
 import { quietUntil } from '../quiet-hours.js'
 import { getChatHistoryService, getChatStorage, getNotificationStorage } from './state.js'
 import { notify, emitCounts } from '../notification-service.js'
@@ -21,8 +22,9 @@ export function botInputContext(chatId: number) {
   const homeChatId = binding?.parentChatId ?? chatId
   const owner = store.owner(homeChatId)
   if (owner?.kind !== 'bot') return
+  const bot = store.storage.getAgent(owner.botId)
   return {
-    id: owner.botId, name: store.storage.getAgent(owner.botId)?.name || 'Bot', homeChatId,
+    id: owner.botId, name: bot?.name || 'Bot', avatarId: bot?.avatarId, homeChatId,
     threadTitle: binding && (binding.description || meta?.title),
     quiet: quietUntil(store, homeChatId) !== undefined,
   }
@@ -34,7 +36,10 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
   if (!storage) return
   const { toolName, origin } = approval
   const meta = getChatHistoryService()?.getChatMeta(chatId)
-  const bot = botInputContext(chatId)
+  const owner = botInputContext(chatId)
+  // A Bot can also be acting in a channel or a project. Use its name and
+  // artwork without giving that conversation the home chat's routing or quiet hours.
+  const bot = owner ?? (meta?.botId != null ? getChatStorage()?.coordinators?.storage.getAgent(meta.botId) : undefined)
   notify(storage, {
     kind: 'chat_needs_input',
     severity: 'action',
@@ -45,9 +50,10 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
     // the chat from "running" to "waiting on you", so only that one is worth a
     // phone push. The rest still refresh the inbox row (the tool name in it
     // should be current) with push suppressed.
-    push: firstPending && !bot?.quiet,
+    push: firstPending && !owner?.quiet,
     agentId: bot?.id,
-    title: bot ? [bot.name, bot.threadTitle].filter(Boolean).join(' · ') : meta?.title?.trim() || 'Workspace chat',
+    icon: notificationIcon(bot ?? undefined, meta?.providerId),
+    title: bot ? [bot.name, owner?.threadTitle].filter(Boolean).join(' · ') : meta?.title?.trim() || 'Workspace chat',
     // Name the sub-agent: this conversation launched a workflow and is now idle,
     // so an unattributed "waiting for approval" reads as if the chat itself were
     // stuck.
@@ -55,10 +61,10 @@ function announce(chatId: number, approval: PendingApproval, firstPending: boole
       ? toolName === 'AskUserQuestion'
         ? `Sub-agent ${origin} asked you a question`
         : `Sub-agent ${origin} is waiting for approval · ${toolName}`
-      : toolName === 'AskUserQuestion'
-        ? 'The agent asked you a question'
+      : toolName === 'AskUserQuestion' || toolName === 'ask_user'
+        ? bot ? 'Question for you' : 'The agent asked you a question'
         : toolName === 'ExitPlanMode'
-          ? 'The agent proposed a plan for review'
+          ? bot ? 'Plan ready for review' : 'The agent proposed a plan for review'
           : `Waiting for approval · ${toolName}`,
   })
 }

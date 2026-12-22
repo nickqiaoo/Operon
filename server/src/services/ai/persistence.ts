@@ -100,12 +100,13 @@ export const prepareChatRecord = (
 }
 
 /** The chat owns its native ID independently of any (possibly late) reply. */
-export function createSessionIdSaver(chatId: number, savedId: string | undefined, isCurrent: () => boolean) {
+export function createSessionIdSaver(chatId: number, savedId: string | undefined, isCurrent: () => boolean, onSave?: (id: string) => void) {
   return (id: string | undefined) => {
     if (!id || id === savedId || chatId <= 0 || !isCurrent()) return
     const storage = getChatStorage()
     if (!storage) return
     try {
+      onSave?.(id)
       storage.updateChatSessionId(chatId, id)
       savedId = id
     } catch (error) {

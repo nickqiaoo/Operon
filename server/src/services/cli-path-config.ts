@@ -1,3 +1,4 @@
+import { parseWslPath } from '@operon/agent-runtime/local-cli'
 import type { StorageAdapter } from '../storage/interface.js'
 
 const KV_KEY = 'cli:path_configs'
@@ -42,6 +43,22 @@ export function getCliPathConfigs(): CliPathConfigs {
 
 export function getCliPathConfig(adapterId: CliAdapterId): string | undefined {
   return getCliPathConfigs()[adapterId]
+}
+
+export function configuredWslCli(id: string): string | undefined {
+  if (process.platform !== 'win32' || (id !== 'codex' && id !== 'claude-code')) return
+  const binary = getCliPathConfig(id)
+  return parseWslPath(binary) && binary
+}
+
+// Provider session ids are unique within an installation. Store their
+// executable on the host so chat metadata cannot select arbitrary programs.
+export function sessionCliPath(provider: string, sessionId: string): string | undefined {
+  return _storage?.get<string>(`cli:session:${provider}:${sessionId}`)
+}
+
+export function rememberSessionCli(provider: string, sessionId: string, path: string): void {
+  _storage?.set(`cli:session:${provider}:${sessionId}`, path)
 }
 
 export function setCliPathConfig(adapterId: CliAdapterId, path: string | undefined): void {

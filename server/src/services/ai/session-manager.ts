@@ -10,6 +10,8 @@ import type {
   SessionPatchApplied,
   Runtime,
 } from '@operon/agent-runtime'
+import { sessionCliPath } from '../cli-path-config.js'
+import { wslMcpServers } from './wsl-mcp.js'
 import type { HostSessionOptions } from './session-options.js'
 
 export interface ActiveRequest {
@@ -22,6 +24,7 @@ export interface SessionRecord {
   chatId: number
   providerId: string
   runtime: AgentSession
+  cliPath?: string
   params: HostSessionOptions
   createdAt: number
   activeRequest: ActiveRequest | null
@@ -119,8 +122,20 @@ export class SessionManager {
     return this.runtime.provider(providerId)
   }
 
-  async createStandaloneSession(providerId: string, params: HostSessionOptions): Promise<AgentSession> {
-    return this.runtime.provider(providerId).createSession(this.withProviderEnv(providerId, params))
+  private localSession(providerId: string, requested: HostSessionOptions, current?: SessionRecord) {
+    const params = this.withProviderEnv(providerId, requested)
+    if (process.platform !== 'win32' || (providerId !== 'claude-code' && providerId !== 'codex')) return { params }
+    const source = params.resume ?? params.fork?.from
+    const cliPath = (source && sessionCliPath(providerId, source))
+      || (current?.providerId === providerId && current.cliPath)
+      || this.runtime.context.resolveBinary(providerId)
+    if (!cliPath || !params.mcpServers) return { cliPath, params }
+    return { cliPath, params: { ...params, mcpServers: wslMcpServers(params.mcpServers, cliPath) } }
+  }
+
+  async createStandaloneSession(providerId: string, requested: HostSessionOptions): Promise<AgentSession> {
+    const { params, cliPath } = this.localSession(providerId, requested)
+    return this.runtime.provider(providerId, cliPath).createSession(params)
   }
 
   /**
@@ -186,11 +201,12 @@ export class SessionManager {
   }
 
   async getOrCreate(chatId: number, providerId: string, requested: HostSessionOptions): Promise<SessionRecord> {
-    const params = this.withProviderEnv(providerId, requested)
     const current = this.sessions.get(chatId)
+    const { params, cliPath } = this.localSession(providerId, requested, current)
     const reusable =
       current !== undefined &&
       current.providerId === providerId &&
+      current.cliPath === cliPath &&
       buildStructuralKey(current.params) === buildStructuralKey(params)
 
     // Same shape of session — the only differences can be model / mode / effort, so
@@ -207,9 +223,10 @@ export class SessionManager {
       await this.destroy(chatId, 'rebuild')
     }
 
-    const runtime = await this.runtime.provider(providerId).createSession(params)
+    const runtime = await this.runtime.provider(providerId, cliPath).createSession(params)
     const record: SessionRecord = {
       chatId,
+      cliPath,
       providerId,
       runtime,
       params,

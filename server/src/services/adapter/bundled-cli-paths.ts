@@ -4,6 +4,8 @@ import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
+import { cliInvocation, parseWslPath } from '@operon/agent-runtime/local-cli'
+import { supportsWsl } from './wsl-discovery.js'
 import { getShellEnv } from './login-shell-env.js'
 export { getShellEnv } from './login-shell-env.js'
 import { getCliPathConfig, CLI_ADAPTER_IDS, type CliAdapterId } from '../cli-path-config.js'
@@ -16,6 +18,8 @@ export interface CliPathInfo {
   available: boolean
   source: CliPathSource
   command: string
+  windows?: boolean
+  wslDistro?: string
 }
 
 const ADAPTER_COMMANDS: Record<CliAdapterId, readonly [string, ...string[]]> = {
@@ -70,11 +74,22 @@ function getShellPathDirs(): string[] {
   const sources = [process.env.PATH ?? '']
   const shellPath = getShellEnv().PATH
   if (shellPath) sources.push(shellPath)
+  if (process.platform !== 'darwin') {
+    sources.push(join(homedir(), '.local', 'bin'), join(homedir(), '.volta', 'bin'), join(homedir(), '.npm-global', 'bin'))
+  }
+  if (process.platform === 'win32') {
+    const { APPDATA, LOCALAPPDATA, NVM_SYMLINK, PNPM_HOME, ProgramFiles } = process.env
+    sources.push(join(APPDATA || join(homedir(), 'AppData', 'Roaming'), 'npm'))
+    if (LOCALAPPDATA) sources.push(join(LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links'), join(LOCALAPPDATA, 'pnpm'))
+    if (ProgramFiles) sources.push(join(ProgramFiles, 'nodejs'))
+    if (NVM_SYMLINK) sources.push(NVM_SYMLINK)
+    if (PNPM_HOME) sources.push(PNPM_HOME)
+  }
 
   const seen = new Set<string>()
   const dirs = sources
     .flatMap((value) => value.split(delimiter))
-    .map((dir) => dir.trim())
+    .map((dir) => dir.trim().replace(/^"(.+)"$/, '$1'))
     .filter((dir) => dir.length > 0 && !seen.has(dir) && seen.add(dir))
 
   return dirs
@@ -88,30 +103,48 @@ function getExecutableNames(command: string): string[] {
   const extensions = pathExt
     .split(';')
     .map((extension) => extension.trim())
-    .filter((extension) => extension.length > 0)
+    .filter((extension) => /^\.(exe|com|cmd|bat)$/i.test(extension))
 
   return extensions.map((extension) => `${command}${extension.toLowerCase()}`)
 }
 
-function resolveCommandFromShellPath(command: string): string | undefined {
+export function findNativeCliPaths(adapterId: CliAdapterId, firstOnly = false): string[] {
+  const command = ADAPTER_COMMANDS[adapterId][0]
+  const paths = new Set<string>()
   for (const dir of getShellPathDirs()) {
+    // A UNC folder on PATH can wake a stopped distro or block on a network share.
+    if (process.platform === 'win32' && /^[\\/]{2}/.test(dir)) continue
     for (const executableName of getExecutableNames(command)) {
       const candidatePath = join(dir, executableName)
       if (isExecutable(candidatePath)) {
-        return candidatePath
+        if (firstOnly) return [candidatePath]
+        paths.add(candidatePath)
       }
     }
   }
-  return undefined
+  for (const path of ADAPTER_PATH_CANDIDATES[adapterId] ?? []) {
+    if (isExecutable(path)) paths.add(path)
+  }
+  return [...paths]
 }
 
 export function getCliPathInfo(adapterId: CliAdapterId): CliPathInfo {
   const path = getCliPathConfig(adapterId)
   const commands = ADAPTER_COMMANDS[adapterId]
   const command = commands[0]
+  const windows = process.platform === 'win32'
+  const platform = windows ? { windows: true } : {}
+  if (windows && path && /^\\\\wsl(?:\.localhost|\$)\\/i.test(path)) {
+    const target = parseWslPath(path)
+    if (supportsWsl(adapterId) && target && target.path !== '/') {
+      return { ...platform, wslDistro: target.distro, path, resolvedPath: path, available: true, source: 'manual', command }
+    }
+    return { ...platform, path, available: false, source: 'missing', command }
+  }
 
   if (path && isExecutable(path)) {
     return {
+      ...platform,
       path,
       resolvedPath: path,
       available: true,
@@ -120,37 +153,12 @@ export function getCliPathInfo(adapterId: CliAdapterId): CliPathInfo {
     }
   }
 
-  for (const candidate of commands) {
-    const resolvedPath = resolveCommandFromShellPath(candidate)
-    if (resolvedPath) {
-      return {
-        path,
-        resolvedPath,
-        available: true,
-        source: 'auto',
-        command,
-      }
-    }
-  }
-
-  for (const candidate of ADAPTER_PATH_CANDIDATES[adapterId] ?? []) {
-    if (isExecutable(candidate)) {
-      return {
-        path,
-        resolvedPath: candidate,
-        available: true,
-        source: 'auto',
-        command,
-      }
-    }
-  }
-
-  return {
-    path,
-    available: false,
-    source: 'missing',
-    command,
-  }
+  // A missing manual override must never switch a Windows session to a
+  // different account or execution environment without a user's choice.
+  const resolvedPath = windows && path ? undefined : findNativeCliPaths(adapterId, true)[0]
+  return resolvedPath
+    ? { ...platform, path, resolvedPath, available: true, source: 'auto', command }
+    : { ...platform, path, available: false, source: 'missing', command }
 }
 
 /**
@@ -249,7 +257,7 @@ function compareVersions(a: string, b: string): number {
 const VERSION_PROBE_TIMEOUT_MS = 5_000
 const VERSION_CACHE_TTL_MS = 60_000
 
-const versionCache = new Map<CliAdapterId, { info: CliVersionInfo; expiresAt: number }>()
+const versionCache = new Map<CliAdapterId, { info: CliVersionInfo; expiresAt: number; path?: string }>()
 
 /** Drop the cached `--version` result, e.g. after the CLI updated itself. */
 export function invalidateCliVersionCache(adapterId: CliAdapterId): void {
@@ -276,10 +284,11 @@ export function invalidateCliVersionCache(adapterId: CliAdapterId): void {
 export async function probeCliVersion(adapterId: CliAdapterId): Promise<CliVersionInfo> {
   const now = Date.now()
   const cached = versionCache.get(adapterId)
-  if (cached && cached.expiresAt > now) return cached.info
+  const path = getCliPathConfig(adapterId)
+  if (cached && cached.path === path && cached.expiresAt > now) return cached.info
 
   const info = await runVersionProbe(adapterId)
-  versionCache.set(adapterId, { info, expiresAt: now + VERSION_CACHE_TTL_MS })
+  versionCache.set(adapterId, { info, path, expiresAt: now + VERSION_CACHE_TTL_MS })
   return info
 }
 
@@ -297,9 +306,11 @@ async function runVersionProbe(adapterId: CliAdapterId): Promise<CliVersionInfo>
   let stdout: string
   let stderr: string
   try {
-    const result = await execFileAsync(resolvedPath, ['--version'], {
-      timeout: VERSION_PROBE_TIMEOUT_MS,
-      env: { ...process.env, ...getShellEnv() },
+    const cli = cliInvocation(resolvedPath, ['--version'], { ...process.env, ...getShellEnv() })
+    const result = await execFileAsync(cli.command, cli.args, {
+      timeout: parseWslPath(resolvedPath) ? 15_000 : VERSION_PROBE_TIMEOUT_MS,
+      windowsHide: true,
+      env: cli.env,
     })
     stdout = result.stdout
     stderr = result.stderr

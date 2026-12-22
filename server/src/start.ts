@@ -1,4 +1,5 @@
 import { coordinatorInbox } from './services/coordinator/lifecycle.js'
+import { configuredWslCli } from './services/cli-path-config.js'
 import { refreshLoginShellEnv } from './services/adapter/login-shell-env.js'
 import { serve } from '@hono/node-server'
 import { getOperonHome } from '../../shared/operon-home.js'
@@ -233,7 +234,8 @@ export async function startServer(options: StartServerOptions): Promise<ServerIn
         if (process.env.NODE_ENV !== 'test') {
           setImmediate(() => {
             const availableProviderIds = getProviders()
-              .filter((provider) => provider.available)
+              // Warming a WSL provider would start its distribution at login.
+              .filter((provider) => provider.available && !configuredWslCli(provider.id))
               .map((provider) => provider.id)
             void warmAllProviders(availableProviderIds)
           })

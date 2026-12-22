@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ArrowLeft, Users, ChevronDown, Hash, X } from 'lucide-react'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
+import { BotAvatar } from '@/components/icons/BotAvatar'
+import { botAvatarId } from '@shared/bot-avatars'
 import { MentionPicker, detectMentionToken, useMentionMatches, useMentionState } from './MentionPicker'
 import type { Agent } from '@/types/channel'
 import { useScopedChannelStore } from '@/stores/channel-store'
@@ -28,6 +30,7 @@ import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { hasNativeComposer } from '@/lib/native-composer'
 import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
+import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MemberManageDialog } from './MemberManageDialog'
 
 interface ChannelChatProps {
@@ -42,6 +45,7 @@ interface ChannelChatProps {
   onClose?: () => void
   /** Phone, full screen: a back button starts the header row, so it is the only row above the transcript. */
   onBack?: () => void
+  floatingHeaderOffset?: string
   /** A task chip under a message was clicked. */
   onOpenTask?: (taskId: number) => void
   /** Scroll to this message (paging back for it if needed) and flash it, then report back. */
@@ -62,7 +66,7 @@ const THREAD_PANEL_WIDTH_KEY = 'operon.channelThreadWidth'
 const clampThreadWidth = (v: number) =>
   Math.max(THREAD_PANEL_MIN_WIDTH, Math.min(THREAD_PANEL_MAX_WIDTH, v))
 
-export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, onBack, onOpenTask, focusMessageId = null, onFocusConsumed }: ChannelChatProps) {
+export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, onBack, floatingHeaderOffset, onOpenTask, focusMessageId = null, onFocusConsumed }: ChannelChatProps) {
   const intl = useIntl()
   const [atBottom, setAtBottom] = useState(true)
   const [newCount, setNewCount] = useState(0)
@@ -476,17 +480,35 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
   // would otherwise sit on top of it.
   const previewChannel = usePageBack(threadOpen, () => setThreadRootId(null))
   const showingThread = threadOpen && !previewChannel
-  useNativeShellOverlay(showingThread)
+  // The full-screen channel already hides the tabs. A second overlay slot
+  // would also disable the thread's native Back button.
+  useNativeShellOverlay(showingThread && !floatingHeaderOffset)
+  const channelTitle = channel?.name ?? intl.formatMessage({ id: 'channel.untitled', defaultMessage: 'channel' })
+  const membersLabel = intl.formatMessage({ id: 'channel.manageMembers', defaultMessage: 'Manage members' })
+  const botCount = memberAgents.length ? intl.formatMessage(
+    { id: 'channel.agentCount', defaultMessage: '{count, plural, one {# bot} other {# bots}}' },
+    { count: memberAgents.length },
+  ) : undefined
 
   return (
     <div className="flex h-full min-h-0">
       {/* Main area */}
       <div className="relative flex-1 flex flex-col min-h-0 min-w-0">
-        {/* Channel meta row */}
-        {/* h-10 is fixed, not padding-derived: this row carries a 24px MemberStack
-            that used to push it to 52px while the thread header stayed at 40, so
-            the two bottom borders sat 12px apart. Keep both headers on h-10. */}
-        <div className="flex h-10 items-center gap-3 border-b border-border/40 px-3 md:px-5 shrink-0 bg-background">
+        {floatingHeaderOffset && onBack ? <MobileHeader
+          navigation={showingThread ? {
+            title: intl.formatMessage({ id: 'channel.thread.title', defaultMessage: 'Thread' }),
+            subtitle: '#' + channelTitle,
+            onBack: () => setThreadRootId(null),
+          } : {
+            title: '#' + channelTitle,
+            subtitle: [botCount, channel?.description].filter(Boolean).join(' · ') || undefined,
+            onBack,
+          }}
+          actions={channel && !showingThread ? [{
+            id: 'channel-members', label: membersLabel, symbol: 'AgentStack',
+            icon: <Users />, onClick: () => setMembersOpen(true),
+          }] : []}
+        /> : <div className="flex h-10 items-center gap-3 border-b border-border/40 px-3 md:px-5 shrink-0 bg-background">
           {onBack && (
             <button
               type="button"
@@ -500,7 +522,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
           <Hash className="w-4 h-4 text-muted-foreground/70 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <h2 className="text-sm font-semibold truncate">{channel?.name ?? intl.formatMessage({ id: 'channel.untitled', defaultMessage: 'channel' })}</h2>
+              <h2 className="text-sm font-semibold truncate">{channelTitle}</h2>
               {channel?.description && (
                 <span className="text-xs text-muted-foreground/70 truncate">{channel.description}</span>
               )}
@@ -511,7 +533,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
             onClick={() => setMembersOpen(true)}
             disabled={!channel}
             className="group/members flex h-7 items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
-            title={intl.formatMessage({ id: 'channel.manageMembers', defaultMessage: 'Manage members' })}
+            title={membersLabel}
           >
             <MemberStack agents={memberAgents} />
             {memberAgents.length === 0 ? (
@@ -535,13 +557,14 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
               <X className="h-4 w-4" />
             </button>
           )}
-        </div>
+        </div>}
 
         {/* Messages */}
             <div className="flex-1 min-h-0 relative overflow-hidden">
               <div
                 ref={scrollRef}
                 className={`h-full overflow-y-auto overflow-x-hidden transcript-scrollbar${fadeEdges ? ' scroll-fade-y' : ''}`}
+                style={{ paddingTop: floatingHeaderOffset, scrollPaddingTop: floatingHeaderOffset }}
                 onScroll={handleScroll}
               >
                 {loading ? (
@@ -661,7 +684,10 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                 keepTextOnSend
                 submitting={images.uploading}
                 placeholder="Message this channel…"
-                suggestions={mention.open ? mentionMatches.map((agent) => ({ id: String(agent.id), title: agent.name, subtitle: `${agent.provider} · ${agent.model}` })) : []}
+                icons={mention.open ? Object.fromEntries(mentionMatches.map(agent => [`bot:${botAvatarId(agent)}`, <BotAvatar bot={agent} />])) : undefined}
+                suggestions={mention.open ? mentionMatches.map((agent) => ({
+                  id: String(agent.id), title: agent.name, subtitle: `${agent.provider} · ${agent.model}`, icon: `bot:${botAvatarId(agent)}`,
+                })) : []}
                 onAction={(action) => {
                   const agent = mentionMatches.find((item) => `suggestion:${item.id}` === action)
                   if (agent) insertMention(agent)
@@ -710,7 +736,8 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
         // already cleared the status bar; padding it again pushed the thread header
         // ~24px below the channel header on iPad (desktop's inset is 0, so it hid there).
         className={cn(
-          'fixed inset-0 z-50 flex flex-col min-h-0 bg-background pt-[env(safe-area-inset-top)]',
+          'fixed inset-0 flex flex-col min-h-0 bg-background',
+          floatingHeaderOffset ? 'z-10' : 'z-50 pt-[env(safe-area-inset-top)]',
           'md:relative md:inset-auto md:z-auto md:w-[var(--thread-w)] md:shrink-0 md:overflow-hidden md:bg-transparent md:pt-0 md:translate-x-0',
           'ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none',
           !resizingThread && 'transition-transform md:transition-[width]',
@@ -745,6 +772,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
           <div className="flex min-h-0 flex-1 flex-col md:absolute md:inset-y-0 md:right-0 md:w-[var(--thread-full-w)]">
             <ThreadPanel
               key={panelRootId}
+              floatingHeaderOffset={floatingHeaderOffset}
               nativeComposerActive={showingThread && threadComposerReady}
               channelName={channel?.name ?? null}
               rootMessage={rootMessage}

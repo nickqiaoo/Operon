@@ -99,21 +99,39 @@ export function fileCitationsToText(text: string): string {
   })
 }
 
-/** Absolute references stand alone; legacy relative paths stay within their source. */
-export function resolveCitationFile(rootPath: string | null, filePath: string): string | null {
-  const normalize = (path: string) => {
-    const parts: string[] = []
-    for (const part of path.replace(/\\/g, '/').split('/')) {
-      if (!part || part === '.') continue
-      if (part === '..') parts.pop()
-      else parts.push(part)
-    }
-    return '/' + parts.join('/')
+// The renderer can also be a phone viewing a Windows host. Use the path's
+// own syntax, never the browser's platform, and keep UI paths slash-separated.
+const driveRoot = /^[a-z]:\//i
+const wslRoot = /^\/\/(?:wsl\.localhost|wsl\$)\/[^/]+(?=\/|$)/i
+
+function normalizeAbsolute(path: string): string | null {
+  const prefix = driveRoot.exec(path)?.[0] ?? wslRoot.exec(path)?.[0]
+    ?? (path.startsWith('/') && !path.startsWith('//') ? '/' : null)
+  if (!prefix) return null
+  const parts: string[] = []
+  for (const part of path.slice(prefix.length).split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') parts.pop()
+    else parts.push(part)
   }
-  const clean = filePath.replace(/^\.\//, '').replace(/^[ab]\//, '')
-  if (clean.startsWith('/')) return normalize(clean)
-  if (!rootPath?.startsWith('/')) return null
-  const root = normalize(rootPath)
-  const absolute = normalize(`${root}/${clean}`)
-  return absolute !== root && absolute.startsWith(root === '/' ? '/' : `${root}/`) ? absolute : null
+  return prefix.replace(/\/$/, '') + '/' + parts.join('/')
+}
+
+/** Absolute references stand alone; relative paths stay within their source. */
+export function resolveCitationFile(rootPath: string | null, filePath: string): string | null {
+  if (!filePath || filePath.includes('\0')) return null
+  const source = rootPath?.replaceAll('\\', '/') ?? ''
+  const root = normalizeAbsolute(source)
+  let clean = filePath.replaceAll('\\', '/').replace(/^\.\//, '').replace(/^[ab]\//, '')
+  const distro = wslRoot.exec(source)?.[0]
+  if (driveRoot.test(source) || distro) {
+    const mount = /^\/mnt\/([a-z])\//i.exec(clean)
+    if (mount) clean = mount[1].toUpperCase() + ':/' + clean.slice(mount[0].length)
+    else if (distro && /^\/(?!\/)/.test(clean)) clean = distro + clean
+  }
+  if (driveRoot.test(clean) || clean.startsWith('/')) return normalizeAbsolute(clean)
+  if (!root || /^[a-z]:/i.test(clean)) return null
+  const prefix = root.replace(/\/$/, '') + '/'
+  const absolute = normalizeAbsolute(prefix + clean)
+  return absolute && absolute !== root && absolute.startsWith(prefix) ? absolute : null
 }

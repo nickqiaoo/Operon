@@ -65,7 +65,9 @@ describe('bot conversation', () => {
     expect(html).toContain('data-variant="muted"');
     expect(html).toContain('max-w-[85%]');
     expect(html).not.toContain('data-slot="message-footer"');
-    expect(render(messages).match(/data-slot="message-footer"/g)).toHaveLength(2);
+    const desktop = render(messages);
+    expect(desktop.match(/data-slot="message-footer"/g)).toHaveLength(2);
+    expect(desktop).not.toContain('aria-label="Share"');
   });
 
   it('uses the wider reply bubble and brand prompt on phones', () => {

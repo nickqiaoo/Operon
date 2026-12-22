@@ -9,7 +9,7 @@
 
 export const UI_GUIDE_TOOL_NAME = 'ui_guide'
 
-export const UI_GUIDE_TOPICS = ['core', 'diagram', 'data'] as const
+export const UI_GUIDE_TOPICS = ['core', 'diagram', 'data', 'interaction'] as const
 export type UiGuideTopic = (typeof UI_GUIDE_TOPICS)[number]
 
 /** Keep in step with UI_ICONS in src/lib/ui-block/catalog.ts. */
@@ -87,6 +87,20 @@ export const UI_GUIDE_EXAMPLES: Record<UiGuideTopic, string[]> = {
   <step title="Clean up" time="Fri"/>
 </timeline>`,
   ],
+  interaction: [
+    `<metric label="Build time" value="24 min" hint="24 tasks, 3 runners, cold cache"/>
+---
+const [runners, setRunners] = useState(3)
+const [warm, setWarm] = useState(false)
+const minutes = Math.ceil(24 / runners) * (warm ? 2 : 3)
+---
+<box border gap="2">
+  <slider label="Runners" min={1} max={12} value={runners} onChange={setRunners}/>
+  <checkbox label="Use warm cache" checked={warm} onChange={setWarm}/>
+  <metric label="Build time" value={minutes + " min"}/>
+  <button onClick={() => { setRunners(3); setWarm(false) }}>Reset inputs</button>
+</box>`,
+  ],
 }
 
 const example = (source: string) => `${FENCE}ui\n${source}\n${FENCE}`
@@ -129,7 +143,7 @@ Markup: one tag per line for containers, attributes quoted, text between tags (\
 
 ${example(UI_GUIDE_EXAMPLES.core[0])}
 
-Charts, key numbers, comparisons and timelines have ready-made blocks: read the \`data\` guide. For architecture, flows and anything with lines between parts, read the \`diagram\` guide.`
+Read the \`interaction\` guide for local controls (slider, checkbox, button) and calculations. Read the \`data\` guide for charts, key numbers, comparisons and timelines. For architecture, flows and lines between parts, read the \`diagram\` guide.`
 
 const DIAGRAM = `# ui blocks: diagrams
 
@@ -168,4 +182,20 @@ ${example(UI_GUIDE_EXAMPLES.data[0])}
 
 ${example(UI_GUIDE_EXAMPLES.data[1])}`
 
-export const UI_GUIDES: Record<UiGuideTopic, string> = { core: CORE, diagram: DIAGRAM, data: DATA }
+const INTERACTION = `# ui blocks with local controls
+
+Use one top-level \`ui\` fence for a small calculator, filter or checklist. A reader can use the first control while you finish writing. Keep ordinary diagrams and static values as plain components.
+
+1. Start with a short, useful default result in plain components. It stays readable while the controls load or if they cannot run.
+2. Write \`---\` alone on a line. Declare all state once at the top with \`const [value, setValue] = useState(initial)\`. Use numbers, booleans or short strings. Compute derived values here on each render.
+3. Write \`---\` alone again. Write the complete interactive view as JSX using only the catalog. Start with the controls. Use braces for expressions and callbacks. Use quoted strings for literal attributes. Omit imports, exports, a surrounding function and return.
+
+- \`slider label min max step value onChange\` sends a number. Keep value in range. The default step is 1.
+- \`checkbox label checked onChange\` sends a boolean.
+- \`button onClick\` takes a local callback and a short text label between its tags. All controls accept \`disabled\`.
+
+Inputs stay on the reader's device. No action, submission, tools, network, storage, timers, HTML, CSS or DOM. Never suggest a click can change external data or tell you the answer. Use an actual question when you need a reply.
+
+${example(UI_GUIDE_EXAMPLES.interaction[0])}`
+
+export const UI_GUIDES: Record<UiGuideTopic, string> = { core: CORE, diagram: DIAGRAM, data: DATA, interaction: INTERACTION }

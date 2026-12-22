@@ -2,6 +2,7 @@
  * AppServerClient - manages the codex app-server process and JSON-RPC communication
  */
 
+import { cliInvocation } from '../../../local-cli.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
@@ -139,15 +140,6 @@ export class AppServerClient {
     this.logger = this.createLogger();
   }
 
-  private resolveCodexCommand(): { cmd: string; args: string[] } {
-    const codexPath = this.settings.codexPath ?? 'codex';
-    const lower = codexPath.toLowerCase();
-    if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) {
-      return { cmd: process.execPath, args: [codexPath] };
-    }
-    return { cmd: codexPath, args: [] };
-  }
-
   private createLogger(): Logger {
     if (this.settings.logger === false) {
       return {
@@ -203,18 +195,16 @@ export class AppServerClient {
   }
 
   private async start(): Promise<void> {
-    const { cmd, args } = this.resolveCodexCommand();
-
-    this.logger.info(`Starting codex app-server: ${cmd} ${[...args, 'app-server'].join(' ')}`);
-
+    const binary = this.settings.codexPath ?? 'codex';
+    this.logger.info(`Starting codex app-server: ${binary}`);
     const authArgs = this.settings.fileCredentials ? ['-c', 'cli_auth_credentials_store="file"'] : [];
-    this.process = spawn(cmd, [...args, 'app-server', ...authArgs], {
+    const cli = cliInvocation(binary, ['app-server', ...authArgs],
+      { ...process.env, ...this.settings.env }, this.settings.cwd);
+    this.process = spawn(cli.command, cli.args, {
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        ...this.settings.env,
-      },
-      cwd: this.settings.cwd,
+      env: cli.env,
+      cwd: cli.cwd,
+      windowsHide: true,
     });
 
     if (!this.process.stdout || !this.process.stdin) {

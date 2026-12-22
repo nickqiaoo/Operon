@@ -76,14 +76,18 @@ import {
   type UiRect,
 } from "@/lib/ui-block/link-route";
 import { parseUi } from "@/lib/ui-block/parse";
+import type { UiProgram } from "@shared/ui-program";
+import type { UiInput } from "@/lib/ui-block/frame";
+import { useUiProgram } from "@/lib/ui-block/use-ui-program";
+import { pauseReplyHeatmaps } from "@/lib/analytics";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
- * A ```ui block in a reply, drawn part by part as the text streams. Nothing the
- * model wrote runs: it is parsed into plain data and drawn with the components
- * below, so no iframe is needed.
+ * A ```ui block in a reply. The streamed default and each isolated runtime
+ * update share the catalog and the same native React components. A control
+ * can only send a scalar back to its own local runtime.
  *
- * Two kinds of parts:
  * - building blocks (col, row, box, title, text, badge, icon, divider, link):
  *   the model lays out its own diagram from them, in fixed spacing steps and
  *   named colors;
@@ -304,6 +308,7 @@ interface BlockContext {
 
 interface PartContext {
   block: BlockContext;
+  dispatch?: (input: UiInput) => void;
   /** Framed boxes around this part; the outermost frame is a card, inner ones are smaller. */
   frames: number;
 }
@@ -338,6 +343,7 @@ function isEmpty(element: UiElement): boolean {
       return !textOf(element) && childrenOfType(element, "icon").length === 0;
     case "text":
     case "badge":
+    case "button":
     case "#text":
       return element.type === "#text" ? !element.props.text : !textOf(element);
     default:
@@ -810,6 +816,44 @@ function LineChart({ element }: { element: ElementOf<"line-chart"> }) {
 
 function renderPart(element: UiElement, context: PartContext): ReactNode {
   switch (element.type) {
+    case "slider": {
+      const { label, min, max, step, value, onChange, disabled } = element.props;
+      return context.dispatch && (
+        <label key={element.key} className="flex min-w-0 flex-col gap-1 text-sm has-disabled:opacity-50">
+          <span className="flex justify-between gap-3">
+            <span className="min-w-0 break-words">{label}</span>
+            <span aria-hidden className="font-medium tabular-nums">{value}</span>
+          </span>
+          <input
+            className="h-6 w-full cursor-pointer accent-brand disabled:cursor-default"
+            type="range" min={min} max={max} step={step} value={value} disabled={disabled}
+            onInput={event => context.dispatch?.({ key: onChange, value: event.currentTarget.valueAsNumber })}
+          />
+        </label>
+      );
+    }
+    case "checkbox": {
+      const { label, checked, onChange, disabled } = element.props;
+      return context.dispatch && (
+        <label key={element.key} className="flex min-w-0 cursor-pointer items-center gap-2 py-1 text-sm has-disabled:cursor-default has-disabled:opacity-50">
+          <input
+            className="size-4 shrink-0 accent-brand" type="checkbox" checked={checked} disabled={disabled}
+            onChange={event => context.dispatch?.({ key: onChange, value: event.currentTarget.checked })}
+          />
+          <span className="min-w-0 break-words">{label}</span>
+        </label>
+      );
+    }
+    case "button":
+      return context.dispatch && (
+        <Button
+          key={element.key} type="button" variant="secondary" size="sm" disabled={element.props.disabled}
+          className="h-auto min-h-8 max-w-full self-start py-1 whitespace-normal break-words"
+          onClick={() => context.dispatch?.({ key: element.props.onClick, value: null })}
+        >
+          {textOf(element)}
+        </Button>
+      );
     case "#text":
       return <div key={element.key} className="min-w-0 text-sm leading-5 break-words">{element.props.text}</div>;
     case "col":
@@ -844,22 +888,28 @@ function renderPart(element: UiElement, context: PartContext): ReactNode {
   }
 }
 
-export function UiBlock({ code }: { code: string }) {
+export function UiBlock({ code, program }: { code: string; program?: UiProgram }) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const { elements, diagnostics, pending, block } = useMemo(() => {
-    const parsed = parseUi(code);
-    const validated = validateUi(parsed.nodes);
-    return { ...validated, pending: parsed.pending, block: collectBlock(validated.elements) };
-  }, [code]);
+  const source = code.split(/^ {0,3}---[ \t]*\r?$/m, 1)[0];
+  const fallback = useMemo(() => {
+    const parsed = parseUi(source);
+    return { ...validateUi(parsed.nodes), pending: parsed.pending };
+  }, [source]);
+  const matches = program && program.fallback.replaceAll("\r\n", "\n") === source.trim().replaceAll("\r\n", "\n");
+  const live = useUiProgram(rootRef, matches ? program : undefined);
+  const interactive = !!live && !live.elements.every(isEmpty);
+  useLayoutEffect(() => interactive ? pauseReplyHeatmaps() : undefined, [interactive]);
+  const elements = interactive ? live.elements : fallback.elements;
+  const block = useMemo(() => collectBlock(elements), [elements]);
 
   // Nothing the catalog accepts: show what was written. Only empty parts so far
   // (a box just opened): wait for their content.
-  if (elements.length === 0) return pending || !code.trim() ? null : <SourceFallback source={code} />;
+  if (elements.length === 0) return fallback.pending || !source.trim() ? null : <SourceFallback source={source} />;
   if (elements.every(isEmpty)) return null;
   return (
-    <UiBlockBoundary source={code}>
-      <div ref={rootRef} className="@container relative my-2 w-full" data-ui-block data-ui-dropped={diagnostics.length}>
-        <Column context={{ block, frames: 0 }}>{elements}</Column>
+    <UiBlockBoundary source={source}>
+      <div ref={rootRef} className={cn("@container relative my-2 w-full", interactive && "ph-no-capture")} data-ui-block data-ui-dropped={fallback.diagnostics.length}>
+        <Column context={{ block, frames: 0, dispatch: interactive ? live.dispatch : undefined }}>{elements}</Column>
         {block.links.length > 0 && <LinkLayer links={block.links} rootRef={rootRef} />}
       </div>
     </UiBlockBoundary>

@@ -221,7 +221,7 @@ describe('mcp gateway route', () => {
     tokensStored = true
     const origin = new URL(baseUrl).origin
     const url = origin + '/session-upstream'
-    let tokens = { access_token: 'stale', refresh_token: 'fixture-refresh', token_type: 'Bearer' }
+    let tokens = { access_token: 'stale', refresh_token: 'fixture-refresh', token_type: 'Bearer', issuer: origin }
     const saveTokens = vi.fn((next: typeof tokens) => {
       tokens = next
     })

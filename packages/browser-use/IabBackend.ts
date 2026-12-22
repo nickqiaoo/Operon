@@ -1181,14 +1181,13 @@ export class IabBackend {
 
   async listen(): Promise<string> {
     const dir = this.opts.socketDir ?? backendSocketDir();
-    // The directory has to exist: discovery works by reading it.
-    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
     this.socketPath = this.opts.socketDir
       ? path.join(dir, `${this.id}.sock`)
       : backendSocketPath(this.id);
-    // Clear leftovers from last time. A killed process leaves its socket file
-    // behind, which then causes EADDRINUSE.
-    await fs.promises.rm(this.socketPath, { force: true });
+    if (process.platform !== "win32") {
+      await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
+      await fs.promises.rm(this.socketPath, { force: true });
+    }
 
     // CDP events out to clients. Without this channel goto() and every waitFor*
     // time out; see CdpDriver.onCdpEvent.
@@ -1233,7 +1232,7 @@ export class IabBackend {
         resolve();
       });
     });
-    await fs.promises.chmod(this.socketPath, 0o600);
+    if (process.platform !== "win32") await fs.promises.chmod(this.socketPath, 0o600);
     return this.socketPath;
   }
 
@@ -1255,7 +1254,7 @@ export class IabBackend {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
     // The socket file does not remove itself, and leaving it lets discovery find
     // a dead backend nothing can connect to.
-    if (this.socketPath) await fs.promises.rm(this.socketPath, { force: true });
+    if (process.platform !== "win32" && this.socketPath) await fs.promises.rm(this.socketPath, { force: true });
   }
 }
 

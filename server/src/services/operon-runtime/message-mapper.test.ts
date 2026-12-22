@@ -501,9 +501,29 @@ describe('OperonStreamMapper model errors', () => {
 })
 
 describe('OperonStreamMapper move to background', () => {
-  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName })
+  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName, executionId: 'attempt-' + id })
   const result = (id: string) => ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
-  const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachable: ids } })
+  const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachExecutions: ids.map(id => [id, 'attempt-' + id]) } })
+
+  it('replaces an old execution id and clears it when the call ends', () => {
+    const m = new OperonStreamMapper()
+    const offer = (executionId: string) => ev('main', { type: 'tool.detachable', toolCallId: 'a', toolName: 'RunCode', executionId })
+    m.map(offer('first'))
+    expect(m.map(offer('second'))).toContainEqual({
+      type: 'message-metadata', metadata: { detachExecutions: [['a', 'second']] },
+    })
+    expect(m.map(result('a'))).toContainEqual(detachable())
+  })
+
+  it('preserves exact stream chunks and replaces the preview with the receipt', () => {
+    const m = new OperonStreamMapper()
+    const write = (text: string) => m.map(ev('main', { type: 'tool.progress', toolCallId: 'a', toolName: 'RunCode', args: {}, update: { kind: 'stdout', text } }))
+    write('abc')
+    write('def\n')
+    expect(write('ghi\n')).toContainEqual(expect.objectContaining({ output: 'abcdef\nghi\n' }))
+    expect(m.map(toolResult('main', { toolCallId: 'a', toolName: 'RunCode', text: 'Moved to background task c-1.' })))
+      .toContainEqual(expect.objectContaining({ output: 'Moved to background task c-1.' }))
+  })
 
   it('lists a call from when it can be moved until it answers', () => {
     const m = new OperonStreamMapper()

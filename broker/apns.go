@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -138,6 +139,7 @@ type PushMessage struct {
 	NodeID string `json:"nodeId,omitempty"`
 	Title  string `json:"title"`
 	Body   string `json:"body"`
+	Icon   string `json:"icon,omitempty"`
 	// The inbox row's coalescing key ('chat:42'). Used as the APNs collapse-id
 	// and the FCM collapse_key so a source that fires twice replaces its own
 	// banner instead of stacking a second one. Optional: an older node that
@@ -153,19 +155,18 @@ type PushMessage struct {
 	Kind        string `json:"kind,omitempty"`
 }
 
-// send delivers one message to one device. It reports whether the token is dead
-// and should be forgotten.
-func (a *apnsConfig) send(ctx context.Context, deviceToken string, msg PushMessage) (dead bool, err error) {
-	token, err := a.providerToken()
-	if err != nil {
-		return false, err
-	}
+// Sender art is bundled with the app. Never send a path or a URL for a phone to fetch.
+var senderIcon = regexp.MustCompile(`^ic_(bot_([0-9]|[1-8][0-9]|9[0-5])|provider_[a-z0-9]{1,24})$`)
 
-	payload := map[string]interface{}{
-		"aps": map[string]interface{}{
-			"alert": map[string]string{"title": msg.Title, "body": msg.Body},
-			"sound": "default",
-		},
+func (msg PushMessage) apnsPayload() map[string]interface{} {
+	aps := map[string]interface{}{
+		"alert": map[string]string{"title": msg.Title, "body": msg.Body},
+		"sound": "default",
+	}
+	payload := map[string]interface{}{"aps": aps}
+	if senderIcon.MatchString(msg.Icon) {
+		aps["mutable-content"] = 1
+		payload["icon"] = msg.Icon
 	}
 	if msg.NodeID != "" {
 		payload["nodeId"] = msg.NodeID
@@ -185,7 +186,18 @@ func (a *apnsConfig) send(ctx context.Context, deviceToken string, msg PushMessa
 	if msg.Kind != "" {
 		payload["kind"] = msg.Kind
 	}
-	body, err := json.Marshal(payload)
+	return payload
+}
+
+// send delivers one message to one device. It reports whether the token is dead
+// and should be forgotten.
+func (a *apnsConfig) send(ctx context.Context, deviceToken string, msg PushMessage) (dead bool, err error) {
+	token, err := a.providerToken()
+	if err != nil {
+		return false, err
+	}
+
+	body, err := json.Marshal(msg.apnsPayload())
 	if err != nil {
 		return false, err
 	}

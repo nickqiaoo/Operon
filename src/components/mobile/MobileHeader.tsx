@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, Check, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { basename } from "@/lib/workspace-files"
 import { usePageVisible } from "@/lib/page-visibility"
 import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, nativeTopBarTakesSpace } from "@/lib/native"
@@ -113,9 +114,26 @@ export function useMobileBackBarOffset(): string {
  * and nothing extra is needed.
  */
 export function useMobileContentOffset(): string {
-  const shell = useContext(MobileHeaderContext)
+  return floatingOffset(useContext(MobileHeaderContext)) ?? "0px"
+}
+
+function floatingOffset(shell: MobileHeaderShell | null) {
   // Android's bar takes its space out of the web view instead of floating.
-  return shell?.native && !nativeTopBarTakesSpace() ? `calc(${shell.topInset} + ${shell.barHeight}px)` : "0px"
+  return shell?.native && !nativeTopBarTakesSpace() ? `calc(${shell.topInset} + ${shell.barHeight}px)` : undefined
+}
+
+/** A pushed page can replace its web toolbar only when the shell supports
+ * navigation titles and a floating back button. Keep the existing rows elsewhere. */
+export function useFloatingHeaderOffset(): string | undefined {
+  const shell = useContext(MobileHeaderContext)
+  return shell?.nativeRootHeaders ? floatingOffset(shell) : undefined
+}
+
+/** Keep the filename visible even when the parent path has to truncate. */
+export function fileNavigation(file: string, onBack: () => void) {
+  const path = file.replaceAll("\\", "/")
+  const folder = path.slice(0, path.lastIndexOf("/") + 1)
+  return { title: basename(path), subtitle: folder || undefined, onBack }
 }
 
 /** Native bars float over the list on iOS and sit above it on Android. */

@@ -53,7 +53,9 @@ function filterEnv(env: Record<string, string | undefined> | undefined): Record<
   for (const [key, value] of Object.entries(env)) {
     if (!key.trim()) continue
     if (typeof value !== 'string') continue
-    result[key] = value
+    // Windows preserves the spelling "Path". Node only forwards the first
+    // case-insensitive match when a spawned child has both Path and PATH.
+    result[process.platform === 'win32' && key.toUpperCase() === 'PATH' ? 'PATH' : key] = value
   }
   return result
 }

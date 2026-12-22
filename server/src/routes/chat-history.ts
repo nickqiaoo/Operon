@@ -14,7 +14,7 @@ async function sshEnvironmentForHistory(ref: SshEnvironmentRef | undefined, sess
   if (!ref) return undefined
   if (sessionId) {
     const cwd = loadedOperonSession(sessionId)?.workDir
-      ?? (await getOperonHarness().then(harness => harness.getSessionSummary(sessionId)).catch(() => undefined))?.workDir
+      ?? (await getOperonHarness().then(harness => harness.sessions.summary(sessionId)).catch(() => undefined))?.workDir
     if (cwd) return { ...ref, cwd }
   }
   if (ref.cwd) return ref
@@ -40,6 +40,18 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
       ? { workspaceRemoved: true as const }
       : {}),
   })
+
+  // A mounted conversation can finish after the user switches Bots or machines.
+  // Bind its sender to the chat, independently of the currently selected page.
+  const chatBot = (chatId: number, actorId?: number) => {
+    const store = storage.coordinators
+    if (!store) return
+    const owner = actorId == null ? store.owner(chatId) : undefined
+    const id = actorId ?? (owner?.kind === 'bot' ? owner.botId : undefined)
+    if (id == null) return
+    const bot = store.storage.getAgent(id)
+    return { id, name: bot?.name || 'Bot', avatarId: bot?.avatarId }
+  }
 
   const parentChatMeta = (meta: ReturnType<ChatStorageAdapter['getChatMeta']>) => {
     const ext = meta?.metadata?.externalAgent
@@ -138,6 +150,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
         nextCursor: result.nextCursor,
         model: meta?.model,
         providerId: meta?.providerId,
+        bot: beforeStr ? undefined : chatBot(chatId, meta?.botId),
         thinkingLevel: meta?.thinkingLevel,
         // The mode the chat last ran (or was switched) in; the composer
         // reopens in it rather than the provider's default.
@@ -160,6 +173,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     const meta = storage.getChatMeta(chatId)
     return c.json({
       ...payload,
+      bot: chatBot(chatId, meta?.botId),
       modeId: meta?.metadata?.modeId,
       sshEnvironment: await sshEnvironmentForHistory(meta?.metadata?.sshEnvironment, meta?.sessionId),
       ...workspaceMeta(meta?.workspaceId),

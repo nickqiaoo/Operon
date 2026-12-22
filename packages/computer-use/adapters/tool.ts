@@ -85,7 +85,7 @@ const BROWSER_COMMON =
   "`await cua.getBrowser({ url })`. `agent.browsers` gives the same browsers directly.";
 
 const SURFACE_DISABLED: Record<NodeReplSurface, string> = {
-  computer: "Control of Mac apps is disabled in this session; `cua.getApp` does not exist.",
+  computer: "Control of desktop apps is disabled in this session; `cua.getApp` does not exist.",
   browser: "The in-app browser is disabled in this session.",
   chrome: "Chrome control is disabled in this session.",
 };

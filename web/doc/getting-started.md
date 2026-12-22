@@ -2,11 +2,11 @@
 
 ## What is Operon
 
-Operon is a macOS desktop application for working with AI agents. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and Operon Agent (powered by the built-in Agent Harness) share one interface. Projects plan work and run it in parallel threads on any of your machines; Bots are reusable roles you can chat with, schedule, and reach from Slack or Telegram.
+Operon is a desktop application for working with AI agents. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and Operon Agent (powered by the built-in Agent Harness) share one interface. Projects plan work and run it in parallel threads on any of your machines; Bots are reusable roles you can chat with, schedule, and reach from Slack or Telegram.
 
 ## Installation
 
-Download the latest release from the [direct download link](/download). The desktop app runs on macOS; use the [mobile apps](mobile) or [web client](remote-access) to reach it remotely.
+Download the latest release from the [direct download link](/download). Choose macOS (Apple Silicon or Intel), Windows x64, or Linux x64 (AppImage or Debian package). Use the [mobile apps](mobile) or [web client](remote-access) to reach it remotely.
 
 ## Setting Up Your First Workspace
 
@@ -20,6 +20,10 @@ You can add multiple workspaces and switch between them at any time. Each worksp
 ## Connecting an AI Agent
 
 Operon automatically discovers locally installed CLI agents (Claude Code, Codex, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code). If auto-discovery fails, you can manually configure the CLI path in the **Settings** page.
+
+On Windows, open **Settings** and choose Claude Code or Codex. The CLI path setting lists Windows installations. To use an existing WSL installation, click **Scan WSL** next to its distribution, select the CLI and save. Scanning can start that distribution. No pairing or installation is required. New chats use the selected CLI and its own login. Existing chats keep the installation they started with.
+
+For WSL, keep Windows interop enabled for Operon's built-in tools. Choose a workspace in that distribution or on a Windows drive mounted at its default location, such as `/mnt/c`.
 
 For Antigravity, install the `agy` CLI and check sign-in in **Settings > Antigravity**. For Operon Agent, configure model access in **Settings > AI Providers**.
 

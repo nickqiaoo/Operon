@@ -40,7 +40,8 @@ function chunkWeight(chunk: UIMessageChunk): number {
   if (cached !== undefined) return cached
   const delta = (chunk as { delta?: unknown; inputTextDelta?: unknown }).delta ??
     (chunk as { inputTextDelta?: unknown }).inputTextDelta
-  const weight = typeof delta === 'string' ? delta.length + 64 : JSON.stringify(chunk).length
+  const weight = typeof delta === 'string' && !('providerMetadata' in chunk && chunk.providerMetadata)
+    ? delta.length + 64 : Buffer.byteLength(JSON.stringify(chunk))
   weights.set(chunk, weight)
   return weight
 }

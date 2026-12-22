@@ -20,10 +20,16 @@ export const extractRetry = (message: UIMessage | undefined): NonNullable<Stream
 /** Tool calls the Auto-mode judge is deciding on, while the reply streams. */
 export const extractReviewing = (message: UIMessage | undefined): string[] => toolCallIds(message, 'reviewing');
 
-/** Running tool calls that can be moved to the background, while the reply streams. */
-export const extractDetachable = (message: UIMessage | undefined): string[] => toolCallIds(message, 'detachable');
+/** Only a currently advertised execution can be moved. */
+export function detachOffers(message: UIMessage | undefined): [string, string][] {
+  if (message?.role !== 'assistant' || !isRecord(message.metadata)) return [];
+  const pairs = message.metadata.detachExecutions;
+  if (!Array.isArray(pairs)) return [];
+  return pairs.filter((pair): pair is [string, string] =>
+    Array.isArray(pair) && pair.length === 2 && pair.every(value => typeof value === 'string' && value.length > 0));
+}
 
-const toolCallIds = (message: UIMessage | undefined, key: 'reviewing' | 'detachable'): string[] => {
+const toolCallIds = (message: UIMessage | undefined, key: 'reviewing'): string[] => {
   if (message?.role !== 'assistant' || !isRecord(message.metadata)) return [];
   const value = message.metadata[key];
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];

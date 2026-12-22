@@ -7,7 +7,9 @@ import { isMacPlatform } from '@/lib/shortcuts/accelerator';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
-import { ArrowUp, Lightbulb, Loader2, PaperclipIcon, Plus, Shield, Target, X } from 'lucide-react';
+import { ArrowUp, Lightbulb, Loader2, Package, PaperclipIcon, Plus, Quote, Shield, SquareTerminal, Target, X } from 'lucide-react';
+import { SkillIcon } from '@/components/icons/SkillIcon';
+import { AppIcon } from '@/components/mcp-apps/AppIcon';
 import { SteerIcon } from '@/components/icons/SteerIcon';
 
 import {
@@ -29,7 +31,7 @@ import {
 } from '@/components/ai-elements/attachments';
 import { cn } from '@/lib/utils';
 import type { SlashCommandItem } from '../hooks/useModelManagement';
-import { MentionPopup } from './MentionPopup';
+import { MentionPopup, entryKind, mentionDescription, mentionIcon } from './MentionPopup';
 import { ModelSelectorPanel, type DynamicModel, type ModelRefresh } from './ModelSelectorPanel';
 import { ComposerOptionPicker } from './ComposerOptionPicker';
 import { ThinkingEffortPicker } from './ThinkingEffortPicker';
@@ -458,7 +460,7 @@ export function ChatInputArea({
   const handleSteer = useCallback(async () => {
     if (!onSteer) return;
     const text = input.trim();
-    if (!text && attachments.files.length === 0 && selectedAppMentions.length === 0) return;
+    if (!text && attachments.files.length === 0 && selectedAppMentions.length === 0 && selectedSkills.length === 0) return;
 
     const mentionsPrefix = selectedAppMentions.map((m) => `@${formatAppMentionLine(m)}`).join('\n');
     const skillPrefix = selectedSkills.length > 0 ? formatSlashCommandPrefix(selectedSkills) : '';
@@ -758,7 +760,7 @@ export function ChatInputArea({
   const compactStopVisible = composerCompact && isGenerating;
   // Steer only shows once there is something to send; while it shows it is the
   // primary action and Stop steps back to ghost, so only one button is filled.
-  const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0);
+  const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0 || selectedSkills.length > 0);
   const voiceReady = !!voice && visible && !hasDraft && !isGenerating && !showSteer && !sendTime && !activeAction && !changingEnvironment;
   const submitVariant = showSteer ? 'ghost' : 'brand';
   const submitDisabled = changingEnvironment || availableModels.length === 0 || (!hasDraft && !isGenerating);
@@ -769,6 +771,34 @@ export function ChatInputArea({
   if (floating && hasNativeComposer()) {
     const switchable = !isGenerating && !botManaged && onSwitchAgent ? otherAgentModels : undefined;
     const settingsDisabled = isGenerating && !supportsDynamicSwitch && !canEditTurnSettings;
+    const icons: Record<string, React.ReactElement> = {};
+    const icon = (key: string, node: React.ReactElement) => {
+      icons[key] ??= node;
+      return key;
+    };
+    const commandToken = (item: SlashCommandItem) => ({
+      id: item.name, title: item.name, icon: icon(item.type, item.type === 'skill' ? <SkillIcon /> : <SquareTerminal />),
+    });
+    const skills = selectedSkills.map(commandToken);
+    const appMentions = selectedAppMentions.map(item => ({
+      id: item.path, title: item.name,
+      icon: item.appIcon ? icon(`app:${item.path}`, <AppIcon src={item.appIcon} />)
+        : item.kind === 'plugin' ? icon('plugin', <Package />) : icon('resource', <AppIcon />),
+    }));
+    const quotesForComposer = quotes?.map(quote => ({
+      id: quote.id, title: intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }), icon: icon('quote', <Quote />),
+    }));
+    const suggestions = slashCommand.isOpen
+      ? slashCommand.suggestions.map(item => ({ ...commandToken(item), id: `slash:${item.name}`, type: item.type }))
+      : mention.isOpen ? mention.suggestions.map(item => {
+        const kind = entryKind(item);
+        const key = item.appIcon ? `app:${item.path}` : item.isDirectory ? 'folder'
+          : kind === 'file' ? `file:${item.name}` : item.action?.id ?? kind;
+        return {
+          id: `mention:${item.path}`, title: item.name, icon: icon(key, mentionIcon(item)),
+          subtitle: mentionDescription(item, mention.getRelativePath(item)),
+        };
+      }) : [];
     return <PromptInput
       onSubmit={handleSubmitWithSkills}
       accept="image/*,application/pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.html,.css,.js,.ts,.jsx,.tsx,.py,.java,.go,.rs,.c,.cpp,.h,.sh,.sql,.log,.env,.toml,.ini,.cfg"
@@ -786,19 +816,14 @@ export function ChatInputArea({
         // Goal mode can turn a send down (attachments, a goal already starting) and keep the draft.
         keepTextOnSend={goalArmed}
         canSteer={canSteer && !steerPending}
-        hasContext={hasPendingContext || selectedSkills.length > 0}
+        hasContext={hasPendingContext || selectedSkills.length > 0 || selectedAppMentions.length > 0}
         onStop={onStop}
         onSteer={() => void handleSteer()}
-        skills={selectedSkills.map((skill) => ({ id: skill.name, title: skill.name }))}
-        // Just a label: the passage itself is long and the chip only needs to say one is attached.
-        quotes={quotes?.map((quote) => ({ id: quote.id, title: intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }) }))}
-        suggestions={slashCommand.isOpen
-          ? slashCommand.suggestions.map((item) => ({ id: `slash:${item.name}`, title: item.name, type: item.type }))
-          : mention.isOpen ? mention.suggestions.map((item) => ({
-            id: `mention:${item.path}`,
-            title: item.name,
-            subtitle: (item.kind ?? 'file') === 'file' ? mention.getRelativePath(item) : (item.description ?? ''),
-          })) : []}
+        icons={icons}
+        skills={skills}
+        mentions={appMentions}
+        quotes={quotesForComposer}
+        suggestions={suggestions}
         modelTitle={botManaged ? undefined : composerModelTitle(selectedModel?.label || model || 'Model')}
         contextWindow={botManaged ? undefined : contextWindow}
         menuTitle={botManaged ? undefined : [selectedModel?.label, selectedModel?.hasThinking ? thinkingLabel : '', modeLabel].filter(Boolean).join(' · ')}
@@ -819,6 +844,7 @@ export function ChatInputArea({
         ]}
         onAction={(action) => {
           if (action.startsWith('skill:')) removeSkill(action.slice(6));
+          else if (action.startsWith('mention:')) removeAppMention(action.slice(8));
           else if (action.startsWith('quote:')) onRemoveQuote?.(action.slice(6));
           else if (action.startsWith('suggestion:slash:')) {
             const item = slashCommand.suggestions.find((entry) => entry.name === action.slice(17));

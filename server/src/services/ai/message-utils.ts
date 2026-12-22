@@ -107,6 +107,22 @@ export function extractAssistantText(message: UIMessage): string {
 const isBareBase64 = (url: string): boolean =>
   url.length >= 64 && !/^[a-z][a-z0-9+.-]*:/i.test(url) && /^[A-Za-z0-9+/=\s]+$/.test(url)
 
+// convertToModelMessages forwards provider metadata as provider options.
+// Keep the compiled UI in the transcript (including assistant continuations)
+// and only pass its readable projection to the model.
+export const withoutUiPrograms = (messages: UIMessage[]): UIMessage[] =>
+  messages.map((message) => {
+    if (!message.parts?.some(part => part.type === 'text' && part.providerMetadata?.operonUI)) return message
+    return {
+      ...message,
+      parts: message.parts.map(part => {
+        if (part.type !== 'text' || !part.providerMetadata?.operonUI) return part
+        const { operonUI: _ui, ...providerMetadata } = part.providerMetadata
+        return { ...part, providerMetadata }
+      }),
+    }
+  })
+
 export const normalizeUiMessagesFileAttachments = (messages: UIMessage[]): UIMessage[] =>
   messages.map((message) => {
     if (message.role !== 'user' || !Array.isArray(message.parts)) return message

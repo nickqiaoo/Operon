@@ -97,7 +97,7 @@ describe('Operon injected input receipts', () => {
       }],
     })
     try {
-      const native = await harness.createSession()
+      const native = await harness.sessions.create()
       const session = new OperonRuntimeSession(native, 'test', 'yolo')
       handle.setResponses([
         fauxAssistantMessage([fauxText('Before'), fauxToolCall('WaitForSteer', {})], { stopReason: 'toolUse' }),
@@ -233,7 +233,7 @@ describe('Operon native followup through runtime', () => {
         (context) => { seen.push(JSON.stringify(context.messages).includes('FOLLOWUP_INPUT')); return fauxAssistantMessage('Original done', { stopReason: 'stop' }) },
         (context) => { seen.push(JSON.stringify(context.messages).includes('FOLLOWUP_INPUT')); return fauxAssistantMessage('Followup done', { stopReason: 'stop' }) },
       ])
-      const session = new OperonRuntimeSession(await harness.createSession(), 'test', 'yolo')
+      const session = new OperonRuntimeSession(await harness.sessions.create(), 'test', 'yolo')
       const parts: RuntimeStreamPart[] = []
       let finished = false
       const run = (async () => { for await (const part of session.send('first')) parts.push(part); finished = true })()

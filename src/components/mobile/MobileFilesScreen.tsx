@@ -1,16 +1,19 @@
-import { useMemo, useRef, useState } from "react"
-import { ArrowLeft, FolderTree, RefreshCw } from "lucide-react"
+import { useContext, useMemo, useRef, useState } from "react"
+import { ArrowLeft, Ellipsis, FolderTree, RefreshCw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
 import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
+import { useFileTreeSearchStore } from "@/stores/file-tree-search-store"
+import { FilePreviewPane, type FilePreviewHeader } from "@/components/workspace-browser/FilePreviewPane"
+import { MIN_HEADINGS, scrollToMarkdownHeading, useMarkdownHeadings } from "@/components/ui/markdown-toc"
 import {
   WorkspaceFileTree,
   type WorkspaceFileTreeHandle,
 } from "@/components/workspace-browser/WorkspaceFileTree"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { useMobileContentBottom } from "./MobileHeader"
+import { fileNavigation, MobileHeader, useFloatingHeaderOffset, useMobileContentBottom } from "./MobileHeader"
+import { NativeFeaturesContext } from "./useMobileTabs"
 
 interface MobileFilesScreenProps {
   onBack: () => void
@@ -25,6 +28,51 @@ interface MobileFilesScreenProps {
 export function MobileFilesScreen(props: MobileFilesScreenProps) {
   const location = useProjectStore(s => (s.activeNodeId ?? "local") + "/" + s.activeWorkspaceId)
   return <WorkspaceApiProvider><WorkspaceFiles key={location} {...props} /></WorkspaceApiProvider>
+}
+
+function FilesHeader({ file, searchRoot, onBack, onRefresh }: MobileFilesScreenProps & {
+  file?: FilePreviewHeader
+  searchRoot?: string
+  onRefresh?: () => void
+}) {
+  const intl = useIntl()
+  const query = useFileTreeSearchStore(s => searchRoot ? s.queryByRoot[searchRoot] ?? "" : "")
+  const markdown = file?.markdown
+  const preview = markdown?.mode === "preview" ? markdown : undefined
+  const headings = useMarkdownHeadings(preview?.contentRef, preview?.content)
+  const outline = preview && headings.length >= MIN_HEADINGS ? headings : []
+  return <MobileHeader
+    search={searchRoot ? {
+      placeholder: intl.formatMessage({ id: "workspaceBrowser.filterFiles", defaultMessage: "Filter files…" }),
+      query,
+      onChange: value => useFileTreeSearchStore.getState().setQuery(searchRoot, value),
+    } : undefined}
+    navigation={file?.path ? fileNavigation(file.path, onBack) : {
+      title: intl.formatMessage({ id: "mobile.files.title", defaultMessage: "Files" }),
+      onBack,
+    }}
+    actions={onRefresh ? [{
+      id: "files-refresh", label: intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" }),
+      icon: <RefreshCw />, symbol: "arrow.clockwise", onClick: onRefresh,
+    }] : []}
+    menu={markdown && {
+      label: "View options", icon: <Ellipsis />, symbol: "ellipsis",
+      nodes: [
+        { kind: "item", id: "preview", label: "Preview", selected: !!preview },
+        { kind: "item", id: "source", label: "Source", selected: !preview },
+        ...outline.map(heading => ({
+          kind: "item" as const, id: "heading:" + heading.id, label: "  ".repeat(heading.depth) + heading.text,
+        })),
+      ],
+      onSelect: id => {
+        if (id === "preview" || id === "source") markdown.setMode(id)
+        else if (id.startsWith("heading:")) {
+          const container = markdown.contentRef.current
+          if (container) scrollToMarkdownHeading(container, container.parentElement, id.slice("heading:".length), "smooth")
+        }
+      },
+    }}
+  />
 }
 
 function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
@@ -42,17 +90,19 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   }, [projects, activeWorkspaceId])
 
   const [selected, setSelected] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
+  const headerOffset = useFloatingHeaderOffset()
+  const nativeSearch = useContext(NativeFeaturesContext).navigationSearch && !!headerOffset
+  const paddingTop = headerOffset ?? "env(safe-area-inset-top)"
   const previewTree = usePageBack(selected != null, () => setSelected(null))
   const treeApiRef = useRef<WorkspaceFileTreeHandle | null>(null)
   // The iOS tab bar floats over this page (it is portaled above the shell),
   // so the tree's viewport stops above it — the last row must be able to
   // scroll clear of the bar, which swallows touches.
   const contentBottom = useMobileContentBottom()
-  // A file being read is a detail page, like an open conversation: the tab bar
-  // steps aside (the preview's code / markdown / image views each scroll on
-  // their own, so padding them clear of a floating bar would mean threading an
-  // inset into all three).
-  useNativeShellOverlay(selected != null)
+  // A pushed Files page already hides the iOS tabs. An overlay slot would
+  // make its native navigation buttons inert.
+  useNativeShellOverlay(selected != null && !headerOffset)
 
   // A file is open → full-screen preview with a back affordance in the header.
   return <>
@@ -60,11 +110,15 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
       <div
         hidden={previewTree}
         className="flex h-full flex-col bg-background"
-        style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+        style={{ paddingTop: headerOffset ? `calc(${headerOffset} + 8px)` : paddingTop, paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <FilePreviewPane
           selectedPath={selected}
           rootPath={rootPath}
+          reloadNonce={reload}
+          renderHeader={headerOffset ? file => !previewTree &&
+            <FilesHeader file={file} onBack={() => setSelected(null)} onRefresh={() => setReload(n => n + 1)} />
+          : undefined}
           className="min-h-0 flex-1"
           leftAccessory={
             <button
@@ -81,8 +135,13 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
     )}
     {(selected == null || previewTree) && <div
       className="flex h-full flex-col bg-background"
-      style={{ paddingTop: "env(safe-area-inset-top)" }}
+      style={{ paddingTop }}
     >
+      {headerOffset ? <FilesHeader
+        onBack={onBack}
+        searchRoot={nativeSearch && rootPath ? rootPath : undefined}
+        onRefresh={rootPath ? () => treeApiRef.current?.refresh() : undefined}
+      /> :
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border/50 px-2">
         <button
           type="button"
@@ -105,7 +164,7 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
             <RefreshCw className="size-4" />
           </button>
         )}
-      </div>
+      </div>}
 
       {rootPath == null ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
@@ -127,8 +186,9 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
           selectedPath={null}
           onSelectFile={setSelected}
           apiRef={treeApiRef}
+          navigationSearch={nativeSearch}
           bottomInset={contentBottom}
-          className="min-h-0 flex-1"
+          className={headerOffset ? "min-h-0 flex-1 pt-2.5" : "min-h-0 flex-1"}
         />
       )}
     </div>}

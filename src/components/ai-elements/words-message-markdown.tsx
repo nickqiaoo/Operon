@@ -19,6 +19,7 @@ import { prepareVisualizations } from "@/lib/visualize";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
 import type { RichMarkdownProps } from "./rich-markdown";
 import { UiBlock } from "./ui-block";
+import type { UiProgram } from "@shared/ui-program";
 import "./markdown-blocks.css";
 
 const MermaidBlock = lazy(() => import("./mermaid-block"));
@@ -206,7 +207,7 @@ const Words = memo(Markdown);
 const LONG_MARKDOWN_CHARS = 4096;
 
 export default function WordsMessageMarkdown({
-  children, className, uiBlocks = false, citations = false, headingIds = false, onLocalLink, onHeadingsReady,
+  children, className, uiBlocks = false, uiPrograms, citations = false, headingIds = false, onLocalLink, onHeadingsReady,
   breaks = false, codeControls: showControls = true, githubLinks = false, chatLinks = false, mentions, ...stream
 }: RichMarkdownProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -278,6 +279,7 @@ export default function WordsMessageMarkdown({
     onHeadingsReady?.();
   }, [source, onHeadingsReady]);
 
+  let uiOrdinal = 0;
   return (
     <div ref={root} onClick={onClick} data-long-markdown={long || undefined}>
       <Words
@@ -292,12 +294,16 @@ export default function WordsMessageMarkdown({
       >
         {source}
       </Words>
-      {slots.map((slot) => createPortal(<MarkdownSlot slot={slot} controls={showControls} />, slot.container, slot.key))}
+      {slots.map((slot) => {
+        const ordinal = slot.kind === "ui" ? uiOrdinal++ : -1;
+        const program = uiPrograms?.find(block => block.ordinal === ordinal);
+        return createPortal(<MarkdownSlot slot={slot} controls={showControls} program={program} />, slot.container, slot.key);
+      })}
     </div>
   );
 }
 
-const MarkdownSlot = memo(function MarkdownSlot({ slot, controls }: { slot: Slot; controls: boolean }) {
+const MarkdownSlot = memo(function MarkdownSlot({ slot, controls, program }: { slot: Slot; controls: boolean; program?: UiProgram }) {
   if (slot.kind === "citation") {
     const ref = JSON.parse(slot.value) as { path: string; line: number; endLine?: number };
     return <FileCitationChip {...ref} />;
@@ -309,7 +315,7 @@ const MarkdownSlot = memo(function MarkdownSlot({ slot, controls }: { slot: Slot
   }
   if (slot.kind === "github") return <GithubLinkChip link={JSON.parse(slot.value) as GithubLinkRef} />;
   const { source, incomplete } = JSON.parse(slot.value) as { source: string; incomplete: boolean };
-  if (slot.kind === "ui") return <UiBlock code={source} />;
+  if (slot.kind === "ui") return <UiBlock code={source} program={program} />;
   if (slot.kind === "mermaid") {
     return <Suspense><MermaidBlock source={source} incomplete={incomplete} controls={controls} /></Suspense>;
   }

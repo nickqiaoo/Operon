@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { IntlProvider } from 'react-intl';
-import type { UIMessage } from 'ai';
+import type { ProviderMetadata, UIMessage } from 'ai';
+import type { UiProgram } from '@shared/ui-program';
 import { describe, expect, it, vi } from 'vitest';
 import { MessageResponse } from '@/components/ai-elements/message';
 import { MessagePartRenderer } from './MessagePartRenderer';
@@ -9,23 +10,24 @@ import { MessagePartRenderer } from './MessagePartRenderer';
 const codeBlock = '```text\nAgentService → IConfigService\n```';
 
 vi.mock('@/components/ai-elements/rich-markdown', () => ({
-  RichMarkdown: ({ children, mode, isAnimating, parseIncompleteMarkdown }: {
+  RichMarkdown: ({ children, mode, isAnimating, parseIncompleteMarkdown, uiPrograms }: {
     children?: ReactNode;
     mode?: 'static' | 'streaming';
     isAnimating?: boolean;
     parseIncompleteMarkdown?: boolean;
+    uiPrograms?: UiProgram[];
   }) => (
-    <div data-mode={mode} data-animating={String(isAnimating)} data-incomplete={String(parseIncompleteMarkdown)}>
+    <div data-mode={mode} data-animating={String(isAnimating)} data-incomplete={String(parseIncompleteMarkdown)} data-ui-count={uiPrograms?.length}>
       {children}
     </div>
   ),
 }));
 
-function renderAssistantText(isStreamingMessage: boolean) {
+function renderAssistantText(isStreamingMessage: boolean, providerMetadata?: ProviderMetadata, role: UIMessage['role'] = 'assistant') {
   const message: UIMessage = {
     id: 'assistant-1',
-    role: 'assistant',
-    parts: [{ type: 'text', text: codeBlock }],
+    role,
+    parts: [{ type: 'text', text: codeBlock, providerMetadata }],
   };
 
   return renderToStaticMarkup(
@@ -64,5 +66,14 @@ describe('assistant message response mode', () => {
 
   it('uses React default memo comparison so a mode-only change can render', () => {
     expect((MessageResponse as unknown as { compare: unknown }).compare).toBeNull();
+  });
+
+  it('only passes valid assistant program metadata to the Markdown renderer', () => {
+    const block = { id: crypto.randomUUID(), ordinal: 0, revision: 1, fallback: '<text>Count</text>', program: 'const reply = () => {}' };
+    const metadata = { operonUI: { version: 1, blocks: [block] } };
+    expect(renderAssistantText(true, metadata)).toContain('data-ui-count="1"');
+    expect(renderAssistantText(false, metadata)).toContain('data-ui-count="1"');
+    expect(renderAssistantText(false, metadata, 'system')).not.toContain('data-ui-count');
+    expect(renderAssistantText(false, { operonUI: { version: 1, blocks: [block, block] } })).not.toContain('data-ui-count');
   });
 });

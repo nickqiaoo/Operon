@@ -60,7 +60,7 @@ ${computer ? `
   getApp(app: string): Promise<App>; // name, bundle id or path; opened in the background if it is not running
   listApps(options?: ObservationOptions): Promise<AppInfo[]>; // installed apps too; getState lists the running ones
   computer: {
-    target: "mac";
+    target: "mac" | "windows" | "linux";
     getScreenSize(): Promise<{ width: number; height: number; scaleFactor: number }>;
     getDesktopState(options?: ObservationOptions): Promise<Uint8Array>; // whole screen; asks the user
     clipboardRead(input?: { includeText?: boolean }): Promise<{ types: string[]; text?: string }>; // includeText asks the user
@@ -89,7 +89,7 @@ ${example}
 - Calls that show their result: \`getAXState\`, \`getScreenshot\`, \`getAXStateAndScreenshot\`, and every \`cua.get…\`, \`cua.list…\` and \`cua.createBrowserTab\`. Writing it again repeats it.
 - Stop once the requested result is visible. Performing an action is not the same as it having worked: check that the state shows the outcome, and try another way if it does not.`;
 
-const APPS = `## Mac apps
+const APPS = `## Desktop apps
 
 - **Stay in the background.** Every action reaches its app directly, whether or not it is in front, so the user can keep working. Never raise a window as preparation. \`bringToFront()\` is for a window that really cannot be operated otherwise (minimised, on another Space) once the other ways below have failed.
 - **Reading the state.** A row looks like \`- [12] AXButton "Save" = "value" [id=save enabled=false actions=[press]]\`. The number in brackets is the element index. A row without one is text to read. \`(selected)\` follows the role of a selected row. Lines in square brackets above the tree are about the tree itself, such as an input route that this window refuses.

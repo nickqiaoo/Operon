@@ -234,10 +234,7 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             topBarInset = top
             onTopBarInsetChanged?(top)
         }
-        let item = tabsController.navigationItem
-        if item.leftBarButtonItem?.customView is UISearchBar {
-            updateSearchWidth(buttons: item.rightBarButtonItems?.count ?? 0)
-        }
+        updateSearchWidth(in: tabsController.navigationItem)
         let barHeight = navigationBar.frame.height
         if !isNavigationBarHidden, barHeight > 0, barHeight != reportedBarHeight {
             reportedBarHeight = barHeight
@@ -325,9 +322,24 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
         return width
     }()
 
-    private func updateSearchWidth(buttons: Int) {
-        // Reserve one slot for each trailing button, including after rotation.
-        let width = max(100, navigationBar.bounds.width - 2 * Self.barSideInset - CGFloat(buttons) * 54)
+    private func updateSearchWidth(in item: UINavigationItem) {
+        guard let leading = item.leftBarButtonItems, leading.last?.customView is UISearchBar else { return }
+        let buttons = item.rightBarButtonItems?.count ?? 0
+        let available = navigationBar.bounds.inset(by: navigationBar.safeAreaInsets)
+        let reserved: CGFloat
+        if leading.count == 2, buttons == 1 {
+            // Files has matching back/refresh buttons. Mirror the system's
+            // actual leading margin and button spacing, which differ on iPad.
+            guard directorySearch.isDescendant(of: navigationBar) else { return }
+            let frame = directorySearch.convert(directorySearch.bounds, to: navigationBar)
+            let rtl = navigationBar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let inset = rtl ? available.maxX - frame.maxX : frame.minX - available.minX
+            guard inset >= directorySearch.bounds.height, inset < available.width / 2 else { return }
+            reserved = 2 * inset
+        } else {
+            reserved = 2 * Self.barSideInset + CGFloat(buttons) * 54
+        }
+        let width = max(100, (available.width - reserved).rounded())
         if searchWidth.constant != width { searchWidth.constant = width }
     }
 
@@ -420,11 +432,17 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
                 label.accessibilityTraits = .header
                 let heading = UIBarButtonItem(customView: label)
                 if #available(iOS 26.0, *) { heading.hidesSharedBackground = true }
-                item.leftBarButtonItem = heading
+                item.leftBarButtonItems = [heading]
             }
         case let .search(placeholder, query):
             // Keep the field mounted while machine and filter results refresh.
             let search = directorySearch
+            // When switching from a root search (Bots), its wider field would
+            // push the entire Files toolbar into UIKit's overflow menu before
+            // the first layout. Reserve the back button's space up front.
+            if spec.back && item.leftBarButtonItems?.count != 2 {
+                searchWidth.constant = max(100, navigationBar.bounds.width - 2 * (16 + 44 + 12))
+            }
             if search.placeholder != placeholder {
                 search.resignFirstResponder()
                 search.placeholder = placeholder
@@ -432,8 +450,7 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             if search.text != query && (query.isEmpty || !search.searchTextField.isFirstResponder) {
                 search.text = query
             }
-            updateSearchWidth(buttons: spec.actions.count + (spec.menu == nil ? 0 : 1))
-            if item.leftBarButtonItem !== searchItem { item.leftBarButtonItem = searchItem }
+            if !spec.back && item.leftBarButtonItem !== searchItem { item.leftBarButtonItems = [searchItem] }
         case let .context(title, subtitle):
             let button = spec.back ? titleButton : leadingContextButton
             var config = button.configuration ?? .plain()
@@ -454,7 +471,7 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             if spec.back {
                 item.titleView = button
             } else {
-                item.leftBarButtonItem = UIBarButtonItem(customView: button)
+                item.leftBarButtonItems = [UIBarButtonItem(customView: button)]
             }
         case let .segments(items, selected):
             if segmentIds != items.map(\.id) || segmentedControl.numberOfSegments != items.count {
@@ -474,13 +491,21 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             if #available(iOS 26.0, *) {
                 segmentsItem.hidesSharedBackground = true
             }
-            item.leftBarButtonItem = segmentsItem
+            item.leftBarButtonItems = [segmentsItem]
         }
 
         if spec.back {
             let back = UIBarButtonItem(image: UIImage(systemName: "chevron.left"), primaryAction: UIAction { [weak self] _ in self?.onTopBarAction?("back") })
             back.accessibilityLabel = "Back"
-            item.leftBarButtonItem = back
+            if case .search = spec.leading {
+                // A titleView search bar gets an extra vertical inset. Keep all
+                // three controls on the same baseline and preserve the responder.
+                if item.leftBarButtonItems?.last !== searchItem || item.leftBarButtonItems?.count != 2 {
+                    item.leftBarButtonItems = [back, searchItem]
+                }
+            } else {
+                item.leftBarButtonItems = [back]
+            }
         }
 
         // Right to left: the bell outermost, then the page's actions, then the menu.
@@ -504,6 +529,10 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             else { trailing.append(menuItem) }
         }
         item.rightBarButtonItems = trailing
+        if case .search = spec.leading {
+            navigationBar.layoutIfNeeded()
+            updateSearchWidth(in: item)
+        }
     }
 
     /// The assistant tab's title: avatar and status in one glass capsule,
@@ -589,7 +618,7 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
         // Only `header` uses more than one right item; the others set their own.
         if mode != .header {
             item.rightBarButtonItems = nil
-            item.leftBarButtonItem = nil
+            item.leftBarButtonItems = nil
         }
         switch mode {
         case .hidden:

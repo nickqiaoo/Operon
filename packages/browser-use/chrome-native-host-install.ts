@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { browserNames, chromeProfileDir, hostRegistryKey } from "./chrome-platform.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -37,14 +40,6 @@ export const STORE_EXTENSION_ID = "annipikgonognboogflchfnagmhbbipc";
 
 /** Ids the native host accepts by default (dev unpacked + Web Store). */
 export const DEFAULT_EXTENSION_IDS: readonly string[] = [DEV_EXTENSION_ID, STORE_EXTENSION_ID];
-
-/** Chrome-family browsers that read native messaging manifests from their own directory. */
-const MANIFEST_DIRS_MACOS: Record<string, string> = {
-  chrome: "Google/Chrome",
-  chromium: "Chromium",
-  edge: "Microsoft Edge",
-  brave: "BraveSoftware/Brave-Browser",
-};
 
 export interface InstallOptions {
   /** The executable the wrapper should exec. Defaults to this process's own binary. */
@@ -100,7 +95,8 @@ export interface InstallResult {
  * bundle is read-only once signed, and rewriting a file inside it would break the signature.
  */
 export function wrapperPath(homeDir: string = os.homedir()): string {
-  return path.join(homeDir, ".operon", "chrome", "chrome-native-host");
+  const file = process.platform === "win32" ? "chrome-native-host.cmd" : "chrome-native-host";
+  return path.join(homeDir, ".operon", "chrome", file);
 }
 
 export function manifestPath(homeDir: string, browserDir: string): string {
@@ -114,24 +110,38 @@ export function manifestPath(homeDir: string, browserDir: string): string {
   );
 }
 
-export async function installChromeNativeHost(options: InstallOptions = {}): Promise<InstallResult> {
-  if (process.platform !== "darwin") {
-    // Windows registers hosts through the registry, not a manifest directory, and Linux uses
-    // ~/.config/<browser>/NativeMessagingHosts. Neither is a path tweak away from this, so
-    // failing loudly beats writing files nothing will ever read.
-    throw new Error(`Chrome native host installation is not implemented for ${process.platform}`);
-  }
-  const homeDir = options.homeDir ?? os.homedir();
-  const execPath = options.execPath ?? process.execPath;
-  const extensionIds = options.extensionIds ?? [...DEFAULT_EXTENSION_IDS];
+function hostManifest(homeDir: string, browser: string) {
+  const base = process.platform === "win32"
+    ? path.join(homeDir, ".operon", "chrome", browser)
+    : path.join(chromeProfileDir(browser, homeDir), "NativeMessagingHosts");
+  return path.join(base, `${NATIVE_HOST_NAME}.json`);
+}
 
-  const wrapper = wrapperPath(homeDir);
-  await fs.promises.mkdir(path.dirname(wrapper), { recursive: true });
-  await fs.promises.writeFile(wrapper, wrapperScript(execPath, options.execArgs ?? defaultExecArgs()), {
-    mode: 0o755,
-  });
-  // writeFile does not chmod an existing file, and an upgrade rewrites this one.
-  await fs.promises.chmod(wrapper, 0o755);
+const reg = (verb: "add" | "query" | "delete", browser: string, ...args: string[]) =>
+  promisify(execFile)(path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe"),
+    [verb, hostRegistryKey(browser, NATIVE_HOST_NAME), ...args], { windowsHide: true, timeout: 5000 });
+
+async function registered(browser: string, target: string) {
+  if (process.platform !== "win32") return true;
+  // Let Windows compare the Unicode path. reg.exe's localized stdout can use
+  // a code page that cannot represent the user's profile directory.
+  const value = await reg("query", browser, "/ve", "/f", target, "/d", "/e").catch(() => null);
+  return /\bREG_SZ\b/.test(value?.stdout ?? "");
+}
+
+export async function installChromeNativeHost(options: InstallOptions = {}): Promise<InstallResult> {
+  const homeDir = options.homeDir ?? os.homedir();
+  // An AppImage mount disappears on exit. Launch its stable outer executable.
+  const execPath = options.execPath ?? ((process.platform === "linux" && process.env.APPIMAGE) || process.execPath);
+  const extensionIds = options.extensionIds ?? [...DEFAULT_EXTENSION_IDS];
+  const args = options.execArgs ?? defaultExecArgs();
+  const direct = process.platform === "win32" && args.length === 0;
+  const wrapper = direct ? execPath : wrapperPath(homeDir);
+  if (!direct) {
+    await fs.promises.mkdir(path.dirname(wrapper), { recursive: true });
+    await fs.promises.writeFile(wrapper, wrapperScript(execPath, args), { mode: 0o755 });
+    if (process.platform !== "win32") await fs.promises.chmod(wrapper, 0o755);
+  }
 
   const manifest = {
     name: NATIVE_HOST_NAME,
@@ -141,22 +151,21 @@ export async function installChromeNativeHost(options: InstallOptions = {}): Pro
     allowed_origins: extensionIds.map((id) => `chrome-extension://${id}/`),
   };
 
-  const browsers = options.browsers ?? Object.keys(MANIFEST_DIRS_MACOS);
+  const browsers = options.browsers ?? browserNames;
   const manifestPaths: string[] = [];
   for (const browser of browsers) {
-    const browserDir = MANIFEST_DIRS_MACOS[browser];
-    if (browserDir === undefined) throw new Error(`Unknown browser "${browser}"`);
     // Only install where the browser already exists. Creating the tree for an absent browser
     // would leave litter that outlives us and never gets read.
-    const supportDir = path.join(homeDir, "Library", "Application Support", browserDir);
+    const supportDir = chromeProfileDir(browser, homeDir);
     if (!fs.existsSync(supportDir)) continue;
-    const target = manifestPath(homeDir, browserDir);
+    const target = hostManifest(homeDir, browser);
     // The manifest lives inside the browser's own protected directory, so an
     // ungranted app fails here for the same TCC reason detection does. Say which
     // grant is missing; a bare EPERM on a path the user never chose reads like a bug.
     try {
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
       await fs.promises.writeFile(target, `${JSON.stringify(manifest, null, 2)}\n`);
+      if (process.platform === "win32") await reg("add", browser, "/ve", "/t", "REG_SZ", "/d", target, "/f");
     } catch (e) {
       if (isAccessDenied(e)) throw new ChromeAccessDeniedError(supportDir, { cause: e });
       throw e;
@@ -169,14 +178,17 @@ export async function installChromeNativeHost(options: InstallOptions = {}): Pro
 export async function uninstallChromeNativeHost(options: InstallOptions = {}): Promise<string[]> {
   const homeDir = options.homeDir ?? os.homedir();
   const removed: string[] = [];
-  for (const browserDir of Object.values(MANIFEST_DIRS_MACOS)) {
-    const target = manifestPath(homeDir, browserDir);
+  for (const browser of options.browsers ?? browserNames) {
+    const target = hostManifest(homeDir, browser);
     if (!fs.existsSync(target)) continue;
     // Unlike install, a denial here must not fail the call: the user is switching the
     // feature *off*, and removing the wrapper below already breaks the path — Chrome
     // finds a manifest pointing at a script that is gone. Blocking the switch on a
     // grant they may have just revoked would strand them with the feature stuck on.
     try {
+      if (process.platform === "win32" && await registered(browser, target)) {
+        await reg("delete", browser, "/f");
+      }
       await fs.promises.rm(target, { force: true });
     } catch (e) {
       if (isAccessDenied(e)) continue;
@@ -202,9 +214,16 @@ export async function chromeNativeHostStatus(
   options: InstallOptions = {},
 ): Promise<{ installed: boolean; manifestPaths: string[]; execPathExists: boolean }> {
   const homeDir = options.homeDir ?? os.homedir();
-  const manifestPaths = Object.values(MANIFEST_DIRS_MACOS)
-    .map((browserDir) => manifestPath(homeDir, browserDir))
-    .filter((target) => fs.existsSync(target));
+  const manifestPaths: string[] = [];
+  for (const browser of options.browsers ?? browserNames) {
+    const target = hostManifest(homeDir, browser);
+    if (fs.existsSync(target) && await registered(browser, target)) manifestPaths.push(target);
+  }
+  if (process.platform === "win32") {
+    const target = manifestPaths[0];
+    const manifest = target && JSON.parse(await fs.promises.readFile(target, "utf8"));
+    return { installed: !!target, manifestPaths, execPathExists: !!manifest?.path && fs.existsSync(manifest.path) };
+  }
   const wrapper = wrapperPath(homeDir);
   let execPathExists = false;
   if (fs.existsSync(wrapper)) {
@@ -221,10 +240,15 @@ export async function chromeNativeHostStatus(
 
 function wrapperScript(execPath: string, execArgs: string[]): string {
   // stdout is the protocol pipe, so the script must not print anything of its own.
-  const args = ["", ...execArgs.map((a) => `"${a}"`), "--chrome-native-host"].join(" ");
+  if (process.platform === "win32") {
+    const argv = [execPath, ...execArgs].map(arg => '"' + arg.replaceAll("%", "%%") + '"').join(" ");
+    return "@echo off\r\n" + argv + " --chrome-native-host\r\n";
+  }
+  const quote = (arg: string) => arg.replace(/["\\$\x60]/g, "\\$&");
+  const args = ["", ...execArgs.map((a) => `"${quote(a)}"`), "--chrome-native-host"].join(" ");
   return `#!/bin/sh
 # Operon Browser Use native messaging host.
 # Generated by Operon — do not edit; reinstall from Settings instead.
-exec "${execPath}"${args}
+exec "${quote(execPath)}"${args}
 `;
 }

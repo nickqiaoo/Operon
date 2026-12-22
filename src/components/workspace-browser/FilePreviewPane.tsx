@@ -1,7 +1,7 @@
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useLocalAppCatalog } from "@/lib/mcp-app-queries"
 import { AppEntry } from "@/components/mcp-apps/AppEntry"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { FormattedMessage, useIntl } from "react-intl"
@@ -60,6 +60,16 @@ import {
   type TextFindTarget,
 } from "./useTextFind"
 
+export interface FilePreviewHeader {
+  path: string
+  markdown?: {
+    mode: PreviewMode
+    setMode: (mode: PreviewMode) => void
+    content: string
+    contentRef: RefObject<HTMLDivElement | null>
+  }
+}
+
 interface FilePreviewPaneProps {
   selectedPath: string | null
   /** Workspace root. When present, the header shows paths relative to it. */
@@ -76,6 +86,8 @@ interface FilePreviewPaneProps {
   /** Optional control rendered at the far-left of the header (e.g. a mobile
    * "back" button). */
   leftAccessory?: ReactNode
+  /** Supply the host's navigation bar instead of the inline breadcrumb row. */
+  renderHeader?: (header: FilePreviewHeader) => ReactNode
   /**
    * Where the desktop file browser wants this file's controls: a toolbar row
    * spanning the preview and the tree. Given, the controls render there as
@@ -121,6 +133,7 @@ export function FilePreviewPane({
   gotoNonce,
   rightAccessory,
   leftAccessory,
+  renderHeader,
   toolbarSlot,
   toolbarEndSlot,
   gitChanges = false,
@@ -696,7 +709,10 @@ export function FilePreviewPane({
     <div className={`flex flex-col ${className ?? ""}`}>
       {toolbarControls}
       {toolbarEndControls}
-      {toolbarSlot === undefined && (
+      {renderHeader ? renderHeader({
+        path: displayPath ?? selectedPath,
+        markdown: showMarkdownToggle ? { mode: viewMode, setMode: setViewMode, content, contentRef: markdownRef } : undefined,
+      }) : toolbarSlot === undefined && (
         <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground">
           {leftAccessory}
           <FileIcon className="h-3.5 w-3.5 shrink-0" />
@@ -776,9 +792,10 @@ export function FilePreviewPane({
           </div>
         ) : showingMarkdownPreview ? (
           <div className="h-full w-full overflow-auto code-scrollbar">
-            <div ref={markdownRef} className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
+            <div ref={markdownRef} className={cn("min-w-0 px-4 pb-5 sm:px-6 sm:pb-6", renderHeader ? "pt-2" : "pt-5 sm:pt-6")}>
               <MarkdownRenderer
                 content={content}
+                className={renderHeader ? "[&>:first-child]:mt-0" : undefined}
                 onLocalLink={onOpenLink ? openLocalLink : undefined}
                 onHeadingsReady={gotoHeading ? revealHeading : undefined}
               />

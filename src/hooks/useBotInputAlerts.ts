@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { notificationIcon } from "@shared/notification-sender"
 import { inputLabel } from "@/lib/bot-input"
 import { chatKey, type ChatRef } from "@/lib/chat-ref"
 import { onNewPendingInput } from "@/lib/chat-status-events"
@@ -19,6 +20,7 @@ async function alertBotInput(chat: ChatRef, input: PendingInputSummary) {
   // Keep command and question contents off the lock screen.
   await api.showNotification({
     title: bot.name,
+    icon: notificationIcon(bot),
     body: inputLabel(input),
     review: { ...chat, botId: bot.id, approvalId },
   })

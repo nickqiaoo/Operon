@@ -1,6 +1,34 @@
 apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 
+// FCM resolves the small icon by drawable name even when the app isn't running.
+// Android uses only its alpha channel. Cut out the light eyes in each Bot silhouette.
+def botIcons = layout.buildDirectory.dir('generated/res/bot-icons')
+def avatarSheet = file('../../electron/tray-avatars.png')
+def generateBotIcons = tasks.register('generateBotNotificationIcons') {
+    inputs.file(avatarSheet)
+    outputs.dir(botIcons)
+    doLast {
+        def sheet = javax.imageio.ImageIO.read(avatarSheet)
+        def output = new File(botIcons.get().asFile, 'drawable-xhdpi')
+        output.mkdirs()
+        int size = sheet.width.intdiv(8)
+        for (int i = 0; i < 8 * sheet.height.intdiv(size); i++) {
+            def icon = sheet.getSubimage(i % 8 * size, i.intdiv(8) * size, size, size)
+            for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+                int pixel = icon.getRGB(x, y)
+                // BotAvatar draws the eyes in ivory (#fff2d7). Use all three
+                // channels so yellow helmets and green shells stay opaque.
+                int contrast = Math.max(255 - ((pixel >> 16) & 255),
+                        Math.max(242 - ((pixel >> 8) & 255), 215 - (pixel & 255)))
+                int alpha = (pixel >>> 24) * Math.min(100, contrast)
+                icon.setRGB(x, y, (alpha.intdiv(100) << 24) | 0xffffff)
+            }
+            javax.imageio.ImageIO.write(icon, 'png', new File(output, "ic_bot_${i}.png"))
+        }
+    }
+}
+
 // Release signing, read from a properties file that lives OUTSIDE the repo
 // (default ~/.operon-android-keys/keystore.properties, override with
 // OPERON_KEYSTORE_PROPERTIES). Nothing secret is ever tracked, and a checkout
@@ -27,6 +55,7 @@ android {
     // AGP resolves `.MainActivity` in the manifest against this, not the id.
     namespace = "com.operon.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    sourceSets.main.res.srcDir(botIcons)
     defaultConfig {
         // The store/Firebase identity. Must match the Firebase Android app
         // registration and, on iOS, PRODUCT_BUNDLE_IDENTIFIER + APNS_BUNDLE_ID.
@@ -67,6 +96,8 @@ android {
         }
     }
 }
+
+preBuild.dependsOn(generateBotIcons)
 
 repositories {
     flatDir{

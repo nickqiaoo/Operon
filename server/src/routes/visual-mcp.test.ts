@@ -47,6 +47,8 @@ describe('visual MCP', () => {
     const text = (core.content as Array<{ text?: string }>)[0].text ?? ''
     expect(text).toContain('# ui blocks: building blocks')
     expect(text).toContain('`diagram` guide')
+    const interactive = await client.callTool({ name: 'ui_guide', arguments: { topic: 'interaction' } })
+    expect((interactive.content as Array<{ text?: string }>)[0].text).toContain('onChange={setRunners}')
 
     const unknown = await client.callTool({ name: 'ui_guide', arguments: { topic: 'flow' } })
     expect(unknown.isError).toBe(true)

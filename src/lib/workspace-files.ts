@@ -10,7 +10,8 @@ export function toTreePath(
   absolutePath: string,
   isDirectory: boolean
 ): string {
-  const normalizedRoot = rootPath.replace(/[\\/]+$/, "")
+  const normalizedRoot = rootPath.replaceAll("\\", "/").replace(/\/+$/, "")
+  absolutePath = absolutePath.replaceAll("\\", "/")
   const relative = absolutePath.startsWith(normalizedRoot + "/")
     ? absolutePath.slice(normalizedRoot.length + 1)
     : absolutePath
@@ -19,7 +20,7 @@ export function toTreePath(
 
 /** Reverse of toTreePath. */
 export function toAbsolutePath(rootPath: string, treePath: string): string {
-  const normalizedRoot = rootPath.replace(/[\\/]+$/, "")
+  const normalizedRoot = rootPath.replaceAll("\\", "/").replace(/\/+$/, "")
   const trimmed = treePath.replace(/\/$/, "")
   return `${normalizedRoot}/${trimmed}`
 }

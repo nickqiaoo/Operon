@@ -60,7 +60,7 @@ describe('Code Mode through the operon stream', () => {
       modelManager,
       extensions: [scheduleServer, codeMode(), requestSpy(seen)],
     })
-    const session = await harness.createSession()
+    const session = await harness.sessions.create()
     const mapper = new OperonStreamMapper()
     const parts: RuntimeStreamPart[] = []
     session.onEvent((event) => {

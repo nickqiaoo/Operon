@@ -43,7 +43,9 @@ export async function onRequest(
       requestArch ?? headerArch ?? detectArchFromUserAgent(userAgent, platform)
 
     const targetUrl =
-      resolveDownloadTarget(config, platform, arch) ??
+      (platform || !/android|ipad|iphone|ipod/i.test(userAgent)
+        ? resolveDownloadTarget(config, platform, arch)
+        : null) ??
       buildGitHubReleasesPageUrl(config)
 
     return new Response(null, {

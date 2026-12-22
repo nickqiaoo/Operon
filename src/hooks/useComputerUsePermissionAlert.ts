@@ -39,7 +39,7 @@ const COPY: Record<PermissionKind, { title: string; description: string }> = {
 export async function alertMissingComputerUsePermissions(): Promise<void> {
   const status = await api.computerUseGetPermissions().catch(() => null)
   // Nothing honest to say if the engine is off/unreachable or the feature is off.
-  if (!status || !status.enabled || !status.running) return
+  if (!status || !status.enabled || !status.running || (status.platform && status.platform !== 'darwin')) return
 
   const now = Date.now()
   const missing: PermissionKind[] = []

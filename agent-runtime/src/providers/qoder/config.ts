@@ -1,3 +1,4 @@
+import { nativeCliEntry } from '../../local-cli.js'
 import type { McpServerConfig } from '@qoder-ai/qoder-agent-sdk'
 import type { RuntimeContext } from '../../context.js'
 import type { ProviderDescriptor, SessionOptions } from '../../types.js'
@@ -95,7 +96,7 @@ export function buildQoderRuntimeSettings(params: SessionOptions & QoderSessionO
     resume: params.resume,
     forkFrom: params.fork,
     ...(params.writableDirs?.length ? { additionalDirectories: [...params.writableDirs] } : {}),
-    pathToQoderCLIExecutable: cliPath,
+    pathToQoderCLIExecutable: nativeCliEntry(cliPath),
     ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
     allowedTools: sdkAllowedTools(params),
     mcpServers: withAlwaysLoad(params.mcpServers, params.qoder?.alwaysLoadTools),

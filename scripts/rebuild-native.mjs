@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process"
 import path from "node:path"
 import fs from "node:fs"
 import os from "node:os"
+import { macPrebuilds } from "./mac-prebuilds.mjs"
 
 const skipValues = new Set(["1", "true", "yes"])
 const skipRebuild = skipValues.has(String(process.env.SKIP_ELECTRON_REBUILD || "").toLowerCase())
@@ -50,12 +51,16 @@ function installPackageIfMissing(packageName, version, expectedArtifacts) {
 
   console.log(`[rebuild-native] Installing ${packageName} for ${platform}-${targetArch}...`)
 
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "operon-node-pty-"))
+  const locked = require("../package-lock.json").packages[`node_modules/${packageName}`]
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "operon-prebuild-"))
   const packResult = spawnSync(
-    "npm",
+    process.env.npm_execpath ? process.execPath : "npm",
     [
+      ...(process.env.npm_execpath ? [process.env.npm_execpath] : []),
       "pack",
-      `${packageName}@${version}`,
+      `${packageName}@${locked?.version ?? version}`,
+      "--ignore-scripts",
+      "--json",
       "--pack-destination",
       tempDir,
       "--silent",
@@ -69,10 +74,10 @@ function installPackageIfMissing(packageName, version, expectedArtifacts) {
     process.exit(packResult.status ?? 1)
   }
 
-  const tarballName = fs.readdirSync(tempDir).find((entry) => entry.endsWith(".tgz"))
-  if (!tarballName) {
-    console.error(`[rebuild-native] npm pack did not produce a tarball for ${packageName}.`)
-    process.exit(1)
+  const [{ filename: tarballName, integrity }] = JSON.parse(packResult.stdout)
+  if (locked?.integrity && integrity !== locked.integrity) {
+    fs.rmSync(tempDir, { recursive: true, force: true })
+    throw new Error(`[rebuild-native] Lockfile integrity mismatch for ${packageName}`)
   }
 
   fs.rmSync(packageDir, { recursive: true, force: true })
@@ -111,7 +116,8 @@ function prepareLydellNodePtyPrebuilt() {
   }
 
   const packageName = `@lydell/node-pty-${platform}-${targetArch}`
-  const expectedArtifacts = platform === "darwin" ? ["pty.node", "spawn-helper"] : ["pty.node"]
+  const expectedArtifacts = platform === "win32" ? ["conpty.node", "conpty_console_list.node"]
+    : platform === "darwin" ? ["pty.node", "spawn-helper"] : ["pty.node"]
   const packageDir = installPackageIfMissing(packageName, lydellNodePtyVersion, expectedArtifacts)
   const helperPath = path.join(packageDir, "spawn-helper")
 
@@ -161,14 +167,26 @@ function prepareSqliteVecPrebuilt() {
 
 // better-sqlite3 13 ships Node-API binaries shared by Node and Electron.
 // Validate the packaging target even when cross-building on Apple Silicon.
-if (platform === "darwin") {
+if (["darwin", "linux", "win32"].includes(platform)) {
   ensureFileExists(
-    path.join(resolvePackageDir("better-sqlite3"), "prebuilds", `darwin-${targetArch}.node`),
+    path.join(resolvePackageDir("better-sqlite3"), "prebuilds", `${platform}-${targetArch}.node`),
     "better-sqlite3 prebuild",
   )
+  // npm only installs esbuild's host binary. An Intel app built on Apple
+  // Silicon also needs the target binary for compiling interactive replies.
+  const esbuild = require("esbuild/package.json")
+  const binary = platform === "win32" ? "esbuild.exe" : "bin/esbuild"
+  installPackageIfMissing(`@esbuild/${platform}-${targetArch}`, esbuild.version, [binary])
 }
 
 prepareLydellNodePtyPrebuilt()
 prepareSqliteVecPrebuilt()
+
+if (platform === "darwin" && process.env.TARGET_ARCH) {
+  const { packages } = require("../package-lock.json")
+  for (const [name, binary] of Object.entries(macPrebuilds(targetArch))) {
+    installPackageIfMissing(name, packages[`node_modules/${name}`].version, [binary])
+  }
+}
 
 console.log("[rebuild-native] Native prebuilt preparation completed.")

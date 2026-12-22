@@ -141,7 +141,7 @@ export const MessageAction = ({
 };
 
 type MessageResponseProps = Pick<
-  RichMarkdownProps, "children" | "className" | "mode" | "isAnimating" | "parseIncompleteMarkdown"
+  RichMarkdownProps, "children" | "className" | "mode" | "isAnimating" | "parseIncompleteMarkdown" | "uiPrograms"
 >;
 
 /** Phone reading size for chat replies: 17px at 1.4, the iOS body size — the desktop's

@@ -29,12 +29,12 @@ const CODE_OR_MARKDOWN_IMAGE_RE = new RegExp(`${INLINE_CODE_SOURCE}|!\\[([^\\]\\
  * CJK text can touch either end, as Chinese replies don't space around paths.
  */
 const BARE_IMAGE_PATH_RE = new RegExp(
-  `(?<![\\w./:~@-])/[^\\s\`"'<>()（）【】「」『』，。；：！？、|*]+?\\.(?:${IMAGE_EXTENSIONS.join("|")})(?![\\w/-]|\\.\\w)`,
+  `(?<![\\w./:~@-])(?:[a-z]:[\\\\/]|/)[^\\s\`"'<>()（）【】「」『』，。；：！？、|*]+?\\.(?:${IMAGE_EXTENSIONS.join("|")})(?![\\w/-]|\\.\\w)`,
   "gi",
 )
 
 function isLocalAbsolutePath(path: string): boolean {
-  return path.startsWith("/") && !path.startsWith("//")
+  return (path.startsWith("/") && !path.startsWith("//")) || /^[a-z]:[\\/]/i.test(path)
 }
 
 function asLocalImagePath(candidate: string): string | null {

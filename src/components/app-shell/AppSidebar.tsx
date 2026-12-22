@@ -261,8 +261,9 @@ function SidebarToggle() {
       onClick={toggleSidebar}
       className={cornerButtonClassName}
     >
-      <PanelLeft className="size-4 -translate-y-px" />
-      {!shown && <SidebarAttentionDot />}
+      <PanelLeft aria-hidden className="size-4 -translate-y-px">
+        {!shown && <SidebarAttentionDot />}
+      </PanelLeft>
     </button>
   )
 }
@@ -271,13 +272,17 @@ function SidebarToggle() {
 function SidebarAttentionDot() {
   const attention = useSidebarAttention()
   if (!attention) return null
+  // Center the dot between PanelLeft's divider (x=9) and right edge (x=21).
   return (
-    <span
+    <circle
       data-testid="sidebar-attention-dot"
-      aria-hidden
+      cx="15"
+      cy="12"
+      r="3"
+      stroke="none"
       className={cn(
-        "absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-background animate-in fade-in duration-150",
-        attention === "action" ? "bg-accent-warm" : "bg-tint",
+        "animate-in fade-in duration-150",
+        attention === "action" ? "fill-accent-warm" : "fill-brand",
       )}
     />
   )

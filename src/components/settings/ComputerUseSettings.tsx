@@ -16,6 +16,7 @@ import { FormattedMessage } from "react-intl"
 type PermissionKind = "accessibility" | "screenRecording"
 
 interface PermissionState {
+    platform?: string
     running: boolean
     accessibility: boolean
     screenRecording: boolean
@@ -69,6 +70,7 @@ export function ComputerUseSettings() {
             setPermissions(
                 next.enabled
                     ? {
+                          platform: next.platform,
                           running: next.running,
                           accessibility: next.accessibility,
                           screenRecording: next.screenRecording,
@@ -143,7 +145,7 @@ export function ComputerUseSettings() {
                         <p className="text-xs text-muted-foreground">
                             <FormattedMessage
                                 id="settings.computerUse.enabled.desc"
-                                defaultMessage="Let agents operate local Mac apps — read a window and click, type, scroll and press keys in it. Turning this on installs the Computer Use skill for your agents and starts the native engine; turning it off removes the skill and stops it."
+                                defaultMessage="Let agents read windows, click, type, scroll and press keys in desktop apps. Enabling Computer Use installs the skill and starts the native engine. Disabling it removes the skill and stops the engine."
                             />
                         </p>
                     </div>
@@ -167,7 +169,7 @@ export function ComputerUseSettings() {
                 )}
             </section>
 
-            {enabled && (
+            {enabled && permissions?.platform === "darwin" && (
                 <section className="space-y-4 settings-section">
                     <div className="flex items-start gap-3">
                         <div className="flex-1">

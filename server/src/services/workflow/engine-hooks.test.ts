@@ -28,7 +28,7 @@ it('isolates the Operon child on SSH and dispatches an external CLI to the host 
   const controller = new AbortController()
   const hooks = buildHooks({ availableAgents: ['operon', 'codex'], sshEnvironment, additionalSshEnvironments: [local],
     cwd: '/remote/checkout', hostCwd: local.cwd }, new RunEventWriter('env-test'), controller)
-  const step = { index: 0, label: 'worker', prompt: 'Review', onStart: vi.fn(), signal: controller.signal }
+  const step = { index: 0, journalKey: 'worker-0', label: 'worker', prompt: 'Review', onStart: vi.fn(), signal: controller.signal }
   await hooks.runAgent({ ...step, agentType: 'operon', isolation: 'worktree' })
   expect(vi.mocked(createWorktree).mock.calls[0]?.[0]).toBe(ssh)
   expect(runProviderAgent).toHaveBeenCalledWith(expect.objectContaining({

@@ -718,7 +718,8 @@ export const MessagesList = memo(function MessagesList({
   questionAnswers,
   liveSteerAttachments,
 }: MessagesListProps) {
-  const detachableIds = useContext(ToolDetachContext);
+  const offers = useContext(ToolDetachContext);
+  const detachableIds = useMemo(() => new Set(offers.keys()), [offers]);
   // Guard against duplicate message ids in the source array (a history + live
   // merge can produce them). Dedupe by id — keeping each id's first position
   // with its latest content — so React doesn't warn or drop/duplicate rows.

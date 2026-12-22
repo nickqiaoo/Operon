@@ -86,7 +86,7 @@ async function openPassiveSession() {
       },
     }],
   })
-  const native = await harness.createSession()
+  const native = await harness.sessions.create()
   observeSession(native)
   const runtimeSession = new OperonRuntimeSession(native, 'faux', 'yolo')
   return { handle, native, runtimeSession, toolStarted, releaseTool }

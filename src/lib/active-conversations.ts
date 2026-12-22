@@ -25,6 +25,7 @@ export type OpenChat = (target: { chatId: number; workspaceId?: number; title?: 
 
 export interface RecentChat {
   id: number
+  botId?: number
   title: string
   updatedAt: number
   workspaceId?: number | null
@@ -33,6 +34,7 @@ export interface RecentChat {
 
 export interface ActiveEntry {
   nodeId?: string
+  botId?: number
   machine?: string
   offline?: boolean
   syncedAt?: number
@@ -139,6 +141,7 @@ export function chatTabIndex(state: TabBuckets): Map<ChatKey, string> {
 
 interface Candidate {
   chatId: number
+  botId?: number
   title?: string
   titleFromNotification?: boolean
   providerId?: string
@@ -175,6 +178,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
 
   input.recentChats.forEach((chat) => {
     const c = candidate(chat.id)
+    c.botId = chat.botId
     c.title = chat.title
     c.providerId = chat.providerId
     c.workspaceId = chat.workspaceId ?? null
@@ -241,6 +245,9 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
       continue
     }
     const c = candidate(n.chatId)
+    if (n.kind === "bot_message" || n.kind === "chat_complete" || n.kind === "chat_needs_input") {
+      c.botId ??= n.agentId ?? undefined
+    }
     // `needs` beats `done`; within a kind, the newest row speaks for the chat.
     const better = !c.notification ||
       (n.severity === "action" && c.notification.severity !== "action") ||
@@ -308,6 +315,7 @@ export function buildActiveEntries(input: ActiveInput): ActiveEntry[] {
       ...(c.others.length ? { relatedNotifications: c.others } : {}),
       title: c.title,
       titleFromNotification: c.titleFromNotification,
+      botId: c.botId,
       providerId: c.providerId,
       workspaceId,
       projectId: c.notification?.projectId ?? projectOf(workspaceId),

@@ -46,9 +46,10 @@ vi.mock("@/components/logical-project/LogicalProjectPage", () => ({
 }))
 
 it.each([
-  { project: true, title: "Operon", primary: "overview", details: "context", other: "pulls" },
-  { project: false, title: "Alex", primary: "activity", details: "bot", other: "bot-files" },
-])("routes the floating $title header to its own panels and back", async ({ project, title, primary, details, other }) => {
+  { project: true, title: "Operon", primary: "overview", details: "context", other: "pulls", reduceMotion: false },
+  { project: false, title: "Alex", primary: "activity", details: "bot", other: "bot-files", reduceMotion: false },
+  { project: false, title: "Alex", primary: "activity", details: "bot", other: "bot-files", reduceMotion: true },
+])("routes the floating $title header to its own panels and back (reduce motion: $reduceMotion)", async ({ project, title, primary, details, other, reduceMotion }) => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
   const container = document.createElement("div")
   const root = createRoot(container)
@@ -67,6 +68,12 @@ it.each([
     projectName: null, workspaceName: null, openContext: vi.fn(), bell: null, publishHeader, clearHeader: vi.fn(),
   }
   const header = () => publishHeader.mock.calls.at(-1)![1]
+  const animation = { pause: vi.fn(), play: vi.fn(), cancel: vi.fn() }
+  const animate = vi.fn(() => animation)
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate")
+  Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate })
+  vi.stubGlobal("matchMedia", () => ({ matches: reduceMotion }))
+  const shouldAnimate = !project && !reduceMotion
   try {
     await act(async () => root.render(<IntlProvider locale="en"><MobileHeaderContext.Provider value={shell}>
       <SwipeBridge />
@@ -76,6 +83,7 @@ it.each([
     expect(header().navigation?.title).toBe(title)
     await act(async () => header().actions?.[0].onClick())
     expect(container.textContent).toBe(primary)
+    if (shouldAnimate) await vi.waitFor(() => expect(animation.play).toHaveBeenCalledOnce())
     const panel = container.querySelector("[data-panel]")!
     await drag("panel", "begin")
     expect(header().navigation?.title).toBe(title)
@@ -85,7 +93,9 @@ it.each([
     expect(panel.closest("[hidden]")).toBeNull()
     expect(container.contains(panel)).toBe(true)
     expect(container.textContent).toBe(primary)
+    expect(animate).toHaveBeenCalledTimes(shouldAnimate ? 1 : 0)
     await act(async () => header().menu?.onSelect(other))
+    if (shouldAnimate) expect(animation.cancel).toHaveBeenCalledOnce()
     expect(container.textContent).toBe(other)
     await act(async () => header().navigation?.onBack())
     expect(onBack).not.toHaveBeenCalled()
@@ -115,6 +125,9 @@ it.each([
     expect(onBack).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())
+    if (original) Object.defineProperty(HTMLElement.prototype, "animate", original)
+    else Reflect.deleteProperty(HTMLElement.prototype, "animate")
+    vi.unstubAllGlobals()
     useNavigationStore.getState().showWorkbench()
   }
 })

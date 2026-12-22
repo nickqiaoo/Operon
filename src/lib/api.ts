@@ -758,7 +758,11 @@ export function createApi(transport: ApiTransport) {
 
       // --- CLI Paths ---
       cliPathsGet: () =>
-        get<Record<string, { path?: string; resolvedPath?: string; available: boolean; source: 'manual' | 'auto' | 'missing'; command: string }>>('/cli-paths'),
+        get<Record<string, { path?: string; resolvedPath?: string; available: boolean; source: 'manual' | 'auto' | 'missing'; command: string; windows?: boolean; wslDistro?: string }>>('/cli-paths'),
+      cliInstallations: (id: string) =>
+        get<{ native: string[]; distros: string[] }>(`/cli-paths/${encodeURIComponent(id)}/installations`),
+      cliDiscoverWsl: (id: string, distro: string) =>
+        post<{ path: string | null }>(`/cli-paths/${encodeURIComponent(id)}/discover-wsl`, { distro }),
       cliPathSet: (adapterId: string, path: string | undefined) =>
         put<{
           success: boolean
@@ -769,6 +773,8 @@ export function createApi(transport: ApiTransport) {
             available: boolean
             source: 'manual' | 'auto' | 'missing'
             command: string
+            windows?: boolean
+            wslDistro?: string
           }
         }>(`/cli-paths/${encodeURIComponent(adapterId)}`, { path }),
       /**
@@ -969,6 +975,7 @@ export function createApi(transport: ApiTransport) {
       computerUseGetPermissions: () =>
         get<{
           enabled: boolean
+          platform?: string
           running: boolean
           accessibility: boolean
           screenRecording: boolean

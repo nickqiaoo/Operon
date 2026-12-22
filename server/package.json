@@ -29,6 +29,7 @@
     "ai": "^7.0.85",
     "better-sqlite3": "13.2.0",
     "chokidar": "^4.0.3",
+    "esbuild": "0.25.12",
     "fuzzysort": "3.1.0",
     "gray-matter": "^4.0.3",
     "hono": "^4.7.0",

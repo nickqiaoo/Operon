@@ -125,7 +125,7 @@ export function ComposerOptionPicker({
     return (
       <>
         {trigger}
-        <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="px-1 pb-3">
+        <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="px-1">
           <div role="menu" aria-label={title} data-composer-dismiss-keyboard className="flex flex-col">
             {options.map((option) => (
               <button

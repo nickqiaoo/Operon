@@ -90,6 +90,19 @@ function reportAnalyticsStateToMain(): void {
 
 let initialized = false
 let lastActivePageviewDay = ''
+let interactiveReplies = 0
+
+// PostHog honors ph-no-capture for DOM events. Its heatmap listener collects
+// coordinates separately, without a selector filter. A position on a slider
+// reveals its value, so pause that listener while a local control is mounted.
+export function pauseReplyHeatmaps() {
+  interactiveReplies++
+  if (initialized && interactiveReplies === 1) posthog.set_config({ capture_heatmaps: false })
+  return () => {
+    interactiveReplies--
+    if (initialized && interactiveReplies === 0) posthog.set_config({ capture_heatmaps: true })
+  }
+}
 
 function currentUtcDay(): string {
   return new Date().toISOString().slice(0, 10)
@@ -305,7 +318,7 @@ export function initAnalytics() {
     // are a deliberate signal, not an inference from absence.
     capture_dead_clicks: false,
     rageclick: true,
-    capture_heatmaps: true,
+    capture_heatmaps: interactiveReplies === 0,
     capture_performance: {
       network_timing: false,
       web_vitals: true,

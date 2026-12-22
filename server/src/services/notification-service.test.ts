@@ -61,6 +61,15 @@ describe('task notifications', () => {
     expect(mocks.relayPush).not.toHaveBeenCalled()
   })
 
+  it('sends the task Bot artwork with its own deep link, without storing an icon on the inbox row', () => {
+    const { storage, rows } = fakeStorage()
+    const getAgent = vi.fn((id: number) => ({ id, name: 'Mira', avatarId: 'fox' as const }))
+    notifyTaskStatusChange(Object.assign(storage, { getAgent }), task(20, 'in_progress'), 'in_review', 'in_progress')
+    expect(getAgent).toHaveBeenCalledWith(session.agentId)
+    expect(mocks.relayPush.mock.calls[0][0]).toMatchObject({ icon: 'ic_bot_9', taskId: 20, chatId: session.chatId })
+    expect(rows.get('task:20')).not.toHaveProperty('icon')
+  })
+
   it('is info while the task is still being worked on', () => {
     const { storage, rows } = fakeStorage()
     notifyTaskTurnFinished(storage, task(2, 'in_progress'), session, Date.now())

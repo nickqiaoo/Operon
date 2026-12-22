@@ -14,6 +14,8 @@ const longText = z.string().trim().min(1).max(400)
 const finite = z.string().trim().min(1).transform(Number).pipe(z.number().finite())
 const columns = z.enum(['1', '2', '3', '4']).transform(Number).optional()
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true').optional()
+const onChange = z.string().regex(/^\d+(?:\.\d+)*:onChange$/)
+const onClick = z.string().regex(/^\d+(?:\.\d+)*:onClick$/)
 
 /**
  * Spacing steps on the 4px grid: 0, 4, 8, 12, 16, 24, 32px. ui-block.tsx maps
@@ -59,6 +61,7 @@ const TEXT = UI_TEXT_NODE
 const BLOCKS = [
   TEXT, 'col', 'row', 'box', 'title', 'text', 'badge', 'icon', 'divider', 'link',
   'metric', 'bar-chart', 'line-chart', 'timeline', 'compare',
+  'slider', 'checkbox', 'button',
 ] as const
 
 const CATALOG = {
@@ -77,6 +80,15 @@ const CATALOG = {
   badge: { props: { tone, status }, children: [TEXT] },
   icon: { props: { name: z.enum(UI_ICONS), tone, status }, children: [] },
   divider: { props: {}, children: [] },
+  slider: {
+    props: { label: text, min: finite, max: finite, step: positive.optional(), value: finite, onChange, disabled: flag },
+    children: [],
+  },
+  checkbox: {
+    props: { label: text, checked: flag.unwrap(), onChange, disabled: flag },
+    children: [],
+  },
+  button: { props: { onClick, disabled: flag }, children: [TEXT] },
   link: {
     props: {
       from: text,
@@ -180,6 +192,13 @@ function validateChildren(nodes: UiSourceNode[], allowed: readonly string[], dia
     if (missing.length > 0) {
       for (const name of missing) diagnostics.push({ code: 'missing_prop', key: node.key, name })
       continue
+    }
+    if (node.type === 'slider') {
+      const { min, max, value } = props as { min: number; max: number; value: number }
+      if (min >= max || value < min || value > max) {
+        diagnostics.push({ code: 'invalid_value', key: node.key, name: 'value' })
+        continue
+      }
     }
 
     elements.push({

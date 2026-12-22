@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai';
+import { readUiPrograms } from '@shared/ui-program';
 import type { PermissionDecide } from './permission-utils';
 import { useCallback, type ReactElement } from 'react';
 import { useIntl } from 'react-intl';
@@ -125,7 +126,7 @@ export function AssistantMessageActions({
         onSendTo={(targetId: string) => onSendToTab(targetId, text)}
       />
       <CopyButton text={text} onCopy={onCopy} />
-      <ShareButton text={text} />
+      {__APP_TARGET__ === 'web' && <ShareButton text={text} />}
     </MessageActions>
   );
 }
@@ -659,7 +660,10 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
             ? <span className="whitespace-pre-wrap">{userText}</span>
             : <UserMessageText text={userText} />)
         ) : (
-          <MessageResponse className={PHONE_REPLY_TEXT_MD} mode="streaming" isAnimating={isStreamingMessage} parseIncompleteMarkdown={isStreamingMessage}>
+          <MessageResponse
+            className={PHONE_REPLY_TEXT_MD} mode="streaming" isAnimating={isStreamingMessage} parseIncompleteMarkdown={isStreamingMessage}
+            uiPrograms={message.role === 'assistant' && !question ? readUiPrograms(part.providerMetadata?.operonUI) : undefined}
+          >
             {question?.text ?? displayText}
           </MessageResponse>
         )}

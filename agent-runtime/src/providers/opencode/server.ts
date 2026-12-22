@@ -1,3 +1,4 @@
+import { cliInvocation } from '../../local-cli.js'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 
@@ -22,9 +23,10 @@ export interface StartOpencodeServerOptions {
 export function startOpencodeServer(options: StartOpencodeServerOptions): Promise<OpencodeServer> {
   const args = ['serve', `--hostname=${options.hostname}`, `--port=${options.port}`]
   const password = options.env.OPENCODE_PASSWORD || options.env.OPENCODE_SERVER_PASSWORD || randomBytes(32).toString('base64url')
-  const proc = spawn(options.binary, args, {
-    env: { ...options.env, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config) },
+  const cli = cliInvocation(options.binary, args, {
+    ...options.env, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config),
   })
+  const proc = spawn(cli.command, cli.args, { env: cli.env, windowsHide: true })
   const stop = (): void => {
     if (proc.exitCode !== null || proc.signalCode !== null) return
     proc.kill()

@@ -122,7 +122,7 @@ export class OperonStreamMapper {
   /** Calls the Auto-mode judge is deciding on. */
   private readonly reviewing = new Set<string>()
   /** Running calls that can be moved to the background. */
-  private readonly detachable = new Set<string>()
+  private readonly detachable = new Map<string, string>()
   /** Calls a Code Mode program made: their result is the program's, so they stay with it. */
   private readonly programCalls = new Set<string>()
   /** Arguments of calls still running. The engine's approval and question requests carry none. */
@@ -236,11 +236,14 @@ export class OperonStreamMapper {
         this.mapReview(push, event)
         break
 
-      case 'tool.detachable':
-        if (this.programCalls.has(event.toolCallId) || this.detachable.has(event.toolCallId)) break
-        this.detachable.add(event.toolCallId)
+      case 'tool.detachable': {
+        if (this.programCalls.has(event.toolCallId)) break
+        const { executionId } = event
+        if (!executionId || this.detachable.get(event.toolCallId) === executionId) break
+        this.detachable.set(event.toolCallId, executionId)
         this.pushDetachable(push)
         break
+      }
 
       case 'tool.suspended':
         this.endDetachable(push, event.toolCallId)
@@ -361,7 +364,10 @@ export class OperonStreamMapper {
         } else if (up.text) {
           // Other tools (e.g. MCP auth status): plain accumulated text, bounded tail.
           const lines = this.toolProgress.get(event.toolCallId) ?? []
-          lines.push(up.text)
+          // Text streams already include their separators. Status messages are individual lines.
+          const stream = up.kind === 'stdout' || up.kind === 'stderr'
+          const separator = !stream && lines.length && !lines.at(-1)?.endsWith('\n') ? '\n' : ''
+          lines.push(separator + up.text.slice(-16_384))
           if (lines.length > PROGRESS_TAIL) lines.splice(0, lines.length - PROGRESS_TAIL)
           this.toolProgress.set(event.toolCallId, lines)
           push({
@@ -369,7 +375,7 @@ export class OperonStreamMapper {
             toolCallId: event.toolCallId,
             toolName: event.toolName,
             input: undefined,
-            output: lines.join('\n'),
+            output: lines.join('').slice(-16_384),
             dynamic: true,
           } as RuntimeStreamPart)
         }
@@ -480,7 +486,7 @@ export class OperonStreamMapper {
   }
 
   private pushDetachable(push: (part: RuntimeStreamPart) => void): void {
-    push({ type: 'message-metadata', metadata: { detachable: [...this.detachable] } })
+    push({ type: 'message-metadata', metadata: { detachExecutions: [...this.detachable] } })
   }
 
   /** Close any open text / thinking block at a step boundary. */

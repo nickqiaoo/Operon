@@ -1,4 +1,4 @@
-name: Publish macOS release
+name: Publish desktop release
 
 # Publishes the installers that release-mac.yml built in the same workflow run:
 # merges the two architectures' latest-mac.yml, creates the GitHub release and
@@ -38,6 +38,12 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           pattern: macos-${{ inputs.version }}-*
+          merge-multiple: true
+          path: release
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-${{ inputs.version }}-*
           merge-multiple: true
           path: release
 

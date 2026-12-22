@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Loader2, MessageSquarePlus, SquarePen } from "lucide-react"
 import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
@@ -20,6 +20,7 @@ import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
 import { providerLogoName } from "@/lib/provider-logos"
 import { AgentAvatar } from "@/components/icons/AgentAvatar"
 import { MobileSheet } from "./MobileSheet"
+import { NativeFeaturesContext } from "./useMobileTabs"
 import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChatsList"
 import { formatRelativeTime } from "@/lib/format"
 import { specKeys } from "@/lib/spec-queries"
@@ -119,6 +120,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   const ios = nativePlatform() === "ios"
   const [previewId, setPreviewId] = useState<string | null>(null)
   const nativePickerRequested = useRef(false)
+  const livePicker = useContext(NativeFeaturesContext).liveAgentPicker
   const emptyPickerText = (failed: boolean) => failed
     ? intl.formatMessage({ id: "mobile.chats.agentsLoadFailed", defaultMessage: "Could not load agents." })
     : intl.formatMessage({ id: "mobile.chats.noAgents", defaultMessage: "No agents available on this machine." })
@@ -236,30 +238,49 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     onDeepLinkConsumed?.()
   }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, onDeepLinkConsumed])
 
+  const pickerTitle = intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })
+  const pickerEmptyText = providersQuery.isPending || providersQuery.isFetching
+    ? intl.formatMessage({ id: "mobile.chats.loadingAgents", defaultMessage: "Loading agents…" })
+    : emptyPickerText(providersQuery.isError)
+  const modelsLoading = needsModels && !operonModels?.models?.length &&
+    (operonModelsQuery.isFetching || !!operonModels?.modelsPending)
+  const picker = useMemo(() => ({
+    title: pickerTitle,
+    emptyText: pickerEmptyText,
+    agents: providers.map(p => ({
+      id: p.id, label: p.label, logo: providerLogoName(p.id) ?? undefined,
+      enabled: canStartChat(p, operonModels),
+      loading: p.id === OPERON_PROVIDER_ID && modelsLoading,
+    })),
+  }), [pickerTitle, pickerEmptyText, providers, operonModels, modelsLoading])
+  useEffect(() => {
+    if (livePicker && nativePickerRequested.current) {
+      void NativeShell.updateAgentSheet(picker).catch(() => {})
+    }
+  }, [livePicker, picker])
+
   const openPicker = async () => {
     const workspace = useEditorStore.getState()
     if (workspace.currentWorkspaceId !== currentWorkspaceId || (workspace.currentNodeId ?? undefined) !== nodeId) return
-    // Native sheets snapshot the rows. While the catalog is changing, open
-    // the live sheet immediately so each agent becomes usable as it arrives.
+    if (livePicker && nativePickerRequested.current) return
+    // Older shells can only take a snapshot. Use the web picker there
+    // until the catalog is stable so a slow agent never blocks the others.
     const providersReady = providersQuery.isSuccess && !providersQuery.isStale && !providersQuery.isFetching
     const modelsReady = !needsModels || (operonModelsQuery.isSuccess && !operonModelsQuery.isStale &&
       !operonModelsQuery.isFetching && !operonModels?.modelsPending)
-    if (!hasNativeTabBar() || !providersReady || !modelsReady) {
-      setPickerOpen(true)
+    if (!providersReady || !modelsReady) {
       if (providersQuery.isStale) void providersQuery.refetch({ cancelRefetch: false })
       if (needsModels && operonModelsQuery.isStale) void operonModelsQuery.refetch({ cancelRefetch: false })
+    }
+    if (!hasNativeTabBar() || (!livePicker && (!providersReady || !modelsReady))) {
+      setPickerOpen(true)
       return
     }
     nativePickerRequested.current = true
     try {
-      await NativeShell.presentAgentSheet({
-        title: intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" }),
-        emptyText: emptyPickerText(false),
-        agents: providers.map((p) => ({
-          id: p.id, label: p.label, logo: providerLogoName(p.id) ?? undefined, enabled: canStartChat(p, operonModels),
-        })),
-      })
+      await NativeShell.presentAgentSheet(picker)
     } catch {
+      if (!nativePickerRequested.current) return
       nativePickerRequested.current = false
       setPickerOpen(true)
     }
@@ -304,11 +325,16 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       nativePickerRequested.current = false
       startChat(id)
     })
+    const dismiss = livePicker && NativeShell.addListener("agentSheetDismissed", () => {
+      nativePickerRequested.current = false
+    })
     return () => {
+      if (livePicker && nativePickerRequested.current) void NativeShell.dismissAgentSheet().catch(() => {})
       nativePickerRequested.current = false
       void handle.then((h) => h.remove()).catch(() => {})
+      if (dismiss) void dismiss.then(h => h.remove()).catch(() => {})
     }
-  }, [startChat])
+  }, [startChat, livePicker])
 
   const openChat = (id: string) => {
     setActiveTab(id)
@@ -344,13 +370,11 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     <MobileSheet
       open={pickerOpen}
       onClose={() => setPickerOpen(false)}
-      title={intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })}
+      title={pickerTitle}
     >
       {providers.length === 0 ? (
         <p className="px-2 py-6 text-center text-base text-muted-foreground/70">
-          {providersQuery.isPending || providersQuery.isFetching
-            ? <FormattedMessage id="mobile.chats.loadingAgents" defaultMessage="Loading agents…" />
-            : emptyPickerText(providersQuery.isError)}
+          {pickerEmptyText}
         </p>
       ) : (
         <div className="space-y-0.5">
@@ -364,8 +388,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
             >
               <ProviderIcon id={provider.id} size={18} />
               {provider.label}
-              {provider.id === OPERON_PROVIDER_ID && needsModels && !operonModels?.models?.length &&
-                (operonModelsQuery.isFetching || operonModels?.modelsPending) && <Loader2 className="size-4 animate-spin" />}
+              {provider.id === OPERON_PROVIDER_ID && modelsLoading && <Loader2 className="size-4 animate-spin" />}
             </button>
           ))}
         </div>

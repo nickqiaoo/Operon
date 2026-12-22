@@ -1,3 +1,5 @@
+import { parseWslPath } from '../../local-cli.js'
+import { claudeLauncher } from './launcher.js'
 import { SessionIdEvents } from '../../session-id.js'
 import type {
   Options,
@@ -110,7 +112,7 @@ function buildQueryOptions(
     // Fast mode lives in the settings (flag) layer, not as a top-level option.
     // Unspecified respects user settings; an explicit off survives query restarts.
     settings: settings.fastMode !== undefined ? { fastMode: settings.fastMode } : undefined,
-    pathToClaudeCodeExecutable: settings.pathToClaudeCodeExecutable,
+    ...claudeLauncher(settings.pathToClaudeCodeExecutable, settings.cwd),
     settingSources: settings.settingSources,
     includePartialMessages: settings.includePartialMessages,
     persistSession: settings.persistSession,
@@ -736,6 +738,9 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
   private async discardEphemeralFork(): Promise<void> {
     const source = this.settings.forkFrom
     if (!source || source.ephemeral === false) return
+    // The SDK's deleteSession uses the host's ~/.claude. It cannot safely
+    // remove a file owned by the CLI inside another distribution.
+    if (parseWslPath(this.settings.pathToClaudeCodeExecutable)) return
     const forkedId = this.sessionId
     if (!forkedId || forkedId === source.from) return
     this.sessionId = undefined

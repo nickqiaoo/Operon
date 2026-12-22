@@ -44,7 +44,7 @@ export function MobileFilePreviewSheet({
           toolbarSlot={null}
           toolbarEndSlot={null}
           workspaceTools={false}
-          className="min-h-0 flex-1"
+          className="min-h-0 flex-1 [&_.code-scrollbar]:pb-[var(--sheet-bottom,0px)]"
         />
       )}
     </MobileSheet>

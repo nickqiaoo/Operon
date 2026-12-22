@@ -1,3 +1,4 @@
+import { claudeLauncher } from './launcher.js'
 import { quotaKey } from '../quota-key.js'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import type {
@@ -437,7 +438,7 @@ export class ClaudeUsageProbe {
       started = query({
         prompt: silentInput,
         options: {
-          pathToClaudeCodeExecutable: cliPath,
+          ...claudeLauncher(cliPath),
           env: buildClaudeEnv(this.ctx),
           persistSession: false,
           // Nothing here runs a turn, so skip user/project settings entirely —

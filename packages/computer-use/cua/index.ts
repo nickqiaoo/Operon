@@ -104,7 +104,7 @@ export function createCua({ computer, browsers, browserTypes = [], client = comp
 
     /** What is not about one app. */
     computer: {
-      target: "mac" as const,
+      target: process.platform === "win32" ? "windows" as const : process.platform === "linux" ? "linux" as const : "mac" as const,
 
       /** In points, with the factor that turns them into screenshot pixels. */
       async getScreenSize(options?: ObservationOptions) {

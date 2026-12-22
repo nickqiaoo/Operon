@@ -29,6 +29,7 @@ import {
 import {
   getAntigravityCliPath,
   getClaudeCliPath,
+  getCliPathInfo,
   getCodexBinaryPath,
   getKimiCliPath,
   getGrokCliPath,
@@ -45,8 +46,8 @@ function resolveLaunchCommand(launch: string | undefined): string | undefined {
     case 'grok': return getGrokCliPath() ?? 'grok'
     case 'qodercli': return getQoderCliPath() ?? 'qodercli'
     case 'agy': return getAntigravityCliPath() ?? 'agy'
-    case 'cursor-agent':
-    case 'copilot': return launch
+    case 'cursor-agent': return getCliPathInfo('cursor').resolvedPath ?? launch
+    case 'copilot': return getCliPathInfo('copilot').resolvedPath ?? launch
     default: return undefined
   }
 }
@@ -204,12 +205,17 @@ function handleMessage(msg: WSMessage, send: (response: WSResponse) => void): vo
     case 'create': {
       const requestId = typeof msg.requestId === 'number' ? msg.requestId : undefined
       try {
+        const launch = resolveLaunchCommand(msg.options?.launch)
         const id = terminalService.createTerminal(
-          msg.options,
+          { ...msg.options, initialCli: process.platform === 'win32' ? launch : undefined },
           (terminalId, data) => send({ type: 'data', id: terminalId, data }),
           (terminalId, exit) => send({ type: 'exit', id: terminalId, exitCode: exit.exitCode, signal: exit.signal }),
         )
-        send({ type: 'created', id, requestId, launchCommand: resolveLaunchCommand(msg.options?.launch) })
+        // On Windows ConPTY starts the selected executable directly. On
+        // POSIX the command is entered into a live interactive shell.
+        const launchCommand = launch && process.platform !== 'win32'
+          ? "'" + launch.replaceAll("'", "'\\''") + "'" : undefined
+        send({ type: 'created', id, requestId, launchCommand })
       } catch (error) {
         send({ type: 'error', message: error instanceof Error ? error.message : 'Failed to create terminal', requestId })
       }

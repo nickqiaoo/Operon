@@ -27,7 +27,7 @@ it("keeps foreground requests silent and sends one native alert per new backgrou
   vi.stubGlobal("electronAPI", api)
   const root = createRoot(document.createElement("div"))
   const release = watchChatStatus("remote")
-  const bot = { id: 4, homeChatId: 12, name: "Alex", quiet: false }
+  const bot = { id: 4, homeChatId: 12, name: "Alex", avatarId: "fox:hearts", quiet: false }
   const input = { bot, toolName: "Bash", inputPreview: "private command", userFacing: true, approvalId: "a" }
   const send = async (...pending: typeof input[]) => {
     emit({ type: "pending-input", chatId: 14, pending })
@@ -54,12 +54,12 @@ it("keeps foreground requests silent and sends one native alert per new backgrou
     await send({ ...next, toolName: "AskUserQuestion" })
     expect(api.showNotification).toHaveBeenCalledTimes(1)
     expect(api.showNotification).toHaveBeenCalledWith({
-      title: "Alex", body: "Question for you", review: { botId: 4, nodeId: "remote", chatId: 14, approvalId: "b" },
+      title: "Alex", icon: "ic_bot_15", body: "Question for you", review: { botId: 4, nodeId: "remote", chatId: 14, approvalId: "b" },
     })
     await send(input)
     expect(api.showNotification).toHaveBeenCalledTimes(2)
     expect(api.showNotification).toHaveBeenLastCalledWith({
-      title: "Alex", body: "Approval required", review: { botId: 4, nodeId: "remote", chatId: 14, approvalId: "a" },
+      title: "Alex", icon: "ic_bot_15", body: "Approval required", review: { botId: 4, nodeId: "remote", chatId: 14, approvalId: "a" },
     })
     expect(toast).not.toHaveBeenCalled()
   } finally {

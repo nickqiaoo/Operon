@@ -45,7 +45,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
     if (known.has(chat.id)) continue
     rows.push({
       key: "chat:" + chat.id, chatId: chat.id, fromHistory: true, title: chat.title, group: "recent", at: chat.updatedAt,
-      machine: focus.host, projectId: null, workspaceId: chat.workspaceId ?? null, providerId: chat.providerId,
+      machine: focus.host, projectId: null, workspaceId: chat.workspaceId ?? null, providerId: chat.providerId, botId: chat.botId,
     })
   }
   rows.sort((a, b) => b.at - a.at)
@@ -86,8 +86,8 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
             return <div key={entry.key} className="flex items-center gap-2">
               <button type="button" disabled={entry.offline} onClick={() => onOpen(entry)}
                 className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-xl py-2 text-left active:bg-muted disabled:opacity-60">
-                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-muted/70">
-                  <AgentIcon entry={entry} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
+                <span className="grid size-10 shrink-0 place-items-center">
+                  <AgentIcon entry={entry} size={26} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium">{title}</span>

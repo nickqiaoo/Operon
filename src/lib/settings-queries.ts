@@ -78,7 +78,9 @@ export function useCliVersion(adapterId: string, info: CliPathInfo | undefined) 
   return useQuery({
     queryKey: settingsKeys.cliVersion(adapterId, resolvedPath),
     queryFn: () => api.cliPathVersionProbe(adapterId),
-    enabled: resolvedPath !== '',
+    // Opening Settings or refocusing the window must not boot a distribution.
+    // The agent header can explicitly request a WSL version on Re-detect.
+    enabled: resolvedPath !== '' && !info?.wslDistro,
     staleTime: 60_000,
   })
 }

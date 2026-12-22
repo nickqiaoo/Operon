@@ -1,4 +1,6 @@
 import * as pty from '@lydell/node-pty'
+import { createRequire } from 'node:module'
+import { cliInvocation, parseWslPath, wslExe } from '@operon/agent-runtime/local-cli'
 import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
@@ -31,7 +33,7 @@ function resolveShellCandidate(shell?: string): string | null {
 
 function getShellCandidates(): string[] {
   if (process.platform === 'win32') {
-    const candidates = [process.env.COMSPEC, 'powershell.exe', 'cmd.exe'].filter(
+    const candidates = ['pwsh.exe', 'powershell.exe', process.env.ComSpec, 'cmd.exe'].filter(
       (item): item is string => Boolean(item)
     )
     return [...new Set(candidates)]
@@ -63,19 +65,18 @@ function buildPtyEnv(): Record<string, string> {
 }
 
 function getShellArgs(shell: string): string[] {
-  if (process.platform === 'win32') return []
+  if (process.platform === 'win32') return /^(?:pwsh|powershell)\.exe$/i.test(shell) ? ['-NoLogo'] : []
   const name = path.basename(shell)
   if (['zsh', 'bash', 'fish'].includes(name)) return ['-i']
   return []
 }
 
 export function createTerminal(
-  options?: { cwd?: string; cols?: number; rows?: number },
+  options?: { cwd?: string; cols?: number; rows?: number; initialCli?: string },
   onData?: (id: string, data: string) => void,
   onExit?: (id: string, exit: { exitCode: number; signal?: number }) => void
 ): string {
   const id = randomUUID()
-  const shells = getShellCandidates()
   const cwd = resolveCwd(options?.cwd)
   const cols = options?.cols || 80
   const rows = options?.rows || 24
@@ -83,15 +84,26 @@ export function createTerminal(
 
   let ptyProcess: pty.IPty | null = null
   let lastError: unknown = null
-  for (const shell of shells) {
+  // ConPTY starts its own Worker, which needs a real path outside app.asar.
+  const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+  const unpacked = resources && path.join(resources, 'app.asar.unpacked', 'node_modules', '@lydell', 'node-pty')
+  const terminal: typeof pty = process.platform === 'win32' && unpacked && fs.existsSync(unpacked)
+    ? createRequire(import.meta.url)(unpacked) : pty
+  const wsl = parseWslPath(cwd)
+  const commands = options?.initialCli
+    ? [cliInvocation(options.initialCli, [], env, cwd)]
+    : wsl
+      ? [{ command: wslExe(), args: ['--distribution', wsl.distro, '--cd', wsl.path], env, cwd: undefined }]
+      : getShellCandidates().map(command => ({ command, args: getShellArgs(command), env, cwd }))
+  for (const launch of commands) {
     try {
-      ptyProcess = pty.spawn(shell, getShellArgs(shell), {
+      ptyProcess = terminal.spawn(launch.command, launch.args, {
         name: 'xterm-256color',
         cols,
         rows,
-        cwd,
+        cwd: launch.cwd,
         encoding: 'utf8',
-        env,
+        env: launch.env,
       })
       break
     } catch (error) {

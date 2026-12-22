@@ -71,7 +71,7 @@ import {
 import { useAnnotationSendStore } from '@/stores/annotation-send-store';
 import { prepareOutgoingMessage, useChatActions } from './hooks/useChatActions';
 import { useRecentDerivedState } from './hooks/useRecentDerivedState';
-import { extractContextCompaction, extractContextUsage, extractDetachable, extractRetry, extractReviewing } from './utils/chatMetadata';
+import { extractContextCompaction, extractContextUsage, detachOffers, extractRetry, extractReviewing } from './utils/chatMetadata';
 import { ToolReviewContext } from './components/tool-review-context';
 import { ToolDetachContext } from './components/tool-detach-context';
 import { useChatIndexState } from './hooks/useChatIndexState';
@@ -97,6 +97,7 @@ import { draftWorktreeIntent, useDraftChatStore } from '@/stores/draft-chat-stor
 import { createAutoWorkspace } from '@/lib/workspace-actions';
 import { gitBranchesQuery } from '@/lib/git-queries';
 import { queryClient } from '@/lib/query-client';
+import { botsOn } from '@/lib/bot-queries';
 import { scheduleText } from './components/schedule-messages';
 import { ScheduledTray, scheduledKey } from './components/ScheduledTray';
 import { quotaSendTime } from './utils/quota-send-time';
@@ -133,6 +134,7 @@ import { usePageVisible } from '@/lib/page-visibility';
 import { useChatReadOnlyReason } from '@/lib/chat-read-only';
 import { useSessionPanelStore } from '@/stores/session-panel-store';
 import { MobileSheet } from '@/components/mobile/MobileSheet';
+import { Title as DialogTitle } from '@radix-ui/react-dialog';
 import { MobileFilePreviewSheet, type MobileFilePreview } from '@/components/mobile/MobileFilePreviewSheet';
 import { ChatDirectoryProvider, FileOpenProvider, useFileOpenHandler, type FileOpenHandler } from '@/lib/file-open-context';
 import { resolveCitationFile } from '@/lib/file-citation';
@@ -492,8 +494,8 @@ function ChatPanelContent({
   const isClaudeCode = providerId === 'claude-code' || selectedModel?.providerId === 'claude-code';
   // Keyed by the ids, so a streaming reply doesn't hand every tool row a new set.
   const reviewingKey = status === 'submitted' || status === 'streaming' ? extractReviewing(messages.at(-1)).join('\n') : '';
-  const detachableKey = status === 'submitted' || status === 'streaming' ? extractDetachable(messages.at(-1)).join('\n') : '';
-  const detachableToolIds = useMemo(() => new Set(detachableKey ? detachableKey.split('\n') : []), [detachableKey]);
+  const detachableKey = status === 'submitted' || status === 'streaming' ? JSON.stringify(detachOffers(messages.at(-1))) : '[]';
+  const detachableToolIds = useMemo(() => new Map<string, string>(JSON.parse(detachableKey)), [detachableKey]);
   const reviewingToolIds = useMemo(() => new Set(reviewingKey ? reviewingKey.split('\n') : []), [reviewingKey]);
 
   // Quota pushed onto the live stream by `rate_limit_event`, which lands the
@@ -625,10 +627,13 @@ function ChatPanelContent({
     toggleFastMode,
   ]);
 
-  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
+  const { historyLoaded, loadError: historyLoadError, retry: retryHistory, loadedModel, loadedProviderId, loadedThinkingLevel, loadedModeId, loadedUpdatedAt, loadedWorkspaceId, loadedWorkspaceRemoved, loadedBot, loadedParentChat, loadedSshEnvironment, hasMore: chatHasMore, loadingMore: chatLoadingMore, loadMore: chatLoadMore } = useChatHistory(historyDbChatId, setMessages, tab?.options?.timestamp);
   useChatNotifications(status, messages, {
     botWorker: loadedParentChat?.botWorker,
     botHome,
+    bot: loadedBot && (queryClient.getQueryData(botsOn(chatNodeId).queryKey)?.find(bot => bot.id === loadedBot.id) ?? loadedBot),
+    botName: botHome ? coordinatorTitle : undefined,
+    providerId: selectedModel?.providerId ?? providerId ?? loadedProviderId,
     modelLabel: selectedModel?.label,
     providerGroup: selectedModel?.group,
   });
@@ -2055,23 +2060,24 @@ function ChatPanelContent({
         onClose={closeSessionPanel}
         onUseSkill={handleSessionPanelSkill}
       />
-      {isMobile && dbChatId !== undefined && reviewCwd && mobileReviewMessageUid ? (
+      {isMobile && dbChatId !== undefined && reviewCwd && (
         <MobileSheet
-          open
+          open={!!mobileReviewMessageUid}
           onClose={() => setMobileReviewMessageUid(null)}
           bodyClassName="px-0 pb-0"
           showClose={false}
+          titleInBody
         >
-          <Suspense fallback={<div className="h-[70vh] p-4 text-xs text-muted-foreground/70">Loading review...</div>}>
+          {mobileReviewMessageUid && <Suspense fallback={<DialogTitle className="p-5 text-base font-semibold">Loading review...</DialogTitle>}>
             <MobileTurnDiffReview
               chatId={dbChatId}
               rootPath={reviewCwd}
               messageUid={mobileReviewMessageUid}
               onClose={() => setMobileReviewMessageUid(null)}
             />
-          </Suspense>
+          </Suspense>}
         </MobileSheet>
-      ) : null}
+      )}
       {isMobile && (
         <MobileFilePreviewSheet
           preview={mobilePreview}

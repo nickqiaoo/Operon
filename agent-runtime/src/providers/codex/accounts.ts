@@ -1,3 +1,4 @@
+import { parseWslPath } from '../../local-cli.js'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
@@ -50,6 +51,7 @@ export function exhausted(quota: AccountRateLimitSnapshot | null, now = Date.now
 }
 
 export class CodexAccounts {
+  private readonly wsl: boolean
   private readonly base: string
   private readonly directory: string
   private config: Configuration
@@ -115,13 +117,15 @@ export class CodexAccounts {
 
 
   constructor(private ctx: RuntimeContext) {
+    this.wsl = !!parseWslPath(ctx.resolveBinary('codex'))
     this.base = resolve(ctx.env().CODEX_HOME || join(homedir(), '.codex'))
     this.directory = join(this.base, 'operon-accounts')
     const path = join(this.directory, 'accounts.json')
-    this.config = existsSync(path) ? configuration.parse(JSON.parse(readFileSync(path, 'utf8'))) : initial()
+    this.config = this.wsl ? { ...initial(), automatic: false } : existsSync(path) ? configuration.parse(JSON.parse(readFileSync(path, 'utf8'))) : initial()
   }
 
   private save(config: Configuration) {
+    if (this.wsl) return
     mkdirSync(this.directory, { recursive: true, mode: 0o700 })
     const path = join(this.directory, 'accounts.json')
     const tmp = path + '.' + randomUUID()
@@ -256,7 +260,7 @@ export class CodexAccounts {
       await lease.client.waitForIdle()
       if (automatic && !this.config.automatic) return false
       this.save({ ...this.config, current: id })
-      const retired = retireAppServerClient(this.key(old))
+      const retired = retireAppServerClient(this.key(old), this.ctx.resolveBinary('codex'))
       this.selectionChanged()
       await retired
       return true
@@ -281,7 +285,7 @@ export class CodexAccounts {
       this.memberships.set(id, { at: Date.now(), session: { ...session, selectedWorkspaceAccountId: workspaceId } })
       this.cache.delete(id)
       // Retire the old connection and its in-flight quota reads before publishing the selection.
-      const retired = retireAppServerClient(this.key(id))
+      const retired = retireAppServerClient(this.key(id), this.ctx.resolveBinary('codex'))
       if (id === this.config.current) this.selectionChanged()
       await retired
       const info = await this.inspect(id, true)
@@ -509,6 +513,7 @@ export class CodexAccounts {
   }
 
   async startLogin(device: boolean, existingId?: string): Promise<Login> {
+    if (this.wsl) throw new Error('Run codex login inside the selected WSL distribution.')
     return this.serial(async () => {
       if (this.pending?.login) return this.pending.login
       // Keep an existing CLI login intact. The first sign-in can use the default Home.

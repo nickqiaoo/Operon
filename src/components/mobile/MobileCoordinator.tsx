@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useState } from "react"
+import { useContext, useLayoutEffect, useRef, useState } from "react"
 import { defineMessages, useIntl } from "react-intl"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
@@ -66,6 +66,27 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
   }, [previewRoot, onPreviewRoot])
   // The slot stays mounted while its chat and header are revealed beneath it.
   const visibleSection = previewing ? undefined : section
+  const activity = native && section === "activity"
+  const panel = useRef<HTMLDivElement>(null)
+  // Only a new navigation should animate. Cancelling the system back gesture
+  // reveals this same slot and must not play the entrance a second time.
+  useLayoutEffect(() => {
+    if (!activity || !panel.current?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const entrance = panel.current.animate(
+      [{ transform: "translateX(100%)" }, { transform: "translateX(0)" }],
+      { duration: 290, easing: "cubic-bezier(0.32, 0.08, 0.22, 1)" },
+    )
+    // CoordinatorSlot mounts the activity list in a portal. Let that first
+    // layout paint before the clock starts, even on a cold navigation.
+    entrance.pause()
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => entrance.play())
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      entrance.cancel()
+    }
+  }, [activity])
   const select = (next: CoordinatorTab) => {
     const item = items.find(id => id === next)
     if (item) setSection(item)
@@ -79,7 +100,7 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
       section: visibleSection, select, keyboardOpen, setTitle, native, contentOffset: native ? offset : undefined,
       previewingHome, previewingThreads, setPreviewingThreads,
     }}>
-      <div className="flex h-full min-h-0 flex-col" style={{ paddingTop: native ? undefined : top }}>
+      <div className="relative flex h-full min-h-0 flex-col" style={{ paddingTop: native ? undefined : top }}>
         {!(visibleSection && inThread) && (native ? <MobileHeader
           navigation={{ title, subtitle: visibleSection ? identity?.title : identity?.subtitle, onBack: back }}
           actions={visibleSection || !identity ? [] : [{
@@ -108,10 +129,11 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
             <Ellipsis className="size-5" />
           </button>
         </header>)}
-        <div className={visibleSection ? "hidden" : "min-h-0 flex-1"}>
+        <div inert={!!visibleSection} className={visibleSection && !activity ? "hidden" : "relative z-0 min-h-0 flex-1"}>
           <Page active onOpenChat={onOpenChat} />
         </div>
-        {section && <div hidden={!visibleSection} className={inThread ? "min-h-0 flex-1" : "min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]"} key={section}
+        {section && <div hidden={!visibleSection} ref={panel} key={section}
+          className={`min-h-0 flex-1 ${activity ? "absolute inset-0 z-10 bg-background" : ""} ${inThread ? "" : "pb-[env(safe-area-inset-bottom)]"}`}
           style={{ paddingTop: native && !inThread && section !== items[0] ? offset : undefined }}>
           <CoordinatorSlot section={section} active />
         </div>}

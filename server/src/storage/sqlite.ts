@@ -13,6 +13,7 @@ import type {
   ChatHistoryEntry,
   ChatHistoryListItem,
   ChatMeta,
+  ChatMetadata,
   ChatType,
   CreateChatInput,
   PutChatMessageInput,
@@ -191,6 +192,7 @@ function isTicketState(value: unknown): value is SpecTicketState {
 
 interface ChatRow {
   id: number
+  actor_agent_id: number | null
   tp: string
   title: string
   workspace_id: number | null
@@ -200,6 +202,16 @@ interface ChatRow {
   thinking_level: string | null
   updated_at: number
   metadata: string | null
+}
+
+/** Channel sessions have an actor column. A locally delegated Bot thread has a binding instead. */
+function chatIdentity(row: ChatRow) {
+  const metadata: ChatMetadata | undefined = row.metadata ? JSON.parse(row.metadata) : undefined
+  const binding = metadata?.externalAgent
+  return {
+    metadata,
+    botId: row.actor_agent_id ?? (binding?.remoteParent ? undefined : binding?.botId),
+  }
 }
 
 /** A `chat_messages` row: the message minus its parts (see migration 0022). */
@@ -247,19 +259,6 @@ function prepareChatStatements(db: Database.Database) {
 }
 
 type ChatStatements = ReturnType<typeof prepareChatStatements>
-
-interface ChatListRow {
-  id: number
-  tp: string
-  title: string
-  model: string | null
-  provider_id: string | null
-  session_id: string | null
-  thinking_level: string | null
-  updated_at: number
-  metadata: string | null
-  workspace_id: number | null
-}
 
 interface CronjobRow {
   id: number
@@ -605,12 +604,13 @@ export class SqliteStorage
 
   getChatMeta(chatId: number): ChatMeta | undefined {
     const row = this.db
-      .prepare('SELECT id, tp, title, workspace_id, model, provider_id, session_id, thinking_level, updated_at, metadata FROM chats WHERE id = ?')
+      .prepare('SELECT id, tp, title, workspace_id, model, provider_id, session_id, thinking_level, updated_at, metadata, actor_agent_id FROM chats WHERE id = ?')
       .get(chatId) as ChatRow | undefined
     if (!row) return undefined
 
     return {
       tp: row.tp as ChatType,
+      ...chatIdentity(row),
       title: row.title,
       workspaceId: row.workspace_id ?? undefined,
       model: row.model ?? undefined,
@@ -618,7 +618,6 @@ export class SqliteStorage
       sessionId: row.session_id ?? undefined,
       thinkingLevel: row.thinking_level ?? undefined,
       updatedAt: row.updated_at,
-      metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
     }
   }
 
@@ -976,16 +975,17 @@ export class SqliteStorage
     }
 
     const sql = `
-      SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id
+      SELECT id, tp, title, model, provider_id, session_id, thinking_level, updated_at, metadata, workspace_id, actor_agent_id
       FROM chats
       ${where}
       ORDER BY updated_at DESC, id DESC
       ${pagination}
     `
-    const rows = this.db.prepare(sql).all(...params) as ChatListRow[]
+    const rows = this.db.prepare(sql).all(...params) as ChatRow[]
 
     return rows.map((row) => ({
       id: row.id,
+      ...chatIdentity(row),
       tp: row.tp as ChatType,
       title: row.title,
       updatedAt: row.updated_at,
@@ -993,7 +993,6 @@ export class SqliteStorage
       providerId: row.provider_id ?? undefined,
       sessionId: row.session_id ?? undefined,
       thinkingLevel: row.thinking_level ?? undefined,
-      metadata: row.metadata ? JSON.parse(row.metadata) : undefined,
       workspaceId: row.workspace_id ?? null,
     }))
   }

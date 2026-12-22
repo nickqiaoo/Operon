@@ -49,6 +49,7 @@ const rootPkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8
 const version = rootPkg.version;
 
 const EXTERNAL = [
+  "esbuild",
   "better-sqlite3",
   "@lydell/node-pty",
   "@anthropic-ai/claude-agent-sdk",

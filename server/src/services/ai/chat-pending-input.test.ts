@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
 
 const workerMeta = vi.hoisted(() => vi.fn())
+const chatActor = vi.hoisted(() => vi.fn())
 const inbox = vi.hoisted(() => ({ notify: vi.fn(), settle: vi.fn((): number[] => []) }))
 vi.mock('./state.js', () => ({
-  getChatHistoryService: () => ({ getChatMeta: () => ({ title: 'Child chat', workspaceId: 42, metadata: workerMeta() }) }),
+  getChatHistoryService: () => ({ getChatMeta: () => ({ title: 'Child chat', workspaceId: 42, metadata: workerMeta(), botId: chatActor() }) }),
   getChatStorage: () => ({ coordinators: {
     owner: (id: number) => id === 88 ? { kind: 'bot', botId: 18 } : undefined,
-    storage: { get: () => undefined, getAgent: () => ({ name: "Astra" }) },
+    storage: { get: () => undefined, getAgent: (id: number) => ({ id, name: "Astra", avatarId: "fox:hearts" }) },
   } }),
   getNotificationStorage: () => ({ notificationSettleNeedsInput: inbox.settle, notificationGet: () => undefined }),
 }))
@@ -27,6 +28,7 @@ describe('chat pending input', () => {
     registry.clearPendingApprovals(7)
     registry.clearPendingApprovals(8)
     inbox.notify.mockClear()
+    chatActor.mockReset()
     inbox.settle.mockClear()
     changes = []
     return registry.subscribePendingInput((change) => {
@@ -37,6 +39,15 @@ describe('chat pending input', () => {
         ...(change.reason === 'requested' ? { first: change.first } : {}),
       })
     })
+  })
+
+  it('identifies a Bot asking in its activity chat without redirecting to its home', () => {
+    chatActor.mockReturnValue(17)
+    registry.observePendingInputPart(7, request('question', 'AskUserQuestion'), { userFacing: true })
+    expect(inbox.notify).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({
+      kind: 'chat_needs_input', sourceKey: 'chat:7', agentId: 17, title: 'Astra',
+      body: 'Question for you', icon: 'ic_bot_15', push: true,
+    }))
   })
 
   it('keeps approval rows for private workers but suppresses their push during quiet hours', () => {

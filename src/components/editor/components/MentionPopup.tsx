@@ -37,8 +37,23 @@ const getRightPathLabel = (displayPath: string, entryName: string) => {
   return normalizedPath;
 };
 
-function entryKind(entry: FileEntry): MentionEntryKind {
+export function entryKind(entry: FileEntry): MentionEntryKind {
   return entry.kind ?? (entry.app ? 'app-resource' : 'file');
+}
+
+export function mentionDescription(entry: FileEntry, displayPath: string) {
+  return entryKind(entry) === 'file' ? getRightPathLabel(displayPath, entry.name) : (entry.description ?? '');
+}
+
+/** The same artwork is used in the desktop popup and the iOS composer. */
+export function mentionIcon(entry: FileEntry) {
+  if (entry.action) return entry.action.id === 'goal' ? <Target className="size-4" /> : <Lightbulb className="size-4" />;
+  switch (entryKind(entry)) {
+    case 'plugin': return entry.appIcon ? <AppIcon src={entry.appIcon} className="size-4" /> : <Package className="size-3.5" />;
+    case 'skill': return <SkillIcon className="size-3.5" />;
+    case 'app-resource': return <AppIcon src={entry.appIcon} className="size-4" />;
+    default: return entry.isDirectory ? <VscFolder className="size-4" /> : getFileIcon(entry.name, 'size-4');
+  }
 }
 
 export function MentionPopup({
@@ -121,10 +136,7 @@ export function MentionPopup({
             const prevKind = index > 0 ? entryKind(suggestions[index - 1]) : null;
             const showGroupHeader = !activeScope && kind !== prevKind;
             const displayPath = getDisplayPath ? getDisplayPath(entry) : entry.path;
-            const rightLabel =
-              kind === 'file'
-                ? getRightPathLabel(displayPath, entry.name)
-                : (entry.description ?? '');
+            const rightLabel = mentionDescription(entry, displayPath);
             return (
               <div key={`${kind}:${entry.path}`}>
                 {showGroupHeader && (
@@ -162,23 +174,7 @@ export function MentionPopup({
                   )}
                 >
                   <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                    {entry.action ? (
-                      entry.action.id === 'goal' ? <Target className="size-4" /> : <Lightbulb className="size-4" />
-                    ) : kind === 'plugin' ? (
-                      entry.appIcon ? (
-                        <AppIcon src={entry.appIcon} className="size-4" />
-                      ) : (
-                        <Package className="size-3.5" />
-                      )
-                    ) : kind === 'skill' ? (
-                      <SkillIcon className="size-3.5" />
-                    ) : kind === 'app-resource' ? (
-                      <AppIcon src={entry.appIcon} className="size-4" />
-                    ) : entry.isDirectory ? (
-                      <VscFolder className="size-4" />
-                    ) : (
-                      getFileIcon(entry.name, 'size-4')
-                    )}
+                    {mentionIcon(entry)}
                   </span>
                   <span className="min-w-0 truncate leading-5 font-medium">{entry.name}</span>
                   {rightLabel && (

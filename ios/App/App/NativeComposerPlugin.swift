@@ -248,6 +248,85 @@ private final class ComposerTokenContainer: UIView {
     }
 }
 
+/// A single line in both places: artwork, name, then a hint or a remove mark.
+private final class ComposerItemButton: UIButton {
+    private let artwork = UIImageView()
+    private let nameLabel = UILabel()
+    private let hintLabel = UILabel()
+    private let removeMark = UIImageView()
+    private let inline: Bool
+    let iconKey: String
+
+    init(title: String, icon: String, hint: String? = nil, inline: Bool) {
+        self.inline = inline
+        iconKey = icon
+        super.init(frame: .zero)
+        let ink = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 125/255, green: 211/255, blue: 252/255, alpha: 1)
+                : UIColor(red: 3/255, green: 105/255, blue: 161/255, alpha: 1)
+        }
+        artwork.contentMode = .scaleAspectFit
+        artwork.tintColor = inline ? ink : .secondaryLabel
+        artwork.layer.cornerRadius = icon.hasPrefix("app:") ? 4 : 0
+        artwork.clipsToBounds = true
+        nameLabel.text = title
+        nameLabel.textColor = inline ? ink : .label
+        nameLabel.font = UIFontMetrics(forTextStyle: .callout).scaledFont(for: .systemFont(ofSize: 16, weight: .medium))
+        nameLabel.adjustsFontForContentSizeCategory = true
+        if inline {
+            removeMark.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .medium))
+            removeMark.tintColor = ink.withAlphaComponent(0.6)
+            addSubview(removeMark)
+        } else {
+            hintLabel.text = hint
+            hintLabel.textColor = .secondaryLabel
+            hintLabel.font = .preferredFont(forTextStyle: .footnote)
+            hintLabel.textAlignment = .right
+            addSubview(hintLabel)
+        }
+        addSubview(artwork)
+        addSubview(nameLabel)
+        accessibilityLabel = inline ? "Remove \(title)" : title
+        accessibilityValue = hint
+        layer.cornerRadius = inline ? 6 : 12
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setArtwork(_ image: UIImage?) {
+        let template = !iconKey.contains(":")
+        artwork.image = template ? image?.withRenderingMode(.alwaysTemplate) : image
+    }
+
+    override var isHighlighted: Bool {
+        didSet { backgroundColor = isHighlighted ? .tertiarySystemFill : .clear }
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        let width = min(ceil(nameLabel.intrinsicContentSize.width), 248) + 44
+        return CGSize(width: min(width, size.width), height: size.height)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let iconSize: CGFloat = inline ? 18 : 20
+        artwork.frame = CGRect(x: inline ? 2 : 12, y: bounds.midY - iconSize / 2, width: iconSize, height: iconSize)
+        let start = artwork.frame.maxX + (inline ? 4 : 10)
+        let end = bounds.width - (inline ? 20 : 12)
+        let width = max(0, end - start)
+        let titleWidth = min(width, ceil(nameLabel.intrinsicContentSize.width))
+        nameLabel.frame = CGRect(x: start, y: 0, width: titleWidth, height: bounds.height)
+        if inline {
+            removeMark.frame = CGRect(x: end + 5, y: bounds.midY - 5, width: 10, height: 10)
+        } else {
+            let available = width - titleWidth - 12
+            hintLabel.isHidden = available < 40
+            hintLabel.frame = CGRect(x: end - max(0, available), y: 0, width: max(0, available), height: bounds.height)
+        }
+    }
+}
+
 final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate {
     private(set) var owner = ""
     private var revision = 0
@@ -273,7 +352,8 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     private static let thumbnailSize: CGFloat = 80
     /// Matches the DOM spacer's height transition (NativeChatComposer.tsx).
     private static let growDuration: TimeInterval = 0.2
-    private var inlineTokenItems: [(id: String, title: String)] = []
+    private var inlineTokenItems: [(id: String, title: String, icon: String)] = []
+    private var icons: [String: UIImage] = [:]
     private var suggestionItems: [JSObject] = []
     private var draftSync: DispatchWorkItem?
     private var anchorX: CGFloat = 12
@@ -320,7 +400,9 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         textView.backgroundColor = .clear
         textView.font = .preferredFont(forTextStyle: .body)
         let paragraph = NSMutableParagraphStyle()
-        paragraph.minimumLineHeight = 28
+        // Extra space belongs between lines. A minimum line height pushes the
+        // first baseline down compared with the caret of an empty field.
+        paragraph.lineSpacing = 6
         textView.typingAttributes = [
             .font: UIFont.preferredFont(forTextStyle: .body),
             .foregroundColor: UIColor.label,
@@ -417,18 +499,26 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
             guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
             return ("attachment:\(id)", title, item["thumbnail"] as? String)
         }
-        // Quotes (from Ask in the selection menu) lead, then skills: both are inline chips.
-        inlineTokenItems = (next["quotes"] as? [JSObject] ?? []).compactMap { item in
-            guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
-            return ("quote:\(id)", title)
-        } + (next["skills"] as? [JSObject] ?? []).compactMap { item in
-            guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
-            return ("skill:\(id)", title)
+        inlineTokenItems = ["quote", "mention", "skill"].flatMap { kind in
+            (next[kind + "s"] as? [JSObject] ?? []).compactMap { item -> (String, String, String)? in
+                guard let id = item["id"] as? String, let title = item["title"] as? String else { return nil }
+                return ("\(kind):\(id)", title, item["icon"] as? String ?? kind)
+            }
         }
         suggestionItems = next["suggestions"] as? [JSObject] ?? []
         // Rebuilding a token/list while a finger is down would interrupt its tap.
-        if changedOwner || !NSArray(array: previous["attachments"] as? [JSObject] ?? []).isEqual(to: next["attachments"] as? [JSObject] ?? []) || !NSArray(array: previous["skills"] as? [JSObject] ?? []).isEqual(to: next["skills"] as? [JSObject] ?? []) || !NSArray(array: previous["quotes"] as? [JSObject] ?? []).isEqual(to: next["quotes"] as? [JSObject] ?? []) { rebuildTokens() }
-        if changedOwner || !NSArray(array: previous["suggestions"] as? [JSObject] ?? []).isEqual(to: suggestionItems) { rebuildSuggestions() }
+        func changed(_ key: String) -> Bool {
+            changedOwner || !NSArray(array: previous[key] as? [JSObject] ?? []).isEqual(to: next[key] as? [JSObject] ?? [])
+        }
+        if ["attachments", "quotes", "mentions", "skills"].contains(where: changed) { rebuildTokens() }
+        if changed("suggestions") { rebuildSuggestions() }
+        let images = next["icons"] as? [String: String] ?? [:]
+        if changedOwner || images != (previous["icons"] as? [String: String] ?? [:]) {
+            icons = images.compactMapValues(Self.decodeImage)
+            for case let button as ComposerItemButton in inlineTokens.subviews + suggestions.subviews {
+                button.setArtwork(icons[button.iconKey])
+            }
+        }
         let menuItems = next["menu"] as? [JSObject] ?? []
         if changedOwner || previous["modelTitle"] as? String != next["modelTitle"] as? String ||
             !NSArray(array: previous["menu"] as? [JSObject] ?? []).isEqual(to: menuItems) {
@@ -481,7 +571,8 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     private var hasDraft: Bool { !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !tokenItems.isEmpty || !inlineTokenItems.isEmpty || state["hasContext"] as? Bool == true }
     private var primaryAction: String {
         guard running else { return "send" }
-        return textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tokenItems.isEmpty ? "stop" : "steer"
+        let hasMention = inlineTokenItems.contains { !$0.id.hasPrefix("quote:") }
+        return textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tokenItems.isEmpty && !hasMention ? "stop" : "steer"
     }
     /// Focused, holding a draft or showing an active action: the text gets its own row and the
     /// controls move to a row beneath it. Otherwise one compact row.
@@ -741,41 +832,32 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
             guard let thumbnail = item.thumbnail, let image = Self.decodeImage(thumbnail) else { continue }
             tokens.addSubview(thumbnailTile(id: item.id, title: item.title, image: image))
         }
-        for item in tokenItems.filter({ $0.thumbnail == nil }).map({ (id: $0.id, title: $0.title) }) + inlineTokenItems {
+        for item in tokenItems where item.thumbnail == nil {
             let button = UIButton(type: .system)
-            let isInline = Self.isInlineToken(item.id)
-            let font = isInline ? UIFont.preferredFont(forTextStyle: .body) : UIFont.systemFont(ofSize: 14, weight: .medium)
             var config = UIButton.Configuration.tinted()
             config.title = item.title
-            config.image = UIImage(systemName: isInline ? "xmark" : "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: isInline ? 10 : 14, weight: .medium))
+            config.image = UIImage(systemName: "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .medium))
             config.imagePlacement = .trailing
             config.imagePadding = 6
-            config.cornerStyle = isInline ? .fixed : .capsule
-            if isInline {
-                config.background.cornerRadius = 10
-                config.background.backgroundColor = composerBlue.withAlphaComponent(0.12)
-                config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
-            }
-            config.baseForegroundColor = isInline ? composerBlue : .secondaryLabel
+            config.cornerStyle = .capsule
+            config.baseForegroundColor = .secondaryLabel
             config.titleLineBreakMode = .byTruncatingTail
             config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
                 var outgoing = incoming
-                outgoing.font = font
+                outgoing.font = .systemFont(ofSize: 14, weight: .medium)
                 return outgoing
             }
             button.configuration = config
             button.accessibilityLabel = "Remove \(item.title)"
-            button.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                self.emitAction(item.id)
-            }, for: .touchUpInside)
-            (isInline ? inlineTokens : tokens).addSubview(button)
+            button.addAction(UIAction { [weak self] _ in self?.emitAction(item.id) }, for: .touchUpInside)
+            tokens.addSubview(button)
         }
-    }
-
-    /// Skills and quotes flow in the text; attachments sit in the strip above it.
-    private static func isInlineToken(_ id: String) -> Bool {
-        id.hasPrefix("skill:") || id.hasPrefix("quote:")
+        for item in inlineTokenItems {
+            let button = ComposerItemButton(title: item.title, icon: item.icon, inline: true)
+            button.setArtwork(icons[item.icon])
+            button.addAction(UIAction { [weak self] _ in self?.emitAction(item.id) }, for: .touchUpInside)
+            inlineTokens.addSubview(button)
+        }
     }
 
     func focusEditor() {
@@ -788,42 +870,29 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         let rowHeight = max(28, ceil(textView.font?.lineHeight ?? 22))
         var x: CGFloat = 0
         var y: CGFloat = 0
-        var paths: [UIBezierPath] = []
         for button in inlineTokens.subviews {
-            let tokenWidth = min(max(40, width - 32), button.sizeThatFits(CGSize(width: width, height: rowHeight)).width)
+            let tokenWidth = button.sizeThatFits(CGSize(width: max(40, width - 32), height: rowHeight)).width
             if x > 0 && x + tokenWidth > width - 24 {
-                paths.append(UIBezierPath(rect: CGRect(x: 0, y: y, width: width, height: rowHeight)))
                 x = 0
                 y += rowHeight
             }
             button.frame = CGRect(x: x, y: y, width: tokenWidth, height: rowHeight)
             x += tokenWidth + 6
         }
-        if x > 0 { paths.append(UIBezierPath(rect: CGRect(x: 0, y: y, width: min(width, x), height: rowHeight))) }
-        let height = inlineTokenItems.isEmpty ? 0 : y + rowHeight
+        // Keep complete rows above the first line. Only the last row shares its space with text.
+        let height = x > 0 ? y + rowHeight : 0
         inlineTokens.frame = CGRect(x: 0, y: 10, width: width, height: height)
-        textView.textContainer.exclusionPaths = paths
+        let inset: CGFloat = x > 0 ? 14 : 10
+        textView.textContainerInset = UIEdgeInsets(top: inset + y, left: 0, bottom: inset, right: 0)
+        let firstLine = CGRect(x: 0, y: 0, width: min(width, x), height: 1)
+        textView.textContainer.exclusionPaths = x > 0 ? [UIBezierPath(rect: firstLine)] : []
         return height
     }
 
     private func alignInlineTokenBaseline() {
-        guard let button = inlineTokens.subviews.first as? UIButton,
-              let font = textView.font else { return }
-        // The caret's bounds include paragraph leading; its center is not a text baseline.
-        let manager = textView.layoutManager
-        manager.ensureLayout(for: textView.textContainer)
-        let glyphs = manager.glyphRange(for: textView.textContainer)
-        let baseline: CGFloat
-        if glyphs.length > 0 {
-            baseline = manager.location(forGlyphAt: glyphs.location).y
-        } else {
-            baseline = font.ascender + max(0, 28 - font.lineHeight)
-        }
-        button.layoutIfNeeded()
-        guard let label = button.titleLabel, let labelFont = label.font else { return }
-        let titleRect = label.textRect(forBounds: label.bounds, limitedToNumberOfLines: 1)
-        let titleBaseline = label.convert(CGPoint(x: 0, y: titleRect.minY + labelFont.ascender), to: inlineTokens).y
-        inlineTokens.frame.origin.y = textView.textContainerInset.top + baseline - titleBaseline
+        guard let last = inlineTokens.subviews.last else { return }
+        let caret = textView.caretRect(for: textView.beginningOfDocument)
+        inlineTokens.frame.origin.y = caret.midY - last.frame.midY
     }
 
     private func layoutTokenButtons() {
@@ -882,50 +951,22 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     }
 
     private func rebuildSuggestions() {
-        suggestions.subviews.compactMap { $0 as? UIButton }.forEach { $0.removeFromSuperview() }
+        suggestions.subviews.compactMap { $0 as? ComposerItemButton }.forEach { $0.removeFromSuperview() }
         suggestions.contentOffset = .zero
         for item in suggestionItems {
-            let button = UIButton(type: .system)
-            var config = UIButton.Configuration.plain()
-            config.title = item["title"] as? String
-            config.subtitle = item["subtitle"] as? String
-            config.titleLineBreakMode = .byTruncatingTail
-            config.subtitleLineBreakMode = .byTruncatingTail
-            config.titleAlignment = .leading
-            config.baseForegroundColor = .label
+            guard let id = item["id"] as? String, let title = item["title"] as? String else { continue }
             let type = item["type"] as? String
-            config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: type == nil ? 12 : 96)
-            button.contentHorizontalAlignment = .leading
-            button.configuration = config
-            button.clipsToBounds = true
-            if let type {
-                let badge = UILabel()
-                badge.tag = 1
-                badge.text = type == "skill" ? "Skill" : "Command"
-                badge.font = .systemFont(ofSize: 11, weight: .medium)
-                badge.textAlignment = .center
-                badge.textColor = type == "skill" ? composerBlue : .secondaryLabel
-                badge.backgroundColor = type == "skill" ? composerBlue.withAlphaComponent(0.1) : UIColor.secondaryLabel.withAlphaComponent(0.08)
-                badge.layer.cornerRadius = 6
-                badge.clipsToBounds = true
-                button.addSubview(badge)
-                button.accessibilityLabel = "\(item["title"] as? String ?? ""), \(badge.text ?? "")"
-            }
-            button.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                self.emitAction("suggestion:\(item["id"] as? String ?? "")")
-            }, for: .touchUpInside)
+            let hint = type?.capitalized ?? item["subtitle"] as? String
+            let button = ComposerItemButton(title: title, icon: item["icon"] as? String ?? "", hint: hint, inline: false)
+            button.setArtwork(icons[button.iconKey])
+            button.addAction(UIAction { [weak self] _ in self?.emitAction("suggestion:\(id)") }, for: .touchUpInside)
             suggestions.addSubview(button)
         }
     }
 
     private func layoutSuggestionButtons() {
-        for (index, button) in suggestions.subviews.compactMap({ $0 as? UIButton }).enumerated() {
+        for (index, button) in suggestions.subviews.compactMap({ $0 as? ComposerItemButton }).enumerated() {
             button.frame = CGRect(x: 0, y: CGFloat(index) * 48, width: suggestions.bounds.width, height: 48)
-            if let badge = button.viewWithTag(1) as? UILabel {
-                let width = badge.intrinsicContentSize.width + 12
-                badge.frame = CGRect(x: button.bounds.width - width - 12, y: 14, width: width, height: 20)
-            }
         }
         suggestions.contentSize = CGSize(width: suggestions.bounds.width, height: CGFloat(suggestionItems.count) * 48)
     }
@@ -1430,16 +1471,13 @@ enum ComposerGlyph: String {
             return (path, dot(center, 1.5))
 
         case .approval:
-            // Raised hand. Draw each finger divider only once.
+            // Close the outline at the thumb before drawing the finger dividers.
+            // A move inside the outline would close the palm across a finger.
             line((7, 13.5), (7, 5.5))
             let fingerTops: [CGFloat] = [5.5, 3.8, 4.6, 7]
             for (index, top) in fingerTops.enumerated() {
                 let x = 7 + CGFloat(index) * 3.25
                 path.addArc(center: p(x + 1.625, top), radius: 1.625, startAngle: .pi, endAngle: 2 * .pi, clockwise: false)
-                if index < 3 {
-                    path.addLine(to: p(x + 3.25, 11))
-                    path.move(to: p(x + 3.25, top))
-                }
             }
             path.addLine(to: p(20, 14))
             path.addCurve(to: p(13, 21.5), control1: p(20, 18.8), control2: p(17.5, 21.5))
@@ -1447,6 +1485,10 @@ enum ComposerGlyph: String {
             path.addLine(to: p(2.8, 12.8))
             path.addCurve(to: p(5.5, 11.2), control1: p(1.5, 10.7), control2: p(4.1, 9.3))
             path.closeSubpath()
+            for index in 1..<fingerTops.count {
+                let x = 7 + CGFloat(index) * 3.25
+                line((x, max(fingerTops[index - 1], fingerTops[index])), (x, 11))
+            }
         case .approved, .warning, .preapproved:
             // Same outline for automatic review, unrestricted and pre-approved access.
             path.move(to: p(11, 2.7))

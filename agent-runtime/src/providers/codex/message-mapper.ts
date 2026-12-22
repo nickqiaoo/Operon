@@ -288,7 +288,27 @@ export interface ConvertPromptResult {
 
 // System-role messages are skipped here by design: session instructions arrive
 // via RuntimeSessionParams.instructions and land in developerInstructions.
-export function convertPrompt(messages: ModelMessage[], threadMode: ThreadMode): ConvertPromptResult {
+export function convertPrompt(
+  messages: ModelMessage[],
+  threadMode: ThreadMode,
+  agentPath?: (path: string) => string,
+): ConvertPromptResult {
+  const prompt = buildPrompt(messages, threadMode)
+  if (agentPath) {
+    // Only the CLI sees Linux paths. Cleanup still runs on the Windows host.
+    try {
+      for (const input of prompt.inputs) {
+        if (input.type === 'localImage') input.path = agentPath(input.path)
+      }
+    } catch (error) {
+      cleanupTempFiles(prompt.tempFiles)
+      throw error
+    }
+  }
+  return prompt
+}
+
+function buildPrompt(messages: ModelMessage[], threadMode: ThreadMode): ConvertPromptResult {
   const warnings: CodexPromptWarning[] = []
   const tempFiles: string[] = []
 

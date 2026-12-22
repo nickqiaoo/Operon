@@ -7,8 +7,7 @@
  * by path.
  */
 import fs from "node:fs/promises";
-import path from "node:path";
-import { backendSocketDir, BUILD_FLAVOR_ENV, type BrowserInfo } from "../wire.ts";
+import { backendSocketDir, backendSocketListing, BUILD_FLAVOR_ENV, type BrowserInfo } from "../wire.ts";
 import { BackendConnection, connectPipe } from "./transport.ts";
 import { resolveSessionId } from "./session.ts";
 
@@ -35,14 +34,14 @@ function expectedFlavor(): string | undefined {
 export async function probeBackends(dir: string = backendSocketDir()): Promise<DiscoveredBackend[]> {
   let entries: string[];
   try {
-    entries = await fs.readdir(dir);
+    const { root, paths } = backendSocketListing(dir);
+    entries = paths(await fs.readdir(root));
   } catch {
     return []; // No directory means no backends.
   }
 
   const results = await Promise.all(
-    entries.map(async (entry): Promise<DiscoveredBackend | undefined> => {
-      const socketPath = path.join(dir, entry);
+    entries.map(async (socketPath): Promise<DiscoveredBackend | undefined> => {
       let conn: BackendConnection | undefined;
       try {
         conn = new BackendConnection(await connectPipe(socketPath));

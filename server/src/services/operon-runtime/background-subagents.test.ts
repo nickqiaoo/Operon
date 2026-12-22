@@ -181,7 +181,7 @@ describe('Operon background sub-agents on a real harness', () => {
     handle.setResponses(Array.from({ length: 12 }, () => dispatch))
 
     try {
-      const native = await harness.createSession()
+      const native = await harness.sessions.create()
       const session = new OperonRuntimeSession(native, 'test', 'yolo')
       const lists: RuntimeBackgroundTask[][] = []
       session.onBackground((event) => {

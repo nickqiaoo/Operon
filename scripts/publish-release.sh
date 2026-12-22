@@ -39,7 +39,7 @@ fi
 
 node scripts/extract-release-notes.mjs "$VERSION" "$CHANGELOG_FILE" > "$NOTES_FILE"
 
-# Collect release files (dmg, zip, blockmap, yml, and the headless node's npm tarball)
+# CI requires every installer and update manifest before opening a draft.
 FILES=()
 for f in \
   "${RELEASE_DIR}/Operon-${VERSION}-arm64.dmg" \
@@ -50,6 +50,12 @@ for f in \
   "${RELEASE_DIR}/Operon-${VERSION}.dmg.blockmap" \
   "${RELEASE_DIR}/Operon-${VERSION}-mac.zip" \
   "${RELEASE_DIR}/Operon-${VERSION}-mac.zip.blockmap" \
+  "${RELEASE_DIR}/Operon-${VERSION}-windows-x64.exe" \
+  "${RELEASE_DIR}/Operon-${VERSION}-windows-x64.exe.blockmap" \
+  "${RELEASE_DIR}/latest.yml" \
+  "${RELEASE_DIR}/Operon-${VERSION}-linux-x64.AppImage" \
+  "${RELEASE_DIR}/Operon-${VERSION}-linux-x64.deb" \
+  "${RELEASE_DIR}/latest-linux.yml" \
   "${RELEASE_DIR}/latest-mac.yml" \
   "${RELEASE_DIR}/latest-mac-arm64.yml" \
   "${RELEASE_DIR}/operon-node-${VERSION}.tgz"; do
@@ -66,6 +72,7 @@ if [ ${#FILES[@]} -eq 0 ]; then
   exit 1
 fi
 
+node scripts/desktop-download-config.mjs "$VERSION" "${FILES[@]}" > "$CONFIG_FILE"
 echo "Found ${#FILES[@]} files to upload"
 
 # A release tag created by CI must identify the exact commit that built these assets.
@@ -137,28 +144,6 @@ fi
 
 # Update Cloudflare KV download config
 echo "Updating Cloudflare KV..."
-
-CONFIG=$(cat <<EOF
-{
-  "version": "${VERSION}",
-  "github": {
-    "owner": "Nickqiaoo",
-    "repo": "Operon",
-    "tagPrefix": "v"
-  },
-  "files": {
-    "mac-arm64": "Operon-${VERSION}-arm64.dmg",
-    "mac-x64": "Operon-${VERSION}.dmg"
-  },
-  "fallbacks": {
-    "mac": "mac-arm64"
-  },
-  "defaultTarget": "mac-arm64"
-}
-EOF
-)
-
-printf '%s\n' "$CONFIG" > "$CONFIG_FILE"
 
 # --remote is load-bearing. Since wrangler 4 `kv key put` defaults to the LOCAL
 # simulator ("Resource location: local") and still exits 0, so without it this

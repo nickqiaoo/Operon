@@ -30,7 +30,10 @@ export const shellNode: NodeExecutorDefinition = {
     const cwd = resolveCwd(ctx.cwd, data.cwd)
 
     return new Promise<string>((resolve, reject) => {
-      const child = spawn('/bin/sh', ['-c', command], {
+      const win = process.platform === 'win32'
+      const child = spawn(win ? 'powershell.exe' : '/bin/sh',
+        win ? ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command], {
+        windowsHide: true,
         cwd,
         env: process.env,
         signal: ctx.signal,

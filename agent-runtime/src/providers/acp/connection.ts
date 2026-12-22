@@ -1,3 +1,4 @@
+import { cliInvocation } from '../../local-cli.js'
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { Readable, Transform, Writable } from 'node:stream'
 import * as acp from '@agentclientprotocol/sdk/unstable'
@@ -126,9 +127,11 @@ export class AcpConnection {
   private readonly pendingUpdates = new Map<string, acp.SessionNotification[]>()
 
   constructor(private readonly options: AcpConnectionOptions) {
-    this.proc = spawn(options.command, options.args, {
-      cwd: options.cwd,
-      env: options.env,
+    const cli = cliInvocation(options.command, options.args, options.env, options.cwd)
+    this.proc = spawn(cli.command, cli.args, {
+      cwd: cli.cwd,
+      env: cli.env,
+      windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
       // Its own process group, so dispose() can take down what the agent spawns too.
       // cursor-agent starts a `worker-server` (plus a TypeScript language server)

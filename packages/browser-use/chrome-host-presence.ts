@@ -51,7 +51,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { backendSocketDir, decodeFrames, encodeFrame } from "./wire.ts";
+import { backendSocketDir, backendSocketListing, decodeFrames, encodeFrame } from "./wire.ts";
 
 /** Root for everything this module writes. Mirrors the native host wrapper's home. */
 export function presenceDir(homeDir: string = os.homedir()): string {
@@ -119,7 +119,8 @@ export async function readChromePresence(
 function listSocketPaths(): string[] {
   const dir = backendSocketDir();
   try {
-    return fs.readdirSync(dir).map((name) => path.join(dir, name));
+    const { root, paths } = backendSocketListing(dir);
+    return paths(fs.readdirSync(root));
   } catch {
     return []; // Directory absent: no backend has ever run.
   }

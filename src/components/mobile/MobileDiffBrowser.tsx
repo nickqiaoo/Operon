@@ -1,11 +1,13 @@
 import { usePageBack } from "@/hooks/useAndroidBackButton"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Title as DialogTitle } from "@radix-ui/react-dialog"
 import { ArrowLeft, ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
 import { PatchDiff } from "@pierre/diffs/react"
 import { PIERRE_HSCROLL_CSS, PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
 import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from "@shared/tool-rendering/pierre-theme"
 import { cn } from "@/lib/utils"
-import type { MobileHeaderAction } from "./MobileHeader"
+import { fileNavigation, MobileHeader, useFloatingHeaderOffset, type MobileHeaderAction } from "./MobileHeader"
+import { NativeFeaturesContext } from "./useMobileTabs"
 import { useThemeStore } from "@/stores/theme-store"
 
 /**
@@ -93,6 +95,8 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   contentOffset = "0px",
   contentBottom = "0px",
 }: MobileDiffBrowserProps<TFile>) {
+  const insetReview = useContext(NativeFeaturesContext).insetSheets && !!onClose
+  const floatingOffset = useFloatingHeaderOffset()
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [diff, setDiff] = useState("")
   const [diffLoading, setDiffLoading] = useState(false)
@@ -286,22 +290,35 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   const previewList = usePageBack(viewMode !== "stacked" && !!selectedFile, closeFile)
   let detail: ReactNode
   if (viewMode !== "stacked" && selectedFile) {
+    // Only the full-page browser owns the shell bar. Embedded reviews keep
+    // their enclosing screen's navigation and handle Back within the pane.
+    const fileOffset = renderHeader && floatingOffset
     detail = (
-      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: contentBottom }}>
-        <div className="shrink-0 border-b border-border/50" style={{ paddingTop: topInset }}>
-        <div className="flex h-11 items-center px-2">
-          <button
-            type="button"
-            onClick={closeFile}
-            aria-label="Back"
-            className="flex shrink-0 items-center rounded-md px-2 py-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground"
-          >
-            <ArrowLeft className="size-4 shrink-0" />
-          </button>
-          <span className="ml-1 min-w-0 truncate font-mono text-[13px] text-foreground/85">{selectedFile.path}</span>
-        </div>
-        </div>
-        <div className="pierre-hscroll min-h-0 flex-1 overflow-auto">
+      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: fileOffset ? undefined : contentBottom }}>
+        {fileOffset ? (
+          !previewList && <MobileHeader navigation={fileNavigation(selectedFile.path, closeFile)} />
+        ) : (
+          <div className="shrink-0 border-b border-border/50" style={{ paddingTop: topInset }}>
+            <div className="flex h-11 items-center px-2">
+              <button
+                type="button"
+                onClick={closeFile}
+                aria-label="Back"
+                className="flex shrink-0 items-center rounded-md px-2 py-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground"
+              >
+                <ArrowLeft className="size-4 shrink-0" />
+              </button>
+              <span className="ml-1 min-w-0 truncate font-mono text-[13px] text-foreground/85">{selectedFile.path}</span>
+            </div>
+          </div>
+        )}
+        <div
+          className="pierre-hscroll min-h-0 flex-1 overflow-auto pb-[var(--sheet-bottom,0px)]"
+          style={fileOffset ? {
+            paddingTop: `calc(${fileOffset} + 8px)`,
+            paddingBottom: `calc(max(${contentBottom}, env(safe-area-inset-bottom)) + 8px)`,
+          } : undefined}
+        >
           {diffLoading ? (
             <p className="p-4 text-[13px] text-muted-foreground/70">Loading diff...</p>
           ) : diffError ? (
@@ -357,7 +374,8 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
       key={action.id}
       type="button"
       onClick={action.onClick}
-      className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent-hover hover:text-foreground"
+      className={cn("grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-accent-hover hover:text-foreground",
+        insetReview && "size-11 rounded-full text-foreground/80 [&>svg]:size-[18px]")}
       aria-label={action.label}
       title={action.label}
     >
@@ -380,23 +398,28 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     </>
   ) : null
   const header = viewMode === "stacked" ? null : listHeader
+  const Title = onClose ? DialogTitle : "span"
 
   return <>
     {detail}
-    <div className={cn("flex h-full min-h-0 flex-col", className)}>
+    <div className={cn("flex h-full min-h-0 flex-col", className, insetReview && "h-auto max-h-[70dvh]")}>
       {renderHeader ? renderHeader(headerActionSpecs) : (
-        <div className="flex h-11 shrink-0 items-center justify-between border-b border-border/50 px-4">
-          <span className="min-w-0 truncate text-base font-semibold text-foreground/90">{title}</span>
-          <div className="flex shrink-0 items-center gap-1">{headerActions}</div>
+        <div className={cn("flex h-11 shrink-0 items-center justify-between border-b border-border/50 px-4",
+          insetReview && "h-[52px] border-0 pl-5 pr-2.5")}>
+          <Title className={cn("min-w-0 truncate text-base font-semibold text-foreground/90", insetReview && "text-xl text-foreground")}>{title}</Title>
+          <div className={cn("flex shrink-0 items-center gap-1", insetReview && "gap-0")}>{headerActions}</div>
         </div>
       )}
 
       {statusBody != null && !header ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center" style={{ paddingTop: contentOffset }}>
+        <div className={cn("flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center", insetReview && "min-h-32")} style={{ paddingTop: contentOffset }}>
           {statusBody}
         </div>
       ) : viewMode === "stacked" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2" style={{ paddingTop: `calc(${contentOffset} + 0.5rem)`, paddingBottom: `calc(${contentBottom} + 0.5rem)` }}>
+        <div
+          className={cn("min-h-0 flex-1 overflow-y-auto px-2 py-2", insetReview && "flex-auto px-4")}
+          style={{ paddingTop: insetReview ? 0 : `calc(${contentOffset} + 0.5rem)`, paddingBottom: insetReview ? "var(--sheet-bottom, 1rem)" : `calc(${contentBottom} + 0.5rem)` }}
+        >
           {stackedIsLarge ? (
             <p className="px-1 pb-2 text-xs leading-snug text-muted-foreground/70">
               Large diff — files are collapsed. Tap a file to view its changes.
@@ -415,7 +438,8 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
                   <button
                     type="button"
                     onClick={() => toggleStackedFile(file.path)}
-                    className="sticky top-0 z-10 flex w-full items-center gap-2 border-b border-border/40 bg-background/95 px-3 py-2 text-left backdrop-blur active:bg-accent-hover"
+                    className={cn("sticky top-0 z-10 flex w-full items-center gap-2 border-b border-border/40 bg-background/95 px-3 py-2 text-left backdrop-blur active:bg-accent-hover",
+                      insetReview && "min-h-11 aria-[expanded=false]:border-0")}
                     style={{ top: contentOffset }}
                     aria-expanded={!collapsed}
                     title={collapsed ? "Expand diff" : "Collapse diff"}

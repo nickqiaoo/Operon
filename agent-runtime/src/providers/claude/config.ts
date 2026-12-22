@@ -1,3 +1,4 @@
+import { parseWslPath, toWslPath } from '../../local-cli.js'
 import { sdkAllowedTools } from '../../utils/mcp-approval.js'
 import type { McpServerConfig, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { RuntimeContext } from '../../context.js'
@@ -92,16 +93,18 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
   const permissionMode = resolvePermissionMode(params.mode)
   const thinkingLevel = resolveThinkingLevel(params.effort)
   const env = buildClaudeEnv(ctx, params.env)
+  const wsl = parseWslPath(cliPath)
+  const agentPath = (value: string) => wsl ? toWslPath(value, wsl.distro) : value
 
   return {
     modelId: normalizeModelId(params.model),
-    cwd: params.cwd,
+    cwd: agentPath(params.cwd),
     permissionMode,
     thinkingLevel,
     fastMode: params.serviceTier === 'fast' ? true : undefined,
     resume: params.resume,
     forkFrom: params.fork,
-    ...(params.writableDirs?.length ? { additionalDirectories: [...params.writableDirs] } : {}),
+    ...(params.writableDirs?.length ? { additionalDirectories: params.writableDirs.map(agentPath) } : {}),
     pathToClaudeCodeExecutable: cliPath,
     settingSources: ['user', 'project', 'local'],
     persistSession: true,

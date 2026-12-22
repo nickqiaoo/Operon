@@ -179,14 +179,7 @@ func (f *fcmConfig) signedAssertion() (string, error) {
 	return signingInput + "." + b64url(signature), nil
 }
 
-// send delivers one message to one device, reporting whether the token is dead
-// and should be forgotten. Mirrors apnsConfig.send.
-func (f *fcmConfig) send(ctx context.Context, deviceToken string, msg PushMessage) (dead bool, err error) {
-	token, err := f.accessTokenFor(ctx)
-	if err != nil {
-		return false, err
-	}
-
+func (msg PushMessage) fcmPayload(deviceToken string) map[string]interface{} {
 	// FCM requires every value in `data` to be a string, unlike the APNs
 	// payload where they can be numbers.
 	data := map[string]string{}
@@ -223,7 +216,11 @@ func (f *fcmConfig) send(ctx context.Context, deviceToken string, msg PushMessag
 		android["collapse_key"] = id
 	}
 
-	payload := map[string]interface{}{
+	if senderIcon.MatchString(msg.Icon) {
+		android["notification"] = map[string]string{"icon": msg.Icon}
+	}
+
+	return map[string]interface{}{
 		"message": map[string]interface{}{
 			"token": deviceToken,
 			"notification": map[string]string{
@@ -234,7 +231,17 @@ func (f *fcmConfig) send(ctx context.Context, deviceToken string, msg PushMessag
 			"android": android,
 		},
 	}
-	body, err := json.Marshal(payload)
+}
+
+// send delivers one message to one device, reporting whether the token is dead
+// and should be forgotten. Mirrors apnsConfig.send.
+func (f *fcmConfig) send(ctx context.Context, deviceToken string, msg PushMessage) (dead bool, err error) {
+	token, err := f.accessTokenFor(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	body, err := json.Marshal(msg.fcmPayload(deviceToken))
 	if err != nil {
 		return false, err
 	}

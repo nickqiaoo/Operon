@@ -1,4 +1,4 @@
-import { exec } from 'node:child_process'
+import { exec, execFile } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { appendFile, lstat, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -14,11 +14,13 @@ async function moveToTrash(filePath: string): Promise<void> {
     await execAsync(`osascript -e 'tell application "Finder" to delete POSIX file "${absPath}"'`)
   } else if (process.platform === 'win32') {
     // PowerShell recycle bin
-    await execAsync(`powershell -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile('${absPath}', 'OnlyErrorDialogs', 'SendToRecycleBin')"`)
+    await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:OPERON_TRASH_PATH, 'OnlyErrorDialogs', 'SendToRecycleBin')",
+    ], { windowsHide: true, env: { ...process.env, OPERON_TRASH_PATH: absPath } })
   } else {
     // Linux fallback: gio trash or direct delete
     try {
-      await execAsync(`gio trash "${absPath}"`)
+      await promisify(execFile)('gio', ['trash', '--', absPath])
     } catch {
       await unlink(absPath)
     }

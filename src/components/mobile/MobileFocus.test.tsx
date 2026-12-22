@@ -15,7 +15,8 @@ vi.mock("@/lib/delegation-queries", () => ({
   delegationMachinesQuery: () => ({ queryKey: ["machines"], queryFn: async () => ({ machines: [] }) }),
 }))
 vi.mock("@/components/active/ActiveConversations", () => ({
-  AgentIcon: () => null,
+  AgentIcon: ({ entry, size }: { entry: ActiveEntry; size: number }) =>
+    <span data-bot={entry.botId} data-size={size} />,
   activeEntryTitle: (row: ActiveEntry) => row.title,
   useLocationLabel: () => () => "main",
 }))
@@ -235,6 +236,7 @@ it("shows running bot and project threads without history and removes them when 
     runs.sync("local", [{ chatId: 7, botId: 3, workTitle: "Astra" }, { chatId: 8, workTitle: "Review PR" }, { chatId: 9 }])
     await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><Screen /></IntlProvider></QueryClientProvider>))
     expect(host.textContent).toContain("Working · 2")
+    expect(host.querySelector('[data-bot="3"]')?.getAttribute("data-size")).toBe("26")
     expect(host.textContent).toContain("Astra")
     expect(host.textContent).toContain("Review PR")
     expect(host.textContent).not.toContain("Local duplicate")

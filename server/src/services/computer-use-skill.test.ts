@@ -50,7 +50,7 @@ describe('installComputerUseSkill', () => {
     const body = await readFile(path.join(homeDir, '.agents/skills/operon-computer-use/SKILL.md'), 'utf8')
 
     expect(body).toContain(
-      'description: Control local Mac apps through Operon Computer Use for tasks that require reading or operating app UI. Prefer purpose-built connectors, APIs, or CLIs when available.',
+      'description: Control local desktop apps through Operon Computer Use for tasks that require reading or operating app UI. Prefer purpose-built connectors, APIs, or CLIs when available.',
     )
     expect(body).toContain('let app = await cua.getApp("Example App");')
     expect(body).toContain('mcp__operonrepl__js_reset')

@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
+import { useComposerIcons } from './useComposerIcons'
 import { flushSync } from 'react-dom'
 import { useNativeShellOverlayCount } from '@/hooks/useNativeShellOverlay'
 import { usePageVisible } from '@/lib/page-visibility'
@@ -26,6 +27,8 @@ interface NativeChatComposerProps {
   modelTitle?: string
   contextWindow?: NativeComposerState['contextWindow']
   skills?: ComposerToken[]
+  mentions?: ComposerToken[]
+  icons?: Record<string, ReactElement>
   quotes?: ComposerToken[]
   attachments?: ComposerToken[]
   suggestions?: ComposerSuggestion[]
@@ -144,12 +147,14 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     }
   }, [id])
 
+  const icons = useComposerIcons(active ? props.icons : undefined)
   const state: NativeComposerState = {
     id, text: props.value, revision: revision.current,
     placeholder: props.placeholder ?? 'Message…',
     disabled: props.disabled ?? false, submitting: props.submitting ?? false,
     running: props.running ?? false, canSteer: props.canSteer ?? false,
     hasContext: props.hasContext ?? false,
+    mentions: props.mentions ?? [], icons: icons.images,
     attachments: props.attachments ?? [], skills: props.skills ?? [], quotes: props.quotes ?? [], suggestions: props.suggestions ?? [],
     menu: props.menu ?? [], menuTitle: props.menuTitle ?? 'Options', allowAttachments: !!props.onFiles,
     modelTitle: props.modelTitle, contextWindow: props.contextWindow,
@@ -265,7 +270,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       aria-hidden
       className="transition-[height] duration-200 ease-[cubic-bezier(0,0,0.58,1)] motion-reduce:transition-none"
       style={{ height, width: '100%' }}
-    />
+    >{icons.holder}</div>
   )
 }
 

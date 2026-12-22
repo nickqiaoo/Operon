@@ -5,14 +5,14 @@
 <p align="center">
   <a href="https://github.com/Nickqiaoo/Operon/releases/latest"><img src="https://img.shields.io/github/v/release/Nickqiaoo/Operon?include_prereleases&amp;label=download&amp;color=blue" alt="Latest Release" /></a>
   <a href="https://github.com/Nickqiaoo/Operon/releases"><img src="https://img.shields.io/github/downloads/Nickqiaoo/Operon/total?color=green" alt="Downloads" /></a>
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20iOS%20%7C%20Android%20%7C%20Web-lightgrey" alt="Platforms: macOS, iOS, Android and Web" />
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20iOS%20%7C%20Android%20%7C%20Web-lightgrey" alt="Platforms: macOS, Windows, Linux, iOS, Android and Web" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="AGPL-3.0" /></a>
   <img src="https://img.shields.io/badge/price-free-brightgreen" alt="Free" />
 </p>
 
 Run Claude Code, Codex, Cursor, OpenCode and more side by side. Hand work between
 agents, review their changes, and let an assistant keep things moving across
-your projects — on your Mac, in the browser and on your phone.
+your projects — on your desktop, in the browser and on your phone.
 
 Operon connects to the agents on your machine through their SDKs, app servers
 and CLI protocols. Bring the subscriptions you already use, or configure an API
@@ -37,14 +37,28 @@ key for the built-in Operon Agent. Operon does not resell model access.
 | Platform | Get Operon |
 |---|---|
 | macOS | [Latest release](https://github.com/Nickqiaoo/Operon/releases/latest) — Apple Silicon and Intel |
+| Windows x64 | [Desktop workflow](https://github.com/Nickqiaoo/Operon/actions/workflows/build-desktop.yml) — NSIS installer (`.exe`) |
+| Linux x64 | [Desktop workflow](https://github.com/Nickqiaoo/Operon/actions/workflows/build-desktop.yml) — AppImage and `.deb` |
 | iOS | [App Store](https://apps.apple.com/us/app/operon-ai/id6797370866) |
 | Android | Signed APK from [the website](https://operon.chatcode.top) |
 | Web | [app.operon.chatcode.top](https://app.operon.chatcode.top/) |
 
-The desktop app currently supports macOS. Windows and Linux desktop builds are
-not available. Web and mobile clients connect to your Mac; your repositories
-and agent processes stay there. Pair a new device from the desktop to access
-your sessions remotely.
+Windows and Linux builds are available as workflow artifacts after a successful
+build. Published installers appear on [GitHub Releases](https://github.com/Nickqiaoo/Operon/releases).
+Your repositories and CLI logins stay on the computer running Operon.
+
+### Local agents on Windows
+
+Operon checks the Windows PATH and common install locations. To use Claude Code
+or Codex in WSL, open the agent's CLI path setting, choose **Scan WSL** for one
+distribution, select the result and save. Scanning can start that distribution.
+Operon uses the CLI and login already there. It installs no agent or background
+service in WSL and requires no device pairing.
+
+New chats use the saved selection. Chats started with a selected CLI keep it
+when resumed. Use a local drive with WSL's default mount layout (`C:\` maps
+to `/mnt/c`) or a folder in the selected distribution. Operon's built-in MCP
+tools use Windows interop. Leave it enabled in that distribution.
 
 ## An assistant across your projects
 
@@ -118,7 +132,7 @@ skills globally or per project, or connect an MCP server directly over stdio,
 HTTP or SSE.
 
 Agents can also use the built-in browser, your own Chrome through the Operon
-extension, and native macOS apps through Computer Use. An integrated editor,
+extension, and desktop apps through Computer Use. An integrated editor,
 file tree, Git review panel and terminal keep the rest of the work in the app.
 
 <p align="center">
@@ -132,7 +146,7 @@ file tree, Git review panel and terminal keep the rest of the work in the app.
 
 Read the same conversations, answer approvals, check the task board and review
 diffs from iOS, Android or a browser. Remote request and response content is
-end-to-end encrypted between an approved device and your Mac. Telegram and
+end-to-end encrypted between an approved device and your desktop. Telegram and
 Slack integrations are also available for messaging your agents.
 
 <p align="center">
@@ -175,8 +189,25 @@ or browse the [full documentation](https://operon.chatcode.top/docs).
 
 ## Build from source
 
-Requires macOS, Node 24, and the Xcode command line tools. Desktop development
-requires [Operon Electron](native/electron/README.md). With authenticated Wrangler
+Use Node 24 on the target OS. Windows x64 and Linux x64 use the official
+Electron distribution and the platform build of `cua-driver`. On Linux, start
+with an X11 session. Wayland restrictions can affect desktop automation.
+
+```bash
+npm ci
+npm run dev
+npm run test:desktop
+npm run build:win     # on Windows x64
+npm run build:linux   # on Linux x64
+```
+
+The **Build Windows and Linux** action runs on pull requests to main and can
+also be started manually. It checks the native modules, installer hashes,
+Computer Use driver and packaged app before uploading artifacts. The release
+workflow collects these alongside the macOS packages. Windows code signing
+uses the optional release secrets `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`.
+
+On macOS, install Xcode and its command line tools. Desktop development requires [Operon Electron](native/electron/README.md). With authenticated Wrangler
 access to the private R2 bucket, use `npm run electron:restore` in place of the
 source build below. The verified runtime is cached across app restarts.
 
@@ -188,6 +219,7 @@ npm test               # unit tests
 npm run build:mac:unsigned  # Apple Silicon build without a signing identity
 npm run build:mac           # signed Apple Silicon build (requires Apple credentials)
 npm run build:mac:intel     # Intel build
+npm run build:mac:all       # build and verify both macOS architectures in parallel
 ```
 
 Desktop development runs as **Operon Dev**, with its own database, browser profile,
@@ -234,7 +266,7 @@ packages/
   browser-use/       Browser control: the wire protocol, the in-app browser
                      backend, and the SDK the model drives it with.
   computer-use/      The operonrepl runtime: a persistent JS session with a
-                     privileged surface, plus the macOS Computer Use client.
+                     privileged surface, plus the Computer Use client.
   external-agent/    Delegate work to coding agents in background tabs.
   workflow/          JavaScript workflow orchestration.
   spec/              OperonSpec skill instructions.
@@ -256,7 +288,7 @@ phone or browser  ->  broker (relay)  ->  tunnel-agent  ->  your desktop
 ```
 
 The broker relays encrypted application content without the device content keys.
-Agent execution stays on the Mac. See [Remote Access](https://operon.chatcode.top/docs/remote-access) for pairing
+Agent execution stays on the desktop. See [Remote Access](https://operon.chatcode.top/docs/remote-access) for pairing
 and connection details.
 
 ## Contributing

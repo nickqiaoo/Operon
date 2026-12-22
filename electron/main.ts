@@ -36,7 +36,9 @@ import {
   registerMcpAppSandboxIpc,
   registerMcpAppSchemes,
 } from './mcp-app-sandbox.js'
+import { senderImage } from './notification-icon.js'
 import { createTray, destroyTray, watchTrayInbox } from './tray.js'
+import { DEFAULT_EXTENSION_IDS } from '../packages/browser-use/chrome-native-host-install.ts'
 import { runChromeNativeHost } from '../packages/browser-use/chrome-native-host-main.ts'
 
 declare const __ENABLE_MEMORY__: boolean
@@ -61,7 +63,11 @@ import type { DesktopNotification, TrayCommand } from '../src/types/tray.ts'
 // below is guarded on this flag instead. (An unresolved top-level await would be a tidier
 // early exit, but esbuild targets es2020 for this bundle and rejects TLA outright — it fails
 // the build rather than shipping, which is how this was caught.)
+// Chrome on Windows starts the registered .exe directly and supplies the
+// extension origin as argv[1]. Only our two declared origins select host mode.
 const IS_CHROME_NATIVE_HOST = process.argv.includes('--chrome-native-host')
+  || (process.platform === 'win32' && app.isPackaged
+    && DEFAULT_EXTENSION_IDS.some(id => process.argv[1] === `chrome-extension://${id}/`))
 if (IS_CHROME_NATIVE_HOST) {
   // Otherwise macOS bounces an icon into the dock for what should be an invisible pipe.
   try {
@@ -563,10 +569,11 @@ async function startHonoServer(): Promise<number> {
 }
 
 const isDev = !!process.env.VITE_DEV_SERVER_URL
+const packagedSmoke = process.env.OPERON_PACKAGED_SMOKE === '1'
 
 const phNode = new PostHog('phc_p9nI7Xag0whG3IcBUeO19m9FmCObKzJUDsz1jGcKep', {
   host: 'https://us.i.posthog.com',
-  disabled: isDev,
+  disabled: isDev || packagedSmoke,
 })
 // Holds main-process events until the renderer reports consent and identity;
 // see electron/analytics.ts for why neither can be answered here.
@@ -717,7 +724,8 @@ function acceptAppLink(url: string) {
 const primary = IS_CHROME_NATIVE_HOST || app.requestSingleInstanceLock()
 if (!primary) app.quit()
 if (primary && !IS_CHROME_NATIVE_HOST) {
-  if (app.isPackaged) app.setAsDefaultProtocolClient('operon')
+  if (process.platform === 'win32') app.setAppUserModelId('top.chatcode.operon')
+  if (app.isPackaged && !packagedSmoke) app.setAsDefaultProtocolClient('operon')
   app.on('open-url', (event, url) => {
     event.preventDefault()
     acceptAppLink(url)
@@ -744,8 +752,9 @@ function createWindow() {
     height: 900,
     minWidth: 480,
     minHeight: 600,
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 12 },
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 12 } }
+      : { autoHideMenuBar: true, icon: path.join(__dirname, '../dist/pwa-512x512.png') }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
       contextIsolation: true,
@@ -777,7 +786,14 @@ function createWindow() {
       mainWindow?.webContents.send('app-frame:escape')
   })
   mainWindow.on('close', (event) => {
-    if (process.platform !== 'darwin' || allowWindowClose) return
+    if (allowWindowClose) return
+    // Some Linux desktops do not display StatusNotifierItem trays. Keep
+    // the app accessible from the taskbar even on those desktops.
+    if (process.platform === 'linux') {
+      event.preventDefault()
+      mainWindow?.minimize()
+      return
+    }
     event.preventDefault()
     // A full-screen window hidden directly leaves an empty black Space behind.
     if (mainWindow?.isFullScreen()) {
@@ -1111,6 +1127,7 @@ app.whenReady().then(async () => {
     const notification = new Notification({
       title: payload.title,
       body: payload.body,
+      icon: senderImage(payload.icon),
       silent: false,
     })
     notification.on('click', () => {
@@ -1127,7 +1144,7 @@ app.whenReady().then(async () => {
   })
 
   // Initialize auto-updater (no-op in dev mode)
-  initAutoUpdater()
+  if (!packagedSmoke) initAutoUpdater()
 
   // Build application menu with "Check for Updates"
   if (process.platform === 'darwin') {

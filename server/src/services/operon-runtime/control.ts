@@ -27,7 +27,7 @@ type PluginSummary = ReturnType<HarnessSession['plugins']['summaries']>[number]
 // ── DTOs ───────────────────────────────────────────────────────────────────
 export interface OperonMcpServerDTO {
   name: string
-  transport: 'stdio' | 'http'
+  transport: 'stdio' | 'http' | 'custom'
   status: 'pending' | 'connected' | 'failed' | 'disabled' | 'needs-auth'
   error?: string
 }
@@ -44,12 +44,13 @@ export interface OperonCronTaskDTO {
 
 export interface OperonBackgroundTaskDTO {
   taskId: string
-  kind: 'process' | 'agent' | 'question' | 'workflow' | 'code'
+  kind: 'process' | 'agent' | 'question' | 'workflow' | 'code' | 'mcp'
   description: string
   status: 'running' | 'completed' | 'failed' | 'paused' | 'timed_out' | 'killed' | 'lost'
   startedAt: number
   endedAt: number | null
   stopReason?: string
+  outputIncomplete?: boolean
   /** The tool call that started it — how a chat's tool row finds its task. */
   toolCallId?: string
   // kind-specific extras (flattened; present only for the matching kind)
@@ -181,13 +182,28 @@ export async function operonAgentControl(
       const tasks = requireBackground(harness).list(false)
       return { tasks: tasks.map(toBackgroundDTO) }
     }
-    case 'tasks.output':
-      // The framework returns a bounded snapshot (content + size/truncation metadata);
-      // this control channel only surfaces the window itself.
-      return { output: (await requireBackground(harness).readOutput(readString(params, 'taskId'), 16 * 1024)).content }
-    case 'tasks.detach':
-      // False when the call ended before the request got here.
-      return { moved: requireBackground(harness).detach(readString(params, 'toolCallId')) }
+    case 'tasks.output': {
+      const manager = requireBackground(harness)
+      const taskId = readString(params, 'taskId')
+      const raw = (params as Record<string, unknown>).cursor
+      const cursor = raw === undefined ? undefined : readString(params, 'cursor')
+      if (cursor && cursor.length > 64) throw new Error('Invalid task output cursor')
+      const source = await manager.outputSource(taskId)
+      const max = 16 * 1024
+      if (cursor !== undefined) {
+        const page = await source.read(cursor, max)
+        if (!page.followable) throw new Error('This task has no incremental output')
+        return { output: page.content, nextCursor: page.nextCursor, replace: page.replace === true, hasMore: page.hasMore === true }
+      }
+      const snapshot = await source.snapshot(max)
+      return { output: snapshot.content, nextCursor: snapshot.nextCursor, replace: true, hasMore: false }
+    }
+    case 'tasks.detach': {
+      const manager = requireBackground(harness)
+      const id = readString(params, 'toolCallId')
+      const executionId = readString(params, 'executionId')
+      return manager.requestDetach(id, executionId)
+    }
     case 'tasks.stop': {
       const task = await requireBackground(harness).stop(
         readString(params, 'taskId'),
@@ -308,6 +324,7 @@ function toBackgroundDTO(t: BackgroundTaskInfo): OperonBackgroundTaskDTO {
     status: t.status,
     startedAt: t.startedAt,
     endedAt: t.endedAt,
+    ...('outputIncomplete' in t && t.outputIncomplete === true ? { outputIncomplete: true } : {}),
     ...(t.stopReason ? { stopReason: t.stopReason } : {}),
     ...(t.toolCallId ? { toolCallId: t.toolCallId } : {}),
   }

@@ -178,6 +178,21 @@ export interface NativePickerOptions {
   searchPlaceholder?: string
 }
 
+/** The installed shell can predate the web bundle. */
+export interface NativeShellFeatures {
+  insetSheets?: boolean
+  liveAgentPicker?: boolean
+  navigationSearch?: boolean
+  shareText?: boolean
+  pageTransition?: boolean
+}
+
+export interface NativeAgentSheet {
+  title: string
+  emptyText: string
+  agents: { id: string; label: string; logo?: string; enabled: boolean; loading?: boolean }[]
+}
+
 /**
  * Thin bridge to the native shell: `NativeShellPlugin.swift` on iOS,
  * `NativeShellPlugin.kt` on Android.
@@ -198,8 +213,15 @@ export interface NativeShellPlugin {
   /** iPhone edge swipe. Only pages with a live preview need a moving snapshot. */
   setChatSwipeTarget(options: { id: string | null; preview?: boolean }): Promise<void>
   finishChatSwipe(options: { gesture: string }): Promise<void>
+  capturePage(): Promise<{ captured: boolean }>
+  revealPage(options: { direction: 'push' | 'pop' }): Promise<void>
   addListener(eventName: 'chatSwipe', listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void): Promise<PluginListenerHandle>
-  configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{ tabBarInset: number; workbenchTabs?: boolean; nativeRootHeaders?: boolean }>
+  configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{
+    tabBarInset: number
+    workbenchTabs?: boolean
+    nativeRootHeaders?: boolean
+    features?: NativeShellFeatures
+  }>
   selectTab(options: { tab: string }): Promise<void>
   setTabBarVisible(options: { visible: boolean }): Promise<void>
   /**
@@ -254,12 +276,11 @@ export interface NativeShellPlugin {
    * `agentPicked { id }`; `logo` is an imageset name in the iOS asset catalog
    * (see `providerLogoName`).
    */
-  presentAgentSheet(options: {
-    title: string
-    emptyText: string
-    agents: { id: string; label: string; logo?: string; enabled: boolean }[]
-  }): Promise<void>
+  presentAgentSheet(options: NativeAgentSheet): Promise<void>
+  updateAgentSheet(options: NativeAgentSheet): Promise<void>
+  dismissAgentSheet(): Promise<void>
   addListener(eventName: 'agentPicked', listener: (event: { id: string }) => void): Promise<PluginListenerHandle>
+  addListener(eventName: 'agentSheetDismissed', listener: () => void): Promise<PluginListenerHandle>
   /**
    * The one native list picker (PickerSheet.swift / PickerSheet.kt). Resolves
    * once the sheet is gone: the picked row's id, or null when it was dismissed
@@ -280,6 +301,8 @@ export interface NativeShellPlugin {
     listener: (event: { action: 'open' | 'archive' | 'markAllRead' | 'filter' | 'loadMore'; id?: number; filter?: string }) => void,
   ): Promise<PluginListenerHandle>
   addListener(eventName: 'inboxSheetDismissed', listener: () => void): Promise<PluginListenerHandle>
+  /** The optional popover anchor is relative to the WebView's visible bounds. */
+  shareText(options: { text: string; x?: number; y?: number }): Promise<void>
   /** System alert with one text field. `value` is null on cancel or empty input. */
   promptText(options: {
     title: string

@@ -60,6 +60,8 @@ export const getProviderDescriptorPatch = (
 ): ProviderDescriptorPatch | undefined => {
   const sessionManager = getSessionManager()
   for (const session of sessionManager.findByProvider(providerId)) {
+    // An older chat may still be bound to a different local installation.
+    if (session.cliPath && session.cliPath !== sessionManager.runtime.context.resolveBinary(providerId)) continue
     return session.runtime.state?.()
   }
   return undefined

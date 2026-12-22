@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { configuredWslCli, getCliPathConfig } from '../cli-path-config.js'
 import { abortManagedChatTurn, clearTurnAssignment, isChatTurnBusy } from './chat-turn-lifecycle.js'
 import { convertToModelMessages, type FileUIPart, type UIMessage } from 'ai'
 import { getRuntime, getSessionManager, getChatStorage, getProjectStorage } from './state.js'
@@ -25,8 +26,22 @@ import type {
 // other clients' spend.
 const CLAUDE_USAGE_CACHE_TTL_MS = 2_000
 
-let claudeUsageCache: { data: RuntimeUsageLimits; fetchedAt: number } | null = null
-let claudeUsageInFlight: Promise<RuntimeUsageLimits | null> | null = null
+let claudeUsage: {
+  cli?: string
+  cached?: { data: RuntimeUsageLimits; fetchedAt: number }
+  pending?: Promise<RuntimeUsageLimits | null>
+} = {}
+
+// Passive quota polling should not boot a distro. An open chat or an
+// explicit Refresh is enough to opt in to a live reading.
+function idleWsl(id: 'codex' | 'claude-code') {
+  const path = configuredWslCli(id)
+  if (!path) return false
+  for (const session of getSessionManager().findByProvider(id)) {
+    if (session.cliPath === path) return false
+  }
+  return true
+}
 
 export function handleSessionCleanup(chatId: number): boolean {
   const sessionManager = getSessionManager()
@@ -213,48 +228,52 @@ export async function getClaudeUsageLimits(options?: { force?: boolean }): Promi
 }> {
   const force = options?.force === true
 
-  if (!force && claudeUsageCache && Date.now() - claudeUsageCache.fetchedAt < CLAUDE_USAGE_CACHE_TTL_MS) {
+  if (!force && idleWsl('claude-code')) return { success: true }
+  const cli = process.platform === 'win32' ? getCliPathConfig('claude-code') : undefined
+  if (claudeUsage.cli !== cli) claudeUsage = { cli }
+  const state = claudeUsage
+  if (!force && state.cached && Date.now() - state.cached.fetchedAt < CLAUDE_USAGE_CACHE_TTL_MS) {
     // Prefer the probe's current snapshot over the object this cache captured:
     // pushes fold into it between polls, so the cached copy can be behind a
     // number the client has already been shown, and serving it would step the
     // badge backwards. `peek` is an in-memory read of that same snapshot.
-    return { success: true, data: getRuntime().native('claude-code').peekAccountUsage() ?? claudeUsageCache.data }
+    return { success: true, data: getRuntime().native('claude-code').peekAccountUsage() ?? state.cached.data }
   }
 
-  if (!force && claudeUsageInFlight) {
+  if (!force && state.pending) {
     try {
-      const data = await claudeUsageInFlight
+      const data = await state.pending
       return data
         ? { success: true, data }
         : { success: false, error: 'No Claude usage data available' }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      return claudeUsageCache
-        ? { success: true, data: claudeUsageCache.data }
+      return state.cached
+        ? { success: true, data: state.cached.data }
         : { success: false, error: message }
     }
   }
 
   const request = getRuntime().native('claude-code').accountUsage(force ? { force: true } : undefined)
-  claudeUsageInFlight = request
+  state.pending = request
   try {
     const data = await request
     if (!data) {
-      return claudeUsageCache
-        ? { success: true, data: claudeUsageCache.data }
+      return state.cached
+        ? { success: true, data: state.cached.data }
         : { success: false, error: 'No Claude usage data available' }
     }
-    claudeUsageCache = { data, fetchedAt: Date.now() }
+    state.cached = { data, fetchedAt: Date.now() }
     return { success: true, data }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     console.error('[AI] getClaudeUsageLimits failed:', message)
-    return claudeUsageCache
-      ? { success: true, data: claudeUsageCache.data }
+    return state.cached
+      ? { success: true, data: state.cached.data }
       : { success: false, error: message }
   } finally {
-    if (claudeUsageInFlight === request) {
-      claudeUsageInFlight = null
+    if (state.pending === request) {
+      state.pending = undefined
     }
   }
 }
@@ -278,6 +297,7 @@ export async function getCodexUsageLimits(options?: { force?: boolean }): Promis
 }> {
   const force = options?.force === true
 
+  if (!force && idleWsl('codex')) return { success: true }
   // Each app-server already coalesces reads. Keep that cache scoped to the current selection.
   try {
     const data = await getRuntime().native('codex').accountUsage(force ? 0 : undefined)

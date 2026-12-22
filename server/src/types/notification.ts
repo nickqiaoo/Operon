@@ -55,6 +55,8 @@ export interface Notification {
 
 /** Input to notify() — upserts by sourceKey and re-unreads the row. */
 export interface NotifyInput {
+  /** Local sender artwork, used solely for the system notification. */
+  icon?: import('../../../shared/notification-sender.js').NotificationIcon
   kind: NotificationKind
   severity: NotificationSeverity
   sourceKey: string

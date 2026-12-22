@@ -15,6 +15,8 @@ export interface ComposerMenuItem {
 export interface ComposerToken {
   id: string
   title: string
+  /** Key in the compact, deduplicated icon table. */
+  icon?: string
   /** Image attachments: a small square JPEG data URL, shown as a thumbnail instead of a chip. */
   thumbnail?: string
 }
@@ -44,6 +46,8 @@ export interface NativeComposerState {
   hasContext: boolean
   attachments: ComposerToken[]
   skills: ComposerToken[]
+  mentions: ComposerToken[]
+  icons: Record<string, string>
   /** Text quoted from the transcript ("Ask" in the selection menu), shown as inline chips like skills. */
   quotes: ComposerToken[]
   suggestions: ComposerSuggestion[]
