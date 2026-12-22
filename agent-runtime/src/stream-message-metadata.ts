@@ -21,8 +21,8 @@ export type StreamMessageMetadata = {
   } | null
   /** Tool calls the permission judge is deciding on; none of them has started. The whole list each time. */
   reviewing?: string[]
-  /** Pairs of tool call id and execution id for the current offers. */
-  detachExecutions?: [string, string][]
+  /** Running tool calls that can go on in the background instead. The whole list each time. */
+  detachable?: string[]
   usage?: LanguageModelUsage
   contextUsage?: Record<string, number>
   compacted?: Record<string, unknown>

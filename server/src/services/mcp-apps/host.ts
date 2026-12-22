@@ -1,6 +1,6 @@
 import manifest from '../../../../package.json' with { type: 'json' }
 import { createHmac, randomBytes } from 'node:crypto'
-import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
+import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { qualifyMcpToolName, mcpOAuthSettings } from 'operon-agents/mcp'
 import {
   McpAppsError,

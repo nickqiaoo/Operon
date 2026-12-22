@@ -44,7 +44,7 @@ export async function chatEnvironments(chat: ChatRow | undefined): Promise<Decla
 /** `chatEnvironments` with the live connection state, when the session is loaded. */
 export async function listChatEnvironments(chat: ChatRow | undefined): Promise<ChatEnvironment[]> {
   const environments = await chatEnvironments(chat)
-  const session = chat?.sessionId ? (await harness()).sessions.get(chat.sessionId) : undefined
+  const session = chat?.sessionId ? (await harness()).getSession(chat.sessionId) : undefined
   if (!session) return environments
   return environments.map(env => ({ ...env, connected: session.core.environments.get(env.target)?.available ?? false }))
 }
@@ -95,7 +95,7 @@ export async function changeChatEnvironment(
     }
 
     const host = await harness()
-    const session = host.sessions.get(chat.sessionId) ?? await host.sessions.resume(chat.sessionId)
+    const session = host.getSession(chat.sessionId) ?? await host.resumeSession(chat.sessionId)
     const declared = declaredEnvironments(await host.readEnvironmentDeclaration(chat.sessionId))
     const current = declared.find(env => env.id === id)
     if (!add) {

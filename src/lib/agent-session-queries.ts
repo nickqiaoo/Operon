@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import * as agent from '@/components/editor/agent/agentControl'
-import { readTaskTail } from './operon-task-output'
 import { useInstalledPlugins } from './plugin-queries'
 import { useChatRef } from './chat-api-context'
 import { chatKey, type ChatRef } from './chat-ref'
@@ -55,30 +54,6 @@ export function useTaskOutput(
   })
 }
 
-/** An in-flight live response can never overwrite the final snapshot. */
-export function useOperonTaskOutput(
-  providerId: string | undefined,
-  chatId: number,
-  taskId: string,
-  { enabled, live }: { enabled: boolean; live: boolean },
-) {
-  const client = useQueryClient()
-  const chat = useChatRef(chatId) ?? NO_CHAT
-  const queryKey = [...agentSessionKeys.taskOutput(providerId, chat, taskId), live ? 'live' : 'final'] as const
-  return useQuery({
-    queryKey,
-    queryFn: () => readTaskTail(
-      cursor => agent.operonTaskOutput(chat, taskId, cursor),
-      client.getQueryData<agent.OperonOutputPage>(queryKey),
-    ),
-    select: page => page.output,
-    enabled,
-    refetchInterval: live ? TASK_OUTPUT_POLL_MS : false,
-    refetchIntervalInBackground: false,
-    retry: false,
-  })
-}
-
 /** How often a chat row re-reads operon's task list while its task runs. */
 const OPERON_TASK_POLL_MS = 3000
 /** Re-reads while a just-started task has not shown up in the list yet. */
@@ -96,11 +71,10 @@ export function useOperonTask(
   providerId: string | undefined,
   chatId: number | undefined,
   toolCallId: string | undefined,
-  taskId?: string,
 ): agent.OperonBackgroundTaskDTO | undefined {
   const enabled = providerId === 'custom' && chatId != null && !!toolCallId
   const find = (data: { tasks: agent.OperonBackgroundTaskDTO[] } | undefined) =>
-    data?.tasks.find((task) => taskId ? task.taskId === taskId : task.toolCallId === toolCallId)
+    data?.tasks.find((task) => task.toolCallId === toolCallId)
   const chat = useChatRef(chatId) ?? NO_CHAT
   const query = useQuery({
     queryKey: agentSessionKeys.section(providerId, chat, 'tasks'),

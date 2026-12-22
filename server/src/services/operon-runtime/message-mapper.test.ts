@@ -501,19 +501,9 @@ describe('OperonStreamMapper model errors', () => {
 })
 
 describe('OperonStreamMapper move to background', () => {
-  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName, executionId: 'attempt-' + id })
+  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName })
   const result = (id: string) => ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
-  const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachExecutions: ids.map(id => [id, 'attempt-' + id]) } })
-
-  it('replaces an old execution id and clears it when the call ends', () => {
-    const m = new OperonStreamMapper()
-    const offer = (executionId: string) => ev('main', { type: 'tool.detachable', toolCallId: 'a', toolName: 'RunCode', executionId })
-    m.map(offer('first'))
-    expect(m.map(offer('second'))).toContainEqual({
-      type: 'message-metadata', metadata: { detachExecutions: [['a', 'second']] },
-    })
-    expect(m.map(result('a'))).toContainEqual(detachable())
-  })
+  const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachable: ids } })
 
   it('preserves exact stream chunks and replaces the preview with the receipt', () => {
     const m = new OperonStreamMapper()

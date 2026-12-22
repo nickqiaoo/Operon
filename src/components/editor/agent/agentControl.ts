@@ -49,13 +49,12 @@ export interface OperonCronTaskDTO {
 
 export interface OperonBackgroundTaskDTO {
   taskId: string
-  kind: 'process' | 'agent' | 'question' | 'workflow' | 'code' | 'mcp'
+  kind: 'process' | 'agent' | 'question' | 'workflow' | 'code'
   description: string
   status: 'running' | 'completed' | 'failed' | 'paused' | 'timed_out' | 'killed' | 'lost'
   startedAt: number
   endedAt: number | null
   stopReason?: string
-  outputIncomplete?: boolean
   /** The tool call that started it — how a chat's tool row finds its task. */
   toolCallId?: string
   command?: string
@@ -138,24 +137,14 @@ export const cronDelete = (chat: ChatRef, id: string) =>
 // ── Background tasks ──
 export const tasksList = (chat: ChatRef) =>
   call<{ tasks: OperonBackgroundTaskDTO[] }>(chat, 'tasks.list')
-/** Claude Code returns `null` when there is nothing to read yet. */
+/** Operon's own tasks answer with a string; Claude Code's with `null` when there is nothing to read yet. */
 export const tasksOutput = (chat: ChatRef, taskId: string) =>
   call<{ output: string | null }>(chat, 'tasks.output', { taskId })
-export interface OperonOutputPage {
-  output: string
-  nextCursor?: string
-  replace: boolean
-  hasMore: boolean
-}
-export const operonTaskOutput = (chat: ChatRef, taskId: string, cursor?: string) =>
-  call<OperonOutputPage>(chat, 'tasks.output', { taskId, cursor })
 export const tasksStop = (chat: ChatRef, taskId: string, reason?: string) =>
   call<{ task?: OperonBackgroundTaskDTO | null }>(chat, 'tasks.stop', { taskId, reason })
-/** Operon scopes the request to one running execution. */
-export const tasksDetach = (chat: ChatRef, toolCallId: string, executionId: string) =>
-  call<{ moved: true; taskId: string } | { moved: false; reason: 'capacity' | 'unavailable' | 'failed' | 'output' | 'input' }>(
-    chat, 'tasks.detach', { toolCallId, executionId },
-  )
+/** Operon: let a running tool call go on as a background task. `moved` is false when it had already ended. */
+export const tasksDetach = (chat: ChatRef, toolCallId: string) =>
+  call<{ moved: boolean }>(chat, 'tasks.detach', { toolCallId })
 /** Claude Code: drop the finished entries from the session's task list. */
 export const tasksClearFinished = (chat: ChatRef) => call<{ ok: true }>(chat, 'tasks.clearFinished')
 

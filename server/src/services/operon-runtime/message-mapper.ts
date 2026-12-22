@@ -122,7 +122,7 @@ export class OperonStreamMapper {
   /** Calls the Auto-mode judge is deciding on. */
   private readonly reviewing = new Set<string>()
   /** Running calls that can be moved to the background. */
-  private readonly detachable = new Map<string, string>()
+  private readonly detachable = new Set<string>()
   /** Calls a Code Mode program made: their result is the program's, so they stay with it. */
   private readonly programCalls = new Set<string>()
   /** Arguments of calls still running. The engine's approval and question requests carry none. */
@@ -236,14 +236,11 @@ export class OperonStreamMapper {
         this.mapReview(push, event)
         break
 
-      case 'tool.detachable': {
-        if (this.programCalls.has(event.toolCallId)) break
-        const { executionId } = event
-        if (!executionId || this.detachable.get(event.toolCallId) === executionId) break
-        this.detachable.set(event.toolCallId, executionId)
+      case 'tool.detachable':
+        if (this.programCalls.has(event.toolCallId) || this.detachable.has(event.toolCallId)) break
+        this.detachable.add(event.toolCallId)
         this.pushDetachable(push)
         break
-      }
 
       case 'tool.suspended':
         this.endDetachable(push, event.toolCallId)
@@ -486,7 +483,7 @@ export class OperonStreamMapper {
   }
 
   private pushDetachable(push: (part: RuntimeStreamPart) => void): void {
-    push({ type: 'message-metadata', metadata: { detachExecutions: [...this.detachable] } })
+    push({ type: 'message-metadata', metadata: { detachable: [...this.detachable] } })
   }
 
   /** Close any open text / thinking block at a step boundary. */

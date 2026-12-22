@@ -23,7 +23,7 @@ describe('tool input at approval time', () => {
       },
       modelManager: runtime,
     })
-    const session = await harness.sessions.create()
+    const session = await harness.createSession()
     const mapper = new OperonStreamMapper()
     const startedBeforeApproval: string[] = []
     session.onEvent((event) => {

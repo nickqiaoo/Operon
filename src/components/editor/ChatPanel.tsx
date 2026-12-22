@@ -71,7 +71,7 @@ import {
 import { useAnnotationSendStore } from '@/stores/annotation-send-store';
 import { prepareOutgoingMessage, useChatActions } from './hooks/useChatActions';
 import { useRecentDerivedState } from './hooks/useRecentDerivedState';
-import { extractContextCompaction, extractContextUsage, detachOffers, extractRetry, extractReviewing } from './utils/chatMetadata';
+import { extractContextCompaction, extractContextUsage, extractDetachable, extractRetry, extractReviewing } from './utils/chatMetadata';
 import { ToolReviewContext } from './components/tool-review-context';
 import { ToolDetachContext } from './components/tool-detach-context';
 import { useChatIndexState } from './hooks/useChatIndexState';
@@ -494,8 +494,8 @@ function ChatPanelContent({
   const isClaudeCode = providerId === 'claude-code' || selectedModel?.providerId === 'claude-code';
   // Keyed by the ids, so a streaming reply doesn't hand every tool row a new set.
   const reviewingKey = status === 'submitted' || status === 'streaming' ? extractReviewing(messages.at(-1)).join('\n') : '';
-  const detachableKey = status === 'submitted' || status === 'streaming' ? JSON.stringify(detachOffers(messages.at(-1))) : '[]';
-  const detachableToolIds = useMemo(() => new Map<string, string>(JSON.parse(detachableKey)), [detachableKey]);
+  const detachableKey = status === 'submitted' || status === 'streaming' ? extractDetachable(messages.at(-1)).join('\n') : '';
+  const detachableToolIds = useMemo(() => new Set(detachableKey ? detachableKey.split('\n') : []), [detachableKey]);
   const reviewingToolIds = useMemo(() => new Set(reviewingKey ? reviewingKey.split('\n') : []), [reviewingKey]);
 
   // Quota pushed onto the live stream by `rate_limit_event`, which lands the

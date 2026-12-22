@@ -14,7 +14,7 @@ async function sshEnvironmentForHistory(ref: SshEnvironmentRef | undefined, sess
   if (!ref) return undefined
   if (sessionId) {
     const cwd = loadedOperonSession(sessionId)?.workDir
-      ?? (await getOperonHarness().then(harness => harness.sessions.summary(sessionId)).catch(() => undefined))?.workDir
+      ?? (await getOperonHarness().then(harness => harness.getSessionSummary(sessionId)).catch(() => undefined))?.workDir
     if (cwd) return { ...ref, cwd }
   }
   if (ref.cwd) return ref

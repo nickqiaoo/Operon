@@ -51,11 +51,7 @@ it('sends the shared Operon instructions on create and restore without replacing
       await run(session)
       await run(await runtime.createSession('custom', { ...params, resume }))
 
-      const override = 'Updated persona for this open.'
-      await run(await runtime.createSession('custom', { ...params, resume, instructions: override }))
-      const restored = await harness.sessions.resume(resume)
-      expect(JSON.stringify(restored.config)).not.toContain('## File references')
-      expect(restored.config.mcp).toBeUndefined()
+      const restored = await harness.resumeSession(resume)
       capturePrompt()
       await restored.prompt('Hello from a peer')
       await restored.close()
@@ -65,14 +61,12 @@ it('sends the shared Operon instructions on create and restore without replacing
       }))
 
       const shared = withStandingAgentInstructions(instructions)
-      expect(prompts).toHaveLength(5)
-      for (const prompt of [prompts[0], prompts[1], prompts[3]]) {
+      expect(prompts).toHaveLength(4)
+      for (const prompt of prompts.slice(0, 3)) {
         expect(prompt.split(shared)).toHaveLength(2)
       }
-      expect(prompts[2]).toContain(withStandingAgentInstructions(override))
-      expect(prompts[2]).not.toContain(instructions)
-      expect(prompts[4]).toContain(instructions)
-      expect(prompts[4]).not.toContain('## File references')
+      expect(prompts[3]).toContain(instructions)
+      expect(prompts[3]).not.toContain('## File references')
     } finally {
       await harness.close()
     }

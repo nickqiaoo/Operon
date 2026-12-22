@@ -35,24 +35,24 @@ export function workspaceSessionConfig(setup: WorkspaceSessionSetup, instruction
 // All provider instances share restoration for the same harness/id.
 const restoring = new WeakMap<Harness, Map<string, Promise<HarnessSession>>>()
 
-/** A new session stores the configuration. Only bindings are supplied again on resume. */
-export interface SessionSetup {
+/** What a restore is opened with: the configuration, and the host's own tools it was created with, if any. */
+export interface RestoreSetup {
   readonly config: SessionConfig
   readonly bindings?: SessionBindings
 }
 
 /**
- * Reconnect `id` to the host's live resources, or return the instance already loaded.
+ * Restore `id` with the host's current setup for it, or return the instance already loaded.
  *
  * The harness joins concurrent BARE restores itself, but one given options refuses a session that
  * is loaded or still loading (`SessionAlreadyLoaded/LoadingError`) rather than apply them to it. A
  * peer delivery can be restoring the same session through `host.resumeSession(id)` at that moment;
- * the first open owns the live bindings until the session closes.
+ * joining that load is right, since the harness's `resolveSession` gives it the same setup.
  */
 export function resumeRuntimeSession(
   harness: Harness,
   id: string,
-  prepareBindings: () => Promise<SessionBindings | undefined>,
+  prepareSetup: () => Promise<RestoreSetup>,
 ): Promise<HarnessSession> {
   const sessions = restoring.get(harness) ?? new Map<string, Promise<HarnessSession>>()
   restoring.set(harness, sessions)
@@ -60,15 +60,15 @@ export function resumeRuntimeSession(
   if (pending) return pending
 
   const task = Promise.resolve().then(async () => {
-    const loaded = harness.sessions.get(id)
+    const loaded = harness.getSession(id)
     if (loaded) return loaded
-    const bindings = await prepareBindings()
+    const { config, bindings } = await prepareSetup()
     let session: HarnessSession
     try {
-      session = await harness.sessions.resume(id, { bindings })
+      session = await harness.resumeSession(id, { config, ...(bindings ? { bindings } : {}) })
     } catch (error) {
       if (!(error instanceof SessionAlreadyLoadedError || error instanceof SessionAlreadyLoadingError)) throw error
-      return harness.sessions.resume(id)
+      return harness.resumeSession(id)
     }
     try {
       observeSession(session, { notifyOnTurnEnd: true })

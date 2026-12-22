@@ -48,7 +48,7 @@ async function openSession() {
     },
     modelManager: runtime,
   })
-  const session = await harness.sessions.create()
+  const session = await harness.createSession()
   observeSession(session)
   return { handle, session }
 }

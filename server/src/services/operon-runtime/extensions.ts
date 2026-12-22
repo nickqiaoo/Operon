@@ -56,7 +56,7 @@ export async function listExtensions(): Promise<OperonExtensionDTO[]> {
   if (!harness.extensions) return []
   const statuses = await harness.extensions.list()
   const attached = new Map<string, number>()
-  for (const session of harness.sessions.loaded.values()) {
+  for (const session of harness.sessions.values()) {
     for (const id of session.attachedExtensionIds()) attached.set(id, (attached.get(id) ?? 0) + 1)
   }
   return statuses.map((s) => {

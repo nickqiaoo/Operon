@@ -25,7 +25,7 @@ import { standsOutOfProgram } from './compact-tool/isCompactEligible';
 import type { ToolPartLike } from './toolName';
 import { normalizeToolState } from './toolState';
 import { useToolReviewing } from './tool-review-context';
-import { movedTaskId, movedToBackground, useToolDetachable } from './tool-detach-context';
+import { movedToBackground, useToolDetachable } from './tool-detach-context';
 import { BackgroundTail, MoveToBackground } from './ToolBackground';
 
 type ProgramPart = ToolPartLike & {
@@ -100,7 +100,7 @@ export function CodeProgramRenderer<TChild extends ProgramPart>({ toolPart, chil
                   <FormattedMessage id="editor.codeProgram.needsApproval" defaultMessage="Needs approval" />
                 </TraceDescription>
               )}
-              {movedToBackground(output) && <BackgroundTail toolCallId={toolPart.toolCallId} taskId={movedTaskId(output)} />}
+              {movedToBackground(output) && <BackgroundTail toolCallId={toolPart.toolCallId} />}
             </TraceLine>
           </TraceCollapsibleTrigger>
           <MoveToBackground toolCallId={toolPart.toolCallId} />

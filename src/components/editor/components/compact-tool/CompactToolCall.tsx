@@ -21,7 +21,7 @@ import { ReadImageLarge, imageReadPathOf } from '../ReadImages';
 import { displayToolName, getToolDisplayName, getToolDescription, formatToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '../toolName';
 import { normalizeToolState } from '../toolState';
 import { useToolReviewing } from '../tool-review-context';
-import { movedTaskId, movedToBackground, useToolDetachable } from '../tool-detach-context';
+import { movedToBackground, useToolDetachable } from '../tool-detach-context';
 import { BackgroundTail, MoveToBackground } from '../ToolBackground';
 import { hasPatchChanges, ToolInputDiff, useToolInputDiffStats } from '../ToolInputDiff';
 import type { PermissionDecide, PermissionOutcome } from '../permission-utils';
@@ -134,7 +134,7 @@ export function CompactToolCall({
     ) : state === 'output-denied' ? (
       <TraceDescription><FormattedMessage id="editor.confirm.denied" defaultMessage="Denied" /></TraceDescription>
     ) : movedToBackground(output) ? (
-      <BackgroundTail toolCallId={toolPart.toolCallId} taskId={movedTaskId(output)} />
+      <BackgroundTail toolCallId={toolPart.toolCallId} />
     ) : diffStats && (diffStats.additions > 0 || diffStats.deletions > 0) ? (
       <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs tabular-nums">
         {diffStats.additions > 0 && <span className="text-diff-add">+{diffStats.additions}</span>}

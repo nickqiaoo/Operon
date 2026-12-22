@@ -42,14 +42,14 @@ describe('Operon chat environments', () => {
     const harness = createHarness({ config: { defaults: { model: model.provider.id + '/' + model.getModel().id, permission: { mode: 'yolo' } } }, modelManager: manager })
     provider.getOperonHarness.mockResolvedValue(harness)
     try {
-      const session = await harness.sessions.create({ workDir: remote, bindings: sessionEnvironmentBindings(profile) })
+      const session = await harness.createSession({ workDir: remote, bindings: sessionEnvironmentBindings(profile) })
       const chat: ChatMeta = { tp: 'chat', providerId: 'custom', sessionId: session.id, updatedAt: 0, metadata: { sshEnvironment: { id: profile.id, name: profile.name } } }
       const storage = { getChatMeta: () => chat, updateChatMetadata: (_id: number, metadata: ChatMetadata) => { chat.metadata = metadata } }
       const refs = await changeChatEnvironment(storage, 7, 'local', true, local)
       expect(refs).toEqual([{ id: 'local', name: 'Local', cwd: local, target: 'local', connected: true }])
       expect(chat.metadata?.additionalSshEnvironments).toBeUndefined()
       await session.close()
-      const restored = await harness.sessions.resume(session.id, { bindings: sessionEnvironmentBindings(profile, refs) })
+      const restored = await harness.resumeSession(session.id, { bindings: sessionEnvironmentBindings(profile, refs) })
       model.setResponses([
         fauxAssistantMessage([fauxToolCall('Write', { path: 'marker', content: 'build' }),
           fauxToolCall('Write', { target: 'local', path: 'marker', content: 'host' })], { stopReason: 'toolUse' }),
@@ -90,7 +90,7 @@ describe('Operon chat environments', () => {
       permission: { mode: 'yolo' } } }, modelManager: manager })
     provider.getOperonHarness.mockResolvedValue(harness)
     try {
-      const session = await harness.sessions.create({ workDir: root, bindings: sessionEnvironmentBindings(undefined, refs) })
+      const session = await harness.createSession({ workDir: root, bindings: sessionEnvironmentBindings(undefined, refs) })
       const chat: ChatMeta = { tp: 'chat', providerId: 'custom', sessionId: session.id, updatedAt: 0, metadata: {} }
       const storage = { getChatMeta: () => chat, updateChatMetadata: (_id: number, metadata: ChatMetadata) => { chat.metadata = metadata } }
       const target = refs[0]!.target
@@ -113,7 +113,7 @@ describe('Operon chat environments', () => {
       await session.close()
       expect(close).toHaveBeenCalledTimes(1)
       connect.mockRejectedValueOnce(new Error('Host offline'))
-      const restored = await harness.sessions.resume(session.id, { bindings: sessionEnvironmentBindings(undefined, refs) })
+      const restored = await harness.resumeSession(session.id, { bindings: sessionEnvironmentBindings(undefined, refs) })
       expect(restored.core.environments.get(target)?.available).toBe(false)
       await changeChatEnvironment(storage, 12, profile.id, true)
       expect(restored.core.environments.get(target)?.available).toBe(true)

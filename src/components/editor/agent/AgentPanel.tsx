@@ -39,7 +39,7 @@ import { openPluginsPage, openSettingsTab } from '@/lib/open-settings'
 
 import { useGitDiffStat, useGitStatus, type WorkspaceDiffStat } from '@/lib/git-queries'
 import { DiffStatBadges } from '@/components/app-shell/content/review/DiffStats'
-import { NO_SESSION, useAgentSessionState, useOperonTaskOutput, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
+import { NO_SESSION, useAgentSessionState, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
 import { formatDuration } from '@/lib/format'
 import { useChatTasks } from '@/stores/chat-background-task-store'
 import { openParentChat, useChatChildren, type ParentChatInfo } from '@/hooks/useChatChildren'
@@ -1018,7 +1018,6 @@ const TASK_KIND_LABEL: Record<OperonBackgroundTaskDTO['kind'], string> = {
   question: 'Question',
   workflow: 'Workflow',
   code: 'RunCode',
-  mcp: 'MCP',
 }
 
 const TASK_STATE: Record<OperonBackgroundTaskDTO['status'], RowState> = {
@@ -1040,7 +1039,7 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
   const isRunning = task.status === 'running'
   // Read while the row is open, and re-read while the task runs: a monitor's or a
   // background command's log keeps growing, and an open row should keep up with it.
-  const output = useOperonTaskOutput(providerId, chatId, task.taskId, { enabled: open, live: isRunning })
+  const output = useTaskOutput(providerId, chatId, task.taskId, { enabled: open, live: isRunning })
   const monitor = task.monitor
   const kind = monitor ? 'Monitor' : TASK_KIND_LABEL[task.kind]
   const title = task.description || kind
@@ -1093,11 +1092,6 @@ function TaskRow({ chatId, providerId, task, onChanged }: { chatId: number; prov
       {open && (
         <div className="mt-1 space-y-1.5 pb-1">
           {task.command && <div className="truncate font-mono text-[11px] text-muted-foreground" title={task.command}>{task.command}</div>}
-          {task.outputIncomplete && (
-            <div className="text-[11px] text-status-warn">
-              <FormattedMessage id="editor.session.outputIncomplete" defaultMessage="Some output could not be saved. The log is incomplete." />
-            </div>
-          )}
           {monitor && monitor.eventsSuppressed > 0 && (
             <div className="text-[11px] text-status-warn">
               <FormattedMessage
