@@ -37,14 +37,12 @@ key for the built-in Operon Agent. Operon does not resell model access.
 | Platform | Get Operon |
 |---|---|
 | macOS | [Latest release](https://github.com/Nickqiaoo/Operon/releases/latest) — Apple Silicon and Intel |
-| Windows x64 | [Desktop workflow](https://github.com/Nickqiaoo/Operon/actions/workflows/build-desktop.yml) — NSIS installer (`.exe`) |
-| Linux x64 | [Desktop workflow](https://github.com/Nickqiaoo/Operon/actions/workflows/build-desktop.yml) — AppImage and `.deb` |
+| Windows x64 | [Latest release](https://github.com/Nickqiaoo/Operon/releases/latest) — NSIS installer (`.exe`) |
+| Linux x64 | [Latest release](https://github.com/Nickqiaoo/Operon/releases/latest) — AppImage and `.deb` |
 | iOS | [App Store](https://apps.apple.com/us/app/operon-ai/id6797370866) |
 | Android | Signed APK from [the website](https://operon.chatcode.top) |
 | Web | [app.operon.chatcode.top](https://app.operon.chatcode.top/) |
 
-Windows and Linux builds are available as workflow artifacts after a successful
-build. Published installers appear on [GitHub Releases](https://github.com/Nickqiaoo/Operon/releases).
 Your repositories and CLI logins stay on the computer running Operon.
 
 ### Local agents on Windows
