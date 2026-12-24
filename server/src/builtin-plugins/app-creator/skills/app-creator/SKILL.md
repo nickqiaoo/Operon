@@ -32,7 +32,7 @@ The host supplies `window.operon` before running app.js. The MCP Apps handshake 
 
 - `operon.load(fallback)` and `operon.save(value)` read and write JSON in this app's local storage. Preview and installed data are separate. Saved data survives app updates. Do not store credentials.
 - `await operon.call("tool_name", { key: "value" })` returns the server tool's JSON result or throws.
-- `await operon.context({ selectedId })` updates the active conversation's context. Use it for a meaningful selection.
+- Use `await operon.context({ selectedId })` or `await operon.context({ selectedIds })` only for items the user has selected in the UI. IDs are nonempty strings or numbers. Include only relevant selection details. Call `await operon.context(null)` when the selection clears or disappears. Keep counts, filters and other app state local. Apps without a selection UI should omit this call.
 - `await operon.message("Help me with this")` fills the composer after a user click. `operon.app` is the MCP Apps SDK App instance.
 - Keep startup short. Use console.warn/error to report issues. If useful, expose semantic actions via navigator.modelContext.
 

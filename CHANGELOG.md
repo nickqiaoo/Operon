@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [1.7.13] - 2026-12-24
+
+### Added
+
+- Navigate between parent conversations, child agents, workflow agents and teammates on mobile with an in-screen back stack that works across workspaces and machines.
+- Added tree branch lines under project leads in the Project sidebar for agent rows.
+
+### Changed
+
+- Updated `operon-agents`, `operon-agents-peers` and `operon-code-mode` to `0.1.0-alpha.51`.
+- Track team wake and spend budgets per team instead of across one shared fleet ledger, show interrupted teammate states, and preserve queued legacy team messages during startup reconciliation.
+- App Creator model context now attaches only explicit item selections (`selectedId` / `selectedIds`) and clears when deselected or unmounted, keeping background list state out of the composer.
+- Updated the iOS TestFlight build to 1.0.8 (169).
+
+### Fixed
+
+- Keep `AgentSend` gated alongside `Agent` and `Workflow` in delegation-restricted sessions.
+- Reveal team member Open actions on phones and preserve active tab state when opening agent conversations from history or notifications.
+- Ignored local `/operon-apps/` drafts in `.gitignore` and removed the sample `habit-tracker-197` draft from version control.
+
 ## [1.7.12] - 2026-12-24
 
 ### Added

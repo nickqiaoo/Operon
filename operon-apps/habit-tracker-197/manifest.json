@@ -1,7 +1,0 @@
-{
-  "id": "habit-tracker",
-  "name": "Habit Tracker",
-  "description": "Daily habit check-in tracker with weekly statistics and streak records.",
-  "version": "1.0.0",
-  "kind": "mcp-app"
-}

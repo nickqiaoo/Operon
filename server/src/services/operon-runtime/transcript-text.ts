@@ -1,5 +1,3 @@
-import { PEER_SOURCE } from 'operon-agents-peers'
-
 /**
  * How a user-role `message.appended` reads in the transcript. Shared by the passive
  * observer (which saves the ones that start a turn) and the stream mapper (which
@@ -10,12 +8,11 @@ type AppendedEvent = { message?: unknown; origin?: unknown }
 
 /**
  * The sender's name when this `message.appended` carries a peer delivery, as the RECIPIENT
- * knows it (`lead`, `dba`) — the framework resolves the roster id to that name before it
- * ever reaches the journal (see `PeerNetwork.deliver`).
+ * knows it. Keep the team prefix (e.g. `login/dba`) to distinguish same-named senders.
  */
 export function peerSender(event: { origin?: unknown }): string | undefined {
   const origin = event.origin as { kind?: unknown; source?: unknown; actor?: unknown } | undefined
-  if (origin?.kind !== 'external' || origin.source !== PEER_SOURCE) return undefined
+  if (origin?.kind !== 'external' || origin.source !== 'peer') return undefined
   return typeof origin.actor === 'string' ? origin.actor.trim() || undefined : undefined
 }
 

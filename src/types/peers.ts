@@ -1,6 +1,6 @@
 // Wire DTOs for teams / peers. Mirrors server/src/services/operon-runtime/peers.ts.
 
-export type PeerMemberStatus = 'running' | 'idle' | 'parked' | 'error'
+export type PeerMemberStatus = 'running' | 'idle' | 'parked' | 'interrupted' | 'error'
 
 export interface PeerMemberDTO {
   name: string
@@ -22,6 +22,7 @@ export interface PeerTeamDTO {
   leadChatId?: number
   leadStatus?: PeerMemberStatus
   members: PeerMemberDTO[]
+  stats?: PeersStatsDTO
 }
 
 export interface PeerCountersDTO {
@@ -61,6 +62,7 @@ export interface PeersRosterDTO {
   /** The Teams extension is loaded and its network is up. */
   available: boolean
   teams: PeerTeamDTO[]
+  /** Shared budget from older Teams extensions. */
   stats: PeersStatsDTO | null
   types: Array<{ id: string; title: string; description?: string }>
 }

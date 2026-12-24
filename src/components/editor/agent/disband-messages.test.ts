@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createIntl, type PrimitiveType } from 'react-intl'
+import en from '@/i18n/extracted/en.json'
 import zhCN from '@/i18n/locales/zh-CN.json'
 
 /**
@@ -12,24 +13,20 @@ import zhCN from '@/i18n/locales/zh-CN.json'
  * wording.
  */
 
-const EN = {
-  desc: "Closes {count, plural, =0 {the team} one {# teammate's session} other {# teammates' sessions}} and frees their names. Undelivered messages between them are dropped.",
-  running: '{count, plural, one {# teammate is} other {# teammates are}} working right now and will be cut off mid-task.',
-  title: 'Disband {name}?',
-} as const
-
 const format = (locale: string, messages: Record<string, string>, id: string, values: Record<string, PrimitiveType>) =>
   createIntl({ locale, messages, onError: () => undefined }).formatMessage({ id }, values)
 
 describe('disband dialog copy', () => {
   it('picks the right plural branch in English', () => {
-    const en = { 'd.desc': EN.desc, 'd.running': EN.running, 'd.title': EN.title }
-    expect(format('en', en, 'd.desc', { count: 0 })).toContain('the team')
-    expect(format('en', en, 'd.desc', { count: 1 })).toContain("1 teammate's session")
-    expect(format('en', en, 'd.desc', { count: 3 })).toContain("3 teammates' sessions")
-    expect(format('en', en, 'd.running', { count: 1 })).toContain('1 teammate is')
-    expect(format('en', en, 'd.running', { count: 2 })).toContain('2 teammates are')
-    expect(format('en', en, 'd.title', { name: 'demo' })).toBe('Disband demo?')
+    for (const id of ['editor.team.disband.desc', 'editor.team.disband.queued']) {
+      expect(format('en', en, id, { count: 0 })).toContain('the team')
+      expect(format('en', en, id, { count: 1 })).toContain("1 teammate's session")
+      expect(format('en', en, id, { count: 3 })).toContain("3 teammates' sessions")
+    }
+    expect(format('en', en, 'editor.team.disband.queued', { count: 2 })).toContain('Queued messages may still arrive.')
+    expect(format('en', en, 'editor.team.disband.running', { count: 1 })).toContain('1 teammate is')
+    expect(format('en', en, 'editor.team.disband.running', { count: 2 })).toContain('2 teammates are')
+    expect(format('en', en, 'editor.team.disband.title', { name: 'demo' })).toBe('Disband demo?')
   })
 
   // zh-CN has no plural categories, but the pattern still has to parse and the

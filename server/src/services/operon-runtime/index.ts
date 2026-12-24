@@ -25,8 +25,7 @@ import { withAutoReviewModel } from './auto-review.js'
 import { getAutoReviewConfig } from '../auto-review-config.js'
 import { MODE_TO_PERMISSION, OperonRuntimeSession, type OperonSessionNative } from './session.js'
 import { EXTENSIONS_DIR, HARNESS_HOME_DIR } from './paths.js'
-import { teammateOf } from 'operon-agents-peers'
-import { configurePeersHost, createTeammateChat, restoredMcpServers } from './peers.js'
+import { configurePeersHost, createdTeammate, createTeammateChat, reconcilePeers, restoredMcpServers } from './peers.js'
 import { loadApprovedExtensions, syncApprovedExtensions } from './approved-extensions.js'
 import { hostSessionConfig, resumeRuntimeSession } from './session-lifecycle.js'
 import { observeSession } from './passive-observer.js'
@@ -414,9 +413,11 @@ async function buildHarness(): Promise<Harness> {
   // first — the row failing rolls the spawn back, so no teammate runs unseen), and a session
   // restored by a peer message to an unloaded recipient.
   harness.sessions.onOpened(async (session, info) => {
-    const member = teammateOf(session)
-    if (member && info.operation === 'create') await createTeammateChat(session, member, info.source, defaultModelId)
-    else if (info.operation !== 'restore') return
+    if (info.operation === 'create' && info.origin.kind === 'extension' && info.origin.extensionId === 'peers') {
+      const member = createdTeammate(session)
+      if (!member) throw new Error('Teams did not provide a teammate identity')
+      await createTeammateChat(session, member, info.source, defaultModelId)
+    } else if (info.operation !== 'restore') return
     const row = getChatStorage()?.findChatBySessionId(session.id)
     observeSession(session, { notifyOnTurnEnd: row?.tp !== 'teammate' })
   })
@@ -433,7 +434,10 @@ async function buildHarness(): Promise<Harness> {
   // `listMarketplaceExtensions`, which calls `getOperonHarness()` — awaiting the very promise
   // this function is still resolving. Waiting for it to settle first is what keeps that from
   // being a deadlock.
-  void HARNESS?.then((built) => syncApprovedExtensions(built)).catch(() => undefined)
+  void HARNESS?.then(async (built) => {
+    await reconcilePeers().catch(error => console.warn('[operon.peers] Could not recover pending work:', error))
+    await syncApprovedExtensions(built)
+  }).catch(() => undefined)
   return harness
 }
 

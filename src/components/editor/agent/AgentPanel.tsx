@@ -42,11 +42,11 @@ import { DiffStatBadges } from '@/components/app-shell/content/review/DiffStats'
 import { NO_SESSION, useAgentSessionState, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
 import { formatDuration } from '@/lib/format'
 import { useChatTasks } from '@/stores/chat-background-task-store'
+import { AgentChatNavigation, useOpenAgentTab } from '@/lib/agent-chat-navigation'
 import { openParentChat, useChatChildren, type ParentChatInfo } from '@/hooks/useChatChildren'
 import { fileCitationsToText } from '@/lib/file-citation'
 import { ChildrenSection } from './ChildrenSection'
 import type { BackgroundTaskSummary } from '@shared/background-tasks'
-import { useEditorStore } from '@/stores/editor-store'
 import { hasNativeTabBar, nativePlatform } from '@/lib/native'
 import { useBackHandler } from '@/hooks/useAndroidBackButton'
 import { useMobileBackBarOffset } from '@/components/mobile/MobileHeader'
@@ -254,8 +254,8 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const brokenPlugins = pluginList.filter((p) => p.hasErrors).length
   const teamMembers = peers.data?.teams.flatMap((t) => t.members) ?? []
   const runningMembers = teamMembers.filter((m) => m.status === 'running').length
-  const blockedMembers = teamMembers.filter((m) => m.pendingApprovals > 0 || m.status === 'error').length
-  const teamPaused = peers.data?.stats?.exceeded != null
+  const blockedMembers = teamMembers.filter(memberNeedsAttention).length
+  const teamPaused = peers.data?.stats?.exceeded != null || peers.data?.teams.some(t => t.stats?.exceeded != null)
 
   // The branch can change under the chat (a checkout in the terminal), so read it
   // from git while the panel is up instead of trusting the workspace record.
@@ -558,6 +558,7 @@ function SessionFactRows({
   sshName?: string
   parentChat?: ParentChatInfo | null
 }) {
+  const reveal = useContext(AgentChatNavigation)
   const row = cn('flex min-w-0 items-center gap-1.5', sheet && 'gap-2.5')
   const icon = cn('size-3 shrink-0 text-muted-foreground/70', sheet && 'size-4')
   return (
@@ -604,7 +605,7 @@ function SessionFactRows({
         <button
           type="button"
           data-testid="session-parent-chat"
-          onClick={() => void openParentChat(parentChat, nodeId)}
+          onClick={() => void openParentChat(parentChat, nodeId, reveal)}
           title={`Return to parent: ${fileCitationsToText(parentChat.title) || 'Parent conversation'}`}
           className="group -mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
@@ -1528,44 +1529,39 @@ function PluginsSection({ res }: { res: Resource<OperonPluginDTO[]> }) {
 }
 
 // ── Team ─────────────────────────────────────────────────────────────────────
+function memberNeedsAttention(member: PeerMemberDTO) {
+  return member.pendingApprovals > 0 || member.status === 'error' || member.status === 'interrupted'
+}
+
 const MEMBER_STATE: Record<PeerMemberStatus, RowState | null> = {
   running: 'running',
   // Idle is a teammate waiting for work, not a state to look at — it gets no mark;
   // the status word on the right still says so.
   idle: null,
   parked: 'stopped',
+  interrupted: 'waiting',
   error: 'failed',
 }
 
-/** Open a teammate's conversation as an editor tab — the same path the history popover takes. */
-function openMemberChat(member: PeerMemberDTO): void {
-  if (member.chatId == null) return
-  const tabId = `chat:${member.chatId}`
-  const store = useEditorStore.getState()
-  store.openChatTab(tabId, `${member.name} · ${member.typeTitle}`, undefined, 'custom')
-  store.setTabChatId(tabId, member.chatId)
-}
-
 /**
- * Teams this session created: every teammate with its status, plus the fleet budget.
+ * Teams this session created: every teammate with its status, plus each team's budget.
  * Teammates are independent sessions, so a row opens that teammate's own chat — read it,
  * or type into it to steer.
  */
 function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
   const api = useChatApi()
   const intl = useIntl()
+  const openAgentTab = useOpenAgentTab()
+  const openMemberChat = (member: PeerMemberDTO) => {
+    if (member.chatId != null) openAgentTab(member.chatId, `${member.name} · ${member.typeTitle}`, 'custom')
+  }
   const [expanded, setExpanded] = useState(true)
   /** Team awaiting a disband confirmation; `null` = no dialog. */
   const [confirming, setConfirming] = useState<PeerTeamDTO | null>(null)
   const roster = res.data
   const members = roster?.teams.flatMap((t) => t.members) ?? []
   const running = members.filter((m) => m.status === 'running').length
-  const problems = members.filter((m) => m.status === 'error' || m.pendingApprovals > 0).length
-  const stats = roster?.stats ?? null
-
-  const wakePct = stats?.budget.maxWakes ? Math.min(100, Math.round((stats.totals.wakes / stats.budget.maxWakes) * 100)) : null
-  // The spend bar fills against the cost ceiling; tokens are shown but bound nothing.
-  const costPct = stats?.budget.maxTotalCost ? Math.min(100, Math.round((stats.totals.cost / stats.budget.maxTotalCost) * 100)) : null
+  const problems = members.filter(memberNeedsAttention).length
 
   return (
     <Section
@@ -1592,19 +1588,6 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
           />
         </div>
       ) : null}
-
-      {stats?.exceeded && (
-        <div className={cn(INDENT, 'flex items-start gap-2 py-1.5 text-[11px] text-status-warn')}>
-          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-          <span>
-            <FormattedMessage
-              id="editor.session.teamPaused"
-              defaultMessage="Team paused: {reason}. Raise the budget in Settings → Extensions → Teams to resume."
-              values={{ reason: stats.exceeded }}
-            />
-          </span>
-        </div>
-      )}
 
       {roster?.teams.map((team) => (
         <div key={team.label}>
@@ -1646,7 +1629,7 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-5 shrink-0 px-2 text-[11px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                      className="h-5 shrink-0 px-2 text-[11px] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 phone:opacity-100"
                       onClick={() => openMemberChat(m)}
                     >
                       <FormattedMessage id="editor.session.open" defaultMessage="Open" />
@@ -1657,6 +1640,7 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
             ))}
             {team.members.length === 0 && <div className={cn(ROW, 'text-[11px] text-muted-foreground')}><FormattedMessage id="editor.session.noTeammates" defaultMessage="No teammates spawned yet." /></div>}
           </div>
+          {team.stats && <TeamBudget stats={team.stats} />}
         </div>
       ))}
 
@@ -1671,33 +1655,46 @@ function TeamSection({ res }: { res: Resource<PeersRosterDTO> }) {
         }}
       />
 
-      {stats && (wakePct != null || stats.totals.totalTokens > 0) && (
-        <div className={cn(INDENT, 'space-y-1.5 pb-2.5 pt-2')}>
-          {wakePct != null && (
-            <BudgetBar label={<FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" />} pct={wakePct} value={`${stats.totals.wakes} / ${stats.budget.maxWakes}`} />
-          )}
-          <SpendBreakdown stats={stats} pct={costPct} />
-        </div>
-      )}
+      {roster?.stats && <TeamBudget stats={roster.stats} />}
     </Section>
   )
 }
 
-/**
- * The fleet's token spend, and — on click — who spent it.
- *
- * The total alone reads as a bug: it is every model call added up (prompt re-sent in full
- * each step, cache reads included), so it dwarfs any single conversation's context and there
- * is no way to tell from it what a teammate actually cost. The framework also bills any
- * conversation that mounted the Teams hub to this same ledger, in a team or not — the `other`
- * rows. Both facts stop being mysterious the moment the number is split by who spent it.
- */
+function TeamBudget({ stats }: { stats: PeersStatsDTO }) {
+  const { maxWakes, maxTotalCost } = stats.budget
+  const percent = (value: number, limit: number | undefined) =>
+    limit === undefined ? null : limit === 0 ? 100 : Math.min(100, Math.round(value / limit * 100))
+  const wakePct = percent(stats.totals.wakes, maxWakes)
+  const costPct = percent(stats.totals.cost, maxTotalCost)
+  if (!stats.exceeded && wakePct === null && costPct === null && !stats.totals.totalTokens) return null
+  return (
+    <div className={cn(INDENT, 'space-y-1.5 pb-2.5 pt-2')}>
+      {stats.exceeded && (
+        <div className="flex items-start gap-2 py-1.5 text-[11px] text-status-warn">
+          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+          <span>
+            <FormattedMessage
+              id="editor.session.teamPaused"
+              defaultMessage="Team paused: {reason}. Raise the budget in Settings → Extensions → Teams to resume."
+              values={{ reason: stats.exceeded }}
+            />
+          </span>
+        </div>
+      )}
+      {wakePct != null && (
+        <BudgetBar label={<FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" />} pct={wakePct} value={`${stats.totals.wakes} / ${maxWakes}`} />
+      )}
+      <SpendBreakdown stats={stats} pct={costPct} />
+    </div>
+  )
+}
+
 function SpendBreakdown({ stats, pct }: { stats: PeersStatsDTO; pct: number | null }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const agents = stats.agents ?? []
   // With a cost ceiling the bar below fills against it, so say so next to the tokens.
-  const total = stats.budget.maxTotalCost
+  const total = stats.budget.maxTotalCost !== undefined
     ? `${compactNumber(stats.totals.totalTokens)} · $${stats.totals.cost.toFixed(2)} / $${stats.budget.maxTotalCost}`
     : compactNumber(stats.totals.totalTokens)
 

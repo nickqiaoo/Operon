@@ -837,7 +837,6 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
             // Bound to the current workspace's machine: its agents for New chat.
             <WorkspaceApiProvider>
               <MobileChatsScreen
-                key={`workspace:${activeNodeId ?? "local"}:${activeWorkspaceId}`}
                 onOpenSpecChat={openContextChat}
                 keyboardOpen={keyboardOpen}
                 initialChatTabId={initialChatTabId}

@@ -13,6 +13,7 @@ import { chatKey, chatRefFromTabId, chatTabId } from '@/lib/chat-ref'
 import { ChatApiProvider, useChatNodeId } from '@/lib/chat-api-context'
 import { matchExternalAgentRun, parseExternalAgentRun } from '@/hooks/useExternalAgent'
 import { useChatDbId } from './chat-db-id-context'
+import { AgentChatNavigation } from '@/lib/agent-chat-navigation'
 import { openChildChat, useOtherWorkspaceName } from '@/hooks/useChatChildren'
 import type { UIMessage } from 'ai'
 import type { WorkItem } from '@shared/coordinators'
@@ -264,6 +265,7 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   const canClick = !!targetTabId
 
   const project = useContext(ProjectThreads)
+  const reveal = useContext(AgentChatNavigation)
   const handleClick = () => {
     const target = targetTabId && chatRefFromTabId(targetTabId)
     if (project && target && project.items.some(item => item.chat.chatId === target.chatId && item.chat.nodeId === (target.nodeId ?? project.nodeId))) {
@@ -273,26 +275,23 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
     // The usual case now that children don't open a tab when they start: open it
     // with the child's own model and mode.
     if (live) {
-      void openChildChat({ childChatId: live.childChatId, nodeId: childNodeId, title: description, providerId: live.providerId, modelId: live.modelId, modeId: live.modeId, workspaceId: live.workspaceId })
+      void openChildChat({ childChatId: live.childChatId, nodeId: childNodeId, title: description, providerId: live.providerId, modelId: live.modelId, modeId: live.modeId, workspaceId: live.workspaceId }, reveal)
       return
     }
     if (!targetTabId) return
     const dbChatId = notificationInfo?.dbChatId
 
+    let tabId = targetTabId
     if (tabExists) {
-      if (dbChatId !== undefined) {
-        setTabChatId(targetTabId, dbChatId)
-      }
-      setActiveTab(targetTabId)
+      setActiveTab(tabId)
     } else {
-      // Reopen from history
+      // A conversation reopened from history may already have a session-local tab id.
       const title = intl.formatMessage({ id: 'editor.external.tabTitle', defaultMessage: 'Agent: {desc}' }, { desc: notificationInfo?.description ?? description })
       const providerId = notificationInfo?.agentType ?? agentType
-      openChatTab(targetTabId, title, undefined, providerId, true)
-      if (dbChatId !== undefined) {
-        setTabChatId(targetTabId, dbChatId)
-      }
+      tabId = openChatTab(targetTabId, title, undefined, providerId, true)
     }
+    if (dbChatId !== undefined) setTabChatId(tabId, dbChatId)
+    reveal?.(tabId)
   }
 
   const waiting = childId != null && !!pending?.length

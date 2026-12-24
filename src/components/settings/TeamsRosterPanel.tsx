@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { DisbandConfirmDialog } from "@/components/editor/agent/DisbandConfirmDialog"
 import { cn } from "@/lib/utils"
 import { useEditorStore } from "@/stores/editor-store"
-import type { PeerMemberStatus, PeersRosterDTO, PeerTeamDTO } from "@/types/peers"
+import type { PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from "@/types/peers"
 
 /**
  * Teams: the runtime view of the Operon Teams extension, shown under its settings form in
@@ -99,27 +99,7 @@ export function TeamsRosterPanel() {
             <FormattedMessage id="settings.teams.refresh" defaultMessage="Refresh" />
           </Button>
         </div>
-        {roster?.stats && (
-          <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 py-3 text-xs text-muted-foreground">
-            <span className="font-medium">Wakes</span>
-            <span>
-              {roster.stats.totals.wakes}
-              {roster.stats.budget.maxWakes ? ` / ${roster.stats.budget.maxWakes}` : ""}
-            </span>
-            <span className="font-medium">Tokens</span>
-            <span>
-              {roster.stats.totals.totalTokens.toLocaleString()}
-            </span>
-            <span className="font-medium">Messages</span>
-            <span>{roster.stats.totals.messagesSent}</span>
-            {roster.stats.exceeded && (
-              <>
-                <span className="font-medium text-status-warn">Paused</span>
-                <span className="text-status-warn">{roster.stats.exceeded}</span>
-              </>
-            )}
-          </div>
-        )}
+        {roster?.stats && <TeamUsage stats={roster.stats} />}
         {!roster || roster.teams.length === 0 ? (
           <div className="px-4 py-6 text-center text-xs text-muted-foreground">
             {roster && !roster.available ? (
@@ -152,6 +132,7 @@ export function TeamsRosterPanel() {
                     <FormattedMessage id="settings.teams.disband" defaultMessage="Disband" />
                   </Button>
                 </div>
+                {team.stats && <TeamUsage stats={team.stats} />}
                 <div className="mt-1.5 space-y-1">
                   {team.members.map((m) => (
                     <div key={m.sessionId} className="flex items-center gap-2 text-xs">
@@ -182,10 +163,35 @@ export function TeamsRosterPanel() {
   )
 }
 
+function TeamUsage({ stats }: { stats: PeersStatsDTO }) {
+  return (
+    <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 py-3 text-xs text-muted-foreground">
+      <span className="font-medium">Wakes</span>
+      <span>
+        {stats.totals.wakes}
+        {stats.budget.maxWakes !== undefined ? ` / ${stats.budget.maxWakes}` : ""}
+      </span>
+      <span className="font-medium">Tokens</span>
+      <span>
+        {stats.totals.totalTokens.toLocaleString()}
+      </span>
+      <span className="font-medium">Messages</span>
+      <span>{stats.totals.messagesSent}</span>
+      {stats.exceeded && (
+        <>
+          <span className="font-medium text-status-warn">Paused</span>
+          <span className="text-status-warn">{stats.exceeded}</span>
+        </>
+      )}
+    </div>
+  )
+}
+
 const STATUS_DOT: Record<PeerMemberStatus, string> = {
   running: "bg-status-info animate-pulse",
   idle: "bg-status-ok",
   parked: "bg-muted-foreground/40",
+  interrupted: "bg-status-warn",
   error: "bg-status-error",
 }
 
