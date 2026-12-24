@@ -1,27 +1,17 @@
 import { fileCitationsToText } from '@/lib/file-citation'
-import { cloneElement, useState, type ReactElement, type ReactNode } from 'react'
+import { useState } from 'react'
 import { FormattedMessage, useIntl, type IntlShape } from 'react-intl'
-import { AlertCircle, ArrowLeftRight, Bot, Check, ChevronRight, Clock, ExternalLink, GitMerge, Hammer, Loader2, MessageSquareText, Play, Send, Square, X } from 'lucide-react'
+import { AlertCircle, ChevronRight, Clock, ExternalLink, Loader2, Square } from 'lucide-react'
 import { ProviderLabel } from '@/components/icons/ProviderLabel'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
-import { MobileSheet } from '@/components/mobile/MobileSheet'
-import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { api } from '@/lib/api'
 import { invalidateSpec, useSpecView } from '@/lib/spec-queries'
 import { cn } from '@/lib/utils'
 import { AgentRow } from '@/components/editor/components/WorkflowRunDetail'
 import { formatDuration } from '@/lib/format'
-import type { SpecChatRef, SpecRole, SpecSeat, SpecSeatView, SpecStage, SpecSwitch, SpecTicketBuild, SpecTicketState, SpecView } from '@shared/spec'
-import { SeatPicker, seatName } from './SeatPicker'
+import type { SpecChatRef, SpecStage, SpecTicketBuild, SpecTicketState, SpecView } from '@shared/spec'
 import type { TaskListItem } from '@/types/task'
 import { isTaskRunning, RunningBars } from '@/components/task/TaskExecutionIndicator'
-
-/** Stages in which the server is working and the view changes on its own. */
-const LIVE_STAGES: readonly SpecStage[] = ['grounding', 'designing', 'reviewing']
 
 /** Every mounted view of a spec shares one query; an action on one (chat card, task page) refreshes the others. */
 export function notifySpecChanged(taskId: number): void {
@@ -73,7 +63,7 @@ const STAGE_TONE: Record<SpecStage, string> = {
 
 export function SpecStageBadge({ stage, running }: { stage: SpecStage; running?: boolean }) {
   const intl = useIntl()
-  const busy = running || LIVE_STAGES.includes(stage)
+  const busy = !!running
   return (
     <span
       className={cn(
@@ -211,703 +201,6 @@ export function SpecStopButton({ spec, className }: { spec: SpecView; className?
   )
 }
 
-/**
- * What the user can do with a spec right now — the same buttons on the chat card
- * and the task page, because both gates are one act wherever they are pressed.
- * `showStop` off: the caller shows `SpecStopButton` itself.
- * `showSwitch` off: switching is hidden here or shown beside the coordinator.
- */
-export function SpecActions({ spec, showStop = true, showSwitch = true, showResume = true }: { spec: SpecView; showStop?: boolean; showSwitch?: boolean; showResume?: boolean }) {
-  const intl = useIntl()
-  // On a phone the gates are thumb targets: taller buttons that share the row.
-  const btn = useGateButtonClass()
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [implementers, setImplementers] = useState<Record<string, string>>({})
-  const [concurrency, setConcurrency] = useState<number | undefined>(undefined)
-  const stage = spec.run.stage
-  // Signed at gate 1: the design is settled, only the build can stop and resume.
-  const signed = spec.run.designSha != null
-
-  const act = async (name: string, fn: () => Promise<unknown>) => {
-    setBusy(name)
-    setError(null)
-    try {
-      await fn()
-      notifySpecChanged(spec.taskId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  if (stage === 'done') return null
-  const proposal = spec.run.proposal ? <SpecProposalBanner spec={spec} /> : null
-  if ((stage === 'building' || stage === 'reviewing') && !spec.designChanged) {
-    if (!proposal && !showSwitch && !(spec.running && showStop) && !error) return null
-    return (
-      <div className="space-y-2">
-        {proposal}
-        <div className="flex flex-wrap items-center gap-2">
-          {showSwitch && <SpecSwitchButton spec={spec} />}
-          {spec.running && showStop && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className={btn}
-              disabled={busy != null}
-              onClick={() => void act('stop', () => api.specStop(spec.taskId))}
-            >
-              {busy === 'stop' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
-              <FormattedMessage id="spec.action.stop" defaultMessage="Stop" />
-            </Button>
-          )}
-        </div>
-        {error && <div className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
-      </div>
-    )
-  }
-
-  if (stage === 'integrating') {
-    return (
-      <div className="space-y-2">
-        {proposal}
-        <div className="flex items-start gap-2 text-xs text-muted-foreground">
-          <GitMerge className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-info" />
-          <span>
-            <FormattedMessage
-              id="spec.integrating"
-              defaultMessage="Signing off hit a conflict merging {target} in ({files}). The coordinator is resolving it; a reviewer from another model family checks the result, then you sign off again."
-              values={{
-                target: spec.integration?.target ?? '—',
-                files: spec.integration?.files.join(', ') || '—',
-              }}
-            />
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <RequestChanges
-            disabled={busy != null}
-            busy={busy === 'changes'}
-            placeholder={intl.formatMessage({
-              id: 'spec.changes.signoffPlaceholder',
-              defaultMessage: 'What should change before this is merged?',
-            })}
-            onSend={(comment) => act('changes', () => api.specRequestChanges(spec.taskId, { comment, redesign: false }))}
-          />
-        </div>
-        {error && (
-          <div className="flex items-center gap-2 text-xs text-destructive">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            {error}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  if (stage === 'building') {
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 text-xs text-status-warn">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <FormattedMessage
-            id="spec.designChanged"
-            defaultMessage="The design changed after you approved it. Review it and approve again before more tickets start."
-          />
-        </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          className={btn}
-          disabled={busy != null}
-          onClick={() => void act('reapprove', () => api.specReapprove(spec.taskId))}
-        >
-          {busy === 'reapprove' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-          <FormattedMessage id="spec.action.reapprove" defaultMessage="Approve changed design" />
-        </Button>
-        {error && <div className="flex items-center gap-2 text-xs text-destructive">{error}</div>}
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-2">
-      {proposal}
-      <div className="flex flex-wrap items-center gap-2">
-        {stage === 'awaiting_design' && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className={btn}
-            disabled={busy != null}
-            onClick={() => void act('approve', () => api.specApprove(spec.taskId, implementers, concurrency))}
-          >
-            {busy === 'approve' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-            <FormattedMessage id="spec.action.approve" defaultMessage="Approve design" />
-          </Button>
-        )}
-        {stage === 'awaiting_signoff' && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className={btn}
-            disabled={busy != null}
-            onClick={() => void act('signoff', () => api.specSignOff(spec.taskId))}
-          >
-            {busy === 'signoff' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <GitMerge className="h-3.5 w-3.5" />}
-            <FormattedMessage id="spec.action.signOff" defaultMessage="Sign off and merge" />
-          </Button>
-        )}
-        {stage === 'awaiting_signoff' && (
-          <RequestChanges
-            disabled={busy != null}
-            busy={busy === 'changes'}
-            placeholder={intl.formatMessage({
-              id: 'spec.changes.signoffPlaceholder',
-              defaultMessage: 'What should change before this is merged?',
-            })}
-            onSend={(comment) => act('changes', () => api.specRequestChanges(spec.taskId, { comment, redesign: false }))}
-          />
-        )}
-        {stage === 'awaiting_design' && spec.tickets && spec.tickets.length > 0 && (
-          <BuildersPicker
-            spec={spec}
-            value={implementers}
-            onChange={setImplementers}
-            concurrency={concurrency ?? spec.run.config.concurrency ?? DEFAULT_CONCURRENCY}
-            onConcurrencyChange={setConcurrency}
-            disabled={busy != null}
-          />
-        )}
-        {!signed && (stage === 'awaiting_design' || stage === 'awaiting_answers' || stage === 'stopped' || stage === 'failed') && (
-          <RequestChanges
-            disabled={busy != null}
-            busy={busy === 'changes'}
-            onSend={(comment, redesign) =>
-              act('changes', () => api.specRequestChanges(spec.taskId, { comment, redesign }))
-            }
-          />
-        )}
-        {showResume && (stage === 'stopped' || stage === 'failed') && (
-          <Button
-            size="sm"
-            variant="secondary"
-            className={btn}
-            disabled={busy != null}
-            onClick={() => void act('resume', () => api.specResume(spec.taskId))}
-          >
-            {busy === 'resume' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-            <FormattedMessage id="spec.action.resume" defaultMessage="Resume" />
-          </Button>
-        )}
-        {/* What stopped it is usually the agent (quota, a login): put another on the role and carry on. */}
-        {showSwitch && (stage === 'stopped' || stage === 'failed') && <SpecSwitchButton spec={spec} />}
-        {spec.running && showStop && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className={btn}
-            disabled={busy != null}
-            onClick={() => void act('stop', () => api.specStop(spec.taskId))}
-          >
-            {busy === 'stop' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Square className="h-3.5 w-3.5" />}
-            <FormattedMessage id="spec.action.stop" defaultMessage="Stop" />
-          </Button>
-        )}
-      </div>
-      {stage === 'awaiting_answers' && spec.questions && spec.questions.length > 0 && (
-        <SpecQuestions
-          spec={spec}
-          busy={busy === 'answer'}
-          onSend={(answers) => act('answer', () => api.specAnswer(spec.taskId, answers))}
-        />
-      )}
-      {(stage === 'failed' || stage === 'stopped') && spec.run.error && (
-        <div className="flex items-center gap-2 text-xs text-destructive">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          {spec.run.error}
-        </div>
-      )}
-      {error && (
-        <div className="flex items-center gap-2 text-xs text-destructive">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          {error}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
- * Whether the spec waits on the user for more than a Stop button: a gate to
- * sign, questions to answer, a stopped run to resume. While it just runs,
- * there is nothing below the card's header to show.
- */
-export function specHasGate(spec: SpecView): boolean {
-  if (spec.run.proposal) return true
-  const stage = spec.run.stage
-  if (stage === 'building') return spec.designChanged
-  return (
-    stage === 'awaiting_answers' ||
-    stage === 'awaiting_design' ||
-    stage === 'awaiting_signoff' ||
-    stage === 'integrating' ||
-    stage === 'stopped' ||
-    stage === 'failed'
-  )
-}
-
-/** 'Lead', 'Candidate B', 'Reviewer of T2'. */
-export function roleLabel(intl: IntlShape, seat: Pick<SpecSwitch, 'role' | 'index' | 'ticketKey'>): string {
-  const names: Record<SpecRole, string> = {
-    lead: intl.formatMessage({ id: 'spec.role.lead', defaultMessage: 'Lead' }),
-    explorer: intl.formatMessage({ id: 'spec.role.explorer', defaultMessage: 'Explorer' }),
-    candidate: intl.formatMessage(
-      { id: 'spec.role.candidate', defaultMessage: 'Candidate {letter}' },
-      { letter: String.fromCharCode(65 + (seat.index ?? 0)) },
-    ),
-    judge: intl.formatMessage({ id: 'spec.role.judge', defaultMessage: 'Judge' }),
-    builder: intl.formatMessage({ id: 'spec.role.builder', defaultMessage: 'Builder check' }),
-    implementer: intl.formatMessage({ id: 'spec.role.implementer', defaultMessage: 'Implementer' }),
-    reviewer: intl.formatMessage({ id: 'spec.role.reviewer', defaultMessage: 'Reviewer' }),
-    coordinator: intl.formatMessage({ id: 'spec.role.coordinator', defaultMessage: 'Coordinator' }),
-  }
-  const name = names[seat.role]
-  return seat.ticketKey
-    ? intl.formatMessage({ id: 'spec.role.ofTicket', defaultMessage: '{role} of {ticket}' }, { role: name, ticket: seat.ticketKey })
-    : name
-}
-
-function seatKey(seat: Pick<SpecSeatView, 'role' | 'index' | 'ticketKey'>): string {
-  return `${seat.role}:${seat.index ?? ''}:${seat.ticketKey ?? ''}`
-}
-
-/**
- * Move a role to another agent or model — what to do when one runs out of
- * quota, will not log in, keeps failing. With `ticketKey` it offers that
- * ticket's implementer and reviewer; otherwise every seat of the spec.
- */
-export function SpecSwitchButton({ spec, ticketKey, compact }: { spec: SpecView; ticketKey?: string; compact?: boolean }) {
-  const intl = useIntl()
-  const btn = useGateButtonClass()
-  const seats = spec.seats.filter((s) => (ticketKey ? s.ticketKey === ticketKey : !s.ticketKey))
-  const [open, setOpen] = useState(false)
-  const [picked, setPicked] = useState<string>(() => (seats[0] ? seatKey(seats[0]) : ''))
-  const [to, setTo] = useState<SpecSeat | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const current = seats.find((s) => seatKey(s) === picked) ?? seats[0]
-  if (!current) return null
-
-  const apply = async () => {
-    if (!to) return
-    setBusy(true)
-    setError(null)
-    try {
-      await api.specSwitch(spec.taskId, {
-        role: current.role,
-        ...(current.index != null ? { index: current.index } : {}),
-        ...(current.ticketKey ? { ticketKey: current.ticketKey } : {}),
-        providerId: to.providerId,
-        ...(to.modelId ? { modelId: to.modelId } : {}),
-      })
-      setOpen(false)
-      setTo(null)
-      notifySpecChanged(spec.taskId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <GateSheet
-      open={open}
-      onOpenChange={setOpen}
-      title={intl.formatMessage({ id: 'spec.switch.title', defaultMessage: 'Switch an agent' })}
-      className="w-96 space-y-3"
-      trigger={
-        <Button size="sm" variant="ghost" className={compact ? 'h-7 gap-1.5 text-xs' : btn}>
-          <ArrowLeftRight className="h-3.5 w-3.5" />
-          <FormattedMessage id="spec.switch.trigger" defaultMessage="Switch agent" />
-        </Button>
-      }
-    >
-      <div className="text-xs text-muted-foreground">
-        <FormattedMessage
-          id="spec.switch.hint"
-          defaultMessage="Out of quota, logged out, or failing? Put another agent on the role. What runs next uses it; a ticket's implementer hands its work over at once, and a stopped spec carries on."
-        />
-      </div>
-      <div className="space-y-1.5">
-        <div className="text-xs font-medium">
-          <FormattedMessage id="spec.switch.role" defaultMessage="Role" />
-        </div>
-        <Select value={seatKey(current)} onValueChange={(k) => { setPicked(k); setTo(null) }}>
-          <SelectTrigger size="sm" className="h-8 w-full border-border/50 bg-background/80 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {seats.map((s) => (
-              <SelectItem key={seatKey(s)} value={seatKey(s)} className="text-xs">
-                {roleLabel(intl, s)} · <ProviderLabel id={s.seat.providerId}>{seatName(s.seat)}</ProviderLabel>
-                {s.auto ? ` (${intl.formatMessage({ id: 'spec.switch.auto', defaultMessage: 'automatic' })})` : ''}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5">
-        <div className="text-xs font-medium">
-          <FormattedMessage id="spec.switch.to" defaultMessage="Switch to" />
-        </div>
-        <SeatPicker value={to} providers={spec.availableProviders} onChange={setTo} />
-      </div>
-      {error && (
-        <div className="flex items-start gap-1.5 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          {error}
-        </div>
-      )}
-      <div className="flex justify-end">
-        <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={!to || busy} onClick={() => void apply()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />}
-          <FormattedMessage id="spec.switch.apply" defaultMessage="Switch" />
-        </Button>
-      </div>
-    </GateSheet>
-  )
-}
-
-/** The coordinator asks to move a role to another agent; nothing changes until the user says yes. */
-export function SpecProposalBanner({ spec }: { spec: SpecView }) {
-  const intl = useIntl()
-  const btn = useGateButtonClass()
-  const [busy, setBusy] = useState<'accept' | 'dismiss' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const proposal = spec.run.proposal
-  if (!proposal) return null
-  const act = async (name: 'accept' | 'dismiss') => {
-    setBusy(name)
-    setError(null)
-    try {
-      if (name === 'accept') await api.specAcceptProposal(spec.taskId)
-      else await api.specDismissProposal(spec.taskId)
-      notifySpecChanged(spec.taskId)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(null)
-    }
-  }
-  return (
-    <div className="space-y-2 rounded-lg border border-status-warn/30 bg-status-warn/5 px-3 py-2">
-      <div className="flex items-start gap-2 text-xs">
-        <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0 text-status-warn" />
-        <div className="min-w-0 space-y-0.5">
-          <div className="font-medium text-foreground">
-            <FormattedMessage
-              id="spec.proposal.title"
-              defaultMessage="The coordinator suggests switching {role} from {from} to {to}"
-              values={{ role: roleLabel(intl, proposal), from: proposal.from ? <ProviderLabel id={proposal.from.providerId}>{seatName(proposal.from)}</ProviderLabel> : seatName(proposal.from), to: <ProviderLabel id={proposal.to.providerId}>{seatName(proposal.to)}</ProviderLabel> }}
-            />
-          </div>
-          <div className="text-muted-foreground">{proposal.reason}</div>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" className={btn} disabled={busy != null} onClick={() => void act('accept')}>
-          {busy === 'accept' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />}
-          <FormattedMessage id="spec.proposal.accept" defaultMessage="Switch" />
-        </Button>
-        <Button size="sm" variant="ghost" className={btn} disabled={busy != null} onClick={() => void act('dismiss')}>
-          {busy === 'dismiss' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
-          <FormattedMessage id="spec.proposal.dismiss" defaultMessage="Don't switch" />
-        </Button>
-        {error && <span className="text-xs text-destructive">{error}</span>}
-      </div>
-    </div>
-  )
-}
-
-/** Gate buttons: compact beside a mouse, tall and sharing the row on a phone. */
-function useGateButtonClass(): string {
-  return useIsMobileShell() ? 'h-10 min-w-[calc(50%-0.25rem)] flex-1 gap-1.5 text-sm' : 'h-8 gap-1.5'
-}
-
-/**
- * A gate's secondary choices (who builds, what to change): a popover beside a
- * mouse, a bottom sheet on a phone, where a fixed-width popover would run off
- * the screen and sit under the keyboard.
- */
-function GateSheet({
-  trigger,
-  title,
-  className,
-  open: controlled,
-  onOpenChange,
-  children,
-}: {
-  trigger: ReactElement<{ onClick?: () => void }>
-  title: string
-  /** Popover width and spacing; the sheet takes the screen's width. */
-  className: string
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  children: ReactNode
-}) {
-  const isMobile = useIsMobileShell()
-  const [own, setOwn] = useState(false)
-  const open = controlled ?? own
-  const setOpen = onOpenChange ?? setOwn
-  if (isMobile) {
-    return (
-      <>
-        {cloneElement(trigger, { onClick: () => setOpen(true) })}
-        <MobileSheet open={open} onClose={() => setOpen(false)} title={title} bodyClassName="space-y-3 px-4 pb-4">
-          {children}
-        </MobileSheet>
-      </>
-    )
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent
-        align="start"
-        sideOffset={6}
-        className={cn('rounded-xl border border-border/60 bg-popover p-3 shadow-float', className)}
-      >
-        {children}
-      </PopoverContent>
-    </Popover>
-  )
-}
-
-/** The build's default and choosable concurrency — mirrors the server's DEFAULT_CONCURRENCY / MAX_CONCURRENCY. */
-const DEFAULT_CONCURRENCY = 3
-const CONCURRENCY_CHOICES = [1, 2, 3, 4, 5]
-
-/**
- * Who builds each ticket, chosen before signing: one line that says the default,
- * opening to a provider per ticket. Reviewers follow from it (another family).
- */
-function BuildersPicker({
-  spec,
-  value,
-  onChange,
-  concurrency,
-  onConcurrencyChange,
-  disabled,
-}: {
-  spec: SpecView
-  value: Record<string, string>
-  onChange: (next: Record<string, string>) => void
-  /** How many tickets are built at once; the frontier never starts more. */
-  concurrency: number
-  onConcurrencyChange: (next: number) => void
-  disabled: boolean
-}) {
-  const intl = useIntl()
-  const btn = useGateButtonClass()
-  const fallback = spec.run.config.implementer?.providerId ?? spec.providers[0]
-  const chosen = new Set((spec.tickets ?? []).map((t) => value[t.key] ?? fallback))
-  return (
-    <GateSheet
-      title={intl.formatMessage({ id: 'spec.builders.title', defaultMessage: 'Who builds the tickets' })}
-      className="w-96 space-y-2"
-      trigger={
-        <Button size="sm" variant="ghost" className={btn} disabled={disabled}>
-          <Hammer className="h-3.5 w-3.5" />
-          <FormattedMessage
-            id="spec.builders.trigger"
-            defaultMessage="Built by {providers}"
-            values={{ providers: <span className="inline-flex flex-wrap items-center gap-2">{[...chosen].filter((p): p is string => !!p).map((p) => <ProviderLabel key={p} id={p} />)}</span> }}
-          />
-        </Button>
-      }
-    >
-      <div className="text-xs text-muted-foreground">
-        {/* Reviewers come from the spec's own agents; with only one, it reviews itself. */}
-        {spec.providers.length > 1 ? (
-          <FormattedMessage
-            id="spec.builders.hint"
-            defaultMessage="Who builds each ticket. A reviewer from another model family checks every ticket before it is merged."
-          />
-        ) : (
-          <FormattedMessage
-            id="spec.builders.hintSingle"
-            defaultMessage="Who builds each ticket. This spec uses one agent, so a separate session of the same agent reviews every ticket before it is merged."
-          />
-        )}
-      </div>
-      <div className="space-y-1">
-        {spec.tickets?.map((t) => (
-          <div key={t.key} className="flex items-center gap-2 rounded-lg px-1 py-0.5">
-            <span className="w-7 shrink-0 font-mono text-xs text-muted-foreground">{t.key}</span>
-            <span className="min-w-0 flex-1 truncate text-sm">{t.title}</span>
-            <Select value={value[t.key] ?? fallback} onValueChange={(provider) => onChange({ ...value, [t.key]: provider })}>
-              <SelectTrigger size="sm" className="h-7 w-32 shrink-0 border-border/50 bg-background/80 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {spec.providers.map((p) => (
-                  <SelectItem key={p} value={p} className="text-xs">
-                    <ProviderLabel id={p} />
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ))}
-      </div>
-      <div className="flex items-center gap-2 border-t border-border/40 px-1 pt-2">
-        <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-          <FormattedMessage id="spec.builders.concurrency" defaultMessage="Tickets built at once" />
-        </span>
-        <Select value={String(concurrency)} onValueChange={(n) => onConcurrencyChange(Number(n))}>
-          <SelectTrigger size="sm" className="h-7 w-32 shrink-0 border-border/50 bg-background/80 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {CONCURRENCY_CHOICES.map((n) => (
-              <SelectItem key={n} value={String(n)} className="text-xs">
-                {n}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    </GateSheet>
-  )
-}
-
-function RequestChanges({
-  disabled,
-  busy,
-  onSend,
-  placeholder,
-}: {
-  disabled: boolean
-  busy: boolean
-  onSend: (comment: string, redesign: boolean) => Promise<void>
-  /** Set at gate 2, where there is no design to redo: also hides the redesign switch. */
-  placeholder?: string
-}) {
-  const intl = useIntl()
-  const btn = useGateButtonClass()
-  const [open, setOpen] = useState(false)
-  const [comment, setComment] = useState('')
-  const [redesign, setRedesign] = useState(false)
-
-  const send = async () => {
-    if (!comment.trim()) return
-    await onSend(comment.trim(), redesign)
-    setComment('')
-    setRedesign(false)
-    setOpen(false)
-  }
-
-  return (
-    <GateSheet
-      open={open}
-      onOpenChange={setOpen}
-      title={intl.formatMessage({ id: 'spec.action.requestChanges', defaultMessage: 'Request changes' })}
-      className="w-80 space-y-3"
-      trigger={
-        <Button size="sm" variant="ghost" className={btn} disabled={disabled}>
-          <MessageSquareText className="h-3.5 w-3.5" />
-          <FormattedMessage id="spec.action.requestChanges" defaultMessage="Request changes" />
-        </Button>
-      }
-    >
-      <Textarea
-        value={comment}
-        onChange={(e) => setComment(e.target.value)}
-        placeholder={
-          placeholder ??
-          intl.formatMessage({
-            id: 'spec.changes.placeholder',
-            defaultMessage: 'What should change in the design?',
-          })
-        }
-        className="min-h-24 text-sm"
-        autoFocus
-      />
-      {!placeholder && (
-        <label className="flex items-start gap-2 text-xs text-muted-foreground">
-          <Switch checked={redesign} onCheckedChange={setRedesign} className="mt-0.5" />
-          <span>
-            <FormattedMessage
-              id="spec.changes.redesign"
-              defaultMessage="Discard the candidates and design again from scratch (otherwise only the synthesis is redone)"
-            />
-          </span>
-        </label>
-      )}
-      <div className="flex justify-end">
-        <Button size="sm" variant="secondary" className={btn} disabled={busy || !comment.trim()} onClick={() => void send()}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-          <FormattedMessage id="spec.changes.send" defaultMessage="Send" />
-        </Button>
-      </div>
-    </GateSheet>
-  )
-}
-
-function SpecQuestions({
-  spec,
-  busy,
-  onSend,
-}: {
-  spec: SpecView
-  busy: boolean
-  onSend: (answers: string) => Promise<void>
-}) {
-  const intl = useIntl()
-  const btn = useGateButtonClass()
-  const [answers, setAnswers] = useState('')
-  return (
-    <div className="space-y-2 rounded-lg border border-border/40 bg-background/40 p-3">
-      <ol className="list-decimal space-y-1.5 pl-4 text-sm">
-        {spec.questions?.map((q, i) => (
-          <li key={i}>
-            <span className="text-foreground">{q.question}</span>
-            {q.why && <span className="block text-xs text-muted-foreground">{q.why}</span>}
-          </li>
-        ))}
-      </ol>
-      <div className="text-xs text-muted-foreground">
-        <FormattedMessage
-          id="spec.questions.hint"
-          defaultMessage="Answer in the chat, or here — numbered to match."
-        />
-      </div>
-      <Textarea
-        value={answers}
-        onChange={(e) => setAnswers(e.target.value)}
-        placeholder={intl.formatMessage({ id: 'spec.questions.placeholder', defaultMessage: '1. …' })}
-        className="min-h-20 text-sm"
-      />
-      <div className="flex justify-end">
-        <Button
-          size="sm"
-          variant="secondary"
-          className={btn}
-          disabled={busy || !answers.trim()}
-          onClick={() => void onSend(answers.trim()).then(() => setAnswers(''))}
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-          <FormattedMessage id="spec.questions.send" defaultMessage="Send answers" />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 /** Markdown look for design documents — the same reading rhythm as the rest of the task page. */
 export const SPEC_MARKDOWN_CLASS = cn(
   'text-[13px] text-foreground',
@@ -945,18 +238,13 @@ function ticketStateLabel(intl: IntlShape, state: SpecTicketState): string {
 
 /**
  * Where one ticket stands in the build: state, who builds and reviews it, rework
- * so far, and why it is stuck. A stuck ticket is moved on by a person in its own
- * session: once they get its implementer to hand it in, review picks it up again
- * with its rounds reset — so the way out is a link to that session.
+ * so far, and why it was stuck.
  */
 export function TicketBuildLine({
   build,
-  spec,
   onOpenSession,
 }: {
   build: SpecTicketBuild
-  /** Offers switching its implementer or reviewer while it is not merged. */
-  spec?: SpecView
   onOpenSession?: () => void
 }) {
   const intl = useIntl()
@@ -978,15 +266,12 @@ export function TicketBuildLine({
             />
           </span>
         )}
-        {((onOpenSession && build.state !== 'waiting') || (spec && build.state !== 'merged')) && (
+        {onOpenSession && build.state !== 'waiting' && (
           <div className="flex flex-wrap items-center gap-2">
-            {onOpenSession && build.state !== 'waiting' && (
-              <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-1.5 text-xs" onClick={onOpenSession}>
-                <ExternalLink className="h-3.5 w-3.5" />
-                <FormattedMessage id="spec.ticket.openSession" defaultMessage="Open its session" />
-              </Button>
-            )}
-            {spec && build.state !== 'merged' && <SpecSwitchButton spec={spec} ticketKey={build.key} compact />}
+            <Button size="sm" variant="ghost" className="h-7 gap-1.5 px-1.5 text-xs" onClick={onOpenSession}>
+              <ExternalLink className="h-3.5 w-3.5" />
+              <FormattedMessage id="spec.ticket.openSession" defaultMessage="Open its session" />
+            </Button>
           </div>
         )}
       </div>
@@ -995,20 +280,6 @@ export function TicketBuildLine({
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{build.blockedReason}</span>
         </div>
-      )}
-      {build.state === 'blocked' && build.coordinator === 'asked' && (
-        <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
-          <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <FormattedMessage id="spec.ticket.coordinatorAsked" defaultMessage="The coordinator is looking at it." />
-        </div>
-      )}
-      {build.state === 'blocked' && (
-        <p className="text-xs text-muted-foreground">
-          <FormattedMessage
-            id="spec.ticket.blockedHint"
-            defaultMessage="Get its agent moving there, or switch it to another agent; once it hands the ticket in, review picks it up again."
-          />
-        </p>
       )}
     </div>
   )
@@ -1035,47 +306,6 @@ export function SpecCoordinatorLine({ spec }: { spec: SpecView }) {
         </span>
       )}
 
-    </div>
-  )
-}
-
-/**
- * What a gate asks the user to sign, in one line, for the chat card — where on a
- * phone the user decides without the task page's tabs: the tickets the design
- * splits into at gate 1; at gate 2, what the review left open and what the
- * change will record.
- */
-export function SpecGateSummary({ spec }: { spec: SpecView }) {
-  const stage = spec.run.stage
-  if (stage === 'awaiting_design' && spec.tickets) {
-    return (
-      <div className="text-xs text-muted-foreground">
-        <FormattedMessage
-          id="spec.gate.design"
-          defaultMessage="{count, plural, one {Splits into # ticket} other {Splits into # tickets}}"
-          values={{ count: spec.tickets.length }}
-        />
-      </div>
-    )
-  }
-  if (stage !== 'awaiting_signoff' || !spec.reviewSummary) return null
-  const r = spec.reviewSummary
-  return (
-    <div className="space-y-0.5 text-xs text-muted-foreground">
-      <div className="flex flex-wrap gap-x-1.5">
-        <span className={cn(r.actOn > 0 && 'text-status-error')}>
-          <FormattedMessage id="spec.gate.actOn" defaultMessage="{count} to act on" values={{ count: r.actOn }} />
-        </span>
-        <span>·</span>
-        <span className={cn(r.fail > 0 && 'text-status-error')}>
-          <FormattedMessage id="spec.gate.failing" defaultMessage="{count} failing" values={{ count: r.fail }} />
-        </span>
-        <span>·</span>
-        <span className={cn(r.notRun > 0 && 'text-status-warn')}>
-          <FormattedMessage id="spec.gate.notRun" defaultMessage="{count} not verified" values={{ count: r.notRun }} />
-        </span>
-      </div>
-      {r.summary && <div className="line-clamp-3 text-foreground/80">{fileCitationsToText(r.summary)}</div>}
     </div>
   )
 }
@@ -1131,23 +361,23 @@ export function specCardBadgeShown(task: SpecCardTask): boolean {
   return !(task.specStage === 'building' && !task.specProgress)
 }
 
-export function SpecCardBadge({ task, className, strip = false }: {
+export function SpecCardBadge({ task, className, bare = false }: {
   task: SpecCardTask
   className?: string
   /**
-   * A full-width line under the card title, shaped like the Running line
-   * (`TaskExecutionIndicator`) that it stands in for. Off: a small inline chip (list rows).
+   * Bare coloured text in a board card's top row, like the Running mark
+   * (`TaskExecutionIndicator`) that it stands in for. Off: a small tinted chip (list rows).
    */
-  strip?: boolean
+  bare?: boolean
 }) {
   const intl = useIntl()
-  const shape = strip
-    ? 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-[11px]'
+  const shape = bare
+    ? 'inline-flex min-w-0 items-center gap-1 bg-transparent text-[11px]'
     : 'inline-flex items-center gap-1 whitespace-nowrap rounded px-1 text-[10px] font-medium'
   if (specCardBlocked(task)) {
     return (
-      <span className={cn(shape, 'bg-status-error/10 text-status-error', className)}>
-        <AlertCircle className={strip ? 'h-3 w-3 shrink-0' : 'h-2.5 w-2.5'} aria-hidden />
+      <span className={cn('bg-status-error/10 text-status-error', shape, className)}>
+        <AlertCircle className={bare ? 'h-3 w-3 shrink-0' : 'h-2.5 w-2.5'} aria-hidden />
         <FormattedMessage id="spec.card.blocked" defaultMessage="Blocked" />
       </span>
     )
@@ -1156,10 +386,10 @@ export function SpecCardBadge({ task, className, strip = false }: {
   const progress =
     task.specStage === 'building' && task.specProgress ? ` ${task.specProgress.merged}/${task.specProgress.total}` : ''
   return (
-    <span className={cn(shape, 'tabular-nums', STAGE_TONE[task.specStage], className)}>
-      {isTaskRunning(task) && <RunningBars small={!strip} />}
-      {strip && !isTaskRunning(task) && task.specStage === 'failed' && <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />}
-      <span className={strip ? 'truncate' : undefined}>{stageLabel(intl, task.specStage)}{progress}</span>
+    <span className={cn(STAGE_TONE[task.specStage], shape, 'tabular-nums', className)}>
+      {isTaskRunning(task) && <RunningBars small />}
+      {bare && !isTaskRunning(task) && task.specStage === 'failed' && <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />}
+      <span className={bare ? 'truncate' : undefined} title={bare ? stageLabel(intl, task.specStage) + progress : undefined}>{stageLabel(intl, task.specStage)}{progress}</span>
     </span>
   )
 }

@@ -238,8 +238,7 @@ object SheetUi {
         if (drawable != null) {
             val image = ImageView(context).apply {
                 setImageResource(drawable)
-                // The two-tone opencode mark carries its own colours; every
-                // other logo is a template glyph that takes the text colour.
+                // Black marks are template glyphs that take the text colour.
                 if (ProviderLogos.isTemplate(logo)) {
                     imageTintList = ColorStateList.valueOf(context.color(R.attr.operonForeground))
                 }

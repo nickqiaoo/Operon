@@ -27,6 +27,7 @@ export type PrivilegedMethod =
   | "nativePipe.write" // params {connectionId, dataBase64}
   | "nativePipe.close" // params {connectionId}
   | "launchServices.openApplication" // params {target}
+  | "userInput" // params {pid} -> UserInput
   | "createElicitation" // params {message, meta} → {action, content?, _meta?}
   | "setResponseMeta" // params {meta}
   | "emitImage" // params {mimeType?, dataBase64?, url?}
@@ -38,6 +39,15 @@ export type PrivilegedMethod =
   | "config.read" // params {cwd, includeLayers} -> user config (permissions profile)
   | "config.readToml" // params {path} -> the parsed object; path is relative to the root
   | "config.writeToml"; // params {path, value}
+
+/** What the person at the machine did lately, as opposed to what an agent did.
+ *  Times are `Date.now()` values. Empty where the host cannot tell. */
+export interface UserInput {
+  /** Their last click, key press or scroll in the app that was asked about. */
+  lastInputAt?: number;
+  /** Their last press of Escape in each app, by pid. */
+  escapes?: Array<{ pid: number; at: number }>;
+}
 
 /** An image from `nodeRepl.emitImage(...)`, normalised for transport between
  *  kernel and host. */
@@ -110,6 +120,18 @@ export interface HostExec {
 }
 
 /**
+ * host to kernel: stop what a context has been running, because its turn was
+ * stopped or is over. The code cannot be interrupted, but it can do nothing
+ * outside the kernel any more: every request made by an execution up to and
+ * including `through` fails. Variables stay, and later executions are unaffected.
+ */
+export interface HostStop {
+  kind: "stop";
+  ctx: string;
+  through: number;
+}
+
+/**
  * host to kernel: answer with `pong`. The kernel runs every conversation on one
  * thread, so one that never yields leaves this unanswered, which is how the host
  * finds out.
@@ -137,6 +159,7 @@ export type HostToKernel =
   | HostResponse
   | HostEvent
   | HostExec
+  | HostStop
   | HostPing
   | HostSetRequestMeta
   | HostCreateContext
@@ -182,6 +205,9 @@ export function resolveCodexSessionId(meta: CodexTurnMetadata | undefined): stri
   if (meta?.thread_source === "subagent" && typeof meta.thread_id === "string") return meta.thread_id;
   return typeof meta?.session_id === "string" ? meta.session_id : undefined;
 }
+
+export const STOPPED_MESSAGE =
+  "This turn was stopped or is over, so its code was stopped too. Variables are kept.";
 
 /** Initial configuration the host passes through env when bootstrapping the kernel. */
 export interface KernelInit {

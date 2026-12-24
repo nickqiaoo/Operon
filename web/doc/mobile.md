@@ -33,7 +33,7 @@ The phone layout has five tabs: **Focus**, **Chats**, **Projects**, **Bots**, an
 - **Bots** — pinned and all Bots; open a private chat, Activity or Details.
 - **Board** — tasks and Channels.
 
-Native apps can receive push notifications for work that needs attention when allowed.
+Allow [push notifications](notifications) to hear about unread chat replies, approvals and questions when you're away from your computer.
 
 ## End-to-end encryption
 

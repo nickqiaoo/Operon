@@ -9,7 +9,7 @@ import type {
 import { createRuntimeContext } from '../../context.js';
 
 const ctx = createRuntimeContext({ resolveBinary: () => '/mock/claude' });
-import { ClaudeRuntimeSession } from './session.js';
+import { ClaudeRuntimeSession, toolHooks } from './session.js';
 import { SIDE_CHAT_BOUNDARY_PROMPT } from '../../side-chat-prompt.js';
 
 const sdkMock = vi.hoisted(() => ({
@@ -560,5 +560,83 @@ describe('Claude native followup stream', () => {
     expect((await next).filter((p) => p.type === 'finish')).toHaveLength(1)
     expect(sdkMock.query).toHaveBeenCalledTimes(1)
     await session.close()
+  })
+})
+
+it('reports each tool call before and after it runs', async () => {
+  const hook = { before: vi.fn(async () => {}), after: vi.fn() };
+  const hooks = toolHooks(hook)!;
+  const base = { session_id: 's', transcript_path: '', cwd: '/w', tool_name: 'Bash', tool_input: { command: 'ls' }, tool_use_id: 't1' };
+  const signal = new AbortController().signal;
+  expect(await hooks.PreToolUse![0].hooks[0]({ ...base, hook_event_name: 'PreToolUse' }, 't1', { signal })).toEqual({});
+  expect(hook.before).toHaveBeenCalledWith({ id: 't1', name: 'Bash', input: { command: 'ls' } });
+  await hooks.PostToolUse![0].hooks[0]({ ...base, hook_event_name: 'PostToolUse', tool_response: { stdout: 'x' } }, 't1', { signal });
+  expect(hook.after).toHaveBeenCalledWith('t1', { stdout: 'x' });
+});
+
+describe('a steer the CLI has not read yet', () => {
+  const interrupted = { ...resultMessage, subtype: 'error_during_execution' } as unknown as SDKMessage
+  /** One turn that stays busy until `end`, then plays `after(steer)`. */
+  async function busyTurn(after: (steer: SDKUserMessage) => SDKMessage[]) {
+    let end!: () => void, started!: () => void
+    const ended = new Promise<void>((r) => { end = r })
+    const first = new Promise<void>((r) => { started = r })
+    const cancelAsyncMessage = vi.fn(async (_uuid: string) => true)
+    const sendQueuedNow = vi.fn(async (_uuid: string) => 'stopped')
+    const inputs: SDKUserMessage[] = []
+    sdkMock.query.mockImplementation(({ prompt }: { prompt: AsyncIterable<SDKUserMessage> }) => ({
+      async *[Symbol.asyncIterator]() {
+        const reader = prompt[Symbol.asyncIterator]()
+        inputs.push((await reader.next()).value)
+        started()
+        await ended
+        inputs.push((await reader.next()).value)
+        yield* after(inputs[1])
+        await reader.next()
+      },
+      initializationResult: vi.fn().mockResolvedValue({}),
+      mcpServerStatus: vi.fn().mockResolvedValue([]),
+      interrupt: vi.fn().mockResolvedValue(undefined),
+      cancelAsyncMessage, sendQueuedNow,
+    }) as unknown as Query)
+    const session = new ClaudeRuntimeSession({ cwd: '/workspace' }, ctx)
+    const parts: import('../../types.js').RuntimeStreamPart[] = []
+    const run = (async () => { for await (const p of session.send('first')) parts.push(p) })()
+    await first
+    await session.steer('look here', { id: 'steer-1' })
+    return { session, parts, run, end, cancelAsyncMessage, sendQueuedNow }
+  }
+  const echo = (steer: SDKUserMessage) => ({ ...steer, isReplay: true }) as unknown as SDKMessage
+
+  it('can be withdrawn by the id it was sent with, unless the CLI already has it', async () => {
+    const turn = await busyTurn(() => [resultMessage])
+    turn.cancelAsyncMessage.mockResolvedValueOnce(false)
+    expect(await turn.session.withdrawSteer('steer-1')).toBe(false)
+    expect(await turn.session.withdrawSteer('steer-1')).toBe(true)
+    expect(turn.cancelAsyncMessage.mock.calls[0][0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(await turn.session.withdrawSteer('steer-1')).toBe(false)
+    expect(turn.cancelAsyncMessage).toHaveBeenCalledTimes(2)
+    turn.end(); await turn.run; await turn.session.close()
+  })
+
+  it('is answered in the same stream when sent now, although the interrupted turn ends with its own result', async () => {
+    const turn = await busyTurn((steer) => [interrupted, echo(steer), resultMessage])
+    expect(await turn.session.sendSteerNow('steer-1')).toBe(true)
+    expect(await turn.session.withdrawSteer('steer-1')).toBe(false)
+    turn.end(); await turn.run
+    expect(turn.sendQueuedNow).toHaveBeenCalledTimes(1)
+    expect(turn.parts).toContainEqual({ type: 'injected-input', id: 'steer-1', text: 'look here' })
+    expect(turn.parts.filter((p) => p.type === 'finish')).toEqual([expect.objectContaining({ finishReason: 'stop' })])
+    expect(await turn.session.sendSteerNow('steer-1')).toBe(false)
+    await turn.session.close()
+  })
+
+  it('does not hold the stream open when the request fails', async () => {
+    const turn = await busyTurn(() => [resultMessage])
+    turn.sendQueuedNow.mockRejectedValueOnce(new Error('closed'))
+    await expect(turn.session.sendSteerNow('steer-1')).rejects.toThrow('closed')
+    turn.end(); await turn.run
+    expect(turn.parts.filter((p) => p.type === 'finish')).toHaveLength(1)
+    await turn.session.close()
   })
 })

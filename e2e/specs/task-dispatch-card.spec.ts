@@ -68,11 +68,18 @@ test('a task created in chat is dispatched from its card', async ({ page }, test
   await expect(dispatch).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('1-card.png') })
 
+  // Who runs it is always confirmed in the same form.
   await dispatch.click()
-  const builder = page.getByRole('menuitem', { name: /@builder/ })
-  await expect(builder).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('2-picker.png') })
-  await builder.click()
+  const dialog = page.getByTestId('dispatch-task-dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  expect((await readTask(page, task.id)).status).toBe('todo')
+  await dispatch.click()
+  await dialog.getByRole('combobox', { name: 'Runs with' }).click()
+  await page.getByRole('option', { name: 'builder' }).click()
+  await page.screenshot({ path: testInfo.outputPath('2-form.png') })
+  await dialog.getByTestId('dispatch-task-submit').click()
+  await expect(dialog).toBeHidden()
 
   // The server, not just the card: assigned, moved on, and a worktree session started.
   await expect.poll(async () => (await readTask(page, task.id)).status).toBe('in_progress')

@@ -96,10 +96,12 @@ export type McpServerEntry = McpStdioEntry | McpHttpEntry | McpSseEntry
 
 /** Why a rewind left a file alone. See the server's `RewindSkipReason`. */
 export type RewindSkipReason =
-  /** Its content changed after this chat last wrote it. */
+  /** Someone else has since changed the same lines. */
   | 'modified-by-others'
-  /** Another chat wrote to the workspace during the turn that produced it. */
+  /** Another chat was running a command when it changed, so it may be theirs. */
   | 'concurrent-turn'
+  /** Only a process this chat left running was active when it changed. */
+  | 'background'
   /** Its turn never recorded an end snapshot, so its changes cannot be bounded. */
   | 'unbounded-turn'
 
@@ -107,6 +109,16 @@ export interface RewindSkippedFile {
   /** Project-relative path. */
   path: string
   reason: RewindSkipReason
+}
+
+/** A file version a rewind wrote over, or wrote; null = no such file. Opaque to the client. */
+type RewindFileState = { blob: string; mode: string } | null
+
+/** What a rewind wrote to one file, handed back to undo it. */
+export interface RewindWrite {
+  path: string
+  before: RewindFileState
+  after: RewindFileState
 }
 
 
@@ -410,6 +422,8 @@ export function createApi(transport: ApiTransport) {
       coordinatorMemory: (chatId: number, topic?: string) => get<CoordinatorMemory>(`/coordinators/${chatId}/memory${topic ? '?topic=' + encodeURIComponent(topic) : ''}`),
       saveCoordinatorMemory: (chatId: number, input: CoordinatorMemory, topic?: string) =>
         post<CoordinatorMemory>(`/coordinators/${chatId}/memory${topic ? '?topic=' + encodeURIComponent(topic) : ''}`, input),
+      projectRules: (chatId: number) => get<CoordinatorMemory>(`/coordinators/${chatId}/rules`),
+      saveProjectRules: (chatId: number, input: CoordinatorMemory) => post<CoordinatorMemory>(`/coordinators/${chatId}/rules`, input),
       botOutputs: (chatId: number) => get<{ dir: string; files: import("@shared/assistant").AssistantWorkspaceFile[] }>(`/coordinators/${chatId}/outputs`),
       botSoul: (chatId: number) => get<CoordinatorMemory>(`/coordinators/${chatId}/soul`),
       saveBotSoul: (chatId: number, input: CoordinatorMemory) => post<CoordinatorMemory>(`/coordinators/${chatId}/soul`, input),
@@ -588,6 +602,9 @@ export function createApi(transport: ApiTransport) {
         softPost<{ success: boolean; originalMessageCount?: number; newMessageCount?: number; error?: string }>('/ai/compact', payload),
       aiInject: (payload: { chatId: number; content: string; turnMessageId?: string; messageId?: string; files?: FileUIPart[] }) =>
         softPost<{ success: boolean; delivery?: 'accepted' | 'not-sent' | 'unknown'; error?: string; message?: UIMessage }>('/ai/inject', payload),
+      /** A steer the agent has not read yet. `done: false` without an error: it just did. */
+      aiControlSteer: (action: 'withdraw' | 'send-now', payload: { chatId: number; messageId: string }) =>
+        softPost<{ success: boolean; done?: boolean; error?: string }>(`/ai/inject/${action}`, payload),
       aiSessionCleanup: (chatId: number) =>
         post<{ success: boolean }>('/ai/session/cleanup', { chatId }),
       getProviders: () =>
@@ -605,11 +622,17 @@ export function createApi(transport: ApiTransport) {
           message?: string
           filesChanged?: string[]
           skipped?: RewindSkippedFile[]
+          /** Absent from servers that only take the backup back. */
+          written?: RewindWrite[]
           backupSnapshotId?: string
         }>('/ai/rewind', { chatId, messageUid, cwd, force }),
-      /** `files` are the paths the rewind reported changing, so other chats' edits stay put. */
-      aiUndoRewind: (backupSnapshotId: string, cwd: string, files?: string[]) =>
-        post<{ success: boolean; message?: string }>('/ai/undo-rewind', { backupSnapshotId, cwd, files }),
+      /**
+       * Put back what a rewind took away. `skipped` lists files edited since in the
+       * same place, which were left alone. The backup and `files` (the paths the
+       * rewind changed) are for servers that predate `written`.
+       */
+      aiUndoRewind: (input: { chatId: number; cwd: string; written?: RewindWrite[]; backupSnapshotId: string; files: string[] }) =>
+        post<{ success: boolean; message?: string; skipped?: string[] }>('/ai/undo-rewind', input),
       aiGetCheckpoints: (chatId: number) =>
         get<{ checkpoints: Record<string, { snapshotId: string; createdAt: number }> }>(`/ai/checkpoints/${chatId}`),
       aiGetTurnDiffs: (chatId: number, cwd: string) =>
@@ -617,8 +640,9 @@ export function createApi(transport: ApiTransport) {
           turns: Array<{
             messageUid: string
             snapshotId: string
-            files: Array<{ path: string; status: string; additions: number; deletions: number }>
-            /** Another chat wrote to the workspace during this turn; `files` may include its edits. */
+            /** `uncertain`: the change may not be this chat's. */
+            files: Array<{ path: string; status: string; additions: number; deletions: number; uncertain?: boolean }>
+            /** Some of `files` may not be this chat's. */
             overlapped?: boolean
           }>
         }>(`/ai/turn-diffs/${chatId}?cwd=${encodeURIComponent(cwd)}`),
@@ -942,7 +966,7 @@ export function createApi(transport: ApiTransport) {
           | { error: string }
         >(`/admin/im/telegram/quick-setup/recheck/${providerId}`, {}),
       // ---- Browser Use: remembered browser approvals for agents. Stored under
-      //      ~/.operon/browser/, the same file operonrepl reads. ----
+      //      ~/.operon/browser/, the same file operon_cua_repl reads. ----
       browserUseGetApprovals: () =>
         get<{
           allowed: string[]
@@ -955,7 +979,7 @@ export function createApi(transport: ApiTransport) {
           rememberedFromConversations: number
           fullCdpAccess: boolean
           configPath: string
-          /** Master switch: off means neither the skill nor the operonrepl MCP is injected. */
+          /** Master switch: off means neither the skill nor the operon_cua_repl MCP is injected. */
           enabled: boolean
         }>('/browser-use/approvals'),
       browserUseSetEnabled: (enabled: boolean) =>
@@ -990,6 +1014,9 @@ export function createApi(transport: ApiTransport) {
           capabilities: { id: ComputerUseCapability; approved: boolean }[]
           conversationsWithApprovals: number
         }>('/computer-use/approvals'),
+      /** Name and icon of an app an agent used; `app` is null when it is not installed there. */
+      computerUseAppIcon: (app: string) =>
+        get<{ app: { name: string; icon: string } | null }>(`/computer-use/app-icon?app=${encodeURIComponent(app)}`),
       computerUseListApps: () =>
         get<{ apps: { bundleId: string; name: string; running: boolean }[] }>('/computer-use/apps'),
       computerUseSetAppRule: (app: string, rule: 'allow' | 'block' | null) =>
@@ -1350,19 +1377,7 @@ export function createApi(transport: ApiTransport) {
       inboxSetViewing: httpClient.inboxSetViewing,
       // --- OperonSpec ---
       specGet: httpClient.specGet,
-      specApprove: httpClient.specApprove,
-      specReapprove: httpClient.specReapprove,
-      specRequestChanges: httpClient.specRequestChanges,
-      specAnswer: httpClient.specAnswer,
-      specResume: httpClient.specResume,
-      specSignOff: httpClient.specSignOff,
       specStop: httpClient.specStop,
-      specSwitch: httpClient.specSwitch,
-      specAcceptProposal: httpClient.specAcceptProposal,
-      specDismissProposal: httpClient.specDismissProposal,
-      specListByChat: httpClient.specListByChat,
-      specGetRoleSettings: httpClient.specGetRoleSettings,
-      specSaveRoleSettings: httpClient.specSaveRoleSettings,
       taskLabelList: httpClient.taskLabelList,
       taskLabelCreate: httpClient.taskLabelCreate,
       agentStop: httpClient.agentStop,

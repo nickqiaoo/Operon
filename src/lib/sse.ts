@@ -19,6 +19,7 @@
  */
 
 import { apiAuthHeaders } from './api-client.js'
+import { onAppForeground } from './app-foreground.js'
 
 const INITIAL_RETRY_MS = 1_000
 const DEFAULT_MAX_RETRY_MS = 30_000
@@ -223,18 +224,9 @@ export function subscribeSse<T>({
     void run()
   }
 
-  let hiddenAt: number | null = null
-  const onVisibility = () => {
-    if (document.visibilityState === 'hidden') {
-      hiddenAt = Date.now()
-      return
-    }
-    const away = hiddenAt == null ? 0 : Date.now() - hiddenAt
-    hiddenAt = null
+  const stopForeground = onAppForeground(away => {
     if (away >= HIDDEN_RECONNECT_MS) reconnectNow()
-  }
-  const watchesVisibility = typeof document !== 'undefined'
-  if (watchesVisibility) document.addEventListener('visibilitychange', onVisibility)
+  })
   if (__APP_NATIVE__) window.addEventListener('operon:network-change', reconnectNow)
 
   void run()
@@ -245,7 +237,7 @@ export function subscribeSse<T>({
       if (retryTimer != null) clearTimeout(retryTimer)
       retryTimer = null
       detachOnline()
-      if (watchesVisibility) document.removeEventListener('visibilitychange', onVisibility)
+      stopForeground()
       if (__APP_NATIVE__) window.removeEventListener('operon:network-change', reconnectNow)
       ac.abort()
     },

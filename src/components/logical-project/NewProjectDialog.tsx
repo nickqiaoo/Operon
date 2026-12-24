@@ -1,4 +1,5 @@
-import { FIELD_LABEL, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
+import { FieldPanel } from "@/components/ui/field"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 import { useCallback, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Loader2 } from "lucide-react"
@@ -14,7 +15,6 @@ import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
 import { coordinatorErrorMessage, storeLogicalProject } from "@/lib/coordinator-queries"
 import { moveChatOutOfWorkbench } from "@/lib/coordinator-navigation"
 import { useNavigationStore } from "@/stores/navigation-store"
-import { cn } from "@/lib/utils"
 import type { ResourceRef } from "@shared/coordinators"
 import { RepositoryPicker } from "./RepositoryPicker"
 
@@ -103,7 +103,7 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
       <form className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-1" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         <div className="space-y-1.5">
           <label htmlFor="new-project-name" className={FIELD_LABEL}><FormattedMessage id="project.form.name" defaultMessage="Name" /></label>
-          <Input id="new-project-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} className={cn(FIELD_SURFACE, "h-8")}
+          <Input id="new-project-name" autoFocus value={name} onChange={(e) => setName(e.target.value)}
             placeholder={intl.formatMessage({ id: "project.form.namePlaceholder", defaultMessage: "e.g. Operon" })} />
         </div>
         <div className="space-y-1.5">
@@ -112,8 +112,8 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
             <span className="text-[11px] text-muted-foreground/70"><FormattedMessage id="common.optional" defaultMessage="Optional" /></span>
           </div>
           <Textarea id="new-project-instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3}
-            className={cn(FIELD_TEXTAREA, "min-h-20")}
-            placeholder={intl.formatMessage({ id: "project.form.instructionsPlaceholder", defaultMessage: "What this project is about and how work should be done." })} />
+            className="min-h-20"
+            placeholder={intl.formatMessage({ id: "project.form.instructionsPlaceholder", defaultMessage: "What this project is about and how the project chat should run it." })} />
         </div>
         {!fromChat && (
           <>
@@ -121,10 +121,9 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
               <span className={FIELD_LABEL}><FormattedMessage id="project.form.repositories" defaultMessage="Repositories" /></span>
               <RepositoryPicker value={repositories} onChange={setRepositories} />
             </div>
-            <div className="space-y-1.5">
-              <span className={FIELD_LABEL}><FormattedMessage id="project.form.agentModel" defaultMessage="Agent / Model" /></span>
+            <FieldPanel>
               <AgentModelPicker value={agent} onChange={onAgentChange} />
-            </div>
+            </FieldPanel>
           </>
         )}
         <button type="submit" hidden />

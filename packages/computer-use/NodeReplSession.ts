@@ -1,4 +1,4 @@
-import { NodeReplHost, NodeReplTimeoutError, type NodeReplContextHandlers } from "./NodeReplHost.ts";
+import { NodeReplHost, NodeReplStoppedError, NodeReplTimeoutError, type NodeReplContextHandlers } from "./NodeReplHost.ts";
 import { randomUUID } from "node:crypto";
 import type { ComputerUseIntegration } from "./integration.ts";
 import type { CodexTurnMetadata, EmittedImage } from "./ipc.ts";
@@ -69,7 +69,7 @@ export interface NodeReplRunResult {
 }
 
 /**
- * One persistent operonrepl session, corresponding to a single task or
+ * One persistent operon_cua_repl session, corresponding to a single task or
  * conversation.
  *
  * The same kernel keeps `globalThis` across calls, so globals and variables
@@ -91,6 +91,9 @@ export class NodeReplSession {
   /** Per-kernel, not per-session: `reset()` drops the kernel, so the banner has
    *  to run again against the new one. */
   private bannerExecuted = false;
+  /** How often `stop()` was called. A `run` that has not reached the kernel yet
+   *  is stopped by noticing that this changed. */
+  private stops = 0;
 
   private readonly opts: NodeReplSessionOptions;
 
@@ -171,9 +174,11 @@ export class NodeReplSession {
     turnMetadata?: CodexTurnMetadata,
     options: { timeoutMs?: number } = {},
   ): Promise<NodeReplRunResult> {
+    const stops = this.stops;
     const host = await this.ensureHost();
     if (turnMetadata) host.setTurnMetadata(this.ctx, turnMetadata, this.opts.requestMeta);
     const bannerOutput = await this.ensureBanner(host);
+    if (this.stops !== stops) throw new NodeReplStoppedError();
     this.output = "";
     this.images = [];
     let result: unknown;
@@ -214,9 +219,21 @@ export class NodeReplSession {
     try {
       await host.exec(this.ctx, banner);
     } catch (e) {
-      return `operonrepl runtime setup failed: ${e instanceof Error ? e.message : String(e)}\n`;
+      if (e instanceof NodeReplStoppedError) {
+        // Cut short, so it has to run again.
+        this.bannerExecuted = false;
+        throw e;
+      }
+      return `operon_cua_repl runtime setup failed: ${e instanceof Error ? e.message : String(e)}\n`;
     }
     return this.output;
+  }
+
+  /** Stop the code this session is running, because its turn was stopped or is
+   *  over. Variables stay. See `NodeReplHost.stop`. */
+  stop(): void {
+    this.stops += 1;
+    this.host?.stop(this.ctx);
   }
 
   /**

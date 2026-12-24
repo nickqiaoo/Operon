@@ -6,9 +6,10 @@ import { getRuntime, getSessionManager, getChatStorage, getProjectStorage } from
 import { runSessionControl, supportsSessionControl } from './session-control.js'
 import { createSteerUserMessage } from './helpers.js'
 import { notifyTypedInput, pendingVoiceSave, withVoiceBackground } from '../voice/background.js'
-import { persistInjectedUserMessage } from './persistence.js'
+import { persistInjectedUserMessage, removeInjectedUserMessage } from './persistence.js'
 import { latestUserInput, normalizeUiMessagesFileAttachments } from './message-utils.js'
 import { isAgentOwnedChat } from '../channel/agent-orchestrator.js'
+import { resumeThread } from '../coordinator/thread-peers.js'
 import { RuntimeInjectionUnavailableError, type AgentInput, type InputDeliveryReceipt } from '@operon/agent-runtime'
 import type { AccountRateLimitsReadResult } from '@operon/agent-runtime/codex'
 import type { AcpAccountUsage } from '@operon/agent-runtime/acp'
@@ -167,6 +168,7 @@ export async function injectIntoChat(
     }
     accepted = true
     clearTurnAssignment(chatId)
+    resumeThread(getChatStorage()?.coordinators, chatId, options?.message ?? base)
     background?.accepted?.()
     const generated = { ...base, metadata: { ...(base.metadata as Record<string, unknown> | undefined), deliveryMode: mode } }
     const steerMessage = options?.message
@@ -183,6 +185,33 @@ export async function injectIntoChat(
     console.error(`[AI] Inject failed for chat ${chatId}:`, error)
     return { success: false, delivery: accepted ? 'accepted' :
       error instanceof RuntimeInjectionUnavailableError ? 'not-sent' : 'unknown', error: message }
+  }
+}
+
+/** `done: false` without an error: the agent had already read the message. */
+export type SteerControlResult = { success: true; done: boolean } | { success: false; error: string }
+
+/**
+ * Act on a steer the agent has not read yet: take it back, or interrupt the
+ * agent so it reads it now. Passed straight to the provider; one that has no such
+ * operation does not offer it (`features.steerWithdraw` / `features.steerSendNow`).
+ */
+export async function controlSteer(
+  chatId: number,
+  messageId: string,
+  action: 'withdraw' | 'send-now',
+): Promise<SteerControlResult> {
+  const runtime = getSessionManager().get(chatId)?.runtime
+  if (!runtime) return { success: false, error: 'Session not found' }
+  const control = action === 'withdraw' ? runtime.withdrawSteer : runtime.sendSteerNow
+  if (!control) return { success: false, error: 'Current provider does not support this' }
+  try {
+    const done = await control.call(runtime, messageId)
+    if (done && action === 'withdraw') removeInjectedUserMessage(chatId, messageId)
+    return { success: true, done }
+  } catch (error) {
+    console.error(`[AI] Steer ${action} failed for chat ${chatId}:`, error)
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to update the message' }
   }
 }
 

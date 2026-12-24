@@ -5,7 +5,9 @@ import { cn } from '@/lib/utils'
 import type { TaskListItem } from '@/types/task'
 import type { Agent } from '@/types/channel'
 
-export function isTaskRunning(task: Pick<TaskListItem, 'status' | 'archivedAt' | 'executionStatus'>): boolean {
+export function isTaskRunning(task: Pick<TaskListItem, 'status' | 'archivedAt' | 'executionStatus' | 'specStage'>): boolean {
+  // Blocked on the person its turn is still open, but nothing is running. A Spec's tickets go on meanwhile.
+  if (task.status === 'needs_input' && task.specStage == null) return false
   return task.executionStatus === 'active' && task.archivedAt == null && task.status !== 'done' && task.status !== 'cancelled'
 }
 
@@ -28,19 +30,24 @@ export function RunningBars({ small = false }: { small?: boolean }) {
  * Driven by the task's binding, never another task using the same agent.
  * A spec task shows its running state on its stage badge instead (`SpecCardBadge`).
  */
-export function TaskExecutionIndicator({ task, className }: { task: TaskListItem; className?: string }) {
+export function TaskExecutionIndicator({ task, className, bare = false }: {
+  task: TaskListItem
+  className?: string
+  /** Text only, for a board card's top row: the avatar beside it already says who. */
+  bare?: boolean
+}) {
   if (!isTaskRunning(task)) return null
-  const agent = task.executionAgent
+  const agent = bare ? null : task.executionAgent
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-2 rounded-md bg-status-info/8 px-2 py-1 text-[11px] text-status-info', className)}>
-      <RunningBars />
-      {agent && <ProviderLabel id={agent.provider} size={12} />}
+    <span className={cn('inline-flex min-w-0 items-center gap-2 rounded-md bg-status-info/8 px-2 py-1 text-[11px] text-status-info', bare && 'gap-1 bg-transparent p-0', className)}>
+      <RunningBars small={bare} />
+      {agent && <ProviderLabel id={agent.provider} size={12} className="phone:sr-only" />}
       <span className="shrink-0"><FormattedMessage id="task.execution.running" defaultMessage="Running" /></span>
     </span>
   )
 }
 
-/** Includes hidden Spec agents; the dot describes this task's own execution. */
+/** Who works on the card: its Bot, or the agent of the conversation it was dispatched to. Includes hidden Spec agents; the dot describes this task's own execution. */
 export function TaskAssigneeAvatar({
   task,
   agents,
@@ -53,12 +60,31 @@ export function TaskAssigneeAvatar({
 }) {
   const bot = agents.find(a => a.id === task.assignedAgentId)
   const agent = bot ?? (task.assignedAgent?.id === task.assignedAgentId ? task.assignedAgent : null)
-  if (!agent) return <span className="size-5 shrink-0 rounded-full border border-dashed border-muted-foreground/40" title="Unassigned" />
+  if (!agent && task.conversation) {
+    return (
+      <span className="relative inline-flex shrink-0" title={task.executionAgent?.name}>
+        <AgentAvatar provider={task.conversation.providerId} size="sm" />
+        {showRunning && isTaskRunning(task) && <RunningDot />}
+      </span>
+    )
+  }
+  if (!agent) {
+    // The same 24px box as a real avatar, so rows and cards line up either way.
+    return (
+      <span className="grid size-6 shrink-0 place-items-center" title="Unassigned">
+        <span className="size-5 rounded-full border border-dashed border-muted-foreground/40" />
+      </span>
+    )
+  }
   const running = showRunning && isTaskRunning(task) && task.executionAgent?.id === agent.id
   return (
     <span className="relative inline-flex shrink-0" title={agent.name}>
       <AgentAvatar agent={bot} provider={agent.provider} size="sm" />
-      {running && <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-status-info ring-2 ring-background motion-safe:animate-pulse" />}
+      {running && <RunningDot />}
     </span>
   )
+}
+
+function RunningDot() {
+  return <span className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full bg-status-info ring-2 ring-background motion-safe:animate-pulse" />
 }

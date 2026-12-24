@@ -12,12 +12,15 @@ export function browserLinkUrl(href: string): string | undefined {
   if (href.startsWith(prefix)) return webUrl(href.slice(prefix.length))
 }
 
+/** `operonrepl` is what the server was called before; saved replies still say it. */
+const BROWSER_TOOLS = new Set(['mcp__operon_cua_repl__js', 'mcp__operonrepl__js'])
+
 // Older replies used plain URLs. Only infer a destination for a literal URL
 // explicitly shown by a completed Operon browser call in this same reply.
 export function shownBrowserUrls(parts: UIMessage['parts']) {
   let urls: Set<string> | undefined
   for (const part of parts) {
-    if (part.type !== 'dynamic-tool' || part.state !== 'output-available' || part.toolName !== 'mcp__operonrepl__js') continue
+    if (part.type !== 'dynamic-tool' || part.state !== 'output-available' || !BROWSER_TOOLS.has(part.toolName)) continue
     const input = part.input
     if (!input || typeof input !== 'object' || !('code' in input) || typeof input.code !== 'string') continue
     const calls = /cua\.createBrowserTab\(\s*["']iab["']\s*,\s*["']([^"'\s]+)["']\s*,\s*\{\s*visible:\s*true\s*,?\s*\}\s*\)/g

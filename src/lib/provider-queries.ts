@@ -58,6 +58,8 @@ export interface ProviderModelsResponse {
   slashCommands?: Array<{ name: string; description?: string; type?: 'skill' | 'command' }>
   features?: {
     injection?: boolean
+    steerWithdraw?: boolean
+    steerSendNow?: boolean
     goal?: boolean
     planMode?: boolean
     dynamicSwitch?: boolean

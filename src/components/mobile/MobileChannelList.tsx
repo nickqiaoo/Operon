@@ -1,15 +1,18 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Archive, ArchiveRestore, ChevronRight, Ellipsis, Hash, Pin, PinOff, Search } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
-import { attentionOf, hasUnread, useChannelUnreadMap } from "@/lib/channel-queries"
+import { attentionOf, hasUnread, useChannelPreview, useChannelUnreadMap } from "@/lib/channel-queries"
 import { useChatNodeId } from "@/lib/chat-api-context"
+import { useSeen } from "@/hooks/useAttachmentSrc"
+import { formatRelativeTime } from "@/lib/format"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { cn } from "@/lib/utils"
 import { useScopedChannelStore } from "@/stores/channel-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
-import { UNREAD_CAP, type Channel } from "@/types/channel"
+import { UNREAD_CAP, type Channel, type ChannelUnread } from "@/types/channel"
 import { useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
+import { conversationPreview } from "./MobileConversationRow"
 import { MobileSheet } from "./MobileSheet"
 
 interface MobileChannelListProps {
@@ -59,31 +62,10 @@ export function MobileChannelList({ repositories, projectFilter, machine, search
   const group = (title: string, list: Channel[], isPinned = false) => list.length > 0 && (
     <section key={isPinned ? "pins" : list[0].projectId ?? "none"}>
       <h2 className="truncate px-3 pb-1 pt-3 text-[13px] font-medium text-muted-foreground">{title}</h2>
-      {list.map(c => {
-        const entry = unread.get(c.id)
-        const attention = attentionOf(entry)
-        const count = entry?.unread ?? 0
-        return <div className="flex items-center" key={c.id}>
-          <button type="button" onClick={() => onOpen(c.id)}
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 text-left active:bg-row-hover">
-            <Hash className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1">
-              <span className={cn("block truncate text-base", (attention || hasUnread(entry)) && "font-semibold")}>{c.name}</span>
-              {isPinned && <span className="block truncate text-xs text-muted-foreground">{repoName(c)}</span>}
-            </span>
-            {attention > 0 ? (
-              <span className="min-w-5 rounded-full bg-accent-warm px-1.5 text-center text-xs font-medium leading-5 text-white">{attention > 99 ? "99+" : attention}</span>
-            ) : count > 0 ? (
-              <span className="text-[13px] font-medium text-tint">{count >= UNREAD_CAP ? "99+" : count}</span>
-            ) : hasUnread(entry) ? <span className="size-2 rounded-full bg-tint" /> : null}
-          </button>
-          <button type="button" className="grid size-11 place-items-center rounded-lg text-muted-foreground active:bg-row-hover"
-            aria-label={intl.formatMessage({ id: "mobile.channel.actions", defaultMessage: "Actions for #{name}" }, { name: c.name })}
-            onClick={() => setTarget(c)}>
-            <Ellipsis className="size-5" />
-          </button>
-        </div>
-      })}
+      {list.map(c => (
+        <ChannelRow key={c.id} channel={c} repository={isPinned ? repoName(c) : undefined}
+          entry={unread.get(c.id)} onOpen={onOpen} onActions={setTarget} />
+      ))}
     </section>
   )
 
@@ -109,7 +91,7 @@ export function MobileChannelList({ repositories, projectFilter, machine, search
           <ChevronRight className="size-4 group-open:rotate-90" />
           <FormattedMessage id="channel.archivedChannels" defaultMessage="Archived channels ({count})" values={{ count: inactive.length }} />
         </summary>
-        {inactive.map(c => <div key={c.id} className="flex items-center pl-4">
+        {inactive.map(c => <div key={c.id} className="flex min-h-mobile-row items-center pl-4">
           <div className="min-w-0 flex-1"><div className="truncate">#{c.name}</div><div className="truncate text-xs">{repoName(c)}</div></div>
           <button type="button" className="grid size-11 place-items-center text-tint" disabled={saving}
             aria-label={intl.formatMessage({ id: "mobile.channel.restore", defaultMessage: "Restore #{name}" }, { name: c.name })}
@@ -138,5 +120,61 @@ export function MobileChannelList({ repositories, projectFilter, machine, search
         </button>
       </>)}
     </MobileSheet>
+  </div>
+}
+
+function ChannelRow({ channel, repository, entry, onOpen, onActions }: {
+  channel: Channel
+  repository?: string
+  entry?: ChannelUnread
+  onOpen: (id: number) => void
+  onActions: (channel: Channel) => void
+}) {
+  const intl = useIntl()
+  const id = useId()
+  const [ref, seen] = useSeen("0px")
+  const { data: last, isPending } = useChannelPreview(channel.id, seen)
+  const attention = attentionOf(entry)
+  const count = entry?.unread ?? 0
+  const sender = last?.senderType === "human" ? intl.formatMessage({ id: "channel.message.you", defaultMessage: "You" })
+    : last?.senderType === "agent" ? last.senderName : null
+  const text = last?.text ? conversationPreview(last.text) || last.text
+    : last?.hasImage ? intl.formatMessage({ id: "channel.image.fallbackName", defaultMessage: "Image" }) : null
+  const fallback = channel.description || (last === null
+    ? intl.formatMessage({ id: "channel.empty.noMessages", defaultMessage: "No messages yet" })
+    : !isPending && intl.formatMessage({ id: "settings.loadFailed", defaultMessage: "Failed to load" }))
+
+  return <div className="flex items-center">
+    <button ref={ref} type="button" onClick={() => onOpen(channel.id)}
+      aria-labelledby={id} aria-describedby={id + "-preview"}
+      className="flex min-h-mobile-row min-w-0 flex-1 items-center gap-3 rounded-xl pl-3 pr-1 text-left active:bg-row-hover">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted/60 text-muted-foreground">
+        <Hash className="size-5" strokeWidth={1.7} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span id={id} className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className={cn("truncate text-[15px]", attention || hasUnread(entry) ? "font-semibold" : "font-medium")}>{channel.name}</span>
+            {repository && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{repository}</span>}
+            {attention > 0 ? (
+              <span className="min-w-5 shrink-0 rounded-full bg-accent-warm px-1.5 text-center text-xs font-medium leading-5 text-white">{attention > 99 ? "99+" : attention}</span>
+            ) : count > 0 ? (
+              <span className="min-w-5 shrink-0 rounded-full bg-tint px-1.5 text-center text-xs font-semibold leading-5 text-tint-fg">{count >= UNREAD_CAP ? "99+" : count}</span>
+            ) : hasUnread(entry) ? <span className="size-2 shrink-0 rounded-full bg-tint" /> : null}
+          </span>
+          {last && <time className="shrink-0 text-xs tabular-nums text-muted-foreground">
+            {formatRelativeTime(intl, last.createdAt, { compact: true })}
+          </time>}
+        </span>
+        <span id={id + "-preview"} className="block min-h-5 truncate text-[13px] text-muted-foreground">
+          {text ? [sender, text].filter(Boolean).join(" · ") : fallback}
+        </span>
+      </span>
+    </button>
+    <button type="button" className="grid size-11 place-items-center rounded-lg text-muted-foreground active:bg-row-hover"
+      aria-label={intl.formatMessage({ id: "mobile.channel.actions", defaultMessage: "Actions for #{name}" }, { name: channel.name })}
+      onClick={() => onActions(channel)}>
+      <Ellipsis className="size-5" />
+    </button>
   </div>
 }

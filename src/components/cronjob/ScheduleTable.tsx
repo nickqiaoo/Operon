@@ -1,11 +1,12 @@
 import { useState } from "react"
 import { useIntl } from "react-intl"
-import { Plus, Search, Workflow } from "lucide-react"
+import { Plus, Workflow } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { useNavigationStore } from "@/stores/navigation-store"
 import type { CronjobTask } from "@/types/cronjob"
 import { describeSchedule } from "./cronjobUtils"
+import { SearchInput } from "@/components/ui/search-input"
 
 // Name, next run, schedule: the name takes what the other two leave.
 const columns = "grid grid-cols-[minmax(0,1fr)_minmax(7rem,12rem)_minmax(7rem,14rem)] items-center gap-4"
@@ -40,23 +41,20 @@ export function ScheduleTable({ jobs, onNew, canCreate }: { jobs: ScheduleRow[];
         <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight text-foreground">
           {intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })}
         </h1>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/60" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && query) {
-                event.preventDefault()
-                setQuery("")
-              }
-            }}
-            aria-label={searchLabel}
-            placeholder={searchLabel}
-            data-testid="schedule-search"
-            className="h-8 w-56 rounded-full border border-border/50 bg-background pl-8 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-border dark:border-border/35"
-          />
-        </div>
+        <SearchInput
+          className="w-56"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && query) {
+              event.preventDefault()
+              setQuery("")
+            }
+          }}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+          data-testid="schedule-search"
+        />
         <Button
           type="button"
           size="sm"

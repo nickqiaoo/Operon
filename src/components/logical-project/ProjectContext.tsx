@@ -1,8 +1,8 @@
-import { FIELD_LABEL, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 import { ProjectPullDefaults } from "./PullWatchSettings"
 import { Triggers } from "@/components/bot/Triggers"
 import { MemoryEditor } from "@/components/coordinator/MemoryEditor"
-import { BotAvatar } from "@/components/icons/BotAvatar"
+import { ProjectRules } from "./ProjectRules"
 import { useState, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { FolderGit2, Loader2, MessageSquare, Pencil, Plus, X } from "lucide-react"
@@ -15,28 +15,25 @@ import { Input } from "@/components/ui/input"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { apiOn } from "@/lib/chat-api-context"
 import { projectHas, useProjectMachines, useProjectResources } from "@/lib/coordinator-machines"
-import { useModelDisplayName } from "@/lib/provider-queries"
-import type { Agent } from "@/types/channel"
 import { ViewProjectBoard } from "./ProjectTasks"
 import { coordinatorErrorMessage, invalidateCoordinatorWork, storeLogicalProject, useCoordinatorWork } from "@/lib/coordinator-queries"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { cn } from "@/lib/utils"
 
 /**
  * Context: what the Project knows and what it is linked to. Instructions are
- * edited in place; repositories, chats added by hand and Bots are linked and
+ * edited in place; repositories and chats added by hand are linked and
  * unlinked here. Threads the Project started are not: they belong to it.
  */
 export function ProjectContext({ project, remoteHost }: { project: LogicalProject; remoteHost?: string }) {
   const api = apiOn(remoteHost)
   const intl = useIntl()
   const nodeId = project.coordinatorRef.nodeId
-  const resources = useProjectResources(useProjectMachines(nodeId, remoteHost))
+  const resources = useProjectResources(useProjectMachines(nodeId, remoteHost), false)
   const machineFor = (ref: ResourceRef) => resources.find(m => m.nodeId === ref.nodeId)
   const detail = (ref: ResourceRef, text?: string) => {
     const machine = machineFor(ref)
-    const available = ref.kind === "repository" ? machine?.repositoriesAvailable : ref.kind === "bot" ? machine?.botsAvailable : true
-    const pending = ref.kind === "repository" ? machine?.repositoriesPending : ref.kind === "bot" && machine?.botsPending
+    const available = ref.kind !== "repository" || machine?.repositoriesAvailable
+    const pending = ref.kind === "repository" && machine?.repositoriesPending
     const status = pending ? intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })
       : !machine?.online ? intl.formatMessage({ id: "settings.remote.machines.offline", defaultMessage: "Offline" })
       : !available ? intl.formatMessage({ id: "project.context.resourceUnavailable", defaultMessage: "Unavailable" }) : undefined
@@ -49,7 +46,6 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
 
   const linksOf = (kind: ResourceRef["kind"]) => project.links.filter((l) => l.target.kind === kind)
   const repoLinks = linksOf("repository")
-  const botLinks = linksOf("bot")
   const chatLinks = linksOf("chat").filter((l) => l.origin === "manual")
 
   const refresh = async () => {
@@ -85,10 +81,6 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
     target: { kind: "repository" as const, nodeId: machine.nodeId, id: r.id },
     label: r.name + " · " + machine.label, title: r.rootPath,
   })) : []).filter(c => !projectHas(project, c.target))
-  const botChoices = resources.flatMap(machine => machine.botsAvailable ? machine.bots.map(b => ({
-    target: { kind: "bot" as const, nodeId: machine.nodeId, id: b.id },
-    label: b.name + " · " + machine.label,
-  })) : []).filter(c => !projectHas(project, c.target))
 
   return (
     <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 [&>section]:py-3 [&>section:first-child]:pt-4" data-testid="project-context">
@@ -113,24 +105,6 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
         })}
       </Section>
 
-      <Section
-        title={intl.formatMessage({ id: "project.context.bots", defaultMessage: "Bots" })}
-        addLabel={intl.formatMessage({ id: "project.context.addBot", defaultMessage: "Add bot" })}
-        choices={project.archived ? [] : botChoices}
-        onAdd={link}
-        empty={intl.formatMessage({ id: "project.context.noBots", defaultMessage: "Add a Bot to hand it work from this project." })}
-      >
-        {botLinks.map((l) => {
-          const machine = machineFor(l.target)
-          const bot = machine?.bots.find((b) => b.id === l.target.id)
-          const name = bot?.name ?? `#${l.target.id}`
-          return (
-            <BotLinkRow key={l.linkId} bot={bot} id={l.target.id} nodeId={machine?.remoteId} label={name} detail={(model) => detail(l.target, model)}
-              busy={busy === l.linkId} removeLabel={removeLabel(name)} onRemove={project.archived || l.origin !== "manual" ? undefined : () => void unlink(l)} />
-          )
-        })}
-      </Section>
-
       {chatLinks.length > 0 && (
         <Section title={intl.formatMessage({ id: "project.context.chats", defaultMessage: "Added chats" })}>
           {chatLinks.map((l) => {
@@ -144,6 +118,7 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
         </Section>
       )}
       <section>
+        <ProjectRules key={project.coordinatorRef.chatId} chatId={project.coordinatorRef.chatId} nodeId={remoteHost} projectName={project.name} readOnly={project.archived} />
         <MemoryEditor nodeId={remoteHost} projectName={project.name} key={project.logicalProjectId} chatId={project.coordinatorRef.chatId} readOnly={project.archived} />
         <Triggers chatId={project.coordinatorRef.chatId} nodeId={remoteHost} project={project} />
         <ViewProjectBoard remoteHost={remoteHost} project={project} row />
@@ -185,18 +160,18 @@ function InstructionsSection({ project, remoteHost }: { project: LogicalProject;
       <section className="space-y-3">
         <label className="block space-y-1.5">
           <span className={FIELD_LABEL}>{intl.formatMessage({ id: "project.form.name", defaultMessage: "Name" })}</span>
-          <Input value={name} onChange={(e) => setName(e.target.value)} className={cn(FIELD_SURFACE, "h-8 md:text-[13px]")} />
+          <Input value={name} onChange={(e) => setName(e.target.value)} className="h-8 md:text-[13px]" />
         </label>
         <label className="block space-y-1.5">
           <span className={FIELD_LABEL}>{intl.formatMessage({ id: "project.form.description", defaultMessage: "Description" })}</span>
-          <Input value={description} onChange={(e) => setDescription(e.target.value)} className={cn(FIELD_SURFACE, "h-8 md:text-[13px]")}
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} className="h-8 md:text-[13px]"
             placeholder={intl.formatMessage({ id: "project.form.descriptionPlaceholder", defaultMessage: "A short description" })} />
         </label>
         <label className="block space-y-1.5">
           <span className={FIELD_LABEL}>{intl.formatMessage({ id: "project.form.instructions", defaultMessage: "Instructions" })}</span>
           <Textarea value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={6} autoFocus
-            className={cn(FIELD_TEXTAREA, "min-h-32 md:text-[13px]")}
-            placeholder={intl.formatMessage({ id: "project.form.instructionsPlaceholder", defaultMessage: "What this project is about and how work should be done." })} />
+            className="min-h-32 md:text-[13px]"
+            placeholder={intl.formatMessage({ id: "project.form.instructionsPlaceholder", defaultMessage: "What this project is about and how the project chat should run it." })} />
         </label>
         <div className="flex justify-end gap-1">
           <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditVersion(null)}>
@@ -230,6 +205,9 @@ function InstructionsSection({ project, remoteHost }: { project: LogicalProject;
         <h3 className="flex h-7 items-center text-[13px] font-semibold">
           {intl.formatMessage({ id: "project.form.instructions", defaultMessage: "Instructions" })}
         </h3>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {intl.formatMessage({ id: "project.context.instructionsHint", defaultMessage: "Only the project chat sees these." })}
+        </p>
         {project.instructions || project.archived ? (
           <p className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-5 text-foreground/80">
             {project.instructions || intl.formatMessage({ id: "project.context.noInstructions", defaultMessage: "No instructions yet." })}
@@ -283,21 +261,6 @@ function Section({ title, addLabel, addHint, choices, onAdd, empty, children }: 
       </div>
     </section>
   )
-}
-
-/** A linked bot, with its model named the way the composer names it. */
-function BotLinkRow({ bot, id, nodeId, detail, ...row }: {
-  bot?: Agent
-  id: number
-  nodeId?: string
-  label: string
-  detail: (model?: string) => string
-  busy: boolean
-  removeLabel: string
-  onRemove?: () => void
-}) {
-  const model = useModelDisplayName(bot?.provider, bot?.model, nodeId)
-  return <LinkRow {...row} icon={<BotAvatar bot={bot ?? { id }} className="size-7" />} detail={detail(model)} />
 }
 
 function LinkRow({ icon, label, detail, busy, removeLabel, onRemove }: {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { buildExternalAgentMcpServer } from './external-agent-mcp.js'
+import { buildBotMessageMcpServer, buildExternalAgentMcpServer } from './external-agent-mcp.js'
 
 const handlers = vi.hoisted(() => ({ create: vi.fn(), send: vi.fn(), status: vi.fn(), stop: vi.fn() }))
 vi.mock('../services/external-agent.js', () => ({
@@ -23,6 +23,27 @@ vi.mock('../services/ai/provider-models-cache.js', () => ({ warmAllProviders: as
 const createWorkspace = vi.hoisted(() => vi.fn())
 vi.mock('../services/chat-workspace.js', () => ({ createChatWorkspace: createWorkspace }))
 const storage = {} as never
+
+describe('ExternalAgent MCP for a client that lists tools without a chat', () => {
+  const list = async (projectHome: boolean) => {
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'unnamed-test', version: '1' })
+    await buildExternalAgentMcpServer(['codex'], 0, storage, false, projectHome).connect(serverTransport)
+    await client.connect(clientTransport)
+    const { tools } = await client.listTools()
+    await client.close()
+    return tools
+  }
+
+  it('shows the Board tools on a Project main chat server, and only there', async () => {
+    const home = await list(true)
+    expect(home.map(tool => tool.name)).toEqual(expect.arrayContaining(['project_task_list', 'project_task_create', 'external_agent_run']))
+    const run = home.find(tool => tool.name === 'external_agent_run')!
+    expect(run.inputSchema.properties).toHaveProperty('task_id')
+    expect(run.inputSchema.required ?? []).not.toContain('agent_type')
+    expect((await list(false)).some(tool => tool.name.startsWith('project_'))).toBe(false)
+  })
+})
 
 describe('ExternalAgent MCP', () => {
   let client: Client
@@ -103,5 +124,62 @@ describe('ExternalAgent MCP', () => {
     handlers.send.mockReturnValue({ status: 'queued', agent_id: 'ext-10' })
     await client.callTool({ name: 'external_agent_send', arguments: { agent_id: 'ext-10', prompt: 'Fix it' } })
     expect(handlers.send).toHaveBeenCalledWith(42, 'ext-10', 'Fix it', 'auto')
+  })
+})
+
+describe('Bot message MCP', () => {
+  const connect = async (kind: 'bot' | 'project') => {
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    const server = buildBotMessageMcpServer(42, { coordinators: { owner: () => ({ kind }) } } as never)
+    const client = new Client({ name: 'bot-test', version: '1' })
+    await server.connect(serverTransport)
+    await client.connect(clientTransport)
+    return client
+  }
+
+  it('gives only a Bot home the send tool, and reports a message with no turn to land in', async () => {
+    const bot = await connect('bot')
+    expect((await bot.listTools()).tools.map(tool => tool.name)).toEqual(['send_to_user'])
+    const late = await bot.callTool({ name: 'send_to_user', arguments: { text: 'Hi' } })
+    expect(late).toMatchObject({ isError: true })
+    const project = await connect('project')
+    expect((await project.listTools()).tools).toEqual([])
+    await Promise.all([bot.close(), project.close()])
+  })
+})
+
+describe('Worker report MCP', () => {
+  const connect = async (chatId: number) => {
+    const workers: Record<number, string> = { 1: 'heartbeat', 2: 'private', 3: 'scheduled' }
+    const store = {
+      owner: () => undefined,
+      storage: { getChatMeta: (id: number) => workers[id] && { metadata: { externalAgent: { worker: workers[id], parentChatId: 9 } } } },
+    }
+    const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
+    await buildExternalAgentMcpServer([], chatId, { coordinators: store } as never, true).connect(serverTransport)
+    const client = new Client({ name: 'worker-test', version: '1' })
+    await client.connect(clientTransport)
+    return client
+  }
+  const names = async (chatId: number) => {
+    const client = await connect(chatId)
+    const { tools } = await client.listTools()
+    await client.close()
+    return tools.map(tool => tool.name)
+  }
+
+  it('lists the tool of the worker asking, and every worker tool when OpenCode does not say who asks', async () => {
+    expect(await names(1)).toEqual(['heartbeat_finish'])
+    expect(await names(2)).toEqual(['helper_report_progress'])
+    expect(await names(3)).toEqual([])
+    expect(await names(0)).toEqual(['heartbeat_finish', 'helper_report_progress'])
+  })
+
+  it.each([[0, 'heartbeat_finish'], [2, 'heartbeat_finish'], [1, 'helper_report_progress']])('refuses chat %i calling %s', async (chatId, name) => {
+    const client = await connect(chatId)
+    expect(await client.callTool({ name, arguments: { findings: [], text: 'x' } })).toMatchObject({
+      isError: true, content: [{ text: 'Tool unavailable in this session.' }],
+    })
+    await client.close()
   })
 })

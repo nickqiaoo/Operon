@@ -1,7 +1,7 @@
 import { nativeCliEntry } from '../../local-cli.js'
 import type { McpServerConfig } from '@qoder-ai/qoder-agent-sdk'
 import type { RuntimeContext } from '../../context.js'
-import type { ProviderDescriptor, SessionOptions } from '../../types.js'
+import type { ProviderDescriptor, RuntimeMcpServers, SessionOptions } from '../../types.js'
 import { sdkAllowedTools } from '../../utils/mcp-approval.js'
 import type { QoderEffort, QoderMode, QoderRuntimeSettings } from './types.js'
 
@@ -32,19 +32,6 @@ export const QODER_SLASH_COMMANDS: ProviderDescriptor['slashCommands'] = [
   { name: 'compact', description: 'Compact conversation history', type: 'command' },
 ]
 
-/** Qoder's options block on `createSession`. */
-export interface QoderSessionOptions {
-  qoder?: {
-    /**
-     * Server name → tool names to keep in the request as tools of their own.
-     * MCP loads lazily here (session.ts): a tool the model has to find through
-     * mcp_list / mcp_get first is one a weak model may never call, which for a
-     * host's report-back tool means the work is lost.
-     */
-    alwaysLoadTools?: Record<string, readonly string[]>
-  }
-}
-
 const QODER_MODE_IDS = new Set<string>(QODER_MODES.map((mode) => mode.id))
 
 export function resolveQoderMode(modeId?: string): QoderMode {
@@ -64,20 +51,18 @@ export function resolveQoderEffort(level?: string): QoderEffort {
   }
 }
 
-function withAlwaysLoad(
-  servers: SessionOptions['mcpServers'],
-  alwaysLoad: Record<string, readonly string[]> | undefined,
-): Record<string, McpServerConfig> | undefined {
-  if (!servers || !alwaysLoad) return servers as Record<string, McpServerConfig> | undefined
+/** MCP loads lazily here (session.ts): the model finds a tool through mcp_list / mcp_get first. */
+export function toQoderMcpServers(servers?: RuntimeMcpServers): Record<string, McpServerConfig> | undefined {
+  if (!servers) return undefined
   return Object.fromEntries(
-    Object.entries(servers).map(([name, server]) => {
-      const tools = alwaysLoad[name]
-      return [name, tools?.length ? { ...server, tools: tools.map((tool) => ({ name: tool, alwaysLoad: true })) } : server]
-    }),
-  ) as Record<string, McpServerConfig>
+    Object.entries(servers).map(([name, { alwaysLoadTools, ...server }]) => [
+      name,
+      alwaysLoadTools?.length ? { ...server, tools: alwaysLoadTools.map((tool) => ({ name: tool, alwaysLoad: true })) } : server,
+    ]),
+  )
 }
 
-export function buildQoderRuntimeSettings(params: SessionOptions & QoderSessionOptions, ctx: RuntimeContext): QoderRuntimeSettings {
+export function buildQoderRuntimeSettings(params: SessionOptions, ctx: RuntimeContext): QoderRuntimeSettings {
   const cliPath = ctx.resolveBinary(QODER_CLI_ID)
   if (!cliPath) {
     throw new Error('Qoder CLI not configured. Install it from qoder.com or set the path in Settings.')
@@ -99,7 +84,7 @@ export function buildQoderRuntimeSettings(params: SessionOptions & QoderSessionO
     pathToQoderCLIExecutable: nativeCliEntry(cliPath),
     ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
     allowedTools: sdkAllowedTools(params),
-    mcpServers: withAlwaysLoad(params.mcpServers, params.qoder?.alwaysLoadTools),
+    mcpServers: toQoderMcpServers(params.mcpServers),
     env: ctx.env(params.env),
     systemPrompt: append ? { type: 'preset', preset: 'qodercli', append } : undefined,
   }

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from "@tanstack/react-query"
 import { toast } from 'sonner'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { Archive, ArchiveRestore, ChevronRight, Folder, Hash, Plus, Search } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Folder, Hash, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,6 +15,8 @@ import { useNavigationStore } from '@/stores/navigation-store'
 import { channelProjectFilterKey, useProjectFilter } from '@/components/project/ProjectFilterSelect'
 import { attentionOf, hasUnread, useChannelUnreadMap } from '@/lib/channel-queries'
 import { UNREAD_CAP } from '@/types/channel'
+import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/ui/search-input'
 
 export function useLocalChannelList(enabled: boolean, refresh = false) {
   const loadChannels = useChannelStore(s => s.loadChannels)
@@ -84,12 +86,8 @@ export function ChannelList({ shown }: ChannelListProps) {
 
   return (
     <>
-      <label className="mx-2 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-lg bg-muted/50 px-3 text-muted-foreground focus-within:ring-1 focus-within:ring-ring/40">
-        <Search className="size-4 shrink-0" />
-        <input type="search" aria-label={searchLabel} value={search} onChange={e => setSearch(e.target.value)}
-          placeholder={searchLabel}
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
-      </label>
+      <SearchInput className="mx-2 mb-2 shrink-0" aria-label={searchLabel} value={search} onChange={e => setSearch(e.target.value)}
+        placeholder={searchLabel} />
       <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:!block [&>[data-slot=scroll-area-viewport]>div]:!min-w-0" viewportClassName="scroll-fade-y [--scroll-fade-gutter:0px]">
         <div className="space-y-2 pb-3 pt-2">
           {groups.length === 0 && !nodeId && localList.isLoadingError ? <LoadFailed retry={localList.refetch} />
@@ -217,10 +215,10 @@ export function ChannelList({ shown }: ChannelListProps) {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" disabled={saving} onClick={() => setArchiveId(null)}>
+            <Button size="sm" variant="ghost" className="h-8" disabled={saving} onClick={() => setArchiveId(null)}>
               <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
             </Button>
-            <Button disabled={saving} onClick={() => target && void changeArchive(target.id, true)}>
+            <Button size="sm" variant="secondary" className="h-8" disabled={saving} onClick={() => target && void changeArchive(target.id, true)}>
               <FormattedMessage id="channel.archive" defaultMessage="Archive" />
             </Button>
           </DialogFooter>
@@ -249,7 +247,7 @@ function InlineChannelName({ projectId, onDone }: { projectId: number | null; on
 
   return (
     <div className="pb-1 pl-3">
-      <input
+      <Input
         autoFocus
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -264,7 +262,7 @@ function InlineChannelName({ projectId, onDone }: { projectId: number | null; on
           if (!name.trim()) onDone(null)
         }}
         placeholder={intl.formatMessage({ id: 'channel.newChannelPlaceholder', defaultMessage: 'channel-name' })}
-        className="w-full rounded-lg border border-border/50 bg-background px-2 py-1 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-border dark:border-border/35"
+        className="h-8 px-2.5"
       />
     </div>
   )

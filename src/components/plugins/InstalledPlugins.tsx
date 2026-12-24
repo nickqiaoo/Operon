@@ -3,13 +3,14 @@ import { useChatApi } from '@/lib/chat-api-context'
 import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { useIntl } from "react-intl"
-import { AlertTriangle, Loader2, Search } from "lucide-react"
+import { AlertTriangle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Switch } from "@/components/ui/switch"
 import { PluginLogo, usePluginCatalog } from "@/components/settings/PluginsSettings"
 import { invalidateAfterPluginChange } from "@/lib/plugin-queries"
 import { cn } from "@/lib/utils"
 import type { OperonPluginDTO } from "@/types/plugin"
+import { SearchInput } from "@/components/ui/search-input"
 
 /**
  * Every installed plugin in one list — the Plugins page's Installed tab, which
@@ -45,17 +46,14 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
             <span className="text-sm font-normal tabular-nums text-muted-foreground">{installedQuery.data.length}</span>
           )}
         </h1>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            aria-label={searchLabel}
-            placeholder={searchLabel}
-            data-testid="installed-plugins-search"
-            className="h-8 w-56 rounded-lg border border-border/50 bg-background pl-8 pr-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-border dark:border-border/35"
-          />
-        </div>
+        <SearchInput
+          className="w-56"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={searchLabel}
+          placeholder={searchLabel}
+          data-testid="installed-plugins-search"
+        />
       </header>
 
       {installedQuery.isPending && (

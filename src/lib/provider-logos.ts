@@ -1,53 +1,20 @@
-import anthropicLogo from '@/assets/logos/claude.svg';
-import openaiLogo from '@/assets/logos/openai.svg';
-import googleLogo from '@/assets/logos/google.svg';
-import deepseekLogo from '@/assets/logos/deepseek.svg';
-import kimiLogo from '@/assets/logos/kimi.svg';
-import glmLogo from '@/assets/logos/zhipuai.svg';
-import minimaxLogo from '@/assets/logos/minimax.svg';
-import grokLogo from '@/assets/logos/grok.svg';
-import mistralLogo from '@/assets/logos/mistral.svg';
-import qoderLogo from '@/assets/logos/qoder.svg';
-import opencodeLogo from '@/assets/logos/opencode.svg';
-import vercelLogo from '@/assets/logos/vercel.svg';
-import openrouterLogo from '@/assets/logos/openrouter.svg';
-import customLogo from '@/assets/logos/custom.svg';
-import endpointLogo from '@/assets/logos/endpoint.svg';
-import copilotLogo from '@/assets/logos/copilot.svg';
-import cursorLogo from '@/assets/logos/cursor.svg';
-import antigravityLogo from '@/assets/logos/antigravity.svg';
-import { lobeProviderLogo } from './lobe-icons';
+import operonSvg from '@/assets/logos/custom.svg?raw';
+import endpointSrc from '@/assets/logos/endpoint.svg';
+import { lobeProviderLogo, themedLogo, type BrandLogo } from './lobe-icons';
 import { providerLogoName } from '@shared/provider-logo';
 
 export { providerLogoName };
 
-const LOGO_FILES: Record<string, string> = {
-  claude: anthropicLogo,
-  openai: openaiLogo,
-  google: googleLogo,
-  deepseek: deepseekLogo,
-  kimi: kimiLogo,
-  zhipuai: glmLogo,
-  minimax: minimaxLogo,
-  grok: grokLogo,
-  mistral: mistralLogo,
-  qoder: qoderLogo,
-  opencode: opencodeLogo,
-  vercel: vercelLogo,
-  openrouter: openrouterLogo,
-  custom: customLogo,
-  endpoint: endpointLogo,
-  copilot: copilotLogo,
-  cursor: cursorLogo,
-  antigravity: antigravityLogo,
-};
+/** Our own mark, in the light and dark values of `--color-brand`. */
+export const operonLogo = themedLogo(operonSvg, '#6358DC', '#8B7DF0');
+/** A provider we have no artwork for. */
+export const endpointLogo: BrandLogo = { src: endpointSrc, mono: true };
 
-/** The logo image for a provider / agent id, or null when there is none. */
-export function providerLogoSrc(id: string | undefined | null): string | null {
-  const lobeLogo = lobeProviderLogo(id);
-  if (lobeLogo) return lobeLogo;
-  const name = providerLogoName(id);
-  return name ? LOGO_FILES[name] ?? null : null;
+const OWN_LOGOS: Partial<Record<string, BrandLogo>> = { custom: operonLogo, endpoint: endpointLogo };
+
+/** The logo for a provider / agent id, or null when there is none. Draw it with `LogoImage`. */
+export function providerLogo(id: string | undefined | null): BrandLogo | null {
+  return lobeProviderLogo(id) ?? OWN_LOGOS[providerLogoName(id) ?? ''] ?? null;
 }
 
 const MODEL_BRANDS: ReadonlyArray<readonly [RegExp, string]> = [
@@ -70,8 +37,8 @@ const MODEL_BRANDS: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 /** Match the model family even when it is served through a gateway. */
-export function modelLogoSrc(model: string, provider?: string): string | null {
+export function modelLogo(model: string, provider?: string): BrandLogo | null {
   const family = model.toLowerCase().split('/').pop() ?? '';
   const brand = MODEL_BRANDS.find(([pattern]) => pattern.test(family))?.[1];
-  return (brand ? lobeProviderLogo(brand) : null) ?? providerLogoSrc(provider ?? model.split('/')[0]);
+  return (brand ? lobeProviderLogo(brand) : null) ?? providerLogo(provider ?? model.split('/')[0]);
 }

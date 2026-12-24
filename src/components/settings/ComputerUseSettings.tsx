@@ -158,6 +158,14 @@ export function ComputerUseSettings() {
                             id="settings.computerUse.enabled.on"
                             defaultMessage="Agents ask before operating an app for the first time, and confirm again before actions with real consequences. Approvals last for the conversation unless you choose “Always allow”."
                         />
+                        {permissions?.platform === "darwin" && (
+                            <p className="mt-2">
+                                <FormattedMessage
+                                    id="settings.computerUse.enabled.user"
+                                    defaultMessage="An agent waits while you click or type in the app it is using. Press Esc in that app to stop it."
+                                />
+                            </p>
+                        )}
                     </div>
                 ) : (
                     <div className="p-6 text-center text-xs text-muted-foreground">

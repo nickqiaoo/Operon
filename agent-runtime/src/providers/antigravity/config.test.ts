@@ -1,5 +1,7 @@
+import { readFile, rm } from 'node:fs/promises'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_CONFIG, antigravityToolTitle, ANTIGRAVITY_DEFAULT_MODEL_ID, parseSystemHttpsProxy } from './config.js'
+import { ANTIGRAVITY_CONFIG, antigravityToolHookArgs, antigravityToolTitle, ANTIGRAVITY_DEFAULT_MODEL_ID, parseSystemHttpsProxy } from './config.js'
 import { buildAcpDescriptor, type AcpDiscoveryContext } from '../acp/index.js'
 
 /** The shape Antigravity actually returns from `session/new`, trimmed. */
@@ -169,4 +171,17 @@ describe('ANTIGRAVITY_CONFIG.systemPromptMeta', () => {
     expect(ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize())).toBeUndefined()
     expect(ANTIGRAVITY_CONFIG.systemPromptMeta?.('Be brief.', initialize({ antigravity: { tier: true } }))).toBeUndefined()
   })
+})
+
+it('hooks tool calls from a folder of its own', async () => {
+  const command = 'curl -K "/run/antigravity.curlrc" || echo {}'
+  const args = await antigravityToolHookArgs(command)
+  try {
+    expect(args).toEqual(['--add-dir', expect.stringContaining('operon-antigravity-')])
+    expect(await antigravityToolHookArgs(command)).toEqual(args)
+    const hooks = JSON.parse(await readFile(path.join(args[1], '.agents', 'hooks.json'), 'utf8'))
+    expect(hooks.operon.PreToolUse[0].hooks[0]).toMatchObject({ type: 'command', command })
+  } finally {
+    await rm(args[1], { recursive: true, force: true })
+  }
 })

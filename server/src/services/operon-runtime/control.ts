@@ -1,5 +1,6 @@
 import type { HarnessSession } from 'operon-agents'
 import type { CronHandle } from 'operon-agents/advanced'
+import { moveToBackground } from './detach-offers.js'
 import { rosterForSession, type PeersRosterDTO } from './peers.js'
 
 /**
@@ -44,7 +45,7 @@ export interface OperonCronTaskDTO {
 
 export interface OperonBackgroundTaskDTO {
   taskId: string
-  kind: 'process' | 'agent' | 'question' | 'workflow' | 'code'
+  kind: 'process' | 'agent' | 'question' | 'workflow' | 'code' | 'mcp'
   description: string
   status: 'running' | 'completed' | 'failed' | 'paused' | 'timed_out' | 'killed' | 'lost'
   startedAt: number
@@ -187,7 +188,7 @@ export async function operonAgentControl(
       return { output: (await requireBackground(harness).readOutput(readString(params, 'taskId'), 16 * 1024)).content }
     case 'tasks.detach':
       // False when the call ended before the request got here.
-      return { moved: requireBackground(harness).detach(readString(params, 'toolCallId')) }
+      return { moved: await moveToBackground(harness, readString(params, 'toolCallId')) }
     case 'tasks.stop': {
       const task = await requireBackground(harness).stop(
         readString(params, 'taskId'),

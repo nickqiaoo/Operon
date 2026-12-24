@@ -2,6 +2,9 @@ import { useChatApi, useChatTransport } from "@/lib/chat-api-context";
 import { localTransport, type ApiTransport } from "@/lib/api-client";
 import { persistBlobUrl } from "@/lib/attachments";
 import { wrapContextBlock } from "@/lib/context-blocks";
+import { selectedTextToFile, useSelectedTextStore, type SelectedTextSnippet } from "@/stores/selected-text-store";
+import type { PromptInputFile } from "@/components/ai-elements/prompt-input-context";
+import type { LiveSteerItem } from "../components/steer-message";
 import type { FileUIPart } from 'ai';
 import { useCallback } from 'react';
 
@@ -74,6 +77,36 @@ export async function prepareOutgoingMessage(
     text: [...textSnippets, text].filter(Boolean).join('\n\n'),
     files: normalizedFiles,
   };
+}
+
+/** Take only this follow-up's quotes, after all of its uploads have succeeded. */
+export async function takeSteerDraft(
+  text: string,
+  { files, quotes }: { files: PromptInputFile[]; quotes: SelectedTextSnippet[] },
+  transport: ApiTransport = localTransport,
+) {
+  const outgoing = await prepareOutgoingMessage(text, [...files, ...quotes.map(selectedTextToFile)], transport);
+  useSelectedTextStore.getState().consume(quotes);
+  return {
+    text, quotes,
+    textFiles: files.filter((file) => file.asText && file.content),
+    content: outgoing.text.trim(),
+    files: outgoing.files,
+  };
+}
+
+/** A withdrawn message returns to the editor without its serialized context. */
+export function restoreSteerDraft(item: Pick<LiveSteerItem, 'text' | 'quotes' | 'textFiles' | 'files'>, currentText: string) {
+  for (const quote of item.quotes ?? []) useSelectedTextStore.getState().add(quote);
+  const files = [
+    ...(item.textFiles ?? []).map(({ filename, mediaType, content, url }) => ({
+      name: filename ?? '', type: mediaType, content, asText: true,
+      // Sending revoked the original object URL.
+      url: url.startsWith('blob:') && content ? URL.createObjectURL(new Blob([content], { type: mediaType })) : url,
+    })),
+    ...(item.files ?? []).map(({ filename, mediaType, url }) => ({ name: filename ?? '', type: mediaType, url })),
+  ];
+  return { text: [item.text, currentText].filter((text) => text.trim()).join('\n\n'), files };
 }
 
 export function useChatActions(

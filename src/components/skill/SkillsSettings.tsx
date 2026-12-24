@@ -16,7 +16,6 @@ import {
   Loader2,
   Package,
   RefreshCw,
-  Search,
   Trash2,
 } from "lucide-react"
 import type { InstalledSkill, SkillInfo, SkillManagedBy, SkillScope } from "@/types/skill"
@@ -38,6 +37,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { formatBytes, formatRelativeTime } from "@/lib/format"
+import { SearchInput } from "@/components/ui/search-input"
 
 const DEFAULT_SOURCE = "vercel-labs/agent-skills"
 const NO_INSTALLED: InstalledSkill[] = []
@@ -479,7 +479,7 @@ function ScopeSwitcher({
         else onChange("project", Number(next.slice("project:".length)))
       }}
     >
-      <SelectTrigger size="sm" className="w-auto max-w-56 gap-1.5 border-border/50 bg-muted/20 text-xs shadow-none">
+      <SelectTrigger size="sm" className="max-w-56 gap-1.5 text-xs">
         {scope === "global" ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
         <SelectValue />
       </SelectTrigger>
@@ -531,18 +531,15 @@ function FilterInput({
 }) {
   const intl = useIntl()
   return (
-    <div className="relative">
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={intl.formatMessage({
-          id: "skill.filter.placeholder",
-          defaultMessage: "Filter installed and library skills…",
-        })}
-        className={cn("border-border/50 bg-background pl-9 text-sm shadow-none", compact ? "h-8" : "h-9")}
-      />
-    </div>
+    <SearchInput
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={intl.formatMessage({
+        id: "skill.filter.placeholder",
+        defaultMessage: "Filter installed and library skills…",
+      })}
+      className={compact ? undefined : "h-9"}
+    />
   )
 }
 
@@ -568,7 +565,7 @@ function SourceInput({
           if (e.key === "Enter") onLoad()
         }}
         placeholder="owner/repo"
-        className="h-8 flex-1 border-border/50 bg-background font-mono text-xs shadow-none"
+        className="h-8 flex-1 font-mono"
         spellCheck={false}
       />
       <Button

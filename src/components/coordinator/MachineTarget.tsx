@@ -28,7 +28,7 @@ export function MachineSelect({ target, onSelect, disabled }: {
   if (target.machines.length === 1 && target.online) return null
   return <Select value={target.value} disabled={disabled} onValueChange={onSelect ?? target.select}>
     <SelectTrigger size="sm" aria-label={label} data-testid="machine-target"
-      className="no-drag h-7 w-auto min-w-0 max-w-full gap-1.5 border-0 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:bg-row-hover">
+      variant="ghost" className="no-drag h-7 min-w-0 max-w-full gap-1.5 px-2 text-xs">
       <Monitor className="size-3.5 shrink-0" />
       <SelectValue placeholder={label} />
     </SelectTrigger>

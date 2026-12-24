@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
-import { type RewindSkippedFile } from '@/lib/api'
+import { useIntl } from 'react-intl'
+import { toast } from 'sonner'
+import type { RewindSkippedFile, RewindWrite } from '@/lib/api'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useProjectStore } from '@/stores/project-store'
 import { trackEvent } from '@/lib/analytics'
@@ -9,14 +11,16 @@ type RewindedCheckpoint = {
   backupSnapshotId: string
   /** Absolute paths the rewind changed, so undo puts back only those. */
   filesChanged: string[]
+  /** What it wrote to them, in order. */
+  written?: RewindWrite[]
 }
 
 /**
  * Files the rewind refused to touch, held until the user decides.
  *
- * A rewind only reverts files this chat can still claim; anything another chat
- * changed comes back here instead of being overwritten. Confirming re-runs the
- * same rewind with `force`.
+ * A rewind takes back only what this chat changed. Files where that can't be told
+ * apart from someone else's changes come back here instead of being overwritten.
+ * Confirming re-runs the same rewind with `force`.
  */
 /**
  * Where the rewind was offered. Both rewind to the checkpoint taken before the
@@ -39,6 +43,7 @@ export function useRewindController({
   dbChatId?: number
 }) {
   const api = useChatApi()
+  const intl = useIntl()
   const [rewindDialogOpen, setRewindDialogOpen] = useState(false)
   const [rewindTargetMessageId, setRewindTargetMessageId] = useState<string | null>(null)
   const [rewindMode, setRewindMode] = useState<RewindMode>('rewind')
@@ -76,6 +81,10 @@ export function useRewindController({
       if (result.backupSnapshotId) {
         setRewindedCheckpoint((previous) => ({
           messageId,
+          written: result.written && [
+            ...(previous?.messageId === messageId ? previous.written ?? [] : []),
+            ...result.written,
+          ],
           // A forced second pass takes its own backup, but undo has to reach the
           // state from before the first pass — so keep the original.
           backupSnapshotId: previous?.messageId === messageId
@@ -112,7 +121,7 @@ export function useRewindController({
     setRewindTargetMessageId(null)
   }, [])
 
-  /** Revert the skipped files too, overwriting whatever the other chat left. */
+  /** Revert the skipped files too, overwriting what others left where it can't be kept. */
   const confirmConflicts = useCallback(async () => {
     if (!pendingConflicts) return
     try {
@@ -127,26 +136,34 @@ export function useRewindController({
   const dismissConflicts = useCallback(() => setPendingConflicts(null), [])
 
   const handleUndoRewind = useCallback(async () => {
-    if (!rewindedCheckpoint) return
+    if (!rewindedCheckpoint || dbChatId === undefined) return
 
     const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath
     if (!cwd) return
 
     try {
-      const result = await api.aiUndoRewind(
-        rewindedCheckpoint.backupSnapshotId,
+      const result = await api.aiUndoRewind({
+        chatId: dbChatId,
         cwd,
-        rewindedCheckpoint.filesChanged,
-      )
+        written: rewindedCheckpoint.written,
+        backupSnapshotId: rewindedCheckpoint.backupSnapshotId,
+        files: rewindedCheckpoint.filesChanged,
+      })
       if (result.success) {
         setRewindedCheckpoint(null)
+        if (result.skipped?.length) {
+          toast.warning(intl.formatMessage({
+            id: 'editor.rewind.undoSkipped',
+            defaultMessage: '{count, plural, one {# file was} other {# files were}} edited after the rewind and left as is: {files}',
+          }, { count: result.skipped.length, files: result.skipped.join(', ') }))
+        }
       } else {
         console.error('[Rewind] Undo failed:', result.message)
       }
     } catch (err) {
       console.error('[Rewind] Undo error:', err)
     }
-  }, [api, coordinator, rewindedCheckpoint])
+  }, [api, coordinator, dbChatId, intl, rewindedCheckpoint])
 
   return {
     rewindDialogOpen,

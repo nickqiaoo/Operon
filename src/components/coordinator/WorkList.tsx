@@ -2,7 +2,7 @@ import { DeliveryLinks } from "@/components/logical-project/DeliveryLinks"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { BellDot, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, CirclePause, CircleSlash, CircleStop, ClockCheck, Loader2, MessagesSquare, RotateCw, Search, WifiOff, X } from "lucide-react"
+import { BellDot, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, CirclePause, CircleSlash, CircleStop, ClockCheck, Loader2, MessagesSquare, PanelsTopLeft, RotateCw, Search, WifiOff, X } from "lucide-react"
 import { toast } from "sonner"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { ProviderIcon } from "@/components/icons/ProviderLabel"
@@ -22,7 +22,9 @@ import {
   type WorkActionRequest,
 } from "@/lib/coordinator-actions"
 import { coordinatorErrorMessage, groupWork, workGroupLabel, itemGroup, workStateLabel, WORK_GROUP_ORDER, type WorkGroup } from "@/lib/coordinator-queries"
-import type { WorkItem } from "@shared/coordinators"
+import type { ProjectTaskSummary, WorkItem } from "@shared/coordinators"
+import { StatusIcon } from "@/components/task/task-meta"
+import { STATUS_MESSAGES } from "@/components/task/task-i18n"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -215,8 +217,11 @@ function RowAction({ label, onClick, disabled, testId, children }: {
 }
 
 /** Open the thread to reply. Only an active turn can be stopped from the list. */
-export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, offline, remoteHost }: {
+export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, offline, remoteHost, task, onOpenTask }: {
   remoteHost?: string
+  /** The Board card this thread works on: the row is the card's, with its number and status. */
+  task?: ProjectTaskSummary
+  onOpenTask?: () => void
   machine?: ProjectMachine
   offline?: boolean
   activity?: boolean
@@ -232,7 +237,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
   const pending = usePendingWorkAction(coordinatorChatId, item, remoteHost)
   const bot = item.botId != null ? bots.find((b) => b.id === item.botId) : undefined
   const groupOf = itemGroup(item)
-  const title = workTitle(intl, item)
+  const title = task?.title ?? workTitle(intl, item)
   const modelName = useModelDisplayName(item.providerId, item.model, machine?.remoteId)
   const who = bot?.name ?? modelName
   const showMachine = useShowMachine(machine)
@@ -244,13 +249,13 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
   const sending = pending?.status === "sending"
   const unconfirmed = pending?.status === "unconfirmed"
   const pendingAction = pending?.input.action
-  const showActions = sending || (!offline && !unconfirmed && canStop)
+  const showActions = sending || (!offline && !unconfirmed && (canStop || !!onOpenTask))
   const source = item.worker === "private" || item.dispatchedByBot ? intl.formatMessage({ id: "bots.activityBackgroundTask", defaultMessage: "Background task" })
     : item.worker === "scheduled" ? intl.formatMessage({ id: "bots.scheduled", defaultMessage: "Scheduled" })
     : item.worker === "webhook" ? "Webhook"
     : item.sourceLabel ?? repo ?? intl.formatMessage({ id: "bots.assigned", defaultMessage: "Assigned work" })
   const metadata = activity ? source : [
-    ["idle", "cancelled", "paused", "interrupted"].includes(item.state) && stateLabel,
+    task ? intl.formatMessage(STATUS_MESSAGES[task.status]) : ["idle", "cancelled", "paused", "interrupted"].includes(item.state) && stateLabel,
     showMachine && machine?.label, who, repo,
   ].filter(Boolean).join(" · ")
 
@@ -273,18 +278,18 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
           title={title}
           className="flex min-w-0 flex-1 items-start gap-2.5 rounded-lg px-2 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
         >
-          <span role="img" aria-label={stateLabel} title={stateLabel}
+          {task ? <StatusIcon status={task.status} className="mx-px mt-[3px]" /> : <span role="img" aria-label={stateLabel} title={stateLabel}
             className={cn("mt-0.5 grid size-4 shrink-0 place-items-center", STATE_TEXT[groupOf],
               item.state === "completed" && "text-status-ok/80", item.state === "paused" && "text-muted-foreground")}>
             <Status className={cn("size-4", item.state === "working" && "motion-safe:animate-spin")} strokeWidth={1.8} />
-          </span>
+          </span>}
           <span className="min-w-0 flex-1">
             <span className={cn(
               "line-clamp-2 break-words text-[13px] font-medium leading-5 text-foreground/95",
               item.state === "working" && "shimmer",
               sending && "pr-7",
               showActions && !sending && "group-hover/work-row:pr-7 group-focus-within/work-row:pr-7",
-            )}>{title}</span>
+            )}>{task && <span className="mr-1.5 font-normal tabular-nums text-muted-foreground">#{task.number}</span>}{title}</span>
             <span className="mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
               {!activity && (bot ? <BotAvatar bot={bot} className="size-[18px]" /> : item.providerId && <ProviderIcon id={item.providerId} size={12} />)}
               <span className="min-w-0 truncate" title={metadata}>{metadata}</span>
@@ -309,12 +314,16 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
                 aria-label={intl.formatMessage({ id: "work.action.sending", defaultMessage: "Sending…" })}>
                 <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
               </span>
-            ) : (
-              <RowAction label={intl.formatMessage({ id: "work.action.stop", defaultMessage: "Stop" })}
+            ) : <>
+              {onOpenTask && <RowAction label={intl.formatMessage({ id: "work.action.openTask", defaultMessage: "Open task" })}
+                testId={`work-task-${item.chat.chatId}`} onClick={onOpenTask}>
+                <PanelsTopLeft className="size-3.5" />
+              </RowAction>}
+              {canStop && <RowAction label={intl.formatMessage({ id: "work.action.stop", defaultMessage: "Stop" })}
                 testId={`work-stop-${item.chat.chatId}`} onClick={() => void stop()}>
                 <CircleStop className="size-3.5" />
-              </RowAction>
-            )}
+              </RowAction>}
+            </>}
           </div>
         )}
       </div>

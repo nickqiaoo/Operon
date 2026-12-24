@@ -8,18 +8,20 @@ import { HARNESS_HOME_DIR } from './paths.js'
 
 export const canvasPluginId = 'canvas-workflow'
 const managed = join(HARNESS_HOME_DIR, 'plugins', 'builtin', canvasPluginId)
-export function canvasAssets() {
+export function builtinAssets(id: string) {
   const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
-  if (resources && existsSync(join(resources, 'builtin-plugins', canvasPluginId)))
-    return join(resources, 'builtin-plugins', canvasPluginId)
+  if (resources && existsSync(join(resources, 'builtin-plugins', id)))
+    return join(resources, 'builtin-plugins', id)
   let dir = dirname(fileURLToPath(import.meta.url))
   while (dir !== dirname(dir)) {
-    const source = join(dir, 'server/src/builtin-plugins', canvasPluginId)
+    const source = join(dir, 'server/src/builtin-plugins', id)
     if (existsSync(join(source, '.codex-plugin/plugin.json'))) return source
     dir = dirname(dir)
   }
-  throw Error('Canvas workflow plugin assets are missing')
+  throw Error(id + ' plugin assets are missing')
 }
+
+export const canvasAssets = () => builtinAssets(canvasPluginId)
 
 export async function installCanvasAssets() {
   await mkdir(managed, { recursive: true })

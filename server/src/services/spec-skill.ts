@@ -1,10 +1,10 @@
 /**
  * Operon's built-in OperonSpec skill.
  *
- * The spec tools (`spec_start` / `spec_answer_questions`) are always available on the
- * taskboard MCP, so this skill is installed unconditionally before provider sessions
- * are created. Copy/ownership mechanics live in
- * `managed-skill.ts`.
+ * The whole flow lives in the skill: it interviews the user, runs its embedded script
+ * with the `OperonWorkflow` tool, and puts the approved design on the Board. Both tools
+ * are always there, so it is installed unconditionally before provider sessions are
+ * created. Copy/ownership mechanics live in `managed-skill.ts`.
  */
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -1,18 +1,22 @@
-import { useContext } from "react"
+import { useContext, useEffect, useEffectEvent } from "react"
 import { useIntl } from "react-intl"
 import { CircleUserRound, LayoutDashboard, SquarePen } from "lucide-react"
 import { AgentIcon, activeEntryTitle, useLocationLabel } from "@/components/active/ActiveConversations"
 import { ConversationLoading } from "@/components/editor/components/ConversationLoading"
+import { refreshAccountUsage } from "@/components/app-shell/useAccountUsage"
 import { FocusApproval } from "@/components/active/FocusApproval"
 import { useChatPendingInputStore } from "@/stores/chat-pending-input-store"
 import { chatKey } from "@/lib/chat-ref"
 import type { ActiveEntry } from "@/lib/active-conversations"
 import type { useDesktopFocus } from "@/lib/active-focus"
+import { MOBILE_REFRESH_AFTER_MS, onAppForeground } from "@/lib/app-foreground"
 import { useChatHistoryList } from "@/lib/chat-queries"
+import { queryClient } from "@/lib/query-client"
 import { MobileConversationRow } from "./MobileConversationRow"
 import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { PullToRefresh } from "./PullToRefresh"
 import { MobileListSkeleton } from "./MobileListSkeleton"
+import { MobileUsageStrip } from "./MobileUsageStrip"
 
 const groups = [
   ["needs", "Needs you"],
@@ -49,7 +53,17 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
     })
   }
   rows.sort((a, b) => b.at - a.at)
-  const refresh = () => Promise.all([focus.refresh(), history.refresh()])
+  const refresh = () => {
+    refreshAccountUsage(queryClient)
+    return Promise.all([focus.refresh(), history.refresh()])
+  }
+  // Refresh in place without moving the list or showing the pull indicator.
+  const resume = useEffectEvent((awayMs: number) => {
+    if (awayMs >= MOBILE_REFRESH_AFTER_MS) void refresh().catch(() => {})
+  })
+  useEffect(() => {
+    if (active) return onAppForeground(resume)
+  }, [active])
   const loading = focus.loading || history.isInitialLoading
 
   const actions = [
@@ -73,6 +87,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
     </header>}
     <PullToRefresh inert={opening} onRefresh={refresh} indicatorTop={native ? offset : undefined} className="px-5"
       style={{ paddingTop: native ? offset : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
+      <MobileUsageStrip active={active} />
       {groups.map(([group, label]) => {
         const entries = rows.filter(e => e.group === group)
         if (!entries.length) return null

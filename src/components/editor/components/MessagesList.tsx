@@ -18,9 +18,7 @@ import { Message, MessageContent, MessageResponse, PHONE_REPLY_TEXT_MD } from '@
 import { Checkpoint, CheckpointIcon, CheckpointTrigger } from '@/components/ai-elements/checkpoint';
 import { TurnDiffCard, type TurnDiffFile } from './TurnDiffCard';
 import { AssistantMessageActions, MessagePartRenderer } from './MessagePartRenderer';
-import { UserMessageText } from './UserMessageText';
-import { UserContextBlocks, UserMentionTags } from './UserContextBlocks';
-import { parseContextBlocks, partitionContextBlocks } from '@/lib/context-blocks';
+import { UserMessageWithContext } from './UserContextBlocks';
 import { SendToButton } from '../SendToButton';
 import { SendToChatButton } from '../SendToChatButton';
 import {
@@ -41,7 +39,7 @@ import { segmentMessageParts, type Segment } from './compact-tool/segmentParts';
 import { ToolCallGroup } from './compact-tool/ToolCallGroup';
 import { ReplyImageGallery } from './ReplyImageGallery';
 import { uniqueToolImages, type ToolImage } from './ReadImages';
-import { collectSteerAttachments, findLatestTurnMessageId, groupArchivedSteers } from './steer-message';
+import { collectSteerAttachments, findLatestTurnMessageId, groupArchivedSteers, isSteerUserMessage, steerPreview } from './steer-message';
 import { SteerAttachmentsContext } from './InjectedSteerMessage';
 import { foldMonitorEventRuns } from './background-notice';
 import { automatedTrigger, backgroundRunFolds, type AutomatedTrigger } from './automated-turn';
@@ -69,25 +67,6 @@ const getMessageText = (message: UIMessage) =>
     .filter(isTextPart)
     .map((part) => part.text)
     .join('');
-
-/** Fallback user bubble: attached context as cards, inline mentions, then the prompt. */
-const UserMessageWithContext = ({ text }: { text: string }) => {
-  const { blocks, body } = parseContextBlocks(text);
-  const { cards, mentions } = partitionContextBlocks(blocks);
-  return (
-    <>
-      <UserContextBlocks cards={cards} />
-      {mentions.length > 0 ? (
-        <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
-          <UserMentionTags views={mentions} />
-          {body && <UserMessageText text={body} />}
-        </div>
-      ) : (
-        body && <UserMessageText text={body} />
-      )}
-    </>
-  );
-};
 
 /** The reply as it reads on screen: a question's plain-text rendering stays out of it. */
 const getFilteredMessageText = (message: UIMessage) => {
@@ -280,8 +259,10 @@ interface MessageItemProps {
 }
 
 function ArchivedSteers({ messages }: { messages: readonly UIMessage[] }) {
+  const intl = useIntl();
   if (messages.length === 0) return null;
-  const texts = messages.map((message) => getMessageText(message));
+  const label = intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' });
+  const texts = messages.map((message) => steerPreview(getMessageText(message), label));
 
   return (
     <div
@@ -661,7 +642,7 @@ const MessageItem = memo(function MessageItem({
         <Message from={message.role}>
           <MessageContent>
             {message.role === 'user' ? (
-              <UserMessageWithContext text={getMessageText(message)} />
+              <UserMessageWithContext text={getMessageText(message)} steer={isSteerUserMessage(message)} />
             ) : (
               <MessageResponse className={PHONE_REPLY_TEXT_MD} mode="streaming" isAnimating={isStreamingMessage} parseIncompleteMarkdown={isStreamingMessage}>
                 {getMessageText(message)}
@@ -871,7 +852,7 @@ export const MessagesList = memo(function MessagesList({
     return map;
   }, [turnDiffs]);
 
-  // Rounds whose turn ran alongside another chat in the same workspace.
+  // Rounds with changes that may not be this chat's.
   const overlappedTurnIds = useMemo(() => {
     const ids = new Set<string>();
     for (const turn of turnDiffs?.turns ?? []) {

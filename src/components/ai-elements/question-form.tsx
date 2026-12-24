@@ -102,7 +102,7 @@ function MultipleQuestions({ questions, answer, disabled, onSubmit }: Omit<Quest
               value={values[i]}
               disabled={locked}
               onChange={(event) => setValue(i, event.target.value)}
-              className="h-8 rounded-lg border-border/50 text-sm dark:border-border/35"
+              className="h-8"
             />
           )}
         </div>

@@ -13,10 +13,11 @@ import { peekProviderModels } from '../ai/provider-models-cache.js'
 import { getProviders } from '../ai/providers.js'
 import { getMachinePeerLabel } from '../machine-peers.js'
 import { projectCatalog, remoteRepositoryNodes } from './dispatch-catalog.js'
-import { preparePeer, type RemoteCatalog } from './remote.js'
+import { dispatchProvider, modeAvailable, preparePeer, type RemoteCatalog } from './remote.js'
 import { resolveSelections, sameAssignmentName } from './selection.js'
 import type { CoordinatorService } from './service.js'
 import { workspaceFor } from './runtime.js'
+import { assertConversationDispatch, taskConversationTitle, taskPlace } from '../task-conversation.js'
 
 const setting = z.string().trim().min(1).max(250)
 const positive = z.number().int().positive().safe()
@@ -25,9 +26,12 @@ const run = z.object({
   target_node_id: z.string().regex(DELEGATION_NODE_ID).optional(), workspace_id: positive.optional(),
   directory: z.enum(['shared', 'new']).optional(),
   worktree: z.enum(['shared', 'new']).optional(),
-  prompt: z.string().trim().min(1).max(100000),
-  description: z.string().trim().min(1).max(300), selection_confirmed: z.boolean().optional(),
+  task_id: positive.optional(),
+  prompt: z.string().trim().min(1).max(100000).optional(),
+  description: z.string().trim().min(1).max(300).optional(), selection_confirmed: z.boolean().optional(),
 }).strict().refine(row => !row.bot_id || !(row.agent_type || row.model || row.effort), 'A bot uses its own settings.')
+  .refine(row => row.task_id || (row.prompt && row.description), 'prompt and description are required without task_id.')
+  .refine(row => !row.task_id || !(row.target_node_id || row.directory), 'A card runs on this machine, in its own repository.')
 // Some models echo the single row's text at the top level. Never merge
 // conflicting instructions or inherit the executor from outside the row.
 const batch = z.object({
@@ -42,7 +46,7 @@ const operationId = z.string().uuid()
 const answers = z.object({ runs: z.array(z.union([
   z.object({ operationId, selected: z.literal(false) }).strict(),
   z.object({ operationId, selected: z.literal(true), botId: positive }).strict(),
-  z.object({ operationId, selected: z.literal(true), providerId: setting, model: setting, effort: setting.optional() }).strict(),
+  z.object({ operationId, selected: z.literal(true), providerId: setting, model: setting, effort: setting.optional(), modeId: setting.optional() }).strict(),
 ])).max(20) }).strict()
 
 type Choice = DispatchInput['assignee']
@@ -59,15 +63,16 @@ function selected(row: DispatchConfirmRow, answer: DispatchConfirmAnswer, form: 
     }
     return { kind: 'bot', nodeId, botId: answer.botId }
   }
-  const { providerId, model, effort } = answer
+  const { providerId, model, effort, modeId } = answer
   if ((locked.providerId && locked.providerId !== providerId) || (locked.model && locked.model !== model) ||
       (locked.effort && locked.effort !== effort)) throw new CoordinatorError('selection_locked')
-  return { kind: 'provider', providerId, model, effort }
+  return { kind: 'provider', providerId, model, effort, modeId }
 }
 
 function prepare(service: CoordinatorService, parent: number, plan: Planned, assignee: Choice, { form, remote }: Group): PreparedDispatch {
   const { row, place } = plan
-  const input: DispatchInput = { operationId: row.operationId, prompt: row.prompt, place, directory: row.directory, worktree: row.worktree ?? 'shared', assignee }
+  const input: DispatchInput = { operationId: row.operationId, prompt: row.prompt, place, taskId: row.task?.id,
+    directory: row.directory, worktree: row.worktree ?? 'shared', assignee }
   const prepared = remote ? preparePeer(service.store, service.nodeId, parent, input, row.description, remote)
     : service.prepare(parent, input, row.description)
   const { providerId, model, effort } = prepared.config
@@ -81,6 +86,9 @@ function prepare(service: CoordinatorService, parent: number, plan: Planned, ass
   const option = provider?.models.find(m => m.id === model)
   if (!option || (effort && !(option.efforts ?? provider?.efforts)?.includes(effort))) {
     throw new CoordinatorError('invalid_model_or_effort')
+  }
+  if (provider && assignee.kind === 'provider' && assignee.modeId && !modeAvailable(provider, model, assignee.modeId)) {
+    throw new CoordinatorError('invalid_mode')
   }
   if (!remote) {
     const current = peekProviderModels(providerId)
@@ -98,26 +106,22 @@ function resultOf(receipt: Outcome, local: string) {
       request_id: receipt.requestId, turn_id: receipt.requestId }) }
 }
 
-async function localForm({ store, nodeId }: CoordinatorService, project: LogicalProject | undefined, availableAgents: string[]): Promise<DispatchConfirmInput> {
+async function localForm({ store }: CoordinatorService, project: LogicalProject | undefined, availableAgents: string[]): Promise<DispatchConfirmInput> {
   const available = getProviders().filter(p => p.available && availableAgents.includes(agentTypeForProvider(p.id)))
   const catalog = await agentModelCatalog(available.map(p => agentTypeForProvider(p.id)), undefined, 'external_agent_list_models', true)
   return {
     runs: [],
     providers: catalog.flatMap(entry => {
-      if (entry.error || entry.pending) return []
       const providerId = providerForAgentType(entry.agentType)
-      const models = [...(entry.models ?? [])]
-      if (entry.currentModel && !models.some(m => m.id === entry.currentModel)) models.unshift({ id: entry.currentModel })
-      if (!models.some(m => m.id === 'default')) models.push({ id: 'default', name: 'Provider default' })
-      return [{ providerId, name: available.find(p => p.id === providerId)?.label ?? providerId, models, efforts: entry.efforts }]
+      return dispatchProvider(entry, available.find(p => p.id === providerId)?.label ?? providerId) ?? []
     }),
-    bots: store.storage.listAgents().filter(bot => !bot.hidden && (!project || project.links.some(({ target }) =>
-      target.nodeId === nodeId && target.kind === 'bot' && target.id === bot.id)))
+    // Agents do a project's work. Bots are only offered to a Bot that delegates.
+    bots: project ? [] : store.storage.listAgents().filter(bot => !bot.hidden)
       .map(bot => ({ botId: bot.id, avatarId: bot.avatarId, name: bot.name, providerId: bot.provider, model: bot.model || 'default' })),
   }
 }
 
-function workspaceName(service: CoordinatorService, project: LogicalProject | undefined, place: ExecutionPlace, remote?: RemoteCatalog) {
+function workspaceName(service: CoordinatorService, project: LogicalProject | undefined, { place, row }: Planned, remote?: RemoteCatalog) {
   const { nodeId, store } = service
   if (place.kind === 'root') {
     if (remote) throw new CoordinatorError('remote_workspace_required', 422)
@@ -129,6 +133,8 @@ function workspaceName(service: CoordinatorService, project: LogicalProject | un
     return `${remote.label} (${place.nodeId.slice(0, 8)}) · ${ws.project} / ${ws.name}`
   }
   const ws = workspaceFor(store, place.workspaceId)
+  // A card brings its repository along; a new worktree of it has no path yet.
+  if (row.task) return row.worktree === 'new' ? store.storage.getProject(ws.projectId)?.name ?? ws.name : ws.worktreePath
   if (project && !project.links.some(({ target }) =>
     target.kind === 'repository' && target.nodeId === nodeId && target.id === ws.projectId)) {
     throw new CoordinatorError('repository_not_linked', 403)
@@ -145,15 +151,36 @@ export async function dispatchThreads(service: CoordinatorService, parent: numbe
   if (owner?.kind === 'bot' && !store.bot(owner.botId).canDelegate) throw new CoordinatorError('delegation_disabled', 403)
   const multi = 'runs' in args
   const inputs = multi ? batch.parse(args).runs : [run.parse(args)]
+  if (project && inputs.some(input => input.bot_id)) {
+    throw new CoordinatorError('bot_not_in_project', 403, 'Bots do not run project threads. Choose an agent and model.')
+  }
+  const cards = inputs.flatMap(input => input.task_id ?? [])
+  if (new Set(cards).size !== cards.length) throw new CoordinatorError('duplicate_task', 422, 'Dispatch each card once.')
   const plans: Planned[] = inputs.map(input => {
+    const suggested = { botId: input.bot_id, providerId: input.agent_type && providerForAgentType(input.agent_type),
+      model: input.model, effort: input.effort }
+    if (input.task_id) {
+      if (!project) throw new CoordinatorError('project_required', 403)
+      const task = assertConversationDispatch(store.storage, input.task_id)
+      if (store.projectOfTask(nodeId, task)?.logicalProjectId !== project.logicalProjectId) throw new CoordinatorError('task_not_linked', 403)
+      const worktree = input.worktree ?? (input.workspace_id ? 'shared' : task.workspaceMode)
+      const last = task.executionChatId != null ? store.storage.getChatMeta(task.executionChatId) : undefined
+      return {
+        row: { operationId: randomUUID(), task: { id: task.id, number: task.number, title: task.title },
+          description: taskConversationTitle(task), prompt: input.prompt ?? '', workspace: '', worktree, locked: {},
+          // Given to the same agent again, it keeps the permission mode it had.
+          suggested: { ...suggested, ...(last?.providerId === suggested.providerId && last?.metadata?.modeId && { modeId: last.metadata.modeId }) } },
+        place: { kind: 'workspace', nodeId, workspaceId: taskPlace(store.storage, task, worktree, input.workspace_id).id },
+      }
+    }
+    const { description = '', prompt = '' } = input
     const target = input.target_node_id ?? nodeId
     if (!multi && target !== nodeId && !input.workspace_id) throw new CoordinatorError('remote_workspace_required', 422)
     const workspaceId = input.workspace_id ?? (target === nodeId ? project?.workspaceId : undefined)
     return {
       row: {
-        operationId: randomUUID(), description: input.description, prompt: input.prompt, workspace: '', directory: input.directory, worktree: input.worktree,
-        locked: {}, suggested: { botId: input.bot_id, providerId: input.agent_type && providerForAgentType(input.agent_type),
-          model: input.model, effort: input.effort },
+        operationId: randomUUID(), description, prompt, workspace: '', directory: input.directory, worktree: input.worktree,
+        locked: {}, suggested,
       },
       place: workspaceId ? { kind: 'workspace', nodeId: target, workspaceId }
         : { kind: 'root', nodeId: target, coordinatorChatId: parent },
@@ -210,23 +237,17 @@ export async function dispatchThreads(service: CoordinatorService, parent: numbe
           if (row.worktree === 'new' && place.kind !== 'workspace') {
             throw new CoordinatorError('worktree_workspace_required', 422)
           }
-          row.workspace = workspaceName(service, project, place, remote)
+          row.workspace = workspaceName(service, project, plan, remote)
         } catch (error) {
           if (!multi || !(error instanceof CoordinatorError)) throw error
           fail(plan, error.code)
           continue
         }
-        const { locked, direct } = selections[index]
+        // Dispatching a card is always confirmed in the form, with what the user named filled in.
+        const { locked, direct } = row.task ? { locked: {}, direct: undefined } : selections[index]
         row.locked = locked
         store.stageDispatch(nodeId, parent, row.operationId, plan)
-        const ambiguousBot = !remote && direct?.kind === 'bot' && project?.links.some(({ target }) => {
-          if (target.kind !== 'bot' || !remoteNodes.has(target.nodeId)) return false
-          const peer = groups.get(target.nodeId)?.remote
-          if (!peer) return true
-          const name = form.bots.find(b => b.botId === direct.botId)?.name
-          return name && peer.bots.some(b => sameAssignmentName(b.name, name))
-        })
-        if (direct && !ambiguousBot) {
+        if (direct) {
           try {
             const prepared = prepare(service, parent, plan, direct, group)
             store.confirmDispatch(nodeId, parent, row.operationId, prepared)
@@ -271,7 +292,11 @@ export async function dispatchThreads(service: CoordinatorService, parent: numbe
             }
           })
         } catch (error) {
-          if (error instanceof CoordinatorError) return false
+          if (error instanceof CoordinatorError) {
+            // The form only learns that it was refused, so leave the reason here.
+            console.warn('[coordinator] dispatch confirmation refused:', error.code)
+            return false
+          }
           throw error
         }
         for (const row of rows) {

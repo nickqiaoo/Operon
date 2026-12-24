@@ -1,0 +1,8 @@
+{
+  "name": "app-creator",
+  "version": "1.0.0",
+  "description": "Build, preview and install local MCP Apps in Operon.",
+  "interface": { "displayName": "App Creator", "category": "Developer Tools", "logo": "./assets/logo.svg" },
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}

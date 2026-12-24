@@ -53,6 +53,20 @@ export interface TaskAgentSummary {
   model: string
 }
 
+/** The conversation a task was dispatched to, when no Bot runs it. */
+export interface TaskConversation {
+  chatId: number
+  title: string
+  workspaceId: number | null
+  providerId: string
+  model?: string
+  effort?: string
+  /** The permission mode it last ran in. */
+  modeId?: string
+  /** Set when it is a thread of this project; it opens there. */
+  logicalProjectId: string | null
+}
+
 export interface Task {
   id: number
   projectId: number
@@ -74,6 +88,10 @@ export interface Task {
   /** The task's own session, or an active ticket session for a Spec parent. */
   executionStatus?: ScopedChatStatus | null
   executionAgent?: TaskAgentSummary | null
+  /** Response-only: the conversation working on it (set by `withTaskExecution`). */
+  conversation?: TaskConversation
+  /** Response-only: the project it belongs to, by its own link or its parent's. Bots can't take these. */
+  project?: { logicalProjectId: string; name: string }
   parentTaskId: number | null
   sourceChannelId: number | null
   /** Started from a direct workspace chat (chats.id) — a spec reports back there; mutually exclusive with sourceChannelId. */

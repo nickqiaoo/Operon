@@ -74,9 +74,10 @@ export function Support() {
           <br />
           <br />
           <strong style={{ color: 'var(--color-foreground)' }}>Notifications never arrive.</strong>{' '}
-          Only things actually waiting on you are pushed — a question you need to answer, or work
-          that wants your review. Ordinary replies are not, by design, so that notifications stay
-          worth reading.
+          Allow notifications on your phone and keep the desktop connected to Broker. Operon holds
+          alerts while you use the computer, even in another app. After about two minutes of
+          inactivity, it sends alerts for unread chat replies and pending requests. Reading a reply
+          on any device cancels its pending alert.
           <br />
           <br />
           <strong style={{ color: 'var(--color-foreground)' }}>

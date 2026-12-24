@@ -69,7 +69,7 @@ export function buildNodeReplBanner(surfaces: readonly NodeReplSurface[]): strin
   if (enabled.has("browser") || enabled.has("chrome")) chunks.push(BROWSER_CHUNK);
   // The wire's names: Chrome is reached through its extension.
   const browserTypes = [
-    ...(enabled.has("browser") ? ["iab"] : []),
+    ...(enabled.has("browser") ? ["iab", "mcpapps"] : []),
     ...(enabled.has("chrome") ? ["extension"] : []),
   ];
   chunks.push(cuaChunk(enabled.has("computer"), browserTypes));
@@ -81,7 +81,7 @@ export function buildNodeReplBanner(surfaces: readonly NodeReplSurface[]): strin
     `
 if (setupErrors.length > 0) {
   nodeRepl.write(
-    "operonrepl runtime setup incomplete:\\n- " + setupErrors.join("\\n- ") + "\\n",
+    "operon_cua_repl runtime setup incomplete:\\n- " + setupErrors.join("\\n- ") + "\\n",
   );
 }
 })();`,

@@ -21,6 +21,7 @@ import { FileText } from 'lucide-react';
 import { normalizeToolState } from './toolState';
 import { type ToolPartLike } from './toolName';
 import { extractPermissionOptions, type PermissionOption, type PermissionOutcome } from './permission-utils';
+import { Input } from '@/components/ui/input'
 
 interface PlanRendererProps {
   toolPart: PlanToolPart;
@@ -121,12 +122,12 @@ export function PlanRenderer({
           {/* Gemini: feedback input for rejection */}
           {isGemini && (
             <div className="order-last basis-full">
-              <input
+              <Input
                 type="text"
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
                 placeholder={intl.formatMessage({ id: 'editor.plan.feedbackPlaceholder', defaultMessage: 'Optional feedback if rejecting...' })}
-                className="h-8 w-full rounded-lg border border-border/50 bg-background px-3 text-sm placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-tint/40 dark:border-border/35"
+                className="h-8"
               />
             </div>
           )}

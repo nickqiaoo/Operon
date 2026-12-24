@@ -6,7 +6,7 @@ import { getChatTurnStatus } from '../services/ai/chat-turn-lifecycle.js'
 import { getProviders } from '../services/ai/providers.js'
 import { agentModelCatalog } from '../services/agents/model-catalog.js'
 import { createExternalAgent, sendExternalAgent, stopExternalAgent, getExternalAgentStatus } from '../services/external-agent.js'
-import { isPrivateWorker } from '../services/coordinator/runtime.js'
+import { isPrivateWorker, PROJECT_HOME_SCOPE } from '../services/coordinator/runtime.js'
 import { botCollaborationTools, callBotCollaboration } from '../services/coordinator/collaboration.js'
 import { botTools, workerProgressTool } from '../services/coordinator/workers.js'
 import { coordinatorTool, coordinatorToolList, projectTools } from '../services/coordinator/tools.js'
@@ -16,6 +16,7 @@ import { resolveMcpCallerChat } from './mcp-caller.js'
 import { getSaasConfig } from '../gateway/saas/config.js'
 import { delegationRequest, listDelegationNodes } from '../services/delegation-transport.js'
 import { isRemoteAgentId, remoteAgentStatus, sendRemoteAgent, stopRemoteAgent } from '../services/remote-agents.js'
+import { BOT_MESSAGE_SCOPE, SEND_TO_USER, sendToUser, sendToUserTool } from '../services/coordinator/bot-speech.js'
 import { heartbeatResult, heartbeatFinishTool } from '../services/coordinator/heartbeat-result.js'
 import { coordinatorInbox, coordinatorLifecycle } from '../services/coordinator/lifecycle.js'
 import { REPORT_REQUEST_PREFIX } from '../storage/coordinator-wakes.js'
@@ -31,7 +32,24 @@ const requiredText = (args: Record<string, unknown>, key: string): string => {
   return value.trim()
 }
 
-export function buildExternalAgentMcpServer(availableAgents: string[], parentChatId: number, storage: ChatWorkspaceStorage, progressOnly = false): Server {
+/** The one tool a Bot talks to its user with. A server of its own, so agents can keep it loaded without the whole coordination list. */
+export function buildBotMessageMcpServer(chatId: number, storage: ChatWorkspaceStorage): Server {
+  const server = new Server({ name: 'bot_message', version: '1.0.0' }, { capabilities: { tools: {} } })
+  const isHome = () => storage.coordinators?.owner(chatId)?.kind === 'bot'
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: isHome() ? [sendToUserTool] : [] }))
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    try {
+      if (req.params.name !== SEND_TO_USER || !isHome()) throw new Error('Tool unavailable in this session.')
+      sendToUser(chatId, req.params.arguments)
+      return { content: [{ type: 'text', text: JSON.stringify({ sent: true }) }] }
+    } catch (error) {
+      return { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true }
+    }
+  })
+  return withCodexElicitationFallback(server)
+}
+
+export function buildExternalAgentMcpServer(availableAgents: string[], parentChatId: number, storage: ChatWorkspaceStorage, progressOnly = false, projectHome = false): Server {
   const server = new Server({ name: 'external_agent', version: '2.0.0' }, { capabilities: { tools: {} } })
   const agentId = { type: 'string', description: 'agent_id returned by external_agent_run. Reuses its existing conversation.' }
   const prompt = { type: 'string', description: 'Instructions for this turn.' }
@@ -96,14 +114,19 @@ export function buildExternalAgentMcpServer(availableAgents: string[], parentCha
   const isWorker = () => !!store?.storage.getChatMeta(parentChatId)?.metadata?.externalAgent?.worker
   const exposedTools = () => {
     if (progressOnly) {
+      // OpenCode shares one client per directory, so it lists tools without saying
+      // who asks. A call names its session, and only that worker's own tool runs.
+      if (!parentChatId) return [heartbeatFinishTool, workerProgressTool]
       const child = store?.storage.getChatMeta(parentChatId)?.metadata?.externalAgent
       if (child?.worker === 'heartbeat') return [heartbeatFinishTool]
       return child?.worker === 'private' ? [workerProgressTool] : []
     }
     if (isWorker()) return []
     const owner = coordinator()
+    // The same unnamed listing, on the server only a project's main chat mounts.
+    if (!owner && !parentChatId && projectHome) return [...coordinatorToolList(tools, true), ...projectTools]
     if (!owner) return tools
-    const list = coordinatorToolList(tools)
+    const list = coordinatorToolList(tools, owner.kind === 'project')
     if (owner.kind === 'project') return [...list, ...projectTools]
     if (owner.kind !== 'bot') return list
     const delegation = store?.bot(owner.botId).canDelegate
@@ -230,9 +253,13 @@ export function externalAgentMcpRoutes(storage: ChatWorkspaceStorage) {
     if (!caller.ok) return caller.response
     if (caller.chatId && storage.coordinators?.storage?.getChatScope?.(caller.chatId)?.closedAt != null)
       return c.json({error:'session_closed'},403)
+    if (c.req.query('scope') === BOT_MESSAGE_SCOPE) {
+      return serveMcpOverHono(c, buildBotMessageMcpServer(caller.chatId ?? 0, storage), caller.body)
+    }
     const available = getProviders().filter((p) => p.available &&
       SUPPORTED_EXTERNAL_AGENT_IDS.includes(p.id as (typeof SUPPORTED_EXTERNAL_AGENT_IDS)[number])).map((p) => agentTypeForProvider(p.id))
-    return serveMcpOverHono(c, buildExternalAgentMcpServer(available, caller.chatId ?? 0, storage, c.req.query('scope') === 'bot-progress'), caller.body)
+    return serveMcpOverHono(c, buildExternalAgentMcpServer(available, caller.chatId ?? 0, storage, c.req.query('scope') === 'bot-progress',
+      c.req.query('scope') === PROJECT_HOME_SCOPE), caller.body)
   }
   router.post('/', handle)
   router.get('/', handle)

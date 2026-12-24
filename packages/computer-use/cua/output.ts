@@ -32,7 +32,9 @@ export interface DocumentedBrowser {
 export class CuaOutput {
   readonly #documentation: Documentation;
   #coreShown = false;
+  #repeats = 0;
   readonly #browsersShown = new Map<string, string>();
+  readonly #guidesShown = new Set<string>();
 
   constructor(documentation: Documentation) {
     this.#documentation = documentation;
@@ -56,11 +58,24 @@ export class CuaOutput {
     this.#write(text);
   }
 
+  /** Show what to know about one app, once. */
+  guide(text: string | undefined): void {
+    if (text == null || this.#guidesShown.has(text)) return;
+    this.#guidesShown.add(text);
+    this.#write(text);
+  }
+
+  /** How often everything was shown again; a tree read before the last time is gone. */
+  get repeats(): number {
+    return this.#repeats;
+  }
+
   /** Show everything again, for a conversation whose history was summarised. */
   repeat(): void {
+    this.#repeats += 1;
     this.#coreShown = true;
     this.#write(this.#documentation.core);
-    for (const text of this.#browsersShown.values()) this.#write(text);
+    for (const text of [...this.#browsersShown.values(), ...this.#guidesShown]) this.#write(text);
   }
 
   show(value: unknown, options?: ObservationOptions): void {

@@ -76,11 +76,11 @@ export function ConfigEditor<T extends string>({ configDir, files, onSaved }: Co
                             onChange={(e) => handleContentChange(activeFile, e.target.value)}
                             className={cn(
                                 "w-full h-96 p-6 bg-transparent rounded-xl border border-border/60 code-scrollbar relative z-10",
-                                "font-mono text-sm resize-none shadow-card transition-all duration-300",
-                                "focus:outline-none focus:ring-1 focus:ring-tint/10 focus:border-tint/40 focus:bg-background/50 focus:shadow-input",
+                                "font-mono text-sm resize-none transition-colors",
+                                "outline-none focus:border-border",
                                 "placeholder:text-muted-foreground/40",
                                 currentFile.validationError
-                                    ? "border-destructive/30 focus:ring-destructive/10"
+                                    ? "border-destructive/30 focus:border-destructive/40"
                                     : ""
                             )}
                             placeholder={currentFileDef?.placeholder ?? "{}"}

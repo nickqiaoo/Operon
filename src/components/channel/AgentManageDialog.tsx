@@ -1,6 +1,8 @@
 import { Loading, LoadFailed } from "@/components/ui/load-state"
 import { botAvatarId, botAvatarParts, BOT_AVATAR_IDS, type BotAvatarId } from '@shared/bot-avatars'
-import { FIELD_LABEL, FIELD_SELECT, FIELD_SURFACE, FIELD_TEXTAREA } from '@/components/ui/form-styles'
+import { FieldPanel } from '@/components/ui/field'
+import { FIELD_LABEL, ROW_SURFACE } from '@/components/ui/form-styles'
+import { NativeSelect } from '@/components/ui/native-select'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { BotAvatarPicker } from '@/components/bot/BotAvatarPicker'
 import { botsOn } from '@/lib/bot-queries'
@@ -80,14 +82,10 @@ const EMPTY_FORM: AgentFormState = {
 /** Radix Select can't hold '' as a value; this stands for "the provider's default effort". */
 const EFFORT_DEFAULT = '__default__'
 
-const FormInput = ({ className, ...props }: React.ComponentProps<typeof Input>) => (
-  <Input {...props} className={cn(FIELD_SURFACE, className)} />
-)
-
 /** One line of the runtime group: what it is (and a short note) on the left, its control on the right. */
 function RuntimeRow({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2.5">
+    <div className="flex min-h-9 items-center justify-between gap-4 py-1 pl-2.5">
       <div className="min-w-0">
         <div className="text-sm text-foreground/85">{label}</div>
         {hint && <div className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{hint}</div>}
@@ -424,7 +422,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
               />
               <label className="min-w-0 flex-1 space-y-1.5">
                 <span className={FIELD_LABEL}><FormattedMessage id="channel.form.name" defaultMessage="Name" /></span>
-                <FormInput
+                <Input
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder={intl.formatMessage({ id: 'channel.form.namePlaceholder', defaultMessage: 'e.g. architect' })}
@@ -440,12 +438,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                 onChange={(e) => setForm((f) => ({ ...f, instructions: e.target.value }))}
                 placeholder={intl.formatMessage({ id: 'channel.form.instructionsPlaceholder', defaultMessage: "Injected into the agent's system prompt at startup. Describe its role, knowledge, tone, do's and don'ts." })}
                 rows={4}
-                className={cn(FIELD_TEXTAREA, 'min-h-24')}
+                className="min-h-24"
               />
             </div>
 
             {/* Runtime: what the agent runs on and how freely */}
-            <div className="divide-y divide-border/40">
+            <FieldPanel>
               <RuntimeRow
                 label={<FormattedMessage id="channel.form.adapter" defaultMessage="Adapter" />}
                 hint={editing && form.provider !== editing.provider
@@ -455,7 +453,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                 {!givenProviders && providerQuery.isPending ? <Loading className="py-1 text-xs" />
                   : !givenProviders && providerQuery.isLoadingError ? <LoadFailed retry={providerQuery.refetch} /> : (
                   <Select value={form.provider} onValueChange={(v) => setForm((f) => ({ ...f, provider: v, workerModel: '', backgroundModel: '' }))}>
-                    <SelectTrigger size="sm" className={FIELD_SELECT}>
+                    <SelectTrigger size="sm" variant="row" className="pl-2.5">
                       <SelectValue placeholder={intl.formatMessage({ id: 'channel.form.selectAdapter', defaultMessage: 'Select adapter' })} />
                     </SelectTrigger>
                     <SelectContent align="end" position="popper" sideOffset={6}>
@@ -469,8 +467,8 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
 
               <RuntimeRow label={<FormattedMessage id="channel.form.model" defaultMessage="Model" />}>
                 {modelManagement.modelsLoading && !form.model ? <Loading className="py-1 text-xs" /> : mobile && availableModels.length > 0 ? (
-                  <select aria-label={intl.formatMessage({ id: 'channel.form.model', defaultMessage: 'Model' })}
-                    className={cn(FIELD_SELECT, 'h-11 rounded-lg px-2 text-base outline-none')}
+                  <NativeSelect variant="row" aria-label={intl.formatMessage({ id: 'channel.form.model', defaultMessage: 'Model' })}
+                    className="h-11 w-full text-base"
                     value={model || form.model} onChange={(event) => {
                       const value = event.target.value
                       setModel(value)
@@ -478,18 +476,18 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     }}>
                     {!availableModels.some((item) => item.id === (model || form.model)) && <option value={model || form.model}>{model || form.model || intl.formatMessage({ id: 'channel.form.selectModel', defaultMessage: 'Select model' })}</option>}
                     {availableModels.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
+                  </NativeSelect>
                 ) : availableModels.length > 0 ? (
                   <ModelSelector>
                     <ModelSelectorTrigger asChild>
-                      <button type="button" className={cn(FIELD_SELECT, 'flex h-8 items-center justify-between gap-2 rounded-lg px-3 text-sm outline-none')}>
+                      <button type="button" className={cn('flex h-8 items-center gap-2 text-sm', ROW_SURFACE, 'pl-2.5')}>
                         <span className="flex min-w-0 items-center gap-2">
                           {selectedModel && <ModelSelectorLogo provider={selectedModel.provider} className="size-3.5 shrink-0" />}
-                          <span className={cn('truncate', !selectedModel && 'text-muted-foreground')}>
+                          <span className="truncate">
                             {selectedModel?.label ?? intl.formatMessage({ id: 'channel.form.selectModel', defaultMessage: 'Select model' })}
                           </span>
                         </span>
-                        <ChevronDown className="size-4 shrink-0 opacity-50" />
+                        <ChevronDown className="size-3.5 shrink-0 opacity-60" />
                       </button>
                     </ModelSelectorTrigger>
                     <ModelSelectorContent>
@@ -514,13 +512,15 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                       </ModelSelectorList>
                     </ModelSelectorContent>
                   </ModelSelector>
+                ) : !form.provider ? (
+                  <span className="block truncate pr-2.5 text-right text-sm text-muted-foreground/70">
+                    <FormattedMessage id="channel.form.modelPlaceholderNoAdapter" defaultMessage="Select an adapter first" />
+                  </span>
                 ) : (
-                  <FormInput
+                  <Input
                     value={form.model}
                     onChange={(e) => { setForm((f) => ({ ...f, model: e.target.value })); setModel(e.target.value) }}
-                    placeholder={form.provider
-                      ? intl.formatMessage({ id: 'channel.form.modelPlaceholder', defaultMessage: 'e.g. claude-sonnet-4-6' })
-                      : intl.formatMessage({ id: 'channel.form.modelPlaceholderNoAdapter', defaultMessage: 'Select an adapter first' })}
+                    placeholder={intl.formatMessage({ id: 'channel.form.modelPlaceholder', defaultMessage: 'e.g. claude-sonnet-4-6' })}
                     className="h-8"
                   />
                 )}
@@ -541,13 +541,13 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     : <FormattedMessage id="channel.form.backgroundHint" defaultMessage="Schedules and heartbeat checks" />}>
                     {modelManagement.modelsLoading && !availableModels.length ? <Loading className="py-1 text-xs" />
                       : availableModels.length ? (
-                        <select aria-label={label} className={cn(FIELD_SELECT, 'truncate rounded-lg px-2 outline-none', mobile ? 'h-11 text-base' : 'h-8 text-sm')}
+                        <NativeSelect variant="row" aria-label={label} className={mobile ? 'h-11 w-full text-base' : 'h-8 w-full'}
                           value={form[field]} onChange={event => change(event.target.value)}>
                           <option value="">{inherit}</option>
                           {form[field] && !availableModels.some(item => item.id === form[field]) && <option value={form[field]}>{form[field]}</option>}
                           {availableModels.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-                        </select>
-                      ) : <FormInput aria-label={label} className="h-8" placeholder={inherit} value={form[field]} onChange={event => change(event.target.value)} />}
+                        </NativeSelect>
+                      ) : <Input aria-label={label} className="h-8" placeholder={inherit} value={form[field]} onChange={event => change(event.target.value)} />}
                   </RuntimeRow>
                 )
               })}
@@ -561,7 +561,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     value={form.thinkingLevel || EFFORT_DEFAULT}
                     onValueChange={(v) => setForm((f) => ({ ...f, thinkingLevel: v === EFFORT_DEFAULT ? '' : v }))}
                   >
-                    <SelectTrigger size="sm" className={FIELD_SELECT}>
+                    <SelectTrigger size="sm" variant="row" className="pl-2.5">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent align="end" position="popper" sideOffset={6}>
@@ -576,7 +576,8 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                 </RuntimeRow>
               )}
 
-              <RuntimeRow
+              {/* The modes are the adapter's own: nothing to choose before there is one. */}
+              {form.provider && <RuntimeRow
                 label={<FormattedMessage id="channel.form.permissionMode" defaultMessage="Permission Mode" />}
                 hint={selectedPermission?.description
                   ?? <FormattedMessage id="channel.form.permissionHint" defaultMessage="Controls how this provider handles edits, commands, and network access." />}
@@ -586,7 +587,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                   onValueChange={(v) => setForm((f) => ({ ...f, permissionMode: v }))}
                   disabled={permissionOptions.length === 0}
                 >
-                  <SelectTrigger size="sm" className={FIELD_SELECT}>
+                  <SelectTrigger size="sm" variant="row" className="pl-2.5">
                     <SelectValue>
                       {selectedPermission?.label
                         ?? intl.formatMessage({ id: 'channel.form.selectPermissionMode', defaultMessage: 'Select mode' })}
@@ -605,8 +606,8 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     ))}
                   </SelectContent>
                 </Select>
-              </RuntimeRow>
-              <div className="space-y-1.5 py-3">
+              </RuntimeRow>}
+              <div className="space-y-1.5 px-2.5 py-2">
                 <div className="flex items-center justify-between gap-4">
                   <label htmlFor={delegationId} className="cursor-pointer text-sm text-foreground/85">
                     <FormattedMessage id="bots.delegate" defaultMessage="Allow delegation to other agents" />
@@ -615,12 +616,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     onCheckedChange={canDelegate => setForm(f => ({ ...f, canDelegate }))} />
                 </div>
                 <div id={`${delegationId}-hint`} className="space-y-1 text-xs leading-relaxed text-muted-foreground">
-                  <p><FormattedMessage id="bots.delegateHint" defaultMessage="When on, you can ask this bot to assign work to other bots or coding agents such as Codex and Claude Code, dispatch Taskboard tasks, or start OperonSpec." /></p>
+                  <p><FormattedMessage id="bots.delegateHint" defaultMessage="When on, you can ask this bot to assign work to other bots or coding agents such as Codex and Claude Code, or dispatch Taskboard tasks." /></p>
                   <p><FormattedMessage id="bots.delegateOff" defaultMessage="When off, the bot can still use its own workers for private tasks, memory updates, scheduled tasks, and heartbeat checks." /></p>
                   <p><FormattedMessage id="bots.delegateBoard" defaultMessage="Changing a Taskboard task’s status or commenting on an assigned task also requires delegation." /></p>
                 </div>
               </div>
-            </div>
+            </FieldPanel>
 
             {/* Environment Variables */}
             <div className="space-y-2">
@@ -647,7 +648,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     const inputCn = cn('h-8 flex-1 font-mono text-xs', !entry.enabled && 'opacity-60')
                     return (
                       <div key={envKeys.keys[idx]} className="flex items-center gap-2">
-                        <FormInput
+                        <Input
                           value={entry.key}
                           onChange={(e) => setForm((f) => ({
                             ...f,
@@ -657,7 +658,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                           spellCheck={false}
                           className={inputCn}
                         />
-                        <FormInput
+                        <Input
                           value={entry.value}
                           onChange={(e) => setForm((f) => ({
                             ...f,

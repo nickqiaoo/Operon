@@ -1,8 +1,13 @@
 import type { ComponentProps, ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { useIntl } from "react-intl"
+import { fileCitationsToText } from "@/lib/file-citation"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+export function conversationPreview(text: string) {
+  return fileCitationsToText(text).replace(/^(?:#{1,6}|[-*])\s+/, "").replace(/\*\*|`/g, "").trim()
+}
 
 export function MobileConversationRow({ icon, label, subtitle, running, updatedAt, className, ...props }: ComponentProps<"button"> & {
   icon: ReactNode
@@ -15,7 +20,7 @@ export function MobileConversationRow({ icon, label, subtitle, running, updatedA
   return (
     <button
       type="button"
-      className={cn("flex min-h-16 min-w-0 items-center gap-3 rounded-xl py-2 text-left active:bg-muted disabled:opacity-60", className)}
+      className={cn("flex min-h-mobile-row min-w-0 items-center gap-3 rounded-xl py-2 text-left active:bg-muted disabled:opacity-60", className)}
       {...props}
     >
       <span className="grid size-10 shrink-0 place-items-center">{icon}</span>

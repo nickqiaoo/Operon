@@ -3,7 +3,7 @@ import { Loader2 } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useCanvasWorkflows } from "@/lib/canvas-workflow-queries"
 import type { CanvasSubWorkflowNodeData } from "@/types/canvas-workflow"
-import { VARIABLES_HINT, labelClass, selectContentClass, selectTriggerClass } from "./fields"
+import { VARIABLES_HINT, labelClass, selectTriggerClass } from "./fields"
 import { KeyValueList } from "./KeyValueList"
 
 export function SubWorkflowPanel({
@@ -37,7 +37,7 @@ export function SubWorkflowPanel({
         ) : (
           <Select value={nodeData.workflowId ? String(nodeData.workflowId) : ""} onValueChange={select}>
             <SelectTrigger className={selectTriggerClass}><SelectValue placeholder="Select a workflow" /></SelectTrigger>
-            <SelectContent className={selectContentClass}>
+            <SelectContent>
               {workflows.map((w) => <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>)}
             </SelectContent>
           </Select>

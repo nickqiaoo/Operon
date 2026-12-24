@@ -1,4 +1,5 @@
 import { apiOn } from "./chat-api-context"
+import { hasAppFocus, onAppFocusChange } from "./app-foreground"
 
 /**
  * Tells the server which chats this window has in front of the user, so a turn
@@ -23,10 +24,10 @@ const assistantSurfaces = new Set<symbol>()
 let lastSent = new Map<string | undefined, number[]>()
 let lastSentAssistant = false
 let heartbeat: ReturnType<typeof setInterval> | null = null
-let listening = false
+let stopListening: (() => void) | undefined
 
 function onScreen(): boolean {
-  return document.visibilityState === "visible" && document.hasFocus()
+  return document.visibilityState === "visible" && hasAppFocus()
 }
 
 function currentChatIds() {
@@ -50,6 +51,12 @@ function send(nodeId: string | undefined, chatIds: number[], assistant: boolean)
 }
 
 function sync(): void {
+  if (surfaces.size || assistantSurfaces.size) {
+    stopListening ??= onAppFocusChange(sync)
+  } else {
+    stopListening?.()
+    stopListening = undefined
+  }
   const chatIds = currentChatIds()
   const assistant = currentAssistant()
   if (assistant && !chatIds.has(undefined)) chatIds.set(undefined, [])
@@ -72,17 +79,8 @@ function sync(): void {
   }
 }
 
-function listen(): void {
-  if (listening) return
-  listening = true
-  window.addEventListener("focus", sync)
-  window.addEventListener("blur", sync)
-  document.addEventListener("visibilitychange", sync)
-}
-
 /** Register a chat surface that is currently shown. Returns the unregister. */
 export function registerViewedChat(chatId: number, nodeId?: string): () => void {
-  listen()
   const key = Symbol("chat-surface")
   surfaces.set(key, { chatId, nodeId })
   sync()
@@ -97,7 +95,6 @@ export function registerViewedChat(chatId: number, nodeId?: string): () => void 
  * land in the inbox or buzz your phone. Returns the unregister.
  */
 export function registerViewedAssistant(): () => void {
-  listen()
   const key = Symbol("assistant-surface")
   assistantSurfaces.add(key)
   sync()

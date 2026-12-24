@@ -32,6 +32,8 @@ interface ProfileFileEditorProps {
   file: Pick<ProfileFile, "name" | "content" | "updatedAt"> & Partial<Pick<ProfileFile, "updatedBy">>
   about?: string
   title?: string
+  /** Shown beside the preview switch when it isn't `file.name`. */
+  fileName?: string
   readOnly?: boolean
   allowPreview?: boolean
   onBack?: () => void
@@ -46,7 +48,7 @@ interface ProfileFileEditorProps {
 }
 
 /** The editor itself: what the file is, the markdown, Revert / Save. */
-export function ProfileFileEditor({ file, assistantName, onClose, onSave, compact, about, saving, maxLength, title, readOnly, allowPreview, onBack }: ProfileFileEditorProps) {
+export function ProfileFileEditor({ file, assistantName, onClose, onSave, compact, about, saving, maxLength, title, fileName, readOnly, allowPreview, onBack }: ProfileFileEditorProps) {
   const intl = useIntl()
   const [draft, setDraft] = useState(file.content)
   const [preview, setPreview] = useState(false)
@@ -112,7 +114,7 @@ export function ProfileFileEditor({ file, assistantName, onClose, onSave, compac
         <div className="flex items-center justify-between gap-2 px-5 pt-3 text-xs text-muted-foreground">
           {onBack ? <Button size="sm" variant="ghost" className="-ml-2 h-7 gap-1 text-xs" disabled={saving} onClick={onBack}>
             <ArrowLeft className="size-3.5" /><FormattedMessage id="coordinator.memory.allFiles" defaultMessage="All files" />
-          </Button> : <span className="font-mono">{file.name}.md</span>}
+          </Button> : <span className="font-mono">{fileName ?? `${file.name}.md`}</span>}
           <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={!draft && !preview} onClick={() => setPreview(!preview)}>
             {preview ? <FormattedMessage id="coordinator.notesSource" defaultMessage="Markdown" />
               : <FormattedMessage id="coordinator.notesPreview" defaultMessage="Preview" />}

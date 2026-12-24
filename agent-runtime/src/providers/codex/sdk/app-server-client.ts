@@ -198,7 +198,7 @@ export class AppServerClient {
     const binary = this.settings.codexPath ?? 'codex';
     this.logger.info(`Starting codex app-server: ${binary}`);
     const authArgs = this.settings.fileCredentials ? ['-c', 'cli_auth_credentials_store="file"'] : [];
-    const cli = cliInvocation(binary, ['app-server', ...authArgs],
+    const cli = cliInvocation(binary, ['app-server', ...authArgs, ...(this.settings.cliConfig ?? []).flatMap((entry) => ['-c', entry])],
       { ...process.env, ...this.settings.env }, this.settings.cwd);
     this.process = spawn(cli.command, cli.args, {
       stdio: ['pipe', 'pipe', 'pipe'],

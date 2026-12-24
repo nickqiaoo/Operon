@@ -1,4 +1,4 @@
-// operon Computer Use: the operonrepl runtime.
+// operon Computer Use: the operon_cua_repl runtime.
 // A standalone module with no coupling to operon itself; wiring it into any
 // framework only requires implementing ComputerUseIntegration.
 
@@ -22,6 +22,10 @@ export { defaultIntegration } from "./integration.ts";
 export { CuaDriverService, cuaDriverFileName } from "./CuaDriverService.ts";
 export type { CuaDriverServiceOptions } from "./CuaDriverService.ts";
 export { CUA_DRIVER_SOCKET_ENV } from "./computer/backend.ts";
+
+// ---- Noticing the user ----
+export { UserInputMonitor } from "./UserInputMonitor.ts";
+export type { UserInput } from "./ipc.ts";
 
 // ---- Sessions and the low-level host ----
 export { NodeReplSession } from "./NodeReplSession.ts";
@@ -49,6 +53,6 @@ export type { NodeReplTool, NodeReplSurface } from "./adapters/tool.ts";
 // Runtime setup spliced in before the model's first cell (see banner.ts).
 export { buildNodeReplBanner } from "./banner.ts";
 
-// ---- MCP server adapter: operonrepl as an MCP server exposing a `js` tool ----
+// ---- MCP server adapter: operon_cua_repl as an MCP server exposing a `js` tool ----
 export { buildNodeReplMcpServer, listNodeReplTools } from "./adapters/mcp.ts";
 export type { NodeReplCallExtra, NodeReplMcpServer, NodeReplMcpServerOptions } from "./adapters/mcp.ts";

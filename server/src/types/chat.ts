@@ -18,6 +18,10 @@ export interface ChatMetadata {
    * from then on the session's declaration is the only record (services/chat-environments.ts).
    */
   additionalSshEnvironments?: import('../../../shared/ssh-environment.js').SshEnvironmentRef[]
+  /** The user stopped this project thread: other threads cannot wake it until the user or the main chat speaks to it. */
+  peerPaused?: boolean
+  /** Hash of the list of other project threads this chat was last told about. Chats added to a project by hand only. */
+  peerRoster?: string
   sshEnvironment?: import('../../../shared/ssh-environment.js').SshEnvironmentRef
   /** A workflow or spec sub-agent's conversation (tp 'workflow-agent'): which run row it is. */
   workflowAgent?: {

@@ -44,6 +44,7 @@ interface Backend {
       activeTabId: number | null;
     }>;
     save(): Promise<void>;
+    peekSession(sessionId: string): Promise<unknown>;
   };
   attachedTabs: Set<number>;
   getInfo(params?: unknown): Promise<Record<string, unknown>>;
@@ -51,6 +52,8 @@ interface Backend {
   detachTarget(params: unknown): Promise<void>;
   markTab(params: unknown): Promise<void>;
   turnEnded(params: unknown): Promise<void>;
+  getTabs(params: unknown): Promise<unknown[]>;
+  claimUserTab(params: unknown): Promise<{ id: number; url?: string }>;
   finalizeTabs(params: unknown): Promise<void>;
   closeTab(params: unknown): Promise<void>;
   executeCdp(params: unknown): Promise<unknown>;
@@ -127,6 +130,9 @@ function createChromeFake() {
         return [...state.tabs.values()]
           .filter((t) => filter?.groupId == null || t.groupId === filter.groupId)
           .map((t) => ({ ...t }));
+      },
+      async update(tabId: number, { url }: { url: string }) {
+        Object.assign(state.tabs.get(tabId)!, { url });
       },
       async remove(tabIds: number | number[]) {
         for (const id of Array.isArray(tabIds) ? tabIds : [tabIds]) {
@@ -234,9 +240,9 @@ function createChromeFake() {
     downloads: { onCreated: { addListener() {} }, onChanged: { addListener() {} } },
   };
 
-  const addTab = ({ windowId = 1, groupId = -1 }: { windowId?: number; groupId?: number } = {}) => {
+  const addTab = ({ windowId = 1, groupId = -1, url }: { windowId?: number; groupId?: number; url?: string } = {}) => {
     const id = state.nextTabId++;
-    state.tabs.set(id, { id, windowId, groupId });
+    state.tabs.set(id, { id, windowId, groupId, ...(url != null ? { url } : {}) });
     return id;
   };
   const addGroup = ({ windowId = 1, title = "Operon Task" } = {}) => {
@@ -267,9 +273,10 @@ beforeAll(async () => {
   bgSource = await readFile(BG_PATH, "utf8");
 });
 
-function loadBackend(chromeFake: unknown): Backend {
+function loadBackend(chromeFake: unknown, brands?: string[]): Backend {
   const context = vm.createContext({
     chrome: chromeFake,
+    ...(brands != null ? { navigator: { userAgentData: { brands: brands.map((brand) => ({ brand, version: "1" })) } } } : {}),
     console,
     setTimeout,
     clearTimeout,
@@ -338,6 +345,16 @@ describe("getInfo", () => {
     expect(info.name).toBe("Operon Chrome");
     expect(info.type).toBe("extension");
     expect(info.capabilities).toBeDefined();
+  });
+
+  it.each([
+    [["Not)A;Brand", "Chromium", "Google Chrome"], { name: "Google Chrome", family: "chrome" }],
+    [["Microsoft Edge", "Chromium", "Not)A;Brand"], { name: "Microsoft Edge", family: "edge" }],
+    [["Chromium", "Brave"], { name: "Brave", family: "brave" }],
+    [["Chromium"], { name: "Chromium", family: "chromium" }],
+  ])("says which browser it runs in: %j", async (brands, expected) => {
+    const { chrome } = createChromeFake();
+    expect(await loadBackend(chrome, brands).getInfo({ session_id: "s1", turn_id: "t1" })).toMatchObject(expected);
   });
 
   it("does not claim an app build flavor", async () => {
@@ -466,6 +483,7 @@ describe("turnEnded", () => {
     });
     state.attached.add(userTab);
 
+    await backend.getTabs({ session_id: "s1", turn_id: "t1" });
     await backend.turnEnded({ session_id: "s1", turn_id: "t1" });
 
     expect(state.tabs.has(userTab)).toBe(true);
@@ -488,8 +506,32 @@ describe("turnEnded", () => {
     state.attached.add(tabId);
 
     await backend.markTab({ session_id: "s1", turn_id: "t1", tabId, status: "handoff" });
+    await backend.turnEnded({ session_id: "s1", turn_id: "t1" });
+    await backend.getTabs({ session_id: "s1", turn_id: "t2" });
     await backend.turnEnded({ session_id: "s1", turn_id: "t2" });
 
+    expect(state.tabs.has(tabId)).toBe(false);
+  });
+
+  it("leaves tabs alone for a turn that did not use Chrome, or is not the latest one", async () => {
+    const { chrome, state, addTab, addGroup } = createChromeFake();
+    const backend = loadBackend(chrome);
+    const groupId = addGroup();
+    const tabId = addTab({ groupId });
+    await seedSession(backend, { sessionId: "s1", groupId, tabOrigins: { [tabId]: "agent" }, attached: [] });
+
+    await backend.markTab({ session_id: "s1", turn_id: "t1", tabId, status: "handoff" });
+    await backend.turnEnded({ session_id: "s1", turn_id: "t1" });
+    // t2 never touched Chrome; t3 is still going when the end of t2 arrives.
+    await backend.turnEnded({ session_id: "s1", turn_id: "t2" });
+    await backend.getTabs({ session_id: "s1", turn_id: "t3" });
+    await backend.turnEnded({ session_id: "s1", turn_id: "t2" });
+    expect(state.tabs.has(tabId)).toBe(true);
+    // Nor does it start a session for a conversation that has none.
+    await backend.turnEnded({ session_id: "other", turn_id: "t1" });
+    expect(await backend.store.peekSession("other")).toBeUndefined();
+
+    await backend.turnEnded({ session_id: "s1", turn_id: "t3" });
     expect(state.tabs.has(tabId)).toBe(false);
   });
 
@@ -560,6 +602,20 @@ describe("turnEnded", () => {
     await backend.finalizeTabs({ session_id: "s1", turn_id: "t1", keep: [] });
 
     expect(state.tabs.has(tabId)).toBe(false);
+  });
+});
+
+describe("claimUserTab", () => {
+  it("turns an empty new-tab page into a blank one, which a debugger may enter", async () => {
+    const { chrome, addTab } = createChromeFake();
+    const backend = loadBackend(chrome);
+    const tabId = addTab({ url: "chrome://newtab/" });
+    const claimed = await backend.claimUserTab({ session_id: "s1", turn_id: "t1", tabId });
+    expect(claimed).toMatchObject({ id: tabId, url: "about:blank" });
+
+    const settings = addTab({ url: "chrome://settings/" });
+    await expect(backend.claimUserTab({ session_id: "s1", turn_id: "t1", tabId: settings }))
+      .rejects.toThrow(/cannot be claimed/);
   });
 });
 

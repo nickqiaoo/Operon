@@ -17,7 +17,7 @@ import { formatRelativeTime } from "@/lib/format"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { useInboxUnread } from "@/lib/inbox-queries"
 import { botOfHomeChat, useLogicalProjects } from "@/lib/coordinator-queries"
-import { providerLogoSrc } from "@/lib/provider-logos"
+import { providerLogo } from "@/lib/provider-logos"
 import {
   activeAttentionCounts,
   buildActiveEntries,
@@ -220,7 +220,7 @@ export function AgentIcon({ providerId, group, entry, size = 14, ringClassName =
     <span className="relative flex shrink-0 items-center justify-center" style={{ width: size + 2, height: size + 2 }}>
       {botId != null
         ? <MessageAvatar botId={botId} nodeId={entry?.nodeId} />
-        : providerId && providerLogoSrc(providerId)
+        : providerId && providerLogo(providerId)
         ? <ProviderIcon id={providerId} size={size} />
         : <MessageSquare size={size} className="text-muted-foreground" strokeWidth={1.75} />}
       {dot && <span className={cn("absolute -bottom-0.5 -right-0.5 size-[7px] rounded-full ring-2", ringClassName, dot)} />}

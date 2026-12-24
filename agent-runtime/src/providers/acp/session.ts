@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { RequestError } from '@agentclientprotocol/sdk/unstable'
 import type * as acp from '@agentclientprotocol/sdk/unstable'
 import type { RuntimeContext } from '../../context.js'
+import { parseWslPath } from '../../local-cli.js'
 import { createRuntimeLogger } from '../../logger.js'
 import type {
   AgentInput,
@@ -195,6 +196,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   private readonly logger
   private readonly cwd: string
   private readonly env: Record<string, string>
+  private readonly toolHookCommand: string | undefined
   private readonly mcpServers: acp.McpServer[]
   private readonly mcpAutoApprove: NonNullable<SessionOptions['mcpAutoApprove']>
   private currentModelId: string
@@ -239,6 +241,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     this.selected = { model: params.model, mode: this.resolveMode(params.mode), effort: params.effort }
     this.cwd = params.cwd
     this.env = ctx.env(params.env)
+    this.toolHookCommand = params.toolHook?.command
     this.mcpServers = toAcpMcpServers(params.mcpServers)
     this.mcpAutoApprove = (params.mcpAutoApprove ?? []).filter(rule => this.mcpServers.some(s => s.name === rule.server))
     this.currentModelId = params.model ?? config.defaultModelId
@@ -641,6 +644,17 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     await this.initPromise
   }
 
+  private async toolHookArgs(cliPath: string): Promise<string[]> {
+    // A CLI inside WSL can't run the host's command.
+    if (!this.toolHookCommand || !this.config.toolHookArgs || parseWslPath(cliPath)) return []
+    try {
+      return await this.config.toolHookArgs(this.toolHookCommand)
+    } catch (error) {
+      this.logger.warn(`Tool hook unavailable: ${describeError(error)}`)
+      return []
+    }
+  }
+
   private async connect(): Promise<void> {
     const cliPath = this.ctx.resolveBinary(this.config.cliId) ?? this.config.fallbackCommand
     if (!cliPath) {
@@ -655,7 +669,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
     const lease = await acquireAcpConnection({
       providerId: this.config.providerId,
       command: cliPath,
-      args: this.config.agentArgs,
+      args: [...this.config.agentArgs, ...await this.toolHookArgs(cliPath)],
       cwd: this.cwd,
       env: this.config.patchEnv ? await this.config.patchEnv(this.env) : this.env,
       onStderr: (line) => this.logger.debug(`[stderr] ${line}`),

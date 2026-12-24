@@ -81,17 +81,18 @@ export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorkt
         )}
 
         <DialogFooter>
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={deleting}>
+          <Button variant="ghost" size="sm" className="h-8" onClick={onClose} disabled={deleting}>
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
           <Button
             variant="destructive"
             size="sm"
+            className="h-8 gap-1.5"
             onClick={() => void handleConfirm()}
             disabled={deleting}
             data-testid="confirm-delete-worktree"
           >
-            {deleting && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+            {deleting && <Loader2 className="size-3.5 animate-spin" />}
             <FormattedMessage id="workspace.deleteWorktree.confirm" defaultMessage="Delete worktree" />
           </Button>
         </DialogFooter>

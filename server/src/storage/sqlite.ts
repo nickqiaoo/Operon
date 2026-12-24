@@ -26,6 +26,7 @@ import type {
   ChannelStorageAdapter,
   ChatStorageAdapter,
   CheckpointRecord,
+  TurnFileChangeRecord,
   CheckpointStorageAdapter,
   CronjobStorageAdapter,
   IMStorageAdapter,
@@ -245,6 +246,7 @@ function prepareChatStatements(db: Database.Database) {
       'SELECT id, uid, message_index FROM chat_messages WHERE chat_id = ? ORDER BY message_index DESC LIMIT 1'
     ),
     insertMessage: db.prepare('INSERT INTO chat_messages (chat_id, uid, message_index, head) VALUES (?, ?, ?, ?)'),
+    deleteMessage: db.prepare('DELETE FROM chat_messages WHERE id = ?'),
     updateHead: db.prepare('UPDATE chat_messages SET head = ? WHERE id = ?'),
     moveMessage: db.prepare('UPDATE chat_messages SET message_index = ? WHERE id = ?'),
     upsertPart: db.prepare(`
@@ -300,11 +302,22 @@ interface CronjobRunRow {
   model: string | null
 }
 
+interface TurnFileChangeRow {
+  path: string
+  before_blob: string | null
+  before_mode: string | null
+  after_blob: string | null
+  after_mode: string | null
+  doubt: 'concurrent' | 'background' | null
+  source: 'tool' | 'rewind'
+}
+
 interface CheckpointRow {
   message_uid: string
   snapshot_id: string
   end_snapshot_id: string | null
   overlapped: number | null
+  tracked: number | null
   created_at: number
 }
 
@@ -402,6 +415,8 @@ export class SqliteStorage
           "DELETE FROM chat_message_parts WHERE message_id NOT IN (SELECT id FROM chat_messages)",
         )
         .run()
+      this.db.prepare('DELETE FROM checkpoints WHERE chat_id NOT IN (SELECT id FROM chats)').run()
+      this.db.prepare('DELETE FROM turn_file_changes WHERE chat_id NOT IN (SELECT id FROM chats)').run()
     }
     this.db.exec('DELETE FROM chat_search WHERE rowid NOT IN (SELECT id FROM chat_message_parts)')
   }
@@ -653,6 +668,18 @@ export class SqliteStorage
       const result = this.writeMessage(chatId, input)
       if (result.written) this.runUpdateConfig(chatId, input.chat ?? {}, input.updatedAt)
       return result
+    })()
+  }
+
+  deleteChatMessage(chatId: number, uid: string): boolean {
+    return this.db.transaction((): boolean => {
+      const st = this.chatSt
+      const messageId = (st.selectMessage.get(chatId, uid) as { id: number } | undefined)?.id
+      if (messageId === undefined) return false
+      st.truncateIndex.run(messageId, 0)
+      st.deletePartsFrom.run(messageId, 0)
+      st.deleteMessage.run(messageId)
+      return true
     })()
   }
 
@@ -915,6 +942,7 @@ export class SqliteStorage
 
   deleteChatEntry(chatId: number): void {
     if (this.getChatScope(chatId)) throw new Error('Managed chat cannot be deleted')
+    const task = this.taskGetByConversation(chatId)
     const removed = this.db.transaction(() => {
       const link = this.coordinators.removeChatLinks(chatId)
       this.db.prepare('DELETE FROM chat_search WHERE rowid IN (SELECT p.id FROM chat_message_parts p JOIN chat_messages m ON m.id=p.message_id WHERE m.chat_id=?)').run(chatId)
@@ -922,10 +950,17 @@ export class SqliteStorage
         .prepare('DELETE FROM chat_message_parts WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
         .run(chatId)
       this.db.prepare('DELETE FROM chat_messages WHERE chat_id = ?').run(chatId)
+      this.removeCheckpoints(chatId)
       this.db.prepare('DELETE FROM chats WHERE id = ?').run(chatId)
       return link
     })()
     if (removed) this.coordinators.publish({ type: 'links-changed', ...removed })
+    // The task this conversation worked on has nobody on it any more.
+    if (task) {
+      const open = task.status === 'in_progress' || task.status === 'needs_input'
+      this.taskUpdate(task.id, { executionChatId: null, ...(open && { status: 'todo' as const }) }, { type: 'system', name: 'system' })
+      broadcastTask(this, task.id)
+    }
   }
 
   listChatEntries(query?: ListChatEntriesQuery): ChatHistoryListItem[] {
@@ -1491,12 +1526,13 @@ export class SqliteStorage
     // them back as given.
     this.db
       .prepare(`
-        INSERT INTO checkpoints (chat_id, message_uid, snapshot_id, end_snapshot_id, overlapped, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO checkpoints (chat_id, message_uid, snapshot_id, end_snapshot_id, overlapped, tracked, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(chat_id, message_uid) DO UPDATE SET
           snapshot_id = excluded.snapshot_id,
           end_snapshot_id = excluded.end_snapshot_id,
           overlapped = excluded.overlapped,
+          tracked = excluded.tracked,
           created_at = excluded.created_at
       `)
       .run(
@@ -1505,6 +1541,7 @@ export class SqliteStorage
         entry.snapshotId,
         entry.endSnapshotId ?? null,
         entry.overlapped === undefined ? null : entry.overlapped ? 1 : 0,
+        entry.tracked ? 1 : null,
         entry.createdAt,
       )
   }
@@ -1517,20 +1554,21 @@ export class SqliteStorage
 
   getCheckpoint(chatId: number, messageUid: string): CheckpointRecord | undefined {
     const row = this.db
-      .prepare('SELECT snapshot_id, end_snapshot_id, overlapped, created_at FROM checkpoints WHERE chat_id = ? AND message_uid = ?')
+      .prepare('SELECT snapshot_id, end_snapshot_id, overlapped, tracked, created_at FROM checkpoints WHERE chat_id = ? AND message_uid = ?')
       .get(chatId, messageUid) as Omit<CheckpointRow, 'message_uid'> | undefined
     if (!row) return undefined
     return {
       snapshotId: row.snapshot_id,
       endSnapshotId: row.end_snapshot_id ?? undefined,
       overlapped: row.overlapped === null ? undefined : row.overlapped === 1,
+      tracked: row.tracked === 1,
       createdAt: row.created_at,
     }
   }
 
   listCheckpoints(chatId: number): Record<string, CheckpointRecord> {
     const rows = this.db
-      .prepare('SELECT message_uid, snapshot_id, end_snapshot_id, overlapped, created_at FROM checkpoints WHERE chat_id = ? ORDER BY created_at DESC')
+      .prepare('SELECT message_uid, snapshot_id, end_snapshot_id, overlapped, tracked, created_at FROM checkpoints WHERE chat_id = ? ORDER BY created_at DESC')
       .all(chatId) as CheckpointRow[]
     const result: Record<string, CheckpointRecord> = {}
     for (const row of rows) {
@@ -1538,6 +1576,7 @@ export class SqliteStorage
         snapshotId: row.snapshot_id,
         endSnapshotId: row.end_snapshot_id ?? undefined,
         overlapped: row.overlapped === null ? undefined : row.overlapped === 1,
+        tracked: row.tracked === 1,
         createdAt: row.created_at,
       }
     }
@@ -1546,6 +1585,38 @@ export class SqliteStorage
 
   removeCheckpoints(chatId: number): void {
     this.db.prepare('DELETE FROM checkpoints WHERE chat_id = ?').run(chatId)
+    this.db.prepare('DELETE FROM turn_file_changes WHERE chat_id = ?').run(chatId)
+  }
+
+  addTurnFileChanges(chatId: number, messageUid: string, changes: readonly TurnFileChangeRecord[]): void {
+    const insert = this.db.prepare(`
+      INSERT INTO turn_file_changes
+        (chat_id, message_uid, path, before_blob, before_mode, after_blob, after_mode, doubt, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    const now = Date.now()
+    this.db.transaction(() => {
+      for (const { path, before, after, doubt, source } of changes) {
+        insert.run(
+          chatId, messageUid, path,
+          before?.blob ?? null, before?.mode ?? null, after?.blob ?? null, after?.mode ?? null,
+          doubt ?? null, source, now,
+        )
+      }
+    })()
+  }
+
+  listTurnFileChanges(chatId: number, messageUid: string): TurnFileChangeRecord[] {
+    const rows = this.db
+      .prepare('SELECT * FROM turn_file_changes WHERE chat_id = ? AND message_uid = ? ORDER BY id')
+      .all(chatId, messageUid) as TurnFileChangeRow[]
+    return rows.map((row) => ({
+      path: row.path,
+      before: row.before_blob && row.before_mode ? { blob: row.before_blob, mode: row.before_mode } : null,
+      after: row.after_blob && row.after_mode ? { blob: row.after_blob, mode: row.after_mode } : null,
+      ...(row.doubt ? { doubt: row.doubt } : {}),
+      source: row.source,
+    }))
   }
 
   pruneCheckpoints(chatId: number, keep: number): string[] {
@@ -1557,8 +1628,12 @@ export class SqliteStorage
 
     const uids = evicted.map((r) => r.message_uid)
     const del = this.db.prepare('DELETE FROM checkpoints WHERE chat_id = ? AND message_uid = ?')
+    const delChanges = this.db.prepare('DELETE FROM turn_file_changes WHERE chat_id = ? AND message_uid = ?')
     this.db.transaction((ids: string[]) => {
-      for (const id of ids) del.run(chatId, id)
+      for (const id of ids) {
+        del.run(chatId, id)
+        delChanges.run(chatId, id)
+      }
     })(uids)
     return uids
   }
@@ -2328,6 +2403,14 @@ export class SqliteStorage
       // A shared-mode task runs in a workspace it does not own (the project's main one, say).
       .prepare(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.workspace_id = ? AND t.workspace_mode IS NOT 'shared' ORDER BY t.id DESC LIMIT 1`)
       .get(workspaceId) as Record<string, unknown> | undefined
+    return row ? this.rowToTask(row) : null
+  }
+
+  taskGetByConversation(chatId: number): Task | null {
+    const row = this.db
+      .prepare(`SELECT ${TASK_COLUMNS} FROM tasks t JOIN chats c ON c.id = t.execution_chat_id
+        WHERE t.execution_chat_id = ? AND c.scope_kind IS NULL LIMIT 1`)
+      .get(chatId) as Record<string, unknown> | undefined
     return row ? this.rowToTask(row) : null
   }
 

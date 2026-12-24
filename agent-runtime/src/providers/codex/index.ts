@@ -106,6 +106,7 @@ export class CodexRuntimeProvider implements RuntimeProviderFactory<SessionOptio
         injection: true,
         steer: true,
         followup: true,
+        steerSendNow: true,
         sessionResume: true,
         goal: true,
         planMode: true,

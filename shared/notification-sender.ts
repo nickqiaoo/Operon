@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai'
+import { isSentText } from './sent-text.js'
 import { isSupersededPart } from './superseded-part.js'
 import { BOT_AVATAR_IDS, BOT_EYES, botAvatarId, botAvatarParts, type BotAvatarId } from './bot-avatars.js'
 import { providerLogoName, type ProviderLogo } from './provider-logo.js'
@@ -21,10 +22,13 @@ export function notificationIcon(bot?: NotificationBot, providerId?: string | nu
   return logo ? `ic_provider_${logo}` : undefined
 }
 
-// Match the Bot transcript: only a completed reply after the last tool or
+// Match the Bot transcript: the last message it sent. In replies from before
+// send_to_user, and in other chats of a Bot, only a completed reply after the last tool or
 // follow-up. Progress, permission prompts and replaced attempts stay private.
 export function botReplyText(message: UIMessage | undefined): string | undefined {
   if (message?.role !== 'assistant') return
+  const sent = message.parts.filter(isSentText).at(-1)
+  if (sent?.type === 'text') return sent.text.trim()
   for (let i = message.parts.length - 1; i >= 0; i--) {
     const part = message.parts[i]
     if (isSupersededPart(part)) continue

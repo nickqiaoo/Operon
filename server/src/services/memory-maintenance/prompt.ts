@@ -1,9 +1,9 @@
 import { MEMORY_RESOLVER_PROMPT } from '../ai/agent-prompts.js'
 
 /**
- * The full write policy. Only the background extractor gets it: interactive
- * sessions carry the short MEMORY_RESOLVER_PROMPT, and the mechanics live on
- * the tool schema.
+ * The full write policy. Only the background extractor gets it, after the
+ * short MEMORY_RESOLVER_PROMPT (chats get neither while vector memory is off for
+ * them, see memory/in-chats.ts); the mechanics live on the tool schema.
  */
 export const MEMORY_WRITE_RULES = `## Memory write rules
 

@@ -15,7 +15,7 @@ const script = 'C:\\Program Files\\Operon\\resources\\operon-runtime\\wsl-mcp-st
 describe('Operon MCP over WSL interop', () => {
   it('only maps Operon loopback endpoints and keeps the token out of command arguments', () => {
     const servers: RuntimeMcpServers = {
-      operonrepl: { type: 'http', url: 'http://127.0.0.1:3165/api/operonrepl-mcp?token=secret' },
+      operon_cua_repl: { type: 'http', url: 'http://127.0.0.1:3165/api/operon-cua-repl-mcp?token=secret' },
       third: { type: 'http', url: 'http://127.0.0.1:9999/api/foo' },
       remote: { type: 'http', url: 'https://example.org/tools' },
       own: { command: 'mytool' },
@@ -24,11 +24,11 @@ describe('Operon MCP over WSL interop', () => {
     const result = wslMcpServers(servers, codex, host, script, '3165')
     expect(result).toEqual({
       ...servers,
-      operonrepl: {
+      operon_cua_repl: {
         type: 'stdio', command: '/mnt/c/Program Files/Operon/Operon.exe', args: [script],
         env: {
           ELECTRON_RUN_AS_NODE: '1', WSLENV: 'ELECTRON_RUN_AS_NODE/w:OPERON_MCP_ENDPOINT/w',
-          OPERON_MCP_ENDPOINT: JSON.stringify({ url: 'http://127.0.0.1:3165/api/operonrepl-mcp?token=secret' }),
+          OPERON_MCP_ENDPOINT: JSON.stringify({ url: 'http://127.0.0.1:3165/api/operon-cua-repl-mcp?token=secret' }),
         },
       },
     })

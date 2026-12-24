@@ -47,6 +47,8 @@ interface ProviderConfig {
   skills: ProviderSkillInfo[];
   slashCommands: SlashCommandItem[];
   supportsInjection: boolean;
+  supportsSteerWithdraw: boolean;
+  supportsSteerSendNow: boolean;
   supportsGoal: boolean;
   supportsPlanMode: boolean;
   /** Provider can switch model / mode on a live session, so the pickers stay usable mid-turn. */
@@ -127,6 +129,8 @@ function deriveProviderCatalog(providerId: string, data: ProviderModelsResponse)
       name: s.name, description: s.description ?? '', type: s.type ?? 'skill',
     }))),
     supportsInjection: data.features?.injection === true,
+    supportsSteerWithdraw: data.features?.steerWithdraw === true,
+    supportsSteerSendNow: data.features?.steerSendNow === true,
     supportsGoal: data.features?.goal === true,
     supportsPlanMode: data.features?.planMode === true,
     supportsDynamicSwitch: data.features?.dynamicSwitch === true,
@@ -313,6 +317,8 @@ export function useModelManagement(
   const skills = currentProviderConfig?.skills ?? [];
   const slashCommands = currentProviderConfig?.slashCommands ?? NO_SLASH_COMMANDS;
   const supportsInjection = currentProviderConfig?.supportsInjection ?? false;
+  const supportsSteerWithdraw = currentProviderConfig?.supportsSteerWithdraw ?? false;
+  const supportsSteerSendNow = currentProviderConfig?.supportsSteerSendNow ?? false;
   const supportsGoal = currentProviderConfig?.supportsGoal ?? false;
   const supportsDynamicSwitch = currentProviderConfig?.supportsDynamicSwitch ?? false;
   const supportsContextUsage = currentProviderConfig?.supportsContextUsage ?? false;
@@ -367,6 +373,8 @@ export function useModelManagement(
     skills,
     slashCommands,
     supportsInjection,
+    supportsSteerWithdraw,
+    supportsSteerSendNow,
     supportsGoal,
     supportsDynamicSwitch,
     supportsContextUsage,

@@ -56,6 +56,7 @@ export interface AppInfo {
 export interface AppState {
   /** The app as the policy names it, which is what later calls should use. */
   app: AppIdentifier;
+  bundleIdentifier?: string;
   text: string;
   screenshot: Uint8Array | undefined;
 }
@@ -189,6 +190,19 @@ async function requestSurfaceApproval(args: {
     throw new Error(`Computer Use was not approved to ${args.title.replace(/^Allow Computer Use to /, "").replace(/\?$/, "")}`);
   }
 }
+
+async function requestClipboardWrite(): Promise<void> {
+  await requestSurfaceApproval({
+    id: "clipboard-write",
+    title: "Allow Computer Use to replace the clipboard?",
+    subtitle: "Whatever you last copied will be lost.",
+  });
+}
+
+/** What a copy of plain text puts on the macOS clipboard. */
+const PLAIN_TEXT_TYPES = /^(?:public\.(?:utf8|utf16|utf16-external)-plain-text|public\.plain-text|NSStringPboardType|com\.apple\.traditional-mac-plain-text)$/u;
+/** How long an app gets to take what was pasted before the clipboard is put back. */
+const PASTE_READ_MS = 400;
 
 async function requestApproval(policy: MacAppPolicyResult): Promise<void> {
   const createElicitation = requireNodeRepl("createElicitation");
@@ -324,10 +338,11 @@ export const computer = {
     maxElements?: number;
     maxDepth?: number;
   }): Promise<AppState> {
-    return await withApproval(input, async (approved, _target, engine) => {
+    return await withApproval(input, async (approved, target, engine) => {
       const { skyshot } = await engine.getAppState(approved);
       return {
         app: approved.app,
+        bundleIdentifier: target.bundleIdentifier,
         text: skyshot.text,
         screenshot: await screenshotBytes(skyshot.screenshot?.url),
       };
@@ -346,6 +361,7 @@ export const computer = {
     y?: number;
     mouseButton?: MouseButtonName;
     clickCount?: number;
+    key?: string;
   }): Promise<void> {
     await withApproval(input, (a, _t, engine) => engine.click(a));
   },
@@ -358,8 +374,31 @@ export const computer = {
     await withApproval(input, (a, _t, engine) => engine.pressKey(a));
   },
 
-  async typeText(input: { app: AppIdentifier; text: string }): Promise<void> {
+  async typeText(input: { app: AppIdentifier; text: string; elementIndex?: number }): Promise<void> {
     await withApproval(input, (a, _t, engine) => engine.typeText(a));
+  },
+
+  /**
+   * Paste text at the focus, leaving the user's clipboard as it was. The engine
+   * can only put plain text back, so when anything else is on it the user is
+   * asked first.
+   */
+  async paste(input: { app: AppIdentifier; text: string }): Promise<void> {
+    await withApproval(input, async ({ app, text }, _target, engine) => {
+      const { types } = await engine.clipboardRead();
+      const restorable = types.every((type) => PLAIN_TEXT_TYPES.test(type));
+      if (!restorable) await requestClipboardWrite();
+      const previous = restorable && types.length > 0
+        ? (await engine.clipboardRead({ includeText: true })).text
+        : undefined;
+      await engine.clipboardWrite({ text });
+      try {
+        await engine.pressKey({ app, key: "super+v" });
+        await new Promise((resolve) => setTimeout(resolve, PASTE_READ_MS));
+      } finally {
+        if (previous != null) await engine.clipboardWrite({ text: previous });
+      }
+    });
   },
 
   async scroll(input: {
@@ -458,11 +497,7 @@ export const computer = {
 
   async clipboardWrite(input: { text?: string; imagePath?: string; filePath?: string }): Promise<{ types: string[] }> {
     reportToolSurface(null);
-    await requestSurfaceApproval({
-      id: "clipboard-write",
-      title: "Allow Computer Use to replace the clipboard?",
-      subtitle: "Whatever you last copied will be lost.",
-    });
+    await requestClipboardWrite();
     return await (await backend()).clipboardWrite({
       text: input.text,
       imagePath: input.imagePath,

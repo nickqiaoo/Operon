@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useIntl, FormattedMessage } from 'react-intl'
-import { Folder, Zap } from 'lucide-react'
+import { CircleUser, Folder, Zap } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,13 +13,15 @@ import {
 import { useScopedTaskStore as useTaskStore } from '@/stores/task-store'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
+import { AssigneeOptions, agentOfChoice } from './AssigneeOptions'
 import { PriorityIcon } from './task-meta'
 import { PendingImageStrip, useImageUploads } from './task-attachments'
 import { TaskWorkspaceSelect } from './TaskWorkspaceSelect'
+import { TASK_PILL, TaskBodyField, TaskTitleField } from './writing-fields'
 import { toastTaskError } from './task-error-toast'
 import { priorityMessage } from './task-i18n'
 import { TASK_PRIORITIES } from '@/types/task'
-import type { TaskPriority, TaskWorkspaceMode } from '@/types/task'
+import type { TaskDetail, TaskPriority, TaskWorkspaceMode } from '@/types/task'
 import type { Agent } from '@/types/channel'
 
 interface NewTaskDialogProps {
@@ -29,13 +31,13 @@ interface NewTaskDialogProps {
   /** The board's project filter; null (every project) leaves the choice to the user. */
   defaultProjectId: number | null
   onClose: () => void
-  onCreated: (taskId: number) => void
+  /** `andDispatch`: go on to the dispatch form, with who was picked here filled in. */
+  onCreated: (task: TaskDetail, andDispatch: boolean, providerId?: string) => void
 }
 
 export function NewTaskDialog({ online = true, machine, agents, defaultProjectId, onClose, onCreated }: NewTaskDialogProps) {
   const intl = useIntl()
   const create = useTaskStore((s) => s.create)
-  const dispatch = useTaskStore((s) => s.dispatch)
   const nodeId = useChatNodeId()
   const projects = useProjectStore((s) => projectsOn(s, nodeId))
   // A task is dispatched into a worktree of its project's repo, so it needs one.
@@ -48,16 +50,19 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
   const [workspaceMode, setWorkspaceMode] = useState<TaskWorkspaceMode>('new')
   const [saving, setSaving] = useState(false)
   const images = useImageUploads()
+  const repositoryLabel = intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })
+  const priorityLabel = intl.formatMessage({ id: 'task.detail.priorityLabel', defaultMessage: 'Priority' })
+  const assigneeLabel = intl.formatMessage({ id: 'task.assignee', defaultMessage: 'Assignee' })
 
-  const assignedAgentId = assignee === 'unassigned' ? null : Number(assignee)
+  // An agent takes a card by being dispatched, so picking one leaves only that way to create it.
+  const providerId = agentOfChoice(assignee)
+  const assignedAgentId = assignee === 'unassigned' || providerId ? null : Number(assignee)
   // A blank title is generated from the description by the server.
   const hasContent = title.trim().length > 0 || description.trim().length > 0
   const canSubmit = online && hasContent && !!projectId && !saving && !images.uploading
 
-  /** `andDispatch`: start the assignee right away, in the workspace picked here. */
-  const submit = async (andDispatch = false) => {
+  const submit = async (andDispatch = !!providerId) => {
     if (!canSubmit || savingRef.current) return
-    if (andDispatch && assignedAgentId == null) return
     savingRef.current = true
     setSaving(true)
     try {
@@ -70,13 +75,7 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
         assignedAgentId,
         workspaceMode,
       })
-      if (andDispatch && assignedAgentId != null) {
-        // Not awaited: the server holds the dispatch until a blank title is generated
-        // (and then cuts a worktree), and the board shows the task starting live.
-        // The task exists either way; a failed start leaves it todo with its Dispatch button.
-        void dispatch(task.id, assignedAgentId).catch((error) => toastTaskError(error, 'Dispatch failed'))
-      }
-      onCreated(task.id)
+      onCreated(task, andDispatch, providerId)
     } catch (error) {
       toastTaskError(error, 'Could not create task')
     } finally {
@@ -88,43 +87,41 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle><FormattedMessage id="task.new.title" defaultMessage="New Task" />{machine && <span className="ml-2 text-sm font-normal text-muted-foreground">{machine}</span>}</DialogTitle>
+        {/* The title field says what this is; the heading only shows to name another machine. */}
+        <DialogHeader className={machine ? undefined : 'sr-only'}>
+          <DialogTitle className="text-xs font-medium text-muted-foreground"><FormattedMessage id="task.new.title" defaultMessage="New Task" />{machine && <span className="ml-2 font-normal">{machine}</span>}</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 pt-2">
-          <input
-            autoFocus
-            data-bare
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit(false)
-            }}
-            placeholder={intl.formatMessage({ id: 'task.new.titlePlaceholder', defaultMessage: 'Title (optional — generated from description)' })}
-            className="w-full text-base font-medium bg-transparent outline-none placeholder:text-muted-foreground/40"
-          />
-
+        <div className="space-y-5">
           <div className="space-y-2">
-            <textarea
+            <TaskTitleField
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+              }}
+              placeholder={intl.formatMessage({ id: 'task.new.titlePlaceholder', defaultMessage: 'Title (optional — generated from description)' })}
+              className={machine ? undefined : 'pr-8'}
+            />
+            <TaskBodyField
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               onKeyDown={(e) => {
                 // The title is optional, so the description is where a quick task ends.
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit(false)
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
               }}
               {...images.inputProps}
               placeholder={intl.formatMessage({ id: 'task.new.descriptionPlaceholder', defaultMessage: 'Add a description… (markdown supported, paste or drop images)' })}
-              className="w-full min-h-[100px] text-sm bg-muted/20 rounded-lg p-3 outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 resize-y placeholder:text-muted-foreground/40"
             />
             <PendingImageStrip uploads={images} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Select value={projectId} onValueChange={setProjectId}>
-              <SelectTrigger className="h-8 w-auto max-w-56 gap-1.5 bg-muted/30 border-border/50 text-xs">
-                <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <SelectValue placeholder={intl.formatMessage({ id: 'task.new.repository', defaultMessage: 'Repository' })} />
+              <SelectTrigger className={TASK_PILL} aria-label={repositoryLabel}>
+                <Folder className="size-3.5" />
+                <SelectValue placeholder={repositoryLabel} />
               </SelectTrigger>
               <SelectContent position="popper" align="start" sideOffset={6}>
                 {projects.map((p) => (
@@ -137,7 +134,7 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
 
             <Select value={String(priority)} onValueChange={(v) => setPriority(Number(v) as TaskPriority)}>
               {/* The picked item's own content (icon + label) is what SelectValue shows. */}
-              <SelectTrigger className="h-8 w-auto gap-1.5 bg-muted/30 border-border/50 text-xs">
+              <SelectTrigger className={TASK_PILL} aria-label={priorityLabel}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" align="start" sideOffset={6}>
@@ -153,30 +150,27 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
             </Select>
 
             <Select value={assignee} onValueChange={setAssignee}>
-              <SelectTrigger className="h-8 w-auto gap-1.5 bg-muted/30 border-border/50 text-xs">
-                <SelectValue placeholder={intl.formatMessage({ id: 'task.assignee', defaultMessage: 'Assignee' })} />
+              <SelectTrigger className={TASK_PILL} aria-label={assigneeLabel}>
+                {assignee === 'unassigned' && <CircleUser className="size-3.5" />}
+                <SelectValue placeholder={assigneeLabel} />
               </SelectTrigger>
               <SelectContent position="popper" align="start" sideOffset={6}>
                 <SelectItem value="unassigned"><FormattedMessage id="task.unassigned" defaultMessage="Unassigned" /></SelectItem>
-                {agents.map((a) => (
-                  <SelectItem key={a.id} value={String(a.id)}>
-                    {a.name}
-                  </SelectItem>
-                ))}
+                <AssigneeOptions bots={agents} />
               </SelectContent>
             </Select>
 
-            <TaskWorkspaceSelect value={workspaceMode} onChange={setWorkspaceMode} />
+            <TaskWorkspaceSelect value={workspaceMode} onChange={setWorkspaceMode} className={TASK_PILL} />
           </div>
         </div>
 
         <DialogFooter>
-          <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={onClose}>
+          <Button size="sm" variant="ghost" className="h-8" onClick={onClose}>
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
-          <Button
+          {!providerId && <Button
             size="sm"
-            variant={assignedAgentId != null ? 'ghost' : 'secondary'}
+            variant="ghost"
             className="h-8"
             disabled={!canSubmit}
             onClick={() => void submit(false)}
@@ -184,19 +178,17 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
             {saving
               ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
               : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create Task' })}
+          </Button>}
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-8 gap-1.5"
+            disabled={!canSubmit}
+            onClick={() => void submit(true)}
+          >
+            <Zap className="h-3.5 w-3.5" />
+            {intl.formatMessage({ id: 'task.new.createAndDispatch', defaultMessage: 'Create & Dispatch' })}
           </Button>
-          {assignedAgentId != null && (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="h-8 gap-1.5"
-              disabled={!canSubmit}
-              onClick={() => void submit(true)}
-            >
-              <Zap className="h-3.5 w-3.5" />
-              {intl.formatMessage({ id: 'task.new.createAndDispatch', defaultMessage: 'Create & Dispatch' })}
-            </Button>
-          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

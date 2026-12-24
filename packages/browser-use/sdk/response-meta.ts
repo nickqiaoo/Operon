@@ -12,6 +12,8 @@ interface TabResponseContext {
   browserType: BrowserDocumentationContext["browserType"];
   conn: BackendConnection;
   tabId: number;
+  /** Whether a dialog has stopped the page, which then answers nothing. */
+  isBlocked?: () => boolean;
 }
 
 interface PendingBrowserCommand {
@@ -149,9 +151,11 @@ export function registerTabResponseContext(
   conn: BackendConnection,
   id: number,
   context: BrowserDocumentationContext | undefined,
+  isBlocked?: () => boolean,
 ): void {
   if (context == null) return;
   contexts.set(tab, {
+    ...(isBlocked == null ? {} : { isBlocked }),
     browserId: context.browserId,
     browserType: context.browserType,
     conn,
@@ -159,9 +163,23 @@ export function registerTabResponseContext(
   });
 }
 
+/** When each tab was last acted on, whichever handle it was acted on through. */
+const mutationTimes = new WeakMap<BackendConnection, Map<number, number>>();
+
+export function noteTabMutation(conn: BackendConnection, id: number): void {
+  let times = mutationTimes.get(conn);
+  if (times == null) mutationTimes.set(conn, (times = new Map()));
+  times.set(id, Date.now());
+}
+
+export function lastTabMutation(conn: BackendConnection, id: number): number {
+  return mutationTimes.get(conn)?.get(id) ?? -1;
+}
+
 export function recordTabMutation(tab: object): void {
   const context = contexts.get(tab);
   if (context == null) return;
+  noteTabMutation(context.conn, context.tabId);
   conversationPending().mutation = { context, finalize: false };
 }
 
@@ -213,7 +231,7 @@ async function flushBrowserResponseMeta(): Promise<void> {
   let screenshot:
     | { pageUrl?: string; tabId: string; url: string }
     | undefined;
-  if (tabId > 0) {
+  if (tabId > 0 && !(tabId === pending.context.tabId && pending.context.isBlocked?.() === true)) {
     try {
       const [location, shot] = await Promise.all([
         pending.context.conn.sendSessionRequest<{

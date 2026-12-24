@@ -89,7 +89,7 @@ interface ColumnProps {
 function Column({ group, tasks, onOpen }: ColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: group.key })
   return (
-    <div className="flex flex-col w-[85vw] md:w-72 snap-start shrink-0 rounded-xl border border-border/50 bg-muted/20 p-2 dark:border-border/35 dark:bg-muted/15">
+    <div data-testid={`board-column-${group.key}`} className="flex flex-col w-[85vw] md:w-72 snap-start shrink-0 rounded-xl border border-border/50 bg-muted/20 p-2 dark:border-border/35 dark:bg-muted/15">
       <div className="flex items-center gap-2 px-1.5 pb-2 text-xs">
         {group.accent}
         <span className="font-semibold text-foreground/80">{group.label}</span>
@@ -165,16 +165,16 @@ function CardBody({ task, dragging }: CardBodyProps) {
   return (
     <div
       className={cn(
-        'rounded-lg border border-border/60 bg-popover/95 p-2.5 space-y-2 shadow-card transition-[border-color,background-color,box-shadow] dark:border-border/35 dark:bg-popover/80',
+        'rounded-lg border border-border/60 bg-popover/95 p-2.5 space-y-1.5 shadow-card transition-[border-color,background-color,box-shadow] dark:border-border/35 dark:bg-popover/80',
         !dragging && 'hover:border-border hover:bg-popover dark:hover:border-border/50',
         dragging && 'shadow-float rotate-2 cursor-grabbing',
         archived && 'opacity-55',
       )}
     >
-      <div className="flex items-center gap-2">
+      {/* One fixed-height row for everything but the title, so a state never makes its card taller than the rest. */}
+      <div className="flex h-6 items-center gap-2">
         <PriorityIcon priority={task.priority} />
-        <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="max-w-44 text-[11px] text-muted-foreground/50" />
-        <TaskAssigneeAvatar task={task} agents={task.source.agents} showRunning={task.source.online} />
+        <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="text-[11px] text-muted-foreground/50" />
         {parent && (
           <span
             className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground/50 tabular-nums"
@@ -194,13 +194,16 @@ function CardBody({ task, dragging }: CardBodyProps) {
         )}
         {task.pullRequest && <PullRequestBadge pr={task.pullRequest} />}
         {archived && <Archive className="w-3 h-3 text-muted-foreground/50" />}
+        <span className="ml-auto flex max-w-[55%] shrink-0 items-center gap-1.5">
+          {/* A Spec task's stage takes the place of Running. */}
+          {specCardBadgeShown(task)
+            ? <SpecCardBadge task={task} bare />
+            : task.source.online && <TaskExecutionIndicator task={task} bare />}
+          <TaskAssigneeAvatar task={task} agents={task.source.agents} showRunning={false} />
+        </span>
       </div>
       {/* anywhere: a path or file name in the title has no spaces to break at, and would run out of the card. */}
       <div className={cn("text-sm text-foreground/90 leading-snug line-clamp-3 [overflow-wrap:anywhere]", task.titlePending && "shimmer motion-reduce:shimmer-none")}>{task.title}</div>
-      {/* A Spec task's stage takes the place of the Running line, in the same shape. */}
-      {specCardBadgeShown(task)
-        ? <SpecCardBadge task={task} strip />
-        : task.source.online && <TaskExecutionIndicator task={task} className="flex w-full" />}
       {task.labels.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {task.labels.slice(0, 2).map((l) => (

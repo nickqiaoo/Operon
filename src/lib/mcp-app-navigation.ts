@@ -15,6 +15,7 @@ export function hasMcpAppWebview(): boolean {
 }
 
 export interface AppSelection {
+  preview?: import('@shared/app-creator').CreatorPreview
   id: string
   tool: string
   uri: string
@@ -63,7 +64,7 @@ export function openThreadApp(selection: AppSelection, chatId?: number) {
       selection.tool,
     ])
   const payload = { ...selection, type: 'mcp-app' as const, chatId, editorTabId }
-  tabs.updateTab('right', tabId, { payload })
+  tabs.updateTab('right', tabId, { payload, title: selection.title })
   tabs.openTab('right', { tabId, title: selection.title, isClosable: true, payload })
   if (!tabs.coordinator) useNavigationStore.getState().showWorkbench()
   useAppShellStore.getState().setRightPanelOpen(true)

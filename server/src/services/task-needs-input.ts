@@ -2,8 +2,8 @@
 //
 // Every "the agent is waiting for you" request (tool approval, AskUserQuestion,
 // plan review, a sub-agent's forwarded request) is registered per chat in
-// chat-pending-input.ts. A task's session runs in its binding's active chat, so
-// the first request there moves an in_progress task to needs_input, and once
+// chat-pending-input.ts. A task's work runs in one chat (a Bot's task session, or
+// the conversation it was dispatched to), so the first request there moves an in_progress task to needs_input, and once
 // nothing is left pending it goes back to in_progress. Agents can also set
 // needs_input themselves (a decision asked for in a comment); those are left
 // alone here and return to work when the session wakes again (sqlite
@@ -29,7 +29,11 @@ let stopTasks: (() => void) | null = null
 
 function taskOfChat(storage: Storage, chatId: number): Task | null {
   const binding = storage.getChatScope(chatId)
-  if (!binding || binding.scopeKind !== 'task') return null
+  if (!binding) {
+    const task = storage.taskGetByConversation(chatId)
+    return task?.archivedAt == null ? task : null
+  }
+  if (binding.scopeKind !== 'task') return null
   const task = storage.taskGet(Number(binding.scopeKey))
   return task && task.executionChatId === binding.id && task.archivedAt == null ? task : null
 }

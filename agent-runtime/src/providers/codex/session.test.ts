@@ -10,6 +10,7 @@ import { CodexRuntimeSession, disabledMcpConfig } from './session.js'
 import { SessionImpl } from './sdk/session.js'
 import type { AppServerClient } from './sdk/app-server-client.js'
 import { createRuntimeContext } from '../../context.js'
+import type { RuntimeStreamPart } from '../../types.js'
 
 const createModelInfo = (
   overrides: Partial<ModelInfo> = {},
@@ -495,5 +496,85 @@ describe('Codex goal pursuit', () => {
     for await (const _part of session.goal.run('Finish')) { /* drain */ }
     expect(client.setGoal).toHaveBeenCalledTimes(51)
     expect(client.setGoal).toHaveBeenNthCalledWith(2, expect.objectContaining({ origin: 'automatic', objective: undefined }))
+  })
+})
+
+describe('Codex steer sent now', () => {
+  function busySession() {
+    const listeners = new Map<string, Set<(params: unknown) => void>>()
+    const notify = (method: string, params: unknown) => { for (const listener of listeners.get(method) ?? []) listener(params) }
+    let turns = 0
+    const client = {
+      startThread: async () => ({ thread: { id: 't' } }),
+      resumeThread: async () => ({ thread: { id: 't' } }),
+      retainThread: vi.fn(),
+      onNotification: (method: string, listener: (params: unknown) => void) => {
+        const set = listeners.get(method) ?? new Set()
+        listeners.set(method, set.add(listener))
+        return () => set.delete(listener)
+      },
+      onRequest: () => () => {}, onServerRequest: () => () => {}, readRateLimits: async () => null,
+      startTurn: vi.fn(async (_params: { input: unknown }) => ({ turn: { id: `turn-${++turns}` } })),
+      steerTurn: vi.fn(async (_params: { clientUserMessageId?: string }) => ({})),
+      interruptTurn: vi.fn(async (_params: { turnId: string }) => {}),
+    }
+    const complete = (turnId: string, status: string) => notify('turn/completed', { threadId: 't', turn: { id: turnId, status, items: [], error: null } })
+    client.interruptTurn.mockImplementation(async ({ turnId }) => complete(turnId, 'interrupted'))
+    const ctx = createRuntimeContext({ resolveBinary: () => '/mock/codex' })
+    ctx.shared('codex:accounts', () => ({ generation: 0, enterTurn: async () => () => {} }))
+    const session = new CodexRuntimeSession({ cwd: '/tmp' }, ctx)
+    Object.assign(session, { client })
+    const parts: RuntimeStreamPart[] = []
+    const run = (async () => { for await (const part of session.send('first')) parts.push(part) })()
+    const turnRunning = (count: number) => vi.waitFor(() => {
+      expect(client.startTurn).toHaveBeenCalledTimes(count)
+      expect(listeners.get('turn/completed')?.size).toBeGreaterThan(0)
+    })
+    const started = (item: Record<string, unknown>) => notify('item/started', { threadId: 't', turnId: 'turn-1', item })
+    const read = (index: number, turnId: string) => notify('item/started', {
+      threadId: 't', turnId, item: { type: 'userMessage', id: 'u', clientId: client.steerTurn.mock.calls[index][0].clientUserMessageId, content: [] },
+    })
+    return { session, client, parts, run, complete, turnRunning, read, started }
+  }
+
+  it('interrupts, then starts a turn with every steer Codex dropped', async () => {
+    const { session, client, parts, run, complete, turnRunning, started } = busySession()
+    await turnRunning(1)
+    started({ type: 'commandExecution', id: 'cmd-1', command: 'sleep 20', status: 'inProgress' })
+    await session.steer('one', { id: 'a' }); await session.steer('two', { id: 'b' })
+    expect(await session.sendSteerNow('b')).toBe(true)
+    await turnRunning(2)
+    expect(client.interruptTurn).toHaveBeenCalledWith({ threadId: 't', turnId: 'turn-1' })
+    expect(JSON.stringify(client.startTurn.mock.calls[1][0].input)).toContain('one\\n\\ntwo')
+    expect(await session.sendSteerNow('b')).toBe(false)
+    complete('turn-2', 'completed'); await run
+    expect(parts.filter((p) => p.type === 'injected-input')).toEqual([
+      { type: 'injected-input', id: 'a', text: 'one' }, { type: 'injected-input', id: 'b', text: 'two' },
+    ])
+    expect(parts.filter((p) => p.type === 'finish')).toHaveLength(1)
+    // Codex reports nothing for the tool it was running; the reply goes on, so its card has to end.
+    expect(parts.findIndex((p) => p.type === 'tool-error' && p.toolCallId === 'cmd-1'))
+      .toBeLessThan(parts.findIndex((p) => p.type === 'injected-input'))
+    expect(parts.filter((p) => p.type === 'tool-error')).toHaveLength(1)
+  })
+
+  it('leaves a turn alone when it ended by itself with the steer read', async () => {
+    const { session, client, run, complete, turnRunning, read } = busySession()
+    await turnRunning(1)
+    await session.steer('one', { id: 'a' })
+    client.interruptTurn.mockImplementationOnce(async () => { read(0, 'turn-1'); complete('turn-1', 'completed') })
+    expect(await session.sendSteerNow('a')).toBe(true)
+    await run
+    expect(client.startTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not carry on after a failed interruption', async () => {
+    const { session, client, run, complete, turnRunning } = busySession()
+    await turnRunning(1)
+    await session.steer('one', { id: 'a' })
+    client.interruptTurn.mockRejectedValueOnce(new Error('closed'))
+    await expect(session.sendSteerNow('a')).rejects.toThrow('closed')
+    complete('turn-1', 'completed'); await run
+    expect(client.startTurn).toHaveBeenCalledTimes(1)
   })
 })

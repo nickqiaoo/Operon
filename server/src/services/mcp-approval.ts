@@ -1,21 +1,25 @@
 import type { SessionOptions } from '@operon/agent-runtime'
-import type { McpServersConfig } from './mcp-config.js'
+import { PROJECT_THREAD_TOOLS, type McpServersConfig } from './mcp-config.js'
 
 type Rules = NonNullable<SessionOptions['mcpAutoApprove']>
 
 const helpers = ['helper_start', 'helper_continue', 'helper_stop', 'helper_list']
 const progress = ['helper_report_progress', 'heartbeat_finish']
+const botMessage = { server: 'bot_message', tools: ['send_to_user'] }
 const memory = ['memory_search', 'memory_upsert']
+const projectThreads = { server: 'project_threads', tools: [...PROJECT_THREAD_TOOLS] }
 const taskQueries = ['list_project_tasks', 'get_project_task']
 
 const antigravity: Rules = [
   { server: 'external_agent', tools: [
     ...helpers, 'workspace_list', 'conversation_list_running', 'conversation_list_waiting',
-    'board_list', 'board_get', 'board_list_agents', 'project_task_list', 'list_bots',
+    'board_list', 'board_get', 'board_list_agents', 'project_task_list', 'project_workspace_list', 'list_bots',
     'bot_schedule_list', 'bot_heartbeat_get', 'external_agent_list_targets',
     'external_agent_list_models', 'external_agent_list', 'external_agent_status',
   ] },
   { server: 'bot_progress', tools: progress },
+  botMessage,
+  projectThreads,
   { server: 'memory', tools: memory },
   { server: 'taskboard', tools: taskQueries },
 ]
@@ -32,6 +36,8 @@ const claudeCompatible: Rules = [
     'external_agent_status', 'external_agent_stop',
   ] },
   { server: 'bot_progress', tools: progress },
+  botMessage,
+  projectThreads,
   { server: 'workspace_chat', tools: [
     'send_message', 'check_messages', 'read_history', 'list_server', 'open_thread', 'list_threads', 'update_thread',
   ] },

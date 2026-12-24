@@ -460,5 +460,26 @@ describe("Codex IAB full wire contract", () => {
       handoff.id,
     ]);
     expect(((await call("getUserTabs", session)) as BrowserUseTab[]).map((tab) => tab.id)).toContain(1);
+
+    // A turn that never used the browser leaves the page that was handed over...
+    await call("turnEnded", { ...session, turn_id: "idle" });
+    expect(closed).not.toContain(handoff.id);
+    // ...one that did, and did not mark it again, does not...
+    await call("getTabs", { ...session, turn_id: "next" });
+    // ...unless what ended is an earlier turn.
+    await call("turnEnded", session);
+    expect(closed).not.toContain(handoff.id);
+    await call("turnEnded", { ...session, turn_id: "next" });
+    expect(closed).toContain(handoff.id);
+  });
+
+  it("finalizing a turn keeps what it handed over when that turn ends", async () => {
+    const { call, closed } = await boot();
+    const handoff = (await call("createTab", session)) as BrowserUseTab;
+    await call("finalizeTabs", { ...session, keep: [{ tabId: handoff.id, status: "handoff" }] });
+    await call("turnEnded", session);
+    expect(closed).toEqual([]);
+    await call("finalizeTabs", { ...session, turn_id: "next", keep: [] });
+    expect(closed).toEqual([handoff.id]);
   });
 });

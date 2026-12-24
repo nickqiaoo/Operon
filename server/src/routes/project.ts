@@ -94,7 +94,7 @@ export function projectRoutes(storage: ProjectStorageAdapter & ScopedChatStorage
       // A shared-mode task works in a workspace it does not own.
       if (t.workspaceId == null || t.workspaceMode === 'shared') continue
       const binding = t.executionChatId != null ? storage.getScopedChat(t.executionChatId) : null
-      const chat = chatOf(binding?.id, t.workspaceId)
+      const chat = chatOf(binding?.id ?? t.executionChatId ?? undefined, t.workspaceId)
       owners.set(t.workspaceId, {
         id: t.id,
         number: t.number,

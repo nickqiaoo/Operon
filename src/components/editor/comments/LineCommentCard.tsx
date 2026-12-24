@@ -3,6 +3,7 @@ import { FormattedMessage, useIntl } from "react-intl"
 import { MessageSquare, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { Textarea } from "@/components/ui/textarea"
 
 type LineCommentCardProps = {
   /** Human line label, e.g. "R16" or "R16-R18". */
@@ -105,7 +106,7 @@ export function LineCommentCard({
 
       {editing ? (
         <>
-          <textarea
+          <Textarea
             ref={textareaRef}
             value={text}
             onChange={(event) => setText(event.target.value)}
@@ -115,7 +116,7 @@ export function LineCommentCard({
               defaultMessage: "Request change",
             })}
             rows={2}
-            className="min-h-[52px] w-full resize-none rounded-lg border border-border/50 bg-transparent px-3 py-2 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-tint/40 focus-visible:ring-1 focus-visible:ring-tint/10"
+            className="min-h-[52px]"
           />
           <div className="mt-2 flex items-center justify-between gap-2">
             {onDelete ? (

@@ -1,6 +1,4 @@
-// Run with node --import tsx scripts/generate-tray-avatars.ts after editing BotAvatar or the provider logos.
-import { readFileSync } from "node:fs"
-import { PROVIDER_LOGOS } from "../shared/provider-logo"
+// Run with node --import tsx scripts/generate-tray-avatars.ts after editing BotAvatar.
 import { createElement } from "react"
 import { chromium } from "@playwright/test"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -16,13 +14,6 @@ try {
   })
   await page.setContent(`<style>body{margin:0;display:flex;flex-wrap:wrap}svg{width:40px;height:40px}</style>${icons.join("")}`)
   await page.screenshot({ path: "electron/tray-avatars.png", omitBackground: true })
-  const providers = PROVIDER_LOGOS.map(name => {
-    const svg = readFileSync(`src/assets/logos/${name}.svg`)
-    return `<img width="64" height="64" src="data:image/svg+xml;base64,${svg.toString("base64")}">`
-  })
-  await page.setViewportSize({ width: providers.length * 64, height: 64 })
-  await page.setContent(`<body style="margin:0;display:flex">${providers.join("")}</body>`)
-  await page.screenshot({ path: "electron/notification-agents.png", omitBackground: true })
 } finally {
   await browser.close()
 }

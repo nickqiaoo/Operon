@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CuaDaemonTransport } from "./daemon.ts";
 import { CuaDriverBackend, translateDriverMessage } from "./backend.ts";
 import type { NativePipeConnection } from "../wire.ts";
@@ -130,7 +130,12 @@ describe("CuaDaemonTransport", () => {
     };
     peer.reply(ended);
     await vi.waitFor(() => expect(peer.written).toHaveLength(2));
-    expect(JSON.parse(peer.written[1]!)).toEqual({ method: "call", name: "start_session", args: { session: "run-1" } });
+    expect(JSON.parse(peer.written[1]!)).toEqual({
+      method: "call",
+      name: "start_session",
+      args: { session: "run-1", cursor_badge: { show_session_label: false } },
+    });
+    expect(JSON.parse(peer.written[0]!)).toMatchObject({ name: "click", args: { pid: 1, session: "run-1" } });
     peer.reply({ ok: true, result: {} });
     await vi.waitFor(() => expect(peer.written).toHaveLength(3));
     peer.reply(ended);
@@ -224,12 +229,14 @@ describe("CuaDriverBackend.renderTreeNotes", () => {
 function backendWith(
   script: (name: string, args: Record<string, unknown>) => unknown,
   image?: { data: string; mimeType: string },
+  options: Partial<ConstructorParameters<typeof CuaDriverBackend>[0]> = {},
 ) {
   const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const peer = fakeSocket();
   const backend = new CuaDriverBackend({
     socketPath: "/unused",
     connect: async () => peer.socket,
+    ...options,
   });
   // Answer every request the moment it is written.
   const originalWrite = peer.socket.write.bind(peer.socket);
@@ -237,7 +244,7 @@ function backendWith(
     originalWrite(data);
     const request = JSON.parse(Buffer.from(data).toString("utf8"));
     queueMicrotask(() => {
-      if (request.method === "metadata" || request.method === "session_begin") {
+      if (request.method === "metadata") {
         peer.reply({ ok: true, result: {} });
         return;
       }
@@ -488,6 +495,29 @@ describe("CuaDriverBackend action mapping", () => {
     expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ window_id: 8 });
   });
 
+  it("brings the window forward for a click with a key held, and only then", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", x: 1, y: 2, key: "super+shift" });
+    await backend.click({ app: "Calculator", x: 1, y: 2 });
+    const [held, plain] = calls.filter((c) => c.name === "click").map((c) => c.args);
+    expect(held).toMatchObject({ window_id: 7, modifier: ["cmd", "shift"], delivery_mode: "foreground" });
+    expect(plain).not.toHaveProperty("delivery_mode");
+    await expect(backend.click({ app: "Calculator", x: 1, y: 2, key: "a" })).rejects.toThrow(/modifier/);
+    // Pressing an element would lose the key.
+    await expect(backend.click({ app: "Calculator", elementIndex: 1, key: "shift" })).rejects.toThrow(/shift held.*click a point/);
+  });
+
+  it("types into the element it is given, or else into the window in front", async () => {
+    const { backend, calls } = backendWith(withSnapshot);
+    await backend.getAppState({ app: "Calculator" });
+    await backend.typeText({ app: "Calculator", text: "x", elementIndex: 4 });
+    await backend.typeText({ app: "Calculator", text: "y" });
+    const [aimed, focused] = calls.filter((c) => c.name === "type_text").map((c) => c.args);
+    expect(aimed).toMatchObject({ element_token: "s00000001:4", text: "x" });
+    expect(focused).not.toHaveProperty("element_token");
+  });
+
   it("refuses an element action before anything was read", async () => {
     const { backend, calls } = backendWith(withSnapshot);
     await expect(backend.click({ app: "Calculator", elementIndex: 1 })).rejects.toThrow(/getAXState/);
@@ -569,6 +599,7 @@ describe("driver messages", () => {
     ["element_token is stale or unknown; call get_window_state again to refresh (a current token names its own pid)", /^That element is not in the latest state/],
     ["element_token s00000015:9999 is out of range: snapshot s00000015 has rows [0] to [33] only\nNext: Use element_token exactly", /^That element is not in the latest state/],
     ["No screenshot frame for window 2892: call get_window_state(pid:1, window_id:2)", /getScreenshot\(\) first/],
+    ["No screenshot of window 634 in this session: it has not been read yet. Call get_window_state(pid:20930, window_id:634)", /getScreenshot\(\) first/],
     ["the page ignored it. retry with delivery_mode:\"foreground\" if allowed\nNext: do something", /^the page ignored it\. retry with bringToFront\(\) first if allowed$/],
     ["plain failure", /^plain failure$/],
   ])("%s", (message, expected) => {
@@ -768,5 +799,89 @@ describe("CuaDriverBackend reads", () => {
     const state = await backend.getAppState({ app: "Calculator" });
     expect(state.skyshot?.text).toBe('- [0] AXWindow "Calculator"\n  - [1] AXButton (selected) "5" [actions=[press]]');
     expect(state.app).toMatchObject({ bundleIdentifier: "com.apple.calculator", pid: 42 });
+  });
+});
+
+describe("CuaDriverBackend and the user", () => {
+  const CALC = "com.apple.calculator";
+
+  function withUser() {
+    const user: { lastInputAt?: number; escapes: Array<{ pid: number; at: number }> } = { escapes: [] };
+    const turn = { id: "t1" };
+    const { backend, calls } = backendWith(
+      (name) => {
+        if (name === "list_apps") return APPS;
+        if (name === "list_windows") return WINDOWS;
+        if (name === "get_window_state") return { snapshot_id: "s1", tree_markdown: "- [1] AXButton \"5\"", elements: [] };
+        return {};
+      },
+      undefined,
+      { userInput: async () => user, turnId: () => turn.id },
+    );
+    return { backend, user, turn, clicks: () => calls.filter((call) => call.name === "click").length };
+  }
+
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], now: 1_000_000 }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+  it("asks for a new read when the user did something in the app since the last one", async () => {
+    const { backend, user, clicks } = withUser();
+    await backend.getAppState({ app: CALC });
+    later(100);
+    user.lastInputAt = Date.now();
+    later(10_000);
+    await expect(backend.click({ app: CALC, elementIndex: 1 })).rejects.toMatchObject({
+      code: -10016,
+      message: expect.stringMatching(/did something in .* since you last read it.*getAXState/u),
+    });
+    expect(clicks()).toBe(0);
+    await backend.getAppState({ app: CALC });
+    await backend.click({ app: CALC, elementIndex: 1 });
+    expect(clicks()).toBe(1);
+  });
+
+  it("waits while the user is still at it, even right after a read", async () => {
+    const { backend, user, clicks } = withUser();
+    user.lastInputAt = Date.now();
+    later(1_000);
+    await backend.getAppState({ app: CALC });
+    await expect(backend.click({ app: CALC, elementIndex: 1 })).rejects.toThrow(/is using .* right now.*Wait 2 seconds/u);
+    later(2_000);
+    await backend.click({ app: CALC, elementIndex: 1 });
+    expect(clicks()).toBe(1);
+  });
+
+  it("stops for the rest of the turn when the user presses Escape in the app", async () => {
+    const { backend, user, turn, clicks } = withUser();
+    await backend.getAppState({ app: CALC });
+    later(500);
+    user.lastInputAt = Date.now();
+    user.escapes = [{ pid: 42, at: Date.now() }];
+    later(500);
+    const stopped = { code: -10012, message: expect.stringContaining("pressed Escape") };
+    await expect(backend.click({ app: CALC, elementIndex: 1 })).rejects.toMatchObject(stopped);
+    later(10_000);
+    await expect(backend.getAppState({ app: CALC })).rejects.toMatchObject(stopped);
+    await expect(backend.listApps()).rejects.toMatchObject(stopped);
+    // A paste that was cut short still puts the user's clipboard back.
+    await backend.clipboardWrite({ text: "theirs" });
+    expect(clicks()).toBe(0);
+
+    turn.id = "t2";
+    await backend.getAppState({ app: CALC });
+    await backend.click({ app: CALC, elementIndex: 1 });
+    expect(clicks()).toBe(1);
+  });
+
+  it("does not take an Escape as meant for it in an app it has not used lately", async () => {
+    const { backend, user } = withUser();
+    user.escapes = [{ pid: 99, at: Date.now() }, { pid: 42, at: Date.now() }];
+    later(100);
+    await backend.getAppState({ app: CALC });
+    later(120_000);
+    user.escapes = [{ pid: 42, at: Date.now() }];
+    later(5_000);
+    await backend.getAppState({ app: CALC });
   });
 });

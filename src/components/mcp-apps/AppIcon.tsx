@@ -3,9 +3,9 @@ import { Shapes } from 'lucide-react'
 import { appCatalog } from '@/lib/mcp-app-queries'
 import { cn } from '@/lib/utils'
 
-export function AppIcon({ src, className }: { src?: string; className?: string }) {
+export function AppIcon({ src, className, onError }: { src?: string; className?: string; onError?: () => void }) {
   return src ? (
-    <img src={src} alt="" draggable={false} className={cn('shrink-0 rounded-[22%] object-cover', className)} />
+    <img src={src} alt="" draggable={false} onError={onError} className={cn('shrink-0 rounded-[22%] object-cover', className)} />
   ) : (
     <Shapes className={cn('shrink-0 text-muted-foreground', className)} />
   )

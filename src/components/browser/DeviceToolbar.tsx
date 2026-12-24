@@ -3,6 +3,7 @@ import { RotateCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { WebviewInstance, WebviewState } from "./WebviewInstance"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { FIELD_SURFACE } from "@/components/ui/form-styles"
 
 interface Preset {
   label: string
@@ -22,7 +23,7 @@ const PRESETS: Preset[] = [
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5]
 
 const fieldCls =
-  "h-7 rounded-md border border-border/50 bg-background px-2 text-xs text-foreground outline-none transition-colors focus:border-border"
+  cn(FIELD_SURFACE, "h-7 px-2 text-xs text-foreground")
 
 /** A base size to start from when typing a dimension while in Responsive mode. */
 const DEFAULT_SIZE = { width: 393, height: 852 }
@@ -65,7 +66,7 @@ export function DeviceToolbar({
     <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border/50 bg-muted/30 px-3 text-xs">
       <span className="text-muted-foreground">{intl.formatMessage({ id: "browser.device.dimensions", defaultMessage: "Dimensions:" })}</span>
       <Select value={activeLabel} onValueChange={onPreset}>
-        <SelectTrigger size="sm" className="h-7 min-w-[120px] bg-background px-2 text-xs shadow-none">
+        <SelectTrigger size="sm" className="h-7 min-w-[120px] px-2 text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -106,7 +107,7 @@ export function DeviceToolbar({
       </button>
 
       <Select value={String(state.zoom)} onValueChange={(value) => instance.setZoom(Number(value))}>
-        <SelectTrigger size="sm" className="ml-1 h-7 w-20 bg-background px-2 text-xs shadow-none">
+        <SelectTrigger size="sm" className="ml-1 h-7 w-20 px-2 text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

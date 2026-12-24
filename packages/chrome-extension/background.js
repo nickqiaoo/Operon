@@ -26,6 +26,22 @@ const CURSOR_ARRIVAL_TIMEOUT_MS = 1_000;
 const MAX_USER_TABS = 1000;
 const DEFAULT_SESSION_GROUP_TITLE = "Operon Task";
 const DELIVERABLE_GROUP_TITLE = "✅ Operon";
+/** Browser brands and the family name an agent selects them by. Every one of them also
+ *  calls itself Chromium, so that comes last. */
+const BROWSER_FAMILIES = [
+  ["Google Chrome", "chrome"],
+  ["Microsoft Edge", "edge"],
+  ["Brave", "brave"],
+  ["Opera", "opera"],
+  ["Chromium", "chromium"]
+];
+
+/** Which browser this extension runs in. Several can be connected at once. */
+function browserIdentity() {
+  const brands = globalThis.navigator?.userAgentData?.brands?.map(({ brand }) => brand) ?? [];
+  const known = BROWSER_FAMILIES.find(([brand]) => brands.includes(brand));
+  return known == null ? { name: "Operon Chrome" } : { name: known[0], family: known[1] };
+}
 
 class JsonRpcPeer {
   constructor(transport, handlers) {
@@ -246,6 +262,12 @@ class SessionStore {
     return created;
   }
 
+  /** Without creating it. */
+  async peekSession(sessionId) {
+    await this.ready;
+    return this.state.sessions[sessionId];
+  }
+
   async removeSession(sessionId) {
     await this.ready;
     delete this.state.sessions[sessionId];
@@ -319,7 +341,7 @@ class BrowserBackend {
     const askedSessionId = params?.session_id;
     return {
       id: extensionInstanceId,
-      name: "Operon Chrome",
+      ...browserIdentity(),
       type: "extension",
       // Chrome is inherently multi-tab, so we claim the four APIs the official client
       // only offers in multiTab mode. markDeliverable/markHandoff are extension-only —
@@ -423,11 +445,15 @@ class BrowserBackend {
   async claimUserTab(params) {
     const session = await this.requireSession(params);
     const tabId = requireTabId(params, "claimUserTab");
-    const tab = await chrome.tabs.get(tabId);
+    let tab = await chrome.tabs.get(tabId);
     if (!hasTabId(tab)) {
       throw new Error(`Chrome tab ${tabId} has no id`);
     }
-    if (tab.url?.startsWith("chrome://")) {
+    if (isNewTabPage(tab.url)) {
+      // Chrome lets no debugger into its new-tab page. It holds nothing of the user's, so
+      // it becomes the blank page a new tab of ours starts as.
+      tab = await showBlankPage(tabId);
+    } else if (tab.url?.startsWith("chrome://")) {
       throw new Error(`Chrome internal tab ${tabId} cannot be claimed`);
     }
     if (typeof tab.groupId === "number" && tab.groupId !== -1) {
@@ -949,8 +975,15 @@ class BrowserBackend {
    *
    * Only marks from *this* turn count. A stale mark left by an earlier turn must not keep
    * a tab alive forever — that is what makes marks turn-scoped rather than sticky.
+   *
+   * Ignored unless this is the turn the session last used Chrome in. A turn that never
+   * touched Chrome leaves a handed-off page alone, and an end that arrives after the next
+   * turn has begun does not close the tabs that turn is using.
    */
   async turnEnded(params) {
+    if ((await this.store.peekSession(params?.session_id))?.turnId !== params?.turn_id) {
+      return;
+    }
     const session = await this.requireSession(params);
     const tabs = await this.getSessionTabs(session.sessionId);
     if (tabs.length === 0) {
@@ -1223,7 +1256,12 @@ class BrowserBackend {
     if (typeof params.turn_id !== "string") {
       throw new Error("Missing required browser turn_id");
     }
-    await this.store.getSession(params.session_id);
+    const state = await this.store.getSession(params.session_id);
+    // Saved, because the service worker can be restarted in the middle of a turn.
+    if (state.turnId !== params.turn_id) {
+      state.turnId = params.turn_id;
+      await this.store.save();
+    }
     return { sessionId: params.session_id, turnId: params.turn_id };
   }
 
@@ -1436,6 +1474,25 @@ function requireTargetId(params, command) {
     throw new Error(`${command} requires a non-empty targetId`);
   }
   return params.targetId;
+}
+
+function isNewTabPage(url) {
+  return /^chrome:\/\/(?:newtab|new-tab-page)\/?$/.test(url ?? "");
+}
+
+/** Resolves once the tab has left Chrome's own page and a debugger may attach. */
+async function showBlankPage(tabId) {
+  await chrome.tabs.update(tabId, { url: "about:blank" });
+  for (let attempt = 0; ; attempt += 1) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.url === "about:blank") {
+      return tab;
+    }
+    if (attempt === 40) {
+      throw new Error(`Chrome tab ${tabId} is still showing the new-tab page`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 async function createBackgroundTab(preferredWindowId) {

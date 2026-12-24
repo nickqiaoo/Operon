@@ -13,19 +13,22 @@ import { CUSTOM_PROVIDER_APIS, customProviderId, isCustomProviderApi, type Custo
 import { cloudAuthMethod, cloudProvider, isCloudProviderReady } from '@shared/cloud-providers'
 import { CloudAuthMethodSelect, CloudProviderFields } from './CloudProviderFields'
 import { ModelIcon } from '@/components/icons/ProviderLabel'
-import { providerLogoSrc } from '@/lib/provider-logos'
+import { LogoImage } from '@/components/icons/LogoImage'
+import { endpointLogo, providerLogo } from '@/lib/provider-logos'
+import type { BrandLogo } from '@/lib/lobe-icons'
 import { cn } from '@/lib/utils'
 import { FormattedMessage, useIntl } from 'react-intl'
 
-import endpointLogo from '@/assets/logos/endpoint.svg'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
+import { Input } from '@/components/ui/input'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
 
 interface ProviderModel { id: string; name: string }
 
 interface ProviderMeta {
   id: string
   label: string
-  logo: string
+  logo: BrandLogo
   placeholder: string
   defaultBaseUrl: string
   /** Set on user-added providers: they pick their own name and wire API. */
@@ -57,22 +60,6 @@ function customProviderMeta(id: string, custom: CustomProviderInfo): ProviderMet
 // ---------------------------------------------------------------------------
 function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
-}
-
-// ---------------------------------------------------------------------------
-// Provider icon
-// ---------------------------------------------------------------------------
-function ProviderLogo({ src, size = 18 }: { src: string; size?: number }) {
-  return (
-    <img
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      className="dark:invert flex-shrink-0"
-      style={{ width: size, height: size, objectFit: 'contain' }}
-    />
-  )
 }
 
 // ---------------------------------------------------------------------------
@@ -232,8 +219,6 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
     onDeleted()
   }
 
-  const inputCn = 'w-full px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/60 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40'
-
   return (
     <div className="space-y-5">
 
@@ -241,7 +226,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex items-center justify-center w-10 h-10 flex-shrink-0">
-            <ProviderLogo src={provider.logo} size={22} />
+            <LogoImage logo={provider.logo} className="size-[22px] shrink-0" />
           </div>
           <div>
             <div className="text-sm font-semibold flex items-center gap-2">
@@ -284,20 +269,20 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       {isCustom && (
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.name" defaultMessage="Name" /></div>
-            <input
+            <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.name" defaultMessage="Name" /></div>
+            <Input
               type="text"
               value={name}
               onChange={(e) => { setName(e.target.value); onNameChange?.(e.target.value) }}
               placeholder={intl.formatMessage({ id: 'settings.providers.namePlaceholder', defaultMessage: 'e.g. DeepInfra' })}
-              className={cn(inputCn, 'font-sans')}
+              className="h-8"
               spellCheck={false}
             />
           </div>
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.apiType" defaultMessage="API" /></div>
+            <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.apiType" defaultMessage="API" /></div>
             <Select value={customApi} onValueChange={(v) => { if (isCustomProviderApi(v)) setCustomApi(v) }}>
-              <SelectTrigger className="h-[38px] w-full rounded-xl border-border/60 bg-background/80 shadow-none">
+              <SelectTrigger size="sm" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -315,14 +300,14 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
 
       {/* ── API Key ── */}
       {takesKey && <div className="space-y-1.5">
-        <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.apiKey" defaultMessage="API Key" /></div>
+        <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.apiKey" defaultMessage="API Key" /></div>
         <div className="relative">
-          <input
+          <Input
             type={showKey ? 'text' : 'password'}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={provider.placeholder}
-            className={cn(inputCn, 'pr-9')}
+            className="h-8 pr-9 font-mono"
             spellCheck={false}
           />
           {(apiKey.length > 0 || (!isCustom && hasCredential)) && (
@@ -350,20 +335,19 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
           method={method}
           values={env}
           onChange={(key, value) => setEnv((prev) => ({ ...prev, [key]: value }))}
-          inputClassName={inputCn}
         />
       )}
 
       {/* ── Base URL ── */}
       {(!cloud || cloud.baseUrl) && <div className="space-y-1.5">
-        <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.baseUrl" defaultMessage="Base URL" /></div>
+        <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.baseUrl" defaultMessage="Base URL" /></div>
         <Textarea
           aria-label="Base URL"
           rows={2}
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value.replace(/[\r\n]/g, ''))}
           placeholder={isCustom ? CUSTOM_BASE_URL_PLACEHOLDERS[customApi] : provider.defaultBaseUrl}
-          className={cn(inputCn, 'min-h-0 resize-none leading-6 [overflow-wrap:anywhere]')}
+          className="min-h-0 font-mono [overflow-wrap:anywhere]"
           spellCheck={false}
         />
         <p className="text-xs text-muted-foreground">
@@ -375,11 +359,11 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
 
       {/* ── Custom model IDs ── */}
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+        <div className={FIELD_LABEL}>
           <FormattedMessage id="settings.providers.customModels" defaultMessage="Custom Model IDs" />
         </div>
         <div className="flex items-center gap-2">
-          <input
+          <Input
             type="text"
             value={newModelId}
             onChange={(e) => setNewModelId(e.target.value)}
@@ -387,7 +371,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
               if (e.key === 'Enter') { e.preventDefault(); addManualModel() }
             }}
             placeholder={intl.formatMessage({ id: 'settings.providers.customModelsPlaceholder', defaultMessage: 'e.g. my-model-v1' })}
-            className={cn(inputCn, 'flex-1')}
+            className="h-8 flex-1 font-mono"
             spellCheck={false}
           />
           <Button
@@ -467,7 +451,7 @@ function ProviderPanel({ provider, saved, takenIds, onSaved, onDeleted, onNameCh
       {/* ── Model list ── */}
       {models.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider"><FormattedMessage id="settings.providers.availableModels" defaultMessage="Available Models" /></div>
+          <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.availableModels" defaultMessage="Available Models" /></div>
           <div className="rounded-xl bg-muted/20 border border-border/60 p-3 max-h-52 overflow-y-auto code-scrollbar">
             <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
               {models.map((m) => (
@@ -508,7 +492,7 @@ function ProviderItem({ provider, state, selected, onClick }: {
           )}
         >
           <div className="flex items-center justify-center w-6 h-6 flex-shrink-0">
-            <ProviderLogo src={provider.logo} size={14} />
+            <LogoImage logo={provider.logo} className="size-3.5 shrink-0" />
           </div>
           <span className="flex-1 truncate text-sm font-medium">
             {label}
@@ -536,7 +520,7 @@ export function ProvidersTab() {
   const configs: Record<string, ProviderConfigState> = data?.configs ?? {}
   const providers = useMemo<ProviderMeta[]>(() => (data?.providers ?? []).map((provider) => ({
     ...provider,
-    logo: providerLogoSrc(provider.logo) ?? endpointLogo,
+    logo: providerLogo(provider.logo) ?? endpointLogo,
     placeholder: 'API key…',
   })), [data?.providers])
   const [draftName, setDraftName] = useState('')

@@ -39,6 +39,12 @@ Go to **Settings > Notifications**:
 
 Approval requests are the case worth leaving on: an agent that needs permission is stopped until you answer, and without a notification it can sit there for a long time.
 
-Paired native mobile clients can also receive push notifications for work that needs attention. Keep the desktop connected and allow notifications on the device.
-
 macOS decides how these are displayed. If nothing appears, check Operon's entry in **System Settings > Notifications**.
+
+## Mobile notifications
+
+The iOS and Android apps can alert you to unread chat replies, approvals and other requests for input. Keep the desktop connected to Broker and allow notifications on your phone.
+
+If you're using the computer, Operon holds the alert. After about two minutes without keyboard or mouse input, it sends the alert if the reply is still unread. Reading the reply on any device cancels the pending alert. If you're already away when the reply arrives, Operon sends it right away.
+
+For ordinary chat replies, the alert says “Your agent replied.” Tap it to open the chat. The chat title and reply preview stay out of the push notification.

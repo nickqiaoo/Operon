@@ -389,8 +389,7 @@ async function onSessionPrompted(storage: Storage, meta: InboundMeta, ev: Sessio
 
   // Stop is a control, not a message: interrupt the turn and say so.
   if (ev.signal === 'stop') {
-    const binding = task.executionChatId != null ? storage.getScopedChat(task.executionChatId) : null
-    const chatId = binding?.id ?? null
+    const chatId = task.executionChatId
     const stopped = chatId != null && abortChat(chatId)
     await sessionResponse(orgId, ev.sessionId, stopped ? 'Stopped.' : 'Nothing was running.')
     return

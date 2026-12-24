@@ -6,7 +6,6 @@ import { agentModelCatalog } from '../agents/model-catalog.js'
 import { currentUserText, getChatTurnStatus } from '../ai/chat-turn-lifecycle.js'
 import { createOperonActions } from '../assistant/operon-actions.js'
 import { createOperonState, workspaceLiveState } from '../assistant/operon-state.js'
-import { createAssistantSpecs } from '../assistant/specs.js'
 import { collaborationTools } from '../assistant/tools.js'
 
 const tools: Tool[] = collaborationTools.map(({ name, description, parameters }) => {
@@ -18,7 +17,7 @@ const tools: Tool[] = collaborationTools.map(({ name, description, parameters })
 })
 
 function requiresDelegation(name: string) {
-  return name.startsWith('spec_') || name === 'board_dispatch' || name === 'coding_list_agents'
+  return name === 'board_dispatch' || name === 'coding_list_agents'
 }
 
 export function botCollaborationTools(delegate: boolean) {
@@ -43,11 +42,9 @@ export async function callBotCollaboration(store: CoordinatorStore, chatId: numb
     throw new Error('Delegation is disabled for this bot.')
   }
   const providers = availableAgents.map(providerForAgentType)
-  if (name === 'spec_start' && !providers.includes(String(input.agent))) throw new Error('Agent unavailable.')
   const result = await spec.run(input as never, { role: 'main' }, {
     operon: createOperonState(storage, workspaceLiveState),
     actions: createOperonActions(storage, () => bot.name),
-    specs: createAssistantSpecs(storage, undefined, chatId),
     coding: {
       async models(types, query) {
         if (types.some(id => !providers.includes(id))) throw new Error('Agent unavailable.')

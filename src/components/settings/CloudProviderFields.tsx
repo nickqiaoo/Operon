@@ -1,6 +1,8 @@
 import { defineMessages, FormattedMessage, type MessageDescriptor } from 'react-intl'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { CloudAuthMethod, CloudProvider } from '@shared/cloud-providers'
+import { Input } from '@/components/ui/input'
+import { FIELD_LABEL } from '@/components/ui/form-styles'
 
 const methodLabels: Record<string, MessageDescriptor> = defineMessages({
   'api-key': { id: 'settings.providers.auth.apiKey', defaultMessage: 'API key' },
@@ -39,8 +41,6 @@ const fieldHints: Record<string, MessageDescriptor> = defineMessages({
   },
 })
 
-const labelCn = 'text-[11px] font-semibold text-muted-foreground uppercase tracking-wider'
-
 /** How a cloud provider signs in. Nothing to show when there is only one way. */
 export function CloudAuthMethodSelect({ provider, method, onChange }: {
   provider: CloudProvider
@@ -51,9 +51,9 @@ export function CloudAuthMethodSelect({ provider, method, onChange }: {
   const hint = methodHints[method.id]
   return (
     <div className="space-y-1.5">
-      <div className={labelCn}><FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" /></div>
+      <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" /></div>
       <Select value={method.id} onValueChange={onChange}>
-        <SelectTrigger aria-label="Authentication" className="h-[38px] w-full rounded-xl border-border/60 bg-background/80 shadow-none">
+        <SelectTrigger aria-label="Authentication" size="sm" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -68,24 +68,23 @@ export function CloudAuthMethodSelect({ provider, method, onChange }: {
   )
 }
 
-export function CloudProviderFields({ method, values, onChange, inputClassName }: {
+export function CloudProviderFields({ method, values, onChange }: {
   method: CloudAuthMethod
   values: Record<string, string>
   onChange: (env: string, value: string) => void
-  inputClassName: string
 }) {
   return method.fields.map(({ env, placeholder }) => {
     const label = fieldLabels[env]
     const hint = fieldHints[env]
     return (
       <label key={env} className="block space-y-1.5">
-        <span className={`block ${labelCn}`}>{label ? <FormattedMessage {...label} /> : env}</span>
-        <input
+        <span className={FIELD_LABEL}>{label ? <FormattedMessage {...label} /> : env}</span>
+        <Input
           type="text"
           value={values[env] ?? ''}
           onChange={(e) => onChange(env, e.target.value)}
           placeholder={placeholder}
-          className={inputClassName}
+          className="h-8 font-mono"
           spellCheck={false}
         />
         {hint && <span className="block text-xs text-muted-foreground"><FormattedMessage {...hint} /></span>}

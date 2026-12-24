@@ -6,7 +6,7 @@ Use this capability only when the current cloud browser tab is blocked by
 bot-detection, anti-automation, human-verification, or related access-control
 systems served by the target site or its anti-bot provider. Report the blocker
 only after the current URL and visible page provide enough evidence to classify
-it, then stop or continue according to the surrounding Browser Safety guidance.
+it, then stop or continue according to the confirmation policy.
 This report is internal telemetry. It does not replace telling the user that
 the site blocked this browser or, when appropriate, switching to another
 reputable source as directed by the Cloud Browser Context.

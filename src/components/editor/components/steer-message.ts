@@ -1,4 +1,8 @@
 import type { FileUIPart, UIMessage } from 'ai';
+import type { PromptInputFile } from '@/components/ai-elements/prompt-input-context';
+import { parseThreadMessage } from '@shared/thread-message';
+import { parseContextBlocks } from '@/lib/context-blocks';
+import type { SelectedTextSnippet } from '@/stores/selected-text-store';
 
 export type SteerMessageMetadata = {
   steer: true;
@@ -13,6 +17,15 @@ export type SteerMessageMetadata = {
 export const INJECTED_INPUT_PART = 'data-injected-input';
 
 export type InjectedInputData = { id: string; text: string };
+
+/** Compact history rows have no room for the attached context cards. */
+export function steerPreview(text: string, quoteLabel: string): string {
+  const thread = parseThreadMessage(text);
+  if (thread) return `${thread.from}: ${thread.text}`;
+  const { blocks, body } = parseContextBlocks(text, { steer: true });
+  if (!blocks.some((block) => block.filename === 'selected-text.md')) return text;
+  return body ? `${quoteLabel} · ${body}` : quoteLabel;
+}
 
 type MessagePart = UIMessage['parts'][number];
 
@@ -77,11 +90,20 @@ export type LiveSteerItem = {
   localId: string;
   messageId?: string;
   turnMessageId?: string;
+  /** Keep the editable draft apart from the context sent to the agent. */
   text: string;
+  quotes?: SelectedTextSnippet[];
+  textFiles?: PromptInputFile[];
+  /** Prepared text including context blocks, reused on retry. */
+  content?: string;
   /** Attachments sent with it, already at durable URLs so a retry sends the same ones. */
   files?: FileUIPart[];
   status: LiveSteerStatus;
+  /** What the user asked for while the agent has not read it yet. */
+  control?: SteerControl;
 };
+
+export type SteerControl = 'withdraw' | 'send-now';
 
 export function getSteerMessageMetadata(message: UIMessage): SteerMessageMetadata | null {
   if (message.role !== 'user' || !message.metadata || typeof message.metadata !== 'object') {

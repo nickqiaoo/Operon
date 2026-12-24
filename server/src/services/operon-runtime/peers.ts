@@ -1,4 +1,5 @@
-import type { Harness, HarnessSession, SessionConfig, SessionIdentity } from 'operon-agents'
+import type { RuntimeMcpServers } from '@operon/agent-runtime'
+import type { Harness, HarnessSession, SessionIdentity } from 'operon-agents'
 import {
   budgetExceeded,
   PEERS_SERVICE,
@@ -10,11 +11,9 @@ import {
   type TeammateIdentity,
 } from 'operon-agents-peers'
 import { getChatStorage, getProjectStorage, getSessionManager } from '../ai/state.js'
-import { workspaceSessionConfig, type WorkspaceSessionSetup } from './session-lifecycle.js'
 import { resolveMcpServersForSession, userMcpServersForCli } from '../mcp-config.js'
 import { ensurePluginsLoaded } from './plugins.js'
 import { workspaceChatAgentContext } from '../workspace-assistant.js'
-import { SPEC_CHAT_HINT } from '../spec/prompts.js'
 
 /**
  * Operon's side of Teams.
@@ -26,10 +25,10 @@ import { SPEC_CHAT_HINT } from '../spec/prompts.js'
  * is decided by `peers()` itself.
  *
  * What is left here is what the HOST does for every session, teammates included:
- * - a teammate gets the workspace's private MCP servers and permission policy like any other
- *   session (the harness's `resolveSession`, see index.ts);
+ * - a teammate gets its environments and MCP servers like any other session (the harness's
+ *   `resolveBindings`, see index.ts);
  * - a new teammate gets a chat row — its transcript in the sidebar — found through the harness's
- *   `onSessionOpened` with `teammateOf` (`createTeammateChat`);
+ *   `sessions.onOpened` with `teammateOf` (`createTeammateChat`);
  * - the Settings / Agent panel views of the roster (`rosterForSession`, `rosterAll`, `disbandTeam`).
  *
  * The network is the extension's HARNESS half: one roster, mailbox and budget for the whole
@@ -38,12 +37,6 @@ import { SPEC_CHAT_HINT } from '../spec/prompts.js'
 
 export interface PeersHostDeps {
   harness: () => Harness | undefined
-  /**
-   * A project root's session-private MCP servers + permission policy. The
-   * workspace's `mcp.json` servers are not among them: every session there, a teammate too,
-   * borrows those from the project's shared pool in the harness `sessionCapabilities` hook.
-   */
-  workspaceSetup: (cwd: string) => Promise<WorkspaceSessionSetup>
 }
 
 let deps: PeersHostDeps | undefined
@@ -77,50 +70,35 @@ export async function peersSettings(): Promise<PeersSettings> {
 }
 
 /**
- * The host's part of a session's setup when it is restored without the UI handing one in: a peer
- * message to a recipient that is not loaded (`host.resumeSession`), or any other bare
- * `harness.resumeSession(id)`. Called from the harness's `resolveSession`, which lays it over
- * what the session stored, so its own model, mode, prompt and extension parameters (a teammate's
- * seat and standing orders) survive. The conversation-scoped MCP servers are rebuilt from the chat
- * record because they carry this process's ports and identities.
+ * The conversation-scoped MCP servers of a session restored without the UI handing them in: a peer
+ * message to a recipient that is not loaded, or `resumeOperonSession`. Rebuilt from the chat record
+ * because they carry this process's ports and identities. `host` is given for a session whose root
+ * is on another machine, with the directory its MCP clients run in here.
  */
-export async function restoredSessionConfig(
+export async function restoredMcpServers(
   session: Pick<SessionIdentity, 'id' | 'workDir'>,
-  host?: { cwd?: string; setup: WorkspaceSessionSetup },
-): Promise<SessionConfig> {
-  if (!deps) throw new Error('peers host not configured')
-  const setup = host?.setup ?? await deps.workspaceSetup(session.workDir)
+  host?: { cwd?: string },
+): Promise<RuntimeMcpServers | undefined> {
   const record = getSessionManager().findBySessionId(session.id)
   const storage = getChatStorage()
   const chat = storage?.findChatBySessionId(session.id)
     ?? (record ? withId(storage?.getChatMeta(record.chatId), record.chatId) : undefined)
-  // A teammate's prompt was written into its stored setup when it was created; naming none here
-  // keeps it (an `appendSystemPrompt` given would replace it).
-  const instructions = chat?.metadata?.peer
-    ? undefined
-    : record?.params.instructions ?? (chat?.tp === 'chat' && chat.workspaceId != null ? SPEC_CHAT_HINT : undefined)
+  if (chat?.metadata?.workflowAgent) return undefined
   await ensurePluginsLoaded()
-  let servers = record?.params.mcpServers
-  if (chat?.metadata?.workflowAgent) servers = {}
-  else if (host && chat?.metadata?.peer) servers = userMcpServersForCli('operon')
-  else if (!servers && chat) {
-    const workspace = chat.tp === 'chat' ? getProjectStorage() : undefined
-    const actor = workspace && workspaceChatAgentContext(workspace, {
-      chatId: chat.id, workspaceId: chat.workspaceId, providerId: chat.providerId, modelId: chat.model,
-    })
-    servers = resolveMcpServersForSession('custom', {
-      ...(actor && { ...actor, sourceChatId: chat.id }), chatId: chat.id, cwd: host ? host.cwd : session.workDir,
-    })
-  }
-  return workspaceSessionConfig(
-    { ...setup, servers: (servers ?? setup.servers) as WorkspaceSessionSetup['servers'] },
-    instructions,
-  )
+  if (host && chat?.metadata?.peer) return userMcpServersForCli('operon')
+  if (record?.params.mcpServers || !chat) return record?.params.mcpServers
+  const workspace = chat.tp === 'chat' ? getProjectStorage() : undefined
+  const actor = workspace && workspaceChatAgentContext(workspace, {
+    chatId: chat.id, workspaceId: chat.workspaceId, providerId: chat.providerId, modelId: chat.model,
+  })
+  return resolveMcpServersForSession('custom', {
+    ...(actor && { ...actor, sourceChatId: chat.id }), chatId: chat.id, cwd: host ? host.cwd : session.workDir,
+  })
 }
 
 /**
  * Make a newly spawned teammate a conversation in the sidebar: the chat row that is its
- * transcript, filed under its lead's workspace. Called from the harness's `onSessionOpened` for a
+ * transcript, filed under its lead's workspace. Called from the harness's `sessions.onOpened` for a
  * create, so the row exists before the teammate's first turn. Throws when the row cannot be made —
  * the harness then rolls the spawn back and the lead is told, instead of a teammate running that
  * nobody can see.
@@ -178,7 +156,7 @@ export async function disbandTeam(label: string): Promise<{ members: number }> {
   const net = harness.services.handle<PeerNetworkHandle>(PEERS_SERVICE)
   if (!(await net.list()).some((ref) => ref.labels?.includes(label))) throw new Error(`No team ${label} on the roster`)
   const { members } = await net.disbandTeam(label)
-  for (const ref of members) await harness.closeSession(ref.sessionId).catch(() => undefined)
+  for (const ref of members) await harness.sessions.close(ref.sessionId).catch(() => undefined)
   return { members: members.length }
 }
 
@@ -251,7 +229,7 @@ async function toMemberDTO(ref: AgentRef, settings: PeersSettings): Promise<Peer
   const storage = getChatStorage()
   const cfg = settings.types?.[ref.type]
   const chat = storage?.findChatBySessionId(ref.sessionId)
-  const session = deps?.harness()?.getSession(ref.sessionId)
+  const session = deps?.harness()?.sessions.get(ref.sessionId)
   let pendingApprovals = 0
   if (session) {
     try {

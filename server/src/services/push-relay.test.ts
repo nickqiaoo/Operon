@@ -13,6 +13,16 @@ function message(): PushMessage {
   return { severity: 'action', sourceKey: `chat:${sourceSeq}`, title: 'Chat', body: 'Waiting for approval' }
 }
 
+function reply(): PushMessage {
+  const chatId = ++sourceSeq
+  return {
+    severity: 'info', kind: 'chat_complete', sourceKey: `chat:${chatId}`, chatId, workspaceId: 7,
+    title: 'Private chat', body: 'Private reply',
+  }
+}
+
+const pushCases = [{ kind: 'request', create: message }, { kind: 'reply', create: reply }]
+
 describe('relayPush desktop presence', () => {
   const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
   let present = false
@@ -31,13 +41,30 @@ describe('relayPush desktop presence', () => {
     vi.useRealTimers()
   })
 
-  it('delivers proactive bot messages while ordinary chat replies stay in the inbox', () => {
-    const chat = { ...message(), severity: 'info' as const, chatId: 42 }
-    relayPush({ ...chat, kind: 'chat_complete' })
+  it('sends an unread reply with its deep link and keeps chat text out of the push', () => {
+    const chat = reply()
+    relayPush(chat)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      body: JSON.stringify({ ...chat, title: 'Operon', body: 'Your agent replied.' }),
+    }))
+  })
+
+  it('keeps task completion in the inbox and still delivers proactive bot messages', () => {
+    relayPush({ ...message(), severity: 'info', kind: 'task_done' })
     expect(fetchMock).not.toHaveBeenCalled()
-    relayPush({ ...chat, kind: 'bot_message' })
+    relayPush({ ...message(), severity: 'info', kind: 'bot_message', chatId: 42 })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ body: expect.stringContaining('"chatId":42') }))
+  })
+
+  it('throttles repeated replies without suppressing an approval for the same chat', () => {
+    const chat = reply()
+    relayPush(chat)
+    relayPush(chat)
+    expect(fetchMock).toHaveBeenCalledOnce()
+    relayPush({ ...chat, severity: 'action', kind: 'chat_needs_input' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('pushes immediately when nobody is at the desktop', () => {
@@ -52,9 +79,9 @@ describe('relayPush desktop presence', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('holds the push while the user is at the desktop and sends once they step away', () => {
+  it.each(pushCases)('holds a $kind while the user is at the desktop and sends once they step away', ({ create }) => {
     present = true
-    relayPush(message(), () => true)
+    relayPush(create(), () => true)
     vi.advanceTimersByTime(90_000)
     expect(fetchMock).not.toHaveBeenCalled()
 
@@ -63,10 +90,10 @@ describe('relayPush desktop presence', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('drops the held push once the event is handled on the desktop', () => {
+  it.each(pushCases)('drops a held $kind once handled on the desktop', ({ create }) => {
     present = true
     let pending = true
-    relayPush(message(), () => pending)
+    relayPush(create(), () => pending)
     pending = false
     present = false
     vi.advanceTimersByTime(60_000)

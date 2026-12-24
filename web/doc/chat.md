@@ -66,7 +66,7 @@ Open an existing conversation to continue from its saved session history.
 
 ### Checkpointing & Rewind
 
-Operon captures workspace checkpoints for chat turns. Use rewind to inspect and restore changes from a previous turn; review the affected files before confirming.
+Operon records what each chat changed during a turn, even when several chats work in the same folder. Rewind takes back only that chat's changes and keeps edits made by you or other chats, including edits elsewhere in the same file. If two chats were running commands at the same time and Operon can't tell whose change it was, or the same lines were edited again later, the file is left alone and you are asked first.
 
 ### Commands
 

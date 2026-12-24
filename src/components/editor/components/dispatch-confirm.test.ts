@@ -103,3 +103,20 @@ describe('the answer', () => {
     ]);
   });
 });
+
+describe('the permission mode', () => {
+  const form = (suggested: DispatchConfirmRow['suggested'] = {}): DispatchConfirmInput => ({
+    ...input([row({ suggested: { providerId: 'claude-code', model: 'opus', ...suggested } })]),
+    providers: [{ providerId: 'claude-code', name: 'Claude Code', modes: ['default', 'auto', 'plan'].map((id) => ({ id, name: id })),
+      models: [{ id: 'opus' }, { id: 'haiku', supportsAutoMode: false }] }],
+  });
+  const sent = (f: DispatchConfirmInput, over: Partial<RowChoice> = {}) =>
+    buildAnswers(f, { 'op-1': { ...initialChoice(f.runs[0], f), ...over } })[0];
+
+  it('answers with auto by default, what it ran in before, or what was picked', () => {
+    expect(sent(form())).toMatchObject({ modeId: 'auto' });
+    expect(sent(form({ modeId: 'plan' }))).toMatchObject({ modeId: 'plan' });
+    expect(sent(form({ modeId: 'plan' }), { modeId: 'default' })).toMatchObject({ modeId: 'default' });
+    expect(sent(form(), { model: 'haiku' })).toMatchObject({ modeId: 'default' });
+  });
+});

@@ -91,6 +91,8 @@ test.describe('Bot activity', () => {
       await setFakeScript('default')
       await approvePermission(page)
       await expect(home).toContainText('Command finished.')
+      // Only what the Bot sent is shown, not what it wrote on the way.
+      await expect(home).not.toContainText('I need permission to run a command.')
       // The last text chunk can arrive before the home turn has finished draining.
       // The worker still needs approval, but the home composer must be ready for a new turn.
       await expect(home.getByRole('button', { name: 'Submit', exact: true })).toBeVisible()

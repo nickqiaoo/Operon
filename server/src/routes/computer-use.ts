@@ -1,7 +1,7 @@
 /**
  * Computer Use settings: the master switch, macOS grants, and app approvals.
  *
- * App approvals are decided in the conversation (a operonrepl elicitation the
+ * App approvals are decided in the conversation (a operon_cua_repl elicitation the
  * host approval broker answers) and remembered in `computer-use-config`: apps
  * and cross-app capabilities approved with "Always allow", plus apps the user
  * blocked here. This route lets Settings show and edit that record. The
@@ -12,17 +12,16 @@ import { Hono } from 'hono'
 import { createRuntimeLogger } from '@operon/agent-runtime'
 import {
   COMPUTER_USE_CAPABILITIES,
+  clearComputerUseChatApprovals,
+  countComputerUseChatApprovals,
   getComputerUseConfig,
   isComputerUseCapability,
   setComputerUseAppRule,
   setComputerUseCapabilityApproved,
   updateComputerUseConfig,
 } from '../services/computer-use-config.js'
+import { appIdentity } from '../services/app-icons.js'
 import { syncComputerUseSkill } from '../services/computer-use-skill.js'
-import {
-  clearSessionComputerUseApprovals,
-  countSessionComputerUseApprovals,
-} from '../services/ai/host-approval-broker.js'
 import {
   disposeAllNodeReplSessions,
   getComputerUsePermissions,
@@ -91,13 +90,18 @@ export function computerUseRoutes() {
         id,
         approved: config.approvedCapabilities.includes(id),
       })),
-      conversationsWithApprovals: countSessionComputerUseApprovals(),
+      conversationsWithApprovals: countComputerUseChatApprovals(),
     })
   })
 
   /** Installed and running apps for the picker; empty while the engine is off. */
   router.get('/apps', async (c) => {
     return c.json({ apps: await listComputerUseApps() })
+  })
+
+  /** Name and icon of an app an agent used, for the conversation. Null when it is not installed here. */
+  router.get('/app-icon', async (c) => {
+    return c.json({ app: await appIdentity(c.req.query('app') ?? '') })
   })
 
   /** `rule: null` removes the app from both lists. */
@@ -119,9 +123,9 @@ export function computerUseRoutes() {
     return c.json({ ok: true })
   })
 
-  /** Forget "allow for this conversation" approvals in every open conversation. */
+  /** Forget "allow for this conversation" approvals in every conversation. */
   router.post('/approvals/clear-conversations', (c) => {
-    clearSessionComputerUseApprovals()
+    clearComputerUseChatApprovals()
     return c.json({ ok: true })
   })
 
@@ -130,7 +134,7 @@ export function computerUseRoutes() {
    *
    *  - The skill is a file on disk that agents find by scanning directories, so
    *    it has to be installed or deleted right here.
-   *  - The MCP needs nothing: operonrepl is shared by both features and mounted
+   *  - The MCP needs nothing: operon_cua_repl is shared by both features and mounted
    *    on an OR in `mcp-config.ts`, so it is already there if Browser Use is on.
    *  - Kernels for running sessions are long-lived and had the daemon socket
    *    baked into their env at fork time, which the switch cannot reach. They

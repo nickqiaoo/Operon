@@ -8,6 +8,7 @@ export interface AppDisplayModes {
   preferredDisplayMode?: string
 }
 export interface McpAppInfo {
+  created?: import('./app-creator').CreatedApp
   id: string
   linkId?: string
   pluginId?: string
@@ -50,6 +51,7 @@ export function appResourceUri(meta: unknown): string | undefined {
 
 /** A call the server asks an open app panel to answer (see server/src/services/mcp-apps/app-calls.ts). */
 export interface AppCallRequest {
+  preview?: import('./app-creator').CreatorPreview
   id: string
   chatId: number
   /** Plugin id of the app, e.g. 'canvas-workflow'. The renderer maps it to its catalog entry. */
@@ -59,4 +61,7 @@ export interface AppCallRequest {
   arguments: Record<string, unknown>
 }
 export type AppCallOutcome = { ok: true; data: Record<string, unknown> } | { ok: false; error: string }
-export type AppCallFrame = { type: 'sync'; calls: AppCallRequest[] } | { type: 'call'; call: AppCallRequest }
+export type AppCallFrame =
+  | { type: 'sync'; calls: AppCallRequest[] }
+  | { type: 'call'; call: AppCallRequest }
+  | { type: 'catalog'; appId: string }

@@ -25,11 +25,11 @@ function post<T>(id: string, path: string, data: unknown, nodeId?: string) {
     body: JSON.stringify(data),
   })
 }
-export const appResource = (id: string, uri: string, instance: string, nodeId?: string) =>
+export const appResource = (id: string, uri: string, instance: string, nodeId?: string, chatId?: number) =>
   queryOptions({
     queryKey: [...mcpAppsKey, 'resource', nodeId ?? 'local', id, uri, instance],
     queryFn: () =>
-      post<{ html: string; modes?: string[]; csp?: AppCsp; grant: string }>(id, 'resources/read', { uri }, nodeId),
+      post<{ html: string; modes?: string[]; csp?: AppCsp; grant: string }>(id, 'resources/read', { uri, chatId }, nodeId),
     refetchOnWindowFocus: false,
   })
 export const callAppTool = (

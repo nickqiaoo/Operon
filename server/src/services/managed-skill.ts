@@ -30,6 +30,8 @@ export interface ManagedSkill {
   marker: string
   /** Resolves the packaged SKILL.md shipped inside the app. */
   sourceFile: () => string
+  /** Corrections to a source that is released separately from the app. */
+  adapt?: (source: string) => string
 }
 
 export interface ManagedSkillOptions {
@@ -90,7 +92,8 @@ export async function installManagedSkill(
   options: ManagedSkillOptions = {},
 ): Promise<ManagedSkillInstallResult> {
   const sourceFile = options.sourceFile ?? skill.sourceFile()
-  const source = await readFile(sourceFile, 'utf8')
+  const packaged = await readFile(sourceFile, 'utf8')
+  const source = skill.adapt?.(packaged) ?? packaged
   if (!source.includes(skill.marker)) {
     throw new Error(`Skill source ${sourceFile} is missing ${skill.marker}`)
   }

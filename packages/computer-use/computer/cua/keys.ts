@@ -63,6 +63,15 @@ export interface ParsedKey {
   key: string;
 }
 
+/** Keys to hold around something else: "shift", "super+shift". */
+export function parseModifiers(input: string): string[] {
+  const parts = input.split("+").map((part) => MODIFIERS[part.trim().toLowerCase()]);
+  if (parts.some((part) => part == null)) {
+    throw new Error(`Only modifier keys can be held around a click: super, ctrl, alt and shift. "${input}" is not one.`);
+  }
+  return [...new Set(parts as string[])];
+}
+
 export function parseKey(input: string): ParsedKey {
   const text = input.trim();
   if (text === "") throw new Error('pressKey needs a key, for example "Return" or "super+c".');

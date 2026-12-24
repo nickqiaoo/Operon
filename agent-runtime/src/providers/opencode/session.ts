@@ -35,6 +35,7 @@ import { extractErrorMessage, isAbortError } from './errors.js'
 import {
   convertChildEventToStreamParts,
   convertEventToStreamParts,
+  closeOpenContent,
   createFinishParts,
   createStreamState,
   formApprovalParts,
@@ -60,6 +61,9 @@ import { isRuntimeVerbose } from '../../logger.js'
 import { logProviderRaw } from '../../provider-raw-log.js'
 import { SIDE_CHAT_BOUNDARY_PROMPT } from '../../side-chat-prompt.js'
 type McpStatus = McpServer['status']
+
+/** How long `withdrawSteer` waits for the event saying what became of the message. */
+const WITHDRAW_EVENT_TIMEOUT_MS = 3000
 
 const AGENTS_MAP: Record<string, string> = {
   build: 'build',
@@ -333,6 +337,16 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         completionWasReleased = next === 'released'
         const native = next === 'released' ? heldCompletion! : next.value
         logProviderRaw('opencode', native)
+        if (this.sendingNow && !abortController.signal.aborted) {
+          // `sendSteerNow` stopped this step on purpose: OpenCode goes straight on with
+          // the waiting messages, so neither event ends the reply or is an error.
+          if (native.type === 'session.step.failed' && native.data.sessionID === sessionId && native.data.error.type === 'aborted') continue
+          if (native.type === 'session.execution.interrupted' && native.data.sessionID === sessionId) {
+            this.sendingNow = false
+            yield* closeOpenContent(state)
+            continue
+          }
+        }
         if (native.type === 'session.execution.interrupted' && native.data.sessionID === sessionId) {
           yield { type: 'abort' }
           break
@@ -523,6 +537,7 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         event.type === 'session.execution.started' && event.data.sessionID === sessionId)
       if (this.abortController === abortController) this.abortController = null
       this.pendingFollowups.clear()
+      this.sendingNow = false
       this.releaseHeldCompletion = null
       if (options.kind === 'user') this.turnActive = false
       if (nextRun >= 0 && !abortController.signal.aborted) {
@@ -596,6 +611,9 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
   /** Every event, before any reader sees it. */
   private observe(event: OpenCodeEvent): void {
     this.subagents.handle(event)
+    if (event.type === 'session.inbox.cancelled' || event.type === 'session.inbox.delivered') {
+      this.withdrawals.get(event.data.inboxID)?.(event.type === 'session.inbox.cancelled')
+    }
     if (
       event.type === 'session.execution.started' &&
       event.data.sessionID === this.sessionId &&
@@ -759,6 +777,63 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
   /** Ends a run whose completion was skipped for a queued input that then failed to send. */
   private releaseHeldCompletion: (() => void) | null = null
   private readonly pendingInjections = new Map<string, { id: string; text: string }>()
+  /** Set while `sendSteerNow`'s interruption is on its way through the event stream. */
+  private sendingNow = false
+  /** `withdrawSteer` calls waiting to hear whether the message was cancelled or read, by message id. */
+  private readonly withdrawals = new Map<string, (withdrawn: boolean) => void>()
+
+  /** The message id a steer went out with, while no step has read it. */
+  private waitingSteer(id: string): string | undefined {
+    for (const [messageID, pending] of this.pendingInjections) {
+      if (pending.id === id) return messageID
+    }
+    return undefined
+  }
+
+  async withdrawSteer(id: string): Promise<boolean> {
+    const messageID = this.waitingSteer(id)
+    const sessionId = this.sessionId
+    // In `pendingFollowups` the stream is being held open for it: it is on its way in.
+    if (!messageID || !sessionId || this.pendingFollowups.has(messageID)) return false
+    const client = await this.clientManager.getClient()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // `cancel` succeeds for a message that was already read; only the event tells them apart.
+    const outcome = new Promise<boolean>((resolve) => {
+      this.withdrawals.set(messageID, resolve)
+      timer = setTimeout(() => resolve(this.pendingInjections.has(messageID)), WITHDRAW_EVENT_TIMEOUT_MS)
+    })
+    try {
+      await client.session.inbox.cancel({ sessionID: sessionId, inboxID: messageID })
+      const withdrawn = await outcome
+      if (withdrawn) this.pendingInjections.delete(messageID)
+      return withdrawn
+    } finally {
+      clearTimeout(timer)
+      this.withdrawals.delete(messageID)
+    }
+  }
+
+  async sendSteerNow(id: string): Promise<boolean> {
+    const messageID = this.waitingSteer(id)
+    const sessionId = this.sessionId
+    if (!messageID || !sessionId) return false
+    if (this.sendingNow) return true
+    const client = await this.clientManager.getClient()
+    // Should the run end by itself first, the stream still waits for this message.
+    const held = !this.pendingFollowups.has(messageID)
+    this.pendingFollowups.add(messageID)
+    this.sendingNow = true
+    try {
+      const { interrupted } = await client.session.interrupt({ sessionID: sessionId, resume: true })
+      if (!interrupted) this.sendingNow = false
+      return true
+    } catch (error) {
+      this.sendingNow = false
+      if (held) this.pendingFollowups.delete(messageID)
+      if (!this.pendingFollowups.size) this.releaseHeldCompletion?.()
+      throw error
+    }
+  }
 
   async steer(content: AgentInput, options?: InjectOptions) {
     await this.deliverInput(content, options, 'steer')
@@ -846,7 +921,12 @@ export class OpencodeRuntimeSession implements AgentSession<OpencodeSessionNativ
         const config = 'command' in entry
           ? { type: 'local' as const, command: [entry.command, ...(entry.args ?? [])], environment: entry.env }
           : { type: 'remote' as const, url: entry.url, headers: entry.headers }
-        await client.mcp.add({ server: name, location, config: { ...config, ...(disabled ? { disabled } : {}) } })
+        await client.mcp.add({ server: name, location, config: {
+          ...config,
+          ...(disabled ? { disabled } : {}),
+          // By default OpenCode puts MCP tools behind its own Code Mode.
+          ...(entry.alwaysLoadTools?.length ? { codemode: false } : {}),
+        } })
       }
       if (name === this.requiredMcpServer && status?.status !== 'connected') {
         await this.waitForMcpStatus(client.mcp, name, 'connected')

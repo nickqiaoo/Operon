@@ -22,9 +22,9 @@ import { cn } from "@/lib/utils"
 import { useChatApi } from "@/lib/chat-api-context"
 import { useGitStatus } from "@/lib/git-queries"
 import { useGitWorkflow } from "./use-git-workflow"
-
-const textareaCn =
-  "w-full px-3 py-2 text-sm bg-background/50 rounded-xl border border-transparent hover:bg-background/70 focus:bg-background focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40 resize-none transition-colors"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 /** Codex next-step actions shown in the unified commit/push modal. */
 type NextStep = "commit" | "commit-and-push" | "push"
@@ -244,11 +244,11 @@ export function CommitDialog({
                 </label>
 
                 <div className="space-y-1.5">
-                  <label className="ml-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
+                  <label className={FIELD_LABEL}>
                     <FormattedMessage id="commit.message" defaultMessage="Commit message" />
                   </label>
-                  <textarea
-                    className={textareaCn}
+                  <Textarea
+                    className="min-h-24"
                     rows={4}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
@@ -274,7 +274,7 @@ export function CommitDialog({
             )}
 
             <div className="space-y-1.5">
-              <span className="ml-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
+              <span className={FIELD_LABEL}>
                 <FormattedMessage id="push.nextSteps" defaultMessage="Next steps" />
               </span>
               <div className="overflow-hidden rounded-xl border border-border/40 bg-background/40">
@@ -417,8 +417,8 @@ function BranchTarget({
     return (
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <GitBranch className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <input
-          className="min-w-0 flex-1 rounded-lg border border-border/50 bg-background/60 px-2 py-1 text-xs focus:border-tint/40 focus:outline-none"
+        <Input
+          className="h-7 min-w-0 flex-1 px-2 text-xs md:text-xs"
           value={newBranch}
           onChange={(e) => onNewBranchChange(e.target.value)}
           placeholder={intl.formatMessage({

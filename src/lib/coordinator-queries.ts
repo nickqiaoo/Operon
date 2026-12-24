@@ -229,6 +229,10 @@ export function coordinatorErrorMessage(intl: IntlShape, error: unknown): string
         return intl.formatMessage({ id: "coordinator.error.chatInOtherProject", defaultMessage: "This chat already belongs to another project." })
       case "missing_project_coordinator":
         return intl.formatMessage({ id: "coordinator.error.missingCoordinator", defaultMessage: "This project's main chat is missing." })
+      case "bot_not_in_project":
+        return intl.formatMessage({ id: "coordinator.error.botNotInProject", defaultMessage: "Bots don't work in projects. Choose an agent and model." })
+      case "peer_upgrade_required":
+        return intl.formatMessage({ id: "coordinator.error.unsupported", defaultMessage: "This feature is unavailable on this machine. Update Operon there and try again." })
     }
     if (error.status === 409) return intl.formatMessage({ id: "coordinator.error.conflict", defaultMessage: "This changed elsewhere. Reload and try again." })
     if (missingCoordinatorRoute(error)) return intl.formatMessage({ id: "coordinator.error.unsupported", defaultMessage: "This feature is unavailable on this machine. Update Operon there and try again." })

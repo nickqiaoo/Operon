@@ -137,12 +137,15 @@ describe("Tab's documented surface, over the wire, with a real IabBackend as ora
     fs.rmSync(hidden, { recursive: true, force: true });
   });
 
-  it("the API view exposes no internal mark method; disposition is declared through tabs.finalize", async () => {
+  it("a tab is kept by marking it, and the wire method stays internal", async () => {
     const t = await browser.tabs.new();
     expect("markTab" in t).toBe(false);
     expect((t as unknown as { markTab?: unknown }).markTab).toBeUndefined();
-    expect("markDeliverable" in t).toBe(false);
-    expect("markHandoff" in t).toBe(false);
+    const other = await browser.tabs.new();
+    closed.length = 0;
+    await t.markDeliverable!();
+    await browser.tabs.finalize({ keep: [] });
+    expect(closed).toEqual([Number(other.id)]);
   });
 
   /**

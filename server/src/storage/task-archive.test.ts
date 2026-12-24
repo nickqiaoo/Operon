@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SqliteStorage } from './sqlite.js'
 
+vi.mock('../services/local-identity.js', async original => ({
+  ...await original<typeof import('../services/local-identity.js')>(), selfNodeId: () => 'studio',
+}))
+
 // Run under Electron's Node to match the native SQLite ABI.
 let storage: SqliteStorage
 let projectId: number

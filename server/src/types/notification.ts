@@ -71,7 +71,6 @@ export interface NotifyInput {
    * Set false to record/refresh the inbox row without relaying a phone push.
    * For repeat events on a source the user has already been notified about —
    * the row should stay current, but a second buzz says nothing new.
-   * Irrelevant for 'info', which never pushes at all.
    */
   push?: boolean
 }

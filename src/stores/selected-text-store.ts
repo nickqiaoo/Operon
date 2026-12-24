@@ -4,16 +4,8 @@ import type { FileUIPart } from "ai"
 import { sameNode } from "@/lib/chat-ref"
 
 /**
- * Text a user picked out of a file preview and sent to the chat.
- *
- * The same shape as `line-comments-store` and `annotations-store`, and for the
- * same reason: the selection is made on one surface (a file preview) while the
- * conversation that will carry it lives on another, so it is keyed by
- * `workspaceId` and picked up by that workspace's focused chat when it sends.
- *
- * Deliberately NOT used for a selection made inside the transcript. There the
- * conversation is right there, so the quote goes straight into the composer
- * where the user can see it and write underneath it.
+ * Quotes from a transcript belong to that chat. File preview selections can
+ * travel with the next message from the workspace's focused chat.
  */
 
 export interface SelectedTextSnippet {
@@ -44,22 +36,19 @@ interface SelectedTextState {
   items: SelectedTextSnippet[]
   add: (snippet: SelectedTextSnippet) => void
   remove: (id: string) => void
-  /** Drop every snippet for a workspace (after they've been sent). */
-  clearWorkspace: (workspaceId: ComposerScope, nodeId?: string | null) => void
+  /** Consume only the selections included in this send. */
+  consume: (snippets: readonly SelectedTextSnippet[]) => void
 }
 
 export const useSelectedTextStore = create<SelectedTextState>((set) => ({
   items: [],
   add: (snippet) => set((s) => ({ items: [...s.items, snippet] })),
   remove: (id) => set((s) => ({ items: s.items.filter((i) => i.id !== id) })),
-  // Every send calls this. With nothing to drop, keep the same array: a fresh
-  // one re-renders every subscriber, and the file preview's `<File>` then
-  // rebuilds the whole highlighted file inside the Enter keypress.
-  clearWorkspace: (workspaceId, nodeId) =>
-    set((s) => {
-      const inWorkspace = (i: SelectedTextSnippet) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId)
-      return s.items.some(inWorkspace) ? { items: s.items.filter((i) => !inWorkspace(i)) } : s
-    }),
+  consume: (snippets) => {
+    if (!snippets.length) return
+    const ids = new Set(snippets.map((s) => s.id))
+    set((s) => ({ items: s.items.filter((i) => !ids.has(i.id)) }))
+  },
 }))
 
 /**

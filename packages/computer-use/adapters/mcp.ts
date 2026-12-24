@@ -23,8 +23,8 @@ import type { ElicitationResult } from "../NodeReplHost.ts";
 import { CODEX_TURN_METADATA_HEADER, type CodexTurnMetadata } from "../ipc.ts";
 import { formatNodeReplError } from "../error-format.ts";
 
-// MCP server adapter: operonrepl exposes `js` and `js_reset`.
-// The server is named operonrepl, so the model sees mcp__operonrepl__js.
+// MCP server adapter: operon_cua_repl exposes `js` and `js_reset`.
+// The server is named operon_cua_repl, so the model sees mcp__operon_cua_repl__js.
 //
 // How turn metadata travels:
 //   agent loop -> `params._meta["x-codex-turn-metadata"]` on tools/call -> this
@@ -69,7 +69,7 @@ const jsTool = (surfaces: readonly NodeReplSurface[]) => ({
     properties: {
       code: {
         type: "string",
-        description: "JavaScript to run in the persistent operonrepl session (top-level await ok).",
+        description: "JavaScript to run in the persistent operon_cua_repl session (top-level await ok).",
       },
       title: {
         type: "string",
@@ -118,6 +118,9 @@ export interface NodeReplMcpServer {
    */
   listTools(): ListToolsResult;
   callTool(req: CallToolRequest, extra: NodeReplCallExtra): Promise<CallToolResult>;
+  /** Stop the code that is running, keeping its variables: the turn it belongs
+   *  to was stopped or is over. */
+  stop(): void;
   dispose(): Promise<void>;
 }
 
@@ -147,7 +150,7 @@ export async function buildNodeReplMcpServer(
   opts: NodeReplMcpServerOptions = {},
 ): Promise<NodeReplMcpServer> {
   const server = new Server(
-    { name: "operonrepl", version: "0.1.0" },
+    { name: "operon_cua_repl", version: "0.1.0" },
     { capabilities: { tools: {}, logging: {} } },
   );
 
@@ -158,7 +161,7 @@ export async function buildNodeReplMcpServer(
   // duration of the run. Assumes execution is serial.
   let sink: NotifySink | undefined;
   const streamMessage = (data: Record<string, unknown>) => {
-    sink?.({ level: "info", logger: "operonrepl", data });
+    sink?.({ level: "info", logger: "operon_cua_repl", data });
   };
 
   /**
@@ -223,7 +226,7 @@ export async function buildNodeReplMcpServer(
     if (req.params.name === "js_reset") {
       try {
         await session.reset();
-        return { content: [{ type: "text", text: "operonrepl session reset. Browser tabs and apps are unaffected." }] };
+        return { content: [{ type: "text", text: "operon_cua_repl session reset. Browser tabs and apps are unaffected." }] };
       } catch (e) {
         return { content: [{ type: "text", text: formatNodeReplError(e) }], isError: true };
       }
@@ -300,7 +303,7 @@ export async function buildNodeReplMcpServer(
   server.setRequestHandler(ListToolsRequestSchema, async () => listTools());
   server.setRequestHandler(CallToolRequestSchema, (req, extra) => callTool(req, extra));
 
-  return { server, listTools, callTool, dispose: () => cu.dispose() };
+  return { server, listTools, callTool, stop: () => session.stop(), dispose: () => cu.dispose() };
 }
 
 /**

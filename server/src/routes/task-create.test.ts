@@ -15,7 +15,7 @@ type Storage = Parameters<typeof taskRoutes>[0]
 
 function routes() {
   const taskCreate = vi.fn((input: CreateTaskInput) => ({ id: 9, number: 4, ...input }) as unknown as Task)
-  const taskDetail = vi.fn(() => ({ id: 9 }))
+  const taskDetail = vi.fn(() => ({ id: 9, children: [] }))
   const app = taskRoutes({ taskCreate, taskDetail } as unknown as Storage)
   const post = (body: unknown) =>
     app.request('/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

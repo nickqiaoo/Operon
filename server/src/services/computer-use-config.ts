@@ -2,18 +2,20 @@
  * Computer Use master switch.
  *
  * Mirrors `browser-use-config.ts`, but the two features are *not* symmetric under the
- * hood — see the gate in `mcp-config.ts`. `operonrepl` is a single MCP server whose one
+ * hood — see the gate in `mcp-config.ts`. `operon_cua_repl` is a single MCP server whose one
  * `js` tool exposes both `cua.getApp` (Computer Use) and browser tabs (Browser Use), so
  * this switch cannot inject or withhold an MCP server of its own. What it owns is:
  *
  *   1. the `operon-computer-use` skill file, and
  *   2. whether the cua-driver daemon starts at all — no daemon, no app control.
  *
- * `operonrepl` itself is mounted when *either* feature is on.
+ * `operon_cua_repl` itself is mounted when *either* feature is on.
  */
 import type { StorageAdapter } from '../storage/interface.js'
 
 const CONFIG_KEY = 'computer-use-config'
+/** One key per conversation, so an approval lasts as long as the conversation does. */
+const CHAT_APPROVALS_PREFIX = 'computer-use-chat-approvals:'
 
 /**
  * Approvals that cross every app boundary, so no app approval covers them.
@@ -127,4 +129,28 @@ export function isComputerUseCapabilityAlwaysApproved(capability: ComputerUseCap
 export function setComputerUseCapabilityApproved(capability: ComputerUseCapability, approved: boolean): ComputerUseConfig {
   const rest = getComputerUseConfig().approvedCapabilities.filter((item) => item !== capability)
   return updateComputerUseConfig({ approvedCapabilities: approved ? [...rest, capability] : rest })
+}
+
+/** Approval keys (`app:…`, `capability:…`) allowed for one conversation only. */
+export function isComputerUseApprovedInChat(chatId: number, key: string): boolean {
+  return stringList(kvStore?.get(CHAT_APPROVALS_PREFIX + chatId)).includes(key)
+}
+
+export function approveComputerUseInChat(chatId: number, key: string): void {
+  if (!kvStore || isComputerUseApprovedInChat(chatId, key)) return
+  const storageKey = CHAT_APPROVALS_PREFIX + chatId
+  kvStore.set(storageKey, [...stringList(kvStore.get(storageKey)), key])
+}
+
+export function forgetComputerUseChatApprovals(chatId: number): void {
+  kvStore?.delete(CHAT_APPROVALS_PREFIX + chatId)
+}
+
+/** How many conversations hold approvals of their own. */
+export function countComputerUseChatApprovals(): number {
+  return kvStore?.keys(CHAT_APPROVALS_PREFIX).length ?? 0
+}
+
+export function clearComputerUseChatApprovals(): void {
+  for (const key of kvStore?.keys(CHAT_APPROVALS_PREFIX) ?? []) kvStore?.delete(key)
 }

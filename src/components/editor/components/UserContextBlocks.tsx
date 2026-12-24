@@ -11,11 +11,15 @@ import {
   TextQuoteIcon,
 } from 'lucide-react';
 import type { McpAppInfo } from '@shared/mcp-apps';
+import { SkillIcon } from '@/components/icons/SkillIcon';
+import { UserMessageText } from './UserMessageText';
 import { AppIcon } from '@/components/mcp-apps/AppIcon';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
 import { useChatNodeId } from '@/lib/chat-api-context';
 import {
+  parseContextBlocks,
+  partitionContextBlocks,
   type CardBlockKind,
   type CardBlockView,
   type MentionBlockView,
@@ -140,11 +144,26 @@ function MentionTagsWithIcons({ views }: { views: readonly MentionBlockView[] })
  * Inline plugin/app mention tags rendered directly inside the user bubble's
  * baseline-aligned text row (no box or border).
  */
-export function UserMentionTags({ views }: { views: readonly MentionBlockView[] }) {
+function UserMentionTags({ views }: { views: readonly MentionBlockView[] }) {
   const queryClient = useContext(QueryClientContext);
   if (views.length === 0) return null;
   if (!queryClient) return <MentionTagItems views={views} />;
   return <MentionTagsWithIcons views={views} />;
+}
+
+function TranscriptQuote({ content }: { content: string }) {
+  return (
+    <Collapsible className="min-w-0">
+      <CollapsibleTrigger className="group/quote flex cursor-pointer items-center gap-1.5 rounded-md bg-tint/10 px-2 py-1 text-xs font-medium text-tint hover:bg-tint/15 phone:text-sm group-data-[variant=brand]/bubble:bg-white/15 group-data-[variant=brand]/bubble:text-white">
+        <TextQuoteIcon className="size-4" />
+        <FormattedMessage id="editor.selectedText.quoteChip" defaultMessage="Quote" />
+        <ChevronDownIcon className="size-3.5 opacity-70 transition-transform group-data-[state=open]/quote:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words border-l-2 border-current/25 pl-2 text-sm leading-relaxed opacity-80">
+        {content.replace(/^> /gm, '')}
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 function ContextBlockCard({ view }: { view: CardBlockView }) {
@@ -199,14 +218,65 @@ function ContextBlockCard({ view }: { view: CardBlockView }) {
   );
 }
 
-export function UserContextBlocks({ cards, className }: { cards: readonly CardBlockView[]; className?: string }) {
+function UserContextBlocks({ cards }: { cards: readonly CardBlockView[] }) {
   if (cards.length === 0) return null;
 
   return (
-    <div className={cn('flex w-full min-w-0 flex-col gap-1.5', className)}>
+    <div className="flex w-full min-w-0 flex-col gap-1.5">
       {cards.map((view, index) => (
-        <ContextBlockCard key={`${view.kind}-${view.location ?? index}-${index}`} view={view} />
+        view.kind === 'selected-text' && !view.location
+          ? <TranscriptQuote key={index} content={view.content} />
+          : <ContextBlockCard key={`${view.kind}-${view.location ?? index}-${index}`} view={view} />
       ))}
     </div>
+  );
+}
+
+const skillTagPattern = /\[skill:([\w-]+)\]/g;
+
+function parseSkillTags(text: string): { skills: string[]; cleanText: string } {
+  const skills: string[] = [];
+  const cleanText = text.replace(skillTagPattern, (_, name: string) => {
+    skills.push(name);
+    return '';
+  }).trim();
+  return { skills, cleanText };
+}
+
+function SkillTag({ name }: { name: string }) {
+  // items-baseline + a self-centered icon keeps the tag's baseline on its text,
+  // so it still lines up with the message text beside it (the parent row is
+  // baseline-aligned, and a leading svg would otherwise set the baseline).
+  return (
+    <span className="inline-flex max-w-full items-baseline gap-1 text-[0.9rem] font-medium leading-relaxed text-status-info phone:text-[17px] phone:leading-[1.4]">
+      <SkillIcon className="size-4 shrink-0 self-center" />
+      <span className="min-w-0 max-w-[240px] truncate">{name}</span>
+    </span>
+  );
+}
+
+export function UserMessageWithContext({ text, steer, botBubble }: {
+  text: string;
+  steer?: boolean;
+  botBubble?: boolean;
+}) {
+  const { blocks, body } = parseContextBlocks(text, { steer });
+  const { cards, mentions } = partitionContextBlocks(blocks);
+  const { skills, cleanText } = parseSkillTags(body);
+  return (
+    <>
+      <UserContextBlocks cards={cards} />
+      {mentions.length > 0 || skills.length > 0 ? (
+        <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
+          <UserMentionTags views={mentions} />
+          {skills.map((name) => <SkillTag key={name} name={name} />)}
+          {cleanText && <UserMessageText text={cleanText} />}
+        </div>
+      ) : (
+        body && (botBubble
+          ? <span className="whitespace-pre-wrap">{body}</span>
+          : <UserMessageText text={body} />)
+      )}
+    </>
   );
 }

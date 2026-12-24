@@ -168,6 +168,8 @@ export class ClaudeRuntimeProvider implements RuntimeProviderFactory<SessionOpti
         injection: true,
         steer: true,
         followup: true,
+        steerWithdraw: true,
+        steerSendNow: true,
         sessionResume: true,
         checkpoint: true,
         dynamicSwitch: true,

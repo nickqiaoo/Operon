@@ -308,7 +308,7 @@ export function ExtensionsSettings() {
             value={installUrl}
             onChange={(event) => setInstallUrl(event.target.value)}
             placeholder="https://example.com/releases/my-extension-1.0.0.zip"
-            className="h-8 border-border/50 text-xs"
+            className="h-8"
             onKeyDown={(event) => {
               if (event.key === "Enter" && installUrl.trim()) void installManual({ url: installUrl.trim() })
             }}

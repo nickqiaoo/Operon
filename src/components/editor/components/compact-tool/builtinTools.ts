@@ -28,6 +28,7 @@ const m = defineMessages({
   agentTargets: { id: 'editor.tool.builtin.agentTargets', defaultMessage: 'List agents' },
   agentModels: { id: 'editor.tool.builtin.agentModels', defaultMessage: 'List models' },
   workspaceCreate: { id: 'editor.tool.builtin.workspaceCreate', defaultMessage: 'Create workspace' },
+  projectWorkspaces: { id: 'editor.tool.builtin.projectWorkspaces', defaultMessage: 'List project workspaces' },
   listBots: { id: 'editor.tool.builtin.listBots', defaultMessage: 'List bots' },
   taskList: { id: 'editor.tool.builtin.taskList', defaultMessage: 'List tasks' },
   taskGet: { id: 'editor.tool.builtin.taskGet', defaultMessage: 'Open task' },
@@ -65,17 +66,18 @@ const m = defineMessages({
   chatHistory: { id: 'editor.tool.builtin.chatHistory', defaultMessage: 'Read history' },
   chatOpen: { id: 'editor.tool.builtin.chatOpen', defaultMessage: 'Open thread' },
   chatList: { id: 'editor.tool.builtin.chatList', defaultMessage: 'List threads' },
+  threadSend: { id: 'editor.tool.builtin.threadSend', defaultMessage: 'Message thread' },
   chatUpdate: { id: 'editor.tool.builtin.chatUpdate', defaultMessage: 'Update thread' },
 });
 
 /** `fields`: the args that make a good one-line description, tried in order. Empty
  *  means the row has no description (its args are ids, readable when expanded). */
-type ToolSpec = { label: MessageDescriptor; fields: readonly string[] };
+type ToolSpec = { label: MessageDescriptor; fields: readonly string[]; script?: boolean };
 type ServerSpec = { icon: LucideIcon; tools: Readonly<Record<string, ToolSpec>> };
 
 const tool = (label: MessageDescriptor, ...fields: string[]): ToolSpec => ({ label, fields });
 
-const SERVERS: Readonly<Record<string, ServerSpec>> = {
+const CURRENT_SERVERS: Readonly<Record<string, ServerSpec>> = {
   external_agent: {
     icon: BotIcon,
     tools: {
@@ -88,6 +90,7 @@ const SERVERS: Readonly<Record<string, ServerSpec>> = {
       external_agent_list_models: tool(m.agentModels, 'agent_type'),
       workspace_create: tool(m.workspaceCreate, 'name'),
       list_bots: tool(m.listBots),
+      project_workspace_list: tool(m.projectWorkspaces),
       project_task_list: tool(m.taskList),
       project_task_create: tool(m.taskCreate, 'title'),
       helper_start: tool(m.helperStart, 'title'),
@@ -150,11 +153,20 @@ const SERVERS: Readonly<Record<string, ServerSpec>> = {
       html_preview: tool(m.htmlPreview, 'title'),
     },
   },
-  operonrepl: {
+  operon_cua_repl: {
     icon: BracesIcon,
     tools: {
-      js: tool(m.jsRun, 'title'),
+      js: { ...tool(m.jsRun, 'title'), script: true },
       js_reset: tool(m.jsReset),
+    },
+  },
+  project_threads: {
+    icon: MessagesSquareIcon,
+    tools: {
+      project_task_list: tool(m.taskList),
+      project_task_get: tool(m.taskGet),
+      project_thread_list: tool(m.chatList),
+      project_thread_send: tool(m.threadSend, 'message'),
     },
   },
   workspace_chat: {
@@ -170,6 +182,14 @@ const SERVERS: Readonly<Record<string, ServerSpec>> = {
   },
 };
 
+const SERVERS: Readonly<Record<string, ServerSpec>> = {
+  ...CURRENT_SERVERS,
+  // What the server was called before; saved conversations still say it.
+  operonrepl: CURRENT_SERVERS.operon_cua_repl,
+  // Codex's own Computer Use: the same titled scripts, reporting the same surface.
+  cua_repl: CURRENT_SERVERS.operon_cua_repl,
+};
+
 // Longest first, so `external_agent_…` is never read as a server named `external`.
 const SERVER_NAMES = Object.keys(SERVERS).sort((a, b) => b.length - a.length);
 
@@ -179,12 +199,14 @@ export type BuiltinTool = {
   label?: MessageDescriptor;
   /** Undefined when the generic description should be used. */
   fields?: readonly string[];
+  /** Runs a script the model titled: the row is that title, the script stays out of sight. */
+  script?: boolean;
 };
 
 /**
  * Providers spell the same call differently: `mcp__external_agent__external_agent_list`
  * (Claude, Codex), `external_agent_external_agent_list` (OpenCode joins with one
- * underscore) and `operonrepl__js` (grok's envelope).
+ * underscore) and `operon_cua_repl__js` (grok's envelope).
  */
 export function builtinTool(toolName: string): BuiltinTool | undefined {
   const clean = displayToolName(toolName);
@@ -199,7 +221,7 @@ export function builtinTool(toolName: string): BuiltinTool | undefined {
     // OpenCode's joined form needs the tool to be one we list, or `memory_x` from some
     // other server named `memory_…` would be claimed.
     if (!known && !body.startsWith(server + '__')) continue;
-    return { icon: spec.icon, label: known?.label, fields: known?.fields };
+    return { icon: spec.icon, label: known?.label, fields: known?.fields, script: known?.script };
   }
   return undefined;
 }

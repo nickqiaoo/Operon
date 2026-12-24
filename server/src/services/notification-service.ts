@@ -25,8 +25,7 @@ export function notify(storage: NotificationStorageAdapter & { getAgent?(id: num
     const notification = storage.notificationUpsert(input)
     emitInboxEvent({ type: 'notification_upsert', notification })
     emitCounts(storage)
-    // Only actions and proactive messages can reach a phone. A caller can
-    // still update the inbox without a push, for example during quiet hours.
+    // Callers can update Focus without a push, for example during quiet hours.
     if (input.push !== false) {
       relayPush({
         severity: notification.severity,

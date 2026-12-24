@@ -46,6 +46,15 @@ const resourceMention = wrapContextBlock(
 );
 
 describe('user message context blocks', () => {
+  it('keeps transcript quotes collapsed above the prompt with no excerpt', () => {
+    const selection = wrapContextBlock('selected-text.md', 'Selected text:\n\n> hidden excerpt');
+    const html = renderUserText(`${selection}\n\n[skill:review] Please explain`);
+    expect(html).toContain('Quote');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('Please explain');
+    expect(html).not.toMatch(/hidden excerpt|Selected text:|selected-text.md|\[skill:review\]/);
+  });
+
   it('renders attached context as cards and only the prompt as text', () => {
     const html = renderUserText(`${quote}\n\n[skill:review] what does this do?`);
 

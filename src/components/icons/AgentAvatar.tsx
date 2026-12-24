@@ -2,7 +2,8 @@ import { BotAvatar } from './BotAvatar'
 import type { Agent } from '@/types/channel'
 import { Bot, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { providerLogoSrc } from '@/lib/provider-logos'
+import { providerLogo } from '@/lib/provider-logos'
+import { LogoImage } from './LogoImage'
 
 // Keep avatar boxes round for overlapping member lists and activity timelines.
 const SIZE_CLASSES: Record<NonNullable<AgentAvatarProps['size']>, { box: string; img: string }> = {
@@ -22,7 +23,7 @@ interface AgentAvatarProps {
 
 /**
  * An agent as an actor — who is doing the work (a task's assignee, a channel message, a
- * coding agent's row). Provider-only sessions keep their monochrome logo.
+ * coding agent's row). Provider-only sessions show the provider's logo.
  * Controls (model pickers, tabs, chips) use `ProviderIcon` instead.
  */
 export function AgentAvatar({ agent, provider, size = 'md', className }: AgentAvatarProps) {
@@ -34,11 +35,11 @@ export function AgentAvatar({ agent, provider, size = 'md', className }: AgentAv
       </span>
     )
   }
-  const logo = providerLogoSrc(provider)
+  const logo = providerLogo(provider)
   return (
     <div className={cn('flex-none flex items-center justify-center rounded-full', dims.box, className)}>
       {logo
-        ? <img src={logo} alt="" className={cn(dims.img, 'object-contain dark:invert dark:brightness-95')} />
+        ? <LogoImage logo={logo} className={dims.img} />
         : <Bot className={cn(dims.img, 'text-muted-foreground')} />}
     </div>
   )

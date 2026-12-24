@@ -16,19 +16,15 @@ vi.mock('../ai/state.js', () => ({
   getProjectStorage: () => null,
   getSessionManager: () => ({ findBySessionId: mocks.record }),
 }))
-vi.mock('../mcp-config.js', () => ({ resolveMcpServersForSession: mocks.mcp }))
+vi.mock('../mcp-config.js', () => ({ resolveMcpServersForSession: mocks.mcp, userMcpServersForCli: () => ({ user: { url: 'http://localhost/user' } }) }))
 vi.mock('./plugins.js', () => ({ ensurePluginsLoaded: mocks.plugins }))
 
-import { configurePeersHost, createTeammateChat, restoredSessionConfig } from './peers.js'
+import { configurePeersHost, createTeammateChat, restoredMcpServers } from './peers.js'
 
 const recipient: AgentRef = {
   agentId: 'lead', sessionId: 'recipient-session', kind: 'session', type: 'lead',
   address: 'main', status: 'parked', updatedAt: 0,
 }
-const permission = { rules: [{ pattern: 'Bash', scope: 'project' as const, decision: 'deny' as const }] }
-const workspaceSetup = vi.fn(async (_cwd: string) => ({
-  servers: {}, permission, limits: { maxTurns: 4, maxStepsPerTurn: 9 },
-}))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -36,59 +32,49 @@ beforeEach(() => {
   mocks.chatMeta.mockReturnValue(undefined)
   mocks.record.mockReturnValue(undefined)
   mocks.plugins.mockResolvedValue(undefined)
-  mocks.mcp.mockReturnValue({ operonrepl: { url: 'http://localhost/current-port/chat/42' } })
+  mocks.mcp.mockReturnValue({ operon_cua_repl: { url: 'http://localhost/current-port/chat/42' } })
   mocks.settings.mockResolvedValue({ schema: { type: 'object' }, value: { types: { coder: { title: 'Coder' } } }, issues: [] })
   const harness = { extensions: { getSettings: mocks.settings } } as unknown as Harness
-  configurePeersHost({ harness: () => harness, workspaceSetup })
+  configurePeersHost({ harness: () => harness })
 })
 
-function restoredConfig() {
-  return restoredSessionConfig({ id: recipient.sessionId, workDir: '/recipient/project' })
+function restore(host?: { cwd?: string }) {
+  return restoredMcpServers({ id: recipient.sessionId, workDir: '/recipient/project' }, host)
 }
 
 describe('peer session restoration', () => {
-  it('restores workspace policy and limits using the durable recipient directory', async () => {
-    expect(await restoredConfig()).toEqual({
-      permission, limits: { maxTurns: 4, maxStepsPerTurn: 9 }, mcp: { servers: {} },
-    })
-    expect(workspaceSetup).toHaveBeenCalledWith('/recipient/project')
+  it('has no servers of its own for a session no chat claims', async () => {
+    expect(await restore()).toBeUndefined()
   })
 
   it('rebuilds the recipient MCP scope after restart without a live record', async () => {
     mocks.chat.mockReturnValue({ id: 42, tp: 'chat', workspaceId: 7 })
-    const config = await restoredConfig()
+    expect(await restore()).toEqual({ operon_cua_repl: { url: 'http://localhost/current-port/chat/42' } })
     expect(mocks.plugins).toHaveBeenCalledOnce()
     expect(mocks.mcp).toHaveBeenCalledWith('custom', { chatId: 42, cwd: '/recipient/project' })
-    expect(config.appendSystemPrompt).toContain('OperonSpec')
-    expect(config.mcp).toEqual({ servers: mocks.mcp.mock.results[0]?.value })
   })
 
-  it('uses existing session options for conversation-specific MCP and instructions', async () => {
+  it('uses existing session options for conversation-specific MCP', async () => {
     const mcpServers = { scoped: { type: 'http', url: 'http://localhost/chat/42' } }
     mocks.chat.mockReturnValue({ id: 42 })
-    mocks.record.mockReturnValue({ chatId: 42, params: { mcpServers, instructions: 'Lead instructions' } })
-    const config = await restoredConfig()
-    expect(config.mcp).toEqual({ servers: mcpServers })
-    expect(config.appendSystemPrompt).toBe('Lead instructions')
+    mocks.record.mockReturnValue({ chatId: 42, params: { mcpServers } })
+    expect(await restore()).toEqual(mcpServers)
     expect(mocks.mcp).not.toHaveBeenCalled()
   })
 
   it('does not inject app MCP into workflow sessions that opted out', async () => {
     mocks.chat.mockReturnValue({ id: 42, metadata: { workflowAgent: { runId: 'run' } } })
-    expect((await restoredConfig()).mcp).toEqual({ servers: {} })
+    expect(await restore()).toBeUndefined()
     expect(mocks.mcp).not.toHaveBeenCalled()
   })
 
-  it('names no prompt for a teammate, so the one stored at its creation survives', async () => {
-    mocks.chat.mockReturnValue({ id: 43, tp: 'teammate', workspaceId: 7, metadata: { peer: { type: 'coder' } } })
-    mocks.record.mockReturnValue({ chatId: 43, params: { instructions: 'Lead instructions' } })
-    expect(await restoredConfig()).not.toHaveProperty('appendSystemPrompt')
+  it('runs the MCP clients of a remote session in its directory on this machine', async () => {
+    mocks.chat.mockReturnValue({ id: 42, tp: 'chat' })
+    await restore({ cwd: '/host/project' })
+    expect(mocks.mcp).toHaveBeenCalledWith('custom', { chatId: 42, cwd: '/host/project' })
+    mocks.chat.mockReturnValue({ id: 43, tp: 'teammate', metadata: { peer: { type: 'coder' } } })
+    expect(await restore({ cwd: '/host/project' })).toEqual({ user: { url: 'http://localhost/user' } })
   })
-
-  it('never names a permission mode, so the one the session last ran in survives', async () => {
-    expect((await restoredConfig()).permission).not.toHaveProperty('mode')
-  })
-
 })
 
 describe('teammate chat rows', () => {

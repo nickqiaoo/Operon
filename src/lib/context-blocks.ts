@@ -27,6 +27,9 @@ export interface ParsedContextBlocks {
 
 const OPEN = /^\[File: ([^\]\n]+)\]\n/
 const CLOSE = '\n[/File]'
+// Older mid-turn follow-ups carried the selection without a [File] envelope.
+// Only accept the generated heading, quoted lines and paragraph boundary.
+const LEGACY_STEER_QUOTE = /^Selected (?:text|from `[^`\n]+`):\n\n> [^\n]*(?:\n> [^\n]*)*(?=\n\n|$)/
 const ARTIFACT_REQUEST_HEADER = '[Artifact edit request sent to agent]\n'
 const COMMENT_BOILERPLATE = /^A comment thread on ".*" was sent to you\./
 
@@ -135,7 +138,7 @@ function parseArtifactEditRequest(text: string): ParsedArtifactEditRequest | nul
  * before the closing marker existed doesn't match and comes back untouched as
  * `body`; nothing is guessed.
  */
-export const parseContextBlocks = (text: string): ParsedContextBlocks => {
+export const parseContextBlocks = (text: string, options?: { steer?: boolean }): ParsedContextBlocks => {
   const blocks: ContextBlock[] = []
   let rest = text
   for (;;) {
@@ -146,6 +149,15 @@ export const parseContextBlocks = (text: string): ParsedContextBlocks => {
     if (closeAt === -1) break
     blocks.push({ filename: open[1], content: rest.slice(contentStart, closeAt) })
     rest = rest.slice(closeAt + CLOSE.length).replace(/^\n+/, '')
+  }
+
+  if (options?.steer && !blocks.some((block) => block.filename === 'selected-text.md')) {
+    while (rest.startsWith('Selected ')) {
+      const quote = LEGACY_STEER_QUOTE.exec(rest)
+      if (!quote) break
+      blocks.push({ filename: 'selected-text.md', content: quote[0] })
+      rest = rest.slice(quote[0].length).replace(/^\n+/, '')
+    }
   }
 
   // Older transcripts also include the proxy's link instructions after the daemon footer.

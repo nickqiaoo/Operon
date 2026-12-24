@@ -29,7 +29,7 @@ import {
   usePromptInputActions,
 } from '@/components/ai-elements/prompt-input';
 import type { PromptInputFile } from '@/components/ai-elements/prompt-input-context';
-import { ChatApiProvider, useChatApi, useChatNodeId, useChatRef, useChatTransport } from '@/lib/chat-api-context';
+import { ChatApiProvider, onNode, useChatApi, useChatNodeId, useChatRef, useChatTransport } from '@/lib/chat-api-context';
 import { useEditorStore } from '@/stores/editor-store';
 import { isOnNode, useExternalAgentsStore } from '@/stores/external-agents-store';
 import { chatRefFromTabId, parseWorkspaceBucketKey, sameNode } from '@/lib/chat-ref';
@@ -62,6 +62,7 @@ import {
   useSelectedTextStore,
   selectedTextForChat,
   selectedTextToFile,
+  type SelectedTextSnippet,
 } from '@/stores/selected-text-store';
 import {
   useLineCommentsStore,
@@ -69,7 +70,7 @@ import {
   lineCommentToFile,
 } from '@/stores/line-comments-store';
 import { useAnnotationSendStore } from '@/stores/annotation-send-store';
-import { prepareOutgoingMessage, useChatActions } from './hooks/useChatActions';
+import { prepareOutgoingMessage, restoreSteerDraft, takeSteerDraft, useChatActions } from './hooks/useChatActions';
 import { useRecentDerivedState } from './hooks/useRecentDerivedState';
 import { extractContextCompaction, extractContextUsage, extractDetachable, extractRetry, extractReviewing } from './utils/chatMetadata';
 import { ToolReviewContext } from './components/tool-review-context';
@@ -109,6 +110,7 @@ import {
   getInjectedInput,
   isSteerUserMessage,
   type LiveSteerItem,
+  type SteerControl,
 } from './components/steer-message';
 import { GoalBanner } from './components/GoalBanner';
 import { useGoal } from './hooks/useGoal';
@@ -117,13 +119,13 @@ import { contextFiles, useAppComposer } from "@/stores/mcp-app-context";
 import { useThreadAppResults } from "@/components/mcp-apps/use-thread-app-results";
 import { openTurnReview } from '@/lib/open-turn-review';
 import { WorkflowApprovalsBar } from './components/WorkflowRunsWatcher';
-import { SpecChatBar } from '@/components/spec/SpecChatBar';
 import { RewindConfirmDialog, RewindConflictDialog } from './components/RewindConfirmDialog';
 import { TodoQueue, extractTodosFromPart, isTodoWriteTool } from './components/TodoWriteRenderer';
 import { CanvasChatBanner } from './components/CanvasChatBanner';
 import { isCanvasChatId } from '@/lib/canvas-utils';
 import { trackEvent } from '@/lib/analytics';
 import { BotTypingIndicator, ChatWaitingIndicator } from './components/ChatWaitingIndicator';
+import { runningTurnStartedAt } from './components/turn-duration';
 import { CodexRateLimitsDetails } from './components/CodexRateLimitsButton';
 import { AcpQuotaDetails } from './components/AcpQuotaDetails';
 import { ClaudeRateLimitsDetails } from './components/ClaudeRateLimitsButton';
@@ -161,6 +163,7 @@ const MobileTurnDiffReview = lazy(() =>
 const HISTORY_LOADING_DELAY_MS = 300;
 
 type EditorState = ReturnType<typeof useEditorStore.getState>;
+type ComposerSubmission = { text: string; files: FileUIPart[]; skipPreviewComments?: boolean };
 
 /** A tab by id in the current bucket or any parked one. */
 function findTab(state: EditorState, tabId: string) {
@@ -283,9 +286,11 @@ function ChatPanelContent({
     return null;
   });
   const composerScope = coordinator?.key ?? currentWorkspaceId;
-  const pendingAnnotationCount = useAnnotationsStore(
-    (state) => annotationsForWorkspace(state.items, composerScope, chatNodeId).length,
-  );
+  const tab = useEditorStore((state) => embeddedThread ?? findTab(state, chatId));
+  const dbChatId = tab?.chatId;
+  const annotationItems = useAnnotationsStore((state) => state.items);
+  const pendingAnnotations = useMemo(() => annotationsForWorkspace(annotationItems, composerScope, chatNodeId, dbChatId),
+    [annotationItems, composerScope, chatNodeId, dbChatId]);
   const pendingLineCommentCount = useLineCommentsStore(
     (state) => lineCommentsForWorkspace(state.items, composerScope, chatNodeId).length,
   );
@@ -293,10 +298,12 @@ function ChatPanelContent({
   const updateTabProvider = useEditorStore((state) => state.updateTabProvider);
   const openChatTab = useEditorStore((state) => state.openChatTab);
   const clearTabInputAttachment = useEditorStore((state) => state.clearTabInputAttachment);
-  const setTabChatId = useEditorStore((state) => state.setTabChatId);
+  const setTabChatId = useCallback((tabId: string, id: number) => {
+    useEditorStore.getState().setTabChatId(tabId, id);
+    // A fast first turn can start and finish before the sidebar sees a running chat.
+    void queryClient.invalidateQueries({ queryKey: onNode(chatHistoryKeys.recent(), chatNodeId) });
+  }, [chatNodeId]);
 
-  const tab = useEditorStore((state) => embeddedThread ?? findTab(state, chatId));
-  const dbChatId = tab?.chatId;
   /** This chat on its machine — what chat-keyed stores are indexed by. */
   const chatRef = useChatRef(dbChatId);
   // Claude Code's guess at what the user types next, pushed after each turn.
@@ -402,7 +409,7 @@ function ChatPanelContent({
   const {
     model, setModel, availableModels, selectedModel,
     modeOptions: providerModes, currentMode: providerMode, setMode, serviceTierOptions, currentServiceTier, toggleFastMode, thinkingEffortOptions, thinkingEffortValues,
-    slashCommands, supportsInjection, supportsGoal: providerSupportsGoal,
+    slashCommands, supportsInjection, supportsSteerWithdraw, supportsSteerSendNow, supportsGoal: providerSupportsGoal,
     supportsDynamicSwitch, supportsContextUsage, supportsSessionPanel,
   } = modelManagement;
   // Codex planning is a composer choice. Older nodes expose it as a read-only
@@ -444,6 +451,7 @@ function ChatPanelContent({
     canDynamicSwitch,
   } = useChatRuntime({
     chatId,
+    refreshOnForeground: isMobile && visible,
     isSubAgent: tab?.isSubAgent,
     dbChatId,
     providerId,
@@ -1108,7 +1116,7 @@ function ChatPanelContent({
     }
   }, [tab?.chatId, dbChatIdRef, model, selectedModel?.providerId, providerId, currentWorkspaceId]);
 
-  const handleSubmit = useCallback((message: { text: string; files: FileUIPart[] }, sendAt?: number, workspaceOverride?: number) => {
+  const handleSubmit = useCallback((message: ComposerSubmission, sendAt?: number, workspaceOverride?: number) => {
     // Intercept /compact command only for custom provider (others handle it in their own stream)
     const currentProviderId = selectedModel?.providerId ?? providerId;
     if (!sendAt && message.text.trim() === '/compact' && currentProviderId === 'custom') {
@@ -1120,7 +1128,8 @@ function ChatPanelContent({
     // (context markdown + screenshot), then clear them — sending consumes them,
     // which also drops their on-page pins via the store subscription.
     const annStore = useAnnotationsStore.getState();
-    const annotations = runsElsewhere ? [] : annotationsForWorkspace(annStore.items, composerScope, chatNodeId);
+    const previewChatId = message.skipPreviewComments ? undefined : dbChatId;
+    const annotations = runsElsewhere ? [] : annotationsForWorkspace(annStore.items, composerScope, chatNodeId, previewChatId);
     const annFiles = annotations.flatMap(annotationToFiles);
     // Fold this workspace's queued inline line comments (diff / file preview) in
     // as text context, then clear them — same one-shot consume as annotations.
@@ -1154,9 +1163,9 @@ function ChatPanelContent({
           dbChatIdRef.current = id;
           setTabChatId(chatId, id);
         }
-        for (const a of annotations) annStore.remove(a.id);
+        annStore.consume(annotations);
         for (const c of lineComments) lineStore.remove(c.id);
-        for (const snippet of selectedSnippets) selectedStore.remove(snippet.id);
+        selectedStore.consume(selectedSnippets);
         void queryClient.invalidateQueries({ queryKey: scheduledKey(chatTransport.nodeId, id) });
       })().catch((error: unknown) => {
         const message = error instanceof ApiError && error.code === 'schedule_time_invalid' ? scheduleText.range
@@ -1167,9 +1176,9 @@ function ChatPanelContent({
     }
     submitMessage(merged, attachments.files, setInput);
     if (!runsElsewhere) {
-      for (const a of annotations) annStore.remove(a.id);
+      annStore.consume(annotations);
       lineStore.clearWorkspace(composerScope, chatNodeId);
-      selectedStore.clearWorkspace(composerScope, chatNodeId);
+      selectedStore.consume(selectedSnippets);
     }
     trackEvent('message_sent', {
       provider_id: currentProviderId,
@@ -1202,7 +1211,7 @@ function ChatPanelContent({
   }, [intent, supportsGoal, supportsPlan]);
   // Wraps the normal submit: when goal mode is armed, route the outgoing text
   // through startGoal instead of a plain turn, then disarm.
-  const handleSubmitOrGoal = useCallback((message: { text: string; files: FileUIPart[] }, sendAt?: number, workspaceOverride?: number) => {
+  const handleSubmitOrGoal = useCallback((message: ComposerSubmission, sendAt?: number, workspaceOverride?: number) => {
     const text = message.text.trim();
     if (sendAt !== undefined && goalArmed) {
       toast.error(intl.formatMessage(scheduleText.goal));
@@ -1210,7 +1219,7 @@ function ChatPanelContent({
     }
     if (goalArmed && supportsGoal && text) {
       const hasContext = message.files.length > 0 || attachments.files.length > 0
-        || annotationsForWorkspace(useAnnotationsStore.getState().items, composerScope, chatNodeId).length > 0
+        || annotationsForWorkspace(useAnnotationsStore.getState().items, composerScope, chatNodeId, message.skipPreviewComments ? undefined : dbChatId).length > 0
         || lineCommentsForWorkspace(useLineCommentsStore.getState().items, composerScope, chatNodeId).length > 0
         || selectedTextForChat(useSelectedTextStore.getState().items, composerScope, dbChatId, chatNodeId).length > 0;
       if (hasContext) {
@@ -1229,7 +1238,7 @@ function ChatPanelContent({
   // worktree, move this tab into it, then send there once the panel sees the new
   // workspace (the request body takes the workspace from the render). Until the
   // worktree exists the composer keeps the text, and a failure leaves it there.
-  const pendingWorktreeSendRef = useRef<{ workspaceId: number; message: { text: string; files: FileUIPart[] } } | null>(null);
+  const pendingWorktreeSendRef = useRef<{ workspaceId: number; message: ComposerSubmission } | null>(null);
   const prepareWorktree = useCallback(async (beforeMove?: (id: number) => void) => {
     const intent = draftWorktreeIntent(chatId);
     const project = projectsOn(useProjectStore.getState(), chatNodeId).find((p) => p.workspaces.some((w) => w.id === currentWorkspaceId));
@@ -1257,7 +1266,7 @@ function ChatPanelContent({
     }
   }, [chatId, chatNodeId, currentWorkspaceId, intl]);
 
-  const handleComposerSubmit = useCallback((message: { text: string; files: FileUIPart[] }, sendAt?: number): void | Promise<void> => {
+  const handleComposerSubmit = useCallback((message: ComposerSubmission, sendAt?: number): void | Promise<void> => {
     const submit = () => {
       const intent = draftWorktreeIntent(chatId);
       if (dbChatIdRef.current || isMobile || runsElsewhere || !showDraftBar || !intent.newWorktree || !message.text.trim()) return handleSubmitOrGoal(message, sendAt);
@@ -1285,11 +1294,13 @@ function ChatPanelContent({
     handleSubmitOrGoal(pending.message);
   }, [currentWorkspaceId, handleSubmitOrGoal]);
 
-  // One-click "send" from the browser annotation toolbar: when its nonce bumps
-  // for this workspace, the focused chat submits the queued annotations. Consume
-  // immediately so only one panel acts.
+  // Only an explicit composer send should include pending Creator screenshots.
+  // App messages and the browser toolbar have their own send buttons.
   const handleSubmitRef = useRef<typeof handleComposerSubmit>(handleSubmit);
-  handleSubmitRef.current = (message) => voiceRef.current ? handleComposerSubmit(message) : handleSubmit(message);
+  handleSubmitRef.current = (message) => {
+    const request = { ...message, skipPreviewComments: true };
+    return voiceRef.current ? handleComposerSubmit(request) : handleSubmit(request);
+  };
   const appMessage = useAppComposer((s) => s.messages[chatId]);
   useEffect(() => {
     if (!appMessage || !visible || useAppComposer.getState().messages[chatId] !== appMessage) return;
@@ -1335,7 +1346,7 @@ function ChatPanelContent({
       failureStatus = 'unknown';
       const result = await api.aiInject({
         chatId: currentChatId,
-        content: item.text,
+        content: item.content ?? item.text,
         turnMessageId: item.turnMessageId,
         messageId: item.messageId,
         ...(item.files?.length ? { files: item.files } : {}),
@@ -1368,10 +1379,13 @@ function ChatPanelContent({
 
   const enqueueSteer = useCallback(async (
     text: string,
-    files: PromptInputFile[] = [],
-    onFilesTaken?: (taken: boolean) => void,
+    draft?: {
+      files: PromptInputFile[];
+      quotes: SelectedTextSnippet[];
+      onFilesTaken: (taken: boolean) => void;
+    },
   ) => {
-    if (!text.trim() && files.length === 0) return;
+    if (!text.trim() && !draft?.files.length && !draft?.quotes.length) return;
 
     const item: LiveSteerItem = {
       localId: `live-steer-${crypto.randomUUID()}`,
@@ -1379,48 +1393,51 @@ function ChatPanelContent({
       // the agent read it can be matched to this item even before /inject answers.
       messageId: crypto.randomUUID(),
       text: text.trim(),
+      quotes: draft?.quotes,
       turnMessageId: findLatestTurnMessageId(messagesRef.current),
       status: 'sending',
     };
     setLiveSteers((current) => [...current, item]);
-    if (files.length === 0) return submitSteerItem(item);
+    if (!draft || (!draft.files.length && !draft.quotes.length)) return submitSteerItem(item);
 
     // Attachments go up the way a turn's do (text files folded in as context,
     // blobs uploaded) before the steer that carries them. The composer keeps
     // them until then: clearing it revokes their blob URLs.
     let prepared: LiveSteerItem;
     try {
-      const outgoing = await prepareOutgoingMessage(item.text, files, chatTransport);
-      prepared = { ...item, text: outgoing.text.trim(), files: outgoing.files };
+      prepared = { ...item, ...await takeSteerDraft(item.text, draft, chatTransport) };
     } catch (error) {
       console.error('[ChatPanel] Steer attachments failed:', error);
       setLiveSteers((current) => current.filter((entry) => entry.localId !== item.localId));
-      onFilesTaken?.(false);
+      draft.onFilesTaken(false);
       return 'failed' as const;
     }
-    onFilesTaken?.(true);
+    draft.onFilesTaken(true);
     setLiveSteers((current) =>
       current.map((entry) => (entry.localId === item.localId ? prepared : entry)),
     );
     return submitSteerItem(prepared);
-  }, [submitSteerItem]);
+  }, [submitSteerItem, chatTransport]);
 
   const handleSteer = useCallback(async (text: string) => {
-    const files = attachments.files;
-    // Quoted passages go along as text: a steer carries no context files.
-    const selectedStore = useSelectedTextStore.getState();
-    const quotes = runsElsewhere ? [] : selectedTextForChat(selectedStore.items, composerScope, dbChatId, chatNodeId);
+    const annStore = useAnnotationsStore.getState();
+    const previewNotes = runsElsewhere ? [] : annotationsForWorkspace(annStore.items, composerScope, chatNodeId, dbChatId)
+      .filter((a) => a.preview);
+    const files = [...attachments.files, ...previewNotes.flatMap(annotationToFiles)];
+    const quotes = runsElsewhere ? [] : selectedTextForChat(useSelectedTextStore.getState().items, composerScope, dbChatId, chatNodeId);
     if (!text.trim() && files.length === 0 && quotes.length === 0) return;
-    const outgoing = [...quotes.map((quote) => selectedTextToFile(quote).content ?? ''), text].filter(Boolean).join('\n\n');
     setInput('');
-    await enqueueSteer(outgoing, files, (taken) => {
-      if (taken) {
-        attachments.clear();
-        for (const quote of quotes) selectedStore.remove(quote.id);
-        return;
-      }
-      toast.error('Failed to upload attachments. Please try again.');
-      if (!getInput()) setInput(text);
+    await enqueueSteer(text, {
+      files, quotes,
+      onFilesTaken(taken) {
+        if (taken) {
+          for (const file of attachments.files) attachments.remove(file.id);
+          annStore.consume(previewNotes);
+          return;
+        }
+        toast.error('Failed to upload attachments. Please try again.');
+        if (!getInput()) setInput(text);
+      },
     });
   }, [attachments, getInput, setInput, enqueueSteer, runsElsewhere, composerScope, dbChatId, chatNodeId]);
 
@@ -1464,6 +1481,50 @@ function ChatPanelContent({
   const handleDismissSteer = useCallback((localId: string) => {
     setLiveSteers((current) => current.filter((item) => item.localId !== localId));
   }, []);
+
+  const handleSteerControl = useCallback(async (localId: string, action: SteerControl) => {
+    const item = liveSteers.find((entry) => entry.localId === localId);
+    const currentChatId = tab?.chatId ?? dbChatIdRef.current;
+    if (!item?.messageId || item.status !== 'sent' || item.control || !currentChatId) return;
+    const { messageId } = item;
+    const setControl = (control: SteerControl | undefined) => setLiveSteers((current) =>
+      current.map((entry) => (entry.localId === localId ? { ...entry, control } : entry)),
+    );
+
+    setControl(action);
+    let done = false;
+    try {
+      const result = await api.aiControlSteer(action, { chatId: currentChatId, messageId });
+      if (!result.success) throw new Error(result.error ?? 'Request failed');
+      done = result.done === true;
+      if (!done) toast.info(intl.formatMessage({ id: 'editor.steer.alreadyRead', defaultMessage: 'The agent has already read this message.' }));
+    } catch (error) {
+      console.error(`[ChatPanel] Steer ${action} failed:`, error);
+      toast.error(action === 'withdraw'
+        ? intl.formatMessage({ id: 'editor.steer.withdrawFailed', defaultMessage: "Couldn't withdraw the message." })
+        : intl.formatMessage({ id: 'editor.steer.sendNowFailed', defaultMessage: "Couldn't interrupt the agent." }));
+    }
+    if (!done) {
+      setControl(undefined);
+      return;
+    }
+    // Sent now: it leaves the tray like any other, when the reply shows it.
+    if (action === 'send-now') return;
+
+    setLiveSteers((current) => current.filter((entry) => entry.localId !== localId));
+    setMessages((current) => current.filter((message) => message.id !== messageId));
+    // The answer to a question goes back to being unanswered; anything else goes back to the composer.
+    const answered = Object.entries(questionAnswersRef.current).find(([, answer]) => answer.trim() === (item.content ?? item.text))?.[0];
+    if (answered !== undefined) {
+      const { [answered]: _withdrawn, ...rest } = questionAnswersRef.current;
+      questionAnswersRef.current = rest;
+      setQuestionAnswers(rest);
+      return;
+    }
+    const restored = restoreSteerDraft(item, getInput());
+    setInput(restored.text);
+    if (restored.files.length) attachments.add(restored.files);
+  }, [api, attachments, dbChatIdRef, getInput, intl, liveSteers, setInput, setMessages, tab?.chatId]);
 
   // The moment the agent reads a follow-up, the reply shows it in place
   // (`data-injected-input`), so it leaves the tray. Only this turn can hold one:
@@ -1720,7 +1781,13 @@ function ChatPanelContent({
           {botHome ? (
             <BotTypingIndicator active={isGenerating} lastMessage={displayMessages.at(-1)} />
           ) : (
-            <ChatWaitingIndicator active={isGenerating} chatId={dbChatId} retry={extractRetry(messages.at(-1))} reviewing={reviewingToolIds.size > 0} />
+            <ChatWaitingIndicator
+              active={isGenerating}
+              chatId={dbChatId}
+              replyStartedAt={status === 'streaming' ? runningTurnStartedAt(messages.at(-1)) : undefined}
+              retry={extractRetry(messages.at(-1))}
+              reviewing={reviewingToolIds.size > 0}
+            />
           )}
         </ConversationContent>
         {chatLoadingMore && (
@@ -1924,7 +1991,7 @@ function ChatPanelContent({
         <AppContextTray tabId={chatId} />
         {!runsElsewhere && (
           <>
-            <AnnotationTray workspaceId={composerScope} nodeId={chatNodeId} />
+            <AnnotationTray workspaceId={composerScope} nodeId={chatNodeId} chatId={dbChatId} />
             {/* The iOS composer draws these itself, as inline chips. */}
             {!nativeComposer && <SelectedTextTray workspaceId={composerScope} nodeId={chatNodeId} chatId={dbChatId} />}
             <LineCommentTray workspaceId={composerScope} nodeId={chatNodeId} />
@@ -1932,7 +1999,6 @@ function ChatPanelContent({
         )}
         <WorkflowApprovalsBar chatId={tab?.chatId ?? dbChatIdRef.current} />
         {/* Specs are board work, and the board is this machine's. */}
-        {!remoteTab && <SpecChatBar chatId={tab?.chatId ?? dbChatIdRef.current} />}
         {goal && (
           <GoalBanner
             goal={goal}
@@ -1974,6 +2040,9 @@ function ChatPanelContent({
         <SteerTray
           items={liveSteers}
           canRetry={isGenerating}
+          canWithdraw={isGenerating && supportsSteerWithdraw}
+          canSendNow={isGenerating && supportsSteerSendNow}
+          onControl={handleSteerControl}
           onRetry={handleRetrySteer}
           onDismiss={handleDismissSteer}
         >
@@ -2036,7 +2105,8 @@ function ChatPanelContent({
           compactWhenIdle={isMobile}
           floating={isMobile}
           mobileKeyboardOpen={isMobile && mobileKeyboardOpen}
-          hasPendingContext={!runsElsewhere && (pendingAnnotationCount > 0 || pendingLineCommentCount > 0 || pendingQuotes.length > 0)}
+          hasPreviewComments={!runsElsewhere && pendingAnnotations.some((a) => a.preview)}
+          hasPendingContext={!runsElsewhere && (pendingAnnotations.length > 0 || pendingLineCommentCount > 0 || pendingQuotes.length > 0)}
           quotes={nativeComposer ? pendingQuotes : undefined}
           onRemoveQuote={(id) => useSelectedTextStore.getState().remove(id)}
           pendingSkill={pendingSkill}

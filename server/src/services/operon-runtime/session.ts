@@ -1,4 +1,4 @@
-import { RuntimeInjectionUnavailableError, QueuedFollowup } from '@operon/agent-runtime'
+import { joinInputs, QueuedFollowup, RuntimeInjectionUnavailableError, type QueuedInput } from '@operon/agent-runtime'
 import type { ModelMessage } from 'ai'
 import { SessionClosedError, SessionInterruptedError, type AgentInput, type ApprovalResponse, type HarnessSession, type ImageContent, type Message, type PermissionMode, type QuestionResult, type TextContent, type ThinkingLevel as EngineThinkingLevel } from 'operon-agents'
 import type {
@@ -22,6 +22,7 @@ import { modelRef } from './resolve-model.js'
 import {
   clearPendingInjections,
   deletePendingInjection,
+  listPendingInjections,
   markDriven,
   registerPendingInjection,
   restoreIdleHandlers,
@@ -441,6 +442,44 @@ export class OperonRuntimeSession implements AgentSession<OperonSessionNative> {
   }
 
   async inject(content: string, options?: InjectOptions): Promise<void> { await this.steer(content, options) }
+
+  async withdrawSteer(id: string): Promise<boolean> {
+    // Input with images waits here, not in the engine (see `steer`).
+    if (this.attachmentFollowups.withdraw(id)) return true
+    const steerId = listPendingInjections(this.harness).find(([, entry]) => entry.id === id)?.[0]
+    if (!steerId || !this.harness.withdrawSteer(steerId)) return false
+    deletePendingInjection(this.harness, steerId)
+    return true
+  }
+
+  /**
+   * Cancelling a run also drops what the engine still had queued for it, so everything unread
+   * is sent again as the input of the next run.
+   */
+  async sendSteerNow(id: string): Promise<boolean> {
+    if (this.attachmentFollowups.continuing) return true
+    const unread = listPendingInjections(this.harness)
+    const withImages = this.attachmentFollowups.withdraw(id)
+    if (!withImages && !unread.some(([, entry]) => entry.id === id)) return false
+    for (const [steerId] of unread) deletePendingInjection(this.harness, steerId)
+
+    const next: QueuedInput = {
+      input: joinInputs([...unread.map(([, entry]) => entry.text), ...(withImages ? [withImages.input] : [])]),
+      injected: [...unread.map(([, entry]) => entry), ...(withImages?.injected ?? [])],
+    }
+    // Our own turn goes on in the stream the caller is reading. A turn the agent started by
+    // itself has no such stream: the passive observer shows the next run like it showed this one.
+    const driven = this.attachmentFollowups.continueWith(() => next)
+    this.harness.cancel()
+    this.rejectPending()
+    if (!driven) {
+      for (const [, entry] of unread) {
+        this.followupsInTurn++
+        registerPendingInjection(this.harness, this.harness.followUp(entry.text).steerId, entry)
+      }
+    }
+    return true
+  }
 
   private async deliverInput(content: string, options: InjectOptions | undefined, mode: 'steer' | 'followup'): Promise<void> {
     const trimmed = content.trim()

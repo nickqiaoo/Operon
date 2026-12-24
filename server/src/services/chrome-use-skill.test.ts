@@ -31,7 +31,7 @@ describe('installChromeUseSkill', () => {
       path.join(homeDir, '.claude/skills/operon-chrome/SKILL.md'),
     ])
     await expect(readSkill(homeDir)).resolves.toContain('name: operon-chrome')
-    await expect(readSkill(homeDir)).resolves.toContain('mcp__operonrepl__js')
+    await expect(readSkill(homeDir)).resolves.toContain('mcp__operon_cua_repl__js')
     await expect(readSkill(homeDir)).resolves.not.toContain('node_repl')
 
     const second = await installChromeUseSkill({ homeDir })
@@ -39,16 +39,15 @@ describe('installChromeUseSkill', () => {
     expect(second.unchanged).toHaveLength(3)
   })
 
-  it('uses the selector from the current official Chrome skill', async () => {
-    // The current official skill explicitly selects Chrome with "extension". The client also
-    // accepts the model-facing "chrome" alias, but the managed skill should follow that contract.
+  it('distinguishes the connected browser from an explicitly requested family', async () => {
     const homeDir = await tempHome()
     await installChromeUseSkill({ homeDir })
     const body = await readSkill(homeDir)
 
     expect(body).toContain('cua.createBrowserTab("extension"')
     expect(body).toContain('agent.browsers.get("extension")')
-    expect(body).toContain('`"chrome"` remains a compatibility alias')
+    expect(body).toContain('`"chrome"`, `"edge"`, `"brave"`')
+    expect(body).toContain('Do not switch to another browser')
   })
 
   it('requires complete Chrome documentation before the first interaction', async () => {

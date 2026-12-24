@@ -30,6 +30,7 @@ export interface SessionState {
 }
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex')
+export { hash as sectionHash }
 
 export function sessionState(input: { provider: string; model?: string; cwd: string; instructions?: string; sections: Record<string, string> }): SessionState {
   let base = input.instructions ?? ''

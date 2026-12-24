@@ -13,7 +13,7 @@ async function setSpecStage(page: Page, taskId: number, stage: string) {
   expect(response.ok()).toBe(true)
 }
 
-test('Spec appears and updates in project navigation without opening the Board', async ({ page }) => {
+test('legacy Spec records appear and update in project navigation without opening the Board', async ({ page }) => {
   fakeOnly()
   // Other tasks may edit the shared checkout while this scenario runs.
   await page.routeWebSocket(/ws:\/\/127\.0\.0\.1:4101\//, (socket) => socket.close())
@@ -65,9 +65,10 @@ test('Spec appears and updates in project navigation without opening the Board',
   await expect(row).toHaveCount(0)
   await setSpecStage(page, task.id, 'grounding')
   await expect(row).toBeVisible()
-  await expect(row).toContainText('Running')
-  await setSpecStage(page, task.id, 'stopped')
+  // An unfinished run from the retired workflow is shown as stopped.
   await expect(row).toContainText('Stopped')
+  await setSpecStage(page, task.id, 'failed')
+  await expect(row).toContainText('Failed')
   // A stage change re-reads the tree (that is where the row comes from), but the
   // unrelated project's row is not rendered again.
   expect(await unrelatedRenders()).toBe(rendersBeforeSpec)
@@ -81,7 +82,7 @@ test('Spec appears and updates in project navigation without opening the Board',
   const dropped = await (await page.request.post(`${apiUrl}/test/events/drop`)).json() as { ended: number }
   expect(dropped.ended).toBeGreaterThan(0)
   await expect.poll(() => streamReads).toBeGreaterThan(streamsBeforeDrop)
-  await expect(row).toContainText('Stopped')
+  await expect(row).toContainText('Failed')
   await expect.poll(() => treeReads).toBe(readsBeforeDrop + 1)
   // Both feeds debounce their updates. Allow time for any duplicate read to land.
   await page.waitForTimeout(500)

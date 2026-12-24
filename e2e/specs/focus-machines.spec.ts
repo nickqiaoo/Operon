@@ -83,6 +83,30 @@ test('a remote dispatch needs a structured executor choice, never generic Allow'
   }])
 })
 
+test('a dispatch row offers the permission mode, starting on the automatic one', async ({ page }, testInfo) => {
+  const { review, writes } = await remoteFocus(page, {
+    toolName: 'dispatch_confirm',
+    toolInput: {
+      runs: [{ operationId: 'op-7', description: 'Review the release', prompt: 'Review the checklist',
+        workspace: 'Studio / main', locked: {}, suggested: { providerId: 'claude-code', model: 'opus' } }],
+      providers: [{ providerId: 'claude-code', name: 'Claude Code', models: [{ id: 'opus', name: 'Opus' }], efforts: ['low', 'high'],
+        modes: [{ id: 'default', name: 'Default' }, { id: 'auto', name: 'Auto' }, { id: 'plan', name: 'Plan' }] }],
+      bots: [],
+    },
+  })
+  await review.click()
+  const dialog = page.getByRole('dialog', { name: 'Remote release' })
+  const mode = dialog.getByRole('combobox', { name: 'Permission mode' })
+  await expect(mode).toHaveText('Auto')
+  await page.screenshot({ path: testInfo.outputPath('row.png'), animations: 'disabled' })
+  await mode.click()
+  await page.getByRole('option', { name: 'Plan' }).click()
+  await dialog.getByTestId('dispatch-confirm-submit').click()
+  await expect.poll(() => writes).toMatchObject([{ data: { outcome: { updatedInput: {
+    answers: { runs: [{ operationId: 'op-7', providerId: 'claude-code', model: 'opus', modeId: 'plan' }] },
+  } } } }])
+})
+
 test('Focus keeps disconnected rows read-only and drops unpaired machines', async ({ page }) => {
   await page.clock.install()
   const { focus, review, writes, state } = await remoteFocus(page)

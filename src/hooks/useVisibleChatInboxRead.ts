@@ -1,6 +1,9 @@
 import { useCallback, useEffect } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useInboxStore } from "@/stores/inbox-store"
-import { apiOn } from "@/lib/chat-api-context"
+import { hasAppFocus, onAppFocusChange } from "@/lib/app-foreground"
+import { apiOn, onNode } from "@/lib/chat-api-context"
+import { applyInboxEventToUnread, inboxKeys, inboxUnreadQuery } from "@/lib/inbox-queries"
 import { registerViewedChat } from "@/lib/viewed-chats-reporter"
 import type { Notification } from "@/types/notification"
 
@@ -21,14 +24,14 @@ export function shouldMarkVisibleChatRead({
 }
 
 /** This chat's own row, or its task's "agent replied" row (which the chat shows). */
-function isAboutChat(item: Notification, sourceKey: string, chatId: number | undefined): boolean {
-  return item.sourceKey === sourceKey || (item.kind === "task_reply" && item.chatId === chatId)
+function isAboutChat(item: Notification, chatId: number): boolean {
+  return item.readAt == null && (item.sourceKey === `chat:${chatId}` || (item.kind === "task_reply" && item.chatId === chatId))
 }
 
 /**
  * Keep Inbox read state aligned with what the user can actually see:
- * the active chat is read on activation/focus, and a new notification for an
- * already-visible chat is read as soon as its SSE upsert reaches the store.
+ * the active chat is read on activation/focus and whenever a reply reaches
+ * the local inbox stream or the machine's Focus list.
  * The visible chat is also reported to the server, which then skips the
  * "finished responding" row for it altogether.
  */
@@ -37,54 +40,59 @@ export function useVisibleChatInboxRead(
   surfaceVisible: boolean,
   nodeId?: string,
 ): void {
-  const sourceKey = chatId == null ? null : `chat:${chatId}`
-  const markReadBySourceKeys = useInboxStore((state) => state.markReadBySourceKeys)
-  const markRead = useInboxStore((state) => state.markRead)
-  const unreadVersion = useInboxStore((state) => {
-    if (!sourceKey || nodeId) return null
-    let latest: number | null = null
-    for (const item of state.items) {
-      if (item.readAt == null && isAboutChat(item, sourceKey, chatId)) latest = Math.max(latest ?? 0, item.updatedAt)
-    }
-    return latest
+  const client = useQueryClient()
+  const findUnread = useCallback((items: Notification[]) => surfaceVisible && chatId != null
+    ? items.find(item => isAboutChat(item, chatId))
+    : undefined, [chatId, surfaceVisible])
+  // Focus can refresh independently of the local inbox stream. For another
+  // machine, its query is the only place the new notification appears.
+  const { data: cachedUnread } = useQuery({
+    ...inboxUnreadQuery(nodeId),
+    enabled: false,
+    subscribed: surfaceVisible && chatId != null,
+    select: findUnread,
   })
+  const liveUnread = useInboxStore(state => nodeId ? undefined : findUnread(state.items))
 
-  const markIfVisible = useCallback(() => {
+  const markIfVisible = useCallback((onlyUnread = false) => {
     if (
-      !shouldMarkVisibleChatRead({
+      chatId == null || !shouldMarkVisibleChatRead({
         chatId,
         surfaceVisible,
         documentVisible: document.visibilityState === "visible",
-        windowFocused: document.hasFocus(),
+        windowFocused: hasAppFocus(),
       })
     ) {
       return
     }
+    const inbox = useInboxStore.getState()
+    const cached = client.getQueryData<Notification[]>(onNode(inboxKeys.unread(), nodeId)) ?? []
+    const rows = cached.filter(item => isAboutChat(item, chatId))
+    const live = nodeId ? [] : inbox.items.filter(item => isAboutChat(item, chatId))
+    if (onlyUnread && !rows.length && !live.length) return
+
+    // A read echo can be delayed or missed. Remove just the rows on screen now.
+    if (rows.length) applyInboxEventToUnread(client, { type: "notification_read", ids: rows.map(row => row.id) }, nodeId)
+    const sourceKeys = [`chat:${chatId}`]
+    const replies = [...new Set([...rows, ...live].filter(item => item.kind === "task_reply").map(item => item.id))]
     if (nodeId) {
-      void apiOn(nodeId).inboxMarkRead({ sourceKeys: [`chat:${chatId}`] }).catch(() => {})
-      return
+      void apiOn(nodeId).inboxMarkRead({ sourceKeys, ids: replies }).catch(() => {})
+    } else {
+      void inbox.markReadBySourceKeys(sourceKeys)
+      if (replies.length) void inbox.markRead(replies)
     }
-    void markReadBySourceKeys([`chat:${chatId}`])
-    // A task's agent replying in this session is read by seeing the reply here.
-    const replies = useInboxStore.getState().items
-      .filter((item) => item.readAt == null && item.kind === "task_reply" && item.chatId === chatId)
-      .map((item) => item.id)
-    if (replies.length > 0) void markRead(replies)
-  }, [chatId, nodeId, markRead, markReadBySourceKeys, surfaceVisible])
+  }, [chatId, nodeId, client, surfaceVisible])
 
   useEffect(() => {
-    markIfVisible()
-    window.addEventListener("focus", markIfVisible)
-    document.addEventListener("visibilitychange", markIfVisible)
-    return () => {
-      window.removeEventListener("focus", markIfVisible)
-      document.removeEventListener("visibilitychange", markIfVisible)
-    }
-  }, [markIfVisible])
+    if (chatId == null || !surfaceVisible) return
+    const activate = () => markIfVisible()
+    activate()
+    return onAppFocusChange(activate)
+  }, [chatId, surfaceVisible, markIfVisible])
 
   useEffect(() => {
-    if (unreadVersion != null) markIfVisible()
-  }, [markIfVisible, unreadVersion])
+    if (liveUnread || cachedUnread) markIfVisible(true)
+  }, [markIfVisible, liveUnread, cachedUnread])
 
   // Report the chat as on screen so a turn finishing here never becomes a row.
   useEffect(() => {

@@ -58,15 +58,15 @@ describe('MCP App host', () => {
     const { grant } = await readApp(server, uri)
     await callApp(server, uri, grant, 'edit', { a: 1 }, '/x.test', 42)
     expect(callTool).toHaveBeenLastCalledWith(
-      { key: 'plugin-a:s', config: server.config },
+      { key: 'plugin-a:s', config: { ...server.config, protocol: 'legacy' } },
       'edit',
       { a: 1 },
-      { audience: 'app', chat: 42, meta: { 'openai/resource': { path: '/x.test' } } },
+      { audience: 'app', session: 42, meta: { 'openai/resource': { path: '/x.test' } } },
     )
   })
   it('names the chat for the builtin canvas even before it is known to be an App', async () => {
     await callCatalogTool(server, 'show', {}, undefined, 7)
-    expect(callTool).toHaveBeenLastCalledWith(expect.anything(), 'show', {}, { chat: 7 })
+    expect(callTool).toHaveBeenLastCalledWith(expect.anything(), 'show', {}, { session: 7 })
     const builtin: PluginMcpServerExport = {
       ...server,
       pluginId: 'canvas-workflow',
@@ -75,7 +75,7 @@ describe('MCP App host', () => {
     }
     await callCatalogTool(builtin, 'show', {}, undefined, 7)
     expect(callTool).toHaveBeenLastCalledWith(expect.anything(), 'show', {}, {
-      chat: 7,
+      session: 7,
       meta: { [OPERON_SESSION_META]: 7 },
     })
   })

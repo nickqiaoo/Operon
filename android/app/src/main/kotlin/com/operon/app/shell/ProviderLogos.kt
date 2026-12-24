@@ -35,6 +35,12 @@ object ProviderLogos {
 
     fun drawableFor(name: String?): Int? = name?.let { byName[it] }
 
+    /** Drawn in their own colours, by scripts/generate-provider-logos.ts (opencode by hand). */
+    private val colored = setOf(
+        "antigravity", "claude", "custom", "deepseek", "google", "kimi",
+        "minimax", "mistral", "opencode", "qoder", "zhipuai",
+    )
+
     /** True when the logo should take the text colour instead of its own. */
-    fun isTemplate(name: String?): Boolean = name != "opencode"
+    fun isTemplate(name: String?): Boolean = name !in colored
 }

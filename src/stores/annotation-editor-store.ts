@@ -21,6 +21,8 @@ export interface AnnotationEditorRequest {
   targetHeight: number
   /** Element tag (card title), or "region". */
   targetLabel: string
+  /** Optional explicit action for a preview comment queued in the composer. */
+  submitLabel?: string
   /** Tweakable-styles snapshot, or null (region anchors / capture failed). */
   design: DesignSnapshot | null
   /** Pre-fill when editing an existing pin: its comment text + prior design. */

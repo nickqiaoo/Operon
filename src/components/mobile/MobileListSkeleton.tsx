@@ -7,7 +7,7 @@ export function MobileListSkeleton() {
     <div role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })}>
       <Skeleton className="mb-2 mt-5 h-4 w-20" />
       {[64, 48, 72, 56, 40, 60].map(width => (
-        <div key={width} className="flex h-16 items-center gap-3">
+        <div key={width} className="flex h-mobile-row items-center gap-3">
           <Skeleton className="size-10 rounded-2xl" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-3.5" style={{ width: width + "%" }} />
@@ -23,7 +23,7 @@ export function ChatsListSkeleton() {
   return (
     <>
       {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} className="flex min-h-16 items-center gap-3 px-3" style={{ opacity: 1 - i * 0.1 }}>
+        <div key={i} className="flex h-mobile-row items-center gap-3 px-3" style={{ opacity: 1 - i * 0.1 }}>
           <Skeleton className="size-10 rounded-2xl" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-3.5 w-2/3" />

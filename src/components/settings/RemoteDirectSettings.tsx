@@ -169,7 +169,7 @@ export function RemoteDirectSettings() {
               inputMode="numeric"
               value={port}
               onChange={(event) => setPort(event.target.value.replace(/\D/g, '').slice(0, 5))}
-              className="h-8 w-24 border-border/50 font-mono"
+              className="h-8 w-24 font-mono"
             />
             <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={update.isPending || !portValid || portValue === data.port}>
               {update.isPending && update.variables?.port !== undefined && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -207,7 +207,7 @@ export function RemoteDirectSettings() {
                       { id: 'settings.remote.direct.modeLabel', defaultMessage: 'How to reach {name}' },
                       { name: labelOf(peer.nodeId) },
                     )}
-                    className="h-7 w-[124px] shrink-0 text-xs shadow-none"
+                    className="h-7 w-[124px] shrink-0 text-xs"
                   >
                     <SelectValue />
                   </SelectTrigger>

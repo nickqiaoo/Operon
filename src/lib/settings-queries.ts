@@ -32,7 +32,6 @@ export const settingsKeys = {
   /** `<cli> --version` for one adapter; `resolvedPath` re-probes after the binary moves. */
   cliVersion: (adapterId: string, resolvedPath: string) =>
     ['settings', 'cli-paths', 'version', adapterId, resolvedPath] as const,
-  specRoles: () => ['settings', 'spec-roles'] as const,
   /** The home directory of the machine the server runs on — agent config files live under it. */
   homePath: () => ['settings', 'home-path'] as const,
   /** One agent config file under the home directory (`~/.claude/settings.json`, `~/.codex/config.toml`…). */
@@ -194,15 +193,6 @@ export function useDiffPreviewConfig() {
   return useQuery({
     queryKey: settingsKeys.diffPreview(),
     queryFn: () => api.diffPreviewGetConfig(),
-  })
-}
-
-/** Default seats for spec roles, plus the providers that can fill them. */
-export function useSpecRoleSettings() {
-  const api = useChatApi()
-  return useQuery({
-    queryKey: settingsKeys.specRoles(),
-    queryFn: () => api.specGetRoleSettings(),
   })
 }
 

@@ -1,5 +1,5 @@
-import { providerLogoSrc } from '@/lib/provider-logos';
-import endpointLogo from '@/assets/logos/endpoint.svg';
+import { LogoImage } from '@/components/icons/LogoImage';
+import { endpointLogo, providerLogo } from '@/lib/provider-logos';
 
 import {
   Command,
@@ -196,12 +196,12 @@ export const ModelSelectorLogo = ({
   className,
   ...props
 }: ModelSelectorLogoProps) => (
-  <img
+  <LogoImage
     {...props}
+    logo={providerLogo(provider) ?? endpointLogo}
     alt={`${provider} logo`}
-    className={cn("size-3 dark:invert", className)}
+    className={cn("size-3", className)}
     height={12}
-    src={providerLogoSrc(provider) ?? endpointLogo}
     width={12}
   />
 );

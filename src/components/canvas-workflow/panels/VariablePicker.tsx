@@ -85,7 +85,7 @@ export function VariablePicker({
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-[320px] p-0 border border-border/50 bg-popover shadow-float"
+        className="w-[320px] p-0"
         // Radix would hand focus back to the {x} button; the caller re-focuses
         // the field so the user can keep typing after inserting a variable.
         onCloseAutoFocus={(event) => event.preventDefault()}

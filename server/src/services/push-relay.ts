@@ -19,7 +19,6 @@ import { brokerUsable } from './direct-link.js'
 
 export interface PushMessage {
   icon?: import('../../../shared/notification-sender.js').NotificationIcon
-  /** Action requests and proactive assistant messages can reach a phone. */
   severity: NotificationSeverity
   /** The inbox row's coalescing key ('chat:42'); the broker reuses it as the
    *  APNs collapse-id so repeats replace the banner instead of stacking. */
@@ -48,15 +47,12 @@ const PUSH_MIN_INTERVAL_MS = 60_000
 
 const lastPushBySource = new Map<string, number>()
 
-// Proactive messages stay informational. The source checks visibility and quiet hours.
-const PUSHED_INFO_KINDS: ReadonlySet<string> = new Set(['assistant_message', 'bot_message'])
+// These stay informational in Focus. Callers check visibility and quiet hours.
+const PUSHED_INFO_KINDS: ReadonlySet<string> = new Set(['chat_complete', 'assistant_message', 'bot_message'])
 
 /**
- * While the user is at the desktop, a push is held instead of sent: the
- * approval is already on the screen in front of them. It is re-checked on this
- * cadence and goes out once they step away — or is dropped once they deal with
- * it. Presence itself carries the "stepped away" delay (see the desktop probe's
- * idle threshold), so this only needs to be fine enough not to add much to it.
+ * Recheck held notifications until the user steps away or handles them.
+ * The desktop presence probe already accounts for the idle threshold.
  */
 const DEFERRED_RECHECK_MS = 30_000
 
@@ -68,9 +64,6 @@ const deferredBySource = new Map<string, ReturnType<typeof setTimeout>>()
 
 /**
  * Deliver to the user's phones, if this is worth interrupting them for.
- *
- * Routine turn completions stay in the inbox. Forward actions and selected
- * proactive messages even if there is no client connected.
  *
  * `stillPending` reports whether the event still needs the user (inbox row
  * unread, approval unanswered). It is consulted only when the push was held
@@ -133,13 +126,16 @@ function sendPush(message: PushMessage): void {
   if (!cfg.nodeToken) return
 
   const now = Date.now()
-  const last = lastPushBySource.get(message.sourceKey)
+  // A reply must never throttle a subsequent approval in the same chat.
+  const isReply = message.kind === 'chat_complete'
+  const throttleKey = isReply ? `reply:${message.sourceKey}` : message.sourceKey
+  const last = lastPushBySource.get(throttleKey)
   if (last !== undefined && now - last < PUSH_MIN_INTERVAL_MS) {
     logPush('skipped, throttled', message)
     return
   }
   pruneThrottleMap(now)
-  lastPushBySource.set(message.sourceKey, now)
+  lastPushBySource.set(throttleKey, now)
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), PUSH_TIMEOUT_MS)
@@ -150,7 +146,9 @@ function sendPush(message: PushMessage): void {
       'content-type': 'application/json',
       authorization: `Bearer ${cfg.nodeToken}`,
     },
-    body: JSON.stringify(message),
+    // Push alerts pass through the broker outside the encrypted chat channel.
+    // Keep the deep link, but leave the chat title and reply preview in Focus.
+    body: JSON.stringify(isReply ? { ...message, title: 'Operon', body: 'Your agent replied.' } : message),
     signal: controller.signal,
   })
     .catch(() => {

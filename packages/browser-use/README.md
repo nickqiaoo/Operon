@@ -10,7 +10,7 @@
 
 Browser control for operon: driving the in-app browser, or the user's own Chrome.
 
-It sits alongside `@operon/computer-use` and reuses its operonrepl runtime,
+It sits alongside `@operon/computer-use` and reuses its operon_cua_repl runtime,
 nativePipe, framing and MCP adapter, supplying only the SDK and the backend.
 Framework-agnostic: confirmation goes through `nodeRepl.createElicitation` and the
 host decides how to present it, with no dependency on any agent framework.
@@ -25,6 +25,8 @@ JsonRpcPeer.ts      JSON-RPC over one connection: unframe, dispatch, frame the
 IabBackend.ts       Socket server, getInfo in echo mode, per-session tab
                     ownership. The CDP side is abstracted behind CdpDriver.
 sdk/                The client the model sees
+sdk/ax/             `tab.ax`: the page as numbered elements, and input aimed at them
+turn-end.ts         The host telling every browser that a chat turn is over
 ../../electron/browser-use-driver.ts   The real CdpDriver, and the only place
                                        that touches Electron
 ```
@@ -57,6 +59,7 @@ allowlist.
 | `tab.cua.*`, the screenshot-and-coordinates fallback | real Chrome, mutation-verified |
 | `tab.clipboard` and `browser.user.*` | real Chrome; `user.*` only means anything for the extension |
 | `playwright.waitForEvent("download")` waiting for a terminal state, and `playwright.waitForLoadState` | real Chrome, mutation-verified |
+| `tab.ax`: values, typing, selecting, pasting, dragging, covered elements, shadow roots, nested cross-origin frames, dialogs | real Chrome (`ax-real.test.ts`) |
 | `tab.dom_cua.*`, `tabs.finalize`, `browsers.getForUrl` | real Chrome, mutation-verified |
 | `tabs.content` | extraction in a temporary background tab, closed afterwards |
 | `ContentAPI.export` and `exportGsuite` | DOM export plus explicit-format Google Workspace download |
@@ -66,6 +69,31 @@ allowlist.
 
 The public core API is constrained jointly by `documentation.test.ts`,
 `sdk-shape.test.ts` and the real-Chrome suites.
+
+## `tab.ax`: a page as numbered elements
+
+The main way a model reads and operates a page. `cua`'s browser tabs forward to it.
+
+- `capture.ts` reads `Accessibility.getFullAXTree` and `DOMSnapshot.captureSnapshot` of
+  every frame, in whichever process it renders, into one tree.
+- `tree.ts` turns that into rows (`12 button Save`), and into what changed since the last
+  reading. A number stays with its DOM node and is never given to another. A small page,
+  a large change or a new document is shown whole.
+- `page-functions.ts` finds where an element can be clicked, and says what covers it when
+  nothing can.
+- `input.ts` sends the mouse and keyboard events. Pasting never touches the system clipboard.
+- Passwords, one-time codes and card fields read as `<redacted>`.
+
+A tab of an MCP App has no `tab.ax` and is still read by `domSnapshot()`.
+
+## The end of a turn
+
+When a chat turn ends, the host sends `turnEnded` to every browser (`turn-end.ts`). Each
+closes the tabs the agent opened in it, except those marked with `tab.markDeliverable()`
+(left to the user) or `tab.markHandoff()` (kept for the next turn). Tabs the user opened
+are only released. A backend ignores a turn that is not the last one it was used in, so a
+late report cannot close the tabs of the turn after it. `tabs.finalize` still works but is
+no longer documented to the model where tabs can be marked.
 
 ## Running the tests, and diagnosing cascading timeouts
 
@@ -102,8 +130,9 @@ dialog having just been dismissed by `Page.handleJavaScriptDialog`. The first ke
 burst after a dialog reliably stalls for about 10 seconds, which is why the dialog
 tests are pinned to the end of the file. Do not move them.
 
-Test infrastructure worth keeping: the three files that spawn a real Chrome
-(`sdk-locator-real`, `playwright-injected`, `switchover.e2e`) exclude each other
+Test infrastructure worth keeping: the files that spawn a real Chrome
+(`ax-real`, `sdk-locator-real`, `playwright-injected`, `sdk-inject-navigation`,
+`switchover.e2e`) exclude each other
 through the cross-process mutex in `chrome-e2e-lock.ts`; all of them use
 `--remote-debugging-port=0` with `DevToolsActivePort`, which makes them immune to
 colliding with a leaked instance (a fixed random port once hit a leaked Chrome and
@@ -114,7 +143,7 @@ backstop and waits for Chrome to actually exit.
 
 ```
 Browser own: [browserId, capabilities, tabs, user]
-Tab     own: [id, playwright, dom_cua, cua, content, clipboard, dev, capabilities]
+Tab     own: [id, ax, playwright, dom_cua, cua, content, clipboard, dev, capabilities]
 ```
 
 No internal fields. Not `conn` (the raw transport), not injection state, not `cdp`
@@ -212,7 +241,7 @@ new IabBackend({ driver, sessionId }) // pinned to one session (rarely needed)
 ## Architecture
 
 ```
-model -> operonrepl (the kernel from @operon/computer-use) -> import the browser client
+model -> operon_cua_repl (the kernel from @operon/computer-use) -> import the browser client
   -> agent.browsers.get("iab" | "extension")
   -> tab.playwright.* / tab.cua.*
   -> nodeRepl.nativePipe -> readdir /tmp/operon-browser-use/ -> connect to each

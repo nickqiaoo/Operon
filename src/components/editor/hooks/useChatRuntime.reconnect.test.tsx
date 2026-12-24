@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from 'react'
+import type { UIMessage } from 'ai'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useChatRuntime } from './useChatRuntime'
 
-const chatApi = { chatHistoryGet: vi.fn(async () => ({ messages: [] })) }
+const chatApi = { chatHistoryGet: vi.fn(async (): Promise<{ messages: UIMessage[] }> => ({ messages: [] })) }
 const backend = {
   nodeId: undefined,
   authHeaders: () => ({}),
@@ -19,7 +20,7 @@ vi.mock('@/lib/chat-status-events', () => ({ subscribeChatTurnStatus: () => () =
 vi.mock('@/stores/editor-store', () => ({ useEditorStore: { getState: () => ({ tabs: [] }) } }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
 vi.mock('@/lib/turn-settings-saves', () => ({ turnSettingsSaved: async () => {} }))
-vi.mock('./useChatHistory', () => ({ normalizeHistoryMessages: async () => [] }))
+vi.mock('./useChatHistory', () => ({ normalizeHistoryMessages: async (messages: UIMessage[]) => messages }))
 
 type Runtime = ReturnType<typeof useChatRuntime>
 
@@ -31,10 +32,11 @@ let visibility: DocumentVisibilityState = 'visible'
 let streamAnswers: Array<'fail' | 'empty' | 'hang'> = []
 const fetchMock = vi.fn<typeof fetch>()
 
-function Probe() {
+function Probe({ refreshOnForeground = false } = {}) {
   runtime = useChatRuntime({
     chatId: 'tab-1',
     dbChatId: 42,
+    refreshOnForeground,
     model: 'm',
     currentMode: 'default',
     currentServiceTier: '',
@@ -66,6 +68,7 @@ beforeEach(async () => {
   visibility = 'visible'
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility })
   streamAnswers = []
+  chatApi.chatHistoryGet.mockReset().mockResolvedValue({ messages: [] })
   fetchMock.mockImplementation(async (input, init) => {
     if (!String(input).includes('/ai/chat/stream/')) throw new TypeError('Load failed')
     const answer = streamAnswers[streamCalls() - 1] ?? 'fail'
@@ -92,6 +95,116 @@ afterEach(async () => {
   vi.restoreAllMocks()
   fetchMock.mockReset()
   vi.useRealTimers()
+})
+
+const reply = (id: string, text = id): UIMessage => ({ id, role: 'assistant', parts: [{ type: 'text', text }] })
+
+async function comeBack(ms = 60_000) {
+  visibility = 'hidden'
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  await advance(ms)
+  visibility = 'visible'
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(100)
+  })
+}
+
+function stream(text: string, done: boolean) {
+  const chunks = [
+    { type: 'start', messageId: 'answer' },
+    { type: 'text-start', id: 't' },
+    { type: 'text-delta', id: 't', delta: text },
+  ]
+  return new Response(new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(chunk) + '\n\n'))
+      if (done) controller.close()
+    },
+  }), { headers: { 'X-Turn-Id': 'turn', 'X-Message-Id': 'answer' } })
+}
+
+describe('visible mobile chat on return from the background', () => {
+  beforeEach(async () => {
+    await act(async () => root.render(<Probe refreshOnForeground />))
+    runtime.onHistoryLoaded()
+  })
+
+  it('catches up an idle chat without losing older pages or opening a stream', async () => {
+    await act(async () => runtime.setMessages([reply('older'), reply('anchor')]))
+    await comeBack(500)
+    expect(chatApi.chatHistoryGet).not.toHaveBeenCalled()
+    chatApi.chatHistoryGet.mockResolvedValueOnce({ messages: [reply('anchor'), reply('new')] })
+    await comeBack()
+    expect(chatApi.chatHistoryGet).toHaveBeenCalledOnce()
+    expect(runtime.messages.map(m => m.id)).toEqual(['older', 'anchor', 'new'])
+    expect(fetchMock).not.toHaveBeenCalled()
+    await act(async () => root.render(<Probe />))
+    await comeBack()
+    expect(chatApi.chatHistoryGet).toHaveBeenCalledOnce()
+  })
+
+  it('ignores an old history response if the user sends a new prompt meanwhile', async () => {
+    let finish!: (value: { messages: UIMessage[] }) => void
+    chatApi.chatHistoryGet.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await comeBack()
+    expect(chatApi.chatHistoryGet).toHaveBeenCalledOnce()
+    fetchMock.mockResolvedValueOnce(stream('latest', true))
+    await act(async () => { await runtime.sendMessage({ text: 'new prompt' }) })
+    finish({ messages: [reply('old')] })
+    await advance(100)
+    expect(runtime.messages.map(m => m.role)).toEqual(['user', 'assistant'])
+    expect(runtime.messages.at(-1)?.id).toBe('answer')
+  })
+
+  it('keeps the chat busy while replacing the reader, and recovers from a dropped connection', async () => {
+    fetchMock.mockResolvedValueOnce(stream('partial', false))
+    await act(async () => {
+      void runtime.sendMessage({ text: 'hello' })
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    streamAnswers = ['hang', 'empty']
+    await comeBack()
+    expect(runtime.isGenerating).toBe(true)
+    await advance(15_000)
+    expect(runtime.reconnecting).toBe(true)
+    await advance(600)
+    expect(streamCalls()).toBe(2)
+    expect(runtime.isGenerating).toBe(false)
+    expect(runtime.status).toBe('ready')
+  })
+
+  it('still retries a known network drop even after a brief switch away', async () => {
+    visibility = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await dropStream()
+    streamAnswers = ['empty']
+    await comeBack(500)
+    expect(streamCalls()).toBe(1)
+    expect(runtime.status).toBe('ready')
+  })
+
+  it.each([true, false])('replaces a silently stalled stream without resending the prompt (finished: %s)', async finished => {
+    fetchMock.mockResolvedValueOnce(stream('partial', false))
+    await act(async () => {
+      void runtime.sendMessage({ text: 'hello' })
+      await vi.advanceTimersByTimeAsync(100)
+    })
+    expect(runtime.status).toBe('streaming')
+    const prompt = runtime.messages[0]
+    if (finished) {
+      streamAnswers = ['empty']
+      chatApi.chatHistoryGet.mockResolvedValueOnce({ messages: [prompt, reply('answer', 'complete')] })
+    } else {
+      fetchMock.mockResolvedValueOnce(stream('complete', true))
+    }
+    await comeBack()
+    expect(streamCalls()).toBe(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(runtime.status).toBe('ready')
+    expect(runtime.messages.map(m => m.id)).toEqual([prompt.id, 'answer'])
+    expect(runtime.messages.at(-1)?.parts[0]).toMatchObject({ text: 'complete' })
+  })
 })
 
 describe('useChatRuntime reconnect after a dropped stream', () => {

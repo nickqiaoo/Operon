@@ -9,12 +9,13 @@ import type { SshEnvironmentRef } from '../../../shared/ssh-environment.js'
 import { getOperonHarness, loadedOperonSession } from '../services/operon-runtime/index.js'
 import { linkMessageImages } from '../services/chat-images.js'
 import { getSshEnvironment } from '../services/ssh-environments.js'
+import { forgetComputerUseChatApprovals } from '../services/computer-use-config.js'
 
 async function sshEnvironmentForHistory(ref: SshEnvironmentRef | undefined, sessionId: string | undefined) {
   if (!ref) return undefined
   if (sessionId) {
     const cwd = loadedOperonSession(sessionId)?.workDir
-      ?? (await getOperonHarness().then(harness => harness.getSessionSummary(sessionId)).catch(() => undefined))?.workDir
+      ?? (await getOperonHarness().then(harness => harness.sessions.summary(sessionId)).catch(() => undefined))?.workDir
     if (cwd) return { ...ref, cwd }
   }
   if (ref.cwd) return ref
@@ -268,6 +269,7 @@ export function chatHistoryRoutes(storage: ChatStorageAdapter & Partial<Pick<Pro
     if (storage.getChatMeta(chatId)?.metadata?.externalAgent?.operationId &&
       (isChatTurnBusy(chatId) || listPendingApprovals(chatId).length)) return c.json({ error: 'chat_busy' }, 409)
     const result = service.clearChat(chatId)
+    forgetComputerUseChatApprovals(chatId)
     return c.json({ success: result })
   })
 

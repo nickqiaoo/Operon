@@ -162,6 +162,11 @@ export const persistInjectedUserMessage = (
   return result ? { success: true } : { success: false, error: 'Chat history not found' }
 }
 
+/** Drop a steer that was taken back before the agent read it: it is not part of the conversation. */
+export const removeInjectedUserMessage = (chatId: number, messageId: string): void => {
+  if (chatId > 0) getChatHistoryService()?.deleteMessage(chatId, messageId)
+}
+
 /**
  * A part that will not change again in this turn. Once one is stored it is not
  * written again: a long reply is mostly finished tool calls, and rewriting them

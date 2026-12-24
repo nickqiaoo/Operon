@@ -1018,6 +1018,7 @@ const TASK_KIND_LABEL: Record<OperonBackgroundTaskDTO['kind'], string> = {
   question: 'Question',
   workflow: 'Workflow',
   code: 'RunCode',
+  mcp: 'MCP tool',
 }
 
 const TASK_STATE: Record<OperonBackgroundTaskDTO['status'], RowState> = {
@@ -1434,13 +1435,13 @@ function CronSection({ chatId, res }: { chatId: number; res: Resource<{ tasks: O
               value={cron}
               onChange={(e) => setCron(e.target.value)}
               placeholder={intl.formatMessage({ id: 'editor.session.cronPlaceholder', defaultMessage: 'Cron, e.g. 0 9 * * *' })}
-              className="h-7 border-border/50 text-xs"
+              className="h-7 px-2.5 text-xs md:text-xs"
             />
             <Input
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={intl.formatMessage({ id: 'editor.session.promptPlaceholder', defaultMessage: 'Prompt to run' })}
-              className="h-7 border-border/50 text-xs"
+              className="h-7 px-2.5 text-xs md:text-xs"
             />
             <div className="flex items-center gap-2">
               <Button size="sm" variant="secondary" className="h-7 gap-1.5 text-xs" onClick={create} disabled={busy || !cron.trim() || !prompt.trim()}>

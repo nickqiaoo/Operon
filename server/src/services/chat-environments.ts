@@ -29,9 +29,10 @@ export function guardEnvironmentChange(chatId: number) {
   if (changing.has(chatId)) throw new Error('The execution environments are being updated. Try again shortly.')
 }
 
+const runtime = () => import('./operon-runtime/index.js')
+
 async function harness() {
-  const { getOperonHarness } = await import('./operon-runtime/index.js')
-  return getOperonHarness()
+  return (await runtime()).getOperonHarness()
 }
 
 /** The chat's additional environments: its session's declaration, else the ones still to declare. */
@@ -44,7 +45,7 @@ export async function chatEnvironments(chat: ChatRow | undefined): Promise<Decla
 /** `chatEnvironments` with the live connection state, when the session is loaded. */
 export async function listChatEnvironments(chat: ChatRow | undefined): Promise<ChatEnvironment[]> {
   const environments = await chatEnvironments(chat)
-  const session = chat?.sessionId ? (await harness()).getSession(chat.sessionId) : undefined
+  const session = chat?.sessionId ? (await harness()).sessions.get(chat.sessionId) : undefined
   if (!session) return environments
   return environments.map(env => ({ ...env, connected: session.core.environments.get(env.target)?.available ?? false }))
 }
@@ -95,7 +96,7 @@ export async function changeChatEnvironment(
     }
 
     const host = await harness()
-    const session = host.getSession(chat.sessionId) ?? await host.resumeSession(chat.sessionId)
+    const session = await (await runtime()).resumeOperonSession(chat.sessionId)
     const declared = declaredEnvironments(await host.readEnvironmentDeclaration(chat.sessionId))
     const current = declared.find(env => env.id === id)
     if (!add) {

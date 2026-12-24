@@ -9,7 +9,7 @@
  * means turning the feature off leaves no registration behind in the user's
  * Chrome profile that could launch operon.
  *
- * The real capability gate is still the MCP: with operonrepl unmounted there is
+ * The real capability gate is still the MCP: with operon_cua_repl unmounted there is
  * no `js` tool, the model cannot execute JavaScript at all, and so cannot
  * bootstrap a browser client (see the OR in mcp-config.ts). The skill only
  * decides whether it is told about any of this.
@@ -109,7 +109,7 @@ export function chromeUseRoutes() {
    *    now on" changes nothing for copies already written.
    *  - The native host is a manifest plus wrapper inside Chrome's config
    *    directory: installed when on, removed cleanly when off.
-   *  - The MCP needs nothing here. operonrepl is shared by three features and
+   *  - The MCP needs nothing here. operon_cua_repl is shared by three features and
    *    mounted on an OR in `mcp-config.ts`.
    *
    * Kernels for sessions already running are long-lived, which is exactly how

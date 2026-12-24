@@ -330,7 +330,7 @@ function openStepIfNeeded(state: StreamState): RuntimeStreamPart[] {
   }]
 }
 
-function closeOpenContent(state: StreamState): RuntimeStreamPart[] {
+export function closeOpenContent(state: StreamState): RuntimeStreamPart[] {
   const parts: RuntimeStreamPart[] = []
   if (state.textStarted && state.textPartId) {
     parts.push({ type: 'text-end', id: state.textPartId })

@@ -1,21 +1,13 @@
-import { useEffect } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ChevronRight } from 'lucide-react'
 import { SpecIcon } from '@/components/icons/SpecIcon'
 import { useEditorStore } from '@/stores/editor-store'
 import { requestOpenTask } from '@/lib/task-navigation'
-import { noteChatSpecShown } from '@/lib/spec-queries'
-import { useChatDbId } from '@/components/editor/components/chat-db-id-context'
 import { SpecStageBadge, useSpecView } from './spec-shared'
 
 /**
  * Where a `spec_start` call sits in the transcript: one line that says a spec
- * started here, and opens it.
- *
- * It used to carry the whole spec — agents, gates, buttons — but a conversation
- * keeps going below it, and the buttons scrolled away just when they were
- * wanted. Those live in the bar above the composer now (`SpecChatBar`); this
- * line is the record, and tells the bar a spec is there.
+ * started here, and opens its record. The workflow itself is retired.
  */
 export function SpecChatCard({ taskId, taskNumber, title, projectId: ownProjectId }: {
   taskId: number
@@ -28,11 +20,6 @@ export function SpecChatCard({ taskId, taskNumber, title, projectId: ownProjectI
   const projectId = ownProjectId ?? currentProjectId
   const { spec } = useSpecView(taskId)
   const intl = useIntl()
-
-  const chatId = useChatDbId()
-  useEffect(() => {
-    if (chatId != null && chatId > 0) noteChatSpecShown(chatId, taskId)
-  }, [chatId, taskId])
 
   return (
     <button

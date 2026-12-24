@@ -103,6 +103,11 @@ export function takePendingInjection(session: HarnessSession, steerId: string): 
   return entry
 }
 
+/** What the session was sent and has not read yet, oldest first, by framework steer id. */
+export function listPendingInjections(session: HarnessSession): Array<[steerId: string, entry: PendingInjection]> {
+  return [...(pendingInjections.get(session) ?? [])]
+}
+
 export function clearPendingInjections(session: HarnessSession): void {
   pendingInjections.delete(session)
 }
@@ -203,6 +208,8 @@ export function observeSession(session: HarnessSession, options: ObserveOptions 
   }
 
   const unsubscribe = session.onEvent((event: AgentEvent) => {
+    // Dropped by a stop: it must not be taken for a message still waiting to be read.
+    if (event.type === 'steer.discarded') deletePendingInjection(session, event.steerId)
     if (driven.has(session.id)) return
     const type = event.type as string
     if (type === 'turn.started' && event.address === 'main') {

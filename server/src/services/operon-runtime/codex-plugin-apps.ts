@@ -1,4 +1,5 @@
 import { builtinConfig } from './builtin-canvas.js'
+import { creatorConfig } from './builtin-creator.js'
 import { builtinOpenArtifactsConfig } from './builtin-open-artifacts.js'
 import { pluginLaunchConfig } from './plugin-launch.js'
 import type { McpServerConfig } from 'operon-agents'
@@ -257,14 +258,13 @@ export class OperonPluginManager extends PluginManager {
     if (declared !== undefined) {
       const enabled = record.capabilities?.mcpServers?.[server]?.enabled ?? declared.enabled !== false
       if (!enabled) return undefined
+      const config = [builtinConfig, builtinOpenArtifactsConfig, creatorConfig].reduce(
+        (current, configure) => configure(key, record.root, server, current),
+        declared,
+      )
       return {
         runtimeName: runtimeName(key, server),
-        config: pluginLaunchConfig(
-          builtinOpenArtifactsConfig(key, record.root, server, builtinConfig(key, record.root, server, declared)),
-          record.root,
-          process.execPath,
-          !!process.versions.electron,
-        ),
+        config: pluginLaunchConfig(config, record.root, process.execPath, !!process.versions.electron),
       }
     }
     const config = this.appRuntime.get(key)?.dynamicMcpServers[server]?.config

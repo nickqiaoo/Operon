@@ -1,3 +1,4 @@
+import { offerDetach, withdrawDetachOffer } from './detach-offers.js'
 import { record } from '../../../../shared/mcp-apps.js'
 import { randomUUID } from 'node:crypto'
 import { LocalEnvironment, type HarnessSession, type ApprovalRequest, type AgentEvent, type QuestionRequest, type Usage } from 'operon-agents'
@@ -237,7 +238,9 @@ export class OperonStreamMapper {
         break
 
       case 'tool.detachable':
-        if (this.programCalls.has(event.toolCallId) || this.detachable.has(event.toolCallId)) break
+        if (this.programCalls.has(event.toolCallId)) break
+        if (this.session) offerDetach(this.session, event.toolCallId, event.executionId)
+        if (this.detachable.has(event.toolCallId)) break
         this.detachable.add(event.toolCallId)
         this.pushDetachable(push)
         break
@@ -445,6 +448,7 @@ export class OperonStreamMapper {
           push({ type: 'message-metadata', metadata: { reviewing: [] } })
         }
         if (this.detachable.size > 0) {
+          if (this.session) for (const id of this.detachable) withdrawDetachOffer(this.session, id)
           this.detachable.clear()
           this.pushDetachable(push)
         }
@@ -479,7 +483,9 @@ export class OperonStreamMapper {
   }
 
   private endDetachable(push: (part: RuntimeStreamPart) => void, toolCallId: string): void {
-    if (this.detachable.delete(toolCallId)) this.pushDetachable(push)
+    if (!this.detachable.delete(toolCallId)) return
+    if (this.session) withdrawDetachOffer(this.session, toolCallId)
+    this.pushDetachable(push)
   }
 
   private pushDetachable(push: (part: RuntimeStreamPart) => void): void {

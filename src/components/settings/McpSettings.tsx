@@ -18,6 +18,8 @@ import { Plus, Trash2, ChevronDown, ChevronUp, Save, Loader2, ChevronRight, Shie
 import { SettingsSection } from "./SettingsSection"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
+import { Textarea } from "@/components/ui/textarea"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 type McpType = 'stdio' | 'http' | 'sse'
 
@@ -211,15 +213,16 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
 
   return (
     <div className="space-y-3 py-3">
-      <div className="space-y-1">
-        <label className="text-xs font-medium text-muted-foreground">
+      <div className="space-y-1.5">
+        <label className={FIELD_LABEL}>
           <FormattedMessage id="settings.mcp.serverName.label" defaultMessage="Server name" />
         </label>
         <Input
           value={form.name}
           onChange={e => set({ name: e.target.value })}
           placeholder={intl.formatMessage({ id: "settings.mcp.serverName.placeholder", defaultMessage: "my-server" })}
-          className={cn("h-8 text-sm", nameConflict && "border-destructive/60")}
+          aria-invalid={nameConflict}
+          className="h-8"
         />
         {nameConflict && (
           <p className="text-xs text-destructive">
@@ -228,8 +231,8 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
         )}
       </div>
 
-      <div className="space-y-1">
-        <label className="text-xs font-medium text-muted-foreground">
+      <div className="space-y-1.5">
+        <label className={FIELD_LABEL}>
           <FormattedMessage id="settings.mcp.type.label" defaultMessage="Type" />
         </label>
         <div className="flex gap-1 p-1 bg-muted/30 rounded-lg border border-border/50 w-fit">
@@ -252,28 +255,28 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
 
       {form.type === 'stdio' ? (
         <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-muted-foreground">
+          <div className="space-y-1.5">
+            <label className={FIELD_LABEL}>
               <FormattedMessage id="settings.mcp.command.label" defaultMessage="Command" />
             </label>
             <Input
               value={form.command}
               onChange={e => set({ command: e.target.value })}
               placeholder="npx"
-              className="h-8 text-sm font-mono"
+              className="h-8 font-mono"
             />
           </div>
         </div>
       ) : (
-        <div className="space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">
+        <div className="space-y-1.5">
+          <label className={FIELD_LABEL}>
             <FormattedMessage id="settings.mcp.url.label" defaultMessage="URL" />
           </label>
           <Input
             value={form.url}
             onChange={e => set({ url: e.target.value })}
             placeholder={form.type === 'http' ? 'http://localhost:3000/mcp' : 'http://localhost:3000/sse'}
-            className="h-8 text-sm font-mono"
+            className="h-8 font-mono"
           />
         </div>
       )}
@@ -290,42 +293,42 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
         <div className="space-y-3 pt-1">
           {form.type === 'stdio' && (
             <>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className={FIELD_LABEL}>
                   <FormattedMessage id="settings.mcp.args.label" defaultMessage="Args (space-separated)" />
                 </label>
                 <Input
                   value={form.args}
                   onChange={e => set({ args: e.target.value })}
                   placeholder="-y @modelcontextprotocol/server-filesystem /path"
-                  className="h-8 text-sm font-mono"
+                  className="h-8 font-mono"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className={FIELD_LABEL}>
                   <FormattedMessage id="settings.mcp.env.label" defaultMessage="Env (one KEY=VALUE per line)" />
                 </label>
-                <textarea
+                <Textarea
                   value={form.env}
                   onChange={e => set({ env: e.target.value })}
                   placeholder={"API_KEY=abc123\nDEBUG=true"}
                   rows={3}
-                  className="w-full rounded-md border border-border/50 bg-background px-3 py-2 text-xs font-mono resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                  className="font-mono"
                 />
               </div>
             </>
           )}
           {(form.type === 'http' || form.type === 'sse') && (
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">
+            <div className="space-y-1.5">
+              <label className={FIELD_LABEL}>
                 <FormattedMessage id="settings.mcp.headers.label" defaultMessage="Headers (one KEY=VALUE per line)" />
               </label>
-              <textarea
+              <Textarea
                 value={form.headers}
                 onChange={e => set({ headers: e.target.value })}
                 placeholder={"Authorization=Bearer token\nX-Api-Key=key"}
                 rows={3}
-                className="w-full rounded-md border border-border/50 bg-background px-3 py-2 text-xs font-mono resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                className="font-mono"
               />
             </div>
           )}
@@ -333,10 +336,10 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
       )}
 
       <div className="flex justify-end gap-2 pt-1">
-        <Button variant="ghost" size="sm" className="h-7" onClick={onCancel}>
+        <Button variant="ghost" size="sm" className="h-8" onClick={onCancel}>
           <FormattedMessage id="settings.mcp.cancel" defaultMessage="Cancel" />
         </Button>
-        <Button size="sm" variant="secondary" className="h-7" disabled={!valid} onClick={() => onSave(form)}>
+        <Button size="sm" variant="secondary" className="h-8" disabled={!valid} onClick={() => onSave(form)}>
           <FormattedMessage id="settings.mcp.save" defaultMessage="Save" />
         </Button>
       </div>

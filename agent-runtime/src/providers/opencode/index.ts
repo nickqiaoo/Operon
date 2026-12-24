@@ -89,6 +89,8 @@ export class OpencodeRuntimeProvider
         injection: true,
         steer: true,
         followup: true,
+        steerWithdraw: true,
+        steerSendNow: true,
         sessionResume: true,
         sideChat: true,
         dynamicSwitch: true,

@@ -3,9 +3,8 @@ import { ProjectThreads } from '@/components/logical-project/project-thread-cont
 import { threadReceipts, isExternalAgentTool } from './ExternalAgentRenderer';
 import { useContext, useState, type ReactNode } from 'react';
 import { FormattedMessage, useIntl } from 'react-intl';
-import { FIELD_SELECT } from '@/components/ui/form-styles';
 import { BotAvatar } from '@/components/icons/BotAvatar';
-import { Check, FolderGit2, Loader2, Lock, UsersRound } from 'lucide-react';
+import { Check, FolderGit2, Loader2, Lock, Shield, UsersRound } from 'lucide-react';
 import type { DispatchConfirmInput, DispatchConfirmRow } from '@shared/coordinators';
 import { Tool, ToolContent, ToolLine, ToolOutput, toolTraceStatus } from '@/components/ai-elements/tool';
 import { ProviderIcon } from '@/components/icons/ProviderLabel';
@@ -22,6 +21,7 @@ import {
   effortsFor,
   initialChoice,
   isLocked,
+  modesFor,
   rowProblem,
   type RowChoice,
 } from './dispatch-confirm';
@@ -226,6 +226,7 @@ function DispatchRow({ row, input, choice, disabled, onChange }: {
   const provider = input.providers.find((p) => p.providerId === choice.providerId);
   const models = provider?.models ?? [];
   const efforts = effortsFor(provider, choice.model);
+  const { modes, modeId } = modesFor(provider, choice.model, choice.modeId);
   const problem = rowProblem(row, choice, input);
   const lockedLabel = intl.formatMessage({ id: 'dispatch.confirm.locked', defaultMessage: 'Locked' });
   const runnerValue = choice.executor === 'bot' && choice.botId != null ? `bot:${choice.botId}` : AGENT;
@@ -260,13 +261,13 @@ function DispatchRow({ row, input, choice, disabled, onChange }: {
         </div>
         {choice.selected && (
           // auto-fit follows the chat column, not the window: one per line when narrow.
-          <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(9rem,100%),1fr))] gap-2">
-            {locked ? null : (
+          <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-2">
+            {locked || input.bots.length === 0 ? null : (
               <Select value={runnerValue} disabled={disabled}
                 onValueChange={(value) => value === AGENT
                   ? onChange({ executor: 'provider', botId: undefined })
                   : onChange({ executor: 'bot', botId: Number(value.slice(4)) })}>
-                <SelectTrigger size="sm" className={FIELD_SELECT} data-testid={`dispatch-runner-${row.operationId}`}
+                <SelectTrigger size="sm" className="w-full min-w-0" data-testid={`dispatch-runner-${row.operationId}`}
                   aria-label={intl.formatMessage({ id: 'dispatch.confirm.runner', defaultMessage: 'Runs with' })}>
                   <SelectValue />
                 </SelectTrigger>
@@ -301,8 +302,8 @@ function DispatchRow({ row, input, choice, disabled, onChange }: {
                   <LockedValue label={lockedLabel}>{provider?.name ?? row.locked.providerId}</LockedValue>
                 ) : (
                   <Select value={choice.providerId ?? ''} disabled={disabled}
-                    onValueChange={(providerId) => onChange({ providerId, model: row.locked.model, effort: row.locked.effort })}>
-                    <SelectTrigger size="sm" className={FIELD_SELECT} data-testid={`dispatch-provider-${row.operationId}`}
+                    onValueChange={(providerId) => onChange({ providerId, model: row.locked.model, effort: row.locked.effort, modeId: undefined })}>
+                    <SelectTrigger size="sm" className="w-full min-w-0" data-testid={`dispatch-provider-${row.operationId}`}
                       aria-label={intl.formatMessage({ id: 'coordinator.agent', defaultMessage: 'Agent' })}>
                       <SelectValue placeholder={intl.formatMessage({ id: 'coordinator.selectAgent', defaultMessage: 'Select agent' })} />
                     </SelectTrigger>
@@ -327,7 +328,7 @@ function DispatchRow({ row, input, choice, disabled, onChange }: {
                       model,
                       effort: row.locked.effort ?? (choice.effort && effortsFor(provider, model).includes(choice.effort) ? choice.effort : undefined),
                     })}>
-                    <SelectTrigger size="sm" className={FIELD_SELECT} data-testid={`dispatch-model-${row.operationId}`}
+                    <SelectTrigger size="sm" className="w-full min-w-0" data-testid={`dispatch-model-${row.operationId}`}
                       aria-label={intl.formatMessage({ id: 'dispatch.confirm.model', defaultMessage: 'Model' })}>
                       <SelectValue placeholder={intl.formatMessage({ id: 'dispatch.confirm.selectModel', defaultMessage: 'Select model' })} />
                     </SelectTrigger>
@@ -343,7 +344,7 @@ function DispatchRow({ row, input, choice, disabled, onChange }: {
                 ) : efforts.length > 0 ? (
                   <Select value={choice.effort ?? ''} disabled={disabled}
                     onValueChange={(effort) => onChange({ effort: effort === DEFAULT_EFFORT ? undefined : effort })}>
-                    <SelectTrigger size="sm" className={FIELD_SELECT} data-testid={`dispatch-effort-${row.operationId}`}
+                    <SelectTrigger size="sm" className="w-full min-w-0" data-testid={`dispatch-effort-${row.operationId}`}
                       aria-label={intl.formatMessage({ id: 'dispatch.confirm.effort', defaultMessage: 'Effort' })}>
                       <SelectValue placeholder={intl.formatMessage({ id: 'dispatch.confirm.effortDefault', defaultMessage: "Model's default effort" })} />
                     </SelectTrigger>
@@ -357,6 +358,18 @@ function DispatchRow({ row, input, choice, disabled, onChange }: {
                     </SelectContent>
                   </Select>
                 ) : null}
+                {modeId && (
+                  <Select value={modeId} disabled={disabled} onValueChange={(next) => onChange({ modeId: next })}>
+                    <SelectTrigger size="sm" className="w-full min-w-0" data-testid={`dispatch-mode-${row.operationId}`}
+                      aria-label={intl.formatMessage({ id: 'coordinator.mode', defaultMessage: 'Permission mode' })}>
+                      {/* Nothing beside it says what "Default" or "Auto" is about. */}
+                      <span className="flex min-w-0 items-center gap-2"><Shield className="size-3.5" /><SelectValue /></span>
+                    </SelectTrigger>
+                    <SelectContent position="popper" sideOffset={6}>
+                      {modes.map((mode) => <SelectItem key={mode.id} value={mode.id}>{mode.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
               </>
             )}
           </div>

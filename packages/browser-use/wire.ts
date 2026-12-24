@@ -115,6 +115,9 @@ export interface BrowserCapability {
 export interface BrowserInfo {
   id: string;
   name: string;
+  /** Which of the user's browsers an extension runs in: `"chrome"`, `"edge"`.
+   *  Absent from other backends, and from extensions too old to say. */
+  family?: string;
   type: "iab" | "extension" | "cdp" | "mcpapps";
   capabilities: {
     browser?: BrowserCapability[];

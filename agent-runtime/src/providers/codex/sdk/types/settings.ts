@@ -82,6 +82,8 @@ interface McpServerBase {
   disabledTools?: string[];
   /** `default_tools_approval_mode`: `approve` runs the server's tools without an approval step. */
   defaultToolsApprovalMode?: 'auto' | 'prompt' | 'writes' | 'approve';
+  /** `omit_tools_from`: keep the tools in the request itself, out of code mode and tool search. */
+  omitToolsFrom?: Array<'code_mode' | 'deferred'>;
 }
 
 /**
@@ -162,6 +164,8 @@ export type ToolRequestUserInputHandler = (
 export interface CodexAppServerSettings {
   /** Isolate managed login credentials under this process's CODEX_HOME. */
   fileCredentials?: boolean;
+  /** Extra `-c key=value` overrides (TOML) for the app-server process itself. */
+  cliConfig?: string[];
   codexPath?: string;
   cwd?: string;
   approvalMode?: ApprovalMode;

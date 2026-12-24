@@ -10,6 +10,8 @@ import { settingsKeys, useDiffPreviewConfig } from "@/lib/settings-queries"
 import { openExternalUrl } from "@/lib/open-external"
 import { SettingsSection } from "./SettingsSection"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
+import { Input } from "@/components/ui/input"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 export function DiffPreviewSettings() {
     const api = useChatApi()
@@ -45,8 +47,6 @@ export function DiffPreviewSettings() {
 
     if (configQuery.isLoadingError) return <LoadFailed retry={configQuery.refetch} />
 
-    const inputCn = "w-full px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/50 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40"
-
     return (
         <SettingsSection
             title={<FormattedMessage id="settings.diffPreview.worker" defaultMessage="Diff Worker" />}
@@ -75,25 +75,25 @@ export function DiffPreviewSettings() {
             ) : (
                 <div className="space-y-4">
                     <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-muted-foreground"><FormattedMessage id="settings.diffPreview.workerUrl" defaultMessage="Worker URL" /></label>
-                        <input
+                        <label className={FIELD_LABEL}><FormattedMessage id="settings.diffPreview.workerUrl" defaultMessage="Worker URL" /></label>
+                        <Input
                             type="text"
                             value={workerUrl}
                             onChange={e => setWorkerUrl(e.target.value)}
                             placeholder="https://operon-diff-viewer.your-account.workers.dev"
-                            className={inputCn}
+                            className="h-8 font-mono"
                             spellCheck={false}
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <label className="text-xs font-medium text-muted-foreground"><FormattedMessage id="settings.diffPreview.apiKey" defaultMessage="Worker API Key" /></label>
+                        <label className={FIELD_LABEL}><FormattedMessage id="settings.diffPreview.apiKey" defaultMessage="Worker API Key" /></label>
                         <div className="relative">
-                            <input
+                            <Input
                                 type={showKey ? "text" : "password"}
                                 value={workerApiKey}
                                 onChange={e => setWorkerApiKey(e.target.value)}
                                 placeholder={intl.formatMessage({ id: "settings.diffPreview.apiKeyPlaceholder", defaultMessage: "Secret key for authenticating diff uploads" })}
-                                className={inputCn + " pr-10"}
+                                className="h-8 pr-10 font-mono"
                                 spellCheck={false}
                                 autoComplete="off"
                             />

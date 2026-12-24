@@ -1,3 +1,4 @@
+import { BROWSER_PARTITION } from "@shared/in-app-browser"
 import type { WebviewTag } from "electron"
 import { recordServerVisit } from "./serverHistory"
 import { recordHistoryFavicon, recordHistoryTitle, recordHistoryVisit } from "./browserHistory"
@@ -125,8 +126,6 @@ const formatDesignContext = (design: DesignSubmission | null, anchor: Anchor): s
   return `\n\n**Design change request**\n${parts.join("\n\n")}`
 }
 
-/** All built-in browser tabs share one persistent profile, matching Codex IAB. */
-const BROWSER_PARTITION = "persist:operon-browser"
 // The webview container lives at body level, so its z-index competes directly
 // with the host's body-level portals. It takes the lowest band (see
 // lib/z-index.ts): above the in-tree placeholder it overlays, under every
@@ -166,11 +165,14 @@ export class WebviewInstance {
   readonly instanceId: string
   /**
    * Which conversation's browser this page belongs to (chat id as a string — the
-   * same value operonrepl uses as its `sessionId`). The browser panel switches with
+   * same value operon_cua_repl uses as its `sessionId`). The browser panel switches with
    * the conversation, so every page has an owner; Browser Use reads it to decide
    * which session may see/claim this tab.
    */
   private readonly owner?: string
+  /** Where the main process is about to send a tab that a page opened. The empty
+   *  document it starts with is not a page to show. */
+  private pendingUrl: string | null
   readonly container: HTMLDivElement
   readonly webview: WebviewTag
   private readonly browserUseCursor: HTMLDivElement
@@ -194,16 +196,19 @@ export class WebviewInstance {
     instanceId,
     initialUrl,
     owner,
+    pendingUrl,
   }: {
     instanceId: string
     initialUrl: string
     owner?: string
+    pendingUrl?: string
   }) {
     this.instanceId = instanceId
     this.owner = owner
+    this.pendingUrl = pendingUrl ?? null
     this.state = {
-      url: initialUrl,
-      title: initialUrl,
+      url: pendingUrl ?? initialUrl,
+      title: pendingUrl ?? initialUrl,
       favicon: null,
       canGoBack: false,
       canGoForward: false,
@@ -234,6 +239,9 @@ export class WebviewInstance {
       "partition",
       BROWSER_PARTITION
     )
+    // Without it a link for a new tab does nothing at all. No window ever opens:
+    // the main process answers with a tab (openPageLinksInTabs).
+    this.webview.setAttribute("allowpopups", "")
 
     // Order matters in some Electron versions: attach to live DOM first,
     // wire events second, set src last (so we don't miss the very first
@@ -834,6 +842,8 @@ export class WebviewInstance {
       })
     )
     this.webview.addEventListener("did-navigate", (event) => {
+      if (this.pendingUrl != null && event.url === "about:blank") return
+      this.pendingUrl = null
       this.updateState({
         url: event.url,
         // Another site: drop the old icon until this one reports. Same host

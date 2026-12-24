@@ -2,6 +2,7 @@ import { parseWslPath } from '../../local-cli.js'
 import { claudeLauncher } from './launcher.js'
 import { SessionIdEvents } from '../../session-id.js'
 import type {
+  HookCallback,
   Options,
   PermissionMode,
   PermissionResult,
@@ -30,6 +31,7 @@ import type {
   SessionPatch,
   SessionPatchApplied,
   RuntimeStreamPart,
+  RuntimeToolHook,
   SlashCommandItem,
   TaskControl,
 } from '../../types.js'
@@ -63,6 +65,17 @@ function isAbortError(error: unknown): boolean {
     if (typeof candidate.code === 'string' && candidate.code.toUpperCase() === 'ABORT_ERR') return true
   }
   return false
+}
+
+/** On the SDK's query object but missing from its typings. */
+interface QueuedMessageControls {
+  /** False once the CLI has taken the message in. */
+  cancelAsyncMessage(uuid: string): Promise<boolean>
+  /**
+   * Makes the running turn give way to a queued message: the CLI moves what the turn
+   * waits on to the background, or aborts the turn (an `error_during_execution` result).
+   */
+  sendQueuedNow(uuid: string): Promise<string | undefined>
 }
 
 /**
@@ -133,6 +146,26 @@ function buildQueryOptions(
     systemPrompt: settings.systemPrompt,
     extraArgs: settings.extraArgs,
     canUseTool,
+    hooks: settings.toolHook && toolHooks(settings.toolHook),
+  }
+}
+
+/** Runs beside the user's own hooks, and before the permission prompt. */
+export function toolHooks(hook: RuntimeToolHook): Options['hooks'] {
+  const after: HookCallback = async (input) => {
+    if (input.hook_event_name === 'PostToolUse') hook.after(input.tool_use_id, input.tool_response)
+    else if (input.hook_event_name === 'PostToolUseFailure') hook.after(input.tool_use_id)
+    return {}
+  }
+  return {
+    PreToolUse: [{ hooks: [async (input) => {
+      if (input.hook_event_name === 'PreToolUse') {
+        await hook.before({ id: input.tool_use_id, name: input.tool_name, input: input.tool_input })
+      }
+      return {}
+    }] }],
+    PostToolUse: [{ hooks: [after] }],
+    PostToolUseFailure: [{ hooks: [after] }],
   }
 }
 
@@ -800,6 +833,43 @@ export class ClaudeRuntimeSession implements AgentSession<ClaudeSessionNative> {
 
   async inject(content: string, options?: InjectOptions): Promise<void> {
     await this.steer(content, options)
+  }
+
+  /** The uuid a steer went out with, while the CLI has not read it. */
+  private waitingSteer(id: string): string | undefined {
+    for (const [uuid, pending] of this.pendingInjections) {
+      if (pending.id === id) return uuid
+    }
+    return undefined
+  }
+
+  private queuedMessages(): QueuedMessageControls {
+    return this.liveQuery() as unknown as QueuedMessageControls
+  }
+
+  async withdrawSteer(id: string): Promise<boolean> {
+    const uuid = this.waitingSteer(id)
+    // In `pendingFollowups` the stream is being held open for it: it is on its way in.
+    if (!uuid || this.pendingFollowups.has(uuid)) return false
+    if (!(await this.queuedMessages().cancelAsyncMessage(uuid))) return false
+    this.pendingInjections.delete(uuid)
+    return true
+  }
+
+  async sendSteerNow(id: string): Promise<boolean> {
+    const uuid = this.waitingSteer(id)
+    if (!uuid) return false
+    if (this.pendingFollowups.has(uuid)) return true
+    // The interrupted turn ends with a result of its own. Holding the stream open until
+    // the CLI reads this message keeps its answer in the reply the user is looking at.
+    this.pendingFollowups.add(uuid)
+    try {
+      await this.queuedMessages().sendQueuedNow(uuid)
+    } catch (error) {
+      this.pendingFollowups.delete(uuid)
+      throw error
+    }
+    return true
   }
 
   private async deliverInput(content: AgentInput, options: InjectOptions | undefined, priority: 'next' | 'later'): Promise<void> {

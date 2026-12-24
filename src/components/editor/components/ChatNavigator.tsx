@@ -6,6 +6,7 @@ import { stripContextBlocks, stripSystemReminders } from '@/lib/context-blocks';
 import { cn } from '@/lib/utils';
 import { isSteerUserMessage } from './steer-message';
 import { extractPeerMessage } from '../utils/chatMetadata';
+import { parseThreadMessage, threadMessageOf } from '@shared/thread-message';
 import { isAutomatedUserMessage } from './automated-turn';
 
 /**
@@ -38,7 +39,8 @@ function plainText(message: UIMessage, limit: number): string {
     out += part.text;
     if (out.length >= limit) break;
   }
-  if (message.role === 'user') out = stripContextBlocks(stripSystemReminders(out));
+  if (threadMessageOf(message)) out = parseThreadMessage(out)?.text ?? out;
+  else if (message.role === 'user') out = stripContextBlocks(stripSystemReminders(out));
   return out.replace(/\s+/g, ' ').trim().slice(0, limit);
 }
 
@@ -58,14 +60,15 @@ export function buildChatNavigatorEntries(messages: readonly UIMessage[]): ChatN
       // The rail lists what was asked. A notice nobody typed (a background task settling,
       // a workflow delivering its result) is not a prompt: no row, and the reply it woke
       // is not read into the previous prompt's preview either.
-      if (isAutomatedUserMessage(message) && !extractPeerMessage(message)) {
+      const thread = threadMessageOf(message);
+      const peer = extractPeerMessage(message) ?? (thread && { from: thread.title });
+      if (isAutomatedUserMessage(message) && !peer) {
         current = undefined;
         continue;
       }
       // A teammate's message starts a real turn, so it earns a row — but the rail is a list
       // of prompts, and reading a teammate's report there as if the user had said it is
       // exactly the confusion the transcript card avoids. Name the sender.
-      const peer = extractPeerMessage(message);
       const body = plainText(message, PREVIEW_LIMIT);
       current = { id: message.id, title: peer ? `${peer.from}: ${body}` : body, preview: '' };
       entries.push(current);

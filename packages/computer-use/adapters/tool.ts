@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { NodeReplSession, NodeReplRunResult } from "../NodeReplSession.ts";
 
 // Optional zod tool adapter: wraps a persistent session as the
-// `mcp__operonrepl__js` tool.
+// `mcp__operon_cua_repl__js` tool.
 // The core (NodeReplSession, Host, kernel) does not depend on zod; only this
 // adapter does. Another framework can be supported by writing its own adapter
 // the same way, without touching the core.
@@ -10,11 +10,11 @@ import type { NodeReplSession, NodeReplRunResult } from "../NodeReplSession.ts";
 export const nodeReplInputSchema = z.object({
   code: z
     .string()
-    .describe("JavaScript to run in the persistent operonrepl session (top-level await ok)"),
+    .describe("JavaScript to run in the persistent operon_cua_repl session (top-level await ok)"),
 });
 
 /**
- * A capability the kernel was configured with. One operonrepl backs all three,
+ * A capability the kernel was configured with. One operon_cua_repl backs all three,
  * but which globals exist depends on the Settings toggles that were on when
  * the session was built (see `buildEntry` in server/src/routes/node-repl-mcp.ts).
  */
@@ -28,14 +28,14 @@ export const ALL_NODE_REPL_SURFACES: readonly NodeReplSurface[] = [
 
 const BASE_DESCRIPTION =
   "Control native apps and browsers on the user's Mac by reading and operating their UI, in Operon's " +
-  "persistent `operonrepl` JavaScript session (`mcp__operonrepl__js`). Prefer a purpose-built skill, " +
+  "persistent `operon_cua_repl` JavaScript session (`mcp__operon_cua_repl__js`). Prefer a purpose-built skill, " +
   "connector, API or CLI when one can do the task. Top-level `await` works, and variables declared at " +
-  "the top level keep their values between calls. Use `mcp__operonrepl__js_reset` to start over.";
+  "the top level keep their values between calls. Use `mcp__operon_cua_repl__js_reset` to start over.";
 
 const PLAIN_DESCRIPTION =
-  "Run JavaScript in Operon's persistent `operonrepl` session (`mcp__operonrepl__js`). Top-level " +
+  "Run JavaScript in Operon's persistent `operon_cua_repl` session (`mcp__operon_cua_repl__js`). Top-level " +
   "`await` works, and variables declared at the top level keep their values between calls. Use " +
-  "`mcp__operonrepl__js_reset` to start over.";
+  "`mcp__operon_cua_repl__js_reset` to start over.";
 
 /**
  * Shown ahead of the entry points. The documentation comes with the first result
@@ -60,7 +60,7 @@ const OUTPUT_DESCRIPTION =
 /**
  * Per-surface paragraph, or the line that says the surface is off.
  *
- * Saying "disabled" out loud matters more than saying nothing. operonrepl is
+ * Saying "disabled" out loud matters more than saying nothing. operon_cua_repl is
  * mounted when *any* of the three toggles is on, so a Browser-only session used
  * to advertise app control that did not exist in it, and the model would burn a
  * turn discovering that.
@@ -126,7 +126,7 @@ export function buildNodeReplToolDescription(
 }
 
 export const JS_RESET_TOOL_DESCRIPTION =
-  "Reset the persistent operonrepl session. Every global and variable is discarded and the next " +
+  "Reset the persistent operon_cua_repl session. Every global and variable is discarded and the next " +
   "`js` call starts a fresh runtime for the enabled surfaces. This does NOT close browser tabs " +
   "or native apps, or erase their state. Use it when the session is wedged, not to tidy up.";
 
@@ -162,7 +162,7 @@ export function clampNodeReplOutput(text: string, tokenLimit: number): string {
   const dropped = text.length - limit;
   return (
     text.slice(0, head) +
-    `\n\n[operonrepl truncated ${dropped} characters of output. Narrow what you emit — ` +
+    `\n\n[operon_cua_repl truncated ${dropped} characters of output. Narrow what you emit — ` +
     `select the subtree or fields you need instead of writing everything.]\n\n` +
     text.slice(text.length - tail)
   );
@@ -177,7 +177,7 @@ export interface NodeReplTool {
 
 export function createNodeReplTool(session: NodeReplSession): NodeReplTool {
   return {
-    name: "operonrepl_js", // surfaces to the model as mcp__operonrepl__js
+    name: "operon_cua_repl_js", // surfaces to the model as mcp__operon_cua_repl__js
     description: NODE_REPL_TOOL_DESCRIPTION,
     inputSchema: nodeReplInputSchema,
     execute: (args) => session.run(args.code),

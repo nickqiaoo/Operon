@@ -6,6 +6,8 @@ import "react-pdf/dist/Page/TextLayer.css"
 import type { PDFDocumentProxy } from "pdfjs-dist"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Button } from "@/components/ui/button"
+import { NativeSelect } from "@/components/ui/native-select"
+import { Input } from "@/components/ui/input"
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -173,9 +175,9 @@ export default function PdfPreview({ url, onError }: { url: string; onError: (fa
       <Button variant="ghost" size="icon-sm" aria-label="Previous" title="Previous page" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft /></Button>
       <span>{page} / {count || "…"}</span>
       <Button variant="ghost" size="icon-sm" aria-label="Next" title="Next page" disabled={page >= count} onClick={() => goToPage(page + 1)}><ChevronRight /></Button>
-      <select aria-label="PDF zoom" value={scale} onChange={event => setScale(Number(event.target.value))}>
+      <NativeSelect aria-label="PDF zoom" className="h-8 text-xs" value={scale} onChange={event => setScale(Number(event.target.value))}>
         <option value={1}>Fit width</option><option value={1.5}>150%</option><option value={2}>200%</option>
-      </select>
+      </NativeSelect>
       <Popover onOpenChange={open => { if (!open) { searchId.current++; setSearchStatus("") } }}>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon-sm" aria-label="Find in PDF" title="Find in PDF" disabled={!pdf}
@@ -186,8 +188,8 @@ export default function PdfPreview({ url, onError }: { url: string; onError: (fa
             event.preventDefault()
             void findPage()
           }}>
-            <input aria-label="Find in PDF" type="search" placeholder="Find in PDF"
-              className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-muted px-2 outline-none focus:border-muted-foreground/45"
+            <Input aria-label="Find in PDF" type="search" placeholder="Find in PDF"
+              className="h-8 flex-1 px-2.5"
               value={query} onChange={event => { searchId.current++; setQuery(event.target.value); setSearchStatus("") }} />
             <Button type="submit" size="sm" variant="ghost" disabled={!query.trim()}>Find next</Button>
           </form>

@@ -5,8 +5,9 @@ import UIKit
 /// with its logo. Same layout language as `ContextSheetView`.
 ///
 /// Logos are the `ProviderLogos` imagesets in the asset catalog — the same
-/// SVGs the web ships, named by `providerLogoName` on the JS side. All but
-/// one are template images, so they take the label color in both themes.
+/// logos the web ships, named by `providerLogoName` on the JS side. Black marks
+/// are template images that take the label color; colored ones come from
+/// scripts/generate-provider-logos.ts.
 struct AgentSheetAgent: Identifiable {
     let id: String
     let label: String

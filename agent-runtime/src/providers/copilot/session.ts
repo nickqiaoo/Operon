@@ -125,6 +125,7 @@ export class CopilotRuntimeSession implements AgentSession {
   private readonly mcpServers: Record<string, MCPServerConfig> | undefined
   private modelId: string
   private modeId: string
+  private readonly coordinationOnly: boolean
   private readonly thinkingLevel?: string
   /** Effort levels the selected model accepts (from the provider's cached list). */
   private readonly supportedEffortLevels: string[]
@@ -163,6 +164,7 @@ export class CopilotRuntimeSession implements AgentSession {
     this.mcpServers = toCopilotMcpServers(params.mcpServers)
     this.modelId = params.model ?? COPILOT_DEFAULT_MODEL
     this.modeId = params.mode ?? COPILOT_DEFAULT_MODE
+    this.coordinationOnly = !!params.coordinationOnly
     this.thinkingLevel = params.effort
     this.supportedEffortLevels = supportedEffortLevels
     this.sessionId = params.resume
@@ -408,7 +410,11 @@ export class CopilotRuntimeSession implements AgentSession {
         // Drive the runtime's per-turn agentMode from the selected mode:
         // interactive / plan / autopilot. Plan additionally makes the agent draft
         // a plan and request exit via onExitPlanModeRequest.
-        const sendOptions = { prompt, agentMode: copilotAgentMode(this.modeId) }
+        // Autopilot keeps prompting the agent until it marks a task complete. In
+        // a conversation that only coordinates, that makes it answer twice; what
+        // it may do without asking still follows the selected mode.
+        const agentMode = copilotAgentMode(this.modeId)
+        const sendOptions = { prompt, agentMode: this.coordinationOnly && agentMode === 'autopilot' ? 'interactive' as const : agentMode }
 
         // Kick off the turn. send() resolves once the message is queued;
         // completion is driven by the session.idle event handled above. A

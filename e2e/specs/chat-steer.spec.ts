@@ -110,3 +110,35 @@ test('chat-steer: Enter preserves the draft while a steer is still being sent', 
   await chat.stopStream(page)
   await waitForStreamIdle(page)
 })
+
+test('chat-steer: takes back a message the agent has not read, or sends it now', async ({ page }) => {
+  await setFakeScript('long-running')
+  await chat.openNewChat(page)
+  await chat.sendMessage(page, 'long stream please')
+  await expect
+    .poll(() => page.evaluate(() => window.__operon?.streamState() ?? 'idle'), { timeout: 5_000 })
+    .toBe('streaming')
+
+  const input = page.getByTestId('chat-input')
+  const item = page.getByTestId('steer-tray-item')
+  await input.fill('wrong direction')
+  await expect(page.getByTestId('chat-steer')).toBeVisible()
+  await input.press('Enter')
+  await expect(item).toHaveAttribute('data-status', 'sent')
+  await input.fill('typed since')
+  await item.getByTestId('steer-withdraw').click()
+  await expect(item).toHaveCount(0)
+  await expect(input).toHaveValue('wrong direction\n\ntyped since')
+
+  await input.fill('look at the edge cases')
+  await expect(page.getByTestId('chat-steer')).toBeVisible()
+  await input.press('Enter')
+  await expect(item).toHaveAttribute('data-status', 'sent')
+  await item.getByTestId('steer-send-now').click()
+  await expect(item).toHaveCount(0)
+  await waitForStreamIdle(page, 30_000)
+
+  // The one taken back left no trace in the conversation.
+  await expect(page.getByTestId('message-list')).toContainText('look at the edge cases')
+  await expect(page.getByTestId('message-list')).not.toContainText('wrong direction')
+})

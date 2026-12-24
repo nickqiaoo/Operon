@@ -1,15 +1,14 @@
 import type { SessionOptions } from '@operon/agent-runtime'
 import type { CodexSessionOptions } from '@operon/agent-runtime/codex'
 import type { OpencodeSessionOptions } from '@operon/agent-runtime/opencode'
-import type { QoderSessionOptions } from '@operon/agent-runtime/qoder'
 import type { OperonSessionOptions } from '../operon-runtime/index.js'
 
 /**
  * Session options as the app hands them to whichever provider a chat runs on:
- * the common ones, plus every provider's own block (`codex`, `opencode`, `qoder`, `operon`). A
+ * the common ones, plus every provider's own block (`codex`, `opencode`, `operon`). A
  * provider reads its block and ignores the others.
  */
-export type HostSessionOptions = { privateMemory?: boolean } & SessionOptions & CodexSessionOptions & OpencodeSessionOptions & QoderSessionOptions & OperonSessionOptions
+export type HostSessionOptions = { privateMemory?: boolean } & SessionOptions & CodexSessionOptions & OpencodeSessionOptions & OperonSessionOptions
 
 /** Keep ordinary execution tools out of the bot's main conversation. */
 export const COORDINATOR_DISABLED_TOOLS = ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'Agent', 'Workflow', 'WebFetch', 'WebSearch'] as const

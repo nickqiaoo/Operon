@@ -10,6 +10,7 @@ import { projectHas, useProjectMachines, useProjectResources } from "@/lib/coord
 import { AgentModelPicker, defaultAgentModel } from "@/components/coordinator/AgentModelPicker"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { FieldPanel, SelectRow } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
@@ -17,7 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 type Props = { chatId: number; nodeId?: string; project?: LogicalProject }
 
 const selectStyle =
-  "w-full min-w-0 border-border/40 focus-visible:border-tint/40 focus-visible:ring-1 focus-visible:ring-tint/10 [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
+  "w-full min-w-0 [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:truncate"
 
 export function Triggers(props: Props) {
   const [open, setOpen] = useState(false)
@@ -362,17 +363,17 @@ function ThreadTarget({
         <p role="status">Link a repository with an available workspace in Context to start a new thread.</p>
       ) : (
         <>
-          <div className="min-w-0">
-            <label htmlFor="trigger-workspace">Workspace</label>
+          <FieldPanel>
+            <SelectRow htmlFor="trigger-workspace" label="Workspace">
             <Select
               name="workspace"
               value={available ? String(workspace) : ""}
               onValueChange={(value) => setSelection(Number(value))}
             >
-              <SelectTrigger id="trigger-workspace" className={selectStyle}>
+              <SelectTrigger id="trigger-workspace" variant="row" className={selectStyle}>
                 <SelectValue placeholder="Choose a workspace" />
               </SelectTrigger>
-              <SelectContent position="popper" align="start" className="w-(--radix-select-trigger-width)">
+              <SelectContent position="popper" align="start">
                 {places.map((place) => (
                   <SelectItem key={place.id} value={String(place.id)} className="*:last:min-w-0">
                     <span className="truncate">{place.label}</span>
@@ -380,15 +381,13 @@ function ThreadTarget({
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="min-w-0 space-y-1">
-            <span>Agent and model</span>
+            </SelectRow>
             <ChatApiProvider nodeId={nodeId}>
               <AgentModelPicker value={agent} onChange={setAgent} />
             </ChatApiProvider>
             <input type="hidden" name="provider" value={agent.providerId} />
             <input type="hidden" name="model" value={agent.model} />
-          </div>
+          </FieldPanel>
         </>
       )}
       <Button type="submit" disabled={!ready}>

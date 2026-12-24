@@ -39,5 +39,6 @@ export {
 } from './traffic-recorder.js'
 
 /** Provider compatibility helper; native queue providers should use their own API. */
-export { QueuedFollowup } from './queued-followup.js'
+export { QueuedFollowup, type QueuedInput } from './queued-followup.js'
+export { joinInputs } from './utils/agent-input.js'
 export { chooseApprovalOption, isLastingAllow } from './approval-options.js'

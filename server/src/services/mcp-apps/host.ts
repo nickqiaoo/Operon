@@ -1,16 +1,17 @@
 import manifest from '../../../../package.json' with { type: 'json' }
 import { createHmac, randomBytes } from 'node:crypto'
-import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { qualifyMcpToolName, mcpOAuthSettings } from 'operon-agents/mcp'
 import {
   McpAppsError,
   McpAppsHost,
   mcpToolAllowed,
   mcpToolVisible,
+  type McpAppCallOptions,
   type McpAppServer,
 } from 'operon-agents/mcp-apps'
 import { OPERON_SESSION_META, record, type McpAppInfo } from '../../../../shared/mcp-apps.js'
 import { diagnoseRunAsNode } from '../operon-runtime/plugin-launch.js'
+import { startOnce } from '../operon-runtime/mcp-protocol.js'
 import { isBuiltinCanvasTarget } from '../operon-runtime/builtin-canvas.js'
 import { isBuiltinOpenArtifactsTarget } from '../operon-runtime/builtin-open-artifacts.js'
 import type { PluginMcpServerExport } from '../operon-runtime/codex-plugin-apps.js'
@@ -23,7 +24,9 @@ import { collectForm } from './forms.js'
  * browser-facing grant that binds an App frame to its server and resource, and which declared
  * permissions Operon honours.
  */
-type Target = PluginMcpServerExport
+type Tool = Awaited<ReturnType<McpAppsHost['tools']>>[number]
+type CallToolResult = Awaited<ReturnType<McpAppsHost['callTool']>>
+type Target = PluginMcpServerExport & { onToolError?: (name: string, error: unknown) => void }
 
 const host = new McpAppsHost({
   clientInfo: { name: 'Operon', version: manifest.version },
@@ -40,7 +43,7 @@ const host = new McpAppsHost({
 })
 onMcpAuthChanged((key) => host.invalidate(key))
 
-const server = (target: Target): McpAppServer => ({ key: target.runtimeName, config: target.config })
+const server = (target: Target): McpAppServer => ({ key: target.runtimeName, config: startOnce(target.config) })
 
 export function toolAllowed(target: Target, name: string) {
   return mcpToolAllowed(target.config, name)
@@ -48,6 +51,15 @@ export function toolAllowed(target: Target, name: string) {
 
 export function catalogTools(target: Target): Promise<Tool[]> {
   return host.tools(server(target))
+}
+
+async function callTool(target: Target, name: string, args: Record<string, unknown> | null, options: McpAppCallOptions) {
+  try {
+    return await host.callTool(server(target), name, args, options)
+  } catch (error) {
+    target.onToolError?.(name, error)
+    throw error
+  }
 }
 
 /** A model's call through the gateway. An App server sees the calling chat in `_meta`. */
@@ -58,8 +70,8 @@ export function callCatalogTool(
   signal?: AbortSignal,
   chatId?: number,
 ): Promise<CallToolResult> {
-  return host.callTool(server(target), name, args, {
-    ...(chatId ? { chat: chatId } : {}),
+  return callTool(target, name, args, {
+    ...(chatId ? { session: chatId } : {}),
     ...(signal && { signal }),
     // Built-in servers read their chat even before they are classified as an App.
     ...(chatId &&
@@ -166,9 +178,9 @@ export function callApp(
     if (!catalog.uris.includes(uri)) throw new AppRequestError(404, 'Unknown UI resource on this server')
     checkAppTool(catalog.tools, name)
     console.info('[mcp-apps] tools/call', target.runtimeName, name)
-    return host.callTool(server(target), name, args, {
+    return callTool(target, name, args, {
       audience: 'app',
-      ...(chatId ? { chat: chatId } : {}),
+      ...(chatId ? { session: chatId } : {}),
       ...(filePath && { meta: { 'openai/resource': { path: filePath } } }),
     })
   })()

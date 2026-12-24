@@ -125,15 +125,14 @@ it("discards the local model when switching to the same provider on a different 
   }))
 })
 
-it("dispatches the linked Bot on the workspace's machine", async () => {
+it("offers no Bots, not even one linked to the project before", async () => {
   await chooseAir()
-  const assignee = Array.from(document.querySelectorAll('[role="combobox"]')).find(el => el.textContent?.includes("An agent and model"))!
-  await enter(assignee)
-  await enter(option("Reviewer"))
+  expect(document.body.textContent).not.toContain("Reviewer")
+  expect(document.querySelector('[aria-label="Runs with"]')).toBeNull()
   await act(async () => submit().click())
   expect(api.coordinatorDispatch).toHaveBeenCalledWith(1, expect.objectContaining({
     place: { kind: "workspace", nodeId: "air", workspaceId: 7 },
-    assignee: { kind: "bot", nodeId: "air", botId: 2 },
+    assignee: expect.objectContaining({ kind: "provider", providerId: "codex" }),
   }))
 })
 

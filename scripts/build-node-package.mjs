@@ -67,7 +67,7 @@ const EXTERNAL = [
 /** Imported somewhere behind a feature that is off here; left unresolved on purpose. */
 const ABSENT = ["node-llama-cpp", "sqlite-vec", "keytar", "sharp", "bufferutil", "utf-8-validate", "electron"];
 /** Runtime files that only work on macOS. */
-const MAC_ONLY = new Set(["cua-driver", "cua-driver.stamp", ".cua-driver.json", "operon-peer-auth.node"]);
+const MAC_ONLY = new Set(["cua-driver", "cua-driver.stamp", ".cua-driver.json", "operon-peer-auth.node", "operon-user-input.node"]);
 
 /** Read from disk: some packages do not export ./package.json, so require() cannot reach it. */
 function installedVersion(name) {

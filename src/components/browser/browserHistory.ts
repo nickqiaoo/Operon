@@ -94,3 +94,12 @@ export function searchBrowserHistory(query: string, limit = 6): BrowserHistoryEn
   )
   return scored.slice(0, limit).map((s) => s.e)
 }
+
+/** The icon last seen for a page's site, or null for one this browser has not opened. */
+export function faviconOf(url: string): string | null {
+  const host = (value: string) => {
+    try { return new URL(value).host } catch { return null }
+  }
+  const wanted = host(url)
+  return wanted == null ? null : read().find((e) => e.favicon != null && host(e.url) === wanted)?.favicon ?? null
+}

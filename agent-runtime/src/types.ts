@@ -141,6 +141,10 @@ export interface ProviderFeatures {
   steer?: boolean
   /** Accept input for after the current turn, on this execution's output stream. */
   followup?: boolean
+  /** Implements `AgentSession.withdrawSteer`: a steer the agent has not read yet can be taken back. */
+  steerWithdraw?: boolean
+  /** Implements `AgentSession.sendSteerNow`: stop the current step so a waiting steer is read at once. */
+  steerSendNow?: boolean
   sessionResume: boolean
   checkpoint?: boolean
   /** Provider supports a persisted thread goal (set/get/clear + autonomous pursuit). */
@@ -249,10 +253,20 @@ export interface ApprovalOption {
 }
 
 /** A single MCP server the host asks the provider to expose (transport-agnostic). */
-export type RuntimeMcpServer =
+export type RuntimeMcpServer = (
   | { type?: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
   | { type: 'http'; url: string; headers?: Record<string, string> }
   | { type: 'sse'; url: string; headers?: Record<string, string> }
+) & {
+  /**
+   * Every tool of this server, when the model must have them from its first
+   * request: a tool it has to search for, or reach through a program, is one it
+   * may never read the description of. Only Qoder needs the names; the other
+   * agents that load tools lazily switch it off for the whole server, and the
+   * rest offer everything up front anyway.
+   */
+  alwaysLoadTools?: readonly string[]
+}
 
 /** Map of server name → config, as handed to a provider via `SessionOptions.mcpServers`. */
 export type RuntimeMcpServers = Record<string, RuntimeMcpServer>
@@ -336,6 +350,28 @@ export interface SessionOptions<Mode extends string = string, Effort extends str
    * Other providers ignore it, so a write there goes through their approvals.
    */
   writableDirs?: string[]
+  /**
+   * Hear about each tool call before it runs. The agent waits for `before`, so
+   * the host can look at the workspace while the call hasn't touched it yet.
+   * It can't change or refuse the call.
+   *
+   * Applies to this session only: nothing is written to the CLI's own
+   * configuration. Claude Code, Codex and Antigravity; others ignore it, and the
+   * stream's `tool-call` parts may arrive after the tool has run.
+   */
+  toolHook?: RuntimeToolHook
+}
+
+export interface RuntimeToolHook {
+  /** Called in process, by agents whose SDK can (Claude Code). */
+  before(call: { id: string; name: string; input: unknown }): Promise<void>
+  after(id: string, output?: unknown): void
+  /**
+   * Run by CLIs that only take shell commands as hooks (Codex, Antigravity),
+   * with the call as JSON on stdin in the CLI's own shape. Must print `{}`.
+   * Unset when the host can't offer one.
+   */
+  command?: string
 }
 
 export interface RuntimeForkSource {
@@ -377,6 +413,22 @@ type SdkTextStreamPart = TextStreamPart<ToolSet>
  */
 export type RuntimeApprovalRequestPart = Extract<SdkTextStreamPart, { type: 'tool-approval-request' }> & {
   options?: ApprovalOption[]
+  subject?: ApprovalSubject
+}
+
+/**
+ * What a request is really about, when the tool call it hangs on does not say:
+ * a script that is about to use an app or a site is asked about by that app or
+ * site, not by the script.
+ */
+export interface ApprovalSubject {
+  kind: 'app' | 'site' | 'upload' | 'download' | 'history' | 'other'
+  /** The asker's own wording, for surfaces that show one line of text. */
+  message: string
+  /** A consequence worth knowing before answering. */
+  detail?: string
+  app?: { id: string; name: string }
+  origin?: string
 }
 
 export type RuntimeTextStreamPart =
@@ -587,6 +639,17 @@ export interface AgentSession<Native = unknown> {
    * that input as a followup instead, and says so in the receipt's `mode`.
    */
   steer?(input: AgentInput, options?: InjectOptions): Promise<InputDeliveryReceipt>
+  /**
+   * Take back a steer the agent has not read yet (`features.steerWithdraw`), by the
+   * `id` it was sent with. False when the agent already has it, so it still counts.
+   */
+  withdrawSteer?(id: string): Promise<boolean>
+  /**
+   * Interrupt what the agent is doing so it reads a waiting steer right away
+   * (`features.steerSendNow`). The reply goes on in the same stream; other waiting
+   * steers go in along with it. False when the agent already has the message.
+   */
+  sendSteerNow?(id: string): Promise<boolean>
   /** Process after the current turn. Its output remains in the current execution stream. */
   followup?(input: AgentInput, options?: InjectOptions): Promise<InputDeliveryReceipt>
   /**

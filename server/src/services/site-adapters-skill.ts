@@ -13,6 +13,8 @@ export const SITE_ADAPTERS_SKILL: ManagedSkill = {
   dirName: 'operon-site-adapters',
   marker: '<!-- OPERON_MANAGED_SITE_ADAPTERS_SKILL -->',
   sourceFile: () => siteAdapterFiles().skill,
+  // The package still names the MCP server as it was called before.
+  adapt: (source) => source.replaceAll('operonrepl', 'operon_cua_repl'),
 }
 
 export const installSiteAdaptersSkill = (

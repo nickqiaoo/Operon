@@ -70,8 +70,9 @@ export function ProjectFilterSelect({
   return (
     <Select value={value == null ? "all" : String(value)} onValueChange={(v) => onChange(v === "all" ? null : Number(v))}>
       <SelectTrigger
+        variant="ghost"
         className={cn(
-          "no-drag h-7 w-auto max-w-56 gap-1.5 border-0 bg-transparent text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent",
+          "no-drag h-7 max-w-56 gap-1.5 text-xs",
           className,
         )}
       >
@@ -82,7 +83,6 @@ export function ProjectFilterSelect({
         position="popper"
         align="end"
         sideOffset={6}
-        className="border border-border/40 bg-popover/95 backdrop-blur-sm shadow-float"
       >
         <SelectItem value="all">
           <FormattedMessage id="board.allRepositories" defaultMessage="All repositories" />

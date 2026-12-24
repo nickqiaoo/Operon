@@ -37,7 +37,7 @@ import { IterationPanel } from "./panels/IterationPanel"
 import { LoopPanel } from "./panels/LoopPanel"
 import { SubWorkflowPanel } from "./panels/SubWorkflowPanel"
 import { ApprovalPanel } from "./panels/ApprovalPanel"
-import { Field, NumberField, TextAreaField } from "./panels/fields"
+import { Field, NumberField, TextAreaField, inputClass, labelClass, selectTriggerClass, textareaClass } from "./panels/fields"
 import { useCanvasWorkflowCallers } from "@/lib/canvas-workflow-queries"
 import { useProviderModels } from "@/lib/provider-queries"
 
@@ -111,13 +111,13 @@ export function NodeConfigPanel({ node, providers, workflowId, nodes, edges, las
       <div className="flex-1 overflow-y-auto p-4 space-y-4 code-scrollbar">
         {/* Name */}
         <div className="space-y-1.5">
-          <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+          <label className={labelClass}>
             Name
           </label>
           <Input
             value={(data.name as string) || ""}
             onChange={(e) => onUpdate(node.id, { name: e.target.value })}
-            className="bg-muted/30 border-transparent hover:bg-row-hover focus:bg-background shadow-none h-8 text-sm"
+            className={inputClass}
           />
         </div>
 
@@ -168,7 +168,7 @@ function InputNodeConfig({
 
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+      <label className={labelClass}>
         Prompt
       </label>
       <Textarea
@@ -178,7 +178,7 @@ function InputNodeConfig({
           onUpdate({ prompt: e.target.value })
         }}
         placeholder="Enter the initial prompt for this workflow..."
-        className="bg-muted/30 border-transparent hover:bg-row-hover focus:bg-background shadow-none resize-none min-h-[120px] text-sm code-scrollbar"
+        className={`${textareaClass} min-h-[120px]`}
       />
     </div>
   )
@@ -304,7 +304,7 @@ function AISessionNodeConfig({
 
       {/* Prompt */}
       <div className="space-y-1.5">
-        <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+        <label className={labelClass}>
           Prompt
         </label>
         <Textarea
@@ -314,7 +314,7 @@ function AISessionNodeConfig({
             onUpdate({ prompt: e.target.value })
           }}
           placeholder='Enter the next message for this session... Use {{summary}} to reference output from node name "summary".'
-          className="bg-muted/30 border-transparent hover:bg-row-hover focus:bg-background shadow-none resize-none min-h-[120px] text-sm code-scrollbar"
+          className={`${textareaClass} min-h-[120px]`}
         />
         <p className="text-[10px] text-muted-foreground/50">
           {'Variables: {{ summary }} = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: {{ review.passed }}.'}
@@ -350,24 +350,21 @@ function AINodeConfig({
     onUpdate({ providerId, modelId: undefined, modeId: undefined })
   }
 
-  const selectTriggerClassName = "h-8 text-sm bg-muted/25 border border-transparent hover:bg-row-hover hover:border-border/40 shadow-none transition-colors focus-visible:border-border/50 focus-visible:ring-2 focus-visible:ring-border/30"
-  const selectContentClassName = "border border-border/40 bg-background/95 shadow-float backdrop-blur-sm"
-
   return (
     <div className="space-y-4">
       {/* Provider */}
       <div className="space-y-1.5">
-        <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+        <label className={labelClass}>
           Provider
         </label>
         <Select
           value={nodeData.providerId || ""}
           onValueChange={handleProviderChange}
         >
-          <SelectTrigger className={selectTriggerClassName}>
+          <SelectTrigger className={selectTriggerClass}>
             <SelectValue placeholder="Select provider" />
           </SelectTrigger>
-          <SelectContent className={selectContentClassName}>
+          <SelectContent>
             {providers.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {p.label}
@@ -380,7 +377,7 @@ function AINodeConfig({
       {/* Model */}
       {descriptor && descriptor.models.length > 0 && (
         <div className="space-y-1.5">
-          <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+          <label className={labelClass}>
             Model
           </label>
           <Select
@@ -388,10 +385,10 @@ function AINodeConfig({
             onValueChange={(v) => onUpdate({ modelId: v })}
             disabled={loading}
           >
-            <SelectTrigger className={selectTriggerClassName}>
+            <SelectTrigger className={selectTriggerClass}>
               <SelectValue placeholder="Select model" />
             </SelectTrigger>
-            <SelectContent className={selectContentClassName}>
+            <SelectContent>
               {descriptor.models.map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.name || m.id}
@@ -405,7 +402,7 @@ function AINodeConfig({
       {/* Mode */}
       {descriptor && descriptor.modes.length > 0 && (
         <div className="space-y-1.5">
-          <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+          <label className={labelClass}>
             Mode
           </label>
           <Select
@@ -413,10 +410,10 @@ function AINodeConfig({
             onValueChange={(v) => onUpdate({ modeId: v })}
             disabled={loading}
           >
-            <SelectTrigger className={selectTriggerClassName}>
+            <SelectTrigger className={selectTriggerClass}>
               <SelectValue placeholder="Select mode" />
             </SelectTrigger>
-            <SelectContent className={selectContentClassName}>
+            <SelectContent>
               {descriptor.modes.map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.name}
@@ -429,7 +426,7 @@ function AINodeConfig({
 
       {/* User Prompt */}
       <div className="space-y-1.5">
-        <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/60">
+        <label className={labelClass}>
           User Prompt
         </label>
         <Textarea
@@ -439,7 +436,7 @@ function AINodeConfig({
             onUpdate({ userPrompt: e.target.value })
           }}
           placeholder='Enter the prompt template... Use {{summary}} to reference output from node name "summary".'
-          className="bg-muted/30 border-transparent hover:bg-row-hover focus:bg-background shadow-none resize-none min-h-[120px] text-sm code-scrollbar"
+          className={`${textareaClass} min-h-[120px]`}
         />
         <p className="text-[10px] text-muted-foreground/50">
           {'Variables: {{ summary }} = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: {{ review.passed }}.'}

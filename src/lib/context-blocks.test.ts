@@ -44,6 +44,21 @@ describe('context blocks', () => {
     expect(parseContextBlocks(legacy)).toEqual({ blocks: [], body: legacy })
   })
 
+  it('recognizes the old bare quote format only at the start of a follow-up', () => {
+    const first = 'Selected text:\n\n> one\n> \n> two'
+    const second = 'Selected from `a.md (line 4)`:\n\n> three'
+    const text = `${first}\n\n${second}\n\nWhy?\n\n> literal`
+    expect(parseContextBlocks(text, { steer: true })).toEqual({
+      blocks: [first, second].map(content => ({ filename: 'selected-text.md', content })),
+      body: 'Why?\n\n> literal',
+    })
+    expect(parseContextBlocks(text)).toEqual({ blocks: [], body: text })
+    for (const literal of ['Selected text:\n\nplain', 'Selected text:\n\n> one\ntwo', `Before\n\n${text}`]) {
+      expect(parseContextBlocks(literal, { steer: true })).toEqual({ blocks: [], body: literal })
+    }
+    expect(parseContextBlocks(`${selected}\n\n${text}`, { steer: true }).body).toBe(text)
+  })
+
   it('does not treat a [File:] marker in the middle of the prompt as a block', () => {
     const text = `look at this\n\n${selected}`
     expect(parseContextBlocks(text).blocks).toHaveLength(0)

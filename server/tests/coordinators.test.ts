@@ -11,6 +11,7 @@ import { requestOperonElicitation } from '../src/services/ai/host-elicitation.js
 import { ChatBusyError, runChatTurn } from '../src/services/ai/chat-flow.js'
 import { runBotSchedule } from '../src/services/coordinator/schedules.js'
 import { botInstructions } from '../src/services/coordinator/bot-prompts.js'
+import { sendToUser } from '../src/services/coordinator/bot-speech.js'
 import { allocateExternalChat } from '../src/services/external-agent.js'
 import { quietUntil } from '../src/services/quiet-hours.js'
 import { WorkspaceChatService } from '../src/services/agent-comm/workspace-chat-service.js'
@@ -94,18 +95,22 @@ async function finishCheck(findings: { text: string; urgent: boolean }[] = [], u
   } finally { await client.close() }
 }
 
-beforeEach(async () => {
-  home = mkdtempSync(join(tmpdir(), 'coordinator-'))
-  vi.stubEnv('OPERON_HOME', home)
-  app = await makeTestApp()
+function registerCoordinator(botChatId?: number) {
   registerFakeScript('coordinator', async function* ({ session }) {
     if (session.userMessage.includes('Last completed check:')) await finishCheck([{ text: 'ack', urgent: false }])
     yield { type: 'start' }
+    if (botChatId && session.userMessage.startsWith('Background outcomes.')) sendToUser(botChatId, { text: 'ack' })
     yield { type: 'text-start', id: 'text' }
     yield { type: 'text-delta', id: 'text', text: 'ack' }
     yield { type: 'text-end', id: 'text' }
     yield { type: 'finish', finishReason: 'stop', totalUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 } }
   })
+}
+beforeEach(async () => {
+  home = mkdtempSync(join(tmpdir(), 'coordinator-'))
+  vi.stubEnv('OPERON_HOME', home)
+  app = await makeTestApp()
+  registerCoordinator()
 })
 afterEach(async () => {
   clearExternalAgentNotifications()
@@ -339,6 +344,7 @@ describe('local project and bot coordinators', () => {
     const store = app.storage.coordinators
     const makeBot = (name: string) => store.openBot(app.storage.createAgent({ name, provider: 'fake', model: 'fake-1', workerModel: 'worker' }).id)
     const parent = makeBot('Alex')
+    registerCoordinator(parent)
     const other = makeBot('Pip')
     const path = 'coordinators/' + parent + '/schedules'
     const input = { name: 'Weekly review', enabled: true, prompt: 'Read the notes', revision: 0, time: '08:30', days: [1] }
@@ -513,6 +519,7 @@ describe('local project and bot coordinators', () => {
     const bot = app.storage.createAgent({ name: 'Sam', provider: 'fake', model: 'fake-1', workerModel: 'worker', backgroundModel: 'light' })
     const open = async (): Promise<OpenCoordinator> => (await post('coordinators/open', { owner: { kind: 'bot', botId: bot.id } })).json()
     const { ref: { chatId } } = await open()
+    registerCoordinator(chatId)
     const path = 'coordinators/' + chatId + '/heartbeat'
     const store = app.storage.coordinators
     expect(await (await app.request('/api/' + path)).json()).toMatchObject({ enabled: false, revision: 0 })
@@ -619,6 +626,9 @@ describe('local project and bot coordinators', () => {
     registerFakeScript('private-work', async function* ({ session, delay }) {
       yield { type: 'start' }
       if (session.userMessage === 'hold') await delay(30000)
+      if (session.userMessage.includes('Can we keep talking?') || session.userMessage.startsWith('Background outcomes.')) {
+        sendToUser(chatId, { text: 'ack' })
+      }
       yield { type: 'text-start', id: 'text' }
       yield { type: 'text-delta', id: 'text', text: 'ack' }
       yield { type: 'text-end', id: 'text' }
@@ -734,7 +744,7 @@ describe('local project and bot coordinators', () => {
       expect(app.storage.taskGetByNumber(project_id, 1)?.title).toBe('Review')
       expect((await home.callTool({ ...createTask, arguments: { ...createTask.arguments, target_node_id: 'other' } })).isError).toBe(true)
       app.storage.updateAgent(bot.id, { canDelegate: true })
-      expect((await home.listTools()).tools.map(t => t.name)).toEqual(expect.arrayContaining(['spec_start', 'board_dispatch', 'coding_list_agents', 'external_agent_run']))
+      expect((await home.listTools()).tools.map(t => t.name)).toEqual(expect.arrayContaining(['board_dispatch', 'coding_list_agents', 'external_agent_run']))
       app.storage.updateAgent(bot.id, { canDelegate: false })
       expect(names).not.toContain('external_agent_run')
       expect((await home.callTool({ name: 'external_agent_run', arguments: {} })).isError).toBe(true)
@@ -776,7 +786,7 @@ describe('local project and bot coordinators', () => {
     }
   })
 
-  it('keeps failed checks, split silence markers and failed summaries off both history and the live stream', async () => {
+  it('delivers explicit bot messages and keeps private notes and failed checks off history and the live stream', async () => {
     const store = app.storage.coordinators
     const bot = app.storage.createAgent({ name: 'Monitor', provider: 'fake', model: 'fake-1' })
     const parent = store.openBot(bot.id)
@@ -793,6 +803,7 @@ describe('local project and bot coordinators', () => {
     registerFakeScript('report', async function* ({ session }) {
       inputs.push(session.userMessage)
       yield { type: 'start' }
+      if (output === 'Reconnect PostHog') sendToUser(parent, { text: output })
       if (output) {
         yield { type: 'text-start', id: 'answer' }
         yield { type: 'text-delta', id: 'answer', text: output.slice(0, 3) }
@@ -813,12 +824,12 @@ describe('local project and bot coordinators', () => {
       return { result, chunks: turn.stream.snapshotChunks() }
     }
     expect(JSON.stringify((await report()).chunks)).toContain(output)
-    expect(inputs[0]).toContain('end the turn without writing anything')
-    expect(inputs[0]).toContain('[[NO_REPLY]]')
+    expect(inputs[0]).toContain('send_to_user')
+    expect(inputs[0]).toContain('one-line private note')
     expect(app.storage.notificationList({})).toMatchObject([{ kind: 'bot_message', chatId: parent, agentId: bot.id, body: output, title: 'Monitor' }])
     expect(store.wakes.recentHeartbeatNotices(parent)).toMatchObject([{ text: output }])
     await getSessionManager().destroy(parent, 'rebuild')
-    for (output of ['', '[[NO_REPLY]]', 'NO_REPLY', 'NO_REPLY残\n']) {
+    for (output of ['', 'Routine check', '[[NO_REPLY]]', 'NO_REPLY', 'NO_REPLY残\n']) {
       const quiet = await report()
       expect(quiet.chunks).toEqual([])
       expect(quiet.result.message).toBeUndefined()
@@ -1089,7 +1100,7 @@ describe('local project and bot coordinators', () => {
     expect((await post(path(b), input)).status).toBe(409)
   })
 
-  it('executes a linked Bot in an independent thread, delivers the result and deduplicates dispatch', async () => {
+  it('keeps bot data out of project threads, delivers the result and deduplicates dispatch', async () => {
     const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1', instructions: 'Look for regressions.' })
     const open = async (): Promise<OpenCoordinator> => (await post('coordinators/open', { owner: { kind: 'bot', botId: bot.id } })).json()
     const { ref, cwd } = await open()
@@ -1107,12 +1118,13 @@ describe('local project and bot coordinators', () => {
     const { nodeId, chatId } = p.coordinatorRef
     const path = 'coordinators/' + chatId + '/dispatch'
     const input = { operationId: randomUUID(), worktree: 'shared', prompt: 'test release',
-      place: { kind: 'workspace', nodeId, workspaceId: app.workspaceId }, assignee: { kind: 'bot', nodeId, botId: bot.id } }
+      place: { kind: 'workspace', nodeId, workspaceId: app.workspaceId }, assignee: { kind: 'provider', ...provider } }
     expect((await post(path, input)).status).toBe(403)
     const links = 'logical-projects/' + p.logicalProjectId + '/links'
-    for (const target of [{ kind: 'repository', id: app.storage.getWorkspace(app.workspaceId)!.projectId }, { kind: 'bot', id: bot.id }]) {
-      expect((await post(links, { linkId: randomUUID(), target: { ...target, nodeId } })).status).toBe(200)
-    }
+    const target = { kind: 'repository', id: app.storage.getWorkspace(app.workspaceId)!.projectId, nodeId }
+    expect((await post(links, { linkId: randomUUID(), target })).status).toBe(200)
+    expect((await post(links, { linkId: randomUUID(), target: { kind: 'bot', id: bot.id, nodeId } })).status).toBe(422)
+    expect((await post(path, { ...input, assignee: { kind: 'bot', nodeId, botId: bot.id } })).status).toBe(403)
     const receipt: DispatchReceipt = await (await post(path, input)).json()
     expect(receipt.state, JSON.stringify(receipt)).toBe('accepted')
     const child = receipt.chat!.chatId
@@ -1125,13 +1137,12 @@ describe('local project and bot coordinators', () => {
     ]), { timeout: 5000 })
     expect(app.storage.getChatEntry(ref.chatId)?.messages).toHaveLength(2)
     expect(getSessionManager().get(child)?.params.cwd).toBe(app.workspaceCwd)
-    expect(getSessionManager().get(child)?.params.instructions).toContain(bot.instructions)
+    expect(getSessionManager().get(child)?.params.instructions).not.toContain(bot.instructions)
     expect(getSessionManager().get(child)?.params.instructions).not.toContain('Private preferences')
     expect(getSessionManager().get(child)?.params.instructions).not.toContain('bot_day_note')
-    for (const parent of [chatId, ref.chatId]) {
-      const res = await app.request('/api/coordinators/' + parent + '/work')
-      expect(await res.json()).toMatchObject({ items: [{ chat: { chatId: child }, state: 'completed' }] })
-    }
+    const work = async (parent: number) => (await app.request('/api/coordinators/' + parent + '/work')).json()
+    expect(await work(chatId)).toMatchObject({ items: [{ chat: { chatId: child }, state: 'completed' }] })
+    expect(await work(ref.chatId)).toMatchObject({ items: [] })
     expect(app.storage.listChatEntries({ tp: 'subagent' })).toHaveLength(1)
     expect(JSON.stringify(app.storage.getChatEntry(child)?.messages)).not.toContain('private')
     const link = app.storage.coordinators.get(nodeId, p.logicalProjectId).links.find(item => item.origin === 'dispatched')!
@@ -1146,11 +1157,10 @@ describe('local project and bot coordinators', () => {
     expect(app.storage.listChatEntries({ tp: 'subagent' })).toHaveLength(1)
   })
 
-  it('lists scoped bots and dispatches a named one from the coordinator MCP without a repository', async () => {
+  it('hides legacy bots and dispatches a named agent from the project MCP without a repository', async () => {
     const p = await create()
     const { chatId, nodeId } = p.coordinatorRef
     const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
-    app.storage.createAgent({ name: 'Unlinked', provider: 'fake', model: 'fake-1' })
     app.storage.coordinators.link(nodeId, p.logicalProjectId, { nodeId, id: bot.id, kind: 'bot' }, randomUUID())
     const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair()
     const server = buildExternalAgentMcpServer(['fake'], chatId, app.storage)
@@ -1158,7 +1168,7 @@ describe('local project and bot coordinators', () => {
     await server.connect(serverTransport)
     await client.connect(clientTransport)
     try {
-      expect((await client.listTools()).tools.map(t => t.name)).toContain('list_bots')
+      expect((await client.listTools()).tools.map(t => t.name)).not.toContain('list_bots')
       const linked = await manual(p)
       const handle = 'linked-' + linked.link.linkId
       const send = () => client.callTool({ name: 'external_agent_send', arguments: { agent_id: handle, prompt: 'check' } })
@@ -1167,15 +1177,15 @@ describe('local project and bot coordinators', () => {
       await vi.waitFor(() => expect(isChatTurnBusy(linked.chatId)).toBe(false))
       await linked.unlink()
       expect((await send()).isError).toBe(true)
-      const bots = JSON.stringify(await client.callTool({ name: 'list_bots', arguments: {} }))
-      expect(bots).toContain('Alex')
-      expect(bots).not.toContain('Unlinked')
-      const args = { bot_id: bot.id, selection_confirmed: true, description: 'Review', prompt: 'check the plan' }
+      const args = { agent_type: 'fake', model: 'fake-1', selection_confirmed: true, description: 'Review', prompt: 'check the plan' }
+      expect((await client.callTool({ name: 'external_agent_run', arguments: {
+        bot_id: bot.id, description: args.description, prompt: args.prompt,
+      } })).isError).toBe(true)
       const call = () => client.callTool({ name: 'external_agent_run', arguments: args })
       // The model's flag alone cannot authorize delegation. No bound approval stream => cancel.
       expect((await call()).isError).toBe(true)
       expect(app.storage.listChatEntries({ tp: 'subagent' })).toHaveLength(0)
-      beginChatTurn(chatId, 'explicit', { userText: '让 Alex 帮忙审查' })
+      beginChatTurn(chatId, 'explicit', { userText: 'Use Fake fake-1 to review' })
       const result = await call().finally(() => emitChatTurnFinished({ chatId, turnId: 'explicit', status: 'completed' }))
       expect(result.isError, JSON.stringify(result)).not.toBe(true)
       const rows = app.storage.listChatEntries({ tp: 'subagent' })
@@ -1241,7 +1251,7 @@ describe('local project and bot coordinators', () => {
     }
   })
 
-  it('stops a live provider turn in the original workspace and refreshes both the Project and Bot views', async () => {
+  it('stops a legacy bot thread in its original workspace and refreshes both the Project and Bot views', async () => {
     const p = await create()
     const { chatId: parent, nodeId } = p.coordinatorRef
     const bot = app.storage.createAgent({ name: 'Reviewer', provider: 'fake', model: 'fake-1' })
@@ -1260,18 +1270,21 @@ describe('local project and bot coordinators', () => {
     const reader = response.body!.getReader()
     try {
       const root = 'coordinators/' + parent
-      const receipt: DispatchReceipt = await (await post(root + '/dispatch', {
-        operationId: randomUUID(), worktree: 'shared', prompt: 'slow',
-        place: { kind: 'root', nodeId, coordinatorChatId: parent }, assignee: { kind: 'bot', nodeId, botId: bot.id },
-      })).json()
-      expect(receipt.state).toBe('accepted')
-      const target = receipt.chat!
+      // New projects cannot dispatch to bots. A thread created before that change remains usable.
+      const { chatId, agentId } = allocateExternalChat(app.storage, {
+        providerId: provider.providerId, modelId: provider.model,
+        binding: { parentChatId: parent, rootCoordinatorChatId: parent, operationId: randomUUID(),
+          botId: bot.id, model: provider.model, description: 'Review' },
+      })
+      app.storage.coordinators.link(nodeId, p.logicalProjectId, { nodeId, kind: 'chat', id: chatId }, randomUUID(), 'dispatched')
+      const target = { nodeId, chatId }
+      const started = await externalAgent.startExternalChat(parent, chatId, agentId, 'slow')
       await vi.waitFor(() => expect(running).toBe(true))
       expect(coordinatorInbox(app.storage.coordinators)?.source(target.chatId)?.executor)
         .toEqual({ kind: 'bot', id: bot.id, name: 'Reviewer' })
       const work = async (chatId: number) => (await (await app.request('/api/coordinators/' + chatId + '/work')).json()).items[0]
       const item = await work(parent)
-      expect(item).toMatchObject({ state: 'working', allowed: ['inspect', 'send', 'stop'], turnId: receipt.state === 'accepted' && receipt.requestId })
+      expect(item).toMatchObject({ state: 'working', allowed: ['inspect', 'send', 'stop'], turnId: started.turn_id })
       expect(await work(botChat)).toMatchObject({ state: 'working', allowed: ['inspect'] })
       const stop = { operationId: randomUUID(), target, linkId: item.linkId, action: 'stop', expectedTurnId: item.turnId }
       expect(await (await post(root + '/actions', stop)).json()).toMatchObject({ state: 'accepted', delivery: 'stopped' })
@@ -1402,15 +1415,13 @@ describe('local project and bot coordinators', () => {
     writeFileSync(join(app.workspaceCwd, 'local.txt'), 'private edit')
     const id = app.storage.getWorkspace(app.workspaceId)!.projectId
     const p = await create({ ...project(), repositories: [{ kind: 'repository', nodeId: 'studio', id }] })
-    const { chatId, nodeId } = p.coordinatorRef
-    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
+    const { chatId } = p.coordinatorRef
     const store = app.storage.coordinators
-    store.link(nodeId, p.logicalProjectId, { nodeId, kind: 'bot', id: bot.id }, randomUUID())
-    const run = { bot_id: bot.id, prompt: 'check', description: '检查', worktree: 'new' }
+    const run = { agent_type: 'fake', model: provider.model, prompt: 'check', description: '检查', worktree: 'new' }
     const call = (args: Record<string, unknown>) => coordinatorTool(store, chatId, 'external_agent_run', args, ['fake'])
     const workspaces = new Set<number>()
     for (const turn of ['first', 'second']) {
-      beginChatTurn(chatId, turn, { userText: '让 Alex 在独立 worktree 检查' })
+      beginChatTurn(chatId, turn, { userText: '让 Fake fake-1 在独立 worktree 检查' })
       try {
         await expect(call(run)).rejects.toMatchObject({ code: 'worktree_workspace_required' })
         const receipt = await call({ ...run, workspace_id: app.workspaceId }) as DispatchReceipt
@@ -1438,11 +1449,11 @@ describe('local project and bot coordinators', () => {
     git('init', '-q', '-b', 'main')
     git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'base')
     const id = app.storage.getWorkspace(app.workspaceId)!.projectId
-    const p = await create({ ...project(), repositories: [{ kind: 'repository', nodeId: 'studio', id }] })
-    const { chatId, nodeId } = p.coordinatorRef
-    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
     const store = app.storage.coordinators
-    store.link(nodeId, p.logicalProjectId, { nodeId, kind: 'bot', id: bot.id }, randomUUID())
+    // Bot-to-bot delegation still resolves the assignee's current settings at launch.
+    const chatId = store.openBot(app.storage.createAgent({ name: 'Lead', provider: 'fake', model: 'fake-1', canDelegate: true }).id)
+    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
+    const nodeId = 'studio'
     const service = new CoordinatorService(store, 'studio')
     const dispatch = () => (app.storage.updateAgent(bot.id, { model: 'fake-1' }), service.dispatch(chatId, {
       operationId: randomUUID(), prompt: 'check', worktree: 'new',
@@ -1488,17 +1499,15 @@ describe('local project and bot coordinators', () => {
 
   it('starts named work during the user turn and verifies every unanswered row before settling the form', async () => {
     const project = await create({ logicalProjectId: randomUUID(), name: 'Batch', ...provider, workspaceId: app.workspaceId })
-    const { chatId, nodeId } = project.coordinatorRef
-    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
-    app.storage.coordinators.link(nodeId, project.logicalProjectId, { nodeId, kind: 'bot', id: bot.id }, randomUUID())
-    const request = '让 Alex 修复，另外找人测试，整理文档'
+    const { chatId } = project.coordinatorRef
+    const request = '让 Fake fake-1 修复，另外找人测试，整理文档'
     let result: unknown
     registerFakeScript('batch', async function* ({ session }) {
       yield { type: 'start' }
       if (session.userMessage === request) result = await coordinatorTool(app.storage.coordinators, chatId, 'external_agent_run', {
         runs: [
-          { description: '修复', prompt: 'fix this', bot_id: bot.id },
-          { description: '测试', prompt: 'test this', bot_id: bot.id, selection_confirmed: true },
+          { description: '修复', prompt: 'fix this', agent_type: 'fake', model: provider.model },
+          { description: '测试', prompt: 'test this', agent_type: 'fake', model: provider.model, selection_confirmed: true },
           { description: '整理文档', prompt: 'write docs', directory: 'new' },
         ],
       }, ['fake'])

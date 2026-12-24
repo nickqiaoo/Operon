@@ -86,7 +86,7 @@ describe('getToolDescription', () => {
 })
 
 describe('inferFieldLanguage', () => {
-  it('maps the operonrepl `source` argument to javascript', () => {
+  it('maps the operon_cua_repl `source` argument to javascript', () => {
     expect(inferFieldLanguage('source')).toBe('javascript')
     expect(inferFieldLanguage('code')).toBe('javascript')
   })
@@ -151,6 +151,29 @@ describe('parseAccessibilitySnapshot', () => {
     expect(parseAccessibilitySnapshot(`${'# cua\ntext\n'.repeat(10)}${snapshot}`)).toBeUndefined()
   })
 
+  it('reads the tree of a web page', () => {
+    const page = [
+      'Browser tab: 1, Title: "Demo", URL: "https://example.com/".',
+      '0 web area Demo, URL: https://example.com/',
+      '\t1 container',
+      '\t\t2 link Home, URL: /next',
+      '\t12 text field (settable) Email, Value: say "hi',
+    ].join('\n')
+    const parsed = parseAccessibilitySnapshot(page)!
+    expect(parsed.header).toEqual(['Browser tab: 1, Title: "Demo", URL: "https://example.com/".'])
+    expect(parsed.roots).toEqual([{
+      index: 0, label: 'web area Demo, URL: https://example.com/', children: [
+        { index: 1, label: 'container', children: [{ index: 2, label: 'link Home, URL: /next', children: [] }] },
+        { index: 12, label: 'text field (settable) Email, Value: say "hi', children: [] },
+      ],
+    }])
+    expect(parseAccessibilitySnapshot(`${page}\nThe focused element is 2 link Home`)!.header)
+      .toEqual(['Browser tab: 1, Title: "Demo", URL: "https://example.com/".', 'The focused element is 2 link Home'])
+    // Other output after it, and a reading of what changed.
+    expect(parseAccessibilitySnapshot(`${page}\nand then some`)).toBeUndefined()
+    expect(parseAccessibilitySnapshot('Browser tab: 1.\nChanges since the previous state: …\n~\t3 text 5\n+\t4 text 6')).toBeUndefined()
+  })
+
   it('shows a reading of what changed as the text it is', () => {
     expect(parseAccessibilitySnapshot('Changes since the previous state: …\n~ AXStaticText = "5"\n+ [2] AXButton')).toBeUndefined()
   })
@@ -209,10 +232,10 @@ describe('codex MCP call envelope', () => {
 describe('grok use_tool envelope', () => {
   it('unwraps the envelope to the real tool and its arguments', () => {
     const { toolName, input } = unwrapToolEnvelope('use_tool', {
-      tool_name: 'operonrepl__js',
+      tool_name: 'operon_cua_repl__js',
       tool_input: { code: 'await app.click(45)', title: 'Open chat' },
     })
-    expect(toolName).toBe('operonrepl__js')
+    expect(toolName).toBe('operon_cua_repl__js')
     expect(input).toEqual({
       code: 'await app.click(45)',
       title: 'Open chat',
@@ -220,7 +243,7 @@ describe('grok use_tool envelope', () => {
   })
 
   it('classifies the unwrapped arguments instead of a nested blob', () => {
-    const envelope = { tool_name: 'operonrepl__js', tool_input: { code: 'a\nb', title: 'x' } }
+    const envelope = { tool_name: 'operon_cua_repl__js', tool_input: { code: 'a\nb', title: 'x' } }
     // Before unwrapping, tool_input is a nested object -> the JSON tier.
     expect(classifyToolInput(envelope).kind).toBe('json')
     const { input } = unwrapToolEnvelope('use_tool', envelope)

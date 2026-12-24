@@ -54,13 +54,13 @@ function ExactTimePicker({ minute, exact, change }: { minute: number; exact: num
         const options = hours?.get(Number(v))
         if (options) change(options.find(at => new Date(at).getMinutes() === date.getMinutes()) ?? options[0])
       }}>
-        <SelectTrigger aria-label={intl.formatMessage(scheduleText.hour)} className="flex-1 tabular-nums focus-visible:border-tint/40"><SelectValue placeholder={intl.formatMessage(scheduleText.hour)} /></SelectTrigger>
+        <SelectTrigger aria-label={intl.formatMessage(scheduleText.hour)} className="flex-1 tabular-nums"><SelectValue placeholder={intl.formatMessage(scheduleText.hour)} /></SelectTrigger>
         <SelectContent>{Array.from(hours?.keys() ?? [], at =>
           <SelectItem key={at} value={String(at)}>{digits(new Date(at).getHours())}</SelectItem>)}</SelectContent>
       </Select>
       <span aria-hidden="true" className="text-muted-foreground">:</span>
       <Select value={minuteOptions.includes(exact) ? String(exact) : ''} onValueChange={v => change(Number(v))}>
-        <SelectTrigger aria-label={intl.formatMessage(scheduleText.minute)} className="flex-1 tabular-nums focus-visible:border-tint/40"><SelectValue placeholder={intl.formatMessage(scheduleText.minute)} /></SelectTrigger>
+        <SelectTrigger aria-label={intl.formatMessage(scheduleText.minute)} className="flex-1 tabular-nums"><SelectValue placeholder={intl.formatMessage(scheduleText.minute)} /></SelectTrigger>
         <SelectContent>{minuteOptions.map(at =>
           <SelectItem key={at} value={String(at)}>{digits(new Date(at).getMinutes())}</SelectItem>)}</SelectContent>
       </Select>
@@ -88,7 +88,7 @@ function TimeOptions({ value, quotaAt, select }: TimeOptions) {
   function apply() {
     if (valid && (mode === 'delay' || canScheduleAt(exact))) select(mode === 'delay' ? { minutes: count } : { at: exact })
   }
-  const tabClass = 'text-xs focus-visible:outline-none focus-visible:border-tint/40 focus-visible:ring-1 focus-visible:ring-tint/25'
+  const tabClass = 'text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-tint/25'
   return <>
     <div className="flex items-baseline justify-between">
       <span className="text-sm font-semibold">{intl.formatMessage(scheduleText.title)}</span>

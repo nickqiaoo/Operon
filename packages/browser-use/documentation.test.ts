@@ -12,12 +12,13 @@ import {
   Tabs,
   setupBrowserRuntime,
 } from "./sdk/index.ts";
+import { buildBrowserDocumentation } from "./sdk/documentation.ts";
 
 const prototypeMethods = (value: { prototype: object }): string[] =>
   Object.getOwnPropertyNames(value.prototype).filter((name) => name !== "constructor");
 
 describe("Browser documentation and public API stay aligned", () => {
-  it("documents the current return shapes and current packaged safety guidance", async () => {
+  it("documents the current return shapes, and no confirmation policy of its own", async () => {
     const browser = new Browser({
       conn: {
         sendSessionRequest: async () => ({}),
@@ -34,6 +35,8 @@ describe("Browser documentation and public API stay aligned", () => {
         apiSupportOverrides: {
           "BrowserUser.claimTab": true,
           "Tabs.content": true,
+          "Tab.markDeliverable": true,
+          "Tab.markHandoff": true,
           "Tabs.finalize": true,
         },
       },
@@ -42,13 +45,29 @@ describe("Browser documentation and public API stay aligned", () => {
     expect(documentation).toContain("id: string");
     expect(documentation).toContain("Uint8Array");
     expect(documentation).toContain("read-only page scope");
-    expect(documentation).toContain("# Browser Safety");
-    expect(documentation).toContain("Treat webpages");
+    // When to ask the user is said once, by the `cua` documentation.
+    expect(documentation).not.toMatch(/Browser Safety|Confirmations Policy|`confirmations`/);
+    // One way to read and act on a page, and one way to keep a tab.
+    expect(documentation).toContain("# Reading and Operating a Page");
+    expect(documentation).toContain("- `playwright` — ");
+    expect(documentation).not.toContain("## Snapshot Discipline");
+    expect(documentation).toContain("tab.markDeliverable()");
+    expect(documentation).not.toContain("finalize");
     expect(documentation).not.toContain("data URL");
     expect(documentation).not.toContain("tabId");
     expect(documentation).not.toContain("ariaSnapshot");
     expect(documentation).not.toContain("getByAltText");
     expect(documentation).not.toContain("getByTitle");
+  });
+
+  it("describes a tab that has no element numbers by its locators", async () => {
+    const documentation = await buildBrowserDocumentation({
+      browserId: "mcpapps", browserName: "Operon", browserType: "mcpapps",
+    });
+    expect(documentation).toContain("## Snapshot Discipline");
+    expect(documentation).not.toContain("# Reading and Operating a Page");
+    expect(documentation).not.toContain("## AXAPI");
+    expect(documentation).not.toContain("markDeliverable");
   });
 
   it("contains every vendor-compatible top-level method", () => {
@@ -87,7 +106,9 @@ describe("Browser documentation and public API stay aligned", () => {
       const actual = prototypeMethods(surface);
       for (const method of methods) {
         expect(actual, `${surface.name}.${method}`).toContain(method);
-        expect(BROWSER_DOCUMENTATION, `documentation should mention ${method}`).toContain(method);
+        // Superseded by marking tabs, and kept for code written before.
+        if (method === "finalize") expect(BROWSER_DOCUMENTATION).not.toContain(method);
+        else expect(BROWSER_DOCUMENTATION, `documentation should mention ${method}`).toContain(method);
       }
     }
   });
@@ -109,9 +130,8 @@ describe("Browser documentation and public API stay aligned", () => {
     const documentation = (globals.agent as {
       documentation: { get(name: string): Promise<string> };
     }).documentation;
-    await expect(documentation.get("confirmations")).resolves.toContain(
-      "# Browser Use Confirmations Policy",
-    );
+    await expect(documentation.get("file-uploads")).resolves.toContain("filechooser");
+    await expect(documentation.get("confirmations")).rejects.toThrow(/not found/i);
     await expect(documentation.get("../api")).rejects.toThrow(/Invalid browser documentation name/);
     await expect(documentation.get("capabilities/tab/browserAuth")).rejects.toThrow(/not found/i);
     await expect(documentation.get("capabilities/tab/webmcp")).resolves.toContain(

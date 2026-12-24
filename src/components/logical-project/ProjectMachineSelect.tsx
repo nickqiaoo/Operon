@@ -1,9 +1,10 @@
-import { FIELD_LABEL, FIELD_SELECT } from "@/components/ui/form-styles"
+import { SelectRow } from "@/components/ui/field"
 import { useIntl } from "react-intl"
 import { Laptop } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { ProjectMachine } from "@/lib/coordinator-machines"
 
+/** A row for a FieldPanel. Nothing when there is only one machine to pick. */
 export function ProjectMachineSelect({ machines, nodeId, onChange, label, disabled }: {
   machines: ProjectMachine[]
   nodeId: string
@@ -15,10 +16,9 @@ export function ProjectMachineSelect({ machines, nodeId, onChange, label, disabl
   if (machines.length < 2 && nodeId === machines[0]?.nodeId) return null
   const offline = intl.formatMessage({ id: "settings.remote.machines.offline", defaultMessage: "Offline" })
   return (
-    <div className="space-y-1.5">
-      <span className={FIELD_LABEL}>{label}</span>
+    <SelectRow label={label}>
       <Select value={nodeId} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger size="sm" aria-label={label} className={FIELD_SELECT}>
+        <SelectTrigger aria-label={label} variant="row">
           <SelectValue placeholder={offline} />
         </SelectTrigger>
         <SelectContent position="popper" sideOffset={6}>
@@ -29,6 +29,6 @@ export function ProjectMachineSelect({ machines, nodeId, onChange, label, disabl
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </SelectRow>
   )
 }

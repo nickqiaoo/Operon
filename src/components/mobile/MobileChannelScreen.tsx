@@ -28,6 +28,7 @@ import { PageVisibleContext } from "@/lib/page-visibility"
 import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
 import { MobileHeader, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
 import type { SpecChatRef } from "@shared/spec"
+import { Input } from "@/components/ui/input"
 
 const DEFAULT_CONTROLS: TaskViewControls = {
   groupBy: "status",
@@ -304,14 +305,14 @@ function BoardContent({
             </button>
           ))}
         </div>
-        <input
+        <Input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") void createNew(newProjectId)
           }}
           placeholder={intl.formatMessage({ id: "mobile.channel.namePlaceholder", defaultMessage: "channel-name" })}
-          className="w-full min-w-0 rounded-lg border border-border/50 bg-background px-3 py-2 text-base outline-none focus:border-border"
+          className="h-11 text-base md:text-base"
         />
         <button
           type="button"

@@ -35,7 +35,7 @@ export function openWorkItem(item: WorkItem, options: {
     return
   }
   if (item.chat.nodeId !== options.localNodeId) {
-    void openRemoteWork(item, options.origin, options.dispatched).catch(() => toast.message(options.unavailableMessage))
+    void openRemoteChat(item, options.origin, options.dispatched).catch(() => toast.message(options.unavailableMessage))
     return
   }
   useCoordinatorUiStore.getState().setThreadOrigin(localChat(item.chat.chatId), options.origin)
@@ -53,7 +53,8 @@ export function openWorkItem(item: WorkItem, options: {
   })
 }
 
-async function openRemoteWork(item: WorkItem, origin: ThreadOrigin, dispatched?: boolean) {
+/** Open a chat of another machine in the workbench, loading its repositories first when needed. */
+export async function openRemoteChat(item: Pick<WorkItem, "chat" | "title" | "workspaceId" | "providerId">, origin?: ThreadOrigin, dispatched?: boolean) {
   const { nodeId } = item.chat
   const existing = useEditorStore.getState().findChatTab(item.chat)
   const workspaceId = existing ? existing.workspaceId : item.workspaceId
@@ -69,7 +70,7 @@ async function openRemoteWork(item: WorkItem, origin: ThreadOrigin, dispatched?:
   } else {
     useProjectStore.getState().setActiveWorkspace(null)
   }
-  useCoordinatorUiStore.getState().setThreadOrigin(item.chat, origin)
+  if (origin) useCoordinatorUiStore.getState().setThreadOrigin(item.chat, origin)
   useNavigationStore.getState().showWorkbench()
   useEditorStore.getState().openChatTab(existing?.tabId ?? chatTabId(item.chat), item.title, undefined, item.providerId, dispatched)
 }

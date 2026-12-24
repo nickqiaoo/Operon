@@ -29,6 +29,8 @@
  */
 import { stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
+import { insertText, pressChord } from "./ax/input.ts";
+import { keyForCharacter, parseChord } from "./ax/keys.ts";
 import type { Tab } from "./index.ts";
 import {
   INJECTED_CONSTANT,
@@ -41,6 +43,7 @@ import {
   oopifTargetIdForMarker,
   onTabCdpEvent,
   onTabDownloadChange,
+  sessionRequest,
   waitForTabLoadState,
 } from "./internals.ts";
 import { recordTabMutation } from "./response-meta.ts";
@@ -70,6 +73,7 @@ export { OOPIF_MARKER_ATTR };
 const RETRY_INTERVAL_MS = 100;
 /** Default timeout for a locator operation, in milliseconds. */
 export const DEFAULT_TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 120_000;
 /** Three scroll-into-view fallbacks, tried in order: some layouts do not scroll
  *  correctly on the first attempt. */
 const SCROLL_FALLBACKS = [
@@ -352,6 +356,11 @@ function wrapInjected(expression: string): string {
 })()`;
 }
 
+/** What the body of a selector expression is given: `element`, or `elements`. */
+type Matches = "one" | "all";
+const ONE_ELEMENT = "const element = querySelectorStrictWithVisibleFallback(injected, parsed, scope.root);";
+const ALL_ELEMENTS = "const elements = injected.querySelectorAll(parsed, scope.root);";
+
 /**
  * The action to run once the element resolves; its value comes back through
  * `returnByValue`.
@@ -365,7 +374,7 @@ function wrapInjected(expression: string): string {
  * actionability refusing. Only the positive cases against a real browser
  * exposed it.
  */
-function selectorExpression(selector: string, body: string): string {
+function selectorExpression(selector: string, body: string, matches: Matches = "one"): string {
   return wrapInjected(`(async () => {
   ${PRELUDE}
   ${FRAME_PRELUDE}
@@ -380,7 +389,7 @@ function selectorExpression(selector: string, body: string): string {
   if (scope.oopif) return { oopif: scope.oopif };
   const injected = scope.injected;
   const parsed = scope.parsed;
-  const element = querySelectorStrictWithVisibleFallback(injected, parsed, scope.root);
+  ${matches === "all" ? ALL_ELEMENTS : ONE_ELEMENT}
   ${body}
 })()`);
 }
@@ -392,7 +401,7 @@ function selectorExpression(selector: string, body: string): string {
  * of `internal:*` segments are normalised in Playwright's parsed structure, and a
  * round trip through text loses that. Feed the parsed object straight back in.
  */
-function parsedSelectorExpression(parsed: unknown, body: string): string {
+function parsedSelectorExpression(parsed: unknown, body: string, matches: Matches = "one"): string {
   return wrapInjected(`(async () => {
   ${PRELUDE}
   ${FRAME_PRELUDE}
@@ -403,23 +412,20 @@ function parsedSelectorExpression(parsed: unknown, body: string): string {
   if (scope.oopif) return { oopif: scope.oopif };
   const injected = scope.injected;
   const parsed = scope.parsed;
-  const element = querySelectorStrictWithVisibleFallback(injected, parsed, scope.root);
+  ${matches === "all" ? ALL_ELEMENTS : ONE_ELEMENT}
   ${body}
 })()`);
 }
 
-export interface ClickOptions {
+export interface ClickOptions extends LocatorOptions {
   button?: MouseButton;
   clickCount?: number;
-  timeout?: number;
-  timeoutMs?: number;
   force?: boolean;
   modifiers?: KeyboardModifier[];
 }
 
 export interface LocatorOptions {
   timeout?: number;
-  timeoutMs?: number;
 }
 
 export type KeyboardModifier =
@@ -434,7 +440,7 @@ interface LocatorCheckOptions extends LocatorOptions {
 }
 
 function timeoutOf(options: LocatorOptions = {}): number {
-  const timeout = options.timeoutMs ?? options.timeout ?? DEFAULT_TIMEOUT_MS;
+  const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isInteger(timeout) || timeout <= 0) {
     throw new Error("Playwright timeout must be a positive integer");
   }
@@ -470,6 +476,13 @@ function attributeMatcherSelector(value: TextMatcher, exact: boolean): string {
     throw new Error("Attribute locator requires a string or RegExp");
   }
   return `"${value.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"')}"${exact ? "s" : "i"}`;
+}
+
+function testIdSelector(testId: TextMatcher): string {
+  if (!isRegExp(testId) && (typeof testId !== "string" || testId.length === 0)) {
+    throw new Error("getByTestId requires a testId");
+  }
+  return `internal:testid=[data-testid=${attributeMatcherSelector(testId, true)}]`;
 }
 
 function requireSelector(value: string, method: string): string {
@@ -666,9 +679,9 @@ export class Locator {
    * error, is lost. That happened: cross-origin cases passed for the wrong
    * reason, and the FATAL_PATTERNS classification never took effect at all.
    */
-  async #evaluateInternal<T>(body: string): Promise<T> {
+  async #evaluateInternal<T>(body: string, matches: Matches = "one"): Promise<T> {
     this.#lastOopifChain = [];
-    return await this.#evaluateIn(body, {}, undefined, []);
+    return await this.#evaluateIn(body, {}, undefined, [], matches);
   }
 
   /**
@@ -693,6 +706,7 @@ export class Locator {
     scope: FrameExecutionScope,
     selectorOverride?: unknown,
     chain: OopifHop[] = [],
+    matches: Matches = "one",
   ): Promise<T> {
     if (scope.targetId == null && scope.executionContextId == null) {
       await injectPlaywright(this.#tab);
@@ -706,8 +720,8 @@ export class Locator {
 
     const expression =
       selectorOverride == null
-        ? selectorExpression(this.selector, body)
-        : parsedSelectorExpression(selectorOverride, body);
+        ? selectorExpression(this.selector, body, matches)
+        : parsedSelectorExpression(selectorOverride, body, matches);
 
     const r = await cdp<{
       result?: {
@@ -777,7 +791,7 @@ export class Locator {
           ...(childScope.targetId == null ? {} : { targetId: childScope.targetId }),
         },
       ];
-      return await this.#evaluateIn<T>(body, childScope, oopif.remaining, nextChain);
+      return await this.#evaluateIn<T>(body, childScope, oopif.remaining, nextChain, matches);
     }
     this.#lastOopifChain = chain;
     return value as T;
@@ -1074,7 +1088,7 @@ export class Locator {
     if (already?.isRadio === true && !want) {
       throw new Error("Cannot uncheck a radio button");
     }
-    await this.click({ force: options.force, timeoutMs: timeout });
+    await this.click({ force: options.force, timeout });
     // Confirm the state actually changed: some controls intercept the click.
     const after = await this.#retryUntil(timeout, async () => {
       const r = await this.#evaluateInternal<{ found: boolean; checked?: boolean }>(`
@@ -1264,9 +1278,7 @@ export class Locator {
    *  `hidden` are for waiting on something to go away. */
   async waitFor(options: {
     state: "visible" | "hidden" | "attached" | "detached";
-    timeout?: number;
-    timeoutMs?: number;
-  }): Promise<void> {
+  } & LocatorOptions): Promise<void> {
     const want = options?.state;
     if (
       want !== "visible"
@@ -1380,13 +1392,8 @@ export class Locator {
     );
   }
 
-  getByTestId(testId: string): Locator {
-    if (typeof testId !== "string" || testId.length === 0) {
-      throw new Error("getByTestId requires a testId");
-    }
-    return this.locator(
-      `internal:testid=[data-testid=${attributeMatcherSelector(testId, true)}]`,
-    );
+  getByTestId(testId: TextMatcher): Locator {
+    return this.locator(testIdSelector(testId));
   }
 
   #assertCompatibleLocator(other: Locator, method: string): void {
@@ -1396,32 +1403,48 @@ export class Locator {
     if (other.#tab !== this.#tab) throw new Error("Locators must belong to the same tab");
   }
 
-  /** Evaluate against the element. `fn` is a function body as a string, since a
+  /** Evaluate against the element. `pageFunction` is sent as source text, since a
    *  closure cannot cross processes. */
   async evaluate<TResult = unknown, TArg = unknown>(
     pageFunction: string | ((element: unknown, arg: TArg) => TResult | Promise<TResult>),
     arg?: TArg,
     options: LocatorOptions = {},
   ): Promise<TResult> {
-    if (
-      (typeof pageFunction !== "string" && typeof pageFunction !== "function")
-      || (typeof pageFunction === "string" && pageFunction.length === 0)
-    ) {
-      throw new Error("locator.evaluate requires a pageFunction");
+    return await this.#evaluateReadOnly("one", pageFunction, arg, options);
+  }
+
+  /** Evaluate once against every match, in the order of the page. No match is an
+   *  empty list, not something to wait for. */
+  async evaluateAll<TResult = unknown, TArg = unknown>(
+    pageFunction: string | ((elements: unknown[], arg: TArg) => TResult | Promise<TResult>),
+    arg?: TArg,
+    options: LocatorOptions = {},
+  ): Promise<TResult> {
+    return await this.#evaluateReadOnly("all", pageFunction, arg, options);
+  }
+
+  async #evaluateReadOnly<TResult>(
+    matches: Matches,
+    pageFunction: unknown,
+    arg: unknown,
+    options: LocatorOptions,
+  ): Promise<TResult> {
+    if (typeof pageFunction !== "function" && (typeof pageFunction !== "string" || pageFunction.length === 0)) {
+      throw new Error(`locator.${matches === "all" ? "evaluateAll" : "evaluate"} requires a pageFunction`);
     }
-    const fnBody = typeof pageFunction === "function" ? pageFunction.toString() : pageFunction;
+    const target = matches === "all" ? "elements" : "element";
     const serializedArg = serializeEvaluationArg(arg);
     return await this.#retryUntil(timeoutOf(options), async () => {
       const r = await this.#evaluateInternal<{ found: boolean; v: TResult }>(`
-        if (!element) return { found: false };
+        if (!${target}) return { found: false };
         ${readOnlyGuardSource("Read-only locator evaluation cannot mutate the page")}
         try {
-          return { found: true, v: await (${fnBody})(element, ${serializedArg}) };
+          return { found: true, v: await (${String(pageFunction)})(${target}, ${serializedArg}) };
         } finally {
           for (let i = restores.length - 1; i >= 0; i--) {
             try { restores[i](); } catch {}
           }
-        }`);
+        }`, matches);
       return r?.found ? ({ v: r.v } as { v: TResult }) : undefined;
     }).then((x) => x.v);
   }
@@ -1442,13 +1465,30 @@ export class Locator {
     }
   }
 
-  async downloadMedia(options: LocatorOptions = {}): Promise<void> {
-    const pageUrl = await this.#tab.url() ?? "";
-    await ensureFileTransferAllowed(pageUrl, "download");
-    const waiting = this.#tab.playwright.waitForEvent("download", { timeoutMs: timeoutOf(options) });
+  /**
+   * Add to the field as a person at a keyboard would: the real key for each
+   * character, Shift included, and Return for a newline. A character no key
+   * types is inserted.
+   */
+  async pressSequentially(text: string, options: LocatorOptions = {}): Promise<void> {
+    if (typeof text !== "string") throw new Error("locator.pressSequentially requires a value");
+    await this.#focusWithStates(options, ["visible", "enabled"]);
+    for (const character of text.replace(/\r\n?/gu, "\n")) {
+      if (character !== "\n" && keyForCharacter(character) == null) await insertText(this.#tab, character);
+      else await pressChord(this.#tab, parseChord(character === "\n" ? "Return" : character));
+    }
+  }
+
+  /** Click what starts a download, and wait for the file. */
+  async downloadMedia(options: LocatorOptions = {}): Promise<string> {
+    const timeout = options.timeout ?? DOWNLOAD_TIMEOUT_MS;
+    const { started } = await expectDownload(this.#tab, timeout);
+    // A click that fails is what gets reported; the wait then has no one listening.
+    started.catch(() => {});
     await this.click(options);
-    const download = await waiting;
-    await download.path({ timeoutMs: timeoutOf(options) });
+    const path = await (await started).path({ timeout });
+    if (path == null) throw new Error("The file was downloaded, but the browser did not say where to.");
+    return path;
   }
 
   /** Select the text inside an element, through injectedScript, which knows the
@@ -1629,13 +1669,8 @@ export class FrameLocator {
       `internal:attr=[placeholder=${attributeMatcherSelector(text, options.exact === true)}]`,
     );
   }
-  getByTestId(testId: string): Locator {
-    if (typeof testId !== "string" || testId.length === 0) {
-      throw new Error("getByTestId requires a testId");
-    }
-    return this.#scoped(
-      `internal:testid=[data-testid=${attributeMatcherSelector(testId, true)}]`,
-    );
+  getByTestId(testId: TextMatcher): Locator {
+    return this.#scoped(testIdSelector(testId));
   }
 }
 
@@ -1992,9 +2027,54 @@ export class PlaywrightDownload {
     this.#completion = completion;
   }
 
-  path(options: { timeoutMs?: number } = {}): Promise<string | null> {
+  path(options: LocatorOptions = {}): Promise<string | null> {
     return withTimeout(this.#completion, timeoutOf(options), "download");
   }
+}
+
+/**
+ * Get ready for a download that something on the page is about to start. Once
+ * this resolves it is safe to click; `started` settles when the download begins.
+ */
+async function expectDownload(tab: Tab, timeoutMs: number): Promise<{ started: Promise<PlaywrightDownload> }> {
+  const pageUrl = await tab.url() ?? "";
+  await ensureFileTransferAllowed(pageUrl, "download");
+  let off = (): void => {};
+  const first = new Promise<PlaywrightDownload>((resolve) => {
+    off = onTabDownloadChange(tab, (initial) => {
+      off();
+      let completionOff = (): void => {};
+      const completion = new Promise<string | null>((resolvePath, rejectPath) => {
+        const consume = (change: typeof initial) => {
+          if (change.id !== initial.id) return;
+          if (change.status === "complete") {
+            completionOff();
+            resolvePath(change.filename || null);
+          } else if (change.status === "canceled" || change.status === "failed") {
+            completionOff();
+            rejectPath(new Error(`Download ${change.status}: ${change.url}`));
+          }
+        };
+        completionOff = onTabDownloadChange(tab, consume);
+        consume(initial);
+      });
+      resolve(new PlaywrightDownload(completion));
+    });
+  });
+  // Unless told whose it is, the in-app browser asks the user where to save the
+  // file. Chrome saves without asking, and has no such request.
+  const { protocol, origin } = URL.canParse(pageUrl) ? new URL(pageUrl) : { protocol: "", origin: "" };
+  if (protocol === "https:" || protocol === "http:") {
+    try {
+      await sessionRequest(tab, "allowDownload", { url: origin, fromPage: true, timeoutMs });
+    } catch (error) {
+      if (!(error instanceof Error && error.message.includes("Unknown method"))) {
+        off();
+        throw error;
+      }
+    }
+  }
+  return { started: withTimeout(first, timeoutMs, "download event").finally(off) };
 }
 
 export class PlaywrightFileChooser {
@@ -2012,7 +2092,7 @@ export class PlaywrightFileChooser {
     return this.#multiple;
   }
 
-  async setFiles(files: string | string[], options: { timeoutMs?: number } = {}): Promise<void> {
+  async setFiles(files: string | string[], options: LocatorOptions = {}): Promise<void> {
     const paths = Array.isArray(files) ? files : [files];
     if (paths.length === 0 || paths.some((path) => typeof path !== "string" || path.length === 0)) {
       throw new Error("fileChooser.setFiles requires at least one file path");
@@ -2084,13 +2164,8 @@ export class PlaywrightApi {
   getByLabel(label: TextMatcher, options: { exact?: boolean } = {}): Locator {
     return this.locator(`internal:label=${textMatcherSelector(label, options.exact === true)}`);
   }
-  getByTestId(testId: string): Locator {
-    if (typeof testId !== "string" || testId.length === 0) {
-      throw new Error("getByTestId requires a testId");
-    }
-    return this.locator(
-      `internal:testid=[data-testid=${attributeMatcherSelector(testId, true)}]`,
-    );
+  getByTestId(testId: TextMatcher): Locator {
+    return this.locator(testIdSelector(testId));
   }
 
   /**
@@ -2109,7 +2184,7 @@ export class PlaywrightApi {
   async evaluate<TResult = unknown, TArg = unknown>(
     pageFunction: string | ((arg: TArg) => TResult | Promise<TResult>),
     arg?: TArg,
-    options: { timeoutMs?: number } = {},
+    options: LocatorOptions = {},
   ): Promise<TResult> {
     if (
       (typeof pageFunction !== "string" && typeof pageFunction !== "function")
@@ -2126,7 +2201,7 @@ export class PlaywrightApi {
       returnByValue: true,
       awaitPromise: true,
     });
-    const r = await withTimeout(request, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "page evaluation");
+    const r = await withTimeout(request, timeoutOf(options), "page evaluation");
     const ex = r?.exceptionDetails;
     if (ex != null) throw new Error(ex.exception?.description ?? ex.text ?? "page evaluation failed");
     return r?.result?.value as TResult;
@@ -2294,41 +2369,39 @@ export class PlaywrightApi {
 
   waitForLoadState(options: {
     state?: "load" | "domcontentloaded" | "networkidle";
-    timeoutMs?: number;
-  } = {}): Promise<void> {
+  } & LocatorOptions = {}): Promise<void> {
     const state = supportedLoadState(options.state);
     return waitForTabLoadState(this.#tab, state, timeoutOf(options));
   }
 
   async waitForURL(
     url: string,
-    options: { timeoutMs?: number; waitUntil?: WaitUntil } = {},
+    options: LocatorOptions & { waitUntil?: WaitUntil } = {},
   ): Promise<void> {
     if (typeof url !== "string" || url.length === 0) {
       throw new Error("waitForURL requires a URL");
     }
     supportedWaitUntil(options.waitUntil);
     if (options.waitUntil === "networkidle") supportedLoadState(options.waitUntil);
-    const timeoutMs = timeoutOf(options);
+    const timeout = timeoutOf(options);
     const expected = globUrlPattern(url);
     const started = Date.now();
     for (;;) {
       const current = await this.#tab.url();
       if (current != null && expected.test(current)) break;
-      if (Date.now() - started >= timeoutMs) {
-        throw new Error(`Timed out after ${timeoutMs}ms waiting for URL ${url}`);
+      if (Date.now() - started >= timeout) {
+        throw new Error(`Timed out after ${timeout}ms waiting for URL ${url}`);
       }
       await this.waitForTimeout(RETRY_INTERVAL_MS);
     }
     if (options.waitUntil === "load" || options.waitUntil === "domcontentloaded") {
-      await this.waitForLoadState({ state: options.waitUntil, timeoutMs });
+      await this.waitForLoadState({ state: options.waitUntil, timeout });
     }
   }
 
   async expectNavigation<T>(
     action: () => Promise<T>,
-    options: {
-      timeoutMs?: number;
+    options: LocatorOptions & {
       url?: string;
       waitUntil?: WaitUntil;
     } = {},
@@ -2338,14 +2411,14 @@ export class PlaywrightApi {
     }
     supportedWaitUntil(options.waitUntil);
     if (options.waitUntil === "networkidle") supportedLoadState(options.waitUntil);
-    const timeoutMs = timeoutOf(options);
+    const timeout = timeoutOf(options);
     const navigation = options.url != null
       ? this.waitForURL(options.url, {
-          timeoutMs,
+          timeout,
           ...(options.waitUntil != null ? { waitUntil: options.waitUntil } : {}),
         })
       : this.waitForLoadState({
-          timeoutMs,
+          timeout,
           ...(options.waitUntil === "load" || options.waitUntil === "domcontentloaded"
             ? { state: options.waitUntil }
             : {}),
@@ -2357,45 +2430,22 @@ export class PlaywrightApi {
 
   async waitForEvent(
     event: "download",
-    options?: { timeoutMs?: number },
+    options?: LocatorOptions,
   ): Promise<PlaywrightDownload>;
   async waitForEvent(
     event: "filechooser",
-    options?: { timeoutMs?: number },
+    options?: LocatorOptions,
   ): Promise<PlaywrightFileChooser>;
   async waitForEvent(
     event: "download" | "filechooser",
-    options: { timeoutMs?: number } = {},
+    options: LocatorOptions = {},
   ): Promise<PlaywrightDownload | PlaywrightFileChooser> {
     if (event !== "download" && event !== "filechooser") {
       throw new Error(`Unsupported Playwright event: ${String(event)}`);
     }
     const timeoutMs = timeoutOf(options);
     if (event === "download") {
-      await ensureFileTransferAllowed(await this.#tab.url() ?? "", "download");
-      let off = (): void => {};
-      const first = new Promise<PlaywrightDownload>((resolve) => {
-        off = onTabDownloadChange(this.#tab, (initial) => {
-          off();
-          let completionOff = (): void => {};
-          const completion = new Promise<string | null>((resolvePath, rejectPath) => {
-            const consume = (change: typeof initial) => {
-              if (change.id !== initial.id) return;
-              if (change.status === "complete") {
-                completionOff();
-                resolvePath(change.filename || null);
-              } else if (change.status === "canceled" || change.status === "failed") {
-                completionOff();
-                rejectPath(new Error(`Download ${change.status}: ${change.url}`));
-              }
-            };
-            completionOff = onTabDownloadChange(this.#tab, consume);
-            consume(initial);
-          });
-          resolve(new PlaywrightDownload(completion));
-        });
-      });
-      return await withTimeout(first, timeoutMs, "download event").finally(off);
+      return await (await expectDownload(this.#tab, timeoutMs)).started;
     }
     await cdp(this.#tab, "Page.enable");
     await cdp(this.#tab, "Page.setInterceptFileChooserDialog", { enabled: true });

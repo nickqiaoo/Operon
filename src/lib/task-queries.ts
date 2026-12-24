@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 
 export const taskKeys = {
@@ -36,19 +36,11 @@ export function useTask(taskId: number) {
   })
 }
 
-/** The agents a task can be handed to. Asked for when a picker opens, not with every card. */
+/** The Bots a task can be handed to. Asked for when the dispatch form opens, not with every card. */
 export function useAssignableAgents(enabled: boolean) {
   return useQuery({
     queryKey: taskKeys.assignableAgents,
     queryFn: async () => (await api.agentList()).agents,
     enabled,
-  })
-}
-
-export function useDispatchTask(taskId: number) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (agentId: number) => (await api.taskDispatch(taskId, agentId)).task,
-    onSuccess: (task) => queryClient.setQueryData(taskKeys.detail(taskId), task),
   })
 }

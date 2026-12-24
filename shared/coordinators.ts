@@ -168,6 +168,10 @@ export interface CreateProjectTask {
   title: string
   description?: string
   sourceLinkId?: string
+  /** Makes it a sub-task of this card, which has to be on the project too. */
+  parentTaskId?: number
+  /** Cards of the same repository that have to be done before this one can be dispatched. */
+  blockedBy?: number[]
 }
 
 export interface ProjectTaskSummary {
@@ -177,7 +181,11 @@ export interface ProjectTaskSummary {
   title: string
   status: 'todo' | 'in_progress' | 'needs_input' | 'in_review' | 'done' | 'cancelled'
   archived: boolean
-  linkId: string
+  /** Absent for a sub-task that is on the project through its parent. */
+  linkId?: string
+  parentTaskId?: number
+  /** The conversation the card was dispatched to. */
+  chatId?: number
 }
 
 export interface CoordinatorWork {
@@ -190,12 +198,18 @@ export interface CoordinatorWork {
 
 export interface DispatchInput {
   operationId: string
+  /**
+   * The Board card this thread works on. Its text makes up the assignment, with
+   * `prompt` added to it, and `worktree` is the card's own.
+   */
+  taskId?: number
   prompt: string
   place: ExecutionPlace
   directory?: 'shared' | 'new'
   worktree: 'shared' | 'new'
   assignee:
-    | { kind: 'provider'; providerId: string; model: string; effort?: string }
+    /** `modeId`: the permission mode. Left out, the agent's auto-approval tier. */
+    | { kind: 'provider'; providerId: string; model: string; effort?: string; modeId?: string }
     | { kind: 'bot'; nodeId: string; botId: number }
 }
 export type DispatchReceipt =
@@ -206,20 +220,24 @@ export type DispatchReceipt =
 export interface DispatchProvider {
   providerId: string
   name: string
-  models: { id: string; name?: string; efforts?: string[] }[]
+  models: { id: string; name?: string; efforts?: string[]; supportsAutoMode?: boolean }[]
   efforts?: string[]
+  /** Permission modes to choose from. Left out by a machine that doesn't take one yet. */
+  modes?: { id: string; name: string }[]
 }
 
 type DispatchSettings = { providerId?: string; model?: string; effort?: string }
 export interface DispatchConfirmRow {
   operationId: string
+  /** The Board card this row dispatches, if any. */
+  task?: { id: number; number: number; title: string }
   description: string
   prompt: string
   workspace: string
   directory?: DispatchInput['directory']
   worktree?: DispatchInput['worktree']
   locked: DispatchSettings
-  suggested: DispatchSettings & { botId?: number }
+  suggested: DispatchSettings & { botId?: number; modeId?: string }
 }
 
 export interface DispatchConfirmInput {
@@ -231,4 +249,4 @@ export interface DispatchConfirmInput {
 export type DispatchConfirmAnswer =
   | { operationId: string; selected: false }
   | { operationId: string; selected: true; botId: number }
-  | { operationId: string; selected: true; providerId: string; model: string; effort?: string }
+  | { operationId: string; selected: true; providerId: string; model: string; effort?: string; modeId?: string }

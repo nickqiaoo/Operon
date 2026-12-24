@@ -18,7 +18,8 @@ export interface ExternalAgentBinding {
   botId?: number
   rootCoordinatorChatId?: number
   operationId?: string
-  projectInstructions?: string
+  /** A thread dispatched from another machine: its project's rules.md at that moment. */
+  projectRules?: string
   /** The conversation that started it; 0 when the personal assistant did (`assistantActivityId`). */
   parentChatId: number
   /** Started by the personal assistant: its Activity for this conversation. */

@@ -13,19 +13,24 @@ import type { ToolPart } from '@/components/ai-elements/tool';
 import { TraceCollapsibleTrigger, TraceDescription } from '@/components/ui/trace';
 import { ToolIcon } from './ToolIcon';
 import { builtinTool, describeBuiltinTool } from './builtinTools';
+import { ScriptResult } from './ScriptResult';
+import { OpenThreadButton, threadSendOf } from './ThreadSend';
+import { SurfaceIcon, surfaceOfSubject } from './SurfaceIcon';
+import { ApprovalSubjectTitle, siteName } from '../ApprovalSubjectTitle';
+import { toolSurfaceOf } from '@shared/tool-rendering/toolSurface';
 import { MonitorToolLine } from '../MonitorNotices';
 import { isMonitorTool } from '../background-notice';
 import { FileOpenProvider } from '@/lib/file-open-context';
 import { toolEnvironment } from '../toolEnvironment';
 import { ReadImageLarge, imageReadPathOf } from '../ReadImages';
-import { displayToolName, getToolDisplayName, getToolDescription, formatToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '../toolName';
+import { displayToolName, getToolDisplayName, getToolDescription, formatToolDisplayName, readString, unwrapToolEnvelope, type ToolPartLike } from '../toolName';
 import { normalizeToolState } from '../toolState';
 import { useToolReviewing } from '../tool-review-context';
 import { movedToBackground, useToolDetachable } from '../tool-detach-context';
 import { BackgroundTail, MoveToBackground } from '../ToolBackground';
 import { hasPatchChanges, ToolInputDiff, useToolInputDiffStats } from '../ToolInputDiff';
 import type { PermissionDecide, PermissionOutcome } from '../permission-utils';
-import { approvalButtons, partitionApprovalButtons, useApprovalOptions } from '../approval-options';
+import { approvalButtons, partitionApprovalButtons, useApprovalOptions, useApprovalSubject } from '../approval-options';
 import { ApprovalRulesHint } from '../ApprovalRulesHint';
 import { getOptimisticPermissionOutcome, type OptimisticPermissionDecision } from '../optimisticPermission';
 
@@ -63,6 +68,7 @@ export function CompactToolCall({
 
   const approvalId = toolPart.approval?.id ?? toolPart.toolCallId;
   const agentOptions = useApprovalOptions(approvalId);
+  const subject = useApprovalSubject(approvalId);
   const { rejects, allows } = partitionApprovalButtons(approvalButtons(agentOptions, intl));
   const [optimisticDecision, setOptimisticDecision] = useState<OptimisticPermissionDecision | null>(null);
   const optimisticOutcome = getOptimisticPermissionOutcome(approvalId, optimisticDecision);
@@ -122,12 +128,31 @@ export function CompactToolCall({
     : getToolDescription(lowerToolName, previewInput));
   // Operon's own tools read as an action ("List threads"), not `external_agent · list`.
   const toolLabel = builtin?.label ? intl.formatMessage(builtin.label) : formatToolDisplayName(toolName);
+  // A script is a step of what the model said it does, on the app or site it did it to.
+  const isScript = builtin?.script === true;
+  const scriptTitle = isScript ? commandDescription : undefined;
+  const scriptCode = isScript ? readString(displayInput, ['code', 'source']) : undefined;
+  // A card the host raised on its own has no tool behind it: the row is what it asked about.
+  const hostCardName = subject && toolPart.toolCallId === approvalId
+    ? subject.app?.name ?? (subject.origin ? siteName(subject.origin) : undefined)
+    : undefined;
+  const surface = (isScript ? toolSurfaceOf(output) : undefined) ?? surfaceOfSubject(subject);
+  // Asked about the script itself, the script is the thing to read before answering.
+  const approvalDetail = subject ? subject.detail : scriptCode ?? commandDescription;
   const diffStats = useToolInputDiffStats(toolName, displayInput, state !== 'input-streaming');
 
+  const threadSend = threadSendOf(toolName, displayInput, {
+    output, errorText: toolPart.errorText, finished: toolTraceStatus(state) !== 'running' && !needsApproval,
+  });
+  const sentTo = threadSend?.to && intl.formatMessage(
+    { id: 'editor.tool.threadSent', defaultMessage: 'Messaged "{title}"' }, { title: threadSend.to });
+
   const lineProps = {
-    icon: isMonitor ? <RadarIcon className="shrink-0" /> : <ToolIcon toolName={toolName} />,
-    name: environment ? toolLabel + ' · ' + environment.environment : toolLabel,
-    description: commandDescription,
+    icon: isMonitor ? <RadarIcon className="shrink-0" />
+      : surface ? <SurfaceIcon surface={surface} />
+        : <ToolIcon toolName={toolName} />,
+    name: hostCardName ?? scriptTitle ?? sentTo ?? (environment ? toolLabel + ' · ' + environment.environment : toolLabel),
+    description: hostCardName || scriptTitle ? undefined : threadSend?.refused ?? commandDescription,
     status: detachable ? 'running' as const : toolTraceStatus(state),
     trailing: reviewing ? (
       <TraceDescription className="shrink-0"><FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" /></TraceDescription>
@@ -154,22 +179,35 @@ export function CompactToolCall({
         <div className="flex min-w-0 items-center gap-1">
           <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
           <MoveToBackground toolCallId={toolPart.toolCallId} />
+          {threadSend?.to && threadSend.threadId && <OpenThreadButton threadId={threadSend.threadId} />}
         </div>
         <ToolContent>
-          {/* The row names the tool for people; the exact id stays here for debugging. */}
-          {toolLabel !== displayToolName(toolName) && (
-            <p className="break-all font-mono text-[11px] text-muted-foreground" data-testid="tool-raw-name">{toolName}</p>
-          )}
-          {shouldUseDiffView ? (
-            <ToolInputDiff toolName={toolName} input={previewInput} />
+          {isScript ? (
+            <ScriptResult
+              toolName={toolName}
+              code={scriptCode}
+              output={output}
+              errorText={toolPart.errorText}
+              finished={toolTraceStatus(state) !== 'running' && !needsApproval}
+            />
           ) : (
-            <ToolInput input={displayInput} />
-          )}
-          {/* A Read of an image: the picture, read again from disk, in place of its "[image]" result. */}
-          {imagePath !== null ? (
-            <ReadImageLarge path={imagePath} />
-          ) : ((hasOutput && !patchOutputShown) || toolPart.errorText) && (
-            <ToolOutput output={output} errorText={toolPart.errorText} />
+            <>
+              {/* The row names the tool for people; the exact id stays here for debugging. */}
+              {toolLabel !== displayToolName(toolName) && (
+                <p className="break-all font-mono text-[11px] text-muted-foreground" data-testid="tool-raw-name">{toolName}</p>
+              )}
+              {shouldUseDiffView ? (
+                <ToolInputDiff toolName={toolName} input={previewInput} />
+              ) : (
+                <ToolInput input={displayInput} />
+              )}
+              {/* A Read of an image: the picture, read again from disk, in place of its "[image]" result. */}
+              {imagePath !== null ? (
+                <ReadImageLarge path={imagePath} />
+              ) : ((hasOutput && !patchOutputShown) || toolPart.errorText) && (
+                <ToolOutput output={output} errorText={toolPart.errorText} />
+              )}
+            </>
           )}
         </ToolContent>
       </Tool>
@@ -184,19 +222,25 @@ export function CompactToolCall({
           className="flex-col flex-nowrap items-stretch gap-2.5 px-3 py-2.5"
         >
           <ConfirmationTitle className="flex w-full min-w-0 flex-nowrap items-center gap-2 text-sm font-medium">
-            <ShieldAlertIcon className="size-4 shrink-0 text-status-warn" />
+            {subject && surface
+              ? <SurfaceIcon surface={surface} className="size-5" />
+              : <ShieldAlertIcon className="size-4 shrink-0 text-status-warn" />}
             <span className="truncate">
-              <FormattedMessage
-                id="editor.confirm.allowTool"
-                defaultMessage="Allow {tool}?"
-                values={{ tool: lineProps.name }}
-              />
+              {subject ? <ApprovalSubjectTitle subject={subject} /> : (
+                <FormattedMessage
+                  id="editor.confirm.allowTool"
+                  defaultMessage="Allow {tool}?"
+                  values={{ tool: scriptTitle ? toolLabel : lineProps.name }}
+                />
+              )}
             </span>
           </ConfirmationTitle>
           {/* The thing being decided on, in full: the line above truncates it. */}
-          {commandDescription && (
+          {subject && approvalDetail ? (
+            <p className="text-xs text-muted-foreground">{approvalDetail}</p>
+          ) : approvalDetail && (
             <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border/50 bg-background px-2.5 py-2 font-mono text-xs text-foreground/85 dark:border-border/35">
-              {commandDescription}
+              {approvalDetail}
             </pre>
           )}
           <div className="flex flex-col gap-1.5">

@@ -21,6 +21,7 @@ const helpersMock = vi.hoisted(() => ({
 
 const persistenceMock = vi.hoisted(() => ({
   persistInjectedUserMessage: vi.fn(),
+  removeInjectedUserMessage: vi.fn(),
 }));
 
 vi.mock('./state.js', () => ({
@@ -44,6 +45,7 @@ vi.mock('./helpers.js', () => ({
 
 vi.mock('./persistence.js', () => ({
   persistInjectedUserMessage: persistenceMock.persistInjectedUserMessage,
+  removeInjectedUserMessage: persistenceMock.removeInjectedUserMessage,
 }));
 
 const turnMock = vi.hoisted(() => ({
@@ -74,6 +76,33 @@ async function loadSessionOps() {
   vi.resetModules();
   return import('./session-ops.js');
 }
+
+describe('controlSteer', () => {
+  beforeEach(() => {
+    stateMock.getSession.mockReset();
+    persistenceMock.removeInjectedUserMessage.mockReset();
+  });
+
+  it('drops the stored message only when the agent had not read it', async () => {
+    const withdrawSteer = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    stateMock.getSession.mockReturnValue({ runtime: { withdrawSteer } });
+    const { controlSteer } = await loadSessionOps();
+    await expect(controlSteer(7, 'steer-1', 'withdraw')).resolves.toEqual({ success: true, done: false });
+    expect(persistenceMock.removeInjectedUserMessage).not.toHaveBeenCalled();
+    await expect(controlSteer(7, 'steer-1', 'withdraw')).resolves.toEqual({ success: true, done: true });
+    expect(persistenceMock.removeInjectedUserMessage).toHaveBeenCalledWith(7, 'steer-1');
+  });
+
+  it('keeps the message when it is sent now, and says so when the provider cannot', async () => {
+    const sendSteerNow = vi.fn().mockResolvedValue(true);
+    stateMock.getSession.mockReturnValue({ runtime: { sendSteerNow } });
+    const { controlSteer } = await loadSessionOps();
+    await expect(controlSteer(7, 'steer-1', 'send-now')).resolves.toEqual({ success: true, done: true });
+    expect(sendSteerNow).toHaveBeenCalledWith('steer-1');
+    expect(persistenceMock.removeInjectedUserMessage).not.toHaveBeenCalled();
+    await expect(controlSteer(7, 'steer-1', 'withdraw')).resolves.toMatchObject({ success: false });
+  });
+});
 
 describe('injectIntoChat', () => {
   beforeEach(() => {

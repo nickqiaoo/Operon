@@ -367,7 +367,7 @@ function DelegationCard({
               onValueChange={(v) => void save(v === NONE ? null : Number(v))}
               disabled={saving}
             >
-              <SelectTrigger className="h-8 w-56 border-border/50 text-xs">
+              <SelectTrigger size="sm" className="w-56">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

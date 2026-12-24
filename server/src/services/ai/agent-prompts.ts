@@ -1,4 +1,5 @@
 import type { AnyProviderDefinition } from '@operon/agent-runtime'
+import { VECTOR_MEMORY_IN_CHATS } from '../memory/in-chats.js'
 
 /**
  * Operon's standing rules for memory use, file citations and visual replies.
@@ -98,7 +99,7 @@ export function withAgentPrompts<D extends AnyProviderDefinition>(definition: D)
 
 /** Put the host's standing instructions before the session-specific prompt. */
 export function withStandingAgentInstructions(instructions?: string, privateMemory = false): string {
-  return [!privateMemory && MEMORY_RESOLVER_PROMPT, FILE_REFERENCE_PROMPT, VISUAL_REPLY_PROMPT, instructions?.trim()]
+  return [VECTOR_MEMORY_IN_CHATS && !privateMemory && MEMORY_RESOLVER_PROMPT, FILE_REFERENCE_PROMPT, VISUAL_REPLY_PROMPT, instructions?.trim()]
     .filter(Boolean)
     .join('\n\n')
 }

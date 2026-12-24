@@ -1,10 +1,6 @@
 [
   {
     "mode": "included",
-    "name": "browser-safety"
-  },
-  {
-    "mode": "included",
     "name": "visibility",
     "when": {
       "requiredBrowserCapabilities": [
@@ -52,48 +48,8 @@
   },
   {
     "mode": "included",
-    "name": "tab-cleanup-chrome",
+    "name": "tab-cleanup",
     "when": {
-      "browserTypes": [
-        "extension"
-      ],
-      "requiredApiMembers": [
-        "Tabs.finalize"
-      ]
-    }
-  },
-  {
-    "mode": "included",
-    "name": "tab-cleanup-chrome-internal",
-    "when": {
-      "browserTypes": [
-        "extension"
-      ],
-      "requiredApiMembers": [
-        "Tab.markDeliverable",
-        "Tab.markHandoff"
-      ]
-    }
-  },
-  {
-    "mode": "included",
-    "name": "tab-cleanup-iab",
-    "when": {
-      "browserTypes": [
-        "iab"
-      ],
-      "requiredApiMembers": [
-        "Tabs.finalize"
-      ]
-    }
-  },
-  {
-    "mode": "included",
-    "name": "tab-cleanup-iab-internal",
-    "when": {
-      "browserTypes": [
-        "iab"
-      ],
       "requiredApiMembers": [
         "Tab.markDeliverable",
         "Tab.markHandoff"
@@ -125,17 +81,35 @@
   },
   {
     "mode": "included",
-    "name": "playwright",
+    "name": "accessibility",
     "when": {
       "requiredApiMembers": [
-        "Tab.playwright"
+        "Tab.ax"
       ]
     }
   },
   {
-    "description": "read before asking the user for browser confirmation",
+    "mode": "included",
+    "name": "playwright",
+    "when": {
+      "requiredApiMembers": [
+        "Tab.playwright"
+      ],
+      "excludedApiMembers": [
+        "Tab.ax"
+      ]
+    }
+  },
+  {
+    "description": "read before using locators, `domSnapshot()` or `evaluate()`",
     "mode": "lookup",
-    "name": "confirmations"
+    "name": "playwright",
+    "when": {
+      "requiredApiMembers": [
+        "Tab.ax",
+        "Tab.playwright"
+      ]
+    }
   },
   {
     "description": "read when a selected browser fails while interacting with a page",

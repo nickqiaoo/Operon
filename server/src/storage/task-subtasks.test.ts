@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const orchestrator = vi.hoisted(() => ({
   dispatchProjectTask: vi.fn(async (_taskId: number, _agentId: number): Promise<void> => undefined),
+  projectOfTask: vi.fn((_task: { id: number }): string | null => null),
   wakeTaskChat: vi.fn(async (_executionChatId: number, _message: string): Promise<boolean> => true),
 }))
 vi.mock('../services/channel/agent-orchestrator.js', () => orchestrator)
@@ -101,6 +102,41 @@ describe('sub-task proposals', () => {
     storage.taskUpdate(child.id, { status: 'done' }, { type: 'human', name: 'You' })
     expect(orchestrator.wakeTaskChat).not.toHaveBeenCalled()
     expect(storage.taskListActivity(parent.id).at(-1)?.meta).toMatchObject({ event: 'subtask.status', to: 'done' })
+  })
+})
+
+describe('a change to the shared description', () => {
+  const session = (task: Task) => {
+    const binding = storage.ensureScopedChat({ agentId: builder, scopeKind: 'task', scopeKey: String(task.id), projectId, status: 'idle' })
+    return storage.taskUpdate(task.id, { executionChatId: binding.id, status: 'in_progress' })!
+  }
+  const child = (title: string) => storage.taskCreate({ projectId, title, parentTaskId: parent.id, assignedAgentId: builder })
+  const woken = () => orchestrator.wakeTaskChat.mock.calls.map(([chatId]) => chatId)
+
+  it('reaches the sub-tasks at work, and nobody else', () => {
+    const working = session(child('Working'))
+    const approving = session(child('Waiting for an approval'))
+    storage.taskUpdate(approving.id, { status: 'needs_input' }, { type: 'system', name: 'Pending input' })
+    const asking = session(child('Asked the user'))
+    storage.taskUpdate(asking.id, { status: 'needs_input' }, { type: 'agent', id: builder, name: 'builder' })
+    const reviewed = session(child('In review'))
+    storage.taskUpdate(reviewed.id, { status: 'in_review' })
+    child('Not started')
+    initSubtaskReports(storage)
+
+    storage.taskUpdate(parent.id, { title: 'Renamed' })
+    expect(woken()).toEqual([])
+    storage.taskUpdate(parent.id, { description: 'Prices are in cents.' })
+    expect(woken().sort()).toEqual([working.executionChatId, approving.executionChatId].sort())
+    expect(orchestrator.wakeTaskChat.mock.calls[0][1]).toContain(`parent task #${parent.number} changed`)
+  })
+
+  it('is left to the spec for its tickets', () => {
+    storage.specRunCreate({ taskId: parent.id, stage: 'building', config: {} } as unknown as Parameters<SqliteStorage['specRunCreate']>[0])
+    session(child('Ticket'))
+    initSubtaskReports(storage)
+    storage.taskUpdate(parent.id, { description: 'Changed' })
+    expect(woken()).toEqual([])
   })
 })
 

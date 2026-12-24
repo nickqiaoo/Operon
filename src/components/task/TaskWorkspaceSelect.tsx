@@ -3,7 +3,6 @@ import { ExternalLink, FolderGit2, GitBranchPlus } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useChatNodeId } from '@/lib/chat-api-context'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
-import { cn } from '@/lib/utils'
 import type { TaskWorkspaceMode } from '@/types/task'
 
 /**
@@ -14,17 +13,19 @@ import type { TaskWorkspaceMode } from '@/types/task'
 export function TaskWorkspaceSelect({
   value,
   onChange,
+  variant,
   className,
 }: {
   /** null: not chosen yet (a sub-task proposal the person still has to complete). */
   value: TaskWorkspaceMode | null
   onChange: (mode: TaskWorkspaceMode) => void
+  variant?: 'field' | 'ghost'
   className?: string
 }) {
   const intl = useIntl()
   return (
     <Select value={value ?? ''} onValueChange={(v) => onChange(v === 'shared' ? 'shared' : 'new')}>
-      <SelectTrigger className={cn('h-8 w-auto gap-1.5 bg-muted/30 border-border/50 text-xs', className)}>
+      <SelectTrigger variant={variant} className={className} aria-label={intl.formatMessage({ id: 'thread.new.where', defaultMessage: 'Works in' })}>
         <SelectValue placeholder={intl.formatMessage({ id: 'task.workspace.choose', defaultMessage: 'Choose workspace' })} />
       </SelectTrigger>
       <SelectContent position="popper" align="start" sideOffset={6}>

@@ -8,6 +8,7 @@ import { settingsKeys, useCliPaths, useCliVersion } from "@/lib/settings-queries
 import { Button } from "@/components/ui/button"
 import { Check, Loader2, AlertCircle } from "lucide-react"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
+import { Input } from "@/components/ui/input"
 
 interface CliPathSettingProps {
   adapterId: string
@@ -112,7 +113,6 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
     )
   }
 
-  const inputCn = "w-full px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/60 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40"
   const hasManualOverride = path.trim().length > 0
   const isInvalidOverride = originalPath.trim().length > 0 && source !== "manual"
   return (
@@ -172,14 +172,14 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
           <label htmlFor={`cli-path-${adapterId}`} className="block text-xs text-muted-foreground">
             {config?.windows ? <FormattedMessage id="settings.cli.windowsPath" defaultMessage="Choose an installation above or enter its full path." /> : description}
           </label>
-          <input
+          <Input
             id={`cli-path-${adapterId}`}
             type="text"
             value={path}
             onChange={(e) => setPath(e.target.value)}
             disabled={!!checking}
             placeholder={config?.windows ? installs?.native[0] ?? `C:\\Users\\…\\.local\\bin\\${command}.exe` : placeholder ?? "/usr/local/bin/…"}
-            className={inputCn}
+            className="h-8 font-mono"
             spellCheck={false}
           />
 

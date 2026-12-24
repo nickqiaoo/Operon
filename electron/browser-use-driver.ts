@@ -7,6 +7,7 @@ import {
   ipcMain,
   webContents,
   type BrowserWindow,
+  type HandlerDetails,
   type Session,
   type WebContents,
 } from 'electron'
@@ -67,7 +68,7 @@ interface DownloadGrant {
   fromPage?: boolean
   sessionId: string
   url: string
-  grantedAt: number
+  expiresAt: number
 }
 
 const DOWNLOAD_GRANT_TTL_MS = 10_000
@@ -95,21 +96,44 @@ function reserveDownloadPath(filename: string): string {
   }
 }
 
+/**
+ * Tabs a page opened, by webContents.id, and the tab each came from. A link that
+ * opens a new tab and turns out to be a file leaves that tab empty: the download is
+ * then the opener's, whose click started it.
+ */
+const openedFrom = new Map<number, number>()
+
+/** The tab a download belongs to, and the empty one it was started in, if any. */
+function downloadOrigin(contents: WebContents): { page: WebContents; emptyTab?: number } {
+  const url = contents.getURL()
+  const openerId = openedFrom.get(contents.id)
+  if (openerId == null || (url !== '' && url !== 'about:blank')) return { page: contents }
+  const opener = webContents.fromId(openerId)
+  return { page: opener == null || opener.isDestroyed() ? contents : opener, emptyTab: contents.id }
+}
+
+/** `granted` is a page's address or, with nothing after the host, its origin. */
+function isGrantedPage(page: string, granted: string): boolean {
+  return page === granted || (URL.canParse(page) && new URL(page).origin === granted)
+}
+
 function ensureDownloadSession(browserSession: Session): void {
   if (downloadSessions.has(browserSession)) return
   downloadSessions.add(browserSession)
   browserSession.on('will-download', (_event, item, contents) => {
-    const wcId = contents?.id
-    if (wcId == null) return
+    if (contents?.id == null) return
+    const { page, emptyTab } = downloadOrigin(contents)
+    if (emptyTab != null) item.once('done', () => closeEmptyTab(emptyTab))
+    const wcId = page.id
     const grant = downloadGrants.get(wcId)
-    if (grant == null || Date.now() - grant.grantedAt > DOWNLOAD_GRANT_TTL_MS) {
+    if (grant == null || Date.now() > grant.expiresAt) {
       downloadGrants.delete(wcId)
       return
     }
     const url = item.getURL()
     const chain = item.getURLChain()
     if (grant.fromPage) {
-      if (contents?.getURL() !== grant.url) return
+      if (!isGrantedPage(page.getURL(), grant.url)) return
     } else if (grant.url !== url && !chain.includes(grant.url)) return
     downloadGrants.delete(wcId)
 
@@ -182,7 +206,10 @@ export function registerBrowserUseIpc(win: BrowserWindow): void {
   })
   ipcMain.handle('browser:unregister-tab', (_e, instanceId: string) => {
     const wcId = tabRegistry.get(instanceId)?.wcId
-    if (wcId != null) downloadGrants.delete(wcId)
+    if (wcId != null) {
+      downloadGrants.delete(wcId)
+      openedFrom.delete(wcId)
+    }
     tabRegistry.delete(instanceId)
   })
   ipcMain.on('browser-use:response', (_e, res: { id: number; ok: boolean; result?: unknown; error?: string }) => {
@@ -209,6 +236,93 @@ function resolveWebContents(id: number): WebContents {
     throw new Error(`Tab is gone: ${id}`)
   }
   return wc
+}
+
+// ---- Links that open a new tab ----
+
+/** How long a click or key press counts as the reason for a new tab, as in Chrome. */
+const GESTURE_MS = 5_000
+/** Input inside a frame of another site is not reported, so opening tabs from one
+ *  is limited by time instead. */
+const FRAME_POPUP_INTERVAL_MS = 1_000
+const GESTURES = new Set(['mouseDown', 'mouseUp', 'rawKeyDown', 'keyDown', 'touchEnd', 'gestureTap'])
+
+const tabOpenedSubscribers = new Set<(tab: { tabId: number; openerTabId: number }) => void>()
+
+function originOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).origin : null
+}
+
+/** What a page may open. Local files only from a local page. */
+function canOpenInTab(url: string, page: string): boolean {
+  return /^https?:/iu.test(url) || (/^file:/iu.test(url) && /^file:/iu.test(page))
+}
+
+/**
+ * Open what a page in the browser wants in a new tab or window as another tab of the
+ * same conversation. The page itself gets no window (`window.open` returns null): a
+ * <webview> cannot take over one that already exists.
+ *
+ * Electron has no popup blocker, so this is one too: a tab needs a click or a key
+ * press, and each is good for one.
+ */
+export function openPageLinksInTabs(guest: WebContents): void {
+  let gestureAt = 0
+  let openedAt = 0
+  guest.on('input-event', (_event, input) => {
+    if (GESTURES.has(input.type)) gestureAt = Date.now()
+  })
+  const wanted = (details: HandlerDetails): boolean => {
+    const now = Date.now()
+    if (now - gestureAt < GESTURE_MS) return true
+    const frame = guest.focusedFrame
+    return frame != null && frame !== guest.mainFrame
+      && frame.origin === originOf(details.referrer.url)
+      && frame.origin !== originOf(guest.getURL())
+      && now - openedAt >= FRAME_POPUP_INTERVAL_MS
+  }
+  guest.setWindowOpenHandler((details) => {
+    if (canOpenInTab(details.url, guest.getURL()) && wanted(details)) {
+      gestureAt = 0
+      openedAt = Date.now()
+      openTabFromPage(guest, details).catch((error: unknown) => {
+        console.warn('[browser] could not open a new tab for a page:', error)
+      })
+    }
+    return { action: 'deny' }
+  })
+}
+
+async function openTabFromPage(guest: WebContents, details: HandlerDetails): Promise<void> {
+  const openerId = instanceIdOf(guest.id)
+  if (openerId == null) return
+  ensureDownloadSession(guest.session)
+  // The tab starts out empty and is sent to the address from here, which is what
+  // carries the referrer and a form's data along.
+  const instanceId = await askRenderer<string>('createTab', {
+    url: details.url,
+    chatId: tabRegistry.get(openerId)?.owner,
+    opener: { instanceId: openerId, background: details.disposition === 'background-tab' },
+  })
+  const tabId = await waitForRegistration(instanceId)
+  openedFrom.set(tabId, guest.id)
+  for (const cb of tabOpenedSubscribers) cb({ tabId, openerTabId: guest.id })
+  const { postBody } = details
+  const boundary = postBody?.boundary ? `; boundary=${postBody.boundary}` : ''
+  // Rejects for a download and for a page that fails to load, which the tab shows.
+  await resolveWebContents(tabId).loadURL(details.url, {
+    httpReferrer: details.referrer,
+    ...(postBody
+      ? { postData: postBody.data, extraHeaders: `content-type: ${postBody.contentType}${boundary}` }
+      : {}),
+  }).catch(() => {})
+}
+
+function closeEmptyTab(tabId: number): void {
+  const instanceId = instanceIdOf(tabId)
+  if (instanceId == null) return
+  const openerId = instanceIdOf(openedFrom.get(tabId) ?? -1)
+  askRenderer<void>('closeTab', { instanceId, returnTo: openerId ?? undefined }).catch(() => {})
 }
 
 /** CDP protocol version. Electron's debugger.attach requires it explicitly. */
@@ -262,6 +376,11 @@ export function createElectronCdpDriver(): CdpDriver {
     onDownloadChange(cb) {
       downloadSubscribers.add(cb)
       return () => downloadSubscribers.delete(cb)
+    },
+
+    onTabOpened(cb) {
+      tabOpenedSubscribers.add(cb)
+      return () => tabOpenedSubscribers.delete(cb)
     },
 
     async attach(tabId) {
@@ -341,13 +460,13 @@ export function createElectronCdpDriver(): CdpDriver {
       await askRenderer<void>('setBrowserUseCursor', { instanceId, cursor })
     },
 
-    async allowDownload(tabId, url, sessionId, fromPage) {
+    async allowDownload(tabId, url, sessionId, { fromPage, timeoutMs = DOWNLOAD_GRANT_TTL_MS } = {}) {
       const wc = resolveWebContents(tabId)
       ensureDownloadSession(wc.session)
-      if (fromPage && (wc.getURL() !== url || new URL(url).protocol !== 'https:')) {
+      if (fromPage && !isGrantedPage(wc.getURL(), url)) {
         throw new Error('Download page changed')
       }
-      downloadGrants.set(wc.id, { grantedAt: Date.now(), sessionId, url, fromPage })
+      downloadGrants.set(wc.id, { expiresAt: Date.now() + timeoutMs, sessionId, url, fromPage })
     },
 
     async setVisible(tabId, visible) {

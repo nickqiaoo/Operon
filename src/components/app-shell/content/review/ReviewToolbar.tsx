@@ -533,8 +533,8 @@ export function FileJumpButton({
           </button>
         </PopoverTrigger>
       </ToolbarTooltip>
-      <PopoverContent onCloseAutoFocus={(e) => e.preventDefault()} align="end" className="w-72 border-border/40 p-2">
-        <div className="flex h-8 items-center gap-2 rounded-md border border-border/40 bg-muted/20 px-2">
+      <PopoverContent onCloseAutoFocus={(e) => e.preventDefault()} align="end" className="w-72 p-2">
+        <div className="flex h-8 items-center gap-2 rounded-lg bg-field px-2 focus-within:bg-field-hover">
           <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           <input
             value={query}

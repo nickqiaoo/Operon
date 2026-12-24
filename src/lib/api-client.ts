@@ -19,7 +19,7 @@ import type {
 import { getUserId, getSelectedNodeId } from './web-auth.js'
 import { directOnlyNodeBaseUrl, isAccountless } from './remote-route.js'
 import type { Notification, UnreadCounts } from '@/types/notification'
-import type { SpecRole, SpecRoleSettings, SpecStage, SpecView } from '@shared/spec'
+import type { SpecView } from '@shared/spec'
 import type {
   Task,
   TaskListItem,
@@ -27,6 +27,7 @@ import type {
   TaskLabel,
   TaskActivity,
   TaskAttachment,
+  TaskDispatchInput,
   TaskWorkspaceMode,
   CreateTaskInput as CreateProjectTaskInput,
   UpdateTaskInput as UpdateProjectTaskInput,
@@ -969,82 +970,8 @@ export function createHttpClient(transport: ApiTransport) {
   }
 
 
-  /** `implementers`: provider to build each ticket, by ticket key; the rest get the spec's default. */
-  function specApprove(taskId: number, implementers?: Record<string, string>, concurrency?: number) {
-    return request<{ tickets: Array<{ id: number; number: number; title: string }> }>(`/spec/${taskId}/approve`, {
-      method: 'POST',
-      body: JSON.stringify({ implementers, concurrency }),
-    })
-  }
-
-
-  function specReapprove(taskId: number) {
-    return request<{ ok: true }>(`/spec/${taskId}/reapprove`, { method: 'POST', body: '{}' })
-  }
-
-
-  function specRequestChanges(taskId: number, input: { comment: string; redesign?: boolean }) {
-    return request<{ runId: string }>(`/spec/${taskId}/request-changes`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    })
-  }
-
-
-  function specAnswer(taskId: number, answers: string) {
-    return request<{ runId: string }>(`/spec/${taskId}/answers`, {
-      method: 'POST',
-      body: JSON.stringify({ answers }),
-    })
-  }
-
-
-  /** Gate 2: merge the built and reviewed change into the default branch. */
-  function specSignOff(taskId: number) {
-    // `pending`: merging the default branch in conflicted and the coordinator took it on.
-    return request<{ ok: true; pending?: string }>(`/spec/${taskId}/signoff`, { method: 'POST', body: '{}' })
-  }
-
-
-  function specResume(taskId: number) {
-    return request<{ runId: string | null }>(`/spec/${taskId}/resume`, { method: 'POST', body: '{}' })
-  }
-
-
   function specStop(taskId: number) {
     return request<{ stopped: boolean }>(`/spec/${taskId}/stop`, { method: 'POST', body: '{}' })
-  }
-
-
-  /** Move a role — or, with `ticketKey`, one ticket's implementer or reviewer — to another agent. */
-  function specSwitch(taskId: number, input: { role: SpecRole; index?: number; ticketKey?: string; providerId: string; modelId?: string }) {
-    return request<{ message: string }>(`/spec/${taskId}/switch`, { method: 'POST', body: JSON.stringify(input) })
-  }
-
-
-  function specAcceptProposal(taskId: number) {
-    return request<{ message: string }>(`/spec/${taskId}/proposal/accept`, { method: 'POST', body: '{}' })
-  }
-
-
-  function specDismissProposal(taskId: number, note?: string) {
-    return request<{ ok: true }>(`/spec/${taskId}/proposal/dismiss`, { method: 'POST', body: JSON.stringify({ note }) })
-  }
-
-
-  /** The specs a chat started that are not done yet, newest first. */
-  function specListByChat(chatId: number) {
-    return request<{ specs: Array<{ taskId: number; taskNumber: number; title: string; stage: SpecStage }> }>(`/spec/by-chat/${chatId}`)
-  }
-
-
-  function specGetRoleSettings() {
-    return request<{ roles: SpecRoleSettings; available: string[] }>('/spec/settings/roles')
-  }
-
-
-  function specSaveRoleSettings(roles: SpecRoleSettings) {
-    return request<{ roles: SpecRoleSettings }>('/spec/settings/roles', { method: 'PUT', body: JSON.stringify({ roles }) })
   }
 
 
@@ -1144,15 +1071,11 @@ export function createHttpClient(transport: ApiTransport) {
   }
 
 
-  /** `workspace`: omit to run the way the task says (its workspaceMode). */
-  function taskDispatch(
-    taskId: number,
-    assignedAgentId: number,
-    workspace?: { workspaceMode?: TaskWorkspaceMode; workspaceId?: number },
-  ) {
+  /** Give the task to an agent and model (it gets a conversation of its own), or to a Bot. */
+  function taskDispatch(taskId: number, input: TaskDispatchInput) {
     return request<{ task: TaskDetail }>(`/tasks/${taskId}/dispatch`, {
       method: 'POST',
-      body: JSON.stringify({ assignedAgentId, ...workspace }),
+      body: JSON.stringify(input),
     })
   }
 
@@ -1262,19 +1185,7 @@ export function createHttpClient(transport: ApiTransport) {
     taskList,
     taskSetArchived,
     specGet,
-    specApprove,
-    specReapprove,
-    specRequestChanges,
-    specAnswer,
-    specSignOff,
-    specResume,
     specStop,
-    specSwitch,
-    specAcceptProposal,
-    specDismissProposal,
-    specListByChat,
-    specGetRoleSettings,
-    specSaveRoleSettings,
     taskGet,
     taskGetByWorkspace,
     taskGetByChat,
@@ -1373,19 +1284,7 @@ export const {
   taskList,
   taskSetArchived,
   specGet,
-  specApprove,
-  specReapprove,
-  specRequestChanges,
-  specAnswer,
-  specSignOff,
-  specResume,
   specStop,
-  specSwitch,
-  specAcceptProposal,
-  specDismissProposal,
-  specListByChat,
-  specGetRoleSettings,
-  specSaveRoleSettings,
   taskGet,
   taskGetByWorkspace,
   taskGetByChat,

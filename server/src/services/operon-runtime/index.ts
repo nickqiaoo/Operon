@@ -1,10 +1,10 @@
 import { preparePluginAppMounts } from './plugin-mcp.js'
+import { startEachOnce } from './mcp-protocol.js'
 import path from 'path'
 import { getOperonHome } from '../../../../shared/operon-home.js'
 import { mkdir, stat } from 'fs/promises'
-import { codeMode } from 'operon-code-mode'
-import { createLocalHarness, LocalEnvironment, resolveSessionConfig, type AutoApprover, type Harness, type HarnessSession, type McpServerConfig, type SessionConfig, type ThinkingLevel as EngineThinkingLevel, type Tool } from 'operon-agents'
-import { createAutoApprover, defaultCapabilities, filesystemTools, WorkspaceMcpPool } from 'operon-agents/advanced'
+import { createLocalHarness, LocalEnvironment, type AutoApprover, type Harness, type HarnessSession, type McpServerConfig, type SessionIdentity, type ThinkingLevel as EngineThinkingLevel, type Tool } from 'operon-agents'
+import { createAutoApprover, defaultCapabilities, filesystemTools, isolatedFromProcess, WorkspaceMcpPool, type SessionBindings } from 'operon-agents/advanced'
 import { loadMcpServers } from 'operon-agents/mcp'
 import { getTelemetry } from '../analytics/telemetry.js'
 import { getProviderConfigs, isProviderUsable, onProviderConfigChange } from '../provider-config.js'
@@ -26,9 +26,9 @@ import { getAutoReviewConfig } from '../auto-review-config.js'
 import { MODE_TO_PERMISSION, OperonRuntimeSession, type OperonSessionNative } from './session.js'
 import { EXTENSIONS_DIR, HARNESS_HOME_DIR } from './paths.js'
 import { teammateOf } from 'operon-agents-peers'
-import { configurePeersHost, createTeammateChat, restoredSessionConfig } from './peers.js'
+import { configurePeersHost, createTeammateChat, restoredMcpServers } from './peers.js'
 import { loadApprovedExtensions, syncApprovedExtensions } from './approved-extensions.js'
-import { resumeRuntimeSession, workspaceSessionConfig, type RestoreSetup, type SessionLimitsConfig, type SessionPermissionConfig, type WorkspaceSessionSetup } from './session-lifecycle.js'
+import { hostSessionConfig, resumeRuntimeSession } from './session-lifecycle.js'
 import { observeSession } from './passive-observer.js'
 import { getChatStorage, getProjectStorage } from '../ai/state.js'
 import { withStandingAgentInstructions } from '../ai/agent-prompts.js'
@@ -36,6 +36,7 @@ import { ensurePluginsLoaded, pluginManager } from './plugins.js'
 import { mcpOAuthService } from './mcp-oauth.js'
 import { availableModels } from './models.js'
 import { userMcpServersForCli } from '../mcp-config.js'
+import { operonCodeMode } from './code-mode.js'
 import { declareEnvironments, declaredEnvironments, sessionEnvironmentBindings, sshProfile, type DeclaredEnvironment } from '../ssh-environments.js'
 import type { SshEnvironmentProfile, SshEnvironmentRef } from '../../../../shared/ssh-environment.js'
 import { OPERON_SESSION_META } from '../../../../shared/mcp-apps.js'
@@ -44,8 +45,6 @@ const DEFAULT_MODEL_ID = 'anthropic/claude-sonnet-4-6'
 /** What Operon hands a session in `bindings.context`, for the hooks below to read. */
 interface OperonBindingContext {
   readonly coordinationOnly?: true
-  /** A one-shot job: it runs its own prompt without the chat's standing instructions. */
-  readonly skipStandingPrompts?: true
   /**
    * The root environment is on another machine (SSH). MCP clients and plugins still run here, in
    * `hostWorkspace` when the chat has one.
@@ -53,6 +52,11 @@ interface OperonBindingContext {
   readonly remoteRoot?: { readonly hostWorkspace?: string }
   /** The conversation this session serves. Plugin MCP calls name it in `_meta` (OPERON_SESSION_META). */
   readonly chatId?: number
+  /**
+   * The session's own MCP servers: the conversation-scoped ones the host injects. They name this
+   * process's ports and identities, so every open hands them in again and none is stored.
+   */
+  readonly servers?: Readonly<Record<string, McpServerConfig>>
 }
 
 function operonContext(value: unknown): OperonBindingContext | undefined {
@@ -162,11 +166,6 @@ export function listOperonModels(): Promise<Model[]> {
   return availableModels()
 }
 
-interface WorkspaceSetup {
-  permission: SessionPermissionConfig
-  limits: SessionLimitsConfig
-}
-
 /**
  * One harness for the whole process. Nothing about it varies per workspace or per
  * conversation any more — workDir, MCP servers, permission policy, persona and the
@@ -181,36 +180,53 @@ let HARNESS: Promise<Harness> | undefined
 let HARNESS_INSTANCE: Harness | undefined
 
 /**
- * Resolve what a session is opened WITH from its workspace: the project root, the session's
- * own MCP servers (only the host-injected, conversation-scoped ones) and the built-in permission
- * policy. Module-level so the peers extension can give a teammate the same policy its lead runs under.
+ * The live objects of an open Operon's UI does not drive, rebuilt from the chat the session belongs
+ * to: its environments, its own MCP servers and the conversation it serves.
  *
- * The workspace's `mcp.json` servers are deliberately NOT in `servers`: the `session` hook
- * borrows them from the directory's shared pool, so every chat in one project runs one set of
- * connections instead of spawning its own.
+ * `sourceId` is where the environments come from: the session itself on a restore, the session a
+ * new teammate is spawned from on a create.
  */
-export async function resolveWorkspaceSetup(
-  cwd: string,
-  injectedMcpServers?: RuntimeMcpServers,
-): Promise<WorkspaceSessionSetup & { root: string }> {
-  const root = await resolveProjectRoot(cwd)
-  const setup = loadWorkspaceSetup()
-  return {
-    root,
-    // Private to the session, layered over the shared workspace servers: they carry the
-    // conversation's own identity (operonrepl's kernel, the workflow/taskboard scope), so a
-    // same-named workspace entry is shadowed for this session rather than masking them.
-    servers: { ...(injectedMcpServers as Record<string, McpServerConfig> | undefined) },
-    permission: setup.permission,
-    limits: setup.limits,
+async function chatBindings(session: Pick<SessionIdentity, 'id' | 'workDir'>, sourceId: string | undefined): Promise<SessionBindings> {
+  const restoring = sourceId === session.id
+  const source = sourceId ? getChatStorage()?.findChatBySessionId(sourceId) : undefined
+  const ssh = source?.metadata?.sshEnvironment
+  const declared = sourceId ? await declaredOf(sourceId) : []
+  const hostDir = declared.find(ref => ref.id === 'local')?.cwd
+    ?? (source?.workspaceId ? getProjectStorage()?.getWorkspace(source.workspaceId)?.worktreePath : undefined)
+  const servers = restoring
+    ? await restoredMcpServers(session, ssh ? { cwd: hostDir } : undefined)
+    : ssh ? userMcpServersForCli('operon') : undefined
+  const context: OperonBindingContext = {
+    ...remoteRootContext(!!ssh, hostDir),
+    ...(restoring && source && { chatId: source.id }),
+    servers: ownServers(servers),
   }
+  return { ...sessionEnvironmentBindings(ssh && sshProfile(ssh), declared), context }
+}
+
+function ownServers(servers: RuntimeMcpServers | undefined): Record<string, McpServerConfig> {
+  return startEachOnce((servers ?? {}) as Record<string, McpServerConfig>)
+}
+
+/**
+ * Open a stored session outside a chat turn (attaching an environment, say), or return the loaded
+ * one. It keeps its stored configuration and gets the same live objects as for a peer message.
+ */
+export async function resumeOperonSession(id: string): Promise<HarnessSession> {
+  const harness = await getOperonHarness()
+  return resumeRuntimeSession(harness, id, async () => {
+    const identity = await harness.sessions.summary(id)
+    if (!identity) throw new Error(`Operon session ${id} was not found`)
+    return { bindings: await chatBindings(identity, id) }
+  })
+}
+
+/** The loaded session, without building the harness or opening anything. */
+export function loadedOperonSession(id: string) {
+  return HARNESS_INSTANCE?.sessions.get(id)
 }
 
 /** The process-wide harness (built on first use). Chat-less routes (extensions, teams) use this. */
-export function loadedOperonSession(id: string) {
-  return HARNESS_INSTANCE?.getSession(id)
-}
-
 export function getOperonHarness(): Promise<Harness> {
   if (!HARNESS) {
     HARNESS = buildHarness().catch((error) => {
@@ -219,16 +235,6 @@ export function getOperonHarness(): Promise<Harness> {
     })
   }
   return HARNESS
-}
-
-/** Start without implicit tool exemptions. The mode picker sets permissions per session. */
-function loadWorkspaceSetup(): WorkspaceSetup {
-  return { permission: { rules: [] }, limits: {} }
-}
-
-async function sshSessionConfig(servers?: RuntimeMcpServers, instructions?: string): Promise<SessionConfig> {
-  const setup = loadWorkspaceSetup()
-  return workspaceSessionConfig({ ...setup, servers: (servers ?? {}) as Record<string, McpServerConfig> }, instructions)
 }
 
 /**
@@ -259,20 +265,23 @@ function buildAutoApprover(): AutoApprover {
 }
 
 /**
+ * Compact a long conversation at about 400K tokens, on models whose window is larger than that:
+ * every step re-sends the whole history. Compaction starts 33K before the limit it is given (room
+ * for the summary and for the turn in flight), hence the sum. Smaller windows decide for themselves.
+ */
+const MAX_CONTEXT_TOKENS = 400_000 + 33_000
+
+/**
  * Build the process-wide harness. Carries only what is genuinely global; workDir,
  * MCP servers, permission policy, persona and Runner limits are all per session.
  */
 async function buildHarness(): Promise<Harness> {
   await mkdir(EXTENSIONS_DIR, { recursive: true })
-  const workspaceSetup = async (cwd: string): Promise<WorkspaceSessionSetup> => {
-    const { root: _root, ...setup } = await resolveWorkspaceSetup(cwd)
-    return setup
-  }
   const defaultModelId = async (): Promise<string> => {
     const models = await availableModels()
     return models[0]?.id ?? DEFAULT_MODEL_ID
   }
-  configurePeersHost({ harness: () => HARNESS_INSTANCE, workspaceSetup })
+  configurePeersHost({ harness: () => HARNESS_INSTANCE })
   // One set of MCP connections per project root, shared by every session open there and kept
   // for a few minutes after the last one closes. Owned by this harness: its `close` below.
   const workspaceMcp = new WorkspaceMcpPool({ oauthService: mcpOAuthService })
@@ -284,6 +293,9 @@ async function buildHarness(): Promise<Harness> {
     config: {
       defaults: {
         model: DEFAULT_MODEL_ID,
+        // The app's standing instructions. A default is never stored with a session, so each open
+        // runs on the current ones. A session's own prompt replaces them: see `openSession`.
+        appendSystemPrompt: withStandingAgentInstructions(),
         // Operon ships its own workflow orchestration (the `OperonWorkflow` MCP tool):
         // it dispatches to ANY provider rather than the framework's own profiles,
         // runs in the background with SQLite-backed resume, and reports into the
@@ -294,52 +306,14 @@ async function buildHarness(): Promise<Harness> {
       },
     },
     autoApprover: buildAutoApprover(),
-    // The workspace's rules hold for every session, whoever opens it.
-    // - A session an extension creates (a Teams teammate, say) gets the workspace setup of the
-    //   directory it is born in — its private MCP servers, permission policy and limits — under
-    //   what the extension asked for, so the extension's parameters (a teammate's seat), model,
-    //   mode and prompt stay. Sessions the UI creates already carry it (`openSession`).
-    // - Every restore the UI does not hand a setup to — a peer message to an unloaded recipient
-    //   (`host.resumeSession`), any bare `resumeSession(id)` — gets the host's current one for it,
-    //   laid over what the session stored so its model, mode and extension parameters survive.
-    //   A restore the UI drives passes its own setup in, merged the same way.
-    // The result is final and not stored, so each open adds the current app prompts once, after
-    // resolving the session's own instructions.
-    resolveSession: async (request) => {
-      if (request.operation === 'fork') return
-      const requested = request.requested.config
-      const restoring = request.operation === 'restore'
-      const sourceId = restoring ? request.session.id : request.source?.id
-      const source = sourceId ? getChatStorage()?.findChatBySessionId(sourceId) : undefined
-      const ssh = source?.metadata?.sshEnvironment
-      // A restore without a setup of its own, or a teammate born from a chat: the environments
-      // come from the declaration (the restored session's, or the chat's it was spawned from).
-      const declared = sourceId && (restoring ? !requested : request.origin.kind === 'extension') ? await declaredOf(sourceId) : undefined
-      const hostDir = declared?.find(ref => ref.id === 'local')?.cwd
-        ?? (source?.workspaceId ? getProjectStorage()?.getWorkspace(source.workspaceId)?.worktreePath : undefined)
-      const environments = declared && sessionEnvironmentBindings(ssh && sshProfile(ssh), declared)
-      const remoteContext = declared && remoteRootContext(!!ssh, hostDir)
-      const bindings = environments || remoteContext ? { ...environments, ...(remoteContext && { context: remoteContext }) } : undefined
-      let config = requested ?? {}
-      if (restoring) {
-        const current = requested ?? await restoredSessionConfig(request.session, ssh
-          ? { cwd: hostDir, setup: { ...loadWorkspaceSetup(), servers: {} } }
-          : undefined)
-        config = resolveSessionConfig(request.stored ?? {}, current)
-      } else if (request.origin.kind === 'extension') {
-        const workspace = ssh
-          ? await sshSessionConfig(userMcpServersForCli('operon'))
-          : workspaceSessionConfig(await workspaceSetup(request.session.workDir))
-        config = resolveSessionConfig(workspace, config)
-      }
-      const { agent, context: requestedContext } = request.requested.bindings
-      const context = bindings?.context ?? requestedContext
-      return {
-        config: config.agent !== undefined || agent !== undefined || operonContext(context)?.skipStandingPrompts
-          ? config
-          : { ...config, appendSystemPrompt: withStandingAgentInstructions(config.appendSystemPrompt) },
-        ...(bindings ? { bindings } : {}),
-      }
+    // What an extension opens (a teammate Teams spawns, a peer message to a recipient that is not
+    // loaded) names no live objects, so the host supplies them from the chat it belongs to. Its
+    // configuration is its own: what the extension asked for, or what was stored with it. The
+    // host's own opens (`openSession`, `resumeOperonSession`) already pass theirs, and keys
+    // returned here would replace them.
+    resolveBindings: ({ operation, origin, session, source }) => {
+      if (origin.kind !== 'extension' || operation === 'fork') return
+      return chatBindings(session, operation === 'restore' ? session.id : source?.id)
     },
     modelManager,
     // File extensions: one folder per extension under `~/.operon/data/extensions`. Nothing
@@ -357,6 +331,9 @@ async function buildHarness(): Promise<Harness> {
       const tracing = createOperonTracing()
       return {
         ...(tracing ? { tracing } : {}),
+        // Shared MCP OAuth token store: a login done from the Plugins UI is reused here, so an
+        // OAuth-gated plugin MCP server (e.g. Linear) connects authenticated without re-prompting.
+        oauthService: mcpOAuthService,
         close: () => {
           stopSyncingProviders()
           return workspaceMcp.close()
@@ -371,47 +348,50 @@ async function buildHarness(): Promise<Harness> {
     // session-start into the set. Reading the manager per session means installs/enables take
     // effect on the next chat with no cache eviction.
     sessionCapabilities: async (ctx) => {
-      const remote = operonContext(ctx.bindings.context)?.remoteRoot
-      const ssh = remote !== undefined
-      if (ctx.strictIsolation || (ctx.ownEnvironment && !ssh)) {
-        return defaultCapabilities({ ownEnvironment: ctx.ownEnvironment, strictIsolation: ctx.strictIsolation, mcp: false })
+      const context = operonContext(ctx.bindings.context)
+      const remote = context?.remoteRoot
+      if (isolatedFromProcess(ctx) && !remote) {
+        return defaultCapabilities({ ...ctx, config: { ...ctx.config, mcp: false } }, { maxContextTokens: MAX_CONTEXT_TOKENS })
       }
-      if (operonContext(ctx.bindings.context)?.coordinationOnly) {
-        return defaultCapabilities({ skills: false, mcp: ctx.config.mcp ?? false })
+      // Sessions opened before Operon stopped storing these still name them, with the ports of a
+      // process long gone: what this open was given wins.
+      const own = context?.servers ?? (ctx.config.mcp ? ctx.config.mcp.servers : {})
+      if (context?.coordinationOnly) {
+        return defaultCapabilities({ ...ctx, config: { ...ctx.config, skills: false, mcp: { servers: own } } }, { maxContextTokens: MAX_CONTEXT_TOKENS })
       }
       await ensurePluginsLoaded()
-      if (ctx.config.mcp !== false) await preparePluginAppMounts()
+      const withMcp = ctx.config.mcp !== false
+      if (withMcp) await preparePluginAppMounts()
       const localDir = remote ? remote.hostWorkspace : ctx.workDir
       const root = localDir ? await resolveProjectRoot(localDir) : undefined
-      const workspaceServers = await loadWorkspaceMcpServers(root ?? getOperonHome())
-      const ownMcp = ctx.config.mcp
-      const nativePlugins = pluginManager.mcpServerConfigs()
-      const chatId = operonContext(ctx.bindings.context)?.chatId
-      // Shared MCP OAuth token store — a login done from the Plugins UI is reused here, so an
-      // OAuth-gated plugin MCP server (e.g. Linear) connects authenticated without re-prompting.
+      const shared = withMcp
+        ? startEachOnce({ ...pluginManager.mcpServerConfigs(), ...await loadWorkspaceMcpServers(root ?? getOperonHome()) })
+        : {}
+      const chatId = context?.chatId
       const capabilities = defaultCapabilities({
-        ownEnvironment: ctx.ownEnvironment,
-        ...(ssh ? {} : { pluginManager }),
-        // The workspace's `mcp.json` servers and the plugins' are borrowed from the project's
-        // shared set. `mcp.json` is re-read on every open (a few small files): an edit changes
-        // the configuration, and the pool gives the next session a fresh set for it.
-        ...(!ssh && root ? { workspaceMcp: { pool: workspaceMcp, workDir: root, servers: workspaceServers } } : {}),
-        ...(ctx.ownEnvironment ? { mcpRoots: root ? [root] : [] } : {}),
+        ...ctx,
+        // The pool shares one set of connections per project root.
+        workDir: remote ? ctx.workDir : root ?? ctx.workDir,
+        // What the session sees: the plugins' and the workspace's servers (borrowed from the pool
+        // below) plus its own, which stay private to it and win on a name clash: they carry the
+        // conversation's identity (operon_cua_repl's kernel, the workflow/taskboard scope).
+        config: {
+          ...ctx.config,
+          mcp: withMcp && { servers: { ...shared, ...own } },
+        },
+      }, {
+        maxContextTokens: MAX_CONTEXT_TOKENS,
+        // `mcp.json` is re-read on every open (a few small files): an edit changes the
+        // configuration, and the pool gives the next session a fresh set for it.
+        ...(remote
+          ? { mcpRoots: root ? [root] : [] }
+          : { pluginManager, workspaceMcp: { pool: workspaceMcp, servers: shared } }),
         // Every MCP call names the conversation, so the plugin gateway knows whose canvas or
         // project it acts on while the connections stay shared across chats.
         ...(chatId !== undefined ? { mcpCallMeta: { [OPERON_SESSION_META]: chatId } } : {}),
-        // What the session sees: the plugins' and the workspace's servers (borrowed from the pool
-        // above) plus its own, which stay private to it and win on a name clash. A session's
-        // configuration carries only its own (workspaceSessionConfig); `mcp: false` means none.
-        ...(ownMcp === undefined
-          ? {}
-          : {
-              mcp: ownMcp === false ? false : { servers: { ...nativePlugins, ...workspaceServers, ...ownMcp.servers } },
-            }),
-        oauthService: mcpOAuthService,
       })
       const tools = configuredWebTools()
-      if (tools.length) capabilities.push({ name: 'web-tools', contract: 'detachable', tools })
+      if (tools.length) capabilities.push({ name: 'web-tools', tools })
       return capabilities
     },
     // Code Mode in its default role (`hide: "catalog"`): the fallback for deferred tool loading.
@@ -421,7 +401,7 @@ async function buildHarness(): Promise<Harness> {
     // with: those tools leave the request, RunCode declares a budgeted slice of them and the
     // program finds the rest with `searchTools`. Built-in tools stay direct. Nested calls come
     // out as ordinary tool parts (message-mapper) and render inside the program's card.
-    extensions: [codeMode()],
+    extensions: [operonCodeMode()],
     // Only override the tool registry when extras are registered; otherwise omit it
     // so the harness keeps its exact default (`filesystemTools()` + AskUserQuestion). When the
     // bench registers memory tools, re-add the builtin coding tools alongside.
@@ -433,13 +413,19 @@ async function buildHarness(): Promise<Harness> {
   // run so it reaches their chat row: a teammate Teams just spawned (which gets its row here
   // first — the row failing rolls the spawn back, so no teammate runs unseen), and a session
   // restored by a peer message to an unloaded recipient.
-  harness.onSessionOpened(async (session, info) => {
+  harness.sessions.onOpened(async (session, info) => {
     const member = teammateOf(session)
     if (member && info.operation === 'create') await createTeammateChat(session, member, info.source, defaultModelId)
     else if (info.operation !== 'restore') return
     const row = getChatStorage()?.findChatBySessionId(session.id)
     observeSession(session, { notifyOnTurnEnd: row?.tp !== 'teammate' })
   })
+  try {
+    await harness.ready()
+  } catch (error) {
+    await harness.close().catch(() => undefined)
+    throw error
+  }
   HARNESS_INSTANCE = harness
   await loadApprovedExtensions(harness)
   // Then, off the launch path, catch the extensions up with the marketplace. Chained onto
@@ -460,7 +446,8 @@ export interface OperonSessionOptions {
     /** The environments a NEW session declares besides its root; a resumed one keeps its declaration. */
     additionalSshEnvironments?: SshEnvironmentRef[]
     sshEnvironment?: SshEnvironmentProfile
-    /** Dedicated one-shot jobs use their task prompt without the chat instructions. */
+    /** `instructions` is the whole prompt: a one-shot job's, or one that already has the standing
+     *  instructions in it. */
     standingPrompts?: false
     /**
      * The host's own tools for this session (`bindings.extraTools`): run in process and offered
@@ -476,26 +463,25 @@ export interface OperonSessionOptions {
 }
 
 /**
- * What `operon` adds to a session's setup: its configuration, and the live objects to open it
- * with. Resuming `sessionId` connects the environments its declaration names; a new session
- * declares `operon.additionalSshEnvironments`.
+ * The live objects a chat opens its session with. Resuming `sessionId` connects the environments
+ * its declaration names; a new session declares `operon.additionalSshEnvironments`.
  */
-async function sessionSetup(config: SessionConfig, operon: OperonSessionOptions['operon'], sessionId?: string): Promise<RestoreSetup> {
+async function openBindings(
+  operon: OperonSessionOptions['operon'],
+  mcpServers: RuntimeMcpServers | undefined,
+  sessionId?: string,
+): Promise<SessionBindings> {
   const declared = sessionId !== undefined ? await declaredOf(sessionId) : declareEnvironments(operon?.additionalSshEnvironments ?? [])
-  const environments = sessionEnvironmentBindings(operon?.sshEnvironment, declared)
-  const extraTools = operon?.tools?.length ? { extraTools: operon.tools } : undefined
   const context: OperonBindingContext = {
     ...(operon?.coordinationOnly && { coordinationOnly: true }),
-    ...(operon?.standingPrompts === false && { skipStandingPrompts: true }),
     ...remoteRootContext(!!operon?.sshEnvironment, operon?.hostWorkspace),
     ...(operon?.chatId !== undefined && { chatId: operon.chatId }),
+    servers: ownServers(mcpServers),
   }
-  const hasContext = Object.keys(context).length > 0
   return {
-    config: operon?.disabledTools?.length
-      ? { ...config, disabledTools: [...(config.disabledTools ?? []), ...operon.disabledTools] }
-      : config,
-    ...(environments || extraTools || hasContext ? { bindings: { ...environments, ...extraTools, ...(hasContext && { context }) } } : {}),
+    ...sessionEnvironmentBindings(operon?.sshEnvironment, declared),
+    ...(operon?.tools?.length && { extraTools: operon.tools }),
+    context,
   }
 }
 
@@ -558,6 +544,8 @@ export class OperonRuntimeProvider implements RuntimeProviderFactory<SessionOpti
         attachments: true,
         injection: true,
         steer: true,
+        steerWithdraw: true,
+        steerSendNow: true,
         followup: true,
         sessionResume: true,
         goal: true,
@@ -605,19 +593,26 @@ export class OperonRuntimeProvider implements RuntimeProviderFactory<SessionOpti
     operon?: OperonSessionOptions['operon'],
   ): Promise<HarnessSession> {
     const harness = await this.harness()
-    if (operon?.sshEnvironment) {
-      const setup = async () => sessionSetup(await sshSessionConfig(mcpServers, instructions), operon, sessionId)
-      if (sessionId !== undefined) return resumeRuntimeSession(harness, sessionId, setup)
-      const session = await harness.createSession({ workDir: operon.sshEnvironment.cwd, ...await setup() })
-      observeSession(session, { notifyOnTurnEnd: true })
-      return session
-    }
+    // It replaces the harness default, so it has to bring the standing instructions along.
+    const own = instructions?.trim()
+    const prompt = operon?.standingPrompts === false ? own ?? '' : own ? withStandingAgentInstructions(own) : undefined
+    const config = hostSessionConfig(prompt, operon?.disabledTools)
     if (sessionId !== undefined) {
-      return resumeRuntimeSession(harness, sessionId, async () =>
-        sessionSetup(workspaceSessionConfig(await resolveWorkspaceSetup(cwd, mcpServers), instructions), operon, sessionId))
+      // A setup replaces the stored one whole. So the stored one stays when there is nothing to
+      // put in its place (a handoff note asked of the old agent), and for a teammate: Teams wrote
+      // its seat and prompt there.
+      const keepsSetup = (!instructions?.trim() && !operon?.disabledTools?.length)
+        || getChatStorage()?.findChatBySessionId(sessionId)?.tp === 'teammate'
+      return resumeRuntimeSession(harness, sessionId, async () => ({
+        ...(!keepsSetup && { replaceConfig: config }),
+        bindings: await openBindings(operon, mcpServers, sessionId),
+      }))
     }
-    const { root, ...setup } = await resolveWorkspaceSetup(cwd, mcpServers)
-    const session = await harness.createSession({ workDir: root, ...await sessionSetup(workspaceSessionConfig(setup, instructions), operon) })
+    const session = await harness.sessions.create({
+      workDir: operon?.sshEnvironment ? operon.sshEnvironment.cwd : await resolveProjectRoot(cwd),
+      config,
+      bindings: await openBindings(operon, mcpServers),
+    })
     observeSession(session, { notifyOnTurnEnd: true })
     return session
   }

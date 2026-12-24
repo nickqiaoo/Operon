@@ -22,7 +22,7 @@ const air = 'a'.repeat(32)
 const mini = 'b'.repeat(32)
 const projectId = randomUUID()
 const provider = { providerId: 'codex', model: 'gpt-6' }
-const run = { description: '修复', prompt: 'fix', target_node_id: air, workspace_id: 3, bot_id: 7 }
+const run = { description: '修复', prompt: 'fix', target_node_id: air, workspace_id: 3, agent_type: 'codex', model: 'gpt-6' }
 let home: string
 let storage: SqliteStorage
 let parent: number
@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.spyOn(CoordinatorService.prototype, 'startPrepared').mockImplementation(async function (this: CoordinatorService, parent, operationId) {
     const prepared = this.store.takeDispatch(studio, parent, operationId)!
     const { nodeId } = prepared.input.place
-    expect(prepared.input.assignee).toMatchObject({ kind: 'bot', botId: 7, nodeId })
+    expect(prepared.input.assignee).toMatchObject({ kind: 'provider', ...provider })
     return { state: 'accepted', operationId, chat: { nodeId, chatId: 55 }, requestId: 'started' }
   })
 })
@@ -65,24 +65,35 @@ afterEach(() => {
 
 describe('remote coordinator tools', () => {
   it('lists only linked resources and rejects missing and foreign workspaces', async () => {
-    const visible = await tool('list_bots')
-    expect(visible).toMatchObject({ bots: expect.arrayContaining([
-      expect.objectContaining({ name: 'Alex', target_node_id: air }),
-      expect.objectContaining({ name: 'Kim', target_node_id: mini }),
-    ]) })
-    expect(JSON.stringify(visible)).not.toContain('Private')
+    const visible = await tool('project_workspace_list')
+    expect(visible).toMatchObject({ workspaces: [
+      { name: 'main', target_node_id: air, workspace_id: 3 },
+      { name: 'main', target_node_id: mini, workspace_id: 3 },
+    ] })
+    expect(JSON.stringify(visible)).not.toMatch(/Private|Alex|Kim/)
+    await expect(tool('list_bots')).rejects.toThrow()
     expect(await tool('external_agent_list_models', { target_node_id: air, query: 'GPT' })).toMatchObject({
       agents: [{ agentType: 'codex', models: [{ id: 'gpt-6' }] }], workspaces: [{ id: 3 }],
     })
-    start('让 Air 上的 Alex 修复')
+    start('让 Air 上的 codex gpt-6 修复')
     await expect(tool('external_agent_run', { ...run, workspace_id: undefined })).rejects.toMatchObject({ code: 'remote_workspace_required' })
     await expect(tool('external_agent_run', { ...run, workspace_id: 4 })).rejects.toMatchObject({ code: 'workspace_unavailable' })
     await expect(tool('external_agent_run', { ...run, target_node_id: 'd'.repeat(32) })).rejects.toMatchObject({ code: 'repository_not_linked' })
     expect(CoordinatorService.prototype.startPrepared).not.toHaveBeenCalled()
   })
 
+  it('keeps Bots out of a project, whichever machine they are on', async () => {
+    start('让 Air 上的 Alex 修复')
+    const { agent_type: _agent, model: _model, ...work } = run
+    await expect(tool('external_agent_run', { ...work, bot_id: 7 })).rejects.toMatchObject({ code: 'bot_not_in_project' })
+    await expect(tool('external_agent_run', { description: '修复', prompt: 'fix', bot_id: 7 })).rejects.toMatchObject({ code: 'bot_not_in_project' })
+    await expect(remote.attach(storage.coordinators, studio, projectId, { nodeId: air, kind: 'bot', id: 8 }, randomUUID()))
+      .rejects.toMatchObject({ code: 'bot_not_in_project' })
+    expect(CoordinatorService.prototype.startPrepared).not.toHaveBeenCalled()
+  })
+
   it('does not accept an agent-supplied machine or selection_confirmed as user consent', async () => {
-    start('让 Alex 修复')
+    start('让 codex gpt-6 修复')
     expect(await tool('external_agent_run', { ...run, selection_confirmed: true })).toMatchObject({ state: 'cancelled' })
     expect(CoordinatorService.prototype.startPrepared).not.toHaveBeenCalled()
   })
@@ -93,26 +104,26 @@ describe('remote coordinator tools', () => {
     attachHostApprovalStream(parent, part => {
       if (part.type !== 'tool-approval-request') return
       const form = part.toolCall.input as DispatchConfirmInput
-      forms.set(form.bots[0].name, { form, id: part.approvalId })
+      forms.set(form.runs[0].workspace.split(' ')[0], { form, id: part.approvalId })
     })
     const pending = tool('external_agent_run', { runs: [{ ...run, worktree: 'new' }, { ...run, target_node_id: mini, description: '测试' }] })
     await vi.waitFor(() => expect(forms.size).toBe(2))
-    const first = forms.get('Alex')!
-    const second = forms.get('Kim')!
+    const first = forms.get('Air')!
+    const second = forms.get('Mini')!
     expect(first.form.runs[0].worktree).toBe('new')
     expect(second.form.runs[0].worktree).toBeUndefined()
     expect(first.form.runs[0].workspace).toContain('Air')
     expect(second.form.runs[0].workspace).toContain('Mini')
-    expect(first.form.bots).toHaveLength(1)
+    expect(first.form.bots).toEqual([])
     const answer = (row: object) => resolveHostApproval(parent, first.id, { type: 'allow', updatedInput: { answers: { runs: [row] } } })
     const choice = { operationId: first.form.runs[0].operationId, selected: true }
-    expect(answer({ ...choice, botId: 7, operationId: second.form.runs[0].operationId })).toBe(false)
-    expect(answer({ ...choice, botId: 8 })).toBe(false)
-    expect(answer({ ...choice, ...provider, effort: 'high' })).toBe(false)
-    expect(answer({ ...choice, botId: 7, worktree: 'shared' })).toBe(false)
-    expect(answer({ ...choice, botId: 7, target_node_id: mini })).toBe(false)
-    expect(answer({ ...choice, botId: 7 })).toBe(true)
+    expect(answer({ ...choice, ...provider, operationId: second.form.runs[0].operationId })).toBe(false)
     expect(answer({ ...choice, botId: 7 })).toBe(false)
+    expect(answer({ ...choice, ...provider, effort: 'high' })).toBe(false)
+    expect(answer({ ...choice, ...provider, worktree: 'shared' })).toBe(false)
+    expect(answer({ ...choice, ...provider, target_node_id: mini })).toBe(false)
+    expect(answer({ ...choice, ...provider })).toBe(true)
+    expect(answer({ ...choice, ...provider })).toBe(false)
     expect(resolveHostApproval(parent, second.id, { type: 'deny' })).toBe(true)
     expect(await pending).toMatchObject({ runs: [
       { operation_id: choice.operationId, state: 'accepted', agent_id: remoteAgentId(air, 55) },
@@ -121,14 +132,26 @@ describe('remote coordinator tools', () => {
     expect(CoordinatorService.prototype.startPrepared).toHaveBeenCalledTimes(1)
   })
 
+  it('asks for an upgrade rather than dropping a permission mode the machine would not know', async () => {
+    const catalog = await remote.fetchRemoteCatalog(air)
+    const input = (modeId?: string) => ({ operationId: randomUUID(), prompt: 'fix', worktree: 'shared' as const,
+      place: { kind: 'workspace' as const, nodeId: air, workspaceId: 3 }, assignee: { kind: 'provider' as const, ...provider, modeId } })
+    const prepare = (modeId: string | undefined, from = catalog) => remote.preparePeer(storage.coordinators, studio, parent, input(modeId), 'x', from)
+    expect(prepare(undefined).config).toMatchObject(provider)
+    expect(() => prepare('plan')).toThrow(expect.objectContaining({ code: 'peer_upgrade_required' }))
+    const current = { ...catalog, providers: catalog.providers.map(p => ({ ...p, modes: [{ id: 'plan', name: 'Plan' }] })) }
+    expect(prepare('plan', current).input.assignee).toMatchObject({ modeId: 'plan' })
+    expect(() => prepare('fullAccess', current)).toThrow(expect.objectContaining({ code: 'invalid_mode' }))
+  })
+
   it('handles identical single-row text once and rejects conflicting or mixed batch fields', async () => {
-    start('让 Air 上的 Alex 修复')
+    start('让 Air 上的 codex gpt-6 修复')
     // The second linked machine is outside this batch. A known distinct
     // label is required for a direct remote assignment without a form.
     vi.spyOn(peers, 'getMachinePeerLabel').mockImplementation(id => id === mini ? 'Mini' : null)
     const echo = { description: run.description, prompt: run.prompt, runs: [run] }
     await expect(tool('external_agent_run', { ...echo, prompt: 'another task' })).rejects.toThrow()
-    await expect(tool('external_agent_run', { ...echo, bot_id: 9 })).rejects.toThrow()
+    await expect(tool('external_agent_run', { ...echo, agent_type: 'claude' })).rejects.toThrow()
     await expect(tool('external_agent_run', { ...echo, runs: [run, run] })).rejects.toThrow()
     expect(CoordinatorService.prototype.startPrepared).not.toHaveBeenCalled()
     expect(await tool('external_agent_run', echo)).toMatchObject({
@@ -138,7 +161,7 @@ describe('remote coordinator tools', () => {
   })
 
   it('honors unique explicit assignments and does not reuse earlier authorization', async () => {
-    start('让 Air 上的 Alex 修复，另外让 Mini 上的 Kim 测试')
+    start('让 Air 上的 codex gpt-6 修复，另外让 Mini 上的 codex gpt-6 测试')
     const batch = { runs: [run, { ...run, target_node_id: mini, description: '测试' }] }
     expect(await tool('external_agent_run', batch)).toMatchObject({ runs: [
       { state: 'accepted', agent_id: remoteAgentId(air, 55) },
@@ -155,7 +178,7 @@ describe('remote coordinator tools', () => {
       return catalog(nodeId)
     })
     start('修复，测试，写文档，检查')
-    expect(await tool('list_bots')).toMatchObject({ unavailableNodes: [mini], bots: [{ name: 'Alex' }] })
+    expect(await tool('project_workspace_list')).toMatchObject({ unavailableNodes: [mini], workspaces: [{ target_node_id: air }] })
     const result = await tool('external_agent_run', { runs: [
       run, { ...run, description: '测试', target_node_id: mini },
       { ...run, description: '写文档', workspace_id: 4 }, { ...run, description: '检查', workspace_id: undefined },

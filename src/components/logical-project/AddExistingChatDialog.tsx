@@ -1,3 +1,4 @@
+import { FieldPanel } from "@/components/ui/field"
 import { useMemo, useRef, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
@@ -90,10 +91,10 @@ function AddExistingChat({ project, onClose, remoteHost }: { remoteHost?: string
           <FormattedMessage id="project.addChat.description" defaultMessage="The chat stays where it is. {project} can follow it and pick up its results." values={{ project: project.name }} />
         </DialogDescription>
       </DialogHeader>
-      {(machines.length > 1 || !machine) && <div className="px-6">
+      {(machines.length > 1 || !machine) && <div className="px-6"><FieldPanel>
         <ProjectMachineSelect machines={machines} nodeId={nodeId} onChange={setNodeId} disabled={adding != null}
           label={intl.formatMessage({ id: "projects.column.machine", defaultMessage: "Machine" })} />
-      </div>}
+      </FieldPanel></div>}
       <Command key={nodeId} className="border-t border-border/40 bg-transparent">
         <CommandInput placeholder={intl.formatMessage({ id: "project.addChat.search", defaultMessage: "Search chats…" })} />
         <CommandList className="max-h-80">

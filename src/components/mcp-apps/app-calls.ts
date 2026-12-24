@@ -1,8 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { AppCallOutcome, AppCallRequest, McpAppInfo } from '@shared/mcp-apps'
+import { creatorEntry, creatorPluginId } from '@shared/app-creator'
 import { queryClient } from '@/lib/query-client'
 import { answerAppCall, appCatalog } from '@/lib/mcp-app-queries'
-import { openThreadApp } from '@/lib/mcp-app-navigation'
+import { hasMcpAppWebview, openThreadApp } from '@/lib/mcp-app-navigation'
 import { appChatTab } from '@/stores/mcp-app-context'
 import { useTabsStore } from '@/stores/tabs-store'
 import { useEditorStore } from '@/stores/editor-store'
@@ -66,11 +67,15 @@ export const APP_CALL_OPEN_WAIT_MS = 10_000
  * Opens the app's thread panel for the call's chat, only while the user is looking at that chat:
  * an agent must not pull the user away from what they are doing. False = not opened.
  */
-function openPanelFor(app: McpAppInfo, call: AppCallRequest): boolean {
+function viewingChat(call: AppCallRequest) {
   const editor = useEditorStore.getState()
   const tab = appChatTab(call.chatId)
   const scope = useTabsStore.getState().coordinator
-  if (scope ? scope.nodeId || scope.chatId !== call.chatId : !tab || tab.id !== editor.activeTabId) return false
+  return scope ? !scope.nodeId && scope.chatId === call.chatId : tab && tab.id === editor.activeTabId
+}
+
+function openPanelFor(app: McpAppInfo, call: AppCallRequest): boolean {
+  if (!viewingChat(call)) return false
   const entry = app.entrypoints.find((e) => e.type === 'thread')
   if (!entry) return false
   openThreadApp({ id: app.id, tool: entry.tool, uri: entry.uri, title: app.title ?? app.id }, call.chatId)
@@ -82,6 +87,19 @@ function openPanelFor(app: McpAppInfo, call: AppCallRequest): boolean {
  * one stays silent: another window may answer, and the server times out otherwise.
  */
 export async function handleAppCall(call: AppCallRequest): Promise<void> {
+  if (call.preview && call.pluginId === creatorPluginId) {
+    if (!hasMcpAppWebview() || !viewingChat(call)) return
+    const { preview, chatId } = call
+    openThreadApp({
+      id: 'draft-' + chatId + '-' + preview.id, tool: creatorEntry, uri: preview.uri, title: preview.name, preview,
+    }, chatId)
+    // Wait for this revision's handshake, never answer from the previous webview.
+    const target = await waitForAppCallTarget({ chatId, appId: preview.runtimeName }, APP_CALL_OPEN_WAIT_MS)
+    const error = { ok: false, error: 'The app preview did not start. Check the source and reload.' } as const
+    const outcome = target ? await target('app_status', {}).catch(() => error) : error
+    await answerAppCall(call.id, outcome).catch(() => {})
+    return
+  }
   const catalog = await queryClient.fetchQuery(appCatalog()).catch((): McpAppInfo[] => [])
   const app = catalog.find((a) => a.pluginId === call.pluginId)
   if (!app) return

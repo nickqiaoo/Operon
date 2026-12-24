@@ -111,7 +111,7 @@ async function runOnce(
       // The extractor only acts through the memory MCP server. A provider that
       // gets none (no MCP support, or memory switched off) would otherwise read
       // every chat, find no tools, and finish "successfully" with 0 writes.
-      if (config.layer1Enabled && !resolveMcpServersForSession(providerId)?.memory) {
+      if (config.layer1Enabled && !resolveMcpServersForSession(providerId, { vectorMemory: true })?.memory) {
         throw new Error(
           `Provider "${providerId}" gets no memory MCP server (it is not wired for MCP, or memory/embedding is disabled), so it cannot write memories`
         )

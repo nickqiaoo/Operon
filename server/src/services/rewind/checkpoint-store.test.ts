@@ -1,49 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CheckpointRecord, CheckpointStorageAdapter } from '../../storage/interface.js'
+import type { CheckpointRecord } from '../../storage/interface.js'
 import * as checkpointStore from './checkpoint-store.js'
-
-class InMemoryCheckpointStorage implements CheckpointStorageAdapter {
-  private data = new Map<number, Map<string, CheckpointRecord>>()
-
-  saveCheckpoint(chatId: number, messageUid: string, entry: CheckpointRecord): void {
-    let chat = this.data.get(chatId)
-    if (!chat) {
-      chat = new Map()
-      this.data.set(chatId, chat)
-    }
-    chat.set(messageUid, entry)
-  }
-
-  setCheckpointEnd(chatId: number, messageUid: string, endSnapshotId: string): void {
-    const entry = this.data.get(chatId)?.get(messageUid)
-    if (entry) entry.endSnapshotId = endSnapshotId
-  }
-
-  getCheckpoint(chatId: number, messageUid: string): CheckpointRecord | undefined {
-    return this.data.get(chatId)?.get(messageUid)
-  }
-
-  listCheckpoints(chatId: number): Record<string, CheckpointRecord> {
-    const chat = this.data.get(chatId)
-    if (!chat) return {}
-    return Object.fromEntries(chat.entries())
-  }
-
-  removeCheckpoints(chatId: number): void {
-    this.data.delete(chatId)
-  }
-
-  pruneCheckpoints(chatId: number, keep: number): string[] {
-    const chat = this.data.get(chatId)
-    if (!chat) return []
-    const sorted = [...chat.entries()].sort((a, b) => b[1].createdAt - a[1].createdAt)
-    const evicted = sorted.slice(keep).map(([uid]) => uid)
-    for (const uid of evicted) {
-      chat.delete(uid)
-    }
-    return evicted
-  }
-}
+import { InMemoryCheckpointStorage } from './memory-checkpoints.test-helper.js'
 
 describe('checkpoint-store', () => {
   let storage: InMemoryCheckpointStorage

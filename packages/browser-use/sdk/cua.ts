@@ -222,11 +222,11 @@ export class CuaApi {
 
   async downloadMedia(options: { x: number; y: number; timeoutMs?: number }): Promise<void> {
     const pending = this.#tab.playwright.waitForEvent("download", {
-      timeoutMs: options.timeoutMs,
+      timeout: options.timeoutMs,
     });
     await this.click(options);
     const download = await pending;
-    await download.path({ timeoutMs: options.timeoutMs });
+    await download.path({ timeout: options.timeoutMs });
   }
 
   /** Drag along a path of waypoints. Without the intermediate points many HTML5
@@ -419,11 +419,11 @@ export class DomCuaApi {
       throw new Error("dom_cua.downloadMedia requires a node_id");
     }
     const pending = this.#tab.playwright.waitForEvent("download", {
-      timeoutMs: options.timeoutMs,
+      timeout: options.timeoutMs,
     });
     await this.click({ node_id: options.node_id });
     const download = await pending;
-    await download.path({ timeoutMs: options.timeoutMs });
+    await download.path({ timeout: options.timeoutMs });
   }
 
   async scroll(options: { node_id?: string; x: number; y: number }): Promise<void> {

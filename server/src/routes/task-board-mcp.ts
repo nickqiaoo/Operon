@@ -20,25 +20,10 @@ import type {
   ProjectStorageAdapter,
   TaskStorageAdapter,
 } from '../storage/interface.js'
-import { TaskBoardService, type SwitchToolInput, type ToolResult } from '../services/agent-comm/task-board-service.js'
+import { TaskBoardService, type ToolResult } from '../services/agent-comm/task-board-service.js'
 import { serveMcpOverHono, withCodexElicitationFallback } from './mcp-http.js'
 import type { TaskPriority, TaskStatus } from '../types/task.js'
 import { TASKBOARD_TOOLS } from '@shared/taskboard/tools'
-import { START_SPEC_DESCRIPTION } from '../services/spec/prompts.js'
-
-/** Which seat of a spec a switch moves, and to whom — shared by propose and switch. */
-const SWITCH_TARGET = {
-  task: { type: 'number', description: 'Spec task number' },
-  role: {
-    type: 'string',
-    enum: ['lead', 'explorer', 'candidate', 'judge', 'builder', 'implementer', 'reviewer', 'coordinator'],
-    description: 'The role to move. implementer/reviewer with `ticket` moves one ticket; without it, the spec\'s default for that role',
-  },
-  ticket: { type: 'number', description: "Optional: the ticket's task number, for one ticket's implementer or reviewer" },
-  candidate: { type: 'string', description: 'For role candidate: which one (A, B, …)' },
-  provider: { type: 'string', description: 'Agent to move it to — one spec_get_status lists as usable here' },
-  model: { type: 'string', description: "Optional: the model on that agent; omit for the agent's default" },
-} as const
 
 const TOOLS: Tool[] = [
   {
@@ -67,7 +52,7 @@ const TOOLS: Tool[] = [
   {
     name: TASKBOARD_TOOLS.getProjectTask,
     description:
-      "Read one shared project task: description, labels, assignee, branch, and activity feed. Use this before working on a Taskboard task. A long task comes back one page at a time, with numbered lines, where each section starts, and the offset to pass for the next page; keep reading until it says End of task.",
+      "Read one shared project task: description, labels, assignee, branch, and activity feed. A sub-task also shows its parent's description and its sibling tasks; the project's rules are included when it has any. Use this before working on a Taskboard task. A long task comes back one page at a time, with numbered lines, where each section starts, and the offset to pass for the next page; keep reading until it says End of task.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -97,6 +82,8 @@ const TOOLS: Tool[] = [
           description: 'Everything the agent doing it needs, including what was decided in this chat: it will not see this conversation',
         },
         priority: { type: 'number', description: '0 none, 1 low, 2 medium, 3 high, 4 urgent' },
+        parent: { type: 'number', description: "Number of a top-level task. Makes this its sub-task: its agent also reads the parent's description, so what the parts share belongs there." },
+        blocked_by: { type: 'array', items: { type: 'number' }, description: 'Numbers of tasks that must be done before this one can be dispatched.' },
       },
       required: ['title', 'description'],
     },
@@ -160,7 +147,8 @@ const TOOLS: Tool[] = [
     name: TASKBOARD_TOOLS.proposeSubtasks,
     description:
       "For the agent working on a Taskboard task: when the user asks (usually in a comment) for parts of the work to go to other agents, propose them as sub-tasks instead of doing those parts yourself. " +
-      'Write one item per piece of work with everything its agent needs — it will not see this task or your conversation. ' +
+      "Before proposing, use update_project_task to put what all the parts must agree on (goal, shared conventions, what is out of scope) in this task's description: every sub-task's agent reads it, and is told when it changes. They do not see this task's comments or your conversation, so anything decided there has to be written into the description to count. " +
+      'Write one item per piece of work with everything else its agent needs. ' +
       'Set assignee only to an agent the user named (names from list_project_agents), and workspace only when the user said where it should run ("new" = its own worktree, "shared" = the existing workspace); leave either out otherwise, never guess. ' +
       'The user completes and confirms the proposal on the board; you are told which sub-tasks started, and again as each reaches review or finishes. After calling this, end your turn.',
     inputSchema: {
@@ -191,52 +179,6 @@ const TOOLS: Tool[] = [
     },
   },
   {
-    name: TASKBOARD_TOOLS.startSpec,
-    description: START_SPEC_DESCRIPTION,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        title: { type: 'string', description: 'Short title of the change, in the user\'s language' },
-        brief: { type: 'string', description: 'The brief, markdown, with exactly the sections listed in the description' },
-        candidates: {
-          type: 'array',
-          items: { type: 'string' },
-          description:
-            'Optional: provider ids the user named (e.g. ["codex","opencode"]). They become the design candidates AND the only agents used for every other role (judge, builder, explorers, implementers, reviewers), plus this chat\'s own. When the user also named a model for one, write it as "provider:model" (e.g. "opencode:opencode/deepseek-v4.1-flash-free") and every seat of that provider runs on it. Omit to use the defaults — two candidates from different families and a judge from a third.',
-        },
-      },
-      required: ['title', 'brief'],
-    },
-    // Declared so the structured half of the result is a contract, not a payload
-    // a client may or may not bother to carry. `taskId` is the database id, which
-    // deliberately never appears in the prose (noise to a model, essential to a UI).
-    // A failed call returns isError with prose only — there is no task to describe.
-    outputSchema: {
-      type: 'object',
-      properties: {
-        kind: { type: 'string', const: 'created-task' },
-        taskId: { type: 'number', description: 'Database id — open the task detail page by this' },
-        taskNumber: { type: 'number', description: 'Per-project number shown as #N' },
-        title: { type: 'string' },
-        spec: { type: 'boolean' },
-      },
-      required: ['kind', 'taskId', 'taskNumber'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.answerSpecQuestions,
-    description:
-      "OperonSpec: pass the user's answers to the questions a spec's design run brought back (they arrive in this chat as a workflow result). Use only with the user's own answers — never answer for them. The design then continues in the background.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        answers: { type: 'string', description: "The user's answers, numbered to match the questions" },
-      },
-      required: ['task', 'answers'],
-    },
-  },
-  {
     name: TASKBOARD_TOOLS.submitPullRequest,
     description:
       'Push the current branch (HEAD) of your task worktree to GitHub and open a pull request for it, or push new commits to the pull request already open for the branch. Commit first: the working tree must be clean. Never targets the default branch. Only the agent assigned to the task may call it; requires the operon GitHub App on the repository.',
@@ -257,125 +199,6 @@ const TOOLS: Tool[] = [
       required: ['task', 'title', 'body', 'branch'],
     },
   },
-  {
-    name: TASKBOARD_TOOLS.specStatus,
-    description:
-      "OperonSpec: where a spec stands — its stage, and every ticket's build state, review rounds, why it is blocked and the issues still open — plus the rulings made so far.",
-    inputSchema: {
-      type: 'object',
-      properties: { task: { type: 'number', description: 'Spec task number' } },
-      required: ['task'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specRetryTicket,
-    description:
-      "OperonSpec coordinator only: set a blocked ticket going again. Its implementer's own session is woken with your instructions; its review rounds start over. Limited retries per ticket — past them, escalate.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        ticket: { type: 'number', description: 'Task number of the blocked ticket' },
-        instructions: { type: 'string', description: 'What the implementer should do differently, concretely' },
-        ruling: {
-          type: 'string',
-          description: 'Optional: a decision you made where the design was unclear, "…, because …" — recorded for the review and sign-off',
-        },
-      },
-      required: ['task', 'ticket', 'instructions'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specAddTicket,
-    description:
-      'OperonSpec coordinator only: add a ticket the build is missing — built by an implementer and reviewed by another model family like the others. It must stay within the approved design.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        title: { type: 'string' },
-        delivers: { type: 'string', description: 'The behaviour it makes work, end to end' },
-        acceptance: { type: 'array', items: { type: 'string' }, description: 'Checkable acceptance criteria' },
-        blocked_by: {
-          type: 'array',
-          items: { type: 'number' },
-          description: 'Optional: task numbers of tickets that must merge before this one starts',
-        },
-      },
-      required: ['task', 'title', 'delivers', 'acceptance'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specEscalate,
-    description:
-      "OperonSpec coordinator only: hand a decision to the user — a design that does not hold, a ticket that retrying will not fix, a conflict you cannot resolve without changing the change. Say what you found and what you recommend. Their answer comes back as a comment on the spec.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        message: { type: 'string', description: "What the user needs to decide, in the brief's language" },
-        ticket: { type: 'number', description: 'Task number of the blocked ticket this is about, if it is about one' },
-      },
-      required: ['task', 'message'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specIntegrationDone,
-    description:
-      'OperonSpec coordinator only: the sign-off conflict is resolved — the default branch is merged into the change branch and committed, the worktree clean. A reviewer from another model family checks the resolution before the user signs off again.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        summary: { type: 'string', description: 'How you resolved each conflicted file, and the checks you ran with their results' },
-      },
-      required: ['task', 'summary'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specProposeSwitch,
-    description:
-      "OperonSpec coordinator only: ask the user to move a role to another agent or model — when the agent is the problem (out of quota, rate-limited, not logged in, a provider error, a model that will not start). Nothing changes until the user agrees; then the work carries on on the new agent.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ...SWITCH_TARGET,
-        reason: { type: 'string', description: "Why, in the brief's language: what failed and why the other agent is the fix" },
-      },
-      required: ['task', 'role', 'provider', 'reason'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specSwitchAgent,
-    description:
-      "OperonSpec, from the chat the spec was started from: move a role to another agent or model because the user said so (including agreeing to the coordinator's proposal). A ticket's implementer switch hands the ticket over at once; a stopped or failed spec carries on.",
-    inputSchema: { type: 'object', properties: SWITCH_TARGET, required: ['task', 'role', 'provider'] },
-  },
-  {
-    name: TASKBOARD_TOOLS.specDeclineSwitch,
-    description: "OperonSpec, from the chat the spec was started from: the user turned down the coordinator's proposed switch. The coordinator hears so.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        note: { type: 'string', description: 'What the user said instead, if anything' },
-      },
-      required: ['task'],
-    },
-  },
-  {
-    name: TASKBOARD_TOOLS.specMessageCoordinator,
-    description:
-      "OperonSpec, from the chat the spec was started from: pass the user's words to the spec's coordinator — an answer to what it asked, or something it should do about the build. It acts in the background and comes back here if it needs them.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        task: { type: 'number', description: 'Spec task number' },
-        message: { type: 'string', description: "What the user said, faithfully" },
-      },
-      required: ['task', 'message'],
-    },
-  },
 ]
 
 type TaskBoardRouteStorage = TaskStorageAdapter &
@@ -384,25 +207,12 @@ type TaskBoardRouteStorage = TaskStorageAdapter &
   NotificationStorageAdapter &
   Pick<ScopedChatStorageAdapter, 'getScopedChat' | 'getChatScope'>
 
-function switchArgs(args: Record<string, unknown>): SwitchToolInput {
-  return {
-    role: String(args.role ?? ''),
-    ticket: typeof args.ticket === 'number' ? args.ticket : undefined,
-    candidate: typeof args.candidate === 'string' ? args.candidate : undefined,
-    provider: String(args.provider ?? ''),
-    model: typeof args.model === 'string' ? args.model : undefined,
-  }
-}
-
 function buildTaskBoardMcpServer(board: TaskBoardService, agentId: number): Server {
   const server = new Server(
     { name: 'taskboard', version: '1.0.0' },
     { capabilities: { tools: {} } },
   )
 
-  // Listed everywhere. A spec is not a pre-armed "mode": a chat becomes one when
-  // its agent calls spec_start, and every spec tool validates its own context at
-  // call time (spec_start needs a workspace chat).
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }))
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
@@ -472,6 +282,8 @@ async function dispatch(
           title: String(args.title ?? ''),
           description: typeof args.description === 'string' ? args.description : undefined,
           priority: typeof args.priority === 'number' ? (args.priority as TaskPriority) : undefined,
+          parent: typeof args.parent === 'number' ? args.parent : undefined,
+          blockedBy: Array.isArray(args.blocked_by) ? args.blocked_by.map(Number) : undefined,
         },
         agentId,
       )
@@ -502,76 +314,12 @@ async function dispatch(
     case TASKBOARD_TOOLS.commentProjectTask:
       return board.comment(Number(args.task), String(args.body), agentId)
 
-    case TASKBOARD_TOOLS.startSpec:
-      return board.startSpec(
-        {
-          title: String(args.title ?? ''),
-          brief: String(args.brief ?? ''),
-          candidates: Array.isArray(args.candidates)
-            ? args.candidates.filter((c): c is string => typeof c === 'string')
-            : undefined,
-        },
-        agentId,
-      )
-
-    case TASKBOARD_TOOLS.answerSpecQuestions:
-      return board.answerSpecQuestions(Number(args.task), String(args.answers ?? ''))
-
     case TASKBOARD_TOOLS.submitPullRequest:
       return board.submitPullRequest(
         Number(args.task),
         { title: String(args.title ?? ''), body: String(args.body ?? ''), branch: String(args.branch ?? '') },
         agentId,
       )
-
-    case TASKBOARD_TOOLS.specStatus:
-      return board.specStatus(Number(args.task))
-
-    case TASKBOARD_TOOLS.specRetryTicket:
-      return board.specRetryTicket(
-        Number(args.task),
-        {
-          ticket: Number(args.ticket),
-          instructions: String(args.instructions ?? ''),
-          ruling: typeof args.ruling === 'string' ? args.ruling : undefined,
-        },
-        agentId,
-      )
-
-    case TASKBOARD_TOOLS.specAddTicket:
-      return board.specAddTicket(
-        Number(args.task),
-        {
-          title: String(args.title ?? ''),
-          delivers: String(args.delivers ?? ''),
-          acceptance: Array.isArray(args.acceptance) ? args.acceptance.filter((a): a is string => typeof a === 'string') : [],
-          blockedBy: Array.isArray(args.blocked_by) ? args.blocked_by.map(Number).filter(Number.isFinite) : undefined,
-        },
-        agentId,
-      )
-
-    case TASKBOARD_TOOLS.specEscalate:
-      return board.specEscalate(
-        Number(args.task),
-        String(args.message ?? ''),
-        agentId,
-        typeof args.ticket === 'number' ? args.ticket : undefined,
-      )
-
-    case TASKBOARD_TOOLS.specIntegrationDone:
-      return board.specIntegrationDone(Number(args.task), String(args.summary ?? ''), agentId)
-
-    case TASKBOARD_TOOLS.specProposeSwitch:
-      return board.specProposeSwitch(Number(args.task), switchArgs(args), String(args.reason ?? ''), agentId)
-
-    case TASKBOARD_TOOLS.specSwitchAgent:
-      return board.specSwitchAgent(Number(args.task), switchArgs(args))
-
-    case TASKBOARD_TOOLS.specDeclineSwitch:
-      return board.specDeclineSwitch(Number(args.task), typeof args.note === 'string' ? args.note : undefined)
-
-    case TASKBOARD_TOOLS.specMessageCoordinator:
-      return board.specMessageCoordinator(Number(args.task), String(args.message ?? ''))
 
     default:
       throw new Error(`Unknown tool: ${name}`)
@@ -589,8 +337,7 @@ export function taskBoardMcpRoutes(storage: TaskBoardRouteStorage) {
       return c.json({ error: 'agentId and projectId required (header or query)' }, 400)
     }
     // The session's own chat, from the URL mcp-config built — never a model
-    // argument. It is how spec_start knows which conversation to report back to;
-    // absent for channel agents, task execution and IM sessions.
+    // argument. Absent for channel agents, task execution and IM sessions.
     const channelId = c.req.query('channelId')
     const sessionId = Number(c.req.query('sessionChatId'))
     const scope = sessionId && storage.getChatScope(sessionId)
@@ -602,7 +349,7 @@ export function taskBoardMcpRoutes(storage: TaskBoardRouteStorage) {
     console.log(
       `[task-board-mcp] agent=${agentId} ${c.req.method} channel=${channelId ?? '-'} chat=${sourceChatId ?? '-'}`,
     )
-    const board = new TaskBoardService(storage, projectId, sourceChatId)
+    const board = new TaskBoardService(storage, projectId)
     return serveMcpOverHono(c, buildTaskBoardMcpServer(board, agentId))
   }
 

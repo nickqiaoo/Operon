@@ -1,7 +1,8 @@
-import { FIELD_SURFACE } from "@/components/ui/form-styles"
+import { FieldPanel, FieldRow, SelectRow } from "@/components/ui/field"
+import { FIELD_LABEL, ROW_SURFACE } from "@/components/ui/form-styles"
 import { useEffect, useId, useRef, useState } from "react"
 import { useIntl } from "react-intl"
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { toast } from "sonner"
 import type { ScheduleTemplate } from "@/stores/navigation-store"
 import type { CronjobSchedule, CronjobTask, CronjobTaskType, CronjobUpsertInput } from "@/types/cronjob"
@@ -50,29 +51,6 @@ interface CronjobEditorDialogProps {
   initial: CronjobTask | null
   onSave: (input: CronjobUpsertInput) => Promise<void>
 }
-
-const NESTED_FIELD =
-  "border-0 bg-background/85 hover:bg-background focus-visible:bg-background focus-visible:ring-1 focus-visible:ring-ring/35 shadow-none transition-colors dark:bg-background/45"
-
-const SELECT_TRIGGER = cn("h-9 w-full rounded-xl px-3 text-sm", FIELD_SURFACE)
-
-const CleanInput = (props: React.ComponentProps<typeof Input>) => (
-  <Input
-    {...props}
-    className={cn("h-10 rounded-xl px-3.5 text-sm", FIELD_SURFACE, props.className)}
-  />
-)
-
-const CleanTextarea = (props: React.ComponentProps<typeof Textarea>) => (
-  <Textarea
-    {...props}
-    className={cn(
-      "min-h-[108px] resize-none rounded-xl px-3.5 py-3 text-sm leading-relaxed",
-      FIELD_SURFACE,
-      props.className,
-    )}
-  />
-)
 
 export function CronjobEditorDialog(props: CronjobEditorDialogProps) {
   return props.open ? <EditorForm key={props.initial?.id ?? "new"} {...props} /> : null
@@ -271,10 +249,10 @@ function EditorForm({
           <div className="space-y-5 pb-1">
             {/* Name */}
             <div className="space-y-1.5">
-              <label htmlFor={`${formId}-name`} className="text-xs font-medium text-muted-foreground">
+              <label htmlFor={`${formId}-name`} className={FIELD_LABEL}>
                 {intl.formatMessage({ id: "cronjob.editor.name", defaultMessage: "Name" })}
               </label>
-              <CleanInput
+              <Input
                 id={`${formId}-name`}
                 ref={nameInput}
                 value={name}
@@ -289,11 +267,12 @@ function EditorForm({
             {/* Prompt or Workflow */}
             {taskType === "chat" ? (
               <div className="space-y-1.5">
-                <label htmlFor={`${formId}-prompt`} className="text-xs font-medium text-muted-foreground">
+                <label htmlFor={`${formId}-prompt`} className={FIELD_LABEL}>
                   {intl.formatMessage({ id: "cronjob.editor.prompt", defaultMessage: "Prompt" })}
                 </label>
-                <CleanTextarea
+                <Textarea
                   id={`${formId}-prompt`}
+                  className="min-h-28"
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder={intl.formatMessage({
@@ -304,14 +283,14 @@ function EditorForm({
               </div>
             ) : (
               <div className="space-y-1.5">
-                <label htmlFor={`${formId}-workflow`} className="text-xs font-medium text-muted-foreground">
+                <label htmlFor={`${formId}-workflow`} className={FIELD_LABEL}>
                   {intl.formatMessage({ id: "cronjob.editor.workflowLabel", defaultMessage: "Workflow" })}
                 </label>
                 <Select
                   value={canvasWorkflowId != null ? String(canvasWorkflowId) : ""}
                   onValueChange={(v) => setCanvasWorkflowId(Number(v))}
                 >
-                  <SelectTrigger id={`${formId}-workflow`} className={SELECT_TRIGGER}>
+                  <SelectTrigger id={`${formId}-workflow`} className="w-full">
                     <SelectValue
                       placeholder={
                         canvasWorkflows.length
@@ -334,13 +313,10 @@ function EditorForm({
               </div>
             )}
 
-            {/* Schedule Tonal Group */}
-            <div className="space-y-3.5 rounded-2xl bg-muted/35 p-4 dark:bg-muted/25">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label id={`${formId}-days-label`} htmlFor={`${formId}-day-1`} className="text-xs font-medium text-muted-foreground">
-                  {intl.formatMessage({ id: "schedule.days", defaultMessage: "Days" })}
-                </label>
-                <div role="group" aria-labelledby={`${formId}-days-label`} className="flex flex-wrap gap-1">
+            {/* When it runs */}
+            <FieldPanel>
+              <FieldRow htmlFor={`${formId}-day-1`} label={intl.formatMessage({ id: "schedule.days", defaultMessage: "Days" })}>
+                <div role="group" aria-label={intl.formatMessage({ id: "schedule.days", defaultMessage: "Days" })} className="flex flex-wrap gap-1">
                   {WEEKDAYS.map((day) => {
                     const active = dailyDays.includes(day)
                     return (
@@ -354,7 +330,7 @@ function EditorForm({
                         className={cn(
                           "flex size-7 items-center justify-center rounded-lg text-xs font-medium transition-all",
                           active
-                            ? "bg-background text-foreground shadow-tab dark:bg-secondary"
+                            ? "bg-background text-foreground shadow-tab dark:bg-secondary-active"
                             : "text-muted-foreground/65 hover:bg-background/50 hover:text-foreground",
                         )}
                         onClick={() => handleToggleDay(day)}
@@ -364,15 +340,11 @@ function EditorForm({
                     )
                   })}
                 </div>
-              </div>
+              </FieldRow>
 
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <label htmlFor={`${formId}-time`} className="text-xs font-medium text-muted-foreground">
-                    {dailyRepeat
-                      ? intl.formatMessage({ id: "cronjob.editor.startTime", defaultMessage: "Start time" })
-                      : intl.formatMessage({ id: "cronjob.editor.runTime", defaultMessage: "Run time" })}
-                  </label>
+              <FieldRow htmlFor={`${formId}-time`} label={dailyRepeat
+                ? intl.formatMessage({ id: "cronjob.editor.startTime", defaultMessage: "Start time" })
+                : intl.formatMessage({ id: "cronjob.editor.runTime", defaultMessage: "Run time" })}>
                   <Input
                     id={`${formId}-time`}
                     type="time"
@@ -381,23 +353,17 @@ function EditorForm({
                     max="23:59"
                     aria-invalid={scheduleError ? "true" : "false"}
                     onChange={(e) => setDailyTime(e.target.value)}
-                    className={cn("h-8 w-28 rounded-lg px-2.5 text-center font-mono text-sm tabular-nums", NESTED_FIELD)}
+                    className="h-8 w-32 px-2.5 tabular-nums"
                   />
-                </div>
+              </FieldRow>
 
-                <label htmlFor={`${formId}-repeat`} className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-muted-foreground">
-                  <span>
-                    {intl.formatMessage({ id: "cronjob.editor.repeatWithinDay", defaultMessage: "Repeat within day" })}
-                  </span>
+              <FieldRow htmlFor={`${formId}-repeat`} label={intl.formatMessage({ id: "cronjob.editor.repeatWithinDay", defaultMessage: "Repeat within day" })}>
                   <Switch id={`${formId}-repeat`} checked={dailyRepeat} onCheckedChange={setDailyRepeat} />
-                </label>
-              </div>
+              </FieldRow>
 
               {dailyRepeat && (
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <label htmlFor={`${formId}-interval`} className="shrink-0 text-xs text-muted-foreground">
-                    {intl.formatMessage({ id: "cronjob.editor.every", defaultMessage: "Every" })}
-                  </label>
+                <FieldRow htmlFor={`${formId}-interval`} label={intl.formatMessage({ id: "cronjob.editor.every", defaultMessage: "Every" })}>
+                  <div className="flex flex-wrap items-center gap-2">
                   <Input
                     id={`${formId}-interval`}
                     type="number"
@@ -405,7 +371,7 @@ function EditorForm({
                     min={1}
                     max={1440}
                     onChange={(e) => setDailyIntervalMinutes(Number(e.target.value))}
-                    className={cn("h-8 w-20 rounded-lg px-2.5 text-center font-mono text-sm tabular-nums", NESTED_FIELD)}
+                    className="h-8 w-20 px-2.5 text-center tabular-nums"
                   />
                   <label htmlFor={`${formId}-end`} className="shrink-0 text-xs text-muted-foreground">
                     {intl.formatMessage({ id: "cronjob.editor.minUntil", defaultMessage: "min, until" })}
@@ -418,22 +384,20 @@ function EditorForm({
                     max="23:59"
                     aria-invalid={scheduleError ? "true" : "false"}
                     onChange={(e) => setDailyEndTime(e.target.value)}
-                    className={cn("h-8 w-28 rounded-lg px-2.5 text-center font-mono text-sm tabular-nums", NESTED_FIELD)}
+                    className="h-8 w-32 px-2.5 tabular-nums"
                   />
-                </div>
+                  </div>
+                </FieldRow>
               )}
 
-              {scheduleError && <div className="text-xs text-status-error">{scheduleError}</div>}
-            </div>
+              {scheduleError && <div className="px-2.5 pb-1.5 text-xs text-status-error">{scheduleError}</div>}
+            </FieldPanel>
 
-            {/* Execution Environment (2-column compact grid) */}
+            {/* What it runs with, and where */}
             {taskType === "chat" && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FieldPanel>
                 {/* Agent */}
-                <div className="min-w-0 space-y-1.5">
-                  <label htmlFor={`${formId}-agent`} className="text-xs font-medium text-muted-foreground">
-                    {intl.formatMessage({ id: "schedule.agent", defaultMessage: "Agent" })}
-                  </label>
+                <SelectRow htmlFor={`${formId}-agent`} label={intl.formatMessage({ id: "schedule.agent", defaultMessage: "Agent" })}>
                   <Select
                     value={providerId}
                     onValueChange={(next) => {
@@ -442,7 +406,7 @@ function EditorForm({
                       setThinkingLevel(next === initial?.providerId ? (initial?.thinkingLevel ?? "") : "")
                     }}
                   >
-                    <SelectTrigger id={`${formId}-agent`} className={SELECT_TRIGGER}>
+                    <SelectTrigger id={`${formId}-agent`} variant="row">
                       <SelectValue
                         placeholder={intl.formatMessage({
                           id: "cronjob.editor.adapterPlaceholder",
@@ -450,7 +414,7 @@ function EditorForm({
                         })}
                       />
                     </SelectTrigger>
-                    <SelectContent align="start" position="popper" sideOffset={6}>
+                    <SelectContent align="end" position="popper" sideOffset={6}>
                       {providers.map((provider) => (
                         <SelectItem key={provider.id} value={provider.id}>
                           {provider.label}
@@ -458,29 +422,22 @@ function EditorForm({
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </SelectRow>
 
                 {/* Model */}
-                <div className="min-w-0 space-y-1.5">
-                  <label htmlFor={`${formId}-model`} className="text-xs font-medium text-muted-foreground">
-                    {intl.formatMessage({ id: "cronjob.editor.model", defaultMessage: "Model" })}
-                  </label>
+                <SelectRow htmlFor={`${formId}-model`} label={intl.formatMessage({ id: "cronjob.editor.model", defaultMessage: "Model" })}>
                   <ModelSelector>
                     <ModelSelectorTrigger asChild>
-                      <Button
+                      <button
                         id={`${formId}-model`}
                         type="button"
-                        variant="ghost"
-                        className={cn(
-                          "h-9 w-full justify-between rounded-xl px-3 font-normal text-foreground",
-                          FIELD_SURFACE,
-                        )}
+                        className={cn("flex h-9 items-center gap-2 text-sm", ROW_SURFACE)}
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           {selectedModel?.provider && (
                             <ModelSelectorLogo provider={selectedModel.provider} className="size-3.5 shrink-0" />
                           )}
-                          <span className={cn("truncate text-sm", !selectedModel && "text-muted-foreground")}>
+                          <span className="truncate">
                             {selectedModel?.label ??
                               intl.formatMessage({
                                 id: "cronjob.editor.modelSelect",
@@ -488,8 +445,8 @@ function EditorForm({
                               })}
                           </span>
                         </span>
-                        <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground/60" />
-                      </Button>
+                        <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                      </button>
                     </ModelSelectorTrigger>
                     <ModelSelectorContent>
                       <ModelSelectorInput
@@ -529,18 +486,15 @@ function EditorForm({
                       </ModelSelectorList>
                     </ModelSelectorContent>
                   </ModelSelector>
-                </div>
+                </SelectRow>
 
                 {/* Project */}
-                <div className="min-w-0 space-y-1.5">
-                  <label htmlFor={`${formId}-project`} className="text-xs font-medium text-muted-foreground">
-                    {intl.formatMessage({ id: "cronjob.editor.project", defaultMessage: "Project" })}
-                  </label>
+                <SelectRow htmlFor={`${formId}-project`} label={intl.formatMessage({ id: "cronjob.editor.project", defaultMessage: "Project" })}>
                   <Select
                     value={projectId != null ? String(projectId) : ""}
                     onValueChange={(v) => setProjectId(Number(v))}
                   >
-                    <SelectTrigger id={`${formId}-project`} className={SELECT_TRIGGER}>
+                    <SelectTrigger id={`${formId}-project`} variant="row">
                       <SelectValue
                         placeholder={intl.formatMessage({
                           id: "cronjob.editor.projectPlaceholder",
@@ -548,7 +502,7 @@ function EditorForm({
                         })}
                       />
                     </SelectTrigger>
-                    <SelectContent align="start" position="popper" sideOffset={6}>
+                    <SelectContent align="end" position="popper" sideOffset={6}>
                       {projects.map((project) => (
                         <SelectItem key={project.id} value={String(project.id)}>
                           {project.name}
@@ -556,18 +510,15 @@ function EditorForm({
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </SelectRow>
 
                 {/* Workspace */}
-                <div className="min-w-0 space-y-1.5">
-                  <label htmlFor={`${formId}-workspace`} className="text-xs font-medium text-muted-foreground">
-                    {intl.formatMessage({ id: "cronjob.editor.workspace", defaultMessage: "Workspace" })}
-                  </label>
+                <SelectRow htmlFor={`${formId}-workspace`} label={intl.formatMessage({ id: "cronjob.editor.workspace", defaultMessage: "Workspace" })}>
                   <Select
                     value={workspaceId != null ? String(workspaceId) : ""}
                     onValueChange={(v) => setWorkspaceId(Number(v))}
                   >
-                    <SelectTrigger id={`${formId}-workspace`} className={SELECT_TRIGGER}>
+                    <SelectTrigger id={`${formId}-workspace`} variant="row">
                       <SelectValue
                         placeholder={
                           workspaces.length
@@ -582,7 +533,7 @@ function EditorForm({
                         }
                       />
                     </SelectTrigger>
-                    <SelectContent align="start" position="popper" sideOffset={6}>
+                    <SelectContent align="end" position="popper" sideOffset={6}>
                       {workspaces.map((workspace) => (
                         <SelectItem key={workspace.id} value={String(workspace.id)}>
                           {workspace.name}
@@ -590,16 +541,13 @@ function EditorForm({
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </SelectRow>
 
                 {/* Mode */}
                 {modeOptions.length > 0 && (
-                  <div className="min-w-0 space-y-1.5">
-                    <label htmlFor={`${formId}-mode`} className="text-xs font-medium text-muted-foreground">
-                      {intl.formatMessage({ id: "cronjob.editor.mode", defaultMessage: "Mode" })}
-                    </label>
+                  <SelectRow htmlFor={`${formId}-mode`} label={intl.formatMessage({ id: "cronjob.editor.mode", defaultMessage: "Mode" })}>
                     <Select value={currentMode} onValueChange={setMode}>
-                      <SelectTrigger id={`${formId}-mode`} className={SELECT_TRIGGER}>
+                      <SelectTrigger id={`${formId}-mode`} variant="row">
                         <SelectValue
                           placeholder={intl.formatMessage({
                             id: "cronjob.editor.modeSelect",
@@ -607,7 +555,7 @@ function EditorForm({
                           })}
                         />
                       </SelectTrigger>
-                      <SelectContent align="start" position="popper" sideOffset={6}>
+                      <SelectContent align="end" position="popper" sideOffset={6}>
                         {modeOptions.map((mode) => (
                           <SelectItem key={mode.value} value={mode.value}>
                             {mode.label}
@@ -615,20 +563,14 @@ function EditorForm({
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </SelectRow>
                 )}
 
                 {/* Thinking Level */}
                 {thinkingEffortOptions.length > 0 && (
-                  <div className="min-w-0 space-y-1.5">
-                    <label htmlFor={`${formId}-thinking`} className="text-xs font-medium text-muted-foreground">
-                      {intl.formatMessage({
-                        id: "cronjob.editor.thinkingLevel",
-                        defaultMessage: "Thinking Level",
-                      })}
-                    </label>
+                  <SelectRow htmlFor={`${formId}-thinking`} label={intl.formatMessage({ id: "cronjob.editor.thinkingLevel", defaultMessage: "Thinking Level", })}>
                     <Select value={thinkingLevel} onValueChange={setThinkingLevel}>
-                      <SelectTrigger id={`${formId}-thinking`} className={SELECT_TRIGGER}>
+                      <SelectTrigger id={`${formId}-thinking`} variant="row">
                         <SelectValue
                           placeholder={intl.formatMessage({
                             id: "cronjob.editor.thinkingLevelSelect",
@@ -636,7 +578,7 @@ function EditorForm({
                           })}
                         />
                       </SelectTrigger>
-                      <SelectContent align="start" position="popper" sideOffset={6}>
+                      <SelectContent align="end" position="popper" sideOffset={6}>
                         {thinkingEffortOptions.map((opt) => (
                           <SelectItem key={opt.value} value={opt.value}>
                             {opt.label}
@@ -644,14 +586,14 @@ function EditorForm({
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </SelectRow>
                 )}
-              </div>
+              </FieldPanel>
             )}
           </div>
         </div>
 
-        <DialogFooter className="shrink-0 gap-2 pt-1">
+        <DialogFooter className="shrink-0">
           <Button
             type="button"
             disabled={saving}

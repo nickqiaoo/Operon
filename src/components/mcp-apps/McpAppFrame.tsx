@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import type { WebviewTag } from 'electron'
 import { useLocaleStore, resolveLocale } from '@/stores/locale-store'
 import { appChatTab, clearAppContext, queueAppMessage, updateAppContext } from '@/stores/mcp-app-context'
 import { bindFile } from './file-bridge'
@@ -40,6 +41,8 @@ import { WebviewAppTransport } from './webview-transport'
 export interface FrameContent {
   /** Catalog id of the app, for its logo and name in the loading view and composer chips. */
   appId?: string
+  /** Stable storage partition across reloads of one chat's Creator preview. */
+  storageId?: string
   file?: AppFile
   path?: string
   nodeId?: string
@@ -103,6 +106,7 @@ export default function McpAppFrame({
   title,
   mount: requestedMount = inlineMount,
   isActive = true,
+  onPreview,
   onDelivered,
 }: {
   content: FrameContent
@@ -110,6 +114,7 @@ export default function McpAppFrame({
   mount?: FrameMount
   /** False when hosted in an inactive/collapsed side-panel tab; parks the desktop webview. */
   isActive?: boolean
+  onPreview?: (view: WebviewTag | null) => void
   /** Called once the view has been sent a call's input and result (or partial input). */
   onDelivered?: (toolCallId: string) => void
 }) {
@@ -335,7 +340,7 @@ export default function McpAppFrame({
       const mcpApi = window.electronAPI.mcpApp
       const renderedDoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {}, webMcp: true })
       void mcpApi
-        .registerDocument({ appId: current.current.appId, html: renderedDoc, csp })
+        .registerDocument({ appId: current.current.storageId ?? current.current.appId, html: renderedDoc, csp })
         .then(async ({ docId, partition, hostUrl, contentOrigin }) => {
           registeredDocId = docId
           if (!live) {
@@ -423,6 +428,12 @@ export default function McpAppFrame({
   }, [isActive, mount.location, content.chatId, content.nodeId, content.editorTabId, webviewInstanceId])
   useEffect(() => () => clearAppContext(webviewInstanceId), [webviewInstanceId])
   const ready = loaded && !!initialized
+  useEffect(() => {
+    const view = webviewHostRef.current?.webview
+    if (!onPreview || !view || !ready || !isActive || full || error) return
+    onPreview(view)
+    return () => onPreview(null)
+  }, [onPreview, ready, initialized, isActive, full, error])
   const notify = useMemo(() => initialized && toolNotifications(initialized), [initialized])
   useEffect(() => () => notify?.dispose(), [notify])
   useEffect(() => {

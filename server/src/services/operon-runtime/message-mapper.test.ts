@@ -501,7 +501,7 @@ describe('OperonStreamMapper model errors', () => {
 })
 
 describe('OperonStreamMapper move to background', () => {
-  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName })
+  const offered = (id: string, toolName = 'Bash') => ev('main', { type: 'tool.detachable', toolCallId: id, toolName, executionId: `run-${id}` })
   const result = (id: string) => ev('main', { type: 'tool.result', toolCallId: id, toolName: 'Bash', isError: false, result: { content: [] } })
   const detachable = (...ids: string[]) => ({ type: 'message-metadata', metadata: { detachable: ids } })
 

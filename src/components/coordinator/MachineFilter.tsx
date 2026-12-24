@@ -23,7 +23,7 @@ export function MachineFilter({ machines, value, onChange, className }: {
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={intl.formatMessage({ id: "board.machineFilter", defaultMessage: "Filter by machine" })}
-        className={cn("no-drag h-7 w-auto max-w-64 gap-1.5 border-0 bg-transparent text-xs text-muted-foreground shadow-none hover:bg-row-hover", className)}>
+        variant="ghost" className={cn("no-drag h-7 max-w-64 gap-1.5 text-xs", className)}>
         <Monitor className="size-3.5 shrink-0" />
         <SelectValue><span className="truncate">{selected?.label ?? all}</span></SelectValue>
       </SelectTrigger>

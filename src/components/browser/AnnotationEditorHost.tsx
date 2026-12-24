@@ -44,7 +44,8 @@ export function AnnotationEditorHost() {
 
   /** Where the window should sit for a given height, clamping below/above the target. */
   const computeBounds = useCallback((req: AnnotationEditorRequest, height: number) => {
-    const left = Math.round(req.screen.x)
+    const availLeft = (window.screen as { availLeft?: number }).availLeft ?? 0
+    const left = Math.max(availLeft, Math.min(Math.round(req.screen.x), availLeft + window.screen.availWidth - WIDTH))
     // availTop/availLeft are non-standard (multi-monitor work area offset).
     const availTop = (window.screen as { availTop?: number }).availTop ?? 0
     const availBottom = availTop + window.screen.availHeight
@@ -64,10 +65,14 @@ export function AnnotationEditorHost() {
    */
   const ensureWindow = useCallback((): Window | null => {
     if (winRef.current != null && !winRef.current.closed) return winRef.current
-    const win = window.open("about:blank", "operon-annotation-editor", `popup=yes,width=${WIDTH},height=${PILL_HEIGHT}`)
+    // A renderer reload can leave the named child alive. An explicit about:blank
+    // navigation would discard the portal just after we mounted it in that child.
+    const win = window.open("", "operon-annotation-editor", `popup=yes,width=${WIDTH},height=${PILL_HEIGHT}`)
     if (win == null) return null
     winRef.current = win
     const doc = win.document
+    doc.head.replaceChildren()
+    doc.body.replaceChildren()
     doc.title = "Annotation"
     // Carry the app's styles into the child document so the portaled shadcn
     // components render with the right theme.
@@ -105,6 +110,7 @@ export function AnnotationEditorHost() {
     }
     const win = ensureWindow()
     if (win == null) {
+      request.onCancel()
       close()
       return
     }
@@ -155,6 +161,7 @@ export function AnnotationEditorHost() {
     close()
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault()
       submit()
@@ -171,10 +178,11 @@ export function AnnotationEditorHost() {
       type="button"
       onClick={submit}
       disabled={!canSubmit}
-      title="Submit"
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition hover:opacity-90 disabled:opacity-40"
+      title={request.submitLabel ?? "Submit"}
+      className={cn("flex h-9 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-40",
+        request.submitLabel ? "bg-brand-fill px-3 text-xs font-medium text-brand-fg" : "w-9 bg-foreground text-background")}
     >
-      <Check className="h-4 w-4" />
+      {request.submitLabel ?? <Check className="h-4 w-4" />}
     </button>
   )
   const sliderBtn =

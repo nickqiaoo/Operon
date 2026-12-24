@@ -86,7 +86,7 @@ async function openPassiveSession() {
       },
     }],
   })
-  const native = await harness.createSession()
+  const native = await harness.sessions.create()
   observeSession(native)
   const runtimeSession = new OperonRuntimeSession(native, 'faux', 'yolo')
   return { handle, native, runtimeSession, toolStarted, releaseTool }
@@ -164,5 +164,47 @@ describe('steering a passive Operon turn', () => {
       m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''),
     )
     expect(persistedTexts).toEqual(['Wake up'])
+  })
+
+  it('interrupts a turn the agent started itself', async () => {
+    const { handle, native, runtimeSession, toolStarted, releaseTool } = await openPassiveSession()
+    let secondRequest = ''
+    handle.setResponses([
+      fauxAssistantMessage([fauxText('Checking CI'), fauxToolCall('Wait', {})], { stopReason: 'toolUse' }),
+      (context) => {
+        secondRequest = JSON.stringify(context.messages)
+        return fauxAssistantMessage('Switching.', { stopReason: 'stop' })
+      },
+    ])
+    const run = native.prompt('CI check failed')
+    await toolStarted.promise
+    await runtimeSession.steer('Do this instead', { id: 'client-steer-1' })
+    expect(await runtimeSession.sendSteerNow('client-steer-1')).toBe(true)
+    releaseTool.resolve()
+    await run
+    await vi.waitFor(() => expect(captured.turns).toHaveLength(2))
+    await native.whenIdle()
+
+    expect(secondRequest).toContain('Do this instead')
+    expect(captured.turns[1]).toContainEqual(expect.objectContaining({ type: 'text-delta', text: 'Switching.' }))
+    // The row it was saved as stands; the wake must not write it again.
+    expect(captured.persisted.filter((message) => JSON.stringify(message).includes('Do this instead'))).toEqual([])
+    expect(await runtimeSession.sendSteerNow('client-steer-1')).toBe(false)
+
+    unobserveSession(native.id)
+  })
+
+  it('does not send later what a stop has dropped', async () => {
+    const { handle, native, runtimeSession, toolStarted, releaseTool } = await openPassiveSession()
+    handle.setResponses([fauxAssistantMessage([fauxToolCall('Wait', {})], { stopReason: 'toolUse' })])
+    const run = native.prompt('CI check failed')
+    await toolStarted.promise
+    await runtimeSession.steer('Too late', { id: 'client-steer-1' })
+    runtimeSession.abort()
+    releaseTool.resolve()
+    await run
+    await native.whenIdle()
+    expect(await runtimeSession.sendSteerNow('client-steer-1')).toBe(false)
+    unobserveSession(native.id)
   })
 })

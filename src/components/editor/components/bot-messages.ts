@@ -3,6 +3,7 @@ import type { DisplayMessage } from './voice-messages'
 import { isAutomatedUserMessage } from './automated-turn'
 import { getInjectedInput } from './steer-message'
 import { isToolPart } from './toolParentUtils'
+import { isSentText } from '@shared/sent-text'
 import { isSupersededPart } from '@shared/superseded-part'
 
 // Project only the private transcript. The original parts still drive approvals,
@@ -11,11 +12,13 @@ export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<D
   return messages.flatMap(message => {
     if (message.role === 'user') return isAutomatedUserMessage(message) ? [] : [{ ...message, botBubble }]
     if (message.role !== 'assistant') return []
-    // A provider can emit several text blocks around tool calls. Only the
-    // last complete one represents the reply, regardless of provider labels.
+    // What the Bot sent with send_to_user is what it said, as soon as it is sent.
+    const speaks = message.parts.some(isSentText)
+    // Replies from before that tool can hold several text blocks around tool
+    // calls. Only the last complete one represents the reply.
     const pending = generating && message === messages.at(-1) && !message.voiceLine
     let lastText = -1
-    if (!pending) {
+    if (!speaks && !pending) {
       for (let i = message.parts.length - 1; i >= 0; i--) {
         const part = message.parts[i]
         if (isSupersededPart(part)) continue
@@ -27,7 +30,7 @@ export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<D
     }
     const parts = message.parts.filter((part, index) => {
       if (isSupersededPart(part)) return false
-      if (part.type === 'text') return index === lastText || !!part.providerMetadata?.runtime?.questions
+      if (part.type === 'text') return index === lastText || isSentText(part) || !!part.providerMetadata?.runtime?.questions
       if (getInjectedInput(part) || part.type === 'data-approval-options') return true
       return isToolPart(part) && 'state' in part && part.state === 'approval-requested'
     })

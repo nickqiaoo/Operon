@@ -9,12 +9,12 @@ export function remoteRepositoryNodes(project: LogicalProject | undefined, local
 }
 
 // Catalogs cover the entire machine. Narrow them before exposing any metadata to
-// an agent or a confirmation form. Numeric workspace and bot IDs are machine-local.
+// an agent or a confirmation form. Numeric workspace IDs are machine-local.
+// Bots are left out: agents do a project's work.
 export async function projectCatalog(project: LogicalProject | undefined, nodeId: string): Promise<RemoteCatalog> {
   const targets = project?.links.map(link => link.target).filter(target => target.nodeId === nodeId)
   if (!targets?.some(target => target.kind === 'repository')) throw new CoordinatorError('repository_not_linked', 403)
   const catalog = await fetchRemoteCatalog(nodeId)
   const workspaces = catalog.workspaces.filter(w => targets.some(t => t.kind === 'repository' && t.id === w.projectId))
-  const bots = catalog.bots.filter(b => targets.some(t => t.kind === 'bot' && t.id === b.botId))
-  return { ...catalog, label: getMachinePeerLabel(nodeId) || catalog.label || nodeId.slice(0, 8), bots, workspaces }
+  return { ...catalog, label: getMachinePeerLabel(nodeId) || catalog.label || nodeId.slice(0, 8), bots: [], workspaces }
 }

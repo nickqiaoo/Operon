@@ -154,6 +154,7 @@ export class CodexTextStreamEmitter {
   private hadReasoning = false
   private closed = false
   private emittedToolCalls = new Map<string, ToolCallPart>()
+  private readonly answeredToolCalls = new Set<string>()
   private toolStats: ToolExecutionStats = {
     totalCalls: 0,
     byType: { commands: 0, fileChanges: 0, mcpTools: 0, webSearches: 0, collabAgents: 0 },
@@ -373,6 +374,7 @@ export class CodexTextStreamEmitter {
     dynamic?: boolean,
     preliminary?: boolean,
   ): void {
+    this.answeredToolCalls.add(toolCallId)
     if (isError) {
       this.enqueue({
         type: 'tool-error',
@@ -395,6 +397,14 @@ export class CodexTextStreamEmitter {
       ...(dynamic ? { dynamic: true } : {}),
       ...(preliminary ? { preliminary: true } : {}),
     })
+  }
+
+  /** End the tool calls Codex never reported on: it sends nothing for one an interruption cut off. */
+  failOpenToolCalls(reason: string, stillRunning: (toolCallId: string) => boolean): void {
+    for (const [toolCallId, call] of this.emittedToolCalls) {
+      if (this.answeredToolCalls.has(toolCallId) || stillRunning(toolCallId)) continue
+      this.emitToolResult(toolCallId, call.toolName, { error: reason }, true, call.dynamic)
+    }
   }
 
   emitApprovalRequest(itemId: string, options?: ApprovalOption[]): void {

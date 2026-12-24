@@ -67,7 +67,7 @@ it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and 
     const chunk = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta, finish_reason: finish }], ...(finish ? { usage } : {}) })}\n\n`)
     chunk({ role: 'assistant' })
     if (useTool) {
-      const args = codemode ? { code: 'console.log(await tools.operonrepl.echo({ message: "hello" }))' } : { message: 'hello' }
+      const args = codemode ? { code: 'console.log(await tools.operon_cua_repl.echo({ message: "hello" }))' } : { message: 'hello' }
       chunk({ tool_calls: [{ index: 0, id: 'echo-call', type: 'function', function: { name: tool, arguments: JSON.stringify(args) } }] })
       chunk({}, 'tool_calls')
     } else {
@@ -94,9 +94,9 @@ it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and 
   const client = OpenCode.make({ baseUrl: server.url, headers: server.headers })
   const ctx = createRuntimeContext()
   Object.assign(OpencodeClientManager.getInstance(ctx), { getClient: async () => client })
-  const session = new OpencodeRuntimeSession({ cwd: root, model: 'operon-fixture/fixture', effort: 'low', instructions: 'Operon fixture instructions', mcpServers: { operonrepl: { type: 'http', url: mcpUrl } }, opencode: { callerTag: 'test-chat', requiredMcpServer: 'operonrepl' } }, ctx)
+  const session = new OpencodeRuntimeSession({ cwd: root, model: 'operon-fixture/fixture', effort: 'low', instructions: 'Operon fixture instructions', mcpServers: { operon_cua_repl: { type: 'http', url: mcpUrl } }, opencode: { callerTag: 'test-chat', requiredMcpServer: 'operon_cua_repl' } }, ctx)
   try {
-    await client.mcp.add({ server: 'operonrepl', location: { directory: root }, config: { type: 'remote', url: mcpUrl, codemode } })
+    await client.mcp.add({ server: 'operon_cua_repl', location: { directory: root }, config: { type: 'remote', url: mcpUrl, codemode } })
     const descriptor = await listOpencodeDescriptorModels(ctx, root, 'operon-fixture/fixture')
     expect(descriptor.models).toContainEqual(expect.objectContaining({ id: 'operon-fixture/fixture', providerLabel: 'Fixture Provider' }))
     expect(await OpencodeClientManager.getInstance(ctx).listCommands(root)).toContainEqual({ name: 'fixture/check', description: 'Check fixture input' })
@@ -113,7 +113,7 @@ it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and 
     // The argument survives only an open schema (no `additionalProperties: false`); `_meta` always does.
     expect(calls[0]?.[OPENCODE_CALLER_ARG]).toBe(session.id)
     expect(metas[0]?.[OPENCODE_SESSION_META]).toBe(session.id)
-    if (codemode) expect(parts).toContainEqual(expect.objectContaining({ type: 'tool-result', toolName: 'operonrepl_echo', output: 'OK' }))
+    if (codemode) expect(parts).toContainEqual(expect.objectContaining({ type: 'tool-result', toolName: 'operon_cua_repl_echo', output: 'OK' }))
     const usage = await session.contextUsage()
     expect(usage).toEqual(expect.objectContaining({ maxTokens: 262144, totalTokens: 40, isAutoCompactEnabled: false }))
     expect(parts).toContainEqual(expect.objectContaining({ type: 'finish', totalUsage: expect.objectContaining({ inputTokens: 80, outputTokens: 4 }) }))
@@ -127,11 +127,11 @@ it.skipIf(!binary).each([false, true])('runs V2 with usage, native switches and 
     if (codemode) {
       const location = { directory: root }
       await client.debug.location.evict({ location })
-      expect((await client.mcp.list({ location })).data.some(server => server.name === 'operonrepl')).toBe(false)
+      expect((await client.mcp.list({ location })).data.some(server => server.name === 'operon_cua_repl')).toBe(false)
     }
     for await (const _part of session.send('Reply OK again.', { signal: AbortSignal.timeout(15_000) })) { /* drain */ }
     expect((await client.mcp.list({ location: { directory: root } })).data).toContainEqual(
-      expect.objectContaining({ name: 'operonrepl', status: { status: 'connected' } }),
+      expect.objectContaining({ name: 'operon_cua_repl', status: { status: 'connected' } }),
     )
     expect(requests.at(-1)?.model).toBe('fixture-2')
     const compacted: RuntimeStreamPart[] = []

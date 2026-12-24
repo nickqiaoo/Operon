@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { FakeRuntimeProvider, type FakeScript } from './index.js'
-import type { RuntimeStreamPart } from '../../types.js'
+import type { RuntimeStreamPart, SessionOptions } from '../../types.js'
 
 beforeEach(() => {
   FakeRuntimeProvider.resetScripts()
@@ -20,6 +20,25 @@ describe('FakeRuntimeProvider', () => {
     const parts = await collect(new FakeRuntimeProvider())
     expect(parts.some((p) => p.type === 'text-delta')).toBe(true)
     expect(parts.some((p) => p.type === 'finish')).toBe(true)
+  })
+
+  it('tells a Bot\'s user how the turn ended through bot_message', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"result":{}}'))
+    const speak = async (mcpServers?: SessionOptions['mcpServers']) => {
+      const session = await new FakeRuntimeProvider().createSession({ cwd: '/tmp', mcpServers })
+      for await (const _p of session.send('')) { /* drain */ }
+    }
+    try {
+      await speak()
+      expect(fetchMock).not.toHaveBeenCalled()
+      await speak({ bot_message: { type: 'http', url: 'http://127.0.0.1:1/mcp' } })
+      expect(fetchMock).toHaveBeenCalledOnce()
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).params).toEqual({
+        name: 'send_to_user', arguments: { text: 'Hello from fake runtime.' },
+      })
+    } finally {
+      fetchMock.mockRestore()
+    }
   })
 
   it('throws when the named script is missing', async () => {

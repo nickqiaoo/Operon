@@ -86,6 +86,35 @@ describe("Browser Use renderer bridge", () => {
     }
   })
 
+  it("puts a page's new tab in its opener's place, and goes back when it closes", async () => {
+    const uninstall = installBrowserUseBridge()
+    const request = async (action: string, payload: object) => {
+      await requestHandler?.({ id: 1, action, payload })
+      return (respond.mock.calls.at(-1)?.[0] as { result: string }).result
+    }
+    const active = () => useTabsStore.getState().right.activeTabId
+    try {
+      const opener = await request("createTab", { url: "https://a.example/" })
+      const other = await request("createTab", { url: "https://b.example/" })
+      const open = (background: boolean) =>
+        request("createTab", { url: "https://c.example/", opener: { instanceId: opener, background } })
+      // The opener is not the page on screen.
+      await open(false)
+      expect(active()).toBe(`browser:${other}`)
+      useTabsStore.getState().activateTab("right", `browser:${opener}`)
+      await open(true)
+      expect(active()).toBe(`browser:${opener}`)
+      const shown = await open(false)
+      expect(active()).toBe(`browser:${shown}`)
+      // Starts empty; the main process loads the address with its referrer.
+      expect(manager.ensure).toHaveBeenLastCalledWith(shown, "about:blank", undefined, "https://c.example/")
+      await request("closeTab", { instanceId: shown, returnTo: opener })
+      expect(active()).toBe(`browser:${opener}`)
+    } finally {
+      uninstall()
+    }
+  })
+
   it("shows a requested Activity page without giving other threads control of the panel", async () => {
     const store = useTabsStore.getState()
     store.setActiveWorkspace("coordinator/bot/7", { key: "coordinator/bot/7", sections: ["activity"], chatId: 177 })

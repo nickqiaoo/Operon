@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createNodeReplFacade, type SendRequest } from "./facade.ts";
 import { persistBindings } from "./persist-bindings.ts";
-import type { HostToKernel, KernelInit, PrivilegedMethod } from "../ipc.ts";
+import { STOPPED_MESSAGE, type HostToKernel, type KernelInit, type PrivilegedMethod } from "../ipc.ts";
 
 // Entry point for the kernel child process: model code runs inside a
 // vm.createContext soft sandbox. Anything privileged goes to the host over IPC.
@@ -50,6 +50,17 @@ interface ContextState {
   sandbox: Record<string, unknown>;
   /** Turn metadata for this context, replaced by the host every turn. */
   requestMeta: Record<string, unknown>;
+  /** Executions up to this id were stopped by the host; see `HostStop`. */
+  stoppedThrough: number;
+  running: Set<Execution>;
+}
+
+/** One `exec`, for as long as anything it started is still going. */
+interface Execution {
+  id: number;
+  /** Aborted when the execution ends or is stopped. */
+  controller: AbortController;
+  signal: AbortSignal;
 }
 
 const contexts = new Map<string, ContextState>();
@@ -67,9 +78,9 @@ const contexts = new Map<string, ContextState>();
 const currentCtx = new AsyncLocalStorage<ContextState>();
 // A trusted adapter can stop outstanding work when the owning execution ends.
 // Keep this off the model's nodeRepl facade, including when multiple chats share a kernel.
-const executionSignal = new AsyncLocalStorage<AbortSignal>();
+const currentExecution = new AsyncLocalStorage<Execution>();
 Object.defineProperty(globalThis, Symbol.for("operon.execution.signal"), {
-  value: () => executionSignal.getStore(),
+  value: () => currentExecution.getStore()?.signal,
 });
 
 /**
@@ -82,8 +93,15 @@ Object.defineProperty(globalThis, Symbol.for("operon.execution.signal"), {
 const ORPHAN_CTX = "__orphan__";
 
 const send: SendRequest = (method: PrivilegedMethod, params: unknown) => {
+  const state = currentCtx.getStore();
+  const execution = currentExecution.getStore();
+  // Thrown rather than returned as a rejection: `nativePipe.write` and `write`
+  // do not look at the result, and their caller would wait for a reply forever.
+  if (state && execution && execution.id <= state.stoppedThrough && method !== "nativePipe.close") {
+    throw new Error(STOPPED_MESSAGE);
+  }
   const id = ++reqSeq;
-  const ctx = currentCtx.getStore()?.id ?? ORPHAN_CTX;
+  const ctx = state?.id ?? ORPHAN_CTX;
   return new Promise<unknown>((resolve, reject) => {
     pending.set(id, { resolve, reject });
     process.send!({ kind: "req", id, ctx, method, params });
@@ -174,7 +192,14 @@ function createContext(id: string): ContextState {
     });
   }
 
-  const state: ContextState = { id, lifetime: new AbortController(), sandbox, requestMeta: init.requestMeta };
+  const state: ContextState = {
+    id,
+    lifetime: new AbortController(),
+    sandbox,
+    requestMeta: init.requestMeta,
+    stoppedThrough: 0,
+    running: new Set(),
+  };
   contexts.set(id, state);
   return state;
 }
@@ -232,20 +257,20 @@ function assertTrustedImport(specifier: string): void {
   try {
     file = specifier.startsWith("file:") ? fileURLToPath(specifier) : path.resolve(specifier);
   } catch {
-    throw new Error(`operonrepl: refusing to import untrusted module "${specifier}"`);
+    throw new Error(`operon_cua_repl: refusing to import untrusted module "${specifier}"`);
   }
   // A bare specifier such as "lodash" resolves to no absolute path and is always
   // refused: it would pull arbitrary code out of node_modules.
   if (!path.isAbsolute(file) || !existsSync(file)) {
     throw new Error(
-      `operonrepl: refusing to import "${specifier}" — only node: builtins and trusted paths are importable`,
+      `operon_cua_repl: refusing to import "${specifier}" — only node: builtins and trusted paths are importable`,
     );
   }
   if (trustedDirs.some((dir) => file === dir || file.startsWith(dir + path.sep))) return;
   const sha = createHash("sha256").update(readFileSync(file)).digest("hex");
   if (trustedSha256s.has(sha)) return;
   throw new Error(
-    `operonrepl: refusing to import untrusted module ${file} (sha256 ${sha.slice(0, 12)}…). ` +
+    `operon_cua_repl: refusing to import untrusted module ${file} (sha256 ${sha.slice(0, 12)}…). ` +
       `Add it to NODE_REPL_TRUSTED_CODE_PATHS or NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S.`,
   );
 }
@@ -271,7 +296,7 @@ async function exec(id: number, ctxId: string, code: string, timeoutMs?: number)
       kind: "execResult",
       id,
       ok: false,
-      error: `operonrepl: unknown context "${ctxId}"`,
+      error: `operon_cua_repl: unknown context "${ctxId}"`,
     });
     return;
   }
@@ -307,16 +332,22 @@ async function exec(id: number, ctxId: string, code: string, timeoutMs?: number)
     // Everything downstream — `send`, `requestMeta`, socket scopes — reads the
     // store this establishes. It survives the awaits inside model code.
     const value = await currentCtx.run(state, async () => {
-      const execution = new AbortController();
-      const signal = AbortSignal.any([state.lifetime.signal, execution.signal]);
+      const controller = new AbortController();
+      const execution: Execution = {
+        id,
+        controller,
+        signal: AbortSignal.any([state.lifetime.signal, controller.signal]),
+      };
+      state.running.add(execution);
       try {
-        return await executionSignal.run(signal, async () => {
+        return await currentExecution.run(execution, async () => {
           const v = await script.runInContext(state.sandbox, { timeout: syncLimit });
           await runAfterSubmittedCodeHooks(state);
           return v;
         });
       } finally {
-        execution.abort();
+        state.running.delete(execution);
+        controller.abort();
       }
     });
     process.send!({ kind: "execResult", id, ok: true, result: value });
@@ -337,7 +368,7 @@ async function exec(id: number, ctxId: string, code: string, timeoutMs?: number)
 // must not end the process: it is every other conversation's kernel too.
 for (const event of ["unhandledRejection", "uncaughtException"] as const) {
   process.on(event, (error: unknown) => {
-    process.stderr.write(`operonrepl: ${event} in model code: ${formatNodeReplError(error)}\n`);
+    process.stderr.write(`operon_cua_repl: ${event} in model code: ${formatNodeReplError(error)}\n`);
   });
 }
 
@@ -357,6 +388,15 @@ process.on("message", (msg: HostToKernel) => {
     case "exec":
       void exec(msg.id, msg.ctx, msg.code, msg.timeoutMs);
       break;
+    case "stop": {
+      const state = contexts.get(msg.ctx);
+      if (!state) break;
+      state.stoppedThrough = Math.max(state.stoppedThrough, msg.through);
+      for (const execution of state.running) {
+        if (execution.id <= msg.through) execution.controller.abort(new Error(STOPPED_MESSAGE));
+      }
+      break;
+    }
     case "ping":
       process.send!({ kind: "pong" });
       break;
