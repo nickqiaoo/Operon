@@ -31,6 +31,7 @@ it("loads Context on demand and shows offline status only on linked resources", 
   ] })
   vi.spyOn(api, "agentList").mockResolvedValue({ agents: [] })
   vi.spyOn(api, "coordinatorMemory").mockResolvedValue({ text: "", revision: "initial" })
+  vi.spyOn(api, "projectRules").mockResolvedValue({ text: "", revision: "initial" })
   vi.spyOn(api, "coordinatorWork").mockResolvedValue({ items: [], unavailableNodes: [] })
   const render = (active: boolean) => act(async () => root.render(
     <QueryClientProvider client={client}><IntlProvider locale="en"><CoordinatorPanelProvider>

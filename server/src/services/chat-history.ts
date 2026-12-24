@@ -70,6 +70,11 @@ export class ChatHistoryService {
     return this.chatStorage.putChatMessage(chatId, { ...input, updatedAt: Date.now() })
   }
 
+  /** Remove one message by id. False when the chat has no such message. */
+  deleteMessage(chatId: number, messageId: string): boolean {
+    return this.chatStorage.deleteChatMessage(chatId, messageId)
+  }
+
   clearChat(chatId: number): boolean {
     this.chatStorage.deleteChatEntry(chatId)
     return true

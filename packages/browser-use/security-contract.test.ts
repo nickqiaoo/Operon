@@ -153,6 +153,26 @@ describe("Browser runtime security contract", () => {
     expect(harness.createElicitation).toHaveBeenCalledTimes(2);
   });
 
+  it("remembers every auto-reviewed origin of a turn, not just the last", async () => {
+    const harness = installSecurityHarness({
+      browserConfig: { approval_mode: "ask" },
+      elicitation: { action: "accept", _meta: { approvals_reviewer: "auto_review" } },
+    });
+    const repl = (globalThis as unknown as {
+      nodeRepl: { requestMeta: { "x-codex-turn-metadata": Record<string, unknown> } };
+    }).nodeRepl;
+    repl.requestMeta["x-codex-turn-metadata"].session_id = "two-origins";
+
+    await ensureNavigationAllowed("https://one.example/a");
+    await ensureNavigationAllowed("https://two.example/a");
+    await ensureNavigationAllowed("https://one.example/b");
+    await ensureNavigationAllowed("https://two.example/b");
+    expect(harness.createElicitation).toHaveBeenCalledTimes(2);
+    expect(harness.createElicitation).toHaveBeenCalledWith(expect.objectContaining({
+      meta: expect.objectContaining({ persist: ["session", "always"] }),
+    }));
+  });
+
   it("applies the same current-turn cache semantics to Guardian approvals", async () => {
     const harness = installSecurityHarness({
       browserConfig: { approval_mode: "ask" },

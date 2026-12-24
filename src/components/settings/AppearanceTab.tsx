@@ -214,7 +214,7 @@ interface ThemeDropdownProps {
 function ThemeDropdown({ themes, value, onChange, selectedName, selectedPreview }: ThemeDropdownProps) {
     return (
         <Select value={value} onValueChange={onChange}>
-            <SelectTrigger aria-label="UI theme preset" className="min-w-[200px] bg-muted/30 shadow-none">
+            <SelectTrigger size="sm" aria-label="UI theme preset" className="min-w-[200px]">
                 <SelectValue>
                     <ThemeSwatch preview={selectedPreview} />
                     <span>{selectedName}</span>
@@ -242,7 +242,7 @@ function CodeFontDropdown({ options }: { options: CodeFontOption[] }) {
     const setCodeFont = useCodeFontStore((s) => s.setCodeFont)
     return (
         <Select value={codeFont} onValueChange={setCodeFont}>
-            <SelectTrigger aria-label="Code font" className="min-w-[200px] bg-muted/30 shadow-none">
+            <SelectTrigger aria-label="Code font" className="h-8 min-w-[200px]">
                 <SelectValue>
                     <span style={{ fontFamily: codeFontStack(codeFont) }}>{codeFontLabel(codeFont)}</span>
                 </SelectValue>
@@ -287,7 +287,7 @@ function TerminalThemeDropdown({ themes, value, onChange }: TerminalThemeDropdow
     const selected = themes.find((theme) => theme.id === value) ?? themes[0]
     return (
         <Select value={value} onValueChange={onChange}>
-            <SelectTrigger aria-label="Terminal theme preset" className="min-w-[200px] bg-muted/30 shadow-none">
+            <SelectTrigger aria-label="Terminal theme preset" className="h-8 min-w-[200px]">
                 <SelectValue>
                     {selected && <TerminalSwatch theme={selected} />}
                     <span>{selected?.name ?? 'Default'}</span>

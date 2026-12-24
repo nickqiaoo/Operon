@@ -29,7 +29,9 @@ function fixture(options: Partial<SessionOptions & OpencodeSessionOptions> = {},
       create: vi.fn(async () => ({ id: 'session-1' })),
       fork: vi.fn(async () => ({ id: 'session-1' })),
       switchModel: vi.fn(async () => {}), switchAgent: vi.fn(async () => {}), update: vi.fn(async () => {}),
-      prompt: vi.fn(async (_input: SessionPromptInput) => ({ id: 'input' })), remove: vi.fn(async () => {}), interrupt: vi.fn(async () => {}),
+      prompt: vi.fn(async (_input: SessionPromptInput) => ({ id: 'input' })), remove: vi.fn(async () => {}),
+      interrupt: vi.fn(async (_input: { sessionID: string; resume?: boolean }) => ({ interrupted: true })),
+      inbox: { cancel: vi.fn(async (_input: { sessionID: string; inboxID: string }) => {}) },
       command: vi.fn(async (_input: SessionCommandInput) => {}),
       compact: vi.fn(async () => {}), wait: vi.fn(async () => {}), context: vi.fn(async () => [] as unknown[]),
       instructions: { entry: { put: vi.fn(async () => {}) } },
@@ -88,6 +90,21 @@ describe('OpenCode V2 native session', () => {
     await collect(session)
     expect(native.mcp.add).toHaveBeenCalledWith(expect.objectContaining({
       server: 'browser', config: expect.objectContaining({ disabled: true }),
+    }))
+  })
+
+  it('keeps a server whose tools are always loaded out of Code Mode', async () => {
+    const { session, native } = fixture({ mcpServers: {
+      repl: { type: 'http', url: 'http://localhost/repl', alwaysLoadTools: ['js'] },
+      other: { type: 'http', url: 'http://localhost/other' },
+    } })
+    native.mcp.list.mockResolvedValueOnce({ data: [] })
+    await collect(session)
+    expect(native.mcp.add).toHaveBeenCalledWith(expect.objectContaining({
+      server: 'repl', config: { type: 'remote', url: 'http://localhost/repl', codemode: false },
+    }))
+    expect(native.mcp.add).toHaveBeenCalledWith(expect.objectContaining({
+      server: 'other', config: { type: 'remote', url: 'http://localhost/other' },
     }))
   })
 
@@ -394,5 +411,79 @@ describe('OpenCode native queued followup', () => {
     failPrompt(new Error('network'))
     const parts = await run
     expect(parts).toContainEqual(expect.objectContaining({ type: 'finish', finishReason: 'stop' }))
+  })
+})
+
+describe('OpenCode steer that has not been read yet', () => {
+  /** A turn whose events come from `emit`, with one steer waiting in the inbox. */
+  async function busyTurn() {
+    const { session, native } = fixture()
+    const queue: OpenCodeEvent[] = []
+    let wake = () => {}
+    const emit = (...events: OpenCodeEvent[]) => { queue.push(...events); wake() }
+    native.event.subscribe.mockImplementation((options) => ({ async *[Symbol.asyncIterator]() {
+      yield event('server.connected', {})
+      while (!options?.signal?.aborted) {
+        if (queue.length) yield queue.shift()!
+        else await new Promise<void>((resolve) => { wake = resolve; options?.signal?.addEventListener('abort', () => resolve(), { once: true }) })
+      }
+    } }))
+    let sent!: () => void
+    const ready = new Promise<void>((resolve) => { sent = resolve })
+    native.session.prompt.mockImplementationOnce(async () => {
+      await session.steer('look here', { id: 'steer-1' })
+      sent()
+      return { id: 'first' }
+    })
+    const run = collect(session)
+    await ready
+    const inboxID = native.session.prompt.mock.calls[1][0].id ?? ''
+    const inbox = (type: 'session.inbox.cancelled' | 'session.inbox.delivered') => event(type, { sessionID: 'session-1', inboxID })
+    return { session, native, run, emit, inbox, inboxID }
+  }
+
+  it('trusts the event, not the cancel response, on whether it was withdrawn', async () => {
+    const { session, native, run, emit, inbox, inboxID } = await busyTurn()
+    native.session.inbox.cancel.mockImplementationOnce(async () => { emit(inbox('session.inbox.cancelled')) })
+    expect(await session.withdrawSteer('steer-1')).toBe(true)
+    expect(native.session.inbox.cancel).toHaveBeenCalledWith({ sessionID: 'session-1', inboxID })
+    expect(await session.withdrawSteer('steer-1')).toBe(false)
+    emit(...replyEvents)
+    expect((await run).some((p) => p.type === 'injected-input')).toBe(false)
+  })
+
+  it('reports a steer read in the meantime as not withdrawn', async () => {
+    const { session, native, run, emit, inbox } = await busyTurn()
+    native.session.inbox.cancel.mockImplementationOnce(async () => { emit(inbox('session.inbox.delivered')) })
+    expect(await session.withdrawSteer('steer-1')).toBe(false)
+    emit(...replyEvents)
+    expect(await run).toContainEqual({ type: 'injected-input', id: 'steer-1', text: 'look here' })
+  })
+
+  it('goes on in the same stream, without an error, when sent now', async () => {
+    const { session, native, run, emit, inbox } = await busyTurn()
+    emit(
+      event('session.text.started', { ...step, ordinal: 0 }),
+      event('session.text.delta', { ...step, ordinal: 0, delta: 'Half a sen' }),
+    )
+    expect(await session.sendSteerNow('steer-1')).toBe(true)
+    expect(native.session.interrupt).toHaveBeenCalledWith({ sessionID: 'session-1', resume: true })
+    const next = { ...step, assistantMessageID: 'answer-2' }
+    emit(
+      event('session.step.failed', { ...step, error: { type: 'aborted', message: 'Step interrupted' } }),
+      event('session.execution.interrupted', { sessionID: 'session-1', reason: 'user' }),
+      event('session.execution.started', { sessionID: 'session-1' }),
+      inbox('session.inbox.delivered'),
+      event('session.step.started', { ...next, agent: 'build', model: { providerID: 'provider', id: 'model' }, started: 1 }),
+      event('session.text.started', { ...next, ordinal: 0 }),
+      event('session.text.delta', { ...next, ordinal: 0, delta: 'On it' }),
+      event('session.text.ended', { ...next, ordinal: 0, text: 'On it' }),
+      event('session.execution.succeeded', { sessionID: 'session-1' }),
+    )
+    const parts = await run
+    expect(parts.filter((p) => p.type === 'error' || p.type === 'abort')).toEqual([])
+    const order = parts.filter((p) => p.type === 'text-end' || p.type === 'injected-input' || p.type === 'text-delta').map((p) => p.type)
+    expect(order).toEqual(['text-delta', 'text-end', 'injected-input', 'text-delta', 'text-end'])
+    expect(parts.filter((p) => p.type === 'finish')).toEqual([expect.objectContaining({ finishReason: 'stop' })])
   })
 })

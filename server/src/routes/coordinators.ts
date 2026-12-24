@@ -1,7 +1,8 @@
 import { listTriggers, changeTrigger, listRuns } from '../services/coordinator/triggers.js'
 import { memoryFile } from '../services/coordinator/project-memory.js'
 import { pullAction, threadDelivery } from '../services/coordinator/delivery.js'
-import { CheckpointStore, RewindService } from '../services/rewind/index.js'
+import { getTurnFileDiffs } from '../services/ai/rewind.js'
+import { CheckpointStore } from '../services/rewind/index.js'
 import { join } from 'node:path'
 import { lstat } from 'node:fs/promises'
 import { listOutputFiles } from '../services/assistant/workspace-files.js'
@@ -52,7 +53,7 @@ export const dispatch = z.object({
     z.object({ kind: z.literal('workspace'), nodeId: name, workspaceId: id }).strict(),
   ]),
   assignee: z.discriminatedUnion('kind', [
-    provider.extend({ kind: z.literal('provider') }).strict(),
+    provider.extend({ kind: z.literal('provider'), modeId: name.optional() }).strict(),
     z.object({ kind: z.literal('bot'), botId: id, nodeId: name }).strict(),
   ]),
 }).strict()
@@ -114,7 +115,7 @@ export function coordinatorRoutes(store: CoordinatorStore) {
   })
   router.post('/logical-projects/:id/tasks', async c => {
     const input = z.object({ operationId: uuid, repositoryId: id, title: name,
-      description: z.string().trim().max(100000).optional(), sourceLinkId: uuid.optional() }).strict().parse(await c.req.json())
+      description: z.string().trim().max(100000).optional(), sourceLinkId: uuid.optional(), parentTaskId: id.optional() }).strict().parse(await c.req.json())
     const result = service().createTask(uuid.parse(c.req.param('id')), input, 'human')
     return c.json(result, result.created ? 201 : 200)
   })
@@ -195,10 +196,10 @@ export function coordinatorRoutes(store: CoordinatorStore) {
     await changeBotSchedule(store, parent, await c.req.json())
     return c.json({ items: listBotSchedules(store, parent) })
   })
-  for (const file of ['memory', 'soul'] as const) {
+  for (const file of ['memory', 'soul', 'rules'] as const) {
     function directory(id: number, write: boolean) {
       const owner = store.owner(id)
-      if (!owner || (file === 'soul' && owner.kind !== 'bot')) throw new CoordinatorError('coordinator_not_found', 404)
+      if (!owner || (file === 'soul' && owner.kind !== 'bot') || (file === 'rules' && owner.kind !== 'project')) throw new CoordinatorError('coordinator_not_found', 404)
       if (owner.kind === 'bot') store.bot(owner.botId)
       else store.get(selfNodeId(), owner.logicalProjectId, write)
       return coordinatorDirectory(owner)
@@ -209,6 +210,7 @@ export function coordinatorRoutes(store: CoordinatorStore) {
       const bot = store.owner(id)?.kind === 'bot'
       const dir = directory(id, false)
       if (file === 'soul') return c.json(readBotProfile(dir, 'soul'))
+      if (file === 'rules') return c.json(readMemory(dir, 'rules'))
       // memory.md is the index; `topic` names one of the memory files it lists.
       upgradeMemoryLayout(dir, bot ? 'bot' : 'project')
       const topic = c.req.query('topic')
@@ -226,7 +228,7 @@ export function coordinatorRoutes(store: CoordinatorStore) {
         return c.json(saved)
       }
       const saved = store.write(() => saveMemory(directory(id, true), { text: input.text, revision: input.revision }, file))
-      store.publish({ type: file === 'memory' ? 'memory-changed' : 'soul-changed', coordinatorChatId: id })
+      store.publish({ type: file === 'soul' ? 'soul-changed' : 'memory-changed', coordinatorChatId: id })
       return c.json(saved)
     })
   }
@@ -254,7 +256,7 @@ export function coordinatorRoutes(store: CoordinatorStore) {
       const owner = { kind: 'project', logicalProjectId: link.projectId } as const
       const cwd = ws ? workspaceFor(store, ws).worktreePath
         : meta?.metadata?.externalAgent?.separateDirectory ? childDirectory(owner, thread) : coordinatorRoot(owner)
-      const files = await RewindService.turnFileDiffsBetween(cwd, cp.snapshotId, cp.endSnapshotId)
+      const { files } = await getTurnFileDiffs(thread, cwd, input.messageUid)
       return c.json({ files, cwd: ws ? cwd : undefined })
     }
     if (parent && (input.action === 'merge' || input.action === 'watch')) store.get(selfNodeId(), link.projectId, true)

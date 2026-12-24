@@ -4,6 +4,7 @@ import { subscribePendingInput } from '../ai/chat-pending-input.js'
 import { observeTypedInput } from './background.js'
 import { messageText } from './transcript.js'
 import type { VoiceUpdate } from './provider.js'
+import { hasSentMark } from '../../../../shared/sent-text.js'
 import { isSupersededPart } from '../../../../shared/superseded-part.js'
 
 /** A request can contain several steers. Only injected-input tells us when each reached the runtime. */
@@ -14,6 +15,9 @@ export class VoiceTurn {
   private current?: string
   private ids: string[] = []
   private lastProgress = ''
+  /** A Bot can send its answer and still use a tool afterwards. That answer remains its reply. */
+  private readonly sentIds = new Set<string>()
+  private lastSent = ''
 
   constructor(private mapping: Map<string, string>, turnId: string, private send: (update: VoiceUpdate) => void) {
     this.select(turnId)
@@ -53,6 +57,7 @@ export class VoiceTurn {
     if (Object.values(part.providerMetadata ?? {}).some(meta => meta.parentToolCallId)) this.children.add(part.id)
     if (this.children.has(part.id)) return
     if (part.type === 'text-start') {
+      if (hasSentMark(part)) this.sentIds.add(part.id)
       this.openSegments.set(part.id, '')
       return
     }
@@ -62,14 +67,19 @@ export class VoiceTurn {
     }
     const piece = this.openSegments.get(part.id) ?? ''
     this.openSegments.delete(part.id)
-    if (!isSupersededPart(part)) this.sealedSegment += piece
+    if (isSupersededPart(part)) return
+    if (this.sentIds.has(part.id)) {
+      this.lastSent = piece
+      if (this.sealedSegment) this.sealedSegment += '\n\n'
+    }
+    this.sealedSegment += piece
   }
 
   get delegationId() { return this.ids.at(-1) }
 
   finish(event: ChatTurnFinished) {
     const completed = event.status === 'completed'
-    const result = completed ? this.takeSegment() || 'The turn ended without a text reply.'
+    const result = completed ? this.takeSegment() || this.lastSent || 'The turn ended without a text reply.'
       : event.status === 'cancelled' ? 'Task cancelled.' : 'Task failed. ' + (event.error ?? '')
     const scope = this.ids.length > 1 ? ' (covers ' + this.ids.length + ' requests this turn)' : ''
     this.send({ kind: completed ? 'result' : 'error', delegationId: this.delegationId,

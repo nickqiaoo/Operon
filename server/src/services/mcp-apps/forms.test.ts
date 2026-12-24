@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { Client } from '@modelcontextprotocol/client'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -56,6 +56,8 @@ it.each(['legacy', 'multi-round'])(
     })
     const [up, down] = InMemoryTransport.createLinkedPair()
     await Promise.all([server.connect(up), client.connect(down)])
+    // As the framework's own host connection does.
+    client.acceptResultType('tools/call', 'input_required')
     try {
       vi.mocked(requestHostElicitation).mockResolvedValue({
         action: 'accept',

@@ -8,11 +8,10 @@ import { Button } from "@/components/ui/button"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { BotConnections } from "./BotConnections"
 import { BotProfileFiles } from "./BotProfileFiles"
-import { ProjectMark } from "@/components/coordinator/Identity"
 import { workTitle } from "@/components/coordinator/WorkList"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { botRole, useBotPins } from "@/lib/bot-queries"
-import { coordinatorErrorMessage, coordinatorKeys, useCoordinatorWork, useLogicalProjects, workStateLabel } from "@/lib/coordinator-queries"
+import { coordinatorErrorMessage, coordinatorKeys, useCoordinatorWork, workStateLabel } from "@/lib/coordinator-queries"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { useModelDisplayName } from "@/lib/provider-queries"
 import { codingAgentName } from "@/components/assistant/CodingAgentCard"
@@ -70,7 +69,6 @@ export function BotDetails({ bot, chatId, cwd, machine, onOpen, onEdit }: {
         <p dir="rtl" title={cwd} className="mt-1 select-all truncate text-left font-mono text-xs leading-5 text-muted-foreground"><bdi dir="ltr">{cwd}</bdi></p>
       </section>
       <BotConnections bot={bot} />
-      <Projects botId={bot.id} />
       <Channels chatId={chatId} />
       <AssignedWork chatId={chatId} onOpen={onOpen} />
       <BotProfileFiles chatId={chatId} name={bot.name} />
@@ -101,22 +99,6 @@ function Entries({ title, empty, query, children }: {
     </div>}
     {children.length > 0 && <div className="-mx-2 mt-1">{children}</div>}
   </section>
-}
-
-function Projects({ botId }: { botId: number }) {
-  const intl = useIntl()
-  const nodeId = useChatNodeId()
-  const query = useLogicalProjects(nodeId)
-  return <Entries query={query} title={intl.formatMessage({ id: "sidebar.projects", defaultMessage: "Projects" })}
-    empty={intl.formatMessage({ id: "bots.noProjects", defaultMessage: "No linked projects" })}>
-    {query.projects.filter(p => p.links.some(({ target }) =>
-      target.kind === "bot" && target.id === botId && target.nodeId === p.coordinatorRef.nodeId
-    )).map(p => <button key={p.logicalProjectId} className={row} onClick={() =>
-      useNavigationStore.getState().showMain({ kind: "project", logicalProjectId: p.logicalProjectId, nodeId })}>
-      <ProjectMark id={p.logicalProjectId} className="size-4" />
-      <span className="truncate">{p.name}</span>
-    </button>)}
-  </Entries>
 }
 
 function Channels({ chatId }: { chatId: number }) {

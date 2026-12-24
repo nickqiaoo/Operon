@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
-import { providerLogoSrc } from '@/lib/provider-logos'
+import { LogoImage } from '@/components/icons/LogoImage'
+import { providerLogo } from '@/lib/provider-logos'
 import { useIntl } from 'react-intl'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -64,7 +65,7 @@ export function ChatSearchDialog({ onOpen, onClose }: {
         <CommandList className="max-h-[min(420px,60vh)] p-2">
           {status && <div role="status" className="flex h-11 items-center px-2 text-sm text-muted-foreground">{status}</div>}
           {rows.map(row => {
-            const logo = providerLogoSrc(row.providerId)
+            const logo = providerLogo(row.providerId)
             const key = chatKey(row)
             return <CommandItem key={key} value={key}
             className={cn('items-start gap-2 rounded-lg px-2 hover:bg-row-hover data-[selected=true]:bg-row-selected', row.snippet ? 'py-2' : 'py-3')}
@@ -76,7 +77,7 @@ export function ChatSearchDialog({ onOpen, onClose }: {
                 projectId: null, workspaceId: row.workspaceId ?? null, at: row.updatedAt,
               }, () => {}).catch(() => toast.error(intl.formatMessage({ id: 'chatSearch.error', defaultMessage: 'Could not load conversations' })))
             }}>
-            {logo ? <img src={logo} alt={row.providerId ?? ''} className="mt-0.5 size-4 shrink-0 object-contain dark:invert" />
+            {logo ? <LogoImage logo={logo} alt={row.providerId ?? ''} className="mt-0.5 size-4 shrink-0" />
               : <MessageCircle className="mt-0.5 size-4" />}
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-3">

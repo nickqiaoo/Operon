@@ -1,4 +1,5 @@
 import { mcpAppRoutes } from './routes/mcp-apps.js'
+import { creatorPanelRoutes, creatorRoutes } from './routes/app-creator-mcp.js'
 declare const __ENABLE_MEMORY__: boolean
 
 import { Hono } from 'hono'
@@ -6,6 +7,7 @@ import { cors } from 'hono/cors'
 import { createNodeWebSocket } from '@hono/node-ws'
 import type { ScopedChatStorageAdapter, CanvasWorkflowStorageAdapter, ChannelStorageAdapter, ChatStorageAdapter, CheckpointStorageAdapter, CronjobStorageAdapter, IMStorageAdapter, MemoryMaintenanceStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, StorageAdapter, TaskStorageAdapter } from './storage/interface.js'
 import { gitRoutes } from './routes/git.js'
+import { agentHookRoutes } from './routes/agent-hooks.js'
 import { gitWatchRoutes } from './routes/git-watch.js'
 import { fsRoutes } from './routes/fs.js'
 import { attachmentRoutes } from './routes/attachments.js'
@@ -40,7 +42,6 @@ import { taskRoutes } from './routes/task.js'
 import { notificationRoutes } from './routes/notifications.js'
 import { specRoutes } from './routes/spec.js'
 import { sweepInterruptedSpecRuns } from './services/spec/spec-service.js'
-import { sweepBuilds } from './services/spec/build-run.js'
 import { workspaceChatMcpRoutes } from './routes/workspace-chat-mcp.js'
 import { taskBoardMcpRoutes } from './routes/task-board-mcp.js'
 import { mcpRoutes } from './routes/mcp.js'
@@ -50,6 +51,7 @@ import { recoverExternalResults } from './services/external-agent-notifications.
 import { externalAgentRoutes } from './routes/external-agent.js'
 import { eventRoutes } from './routes/events.js'
 import { externalAgentMcpRoutes } from './routes/external-agent-mcp.js'
+import { projectThreadsMcpRoutes } from './routes/project-threads-mcp.js'
 import { scheduleMcpRoutes } from './routes/schedule-mcp.js'
 import { visualMcpRoutes } from './routes/visual-mcp.js'
 import { workflowMcpRoutes } from './routes/workflow-mcp.js'
@@ -107,6 +109,7 @@ import { DiffPreviewService } from './gateway/diff-preview-service.js'
 import { initAiService, getSessionManager } from './services/ai.js'
 import { initOrchestrator } from './services/channel/agent-orchestrator.js'
 import { initTaskNeedsInput } from './services/task-needs-input.js'
+import { initTaskConversations } from './services/task-conversation.js'
 import { initSubtaskReports } from './services/task-subtasks.js'
 import { resetAgentSessionsOnStartup } from './services/channel/agent-recovery.js'
 import { initEmbeddingConfig } from './services/vector/embeddings.js'
@@ -217,8 +220,8 @@ export async function createApp(deps: AppDeps) {
   } catch (error) {
     console.warn(`[workflow] startup sweep failed: ${error instanceof Error ? error.message : String(error)}`)
   }
-  // Same for OperonSpec: a spec whose design run died with the process is marked
-  // stopped, so its card offers Resume instead of spinning forever.
+  // Same for the retired Spec workflow: a design run that died with the process is
+  // marked stopped, so its record does not say it is running forever.
   try {
     const swept = sweepInterruptedSpecRuns(deps.storage)
     if (swept > 0) console.log(`[spec] startup sweep: marked ${swept} interrupted spec run(s) stopped`)
@@ -228,10 +231,6 @@ export async function createApp(deps: AppDeps) {
   initOrchestrator(deps.storage)
   initTaskNeedsInput(deps.storage)
   initSubtaskReports(deps.storage)
-  // A spec's build is a chain of events, not a process; a restart only cuts
-  // short the reviews that were running. Pick them (and the frontier) up once
-  // the providers are ready.
-  setTimeout(() => void sweepBuilds(deps.storage), 15_000).unref?.()
   if (__ENABLE_MEMORY__) {
     initEmbeddingConfig(deps.storage)
   }
@@ -376,6 +375,7 @@ export async function createApp(deps: AppDeps) {
     startPullMonitor(store,selfNodeId())
     recoverExternalResults(store)
     recoverTaskInbox(store)
+    initTaskConversations(store)
     lifecycle.run('remote-operations', monitorRemoteOperations(store, selfNodeId()))
     for (const { parent, nodeId, operationId } of store.recoverOperations()) {
       if (nodeId !== selfNodeId()) continue
@@ -412,6 +412,7 @@ export async function createApp(deps: AppDeps) {
     'open-artifacts': () => openArtifactsHost.request('/actions/stream'),
   }))
   app.route('/api/ai', ai)
+  app.route('/api/agent-hooks', agentHookRoutes())
   app.route('/api/voice', voiceRoutes(deps.storage))
   app.route('/api/terminal', terminalRoutes(upgradeWebSocket))
   if (__ENABLE_MEMORY__) {
@@ -427,6 +428,10 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/cronjobs', cronjobs)
   app.route('/api/skills', skillRoutes())
   app.route('/api/canvas-workflow-mcp', canvasWorkflowMcpRoutes(deps.storage))
+  if (process.versions.electron) {
+    app.route('/api/app-creator-mcp', creatorRoutes(deps.storage))
+    app.route('/api/app-creator', creatorPanelRoutes())
+  }
   app.route('/api/canvas-workflows', canvasWorkflowRoutes(deps.storage))
   app.route('/api/open-artifacts-mcp', openArtifactsMcpRoutes(openArtifactsRuntime))
   app.route('/api/open-artifacts', openArtifactsHost)
@@ -439,13 +444,13 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/spec', specRoutes(deps.storage))
   app.route('/api/workspace-chat-mcp', workspaceChatMcpRoutes(deps.storage))
   app.route('/api/task-board-mcp', taskBoardMcpRoutes(deps.storage))
-  // operonrepl (Computer Use / Browser Use). Lazy: it forks a kernel per session,
+  // operon_cua_repl (Computer Use / Browser Use). Lazy: it forks a kernel per session,
   // so only pay for it when an agent actually calls the tool.
   {
     const { nodeReplMcpRoutes } = await import('./routes/node-repl-mcp.js')
-    app.route('/api/operonrepl-mcp', nodeReplMcpRoutes())
+    app.route('/api/operon-cua-repl-mcp', nodeReplMcpRoutes())
     // Browser Use approval management. Settings -> Browser reads and writes the
-    // same TOML file that operonrepl persists.
+    // same TOML file that operon_cua_repl persists.
     const { browserUseRoutes } = await import('./routes/browser-use.js')
     app.route('/api/browser-use', browserUseRoutes())
     // Computer Use has a single master switch. Per-app approval goes through an
@@ -458,6 +463,7 @@ export async function createApp(deps: AppDeps) {
   }
   app.route('/api/mcp', mcpRoutes())
   app.route('/api/external-agent-mcp', externalAgentMcpRoutes(deps.storage))
+  app.route('/api/project-threads-mcp', projectThreadsMcpRoutes(deps.storage))
   app.route('/api/schedule-mcp', scheduleMcpRoutes(deps.storage))
   app.route('/api/visual-mcp', visualMcpRoutes())
   app.route('/api/external-agents', externalAgents)

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import { providerLogoSrc } from '@/lib/provider-logos'
+import { ProviderIcon } from '@/components/icons/ProviderLabel'
 import { requestVia } from '@/lib/api-client'
 import { useChatTransport } from '@/lib/chat-api-context'
 import { voiceSettingsQueryFor } from '@/lib/voice-queries'
@@ -18,7 +18,7 @@ import { SettingsRow, SettingsSection } from './SettingsSection'
 const providers = Object.keys(voiceProviders) as VoiceProvider[]
 
 const rows = '@max-[30rem]:[&>div]:flex-col @max-[30rem]:[&>div]:items-stretch @max-[30rem]:[&>div]:gap-2'
-const field = 'w-full @min-[30rem]:w-64 bg-muted/30 shadow-none'
+const field = 'h-8 w-full @min-[30rem]:w-64'
 
 export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) {
   const transport = useChatTransport()
@@ -116,7 +116,7 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
               </SelectTrigger>
               <SelectContent>
                 {providers.map(name => <SelectItem key={name} value={name}>
-                  <img alt="" className="size-4 dark:invert" src={providerLogoSrc(name) ?? undefined} />
+                  <ProviderIcon id={name} size={16} />
                   {voiceProviders[name].name}
                 </SelectItem>)}
               </SelectContent>

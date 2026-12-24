@@ -7,7 +7,7 @@ import { isMacPlatform } from '@/lib/shortcuts/accelerator';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useIntl } from 'react-intl';
 import type { ChatStatus } from 'ai';
-import { ArrowUp, Lightbulb, Loader2, Package, PaperclipIcon, Plus, Quote, Shield, SquareTerminal, Target, X } from 'lucide-react';
+import { Lightbulb, Loader2, Package, PaperclipIcon, Plus, Shield, SquareTerminal, Target, TextQuote, X } from 'lucide-react';
 import { SkillIcon } from '@/components/icons/SkillIcon';
 import { AppIcon } from '@/components/mcp-apps/AppIcon';
 import { SteerIcon } from '@/components/icons/SteerIcon';
@@ -114,6 +114,7 @@ interface ChatInputAreaProps {
   mobileKeyboardOpen?: boolean;
   /** Queued review comments or browser annotations sent with the next message. */
   hasPendingContext?: boolean;
+  hasPreviewComments?: boolean;
   /** iOS composer: passages quoted from the transcript, drawn as removable inline chips. */
   quotes?: { id: string; text: string }[];
   onRemoveQuote?: (id: string) => void;
@@ -280,6 +281,7 @@ export function ChatInputArea({
   floating = false,
   mobileKeyboardOpen = false,
   hasPendingContext = false,
+  hasPreviewComments = false,
   quotes,
   onRemoveQuote,
   pendingSkill = null,
@@ -460,7 +462,7 @@ export function ChatInputArea({
   const handleSteer = useCallback(async () => {
     if (!onSteer) return;
     const text = input.trim();
-    if (!text && attachments.files.length === 0 && selectedAppMentions.length === 0 && selectedSkills.length === 0) return;
+    if (!text && attachments.files.length === 0 && selectedAppMentions.length === 0 && selectedSkills.length === 0 && !hasPreviewComments) return;
 
     const mentionsPrefix = selectedAppMentions.map((m) => `@${formatAppMentionLine(m)}`).join('\n');
     const skillPrefix = selectedSkills.length > 0 ? formatSlashCommandPrefix(selectedSkills) : '';
@@ -471,7 +473,7 @@ export function ChatInputArea({
     await onSteer(prefixedText);
     clearSkills();
     clearAppMentions();
-  }, [attachments.files.length, clearAppMentions, clearSkills, floating, input, onSteer, selectedAppMentions, selectedSkills, textareaContainerRef]);
+  }, [attachments.files.length, clearAppMentions, clearSkills, floating, input, onSteer, selectedAppMentions, selectedSkills, textareaContainerRef, hasPreviewComments]);
 
   // Only offered when it can be taken with a key: not on the phone composer, not
   // while a reply runs (it would answer a turn that is about to change), and not
@@ -760,7 +762,7 @@ export function ChatInputArea({
   const compactStopVisible = composerCompact && isGenerating;
   // Steer only shows once there is something to send; while it shows it is the
   // primary action and Stop steps back to ghost, so only one button is filled.
-  const showSteer = !sendTime && canSteer && (steerPending || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0 || selectedSkills.length > 0);
+  const showSteer = !sendTime && canSteer && (steerPending || hasPreviewComments || input.trim().length > 0 || attachments.files.length > 0 || selectedAppMentions.length > 0 || selectedSkills.length > 0);
   const voiceReady = !!voice && visible && !hasDraft && !isGenerating && !showSteer && !sendTime && !activeAction && !changingEnvironment;
   const submitVariant = showSteer ? 'ghost' : 'brand';
   const submitDisabled = changingEnvironment || availableModels.length === 0 || (!hasDraft && !isGenerating);
@@ -786,7 +788,7 @@ export function ChatInputArea({
         : item.kind === 'plugin' ? icon('plugin', <Package />) : icon('resource', <AppIcon />),
     }));
     const quotesForComposer = quotes?.map(quote => ({
-      id: quote.id, title: intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }), icon: icon('quote', <Quote />),
+      id: quote.id, title: intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }), icon: icon('quote', <TextQuote />),
     }));
     const suggestions = slashCommand.isOpen
       ? slashCommand.suggestions.map(item => ({ ...commandToken(item), id: `slash:${item.name}`, type: item.type }))
@@ -1165,8 +1167,7 @@ export function ChatInputArea({
               status={sendTime ? 'ready' : status}
               onStop={() => void onStop()}
               variant={submitVariant}
-              sendIcon={voice ? <ArrowUp className="size-4" /> : undefined}
-              className={voice ? "shrink-0 rounded-full" : "shrink-0 rounded-lg"}
+              className="shrink-0 rounded-lg"
             />
           )}
         </div>

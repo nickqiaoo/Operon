@@ -4,7 +4,7 @@ import { buildNodeReplBanner } from "./banner.ts";
 import { buildNodeReplToolDescription, clampNodeReplOutput } from "./adapters/tool.ts";
 
 /**
- * operonrepl is mounted when *any* of Computer Use, Browser Use or Chrome is on,
+ * operon_cua_repl is mounted when *any* of Computer Use, Browser Use or Chrome is on,
  * but a session only has what its toggles gave it. Two things have to follow from
  * the same surface list or the model is lied to:
  *
@@ -77,8 +77,8 @@ describe("the banner follows the enabled surfaces", () => {
 
   it("gives cua only the browsers that are switched on", () => {
     expect(buildNodeReplBanner(["computer"])).toContain("browserTypes: []");
-    expect(buildNodeReplBanner(["browser"])).toContain('browserTypes: ["iab"]');
-    expect(buildNodeReplBanner(["chrome", "browser"])).toContain('browserTypes: ["iab","extension"]');
+    expect(buildNodeReplBanner(["browser"])).toContain('browserTypes: ["iab","mcpapps"]');
+    expect(buildNodeReplBanner(["chrome", "browser"])).toContain('browserTypes: ["iab","mcpapps","extension"]');
   });
 
   it("is undefined with no surfaces, so no setup call is made at all", () => {
@@ -110,7 +110,7 @@ describe("output clamping", () => {
     const clamped = clampNodeReplOutput(text, 100); // 400 chars
     expect(clamped.startsWith("HEAD")).toBe(true);
     expect(clamped.endsWith("TAIL")).toBe(true);
-    expect(clamped).toContain("operonrepl truncated");
+    expect(clamped).toContain("operon_cua_repl truncated");
     expect(clamped.length).toBeLessThan(text.length);
   });
 });

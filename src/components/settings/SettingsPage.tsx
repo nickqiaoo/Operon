@@ -2,7 +2,6 @@ declare const __ENABLE_MEMORY__: boolean
 import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { FileText, Keyboard, Bell, Bot, CircleHelp, ExternalLink } from "lucide-react"
 import { openExternalUrl } from "@/lib/open-external"
-import { SpecIcon } from "@/components/icons/SpecIcon"
 import { ArrowLeft, Palette, Server, Brain, Plug, Cpu, FileDiff, Github, Cloud, Globe, MonitorCog, Puzzle } from "lucide-react"
 import { LinearIcon } from "@/components/icons/LinearIcon"
 import { AudioLines } from "lucide-react"
@@ -33,7 +32,6 @@ import { nodeKeyOf } from "@/lib/chat-ref"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { cn } from "@/lib/utils"
 import { useRef, useState, useMemo, type ComponentType, type ReactNode } from "react"
-import { SpecSettings } from "./SpecSettings"
 
 interface SettingsPageProps {
     onBack: () => void
@@ -121,7 +119,6 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                 // Every coding agent (Claude Code, Codex, …) lives inside this one tab.
                 { id: "agents", label: <FormattedMessage id="settings.tab.agents" defaultMessage="Agents" />, icon: Bot },
                 // Operon's own features, not agents you pick — kept out of that list.
-                { id: "spec", label: <FormattedMessage id="settings.tab.spec" defaultMessage="OperonSpec" />, icon: SpecIcon },
             ],
         },
         {
@@ -299,7 +296,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                     <MachineScope nodeId={clientTab ? undefined : target.nodeId}>
                     <div inert={!clientTab && !target.online} onChangeCapture={event => {
                         const input = event.target
-                        if (!clientTab && activeTab !== "env" && activeTab !== "spec" && activeTab !== "voice" && (input instanceof HTMLTextAreaElement || (input instanceof HTMLInputElement
+                        if (!clientTab && activeTab !== "env" && activeTab !== "voice" && (input instanceof HTMLTextAreaElement || (input instanceof HTMLInputElement
                             && !["checkbox", "radio", "search"].includes(input.type)))) dirty.current = true
                     }}>
                     {activeProject ? (
@@ -322,7 +319,6 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                             {activeTab === "mcp" && <McpSettings />}
                             {activeTab === "env" && <EnvSettings onDirtyChange={markDraft} />}
                             {activeTab === "agents" && <AgentsTab initialAgentId={initial.agentId} />}
-                            {activeTab === "spec" && <SpecSettings onDirtyChange={markDraft} />}
                             {activeTab === "extensions" && <ExtensionsSettings />}
                             {activeTab === "browser" && <BrowserSettings initialSurface={initialTab === "chrome" ? "chrome" : "built-in"} />}
                             {activeTab === "computer" && <ComputerUseSettings />}

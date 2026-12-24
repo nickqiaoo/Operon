@@ -73,14 +73,14 @@ const DEFAULT_APPROVAL_MODES: Partial<Record<keyof BrowserSecurityConfig, string
   approval_mode: "never_ask",
 };
 
-interface TurnOriginApproval {
-  origin: string;
+interface TurnOriginApprovals {
   turnId: string;
-  expiresAt: number;
+  /** origin -> when its approval runs out. */
+  origins: Map<string, number>;
 }
 
 const TURN_APPROVAL_TTL_MS = 5 * 60 * 1000;
-const turnOriginApprovals = new Map<string, TurnOriginApproval>();
+const turnOriginApprovals = new Map<string, TurnOriginApprovals>();
 
 function trustedNodeRepl(): TrustedNodeRepl {
   const repl = (globalThis as { nodeRepl?: TrustedNodeRepl }).nodeRepl;
@@ -205,25 +205,20 @@ function hasTurnOriginApproval(repl: TrustedNodeRepl, origin: string): boolean {
   if (!identity) return false;
   const cached = turnOriginApprovals.get(identity.sessionId);
   if (!cached) return false;
-  if (
-    cached.expiresAt <= Date.now() ||
-    cached.turnId !== identity.turnId ||
-    cached.origin !== origin
-  ) {
+  if (cached.turnId !== identity.turnId) {
     turnOriginApprovals.delete(identity.sessionId);
     return false;
   }
-  return true;
+  return (cached.origins.get(origin) ?? 0) > Date.now();
 }
 
 function rememberTurnOriginApproval(repl: TrustedNodeRepl, origin: string): void {
   const identity = turnIdentity(repl);
   if (!identity) return;
-  turnOriginApprovals.set(identity.sessionId, {
-    origin,
-    turnId: identity.turnId,
-    expiresAt: Date.now() + TURN_APPROVAL_TTL_MS,
-  });
+  const cached = turnOriginApprovals.get(identity.sessionId);
+  const origins = cached?.turnId === identity.turnId ? cached.origins : new Map<string, number>();
+  origins.set(origin, Date.now() + TURN_APPROVAL_TTL_MS);
+  turnOriginApprovals.set(identity.sessionId, { turnId: identity.turnId, origins });
 }
 
 function approvalReviewer(result: ElicitationResult): ApprovalReviewer | undefined {
@@ -393,7 +388,7 @@ export async function ensureNavigationAllowed(url: string): Promise<void> {
     approvalModeKey: "approval_mode",
     message: `Allow Browser Use to access ${parsed.origin}?`,
     meta: {
-      persist: "always",
+      persist: ["session", "always"],
       tool_name: "access_browser_origin",
       tool_title: "Access browser origin",
       tool_params: { origin: parsed.origin },

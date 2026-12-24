@@ -6,7 +6,7 @@ const [, handOff, always, preApproved, none] = CONFIRMATIONS_POLICY.split(/^## (
 
 describe("the confirmation policy", () => {
   it.each([
-    ["hand-off", handOff, [/credential/, /security warning/, /trading/, /transferring money/, /gambling/, /eligibility/]],
+    ["hand-off", handOff, [/credential/, /security warning/, /paywall/, /trading/, /transferring money/, /gambling/, /eligibility/]],
     ["always confirm", always, [/CAPTCHA/, /Delete permanently/, /Terms of Service/, /unrecognized source/, /API keys/, /OAuth/, /VPN/, /OS security/]],
     ["pre-approval", preApproved, [
       /Vague asks/, /payment method/, /ordinary account/, /theme/, /recoverable/, /Log in/, /camera/, /age verification/,
@@ -23,7 +23,12 @@ describe("the confirmation policy", () => {
     expect(CONFIRMATIONS_POLICY).toMatch(/Typing sensitive data into a form counts/);
   });
 
-  it("stays short: it is in the context of every conversation that uses an app", () => {
+  it("covers pages as well as apps", () => {
+    expect(CONFIRMATIONS_POLICY).toMatch(/in an app or a browser/);
+    expect(CONFIRMATIONS_POLICY).toMatch(/a tool a page provides/);
+  });
+
+  it("stays short: it is in the context of every conversation that uses an app or a page", () => {
     expect(CONFIRMATIONS_POLICY.length).toBeLessThan(5_600);
   });
 });

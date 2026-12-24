@@ -88,6 +88,8 @@ export function coordinatorEvents(store: CoordinatorStore): Response {
         }),
         onTaskEvent(null, ({ task }) => {
           linked('task', task.id)
+          // A sub-task is on a project through its parent.
+          if (task.parentTaskId != null) linked('task', task.parentTaskId)
           if (task.assignedAgentId) refresh(store.botChat(task.assignedAgentId))
         }),
         () => work.dispose(),

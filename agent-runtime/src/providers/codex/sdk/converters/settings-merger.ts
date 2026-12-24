@@ -64,6 +64,7 @@ function buildMcpConfigOverrides(servers?: Record<string, McpServerConfigOrSdk>)
       overrides[`${prefix}.disabled_tools`] = server.disabledTools;
     if (server.defaultToolsApprovalMode !== undefined)
       overrides[`${prefix}.default_tools_approval_mode`] = server.defaultToolsApprovalMode;
+    if (server.omitToolsFrom !== undefined) overrides[`${prefix}.omit_tools_from`] = server.omitToolsFrom;
 
     if (server.transport === 'stdio') {
       const stdio = server as McpServerStdio;

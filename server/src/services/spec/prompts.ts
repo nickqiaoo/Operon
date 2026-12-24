@@ -35,34 +35,6 @@ function decisionsSince(answers: string | null): string {
 // The chat side
 // ---------------------------------------------------------------------------
 
-/**
- * Standing hint for a direct workspace chat. Spec is opt-in; the alignment workflow lives in the
- * `operon-spec` skill, and the brief format in the `spec_start` tool itself.
- */
-export const SPEC_CHAT_HINT = `## Project Taskboard and OperonSpec
-Project tasks are durable, shared Taskboard records. Built-in task or todo tools belong only to the agent runtime's private execution plan; never use them to create, read, update, or track project tasks.
-
-Use the \`operon-spec\` skill only when the user invokes /operon-spec or explicitly asks to use OperonSpec. Otherwise, handle the request normally without size labels or a Spec workflow.
-
-When the user asks to put agreed work on the board or hand it to a board agent: \`create_project_task\` once they agree on what it says, then \`list_project_agents\`, let them choose the assignee, and \`dispatch_project_task\`. Never pick the assignee yourself.`
-
-/** The `spec_start` tool's description — also where the brief format is defined. */
-export const START_SPEC_DESCRIPTION = [
-  'OperonSpec: turn the request you have aligned with the user into a spec. Several agents from different model families',
-  'explore the code, design it in parallel, and are judged and synthesized into one design the user signs. Call ONLY after',
-  'the alignment conversation is done and the user agreed to start (see the operon-spec skill). It returns at once; the',
-  'design runs in the background and its result comes back to this chat — do not poll.',
-  '',
-  'The brief is the only thing the designers will know about the conversation, so it must carry all of it. Markdown with',
-  'exactly these sections, in the user\'s language:',
-  '## Intent — why this is wanted, who it is for, one concrete moment it matters',
-  '## Goals / Non-goals / Anti-goals',
-  '## Decided — what the user decided, including any "how it gets made" choices they own (platform, library, storage…)',
-  '## Delegated — what the user left to the agents',
-  '## Constraints',
-  '## Open — questions deliberately left for the design',
-].join('\n')
-
 /** What the chat agent is told when the design stage ends, folded into the run result. */
 export function designReadyNext(taskNumber: number): string {
   return (

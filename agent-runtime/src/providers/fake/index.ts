@@ -2,6 +2,7 @@ import { defineProvider } from '../../runtime.js'
 import type {
   AgentInput,
   AgentSession,
+  InjectOptions,
   PermissionDecision,
   ProviderDescriptor,
   ProviderInfo,
@@ -62,7 +63,12 @@ class FakeRuntimeSession implements AgentSession {
   private currentModelId: string
   private currentModeId: string
 
+  /** Set for a Bot's home chat: what this agent writes is private there, and only this server's tool reaches the user. */
+  private readonly speech?: { url: string; headers?: Record<string, string> }
+
   constructor(params: SessionOptions) {
+    const speech = params.mcpServers?.bot_message
+    if (speech?.type === 'http') this.speech = speech
     this.currentModelId = params.model ?? 'fake-1'
     this.currentModeId = params.mode ?? 'default'
   }
@@ -115,9 +121,15 @@ class FakeRuntimeSession implements AgentSession {
         const cleanup = () => signal?.removeEventListener('abort', onAbort)
       })
 
+    let written = ''
     try {
       for await (const part of script({ input, signal: options?.signal, session: sessionState, delay })) {
         if (this.aborted) return
+        for (const steer of this.readNow.splice(0)) yield { type: 'injected-input', ...steer }
+        if (part.type === 'text-start') written = ''
+        if (part.type === 'text-delta') written += part.text
+        // Like a real Bot: work in private, then tell the user how it ended.
+        if (part.type === 'finish' && this.speech && written.trim()) await this.sendToUser(this.speech, written)
         yield part
       }
     } catch (err) {
@@ -126,6 +138,16 @@ class FakeRuntimeSession implements AgentSession {
     } finally {
       this.rejectAllPending(new AbortError())
     }
+  }
+
+  private async sendToUser({ url, headers }: { url: string; headers?: Record<string, string> }, text: string): Promise<void> {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_to_user', arguments: { text } } }),
+    })
+    const body = await response.text()
+    if (!response.ok || body.includes('"isError":true')) throw new Error(`send_to_user failed: ${response.status} ${body}`)
   }
 
   abort(): void {
@@ -151,8 +173,26 @@ class FakeRuntimeSession implements AgentSession {
     return true
   }
 
-  async steer(input: AgentInput) {
+  /** Steers no script has read: scripts never look, so one leaves only by the two methods below. */
+  private readonly waitingSteers = new Map<string, string>()
+  /** Steers to mark as read before the script's next part. */
+  private readonly readNow: Array<{ id: string; text: string }> = []
+
+  async withdrawSteer(id: string): Promise<boolean> {
+    return this.waitingSteers.delete(id)
+  }
+
+  async sendSteerNow(id: string): Promise<boolean> {
+    const text = this.waitingSteers.get(id)
+    if (text === undefined) return false
+    this.waitingSteers.delete(id)
+    this.readNow.push({ id, text })
+    return true
+  }
+
+  async steer(input: AgentInput, options?: InjectOptions) {
     await this.inject(inputText(input))
+    if (options?.id) this.waitingSteers.set(options.id, inputText(input))
     return { delivery: 'accepted' as const, mode: 'steer' as const }
   }
 
@@ -259,6 +299,8 @@ export class FakeRuntimeProvider implements RuntimeProviderFactory {
         injection: true,
         steer: true,
         followup: false,
+        steerWithdraw: true,
+        steerSendNow: true,
         sessionResume: false,
       },
     }

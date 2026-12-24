@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import type { LogicalProject, WorkItem } from "@shared/coordinators"
+import type { LogicalProject, ProjectTaskSummary, WorkItem } from "@shared/coordinators"
 import { api, apiFor } from "@/lib/api"
 import { botKeys } from "@/lib/bot-queries"
 import { chatKey } from "@/lib/chat-ref"
@@ -69,17 +69,17 @@ afterEach(async () => {
   openChat.mockClear()
 })
 
-function Pane({ items }: { items: WorkItem[] }) {
+function Pane({ items, tasks }: { items: WorkItem[]; tasks?: ProjectTaskSummary[] }) {
   const selection = useThreadSelection(parent.nodeId, parent.chatId)
-  return <ProjectOverview project={project} work={{ items, unavailableNodes: [] }} error={null}
+  return <ProjectOverview project={project} work={{ items, tasks, unavailableNodes: [] }} error={null}
     machines={[{ nodeId: "desktop", label: "Studio", online: true }, { nodeId: "air", remoteId: "air", label: "Air", online: true }]}
     onOpenChat={openChat} selection={selection} onCreate={vi.fn()} />
 }
 
 const get = (name: string) => host.querySelector<HTMLButtonElement>(`[data-testid="${name}"]`)
 const click = (name: string) => act(async () => get(name)!.click())
-const render = (items: WorkItem[]) => act(async () => root.render(
-  <QueryClientProvider client={client}><IntlProvider locale="en"><Pane items={items} /></IntlProvider></QueryClientProvider>,
+const render = (items: WorkItem[], tasks?: ProjectTaskSummary[]) => act(async () => root.render(
+  <QueryClientProvider client={client}><IntlProvider locale="en"><Pane items={items} tasks={tasks} /></IntlProvider></QueryClientProvider>,
 ))
 
 it("claims the thread immediately but waits for the width animation and cancels a stale mount", async () => {
@@ -128,6 +128,25 @@ it("keeps the list mounted and follows the selected chat through updates, only e
   await click("project-thread-expand")
   expect(openChat).toHaveBeenCalledTimes(1)
   expect(openChat).toHaveBeenCalledWith({ chatId: 3, workspaceId: 7, title: second.title, subAgent: true })
+})
+
+it("shows a card and the thread working on it as one row, with sub-tasks under their parent", async () => {
+  const task = (id: number, extra: Partial<ProjectTaskSummary> = {}): ProjectTaskSummary =>
+    ({ id, number: id, repositoryId: 8, title: "Card " + id, status: "todo", archived: false, ...extra })
+  await render([{ ...thread, state: "working" }, second], [
+    task(10), task(11, { parentTaskId: 10, chatId: 2, status: "in_progress" }), task(12, { parentTaskId: 10 }), task(13, { status: "done" }),
+  ])
+  const children = get("project-subtasks-10")!
+  expect(children.querySelector('[data-testid="work-row-2"]')?.textContent).toContain("Card 11")
+  expect(children.querySelector('[data-testid="project-task-12"]')).toBeTruthy()
+  // Said once: the card's thread is not listed among the other threads again.
+  expect(host.querySelectorAll('[data-testid="work-row-2"]')).toHaveLength(1)
+  expect(get("project-task-13")).toBeNull()
+  await click("work-row-2")
+  expect(get("embedded-chat")?.textContent).toBe("chat:2/7")
+  await click("project-thread-back")
+  await click("work-task-2")
+  expect(useNavigationStore.getState()).toMatchObject({ boardTaskId: 11, main: { kind: "board", logicalProjectId: "release" } })
 })
 
 it("releases the chat on unlink and never mounts a writable panel for someone else's task", async () => {

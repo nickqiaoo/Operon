@@ -1,4 +1,5 @@
 import { computer as computerClient, type AppInfo } from "../computer/index.ts";
+import { appGuide } from "./app-guides.ts";
 import { createApp, type App } from "./app.ts";
 import { createBrowserApi, type BrowserInfo, type BrowserType, type SdkBrowsers, type TabInfo } from "./browsers.ts";
 import { buildDocumentation } from "./documentation.ts";
@@ -67,7 +68,8 @@ export function createCua({ computer, browsers, browserTypes = [], client = comp
       const running = apps.filter((app) => app.isRunning !== false);
       const state: CuaState = {
         apps: running,
-        browsers: withTabs,
+        // Always connected, and only worth a mention while an app is open.
+        browsers: withTabs.filter((info) => info.type !== "mcpapps" || info.tabs.length > 0),
         ...(errors.length > 0 ? { errors } : {}),
       };
       await output.introduce();
@@ -89,6 +91,7 @@ export function createCua({ computer, browsers, browserTypes = [], client = comp
       }
       const state = await client.getAppState({ app, disableDiff: true });
       await output.introduce();
+      output.guide(appGuide(state.bundleIdentifier));
       output.show(state.text);
       // Bound to the approved identifier, which unlike a display name is the
       // same whether or not the app is running and in whatever language.

@@ -1,6 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SqliteStorage } from './sqlite.js'
 import { onTaskEvent, type TaskEvent } from '../services/channel-bus.js'
+
+vi.mock('../services/local-identity.js', async original => ({
+  ...await original<typeof import('../services/local-identity.js')>(), selfNodeId: () => 'studio',
+}))
 
 // Run with Electron's Node, matching better-sqlite3's native ABI.
 let storage: SqliteStorage

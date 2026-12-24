@@ -1,4 +1,4 @@
-import { FormattedMessage } from 'react-intl'
+import { defineMessages, FormattedMessage } from 'react-intl'
 import {
   Dialog,
   DialogContent,
@@ -37,14 +37,14 @@ export function RewindConfirmDialog({
           </DialogTitle>
           <DialogDescription>
             {mode === 'undo' ? (
-              <FormattedMessage id="editor.rewind.undoDesc" defaultMessage="The files this turn changed go back to how they were before it." />
+              <FormattedMessage id="editor.rewind.undoDesc" defaultMessage="What this turn changed is taken back out of its files." />
             ) : (
-              <FormattedMessage id="editor.rewind.rewindDesc" defaultMessage="The files this chat changed from this message onward go back to how they were before it was sent. Later edits to those files — by this chat or by you — will be lost." />
+              <FormattedMessage id="editor.rewind.rewindDesc" defaultMessage="What this chat changed from this message onward is taken back out of its files." />
             )}
             <br /><br />
             <FormattedMessage id="editor.rewind.messagesKept" defaultMessage="Only files are rewound. The conversation stays as it is." />
             <br /><br />
-            <FormattedMessage id="editor.rewind.scope" defaultMessage="Files changed by other chat tabs are left alone. If any of them overlap with this chat's, you'll be asked before they are touched." />
+            <FormattedMessage id="editor.rewind.scope" defaultMessage="Edits by you or other chats are kept, even in the same file. Where they can't be told apart, you'll be asked first." />
             <br /><br />
             <FormattedMessage id="editor.rewind.desc2" defaultMessage='You can undo this operation using the "Undo" button that will appear at the checkpoint.' />
           </DialogDescription>
@@ -64,25 +64,29 @@ export function RewindConfirmDialog({
   )
 }
 
-const REASON_MESSAGES = {
+const REASON_MESSAGES = defineMessages({
   'modified-by-others': {
     id: 'editor.rewind.conflict.modified',
-    defaultMessage: 'changed after this chat last wrote it',
+    defaultMessage: 'the same lines were edited by someone else',
   },
   'concurrent-turn': {
     id: 'editor.rewind.conflict.concurrent',
-    defaultMessage: 'another chat was running at the same time',
+    defaultMessage: 'another chat was running a command when it changed',
+  },
+  background: {
+    id: 'editor.rewind.conflict.background',
+    defaultMessage: 'it changed while a background process of this chat was running',
   },
   'unbounded-turn': {
     id: 'editor.rewind.conflict.unbounded',
     defaultMessage: "that turn never finished recording, so its changes can't be told apart",
   },
-} as const
+})
 
 /**
  * Second pass: the rewind already reverted everything it could safely claim,
- * and these files were left as they are. Reverting them overwrites content this
- * chat cannot prove it wrote, so it takes an explicit confirmation.
+ * and these files were left as they are. Reverting them can discard changes this
+ * chat didn't make, so it takes an explicit confirmation.
  */
 export function RewindConflictDialog({
   files,
@@ -105,7 +109,7 @@ export function RewindConflictDialog({
           <DialogDescription>
             <FormattedMessage
               id="editor.rewind.conflict.desc"
-              defaultMessage="The rewind finished, but {count, plural, one {# file} other {# files}} could not be attributed to this chat and were kept as they are. Reverting them would discard changes this chat did not make."
+              defaultMessage="The rewind finished, but {count, plural, one {# file} other {# files}} may hold changes this chat did not make and were kept as they are. Reverting them could discard those changes."
               values={{ count: files?.length ?? 0 }}
             />
           </DialogDescription>

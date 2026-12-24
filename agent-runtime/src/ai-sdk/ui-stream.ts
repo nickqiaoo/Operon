@@ -8,6 +8,7 @@ import {
 import {
   isUserFacingRuntimeError,
   type ApprovalOption,
+  type ApprovalSubject,
   type RuntimeInjectedInputPart,
   type RuntimeStreamPart,
   type RuntimeTextStreamPart,
@@ -65,6 +66,7 @@ export const APPROVAL_OPTIONS_PART = 'data-approval-options'
 export interface ApprovalOptionsData {
   approvalId: string
   options: ApprovalOption[]
+  subject?: ApprovalSubject
 }
 
 export function writeTextStreamPart<UI_MESSAGE extends UIMessage>(
@@ -187,7 +189,11 @@ export function writeTextStreamPart<UI_MESSAGE extends UIMessage>(
       break
     case 'tool-approval-request':
       if (part.options) {
-        const data: ApprovalOptionsData = { approvalId: part.approvalId, options: part.options }
+        const data: ApprovalOptionsData = {
+          approvalId: part.approvalId,
+          options: part.options,
+          ...(part.subject ? { subject: part.subject } : {}),
+        }
         ;(writer as UIMessageStreamWriter).write({ type: APPROVAL_OPTIONS_PART, id: part.approvalId, data })
       }
       writer.write({

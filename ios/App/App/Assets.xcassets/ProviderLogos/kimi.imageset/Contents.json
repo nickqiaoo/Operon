@@ -1,8 +1,36 @@
 {
   "images": [
     {
-      "filename": "kimi.svg",
-      "idiom": "universal"
+      "filename": "kimi@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "kimi@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
+    },
+    {
+      "filename": "kimi-dark@2x.png",
+      "idiom": "universal",
+      "scale": "2x",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
+    },
+    {
+      "filename": "kimi-dark@3x.png",
+      "idiom": "universal",
+      "scale": "3x",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {
@@ -10,7 +38,6 @@
     "author": "xcode"
   },
   "properties": {
-    "preserves-vector-representation": true,
-    "template-rendering-intent": "template"
+    "template-rendering-intent": "original"
   }
 }

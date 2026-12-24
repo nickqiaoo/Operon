@@ -27,12 +27,17 @@ export function pendingAppCalls(): AppCallRequest[] {
   return [...pending.values()].map((p) => p.call)
 }
 
+export function notifyAppCatalogChanged(appId: string) {
+  for (const listener of listeners) listener({ type: 'catalog', appId })
+}
+
 export function requestAppCall(
   input: Omit<AppCallRequest, 'id'>,
   signal?: AbortSignal,
   timeoutMs = APP_CALL_TIMEOUT_MS,
 ): Promise<AppCallOutcome> {
-  if (listeners.size === 0) return Promise.resolve({ ok: false, error: APP_CALL_NO_WINDOW })
+  const unavailable = input.preview ? 'Open this conversation in Operon desktop and retry the preview.' : undefined
+  if (listeners.size === 0) return Promise.resolve({ ok: false, error: unavailable ?? APP_CALL_NO_WINDOW })
   if (signal?.aborted) return Promise.resolve({ ok: false, error: APP_CALL_CANCELLED })
   const call: AppCallRequest = { ...input, id: randomUUID() }
   return new Promise<AppCallOutcome>((resolve) => {
@@ -43,7 +48,7 @@ export function requestAppCall(
       resolve(outcome)
     }
     const onAbort = () => finish({ ok: false, error: APP_CALL_CANCELLED })
-    const timer = setTimeout(() => finish({ ok: false, error: APP_CALL_TIMED_OUT }), timeoutMs)
+    const timer = setTimeout(() => finish({ ok: false, error: unavailable ?? APP_CALL_TIMED_OUT }), timeoutMs)
     signal?.addEventListener('abort', onAbort)
     pending.set(call.id, { call, settle: finish })
     for (const listener of [...listeners]) listener({ type: 'call', call })

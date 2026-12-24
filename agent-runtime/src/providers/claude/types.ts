@@ -5,7 +5,7 @@ import type {
   PermissionUpdate,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk'
-import type { ApprovalOption, RuntimeForkSource } from '../../types.js'
+import type { ApprovalOption, RuntimeForkSource, RuntimeToolHook } from '../../types.js'
 
 export type ClaudeThinkingLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -35,6 +35,7 @@ export interface ClaudeRuntimeSettings {
   env?: Record<string, string | undefined>
   systemPrompt?: string | { type: 'preset'; preset: 'claude_code'; append?: string }
   extraArgs?: Record<string, string | null>
+  toolHook?: RuntimeToolHook
 }
 
 export interface ToolStreamState {

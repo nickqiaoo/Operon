@@ -123,6 +123,8 @@ export interface ChatStorageAdapter {
   createChat(input: CreateChatInput): number
   /** Add or replace one message by id (see `PutChatMessageInput`). Undefined when the chat does not exist. */
   putChatMessage(chatId: number, input: PutChatMessageInput): PutChatMessageResult | undefined
+  /** Remove one message by id, its parts and its search entries. False when the chat has no such message. */
+  deleteChatMessage(chatId: number, uid: string): boolean
   /** Set chat-row fields without touching messages or `updated_at`. */
   updateChatConfig(chatId: number, patch: ChatConfigPatch): void
   /** Move a chat to another agent. Its effort and permission mode belonged to the previous one and are cleared. */
@@ -243,10 +245,34 @@ export interface CheckpointRecord {
    * asks before reverting those files instead of claiming them.
    */
   overlapped?: boolean
+  /** Its changes were recorded per tool call; see `listTurnFileChanges`. */
+  tracked?: boolean
   createdAt: number
 }
 
+/** One version of a file: a blob in the workspace's snapshot repo and its git mode. */
+export interface TurnFileState {
+  blob: string
+  mode: string
+}
+
+export interface TurnFileChangeRecord {
+  path: string
+  before: TurnFileState | null
+  after: TurnFileState | null
+  /**
+   * Why the change may not be this chat's: another chat's command was running
+   * at the same time, or only a background process was.
+   */
+  doubt?: 'concurrent' | 'background'
+  /** `rewind` is what undoing or redoing wrote, as opposed to the agent. */
+  source: 'tool' | 'rewind'
+}
+
 export interface CheckpointStorageAdapter {
+  addTurnFileChanges(chatId: number, messageUid: string, changes: readonly TurnFileChangeRecord[]): void
+  /** Oldest first. */
+  listTurnFileChanges(chatId: number, messageUid: string): TurnFileChangeRecord[]
   saveCheckpoint(chatId: number, messageUid: string, entry: CheckpointRecord): void
   /** Attach the closing snapshot and overlap verdict, leaving the rest intact. */
   setCheckpointEnd(chatId: number, messageUid: string, endSnapshotId: string, overlapped?: boolean): void
@@ -394,6 +420,8 @@ export interface TaskStorageAdapter {
   taskGetByNumber(projectId: number, number: number): Task | null
   /** Reverse of `tasks.workspace_id` — the task that owns a dispatched worktree. */
   taskGetByWorkspace(workspaceId: number): Task | null
+  /** The task dispatched to this conversation. Null for a Bot's own task session (`getChatScope` has that one). */
+  taskGetByConversation(chatId: number): Task | null
   taskList(query: ListTasksQuery): TaskListItem[]
   taskDetail(id: number): TaskDetail | null
   taskUpdate(id: number, updates: UpdateProjectTaskInput, actor?: TaskActor): Task | null

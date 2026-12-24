@@ -1,5 +1,7 @@
 import { appExtensionDir, isAppExtensionRoot } from './app-extension-path.js'
 import { canvasPluginId, installCanvasAssets, isManagedCanvas } from './builtin-canvas.js'
+import { creatorPluginId } from '../../../../shared/app-creator.js'
+import { installCreatorAssets, isManagedCreator } from './builtin-creator.js'
 import {
   installOpenArtifactsAssets,
   isManagedOpenArtifacts,
@@ -7,7 +9,8 @@ import {
 } from './builtin-open-artifacts.js'
 import { nativePluginConfig } from './plugin-mcp.js'
 import { pluginLogo } from './plugin-logo.js'
-import { resetAppConnections } from '../mcp-apps/host.js'
+import { invalidateServerCatalog, resetAppConnections } from '../mcp-apps/host.js'
+import { notifyAppCatalogChanged } from '../mcp-apps/app-calls.js'
 import { LocalEnvironment } from 'operon-agents'
 import {
   loadMarketplace,
@@ -73,6 +76,11 @@ export async function ensurePluginsLoaded(): Promise<void> {
       const root = await installCanvasAssets()
       const existing = pluginManager.get(canvasPluginId)
       if (!existing) await pluginManager.install(root)
+
+      if (process.versions.electron) {
+        const creatorRoot = await installCreatorAssets()
+        if (pluginManager.get(creatorPluginId)?.root !== creatorRoot) await pluginManager.install(creatorRoot)
+      }
 
       const oaRoot = await installOpenArtifactsAssets()
       const existingOa = pluginManager.get(openArtifactsPluginId)
@@ -335,7 +343,7 @@ async function decoratePluginDTO(p: PluginSummary): Promise<OperonPluginDTO> {
     ...toPluginDTO(p),
     ...(description ? { description } : {}),
     ...(logo ? { logo } : {}),
-    ...(p.id === canvasPluginId || p.id === openArtifactsPluginId ? { builtIn: true } : {}),
+    ...(isBuiltinPlugin(p.id) ? { builtIn: true } : {}),
   }
 }
 
@@ -365,7 +373,7 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
   return {
     ...toPluginDTO(info),
     ...(logo ? { logo } : {}),
-    ...(id === canvasPluginId || id === openArtifactsPluginId ? { builtIn: true } : {}),
+    ...(isBuiltinPlugin(id) ? { builtIn: true } : {}),
     ...(tagline ? { tagline } : {}),
     ...(description ? { description } : {}),
     ...(homepage ? { homepage } : {}),
@@ -381,6 +389,7 @@ export async function getPluginInfo(id: string): Promise<OperonPluginInfoDTO | n
     mcpServers: mcpServers.map((s) => {
       const requiresAuth =
         !isManagedCanvas(id, info.root, s.name) &&
+        !isManagedCreator(id, info.root, s.name) &&
         !isManagedOpenArtifacts(id, info.root, s.name) &&
         (s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http'))
       const authenticated = requiresAuth && s.url !== undefined ? hasMcpTokens(s.runtimeName, s.url) : false
@@ -428,6 +437,7 @@ export async function getMcpAuthStatus(id: string): Promise<OperonMcpAuthServerD
   return pluginManager.mcpServerInfos(id).map((s) => {
     const requiresAuth =
       !isManagedCanvas(id, info.root, s.name) &&
+      !isManagedCreator(id, info.root, s.name) &&
       (s.requiresAuth ?? (oauthServers.has(s.name) || s.transport === 'http'))
     const authenticated = requiresAuth && s.url !== undefined ? hasMcpTokens(s.runtimeName, s.url) : false
     return { server: s.name, requiresAuth, authenticated, pending: mcpAuthPending(id, s.name) }
@@ -621,6 +631,18 @@ function skillDisplayName(p: string): string {
   return last
 }
 
+const isBuiltinPlugin = (id: string) => [canvasPluginId, openArtifactsPluginId, creatorPluginId].includes(id)
+
+/** Creator packages have exactly one server. Leave other live App connections alone. */
+export async function registerCreatedApp(root: string) {
+  const record = await pluginManager.install(root)
+  if (!record.enabled) await pluginManager.setEnabled(record.id, true)
+  const runtimeName = `plugin-${record.id}:${record.id}`
+  invalidateServerCatalog(runtimeName)
+  await resyncPluginSkills()
+  notifyAppCatalogChanged(runtimeName)
+}
+
 export async function installPlugin(source: string): Promise<OperonPluginDTO> {
   await ensurePluginsLoaded()
   const record = await pluginManager.install(isInMarketplaceCache(source) ? await copyIntoStore(source) : source)
@@ -646,7 +668,7 @@ export async function setPluginMcpEnabled(id: string, server: string, enabled: b
 
 export async function removePlugin(id: string, opts?: { keepAppExtensionDir?: boolean }): Promise<void> {
   await ensurePluginsLoaded()
-  if (id === canvasPluginId || id === openArtifactsPluginId) throw new Error('Built-in plugins cannot be removed.')
+  if (isBuiltinPlugin(id)) throw new Error('Built-in plugins cannot be removed.')
   const root = pluginManager.get(id)?.root
   await pluginManager.remove(id)
   resetAppConnections()

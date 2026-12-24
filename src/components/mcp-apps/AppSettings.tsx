@@ -80,7 +80,7 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
                   <Switch {...label} checked={current === true} onCheckedChange={change} />
                 ) : field.enum ? (
                   <Select value={String(current ?? '')} onValueChange={change} disabled={save.isPending}>
-                    <SelectTrigger size="sm" aria-label={field.title} className="min-w-28 bg-background">
+                    <SelectTrigger size="sm" aria-label={field.title} className="min-w-28">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent position="popper" align="end">
@@ -94,7 +94,7 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
                 ) : (
                   <Input
                     {...label}
-                    className="h-8 border-border/50"
+                    className="h-8"
                     type={field.type === 'string' ? 'text' : 'number'}
                     min={field.minimum}
                     max={field.maximum}

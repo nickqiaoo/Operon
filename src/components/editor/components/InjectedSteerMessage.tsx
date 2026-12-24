@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { FileUIPart } from 'ai';
 import { Message, MessageContent } from '@/components/ai-elements/message';
 import { Attachment, AttachmentPreview, Attachments } from '@/components/ai-elements/attachments';
-import { UserMessageText } from './UserMessageText';
+import { UserMessageWithContext } from './UserContextBlocks';
 import type { InjectedInputData } from './steer-message';
 
 /**
@@ -35,7 +35,7 @@ export function InjectedSteerMessage({ injected }: { injected: InjectedInputData
       {injected.text.trim() ? (
         <Message from="user" data-testid="injected-steer">
           <MessageContent>
-            <UserMessageText text={injected.text} />
+            <UserMessageWithContext text={injected.text} steer />
           </MessageContent>
         </Message>
       ) : null}

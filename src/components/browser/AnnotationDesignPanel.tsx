@@ -7,6 +7,7 @@ import type {
   DesignSubmission,
   DesignText,
 } from "@/types/browser-runtime"
+import { FIELD_SURFACE } from "@/components/ui/form-styles"
 
 /**
  * The design ("adjust") panel rendered inside the annotation editor child
@@ -105,7 +106,7 @@ const roundToStep = (n: number, step: number): number => {
 
 const labelCls = "min-w-0 flex-1 truncate text-xs text-muted-foreground"
 const fieldCls =
-  "h-7 rounded-md border border-border/50 bg-background px-2 text-right font-mono text-xs text-foreground outline-none transition-colors focus:border-border"
+  cn(FIELD_SURFACE, "h-7 px-2 text-right font-mono text-xs text-foreground")
 
 function Row({
   label,

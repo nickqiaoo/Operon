@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { IntlShape } from 'react-intl';
-import type { ApprovalOption } from '@operon/agent-runtime';
+import type { ApprovalOption, ApprovalSubject } from '@operon/agent-runtime';
 import type { PermissionOption } from './permission-utils';
 
 /**
@@ -11,35 +11,46 @@ import type { PermissionOption } from './permission-utils';
  */
 export const APPROVAL_OPTIONS_PART = 'data-approval-options';
 
+/** What an approval offers, and what it is about when the host said (an app, a site). */
+export interface ApprovalInfo {
+  options: ApprovalOption[];
+  subject?: ApprovalSubject;
+}
+
 interface ApprovalOptionsPart {
   type: typeof APPROVAL_OPTIONS_PART;
-  data: { approvalId: string; options: ApprovalOption[] };
+  data: { approvalId: string } & ApprovalInfo;
 }
 
 const isApprovalOptionsPart = (part: { type: string }): part is ApprovalOptionsPart =>
   part.type === APPROVAL_OPTIONS_PART;
 
-const NO_OPTIONS: ReadonlyMap<string, ApprovalOption[]> = new Map();
+const NO_OPTIONS: ReadonlyMap<string, ApprovalInfo> = new Map();
 
-/** Each approval's options in a message, by approval id. */
-export function approvalOptionsOf(parts: readonly { type: string }[]): ReadonlyMap<string, ApprovalOption[]> {
-  let byId: Map<string, ApprovalOption[]> | undefined;
+/** Each approval's options and subject in a message, by approval id. */
+export function approvalOptionsOf(parts: readonly { type: string }[]): ReadonlyMap<string, ApprovalInfo> {
+  let byId: Map<string, ApprovalInfo> | undefined;
   for (const part of parts) {
     if (!isApprovalOptionsPart(part)) continue;
     byId ??= new Map();
-    byId.set(part.data.approvalId, part.data.options);
+    byId.set(part.data.approvalId, part.data);
   }
   return byId ?? NO_OPTIONS;
 }
 
-const ApprovalOptionsContext = createContext<ReadonlyMap<string, ApprovalOption[]>>(NO_OPTIONS);
+const ApprovalOptionsContext = createContext<ReadonlyMap<string, ApprovalInfo>>(NO_OPTIONS);
 
 /** Set once per message; every approval card inside reads its own options from it. */
 export const ApprovalOptionsProvider = ApprovalOptionsContext.Provider;
 
 export function useApprovalOptions(approvalId: string | undefined): ApprovalOption[] | undefined {
   const byId = useContext(ApprovalOptionsContext);
-  return approvalId ? byId.get(approvalId) : undefined;
+  return approvalId ? byId.get(approvalId)?.options : undefined;
+}
+
+export function useApprovalSubject(approvalId: string | undefined): ApprovalSubject | undefined {
+  const byId = useContext(ApprovalOptionsContext);
+  return approvalId ? byId.get(approvalId)?.subject : undefined;
 }
 
 /** What a button says: how long the allow lasts; an agent's own name where it has no scope. */

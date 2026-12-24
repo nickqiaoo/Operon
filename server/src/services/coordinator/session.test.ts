@@ -66,8 +66,16 @@ describe('Coordinator session scope', () => {
 
   it('pins Bot Home to its chat and restricts tools independently for each role', () => {
     const home = mounts()
-    scopeCoordinatorTools(profile, home)
-    expect(Object.keys(home)).toEqual(['external_agent'])
+    const homeBuiltins = { ...home }
+    scopeCoordinatorTools(profile, home, homeBuiltins)
+    expect(Object.keys(home)).toEqual(['external_agent', 'bot_message'])
+    // Kept loaded, and allowed without asking.
+    expect(home.bot_message).toMatchObject({ url: expect.stringContaining('scope=bot-message'), alwaysLoadTools: ['send_to_user'] })
+    expect(home.bot_message).toMatchObject({ url: expect.stringContaining('chatId=42') })
+    for (const provider of ['antigravity', 'claude-code', 'qoder']) {
+      expect(operonMcpApprovals(provider, { servers: home, builtins: homeBuiltins }))
+        .toContainEqual({ server: 'bot_message', tools: ['send_to_user'] })
+    }
     expect(home.external_agent).toMatchObject({ url: expect.stringContaining('chatId=42') })
     const worker = mounts()
     scopeCoordinatorTools({ ...profile, role: 'worker' }, worker)
@@ -86,11 +94,25 @@ describe('Coordinator session scope', () => {
     expect(thread).toHaveProperty('external_agent')
   })
 
-  it('keeps global memory instructions out of private sessions only', () => {
-    expect(withStandingAgentInstructions('notes')).toContain('memory_search')
-    const instructions = withStandingAgentInstructions('notes', true)
-    expect(instructions).not.toContain('memory_search')
-    expect(instructions).toContain('notes')
+  it('gives a Project main chat on OpenCode a server of its own', () => {
+    const project = { ...profile, role: 'project' as const, owner: { kind: 'project' as const, logicalProjectId: 'p1' } }
+    const main = mounts()
+    scopeCoordinatorTools(project, main)
+    expect(main).not.toHaveProperty('external_agent')
+    expect(main.project_home).toMatchObject({ url: expect.stringContaining('scope=project-home') })
+    // The others name the chat in the URL, so the shared name is already right.
+    const codex = mounts()
+    scopeCoordinatorTools({ ...project, turn: { ...project.turn, providerId: 'codex' } }, codex)
+    expect(codex).toHaveProperty('external_agent')
+    expect(codex).not.toHaveProperty('project_home')
+  })
+
+  it('keeps vector memory instructions out of every session', () => {
+    for (const privateMemory of [false, true]) {
+      const instructions = withStandingAgentInstructions('notes', privateMemory)
+      expect(instructions).not.toContain('memory_search')
+      expect(instructions).toContain('notes')
+    }
   })
 })
 

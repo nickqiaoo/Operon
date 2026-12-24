@@ -1,10 +1,9 @@
 /**
  * A cross-process mutex for the test files that drive a real Chrome. Tests only.
  *
- * Four test files in this package spawn a real headless Chrome
- * (sdk-locator-real, playwright-injected, sdk-inject-navigation,
- * switchover.e2e), and vitest runs files
- * in parallel by default, so several headless Chromes end up live at once.
+ * Five test files in this package spawn a real headless Chrome
+ * (ax-real, sdk-locator-real, playwright-injected, sdk-inject-navigation,
+ * switchover.e2e), and vitest runs files in parallel by default, so several headless Chromes end up live at once.
  * Reproducible with bare CDP: under concurrent multi-instance load, headless=new
  * wedges the renderer pipeline *permanently* on a burst of input events, where a
  * single instance recovers after about 10 seconds. Even `Runtime.evaluate` and
@@ -15,7 +14,7 @@
  * do this. It is purely an artefact of the test environment.
  *
  * Hence: take the lock before spawning Chrome and release it in afterAll. The
- * three files then exclude each other and each passes with the machine to itself.
+ * files then exclude each other and each passes with the machine to itself.
  *
  * Implementation: `mkdir`'s atomicity is the lock, plus a pid file checked for
  * liveness so a run killed with SIGKILL, which never reaches afterAll, cannot

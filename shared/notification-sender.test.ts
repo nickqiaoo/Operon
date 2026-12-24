@@ -21,6 +21,9 @@ it('keeps progress, approvals, follow-ups and replaced replies out of Bot previe
   expect(reply({ ...progress, providerMetadata: { runtime: { questions: ['Review?'] } } })).toBeUndefined()
   expect(reply({ ...progress, providerMetadata: { runtime: { superseded: true } } })).toBeUndefined()
   expect(reply(progress, { type: 'text', text: 'Final' })).toBe('Final')
+  const sent = (text: string) => ({ type: 'text', text, providerMetadata: { operon: { sent: true } } }) as const
+  const tool = { type: 'dynamic-tool', toolName: 'write', toolCallId: 'c', state: 'output-available', input: {}, output: '' } as const
+  expect(reply(sent('On it'), tool, sent('Done'), tool)).toBe('Done')
 })
 
 it('formats a one-line preview and truncates without splitting an emoji', () => {

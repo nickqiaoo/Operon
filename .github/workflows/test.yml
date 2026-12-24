@@ -23,6 +23,7 @@ jobs:
     env:
       # These suites launch a real Chrome and use chrome-e2e-lock when run locally.
       REAL_CHROME_TESTS: >-
+        packages/browser-use/ax-real.test.ts
         packages/browser-use/playwright-injected.test.ts
         packages/browser-use/sdk-inject-navigation.test.ts
         packages/browser-use/sdk-locator-real.test.ts

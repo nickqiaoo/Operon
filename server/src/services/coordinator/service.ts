@@ -4,6 +4,10 @@ import { threadTitle } from '@shared/thread-title'
 import { removeUntouchedWorktree, type WorktreeKeptReason } from './worktree-cleanup.js'
 import { callPeer, fetchRemoteCatalog, mirrorFor, mirrorLink, peerProject, preparePeer, reconcile, rejection, savePeerReceipt, type PeerDispatch } from './remote.js'
 import { broadcastTask } from '../task-events.js'
+import { waitForTaskTitle } from '../task-title.js'
+import {
+  assertConversationDispatch, bindTaskConversation, taskConversationFiles, taskConversationPrompt, taskWorkspace,
+} from '../task-conversation.js'
 import { randomUUID } from 'node:crypto'
 import type {
   CoordinatorOwner, CoordinatorWork, CreateProjectTask, ProjectTaskSummary, DispatchInput, DispatchReceipt, OpenCoordinator, ResourceRef, WorkItem,
@@ -15,12 +19,15 @@ import { listPendingApprovals } from '../ai/chat-pending-input.js'
 import { abortChat } from '../ai/session-ops.js'
 import { enqueueDirect, sendDirect, type QueuedAction } from '../direct-messages.js'
 import type { ChatMeta } from '../../types/chat.js'
+import type { Task } from '../../types/task.js'
 import { getProviders } from '../ai/providers.js'
 import { allocateExternalChat, externalAgentView, ownedBy, resolveAgentConfig, startExternalChat } from '../external-agent.js'
 import { provisionWorkspace } from '../workspace-provision.js'
 import { getHeadSha, isGitRepo } from '../git.js'
 import type { Workspace } from '../../types/project.js'
-import { childDirectory, coordinatorCwd, coordinatorRoot, workspaceFor } from './runtime.js'
+import { readRules } from './rules.js'
+import { pauseThread } from './thread-peers.js'
+import { childDirectory, coordinatorCwd, coordinatorDirectory, coordinatorRoot, workspaceFor } from './runtime.js'
 
 export function assertIdle(chatId: number) {
   if (isChatTurnBusy(chatId) || listPendingApprovals(chatId).length) throw new CoordinatorError('chat_busy')
@@ -149,7 +156,9 @@ export class CoordinatorService {
     if (input.action === 'stop') {
       store.claim(nodeId, parent, input)
       if (getChatTurnStatus(chat.chatId).turnId !== input.expectedTurnId) return finish({ state: 'failed', code: 'turn_changed' })
-      return abortChat(chat.chatId)
+      const stopped = abortChat(chat.chatId)
+      if (stopped) pauseThread(store, chat.chatId)
+      return stopped
         ? finish({ state: 'accepted', delivery: 'stopped', requestId: input.expectedTurnId })
         : finish({ state: 'failed', code: 'stop_unavailable' })
     }
@@ -242,6 +251,13 @@ export class CoordinatorService {
       byChat.set(id, refs)
     }
     const tasks: ProjectTaskSummary[] = []
+    const addTask = (task: Task, linkId?: string) => {
+      if (tasks.some(t => t.id === task.id)) return
+      const conversation = task.executionChatId != null && !store.storage.getChatScope(task.executionChatId) ? task.executionChatId : undefined
+      tasks.push({ id: task.id, number: task.number, repositoryId: task.projectId, title: task.title,
+        status: task.status, archived: task.archivedAt != null, linkId,
+        parentTaskId: task.parentTaskId ?? undefined, chatId: conversation })
+    }
     const direct = new Map<number, ProjectLink>()
     let archived = false
     if (owner.kind === 'project') {
@@ -256,8 +272,7 @@ export class CoordinatorService {
         if (target.kind === 'task' && target.nodeId === nodeId) {
           const task = store.storage.taskGet(target.id)
           if (!task) continue
-          tasks.push({ id: task.id, number: task.number, repositoryId: task.projectId, title: task.title,
-            status: task.status, archived: task.archivedAt != null, linkId: link.linkId })
+          addTask(task, link.linkId)
           if (task.executionChatId) {
             const binding = store.storage.getScopedChat(task.executionChatId)
             if (binding?.firstStartedAt && binding.scopeKind === 'task' && binding.scopeKey === String(task.id) && binding.agentId === task.assignedAgentId) {
@@ -266,6 +281,8 @@ export class CoordinatorService {
           }
         }
       }
+      // Sub-tasks are on the project through their parent, unless they have a link of their own.
+      for (const { id } of [...tasks]) for (const child of store.storage.taskListChildren(id)) addTask(child)
     } else {
       store.bot(owner.botId)
       const bot: ResourceRef = { nodeId, kind: 'bot', id: owner.botId }
@@ -318,7 +335,7 @@ export class CoordinatorService {
     }
   }
 
-  private resolve(chatId: number, { place, assignee, worktree, directory }: DispatchInput) {
+  private resolve(chatId: number, { place, assignee, worktree, directory, taskId }: DispatchInput) {
     const { store, nodeId } = this
     if (place.nodeId !== nodeId || (assignee.kind === 'bot' && assignee.nodeId !== nodeId)) {
       throw new CoordinatorError('remote_dispatch_unavailable', 422)
@@ -333,18 +350,21 @@ export class CoordinatorService {
       if (place.coordinatorChatId !== chatId || worktree === 'new') throw new CoordinatorError('invalid_root', 422)
       coordinatorRoot(owner)
     }
-    if (project && workspace && !project.links.some(({ target }) =>
+    const task = taskId != null ? assertConversationDispatch(store.storage, taskId) : undefined
+    if (task) {
+      if (!project || store.projectOfTask(nodeId, task)?.logicalProjectId !== project.logicalProjectId) throw new CoordinatorError('task_not_linked', 403)
+      if (workspace?.projectId !== task.projectId) throw new CoordinatorError('invalid_place', 422)
+    }
+    // A card on the project brings its repository along.
+    if (project && workspace && !task && !project.links.some(({ target }) =>
       target.kind === 'repository' && target.nodeId === nodeId && target.id === workspace.projectId)) {
       throw new CoordinatorError('repository_not_linked', 403)
     }
-    const bot = assignee.kind === 'bot' ? store.bot(assignee.botId) : undefined
-    if (project && bot && !project.links.some(({ target }) =>
-      target.kind === 'bot' && target.nodeId === nodeId && target.id === bot.id)) {
-      throw new CoordinatorError('bot_not_linked', 403)
-    }
-    if (assignee.kind === 'provider') return { owner, workspace, config: assignee }
-    if (!bot) throw new CoordinatorError('bot_unavailable', 422)
-    return { owner, workspace, bot, config: {
+    // Agents do a project's work. Threads a bot already has keep going, but it gets no new ones.
+    if (project && assignee.kind === 'bot') throw new CoordinatorError('bot_not_in_project', 403)
+    if (assignee.kind === 'provider') return { owner, workspace, task, config: assignee }
+    const bot = store.bot(assignee.botId)
+    return { owner, workspace, task, bot, config: {
       providerId: bot.provider, model: bot.model || 'default', effort: bot.thinkingLevel || undefined,
     } }
   }
@@ -403,9 +423,10 @@ export class CoordinatorService {
         config.effort !== checked.config.effort || ('repositoryId' in row && row.repositoryId !== checked.repositoryId)) {
         throw new CoordinatorError('assignee_changed')
       }
-      const { instructions } = peerProject(store, nodeId, chatId)
+      const { logicalProjectId } = peerProject(store, nodeId, chatId)
+      const rules = readRules(coordinatorDirectory({ kind: 'project', logicalProjectId }))
       sent = true
-      const result = await callPeer<DispatchReceipt>(place.nodeId, 'dispatch', { ...checked, instructions })
+      const result = await callPeer<DispatchReceipt>(place.nodeId, 'dispatch', { ...checked, instructions: rules || undefined })
       savePeerReceipt(store, nodeId, chatId, place.nodeId, operationId, result)
     } catch (error) {
       const refused = rejection(error)
@@ -439,7 +460,7 @@ export class CoordinatorService {
       if (workspace.projectId !== peer.repositoryId) throw new CoordinatorError('repository_changed')
       const bot = assignee.kind === 'bot' ? store.bot(assignee.botId) : undefined
       if (!bot && assignee.kind !== 'provider') throw new CoordinatorError('bot_unavailable', 422)
-      return { owner: { kind: 'project' as const, logicalProjectId: peer.logicalProjectId }, workspace, bot,
+      return { owner: { kind: 'project' as const, logicalProjectId: peer.logicalProjectId }, workspace, bot, task: undefined,
         config: assignee.kind === 'provider' ? assignee : {
           providerId: bot!.provider, model: bot!.model || 'default', effort: bot!.thinkingLevel || undefined,
         } }
@@ -449,11 +470,18 @@ export class CoordinatorService {
     let chat: { nodeId: string; chatId: number } | undefined
     let created: { ws: Workspace; base: string } | undefined
     try {
-      const { workspace } = resolve()
+      if (input.taskId != null) await waitForTaskTitle(input.taskId)
+      const { workspace, task } = resolve()
       if (!getProviders().some(p => p.id === providerId && p.available)) throw new CoordinatorError('provider_unavailable', 422)
-      const { modelId, effort } = await resolveAgentConfig(config, true)
+      const { modelId, effort, modeId } = await resolveAgentConfig({
+        ...config, modeId: input.assignee.kind === 'provider' ? input.assignee.modeId : undefined,
+      }, true)
       let ws = workspace
-      if (input.worktree === 'new') {
+      if (task) {
+        const made = await taskWorkspace(store.storage, task, input.worktree, { workspaceId: workspace?.id, originChatId: chatId })
+        ws = made.workspace
+        if (made.base) created = { ws, base: made.base }
+      } else if (input.worktree === 'new') {
         // A checkout can change outside Operon or be detached. Never use a
         // stale display branch, or silently fall back to the default branch.
         if (!workspace) throw new CoordinatorError('worktree_workspace_required', 422)
@@ -474,12 +502,17 @@ export class CoordinatorService {
           throw new CoordinatorError('trigger_changed')
         }
         const allocated = allocateExternalChat(store.storage, {
-          workspaceId: ws?.id, providerId, modelId, effort, modeId: bot?.permissionMode || undefined,
+          workspaceId: ws?.id, providerId, modelId, effort,
+          // A Bot has its own setting, and what an outside event starts is not work the user handed off.
+          modeId: bot ? bot.permissionMode || undefined : trigger ? undefined : modeId,
           binding: { parentChatId: source ? 0 : chatId, remoteParent: source ? { nodeId: source, chatId } : undefined,
             ...(input.directory === 'new' && { separateDirectory: true }),
-            ...(trigger && { trigger: true }), projectInstructions: peer?.instructions, description: threadTitle(input.prompt, description), model: config.model,
+            ...(trigger && { trigger: true }), projectRules: peer?.instructions, description: threadTitle(input.prompt, description), model: config.model,
             operationId, botId: bot?.id, rootCoordinatorChatId: ws ? undefined : chatId },
         })
+        if (task && ws) {
+          bindTaskConversation(store.storage, task, { chatId: allocated.chatId, workspace: ws, mode: input.worktree, providerId, model: modelId, effort })
+        }
         if (trigger) store.attachTriggerChat(operationId, allocated.chatId)
         if (source && peer) {
           mirrorLink(store, nodeId, source, { parent: chatId, logicalProjectId: peer.logicalProjectId, linkId: operationId, chatId: allocated.chatId }, 'dispatched')
@@ -491,8 +524,11 @@ export class CoordinatorService {
       })
       if (!source && child.owner.kind === 'project') store.publish({ type: 'links-changed', logicalProjectId: child.owner.logicalProjectId })
       if (!source) store.publish({ type: 'work-changed', coordinatorChatId: chatId })
+      if (task) broadcastTask(store.storage, task.id)
       chat = { nodeId, chatId: child.chatId }
-      const started = await startExternalChat(source ? { nodeId: source, chatId } : chatId, child.chatId, child.agentId, input.prompt)
+      const started = await startExternalChat(source ? { nodeId: source, chatId } : chatId, child.chatId, child.agentId,
+        task && ws ? taskConversationPrompt(store.storage, task, { workspace: ws, mode: input.worktree, note: input.prompt, thread: child.owner.kind === 'project' }) : input.prompt,
+        task && taskConversationFiles(store.storage, task))
       const receipt: DispatchReceipt = { state: 'accepted', operationId, chat, requestId: started.turn_id, workspaceId: ws?.id }
       store.receipt(source ?? nodeId, receipt)
       return receipt

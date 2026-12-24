@@ -32,9 +32,10 @@ import type {
   VerifyStateResult,
   WindowFrame,
 } from "../backend.ts";
-import { SkyComputerUseError, SkyComputerUseTransportError, type NativePipeConnection } from "../wire.ts";
+import { ServerErrorCode, SkyComputerUseError, SkyComputerUseTransportError, type NativePipeConnection } from "../wire.ts";
+import type { UserInput } from "../../ipc.ts";
 import { CuaDaemonTransport, type CuaToolResult } from "./daemon.ts";
-import { parseKey } from "./keys.ts";
+import { parseKey, parseModifiers } from "./keys.ts";
 import { diffTrees } from "./tree-diff.ts";
 
 /** How long a resolved (app -> pid, window) mapping is trusted. */
@@ -62,6 +63,13 @@ const SLOW_WALK_MS = 200;
 const WINDOW_CLOSE_MS = 400;
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** An app the user touched this recently is one they are still using. */
+const USER_IDLE_MS = 3_000;
+
+/** Escape stops an agent that used the app within this time before. Later than
+ *  that the user is most likely closing something of their own. */
+const ESCAPE_REACH_MS = 60_000;
 
 /** Ordinary windows, and the modal panels (alerts, open and save dialogs) an app
  *  puts above them. Menus, tooltips and palettes are on other layers. */
@@ -130,6 +138,8 @@ interface Observation {
   pid: number;
   windowId: number;
   snapshotId?: string;
+  /** When the read began: what the user did in the app since is not in it. */
+  readAt: number;
   /** The last unfiltered tree shown, which the next diff is made against. */
   tree?: string;
 }
@@ -137,6 +147,7 @@ interface Observation {
 /** One `get_window_state` reply, as text. */
 interface TreeRead {
   snapshotId?: string;
+  readAt: number;
   text: string;
   screenshot: { url: string } | null;
 }
@@ -145,9 +156,13 @@ export interface CuaDriverBackendOptions {
   /** Opens the daemon socket. In the kernel this is `nodeRepl.nativePipe.createConnection`. */
   connect: (socketPath: string) => Promise<NativePipeConnection>;
   socketPath: string;
-  /** Session identity carried on `session_begin`, so the daemon can reap it when
-   *  this connection goes away. */
-  sessionId?: string;
+  /** The label of this conversation's driver session; see `cuaSessionLabel`. */
+  session?: string;
+  /** What the user did lately in the app with this pid. Without it, nothing here
+   *  makes way for them. */
+  userInput?: (pid: number) => Promise<UserInput>;
+  /** The chat turn this call belongs to. Stopping with Escape lasts for one. */
+  turnId?: () => string | undefined;
 }
 
 export class CuaDriverBackend implements ComputerUseBackend {
@@ -161,6 +176,8 @@ export class CuaDriverBackend implements ComputerUseBackend {
   private readonly lastActionAt = new Map<string, number>();
   private readonly lastWalkMs = new Map<string, number>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** The apps used in the current turn: when each last was, by pid. */
+  private turn: { id: string; usedAt: Map<number, number>; stopped: boolean } | undefined;
 
   constructor(options: CuaDriverBackendOptions) {
     this.options = options;
@@ -173,12 +190,10 @@ export class CuaDriverBackend implements ComputerUseBackend {
     if (this.connecting) return await this.connecting;
     this.connecting = (async () => {
       const socket = await this.options.connect(this.options.socketPath);
-      const transport = new CuaDaemonTransport(socket, { session: this.options.sessionId });
+      const transport = new CuaDaemonTransport(socket, { session: this.options.session });
       const meta = await transport.send({ method: "metadata" });
       if (!meta.ok) throw new SkyComputerUseTransportError("cua-driver did not answer metadata");
-      if (this.options.sessionId) {
-        await transport.send({ method: "session_begin", args: { session: this.options.sessionId } });
-      }
+      if (this.options.session != null) await transport.startSession();
       this.transport = transport;
       return transport;
     })();
@@ -200,9 +215,11 @@ export class CuaDriverBackend implements ComputerUseBackend {
     return next;
   }
 
-  private call(name: string, args: Record<string, unknown>, options?: RequestOptions) {
+  private async call(name: string, args: Record<string, unknown>, options?: RequestOptions): Promise<CuaToolResult> {
+    // The clipboard still goes back to what the user had in it.
+    if (name !== "clipboard_write") this.refuseIfStopped(name);
     const timeoutMs = options?.timeoutSeconds != null ? options.timeoutSeconds * 1000 : undefined;
-    return this.run(async (t) => {
+    return await this.run(async (t) => {
       try {
         return await t.call(name, args, timeoutMs);
       } catch (error) {
@@ -369,6 +386,65 @@ export class CuaDriverBackend implements ComputerUseBackend {
     if (resolved) resolved.at = 0;
   }
 
+  // ------------------------------- the user --------------------------------
+
+  /** The current turn, or undefined when the host does not name turns. */
+  private currentTurn() {
+    const id = this.options.turnId?.();
+    if (id == null) return undefined;
+    if (this.turn?.id !== id) this.turn = { id, usedAt: new Map(), stopped: false };
+    return this.turn;
+  }
+
+  private refuseIfStopped(requestType: string): void {
+    if (!this.currentTurn()?.stopped) return;
+    throw new SkyComputerUseError({
+      code: ServerErrorCode.userStoppedSession,
+      message: "The user pressed Escape to stop Computer Use for this turn. Do not try again or look for another way: "
+        + "end the turn with a short message that says they stopped you, what is done so far, and that you can continue if they want.",
+      request: {},
+      requestType,
+    });
+  }
+
+  /** Note a use of the app, and learn what the user did in it. */
+  private async noticeUser(pid: number, requestType: string): Promise<UserInput> {
+    const input = await this.options.userInput?.(pid);
+    if (!input) return {};
+    const turn = this.currentTurn();
+    if (turn) {
+      for (const escape of input.escapes ?? []) {
+        const used = turn.usedAt.get(escape.pid);
+        if (used != null && escape.at > used && escape.at - used < ESCAPE_REACH_MS) turn.stopped = true;
+      }
+      this.refuseIfStopped(requestType);
+      turn.usedAt.set(pid, Date.now());
+    }
+    return input;
+  }
+
+  /** Before an action: the user goes first. What they did since the last read may
+   *  have moved what the action is aimed at. */
+  private async makeWay(app: AppIdentifier, pid: number, requestType: string): Promise<void> {
+    const { lastInputAt } = await this.noticeUser(pid, requestType);
+    if (lastInputAt == null) return;
+    const idle = Date.now() - lastInputAt;
+    const readAt = this.observations.get(app)?.readAt;
+    // Often a path by now, which approval put in the place of the name.
+    const name = app.split("/").pop()!.replace(/\.app$/u, "");
+    let message: string;
+    if (idle < USER_IDLE_MS) {
+      message = `The user is using '${name}' right now, so nothing was done. Wait ${Math.ceil((USER_IDLE_MS - idle) / 1000)} seconds, `
+        + "call getAXState(), and go on from what it shows.";
+    } else if (readAt != null && lastInputAt > readAt) {
+      message = `The user did something in '${name}' since you last read it, so nothing was done. `
+        + "Call getAXState() and go on from what it shows.";
+    } else {
+      return;
+    }
+    throw new SkyComputerUseError({ code: ServerErrorCode.userIntervened, message, request: { app }, requestType });
+  }
+
   /** Deliver an action. Everything that changes the UI goes through here. */
   private async act(
     app: AppIdentifier,
@@ -376,6 +452,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     args: Record<string, unknown>,
     options?: RequestOptions,
   ): Promise<CuaToolResult> {
+    if (typeof args.pid === "number") await this.makeWay(app, args.pid, name);
     try {
       return await this.call(name, args, options);
     } finally {
@@ -518,6 +595,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       // Keeps the current snapshot's tokens valid.
       request.include_accessibility_tree = false;
     }
+    const readAt = Date.now();
     const result = await this.call("get_window_state", request, options);
     const structured = result.structuredContent ?? {};
     const elements = Array.isArray(structured.elements) ? (structured.elements as CuaElement[]) : [];
@@ -526,6 +604,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     const tree = CuaDriverBackend.renderTree(markdown, elements);
     return {
       snapshotId: typeof structured.snapshot_id === "string" ? structured.snapshot_id : undefined,
+      readAt,
       text: notes === "" ? tree : `${notes}\n${tree}`,
       screenshot: want.screenshot ? screenshotUrl(result) : null,
     };
@@ -614,6 +693,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     const resolved = await this.resolve(args.app);
     const { pid, windowId } = resolved;
     const app = { bundleIdentifier: resolved.bundleId, pid };
+    await this.noticeUser(pid, "getAppState");
     const previous = this.observations.get(args.app);
     const sameWindow = previous?.pid === pid && previous.windowId === windowId ? previous : undefined;
 
@@ -623,7 +703,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       const shot = await this.readWindow({ pid, windowId }, { tree: false, screenshot: true }, options);
       // The screenshot's coordinates belong to this window; a tree of another
       // one stops being what element indexes refer to.
-      this.observations.set(args.app, sameWindow ?? { pid, windowId });
+      this.observations.set(args.app, { ...(sameWindow ?? { pid, windowId }), readAt: shot.readAt });
       return { app, skyshot: { text: "", screenshot: shot.screenshot } };
     }
 
@@ -650,6 +730,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       pid,
       windowId,
       snapshotId: read.snapshotId,
+      readAt: read.readAt,
       // A filtered read shows part of the window, so it is not a baseline.
       tree: filtered ? sameWindow?.tree : read.text,
     });
@@ -704,6 +785,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       clickCount?: number;
       elementIndex?: number;
       mouseButton?: MouseButtonName;
+      key?: string;
       x?: number;
       y?: number;
     },
@@ -711,19 +793,24 @@ export class CuaDriverBackend implements ComputerUseBackend {
   ): Promise<void> {
     const count = args.clickCount ?? 1;
     const button = normalizeButton(args.mouseButton);
+    // Only a window in front sees a held modifier, so the driver brings it there
+    // for the click and puts the user's app back.
+    const held = args.key == null ? {} : { modifier: parseModifiers(args.key), delivery_mode: "foreground" };
     if (!Number.isInteger(count) || count < 1 || count > 3) {
       throw refusal("click", "clickCount must be 1, 2 or 3.", args);
     }
     if (args.elementIndex != null) {
       const target = this.elementTarget(args.app, args.elementIndex);
-      if (count === 1) {
+      // The driver presses an element through accessibility, which has no
+      // keyboard: it accepts a modifier there and drops it without a word.
+      if (args.key == null && count === 1) {
         await this.act(args.app, "click", { ...target, button, ...NO_ACTION_WAIT }, options);
-      } else if (count === 2 && button === "left") {
+      } else if (args.key == null && count === 2 && button === "left") {
         await this.act(args.app, "double_click", { ...target, ...NO_ACTION_WAIT }, options);
       } else {
         throw refusal(
           "click",
-          `Clicking an element ${count} times${button === "left" ? "" : ` with the ${button} button`} is not available. Take a screenshot and click a point instead.`,
+          `Clicking an element${count === 1 ? "" : ` ${count} times`}${button === "left" ? "" : ` with the ${button} button`}${args.key == null ? "" : ` with ${args.key} held`} is not available. Take a screenshot and click a point instead.`,
           args,
         );
       }
@@ -735,7 +822,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     await this.act(
       args.app,
       "click",
-      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...NO_ACTION_WAIT },
+      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...held, ...NO_ACTION_WAIT },
       options,
     );
   }
@@ -779,7 +866,15 @@ export class CuaDriverBackend implements ComputerUseBackend {
     }
   }
 
-  async typeText(args: { app: AppIdentifier; text: string }, options?: RequestOptions): Promise<void> {
+  async typeText(
+    args: { app: AppIdentifier; text: string; elementIndex?: number },
+    options?: RequestOptions,
+  ): Promise<void> {
+    if (args.elementIndex != null) {
+      const target = this.elementTarget(args.app, args.elementIndex);
+      await this.act(args.app, "type_text", { ...target, text: args.text, ...NO_ACTION_WAIT }, options);
+      return;
+    }
     await this.actInFront(args.app, "type_text", { text: args.text, ...NO_ACTION_WAIT }, options);
   }
 
@@ -883,6 +978,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
 
   async killApp(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void> {
     const resolved = await this.resolve(args.app);
+    await this.makeWay(args.app, resolved.pid, "killApp");
     await this.call("kill_app", { pid: resolved.pid }, options);
     // The pid is gone; anything remembered about it would address nothing.
     this.resolutions.delete(args.app);
@@ -1007,7 +1103,7 @@ export function translateDriverMessage(message: string): string {
   if (/element_token.*(?:stale|out of range|unknown)|stale.*element_token/iu.test(message)) {
     return "That element is not in the latest state of the app. Call getAXState() and use an index from what it returns.";
   }
-  if (/No screenshot frame/iu.test(message)) {
+  if (/No screenshot (?:frame|of window)/iu.test(message)) {
     return "Points are in pixels of the latest screenshot of this window, and there is none. Call getScreenshot() first.";
   }
   return message

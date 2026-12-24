@@ -6,15 +6,26 @@ import { RuntimeInjectionUnavailableError, type AgentInput, type InjectOptions, 
 type FinishPart = Extract<RuntimeStreamPart, { type: 'finish' }>
 type ErrorPart = Extract<RuntimeStreamPart, { type: 'error' }>
 
+/** Input for another turn on the same stream, and the messages the stream should mark as read there. */
+export interface QueuedInput {
+  input: AgentInput
+  injected: Array<{ id: string; text: string }>
+}
+
+type FinishReader = (finish: FinishPart | undefined) => QueuedInput | undefined
+
 interface Run {
   stopped: boolean
-  pending: Array<{ input: AgentInput; options?: InjectOptions }>
+  pending: QueuedInput[]
+  /** Works out what goes next once the current turn has ended (see `continueWith`). */
+  continuation?: FinishReader
   settled: Promise<void>
 }
 
 function stop(run: Run): void {
   run.stopped = true
   run.pending = []
+  run.continuation = undefined
 }
 
 /** Compatibility only for protocols without a native followup API (Codex/ACP).
@@ -26,8 +37,31 @@ export class QueuedFollowup {
   accept(input: AgentInput, options?: InjectOptions): InputDeliveryReceipt {
     const run = this.current
     if (!run || run.stopped) throw new RuntimeInjectionUnavailableError('No active execution for followup')
-    run.pending.push({ input, options })
+    run.pending.push({ input, injected: options?.id ? [{ id: options.id, text: inputText(input) }] : [] })
     return { delivery: 'accepted', mode: 'followup', ...(options?.id ? { id: options.id } : {}) }
+  }
+
+  /** Take a queued input back out by its message id; undefined once it has been sent. */
+  withdraw(id: string): QueuedInput | undefined {
+    const pending = this.current?.pending ?? []
+    const index = pending.findIndex(({ injected }) => injected.some((message) => message.id === id))
+    return index === -1 ? undefined : pending.splice(index, 1)[0]
+  }
+
+  /**
+   * Go on with another turn once the current one ends, ahead of anything queued.
+   * `take` runs at that point, so it can see how the turn ended. Returns the undo,
+   * or undefined when nothing is running.
+   */
+  continueWith(take: FinishReader): (() => void) | undefined {
+    const run = this.current
+    if (!run || run.stopped) return undefined
+    run.continuation = take
+    return () => { if (run.continuation === take) run.continuation = undefined }
+  }
+
+  get continuing(): boolean {
+    return !!this.current?.continuation
   }
 
   cancel(): void {
@@ -44,7 +78,7 @@ export class QueuedFollowup {
     const abort = () => stop(run)
     // A provider's automatic continuation must yield to input the caller queued
     // for this run, or to a new run that has replaced it.
-    const canContinue = () => !run.stopped && !run.pending.length
+    const canContinue = () => !run.stopped && !run.pending.length && !run.continuation
     options?.signal?.addEventListener('abort', abort, { once: true })
     let started = false
     let finish: FinishPart | undefined
@@ -78,12 +112,14 @@ export class QueuedFollowup {
             yield part
           }
         } catch (error) {
-          if (!run.pending.length) throw error
+          if (!run.pending.length && !run.continuation) throw error
           deferredError ??= { type: 'error', error }
         }
-        const queued = run.stopped ? undefined : run.pending.shift()
+        const take = run.continuation
+        run.continuation = undefined
+        const queued: QueuedInput | undefined = run.stopped ? undefined : take?.(finish) ?? run.pending.shift()
         next = queued?.input
-        if (queued?.options?.id) yield { type: 'injected-input', id: queued.options.id, text: inputText(queued.input) }
+        for (const message of queued?.injected ?? []) yield { type: 'injected-input', ...message }
       }
       stop(run)
       if (deferredError) yield deferredError

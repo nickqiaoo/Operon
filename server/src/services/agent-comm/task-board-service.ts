@@ -15,6 +15,7 @@ import type { CreatedTaskRef } from '@shared/taskboard/tools'
 import {
   maybeAutoDispatchTask,
   maybeAutoIntegrate,
+  projectOfTask,
 } from '../channel/agent-orchestrator.js'
 import {
   isValidTaskTransition,
@@ -25,22 +26,9 @@ import {
   type TaskWorkspaceMode,
 } from '../../types/task.js'
 import { getChatStorage } from '../ai/state.js'
-import { getProviders } from '../ai/providers.js'
 import { isReviewedTicket } from '../spec/build-run.js'
-import { SpecError, answerSpecQuestions, startSpec } from '../spec/spec-service.js'
-import { dismissSwitchProposal, proposeSwitch, switchSpecSeat } from '../spec/switch.js'
-import { isSpecRole, type SpecSwitch } from '../../types/spec.js'
 import { SPEC_FILES, specDir } from '../spec/files.js'
-import {
-
-  addCoordinatorTicket,
-  escalate,
-  integrationDone,
-  isCoordinatorOf,
-  retryTicket,
-  specStatus,
-  wakeCoordinator,
-} from '../spec/coordinator.js'
+import { taskProjectRules } from '../coordinator/task-rules.js'
 
 /** Where a get_project_task page starts (1-based line) and how many lines it may hold. */
 export interface TaskPageRequest {
@@ -134,27 +122,10 @@ export type TaskBoardStorage = TaskStorageAdapter &
   NotificationStorageAdapter &
   Pick<ScopedChatStorageAdapter, 'getScopedChat'>
 
-/** A switch as the spec tools take it. */
-export interface SwitchToolInput {
-  role: string
-  /** A ticket's task number. */
-  ticket?: number
-  /** A candidate's letter (A, B…). */
-  candidate?: string
-  provider: string
-  model?: string
-}
-
-/** Who acts when the spec's chat does something on the user's word. */
-const USER_IN_CHAT = { type: 'human' as const, id: null, name: 'You (in chat)' }
-
 export class TaskBoardService {
   constructor(
     private readonly storage: TaskBoardStorage,
     private readonly projectId: number,
-    /** Direct workspace chat this session is — where a spec it starts reports
-     *  back. Derived from the session URL, never from a model argument. */
-    private readonly sourceChatId?: number,
   ) {}
 
   private requireTask(number: number): Task {
@@ -214,6 +185,21 @@ export class TaskBoardService {
         lines.push('', '## Spec', `ticket of spec #${parent.number}; design in \`${specDir(parent.number)}/${SPEC_FILES.design}\``)
       }
     }
+    // An ordinary sub-task shares what its parent's description says. A spec's
+    // tickets share design.md instead.
+    const parentTask = detail.parentTaskId != null ? this.storage.taskGet(detail.parentTaskId) : null
+    if (parentTask && parentTask.specStage == null) {
+      lines.push('', `## Parent task #${parentTask.number}: ${parentTask.title}`, parentTask.description || '(none)')
+      if (parentTask.attachments.length > 0) lines.push(imageNote(parentTask.attachments.length))
+      const siblings = this.storage.taskListChildren(parentTask.id).filter((t) => t.id !== detail.id && t.archivedAt == null)
+      if (siblings.length > 0) lines.push('', '## Sibling tasks', ...siblings.map((t) => this.formatRow(t)))
+    }
+    const children = detail.specStage == null ? detail.children.filter((t) => t.archivedAt == null) : []
+    if (children.length > 0) lines.push('', '## Sub-tasks', ...children.map((t) => this.formatRow(t)))
+    const store = getChatStorage()?.coordinators
+    for (const rules of store ? taskProjectRules(store, detail) : []) {
+      lines.push('', `## Project rules (${rules.project})`, rules.text)
+    }
     lines.push('', '## Activity')
     if (detail.activity.length === 0) {
       lines.push('(none)')
@@ -233,14 +219,24 @@ export class TaskBoardService {
   }
 
   /** Adds a todo task at the user's word — from a workspace chat or a channel. */
-  createTask(input: { title: string; description?: string; priority?: TaskPriority }, agentId: number): ToolResult {
+  createTask(
+    input: { title: string; description?: string; priority?: TaskPriority; parent?: number; blockedBy?: number[] },
+    agentId: number,
+  ): ToolResult {
     const title = input.title.trim()
     if (!title) return toolError('The title is empty.')
+    const parent = input.parent != null ? this.requireTask(input.parent) : null
+    if (parent && (parent.parentTaskId != null || parent.specStage != null || parent.archivedAt != null)) {
+      return toolError(`Task #${parent.number} cannot take sub-tasks: the parent has to be an open top-level task.`)
+    }
+    const blockers = (input.blockedBy ?? []).map((number) => this.requireTask(number).id)
     const task = this.storage.taskCreate({
       projectId: this.projectId,
       title,
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
       ...(input.priority != null ? { priority: input.priority } : {}),
+      ...(parent ? { parentTaskId: parent.id } : {}),
+      ...(blockers.length ? { blockedBy: blockers } : {}),
       createdBy: 'agent',
       actorId: agentId,
       actorName: this.agentName(agentId) ?? 'agent',
@@ -259,6 +255,10 @@ export class TaskBoardService {
     const assigneeAgent = this.storage.getAgentByName(assigneeName)
     if (!assigneeAgent) return toolError(`Agent @${assigneeName} not found.`)
     const assigneeAgentId = assigneeAgent.id
+    const project = projectOfTask(task)
+    if (project && task.assignedAgentId !== assigneeAgentId) {
+      return toolError(`Task #${number} belongs to the project "${project}", so a bot can't take it. The user dispatches it to an agent from the board or the project's chat.`)
+    }
     if (task.assignedAgentId != null && task.assignedAgentId !== assigneeAgentId) {
       return toolError(
         `Task #${number} is already assigned to @${this.agentName(task.assignedAgentId)}. Move on.`,
@@ -331,206 +331,6 @@ export class TaskBoardService {
       }).catch((err) => console.error('[TaskBoard] auto-integrate after update failed:', err))
     }
     return `Updated task #${number}.`
-  }
-
-  /**
-   * OperonSpec entry. Only a direct workspace chat can start one: the spec's
-   * design results are delivered back into that conversation, and its provider
-   * is who leads the design.
-   */
-  async startSpec(
-    input: { title: string; brief: string; candidates?: string[] },
-    agentId: number,
-  ): Promise<ToolResult> {
-    if (this.sourceChatId == null) {
-      return toolError('OperonSpec can only be started from a workspace chat — this session has no conversation to report back to.')
-    }
-    const meta = getChatStorage()?.getChatMeta(this.sourceChatId)
-    if (!meta?.providerId) return toolError('Could not start the spec: this chat has no provider recorded yet.')
-    const agent = this.storage.getAgent(agentId)
-    try {
-      const { task, reused } = await startSpec(this.storage, {
-        projectId: this.projectId,
-        chatId: this.sourceChatId,
-        actor: { type: 'agent', id: agentId, name: agent?.name ?? 'Assistant' },
-        title: input.title,
-        brief: input.brief,
-        lead: { providerId: meta.providerId, ...(meta.model ? { modelId: meta.model } : {}) },
-        available: getProviders()
-          .filter((p) => p.available)
-          .map((p) => p.id),
-        candidates: input.candidates,
-      })
-      const ref: CreatedTaskRef = {
-        kind: 'created-task',
-        taskId: task.id,
-        taskNumber: task.number,
-        title: task.title,
-        spec: true,
-      }
-      if (reused) {
-        return {
-          text:
-            `This chat already has an open spec: task #${task.number} (${task.specStage ?? 'unknown stage'}). ` +
-            'Do not start another — continue that one (its result will come back to this chat).',
-          structured: ref,
-        }
-      }
-      const run = this.storage.specRunGet(task.id)
-      const seats = run
-        ? ` Candidates: ${run.config.candidates.map((c) => c.providerId).join(', ')}; judge: ${run.config.judge.providerId}.`
-        : ''
-      return {
-        text:
-          `Started spec task #${task.number} (branch ${task.branchName ?? '?'}).${seats} ` +
-          'The design runs in the background and its result will be delivered to this chat — do not poll or wait. ' +
-          'Tell the user it has started, that they can watch it in the Workflow tab, and stop here.',
-        structured: ref,
-      }
-    } catch (e) {
-      return toolError(`Could not start the spec: ${e instanceof Error ? e.message : String(e)}`)
-    }
-  }
-
-  /** Hand the user's answers to a spec waiting on them; the design run continues. */
-  async answerSpecQuestions(taskNumber: number, answers: string): Promise<string | ToolResult> {
-    try {
-      const task = this.requireTask(taskNumber)
-      await answerSpecQuestions(this.storage, task.id, answers)
-      return `Answers saved on spec #${task.number}; the design continues in the background and its result will come back to this chat.`
-    } catch (e) {
-      if (e instanceof SpecError || e instanceof Error) return toolError(e.message)
-      throw e
-    }
-  }
-
-  // ---- OperonSpec coordinator ----
-
-  /** The spec behind a task number, when `agentId` is its coordinator; otherwise a refusal to hand back. */
-  private coordinatedSpec(number: number, agentId: number): Task | ToolResult {
-    const spec = this.requireTask(number)
-    if (!this.storage.specRunGet(spec.id)) return toolError(`#${number} is not a spec.`)
-    if (!isCoordinatorOf(this.storage, spec, agentId)) {
-      return toolError(`Only spec #${number}'s coordinator can do this. Comment on the spec instead.`)
-    }
-    return spec
-  }
-
-  private async asCoordinator(number: number, agentId: number, fn: (spec: Task) => Promise<string> | string): Promise<string | ToolResult> {
-    const spec = this.coordinatedSpec(number, agentId)
-    if ('text' in spec) return spec
-    try {
-      return await fn(spec)
-    } catch (e) {
-      if (e instanceof SpecError || e instanceof Error) return toolError(e.message)
-      throw e
-    }
-  }
-
-  /** Readable by anyone: where a spec and its tickets stand. */
-  async specStatus(number: number): Promise<string | ToolResult> {
-    try {
-      return await specStatus(this.storage, this.requireTask(number))
-    } catch (e) {
-      if (e instanceof Error) return toolError(e.message)
-      throw e
-    }
-  }
-
-  specRetryTicket(number: number, input: { ticket: number; instructions: string; ruling?: string }, agentId: number) {
-    return this.asCoordinator(number, agentId, (spec) => retryTicket(this.storage, spec, input, this.agentName(agentId) ?? 'Spec coordinator'))
-  }
-
-  specAddTicket(
-    number: number,
-    input: { title: string; delivers: string; acceptance: string[]; blockedBy?: number[] },
-    agentId: number,
-  ) {
-    return this.asCoordinator(number, agentId, (spec) => addCoordinatorTicket(this.storage, spec, input))
-  }
-
-  specEscalate(number: number, message: string, agentId: number, ticket?: number) {
-    return this.asCoordinator(number, agentId, (spec) =>
-      escalate(this.storage, spec, message, this.agentName(agentId) ?? 'Spec coordinator', ticket),
-    )
-  }
-
-  specIntegrationDone(number: number, summary: string, agentId: number) {
-    return this.asCoordinator(number, agentId, (spec) => integrationDone(this.storage, spec, summary))
-  }
-
-  specProposeSwitch(number: number, input: SwitchToolInput, reason: string, agentId: number) {
-    return this.asCoordinator(number, agentId, (spec) =>
-      proposeSwitch(this.storage, spec, this.toSwitch(spec, input), reason, this.agentName(agentId) ?? 'Spec coordinator'),
-    )
-  }
-
-  // ---- OperonSpec, from the chat it was started from ----
-
-  /**
-   * Run `fn` for the spec behind a task number when this session is the chat
-   * that spec was started from — where the user talks to it, so what is asked
-   * here is the user's say-so. Anyone else gets a refusal.
-   */
-  private async asSpecChat(number: number, fn: (spec: Task) => Promise<string> | string): Promise<string | ToolResult> {
-    try {
-      const spec = this.requireTask(number)
-      if (!this.storage.specRunGet(spec.id)) return toolError(`#${number} is not a spec.`)
-      if (this.sourceChatId == null || spec.sourceChatId !== this.sourceChatId) {
-        return toolError(`Only the chat spec #${number} was started from can do this: it is where the user decides.`)
-      }
-      return await fn(spec)
-    } catch (e) {
-      if (e instanceof SpecError || e instanceof Error) return toolError(e.message)
-      throw e
-    }
-  }
-
-  specSwitchAgent(number: number, input: SwitchToolInput) {
-    return this.asSpecChat(number, (spec) => switchSpecSeat(this.storage, spec.id, this.toSwitch(spec, input), USER_IN_CHAT))
-  }
-
-  specDeclineSwitch(number: number, note?: string) {
-    return this.asSpecChat(number, async (spec) => {
-      await dismissSwitchProposal(this.storage, spec.id, USER_IN_CHAT, note)
-      return `Turned the switch down; the coordinator of #${number} has been told.`
-    })
-  }
-
-  specMessageCoordinator(number: number, message: string) {
-    return this.asSpecChat(number, async (spec) => {
-      const body = message.trim()
-      if (!body) throw new SpecError('The message is empty')
-      this.storage.taskAppendActivity(spec.id, { kind: 'comment', actorType: 'human', actorName: USER_IN_CHAT.name, body })
-      broadcastTask(this.storage, spec.id)
-      const woke = await wakeCoordinator(
-        this.storage,
-        spec,
-        `[The user, from the chat spec #${number} was started from]: ${body}\n` +
-          `Act on it; if you need them again, use spec_propose_switch or spec_escalate — that reaches them in that chat.`,
-      )
-      if (!woke) throw new SpecError(`The coordinator of #${number} could not be woken`)
-      return `Passed to the coordinator of #${number}; it works on it in the background and comes back here if it needs the user.`
-    })
-  }
-
-  /** A switch as the tools name it (ticket by number, candidate by letter), as the spec names it. */
-  private toSwitch(spec: Task, input: SwitchToolInput): SpecSwitch {
-    if (!isSpecRole(input.role)) throw new SpecError(`"${input.role}" is not a spec role`)
-    let ticketKey: string | undefined
-    if (input.ticket != null) {
-      const ticket = this.storage.taskGetByNumber(this.projectId, input.ticket)
-      ticketKey = ticket ? this.storage.specRunGet(spec.id)?.build.find((b) => b.taskId === ticket.id)?.key : undefined
-      if (!ticketKey) throw new SpecError(`#${input.ticket} is not a ticket of spec #${spec.number}`)
-    }
-    const letter = input.candidate?.trim().toUpperCase()
-    const index = letter ? (/^\d+$/.test(letter) ? Number(letter) - 1 : letter.charCodeAt(0) - 65) : undefined
-    return {
-      role: input.role,
-      ...(index != null ? { index } : {}),
-      ...(ticketKey ? { ticketKey } : {}),
-      to: { providerId: input.provider.trim(), ...(input.model?.trim() ? { modelId: input.model.trim() } : {}) },
-    }
   }
 
   proposeSubtasks(number: number, items: ProposedItemInput[], agentId: number): string | ToolResult {

@@ -129,6 +129,14 @@ export interface BrowserUseDownloadChange {
   url: string;
 }
 
+export interface DownloadGrantOptions {
+  /** `url` is the page, or the origin of the page, the download starts from,
+   *  rather than the file: what a click will fetch is not known beforehand. */
+  fromPage?: boolean;
+  /** How long the grant waits for the download to start. */
+  timeoutMs?: number;
+}
+
 export interface CdpDriver {
   /** Attach the debugger to a tab (on Electron, `webContents.debugger.attach()`). */
   attach(tabId: number): Promise<void>;
@@ -149,6 +157,8 @@ export interface CdpDriver {
   onCdpEvent?(cb: (evt: CdpEvent) => void): () => void;
   /** Electron download lifecycle -> wire notification `onDownloadChange`. */
   onDownloadChange?(cb: (change: BrowserUseDownloadChange) => void): () => void;
+  /** A page opened another tab, by a link or `window.open`. */
+  onTabOpened?(cb: (tab: { tabId: number; openerTabId: number }) => void): () => void;
   /**
    * Send one CDP command (on Electron, `webContents.debugger.sendCommand()`).
    *
@@ -178,7 +188,7 @@ export interface CdpDriver {
   /** Browser Use cursor overlay. `null` removes it when control is released. */
   setCursor?(tabId: number, cursor: BrowserUseCursor | null): Promise<void>;
   /** One-shot grant consumed by Electron's next matching `will-download`. */
-  allowDownload?(tabId: number, url: string, sessionId: string, fromPage?: boolean): Promise<void>;
+  allowDownload?(tabId: number, url: string, sessionId: string, options?: DownloadGrantOptions): Promise<void>;
   /** Browser-level capabilities exposed by getInfo(). */
   setVisible?(tabId: number, visible: boolean): Promise<void>;
   isVisible?(tabId: number): Promise<boolean>;
@@ -308,6 +318,7 @@ export class IabBackend {
   /** Unsubscribe function for the driver's event subscription; called on close. */
   private unsubscribeCdpEvents: (() => void) | null = null;
   private unsubscribeDownloadChanges: (() => void) | null = null;
+  private unsubscribeTabsOpened: (() => void) | null = null;
   private readonly id: string;
   private socketPath = "";
 
@@ -325,6 +336,8 @@ export class IabBackend {
    * can share one browser without fighting over it.
    */
   private readonly leases = new Map<string, Map<number, LeasedTab>>();
+  /** The turn each session last used the browser in; see `turnEnded`. */
+  private readonly turnBySession = new Map<string, string>();
   /** sessionId -> session name, used as the heading when tabs are grouped. */
   private readonly sessionNames = new Map<string, string>();
   /** targetId -> flattened CDP sessionId, partitioned by top-level tab. */
@@ -411,6 +424,7 @@ export class IabBackend {
     // cleanup below, so a late `active: false` cannot park a tab that a new
     // kernel has just reclaimed and set active.
     this.leases.delete(sessionId);
+    this.turnBySession.delete(sessionId);
     this.sessionNames.delete(sessionId);
     this.pendingVisibleSessions.delete(sessionId);
     this.pendingViewportBySession.delete(sessionId);
@@ -532,6 +546,8 @@ export class IabBackend {
             }
           : {
               "BrowserUser.claimTab": true,
+              "Tab.markDeliverable": true,
+              "Tab.markHandoff": true,
               "Tabs.content": true,
               "Tabs.finalize": true,
             },
@@ -941,6 +957,7 @@ export class IabBackend {
         const sessionId = reqSession(p);
         const { keep } = (p ?? {}) as { keep?: unknown };
         if (!Array.isArray(keep)) throw new Error("finalizeTabs requires a keep array");
+        const turnId = reqOptionalString(p, "turn_id");
         const keepMap = parseKeep(keep);
         const lease = this.leaseOf(sessionId);
         const retained = new Map<number, LeasedTab>();
@@ -952,9 +969,11 @@ export class IabBackend {
             this.forgetTargetSessionsForTab(tabId);
             await driver.setCursor?.(tabId, null).catch(() => {});
             await driver.setBrowserUseActive?.(tabId, false).catch(() => {});
-            const marked = keepMap.get(tabId) ?? held.status;
+            const marked = keepMap.get(tabId) ?? (held.markTurnId === turnId ? held.status : undefined);
             if (marked === "handoff" && held.origin === "agent") {
-              retained.set(tabId, { origin: "agent" });
+              // Marked for the turn that finalized it, or the end of that turn
+              // would close what was just kept.
+              retained.set(tabId, { origin: "agent", status: "handoff", markTurnId: turnId });
               return;
             }
             if (marked === "handoff" || marked === "deliverable" || held.origin !== "agent") {
@@ -1004,8 +1023,11 @@ export class IabBackend {
         if (driver.allowDownload == null) {
           throw new Error("Downloads are not supported by this in-app browser");
         }
-        if ((p as { fromPage?: unknown }).fromPage === true) await driver.allowDownload(tabId, url, sessionId, true);
-        else await driver.allowDownload(tabId, url, sessionId);
+        const { fromPage, timeoutMs } = p as { fromPage?: unknown; timeoutMs?: unknown };
+        await driver.allowDownload(tabId, url, sessionId, {
+          fromPage: fromPage === true,
+          ...(typeof timeoutMs === "number" && timeoutMs > 0 ? { timeoutMs } : {}),
+        });
         return null;
       },
 
@@ -1059,9 +1081,18 @@ export class IabBackend {
         throw new Error(`Operon in-app browser does not support command "${type}".`);
       },
 
+      /**
+       * The host reports that a turn is over: close what the agent opened and did
+       * not mark, release the rest. Ignored unless this is the turn the session
+       * last used the browser in. A turn that never touched the browser leaves a
+       * handed-off page alone, and an end that arrives after the next turn has
+       * begun does not close the tabs that turn is using.
+       */
       turnEnded: async (p) => {
         const sessionId = reqSession(p);
         const turnId = reqNonEmptyString(p, "turn_id", "turnEnded");
+        if (this.turnBySession.get(sessionId) !== turnId) return null;
+        this.turnBySession.delete(sessionId);
         const lease = this.leases.get(sessionId);
         if (lease == null) return null;
         const retained = new Map<number, LeasedTab>();
@@ -1108,8 +1139,12 @@ export class IabBackend {
     const wrapped: Record<string, RpcHandler> = {};
     for (const [name, fn] of Object.entries(inner)) {
       wrapped[name] = (params: unknown) => {
-        const sid = (params as { session_id?: unknown } | undefined)?.session_id;
-        if (typeof sid === "string") entryOf().sessionId = sid;
+        const { session_id: sid, turn_id: turn } = (params ?? {}) as { session_id?: unknown; turn_id?: unknown };
+        if (typeof sid === "string") {
+          entryOf().sessionId = sid;
+          // Discovery asks every backend who it is, which is not using it.
+          if (typeof turn === "string" && name !== "turnEnded" && name !== "getInfo") this.turnBySession.set(sid, turn);
+        }
         return fn(params);
       };
     }
@@ -1168,6 +1203,21 @@ export class IabBackend {
     }
   }
 
+  /**
+   * A tab opened by a page that an agent is using is part of the agent's work: it
+   * can go on there without claiming it, and the tab goes the way of its opener when
+   * the turn ends. Between turns a click is the user's, and so is the tab.
+   */
+  private leaseOpenedTab({ tabId, openerTabId }: { tabId: number; openerTabId: number }): void {
+    for (const [sessionId, lease] of this.leases) {
+      const opener = lease.get(openerTabId);
+      if (opener == null || !this.turnBySession.has(sessionId)) continue;
+      lease.set(tabId, { origin: opener.origin });
+      this.opts.driver.setBrowserUseActive?.(tabId, true).catch(() => {});
+      return;
+    }
+  }
+
   private broadcastDownloadChange(change: BrowserUseDownloadChange): void {
     for (const entry of this.peers.values()) {
       if (entry.sessionId !== change.session_id) continue;
@@ -1195,6 +1245,7 @@ export class IabBackend {
       this.opts.driver.onCdpEvent?.((evt) => this.broadcastCdpEvent(evt)) ?? null;
     this.unsubscribeDownloadChanges =
       this.opts.driver.onDownloadChange?.((change) => this.broadcastDownloadChange(change)) ?? null;
+    this.unsubscribeTabsOpened = this.opts.driver.onTabOpened?.((tab) => this.leaseOpenedTab(tab)) ?? null;
 
     const server = net.createServer((socket) => {
       // Code-signature peer verification. Off by default and enforced only in
@@ -1245,6 +1296,8 @@ export class IabBackend {
     this.unsubscribeCdpEvents = null;
     this.unsubscribeDownloadChanges?.();
     this.unsubscribeDownloadChanges = null;
+    this.unsubscribeTabsOpened?.();
+    this.unsubscribeTabsOpened = null;
     for (const s of this.sockets) s.destroy();
     this.sockets.clear();
     this.peers.clear();

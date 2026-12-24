@@ -1,10 +1,10 @@
-import { isSilentBotReply } from './bot-prompts.js'
 import { extractAssistantText } from '../ai/message-utils.js'
 import type { UIMessage } from 'ai'
 import type { CoordinatorStore } from '../../storage/coordinators.js'
 import type { ReportSource } from '../../storage/coordinator-wakes.js'
 import type { CoordinatorInbox, Delivery } from './inbox.js'
 import type { CoordinatorProfile } from './runtime.js'
+import { silentPeerTurn } from './thread-peers.js'
 
 /**
  * The coordinator's part of one chat turn, in the order chat-flow calls it:
@@ -78,10 +78,9 @@ export function checkCoordinatorSend(store: CoordinatorStore | undefined, inbox:
   }
 }
 
-export function silentReport(delivery: Delivery | undefined, message: UIMessage, bot = false) {
-  if (!delivery?.background) return false
-  const text = extractAssistantText(message)
-  return !text || (bot && isSilentBotReply(text))
+/** A report turn that told the user nothing. It is settled without a message. */
+export function silentReport(delivery: Delivery | undefined, message: UIMessage) {
+  return !!delivery?.background && !extractAssistantText(message)
 }
 
 /** What a reply that relayed reports records about them. */
@@ -106,13 +105,19 @@ export function settleCoordinatorTurn(inbox: CoordinatorInbox | undefined, repor
   message: UIMessage
   cancelled: boolean
   error?: string
+  /** What started the turn. */
+  prompt?: UIMessage
 }) {
   const { delivery, reportSource } = reports
   if (delivery) {
     if (outcome.cancelled || outcome.error) inbox?.unfinished(delivery, outcome.cancelled ? 'cancelled' : 'failed')
     else inbox?.settle(delivery, 'done')
   }
-  if (reportSource && !outcome.cancelled) inbox?.record(reportSource, outcome.requestId, outcome.message, outcome.error)
+  if (reportSource && !outcome.cancelled) {
+    // Answering another thread is between the two of them; the project chat hears about work.
+    const quiet = silentPeerTurn({ status: outcome.error ? 'failed' : 'completed', prompt: outcome.prompt, message: outcome.message })
+    inbox?.record(reportSource, outcome.requestId, outcome.message, outcome.error, quiet)
+  }
 }
 
 /** Only a claim still open at the very end (the final save failed) reaches this. */

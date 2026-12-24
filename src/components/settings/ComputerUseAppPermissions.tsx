@@ -296,7 +296,7 @@ export function ComputerUseAppPermissions() {
                             <p className="text-xs text-muted-foreground">
                                 <FormattedMessage
                                     id="settings.computerUse.apps.conversations"
-                                    defaultMessage="{count, plural, one {# open conversation has} other {# open conversations have}} apps allowed for that conversation only."
+                                    defaultMessage="{count, plural, one {# conversation has} other {# conversations have}} apps allowed for that conversation only."
                                     values={{ count: data.conversationsWithApprovals }}
                                 />
                             </p>

@@ -34,7 +34,7 @@ describe('runAgentTurn host approval bridge', () => {
           toolCallId: 'outer-tool-call',
           toolName: 'use_tool',
           input: {
-            tool_name: 'operonrepl__js',
+            tool_name: 'operon_cua_repl__js',
             tool_input: { source: 'await chrome.goto("https://example.com")' },
           },
           dynamic: true,

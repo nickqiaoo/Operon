@@ -5,6 +5,7 @@ import { parseSteerNotice } from './SteerNoticeMessage';
 import { isSpecWorkflowResult, isWorkflowResultMessage, parseSpecNotice } from './WorkflowResultMessage';
 import { extractPeerMessage } from '../utils/chatMetadata';
 import { isSteerUserMessage } from './steer-message';
+import { threadMessageOf } from '@shared/thread-message';
 
 /**
  * A user-role message nobody typed: a background task settling, a Monitor event,
@@ -26,7 +27,7 @@ export function automatedTrigger(message: UIMessage): AutomatedTrigger | undefin
   if (message.role !== 'user' || isSteerUserMessage(message)) return undefined;
   // A teammate's message is a bubble, not a step line: no icon for the rail to hang
   // from, and it reads as one side of a conversation rather than an event.
-  if (extractPeerMessage(message)) return 'silent';
+  if (extractPeerMessage(message) || threadMessageOf(message)) return 'silent';
 
   const texts: string[] = [];
   for (const part of message.parts ?? []) {

@@ -328,7 +328,7 @@ function TableField({ schema, value, path, issues, onChange }: FieldProps) {
             value={newKey}
             onChange={(e) => setNewKey(e.target.value)}
             placeholder={intl.formatMessage({ id: "settings.extensionSettings.newKey", defaultMessage: "New key" })}
-            className={cn("h-8 w-56 border-border/50 font-mono text-xs", keyProblem && "border-destructive/60")}
+            className={cn("h-8 w-56 font-mono", keyProblem && "border-destructive")}
             onKeyDown={(e) => {
               if (e.key === "Enter") add()
             }}
@@ -413,14 +413,14 @@ const UNSET = "__unset__"
 
 function LeafField({ schema, value, onChange, invalid }: FieldProps & { invalid: boolean }) {
   const intl = useIntl()
-  const inputClass = cn("h-8 border-border/50 text-xs", invalid && "border-destructive/60")
+  const inputClass = cn("h-8", invalid && "border-destructive")
   if (schema.format === "model") return <ModelField value={typeof value === "string" ? value : ""} onChange={onChange} />
   if (schema.format === "permission-mode") return <PermissionModeField value={typeof value === "string" ? value : undefined} onChange={onChange} invalid={invalid} />
   if (schema.enum) {
     const current = value === undefined ? UNSET : JSON.stringify(value)
     return (
       <Select value={current} onValueChange={(next) => onChange(next === UNSET ? undefined : JSON.parse(next))}>
-        <SelectTrigger className={cn("w-full max-w-[280px] bg-background/80", inputClass)}>
+        <SelectTrigger className={cn("w-full max-w-[280px]", inputClass)}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -461,7 +461,7 @@ function LeafField({ schema, value, onChange, invalid }: FieldProps & { invalid:
           <Textarea
             value={typeof value === "string" ? value : ""}
             maxLength={schema.maxLength}
-            className={cn("min-h-[72px] border-border/50 text-xs", invalid && "border-destructive/60")}
+            className={cn("min-h-[72px]", invalid && "border-destructive")}
             onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value)}
           />
         )
@@ -499,7 +499,7 @@ function PermissionModeField({ value, onChange, invalid }: { value: string | und
   const modes = data?.modes?.length ? data.modes : FALLBACK_MODES.map((id) => ({ id, name: id }))
   return (
     <Select value={value ?? UNSET} onValueChange={(next) => onChange(next === UNSET ? undefined : next)}>
-      <SelectTrigger className={cn("h-8 w-full max-w-[240px] border-border/50 bg-background/80 text-xs", invalid && "border-destructive/60")}>
+      <SelectTrigger className={cn("h-8 w-full max-w-[240px]", invalid && "border-destructive")}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

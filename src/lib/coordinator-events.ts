@@ -97,7 +97,9 @@ export function applyCoordinatorChange(change: CoordinatorChange): void {
       void queryClient.invalidateQueries({ queryKey: [...ALL, "schedules", change.coordinatorChatId] })
       return
     case "memory-changed":
+      // The agent's folder: its notes, and a project's rules.
       void queryClient.invalidateQueries({ queryKey: [...ALL, "memory", change.coordinatorChatId] })
+      void queryClient.invalidateQueries({ queryKey: [...ALL, "rules", change.coordinatorChatId] })
       return
     case "work-changed":
       workChanged(change.coordinatorChatId)

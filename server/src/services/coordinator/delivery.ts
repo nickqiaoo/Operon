@@ -3,7 +3,8 @@ import { canMergePull, type ThreadDelivery, type ThreadPull, type PullAction } f
 import { CoordinatorError, type CoordinatorStore } from '../../storage/coordinators.js'
 import { getChatTurnStream } from '../ai/chat-turn-lifecycle.js'
 import { readProjectPull, mergeProjectPull, projectPullDiff } from '../integrations/gh-cli.js'
-import { CheckpointStore, RewindService } from '../rewind/index.js'
+import { getTurnFiles } from '../ai/rewind.js'
+import { CheckpointStore } from '../rewind/index.js'
 
 export function extractDelivery(message: UIMessage) {
   const urls = new Set<string>()
@@ -113,7 +114,7 @@ function storePulls(store: CoordinatorStore, linkId: string, parent: number | un
 export async function recordChanges(store: CoordinatorStore, linkId: string, chatId: number, turn: string, cwd: string, messageUid: string) {
   const cp = CheckpointStore.get(chatId, messageUid)
   if (!cp?.endSnapshotId || cp.snapshotId === cp.endSnapshotId) return
-  const files = await RewindService.changedFilesBetween(cwd, cp.snapshotId, cp.endSnapshotId)
+  const files = await getTurnFiles(chatId, cwd, messageUid)
   if (!files.length) return
   const data = load(store, linkId)
   if (data.turn !== turn) return

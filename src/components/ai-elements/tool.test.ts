@@ -28,6 +28,12 @@ describe("normalizeToolOutputBlocks", () => {
     ]);
   });
 
+  it("looks inside the call Codex wraps an MCP result in", () => {
+    const result = { content: [{ type: "text", text: "Done" }], structuredContent: null };
+    expect(normalizeToolOutputBlocks({ server: "operon_cua_repl", tool: "js", status: "completed", result }))
+      .toEqual([{ kind: "text", text: "Done" }]);
+  });
+
   it("leaves ordinary JSON arrays to the existing JSON renderer", () => {
     expect(normalizeToolOutputBlocks([{ id: 1 }, { id: 2 }])).toBeUndefined();
   });

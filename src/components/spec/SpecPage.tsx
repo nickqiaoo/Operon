@@ -126,7 +126,7 @@ export function SpecPage({ target, onOpenWorkspace, onFocusWorkspace, onFocusCha
               const entry = sessions.find((item) => item.chat.chatId === Number(value))
               if (entry) openSession(entry.chat)
             }}>
-              <SelectTrigger size="sm" aria-label="Spec session" className="h-7 min-w-0 flex-1 border-transparent bg-transparent px-2 text-xs shadow-none @min-[681px]/spec:hidden">
+              <SelectTrigger size="sm" aria-label="Spec session" variant="ghost" className="h-7 min-w-0 flex-1 px-2 text-xs @min-[681px]/spec:hidden">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -174,7 +174,7 @@ function SpecChanges({ taskId, workspaces, onOpenWorkspace }: {
       <div className="flex shrink-0 items-center gap-2 border-b border-border/40 px-4 py-2">
         <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
         <Select value={String(workspace.id)} onValueChange={(value) => setSelectedId(Number(value))}>
-          <SelectTrigger size="sm" aria-label="Spec workspace" className="h-7 min-w-0 flex-1 border-transparent bg-transparent px-2 text-xs shadow-none">
+          <SelectTrigger size="sm" aria-label="Spec workspace" variant="ghost" className="h-7 min-w-0 flex-1 px-2 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

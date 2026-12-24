@@ -5,13 +5,16 @@ import { withTaskExecution } from '../services/task-execution.js'
 import { subscribeWorkflowEvents } from '../services/workflow/hub.js'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { ScopedChatStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
+import type { ChatStorageAdapter, ScopedChatStorageAdapter, ChannelStorageAdapter, NotificationStorageAdapter, ProjectStorageAdapter, TaskStorageAdapter } from '../storage/interface.js'
 import {
   dispatchProjectTask,
   wakeTaskChat,
+  ProjectTaskError,
   TaskBlockedError,
   SpecDesignChangedError,
 } from '../services/channel/agent-orchestrator.js'
+import { CoordinatorError } from '../storage/coordinators.js'
+import { dispatchTaskConversation } from '../services/task-conversation.js'
 import { broadcastTask } from '../services/task-events.js'
 import { onTaskEvent } from '../services/channel-bus.js'
 import { commentOnTaskAsHuman, updateTaskAsHuman } from '../services/task-human-actions.js'
@@ -69,10 +72,11 @@ export function taskRoutes(
     NotificationStorageAdapter &
     ChannelStorageAdapter &
     Pick<ScopedChatStorageAdapter, 'getChatScope'> &
-    Pick<ProjectStorageAdapter, 'getProject'> & Partial<SpecChatStorage>,
+    Pick<ProjectStorageAdapter, 'getProject'> & Partial<SpecChatStorage> & Partial<Pick<ChatStorageAdapter, 'coordinators'>>,
 ) {
   function detailForBoard(id: number) {
-    const task = withTaskExecution(storage, storage.taskDetail(id))
+    const detail = storage.taskDetail(id)
+    const task = withTaskExecution(storage, detail && { ...detail, children: detail.children.map(child => withTaskExecution(storage, child)) })
     if (task?.sourceChatId == null || task.specStage != null || !storage.getWorkspace) return task
     const sourceChat = specChatRef({
       getWorkspace: workspaceId => storage.getWorkspace!(workspaceId),
@@ -196,6 +200,8 @@ export function taskRoutes(
   router.get('/by-chat/:chatId', (c) => {
     const chatId = parseInt(c.req.param('chatId'), 10)
     if (!Number.isFinite(chatId)) return c.json({ error: 'Invalid chatId' }, 400)
+    const conversation = storage.taskGetByConversation(chatId)
+    if (conversation) return c.json({ task: conversation })
     const binding = storage.getChatScope(chatId)
     const taskId = binding?.scopeKind === 'task' && binding.closedAt == null ? parseInt(binding.scopeKey, 10) : NaN
     return c.json({ task: Number.isFinite(taskId) ? storage.taskGet(taskId) : null })
@@ -251,8 +257,26 @@ export function taskRoutes(
     const id = parseInt(c.req.param('id'), 10)
     const task = storage.taskGet(id)
     if (!task) return c.json({ error: 'Not found' }, 404)
-    type DispatchBody = { assignedAgentId?: number; workspaceMode?: unknown; workspaceId?: unknown }
+    type DispatchBody = { assignedAgentId?: number; workspaceMode?: unknown; workspaceId?: unknown; providerId?: unknown; model?: unknown; effort?: unknown; modeId?: unknown; logicalProjectId?: unknown }
     const body = await c.req.json<DispatchBody>().catch(() => ({}) as DispatchBody)
+    const { providerId, model, effort, modeId } = body
+    if (typeof providerId === 'string' && providerId) {
+      if (typeof model !== 'string' || !model) return c.json({ error: 'Choose a model' }, 400)
+      try {
+        await dispatchTaskConversation(id, {
+          providerId, model, effort: typeof effort === 'string' && effort ? effort : undefined,
+          modeId: typeof modeId === 'string' && modeId ? modeId : undefined,
+          workspaceMode: parseWorkspaceMode(body.workspaceMode),
+          workspaceId: typeof body.workspaceId === 'number' ? body.workspaceId : undefined,
+          logicalProjectId: typeof body.logicalProjectId === 'string' ? body.logicalProjectId : undefined,
+        })
+      } catch (e) {
+        if (e instanceof CoordinatorError) return c.json({ error: e.message, code: e.code }, e.status)
+        if (e instanceof TaskBlockedError) return c.json({ error: e.message }, 409)
+        return c.json({ error: e instanceof Error ? e.message : 'dispatch failed' }, 500)
+      }
+      return c.json({ task: detailForBoard(id) })
+    }
     const agentId = body.assignedAgentId ?? task.assignedAgentId
     if (!agentId) {
       return c.json({ error: 'assignedAgentId required — task is unassigned' }, 400)
@@ -262,7 +286,7 @@ export function taskRoutes(
     try {
       await dispatchProjectTask(id, agentId, undefined, { workspaceMode, workspaceId })
     } catch (e) {
-      if (e instanceof TaskBlockedError || e instanceof SpecDesignChangedError) return c.json({ error: e.message }, 409)
+      if (e instanceof TaskBlockedError || e instanceof SpecDesignChangedError || e instanceof ProjectTaskError) return c.json({ error: e.message }, 409)
       return c.json({ error: e instanceof Error ? e.message : 'dispatch failed' }, 500)
     }
     return c.json({ task: detailForBoard(id) })

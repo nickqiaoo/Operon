@@ -282,7 +282,7 @@ function LocalDirectoryDialog({ open, onClose, onAttach }: { open: boolean; onCl
             spellCheck={false}
             autoCapitalize="none"
             aria-label={t(messages.directoryTitle)}
-            className="h-8 border-border/50 font-mono text-xs dark:border-border/35"
+            className="h-8 font-mono"
           />
           <DialogFooter>
             <Button type="button" size="sm" variant="ghost" className="h-8" onClick={onClose}>{t(messages.cancel)}</Button>

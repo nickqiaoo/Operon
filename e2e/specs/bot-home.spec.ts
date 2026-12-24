@@ -194,7 +194,7 @@ test.describe('Bot home and sidebar', () => {
     const header = details.locator('header')
     await expect(header.getByRole('button', { name: 'Edit bot' })).toBeVisible()
     await expect(header.getByRole('button', { name: 'Unpin from sidebar' })).toBeVisible()
-    for (const name of ['Projects', 'Channels', 'Assigned work']) {
+    for (const name of ['Channels', 'Assigned work']) {
       await expect(details.getByRole('region', { name })).toBeVisible()
     }
     await details.getByRole('button', { name: /Soul/ }).click()

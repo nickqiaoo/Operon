@@ -97,7 +97,7 @@ describe('Operon injected input receipts', () => {
       }],
     })
     try {
-      const native = await harness.createSession()
+      const native = await harness.sessions.create()
       const session = new OperonRuntimeSession(native, 'test', 'yolo')
       handle.setResponses([
         fauxAssistantMessage([fauxText('Before'), fauxToolCall('WaitForSteer', {})], { stopReason: 'toolUse' }),
@@ -216,6 +216,142 @@ describe('Operon injected input receipts', () => {
   })
 })
 
+/** A real harness whose first answer calls a tool that runs until it is released or cancelled. */
+async function waitingTool() {
+  const workDir = await mkdtemp(join(tmpdir(), 'operon-steer-control-'))
+  const handle = fauxProvider(), runtime = createModelManager({ builtins: false })
+  runtime.models.setProvider(handle.provider)
+  const started = deferred(), release = deferred()
+  const harness = createHarness({
+    config: { defaults: { model: `${handle.provider.id}/${handle.getModel().id}`, permission: { mode: 'yolo' } }, workDir },
+    modelManager: runtime,
+    extensions: [{
+      id: 'steer-control-test',
+      session(api) {
+        api.registerTool({
+          name: 'Wait', description: 'Wait', parameters: { type: 'object', properties: {} },
+          execute: async (_args, context) => {
+            started.resolve()
+            await Promise.race([release.promise, new Promise((resolve) => context.signal?.addEventListener('abort', resolve))])
+            return 'tool done'
+          },
+        })
+      },
+    }],
+  })
+  const native = await harness.sessions.create()
+  const session = new OperonRuntimeSession(native, 'test', 'yolo')
+  const requests: string[] = []
+  handle.setResponses([
+    fauxAssistantMessage([fauxText('Before'), fauxToolCall('Wait', {})], { stopReason: 'toolUse' }),
+    (context) => {
+      requests.push(JSON.stringify(context.messages))
+      return fauxAssistantMessage('After', { stopReason: 'stop' })
+    },
+  ])
+  const parts: RuntimeStreamPart[] = []
+  let reply: UIMessage | undefined
+  async function* stream() {
+    for await (const part of session.send('go')) { parts.push(part); yield part }
+  }
+  const done = (async () => {
+    for await (const message of readUIMessageStream({ stream: toUIMessageStream(stream(), { messageId: 'reply' }), terminateOnError: true })) reply = message
+  })()
+  await started.promise
+  const close = async () => {
+    release.resolve()
+    await harness.close()
+    await rm(workDir, { recursive: true, force: true })
+  }
+  return { native, session, requests, parts, done, release, close, reply: () => reply }
+}
+
+describe('Operon steers that are still waiting', () => {
+  it('interrupts the running step and goes on in the same reply with everything unread', async () => {
+    const h = await waitingTool()
+    try {
+      await h.session.steer('First', { id: 'client-1' })
+      await h.session.steer('Second', { id: 'client-2' })
+      expect(await h.session.sendSteerNow('client-1')).toBe(true)
+      await h.done
+
+      expect(h.requests).toHaveLength(1)
+      expect(h.requests[0]).toContain('First\\n\\nSecond')
+      expect(markers(h.parts)).toEqual([
+        { type: 'injected-input', id: 'client-1', text: 'First' },
+        { type: 'injected-input', id: 'client-2', text: 'Second' },
+      ])
+      expect(h.parts.filter((part) => part.type === 'finish')).toHaveLength(1)
+      expect(h.parts.filter((part) => part.type === 'error' || part.type === 'abort')).toEqual([])
+      const saved = h.reply()!.parts
+      expect(saved.find((part) => part.type === 'dynamic-tool')).toMatchObject({ state: expect.stringMatching(/^output-/) })
+      expect(saved.at(-1)).toMatchObject({ type: 'text', text: 'After' })
+      expect(await h.session.sendSteerNow('client-1')).toBe(false)
+    } finally {
+      await h.close()
+    }
+  })
+
+  it('closes a reply cut off mid-sentence before the next one starts', async () => {
+    const workDir = await mkdtemp(join(tmpdir(), 'operon-steer-text-'))
+    const handle = fauxProvider({ tokensPerSecond: 50 }), runtime = createModelManager({ builtins: false })
+    runtime.models.setProvider(handle.provider)
+    const harness = createHarness({ config: { defaults: { model: `${handle.provider.id}/${handle.getModel().id}`, permission: { mode: 'yolo' } }, workDir }, modelManager: runtime })
+    try {
+      const session = new OperonRuntimeSession(await harness.sessions.create(), 'test', 'yolo')
+      handle.setResponses([fauxAssistantMessage('word '.repeat(400), { stopReason: 'stop' }), fauxAssistantMessage('After', { stopReason: 'stop' })])
+      const parts: RuntimeStreamPart[] = []
+      for await (const part of session.send('go')) {
+        if (part.type === 'text-delta' && !parts.some(({ type }) => type === 'text-delta')) {
+          await session.steer('Stop that', { id: 'client-1' })
+          expect(await session.sendSteerNow('client-1')).toBe(true)
+        }
+        parts.push(part)
+      }
+      const order = parts.map((part) => part.type).filter((type) => ['text-start', 'text-end', 'injected-input', 'finish', 'error', 'abort'].includes(type))
+      expect(order).toEqual(['text-start', 'text-end', 'injected-input', 'text-start', 'text-end', 'finish'])
+    } finally {
+      await harness.close()
+      await rm(workDir, { recursive: true, force: true })
+    }
+  })
+
+  it('sends input with images now too, and lets go of it when withdrawn', async () => {
+    const image = [{ type: 'text' as const, text: 'Look' }, { type: 'image' as const, image: 'aGk=', mediaType: 'image/png' }]
+    const h = await waitingTool()
+    try {
+      await h.session.steer(image, { id: 'withdrawn' })
+      await h.session.steer(image, { id: 'client-1' })
+      expect(await h.session.withdrawSteer('withdrawn')).toBe(true)
+      expect(await h.session.withdrawSteer('withdrawn')).toBe(false)
+      expect(await h.session.sendSteerNow('client-1')).toBe(true)
+      await h.done
+      expect(h.requests).toHaveLength(1)
+      expect(h.requests[0]).toContain('aGk=')
+      expect(markers(h.parts)).toEqual([{ type: 'injected-input', id: 'client-1', text: 'Look' }])
+    } finally {
+      await h.close()
+    }
+  })
+
+  it('takes back a message the agent has not read', async () => {
+    const h = await waitingTool()
+    try {
+      await h.session.steer('Dropped', { id: 'client-1' })
+      await h.session.steer('Kept', { id: 'client-2' })
+      expect(await h.session.withdrawSteer('client-1')).toBe(true)
+      expect(await h.session.withdrawSteer('client-1')).toBe(false)
+      h.release.resolve()
+      await h.done
+      expect(h.requests[0]).toContain('Kept')
+      expect(h.requests[0]).not.toContain('Dropped')
+      expect(markers(h.parts)).toEqual([{ type: 'injected-input', id: 'client-2', text: 'Kept' }])
+      expect(await h.session.withdrawSteer('client-2')).toBe(false)
+    } finally {
+      await h.close()
+    }
+  })
+})
 
 describe('Operon native followup through runtime', () => {
   it('defers input to the next native turn and ends the caller stream once after both replies', async () => {
@@ -233,7 +369,7 @@ describe('Operon native followup through runtime', () => {
         (context) => { seen.push(JSON.stringify(context.messages).includes('FOLLOWUP_INPUT')); return fauxAssistantMessage('Original done', { stopReason: 'stop' }) },
         (context) => { seen.push(JSON.stringify(context.messages).includes('FOLLOWUP_INPUT')); return fauxAssistantMessage('Followup done', { stopReason: 'stop' }) },
       ])
-      const session = new OperonRuntimeSession(await harness.createSession(), 'test', 'yolo')
+      const session = new OperonRuntimeSession(await harness.sessions.create(), 'test', 'yolo')
       const parts: RuntimeStreamPart[] = []
       let finished = false
       const run = (async () => { for await (const part of session.send('first')) parts.push(part); finished = true })()

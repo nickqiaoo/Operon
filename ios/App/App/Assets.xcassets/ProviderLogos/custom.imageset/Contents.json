@@ -1,8 +1,36 @@
 {
   "images": [
     {
-      "filename": "custom.svg",
-      "idiom": "universal"
+      "filename": "custom@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "custom@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
+    },
+    {
+      "filename": "custom-dark@2x.png",
+      "idiom": "universal",
+      "scale": "2x",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
+    },
+    {
+      "filename": "custom-dark@3x.png",
+      "idiom": "universal",
+      "scale": "3x",
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {
@@ -10,7 +38,6 @@
     "author": "xcode"
   },
   "properties": {
-    "preserves-vector-representation": true,
-    "template-rendering-intent": "template"
+    "template-rendering-intent": "original"
   }
 }

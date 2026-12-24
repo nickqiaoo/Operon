@@ -21,6 +21,9 @@ import {
 import { openExternalUrl } from "@/lib/open-external"
 import type { Agent } from "@/types/channel"
 import { FormattedMessage, useIntl } from "react-intl"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 type Step = "token" | "configure" | "done"
 
@@ -30,10 +33,6 @@ interface ValidatedBot {
   firstName: string
   canReadAllGroupMessages?: boolean
 }
-
-const inputCn =
-  "w-full px-3 py-2 text-sm bg-background/80 rounded-xl border border-border/50 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40"
-const tokenCn = inputCn + " font-mono pr-10"
 
 export function TelegramQuickSetupDialog({
   open,
@@ -311,8 +310,8 @@ function TokenStep({
         hint={intl.formatMessage({ id: "settings.telegram.token.hint", defaultMessage: "Format: 1234567890:ABCdefGHIjklMNOpqrSTUvwxYZ" })}
       >
         <div className="relative">
-          <input
-            className={tokenCn}
+          <Input
+            className="pr-10 font-mono"
             type={showToken ? "text" : "password"}
             value={token}
             onChange={(e) => onTokenChange(e.target.value)}
@@ -365,8 +364,7 @@ function ConfigureStep({
         label={intl.formatMessage({ id: "settings.telegram.configure.displayName", defaultMessage: "Display Name" })}
         hint={intl.formatMessage({ id: "settings.telegram.configure.displayNameHint", defaultMessage: "Shown in IM and prompts. Pre-filled from the bot's BotFather name — change if you want." })}
       >
-        <input
-          className={inputCn}
+        <Input
           value={displayName}
           onChange={(e) => onDisplayNameChange(e.target.value)}
           placeholder="Code Writer"
@@ -377,8 +375,7 @@ function ConfigureStep({
         label={intl.formatMessage({ id: "settings.telegram.configure.description", defaultMessage: "Description (optional)" })}
         hint={intl.formatMessage({ id: "settings.telegram.configure.descriptionHint", defaultMessage: "Shown on the bot's Telegram profile." })}
       >
-        <textarea
-          className={inputCn + " min-h-[60px] resize-y"}
+        <Textarea
           value={description}
           onChange={(e) => onDescriptionChange(e.target.value)}
           placeholder="Your AI coding agent in Telegram."
@@ -410,9 +407,9 @@ function DoneStep({
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70 ml-1">{label}</label>
+      <label className={FIELD_LABEL}>{label}</label>
       {children}
-      {hint && <p className="text-xs text-muted-foreground/60">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }

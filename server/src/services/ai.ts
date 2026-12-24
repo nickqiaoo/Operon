@@ -31,6 +31,7 @@ export {
   handleSessionCleanup,
   abortChat,
   injectIntoChat,
+  controlSteer,
   handleCCDynamicSet,
   getContextUsage,
   getClaudeUsageLimits,

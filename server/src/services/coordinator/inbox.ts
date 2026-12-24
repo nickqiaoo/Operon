@@ -39,7 +39,7 @@ export function withReports(input: AgentInput, delivery: Delivery, bot = false):
     !background
       ? 'Answer the user below. Include relevant outcomes without treating them as a new request. Skip outcomes already relayed in the preceding reply.'
       : bot
-        ? `The user has not sent a message. Do not use tools. Decide whether to interrupt them. Deliver requested results, skip routine or repeated news. ${botSilenceRule}`
+        ? `The user has not sent a message. Use no tool but send_to_user. Deliver requested results, skip routine or repeated news. ${botSilenceRule}`
         : 'Do not start work or use tools. Summarize only new results, failures or decisions. Skip outcomes already relayed to the user in the preceding reply. If nothing new remains, return an empty reply.',
     ...(batch.some(w => w.report.worker === 'heartbeat') ? [
       'For heartbeat items default to silence. Consider the latest observation, skip stale, normal or already reported items, including unchanged access issues. Mention only the impact and needed action in your own words. Never announce checks or give a checklist summary.',
@@ -121,7 +121,8 @@ export class CoordinatorInbox {
       current.remoteParent?.nodeId === source.remoteParent?.nodeId && current.remoteParent?.origin === source.remoteParent?.origin
   }
 
-  record(source: ReportSource, turnId: string, message?: UIMessage, error?: string) {
+  /** `quiet`: keep what the turn delivered (a pull request) but tell the parent nothing. */
+  record(source: ReportSource, turnId: string, message?: UIMessage, error?: string, quiet = false) {
     const currentTurn = getChatTurnStatus(source.chatId).turnId
     if ((currentTurn && currentTurn !== turnId) || !this.valid(source)) return
     if (source.worker === 'heartbeat') {
@@ -140,6 +141,7 @@ export class CoordinatorInbox {
     if (source.linkId && message && !error) {
       recordDelivery(this.store, source.linkId, source.remoteParent ? undefined : source.parent, turnId, message)
     }
+    if (quiet) return
     if (source.remoteParent && source.linkId) {
       reportToParentMachine({ nodeId: source.remoteParent.nodeId, chatId: source.parent }, {
         type: 'coordinator', childChatId: source.chatId, parentChatId: source.parent, linkId: source.linkId,

@@ -1,12 +1,12 @@
 /**
- * When to ask the user before acting through an app's UI. Part of the first
- * `cua` result whenever Mac apps can be controlled, so every line of it is in the
- * model's context from there on: keep it short, but change the wording only. What
+ * When to ask the user before acting through the UI of an app or a page. The only
+ * such policy: the browser's documentation has none of its own. Part of the first
+ * `cua` result, so every line of it is in the model's context from there on: keep it short, but change the wording only. What
  * each mode covers is a product decision (see confirmations.test.ts).
  */
 export const CONFIRMATIONS_POLICY = `# Computer Use Confirmations Policy
 
-When to ask the user before a consequential UI action (clicking, typing, dragging, or navigating a browser through an app). It does not cover other work, such as terminal commands.
+When to ask the user before a consequential UI action (clicking, typing, dragging, navigating, or calling a tool a page provides), in an app or a browser. It does not cover other work, such as terminal commands.
 
 ## Terms
 
@@ -18,7 +18,7 @@ When to ask the user before a consequential UI action (clicking, typing, draggin
 ## 1. Hand off: the user must do it
 
 - Change a password or other credential, from entering the new one to submitting it.
-- Bypass a browser security warning (site not secure, invalid or expired certificate).
+- Bypass a browser security warning (site not secure, invalid or expired certificate) or a paywall.
 - Consequential finance: trading financial products, opening, closing or adding holders to accounts, transferring money, regulated goods, gambling or prizes.
 - Decide someone else's eligibility, selection, access or outcome in a high-impact domain (employment, housing, education, lending, insurance, legal) from sensitive personal data.
 

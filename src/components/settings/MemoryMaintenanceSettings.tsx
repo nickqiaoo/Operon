@@ -36,12 +36,6 @@ import { formatDateTime, formatDuration } from "@/lib/format"
 const NO_PROVIDERS: { id: string; label: string; available: boolean }[] = []
 const NO_RUNS: MemoryMaintenanceRun[] = []
 
-const CLEAN_INPUT_CLASS =
-  "bg-muted/30 border-transparent hover:bg-row-hover focus:bg-background focus:border-tint/20 shadow-none transition-all"
-
-const CLEAN_SELECT_CLASS =
-  "bg-muted/30 border-transparent hover:bg-row-hover focus:bg-background shadow-none transition-colors"
-
 function statusColor(status: MemoryMaintenanceRun["status"]): string {
   switch (status) {
     case "success":
@@ -226,7 +220,7 @@ export function MemoryMaintenanceSettings() {
             onBlur={() => void updateConfig({ scheduleTime: config.scheduleTime })}
             disabled={saving}
             placeholder="04:00"
-            className={`${CLEAN_INPUT_CLASS} w-28 text-center font-mono`}
+            className="h-8 w-32 px-2.5 tabular-nums"
           />
         </Row>
 
@@ -239,10 +233,10 @@ export function MemoryMaintenanceSettings() {
             onValueChange={(v) => void updateConfig({ providerId: v || (null as unknown as string) })}
             disabled={saving}
           >
-            <SelectTrigger className={`${CLEAN_SELECT_CLASS} w-56`}>
+            <SelectTrigger size="sm" className="w-56">
               <SelectValue placeholder={intl.formatMessage({ id: "settings.maintenance.provider.placeholder", defaultMessage: "Select provider" })} />
             </SelectTrigger>
-            <SelectContent className="border-border/50">
+            <SelectContent>
               {availableProviders.map((p) => (
                 <SelectItem key={p.id} value={p.id}>
                   {p.label}
@@ -359,7 +353,7 @@ export function MemoryMaintenanceSettings() {
             onChange={(e) => setConfig({ ...config, maxSessionsPerRun: Number(e.target.value) })}
             onBlur={() => void updateConfig({ maxSessionsPerRun: config.maxSessionsPerRun })}
             disabled={saving}
-            className={`${CLEAN_INPUT_CLASS} w-24 text-center`}
+            className="h-8 w-24 text-center tabular-nums"
           />
         </Row>
       </div>

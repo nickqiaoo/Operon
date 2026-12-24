@@ -14,7 +14,7 @@ export type AccessibilityTreeOutputProps = {
 };
 
 /**
- * Renders a Computer Use accessibility snapshot as a collapsible tree.
+ * Renders the accessibility tree of an app or a web page as a collapsible tree.
  *
  * The element index is the payload here — it is what the next tool call passes
  * to act on it — so it gets its own fixed, tabular column rather than
@@ -109,7 +109,7 @@ const AxRow = ({
             {node.index}
           </span>
         )}
-        <span className="shrink-0 font-mono text-muted-foreground">{node.role}</span>
+        {node.role && <span className="shrink-0 font-mono text-muted-foreground">{node.role}</span>}
         {node.label && <span className="min-w-0 break-words">{node.label}</span>}
         {hasChildren && !open && (
           <span className="ml-auto shrink-0 pl-2 text-[10px] text-muted-foreground/60">

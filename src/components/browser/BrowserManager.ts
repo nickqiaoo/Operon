@@ -49,10 +49,11 @@ class BrowserManagerImpl {
     useTabsStore.subscribe(this.reapOrphans)
   }
 
-  ensure(instanceId: string, initialUrl: string, owner?: string): WebviewInstance {
+  /** `pendingUrl`: the address the main process will send an empty tab to. */
+  ensure(instanceId: string, initialUrl: string, owner?: string, pendingUrl?: string): WebviewInstance {
     let instance = this.instances.get(instanceId)
     if (instance != null) return instance
-    instance = new WebviewInstance({ instanceId, initialUrl, owner })
+    instance = new WebviewInstance({ instanceId, initialUrl, owner, pendingUrl })
     this.instances.set(instanceId, instance)
     return instance
   }

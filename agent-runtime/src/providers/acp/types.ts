@@ -64,6 +64,11 @@ export interface AcpProviderConfig {
   /** Args after the binary that start the ACP stdio server (e.g. ['agent','stdio'] or ['acp']). */
   readonly agentArgs: string[]
   /**
+   * Extra args that make the agent run `command` before each tool call (see
+   * `SessionOptions.toolHook`), without touching the user's own configuration.
+   */
+  readonly toolHookArgs?: (command: string) => Promise<string[]>
+  /**
    * Command to spawn when `resolveCliPath(cliId)` returns undefined (provider not
    * wired into the host's CLI-path registry). Resolved from PATH by the OS.
    */

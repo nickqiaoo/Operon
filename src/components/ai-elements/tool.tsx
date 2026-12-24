@@ -24,6 +24,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Fragment, isValidElement } from "react";
 import { classifyToolInput, type ToolInputView } from "@shared/tool-rendering/toolInput";
 import { parseAccessibilitySnapshot } from "@shared/tool-rendering/accessibilityTree";
+import { mcpResultOf } from "@shared/tool-rendering/toolSurface";
 import { AccessibilityTreeOutput } from "./accessibility-tree";
 
 /**
@@ -330,7 +331,7 @@ function contentBlock(value: unknown): ToolOutputBlock | undefined {
 
 /** Convert MCP/AI SDK image content into renderable blocks without printing base64 JSON. */
 export function normalizeToolOutputBlocks(output: unknown): ToolOutputBlock[] | undefined {
-  const record = asRecord(output);
+  const record = mcpResultOf(output);
   const rawContent = Array.isArray(output)
     ? output
     : Array.isArray(record?.content)
@@ -359,13 +360,16 @@ export function normalizeToolOutputBlocks(output: unknown): ToolOutputBlock[] | 
   if (screenshotSrc != null && !blocks.some((block) => block.kind === "image" && block.src === screenshotSrc)) {
     blocks.push({ kind: "image", src: screenshotSrc });
   }
-  if (hasStructuredContent || screenshotSrc != null || hasEnvelopeText) return blocks;
+  if (hasStructuredContent || screenshotSrc != null || hasEnvelopeText) {
+    // A call that printed nothing still returns one empty text block.
+    return blocks.filter((block) => block.kind !== "text" || block.text.trim() !== "");
+  }
   return undefined;
 }
 
 /**
- * Text output, upgraded to a collapsible tree when it is a Computer Use
- * accessibility snapshot. The parser returns undefined for anything else, so
+ * Text output, upgraded to a collapsible tree when it is the accessibility tree
+ * of an app or a web page. The parser returns undefined for anything else, so
  * ordinary text still renders as text.
  */
 const ToolTextBlock = ({ text }: { text: string }) => {

@@ -12,6 +12,7 @@ import { usePageVisible } from '@/lib/page-visibility'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { ChannelChat } from './ChannelChat'
 import { ChannelList } from './ChannelList'
+import { Input } from '@/components/ui/input'
 
 interface ChannelsViewProps {
   /** One project's channels, or null for every project's. */
@@ -113,9 +114,9 @@ export function NewChannelDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-3 pt-2">
+        <div className="space-y-3">
           <Select value={projectId} onValueChange={setProjectId}>
-            <SelectTrigger className="h-9 w-full gap-1.5 border-border/50 bg-muted/30 text-sm">
+            <SelectTrigger className="w-full">
               <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <SelectValue placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Project' })} />
             </SelectTrigger>
@@ -128,7 +129,7 @@ export function NewChannelDialog({
               ))}
             </SelectContent>
           </Select>
-          <input
+          <Input
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -136,7 +137,6 @@ export function NewChannelDialog({
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submit()
             }}
             placeholder={intl.formatMessage({ id: 'channel.newChannelPlaceholder', defaultMessage: 'channel-name' })}
-            className="h-9 w-full rounded-lg border border-border/50 bg-background px-3 text-sm outline-none transition-colors placeholder:text-muted-foreground/40 focus:border-border dark:border-border/35"
           />
           <p className="text-xs text-muted-foreground">
             <FormattedMessage

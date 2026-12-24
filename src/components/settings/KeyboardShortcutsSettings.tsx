@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react"
+import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import {
   acceleratorFromEvent,
@@ -16,6 +15,7 @@ import {
   type ShortcutSection,
 } from "@/lib/shortcuts/commands"
 import { commandsBoundTo, useShortcutsStore } from "@/stores/shortcuts-store"
+import { SearchInput } from "@/components/ui/search-input"
 
 const SECTION_LABEL: Record<ShortcutSection, React.ReactNode> = {
   navigation: <FormattedMessage id="settings.shortcuts.section.navigation" defaultMessage="Navigation" />,
@@ -103,18 +103,15 @@ export function KeyboardShortcutsSettings() {
   return (
     <div className="space-y-8">
       <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={intl.formatMessage({
-              id: "settings.shortcuts.searchPlaceholder",
-              defaultMessage: "Search shortcuts",
-            })}
-            className="h-8 border-border/50 pl-8 text-xs"
-          />
-        </div>
+        <SearchInput
+          className="flex-1"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={intl.formatMessage({
+            id: "settings.shortcuts.searchPlaceholder",
+            defaultMessage: "Search shortcuts",
+          })}
+        />
         <Button
           size="sm"
           variant="ghost"

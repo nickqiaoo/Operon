@@ -6,7 +6,7 @@
  *
  *   request   {"method":"call","name":"<tool>","args":{...}}
  *             {"method":"list"} | {"method":"describe","name":...}
- *             {"method":"metadata"} | {"method":"session_begin", ...}
+ *             {"method":"metadata"}
  *   response  {"ok":true,"result":...}
  *             {"ok":false,"error":"...","exit_code":1}
  *
@@ -20,10 +20,14 @@
  * whole connection, and the next call reconnects.
  *
  * **The connection may be long-lived even though their own Rust client opens a
- * fresh one per request.** The server loops on lines within a connection, and a
- * `session_begin` on a connection binds that session's lifetime to it: when the
- * connection EOFs, gracefully or by SIGKILL, the daemon reaps the session. That
- * is exactly the shape Operon needs for `endHostSession`.
+ * fresh one per request.** The server loops on lines within a connection.
+ *
+ * What the daemon keeps for a caller (the agent cursor, snapshots, launch
+ * records) belongs to a session, named by the `session` argument of each call.
+ * Calls without one share a single unnamed session across every connection, so
+ * a conversation always passes its own label: ending it must not end another's.
+ * A label is not tied to a connection either, which is what lets the host end a
+ * conversation's session when its turn is over.
  *
  * See docs/cua-driver-migration/design.md.
  */
@@ -53,6 +57,12 @@ export interface CuaDaemonRequest {
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
+/** The driver session of one conversation. The kernel opens it and the host ends
+ *  it, so both name it here. */
+export function cuaSessionLabel(sessionId: string): string {
+  return `operon-${sessionId}`;
+}
+
 export class CuaDaemonTransport {
   private readonly socket: NativePipeConnection;
   /** FIFO, because the protocol carries no request ids. */
@@ -64,7 +74,7 @@ export class CuaDaemonTransport {
   }> = [];
   private buffer = "";
   private closed = false;
-  /** The session label calls run under, or undefined for the implicit one. */
+  /** The session label calls run under, or undefined for the shared unnamed one. */
   private readonly session: string | undefined;
 
   constructor(socket: NativePipeConnection, options: { session?: string } = {}) {
@@ -145,26 +155,24 @@ export class CuaDaemonTransport {
    * from "the engine says no".
    */
   async call(name: string, args: Record<string, unknown> = {}, timeoutMs?: number): Promise<CuaToolResult> {
-    let envelope = await this.send({ method: "call", name, args }, timeoutMs);
+    const request = {
+      method: "call",
+      name,
+      args: this.session == null ? args : { ...args, session: this.session },
+    };
+    let envelope = await this.send(request, timeoutMs);
     /**
-     * The daemon ends a session after five idle minutes, and from then on refuses
-     * every call under it until `start_session` revives the label — reconnecting
-     * does not help, because the implicit session is the daemon's, not the
-     * connection's. Nothing else in Operon calls `start_session`, so without this
-     * Computer Use stays dead after any five-minute pause until the app restarts.
+     * A session ends with the conversation's turn, or after five idle minutes,
+     * and from then on the daemon refuses every call under it until
+     * `start_session` revives the label. Reconnecting does not help, because the
+     * session is not the connection's.
      *
      * Retrying is safe: a refusal means the call was never dispatched, so an
      * action cannot run twice. Only once, so a revival that does not take
      * surfaces the original refusal instead of looping.
      */
     if (name !== "start_session" && isSessionEnded(envelope)) {
-      const revived = await this.send(
-        { method: "call", name: "start_session", args: this.session ? { session: this.session } : {} },
-        timeoutMs,
-      );
-      if (revived.ok && (revived.result as CuaToolResult | undefined)?.isError !== true) {
-        envelope = await this.send({ method: "call", name, args }, timeoutMs);
-      }
+      if (await this.startSession(timeoutMs)) envelope = await this.send(request, timeoutMs);
     }
     if (!envelope.ok) {
       throw new SkyComputerUseError({
@@ -186,6 +194,16 @@ export class CuaDaemonTransport {
       });
     }
     return result;
+  }
+
+  /** Start this connection's session, or revive it. False if the daemon refused. */
+  async startSession(timeoutMs?: number): Promise<boolean> {
+    const args = this.session == null
+      ? {}
+      // The label is an internal id, so it is not shown under the agent cursor.
+      : { session: this.session, cursor_badge: { show_session_label: false } };
+    const started = await this.send({ method: "call", name: "start_session", args }, timeoutMs);
+    return started.ok && (started.result as CuaToolResult | undefined)?.isError !== true;
   }
 
   end(): void {

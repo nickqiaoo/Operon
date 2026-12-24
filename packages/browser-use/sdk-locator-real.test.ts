@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -17,6 +17,7 @@ import {
   type Tab as SdkTab,
   type Browser as SdkBrowser,
 } from "./sdk/index.ts";
+import { youTubeTranscript } from "./sdk/youtube.ts";
 
 /** Use the SDK's real types rather than hand-written narrow interfaces. A
  *  hand-written one goes stale as the API grows (adding hover once produced a
@@ -60,6 +61,8 @@ describe.skipIf(!fs.existsSync(CHROME))("locator layer against a real Chrome", (
   /** Evaluate against the page directly, bypassing the SDK, so a test can change
    *  page state mid-run. */
   let cdpEval: (expr: string, options?: { userGesture: boolean }) => Promise<unknown>;
+  const pageValue = async (expression: string): Promise<unknown> =>
+    (await cdpEval(expression) as { result?: { value?: unknown } }).result?.value;
   let crossUrl: string;
   /** Used to test the id mapping in browsers.get. */
   let agentForIds: { browsers: { get(id: string): Promise<SdkBrowser> } };
@@ -468,6 +471,8 @@ describe.skipIf(!fs.existsSync(CHROME))("locator layer against a real Chrome", (
   it("textContent, plus the getByTestId and getByRole sugar", async () => {
     expect(await tab.playwright.locator("#go").textContent()).toBe("Submit order");
     expect(await tab.playwright.getByTestId("card").textContent()).toBe("hello");
+    expect(await tab.playwright.getByTestId(/^c.rd$/).textContent()).toBe("hello");
+    expect(await tab.playwright.getByTestId(/^nope/).count()).toBe(0);
     expect(await tab.playwright.getByRole("button", { name: "Submit order" }).textContent()).toBe("Submit order");
   });
 
@@ -768,7 +773,7 @@ describe.skipIf(!fs.existsSync(CHROME))("locator layer against a real Chrome", (
 
   it("waitForLoadState returns immediately when already complete, rather than waiting on an event", async () => {
     const t0 = Date.now();
-    await tab.playwright.waitForLoadState({ state: "load", timeoutMs: 3000 });
+    await tab.playwright.waitForLoadState({ state: "load", timeout: 3000 });
     // The event has long since fired; waiting only for it would hang until timeout.
     expect(Date.now() - t0, "already complete, yet it waited for the event").toBeLessThan(1000);
   }, 60_000);
@@ -777,7 +782,7 @@ describe.skipIf(!fs.existsSync(CHROME))("locator layer against a real Chrome", (
    *  backend to push a terminal state. */
   it("download resolves only on a terminal state, not an intermediate one", async () => {
     const url = pageUrl + "file.bin";
-    const p = tab.playwright.waitForEvent("download", { timeoutMs: 8000 });
+    const p = tab.playwright.waitForEvent("download", { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 200));
     emitDownload({ id: "d1", filename: "f.bin", status: "started", url, session_id: SESSION });
     const download = await p;
@@ -794,7 +799,7 @@ describe.skipIf(!fs.existsSync(CHROME))("locator layer against a real Chrome", (
 
   it("a cancelled download throws rather than succeeding silently", async () => {
     const url = pageUrl + "nope.bin";
-    const p = tab.playwright.waitForEvent("download", { timeoutMs: 8000 });
+    const p = tab.playwright.waitForEvent("download", { timeout: 8000 });
     await new Promise((r) => setTimeout(r, 200));
     emitDownload({ id: "d2", filename: "n.bin", status: "started", url, session_id: SESSION });
     const download = await p;
@@ -882,6 +887,75 @@ describe.skipIf(!fs.existsSync(CHROME))("locator layer against a real Chrome", (
     ).rejects.toThrow(/Read-only locator evaluation/);
     expect(await button.getAttribute("data-mutated")).toBeNull();
   }, 60_000);
+
+  it("locator.evaluateAll gets every match at once, in frames too, and stays read-only", async () => {
+    await cdpEval(`document.body.insertAdjacentHTML("beforeend", '<ul id="all"><li>a</li><li>b</li><li>c</li></ul>')`);
+    const items = tab.playwright.locator("#all li");
+    expect(await items.evaluateAll<string>("(elements, glue) => elements.map((e) => e.textContent).join(glue)", "-")).toBe("a-b-c");
+    expect(await tab.playwright.locator("#all b").evaluateAll<number>("(elements) => elements.length")).toBe(0);
+    expect(await tab.playwright.frameLocator("#cross").locator("*").evaluateAll<number>("(elements) => elements.length"))
+      .toBeGreaterThan(1);
+    await expect(items.evaluateAll("(elements) => elements[0].remove()")).rejects.toThrow(/Read-only locator evaluation/);
+    await expect(items.evaluateAll("")).rejects.toThrow(/evaluateAll requires a pageFunction/);
+    await cdpEval(`document.getElementById("all").remove()`);
+  }, 60_000);
+
+  it("pressSequentially presses real keys and keeps what is there", async () => {
+    await cdpEval(`document.body.insertAdjacentHTML("beforeend", '<textarea id="seq">x</textarea>');
+      window.__keys = [];
+      const field = document.getElementById("seq");
+      field.addEventListener("keydown", (e) => window.__keys.push((e.shiftKey ? "+" : "") + e.code));
+      field.setSelectionRange(1, 1);`);
+    await tab.playwright.locator("#seq").pressSequentially("aB1!\n +é你");
+    expect(await pageValue("document.getElementById('seq').value")).toBe("xaB1!\n +é你");
+    expect(await pageValue("window.__keys.filter((key) => !key.includes('Shift')).join()"))
+      .toBe("KeyA,+KeyB,Digit1,+Digit1,Enter,Space,+Equal");
+    await cdpEval(`document.getElementById("seq").remove()`);
+  }, 60_000);
+
+  it("downloadMedia returns where the file was saved", async () => {
+    allowedDownloads.length = 0;
+    const saved = tab.playwright.locator("#go").downloadMedia({ timeout: 8000 });
+    await new Promise((r) => setTimeout(r, 800));
+    emitDownload({ id: "d-media", filename: "/tmp/f.pdf", status: "complete", url: pageUrl + "f.pdf", session_id: SESSION });
+    await expect(saved).resolves.toBe("/tmp/f.pdf");
+    // Without this the in-app browser asks the user where to save it.
+    expect(allowedDownloads).toEqual([new URL(pageUrl).origin]);
+    await expect(tab.playwright.locator("#never").downloadMedia({ timeout: 300 })).rejects.toThrow(/#never/);
+  }, 60_000);
+
+  describe("the transcript of a YouTube video", () => {
+    const watchPage = (segments: string, playability = "OK") => cdpEval(`(() => {
+      const page = document.createElement("ytd-watch-flexy");
+      page.setAttribute("video-id", "vid");
+      page.innerHTML = '<div id="movie_player"></div>'
+        + '<ytd-video-description-transcript-section-renderer>${segments === "" ? "" : "<button>Show transcript</button>"}</ytd-video-description-transcript-section-renderer>'
+        + '<ytd-engagement-panel-section-list-renderer><div id="visibility-button"><button></button></div><div id="list"></div></ytd-engagement-panel-section-list-renderer>';
+      document.body.append(page);
+      page.querySelector("#movie_player").getPlayerResponse = () => ({ playabilityStatus: { status: "${playability}", reason: "Sign in first" } });
+      page.querySelector("ytd-video-description-transcript-section-renderer button")
+        ?.addEventListener("click", () => setTimeout(() => { page.querySelector("#list").innerHTML = ${JSON.stringify(segments)}; }, 100));
+      page.querySelector("#visibility-button button").addEventListener("click", () => { page.dataset.closed = "yes"; });
+    })()`);
+    afterEach(async () => { await cdpEval(`document.querySelector("ytd-watch-flexy")?.remove()`); });
+
+    it.each([
+      ["now", '<transcript-segment-view-model><div class="ytwTranscriptSegmentViewModelTimestamp">0:01</div><div>1 second</div><span role="text">Hello\n there</span></transcript-segment-view-model>'],
+      ["before", '<ytd-transcript-segment-renderer><div class="segment-timestamp"> 0:01 </div><yt-formatted-string class="segment-text">Hello there</yt-formatted-string></ytd-transcript-segment-renderer>'],
+    ])("reads the panel as YouTube builds it %s, and closes it again", async (_when, segment) => {
+      await watchPage(segment);
+      expect(await youTubeTranscript(tab, "vid")).toMatchObject({ lines: [{ time: "0:01", text: "Hello there" }] });
+      expect(await pageValue(`document.querySelector("ytd-watch-flexy").dataset.closed`)).toBe("yes");
+    }, 60_000);
+
+    it("says when there is none, or a sign-in is needed", async () => {
+      await watchPage("");
+      await expect(youTubeTranscript(tab, "vid")).rejects.toThrow(/has no transcript/);
+      await cdpEval(`document.querySelector("ytd-watch-flexy").remove()`);
+      await watchPage("", "LOGIN_REQUIRED");
+      expect(await youTubeTranscript(tab, "vid")).toEqual({ status: "login_required", message: "Sign in first" });
+    }, 60_000);
+  });
 
   it("a missing element throws after the timeout, with the selector in the error", async () => {
     await expect(tab.playwright.locator("#never").textContent({ timeout: 300 })).rejects.toThrow(/#never/);

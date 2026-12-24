@@ -88,7 +88,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
         newLabel={newLabel} onCreate={() => setForm({ kind: "create", nodeId: directory.selected === "all" ? undefined : directory.selected })} count={rows.length}
         loading={directory.discovering || loading}
         error={!multiple && queries[0].isLoadingError ? intl.formatMessage({ id: "bots.loadFailed", defaultMessage: "Could not load bots" }) : undefined}
-        filters={botOrder.length > 0 && <button type="button" className="hover:text-foreground" onClick={() => setBotOrder([])}>
+        filters={!mobile && botOrder.length > 0 && <button type="button" className="hover:text-foreground" onClick={() => setBotOrder([])}>
           {intl.formatMessage({ id: "bots.resetOrder", defaultMessage: "Reset order" })}
         </button>}
         empty={bots.length ? undefined : {
@@ -176,17 +176,17 @@ function BotRow({ bot, machine, rowKey, sortable, onMoveToTop, onOpen, onEdit }:
         {intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}
       </DropdownMenuItem>
     </>}>
-      <BotAvatar bot={bot} className="size-14" />
-      <span className="flex min-w-0 flex-1 flex-col gap-1 @2xl:contents">
+      <BotAvatar bot={bot} className="size-14 phone:size-11" />
+      <span className="flex min-w-0 flex-1 flex-col gap-1 phone:gap-0.5 @2xl:contents">
         <span className="min-w-0 @2xl:flex-1">
           <span className="flex flex-wrap items-center gap-x-2 @2xl:flex-nowrap">
             <span className="wrap-anywhere text-[15px] font-semibold @2xl:truncate">{bot.name}</span>
             {status ? <span className="shrink-0 text-xs text-muted-foreground">{status}</span>
               : <BotStatusLabel botId={bot.id} nodeId={machine?.nodeId} />}
           </span>
-          <span className="mt-0.5 block truncate text-[13px] text-muted-foreground empty:hidden" title={botRole(bot)}>{botRole(bot)}</span>
+          <span className="mt-0.5 block truncate text-[13px] text-muted-foreground empty:hidden phone:mt-0" title={botRole(bot)}>{botRole(bot)}</span>
         </span>
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground @2xl:contents">
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground phone:flex-nowrap @2xl:contents">
           <span className="flex min-w-0 items-center gap-1.5 @2xl:max-w-[35%] @2xl:gap-2 @2xl:rounded-lg @2xl:bg-muted/45 @2xl:px-2.5 @2xl:py-1" title={bot.model}>
             <ProviderIcon id={bot.provider} size={14} />
             <span className="truncate">{modelName ?? intl.formatMessage({ id: "bots.defaultModel", defaultMessage: "Default model" })}</span>

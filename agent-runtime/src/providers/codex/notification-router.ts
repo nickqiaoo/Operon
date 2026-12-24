@@ -63,6 +63,8 @@ export interface NotificationRouterOptions {
    * `clientUserMessageId` it was sent with. Returns undefined for anything else.
    */
   takeInjection?: (clientId: string) => { id: string; text: string } | undefined
+  /** The reply goes on after this turn, so nothing in it may be left looking unfinished. */
+  willContinue?: () => boolean
 }
 
 interface SubAgentActivity {
@@ -651,6 +653,9 @@ export class NotificationRouter {
             if (activity.status === 'running') activity.status = 'completed'
           }
           this.emitSubAgentProgress(collabCallId, tracking.finalStatus ?? 'completed')
+        }
+        if (payload.turn.status === 'interrupted' && this.options.willContinue?.()) {
+          this.emitter.failOpenToolCalls('Interrupted', (id) => this.subAgentTracker.get(id)?.outlivesTurn === true)
         }
         this.textItemIdsWithDelta.clear()
         this.reasoningItemIdsWithDelta.clear()

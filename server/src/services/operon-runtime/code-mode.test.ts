@@ -6,8 +6,9 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-work
 import { createHarness, type ExtensionDefinition } from 'operon-agents'
 import type { ToolSchema } from 'operon-agents/advanced'
 import { createModelManager } from 'operon-agents'
-import { codeMode, RUN_CODE_NAME } from 'operon-code-mode'
+import { RUN_CODE_NAME } from 'operon-code-mode'
 import type { RuntimeStreamPart } from '@operon/agent-runtime'
+import { operonCodeMode } from './code-mode.js'
 import { OperonStreamMapper } from './message-mapper.js'
 
 /**
@@ -51,16 +52,47 @@ function requestSpy(seen: { tools?: readonly ToolSchema[] }): ExtensionDefinitio
 const work = mkdtempSync(path.join(tmpdir(), 'operon-code-mode-'))
 afterEach(() => rmSync(path.join(work, 'out.txt'), { force: true }))
 
+const replServer: ExtensionDefinition = {
+  id: 'fake-cua-repl-mcp',
+  session(api) {
+    api.registerTool({
+      name: 'mcp__operon_cua_repl__js',
+      description: 'Make the first call exactly one of these.',
+      parameters: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] },
+      execute: () => 'ran',
+    })
+  },
+}
+
 describe('Code Mode through the operon stream', () => {
+  it('leaves the app and browser REPL a direct tool, and out of what a program can call', async () => {
+    const { handle, model, modelManager } = fauxModel()
+    const seen: { tools?: readonly ToolSchema[] } = {}
+    const harness = createHarness({
+      config: { defaults: { model, permission: { mode: 'manual' } }, workDir: work },
+      modelManager,
+      extensions: [scheduleServer, replServer, operonCodeMode(), requestSpy(seen)],
+    })
+    const session = await harness.sessions.create()
+    handle.setResponses([fauxAssistantMessage('done', { stopReason: 'stop' })])
+    await session.prompt('go')
+    await harness.close()
+
+    expect(seen.tools?.find((tool) => tool.name === 'mcp__operon_cua_repl__js')?.description).toContain('Make the first call')
+    const program = seen.tools?.find((tool) => tool.name === RUN_CODE_NAME)?.description
+    expect(program).toContain('mcp__schedule__schedule_create')
+    expect(program).not.toContain('operon_cua_repl')
+  })
+
   it('hides MCP tools behind RunCode and surfaces each nested call as its own part, approval after its card', async () => {
     const { handle, model, modelManager } = fauxModel()
     const seen: { tools?: readonly ToolSchema[] } = {}
     const harness = createHarness({
       config: { defaults: { model, permission: { mode: 'manual' } }, workDir: work },
       modelManager,
-      extensions: [scheduleServer, codeMode(), requestSpy(seen)],
+      extensions: [scheduleServer, operonCodeMode(), requestSpy(seen)],
     })
-    const session = await harness.createSession()
+    const session = await harness.sessions.create()
     const mapper = new OperonStreamMapper()
     const parts: RuntimeStreamPart[] = []
     session.onEvent((event) => {

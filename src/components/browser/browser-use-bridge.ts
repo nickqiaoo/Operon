@@ -74,7 +74,7 @@ export function installBrowserUseBridge(): () => void {
 }
 
 /**
- * Owner given to pages opened by a personal-assistant worker (operonrepl session `assistant:<id>`).
+ * Owner given to pages opened by a personal-assistant worker (operon_cua_repl session `assistant:<id>`).
  * No conversation has this id, so the pages run in the background and never show up in — or
  * take over — a workspace's browser panel.
  */
@@ -90,13 +90,21 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
   if (action === "createTab") {
     // `chatId` = the agent's session — the new page lands in **that conversation's**
     // browser panel (the panel switches with the conversation, so pages have owners).
-    const { url, chatId } = (payload ?? {}) as { url?: string; chatId?: string }
+    // `opener` = a page opened this one, from a link for a new tab. The main process
+    // loads the address into it, and it takes the opener's place on screen.
+    const { url, chatId, opener } = (payload ?? {}) as {
+      url?: string
+      chatId?: string
+      opener?: { instanceId: string; background: boolean }
+    }
     const instanceId = newInstanceId()
     const assistantOwned = isAssistantOwner(chatId)
     const owner = assistantOwned ? ASSISTANT_BROWSER_OWNER : chatId == null ? undefined : Number(chatId)
     const initialUrl = url ?? ""
     // With an existing lease, visibility.set(true) selects the old page
     // before tabs.new(). Follow it to the new page in the same thread.
+    const from = opener == null ? null : findBrowserTab(opener.instanceId)
+    const panel = from?.panel ?? "right"
     const { right } = useTabsStore.getState()
     const selected = right.tabs.find(t => t.tabId === right.activeTabId)?.payload
     const follow = selected?.type === "browser" && selected.chatId === owner && browserInScope(owner)
@@ -104,9 +112,12 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
     // Browser Use owns the guest lifecycle; the panel only presents it. Create the
     // detached <webview> before touching the tabs store so a closed panel or an
     // inactive conversation can still register webContents and serve CDP.
-    browserManager.ensure(instanceId, initialUrl, chatId)
+    if (opener == null) browserManager.ensure(instanceId, initialUrl, chatId)
+    else browserManager.ensure(instanceId, "about:blank", chatId, initialUrl)
+    const openerOnScreen = from != null && browserInScope(owner)
+      && useTabsStore.getState()[from.panel].activeTabId === from.tabId
     openTab(
-      "right",
+      panel,
       {
         tabId: `browser:${instanceId}`,
         title: "New tab",
@@ -123,17 +134,24 @@ async function handle(action: string, payload: unknown): Promise<unknown> {
       // Creating a tab for a background conversation must not steal the visible
       // panel selection. It is still the selected tab inside its own owner group
       // (activeBrowserInstanceIds falls back to that group's newest tab).
-      { activate: !assistantOwned && (owner == null || owner === browserScopeChatId() || follow) }
+      { activate: opener != null
+        ? openerOnScreen && !opener.background
+        : !assistantOwned && (owner == null || owner === browserScopeChatId() || follow) }
     )
     return instanceId
   }
 
   if (action === "closeTab") {
-    const { instanceId } = (payload ?? {}) as { instanceId?: string }
+    // `returnTo`: the page to go back to if the closed one was on screen.
+    const { instanceId, returnTo } = (payload ?? {}) as { instanceId?: string; returnTo?: string }
     if (typeof instanceId !== "string") throw new Error("closeTab requires instanceId")
     const found = findBrowserTab(instanceId)
     // Already gone (user closed it first) — that's success, not an error.
     if (found == null) return null
+    const back = returnTo == null ? null : findBrowserTab(returnTo)
+    if (back?.panel === found.panel && useTabsStore.getState()[found.panel].activeTabId === found.tabId) {
+      useTabsStore.getState().activateTab(back.panel, back.tabId)
+    }
     closeTab(found.panel, found.tabId)
     return null
   }

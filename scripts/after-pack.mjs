@@ -49,6 +49,7 @@ export default async function afterPack(context) {
     packedFramework,
     path.join(resourcesDir, 'operon-runtime', 'cua-driver'),
     path.join(resourcesDir, 'operon-runtime', 'operon-peer-auth.node'),
+    path.join(resourcesDir, 'operon-runtime', 'operon-user-input.node'),
     path.join(modules, 'better-sqlite3', 'prebuilds', `darwin-${targetArch}.node`),
     path.join(modules, `sqlite-vec-darwin-${targetArch}`, 'vec0.dylib'),
     ...Object.entries(macPrebuilds(targetArch)).map(([name, file]) => path.join(modules, name, file)),

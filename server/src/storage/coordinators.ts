@@ -78,6 +78,16 @@ export class CoordinatorStore {
       .all(nodeId, nodeId, kind, id) as { logicalProjectId: string; chatId: number }[]
   }
 
+  /** The project a Board card belongs to: its own link, else its parent's. Archived projects don't count. */
+  projectOfTask(nodeId: string, task: { id: number; parentTaskId: number | null }): { logicalProjectId: string; name: string } | undefined {
+    const find = this.db.prepare(`SELECT p.id logicalProjectId, p.name FROM logical_project_links l
+      JOIN logical_projects p ON p.id=l.logical_project_id
+      WHERE l.project_node_id=? AND l.target_node_id=? AND l.target_kind='task' AND l.target_id=? AND p.archived_at IS NULL
+      ORDER BY l.created_at LIMIT 1`)
+    const own = find.get(nodeId, nodeId, task.id) ?? (task.parentTaskId != null ? find.get(nodeId, nodeId, task.parentTaskId) : undefined)
+    return own as { logicalProjectId: string; name: string } | undefined
+  }
+
   write<T>(fn: () => T): T {
     return this.db.transaction(fn).immediate()
   }
@@ -267,8 +277,8 @@ export class CoordinatorStore {
   createTask(nodeId: string, id: string, input: CreateProjectTask, actor: 'human' | 'agent') {
     return this.write(() => {
       const project = this.get(nodeId, id, true)
-      const { operationId, repositoryId, sourceLinkId, title, description } = input
-      const hash = digest({ id, actor, repositoryId, sourceLinkId, title, description })
+      const { operationId, repositoryId, sourceLinkId, title, description, parentTaskId, blockedBy } = input
+      const hash = digest({ id, actor, repositoryId, sourceLinkId, title, description, parentTaskId, blockedBy })
       const previous = this.db.prepare('SELECT payload_hash hash, task_id taskId FROM project_task_receipts WHERE node_id=? AND operation_id=?')
         .get(nodeId, operationId) as { hash: string; taskId: number } | undefined
       if (previous) {
@@ -281,9 +291,24 @@ export class CoordinatorStore {
       if (sourceLinkId && (source?.kind !== 'chat' || source.nodeId !== nodeId || !this.storage.getChatMeta(source.id))) {
         throw new CoordinatorError('thread_not_linked', 403)
       }
-      const task = this.storage.taskCreate({ projectId: repositoryId, title, description,
+      const parent = parentTaskId ? this.storage.taskGet(parentTaskId) : null
+      if (parentTaskId) {
+        if (!parent || this.projectOfTask(nodeId, parent)?.logicalProjectId !== id) throw new CoordinatorError('task_not_linked', 403)
+        // The board nests one level, within one repository, and a spec splits its own work.
+        if (parent.parentTaskId != null || parent.projectId !== repositoryId || parent.specStage != null || parent.archivedAt != null) {
+          throw new CoordinatorError('invalid_parent_task', 422, 'The parent has to be an open top-level card of the same repository.')
+        }
+      }
+      for (const blocker of blockedBy ?? []) {
+        const card = this.storage.taskGet(blocker)
+        if (!card || card.projectId !== repositoryId || this.projectOfTask(nodeId, card)?.logicalProjectId !== id) {
+          throw new CoordinatorError('invalid_blocker', 422, `blockedBy: ${blocker} is not a card of this repository on this project.`)
+        }
+      }
+      const task = this.storage.taskCreate({ projectId: repositoryId, title, description, parentTaskId: parent?.id, blockedBy,
         createdBy: actor, sourceChatId: source?.id, actorName: actor === 'agent' ? project.name : undefined })
-      this.link(nodeId, id, { kind: 'task', nodeId, id: task.id }, randomUUID())
+      // A sub-task is on the project through its parent.
+      if (!parent) this.link(nodeId, id, { kind: 'task', nodeId, id: task.id }, randomUUID())
       this.db.prepare('INSERT INTO project_task_receipts (node_id, operation_id, payload_hash, task_id) VALUES (?,?,?,?)')
         .run(nodeId, operationId, hash, task.id)
       return { taskId: task.id, created: true }

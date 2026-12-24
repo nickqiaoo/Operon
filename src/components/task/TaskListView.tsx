@@ -75,14 +75,15 @@ function TaskRow({
       disabled={!task.source.online}
       className={cn(
         'w-full flex items-center gap-2 px-4 md:gap-3 md:px-5 py-2 text-left border-b border-border/40 hover:bg-row-hover transition-colors',
+        'phone:min-h-mobile-row phone:flex-wrap phone:content-center phone:gap-x-1.5 phone:gap-y-1',
         (archived || !task.source.online) && 'opacity-55',
       )}
     >
       <PriorityIcon priority={task.priority} />
-      <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="text-xs text-muted-foreground/50 min-w-12 max-w-48 shrink-0" />
+      <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="text-xs text-muted-foreground/50 min-w-12 max-w-48 shrink-0 phone:flex-1 phone:max-w-none phone:text-muted-foreground" />
       {archived && <Archive className="w-3 h-3 text-muted-foreground/50 shrink-0" />}
-      <span className={cn('min-w-0 flex-1 truncate text-sm text-foreground/90', task.titlePending && 'shimmer motion-reduce:shimmer-none')}>{task.title}</span>
-      {task.source.online && !specCardBadgeShown(task) && <TaskExecutionIndicator task={task} className="shrink-0 whitespace-nowrap" />}
+      <span className={cn('min-w-0 flex-1 truncate text-sm text-foreground/90 phone:order-first phone:basis-full phone:text-[15px] phone:font-medium', task.titlePending && 'shimmer motion-reduce:shimmer-none')}>{task.title}</span>
+      {task.source.online && !specCardBadgeShown(task) && <TaskExecutionIndicator task={task} className="shrink-0 whitespace-nowrap phone:gap-1 phone:py-0.5" />}
       <div className="contents shrink-0 items-center justify-end gap-1.5 overflow-hidden whitespace-nowrap md:flex md:w-60">
         {task.pullRequest && <PullRequestBadge pr={task.pullRequest} />}
         <SpecCardBadge task={task} className={cn('shrink-0', task.specStage === 'failed' && 'hidden md:inline-flex')} />
@@ -92,7 +93,7 @@ function TaskRow({
           ))}
         </span>
       </div>
-      <span className="w-10 shrink-0 truncate text-right text-[11px] tabular-nums text-muted-foreground/40 md:w-12">
+      <span className="w-10 shrink-0 truncate text-right text-[11px] tabular-nums text-muted-foreground/40 md:w-12 phone:w-auto phone:text-xs phone:text-muted-foreground">
         {formatRelativeTime(intl, task.updatedAt, { compact: true })}
       </span>
       <span className="flex w-6 shrink-0 items-center justify-center">

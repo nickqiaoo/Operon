@@ -6,9 +6,8 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import type { PrRepoStatus } from "@/lib/git-queries"
 import type { PrAction, StartPrInput } from "./use-pr-creation"
-
-const fieldCn =
-  "w-full bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground/50 focus:outline-none"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 
 interface CreatePrDialogProps {
   open: boolean
@@ -150,9 +149,8 @@ export function CreatePrDialog({
             </div>
           </DialogHeader>
 
-          <div className="overflow-hidden rounded-xl border border-border/50 bg-background/40">
-            <input
-              className={fieldCn}
+          <div className="space-y-2">
+            <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={intl.formatMessage({
@@ -162,9 +160,8 @@ export function CreatePrDialog({
               spellCheck={false}
               autoFocus
             />
-            <div className="border-t border-border/40" />
-            <textarea
-              className={cn(fieldCn, "resize-none")}
+            <Textarea
+              className="min-h-28"
               rows={5}
               value={body}
               onChange={(e) => setBody(e.target.value)}

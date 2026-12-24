@@ -1,4 +1,4 @@
-import type { CheckpointRecord, CheckpointStorageAdapter } from '../../storage/interface.js'
+import type { CheckpointRecord, CheckpointStorageAdapter, TurnFileChangeRecord } from '../../storage/interface.js'
 
 // ---- Types ----
 
@@ -51,4 +51,14 @@ export function remove(chatId: number): void {
 
 export function prune(chatId: number, keep: number): string[] {
   return getStorage().pruneCheckpoints(chatId, keep)
+}
+
+/** Record what a turn did to some files, one entry per file and tool call. */
+export function addChanges(chatId: number, messageUid: string, changes: readonly TurnFileChangeRecord[]): void {
+  getStorage().addTurnFileChanges(chatId, messageUid, changes)
+}
+
+/** Everything recorded for a turn, oldest first. */
+export function changes(chatId: number, messageUid: string): TurnFileChangeRecord[] {
+  return getStorage().listTurnFileChanges(chatId, messageUid)
 }

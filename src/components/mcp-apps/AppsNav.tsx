@@ -10,6 +10,7 @@ import { TraceLine } from '@/components/ui/trace'
 import { TitlebarRow } from '@/components/app-shell/TitlebarRow'
 import { AppEntry } from './AppEntry'
 import { AppIcon } from './AppIcon'
+import { CreatedAppActions } from './CreatorPanel'
 
 /** One row per app's global entry point: what the Apps page can open. */
 function globalApps(catalog: McpAppInfo[] | undefined) {
@@ -104,6 +105,9 @@ export function AppsView({ selection: requested }: { selection?: AppSelection })
   const intl = useIntl()
   // A history entry from before Apps became local-only must not open a same-ID local app.
   const selection = requested?.nodeId ? undefined : requested
+  const catalog = useQuery({ ...appCatalog(), enabled: !!selection })
+  const app = catalog.data?.find(app => app.id === selection?.id)
+  const created = app?.created
   const title = intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -119,14 +123,15 @@ export function AppsView({ selection: requested }: { selection?: AppSelection })
               {title}
             </button>
             <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
-            <span className="truncate text-foreground/85">{selection.title}</span>
+            <span className="truncate text-foreground/85">{app?.title ?? selection.title}</span>
+            {created && <CreatedAppActions app={created} />}
           </>
         ) : (
           <span>{title}</span>
         )}
       </TitlebarRow>
       <div className="min-h-0 flex-1">
-        {selection ? <AppEntry key={selection.id + ':' + selection.tool} location="global" selection={selection} /> : <AppsPage />}
+        {selection ? <AppEntry key={selection.id + ':' + selection.tool + ':' + (created?.revision ?? '')} location="global" selection={selection} /> : <AppsPage />}
       </div>
     </div>
   )

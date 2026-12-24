@@ -194,6 +194,8 @@ export function createNodeReplFacade(
     launchServices: {
       openApplication: (target: unknown) => send("launchServices.openApplication", { target }),
     },
+    /** What the user did lately in the app with this pid; see `UserInput`. */
+    userInput: (pid: number) => send("userInput", { pid }),
     createElicitation: (request: { message: string; meta?: unknown }) =>
       send("createElicitation", request),
     withSuspendedTimeout: async <T>(fn: () => Promise<T> | T): Promise<T> => {

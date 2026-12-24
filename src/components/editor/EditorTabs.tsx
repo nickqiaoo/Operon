@@ -1,38 +1,7 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { Bot, CircleAlert, CornerDownRight, History, LayoutDashboard, Loader2, Plus, SquareTerminal, Users, X } from "lucide-react"
-import googleLogo from "@/assets/logos/google.svg"
-import openaiLogo from "@/assets/logos/openai.svg"
-import anthropicLogo from "@/assets/logos/claude.svg"
-import opencodeLogo from "@/assets/logos/opencode.svg"
-import kimiLogo from "@/assets/logos/kimi.svg"
-import grokLogo from "@/assets/logos/grok.svg"
-import qoderLogo from "@/assets/logos/qoder.svg"
-import vercelLogo from "@/assets/logos/vercel.svg"
-import customLogo from "@/assets/logos/custom.svg"
-import copilotLogo from "@/assets/logos/copilot.svg"
-import cursorLogo from "@/assets/logos/cursor.svg"
-import antigravityLogo from "@/assets/logos/antigravity.svg"
-
-const providerLogos: Record<string, string> = {
-  google: googleLogo,
-  gemini: googleLogo,
-  kimi: kimiLogo,
-  moonshot: kimiLogo,
-  moonshotai: kimiLogo,
-  openai: openaiLogo,
-  codex: openaiLogo,
-  anthropic: anthropicLogo,
-  "claude-code": anthropicLogo,
-  opencode: opencodeLogo,
-  grok: grokLogo,
-  xai: grokLogo,
-  qoder: qoderLogo,
-  vercel: vercelLogo,
-  custom: customLogo,
-  copilot: copilotLogo,
-  cursor: cursorLogo,
-  antigravity: antigravityLogo,
-}
+import { LogoImage } from "@/components/icons/LogoImage"
+import { endpointLogo, providerLogo } from "@/lib/provider-logos"
 import { cn } from "@/lib/utils"
 import type { EditorTab } from "@/types/editor"
 import { useEditorStore } from "@/stores/editor-store"
@@ -82,22 +51,17 @@ interface EditorTabsProps {
  */
 const HISTORY_PAGE_SIZE = 40
 
-const getHistoryLogo = (providerId?: string): string | undefined => {
-  if (!providerId) return undefined
-  return providerLogos[providerId]
-}
-
 /**
  * A subagent's icon: the provider's logo, so you can tell who is doing the work,
  * with a small "branched off" badge in the corner, so you can tell it was started
  * by another conversation. Until the tab knows its provider, a plain bot.
  */
 function SubAgentIcon({ providerId, className }: { providerId?: string; className?: string }) {
-  const logo = providerId ? providerLogos[providerId] : undefined
+  const logo = providerLogo(providerId)
   if (!logo) return <Bot className={cn("text-status-info", className)} />
   return (
     <span className={cn("relative inline-block", className)}>
-      <img src={logo} alt="" className="size-full dark:invert" />
+      <LogoImage logo={logo} className="size-full" />
       <span
         aria-hidden
         className="absolute -right-1.5 -bottom-1 flex size-[11px] items-center justify-center rounded-full bg-tint text-tint-fg ring-[1.5px] ring-background"
@@ -210,15 +174,11 @@ export function EditorTabs({
             onClick={() => onSelectTab(tab.id)}
           >
             {tab.type === "terminal" ? (
-              <img
-                src={providerLogos[tab.providerId ?? "claude-code"] ?? anthropicLogo}
-                alt={tab.title}
-                className="absolute left-2 size-3.5 shrink-0 dark:invert"
-              />
+              <LogoImage logo={providerLogo(tab.providerId ?? "claude-code") ?? endpointLogo} alt={tab.title} className="absolute left-2 size-3.5 shrink-0" />
             ) : tab.isSubAgent ? (
               <SubAgentIcon providerId={tab.providerId ?? tab.provider} className="absolute left-2 size-3.5 shrink-0" />
             ) : (
-              <img src={providerLogos[tab.providerId ?? tab.provider ?? 'google'] ?? googleLogo} alt="model" className="absolute left-2 size-3.5 shrink-0 dark:invert" />
+              <LogoImage logo={providerLogo(tab.providerId ?? tab.provider) ?? endpointLogo} alt="model" className="absolute left-2 size-3.5 shrink-0" />
             )}
             <span className="truncate font-medium">{fileCitationsToText(tab.title)}</span>
             <TabStatusIndicator tabId={tab.id} chat={chatRefOfTab(tab)} />
@@ -284,11 +244,7 @@ export function EditorTabs({
                     disabled={!p.available}
                     onClick={() => onNewChat(p.id)}
                   >
-                    <img
-                      src={providerLogos[p.id] ?? providerLogos[p.logo] ?? googleLogo}
-                      alt={p.label}
-                      className="size-4 dark:invert"
-                    />
+                    <LogoImage logo={providerLogo(p.id) ?? providerLogo(p.logo) ?? endpointLogo} className="size-4" />
                     {p.label}
                   </DropdownMenuItem>
                 ))}
@@ -310,11 +266,7 @@ export function EditorTabs({
                     disabled={!p.available}
                     onClick={() => onNewTerminal(p.id, p.label)}
                   >
-                    <img
-                      src={providerLogos[p.id] ?? providerLogos[p.logo] ?? googleLogo}
-                      alt={p.label}
-                      className="size-4 dark:invert"
-                    />
+                    <LogoImage logo={providerLogo(p.id) ?? providerLogo(p.logo) ?? endpointLogo} className="size-4" />
                     {p.label}
                   </DropdownMenuItem>
                 ))}
@@ -414,7 +366,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
                   const isCanvas = item.tp === 'canvas'
                   const isSubAgent = item.tp === 'subagent' || item.tp === 'workflow-agent'
                   const isTeammate = item.tp === 'teammate'
-                  const logo = getHistoryLogo(item.providerId)
+                  const logo = providerLogo(item.providerId)
                   return (
                     <button
                       key={item.id}
@@ -431,11 +383,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
                       ) : isCanvas ? (
                         <LayoutDashboard className="size-4 shrink-0 text-brand" />
                       ) : logo ? (
-                        <img
-                          src={logo}
-                          alt="model"
-                          className="size-4 shrink-0 dark:invert"
-                        />
+                        <LogoImage logo={logo} alt="model" className="size-4 shrink-0" />
                       ) : (
                         <div className="size-4 shrink-0" aria-hidden />
                       )}

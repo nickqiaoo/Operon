@@ -4,6 +4,7 @@ import { PageVisibleContext, usePageVisible } from '@/lib/page-visibility'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Plus, List as ListIcon, LayoutGrid, Loader2, Archive } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
+import { codingAgentName } from '@/components/assistant/CodingAgentCard'
 import { ProviderIcon } from '@/components/icons/ProviderLabel'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,6 +27,7 @@ import { TaskListView } from './TaskListView'
 import { TaskBoardView } from './TaskBoardView'
 import { TaskDetailPlaceholder, TaskDetailView } from './TaskDetailView'
 import { NewTaskDialog } from './NewTaskDialog'
+import { DispatchTaskDialog } from './DispatchTaskDialog'
 import { StatusIcon, PriorityIcon, AssigneeAvatar, TaskScopeContext, type TaskGroup } from './task-meta'
 import { useProjectStore } from '@/stores/project-store'
 import {
@@ -35,10 +37,17 @@ import {
 } from '@/types/task'
 import { STATUS_MESSAGES, priorityMessage } from './task-i18n'
 import { toastTaskError } from './task-error-toast'
-import type { TaskStatus, TaskPriority } from '@/types/task'
+import type { TaskListItem, TaskStatus, TaskPriority } from '@/types/task'
 import type { SpecChatRef } from '@shared/spec'
 
 const NO_BOARDS: BoardSource[] = []
+const WORKER = 'agent:'
+
+/** Who has the card: a Bot, the agent of the conversation it was dispatched to, or nobody. */
+function assigneeKey(task: BoardTask): string {
+  if (task.assignedAgentId != null) return boardKey(task.source.nodeId, task.assignedAgentId)
+  return task.conversation ? WORKER + task.conversation.providerId : 'unassigned'
+}
 interface TasksPageProps {
   onDetailChange?: (open: boolean) => void
   pendingScope?: boolean
@@ -111,7 +120,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
     const rows = source.nodeId ? source.store.getState().tasks : localTasks
     const loaded = source.nodeId ? remote?.loaded && !remote.error : projectsLoaded
     const live = new Set((source.nodeId ? remote?.projects ?? [] : projects).map(p => p.id))
-    return rows.filter(t => linkedTaskIds ? linkedTaskIds.has(t.id) : mixed ? !loaded || live.has(t.projectId) : t.projectId === projectFilter)
+    return rows.filter(t => linkedTaskIds ? linkedTaskIds.has(t.id) || (t.parentTaskId != null && linkedTaskIds.has(t.parentTaskId)) : mixed ? !loaded || live.has(t.projectId) : t.projectId === projectFilter)
       .map(task => ({ ...task, source }))
   }), [linkedTaskIds, localTasks, sources, mixed, projectFilter, projects, projectsLoaded, remoteProjects])
   const loading = pendingScope || sources.some(s => s.loading)
@@ -146,10 +155,17 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
     for (const task of tasks) if (task.assignedAgent) add(task.source, task.assignedAgent)
     return [...known.values()]
   }, [sources, tasks])
+  // Cards dispatched to an agent's conversation have no Bot: they are grouped by that agent.
+  const workers = useMemo(() => {
+    const ids = new Set(tasks.flatMap((t) => t.assignedAgentId == null && t.conversation ? [t.conversation.providerId] : []))
+    return [...ids].map((providerId) => ({ key: WORKER + providerId, providerId, label: codingAgentName(providerId) }))
+  }, [tasks])
   // The board first (on a desktop): where everything stands at a glance is what the page is opened for.
   const [ownView, setView] = useState<ViewMode>(initialView)
   const [ownGroupBy, setGroupBy] = useState<GroupBy>('status')
   const [createOn, setCreateOn] = useState<string>()
+  /** The card whose dispatch form is open: dropped on In Progress, on an agent, or just created. */
+  const [dispatching, setDispatching] = useState<{ source: BoardSource; task: TaskListItem; providerId?: string }>()
   const destination = sources.find(source => (source.nodeId ?? LOCAL_NODE) === createOn)
   useEffect(() => {
     if (createOn && !destination) setCreateOn(undefined)
@@ -162,7 +178,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
   const view: ViewMode = controls ? 'list' : ownView
   const groupBy = controls?.groupBy ?? ownGroupBy
   const fStatus = controls?.status ?? ownStatus
-  const fAssignee = controls?.assignee ?? (ownAssignee === 'unassigned' || assignees.some(a => a.key === ownAssignee) ? ownAssignee : 'all')
+  const fAssignee = controls?.assignee ?? (ownAssignee === 'unassigned' || assignees.some(a => a.key === ownAssignee) || workers.some(w => w.key === ownAssignee) ? ownAssignee : 'all')
   const fPriority = controls?.priority ?? ownPriority
   const showArchived = controls?.showArchived ?? ownShowArchived
 
@@ -193,11 +209,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
       if (!showArchived && t.archivedAt != null) return false
       if (fStatus !== 'all' && t.status !== fStatus) return false
       if (fAssignee !== 'all') {
-        const ok =
-          fAssignee === 'unassigned'
-            ? t.assignedAgentId == null
-            : t.assignedAgentId != null && boardKey(t.source.nodeId, t.assignedAgentId) === fAssignee
-        if (!ok) return false
+        if (assigneeKey(t) !== fAssignee) return false
       }
       if (fPriority !== 'all' && t.priority !== Number(fPriority)) return false
       return true
@@ -226,6 +238,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
           label: a.name,
           accent: <ProviderIcon id={a.provider} size={16} />,
         })),
+        ...workers.map((w) => ({ ...w, accent: <ProviderIcon id={w.providerId} size={16} /> })),
       ]
     }
     return TASK_STATUSES.map((s) => ({
@@ -233,7 +246,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
       label: intl.formatMessage(STATUS_MESSAGES[s]),
       accent: <StatusIcon status={s} />,
     }))
-  }, [groupBy, assignees, agents, sessions, intl])
+  }, [groupBy, assignees, workers, agents, sessions, intl])
 
   const groupKeyOf = useMemo(
     () => (t: BoardTask) => {
@@ -241,7 +254,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
         case 'priority':
           return String(t.priority)
         case 'assignee':
-          return t.assignedAgentId == null ? 'unassigned' : boardKey(t.source.nodeId, t.assignedAgentId)
+          return assigneeKey(t)
         default:
           return t.status
       }
@@ -252,7 +265,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
   const onDrop = (t: BoardTask, key: string) => {
     if (!t.source.online) return
     const taskId = t.id
-    const { update, dispatch } = t.source.store.getState()
+    const { update } = t.source.store.getState()
     if (groupBy === 'priority') {
       const priority = Number(key) as TaskPriority
       if (t.priority === priority) return
@@ -262,6 +275,11 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
       return
     }
     if (groupBy === 'assignee') {
+      const worker = workers.find((w) => w.key === key)
+      if (worker) {
+        if (t.specStage == null) setDispatching({ source: t.source, task: t, providerId: worker.providerId })
+        return
+      }
       const target = assignees.find(a => a.key === key)
       if (key !== 'unassigned' && (!target || target.nodeId !== t.source.nodeId)) {
         toast.error(intl.formatMessage({ id: 'board.sameMachine', defaultMessage: 'Choose a bot on the same machine as the task.' }))
@@ -277,16 +295,24 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
     // status grouping
     const status = key as TaskStatus
     if (t.status === status || !isValidTaskTransition(t.status, status)) return
-    if (status === 'in_progress' && t.status === 'todo' && t.assignedAgentId && t.specStage == null) {
-      void dispatch(taskId, t.assignedAgentId).catch((error) =>
-        toastTaskError(error, 'Dispatch failed'),
-      )
+    if (status === 'in_progress' && t.status === 'todo' && t.specStage == null) {
+      // The card moves once it is dispatched. Cancelling leaves it where it was.
+      setDispatching({ source: t.source, task: t })
     } else {
       void update(taskId, { status }).catch((error) =>
         toastTaskError(error, 'Task update failed'),
       )
     }
   }
+
+  const dispatchDialog = dispatching && (
+    <ChatApiProvider nodeId={dispatching.source.nodeId}>
+      <TaskStoreContext.Provider value={dispatching.source.store}>
+        <DispatchTaskDialog key={boardKey(dispatching.source.nodeId, dispatching.task.id)} task={dispatching.task}
+          agents={dispatching.source.agents} providerId={dispatching.providerId} onClose={() => setDispatching(undefined)} />
+      </TaskStoreContext.Provider>
+    </ChatApiProvider>
+  )
 
   let detailPage: ReactNode
   if (detailPending || detail) {
@@ -317,7 +343,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
                     detail={detail} agents={active.agents} sessions={remote ? [] : sessions}
                     onClose={closeDetail}
                     onOpenWorkspace={onOpenWorkspace && (id => onOpenWorkspace(id, active.nodeId))}
-                    onOpenChat={remote ? undefined : onOpenChat}
+                    onOpenChat={onOpenChat}
                     onOpenChannel={onOpenChannel && ((id, message) => onOpenChannel(id, message, active.nodeId))}
                   />}
                 </div>
@@ -327,11 +353,12 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
         </TaskStoreContext.Provider>
       </ChatApiProvider>
     )
-    if (!previewList) return detailPage
+    if (!previewList) return <>{detailPage}{dispatchDialog}</>
   }
 
   return <>
     {detailPage}
+    {dispatchDialog}
     <TaskScopeContext.Provider value={{ mixed }}>
     <div className="flex flex-col h-full bg-background">
       {/* Toolbar — scrolls horizontally on phones so controls keep their size
@@ -379,6 +406,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
             options={[
               { value: 'unassigned', label: 'Unassigned' },
               ...assignees.map((a) => ({ value: a.key, label: a.name })),
+              ...workers.map((w) => ({ value: w.key, label: w.label })),
             ]}
           />
 
@@ -465,9 +493,10 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
               machine={destination.label} online={destination.online}
               agents={destination.agents} defaultProjectId={projectFilter}
               onClose={() => setCreateOn(undefined)}
-              onCreated={(id) => {
+              onCreated={(task, andDispatch, providerId) => {
                 setCreateOn(undefined)
-                open(destination, id)
+                open(destination, task.id)
+                if (andDispatch) setDispatching({ source: destination, task, providerId })
               }}
             />
           </TaskStoreContext.Provider>
@@ -494,7 +523,7 @@ function ToolbarToggle({
       onClick={onClick}
       className={cn(
         'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors',
-        active ? 'bg-popover/90 text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-row-hover',
+        active ? 'bg-popover text-foreground shadow-tab' : 'text-muted-foreground hover:text-foreground hover:bg-row-hover',
       )}
     >
       {icon}
@@ -506,18 +535,13 @@ function ToolbarToggle({
 function GroupBySelect({ value, onChange }: { value: GroupBy; onChange: (v: GroupBy) => void }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as GroupBy)}>
-      <SelectTrigger className="h-8 w-auto gap-1.5 border-0 bg-transparent text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent">
+      <SelectTrigger size="sm" variant="ghost" className="gap-1.5 px-2.5 text-xs">
         <span className="text-muted-foreground/50">
           <FormattedMessage id="task.groupBy.label" defaultMessage="Group:" />
         </span>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent
-        position="popper"
-        align="start"
-        sideOffset={6}
-        className="border border-border/40 bg-popover/95 backdrop-blur-sm shadow-float"
-      >
+      <SelectContent position="popper" align="start" sideOffset={6}>
         <SelectItem value="status"><FormattedMessage id="task.groupBy.status" defaultMessage="Status" /></SelectItem>
         <SelectItem value="priority"><FormattedMessage id="task.groupBy.priority" defaultMessage="Priority" /></SelectItem>
         <SelectItem value="assignee"><FormattedMessage id="task.groupBy.assignee" defaultMessage="Assignee" /></SelectItem>
@@ -539,15 +563,10 @@ function FilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="h-8 w-auto gap-1.5 border-0 bg-transparent text-xs text-muted-foreground shadow-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent">
+      <SelectTrigger size="sm" variant="ghost" className="gap-1.5 px-2.5 text-xs">
         <SelectValue />
       </SelectTrigger>
-      <SelectContent
-        position="popper"
-        align="start"
-        sideOffset={6}
-        className="border border-border/40 bg-popover/95 backdrop-blur-sm shadow-float"
-      >
+      <SelectContent position="popper" align="start" sideOffset={6}>
         <SelectItem value="all">{allLabel}</SelectItem>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value}>

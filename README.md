@@ -110,17 +110,10 @@ status, priority and comments in sync.
   </picture>
 </p>
 
-For larger changes, **OperonSpec** turns an agreed request into competing
-designs, a reviewed plan and implementation tickets. You approve the design
-and sign off the finished change; agents handle ticket implementation and
-review in between, with reviews from a different model family.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/spec-dark.webp" />
-    <img src="./web/src/assets/shots/spec-light.webp" alt="An OperonSpec design awaiting approval with design agents, review results and implementation tickets" width="850" />
-  </picture>
-</p>
+For larger changes, ask for **OperonSpec** (`/operon-spec`). The agent
+interviews you, has several models design the change independently, and brings
+you one design to approve. It then becomes tasks on the board, each built by the
+agent you pick and reviewed by a model from another family.
 
 ## Connect your tools once
 
@@ -263,11 +256,11 @@ agent-runtime/       Provider implementations. One directory per agent.
 packages/
   browser-use/       Browser control: the wire protocol, the in-app browser
                      backend, and the SDK the model drives it with.
-  computer-use/      The operonrepl runtime: a persistent JS session with a
+  computer-use/      The operon_cua_repl runtime: a persistent JS session with a
                      privileged surface, plus the Computer Use client.
   external-agent/    Delegate work to coding agents in background tabs.
   workflow/          JavaScript workflow orchestration.
-  spec/              OperonSpec skill instructions.
+  spec/              OperonSpec skill: interview, competing designs, tickets, review.
   chrome-extension/  The extension that lets an agent drive your own Chrome.
 electron/            Electron main process, and the only place that touches it.
 native/

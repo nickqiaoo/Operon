@@ -1,6 +1,8 @@
 import { canScheduleAt } from '@shared/scheduled-messages'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
+import { posix } from 'node:path'
+import { z } from 'zod'
 import type { FileUIPart } from 'ai'
 import * as aiService from '../services/ai.js'
 import { getChatStorage } from '../services/ai/state.js'
@@ -10,6 +12,7 @@ import { botInputContext } from '../services/ai/approval-inbox.js'
 import { listPendingApprovals } from '../services/ai/chat-pending-input.js'
 import { coordinatorCwd } from '../services/coordinator/runtime.js'
 import { parseSessionState, sessionState } from '../services/coordinator/session.js'
+import { pauseThread } from '../services/coordinator/thread-peers.js'
 import { getProviders } from '../services/ai/providers.js'
 import { publishExternalAgentSettings } from '../services/external-agent.js'
 import { rememberChatTurnSettings } from '../services/ai/persistence.js'
@@ -38,6 +41,22 @@ function withBotInput({ chatId, pending }: { chatId: number; pending: aiService.
   return { chatId, pending: bot ? pending.map(item => ({ ...item, bot })) : pending }
 }
 
+const fileState = z.object({
+  blob: z.string().regex(/^[0-9a-f]{40}$/),
+  mode: z.enum(['100644', '100755', '120000']),
+}).nullable()
+const undoRewindInput = z.object({
+  cwd: z.string().min(1),
+  chatId: z.number().int().optional(),
+  written: z.array(z.object({
+    path: z.string().min(1).refine((file) => !posix.isAbsolute(file) && !posix.normalize(file).startsWith('..')),
+    before: fileState,
+    after: fileState,
+  })).optional(),
+  backupSnapshotId: z.string().regex(/^[0-9a-f]{40}$/).optional(),
+  files: z.array(z.string()).optional(),
+})
+
 type AiRouteStorage = WorkspaceChatContextStorage & WorkspaceNamingStorage
 
 /** The text the user typed across the request's messages, oldest first. */
@@ -59,11 +78,11 @@ function userTextOf(messages: unknown[]): string {
 
 /**
  * Give an interactive workspace chat the task-board context it needs, so the
- * agent can `spec_start` from a plain conversation.
+ * agent can work with the project's board from a plain conversation.
  * Derives the project from the chat's workspace and acts as the hidden
  * Workspace Assistant. No-op unless this is a workspace-bound
  * user chat (cronjob/canvas/subagent/linear call startChat directly and never
- * hit this route; a chat with no workspace has no git project to spec against).
+ * hit this route; a chat with no workspace has no project board).
  *
  * Deliberately does NOT set sourceChatId here: a brand-new chat's first message
  * carries no chatId yet (the client only learns it from the X-Chat-Id response
@@ -303,17 +322,12 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     return c.json(result)
   })
 
-  // POST /api/ai/undo-rewind — undo the last rewind operation. `files` are the
-  // paths that rewind reported changing; restoring just those leaves other
-  // chats' edits alone.
+  // POST /api/ai/undo-rewind — put back what a rewind took away. `written` is
+  // what that rewind returned; older clients send its backup and paths instead.
   router.post('/undo-rewind', async (c) => {
-    const { backupSnapshotId, cwd, files } = await c.req.json<{
-      backupSnapshotId: string
-      cwd: string
-      files?: string[]
-    }>()
-    const result = await aiService.undoRewind(backupSnapshotId, cwd, files)
-    return c.json(result)
+    const input = undoRewindInput.safeParse(await c.req.json())
+    if (!input.success) return c.json({ error: 'Invalid undo request' }, 400)
+    return c.json(await aiService.undoRewind(input.data))
   })
 
   // --- Workflows: one feed over the event log (services/workflow/store.ts) ---
@@ -472,7 +486,9 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
   // POST /api/ai/abort
   router.post('/abort', async (c) => {
     const { chatId } = await c.req.json<{ chatId: number }>()
+    const running = isChatTurnBusy(chatId)
     const result = aiService.abortChat(chatId)
+    if (running && result) pauseThread(getChatStorage()?.coordinators, chatId)
     // Don't answer until the aborted turn has finished writing its (partial)
     // assistant message. The client reconciles its transcript against chat
     // history as soon as Stop settles; replying while the write is still in
@@ -506,6 +522,14 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
         ? files.filter((file): file is FileUIPart => file?.type === 'file' && typeof file.url === 'string' && typeof file.mediaType === 'string')
         : undefined,
     })
+    return c.json(result, result.success ? 200 : 400)
+  })
+
+  // POST /api/ai/inject/:action — a steer the agent has not read yet: withdraw it, or send it now
+  router.post('/inject/:action{withdraw|send-now}', async (c) => {
+    const { chatId, messageId } = await c.req.json<{ chatId: number; messageId: string }>()
+    const action = c.req.param('action') === 'withdraw' ? 'withdraw' : 'send-now'
+    const result = await aiService.controlSteer(chatId, messageId, action)
     return c.json(result, result.success ? 200 : 400)
   })
 

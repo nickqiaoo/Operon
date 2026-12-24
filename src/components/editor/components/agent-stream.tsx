@@ -3,6 +3,7 @@ import { useIntl } from 'react-intl';
 import { ArrowRightLeftIcon, CheckIcon, CornerDownRightIcon, LoaderIcon, WrenchIcon, XIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { StructuredOrText } from './StructuredValue';
+import { steerPreview } from './steer-message';
 import { isSupersededPart } from '@shared/superseded-part';
 
 // ── Shared agent-stream model ────────────────────────────────────────
@@ -222,7 +223,9 @@ export function AgentStreamView({ state }: { state: AgentStreamState }) {
               className="flex items-start gap-1.5 rounded-md bg-row-selected px-1.5 py-1 text-xs text-foreground"
             >
               <CornerDownRightIcon className="mt-0.5 size-3 shrink-0 text-muted-foreground" />
-              <span className="whitespace-pre-wrap break-words">{item.text}</span>
+              <span className="whitespace-pre-wrap break-words">
+                {steerPreview(item.text ?? '', intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' }))}
+              </span>
             </div>
           );
         }

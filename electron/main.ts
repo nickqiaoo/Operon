@@ -1,4 +1,5 @@
 import { parseAppLink } from '../shared/mcp-app-link'
+import { BROWSER_PARTITION } from '../shared/in-app-browser'
 import './profile.js'
 import { readRemoteAttachment } from './remote-attachment.js'
 import { readLogTail } from './log-tail.js'
@@ -28,7 +29,7 @@ import { isUserAtDesktop, setDesktopPresenceProbe } from '../server/src/services
 import { registerHtmlSnapshotter } from './html-snapshot.js'
 import { disposeRuntime } from '../server/src/services/ai/state.js'
 import { initAutoUpdater, checkForUpdates, installUpdate } from './updater.js'
-import { registerBrowserUseIpc, startIabBackend, stopIabBackend } from './browser-use-driver.js'
+import { openPageLinksInTabs, registerBrowserUseIpc, startIabBackend, stopIabBackend } from './browser-use-driver.js'
 import { registerMcpAppDriverIpc, startMcpAppsBackend, stopMcpAppsBackend } from './mcp-app-driver.js'
 import {
   isMcpAppPartition,
@@ -838,6 +839,11 @@ function createWindow() {
     }
     webPreferences.preload = path.join(__dirname, 'webview-preload.mjs')
     webPreferences.contextIsolation = true
+  })
+
+  mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    // MCP App guests have a sandbox of their own, which refuses new windows.
+    if (guest.session === session.fromPartition(BROWSER_PARTITION)) openPageLinksInTabs(guest)
   })
 
   // The annotation comment editor is ONE persistent, frameless, transparent

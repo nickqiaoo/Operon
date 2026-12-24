@@ -2,14 +2,17 @@ import { randomUUID } from 'node:crypto'
 import {
   chooseApprovalOption,
   type ApprovalOption,
+  type ApprovalSubject,
   type PermissionDecision,
   type RuntimeStreamPart,
   type RuntimeTextStreamPart,
 } from '@operon/agent-runtime'
 import {
   alwaysApproveComputerUseApp,
+  approveComputerUseInChat,
   isComputerUseAppAlwaysApproved,
   isComputerUseAppBlocked,
+  isComputerUseApprovedInChat,
   isComputerUseCapability,
   isComputerUseCapabilityAlwaysApproved,
   setComputerUseCapabilityApproved,
@@ -63,9 +66,6 @@ interface PendingApproval {
 
 const streams = new Map<number, StreamBinding>()
 const pending = new Map<string, PendingApproval>()
-/** chatId -> approval keys granted "for this conversation"; see computerUseApproval. */
-/** Keyed by chat id, or by a non-chat scope such as the personal assistant (`'assistant'`). */
-const sessionApprovedComputerUse = new Map<number | string, Set<string>>()
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value != null && typeof value === 'object' && !Array.isArray(value)
@@ -78,7 +78,7 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
  * whole-screen capture (`tool_params.capability`), which no app approval covers.
  */
 type ComputerUseApproval = {
-  /** Session-cache key, namespaced so an app and a capability never collide. */
+  /** Key stored for the conversation, namespaced so an app and a capability never collide. */
   key: string
   allowSession: boolean
   allowAlways: boolean
@@ -120,11 +120,11 @@ function isAlwaysApproved(approval: ComputerUseApproval): boolean {
  *
  * A Settings block comes first and beats every approval, session or always.
  * This is where the block list is enforced: every Operon conversation asks
- * through here. An operonrepl session with no conversation behind it asks its MCP
+ * through here. An operon_cua_repl session with no conversation behind it asks its MCP
  * client instead, which fails closed when the client cannot ask.
  */
 export function cachedComputerUseApproval(
-  chatId: number | string,
+  chatId: number,
   request: HostElicitationRequest,
 ): HostElicitationResult | undefined {
   const approval = computerUseApproval(request)
@@ -135,7 +135,7 @@ export function cachedComputerUseApproval(
   }
 
   const sessionApproved = approval.allowSession
-    && sessionApprovedComputerUse.get(chatId)?.has(approval.key) === true
+    && isComputerUseApprovedInChat(chatId, approval.key)
   const alwaysApproved = approval.allowAlways && isAlwaysApproved(approval)
   if (!sessionApproved && !alwaysApproved) return undefined
 
@@ -147,27 +147,29 @@ export function cachedComputerUseApproval(
 }
 
 export function rememberComputerUseApproval(
-  chatId: number | string,
+  chatId: number,
   request: HostElicitationRequest,
   persist: 'session' | 'always',
 ): void {
   const approval = computerUseApproval(request)
   if (!approval || !approval.allowSession) return
 
-  const approved = sessionApprovedComputerUse.get(chatId) ?? new Set<string>()
-  approved.add(approval.key)
-  sessionApprovedComputerUse.set(chatId, approved)
-
-  if (persist !== 'always' || !approval.allowAlways) return
+  // One or the other: a conversation copy of an "always" would outlive its
+  // removal in Settings.
+  if (persist !== 'always' || !approval.allowAlways) {
+    approveComputerUseInChat(chatId, approval.key)
+    return
+  }
   if (approval.kind === 'app') alwaysApproveComputerUseApp(approval.app)
   else setComputerUseCapabilityApproved(approval.capability, true)
 }
 
 const DISPATCH_PREFIX = 'dispatch:'
 const SITE_WRITE_PREFIX = 'site-write:'
+const CREATOR_PREFIX = 'app-creator:'
 
 export function isHostOnlyApproval(id: string): boolean {
-  return id.startsWith(DISPATCH_PREFIX) || id.startsWith(SITE_WRITE_PREFIX)
+  return id.startsWith(DISPATCH_PREFIX) || id.startsWith(SITE_WRITE_PREFIX) || id.startsWith(CREATOR_PREFIX)
 }
 
 const HOST_ONCE = 'allow-once'
@@ -188,10 +190,10 @@ export function hostApprovalOptions(request: HostElicitationRequest): ApprovalOp
   const persistence = asRecord(request.meta)?.tool_name === 'confirm_site_write' ? [] : persistenceOf(request)
   const allowSession = computerUse ? computerUse.allowSession : persistence.includes('session')
   const allowAlways = computerUse ? computerUse.allowAlways : persistence.includes('always')
-  const subject = computerUse
-    ? (computerUse.kind === 'app' ? computerUse.app : computerUse.capability)
-    : subjectOf(request)
-  const rule = subject ? { rule: subject } : {}
+  const subject = approvalSubject(request)
+  const covers = subject?.app?.name
+    ?? (computerUse?.kind === 'capability' ? computerUse.capability : ruleOf(request))
+  const rule = covers ? { rule: covers } : {}
   return [
     allowSession
       ? { id: HOST_SESSION, tone: 'allow', scope: 'session', ...rule }
@@ -211,38 +213,50 @@ export function hostApprovalOptions(request: HostElicitationRequest): ApprovalOp
 
 function persistenceOf(request: HostElicitationRequest): string[] {
   const persist = asRecord(request.meta)?.persist
+  // The elicitation convention allows one scope as a bare string.
+  if (typeof persist === 'string') return [persist]
   return Array.isArray(persist) ? persist.filter((value): value is string => typeof value === 'string') : []
 }
 
-/** What a non-Computer-Use prompt is about, when its parameters name it (a browser origin). */
-function subjectOf(request: HostElicitationRequest): string | undefined {
+/** What a lasting allow covers, when the parameters name it (a browser origin). */
+function ruleOf(request: HostElicitationRequest): string | undefined {
   const params = asRecord(asRecord(request.meta)?.tool_params)
   const subject = params?.origin ?? params?.app
   return typeof subject === 'string' && subject ? subject : undefined
 }
 
-/** How many conversations hold "allow for this conversation" Computer Use approvals. */
-export function countSessionComputerUseApprovals(): number {
-  let count = 0
-  for (const approved of sessionApprovedComputerUse.values()) if (approved.size > 0) count += 1
-  return count
-}
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value : undefined
 
-/** Forget every "allow for this conversation" Computer Use approval. */
-/** Drop one scope's "for this session" approvals (an assistant worker that finished). */
-export function forgetSessionComputerUseApprovals(scope: number | string): void {
-  sessionApprovedComputerUse.delete(scope)
-}
+/** What a Browser or Computer Use prompt asks about; other askers' cards speak for themselves. */
+export function approvalSubject(request: HostElicitationRequest): ApprovalSubject | undefined {
+  const meta = asRecord(request.meta)
+  if (meta?.connector_id === 'app-creator') return { kind: 'other', message: request.message, detail: text(meta.subtitle) }
+  if (meta?.connector_id !== 'computer-use' && meta?.connector_id !== 'browser-use') return undefined
+  const params = asRecord(meta.tool_params)
+  const detail = text(meta.subtitle)
+  const base = { message: request.message, ...(detail ? { detail } : {}) }
 
-export function clearSessionComputerUseApprovals(): void {
-  sessionApprovedComputerUse.clear()
+  const app = text(params?.app)
+  if (meta.connector_id === 'computer-use') {
+    if (!app) return { kind: 'other', ...base }
+    const display: unknown = Array.isArray(meta.tool_params_display) ? meta.tool_params_display[0] : undefined
+    return { kind: 'app', ...base, app: { id: app, name: text(asRecord(display)?.value) ?? app } }
+  }
+  if (meta.sensitive_data === 'browsing_history') return { kind: 'history', ...base }
+  const origin = text(meta.origin)
+  if (!origin) return { kind: 'other', ...base }
+  const kind = meta.file_transfer === 'upload' || meta.file_transfer === 'download'
+    ? meta.file_transfer
+    : meta.tool_name === 'access_browser_origin' ? 'site' : 'other'
+  return { kind, ...base, origin }
 }
 
 function isOperonReplToolCall(call: ToolCallPart): boolean {
-  if (call.toolName.toLowerCase().includes('operonrepl')) return true
+  if (call.toolName.toLowerCase().includes('operon_cua_repl')) return true
   const input = asRecord(call.input)
   const delegatedName = input?.tool_name ?? input?.toolName
-  return typeof delegatedName === 'string' && delegatedName.toLowerCase().includes('operonrepl')
+  return typeof delegatedName === 'string' && delegatedName.toLowerCase().includes('operon_cua_repl')
 }
 
 function approvalToolCall(stream: StreamBinding): ToolCallPart | undefined {
@@ -258,13 +272,13 @@ function approvalToolCall(stream: StreamBinding): ToolCallPart | undefined {
  * the approval.
  *
  * This is the normal case, not an edge case. Browser/Computer Use ask from
- * inside operonrepl while the outer tool is still running, and providers only
+ * inside operon_cua_repl while the outer tool is still running, and providers only
  * emit `tool-call` once that tool finishes (see the claude builder's
  * `emitToolCall` call sites). Waiting for a host would deadlock: the tool
  * cannot finish until the approval resolves.
  *
  * The elicitation's own metadata is richer than the outer call anyway — the
- * user is deciding about `access_browser_origin`, not about "operonrepl is
+ * user is deciding about `access_browser_origin`, not about "operon_cua_repl is
  * running some JS" — so the synthesized card reads better than the host it
  * replaces. Mirrors what the codex emitter already does when an approval
  * arrives without a matching emitted call.
@@ -297,7 +311,7 @@ function cancelPendingForChat(chatId: number): void {
 /**
  * Attach the active agent-turn stream for one chat.
  *
- * Browser/Computer Use permissions originate inside operonrepl, outside the
+ * Browser/Computer Use permissions originate inside operon_cua_repl, outside the
  * provider's own stream. Injecting them here keeps one provider-independent UI
  * path and also lets mobile/IM consumers observe the same approval parts.
  */
@@ -317,7 +331,7 @@ export function attachHostApprovalStream(chatId: number, emit: StreamSink): () =
 /**
  * Keep the host bridge correlated with provider-owned tool calls.
  *
- * Browser/Computer Use asks for approval from inside operonrepl, after the outer
+ * Browser/Computer Use asks for approval from inside operon_cua_repl, after the outer
  * provider tool has started. The elicitation itself therefore has no provider
  * toolCallId. Tracking the still-running calls lets the approval update that
  * existing card instead of synthesizing a second "permission" tool card.
@@ -360,14 +374,15 @@ export function requestHostElicitation(
   if (!stream) return Promise.resolve({ action: 'cancel' })
 
   const siteWrite = asRecord(request.meta)?.tool_name === 'confirm_site_write'
-  const prefix = siteWrite ? SITE_WRITE_PREFIX : request.acceptAnswers ? DISPATCH_PREFIX : ''
+  const creator = asRecord(request.meta)?.connector_id === 'app-creator'
+  const prefix = creator ? CREATOR_PREFIX : siteWrite ? SITE_WRITE_PREFIX : request.acceptAnswers ? DISPATCH_PREFIX : ''
   const approvalId = prefix + randomUUID()
   // Prefer the owning provider call so the approval updates that existing card.
   // When there is none, stand the request up on its own rather than failing
   // closed — an unanswerable prompt reads to the user as "denied" for a
   // decision they were never shown.
   // A site write needs its own card showing the exact destination and payload.
-  const owningToolCall = request.form || siteWrite ? undefined : approvalToolCall(stream)
+  const owningToolCall = request.form || siteWrite || creator ? undefined : approvalToolCall(stream)
   const ownerAlreadyAwaitingApproval = owningToolCall !== undefined && [...pending.values()].some(
     (approval) => approval.chatId === chatId && approval.toolCallId === owningToolCall.toolCallId,
   )
@@ -400,11 +415,13 @@ export function requestHostElicitation(
     // "No tool invocation found for tool call ID" and drop the turn.
     if (synthesized) stream.emit(toolCall)
     const options = request.form ? undefined : hostApprovalOptions(request)
+    const subject = request.form ? undefined : approvalSubject(request)
     stream.emit({
       type: 'tool-approval-request',
       approvalId,
       toolCall,
       ...(options ? { options } : {}),
+      ...(subject ? { subject } : {}),
     } as RuntimeTextStreamPart)
   })
 }
@@ -421,7 +438,7 @@ export function resolveHostApproval(
   const approval = pending.get(approvalId)
   if (!approval || approval.chatId !== chatId) return false
   const siteWrite = asRecord(approval.request.meta)?.tool_name === 'confirm_site_write'
-  if (siteWrite && decision.type !== 'deny' &&
+  if ((siteWrite || approvalId.startsWith(CREATOR_PREFIX)) && decision.type !== 'deny' &&
     (decision.type !== 'allow' || (decision.optionId !== undefined && decision.optionId !== HOST_ONCE))) return false
   if (decision.type !== 'deny' && approval.request.acceptAnswers) {
     if (decision.type !== 'allow' || !approval.request.acceptAnswers(asRecord(decision.updatedInput?.answers))) return false
@@ -478,5 +495,4 @@ export function resetHostApprovalBroker(): void {
   }
   pending.clear()
   streams.clear()
-  sessionApprovedComputerUse.clear()
 }

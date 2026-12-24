@@ -1,17 +1,14 @@
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState } from "react"
 import { useIntl } from "react-intl"
 import { Archive, ArchiveRestore, FolderGit2, MessagesSquare } from "lucide-react"
 import { toast } from "sonner"
-import type { Agent } from "@/types/channel"
 import type { LogicalProject } from "@shared/coordinators"
 import { Directory, DirectoryRow, useProjectDirectory, useDirectoryMachines } from "@/components/coordinator/Directory"
 import { ProjectMark } from "@/components/coordinator/Identity"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useChatAttention } from "@/components/active/ActiveConversations"
 import { apiOn } from "@/lib/chat-api-context"
-import { useBots } from "@/lib/bot-queries"
 import { coordinatorErrorMessage, storeLogicalProject } from "@/lib/coordinator-queries"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -27,7 +24,6 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
   const sources = all.filter(source => directory.matches(source.nodeId))
   const projects = sources.flatMap(source => source.items)
   const sourceOf = (p: LogicalProject) => sources.find(s => s.nodeId === p.coordinatorRef.nodeId) ?? current
-  const { bots } = useBots()
   const repositories = useProjectStore(s => s.projects)
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
@@ -66,18 +62,16 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
           const source = sourceOf(project)
           const local = project.links.filter(l => l.target.nodeId === project.coordinatorRef.nodeId)
           const repoNames = source.nodeId ? [] : local.filter(l => l.target.kind === "repository").map(l => repositories.find(r => r.id === l.target.id)?.name ?? `#${l.target.id}`)
-          const linkedBots = source.nodeId ? [] : local.filter(l => l.target.kind === "bot").map(l => bots.find(b => b.id === l.target.id) ?? { id: l.target.id, name: `#${l.target.id}` })
           return <ProjectRow key={project.coordinatorRef.nodeId + "/" + project.logicalProjectId} nodeId={source.nodeId}
-            machine={peers.length ? source.label : undefined} offline={!source.online} project={project} repos={repoNames} bots={linkedBots} />
+            machine={peers.length ? source.label : undefined} offline={!source.online} project={project} repos={repoNames} />
         })}
       </Directory>
     </>
   )
 }
 
-function ProjectRow({ project, repos, bots, machine, nodeId, offline }: { machine?: string; nodeId?: string; offline: boolean; project: LogicalProject; repos: string[]; bots: Pick<Agent, "id" | "name" | "avatarId">[] }) {
+function ProjectRow({ project, repos, machine, nodeId, offline }: { machine?: string; nodeId?: string; offline: boolean; project: LogicalProject; repos: string[] }) {
   const intl = useIntl()
-  const botNames = bots.map(b => b.name).join(", ")
   const attention = useChatAttention(project.coordinatorRef.chatId, nodeId)
   const open = () => useNavigationStore.getState().showMain({ kind: "project", nodeId, logicalProjectId: project.logicalProjectId })
   const chats = project.links.filter(l => l.target.kind === "chat").length
@@ -122,12 +116,6 @@ function ProjectRow({ project, repos, bots, machine, nodeId, offline }: { machin
           {summary && <span className="hidden min-w-0 truncate @lg:block">·&ensp;{summary}</span>}
         </span>
       </span>
-      {bots.length > 0 && (
-        <span className="hidden items-center -space-x-1 @sm:flex" title={botNames} aria-label={botNames}>
-          {bots.slice(0, 3).map(bot => <BotAvatar key={bot.id} bot={bot} className="size-7 rounded-full bg-background ring-2 ring-background" />)}
-          {bots.length > 3 && <span className="pl-2 text-xs text-muted-foreground">+{bots.length - 3}</span>}
-        </span>
-      )}
       <time className="min-w-12 text-right text-xs tabular-nums text-muted-foreground" title={new Date(project.updatedAt).toLocaleString()}>
         {formatRelativeTime(intl, project.updatedAt, { compact: true })}
       </time>

@@ -4,7 +4,6 @@ import type { PermissionDecide } from './permission-utils';
 import { useCallback, type ReactElement } from 'react';
 import { useIntl } from 'react-intl';
 import { CheckIcon, CopyIcon, HistoryIcon } from 'lucide-react';
-import { SkillIcon } from '@/components/icons/SkillIcon';
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ai-elements/reasoning';
 import {
   Message,
@@ -29,7 +28,7 @@ import { SpecNoticeMessage, WorkflowResultMessage, isSpecWorkflowResult, isWorkf
 import { SteerNoticeMessage, parseSteerNotice } from './SteerNoticeMessage';
 import { BackgroundNoticeList } from './MonitorNotices';
 import { parseBackgroundNotices } from './background-notice';
-import { getInjectedInput, getInjectedNotice } from './steer-message';
+import { getInjectedInput, getInjectedNotice, isSteerUserMessage } from './steer-message';
 import { InjectedSteerMessage } from './InjectedSteerMessage';
 import {
   ExternalAgentToolRenderer,
@@ -51,39 +50,16 @@ import { ImageReadRenderer, imageReadPathOf, toolImagesOf } from './ImageReadRen
 import { CodeProgramRenderer } from './CodeProgramRenderer';
 import { isCodeProgramTool } from './codeProgram';
 import type { DisplayMessage } from './voice-messages';
-import { UserMessageText } from './UserMessageText';
-import { PeerMessage } from './PeerMessage';
+import { PeerMessage, ThreadPeerMessage } from './PeerMessage';
 import { extractPeerMessage } from '../utils/chatMetadata';
-import { UserContextBlocks, UserMentionTags } from './UserContextBlocks';
-import { parseContextBlocks, partitionContextBlocks, stripSystemReminders } from '@/lib/context-blocks';
+import { parseThreadMessage, threadMessageOf } from '@shared/thread-message';
+import { UserMessageWithContext } from './UserContextBlocks';
+import { stripSystemReminders } from '@/lib/context-blocks';
 import type { SendToModel } from '../SendToButton';
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import { QuestionForm } from '@/components/ai-elements/question-form';
 import { textPartQuestion, textPartQuestionAnswer } from './textPartQuestion';
 import { isSupersededPart } from '@shared/superseded-part';
-
-const skillTagPattern = /\[skill:([\w-]+)\]/g;
-
-function parseSkillTags(text: string): { skills: string[]; cleanText: string } {
-  const skills: string[] = [];
-  const cleanText = text.replace(skillTagPattern, (_, name: string) => {
-    skills.push(name);
-    return '';
-  }).trim();
-  return { skills, cleanText };
-}
-
-function SkillTag({ name }: { name: string }) {
-  // items-baseline + a self-centered icon keeps the tag's baseline on its text,
-  // so it still lines up with the message text beside it (the parent row is
-  // baseline-aligned, and a leading svg would otherwise set the baseline).
-  return (
-    <span className="inline-flex max-w-full items-baseline gap-1 text-[0.9rem] font-medium leading-relaxed text-status-info phone:text-[17px] phone:leading-[1.4]">
-      <SkillIcon className="size-4 shrink-0 self-center" />
-      <span className="min-w-0 max-w-[240px] truncate">{name}</span>
-    </span>
-  );
-}
 
 function CopyButton({ text, onCopy }: { text: string; onCopy: (text: string) => void }) {
   const intl = useIntl();
@@ -538,6 +514,8 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   // the reply says above it was written without it, what follows takes it in.
   const injected = getInjectedInput(part);
   if (injected) {
+    const fromThread = parseThreadMessage(injected.text);
+    if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />;
     return <InjectedSteerMessage key={`${message.id}-${partIndex}`} injected={injected} />;
   }
 
@@ -611,6 +589,9 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
 
   // A teammate's message, delivered through the Teams hub. Same story as the workflow
   // result above — user-role on the wire, but another agent wrote it.
+  // Another thread of the same Project asked this one something: the same story again.
+  const fromThread = threadMessageOf(message) && parseThreadMessage(displayText);
+  if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />;
   const peer = extractPeerMessage(message);
   if (peer) {
     return <PeerMessage key={`${message.id}-${partIndex}`} from={peer.from} text={displayText} />;
@@ -618,18 +599,6 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
 
   const text = displayText;
 
-  // Split the context the user attached (selected text, line comments…) off
-  // the front of the prompt, then parse skill tags from what remains.
-  const { blocks: contextBlocks, body: userText } = message.role === 'user'
-    ? parseContextBlocks(stripSystemReminders(displayText))
-    : { blocks: [], body: displayText };
-  const { cards: contextCards, mentions: mentionTags } = message.role === 'user'
-    ? partitionContextBlocks(contextBlocks)
-    : { cards: [], mentions: [] };
-  const { skills: skillTags, cleanText } = message.role === 'user'
-    ? parseSkillTags(userText)
-    : { skills: [], cleanText: displayText };
-  const hasInlineTags = mentionTags.length > 0 || skillTags.length > 0;
   const botReply = message.botBubble && message.role === 'assistant';
   const phonePrompt = message.botBubble === 'phone' && message.role === 'user';
 
@@ -646,19 +615,12 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
         variant={botReply ? 'muted' : phonePrompt ? 'brand' : undefined}
         className={cn((botReply || phonePrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
       >
-        {message.role === 'user' && <UserContextBlocks cards={contextCards} />}
-        {message.role === 'user' && hasInlineTags ? (
-          <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
-            {mentionTags.length > 0 && <UserMentionTags views={mentionTags} />}
-            {skillTags.map((name) => (
-              <SkillTag key={name} name={name} />
-            ))}
-            {cleanText && <UserMessageText text={cleanText} />}
-          </div>
-        ) : message.role === 'user' ? (
-          userText && (message.botBubble
-            ? <span className="whitespace-pre-wrap">{userText}</span>
-            : <UserMessageText text={userText} />)
+        {message.role === 'user' ? (
+          <UserMessageWithContext
+            text={stripSystemReminders(displayText)}
+            steer={isSteerUserMessage(message)}
+            botBubble={!!message.botBubble}
+          />
         ) : (
           <MessageResponse
             className={PHONE_REPLY_TEXT_MD} mode="streaming" isAnimating={isStreamingMessage} parseIncompleteMarkdown={isStreamingMessage}

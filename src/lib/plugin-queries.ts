@@ -156,9 +156,10 @@ export function invalidatePluginInfo(id: string, client = queryClient) {
  * settings' plugin group, the installed-skills lists and each provider's slash
  * command catalog.
  */
-export function invalidateAfterPluginChange(client = queryClient) {
+export function invalidateAfterPluginChange(client = queryClient, appId?: string) {
   return Promise.all([
-    client.invalidateQueries({ queryKey: ['mcp-apps'] }),
+    client.invalidateQueries({ queryKey: appId ? ['mcp-apps', 'catalog', 'local'] : ['mcp-apps'] }),
+    ...(appId ? [client.invalidateQueries({ queryKey: ['mcp-apps', 'resource', 'local', appId] })] : []),
     client.invalidateQueries({ queryKey: pluginKeys.installed() }),
     client.invalidateQueries({ queryKey: ['plugins', 'info'] }),
     client.invalidateQueries({ queryKey: settingsKeys.mcpPluginServers() }),

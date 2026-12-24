@@ -3,7 +3,9 @@ import { useIntl, type IntlShape } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarClock, ChevronRight, Plus, Play, Trash2 } from "lucide-react"
 import type { BotSchedule, BotScheduleAction, BotScheduleInput, WorkItem } from "@shared/coordinators"
-import { FIELD_LABEL, FIELD_SURFACE, FIELD_TEXTAREA } from "@/components/ui/form-styles"
+import { cn } from "@/lib/utils"
+import { FieldPanel, FieldRow } from "@/components/ui/field"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -114,43 +116,44 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
           <fieldset disabled={busy || deleting} className="space-y-3">
             <label className="block space-y-1.5">
               <span className={FIELD_LABEL}>{intl.formatMessage({ id: "bots.scheduleName", defaultMessage: "Task name" })}</span>
-              <Input className={FIELD_SURFACE} required maxLength={120} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
+              <Input required maxLength={120} value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} />
             </label>
             <label className="block space-y-1.5">
               <span className={FIELD_LABEL}>{intl.formatMessage({ id: "bots.schedulePrompt", defaultMessage: "What should this bot do?" })}</span>
-              <Textarea className={FIELD_TEXTAREA} required maxLength={16000} rows={4} value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
+              <Textarea required maxLength={16000} rows={4} value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} />
             </label>
-            <div className="flex flex-wrap gap-1.5">
-              {weekdays.map(day => <Button key={day} size="sm" type="button" className="h-8 flex-1 px-2"
-                aria-pressed={draft.days.includes(day)} variant={draft.days.includes(day) ? "secondary" : "ghost"}
-                onClick={() => setDraft({ ...draft, days: draft.days.includes(day) ? draft.days.filter(d => d !== day) : [...draft.days, day] })}>
-                {dayName(intl, day)}
-              </Button>)}
-            </div>
-            <label className="flex items-center justify-between gap-2">
-              {intl.formatMessage({ id: "bots.scheduleTime", defaultMessage: "Run at" })}
-              <Input className={`${FIELD_SURFACE} w-32`} type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
-            </label>
-            <label className="flex items-center justify-between gap-2">
-              Repeat within the day
-              <Switch checked={draft.intervalMinutes != null} onCheckedChange={repeat => setDraft({
-                ...draft, intervalMinutes: repeat ? 30 : undefined, endTime: repeat ? "23:59" : undefined,
-              })} />
-            </label>
-            {draft.intervalMinutes != null && <>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2">Every
-                  <Input className={`${FIELD_SURFACE} w-20`} type="number" min={15} step={1} required
-                    value={draft.intervalMinutes || ""} onChange={e => setDraft({ ...draft, intervalMinutes: Number(e.target.value) })} />
-                  min
-                </label>
-                <label className="flex items-center gap-2">Until
-                  <Input className={`${FIELD_SURFACE} w-32`} type="time" required value={draft.endTime ?? ""}
-                    onChange={e => setDraft({ ...draft, endTime: e.target.value })} />
-                </label>
+            <FieldPanel>
+              <div className="flex gap-1 p-1">
+                {weekdays.map(day => <button key={day} type="button" aria-pressed={draft.days.includes(day)}
+                  className={cn("h-7 min-w-0 flex-1 rounded-lg text-xs font-medium transition-colors", draft.days.includes(day)
+                    ? "bg-background text-foreground shadow-tab dark:bg-secondary-active" : "text-muted-foreground hover:bg-row-hover hover:text-foreground")}
+                  onClick={() => setDraft({ ...draft, days: draft.days.includes(day) ? draft.days.filter(d => d !== day) : [...draft.days, day] })}>
+                  {dayName(intl, day)}
+                </button>)}
               </div>
-              {draft.endTime && draft.endTime <= draft.time && <p role="alert" className="text-xs text-destructive">End time must be later than start time.</p>}
-            </>}
+              <FieldRow htmlFor="bot-schedule-time" label={intl.formatMessage({ id: "bots.scheduleTime", defaultMessage: "Run at" })}>
+                <Input id="bot-schedule-time" className="h-8 w-32" type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
+              </FieldRow>
+              <FieldRow htmlFor="bot-schedule-repeat" label="Repeat within the day">
+                <Switch id="bot-schedule-repeat" checked={draft.intervalMinutes != null} onCheckedChange={repeat => setDraft({
+                  ...draft, intervalMinutes: repeat ? 30 : undefined, endTime: repeat ? "23:59" : undefined,
+                })} />
+              </FieldRow>
+              {draft.intervalMinutes != null && <>
+                <FieldRow htmlFor="bot-schedule-every" label="Every">
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    <Input id="bot-schedule-every" className="h-8 w-20 text-foreground" type="number" min={15} step={1} required
+                      value={draft.intervalMinutes || ""} onChange={e => setDraft({ ...draft, intervalMinutes: Number(e.target.value) })} />
+                    min
+                  </span>
+                </FieldRow>
+                <FieldRow htmlFor="bot-schedule-until" label="Until">
+                  <Input id="bot-schedule-until" className="h-8 w-32" type="time" required value={draft.endTime ?? ""}
+                    onChange={e => setDraft({ ...draft, endTime: e.target.value })} />
+                </FieldRow>
+                {draft.endTime && draft.endTime <= draft.time && <p role="alert" className="px-2.5 pb-1.5 text-xs text-destructive">End time must be later than start time.</p>}
+              </>}
+            </FieldPanel>
           </fieldset>
           {current?.lastChatId && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {
             setDraft(undefined)
@@ -160,20 +163,20 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
           {deleting && <p>{intl.formatMessage({ id: "bots.deleteSchedule", defaultMessage: "Delete this scheduled task?" })}</p>}
           <DialogFooter>
             {draft.id && !deleting && <div className="mr-auto flex items-center gap-1">
-              <Button type="button" variant="ghost" size="icon" disabled={busy || current?.running} onClick={() => setDeleting(true)}
+              <Button type="button" variant="ghost" size="icon-sm" disabled={busy || current?.running} onClick={() => setDeleting(true)}
                 aria-label={intl.formatMessage({ id: "assistant.schedule.delete", defaultMessage: "Delete" })}><Trash2 className="size-4" /></Button>
-              <Button type="button" variant="ghost" disabled={busy || current?.running || JSON.stringify(draft) !== JSON.stringify(current && editable(current))}
+              <Button type="button" size="sm" variant="ghost" className="h-8" disabled={busy || current?.running || JSON.stringify(draft) !== JSON.stringify(current && editable(current))}
                 onClick={() => void change({ action: "run", id: draft.id!, revision: draft.revision })}>
                 <Play className="size-3.5" />{intl.formatMessage({ id: "assistant.schedule.runNow", defaultMessage: "Run now" })}
               </Button>
             </div>}
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (deleting) setDeleting(false); else { setDraft(undefined); setError(undefined) } }}>
+            <Button type="button" size="sm" variant="ghost" className="h-8" disabled={busy} onClick={() => { if (deleting) setDeleting(false); else { setDraft(undefined); setError(undefined) } }}>
               {intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}
             </Button>
-            {deleting ? <Button type="button" variant="destructive" disabled={busy}
+            {deleting ? <Button type="button" size="sm" variant="destructive" className="h-8" disabled={busy}
               onClick={() => void change({ action: "delete", id: draft.id!, revision: draft.revision })}>
               {intl.formatMessage({ id: "assistant.schedule.delete", defaultMessage: "Delete" })}
-            </Button> : <Button type="submit" disabled={busy || (draft.endTime != null && draft.endTime <= draft.time) || !draft.name.trim() || !draft.prompt.trim() || !draft.days.length}>
+            </Button> : <Button type="submit" size="sm" variant="secondary" className="h-8" disabled={busy || (draft.endTime != null && draft.endTime <= draft.time) || !draft.name.trim() || !draft.prompt.trim() || !draft.days.length}>
               {intl.formatMessage({ id: "common.save", defaultMessage: "Save" })}
             </Button>}
           </DialogFooter>

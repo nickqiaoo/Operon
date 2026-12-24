@@ -85,7 +85,7 @@ export async function runHeadlessMemoryAgent(params: HeadlessRunParams): Promise
 
   // Standalone sessions get no MCP servers on their own (only chats inject them), so hand over
   // the one this run is about. Just `memory`: the extractor has no use for the browser, tasks…
-  const mounts = resolveSessionMcp(params.providerId)
+  const mounts = resolveSessionMcp(params.providerId, { vectorMemory: true })
   const memory = mounts?.servers.memory
   const memoryServer = withMaintenanceOrigin(memory)
   const mcpAutoApprove = memory && operonMcpApprovals(params.providerId, { servers: { memory }, builtins: mounts.builtins })

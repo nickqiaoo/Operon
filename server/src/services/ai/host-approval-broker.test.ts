@@ -1,15 +1,17 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { RuntimeTextStreamPart } from '@operon/agent-runtime'
 import type { StorageAdapter } from '../../storage/interface.js'
 import {
+  clearComputerUseChatApprovals,
+  countComputerUseChatApprovals,
+  forgetComputerUseChatApprovals,
   getComputerUseConfig,
   initComputerUseConfig,
   setComputerUseAppRule,
 } from '../computer-use-config.js'
 import {
+  approvalSubject,
   attachHostApprovalStream,
-  clearSessionComputerUseApprovals,
-  countSessionComputerUseApprovals,
   observeHostApprovalStreamPart,
   requestHostElicitation,
   resetHostApprovalBroker,
@@ -33,10 +35,8 @@ function createMemoryStorage(): StorageAdapter {
   }
 }
 
-afterEach(() => {
-  resetHostApprovalBroker()
-  initComputerUseConfig(createMemoryStorage())
-})
+beforeEach(() => initComputerUseConfig(createMemoryStorage()))
+afterEach(() => resetHostApprovalBroker())
 
 describe('host approval broker', () => {
   it('requires a single-use, chat-bound interactive approval for each site write', async () => {
@@ -46,7 +46,7 @@ describe('host approval broker', () => {
     const events: RuntimeTextStreamPart[] = []
     const detach = attachHostApprovalStream(42, part => events.push(part))
     observeHostApprovalStreamPart(42, {
-      type: 'tool-call', toolCallId: 'outer', toolName: 'operonrepl__js', input: {}, dynamic: true,
+      type: 'tool-call', toolCallId: 'outer', toolName: 'operon_cua_repl__js', input: {}, dynamic: true,
     })
     const result = requestHostElicitation(42, request)
     const card = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
@@ -70,7 +70,7 @@ describe('host approval broker', () => {
       toolCallId: 'outer-tool-call',
       toolName: 'use_tool',
       input: {
-        tool_name: 'operonrepl__js',
+        tool_name: 'operon_cua_repl__js',
         tool_input: { source: 'await chrome.goto("https://www.bilibili.com")' },
       },
       dynamic: true,
@@ -102,7 +102,7 @@ describe('host approval broker', () => {
     observeHostApprovalStreamPart(7, {
       type: 'tool-call',
       toolCallId: 'outer-tool-call',
-      toolName: 'operonrepl__js',
+      toolName: 'operon_cua_repl__js',
       input: {},
       dynamic: true,
     })
@@ -141,7 +141,7 @@ describe('host approval broker', () => {
     const events: RuntimeTextStreamPart[] = []
     attachHostApprovalStream(100, (part) => events.push(part))
 
-    // The normal Browser Use case: the outer operonrepl call is still running, so
+    // The normal Browser Use case: the outer operon_cua_repl call is still running, so
     // the provider has not emitted its `tool-call` part yet.
     const result = requestHostElicitation(100, {
       message: 'Allow Browser Use to access https://www.baidu.com?',
@@ -206,7 +206,7 @@ describe('host approval broker', () => {
     observeHostApprovalStreamPart(103, {
       type: 'tool-call',
       toolCallId: 'outer-tool-call',
-      toolName: 'operonrepl__js',
+      toolName: 'operon_cua_repl__js',
       input: {},
       dynamic: true,
     })
@@ -229,7 +229,7 @@ describe('host approval broker', () => {
     observeHostApprovalStreamPart(104, {
       type: 'tool-call',
       toolCallId: 'shared-outer-call',
-      toolName: 'operonrepl__js',
+      toolName: 'operon_cua_repl__js',
       input: {},
       dynamic: true,
     })
@@ -300,7 +300,7 @@ describe('host approval broker', () => {
     observeHostApprovalStreamPart(11, {
       type: 'tool-call',
       toolCallId: 'computer-use-call',
-      toolName: 'operonrepl__js',
+      toolName: 'operon_cua_repl__js',
       input: {},
       dynamic: true,
     })
@@ -345,7 +345,7 @@ describe('host approval broker', () => {
     observeHostApprovalStreamPart(12, {
       type: 'tool-call',
       toolCallId: 'computer-use-call',
-      toolName: 'operonrepl__js',
+      toolName: 'operon_cua_repl__js',
       input: {},
       dynamic: true,
     })
@@ -443,11 +443,75 @@ describe('host approval broker', () => {
     const approval = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
     resolveHostApproval(24, approval.approvalId, { type: 'allow' })
     await first
-    expect(countSessionComputerUseApprovals()).toBe(1)
+    expect(countComputerUseChatApprovals()).toBe(1)
 
-    clearSessionComputerUseApprovals()
-    expect(countSessionComputerUseApprovals()).toBe(0)
+    clearComputerUseChatApprovals()
+    expect(countComputerUseChatApprovals()).toBe(0)
     requestHostElicitation(24, request)
     expect(events.filter((event) => event.type === 'tool-approval-request')).toHaveLength(2)
+  })
+
+  const textEdit = {
+    message: 'Allow Computer Use to use "TextEdit"?',
+    meta: {
+      connector_id: 'computer-use',
+      persist: ['session', 'always'],
+      tool_params: { app: 'com.apple.TextEdit' },
+    },
+  }
+  const answer = async (chatId: number, optionId: string) => {
+    const events: RuntimeTextStreamPart[] = []
+    const detach = attachHostApprovalStream(chatId, (part) => events.push(part))
+    const result = requestHostElicitation(chatId, textEdit)
+    const card = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
+    resolveHostApproval(chatId, card.approvalId, { type: 'allow', optionId })
+    await result
+    detach()
+  }
+
+  it('keeps a conversation approval across a restart, for that conversation only', async () => {
+    const storage = createMemoryStorage()
+    initComputerUseConfig(storage)
+    await answer(31, 'allow-session')
+
+    resetHostApprovalBroker()
+    initComputerUseConfig(storage)
+    await expect(requestHostElicitation(31, textEdit)).resolves.toMatchObject({ action: 'accept' })
+    await expect(requestHostElicitation(3, textEdit)).resolves.toEqual({ action: 'cancel' })
+
+    forgetComputerUseChatApprovals(31)
+    await expect(requestHostElicitation(31, textEdit)).resolves.toEqual({ action: 'cancel' })
+  })
+
+  it('asks again in the same conversation once an "always" is removed in Settings', async () => {
+    await answer(32, 'allow-always')
+    await expect(requestHostElicitation(32, textEdit)).resolves.toMatchObject({ action: 'accept' })
+    setComputerUseAppRule('com.apple.TextEdit', null)
+    await expect(requestHostElicitation(32, textEdit)).resolves.toEqual({ action: 'cancel' })
+  })
+
+  it('offers "always" when the asker names it as a bare string', () => {
+    const events: RuntimeTextStreamPart[] = []
+    attachHostApprovalStream(33, (part) => events.push(part))
+    void requestHostElicitation(33, { message: 'Read history?', meta: { persist: 'always' } })
+    const card = events.at(-1) as Extract<RuntimeTextStreamPart, { type: 'tool-approval-request' }>
+    expect(card.options?.map((option) => option.id)).toEqual(['allow-once', 'allow-always', 'reject'])
+  })
+
+  it('says which app or site a request is about, and only for its own askers', () => {
+    expect(approvalSubject({
+      message: 'Allow Computer Use to use "TextEdit"?',
+      meta: { ...textEdit.meta, tool_params_display: [{ name: 'app', value: 'TextEdit' }], subtitle: 'Careful' },
+    })).toEqual({
+      kind: 'app', message: 'Allow Computer Use to use "TextEdit"?', detail: 'Careful',
+      app: { id: 'com.apple.TextEdit', name: 'TextEdit' },
+    })
+    const origin = 'https://example.com'
+    const browser = (meta: Record<string, unknown>) =>
+      approvalSubject({ message: 'm', meta: { connector_id: 'browser-use', ...meta } })
+    expect(browser({ origin, tool_name: 'access_browser_origin' })).toEqual({ kind: 'site', message: 'm', origin })
+    expect(browser({ origin, file_transfer: 'upload' })).toEqual({ kind: 'upload', message: 'm', origin })
+    expect(browser({ sensitive_data: 'browsing_history' })).toEqual({ kind: 'history', message: 'm' })
+    expect(approvalSubject({ message: 'm', meta: { connector_id: 'site-adapters' } })).toBeUndefined()
   })
 })

@@ -4,7 +4,7 @@ import { chatHistoryRoutes } from './chat-history.js'
 const { getSessionSummary } = vi.hoisted(() => ({ getSessionSummary: vi.fn() }))
 
 vi.mock('../services/operon-runtime/index.js', () => ({
-  getOperonHarness: async () => ({ getSessionSummary }),
+  getOperonHarness: async () => ({ sessions: { summary: getSessionSummary } }),
   loadedOperonSession: () => undefined,
 }))
 

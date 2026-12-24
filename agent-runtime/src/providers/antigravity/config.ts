@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import type { Model } from '../../types.js'
@@ -122,6 +126,19 @@ export function antigravityToolTitle(title: string, mcpServers: readonly string[
   return title
 }
 
+/**
+ * `agy` reads hooks from `.agents/hooks.json` of every workspace folder. A folder
+ * of our own, added for this process only, leaves the user's folders and
+ * `~/.gemini` alone (checked on 1.6.2).
+ */
+export async function antigravityToolHookArgs(command: string): Promise<string[]> {
+  const dir = path.join(tmpdir(), `operon-antigravity-${createHash('sha256').update(command).digest('hex').slice(0, 12)}`)
+  await mkdir(path.join(dir, '.agents'), { recursive: true, mode: 0o700 })
+  const hooks = { operon: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command, timeout: 10 }] }] } }
+  await writeFile(path.join(dir, '.agents', 'hooks.json'), JSON.stringify(hooks), { mode: 0o600 })
+  return ['--add-dir', dir]
+}
+
 export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   providerId: 'antigravity',
   cliId: 'antigravity',
@@ -134,6 +151,7 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   // conversation costs another ~200MB worker. If HTTP MCP tools ever go missing
   // after a CLI update, this is the first thing to put back.
   agentArgs: ['acp'],
+  toolHookArgs: antigravityToolHookArgs,
   patchEnv: patchAntigravityEnv,
   // Straight off the `session/new` response's `availableModes`.
   modes: [

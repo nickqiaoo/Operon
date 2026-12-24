@@ -44,6 +44,16 @@ it('waits for an unlabelled turn to finish and skips pre-tool text', () => {
   expect(botMessages([reply(result)])[0].parts).toEqual([result])
 })
 
+it('shows every sent message at once and nothing the Bot wrote for itself', () => {
+  const sent = (text: string) => ({ type: 'text', text, state: 'done', providerMetadata: { operon: { sent: true } } }) as const
+  const call = { ...tool, state: 'output-available', output: 'ok' } as const
+  const turn = reply(sent('On it'), call, { type: 'reasoning', text: 'private' }, sent('Done'), call)
+  for (const generating of [true, false]) {
+    expect(botMessages([turn], 'desktop', generating)[0].parts).toEqual([turn.parts[0], turn.parts[3]])
+  }
+  expect(botMessages([reply({ type: 'reasoning', text: 'Nothing to say' })])).toEqual([])
+})
+
 it('keeps interactive questions when ordinary commentary is hidden', () => {
   const question: UIMessage['parts'][number] = { type: 'text', text: 'Which one?', providerMetadata: {
     runtime: { phase: 'commentary', questions: [{ title: 'Which one?' }] },

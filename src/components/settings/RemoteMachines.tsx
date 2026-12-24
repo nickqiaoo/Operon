@@ -203,7 +203,7 @@ export function RemoteMachines() {
             aria-label={intl.formatMessage({ id: 'settings.remote.machines.codeLabel', defaultMessage: 'Pairing code' })}
             autoComplete="off"
             spellCheck={false}
-            className="h-8 border-border/50 font-mono tracking-[0.15em]"
+            className="h-8 font-mono tracking-[0.15em]"
           />
           <div className="flex gap-1.5">
             <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={join.isPending || !code.trim()}>

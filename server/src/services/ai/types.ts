@@ -56,7 +56,7 @@ export interface AgentMcpContext {
   cwd?: string
   /**
    * The operon conversation this session belongs to (= `chats.id`). Injects the
-   * operonrepl MCP (Computer Use / Browser Use) and scopes it: operonrepl forks a
+   * operon_cua_repl MCP (Computer Use / Browser Use) and scopes it: operon_cua_repl forks a
    * kernel per session, and the kernel keeps `globalThis` across turns (that is
    * how `agent.browsers` is reused), so two conversations must never share one.
    *
@@ -80,13 +80,14 @@ export interface AgentMcpContext {
    */
   threadRootId?: number
   /**
-   * Direct workspace chat this session IS (interactive user chat). Threaded to
-   * the taskboard MCP so `spec_start` can start a spec from this chat and
-   * deliver its results back here. Mutually exclusive with channelId. When set,
+   * Direct workspace chat this session IS (interactive user chat). Mutually
+   * exclusive with channelId. When set,
    * the session is given the taskboard MCP (but not workspace_chat) and the
-   * spec hint.
+   * board hint.
    */
   sourceChatId?: number
+  /** A thread of a Project, or a helper it started: injects project_threads (the board, and for a thread the others to ask). */
+  projectThread?: boolean
 }
 
 export interface ChatRecordState {

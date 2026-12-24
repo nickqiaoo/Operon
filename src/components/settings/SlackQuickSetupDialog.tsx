@@ -25,15 +25,14 @@ import { openExternalUrl } from "@/lib/open-external"
 import type { Agent } from "@/types/channel"
 import type { IMProviderCreateInput } from "@/types/im"
 import { FormattedMessage, useIntl } from "react-intl"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 type Step = "name" | "manifest" | "install"
 
 const SLACK_APPS_URL = "https://api.slack.com/apps"
 const SLACK_NEW_APP_URL = "https://api.slack.com/apps?new_app=1"
-
-const inputCn =
-  "w-full px-3 py-2 text-sm bg-background/80 rounded-xl border border-border/50 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40"
-const tokenCn = inputCn + " font-mono pr-10"
 
 export function SlackQuickSetupDialog({
   open,
@@ -288,8 +287,7 @@ function NameStep({
         label={intl.formatMessage({ id: "settings.slack.name.appName", defaultMessage: "App Name" })}
         hint={intl.formatMessage({ id: "settings.slack.name.appNameHint", defaultMessage: "Shown in Slack as the bot's display name. Max 35 chars." })}
       >
-        <input
-          className={inputCn}
+        <Input
           value={displayName}
           onChange={(e) => onDisplayNameChange(e.target.value)}
           placeholder="Code Writer"
@@ -324,8 +322,8 @@ function ManifestStep({ manifest }: { manifest: string }) {
     <div className="space-y-4">
       <Step number={1} title={intl.formatMessage({ id: "settings.slack.manifest.step1.title", defaultMessage: "Copy the manifest" })}>
         <div className="relative">
-          <textarea
-            className="w-full h-44 px-3 py-2 text-[11px] font-mono leading-relaxed bg-muted/20 rounded-xl border border-border/50 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 resize-none code-scrollbar"
+          <Textarea
+            className="code-scrollbar h-44 field-sizing-fixed font-mono text-[11px] md:text-[11px]"
             value={manifest}
             readOnly
             spellCheck={false}
@@ -432,8 +430,8 @@ function InstallStep({
         <div className="mt-3">
           <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.botToken", defaultMessage: "Bot User OAuth Token" })}>
             <div className="relative">
-              <input
-                className={tokenCn}
+              <Input
+                className="pr-10 font-mono"
                 type={showBot ? "text" : "password"}
                 value={botToken}
                 onChange={(e) => onBotChange(e.target.value)}
@@ -463,8 +461,8 @@ function InstallStep({
         <div className="mt-3">
           <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.appToken", defaultMessage: "App-Level Token" })}>
             <div className="relative">
-              <input
-                className={tokenCn}
+              <Input
+                className="pr-10 font-mono"
                 type={showApp ? "text" : "password"}
                 value={appToken}
                 onChange={(e) => onAppChange(e.target.value)}
@@ -498,9 +496,9 @@ function Step({ number, title, children }: { number: number; title: string; chil
 function FieldLabel({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70 ml-1">{label}</label>
+      <label className={FIELD_LABEL}>{label}</label>
       {children}
-      {hint && <p className="text-xs text-muted-foreground/60">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }

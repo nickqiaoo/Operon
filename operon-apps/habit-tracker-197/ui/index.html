@@ -1,0 +1,85 @@
+<div class="app">
+  <header class="topbar">
+    <div class="title-block">
+      <p class="today-label" id="today-label"></p>
+      <h1>Habit Tracker</h1>
+    </div>
+    <nav class="week-nav" aria-label="Week navigation">
+      <button type="button" class="icon-btn" id="prev-week" aria-label="Previous week" title="Previous week">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="week-range" id="week-range"></span>
+      <button type="button" class="icon-btn" id="next-week" aria-label="Next week" title="Next week">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="today-pill" id="jump-today" hidden>This week</button>
+    </nav>
+  </header>
+
+  <section class="metrics" aria-label="Summary statistics">
+    <article class="metric-card">
+      <span class="metric-label">Today</span>
+      <div class="metric-value" id="metric-today">0 / 0</div>
+      <span class="metric-sub" id="metric-today-sub">Add a habit to begin</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">Weekly Rate</span>
+      <div class="metric-value" id="metric-weekly">0%</div>
+      <span class="metric-sub" id="metric-weekly-sub">0 of 0 check-ins</span>
+    </article>
+    <article class="metric-card">
+      <span class="metric-label">Best Streak</span>
+      <div class="metric-value" id="metric-streak">0d</div>
+      <span class="metric-sub" id="metric-streak-sub">Active: 0d</span>
+    </article>
+  </section>
+
+  <section class="panel weekly-panel" aria-label="Weekly statistics">
+    <div class="panel-head">
+      <h2>Weekly Overview</h2>
+      <span class="panel-meta" id="weekly-summary"></span>
+    </div>
+    <div class="weekly-chart" id="weekly-chart" role="list"></div>
+  </section>
+
+  <section class="add-section" aria-label="Create habit">
+    <form class="add-form" id="add-form">
+      <button type="button" class="color-trigger" id="color-trigger" aria-label="Choose habit color" title="Change color">
+        <span class="color-dot" id="color-dot"></span>
+      </button>
+      <input
+        type="text"
+        id="habit-input"
+        class="habit-input"
+        placeholder="Add a new habit..."
+        aria-label="Habit name"
+        maxlength="60"
+        autocomplete="off"
+        required
+      >
+      <select id="habit-target" class="target-select" aria-label="Weekly goal">
+        <option value="7">Daily</option>
+        <option value="6">6d / wk</option>
+        <option value="5">5d / wk</option>
+        <option value="4">4d / wk</option>
+        <option value="3">3d / wk</option>
+        <option value="2">2d / wk</option>
+        <option value="1">1d / wk</option>
+      </select>
+      <button type="submit" class="primary-btn">Add</button>
+    </form>
+  </section>
+
+  <section class="habits-section" aria-label="Habits">
+    <div class="section-head">
+      <h2>Habits</h2>
+      <span class="section-count" id="habits-count"></span>
+    </div>
+    <div class="empty-state" id="empty-state" hidden>
+      <p class="empty-title">Build steady daily momentum</p>
+      <p class="empty-desc">Create your first habit above, or start quickly with a suggestion.</p>
+      <div class="preset-row" id="preset-row"></div>
+    </div>
+    <ul class="habit-list" id="habit-list"></ul>
+  </section>
+</div>

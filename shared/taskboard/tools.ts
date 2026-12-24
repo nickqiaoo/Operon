@@ -15,20 +15,7 @@ export const TASKBOARD_TOOLS = {
   updateProjectTask: 'update_project_task',
   commentProjectTask: 'comment_project_task',
   proposeSubtasks: 'propose_subtasks',
-  startSpec: 'spec_start',
-  answerSpecQuestions: 'spec_answer_questions',
   submitPullRequest: 'submit_pull_request',
-  // OperonSpec coordinator: only the spec's own coordinator session may call these.
-  specStatus: 'spec_get_status',
-  specRetryTicket: 'spec_retry_ticket',
-  specAddTicket: 'spec_add_ticket',
-  specEscalate: 'spec_escalate',
-  specIntegrationDone: 'spec_integration_done',
-  specProposeSwitch: 'spec_propose_switch',
-  // OperonSpec, from the chat the spec was started from: what the user says there.
-  specSwitchAgent: 'spec_switch_agent',
-  specDeclineSwitch: 'spec_decline_switch',
-  specMessageCoordinator: 'spec_message_coordinator',
 } as const
 
 export type TaskboardToolName = (typeof TASKBOARD_TOOLS)[keyof typeof TASKBOARD_TOOLS]
@@ -36,7 +23,8 @@ export type TaskboardToolName = (typeof TASKBOARD_TOOLS)[keyof typeof TASKBOARD_
 /**
  * Task-creating tools that are no longer registered, but still appear in stored
  * transcripts — `create_task` / `promote_to_task` predate the `*_project_task`
- * rename, and `create_spec_task` was the SDD v2 entry that `spec_start` replaced.
+ * rename, `create_spec_task` was the SDD v2 entry and `spec_start` the background
+ * Spec workflow that replaced it, itself replaced by the operon-spec skill.
  * The renderer still recognises them so scrolling back through old conversations
  * keeps working. Retired names only, never new ones.
  */
@@ -44,6 +32,7 @@ export const LEGACY_TASK_CREATING_TOOLS = [
   'create_task',
   'promote_to_task',
   'create_spec_task',
+  'spec_start',
 ] as const
 
 /**
@@ -51,7 +40,6 @@ export const LEGACY_TASK_CREATING_TOOLS = [
  * turns those calls into a card that links to the task's detail page.
  */
 export const TASK_CREATING_TOOLS: readonly string[] = [
-  TASKBOARD_TOOLS.startSpec,
   TASKBOARD_TOOLS.createProjectTask,
   ...LEGACY_TASK_CREATING_TOOLS,
 ]
@@ -72,7 +60,7 @@ export interface CreatedTaskRef {
   title: string
   /** SDD v2 spec task — only in transcripts from before OperonSpec. */
   sddManaged?: boolean
-  /** An OperonSpec parent: the card shows its live stage and the design gate. */
+  /** A Spec workflow parent, only in transcripts from before that was retired. */
   spec?: boolean
 }
 
@@ -97,9 +85,9 @@ export function isSpecTaskTool(name: string): boolean {
   return name === 'create_spec_task' || name === 'promote_to_task'
 }
 
-/** True for the OperonSpec entry, whose card shows the spec's live stage. */
+/** True for the retired Spec workflow's entry, whose card links to its record. */
 export function isOperonSpecTool(name: string): boolean {
-  return name === TASKBOARD_TOOLS.startSpec
+  return name === 'spec_start'
 }
 
 /**

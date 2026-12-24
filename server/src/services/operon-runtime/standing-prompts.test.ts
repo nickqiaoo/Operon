@@ -51,7 +51,7 @@ it('sends the shared Operon instructions on create and restore without replacing
       await run(session)
       await run(await runtime.createSession('custom', { ...params, resume }))
 
-      const restored = await harness.resumeSession(resume)
+      const restored = await harness.sessions.resume(resume, { origin: { kind: 'extension', extensionId: 'peers' } })
       capturePrompt()
       await restored.prompt('Hello from a peer')
       await restored.close()
@@ -60,11 +60,32 @@ it('sends the shared Operon instructions on create and restore without replacing
         ...params, instructions, operon: { standingPrompts: false },
       }))
 
-      const shared = withStandingAgentInstructions(instructions)
-      expect(prompts).toHaveLength(4)
-      for (const prompt of prompts.slice(0, 3)) {
+      // A Bot's own prompt already carries them.
+      await run(await getSessionManager().createStandaloneSession('custom', {
+        ...params, instructions: withStandingAgentInstructions(instructions, true), operon: { standingPrompts: false },
+      }))
+
+      // Without a persona: the current ones on every open, never stored. A one-shot job has none.
+      const plain = await runtime.createSession('custom', params)
+      const plainId = plain.id!
+      await run(plain)
+      const bare = await harness.sessions.resume(plainId)
+      expect(bare.config.appendSystemPrompt).toBe(withStandingAgentInstructions())
+      await bare.close()
+      await run(await runtime.createSession('custom', { ...params, resume: plainId }))
+      await run(await getSessionManager().createStandaloneSession('custom', { ...params, operon: { standingPrompts: false } }))
+
+      const shared = withStandingAgentInstructions()
+      expect(prompts).toHaveLength(8)
+      for (const prompt of [...prompts.slice(0, 3), prompts[4]!]) {
         expect(prompt.split(shared)).toHaveLength(2)
+        expect(prompt.split(instructions)).toHaveLength(2)
       }
+      for (const prompt of prompts.slice(5, 7)) expect(prompt.split(shared)).toHaveLength(2)
+      // A reopened conversation sends the same prompt, so the provider's cache holds.
+      expect(prompts[1]).toBe(prompts[0])
+      expect(prompts[6]).toBe(prompts[5])
+      expect(prompts[7]).not.toContain('## File references')
       expect(prompts[3]).toContain(instructions)
       expect(prompts[3]).not.toContain('## File references')
     } finally {

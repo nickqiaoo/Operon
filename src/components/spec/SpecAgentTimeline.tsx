@@ -34,7 +34,7 @@ export function SpecAgentTimeline({ spec, onOpenChat }: { spec: SpecView; onOpen
     {runIds.length > 1 && <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
       Run
       <Select value={runId} onValueChange={(value) => { setSelectedRun(value); setSelectedAgent(null) }}>
-        <SelectTrigger size="sm" aria-label="Timeline run" className="h-7 max-w-48 bg-background text-xs text-foreground">
+        <SelectTrigger size="sm" aria-label="Timeline run" className="h-7 max-w-48 text-xs text-foreground">
           <SelectValue />
         </SelectTrigger>
         <SelectContent align="end">

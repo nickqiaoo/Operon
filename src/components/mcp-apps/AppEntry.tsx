@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import type { WebviewTag } from 'electron'
 import { useQuery } from '@tanstack/react-query'
 import { appResource, callAppTool } from '@/lib/mcp-app-queries'
 import type { AppSelection } from '@/lib/mcp-app-navigation'
@@ -13,6 +14,7 @@ export function AppEntry({
   root,
   workspaceId,
   isActive = true,
+  onPreview,
 }: {
   selection: AppSelection
   location: 'thread' | 'global' | 'file'
@@ -20,12 +22,14 @@ export function AppEntry({
   root?: string
   workspaceId?: number
   isActive?: boolean
+  onPreview?: (view: WebviewTag | null) => void
 }) {
   const instance = useId()
   // A panel opened for a call starts as its own entry, so the view first sees the entry's result
   // (for example which screen to show), then the call is layered on top of it.
   const [entryShown, setEntryShown] = useState(false)
-  const { id, uri, path, tool, title, nodeId } = selection
+  const { uri, path, tool, title, nodeId } = selection
+  const id = selection.preview?.runtimeName ?? selection.id
   const file = useMemo(
     () =>
       filePath && root && workspaceId
@@ -46,7 +50,7 @@ export function AppEntry({
     () => (file ? { file: { name: file.path.split('/').pop(), resourceUri: file.uri } } : {}),
     [file],
   )
-  const resource = useQuery(appResource(id, uri, instance, nodeId))
+  const resource = useQuery(appResource(id, uri, instance, nodeId, selection.preview && selection.chatId))
   const data = resource.data
   const start = useQuery({
     queryKey: ['mcp-apps', 'entry', instance, id, uri, nodeId, tool, file?.uri, data?.grant],
@@ -62,12 +66,14 @@ export function AppEntry({
       title={title}
       mount={{ location, displayMode: 'inline' }}
       isActive={isActive}
+      onPreview={selection.preview && onPreview}
       onDelivered={(call) => {
         if (call === instance) setEntryShown(true)
       }}
       content={{
         ...data,
         appId: id,
+        storageId: selection.preview && selection.id,
         path,
         nodeId,
         chatId: selection.chatId,

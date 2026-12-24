@@ -20,6 +20,7 @@ export {
   type TabStatus,
 } from "./IabBackend.ts";
 
+export { endBrowserTurn, type BrowserTurn } from "./turn-end.ts";
 export { JsonRpcPeer, type RpcRequest, type RpcHandler } from "./JsonRpcPeer.ts";
 
 // Chrome backend: the extension is the backend, these are the pipe to it and its setup.

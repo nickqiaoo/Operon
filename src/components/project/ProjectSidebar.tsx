@@ -422,9 +422,8 @@ function DispatchedWorkspaceRow({
 }
 
 function SpecRow({ spec, active, onSelect }: { spec: WorkspaceTask; active: boolean; onSelect: () => void }) {
-  const needsInput = ['awaiting_answers', 'awaiting_design', 'awaiting_signoff'].includes(spec.specStage ?? '')
-  const running = ['grounding', 'designing', 'building', 'reviewing', 'integrating'].includes(spec.specStage ?? '')
-  const status = spec.specStage === 'awaiting_answers' ? 'Needs input' : needsInput ? 'Needs review' : running ? 'Running' : spec.specStage === 'done' ? 'Done' : spec.specStage === 'failed' ? 'Failed' : 'Stopped'
+  // A record of the retired Spec workflow: nothing waits on the user or moves any more.
+  const status = spec.specStage === 'done' ? 'Done' : spec.specStage === 'failed' ? 'Failed' : 'Stopped'
   return (
     <button
       type="button"
@@ -439,7 +438,7 @@ function SpecRow({ spec, active, onSelect }: { spec: WorkspaceTask; active: bool
     >
       <SpecIcon className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
       <span className={cn('min-w-0 flex-1 truncate text-sm', active ? 'font-semibold text-foreground' : 'font-medium text-foreground/70')}>{fileCitationsToText(spec.title)}</span>
-      <span className={cn('shrink-0 text-[10px]', needsInput ? 'text-status-warn' : 'text-muted-foreground')}>{status}</span>
+      <span className="shrink-0 text-[10px] text-muted-foreground">{status}</span>
     </button>
   )
 }

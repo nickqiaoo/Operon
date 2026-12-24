@@ -21,6 +21,8 @@ export interface StateOptions extends ObservationOptions {
 export interface ClickOptions {
   mouseButton?: MouseButtonName;
   clickCount?: number;
+  /** Modifier keys held around the click, e.g. "shift". */
+  key?: string;
 }
 
 export interface StateAndScreenshot {
@@ -88,7 +90,7 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
       ...(options?.maxDepth != null ? { maxDepth: options.maxDepth } : {}),
     });
 
-  const noHold = "Keys and mouse buttons cannot be held here.";
+  const noHold = "How long a key or button is held cannot be set for a desktop app.";
 
   return {
     async getAXState(options?: StateOptions): Promise<string> {
@@ -113,12 +115,13 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
     },
 
     async click(at: number | Vec2, options?: ClickOptions): Promise<void> {
-      reject(options, ["key", "durationMs"], noHold);
+      reject(options, ["durationMs"], noHold);
       await computer.click({
         app,
         ...target(at, "click target"),
         ...(options?.mouseButton != null ? { mouseButton: options.mouseButton } : {}),
         ...(options?.clickCount != null ? { clickCount: options.clickCount } : {}),
+        ...(options?.key != null ? { key: text(options.key, "click key") } : {}),
       });
     },
 
@@ -149,10 +152,19 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
     },
 
     async typeText(value: string, index?: number): Promise<void> {
-      if (index !== undefined) {
-        throw new Error("typeText goes to the focused field. Click the field first, or use setValue(index, value).");
+      await computer.typeText({
+        app,
+        text: text(value, "typeText text"),
+        ...(index != null ? { elementIndex: elementIndex(index, "typeText target") } : {}),
+      });
+    },
+
+    /** Several lines at once, without a newline submitting anything. */
+    async paste(value: string, options?: { format?: "text" | "md" | "html" }): Promise<void> {
+      if (options?.format === "html") {
+        throw new Error("paste takes plain text for a desktop app. Pass text, or Markdown source with { format: \"md\" }.");
       }
-      await computer.typeText({ app, text: text(value, "typeText text") });
+      await computer.paste({ app, text: text(value, "paste text") });
     },
 
     async performSecondaryAction(index: number, action: string): Promise<void> {
@@ -220,10 +232,6 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
     selectText: unavailable(
       "selectText",
       "To change part of a field, read its value from the tree and write the whole new value with setValue(index, value). To select everything, press \"super+a\".",
-    ),
-    paste: unavailable(
-      "paste",
-      "Use typeText(text), or cua.computer.clipboardWrite({ text }) followed by pressKey(\"super+v\").",
     ),
   };
 }

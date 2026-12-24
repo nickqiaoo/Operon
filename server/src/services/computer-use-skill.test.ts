@@ -53,7 +53,7 @@ describe('installComputerUseSkill', () => {
       'description: Control local desktop apps through Operon Computer Use for tasks that require reading or operating app UI. Prefer purpose-built connectors, APIs, or CLIs when available.',
     )
     expect(body).toContain('let app = await cua.getApp("Example App");')
-    expect(body).toContain('mcp__operonrepl__js_reset')
+    expect(body).toContain('mcp__operon_cua_repl__js_reset')
     expect(body).toContain('cua.rewriteDocumentation()')
     expect(body).toContain('confirmation policy')
     // The API this replaced, and a setup the agent no longer does.

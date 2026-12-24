@@ -71,7 +71,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
   viewRef.current = view;
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [gestureActive, setGestureActive] = useState(false);
+  const [gesturePhase, setGesturePhase] = useState<"initial" | "active" | "released">("initial");
   const [dismissY, setDismissY] = useState(0);
   const [swipeX, setSwipeX] = useState(0);
   const [chromeVisible, setChromeVisible] = useState(true);
@@ -216,7 +216,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
     } else if (pointers.current.size === 1) {
       gesture.current = { kind: "pending", start: point };
     }
-    setGestureActive(true);
+    setGesturePhase("active");
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -295,7 +295,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
     if (pointers.current.size > 0) return;
 
     gesture.current = null;
-    setGestureActive(false);
+    setGesturePhase(ready ? "released" : "initial");
     if (current?.kind === "dismiss") {
       const dy = event.clientY - current.start.y;
       if (!cancelled && (dy > DISMISS_DISTANCE || current.velocity > DISMISS_VELOCITY)) closeRef.current?.click();
@@ -349,7 +349,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
       className={cn(
         "relative min-h-0 touch-none select-none overflow-hidden",
         mobile ? "absolute inset-0" : "flex-1 bg-muted/35",
-        !mobile && ready && (gestureActive ? "cursor-grabbing" : "cursor-grab"),
+        !mobile && ready && (gesturePhase === "active" ? "cursor-grabbing" : "cursor-grab"),
       )}
       onDoubleClick={(event) => {
         // Touch double taps are recognised in `handleTap`.
@@ -376,8 +376,8 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
         className={cn(
           "absolute top-1/2 left-1/2 max-w-none",
           mobile ? "will-change-transform" : "rounded-sm shadow-card",
-          // Spring back after a cancelled dismiss / double tap; follow the fingers 1:1 otherwise.
-          mobile && !gestureActive && "transition-transform duration-200 ease-out",
+          // Animate gesture recovery and double taps, never the first fit of a new image.
+          mobile && gesturePhase === "released" && "transition-transform duration-200 ease-out",
         )}
         style={{
           width: dimensions?.width,
@@ -531,7 +531,7 @@ export function ImageViewer(props: ImageViewerProps) {
       className={cn(
         "block max-w-none overflow-hidden p-0 sm:max-w-none",
         mobile
-          ? "inset-0 h-full w-full translate-x-0 translate-y-0 rounded-none border-0 bg-transparent shadow-none dark:border-0"
+          ? "inset-0 h-full w-full translate-x-0 translate-y-0 rounded-none border-0 bg-transparent shadow-none dark:border-0 data-[state=open]:animate-none!"
           : "h-[94dvh] w-[96vw] rounded-2xl border-border/40 bg-background shadow-modal",
       )}
       // Phone: the viewer paints its own backdrop, which fades while dragging down to close.

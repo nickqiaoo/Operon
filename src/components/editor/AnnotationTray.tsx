@@ -31,7 +31,10 @@ export type AnnotationFile = FileUIPart & {
 
 export const annotationToFiles = (a: Annotation): AnnotationFile[] => {
   const comment = a.comment.trim()
-  const markdown = comment.length > 0 ? `${a.context}\n\n**Comment:** ${comment}` : a.context
+  const context = a.preview?.missing ? a.context + "\nTarget no longer located. Refer to the original screenshot." : a.context
+  const markdown = a.preview
+    ? `${comment}\n\n${context}`
+    : comment.length > 0 ? `${context}\n\n**Comment:** ${comment}` : context
   const files: AnnotationFile[] = [
     {
       id: `${a.id}-ctx`,
@@ -61,11 +64,11 @@ export const annotationToFiles = (a: Annotation): AnnotationFile[] => {
  * shared store, which re-syncs the on-page pins. They're sent
  * to the agent (and cleared) when the message is sent — see `ChatPanel`.
  */
-export function AnnotationTray({ workspaceId, nodeId }: { workspaceId: ComposerScope; nodeId?: string }) {
+export function AnnotationTray({ workspaceId, nodeId, chatId }: { workspaceId: ComposerScope; nodeId?: string; chatId?: number }) {
   const intl = useIntl()
   const items = useAnnotationsStore((s) => s.items)
   const remove = useAnnotationsStore((s) => s.remove)
-  const mine = useMemo(() => annotationsForWorkspace(items, workspaceId, nodeId), [items, workspaceId, nodeId])
+  const mine = useMemo(() => annotationsForWorkspace(items, workspaceId, nodeId, chatId), [items, workspaceId, nodeId, chatId])
 
   if (mine.length === 0) return null
 
@@ -76,9 +79,10 @@ export function AnnotationTray({ workspaceId, nodeId }: { workspaceId: ComposerS
         return (
           <div
             key={a.id}
-            className="group flex items-center gap-1.5 rounded-lg border border-border/50 bg-muted/20 py-1 pl-1.5 pr-1 text-xs"
+            title={a.preview ? `${a.anchor.pageTitle} · ${a.comment}` : undefined}
+            className="group flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border/50 bg-muted/20 py-1 pl-1.5 pr-1 text-xs"
           >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-foreground text-[10px] font-medium text-background">
+            <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-medium ${a.preview ? "bg-brand-fill text-brand-fg" : "bg-foreground text-background"}`}>
               {i + 1}
             </span>
             {a.screenshotDataUrl ? (
@@ -88,7 +92,13 @@ export function AnnotationTray({ workspaceId, nodeId }: { workspaceId: ComposerS
                 className="h-5 w-5 shrink-0 rounded object-cover"
               />
             ) : null}
-            <span className="max-w-[140px] truncate text-foreground">{anchorLabel(a, intl)}</span>
+            <span className="max-w-[140px] truncate text-foreground">
+              {a.preview && <span className="text-muted-foreground">{a.anchor.pageTitle} · </span>}
+              {anchorLabel(a, intl)}
+            </span>
+            {a.preview?.missing && <span className="text-amber-600 dark:text-amber-400">
+              {intl.formatMessage({ id: "creator.targetMoved", defaultMessage: "Target unavailable" })}
+            </span>}
             {n > 0 ? (
               <span className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
                 <SlidersHorizontal className="h-3 w-3" />

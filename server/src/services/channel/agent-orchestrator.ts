@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import type { FileUIPart, UIMessage } from 'ai'
 import type {
+  ChatStorageAdapter,
   ScopedChatStorageAdapter,
   ChannelStorageAdapter,
   NotificationStorageAdapter,
@@ -55,6 +56,7 @@ import { AgentInbox } from '../../storage/agent-inbox.js'
 import type { CoordinatorStore } from '../../storage/coordinators.js'
 import { activityAttachments, taskAttachmentFiles } from '../task-attachments.js'
 import { waitForTaskTitle } from '../task-title.js'
+import { isChatTurnBusy, waitForChatTurnIdle } from '../ai/chat-turn-lifecycle.js'
 import {
   deliverScopedChat,
   handleScopedChatFinish as driverHandleFinish,
@@ -77,6 +79,8 @@ import { canWake, markReadIn, streamOfChat, streamTarget, unreadIn, type Session
 import { emitThreadUpdated, onSessionInputChanged, registerThreadDelivery, routeThreadMessage } from './threads.js'
 import { initChannelAttention } from './channel-attention.js'
 import { getChatStorage } from '../ai/state.js'
+import { selfNodeId } from '../local-identity.js'
+import { taskProjectRules } from '../coordinator/task-rules.js'
 import { subscribePendingInput } from '../ai/chat-pending-input.js'
 import { resolveAgentEnv } from './agent-env.js'
 import { channelAttachmentFiles, MAX_MESSAGE_IMAGES } from './channel-attachments.js'
@@ -204,6 +208,42 @@ async function deliverToChannelSessions(channelId: number, message: ChannelMessa
   }
 }
 
+/**
+ * Check a task's branch out in its worktree, and return the workspace row for it.
+ * Both survive an earlier dispatch: a worktree already there is used as it is, a
+ * branch without one is checked out again, and a row is never doubled.
+ */
+export async function checkoutTaskWorktree(
+  storage: Pick<ProjectStorageAdapter, 'listWorkspaces' | 'createWorkspace'>,
+  project: { id: number; rootPath: string },
+  options: { branchName: string; worktreePath: string; baseBranch?: string; workspaceName: string; originChatId?: number },
+): Promise<Workspace> {
+  const { branchName, worktreePath, baseBranch, workspaceName, originChatId } = options
+  const repoPath = project.rootPath
+  // git worktree add won't create missing parent dirs.
+  await fs.mkdir(path.dirname(worktreePath), { recursive: true })
+  const alreadyRegistered = existsSync(worktreePath) && (await worktreeList(repoPath)).some(
+    (w) => path.resolve(w.path) === path.resolve(worktreePath),
+  )
+  if (!alreadyRegistered) {
+    try {
+      await worktreeAdd(repoPath, worktreePath, branchName, true, baseBranch)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes('already exists')) {
+        // Branch exists but has no worktree yet — check it out without -b.
+        await worktreeAdd(repoPath, worktreePath, branchName, false)
+      } else if (!msg.includes('already checked out')) {
+        throw err
+      }
+    }
+  }
+  return storage.listWorkspaces(project.id).find((w) => w.worktreePath === worktreePath) ??
+    storage.createWorkspace(project.id, {
+      name: workspaceName, branchName, worktreePath, ...(originChatId != null ? { originChatId } : {}),
+    })
+}
+
 // Only dispatched tasks that need a checkout enter this path.
 async function provisionTaskWorkspace(
   agentId: number,
@@ -236,29 +276,9 @@ async function provisionTaskWorkspace(
   const worktreeRel = options.worktreeName ?? path.join(agentSeg, context)
   const worktreePath = worktreePathFor(projectId, repoPath, worktreeRel)
 
-  // git worktree add won't create missing parent dirs — ensure the agent's
-  // worktree directory exists first.
-  await fs.mkdir(path.dirname(worktreePath), { recursive: true })
-
-  // Reuse a checkout left by an earlier dispatch of this task.
-  const alreadyRegistered = (await worktreeList(repoPath)).some(
-    (w) => path.resolve(w.path) === path.resolve(worktreePath),
-  )
-  if (!alreadyRegistered) {
-    // Create the git worktree (idempotent — catches "already checked out" error).
-    // baseBranch (when given) is the ref the new branch is cut from.
-    try {
-      await worktreeAdd(repoPath, worktreePath, branchName, true, options.baseBranch)
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      if (msg.includes('already exists')) {
-        // Branch exists but has no worktree yet — check it out without -b.
-        await worktreeAdd(repoPath, worktreePath, branchName, false)
-      } else if (!msg.includes('already checked out')) {
-        throw err
-      }
-    }
-  }
+  const workspace = await checkoutTaskWorktree(storage, project, {
+    branchName, worktreePath, baseBranch: options.baseBranch, workspaceName: options.workspaceName,
+  })
 
   const memoryDir = path.join(worktreePath, '.agent-memory')
   await fs.mkdir(memoryDir, { recursive: true })
@@ -276,16 +296,6 @@ async function provisionTaskWorkspace(
   // agents committed that line into their task's branch.
   await excludeLocally(worktreePath, '.agent-memory/')
 
-  // One workspace row per worktree path: reuse the row if this worktree already
-  // has one (a re-dispatch of the same task resolves to the same path), so
-  // re-provisioning never leaves orphan rows behind.
-  const workspace =
-    storage.listWorkspaces(projectId).find((w) => w.worktreePath === worktreePath) ??
-    storage.createWorkspace(projectId, {
-      name: options.workspaceName,
-      branchName,
-      worktreePath,
-    })
   console.log(
     `[Orchestrator] provisionTaskWorkspace: agent=${agentId} project=${projectId} ` +
       `workspace=${workspace.id} path=${worktreePath}`,
@@ -470,7 +480,8 @@ function buildThreadTurnPrompt(
 const TASK_COMMENT_PROMPT =
   'Comments a human leaves on your task arrive in this chat as `[New comment on task #N from <name>]: <comment>`. ' +
   'Act on them in this session — you already have the task; call get_project_task only if you need something ' +
-  'you have not read yet. Your chat text is not shown on the task, so put any answer the human should see ' +
+  'you have not read yet, or if yours is a sub-task: its parent\'s description may have changed while you waited. ' +
+  'Your chat text is not shown on the task, so put any answer the human should see ' +
   'there in comment_project_task.'
 
 export function scopedTurnProfile(binding: ScopedChat) {
@@ -908,7 +919,7 @@ export interface DispatchWorkspaceOptions {
  * The workspace a shared-mode task runs in: the one asked for, else its parent's
  * (sub-tasks of a shared task stay with it), else the project's main workspace.
  */
-function resolveSharedWorkspace(storage: Storage, task: Task, workspaceId: number | undefined): Workspace {
+export function resolveSharedWorkspace(storage: Pick<Storage, 'getProject' | 'getWorkspace' | 'listWorkspaces' | 'taskGet'>, task: Task, workspaceId: number | undefined): Workspace {
   const project = storage.getProject(task.projectId)
   if (!project) throw new Error(`Project ${task.projectId} not found`)
   const pick = (id: number | null | undefined) => {
@@ -931,6 +942,27 @@ function resolveSharedWorkspace(storage: Storage, task: Task, workspaceId: numbe
   return main
 }
 
+/** A blocker builds what this task stands on; starting before it is done means starting without it. */
+export function assertTaskReady(storage: Pick<TaskStorageAdapter, 'taskGet'>, task: Task): void {
+  const blockers = (task.blockedBy ?? [])
+    .map((id) => storage.taskGet(id))
+    .filter((b): b is Task => b != null && b.status !== 'done' && b.status !== 'cancelled')
+  if (blockers.length > 0) throw new TaskBlockedError(blockers)
+}
+
+/** A Bot was given a card that belongs to a Project, where agents do the work. */
+export class ProjectTaskError extends Error {
+  constructor(taskNumber: number, projectName: string) {
+    super(`Task #${taskNumber} belongs to the project "${projectName}", so a bot can't take it. Dispatch it to an agent instead.`)
+  }
+}
+
+/** The Project whose card this is: bots don't work on those. Null for every other card. */
+export function projectOfTask(task: Pick<Task, 'id' | 'parentTaskId'>): string | null {
+  const store = getChatStorage()?.coordinators
+  return store?.projectOfTask(selfNodeId(), task)?.name ?? null
+}
+
 export async function dispatchProjectTask(
   taskId: number,
   assignedAgentId: number,
@@ -946,12 +978,11 @@ export async function dispatchProjectTask(
   const task = storage.taskGet(taskId)
   if (!task) throw new Error(`Task ${taskId} not found`)
   if (task.specStage != null) throw new Error('Use the Spec controls to run this task')
-  // A blocker builds what this task stands on; starting before it is done means
-  // starting from a branch that does not have it yet.
-  const blockers = (task.blockedBy ?? [])
-    .map((id) => storage.taskGet(id))
-    .filter((b): b is Task => b != null && b.status !== 'done' && b.status !== 'cancelled')
-  if (blockers.length > 0) throw new TaskBlockedError(blockers)
+  const ownerProject = projectOfTask(task)
+  if (ownerProject && !(task.parentTaskId != null && storage.taskGet(task.parentTaskId)?.specStage != null)) {
+    throw new ProjectTaskError(task.number, ownerProject)
+  }
+  assertTaskReady(storage, task)
   // A ticket builds the design that was signed; if design.md moved on since, the
   // user signs the new text before more work starts from it.
   if (task.parentTaskId != null && (await specDesignChanged(storage, task.parentTaskId))) {
@@ -1007,6 +1038,18 @@ export async function dispatchProjectTask(
       `and anything that departs from the design. Then move the ticket to in_review — a separate reviewer reads that ` +
       `report against your diff, and either merges the ticket or sends its points back to you here.\n`
     : ''
+  // An ordinary sub-task works under its parent's description, which
+  // get_project_task returns along with the sibling tasks.
+  const sharedParent = parentTask && !specParent ? parentTask : null
+  const subtaskPrompt = sharedParent
+    ? `\nThis is a sub-task of #${sharedParent.number}: ${sharedParent.title}. get_project_task also shows that parent's ` +
+      `description and the sibling tasks. What the parent says applies to your work too; if it conflicts with your own ` +
+      `description, stop and ask. Leave the siblings' work to them, and do not edit the parent's description.\n`
+    : ''
+  const coordinators = getChatStorage()?.coordinators
+  const rulesPrompt = (coordinators ? taskProjectRules(coordinators, task) : [])
+    .map((rules) => `\nRules for everyone working on the project "${rules.project}". Follow them; if one conflicts with your task, stop and ask.\n${rules.text}\n`)
+    .join('')
   // The prompt names the task and leaves its content to get_project_task: a
   // description or discussion can run long, and the tool pages through it
   // instead of landing all of it in one message. Comments left before dispatch
@@ -1018,7 +1061,9 @@ export async function dispatchProjectTask(
   const taskPrompt =
     `You've been assigned task #${task.number}: ${task.title}\n` +
     readFirstPrompt +
+    subtaskPrompt +
     specTicketPrompt +
+    rulesPrompt +
     (shared
       ? `\nYou are working in the shared workspace "${workspace.name}" (\`${workspace.worktreePath}\`, ` +
         `currently on \`${workspace.branchName}\`). It is not yours alone: the user and other agents may be ` +
@@ -1041,6 +1086,7 @@ export async function dispatchProjectTask(
   // reads those comments as text (get_project_task) but can only see images sent as files.
   const descriptionFiles = taskAttachmentFiles([
     ...task.attachments,
+    ...(sharedParent?.attachments ?? []),
     ...storage.taskListActivity(taskId).filter((a) => a.kind === 'comment').flatMap(activityAttachments),
   ].slice(0, 20))
   const store = getChatStorage()?.coordinators
@@ -1316,6 +1362,9 @@ export async function completeTaskAfterHumanReview(
   if (!storage) return { ok: false, reason: 'orchestrator not initialised' }
   const task = storage.taskGet(taskId)
   if (!task) return { ok: false, reason: `Task ${taskId} not found` }
+  if (task.executionChatId != null && !storage.getChatScope(task.executionChatId) && isChatTurnBusy(task.executionChatId)) {
+    return { ok: false, reason: `The conversation working on task #${task.number} is still running. Wait for it or stop it, then mark the task done.` }
+  }
 
   // A shared-mode task changed a workspace it does not own: nothing of its own to
   // merge, and the workspace stays.
@@ -1446,7 +1495,21 @@ export async function cleanupTaskWorktree(taskId: number): Promise<void> {
       console.warn(`[Cleanup] worktree remove failed for task ${taskId}:`, err)
     }
   }
+  // Its conversations outlive the worktree: they carry on in the repository's main workspace.
+  const main = project && storage.listWorkspaces(project.id).find((w) => path.resolve(w.worktreePath) === path.resolve(project.rootPath))
+  const history = getChatStorage()
+  if (main && main.id !== staleWsId && history) {
+    for (const chatId of taskConversationsIn(history, storage, taskId, staleWsId)) history.updateChatConfig(chatId, { workspaceId: main.id })
+  }
   forgetWorkspace(storage, task.projectId, staleWsId)
+}
+
+/** The conversations this card was dispatched to, now and before, that live in the workspace about to go. */
+function taskConversationsIn(history: ChatStorageAdapter, storage: Storage, taskId: number, workspaceId: number): number[] {
+  return storage.taskListActivity(taskId).flatMap((a) => {
+    const chatId = a.kind === 'dispatch' && typeof a.meta?.chatId === 'number' ? a.meta.chatId : null
+    return chatId != null && history.getChatMeta(chatId)?.workspaceId === workspaceId ? [chatId] : []
+  })
 }
 
 /**
@@ -1498,6 +1561,10 @@ async function reclaimParkedTaskWorktree(taskId: number): Promise<void> {
   stopDesignRun(task.id)
   const binding = task.executionChatId != null ? storage.getScopedChat(task.executionChatId) : null
   if (binding?.firstStartedAt != null) abortChat(binding.id)
+  if (!binding && task.executionChatId != null && isChatTurnBusy(task.executionChatId)) {
+    abortChat(task.executionChatId)
+    await waitForChatTurnIdle(task.executionChatId)
+  }
   await cleanupTaskWorktree(task.id)
 }
 
@@ -1580,6 +1647,11 @@ async function deliverTask(store: CoordinatorStore, chatId: number, key: string)
   const [row] = inbox.claim('task', chatId, id, 1, { key })
   if (!row) return false
   let sending = false
+  // A card's own conversation (not a Bot's task session) is delivered to like any other chat.
+  const conversation = !storage.getChatScope(chatId)
+  const stillAssigned = () => {
+    if (!storage.taskGetByConversation(chatId)) throw new Error('Task execution changed')
+  }
   const current = () => {
     const chat = storage.getScopedChat(chatId)
     const task = chat?.scopeKind === 'task' && chat.closedAt == null ? storage.taskGet(Number(chat.scopeKey)) : null
@@ -1591,13 +1663,16 @@ async function deliverTask(store: CoordinatorStore, chatId: number, key: string)
   try {
     const { notification, files } = JSON.parse(row.payload) as { notification: string; files: FileUIPart[] }
     const { deliverChatMessage } = await import('../ai/chat-delivery.js')
-    const result = await deliverChatMessage(chatId, {
-      id, role: 'user', parts: [{ type: 'text', text: notification }, ...files],
-    }, id, 'auto', current, mode => {
-      current()
+    const message: UIMessage = { id, role: 'user', parts: [{ type: 'text', text: notification }, ...files] }
+    const check = conversation ? stillAssigned : current
+    // A project thread gets its instructions from the project, in the default start.
+    const start = conversation ? storage.getChatMeta(chatId)?.metadata?.externalAgent ? undefined
+      : (await import('../task-conversation.js')).startTaskConversationTurn : undefined
+    const result = await deliverChatMessage(chatId, message, id, 'auto', check, mode => {
+      check()
       if (!inbox.mark('task', chatId, id, mode)) throw new Error('Task message revoked')
       sending = mode !== 'rejected'
-    }, async beforeSend => {
+    }, conversation ? start && (beforeSend => start(storage, chatId, message, beforeSend)) : async beforeSend => {
       const binding = current()
       storage.updateScopedChat(chatId, { status: 'active' })
       await startScopedChat(binding, notification, binding.workspaceId ?? null, false, files, undefined, { id, beforeSend })
@@ -1682,7 +1757,7 @@ function taskSessionOf(storage: Storage, taskId: number): TaskSessionRef | null 
   const task = storage.taskGet(taskId)
   if (!task || task.executionChatId == null) return null
   const binding = storage.getScopedChat(task.executionChatId)
-  if (!binding) return null
+  if (!binding) return { chatId: task.executionChatId, workspaceId: task.workspaceId, agentId: null }
   return { chatId: binding.id, workspaceId: binding.workspaceId ?? null, agentId: binding.agentId }
 }
 

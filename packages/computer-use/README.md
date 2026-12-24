@@ -1,4 +1,4 @@
-# @operon/computer-use — the operonrepl runtime
+# @operon/computer-use — the operon_cua_repl runtime
 
 > **On the oracle and differential suites.** Notes in this package point at recordings made
 > against a reference client. Those suites are not in this repository: they run our
@@ -8,7 +8,7 @@
 > rather than from reading a minified bundle, and that distinction is the whole point.
 
 
-A self-contained module that gives a model a persistent `operonrepl` JavaScript
+A self-contained module that gives a model a persistent `operon_cua_repl` JavaScript
 session, a privileged `globalThis.nodeRepl` surface, and the `cua` API, which drives
 the `cua-driver` daemon to control macOS applications and `packages/browser-use` to
 control browsers.
@@ -40,13 +40,18 @@ and the documentation text are ours.
 - **Actions do not wait; reads do.** An action returns once its input is delivered,
   and the next read waits until the UI has stopped reacting. An element index stays
   good for the snapshot it was read from until the next read, and is refused after.
-- **What the engine cannot do says so.** `selectText`, `paste`, held keys and clicks
-  exist only as errors that name the alternative, and are not in the documentation.
+- **What the engine cannot do says so.** For an app, `selectText`, a click held for a
+  time and pasting HTML exist only as errors that name the alternative, and are not in
+  the documentation. A page can do all three. A click with a modifier key held takes a
+  point and not an element, because cua-driver presses elements without a keyboard.
+- **Pasting into an app uses the clipboard**, because an app reads no other. Plain text
+  the user had copied is put back afterwards; anything else is replaced only after asking.
 - **Extras**, beyond the common API: `app.invokeMenu`, `setWindowFrame`, `zoom`,
   `verifyState`, `bringToFront`, `kill`, the `query` option of `getAXState`, and
   `cua.computer` for what is not about one app.
 - **Tabs** are the SDK's own (`packages/browser-use`) with `getAXState`,
-  `getScreenshot` and `getAXStateAndScreenshot` added. Acting on a page goes through
+  `getScreenshot`, `getAXStateAndScreenshot` and the same input methods an app has,
+  forwarded to `tab.ax`. An MCP App's tab has no `tab.ax` and is operated through
   Playwright locators. `cua` only shows the browsers the session was given.
 
 `computer` and `sky`, the global's earlier names, raise an error that points here.
@@ -186,7 +191,7 @@ OPERON_RUN_COMPUTER_USE_ELECTRON_SMOKE=1 \
 ### Controlled end-to-end tests, with no access to real application data
 
 There are separate fixtures for AppKit and for Electron. The tests call the
-public `computer.*` API from the same persistent `operonrepl` a model uses, through
+public `computer.*` API from the same persistent `operon_cua_repl` a model uses, through
 approval, app policy, the wire, and the Swift accessibility and input engine, and
 verify the outcome against the fixture's own state file. They open no real
 applications and read no user data. The Electron fixture is copied to a temporary
@@ -244,14 +249,14 @@ confirmation, output, images, launching applications — is injected through
 
 ## Option 1: as an MCP server (recommended)
 
-operonrepl is itself an MCP server exposing `js` and `js_reset`, which the model
-sees as `mcp__operonrepl__js` and `mcp__operonrepl__js_reset`. A host adds one stdio server to `mcp.json` and needs
+operon_cua_repl is itself an MCP server exposing `js` and `js_reset`, which the model
+sees as `mcp__operon_cua_repl__js` and `mcp__operon_cua_repl__js_reset`. A host adds one stdio server to `mcp.json` and needs
 no changes to its own tool system:
 
 ```json
 {
   "mcpServers": {
-    "operonrepl": {
+    "operon_cua_repl": {
       "command": "node",
       "args": ["--import", "tsx", "<pkg>/adapters/mcp-server.ts"],
       "env": { "OPERON_CU_BINARY": "<path to operon-computer-use>" }
@@ -263,7 +268,7 @@ no changes to its own tool system:
 The model can then call `tools/call js { code, title?, timeout_ms? }`, where
 `title` is a few words used as a live UI title.
 
-Operon's built-in HTTP mount uses `/api/operonrepl-mcp`, with the same server
+Operon's built-in HTTP mount uses `/api/operon-cua-repl-mcp`, with the same server
 name on every provider, including Codex and assistant workers. There are no old
 server-name or HTTP-route aliases. After upgrading, restart the host and reconnect
 existing agent sessions so they discover the new namespace and refreshed managed
@@ -301,7 +306,7 @@ const cu = await createComputerUse({
 });
 
 // 2) Register the tool with your agent, or wrap cu.createSession() yourself.
-myFramework.registerTool(cu.tool); // { name: "operonrepl_js", inputSchema: { code }, execute }
+myFramework.registerTool(cu.tool); // { name: "operon_cua_repl_js", inputSchema: { code }, execute }
 
 // 3) Tear down.
 await cu.dispose();
@@ -337,7 +342,7 @@ kernel/persist-bindings.ts  Top-level declarations that outlive their call
 kernel/facade.ts       The globalThis.nodeRepl surface
 banner.ts              Runtime setup run once per kernel, before the model's first line
 adapters/tool.ts       zod tool adapter, plus the per-surface `js` description and output clamp
-adapters/mcp.ts        MCP server adapter: operonrepl as an MCP server with `js` and `js_reset`
+adapters/mcp.ts        MCP server adapter: operon_cua_repl as an MCP server with `js` and `js_reset`
 adapters/mcp-server.ts Executable stdio entry point, referenced from mcp.json
 skill/                 The Computer Use skill (SKILL.md, computer-use-node-repl.md)
 runtime.ts             setupCuaRuntime, run by the banner in each conversation
@@ -406,6 +411,28 @@ still need a second process — hence its `sandbox_changed` → "kernel reset, r
 your request" path. We put no OS sandbox on the kernel, so the process boundary
 carries no isolation we lose by sharing it. Adding one later would make this
 design invalid, not merely slower.
+
+## Making way for the user
+
+Two things end or hold up what an agent is doing.
+
+**The turn is stopped, or over.** Aborting a turn ends the agent's request, not the
+script it started. The route calls `NodeReplHost.stop(ctx)`, which rejects the calls
+in flight and has the kernel refuse every request made by an execution up to that
+point, timers left behind by finished ones included. The code itself cannot be
+interrupted, but it can no longer do anything. Variables stay, unlike after a timeout.
+
+**The user is in the same app.** `native/user-input` is a listen-only event tap. An
+event names the process that made it, so the driver's are told from everybody else's,
+and the process it goes to. The addon keeps one time per app, plus one for Escape,
+never keys or text. It listens from a turn's first use of an app to the turn's end.
+`CuaDriverBackend` asks before every action: the user's input after the last read, or
+within the last three seconds, refuses the action (`userIntervened`); Escape in an app
+the turn used within the last minute refuses everything until the next turn
+(`userStoppedSession`). Reads are always allowed until then.
+
+Needs the Accessibility grant Computer Use has anyway. macOS only; elsewhere, or
+without the addon, only the first part applies.
 
 ## Open: a virtual cursor
 

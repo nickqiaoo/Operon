@@ -12,11 +12,29 @@ import { onNode, useChatApi } from './chat-api-context'
  */
 export const channelKeys = {
   all: ['channel'] as const,
+  preview: (channelId: number) => ['channel', channelId, 'preview'] as const,
   threads: (channelId: number) => ['channel', channelId, 'threads'] as const,
   /** The channel sessions (not threads) waiting on a person — kept current by `sessions_waiting`. */
   waiting: (channelId: number) => ['channel', channelId, 'waiting'] as const,
   /** The members whose channel session is running a turn — kept current by `sessions_working`. */
   working: (channelId: number) => ['channel', channelId, 'working'] as const,
+}
+
+/** A read-only excerpt of the main timeline. Never open the channel or advance its read cursor. */
+export function useChannelPreview(channelId: number, enabled: boolean) {
+  const api = useChatApi()
+  return useQuery({
+    queryKey: channelKeys.preview(channelId),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { messages: [last] } = await api.channelMessageList(channelId, { limit: 1 })
+      if (!last) return null
+      const { senderType, senderName, createdAt, content, attachments } = last
+      return { senderType, senderName, createdAt, text: content.trim().slice(0, 200), hasImage: !!attachments?.length }
+    },
+  })
 }
 
 const NO_AGENTS: number[] = []
@@ -133,6 +151,8 @@ export function attentionOf(u: ChannelUnread | undefined): number {
 
 /** Fold one channel's fresh counts (a `channel_unread` event) into the cache. */
 export function applyChannelUnread(queryClient: QueryClient, unread: ChannelUnread, nodeId?: string): void {
+  // Both human and bot posts publish fresh counts, including a zero after our own post.
+  void queryClient.invalidateQueries({ queryKey: onNode(channelKeys.preview(unread.channelId), nodeId), exact: true })
   queryClient.setQueryData<ChannelUnread[]>(onNode(channelUnreadKey, nodeId), (prev) => {
     if (!prev) return prev
     const rest = prev.filter((u) => u.channelId !== unread.channelId)

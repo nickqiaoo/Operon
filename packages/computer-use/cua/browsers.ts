@@ -9,11 +9,45 @@ export interface TabSummary {
   url?: string;
 }
 
+type Vec2 = [x: number, y: number];
+type Target = number | Vec2;
+type Direction = "up" | "down" | "left" | "right" | "u" | "d" | "l" | "r";
+
+export interface TabClickOptions {
+  mouseButton?: "left" | "right" | "middle" | "l" | "r" | "m";
+  clickCount?: number;
+  key?: string;
+  durationMs?: number;
+}
+
+/** `tab.ax`: the page as numbered elements, and input aimed at them. */
+export interface SdkTabAx {
+  get(content: "state", options?: { disableDiffing?: boolean }): Promise<string>;
+  get(content: "screenshot"): Promise<Uint8Array>;
+  get(content: "both", options?: { disableDiffing?: boolean }): Promise<{ state: string; screenshot: Uint8Array }>;
+  move(target: Target): Promise<void>;
+  click(target: Target, options?: TabClickOptions): Promise<void>;
+  drag(from: Vec2, to: Vec2): Promise<void>;
+  scroll(target: Target, direction: Direction, pages?: number): Promise<void>;
+  setValue(elementIndex: number, value: string): Promise<void>;
+  selectText(
+    elementIndex: number,
+    text: string,
+    options?: { prefix?: string; suffix?: string; selectionType?: "text" | "cursor_before" | "cursor_after" },
+  ): Promise<void>;
+  performSecondaryAction(elementIndex: number, action: string): Promise<void>;
+  paste(elementIndex: number | null, text: string, options?: { format?: "text" | "md" | "html" }): Promise<void>;
+  pressKey(elementIndex: number | null, key: string, options?: { durationMs?: number }): Promise<void>;
+  typeText(elementIndex: number | null, text: string): Promise<void>;
+}
+
 export interface SdkTab {
   readonly id: string;
+  /** Absent where the page can only be read as DOM (MCP Apps). */
+  readonly ax?: SdkTabAx;
   readonly playwright: {
     domSnapshot(): Promise<string>;
-    waitForLoadState?(options: { state: "domcontentloaded"; timeoutMs: number }): Promise<void>;
+    waitForLoadState?(options: { state: "domcontentloaded"; timeout: number }): Promise<void>;
   };
   screenshot(): Promise<Uint8Array>;
   goto(url: string): Promise<void>;
@@ -40,6 +74,7 @@ export interface SdkBrowser extends DocumentedBrowser {
 interface SdkBrowserInfo {
   id: string;
   name: string;
+  family?: string;
   type: string;
   metadata?: Record<string, string>;
 }
@@ -56,6 +91,7 @@ export interface SdkBrowsers {
 export interface BrowserInfo {
   id: string;
   name: string;
+  family?: string;
   type: string;
   metadata?: Record<string, string>;
 }
@@ -95,16 +131,16 @@ function isNavigating(error: unknown): boolean {
 }
 
 /**
- * The page's snapshot once it has stopped changing: two in a row that agree.
- * Actions on a page go through the tab itself, so there is nothing here that
- * says whether one was just made; a snapshot takes milliseconds.
+ * The DOM snapshot of a tab without `ax`, once it has stopped changing: two in a
+ * row that agree. Actions on such a tab go through its locators, so there is
+ * nothing here that says whether one was just made; a snapshot takes milliseconds.
  */
 async function settledSnapshot(tab: SdkTab): Promise<string> {
   const started = Date.now();
   const snapshot = async (): Promise<string> => {
     for (;;) {
       // A page that never finishes loading still has something to show.
-      await tab.playwright.waitForLoadState?.({ state: "domcontentloaded", timeoutMs: LOAD_LIMIT_MS }).catch(() => {});
+      await tab.playwright.waitForLoadState?.({ state: "domcontentloaded", timeout: LOAD_LIMIT_MS }).catch(() => {});
       try {
         return await tab.playwright.domSnapshot();
       } catch (error) {
@@ -123,26 +159,56 @@ async function settledSnapshot(tab: SdkTab): Promise<string> {
   return current;
 }
 
+/** Every way to act on a page by element index or point; `tab.ax` does the work. */
+const INPUTS = [
+  "move", "click", "drag", "scroll", "setValue", "selectText", "performSecondaryAction", "paste", "pressKey", "typeText",
+] as const;
+
+type TabInputs = Pick<SdkTabAx, (typeof INPUTS)[number]>;
+
+function inputsOf(ax: SdkTabAx | undefined): TabInputs {
+  const inputs = INPUTS.map((name) => [
+    name,
+    ax == null
+      ? unavailable(
+          `tab.${name}`,
+          "This tab has no element indexes. Use its Playwright locators, such as tab.playwright.getByRole(\"button\", { name }).click().",
+        )
+      : (...args: never[]) => (ax[name] as (...values: never[]) => Promise<void>)(...args),
+  ]);
+  return Object.fromEntries(inputs) as TabInputs;
+}
+
 /**
- * A browser tab with this API's reading methods added.
+ * A browser tab with this API's methods added.
  *
  * The tab stays what it was, on the prototype: every documented member is
  * reached through it. `id` is repeated as an own property because an API that is
  * handed a tab copies its own properties.
  */
 export function bindTab<T extends SdkTab>(tab: T, output: CuaOutput) {
-  const useLocators = "Use this tab's Playwright locators, such as tab.playwright.getByRole(\"button\", { name }).click().";
+  const { ax } = tab;
+  let shown = output.repeats;
+  /** Changes only make sense to a reader who still has the tree they are changes to. */
+  const diffing = (options?: TabStateOptions): { disableDiffing?: boolean } => {
+    const forgotten = shown !== output.repeats;
+    shown = output.repeats;
+    return { disableDiffing: forgotten || options?.disableDiffing };
+  };
+  const read = async (options?: TabStateOptions): Promise<string> =>
+    ax != null ? await ax.get("state", diffing(options)) : await settledSnapshot(tab);
+
   const methods = {
     id: tab.id,
 
     async getAXState(options?: TabStateOptions): Promise<string> {
-      const state = await settledSnapshot(tab);
+      const state = await read(options);
       output.show(state, options);
       return state;
     },
 
     async getScreenshot(options?: ObservationOptions): Promise<Uint8Array> {
-      const image = await tab.screenshot();
+      const image = ax != null ? await ax.get("screenshot") : await tab.screenshot();
       await output.showImage(image, options);
       return image;
     },
@@ -150,30 +216,27 @@ export function bindTab<T extends SdkTab>(tab: T, output: CuaOutput) {
     async getAXStateAndScreenshot(
       options?: TabStateOptions,
     ): Promise<{ state: string; screenshot: Uint8Array }> {
-      const state = await settledSnapshot(tab);
-      const screenshot = await tab.screenshot();
+      const { state, screenshot } = ax != null
+        ? await ax.get("both", diffing(options))
+        : { state: await settledSnapshot(tab), screenshot: await tab.screenshot() };
       output.show(state, options);
       await output.showImage(screenshot, options);
       return { state, screenshot };
     },
 
-    click: unavailable("tab.click", useLocators),
-    drag: unavailable("tab.drag", "Use tab.cua.drag(...)."),
-    scroll: unavailable("tab.scroll", "Use tab.cua.scroll(...)."),
-    selectText: unavailable("tab.selectText", useLocators),
-    setValue: unavailable("tab.setValue", useLocators),
-    performSecondaryAction: unavailable("tab.performSecondaryAction", useLocators),
-    paste: unavailable("tab.paste", useLocators),
-    pressKey: unavailable("tab.pressKey", "Use locator.press(key) or tab.cua.keypress(...)."),
-    typeText: unavailable("tab.typeText", useLocators),
+    ...inputsOf(ax),
   };
   return Object.assign(Object.create(tab) as object, methods) as typeof methods & T;
 }
 
 /** The kinds of browser a session may use, as `BrowserInfo.type` spells them. */
-export type BrowserType = "iab" | "extension" | "cdp";
+export type BrowserType = "iab" | "extension" | "cdp" | "mcpapps";
 
-const TYPE_NAMES: Record<string, string> = { iab: "The in-app browser", extension: "Chrome control" };
+const TYPE_NAMES: Record<string, string> = {
+  iab: "The in-app browser",
+  extension: "Chrome control",
+  mcpapps: "MCP App control",
+};
 
 /**
  * `allowed` is which browsers this session was given. Discovery finds every
@@ -187,9 +250,10 @@ export function createBrowserApi(browsers: SdkBrowsers, output: CuaOutput, allow
   const isAllowed = (info: SdkBrowserInfo) => (allowed as readonly string[]).includes(info.type);
 
   async function listInfos(): Promise<BrowserInfo[]> {
-    return (await browsers.list()).filter(isAllowed).map(({ id, name, type, metadata }) => ({
+    return (await browsers.list()).filter(isAllowed).map(({ id, name, family, type, metadata }) => ({
       id,
       name,
+      ...(family != null ? { family } : {}),
       type,
       ...(metadata != null ? { metadata } : {}),
     }));
@@ -199,7 +263,9 @@ export function createBrowserApi(browsers: SdkBrowsers, output: CuaOutput, allow
   async function check(id: string): Promise<void> {
     const type = id === "chrome" ? "extension" : id;
     const infos = await browsers.list();
-    const info = infos.find((candidate) => candidate.id === id) ?? infos.find((candidate) => candidate.type === type);
+    const info = infos.find((candidate) => candidate.id === id)
+      ?? infos.find((candidate) => candidate.family === id)
+      ?? infos.find((candidate) => candidate.type === type);
     const denied = info != null ? !isAllowed(info) : type in TYPE_NAMES && !(allowed as readonly string[]).includes(type);
     if (denied) {
       throw new Error(`${TYPE_NAMES[info?.type ?? type] ?? "This browser"} is disabled in this session. Browsers here: ${allowed.join(", ")}.`);
@@ -211,7 +277,8 @@ export function createBrowserApi(browsers: SdkBrowsers, output: CuaOutput, allow
     const browser = url == null ? await browsers.getDefault() : await browsers.getForUrl(url);
     const infos = await listInfos();
     if (infos.some((info) => info.id === browser.browserId)) return browser;
-    const [other] = infos;
+    // MCP Apps open no pages, so theirs is never the browser for one.
+    const other = infos.find((info) => info.type !== "mcpapps");
     if (other == null) throw new Error(`No browser is available. Browsers this session may use: ${allowed.join(", ")}.`);
     return await browsers.get(other.id);
   }
@@ -265,7 +332,9 @@ export function createBrowserApi(browsers: SdkBrowsers, output: CuaOutput, allow
   async function open(tab: SdkTab, browser: SdkBrowser) {
     const bindTo = bindTab(tab, output);
     await output.introduce(browser);
-    output.show(await bindTo.getAXState({ emit: false }));
+    // Whole, whatever this conversation read of the page before: the caller may
+    // be starting over.
+    output.show(await bindTo.getAXState({ emit: false, disableDiffing: true }));
     return bindTo;
   }
 
@@ -276,9 +345,9 @@ export function createBrowserApi(browsers: SdkBrowsers, output: CuaOutput, allow
 
     api: {
       /** Select a browser without opening a tab. */
-      async getBrowser(options?: { id?: string; url?: string }): Promise<SdkBrowser> {
+      async getBrowser(options?: { id?: string; extensionInstanceId?: string; url?: string }): Promise<SdkBrowser> {
         const url = options?.url == null ? undefined : normalizeUrl(options.url);
-        const browser = await select(options?.id, url);
+        const browser = await select(options?.id ?? options?.extensionInstanceId, url);
         await output.introduce(browser);
         output.show({ browserId: browser.browserId });
         return browser;

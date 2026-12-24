@@ -9,15 +9,13 @@ export interface TurnDiffFile {
   status: string;
   additions: number;
   deletions: number;
+  /** The change may not be this chat's; rewinding asks before touching it. */
+  uncertain?: boolean;
 }
 
 interface TurnDiffCardProps {
   files: TurnDiffFile[];
-  /**
-   * Another chat wrote to the same workspace while this turn ran. The list
-   * comes from workspace snapshots, which can't tell whose a change was, so
-   * some of these files may be the other chat's.
-   */
+  /** Some of `files` are `uncertain`: explain what the marks mean. */
   overlapped?: boolean;
   /**
    * Only offered on the newest turn that changed files, where rewinding to the
@@ -82,8 +80,8 @@ export function TurnDiffCard({ files, overlapped, onUndo, onReview, className }:
         <div className="flex items-start gap-2 border-t border-border/40 px-4 py-2 text-xs text-muted-foreground">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0 text-status-warn" />
           <FormattedMessage
-            id="editor.turnDiff.overlapped"
-            defaultMessage="Another chat was editing this workspace during this turn, so some of these changes may be from it."
+            id="editor.turnDiff.uncertain"
+            defaultMessage="Files marked with a warning sign changed while something else was also running here, so those changes may not be from this chat."
           />
         </div>
       ) : null}
@@ -95,8 +93,11 @@ export function TurnDiffCard({ files, overlapped, onUndo, onReview, className }:
             key={file.path}
             className="flex items-center justify-between gap-3 px-4 py-2 text-sm"
           >
-            <span className="truncate text-foreground/72" title={file.path}>
-              {file.path}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-foreground/72" title={file.path}>
+                {file.path}
+              </span>
+              {file.uncertain ? <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-status-warn" aria-hidden /> : null}
             </span>
             <span className="shrink-0 text-xs tabular-nums">
               <span className="text-diff-add">+{file.additions}</span>{' '}

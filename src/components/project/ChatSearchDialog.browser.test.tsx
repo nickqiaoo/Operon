@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { IntlProvider } from 'react-intl'
 import { userEvent } from '@vitest/browser/context'
 import { expect, it, vi } from 'vitest'
-import { providerLogoSrc } from '@/lib/provider-logos'
+import { providerLogo } from '@/lib/provider-logos'
 import { openFocusChat } from '@/lib/active-focus'
 import { ChatSearchDialog } from './ChatSearchDialog'
 
@@ -27,11 +27,11 @@ it('switches from recent chats to highlighted results and opens the keyboard sel
       <ChatSearchDialog onClose={onClose} onOpen={onOpen} />
     </IntlProvider>))
     expect(document.querySelector('[role=option]')?.textContent).toContain('Recent chat')
-    expect(document.querySelector('[role=option] img')?.getAttribute('src')).toBe(providerLogoSrc('codex'))
+    expect(document.querySelector('[role=option] img')?.getAttribute('src')).toBe(providerLogo('codex')?.src)
     await act(async () => userEvent.keyboard('needle'))
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 175)) })
     await expect.poll(() => document.querySelectorAll('mark').length).toBe(4)
-    expect(document.querySelector('[role=option] img')?.getAttribute('src')).toBe(providerLogoSrc('claude-code'))
+    expect(document.querySelector('[role=option] img')?.getAttribute('src')).toBe(providerLogo('claude-code')?.src)
     expect(document.querySelectorAll('[role=listbox] img')).toHaveLength(1)
     await act(async () => userEvent.keyboard('{ArrowDown}{Enter}'))
     expect(onClose).toHaveBeenCalledOnce()

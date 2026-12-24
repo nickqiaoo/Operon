@@ -16,10 +16,8 @@ import { StatusIcon } from '@/components/task/task-meta'
 import type { SpecChatRef, SpecReviewSummary, SpecStage, SpecTicketTask, SpecView } from '@shared/spec'
 import {
   SPEC_MARKDOWN_CLASS,
-  SpecActions,
   SpecBuildSummary,
   SpecCoordinatorLine,
-  SpecSwitchButton,
   SpecSeatsLine,
   SpecStageBadge,
   SpecStopButton,
@@ -38,7 +36,7 @@ const TAB_TRIGGER = cn(
 )
 
 /**
- * The spec on its task page: stage, the design gate, and everything the agents
+ * The record of a spec on its task page: the stage it reached and everything the agents
  * produced, in the order they produced it. It opens on the stage the spec is at.
  */
 export function SpecPanel({
@@ -80,11 +78,6 @@ export function SpecOverview({ spec, onOpenWorkspace, onOpenChat }: {
 }) {
   const [selectedTab, setSelectedTab] = useState<WorkflowArtifact | null>(null)
 
-  const switchInHeader = spec.coordinator != null && (
-    ((spec.run.stage === 'building' || spec.run.stage === 'reviewing') && !spec.designChanged) ||
-    spec.run.stage === 'stopped' || spec.run.stage === 'failed'
-  )
-
   return (
     <ScopedFileReferences rootPath={spec.worktreePath}>
     <section className="space-y-4 border-y border-border/40 py-5">
@@ -99,7 +92,6 @@ export function SpecOverview({ spec, onOpenWorkspace, onOpenChat }: {
           {spec.coordinator && (
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <SpecCoordinatorLine spec={spec} />
-              {switchInHeader && <SpecSwitchButton spec={spec} compact />}
             </div>
           )}
           <SpecBuildSummary spec={spec} />
@@ -118,7 +110,9 @@ export function SpecOverview({ spec, onOpenWorkspace, onOpenChat }: {
 
       <SpecWorkflow key={spec.taskId} spec={spec} onOpenChat={onOpenChat} onOpenArtifact={setSelectedTab} />
 
-      <SpecActions spec={spec} showStop={false} showSwitch={!switchInHeader} />
+      {(spec.run.stage === 'failed' || spec.run.stage === 'stopped') && spec.run.error && (
+        <p className="text-xs text-destructive">{spec.run.error}</p>
+      )}
 
       <SpecTabs spec={spec} onOpenWorkspace={onOpenWorkspace} onOpenChat={onOpenChat} selectedTab={selectedTab} onSelectTab={setSelectedTab} />
     </section>
@@ -248,7 +242,6 @@ function SpecTabs({
                 {builds.get(t.key) && (
                   <TicketBuildLine
                     build={builds.get(t.key)!}
-                    spec={spec}
                     onOpenSession={ticketSessionOpener(spec.ticketTasks[t.key], onOpenChat, onOpenWorkspace)}
                   />
                 )}

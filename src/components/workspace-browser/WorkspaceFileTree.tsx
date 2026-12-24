@@ -111,8 +111,9 @@ export interface WorkspaceFileTreeHandle {
 
 interface WorkspaceFileTreeProps {
   rootPath: string
-  /** Absolute path of the currently-open file (expands + highlights it). */
-  selectedPath: string | null
+  /** Absolute path to reveal, or null when no tab is open. Omit for a picker
+   * that clears each selection so the same file can be opened again. */
+  selectedPath?: string | null
   /** Called with the absolute path when a file (not a directory) is selected. */
   onSelectFile: (absolutePath: string) => void
   /** Lets a parent's refresh button drive the tree's in-place reload. */
@@ -314,7 +315,7 @@ function SearchResults({
   touch: boolean
   rootPath: string
   query: string
-  selectedPath: string | null
+  selectedPath?: string | null
   onSelectFile: (absolutePath: string) => void
   gitStatus?: readonly GitStatusEntry[] | null
   lineStats?: ReadonlyMap<string, LineStat> | null
@@ -402,7 +403,7 @@ function ResultsTree({
   touch: boolean
   rootPath: string
   files: string[]
-  selectedPath: string | null
+  selectedPath?: string | null
   onSelectFile: (absolutePath: string) => void
   gitStatus?: readonly GitStatusEntry[] | null
   lineStats?: ReadonlyMap<string, LineStat> | null
@@ -437,15 +438,17 @@ function ResultsTree({
   // Only a row picked here opens a file; the initial selection is the file
   // already on screen.
   const selectedPaths = useFileTreeSelection(model)
+  const keepSelection = selectedPath !== undefined
   const lastPickRef = useRef<string | null>(selectedTreePath)
   const onSelectFileRef = useRef(onSelectFile)
   onSelectFileRef.current = onSelectFile
   useEffect(() => {
     const treePath = selectedPaths[0]
     if (treePath == null || isDirectoryPath(treePath) || treePath === lastPickRef.current) return
-    lastPickRef.current = treePath
+    if (keepSelection) lastPickRef.current = treePath
+    else model.getItem(treePath)?.deselect()
     onSelectFileRef.current(toAbsolutePath(rootPath, treePath))
-  }, [selectedPaths, rootPath])
+  }, [selectedPaths, rootPath, model, keepSelection])
 
   return <PierreFileTree model={model} style={treeStyle(mode, touch)} className="h-full" />
 }
@@ -455,7 +458,7 @@ interface TreeInnerProps {
   rootPath: string
   /** The root's listing, already loaded — caller guarantees non-null. */
   initialPaths: string[]
-  selectedPath: string | null
+  selectedPath?: string | null
   onSelectFile: (absolutePath: string) => void
   apiRef?: React.MutableRefObject<WorkspaceFileTreeHandle | null>
   gitStatus?: readonly GitStatusEntry[] | null
@@ -618,7 +621,8 @@ function TreeInner({
   // Surface file selections to the consumer. Declared before the reveal effect
   // below, which writes it to keep its own selection from echoing back.
   const selectedPaths = useFileTreeSelection(model)
-  const lastSelectedRef = useRef<string | null>(selectedPath)
+  const keepSelection = selectedPath !== undefined
+  const lastSelectedRef = useRef(selectedPath)
 
   // Follow the file on screen, wherever it was picked — this tree, the preview's
   // file strip, back/forward, a citation in chat — and also on first mount
@@ -705,13 +709,14 @@ function TreeInner({
     const treePath = selectedPaths[0]
     if (treePath == null) return
     const previousTreePath = lastTreeSelectionRef.current
-    lastTreeSelectionRef.current = treePath
+    if (keepSelection) lastTreeSelectionRef.current = treePath
     if (treePath === previousTreePath || isDirectoryPath(treePath)) return
     const absolutePath = toAbsolutePath(rootPath, treePath)
     if (lastSelectedRef.current === absolutePath) return
-    lastSelectedRef.current = absolutePath
+    if (keepSelection) lastSelectedRef.current = absolutePath
+    else model.getItem(treePath)?.deselect()
     onSelectFileRef.current(absolutePath)
-  }, [selectedPaths, rootPath])
+  }, [selectedPaths, rootPath, model, keepSelection])
 
   return (
     <PierreFileTree

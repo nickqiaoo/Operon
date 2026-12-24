@@ -116,7 +116,8 @@ export function extractExternalAgentTaskId(toolPart: { result?: unknown; output?
   return findResult(toolPart.result ?? toolPart.output, obj => typeof obj.task_id === 'string' ? obj.task_id : undefined)
 }
 
-function findResult<T>(raw: unknown, read: (obj: Record<string, unknown>) => T | undefined): T | undefined {
+/** Reads a tool's own answer out of whatever each provider wraps it in. */
+export function findResult<T>(raw: unknown, read: (obj: Record<string, unknown>) => T | undefined): T | undefined {
   if (!raw) return undefined
 
   const tryParse = (value: unknown): Record<string, unknown> | null => {

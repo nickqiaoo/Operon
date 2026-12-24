@@ -2,6 +2,7 @@ import { getOperonHome } from '../../../shared/operon-home.js'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { getEmbeddingConfig } from './vector/embeddings.js'
+import { VECTOR_MEMORY_IN_CHATS } from './memory/in-chats.js'
 import { getBrowserUseConfig } from './browser-use-config.js'
 import { getComputerUseConfig } from './computer-use-config.js'
 import { getChromeUseConfig } from './chrome-use-config.js'
@@ -23,6 +24,8 @@ export type McpHttpConfig = {
   type: 'http'
   url: string
   headers?: Record<string, string>
+  /** See `RuntimeMcpServer` in agent-runtime. */
+  alwaysLoadTools?: readonly string[]
 }
 
 export type McpSseConfig = {
@@ -60,7 +63,20 @@ export function saveMcpServers(servers: McpServersConfig): void {
 
 // The MCP-mount context is defined once as AgentMcpContext (ai/types) and shared:
 // the chat request carries it and forwards it here verbatim.
-export type BuildMcpOptions = AgentMcpContext
+export type BuildMcpOptions = AgentMcpContext & {
+  /** Mount the vector memory server although chats don't get it: the memory extractor works through it. */
+  vectorMemory?: boolean
+}
+
+/**
+ * The tools of `operon_cua_repl`. Their description is where the model learns how
+ * a first call has to look, so they are never left for it to search for, nor
+ * wrapped in an agent's own code mode (a program that writes programs).
+ */
+export const CUA_REPL_TOOLS = ['js', 'js_reset'] as const
+
+/** The tools of `project_threads` (routes/project-threads-mcp.ts). */
+export const PROJECT_THREAD_TOOLS = ['project_task_list', 'project_task_get', 'project_thread_list', 'project_thread_send'] as const
 
 /**
  * The MCP servers that are wholly Operon's own plumbing — agents talking to the
@@ -70,7 +86,7 @@ export type BuildMcpOptions = AgentMcpContext
  * `approvedMcpServers`). An unattended channel or thread session would otherwise
  * stall on a prompt nobody in the channel can see.
  */
-export const OPERON_OWN_MCP_SERVERS = ['memory', 'workspace_chat', 'taskboard', 'im_chat', 'team_inbox'] as const
+export const OPERON_OWN_MCP_SERVERS = ['memory', 'workspace_chat', 'taskboard', 'im_chat', 'team_inbox', 'project_threads'] as const
 
 // First-party loopback MCP servers must present the startup token like every
 // other /api caller. It rides the URL query, NOT a `headers` field, for the
@@ -111,13 +127,13 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
 
   // Remove only legacy Operon mounts. A user's external Node REPL keeps its
   // own name and configuration (in particular Codex's stdio node_repl).
-  for (const name of ['node_repl', 'operon_node_repl']) {
+  for (const name of ['node_repl', 'operon_node_repl', 'operonrepl']) {
     const entry = servers[name]
     if (!entry || !('url' in entry)) continue
     try {
       const url = new URL(entry.url)
       if (['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-        && ['/api/node-repl-mcp', '/api/operonrepl-mcp'].includes(url.pathname)) {
+        && ['/api/node-repl-mcp', '/api/operonrepl-mcp', '/api/operon-cua-repl-mcp'].includes(url.pathname)) {
         delete servers[name]
       }
     } catch {
@@ -151,7 +167,7 @@ export function userMcpServersForCli(providerId: string, chatId?: number | strin
 
 /**
  * Build full MCP servers config for a CLI adapter.
- * Merges user-configured servers + memory + external_agent.
+ * Merges user-configured servers + external_agent and the other first-party servers.
  * Pass agentId (+ channelId for messaging, projectId for taskboard, or imBridge: true for
  * IM) to also inject first-party agent communication MCP servers.
  */
@@ -170,14 +186,14 @@ function buildMcpMountsForCli(
   const servers: McpServersConfig = {}
   const appPort = process.env.OPERON_PORT ?? '3100'
 
-  if (getEmbeddingConfig()?.enabled) {
+  if ((VECTOR_MEMORY_IN_CHATS || options?.vectorMemory) && getEmbeddingConfig()?.enabled) {
     servers['memory'] = {
       type: 'http',
       url: withApiToken(`http://127.0.0.1:${appPort}/api/memory-mcp`),
     }
   }
 
-  // operonrepl backs Computer Use and Browser Use: the model runs JS inside it to
+  // operon_cua_repl backs Computer Use and Browser Use: the model runs JS inside it to
   // drive the browser and the desktop.
   //
   // The sessionId is baked into the URL. The kernel keeps `globalThis` alive
@@ -194,11 +210,11 @@ function buildMcpMountsForCli(
   // Gated by the three master switches in Settings, the same shape as memory
   // being gated on embedding config above.
   //
-  // Note this is an OR, not one MCP per feature. operonrepl is a single server
+  // Note this is an OR, not one MCP per feature. operon_cua_repl is a single server
   // exposing `js` and `js_reset`, and Computer Use (`cua.getApp`), Browser Use and
   // Chrome (both `agent.browsers`, differing only in backend) all live inside the
   // same kernel. There is no such thing as "the Computer Use MCP": if any one of
-  // them is on, operonrepl has to be mounted, or that feature's skill will tell the
+  // them is on, operon_cua_repl has to be mounted, or that feature's skill will tell the
   // model to call a tool that was never mounted.
   // What differs between them lives elsewhere: Browser relies on its skill plus an
   // approval policy, Chrome adds a native host (see chrome-use.ts), and Computer
@@ -216,13 +232,14 @@ function buildMcpMountsForCli(
   // sessionId here would hand every tab the first tab's kernel. Its entry names
   // no conversation and each call carries it instead (see external_agent below).
   if (options?.chatId != null && operonReplEnabled) {
-    servers['operonrepl'] = {
+    servers['operon_cua_repl'] = {
       type: 'http',
       url: withApiToken(
         providerId === 'opencode'
-          ? `http://127.0.0.1:${appPort}/api/operonrepl-mcp`
-          : `http://127.0.0.1:${appPort}/api/operonrepl-mcp?sessionId=${options.chatId}`,
+          ? `http://127.0.0.1:${appPort}/api/operon-cua-repl-mcp`
+          : `http://127.0.0.1:${appPort}/api/operon-cua-repl-mcp?sessionId=${options.chatId}`,
       ),
+      alwaysLoadTools: CUA_REPL_TOOLS,
     }
   }
 
@@ -244,6 +261,18 @@ function buildMcpMountsForCli(
       `http://127.0.0.1:${appPort}/api/external-agent-mcp` +
       `?caller=${encodeURIComponent(callerProviderId ?? '')}&chatId=${urlChatId}`,
     ),
+  }
+
+  // project_threads = a Project's Board cards and its other threads, for a thread of
+  // that Project. A server of its own so its tools stay loaded (a thread that never
+  // looks would not know it has anyone to ask), and because OpenCode would list them
+  // to every chat in the directory under a shared name. Same OpenCode rule as above.
+  if (options?.projectThread) {
+    servers['project_threads'] = {
+      type: 'http',
+      url: withApiToken(`http://127.0.0.1:${appPort}/api/project-threads-mcp?chatId=${urlChatId}`),
+      alwaysLoadTools: PROJECT_THREAD_TOOLS,
+    }
   }
 
   // workflow = deterministic multi-agent orchestration (OperonWorkflow tool). Always
@@ -305,7 +334,7 @@ function buildMcpMountsForCli(
         `http://127.0.0.1:${appPort}/api/task-board-mcp?sessionChatId=${options.chatId ?? ''}&agentId=${options.agentId}&projectId=${options.projectId}` +
         // Where the board's calls come from — derived server-side, never model-supplied. A channel
         // agent carries channelId; a direct user chat carries sourceChatId (mutually
-        // exclusive). spec_start needs the chat: its results are delivered back there.
+        // exclusive).
         (options.channelId ? `&channelId=${options.channelId}` : '') +
         (options.sourceChatId ? `&sourceChatId=${options.sourceChatId}` : ''),
       ),
@@ -342,6 +371,15 @@ const MCP_CLI_NAME_BY_PROVIDER: Record<string, string> = {
   copilot: 'copilot',
   antigravity: 'antigravity',
   custom: 'operon',
+}
+
+/**
+ * For the end-to-end test server only: its fake agent gets MCP servers too, so as
+ * a Bot it speaks through bot_message like a real one. Unit tests leave it
+ * without any, as nothing listens there and the URLs would reach an installed Operon.
+ */
+export function mountMcpForFakeAgent(): void {
+  MCP_CLI_NAME_BY_PROVIDER.fake = 'fake'
 }
 
 /** The CLI name {@link buildMcpServersForCli} expects for a runtime provider id; undefined = no MCP. */

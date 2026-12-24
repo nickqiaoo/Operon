@@ -1,5 +1,5 @@
 # Playwright
-Playwright is a critical part of the JavaScript API available to you.
+Locators reach elements by role, text or selector. When the tab has `tab.ax`, use that for ordinary reading and acting, and this for what it does not cover.
 
 You only have access to a limited subset of the Playwright API, so only call functions that are explicitly defined.
 You do have access to `tab.playwright.evaluate(...)` and `locator.evaluate(...)`, but only in read-only page and element scopes.
@@ -91,10 +91,10 @@ On search results, product grids, carousels, and modal-heavy pages, repeated `hr
 - Match the locator to the actual element type shown in the snapshot (link vs button vs menuitem vs generic text).
 - Do not assume every click navigates. If opening a menu or filter, wait for the expected UI state, not page load.
 - Prefer structured local signals such as selected control state, visible confirmation text, modal contents, a specific line item, or URL parameters over scraping broad result sections or dumping large parts of the page.
-- Do not add explicit `timeoutMs` to routine `click`, `fill`, `check`, or `setChecked` calls unless you have a concrete reason the target is slow to become actionable.
+- Do not add explicit `timeout` to routine `click`, `fill`, `check`, or `setChecked` calls unless you have a concrete reason the target is slow to become actionable.
 - Reserve explicit timeout values for navigation, state transitions, or other known slow operations.
 - If you already know the exact destination URL and no click-side effect matters, prefer `tab.goto(url)` over a brittle locator click.
-- Do not reacquire `tab` inside each `operonrepl` call. Reuse the existing `tab` binding to save tokens and preserve state. Only reacquire or reassign it when you intentionally switch tabs, after a kernel reset, or after a failed call that did not create the binding.
+- Do not reacquire `tab` inside each `operon_cua_repl` call. Reuse the existing `tab` binding to save tokens and preserve state. Only reacquire or reassign it when you intentionally switch tabs, after a kernel reset, or after a failed call that did not create the binding.
 - Do not use fixed sleeps as a default waiting strategy. After an action, prefer a concrete state check or targeted wait. Take a fresh snapshot when you need new locator ground truth.
 - If a fixed delay is truly unavoidable for a known transition, keep it short and follow it immediately with a specific verification step.
 

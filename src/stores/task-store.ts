@@ -10,6 +10,7 @@ import type {
   CreateTaskLabelInput,
   TaskAttachment,
   TaskDetail,
+  TaskDispatchInput,
   TaskLabel,
   TaskListItem,
   UpdateTaskInput,
@@ -39,7 +40,7 @@ export interface TaskStore {
   create: (input: Omit<CreateTaskInput, 'projectId'> & { projectId?: number }) => Promise<TaskDetail>
   update: (taskId: number, updates: UpdateTaskInput) => Promise<void>
   setArchived: (taskId: number, archived: boolean) => Promise<void>
-  dispatch: (taskId: number, assignedAgentId: number) => Promise<void>
+  dispatch: (taskId: number, input: TaskDispatchInput) => Promise<void>
   /** Wake a dispatched task's agent in its existing session to carry on. */
   comment: (taskId: number, body: string, attachments?: TaskAttachment[]) => Promise<void>
   /** Apply a live task_upsert from the SSE stream (agent or other-window change). */
@@ -223,12 +224,16 @@ export function createTaskStore(nodeId?: string) {
       }
     },
 
-    dispatch: async (taskId, assignedAgentId) => {
-      const { task } = await api.taskDispatch(taskId, assignedAgentId)
+    dispatch: async (taskId, input) => {
+      const { task } = await api.taskDispatch(taskId, input)
       set((s) => ({
         tasks: s.tasks.map((t) => (t.id === taskId ? toListItem(task) : t)),
         detail: s.detail && s.detail.id === taskId ? task : s.detail,
       }))
+      // Its worktree is a workspace of the sidebar from here on.
+      const projects = useProjectStore.getState()
+      if (nodeId) void projects.loadRemoteProjects(nodeId)
+      else void projects.loadProjects().catch(() => undefined)
     },
 
     applyUpsert: (task) => {

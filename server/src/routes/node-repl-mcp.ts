@@ -1,6 +1,6 @@
 import { isDevelopmentProfile } from '../../../shared/operon-home.js'
 /**
- * operonrepl MCP server: a JavaScript kernel the model drives Computer Use and
+ * operon_cua_repl MCP server: a JavaScript kernel the model drives Computer Use and
  * Browser Use from.
  *
  * The banner installs `agent` (browsers) and `cua` (apps, and the same browsers)
@@ -28,12 +28,10 @@ import { isDevelopmentProfile } from '../../../shared/operon-home.js'
  * be baked into the URL at mount time. A client that does send `_meta` still
  * wins; for everyone else this route synthesises it from the URL.
  *
- * turn_id is synthesised here too. The IAB backend never consumes it (its
- * `trackTurnEnded` is always false), so it is just an opaque token flowing back
- * to our own backend. If a client does supply `_meta`, the
- * `@operon/computer-use` adapter prefers that.
+ * turn_id is ours even when a client supplies one, so that the end of a chat turn
+ * can be reported to the browsers under the id its calls carried; see `turnIds`.
  *
- * Mounted at `/api/operonrepl-mcp?sessionId=<id>` (see app.ts). OpenCode mounts it
+ * Mounted at `/api/operon-cua-repl-mcp?sessionId=<id>` (see app.ts). OpenCode mounts it
  * without a sessionId and tags each call instead; see buildCallerRoutedServer.
  */
 
@@ -46,6 +44,7 @@ import {
   cuaDriverFileName,
   CUA_DRIVER_SOCKET_ENV,
   NodeReplHost,
+  UserInputMonitor,
   OPERON_COMPUTER_USE_CLIENT_PATH_ENV,
   type NodeReplSurface,
 } from '@operon/computer-use'
@@ -53,6 +52,7 @@ import {
   OPERON_BUILD_FLAVOR,
   BUILD_FLAVOR_ENV,
   OPERON_BROWSER_CLIENT_PATH_ENV,
+  endBrowserTurn,
 } from '@operon/browser-use'
 import { siteAdapterFiles } from '../services/site-adapters-runtime.js'
 import { createRuntimeLogger } from '@operon/agent-runtime'
@@ -67,6 +67,8 @@ import { resolveMcpCallerChat, UNKNOWN_CALLER_MESSAGE } from './mcp-caller.js'
 import { getBrowserUseConfig } from '../services/browser-use-config.js'
 import { getComputerUseConfig } from '../services/computer-use-config.js'
 import { getChromeUseConfig } from '../services/chrome-use-config.js'
+import { isChatTurnBusy, onChatTurnAborted, onChatTurnFinished } from '../services/ai/chat-turn-lifecycle.js'
+import { listChatBackgroundTasks } from '../services/ai/chat-background-tasks.js'
 import { requestOperonElicitation } from '../services/ai/host-elicitation.js'
 import {
   getComputerUseHostPermissions,
@@ -187,6 +189,8 @@ const CUA_DRIVER_BINARY = PACKAGED_RUNTIME_DIR
   : COMPUTER_USE_PKG_DIR
     ? path.resolve(COMPUTER_USE_PKG_DIR, '..', '..', 'dist-operon-runtime', cuaDriverFileName)
     : undefined
+/** Tells the user's input from the agent's; built by scripts/build-native-addons.mjs. */
+const USER_INPUT_ADDON = path.join(path.dirname(CUA_DRIVER_BINARY ?? ''), 'operon-user-input.node')
 const KERNEL_EXEC_ARGV = PACKAGED_RUNTIME_DIR
   ? ['--experimental-vm-modules']
   : ['--import', 'tsx', '--experimental-vm-modules']
@@ -198,11 +202,12 @@ interface Entry extends StatefulMcpTransportHolder {
   listTools: BuiltNodeRepl['listTools']
   hasHostElicitation: boolean
   callTool: BuiltNodeRepl['callTool']
+  stop: BuiltNodeRepl['stop']
   dispose: () => Promise<void>
   lastUsed: number
 }
 
-/** sessionId -> that session's operonrepl, one vm context each in the shared kernel. */
+/** sessionId -> that session's operon_cua_repl, one vm context each in the shared kernel. */
 const bySession = new Map<string, Entry>()
 
 /**
@@ -215,6 +220,57 @@ const bySession = new Map<string, Entry>()
  * the one that forks the kernel), so that window is easy to hit.
  */
 const inFlight = new Map<string, Promise<Entry>>()
+
+/**
+ * The turn each conversation is in, from its first `js` call to the end of its
+ * chat turn. Every call of a turn carries the same id: it is how a browser knows
+ * which tabs were marked in this turn, and which turn an end is about. An agent's
+ * own turn id is not used, because the host could not name it when the turn ends.
+ */
+const turnIds = new Map<string, string>()
+
+function turnIdOf(sessionId: string): string {
+  let turnId = turnIds.get(sessionId)
+  if (turnId === undefined) turnIds.set(sessionId, turnId = randomUUID())
+  return turnId
+}
+
+/** Tabs an agent opened close with its turn, unless it marked them, and its
+ *  desktop cursor goes away. */
+async function endTurn(sessionId: string): Promise<void> {
+  const turnId = turnIds.get(sessionId)
+  if (turnId === undefined) return
+  turnIds.delete(sessionId)
+  if (turnIds.size === 0) userInput.stop()
+  await Promise.all([
+    endBrowserTurn({ sessionId, turnId }),
+    // An action still in flight is one reason to be refused. The session then
+    // ends by itself, or after it has been idle.
+    cuaDriverService?.endSession(sessionId).catch((error: unknown) => {
+      logger.debug(`cua-driver session ${sessionId} did not end: ${String(error)}`)
+    }),
+  ])
+}
+
+let watchingTurns = false
+function watchChatTurns(): void {
+  if (watchingTurns) return
+  watchingTurns = true
+  // Aborting a turn ends the agent's request, not the script it started: that one
+  // would go on clicking. The scripts of a turn that replaces it come later.
+  onChatTurnAborted((chatId) => bySession.get(String(chatId))?.stop())
+  onChatTurnFinished(({ chatId }) => {
+    // Preempted: the turn that replaced it is still going, and ends for both.
+    if (isChatTurnBusy(chatId)) return
+    // A sub-agent left running shares the conversation's tabs. Its report starts
+    // another turn, which ends them.
+    const tasks = listChatBackgroundTasks().find((change) => change.chatId === chatId)?.tasks ?? []
+    if (tasks.some((task) => task.status === 'running' && task.taskType === 'local_agent')) return
+    // Whatever is still running here is a call its agent gave up on.
+    bySession.get(String(chatId))?.stop()
+    void endTurn(String(chatId))
+  })
+}
 
 /** How long a session's kernel may idle before it is reclaimed. It is a
  *  long-lived child process, so they cannot be allowed to accumulate. */
@@ -251,6 +307,13 @@ function cuaDriverServiceInstance(): CuaDriverService {
   })
   return cuaDriverService
 }
+
+/** Listens only while a turn is using an app: from its first use to the turn's end. */
+const userInput = new UserInputMonitor({
+  addonPath: USER_INPUT_ADDON,
+  driverPid: () => cuaDriverService?.pid,
+  onError: (message) => logger.warn(`cannot notice the user while an agent uses an app: ${message}`),
+})
 
 /**
  * Start the daemon if the toggle says so, and return the socket the kernel
@@ -316,12 +379,13 @@ function sharedNodeReplKernel(): NodeReplHost {
       NODE_REPL_TRUSTED_BROWSER_CLIENT_SHA256S: [TRUSTED_MODULE_SHA256S, adapterPath && trustedModuleSha256(adapterPath)].filter(Boolean).join(','),
     },
     configStore: createTomlConfigStore(),
+    userInput: (pid) => userInput.query(pid),
     ...(KERNEL_ENTRY ? { kernelEntry: KERNEL_ENTRY, execArgv: KERNEL_EXEC_ARGV } : {}),
     // No `cuSocketPath`/`cuAuthToken`: auth framing was the Swift engine's
     // protocol. cua-driver authenticates by the socket's 0700 directory and
     // would treat the frame as a malformed request.
   })
-  logger.info('forked shared operonrepl kernel (computer use engine: cua-driver)')
+  logger.info('forked shared operon_cua_repl kernel (computer use engine: cua-driver)')
   return sharedKernel
 }
 
@@ -405,6 +469,7 @@ export async function openComputerUsePermissionSettings(
 export async function stopComputerUseService(): Promise<void> {
   const driver = cuaDriverService
   cuaDriverService = null
+  userInput.stop()
   await driver?.stop().catch(() => {})
 }
 
@@ -416,7 +481,7 @@ function sweepIdle() {
     if (now - e.lastUsed < IDLE_MS) continue
     bySession.delete(id)
     void e.dispose().catch(() => {})
-    logger.info(`disposed idle operonrepl session ${id}`)
+    logger.info(`disposed idle operon_cua_repl session ${id}`)
   }
   // With every conversation gone the kernel is ~63 MB serving nothing. Let it go;
   // the next session pays one fork to bring it back, which is the same cost it
@@ -425,7 +490,7 @@ function sweepIdle() {
     const kernel = sharedKernel
     sharedKernel = null
     void kernel.dispose().catch(() => {})
-    logger.info('disposed idle shared operonrepl kernel')
+    logger.info('disposed idle shared operon_cua_repl kernel')
   }
 }
 
@@ -456,7 +521,7 @@ function buildCallerRoutedServer(
   sessionKey: string | null,
   listTools: BuiltNodeRepl['listTools'] = () => listNodeReplTools(enabledSurfaces()),
 ): Server {
-  const server = new Server({ name: 'operonrepl', version: '0.1.0' }, { capabilities: { tools: {}, logging: {} } })
+  const server = new Server({ name: 'operon_cua_repl', version: '0.1.0' }, { capabilities: { tools: {}, logging: {} } })
   server.setRequestHandler(ListToolsRequestSchema, async () => listTools())
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     if (sessionKey == null) {
@@ -508,13 +573,14 @@ async function buildEntry(sessionId: string): Promise<Entry> {
     host: sharedNodeReplKernel,
     // Most MCP clients do not know Codex's private per-tool metadata. The route
     // already owns the conversation identity, so make it the standards-based
-    // fallback and synthesize the opaque turn id on every js invocation.
+    // fallback. The turn id is ours for every client; see `turnIds`.
     fallbackTurnMetadata: () => ({
       session_id: sessionId,
-      turn_id: randomUUID(),
+      turn_id: turnIdOf(sessionId),
     }),
     turnMetadataAugment: () => ({
       operon_session_id: sessionId,
+      turn_id: turnIdOf(sessionId),
     }),
     ...(hostElicitation
       ? { integration: { requestElicitation: hostElicitation } }
@@ -544,18 +610,19 @@ async function buildEntry(sessionId: string): Promise<Entry> {
     },
   }
   bySession.set(sessionId, entry)
-  logger.info(`created operonrepl session ${sessionId} (${bySession.size} live)`)
+  logger.info(`created operon_cua_repl session ${sessionId} (${bySession.size} live)`)
   return entry
 }
 
 export function nodeReplMcpRoutes() {
+  watchChatTurns()
   const router = new Hono()
   const handle = async (c: Context) => {
     sweepIdle()
     // Catches the case where the toggle was on when the session was created and
     // has since been turned off. That session's mcpServers were baked long ago,
     // so mcp-config's gating cannot reach back to it and only this check can.
-    // The condition is an OR, matching mcp-config: operonrepl is the entry point
+    // The condition is an OR, matching mcp-config: operon_cua_repl is the entry point
     // for two features, so it must keep serving while either one is enabled.
     if (
       !getBrowserUseConfig().enabled &&

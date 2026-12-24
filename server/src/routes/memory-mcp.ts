@@ -8,8 +8,8 @@
  * official MCP SDK Streamable HTTP
  * (see ./mcp-http.ts) — strict clients (Codex's rmcp) require its SSE framing.
  *
- * Mounted at /api/memory-mcp in app.ts. Auto-injected into
- * buildMcpServersForCli when MemoryService is initialized.
+ * Mounted at /api/memory-mcp in app.ts. Only the memory extractor's sessions
+ * get it; chats don't (see services/memory/in-chats.ts).
  */
 
 import { Hono, type Context } from 'hono'

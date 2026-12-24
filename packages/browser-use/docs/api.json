@@ -26,7 +26,7 @@
       "get": {
         "declarations": [
           {
-            "text": "get(id: string): Promise<Browser>; // Get a browser by id or client type.",
+            "text": "get(id: string): Promise<Browser>; // Get a browser by id, family (\"chrome\", \"edge\") or client type.",
             "references": [
               "Browser"
             ]
@@ -58,7 +58,7 @@
       "list": {
         "declarations": [
           {
-            "text": "list(): Promise<Array<{ apiSupportOverrides?: Record<string, boolean>; capabilities: { browser?: Array<{ description: string; id: string }>; tab?: Array<{ description: string; id: string }> }; id: string; metadata?: Record<string, string>; name: string; type: \"iab\" | \"extension\" | \"cdp\" }>>; // List available browsers.",
+            "text": "list(): Promise<Array<{ apiSupportOverrides?: Record<string, boolean>; capabilities: { browser?: Array<{ description: string; id: string }>; tab?: Array<{ description: string; id: string }> }; family?: string; id: string; metadata?: Record<string, string>; name: string; type: \"iab\" | \"extension\" | \"cdp\" }>>; // List available browsers.",
             "references": []
           }
         ]
@@ -235,6 +235,19 @@
       }
     },
     "Tab": {
+      "ax": {
+        "declarations": [
+          {
+            "text": "ax: AXAPI; // The tab as a numbered accessibility tree: the main way to read it and act on it.",
+            "references": [
+              "AXAPI"
+            ]
+          }
+        ],
+        "unsupportedByDefaultIn": [
+          "mcpapps"
+        ]
+      },
       "capabilities": {
         "declarations": [
           {
@@ -429,6 +442,127 @@
           {
             "text": "exportGsuite(type: \"pdf\" | \"md\" | \"xlsx\" | \"csv\" | \"docx\" | \"pptx\"): Promise<string>; // Export a Google Workspace tab using an explicit GSuite export type.",
             "references": []
+          }
+        ]
+      },
+      "exportYouTubeTranscript": {
+        "declarations": [
+          {
+            "text": "exportYouTubeTranscript(): Promise<string | { status: \"login_required\"; message: string }>; // Save the transcript of the open https://www.youtube.com/watch video as a .txt file with timestamps, and return its path.",
+            "references": []
+          }
+        ]
+      }
+    },
+    "AXAPI": {
+      "click": {
+        "declarations": [
+          {
+            "text": "click(target: number | AxPoint, options?: AxClickOptions): Promise<void>; // Click an element by its number, or a point.",
+            "references": [
+              "AxPoint",
+              "AxClickOptions"
+            ]
+          }
+        ]
+      },
+      "drag": {
+        "declarations": [
+          {
+            "text": "drag(from: AxPoint, to: AxPoint): Promise<void>; // Drag with the left button.",
+            "references": [
+              "AxPoint"
+            ]
+          }
+        ]
+      },
+      "get": {
+        "declarations": [
+          {
+            "text": "get(content?: \"state\" | \"screenshot\" | \"both\", options?: AxStateOptions): Promise<string | Uint8Array | { state: string; screenshot: Uint8Array }>; // Read the tab and return the result without showing it.",
+            "references": [
+              "AxStateOptions"
+            ]
+          }
+        ]
+      },
+      "move": {
+        "declarations": [
+          {
+            "text": "move(target: number | AxPoint): Promise<void>; // Move the pointer there, to hover.",
+            "references": [
+              "AxPoint"
+            ]
+          }
+        ]
+      },
+      "paste": {
+        "declarations": [
+          {
+            "text": "paste(element: number | null, text: string, options?: { format?: \"text\" | \"md\" | \"html\" }): Promise<void>; // Insert text as pasting does; null means the focused element.",
+            "references": []
+          }
+        ]
+      },
+      "performSecondaryAction": {
+        "declarations": [
+          {
+            "text": "performSecondaryAction(element: number, action: string): Promise<void>; // Invoke an action listed under \"Secondary Actions\" for the element.",
+            "references": []
+          }
+        ]
+      },
+      "pressKey": {
+        "declarations": [
+          {
+            "text": "pressKey(element: number | null, key: string, options?: { durationMs?: number }): Promise<void>; // Press a key or chord; null means the focused element.",
+            "references": []
+          }
+        ]
+      },
+      "scroll": {
+        "declarations": [
+          {
+            "text": "scroll(target: number | AxPoint, direction: \"up\" | \"down\" | \"left\" | \"right\", pages?: number): Promise<void>; // Scroll what is around the element or point.",
+            "references": [
+              "AxPoint"
+            ]
+          }
+        ]
+      },
+      "selectText": {
+        "declarations": [
+          {
+            "text": "selectText(element: number, text: string, options?: AxSelectTextOptions): Promise<void>; // Select text in an editable element, or put the cursor beside it.",
+            "references": [
+              "AxSelectTextOptions"
+            ]
+          }
+        ]
+      },
+      "setValue": {
+        "declarations": [
+          {
+            "text": "setValue(element: number, value: string): Promise<void>; // Replace the value of a field, or set a checkbox, option or slider.",
+            "references": []
+          }
+        ]
+      },
+      "typeText": {
+        "declarations": [
+          {
+            "text": "typeText(element: number | null, text: string): Promise<void>; // Type at the cursor; null means the focused element.",
+            "references": []
+          }
+        ]
+      },
+      "write": {
+        "declarations": [
+          {
+            "text": "write(content?: \"state\" | \"screenshot\" | \"both\", options?: AxStateOptions): Promise<void>; // Read the tab and show the result.",
+            "references": [
+              "AxStateOptions"
+            ]
           }
         ]
       }
@@ -639,7 +773,7 @@
       "expectNavigation": {
         "declarations": [
           {
-            "text": "expectNavigation<T>(action: () => Promise<T>, options: { timeoutMs?: number; url?: string; waitUntil?: LoadState }): Promise<T>; // Expect a navigation triggered by an action.",
+            "text": "expectNavigation<T>(action: () => Promise<T>, options: { timeout?: number; url?: string; waitUntil?: LoadState }): Promise<T>; // Expect a navigation triggered by an action.",
             "references": [
               "LoadState"
             ]
@@ -692,8 +826,9 @@
       "getByTestId": {
         "declarations": [
           {
-            "text": "getByTestId(testId: string): PlaywrightLocator; // Find elements by test id within the page.",
+            "text": "getByTestId(testId: TextMatcher): PlaywrightLocator; // Find elements by test id within the page.",
             "references": [
+              "TextMatcher",
               "PlaywrightLocator"
             ]
           }
@@ -814,8 +949,9 @@
       "getByTestId": {
         "declarations": [
           {
-            "text": "getByTestId(testId: string): PlaywrightLocator; // Find elements by test id within this frame.",
+            "text": "getByTestId(testId: TextMatcher): PlaywrightLocator; // Find elements by test id within this frame.",
             "references": [
+              "TextMatcher",
               "PlaywrightLocator"
             ]
           }
@@ -857,7 +993,7 @@
       "allTextContents": {
         "declarations": [
           {
-            "text": "allTextContents(options: { timeoutMs?: number }): Promise<Array<string>>; // Return `textContent` for *all* elements matched by this locator.",
+            "text": "allTextContents(options: { timeout?: number }): Promise<Array<string>>; // Return `textContent` for *all* elements matched by this locator.",
             "references": []
           }
         ]
@@ -913,7 +1049,7 @@
       "downloadMedia": {
         "declarations": [
           {
-            "text": "downloadMedia(options: LocatorDownloadMediaOptions): Promise<void>; // Trigger a download for the media or file link in the first matched element.",
+            "text": "downloadMedia(options?: LocatorDownloadMediaOptions): Promise<string>; // Click the matched file link or download button, and return the path of the saved file.",
             "references": [
               "LocatorDownloadMediaOptions"
             ]
@@ -931,10 +1067,21 @@
           }
         ]
       },
+      "evaluateAll": {
+        "declarations": [
+          {
+            "text": "evaluateAll<TResult, TArg>(pageFunction: LocatorEvaluateAllFunction<TArg, TResult>, arg?: TArg, options?: PlaywrightEvaluateOptions): Promise<TResult>; // Evaluate read-only JavaScript once, against all elements matched by this locator.",
+            "references": [
+              "LocatorEvaluateAllFunction",
+              "PlaywrightEvaluateOptions"
+            ]
+          }
+        ]
+      },
       "fill": {
         "declarations": [
           {
-            "text": "fill(value: string, options: { timeoutMs?: number }): Promise<void>; // Replace the element's value with the provided text.",
+            "text": "fill(value: string, options: { timeout?: number }): Promise<void>; // Replace the element's value with the provided text.",
             "references": []
           }
         ]
@@ -963,7 +1110,7 @@
       "getAttribute": {
         "declarations": [
           {
-            "text": "getAttribute(name: string, options: { timeoutMs?: number }): Promise<null | string>; // Return an attribute value from the first matched element.",
+            "text": "getAttribute(name: string, options: { timeout?: number }): Promise<null | string>; // Return an attribute value from the first matched element.",
             "references": []
           }
         ]
@@ -1004,8 +1151,9 @@
       "getByTestId": {
         "declarations": [
           {
-            "text": "getByTestId(testId: string): PlaywrightLocator; // Find elements by test id, scoped to this locator.",
+            "text": "getByTestId(testId: TextMatcher): PlaywrightLocator; // Find elements by test id, scoped to this locator.",
             "references": [
+              "TextMatcher",
               "PlaywrightLocator"
             ]
           }
@@ -1025,7 +1173,7 @@
       "innerText": {
         "declarations": [
           {
-            "text": "innerText(options: { timeoutMs?: number }): Promise<string>; // Return the rendered (visible) text of the first matched element.",
+            "text": "innerText(options: { timeout?: number }): Promise<string>; // Return the rendered (visible) text of the first matched element.",
             "references": []
           }
         ]
@@ -1090,15 +1238,25 @@
       "press": {
         "declarations": [
           {
-            "text": "press(value: string, options: { timeoutMs?: number }): Promise<void>; // Press a keyboard key while this locator is focused.",
+            "text": "press(value: string, options: { timeout?: number }): Promise<void>; // Press a keyboard key while this locator is focused.",
             "references": []
+          }
+        ]
+      },
+      "pressSequentially": {
+        "declarations": [
+          {
+            "text": "pressSequentially(value: string, options?: LocatorPressSequentiallyOptions): Promise<void>; // Focus the element and press the key of each character, without clearing the existing value. A newline presses Enter.",
+            "references": [
+              "LocatorPressSequentiallyOptions"
+            ]
           }
         ]
       },
       "selectOption": {
         "declarations": [
           {
-            "text": "selectOption(value: SelectOptionInput | Array<SelectOptionInput>, options: { timeoutMs?: number }): Promise<void>; // Select one or more options on a native `<select>` element.",
+            "text": "selectOption(value: SelectOptionInput | Array<SelectOptionInput>, options: { timeout?: number }): Promise<void>; // Select one or more options on a native `<select>` element.",
             "references": [
               "SelectOptionInput"
             ]
@@ -1118,7 +1276,7 @@
       "textContent": {
         "declarations": [
           {
-            "text": "textContent(options: { timeoutMs?: number }): Promise<null | string>; // Return the raw textContent of the first matched element (or null if missing).",
+            "text": "textContent(options: { timeout?: number }): Promise<null | string>; // Return the raw textContent of the first matched element (or null if missing).",
             "references": []
           }
         ]
@@ -1126,7 +1284,7 @@
       "type": {
         "declarations": [
           {
-            "text": "type(value: string, options: { timeoutMs?: number }): Promise<void>; // Type text into the element without clearing existing content.",
+            "text": "type(value: string, options: { timeout?: number }): Promise<void>; // Type text into the element without clearing existing content.",
             "references": []
           }
         ]
@@ -1156,7 +1314,7 @@
       "path": {
         "declarations": [
           {
-            "text": "path(options: { timeoutMs?: number }): Promise<null | string>; // Return the local path to the downloaded file, if available.",
+            "text": "path(options: { timeout?: number }): Promise<null | string>; // Return the local path to the downloaded file, if available.",
             "references": []
           }
         ],
@@ -1175,7 +1333,7 @@
       "setFiles": {
         "declarations": [
           {
-            "text": "setFiles(files: FileChooserFiles, options: { timeoutMs?: number }): Promise<void>; // Set the files for this chooser.",
+            "text": "setFiles(files: FileChooserFiles, options: { timeout?: number }): Promise<void>; // Set the files for this chooser.",
             "references": [
               "FileChooserFiles"
             ]
@@ -1496,7 +1654,7 @@
       "references": []
     },
     "PlaywrightEvaluateOptions": {
-      "text": "type PlaywrightEvaluateOptions = {\n  timeoutMs?: number; // Maximum time to spend setting up the read-only DOM scope and running the script.\n};",
+      "text": "type PlaywrightEvaluateOptions = {\n  timeout?: number; // Maximum time to spend setting up the read-only DOM scope and running the script.\n};",
       "references": []
     },
     "LoadState": {
@@ -1508,38 +1666,46 @@
       "references": []
     },
     "WaitForEventOptions": {
-      "text": "type WaitForEventOptions = {\n  timeoutMs?: number;\n};",
+      "text": "type WaitForEventOptions = {\n  timeout?: number;\n};",
       "references": []
     },
     "PageWaitForLoadStateOptions": {
-      "text": "type PageWaitForLoadStateOptions = {\n  state?: LoadState;\n  timeoutMs?: number;\n};",
+      "text": "type PageWaitForLoadStateOptions = {\n  state?: LoadState;\n  timeout?: number;\n};",
       "references": [
         "LoadState"
       ]
     },
     "PageWaitForURLOptions": {
-      "text": "type PageWaitForURLOptions = {\n  timeoutMs?: number;\n  waitUntil?: WaitUntil;\n};",
+      "text": "type PageWaitForURLOptions = {\n  timeout?: number;\n  waitUntil?: WaitUntil;\n};",
       "references": [
         "WaitUntil"
       ]
     },
     "LocatorCheckOptions": {
-      "text": "type LocatorCheckOptions = {\n  force?: boolean;\n  timeoutMs?: number;\n};",
+      "text": "type LocatorCheckOptions = {\n  force?: boolean;\n  timeout?: number;\n};",
       "references": []
     },
     "LocatorClickOptions": {
-      "text": "type LocatorClickOptions = {\n  button?: MouseButton;\n  force?: boolean;\n  modifiers?: Array<KeyboardModifier>;\n  timeoutMs?: number;\n};",
+      "text": "type LocatorClickOptions = {\n  button?: MouseButton;\n  force?: boolean;\n  modifiers?: Array<KeyboardModifier>;\n  timeout?: number;\n};",
       "references": [
         "MouseButton",
         "KeyboardModifier"
       ]
     },
     "LocatorDownloadMediaOptions": {
-      "text": "type LocatorDownloadMediaOptions = {\n  timeoutMs?: number;\n};",
+      "text": "type LocatorDownloadMediaOptions = {\n  timeout?: number; // Default 120000.\n};",
+      "references": []
+    },
+    "LocatorPressSequentiallyOptions": {
+      "text": "type LocatorPressSequentiallyOptions = {\n  timeout?: number;\n};",
       "references": []
     },
     "LocatorEvaluateFunction": {
       "text": "type LocatorEvaluateFunction<TArg, TResult> = string | (element: Element, arg: TArg) => TResult | Promise<TResult>;",
+      "references": []
+    },
+    "LocatorEvaluateAllFunction": {
+      "text": "type LocatorEvaluateAllFunction<TArg, TResult> = string | ((elements: Array<Element>, arg: TArg) => TResult | Promise<TResult>);",
       "references": []
     },
     "LocatorFilterOptions": {
@@ -1563,7 +1729,7 @@
       ]
     },
     "LocatorWaitForOptions": {
-      "text": "type LocatorWaitForOptions = {\n  state: WaitForState;\n  timeoutMs?: number;\n};",
+      "text": "type LocatorWaitForOptions = {\n  state: WaitForState;\n  timeout?: number;\n};",
       "references": [
         "WaitForState"
       ]
@@ -1638,6 +1804,22 @@
     },
     "FinalizeTabStatus": {
       "text": "type FinalizeTabStatus = \"handoff\" | \"deliverable\";",
+      "references": []
+    },
+    "AxPoint": {
+      "text": "type AxPoint = [x: number, y: number]; // In pixels of the tab's screenshot.",
+      "references": []
+    },
+    "AxStateOptions": {
+      "text": "type AxStateOptions = {\n  disableDiffing?: boolean; // Show the whole tree instead of what changed since the last reading.\n};",
+      "references": []
+    },
+    "AxClickOptions": {
+      "text": "type AxClickOptions = {\n  mouseButton?: \"left\" | \"right\" | \"middle\";\n  clickCount?: number; // 1 to 3.\n  key?: string; // Held during the click, e.g. \"shift\".\n  durationMs?: number; // How long each press is held.\n};",
+      "references": []
+    },
+    "AxSelectTextOptions": {
+      "text": "type AxSelectTextOptions = {\n  prefix?: string; // Text right before the match, to tell repeated ones apart.\n  suffix?: string;\n  selectionType?: \"text\" | \"cursor_before\" | \"cursor_after\";\n};",
       "references": []
     }
   }

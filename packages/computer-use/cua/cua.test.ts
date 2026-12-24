@@ -28,8 +28,9 @@ function fakeClient() {
       { id: "com.apple.finder", displayName: "Finder", isRunning: true },
       { id: "com.example.closed", displayName: "Closed", isRunning: false },
     ]),
-    getAppState: vi.fn(async (input: { includeTree?: boolean; includeScreenshot?: boolean }) => ({
+    getAppState: vi.fn(async (input: { app?: string; includeTree?: boolean; includeScreenshot?: boolean }) => ({
       app: "/Applications/Finder.app",
+      bundleIdentifier: input.app === "Slack" ? "com.tinyspeck.slackmacgap" : "com.apple.finder",
       text: input.includeTree === false ? "" : "- [0] AXWindow",
       screenshot: input.includeTree === false || input.includeScreenshot ? shot : undefined,
     })),
@@ -38,6 +39,7 @@ function fakeClient() {
     performAction: vi.fn(async () => {}),
     pressKey: vi.fn(async () => {}),
     typeText: vi.fn(async () => {}),
+    paste: vi.fn(async () => {}),
     scroll: vi.fn(async () => {}),
     setValue: vi.fn(async () => {}),
     drag: vi.fn(async () => {}),
@@ -115,11 +117,22 @@ describe("an app", () => {
     const { client, cua } = withApps();
     const app = await cua.getApp!("Finder");
     await expect(app.selectText()).rejects.toThrow(/setValue/);
-    await expect(app.paste()).rejects.toThrow(/typeText/);
+    await expect(app.paste("<b>x</b>", { format: "html" })).rejects.toThrow(/plain text/);
     await expect(app.click(1, { durationMs: 500 } as never)).rejects.toThrow(/durationMs/);
     await expect(app.pressKey("a", { durationMs: 500 })).rejects.toThrow(/durationMs/);
-    await expect(app.typeText("x", 3)).rejects.toThrow(/focused field/);
+    expect(client.paste).not.toHaveBeenCalled();
     expect(client.click).not.toHaveBeenCalled();
+  });
+
+  it("takes a held key, a field to type into, and text to paste", async () => {
+    const { client, cua } = withApps();
+    const app = await cua.getApp!("Finder");
+    await app.click(1, { key: "shift" });
+    await app.typeText("x", 3);
+    await app.paste("a\nb");
+    expect(client.click).toHaveBeenCalledWith({ app: expect.any(String), elementIndex: 1, key: "shift" });
+    expect(client.typeText).toHaveBeenCalledWith({ app: expect.any(String), text: "x", elementIndex: 3 });
+    expect(client.paste).toHaveBeenCalledWith({ app: expect.any(String), text: "a\nb" });
   });
 
   it("the documentation lists what works and none of what does not", async () => {
@@ -127,7 +140,7 @@ describe("an app", () => {
     const app = await cua.getApp!("Finder");
     const docs = written[0]!;
     for (const name of Object.keys(app)) {
-      if (name === "selectText" || name === "paste") expect(docs).not.toContain(`${name}(`);
+      if (name === "selectText") expect(docs).not.toContain(`${name}(`);
       else expect(docs, name).toContain(`${name}(`);
     }
     for (const name of Object.keys(cua)) expect(docs, name).toContain(name);
@@ -135,15 +148,12 @@ describe("an app", () => {
 });
 
 describe("the documentation", () => {
-  it("carries the confirmation policy when apps can be controlled", () => {
-    const { core } = buildDocumentation({ computer: true, browsers: true });
-    expect(core).toContain(CONFIRMATIONS_POLICY);
+  it.each([[true, true], [true, false], [false, true]])("carries the confirmation policy (apps: %s, browsers: %s)", (computer, browsers) => {
+    expect(buildDocumentation({ computer, browsers }).core).toContain(CONFIRMATIONS_POLICY);
   });
 
   it("leaves out what the session cannot do", () => {
     const browsers = buildDocumentation({ computer: false, browsers: true }).core;
-    // Pages have a policy of their own, in the browser's documentation.
-    expect(browsers).not.toContain("Confirmations Policy");
     expect(browsers).not.toContain("getApp");
     expect(buildDocumentation({ computer: true, browsers: false }).core).not.toContain("createBrowserTab(");
   });
@@ -170,6 +180,21 @@ describe("cua", () => {
     expect(written).toHaveLength(1);
     expect(written[0]).toMatch(/^# cua/);
     expect(client.forgetTrees).toHaveBeenCalled();
+  });
+
+  it("shows what to know about an app once, before its state", async () => {
+    const { cua } = withApps();
+    await cua.getApp!("Finder");
+    expect(written).toHaveLength(2);
+    written.length = 0;
+    await cua.getApp!("Slack");
+    expect(written).toEqual([expect.stringMatching(/^## Slack/), "- [0] AXWindow"]);
+    written.length = 0;
+    await cua.getApp!("Slack");
+    expect(written).toEqual(["- [0] AXWindow"]);
+    written.length = 0;
+    await cua.rewriteDocumentation();
+    expect(written).toEqual([expect.stringMatching(/^# cua/), expect.stringMatching(/^## Slack/)]);
   });
 
   it("has no app control when it is switched off", () => {
@@ -267,10 +292,52 @@ describe("a browser tab", () => {
     expect(Object.entries(tab).find(([key]) => key === "id")).toEqual(["id", "new-0"]);
   });
 
-  it("has no element indexes, and says to use locators", async () => {
+  it("says to use locators where it has no element indexes", async () => {
     const { cua } = withBrowsers();
     const tab = await cua.createBrowserTab!("extension");
-    await expect(tab.click()).rejects.toThrow(/Playwright locators/);
+    await expect(tab.click(1)).rejects.toThrow(/Playwright locators/);
+    await expect(tab.typeText(null, "x")).rejects.toThrow(/tab\.typeText is not available/);
+  });
+
+  it("is read and operated by element index where the browser can", async () => {
+    const { browser, cua } = withBrowsers();
+    const ax = {
+      get: vi.fn(async (content: string) =>
+        content === "state" ? "0 web area" : content === "screenshot" ? shot : { state: "0 web area", screenshot: shot }),
+      ...Object.fromEntries([
+        "move", "click", "drag", "scroll", "setValue", "selectText", "performSecondaryAction", "paste", "pressKey", "typeText",
+      ].map((name) => [name, vi.fn(async () => {})])),
+    } as Record<string, ReturnType<typeof vi.fn>>;
+    const inner = await browser.tabs.get("1");
+    browser.tabs.get = async () => ({ ...inner, ax }) as never;
+
+    const tab = await cua.getTab!("1", { browser: "extension" });
+    // Whole on the first reading, whatever was read of the page before.
+    expect(ax.get).toHaveBeenLastCalledWith("state", { disableDiffing: true });
+    expect(written.at(-1)).toBe("0 web area");
+    await tab.getAXState();
+    expect(ax.get).toHaveBeenLastCalledWith("state", { disableDiffing: undefined });
+    expect(await tab.getAXStateAndScreenshot({ emit: false })).toEqual({ state: "0 web area", screenshot: shot });
+
+    await tab.click(12, { key: "shift" });
+    await tab.typeText(null, "x");
+    await tab.paste(3, "# x", { format: "md" });
+    expect(ax.click).toHaveBeenCalledWith(12, { key: "shift" });
+    expect(ax.typeText).toHaveBeenCalledWith(null, "x");
+    expect(ax.paste).toHaveBeenCalledWith(3, "# x", { format: "md" });
+  });
+
+  it("repeats the whole page after the documentation is shown again", async () => {
+    const { browser, cua } = withBrowsers();
+    const get = vi.fn(async () => "0 web area");
+    const inner = await browser.tabs.get("1");
+    browser.tabs.get = async () => ({ ...inner, ax: { get } }) as never;
+    const tab = await cua.getTab!("1", { browser: "extension" });
+    await cua.rewriteDocumentation();
+    await tab.getAXState();
+    expect(get).toHaveBeenLastCalledWith("state", { disableDiffing: true });
+    await tab.getAXState();
+    expect(get).toHaveBeenLastCalledWith("state", { disableDiffing: undefined });
   });
 
   it("is found by id or URL, and taken over when the user opened it", async () => {

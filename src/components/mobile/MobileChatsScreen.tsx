@@ -11,7 +11,6 @@ import { ChatsListSkeleton } from "./MobileListSkeleton"
 import { useEditorStore } from "@/stores/editor-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatKey, chatRefFromTabId, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
-import { fileCitationsToText } from "@/lib/file-citation"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
@@ -23,7 +22,7 @@ import { AgentAvatar } from "@/components/icons/AgentAvatar"
 import { MobileSheet } from "./MobileSheet"
 import { NativeFeaturesContext } from "./useMobileTabs"
 import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChatsList"
-import { MobileConversationRow } from "./MobileConversationRow"
+import { conversationPreview, MobileConversationRow } from "./MobileConversationRow"
 import { specKeys } from "@/lib/spec-queries"
 import { PullToRefresh } from "./PullToRefresh"
 import { PageVisibleContext } from "@/lib/page-visibility"
@@ -180,7 +179,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     if (draft) return intl.formatMessage({ id: "mobile.chats.draft", defaultMessage: "Draft · {text}" }, { text: draft })
 
     // A first message often doubles as the auto-generated title.
-    const text = preview && fileCitationsToText(preview).replace(/^(?:#{1,6}|[-*])\s+/, "").replace(/\*\*|`/g, "").trim()
+    const text = preview && conversationPreview(preview)
     if (text && text !== title && !(title.length === 48 && text.startsWith(title))) return text
 
     // Older machines don't send previews. Use the already loaded catalog.

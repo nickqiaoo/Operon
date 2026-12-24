@@ -2,6 +2,58 @@
 
 ## [Unreleased]
 
+## [1.7.12] - 2026-12-24
+
+### Added
+
+- Use App Creator to build an app in chat, try it in a preview and install it across your workspaces.
+- Agents can save the transcript of a YouTube video as a text file.
+- A message sent while the agent is working can be withdrawn before it is read (Claude Code, OpenCode, Operon), or sent right away by interrupting the agent (Claude Code, Codex, OpenCode, Operon).
+- Agents can tell Chrome, Edge, Brave and Opera apart when you ask for one of them.
+- Agents wait when you click or type in the Mac app they are using, and stop when you press Esc in it.
+- Agents get usage notes for Slack, Notion, Spotify, Music, Clock, Numbers and iPhone Mirroring before operating them.
+- Board tasks can be dispatched to a conversation with any agent and model. The task follows it: in progress, needs input, needs review, with the reply posted on it.
+- Pick an agent as a task's assignee, and choose the project it works for when you dispatch it.
+- A project chat can split a task into sub-tasks and dispatch them after you confirm who runs each one.
+- Threads of a project can ask each other questions, and see on the board who is doing what.
+- Agents can set which tasks a new board task has to wait for.
+- Projects have rules that every thread follows.
+- See how much of your Claude, Codex, Antigravity and Grok quota is left at the top of Focus on mobile.
+
+### Changed
+
+- OperonSpec is now a skill (`/operon-spec`): several models design the change, you approve one design, and it becomes board tasks. Earlier specs stay readable.
+- Text fields, dropdowns, search boxes and dialog forms share one look across the app, and the board's forms are easier to read.
+- Board cards show their state next to the assignee, so every card keeps the same height.
+- Agent and model provider icons show their brand colors on desktop and mobile.
+- The send and stop buttons keep the same shape and icon when the voice button is on.
+- Dispatching a task always asks which agent and model runs it.
+- Choose the permission mode when dispatching a task or starting a thread. It starts on the agent's automatic mode, which only asks about risky steps.
+- Projects run their threads with agents. Bots no longer take project work; threads they already have can continue.
+- Project instructions only reach the project chat. Move anything every thread must follow to Rules.
+- The project overview shows a task and its thread in one row.
+- Bots now decide when to message you, and can send more than one message in a turn.
+- Agents now read and operate web pages by numbered elements, the same way they operate Mac apps.
+- Browser tabs an agent opened close when its turn ends, unless it marks them to keep.
+- The Operon agent asks before running any shell command it does not fully recognize as safe.
+- The Operon agent compacts a long conversation at about 400K tokens on models with a larger context window.
+- Agents can paste into Mac apps and hold Shift or Command while clicking.
+- Updated the Chrome extension to 0.1.2.
+- Allowing an app for a conversation now survives restarting Operon.
+- Prompts to open a site or read browsing history offer "Always allow".
+- Agents follow one set of rules for when to ask first, in web pages and Mac apps alike. Routine messages you asked for no longer need a second confirmation.
+- Claude Code, Codex, OpenCode and Qoder have the browser and app tools available from the first message.
+- Computer Use releases a conversation's hold on Mac apps when the agent's turn ends.
+- Browser and Computer Use steps show the site or app icon and a plain title, with the script behind "Show raw tool call". Approval prompts name the app or site.
+
+### Fixed
+
+- The Operon agent now reconnects to HTTP MCP servers after a connection drops or a session expires.
+- Pressing Stop now also stops the clicks and typing an agent already had under way in apps and web pages.
+- Project chats running on OpenCode can use the project's Board and thread tools.
+- Links that open in a new tab now work in the in-app browser.
+- Agents can download files in the in-app browser without a save dialog getting in the way.
+
 ## [1.7.11] - 2026-12-22
 
 ### Added

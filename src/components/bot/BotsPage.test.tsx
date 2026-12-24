@@ -93,6 +93,22 @@ it("keeps offline rows visible without falling back to local actions", async () 
   expect(button("bots-row-7")).toBeNull()
 })
 
+it("keeps the custom bot order on mobile but only offers Reset order on desktop", async () => {
+  const order = useCoordinatorUiStore.getState()
+  try {
+    act(() => order.setBotOrder(["air:7", "local:7"]))
+    expect(host.textContent).toContain("Reset order")
+    await act(async () => root.render(
+      <QueryClientProvider client={client}><IntlProvider locale="en"><BotsPage mobile /></IntlProvider></QueryClientProvider>,
+    ))
+    expect(host.textContent).not.toContain("Reset order")
+    expect(host.querySelector('[data-testid^="bots-row-"]')).toBe(button("bots-row-air-7"))
+    expect(host.querySelector('[aria-label="Reorder Alex"]')).toBeTruthy()
+  } finally {
+    act(() => order.setBotOrder(order.botOrder))
+  }
+})
+
 it("uses one native search field, machine menu and create action on iOS", async () => {
   const publishHeader = vi.fn<MobileHeaderShell["publishHeader"]>()
   const shell: MobileHeaderShell = {

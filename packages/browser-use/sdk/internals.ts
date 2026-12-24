@@ -43,7 +43,7 @@
 import { createHash } from "node:crypto";
 import type { BackendConnection, CdpEventNotification, DownloadChange } from "./transport.ts";
 import { loadPlaywrightInjectedSource } from "./playwright-injected-source.ts";
-import { recordTabMutation } from "./response-meta.ts";
+import { noteTabMutation, recordTabMutation } from "./response-meta.ts";
 
 // -------------------------------- Constants --------------------------------
 
@@ -110,17 +110,19 @@ function playwrightCacheKey(expression: string): string {
  * `#` private fields, which are equally private at runtime without the extra
  * indirection. Do not move them here for the sake of uniformity.
  */
+export interface ActiveDialog {
+  type: string;
+  message: string;
+  defaultPrompt?: string;
+}
+
 export interface TabCore {
   conn: BackendConnection;
   id: number;
   playwrightInjected: boolean;
   fetchUnsubscribe?: () => void;
   dialogUnsubscribe?: () => void;
-  activeDialog?: {
-    type: string;
-    message: string;
-    defaultPrompt?: string;
-  };
+  activeDialog?: ActiveDialog;
   consoleUnsubscribe?: () => void;
   /** Watches for the page navigating by itself; see `watchNavigation`. */
   navigationUnsubscribe?: () => void;
@@ -185,6 +187,7 @@ export async function cdp<T = unknown>(
     || method === "Page.navigateToHistoryEntry"
     || method === "Page.reload"
   ) {
+    noteTabMutation(core.conn, core.id);
     recordTabMutation(tab);
   }
   return result;
@@ -216,6 +219,28 @@ export function onTabCdpEvent(tab: object, cb: (e: CdpEventNotification) => void
 }
 export function onTabDownloadChange(tab: object, cb: (c: DownloadChange) => void): () => void {
   return tabCore(tab).conn.onDownloadChange(cb);
+}
+
+/** Keep `activeDialog` true to the page. An `alert()` stops the page's
+ *  JavaScript where it stands, so whoever evaluates anything has to know. */
+export function trackDialogs(tab: object): void {
+  const core = tabCore(tab);
+  if (core.dialogUnsubscribe != null) return;
+  core.dialogUnsubscribe = onTabCdpEvent(tab, (event) => {
+    if (event.method === "Page.javascriptDialogClosed") {
+      core.activeDialog = undefined;
+      return;
+    }
+    if (event.method !== "Page.javascriptDialogOpening") return;
+    const { type, message, defaultPrompt } = (event.params ?? {}) as Partial<ActiveDialog>;
+    core.activeDialog = { type: type ?? "alert", message: message ?? "", ...(defaultPrompt != null ? { defaultPrompt } : {}) };
+  });
+}
+
+/** The dialog was answered; its closing event may still be on the way. */
+export function dialogAnswered(tab: object, dialog: ActiveDialog): void {
+  const core = tabCore(tab);
+  if (core.activeDialog === dialog) core.activeDialog = undefined;
 }
 
 /** Current href/readiness probe used internally by navigation and wait state machines. */
@@ -270,11 +295,20 @@ export async function waitForTabLoadState(
 
 /** Attach to an OOPIF target; the backend remembers the targetId to sessionId
  *  mapping. */
-export function attachTarget(tab: object, targetId: string, parentTargetId?: string): Promise<void> {
-  return sessionRequest<void>(tab, "attachTarget", {
+export async function attachTarget(tab: object, targetId: string, parentTargetId?: string): Promise<void> {
+  const attach = () => sessionRequest<void>(tab, "attachTarget", {
     targetId,
     ...(parentTargetId == null ? {} : { parentTargetId }),
   });
+  try {
+    await attach();
+  } catch (error) {
+    // Chrome makes a target of some frames only when targets are listed: one of
+    // the page's own site inside a frame of another site is such a frame.
+    if (!(error instanceof Error) || !/No target with given id/iu.test(error.message)) throw error;
+    await cdp(tab, "Target.getTargets", {});
+    await attach();
+  }
 }
 
 /**

@@ -6,10 +6,16 @@ import { expect, it, vi } from "vitest"
 import type { ActiveEntry } from "@/lib/active-conversations"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useDesktopFocus } from "@/lib/active-focus"
+import * as native from "@/lib/native"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { MobileFocus } from "./MobileFocus"
 import { MobileHeaderContext, type MobileHeaderShell } from "./MobileHeader"
 import { isMobileTab, MOBILE_TABS, MobileTabBar } from "./MobileTabBar"
+
+const app = vi.hoisted(() => ({
+  addListener: vi.fn<(_event: string, listener: (state: { isActive: boolean }) => void) => Promise<{ remove: () => void }>>(),
+}))
+vi.mock("@capacitor/app", () => ({ App: app }))
 
 vi.mock("@/lib/delegation-queries", () => ({
   delegationMachinesQuery: () => ({ queryKey: ["machines"], queryFn: async () => ({ machines: [] }) }),
@@ -31,6 +37,9 @@ const history = vi.hoisted(() => vi.fn(() => ({
   isInitialLoading: false, isError: false, refresh: vi.fn(),
 })))
 vi.mock("@/lib/chat-queries", () => ({ useChatHistoryList: history }))
+const refreshAccountUsage = vi.hoisted(() => vi.fn())
+vi.mock("@/components/app-shell/useAccountUsage", () => ({ refreshAccountUsage }))
+vi.mock("./MobileUsageStrip", () => ({ MobileUsageStrip: () => null }))
 
 it("keeps same-number chats separate, hides offline actions and deduplicates history on its own machine", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -213,12 +222,77 @@ it("refreshes Focus and paged history together only after a full pull at the top
     list.scrollTop = 0
     await pull(40)
     expect(focus.refresh).not.toHaveBeenCalled()
+    refreshAccountUsage.mockClear()
     await pull(160)
+    expect(refreshAccountUsage).toHaveBeenCalledOnce()
     expect(focus.refresh).toHaveBeenCalledOnce()
     expect(refresh).toHaveBeenCalledOnce()
     expect(container.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe("Refreshing…")
   } finally {
     await act(async () => root.unmount())
+  }
+})
+
+it("refreshes the visible Focus list once after a long absence, including native-only resumes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const now = vi.spyOn(Date, "now")
+  const visibility = vi.spyOn(document, "visibilityState", "get")
+  vi.spyOn(native, "isNativeApp").mockReturnValue(true)
+  const remove = vi.fn()
+  app.addListener.mockResolvedValue({ remove })
+  const host = document.createElement("div")
+  const root = createRoot(host)
+  const focus = { host: "Studio", rows: [], multiple: false, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
+  const refresh = vi.fn()
+  const render = (active: boolean) => {
+    history.mockReturnValueOnce({ items: [], isInitialLoading: false, isError: false, refresh })
+    return act(async () => root.render(<IntlProvider locale="en">
+      <MobileFocus active={active} focus={focus} onOpen={vi.fn()} onAccount={vi.fn()} onBoard={vi.fn()} onNewChat={vi.fn()} />
+    </IntlProvider>))
+  }
+  const page = (visible: boolean) => {
+    visibility.mockReturnValue(visible ? "visible" : "hidden")
+    document.dispatchEvent(new Event("visibilitychange"))
+  }
+  try {
+    await render(true)
+    const list = host.querySelector(".overflow-y-auto")!
+    list.scrollTop = 300
+    now.mockReturnValue(1000)
+    page(false)
+    now.mockReturnValue(1500)
+    page(true)
+    expect(focus.refresh).not.toHaveBeenCalled()
+    page(false)
+    now.mockReturnValue(120_000)
+    page(true)
+    expect(focus.refresh).toHaveBeenCalledOnce()
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(app.addListener).toHaveBeenCalledWith("appStateChange", expect.any(Function))
+    const change = app.addListener.mock.calls[0][1]
+    change({ isActive: false })
+    now.mockReturnValue(240_000)
+    change({ isActive: true })
+    expect(focus.refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledTimes(2)
+    change({ isActive: false })
+    page(false)
+    now.mockReturnValue(360_000)
+    page(true)
+    change({ isActive: true })
+    expect(focus.refresh).toHaveBeenCalledTimes(3)
+    expect(refresh).toHaveBeenCalledTimes(3)
+    expect(host.querySelector(".overflow-y-auto")?.scrollTop).toBe(300)
+    await render(false)
+    page(false)
+    now.mockReturnValue(480_000)
+    page(true)
+    expect(focus.refresh).toHaveBeenCalledTimes(3)
+    expect(remove).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   }
 })
 

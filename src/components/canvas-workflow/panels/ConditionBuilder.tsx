@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 import type { CanvasCondition, CanvasConditionGroup, CanvasConditionOperator } from "@/types/canvas-workflow"
 import { VariablePicker } from "./VariablePicker"
 import { useVariableScope } from "./variable-scope"
-import { TextField, inputClass, selectContentClass, selectTriggerClass } from "./fields"
+import { TextField, inputClass, selectTriggerClass } from "./fields"
 import { Input } from "@/components/ui/input"
 import { useRowKeys } from "@/hooks/useRowKeys"
 
@@ -96,7 +96,7 @@ export function ConditionBuilder({
                   <VariableInput value={row.variable} onChange={(variable) => setRow(index, { variable })} />
                   <Select value={row.operator} onValueChange={(v) => setRow(index, { operator: v as CanvasConditionOperator })}>
                     <SelectTrigger className={cn(selectTriggerClass, "w-[124px] shrink-0 text-xs")}><SelectValue /></SelectTrigger>
-                    <SelectContent className={selectContentClass}>
+                    <SelectContent>
                       {OPERATORS.map((o) => <SelectItem key={o.id} value={o.id} className="text-xs">{o.label}</SelectItem>)}
                     </SelectContent>
                   </Select>

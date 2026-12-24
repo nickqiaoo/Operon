@@ -1,24 +1,19 @@
 import type { ReactNode } from 'react'
-import { modelLogoSrc, providerLogoSrc } from '@/lib/provider-logos'
+import { endpointLogo, modelLogo, providerLogo } from '@/lib/provider-logos'
 import { cn } from '@/lib/utils'
+import { LogoImage } from './LogoImage'
 
 export function ProviderIcon({ id, size = 14 }: { id: string; size?: number }) {
-  const src = providerLogoSrc(id);
-  if (!src) return <span className="inline-block rounded bg-muted/60 flex-shrink-0" style={{ width: size, height: size }} />;
-  return (
-    <img src={src} alt="" width={size} height={size}
-      className="dark:invert max-w-none flex-shrink-0"
-      style={{ width: size, height: size, objectFit: 'contain' }}
-    />
-  );
+  const logo = providerLogo(id);
+  if (!logo) return <span className="inline-block rounded bg-muted/60 flex-shrink-0" style={{ width: size, height: size }} />;
+  return <LogoImage logo={logo} width={size} height={size} className="max-w-none shrink-0" style={{ width: size, height: size }} />;
 }
 
 export function ModelIcon({ model, provider, size = 14 }: { model: string; provider?: string; size?: number }) {
-  const src = modelLogoSrc(model, provider);
-  if (!src) return <ProviderIcon id="endpoint" size={size} />;
+  const logo = modelLogo(model, provider) ?? endpointLogo;
   // max-w-none: preflight's `img { max-width: 100% }` would otherwise scale the
   // logo down inside a button squeezed narrower than its content.
-  return <img src={src} alt="" width={size} height={size} className="dark:invert max-w-none shrink-0 object-contain" style={{ width: size, height: size }} />;
+  return <LogoImage logo={logo} width={size} height={size} className="max-w-none shrink-0" style={{ width: size, height: size }} />;
 }
 
 

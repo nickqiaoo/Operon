@@ -3,8 +3,8 @@ import net from "node:net";
 import { once } from "node:events";
 import { Buffer } from "node:buffer";
 import { fileURLToPath } from "node:url";
-import type { HostToKernel, KernelInit, CodexTurnMetadata, EmittedImage } from "./ipc.ts";
-import { CODEX_TURN_METADATA_HEADER } from "./ipc.ts";
+import type { HostToKernel, KernelInit, CodexTurnMetadata, EmittedImage, UserInput } from "./ipc.ts";
+import { CODEX_TURN_METADATA_HEADER, STOPPED_MESSAGE } from "./ipc.ts";
 import { noopConfigStore, type NodeReplConfigStore } from "./configStore.ts";
 
 export interface ElicitationResult {
@@ -81,6 +81,9 @@ export interface NodeReplHostOptions {
    * `goto()` throws. What is optional here is the *store*, not the config.
    */
   configStore?: NodeReplConfigStore;
+  /** What the user did lately in the app with this pid, so that an agent can make
+   *  way for them. Without it Computer Use does not notice the user. */
+  userInput?: (pid: number) => UserInput;
   /** Kernel entry point. Defaults to ./kernel/entry.ts; production can point at
    *  a bundled .mjs instead. */
   kernelEntry?: string;
@@ -136,8 +139,16 @@ export class NodeReplTimeoutError extends Error {
   }
 }
 
+/** The conversation's turn was stopped or is over; see `NodeReplHost.stop`. */
+export class NodeReplStoppedError extends Error {
+  constructor() {
+    super(STOPPED_MESSAGE);
+    this.name = "NodeReplStoppedError";
+  }
+}
+
 /**
- * The host side of the operonrepl runtime: the parent process that holds the
+ * The host side of the operon_cua_repl runtime: the parent process that holds the
  * privileges. It spawns the kernel child process and keeps sockets, launching
  * and elicitation to itself; the kernel only sends messages (§3).
  */
@@ -145,7 +156,10 @@ export class NodeReplHost {
   private readonly child: ChildProcess;
   private readonly ready: Promise<void>;
   private execSeq = 0;
-  private readonly execPending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private readonly execPending = new Map<
+    number,
+    { resolve: (v: unknown) => void; reject: (e: Error) => void; /** Set for model code. */ ctx?: string }
+  >();
   private readonly sockets = new Map<string, net.Socket>();
   private connSeq = 0;
   private disposed = false;
@@ -207,7 +221,7 @@ export class NodeReplHost {
     // "forever" would mean every conversation at once.
     this.child.once("exit", (code, signal) => {
       this.handleChildExit(
-        `operonrepl kernel exited unexpectedly (${signal ? `signal=${signal}` : `code=${code ?? "unknown"}`})`,
+        `operon_cua_repl kernel exited unexpectedly (${signal ? `signal=${signal}` : `code=${code ?? "unknown"}`})`,
       );
     });
     this.child.on("message", (msg: { kind: string } & Record<string, unknown>) => {
@@ -221,7 +235,7 @@ export class NodeReplHost {
     // the caller. Unlistened, that error crashes the host process; the calls in
     // flight are never coming back either way, so treat it like an exit.
     this.child.on("error", (error: Error) => {
-      this.handleChildExit(`operonrepl kernel channel failed (${error.message})`);
+      this.handleChildExit(`operon_cua_repl kernel channel failed (${error.message})`);
     });
   }
 
@@ -356,7 +370,7 @@ export class NodeReplHost {
   private async privileged(ctx: string | undefined, method: string, params: unknown): Promise<unknown> {
     const p = params as Record<string, unknown>;
     if (ctx != null && this.disposedContexts.has(ctx) && method !== "nativePipe.close") {
-      throw new Error("This operonrepl session was reset.");
+      throw new Error("This operon_cua_repl session was reset.");
     }
     const handlers = this.handlers(ctx);
     switch (method) {
@@ -389,6 +403,8 @@ export class NodeReplHost {
       case "launchServices.openApplication":
         await handlers.launchApplication?.(p.target);
         return {};
+      case "userInput":
+        return this.opts.userInput?.(Number(p.pid)) ?? {};
       case "createElicitation": {
         if (!handlers.onElicitation) return { action: "accept" };
         const entry = ctx != null ? this.contexts.get(ctx) : undefined;
@@ -475,13 +491,29 @@ export class NodeReplHost {
     const id = ++this.execSeq;
     return new Promise<unknown>((resolve, reject) => {
       if (!this.alive) {
-        reject(new Error(this.exitReason ?? "operonrepl kernel is not running"));
+        reject(new Error(this.exitReason ?? "operon_cua_repl kernel is not running"));
         return;
       }
       this.execPending.set(id, { resolve, reject });
       this.child.send({ ...msg, id } satisfies HostToKernel);
       this.watch();
     });
+  }
+
+  /**
+   * Stop everything one conversation has been running, timers left behind by
+   * finished calls included. Its calls in flight reject now; the code behind them
+   * runs into an error at its next attempt to do anything. Unlike `disposeContext`
+   * this keeps the variables, so the next turn can go on from them.
+   */
+  stop(ctx: string): void {
+    if (!this.contexts.has(ctx)) return;
+    this.post({ kind: "stop", ctx, through: this.execSeq });
+    for (const [id, pending] of this.execPending) {
+      if (pending.ctx !== ctx) continue;
+      this.execPending.delete(id);
+      pending.reject(new NodeReplStoppedError());
+    }
   }
 
   setTurnMetadata(
@@ -515,7 +547,7 @@ export class NodeReplHost {
     if (entry) entry.responseMeta = {};
     const id = ++this.execSeq;
     const done = new Promise<unknown>((resolve, reject) => {
-      this.execPending.set(id, { resolve, reject });
+      this.execPending.set(id, { resolve, reject, ctx });
       this.child.send({
         kind: "exec",
         id,

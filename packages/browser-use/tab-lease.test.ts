@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { IabBackend, type CdpDriver, type BrowserUseTab } from "./IabBackend.ts";
+import { endBrowserTurn } from "./turn-end.ts";
 import { encodeFrame, decodeFrames } from "./wire.ts";
 
 /**
@@ -91,7 +92,12 @@ function fakeBrowser() {
   // whichever conversation is active.
   tabs.set(1, { id: 1, title: "user page", url: "https://user.example", active: true, owner: "sess-A" });
   tabs.set(2, { id: 2, title: "another", url: "https://other.example", active: false, owner: "sess-A" });
+  const opened = new Set<(tab: { tabId: number; openerTabId: number }) => void>();
   const driver: CdpDriver = {
+    onTabOpened: (cb) => {
+      opened.add(cb);
+      return () => opened.delete(cb);
+    },
     attach: async () => {},
     detach: async (id) => {
       detached.push(id);
@@ -112,7 +118,14 @@ function fakeBrowser() {
       closed.push(id);
     },
   };
-  return { driver, tabs, closed, detached, browserUseActive };
+  /** A page opens another tab by itself. */
+  const openFrom = (openerTabId: number): number => {
+    const id = next++;
+    tabs.set(id, { id, title: "", url: "", active: true, owner: tabs.get(openerTabId)!.owner });
+    for (const cb of opened) cb({ tabId: id, openerTabId });
+    return id;
+  };
+  return { driver, tabs, closed, detached, browserUseActive, openFrom };
 }
 
 let backends: IabBackend[] = [];
@@ -412,4 +425,68 @@ describe("session_id is required", () => {
     const { call } = await boot();
     await expect(call("getUserHistory", S)).rejects.toThrow(/not available/i);
   }, 20_000);
+});
+
+describe("the end of a turn, as the host reports it", () => {
+  const end = (socketPath: string, turnId = "t1") =>
+    endBrowserTurn({ sessionId: "sess-A", turnId }, path.dirname(socketPath));
+
+  it("closes what the agent opened, and keeps what it marked and what is the user's", async () => {
+    const { call, closed, path: socketPath } = await boot();
+    const tabs = [];
+    for (let i = 0; i < 3; i += 1) tabs.push(await call("createTab", { ...S }) as BrowserUseTab);
+    const [scratch, result, unfinished] = tabs.map((tab) => tab.id);
+    await call("claimUserTab", { ...S, tabId: 1 });
+    await call("markTab", { ...S, tabId: result, status: "deliverable" });
+    await call("markTab", { ...S, tabId: unfinished, status: "handoff" });
+    await end(socketPath);
+    expect(closed).toEqual([scratch]);
+    // Only what was handed on to the next turn is still the agent's.
+    expect(((await call("getTabs", { ...S, turn_id: "t2" })) as BrowserUseTab[]).map((tab) => tab.id)).toEqual([unfinished]);
+
+    // A mark lasts for its own turn.
+    await end(socketPath, "t2");
+    expect(closed).toEqual([scratch, unfinished]);
+  });
+
+  it("does nothing to a turn that began after it, or to another conversation", async () => {
+    const { call, closed, path: socketPath } = await boot();
+    await call("createTab", { ...S, turn_id: "t2" });
+    await call("createTab", { ...S2 });
+    await end(socketPath, "t1");
+    expect(closed).toEqual([]);
+  });
+
+  it("is no error where no browser is running", async () => {
+    await endBrowserTurn({ sessionId: "sess-A", turnId: "t1" }, path.join(os.tmpdir(), "no-such-directory"));
+  });
+});
+
+describe("a tab that a page opened", () => {
+  const session = { session_id: "sess-A", turn_id: "t1" };
+  const ids = async (c: RawClient) => ((await c.call("getTabs", session)) as BrowserUseTab[]).map((tab) => tab.id);
+
+  it("belongs to the agent using the page, and goes the way of its opener when the turn ends", async () => {
+    const { client: c, ...fake } = await boot();
+    const own = (await c.call("createTab", { ...session })) as BrowserUseTab;
+    await c.call("claimUserTab", { ...session, tabId: 1 });
+    const fromOwn = fake.openFrom(own.id);
+    const fromUsers = fake.openFrom(1);
+    expect(await ids(c)).toEqual(expect.arrayContaining([own.id, 1, fromOwn, fromUsers]));
+    expect(fake.browserUseActive).toContainEqual({ tabId: fromOwn, active: true });
+    await c.call("turnEnded", session);
+    expect(fake.closed.sort()).toEqual([own.id, fromOwn].sort());
+  });
+
+  it("is the user's when no agent is at work on the page", async () => {
+    const { client: c, ...fake } = await boot();
+    const own = (await c.call("createTab", { ...session })) as BrowserUseTab;
+    await c.call("markTab", { ...session, tabId: own.id, status: "handoff" });
+    await c.call("turnEnded", session);
+    const opened = fake.openFrom(own.id);
+    const next = { ...session, turn_id: "t2" };
+    expect(((await c.call("getUserTabs", next)) as BrowserUseTab[]).map((tab) => tab.id)).toContain(opened);
+    await c.call("turnEnded", next);
+    expect(fake.closed).not.toContain(opened);
+  });
 });

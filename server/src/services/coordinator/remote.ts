@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto'
 import type { DispatchConfirmInput, DispatchProvider, ResourceRef, ProjectLink, DispatchInput, DispatchReceipt, WorkActionReceipt } from '@shared/coordinators'
 import { DELEGATION_NODE_ID } from '@shared/delegations'
 import { providerForAgentType } from '@shared/external-agent'
+import { dispatchMode } from '@shared/permission-modes'
 import { CoordinatorError, type CoordinatorStore, type PreparedDispatch } from '../../storage/coordinators.js'
 import { DelegationHttpError, delegationRequest } from '../delegation-transport.js'
 import type { DelegationHost } from '../delegation-host.js'
+import type { AgentModelCatalogEntry } from '../agents/model-catalog.js'
+import { peekProviderModels } from '../ai/provider-models-cache.js'
 
 export interface RemoteCatalog {
   label: string
@@ -14,19 +17,26 @@ export interface RemoteCatalog {
   workspaces: { id: number; projectId: number; project: string; name: string }[]
 }
 
+/** What a dispatch form offers of an agent on this machine. Undefined when its list can't be read. */
+export function dispatchProvider(entry: AgentModelCatalogEntry, name: string): DispatchProvider | undefined {
+  if (entry.error || entry.pending) return
+  const providerId = providerForAgentType(entry.agentType)
+  const catalog = peekProviderModels(providerId)
+  const noAuto = new Set(catalog?.configOptions.find(o => o.category === 'model')?.options
+    .filter(o => o.supportsAutoMode === false).map(o => o.value))
+  const models: DispatchProvider['models'] = (entry.models ?? [])
+    .map(m => noAuto.has(m.id) ? { ...m, supportsAutoMode: false } : m)
+  if (entry.currentModel && !models.some(m => m.id === entry.currentModel)) models.unshift({ id: entry.currentModel })
+  if (!models.some(m => m.id === 'default')) models.push({ id: 'default', name: 'Provider default' })
+  return { providerId, name, models, efforts: entry.efforts, modes: (catalog?.modes ?? []).map(({ id, name }) => ({ id, name })) }
+}
+
 export async function localCatalog(store: CoordinatorStore, host: DelegationHost): Promise<RemoteCatalog> {
   const { agents } = await host.catalog(undefined, undefined, 'full')
   const { storage } = store
   return {
     label: hostname(),
-    providers: agents.flatMap(entry => {
-      if (entry.error || entry.pending) return []
-      const providerId = providerForAgentType(entry.agentType)
-      const models = [...(entry.models ?? [])]
-      if (entry.currentModel && !models.some(m => m.id === entry.currentModel)) models.unshift({ id: entry.currentModel })
-      if (!models.some(m => m.id === 'default')) models.push({ id: 'default', name: 'Provider default' })
-      return [{ providerId, name: entry.agentType, models, efforts: entry.efforts }]
-    }),
+    providers: agents.flatMap(entry => dispatchProvider(entry, entry.agentType) ?? []),
     bots: storage.listAgents().filter(bot => !bot.hidden).map(bot => ({
       botId: bot.id, name: bot.name, avatarId: bot.avatarId, providerId: bot.provider,
       model: bot.model || 'default', effort: bot.thinkingLevel || undefined,
@@ -65,6 +75,7 @@ export function validateRemoteRef(target: ResourceRef, catalog: RemoteCatalog) {
 }
 
 export interface ProjectSource { logicalProjectId: string; parent: number }
+/** `instructions` carries the project's rules.md. The name is kept because older versions reject unknown fields. */
 export type PeerDispatch = PreparedDispatch & ProjectSource & { repositoryId: number; instructions?: string }
 export interface ChatLink extends ProjectSource { linkId: string; chatId: number }
 
@@ -74,23 +85,33 @@ export function peerProject(store: CoordinatorStore, node: string, parent: numbe
   return store.get(node, owner.logicalProjectId, active)
 }
 
+export function modeAvailable(provider: DispatchProvider, model: string, modeId: string) {
+  return dispatchMode(provider.providerId, provider.modes ?? [], {
+    wanted: modeId, supportsAutoMode: provider.models.find(m => m.id === model)?.supportsAutoMode,
+  }) === modeId
+}
+
 export function preparePeer(store: CoordinatorStore, node: string, parent: number, input: DispatchInput,
   description: string, catalog: RemoteCatalog): PeerDispatch {
   const { place, assignee } = input
   if (place.kind !== 'workspace' || place.nodeId === node) throw new CoordinatorError('invalid_place', 422)
   const ws = catalog.workspaces.find(w => w.id === place.workspaceId)
   const project = peerProject(store, node, parent)
-  const linked = (kind: ResourceRef['kind'], id: number) => project.links.some(({ target }) =>
-    target.nodeId === place.nodeId && target.kind === kind && target.id === id)
-  if (!ws || !linked('repository', ws.projectId)) throw new CoordinatorError('repository_not_linked', 403)
-  const selected = assignee.kind === 'provider' ? assignee :
-    assignee.nodeId === place.nodeId && linked('bot', assignee.botId) && catalog.bots.find(b => b.botId === assignee.botId)
-  if (!selected) throw new CoordinatorError('bot_not_linked', 403)
-  const { providerId, model, effort } = selected
+  if (!ws || !project.links.some(({ target }) =>
+    target.nodeId === place.nodeId && target.kind === 'repository' && target.id === ws.projectId)) throw new CoordinatorError('repository_not_linked', 403)
+  if (assignee.kind === 'bot') throw new CoordinatorError('bot_not_in_project', 403)
+  // A card is known only to the machine that has it.
+  if (input.taskId != null) throw new CoordinatorError('invalid_place', 422)
+  const { providerId, model, effort, modeId } = assignee
   const provider = catalog.providers.find(p => p.providerId === providerId)
   if (!provider || !provider.models.some(m => m.id === model)) throw new CoordinatorError('provider_unavailable', 422)
   const levels = provider.models.find(m => m.id === model)?.efforts ?? provider.efforts
   if (effort && levels && !levels.includes(effort)) throw new CoordinatorError('invalid_effort', 422)
+  if (modeId) {
+    // An older version would refuse the field, or worse, not know it was asked for.
+    if (!provider.modes) throw new CoordinatorError('peer_upgrade_required', 422)
+    if (!modeAvailable(provider, model, modeId)) throw new CoordinatorError('invalid_mode', 422)
+  }
   return { input, parent, logicalProjectId: project.logicalProjectId, repositoryId: ws.projectId,
     description, config: { providerId, model, effort } }
 }
@@ -134,6 +155,7 @@ export function mirrorFor(store: CoordinatorStore, node: string, source: string,
 type PendingLink = ChatLink & { target: string }
 export async function attach(store: CoordinatorStore, node: string, logicalProjectId: string, target: ResourceRef, linkId: string) {
   const project = store.get(node, logicalProjectId, true)
+  if (target.kind === 'bot') throw new CoordinatorError('bot_not_in_project', 422)
   if (target.nodeId === node) return store.write(() => store.link(node, logicalProjectId, target, linkId))
   if (target.kind !== 'chat') {
     validateRemoteRef(target, await fetchRemoteCatalog(target.nodeId))

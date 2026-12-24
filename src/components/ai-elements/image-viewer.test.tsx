@@ -70,7 +70,9 @@ afterEach(async () => {
 });
 
 describe('phone image viewer gestures', () => {
-  it('fits the image edge to edge', () => {
+  it('opens directly at the fitted size without animating the dialog or image', () => {
+    expect(image().closest('[role="dialog"]')?.classList.contains('data-[state=open]:animate-none!')).toBe(true);
+    expect(image().classList.contains('transition-transform')).toBe(false);
     expect(image().style.transform).toContain('translate(0px, 0px) scale(0.2)');
   });
 
@@ -98,6 +100,7 @@ describe('phone image viewer gestures', () => {
   it('double tap zooms in, and again returns to fit', () => {
     tap(200, 400);
     tap(200, 400);
+    expect(image().classList.contains('transition-transform')).toBe(true);
     expect(image().style.transform).toContain('scale(0.5)');
     tap(200, 400);
     tap(200, 400);
@@ -184,6 +187,7 @@ describe('phone image viewer in a set', () => {
     expect(counter()).toContain('3 / 3');
 
     act(() => { image().dispatchEvent(new Event('load')); });
+    expect(image().classList.contains('transition-transform')).toBe(false);
     pointer('pointerdown', 1, 100, 400);
     pointer('pointermove', 1, 200, 400);
     pointer('pointerup', 1, 200, 400);

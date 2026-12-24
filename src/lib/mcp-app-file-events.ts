@@ -41,7 +41,7 @@ function fileHub(transport: ApiTransport) {
   return hub
 }
 
-export function subscribeAppFile(file: AppFile, changed: () => void) {
+export function subscribeAppFile(file: Pick<AppFile, 'nodeId' | 'workspaceId' | 'relativePath'>, changed: () => void) {
   const transport = transportFor(file.nodeId)
   const hub = fileHub(transport)
   const watchId = crypto.randomUUID()

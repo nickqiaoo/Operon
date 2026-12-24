@@ -7,13 +7,14 @@ import { coordinatorKeys, missingCoordinatorRoute, useLogicalProjects } from "@/
 import { MobileHeader, MobileHeaderContext, useMobileContentOffset } from "@/components/mobile/MobileHeader"
 import { useContext, useState, type ComponentPropsWithRef, type ReactNode } from "react"
 import { useIntl } from "react-intl"
-import { Laptop, Loader2, MoreHorizontal, Plus, Search } from "lucide-react"
+import { Laptop, Loader2, MoreHorizontal, Plus } from "lucide-react"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { useOtherMachines, useThisMachine, useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
 import { nodeKeyOf } from "@/lib/chat-ref"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { SearchInput } from "@/components/ui/search-input"
 
 export type DirectoryMachine = { nodeId?: string; label: string; online: boolean; unsupported?: boolean }
 
@@ -109,18 +110,15 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
                 {loading && count > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-4 animate-spin text-muted-foreground" />}
                 {(!loading || count > 0) && <span className="rounded-lg bg-muted/65 px-2 py-0.5 text-sm font-medium tabular-nums text-muted-foreground">{count}</span>}
               </h1>}
-              <div className={mobile ? "relative min-w-28 flex-1" : "relative order-last w-full @2xl:order-none @2xl:w-52"}>
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <input type="search" value={query} onChange={e => onSearch(e.target.value)}
-                  onKeyDown={e => { if (e.key === "Escape" && query) { e.preventDefault(); onSearch("") } }}
-                  aria-label={searchLabel} placeholder={searchLabel}
-                  className="h-10 sm:h-8 w-full rounded-full bg-muted/50 pl-8 pr-3 text-base sm:text-sm outline-none transition-colors placeholder:text-muted-foreground/80 focus:ring-2 focus:ring-ring/30" />
-              </div>
+              <SearchInput className={mobile ? "h-10 min-w-28 flex-1 sm:h-8" : "order-last w-full @2xl:order-none @2xl:w-52"}
+                value={query} onChange={e => onSearch(e.target.value)}
+                onKeyDown={e => { if (e.key === "Escape" && query) { e.preventDefault(); onSearch("") } }}
+                aria-label={searchLabel} placeholder={searchLabel} />
               {multiple && (
                 <Select value={machines.selected} onValueChange={machines.setSelected}>
                   <SelectTrigger aria-label={intl.formatMessage({ id: "board.machineFilter", defaultMessage: "Filter by machine" })}
                     data-testid={kind + "-machine-filter"} size="sm"
-                    className="max-w-48 gap-1.5 rounded-full border-0 bg-muted/50 text-xs shadow-none hover:bg-row-hover">
+                    className="max-w-48 gap-1.5 text-xs">
                     <Laptop className="size-3.5 shrink-0" /><SelectValue />
                   </SelectTrigger>
                   <SelectContent align="end" position="popper">
@@ -178,11 +176,11 @@ export function DirectoryRow({ name, testId, onOpen, menu, machine, disabled, ch
 }) {
   const intl = useIntl()
   return (
-    <li className="py-1" {...rowProps}>
-      <div className="-mx-3 flex items-center gap-2 rounded-xl px-3 transition-colors hover:bg-row-hover focus-within:bg-row-hover">
+    <li className="py-1 phone:grid phone:min-h-mobile-row phone:grid-cols-1 phone:py-0" {...rowProps}>
+      <div className="-mx-3 flex items-center gap-2 rounded-xl px-3 transition-colors hover:bg-row-hover focus-within:bg-row-hover phone:gap-1">
         {leading}
         <button type="button" onClick={onOpen} data-testid={testId} disabled={disabled}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60">
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60 phone:self-stretch phone:py-1.5">
           {children}
           {machine && <span title={machine} className="max-w-[28%] truncate text-xs text-muted-foreground">{machine}</span>}
         </button>

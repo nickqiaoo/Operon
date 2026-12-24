@@ -97,7 +97,7 @@ export function getSessionManager(): SessionManager {
     sessionManager = new SessionManager(getRuntime())
     // Three kinds of approval originate outside a chat session's own stream, and
     // all answer through the same `POST /permission-response`: host elicitations
-    // (Browser/Computer Use, asked from inside operonrepl), detached sub-agent
+    // (Browser/Computer Use, asked from inside operon_cua_repl), detached sub-agent
     // requests (workflow `agent()`, whose session has no chatId at all), and turns
     // operon's own agent started by itself (woken by a finished background task or a
     // teammate's report — see passive-observer). Try each in turn; an id belonging to

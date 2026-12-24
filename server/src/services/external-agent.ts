@@ -1,7 +1,7 @@
 import type { ChatMeta } from '../types/chat.js'
 import { coordinatorInbox } from './coordinator/lifecycle.js'
 import { randomUUID } from 'node:crypto'
-import type { UIMessage } from 'ai'
+import type { FileUIPart, UIMessage } from 'ai'
 import type { ExternalAgentBinding, ExternalAgentFrame, ExternalAgentView } from '../../../shared/external-agent.js'
 import { getChatStorage, getProjectStorage } from './ai/state.js'
 import { abortChat } from './ai/session-ops.js'
@@ -12,6 +12,7 @@ import { subagentMode } from './agents/subagent-mode.js'
 import { enqueueExternalAgentResult } from './external-agent-notifications.js'
 import { listPendingApprovals } from './ai/chat-pending-input.js'
 import type { RemoteAgentParent } from '@shared/delegations'
+import { dispatchMode } from '@shared/permission-modes'
 import { externalAgentResultMessage } from './external-agent-result.js'
 import { listRemoteAgents, onRemoteAgentChange, reportToParentMachine, startRemoteAgent } from './remote-agents.js'
 
@@ -93,14 +94,14 @@ function updateTurn(chatId: number, lastTurn: NonNullable<ExternalAgentBinding['
   if (view) publish({ type: 'updated', agent: view })
 }
 
-function promptMessage(prompt: string): UIMessage {
-  return { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: prompt }],
+function promptMessage(prompt: string, files: FileUIPart[] = []): UIMessage {
+  return { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: prompt }, ...files],
     metadata: { externalAgentDispatch: true } }
 }
 
-export async function sendExternalAgent(owner: ExternalAgentOwner, agentId: string, prompt: string, mode: 'auto' | 'steer' | 'followup' = 'auto', operationId?: string) {
+export async function sendExternalAgent(owner: ExternalAgentOwner, agentId: string, prompt: string, mode: 'auto' | 'steer' | 'followup' = 'auto', operationId?: string, files?: FileUIPart[]) {
   const view = ownedExternalAgent(owner, agentId)
-  const message = promptMessage(prompt)
+  const message = promptMessage(prompt, files)
   const receipt = await sendChildMessage(view.childChatId, {kind:'external',owner,agentId,message,mode,operationId}, () => {
     ownedExternalAgent(owner,agentId)
     if (typeof owner === 'number' && getChatStorage()?.coordinators?.storage.getChatScope(owner)?.closedAt != null)
@@ -177,7 +178,8 @@ export async function createExternalAgent(params: {
   return elsewhere ? { ...result, workspace_id: workspaceId, branch: elsewhere.branchName, worktree_path: elsewhere.worktreePath } : result
 }
 
-export async function resolveAgentConfig(params: { providerId: string; model: string; effort?: string }, validateModel = false) {
+/** `modeId` is for work the user dispatches; an agent another agent starts runs in `subagentMode`. */
+export async function resolveAgentConfig(params: { providerId: string; model: string; effort?: string; modeId?: string }, validateModel = false) {
   const models = await getProviderModels(params.providerId).catch((error: unknown) => {
     // A missing catalog must not block starting an explicitly named model at its native effort.
     if (params.model === 'default' || params.effort) throw error
@@ -199,7 +201,11 @@ export async function resolveAgentConfig(params: { providerId: string; model: st
       throw new Error(levels.length ? `Effort levels for ${params.providerId}: ${levels.join(', ')}` : `${params.providerId} has no effort setting`)
     }
   }
-  return { modelId, effort }
+  const modes = models?.modes ?? []
+  const modeId = dispatchMode(params.providerId, modes, { wanted: params.modeId, supportsAutoMode: model?.supportsAutoMode })
+  // Never run looser, or stricter, than what was picked without saying so.
+  if (params.modeId && modeId !== params.modeId) throw new Error('The selected permission mode is not available for this agent and model.')
+  return { modelId, effort, modeId }
 }
 
 export function allocateExternalChat(storage: import('../storage/interface.js').ChatStorageAdapter, params: {
@@ -216,8 +222,8 @@ export function allocateExternalChat(storage: import('../storage/interface.js').
   return { chatId, agentId }
 }
 
-export async function startExternalChat(owner: ExternalAgentOwner, chatId: number, agentId: string, prompt: string) {
-  const result = await sendExternalAgent(owner, agentId, prompt)
+export async function startExternalChat(owner: ExternalAgentOwner, chatId: number, agentId: string, prompt: string, files?: FileUIPart[]) {
+  const result = await sendExternalAgent(owner, agentId, prompt, 'auto', undefined, files)
   const view = externalAgentView(chatId)
   if (view) publish({ type: 'created', agent: view })
   return result

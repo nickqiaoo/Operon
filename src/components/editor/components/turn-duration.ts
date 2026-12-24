@@ -9,6 +9,14 @@ export function formatElapsed(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
+/** The live reply can reach a reconnecting device before the chat status snapshot. */
+export function runningTurnStartedAt(message: UIMessage | undefined): number | undefined {
+  if (message?.role !== 'assistant') return undefined;
+  const metadata = message.metadata as { turnStartedAt?: unknown; turnEndedAt?: unknown } | undefined;
+  const start = metadata?.turnStartedAt;
+  return metadata?.turnEndedAt == null && typeof start === 'number' && Number.isFinite(start) ? start : undefined;
+}
+
 /**
  * How long the turn behind this reply ran, from the bounds the server stamps on
  * its metadata (`turnStartedAt` / `turnEndedAt`). Undefined for replies saved

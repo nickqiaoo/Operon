@@ -202,6 +202,20 @@ describe.skipIf(!opened)('chat message storage', () => {
     expect(storage.getChatEntry(chatId)).toBeUndefined()
   })
 
+  it('deletes one message with its parts and search entries, and leaves the rest in order', () => {
+    const chatId = newChat(msg('u1', 'user', 'q'), msg('a1', 'assistant', 'partial'))
+    const before = partRows()
+    const found = () => storage.searchChats('zanzibar').some((hit) => hit.chatId === chatId)
+    storage.putChatMessage(chatId, { message: msg('s1', 'user', 'zanzibar', 'more'), before: 'a1' })
+    expect(found()).toBe(true)
+    expect(storage.deleteChatMessage(chatId, 's1')).toBe(true)
+    expect(found()).toBe(false)
+    expect(partRows()).toBe(before)
+    expect(storage.deleteChatMessage(chatId, 's1')).toBe(false)
+    storage.putChatMessage(chatId, { message: msg('s2', 'user', 'again'), before: 'a1' })
+    expect(ids(chatId)).toEqual(['u1', 's2', 'a1'])
+  })
+
   it('refuses a message without an id', () => {
     expect(() => newChat({ id: '', role: 'user', parts: [] })).toThrow()
   })

@@ -9,53 +9,6 @@ const exec = promisify(execFile)
 
 // ---- Types ----
 
-/** A file the revert refused to touch, with the reason it was left alone. */
-export interface SkippedFile {
-  path: string
-  /** The file changed after this chat last wrote it, so reverting would drop someone else's edit. */
-  reason: 'modified-by-others'
-}
-
-export interface RevertResult {
-  success: boolean
-  filesChanged: string[]
-  /** Files excluded by the safety check; empty unless `verifyAgainst` was supplied. */
-  skipped: SkippedFile[]
-  backupSnapshotId?: string
-  error?: string
-}
-
-/**
- * Per-file rewind targets: project-relative path → the tree its content is
- * restored from. Each file gets its own tree because a chat may have first
- * touched different files in different turns.
- */
-export type RevertPlan = ReadonlyMap<string, string>
-
-export interface RevertOptions {
-  /**
-   * Restrict the revert to these files. Without it every path that differs
-   * between `snapshotId` and the live worktree is reverted — which sweeps in
-   * edits made by other chats sharing this workspace.
-   */
-  plan?: RevertPlan
-  /**
-   * Path → tree holding the content this chat last left behind. A file whose
-   * current content no longer matches was changed by someone else afterwards,
-   * so it is skipped instead of silently overwritten.
-   */
-  verifyAgainst?: ReadonlyMap<string, string>
-  /** Revert even the files `verifyAgainst` flags — the user confirmed the overwrite. */
-  force?: boolean
-}
-
-export interface FileDiff {
-  file: string
-  additions: number
-  deletions: number
-}
-
-/** Per-file change summary for a turn (snapshot → current worktree). */
 export interface TurnFileChange {
   path: string
   /** Single-letter git status: M / A / D / R / … */
@@ -88,9 +41,8 @@ class KeyedMutex {
 
 const dataDir = process.env.OPERON_DATA_DIR || path.join(getOperonHome(), 'data')
 const mutex = new KeyedMutex()
-
-/** In-memory cache of last known tree hash per gitdir, used to skip git add when nothing changed */
-const lastTreeHashCache = new Map<string, string>()
+/** One git operation at a time per snapshot repo; keyed by {@link gitdir}. */
+export { mutex as repoMutex }
 
 /** Marker file recording the last time a repo was used by capture (epoch ms). */
 const USED_MARKER = 'rewind-last-used'
@@ -118,7 +70,7 @@ const DEFAULT_EXCLUDES = [
 ]
 
 /** Derive sidecar gitdir path from workspace cwd */
-function gitdir(cwd: string): string {
+export function gitdir(cwd: string): string {
   const hash = createHash('sha256').update(cwd).digest('hex').slice(0, 16)
   return path.join(dataDir, 'rewind', 'repos', hash)
 }
@@ -133,21 +85,6 @@ async function touchUsedMarker(gitDir: string): Promise<void> {
 }
 
 /** Ensure sidecar git repo exists and is properly configured */
-/**
- * Whether this workspace has a sidecar repo at all. Reads (diffs, change lists)
- * can arrive before any capture — e.g. a worktree the server created whose
- * changes the UI asks about — or after the orphan sweep removed it; there is
- * nothing to diff then, and staging into a missing gitdir would throw.
- */
-async function hasRepo(gitDir: string): Promise<boolean> {
-  try {
-    await fs.access(path.join(gitDir, 'HEAD'))
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function ensureRepo(gitDir: string, cwd: string): Promise<void> {
   await fs.mkdir(gitDir, { recursive: true })
 
@@ -181,42 +118,23 @@ async function ensureRepo(gitDir: string, cwd: string): Promise<void> {
 /**
  * Capture the current file state of the workspace as a git tree hash.
  * Returns the tree hash (snapshotId) or null on failure.
+ *
+ * `ready`: a capture of this workspace succeeded moments ago, so its repo needs
+ * no setting up. Snapshots around tool calls pass it; an agent is waiting.
  */
-export async function capture(cwd: string): Promise<string | null> {
+export async function capture(cwd: string, options: { ready?: boolean } = {}): Promise<string | null> {
   const gd = gitdir(cwd)
   const release = await mutex.acquire(gd)
   try {
-    await ensureRepo(gd, cwd)
-    await touchUsedMarker(gd)
-
-    // Fast path: if we have a cached hash, check if work-tree is unchanged before staging
-    const cachedHash = lastTreeHashCache.get(gd)
-    if (cachedHash) {
-      try {
-        const { stdout: statusOut } = await exec(
-          'git', ['--git-dir', gd, '--work-tree', cwd, 'status', '--porcelain'],
-          { cwd }
-        )
-        if (!statusOut.trim()) {
-          console.log(`[Rewind] No changes detected, reusing snapshot ${cachedHash.slice(0, 8)}`)
-          return cachedHash
-        }
-      } catch {
-        // Fall through to full capture if status check fails
-      }
+    if (!options.ready) {
+      await ensureRepo(gd, cwd)
+      await touchUsedMarker(gd)
     }
-
-    // Stage all files
-    await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'add', '.'], { cwd })
-
-    // Write tree → returns hash
+    const stage = () => exec('git', ['--git-dir', gd, '--work-tree', cwd, 'add', '.'], { cwd })
+    // Fails when a file disappears while being added, which running commands do.
+    await stage().catch(stage)
     const { stdout } = await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'write-tree'], { cwd })
-    const hash = stdout.trim()
-    if (!hash) return null
-
-    lastTreeHashCache.set(gd, hash)
-    console.log(`[Rewind] Captured snapshot ${hash} for ${cwd}`)
-    return hash
+    return stdout.trim() || null
   } catch (err) {
     console.error('[Rewind] Failed to capture snapshot:', err)
     return null
@@ -226,201 +144,10 @@ export async function capture(cwd: string): Promise<string | null> {
 }
 
 /**
- * Project-relative paths that differ between two trees.
- *
- * Both endpoints are frozen git objects, so the answer was fixed the moment the
- * second tree was written and can never pick up later edits. That is what makes
- * per-chat attribution possible: diffing a tree against the live worktree
- * instead would sweep in everything every other chat did since.
- *
- * Takes no lock — it only reads immutable objects, touching neither the index
- * nor the worktree, so it is safe to call while a caller holds the repo mutex.
- */
-export async function filesBetweenTrees(cwd: string, from: string, to: string): Promise<string[]> {
-  const gd = gitdir(cwd)
-  const { stdout } = await exec(
-    'git',
-    ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd,
-     'diff', '--no-ext-diff', '--no-renames', '--name-only', from, to],
-    { cwd }
-  ).catch(() => ({ stdout: '' }))
-  return stdout.trim().split('\n').filter(Boolean)
-}
-
-/**
- * Blob hash a path has inside a tree, or null when the tree has no such path.
- * Lock-free for the same reason as {@link filesBetweenTrees}.
- */
-export async function blobInTree(cwd: string, tree: string, file: string): Promise<string | null> {
-  const gd = gitdir(cwd)
-  const { stdout } = await exec(
-    'git',
-    ['-c', 'core.quotepath=false', '--git-dir', gd, 'ls-tree', tree, '--', file],
-    { cwd }
-  ).catch(() => ({ stdout: '' }))
-  // `<mode> <type> <hash>\t<path>`
-  const parts = stdout.trim().split(/\s+/)
-  return parts.length >= 3 && parts[2] ? parts[2] : null
-}
-
-/**
- * Blob hash the file's current worktree content hashes to, or null when it is
- * gone. Comparable to {@link blobInTree} because the sidecar repo pins
- * `core.autocrlf=false`, so neither side applies line-ending conversion.
- */
-export async function blobInWorktree(cwd: string, file: string): Promise<string | null> {
-  const gd = gitdir(cwd)
-  return exec(
-    'git',
-    ['-c', 'core.autocrlf=false', '--git-dir', gd, '--work-tree', cwd, 'hash-object', '--', file],
-    { cwd }
-  )
-    .then((r) => r.stdout.trim() || null)
-    .catch(() => null)
-}
-
-/**
- * Revert files to their state at the given snapshot.
- *
- * Per-file strategy (preserved from snapshot/index.ts:93-123):
- * - `git checkout <tree> -- <file>`
- * - If checkout fails: check `git ls-tree` to see if the file existed in that tree
- *   - If it didn't exist → delete the file (it was newly created)
- *   - If it existed but checkout failed → keep it (log warning)
- *
- * Which files are touched depends on {@link RevertOptions.plan}: with a plan,
- * only its entries (each restored from its own tree); without one, every path
- * that differs between `snapshotId` and the live worktree — the legacy
- * behaviour, which cannot tell this chat's edits from another chat's.
- */
-export async function revert(
-  cwd: string,
-  snapshotId: string,
-  options?: RevertOptions,
-): Promise<RevertResult> {
-  const gd = gitdir(cwd)
-  const release = await mutex.acquire(gd)
-  try {
-    // Stage current state so diff includes untracked files
-    await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'add', '.'], { cwd })
-
-    // Create backup snapshot of current state (enables undo-rewind)
-    let backupSnapshotId: string | undefined
-    try {
-      const { stdout } = await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'write-tree'], { cwd })
-      backupSnapshotId = stdout.trim()
-      if (backupSnapshotId) {
-        console.log(`[Rewind] Created backup snapshot ${backupSnapshotId.slice(0, 8)} before revert`)
-      }
-    } catch (err) {
-      console.warn('[Rewind] Failed to create backup snapshot:', err)
-    }
-
-    // Each candidate carries the tree its content is restored from: with a plan
-    // that is the turn where this chat first touched the file, otherwise the
-    // single snapshot being rewound to.
-    let entries: [string, string][]
-    if (options?.plan) {
-      entries = [...options.plan]
-    } else {
-      const { stdout: diffOutput } = await exec(
-        'git',
-        ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd, '--work-tree', cwd,
-         'diff', '--no-ext-diff', '--name-only', snapshotId, '--', '.'],
-        { cwd }
-      ).catch(() => ({ stdout: '' }))
-      entries = diffOutput.trim().split('\n').filter(Boolean).map((file) => [file, snapshotId])
-    }
-
-    // Leave alone anything that changed after this chat last wrote it — that
-    // content belongs to whoever wrote it, and reverting would drop it silently.
-    const skipped: SkippedFile[] = []
-    if (options?.verifyAgainst && !options.force) {
-      const safe: [string, string][] = []
-      for (const [file, tree] of entries) {
-        const witness = options.verifyAgainst.get(file)
-        if (!witness) {
-          safe.push([file, tree])
-          continue
-        }
-        const [expected, actual] = await Promise.all([
-          blobInTree(cwd, witness, file),
-          blobInWorktree(cwd, file),
-        ])
-        if (expected === actual) safe.push([file, tree])
-        else skipped.push({ path: file, reason: 'modified-by-others' })
-      }
-      entries = safe
-    }
-
-    if (entries.length === 0) {
-      return { success: true, filesChanged: [], skipped, backupSnapshotId }
-    }
-
-    const reverted = new Set<string>()
-
-    // Core revert logic — preserved from snapshot/index.ts:93-123
-    for (const [relativePath, tree] of entries) {
-      const absolutePath = path.join(cwd, relativePath)
-      if (reverted.has(absolutePath)) continue
-
-      console.log(`[Rewind] Reverting: ${relativePath} to ${tree.slice(0, 8)}`)
-
-      try {
-        await exec(
-          'git',
-          ['--git-dir', gd, '--work-tree', cwd, 'checkout', tree, '--', relativePath],
-          { cwd }
-        )
-      } catch {
-        // Checkout failed — check if file existed in snapshot
-        try {
-          const { stdout: lsOutput } = await exec(
-            'git',
-            ['--git-dir', gd, '--work-tree', cwd, 'ls-tree', tree, '--', relativePath],
-            { cwd }
-          )
-          if (lsOutput.trim()) {
-            // File existed in snapshot but checkout failed — keep it
-            console.warn(`[Rewind] File existed in snapshot but checkout failed, keeping: ${relativePath}`)
-          } else {
-            // File did NOT exist in snapshot → delete it
-            console.log(`[Rewind] File did not exist in snapshot, deleting: ${relativePath}`)
-            await fs.unlink(absolutePath).catch(() => {})
-          }
-        } catch {
-          // ls-tree also failed — file didn't exist, delete
-          console.log(`[Rewind] File did not exist in snapshot, deleting: ${relativePath}`)
-          await fs.unlink(absolutePath).catch(() => {})
-        }
-      }
-
-      reverted.add(absolutePath)
-    }
-
-    console.log(
-      `[Rewind] Reverted ${reverted.size} file(s)${skipped.length ? `, skipped ${skipped.length} changed by others` : ''}`
-    )
-    // The worktree no longer matches any tree we know: a plan restores files
-    // from several trees, and skipped files keep their current content.
-    lastTreeHashCache.delete(gd)
-    return { success: true, filesChanged: [...reverted], skipped, backupSnapshotId }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Revert failed'
-    console.error('[Rewind] Revert failed:', err)
-    return { success: false, filesChanged: [], skipped: [], error: message }
-  } finally {
-    release()
-  }
-}
-
-/**
  * Restore only the given paths from a snapshot; a path the snapshot does not
  * contain is deleted, since it did not exist when the snapshot was taken.
  *
- * This is the undo counterpart to a planned {@link revert}: it puts back
- * exactly what that revert touched, leaving every other chat's edits — made
- * before or since — untouched. Prefer it over {@link restore}, which rewrites
+ * It leaves every file not named alone. Prefer it over {@link restore}, which rewrites
  * the whole worktree.
  */
 export async function restoreFiles(cwd: string, snapshotId: string, files: readonly string[]): Promise<void> {
@@ -439,7 +166,6 @@ export async function restoreFiles(cwd: string, snapshotId: string, files: reado
         await fs.unlink(path.join(cwd, relativePath)).catch(() => {})
       }
     }
-    lastTreeHashCache.delete(gd)
     console.log(`[Rewind] Restored ${files.length} file(s) from ${snapshotId.slice(0, 8)}`)
   } catch (err) {
     console.error('[Rewind] Selective restore failed:', err)
@@ -461,90 +187,9 @@ export async function restore(cwd: string, snapshotId: string): Promise<void> {
   try {
     await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'read-tree', snapshotId], { cwd })
     await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'checkout-index', '-a', '-f'], { cwd })
-    lastTreeHashCache.set(gd, snapshotId)
     console.log(`[Rewind] Full restore to ${snapshotId.slice(0, 8)}`)
   } catch (err) {
     console.error('[Rewind] Full restore failed:', err)
-  } finally {
-    release()
-  }
-}
-
-/**
- * Get file change statistics between snapshot and current state.
- */
-export async function diff(cwd: string, snapshotId: string): Promise<FileDiff[]> {
-  const gd = gitdir(cwd)
-  if (!(await hasRepo(gd))) return []
-  const release = await mutex.acquire(gd)
-  try {
-    await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'add', '.'], { cwd })
-    // Invalidate cache: git add updated the index, so status-based fast path would be stale
-    lastTreeHashCache.delete(gd)
-
-    const { stdout } = await exec(
-      'git',
-      ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd, '--work-tree', cwd,
-       'diff', '--no-ext-diff', '--no-renames', '--numstat', snapshotId, '--', '.'],
-      { cwd }
-    ).catch(() => ({ stdout: '' }))
-
-    return stdout
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [additions, deletions, file] = line.split('\t')
-        return {
-          file,
-          additions: additions === '-' ? 0 : parseInt(additions, 10),
-          deletions: deletions === '-' ? 0 : parseInt(deletions, 10),
-        }
-      })
-  } finally {
-    release()
-  }
-}
-
-/**
- * Per-file changes between a snapshot and the current worktree, with status and
- * line counts. Used by the per-turn diff card and the review panel's file list.
- */
-export async function changedFiles(cwd: string, snapshotId: string): Promise<TurnFileChange[]> {
-  const gd = gitdir(cwd)
-  if (!(await hasRepo(gd))) return []
-  const release = await mutex.acquire(gd)
-  try {
-    // Stage so untracked (new) files show up in `git diff <snapshot>`.
-    await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'add', '.'], { cwd })
-    lastTreeHashCache.delete(gd)
-
-    const runDiff = (mode: string) =>
-      exec('git', ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd, '--work-tree', cwd,
-        'diff', '--no-ext-diff', '--no-renames', mode, snapshotId, '--', '.'], { cwd })
-        .then((r) => r.stdout)
-        .catch(() => '')
-    const [numstat, nameStatus] = await Promise.all([runDiff('--numstat'), runDiff('--name-status')])
-
-    const statusByPath = new Map<string, string>()
-    for (const line of nameStatus.trim().split('\n').filter(Boolean)) {
-      const [status, file] = line.split('\t')
-      if (file) statusByPath.set(file, status.charAt(0))
-    }
-
-    return numstat
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [additions, deletions, file] = line.split('\t')
-        return {
-          path: file,
-          status: statusByPath.get(file) ?? 'M',
-          additions: additions === '-' ? 0 : parseInt(additions, 10),
-          deletions: deletions === '-' ? 0 : parseInt(deletions, 10),
-        }
-      })
   } finally {
     release()
   }
@@ -597,51 +242,6 @@ export interface TurnFileDiff {
   path: string
   status: string
   diff: string
-}
-
-/**
- * All per-file unified diffs for a snapshot → current worktree, in one shot.
- * Stages once (so new files diff correctly), then diffs each changed file
- * read-only and concurrently — so the review panel fetches a whole turn's diff
- * with a single request instead of one-per-file (which serialized on the repo
- * mutex and flooded the server).
- */
-export async function turnFileDiffs(cwd: string, snapshotId: string): Promise<TurnFileDiff[]> {
-  const gd = gitdir(cwd)
-  if (!(await hasRepo(gd))) return []
-  const release = await mutex.acquire(gd)
-  try {
-    await exec('git', ['--git-dir', gd, '--work-tree', cwd, 'add', '.'], { cwd })
-    lastTreeHashCache.delete(gd)
-
-    const { stdout: nameStatus } = await exec('git',
-      ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd, '--work-tree', cwd,
-       'diff', '--no-ext-diff', '--no-renames', '--name-status', snapshotId, '--', '.'], { cwd }
-    ).catch(() => ({ stdout: '' }))
-
-    const entries = nameStatus
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [status, path] = line.split('\t')
-        return { path, status: (status ?? 'M').charAt(0) }
-      })
-      .filter((e) => e.path)
-
-    // Reads are safe to run concurrently once the index is staged.
-    return Promise.all(
-      entries.map(async (e) => {
-        const { stdout } = await exec('git',
-          ['-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '--git-dir', gd, '--work-tree', cwd,
-           'diff', '--no-ext-diff', '--no-renames', snapshotId, '--', e.path], { cwd }
-        ).catch(() => ({ stdout: '' }))
-        return { path: e.path, status: e.status, diff: stdout }
-      }),
-    )
-  } finally {
-    release()
-  }
 }
 
 /**
@@ -701,7 +301,6 @@ export async function removeRepo(cwd: string): Promise<void> {
   const release = await mutex.acquire(gd)
   try {
     await fs.rm(gd, { recursive: true, force: true })
-    lastTreeHashCache.delete(gd)
     console.log(`[Rewind] Removed snapshot repo for ${cwd}`)
   } catch (err) {
     console.warn('[Rewind] Failed to remove snapshot repo:', err)
@@ -759,7 +358,6 @@ export async function sweepOrphans(
       const lastUsed = await repoLastUsed(repoPath)
       if (now - lastUsed < maxAgeMs) continue // unmatched but recently active — keep
       await fs.rm(repoPath, { recursive: true, force: true })
-      lastTreeHashCache.delete(repoPath)
       removed++
     } catch {
       // skip this repo on error, continue sweeping the rest
@@ -786,6 +384,11 @@ function checkpointRef(chatId: number, messageUid: string, kind: SnapshotKind = 
   return kind === 'start'
     ? `refs/checkpoints/${chatId}/${token}`
     : `refs/checkpoints/${chatId}/${token}-end`
+}
+
+/** Pins the file versions recorded for a turn (see change-journal.ts). */
+export function changesRef(chatId: number, messageUid: string): string {
+  return `${checkpointRef(chatId, messageUid)}-changes`
 }
 
 /** Which end of a turn's diff interval a snapshot pins. */
@@ -823,6 +426,7 @@ export async function releaseSnapshots(cwd: string, chatId: number, messageUids:
     for (const uid of messageUids) {
       await exec('git', ['--git-dir', gd, 'update-ref', '-d', checkpointRef(chatId, uid, 'start')]).catch(() => {})
       await exec('git', ['--git-dir', gd, 'update-ref', '-d', checkpointRef(chatId, uid, 'end')]).catch(() => {})
+      await exec('git', ['--git-dir', gd, 'update-ref', '-d', changesRef(chatId, uid)]).catch(() => {})
     }
   } finally {
     release()

@@ -1,43 +1,31 @@
-import { SessionAlreadyLoadedError, SessionAlreadyLoadingError, type Harness, type HarnessSession, type McpServerConfig, type SessionConfig } from 'operon-agents'
+import { SessionAlreadyLoadedError, SessionAlreadyLoadingError, type Harness, type HarnessSession, type SessionConfig } from 'operon-agents'
 import type { SessionBindings } from 'operon-agents/advanced'
 import { observeSession } from './passive-observer.js'
 
-export type SessionPermissionConfig = NonNullable<SessionConfig['permission']>
-export type SessionLimitsConfig = NonNullable<SessionConfig['limits']>
-
-/** What a workspace contributes to a session's setup: its private MCP servers, permission policy and limits. */
-export interface WorkspaceSessionSetup {
-  readonly servers: Record<string, McpServerConfig>
-  readonly permission: SessionPermissionConfig
-  readonly limits: SessionLimitsConfig
-}
-
 /**
- * The `SessionConfig` a workspace setup describes.
- *
- * `mcp.servers` holds only the session's OWN servers (the conversation-scoped ones the host
- * injects). The workspace `mcp.json` servers and the plugins' are added by the harness's
- * `sessionCapabilities` factory on every open, borrowed from the project's shared pool, so they
- * are never frozen into a session's stored setup (nor their secrets written next to it).
+ * What the host configures a chat's session with, stored with it. MCP servers are not part of it:
+ * the harness's `sessionCapabilities` adds the workspace's, the plugins' and the conversation's own
+ * on every open, so no port or secret is frozen into a stored setup.
  *
  * `permission.mode` is deliberately left out: a create sets it right after with
  * `setPermissionMode`, and on a restore an explicit mode would beat the one the session last ran in.
  */
-export function workspaceSessionConfig(setup: WorkspaceSessionSetup, instructions?: string): SessionConfig {
+export function hostSessionConfig(appendSystemPrompt?: string, disabledTools?: readonly string[]): SessionConfig {
   return {
-    mcp: { servers: setup.servers },
-    permission: setup.permission,
-    ...(Object.keys(setup.limits).length > 0 ? { limits: setup.limits } : {}),
-    ...(instructions?.trim() ? { appendSystemPrompt: instructions.trim() } : {}),
+    // Start without implicit tool exemptions. The mode picker sets permissions per session.
+    permission: { rules: [] },
+    // An empty one is a choice too: it keeps the harness default out.
+    ...(appendSystemPrompt !== undefined ? { appendSystemPrompt } : {}),
+    ...(disabledTools?.length ? { disabledTools: [...disabledTools] } : {}),
   }
 }
 
 // All provider instances share restoration for the same harness/id.
 const restoring = new WeakMap<Harness, Map<string, Promise<HarnessSession>>>()
 
-/** What a restore is opened with: the configuration, and the host's own tools it was created with, if any. */
+/** What a restore is opened with: the live objects, and a configuration to replace the stored one with, if any. */
 export interface RestoreSetup {
-  readonly config: SessionConfig
+  readonly replaceConfig?: SessionConfig
   readonly bindings?: SessionBindings
 }
 
@@ -47,7 +35,7 @@ export interface RestoreSetup {
  * The harness joins concurrent BARE restores itself, but one given options refuses a session that
  * is loaded or still loading (`SessionAlreadyLoaded/LoadingError`) rather than apply them to it. A
  * peer delivery can be restoring the same session through `host.resumeSession(id)` at that moment;
- * joining that load is right, since the harness's `resolveSession` gives it the same setup.
+ * joining that load is right, since the harness's `resolveBindings` gives it the same live objects.
  */
 export function resumeRuntimeSession(
   harness: Harness,
@@ -60,15 +48,15 @@ export function resumeRuntimeSession(
   if (pending) return pending
 
   const task = Promise.resolve().then(async () => {
-    const loaded = harness.getSession(id)
+    const loaded = harness.sessions.get(id)
     if (loaded) return loaded
-    const { config, bindings } = await prepareSetup()
+    const setup = await prepareSetup()
     let session: HarnessSession
     try {
-      session = await harness.resumeSession(id, { config, ...(bindings ? { bindings } : {}) })
+      session = await harness.sessions.resume(id, setup)
     } catch (error) {
       if (!(error instanceof SessionAlreadyLoadedError || error instanceof SessionAlreadyLoadingError)) throw error
-      return harness.resumeSession(id)
+      return harness.sessions.resume(id)
     }
     try {
       observeSession(session, { notifyOnTurnEnd: true })

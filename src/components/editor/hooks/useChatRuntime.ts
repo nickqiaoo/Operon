@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type UIMessage } from 'ai'
 import { useChat } from '@ai-sdk/react'
 import { useChatApi, useChatTransport } from '@/lib/chat-api-context'
+import { MOBILE_REFRESH_AFTER_MS, onAppForeground } from '@/lib/app-foreground'
 import { subscribeChatTurnStatus, type ChatTurnStatus } from '@/lib/chat-status-events'
 import { normalizeOutboundMessagePaths } from '../utils/chatMetadata'
 import { mergeServerTail, TAIL_SYNC_SIZE } from '../utils/merge-server-tail'
@@ -95,6 +96,7 @@ const withoutStaleCopy = (messages: UIMessage[], messageId: string): UIMessage[]
 
 export function useChatRuntime({
   chatId,
+  refreshOnForeground = false,
   isSubAgent,
   dbChatId,
   providerId,
@@ -117,6 +119,7 @@ export function useChatRuntime({
   setTabChatId,
 }: {
   chatId: string
+  refreshOnForeground?: boolean
   isSubAgent?: boolean
   dbChatId?: number
   providerId?: string
@@ -378,8 +381,8 @@ export function useChatRuntime({
         heldTurnRef.current = null
       }
     },
-    onFinish: ({ isDisconnect }) => {
-      trackTurnFinished(isDisconnect ? 'disconnected' : 'completed')
+    onFinish: ({ isDisconnect, isAbort }) => {
+      trackTurnFinished(isDisconnect || isAbort ? 'disconnected' : 'completed')
       if (isDisconnect) {
         lostTurnRef.current = true
         heldTurnRef.current = null
@@ -450,23 +453,27 @@ export function useChatRuntime({
   // resume. The SDK replaces the reply it already shows (same message id); a
   // 204 means the turn is over and history has the reply.
 
-  const reloadHistoryFromServer = useCallback(async () => {
+  const reloadHistoryFromServer = useCallback(async (isCurrent: (current: UIMessage[]) => boolean) => {
     const id = dbChatIdRef.current
     if (id === undefined) return
     try {
       const result = await api.chatHistoryGet(id, { limit: TAIL_SYNC_SIZE })
       const normalized = await normalizeHistoryMessages(result?.messages ?? [], api)
+      if (dbChatIdRef.current !== id) return
       // Merged rather than assigned: this runs on every reconnect, and reconnects
       // are routine on mobile (backgrounding, screen lock, network switches).
       // Assigning the page dropped whatever older messages the user had scrolled
       // up to load, which read as the app silently losing history.
-      setMessages((current) => mergeServerTail(current, normalized))
+      setMessages((current) => isCurrent(current) ? mergeServerTail(current, normalized) : current)
     } catch (err) {
       console.error('[chat-turn] history refresh failed:', err)
     }
-  }, [setMessages]) // dbChatIdRef is a stable ref
+  }, [api, setMessages])
 
   const attachingRef = useRef(false)
+  // The SDK goes briefly idle between detaching the old reader and receiving
+  // the new one. Keep the composer in its running state across that gap.
+  const [replacingStream, setReplacingStream] = useState(false)
   /** Bumped per attach, so a superseded one cannot clear the flag of the one that replaced it. */
   const attachGenerationRef = useRef(0)
   /**
@@ -478,21 +485,26 @@ export function useChatRuntime({
   const attach = useCallback(async ({ refreshHistory, force = false }: { refreshHistory: boolean; force?: boolean }) => {
     if ((attachingRef.current && !force) || dbChatIdRef.current === undefined) return
     const generation = ++attachGenerationRef.current
+    const isCurrent = () => generation === attachGenerationRef.current
     attachingRef.current = true
     lostTurnRef.current = false
     emptyAttachRef.current = false
     try {
-      if (refreshHistory) await reloadHistoryFromServer()
+      if (refreshHistory) await reloadHistoryFromServer(isCurrent)
+      if (!isCurrent()) return
       await resumeStream()
-      if (generation !== attachGenerationRef.current) return
+      if (!isCurrent()) return
       // Nothing running: the turn ended while we were away, and its reply is saved.
-      if (emptyAttachRef.current && !refreshHistory) await reloadHistoryFromServer()
+      if (emptyAttachRef.current && !refreshHistory) await reloadHistoryFromServer(isCurrent)
     } catch (err) {
       console.error('[chat-turn] attach failed:', err)
     } finally {
-      if (generation === attachGenerationRef.current) attachingRef.current = false
+      if (isCurrent()) {
+        attachingRef.current = false
+        setReplacingStream(false)
+      }
     }
-    if (generation !== attachGenerationRef.current) return
+    if (!isCurrent()) return
     // The node may have moved on while we attached (a newer turn started).
     reconcileRef.current()
   }, [resumeStream, reloadHistoryFromServer]) // refs are stable
@@ -608,8 +620,7 @@ export function useChatRuntime({
   // an attempt that started just before the app was suspended cleared it, and
   // that attempt may never settle. Forcing replaces it.
   useEffect(() => {
-    const onWake = () => {
-      if (unreachable()) return
+    const resumeDropped = () => {
       const dropped = statusRef.current === 'error' && networkDroppedRef.current
       if (!lostTurnRef.current && !dropped) return
       resumeAttemptsRef.current = 0
@@ -618,15 +629,43 @@ export function useChatRuntime({
       if (statusRef.current === 'error') void attach({ refreshHistory: false, force: true })
       else reconcileRef.current()
     }
+    const onWake = () => {
+      if (!unreachable()) resumeDropped()
+    }
+    let readVersion = 0
+    const onReturn = (awayMs: number) => {
+      // Native activation may precede the WebView's visibility update.
+      if (lostTurnRef.current || networkDroppedRef.current) return resumeDropped()
+      if (awayMs < MOBILE_REFRESH_AFTER_MS || !historyReadyRef.current || !dbChatId || turnSettling) return
+      if (statusRef.current === 'streaming') {
+        // A suspended WebView can keep a dead stream looking live indefinitely.
+        // Detach only the SDK reader. The node keeps running until an explicit Stop.
+        setReplacingStream(true)
+        void rawStop()
+        void attach({ refreshHistory: false, force: true })
+        return
+      }
+      if (statusRef.current !== 'ready' || attachingRef.current) return
+      // A peer can start AND finish a turn while we are away, so the fresh
+      // status snapshot will still say idle. Never overwrite a newer send.
+      const request = ++readVersion
+      const generation = attachGenerationRef.current
+      const last = messagesRef.current.at(-1)
+      void reloadHistoryFromServer(current => request === readVersion && generation === attachGenerationRef.current &&
+        statusRef.current === 'ready' && current.at(-1) === last)
+    }
+    const unsubscribe = refreshOnForeground ? onAppForeground(onReturn) : undefined
     window.addEventListener('online', onWake)
     if (__APP_NATIVE__) window.addEventListener('operon:network-change', onWake)
-    document.addEventListener('visibilitychange', onWake)
+    if (!refreshOnForeground) document.addEventListener('visibilitychange', onWake)
     return () => {
+      readVersion++
+      unsubscribe?.()
       window.removeEventListener('online', onWake)
       if (__APP_NATIVE__) window.removeEventListener('operon:network-change', onWake)
-      document.removeEventListener('visibilitychange', onWake)
+      if (!refreshOnForeground) document.removeEventListener('visibilitychange', onWake)
     }
-  }, [attach])
+  }, [attach, dbChatId, rawStop, refreshOnForeground, reloadHistoryFromServer, turnSettling])
 
   /** A network drop we are still trying to recover from. */
   const reconnecting = networkDropped && reconnectGaveUpOn !== chatError
@@ -661,7 +700,7 @@ export function useChatRuntime({
     void attach({ refreshHistory: false, force: true })
   }, [attach])
 
-  const isGenerating = status === 'submitted' || status === 'streaming'
+  const isGenerating = replacingStream || status === 'submitted' || status === 'streaming'
   const lastMessage = messages[messages.length - 1]
   const hasStepStarted = status === 'streaming' &&
     lastMessage?.role === 'assistant' &&

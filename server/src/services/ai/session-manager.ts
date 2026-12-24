@@ -13,6 +13,7 @@ import type {
 import { sessionCliPath } from '../cli-path-config.js'
 import { wslMcpServers } from './wsl-mcp.js'
 import type { HostSessionOptions } from './session-options.js'
+import { ChangeJournal } from '../rewind/index.js'
 
 export interface ActiveRequest {
   requestId: string
@@ -80,7 +81,7 @@ const buildStructuralKey = (params: HostSessionOptions): string =>
     env: params.env ?? {},
     // Model, mode, effort and service tier go through `set`, not this key.
     // Claude applies live SDK controls; Codex includes them in `turn/start`.
-    // MCP config is a session capability. In particular, operonrepl contains the
+    // MCP config is a session capability. In particular, operon_cua_repl contains the
     // conversation id in its URL; reusing a session with a different map would
     // silently leave the agent connected to the wrong persistent kernel.
     mcpServers: params.mcpServers ?? {},
@@ -163,7 +164,7 @@ export class SessionManager {
 
   /**
    * Let the embedding host resolve permission requests that originate outside a
-   * provider stream (for example Browser Use inside the shared operonrepl MCP).
+   * provider stream (for example Browser Use inside the shared operon_cua_repl MCP).
    */
   setExternalPermissionResolver(
     resolver: (chatId: number, approvalId: string, decision: PermissionDecision) => boolean,
@@ -320,7 +321,15 @@ export class SessionManager {
     }
   }
 
+  /** The chat whose live session has this provider-native id. */
+  findChat(providerId: string, nativeId: string): number | undefined {
+    for (const [chatId, session] of this.sessions) {
+      if (session.providerId === providerId && session.runtime.id === nativeId) return chatId
+    }
+  }
+
   resolvePermission(chatId: number, approvalId: string, decision: PermissionDecision): boolean {
+    ChangeJournal.approvalAnswered(chatId, approvalId, decision.type !== 'deny')
     if (this.externalPermissionResolver?.(chatId, approvalId, decision)) return true
     const session = this.sessions.get(chatId)
     if (!session) {

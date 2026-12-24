@@ -15,7 +15,7 @@ import { CoordinatorError } from '../../storage/coordinators.js'
 export const MEMORY_TYPES = ['user', 'feedback', 'project', 'reference'] as const
 export type MemoryType = (typeof MEMORY_TYPES)[number]
 export type MemoryFile = `${MemoryType}_${string}`
-type FileName = 'memory' | 'soul' | 'heartbeat' | MemoryFile
+type FileName = 'memory' | 'soul' | 'heartbeat' | 'rules' | MemoryFile
 
 export const isMemoryFile = (name: string): name is MemoryFile => MEMORY_FILE_NAME.test(name)
 

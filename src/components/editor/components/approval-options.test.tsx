@@ -28,7 +28,7 @@ describe('approval-options helpers', () => {
       { type: APPROVAL_OPTIONS_PART, id: 'ap-1', data: { approvalId: 'ap-1', options: claudeOptions } },
     ];
     const map = approvalOptionsOf(parts);
-    expect(map.get('ap-1')).toEqual(claudeOptions);
+    expect(map.get('ap-1')?.options).toEqual(claudeOptions);
     expect(map.get('missing')).toBeUndefined();
   });
 
@@ -71,7 +71,7 @@ describe('CompactToolCall approval rendering', () => {
       },
       { id: 'reject', tone: 'reject' },
     ];
-    const byId = new Map<string, ApprovalOption[]>([['ap-1', options]]);
+    const byId = new Map([['ap-1', { options }]]);
     const toolPart = {
       type: 'dynamic-tool',
       toolName: 'Bash',

@@ -33,7 +33,7 @@ import { createConnection } from "node:net";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CuaDaemonTransport, type CuaToolResult } from "./computer/cua/daemon.ts";
+import { CuaDaemonTransport, cuaSessionLabel, type CuaToolResult } from "./computer/cua/daemon.ts";
 
 export interface CuaDriverServiceOptions {
   binaryPath?: string;
@@ -124,6 +124,11 @@ export class CuaDriverService {
 
   get running(): boolean {
     return this.proc != null && this.proc.exitCode == null;
+  }
+
+  /** The daemon's process, which is also what its input events name as their source. */
+  get pid(): number | undefined {
+    return this.running ? this.proc?.pid : undefined;
   }
 
   async isReady(timeoutMs = 250): Promise<boolean> {
@@ -283,10 +288,19 @@ export class CuaDriverService {
   }
 
   /**
+   * End the driver session of one conversation, because its turn is over: its
+   * agent cursor goes away now rather than after five idle minutes. The next
+   * call of the conversation starts it again. Does nothing without a daemon.
+   */
+  async endSession(sessionId: string): Promise<void> {
+    if (!this.running) return;
+    await this.callOnce("end_session", { session: cuaSessionLabel(sessionId) }, 5_000);
+  }
+
+  /**
    * Replace the daemon with a fresh process on the same socket path, which is
    * what kernels have baked into their env. Their transports see the connection
-   * close and reconnect on the next call; sessions bound to the old connection
-   * are reaped with it.
+   * close and reconnect on the next call.
    */
   async restart(timeoutMs?: number): Promise<void> {
     await this.stop();

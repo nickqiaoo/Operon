@@ -43,7 +43,7 @@ function RuleSection({
                     <p className="mt-1 text-xs text-muted-foreground">{description}</p>
                 </div>
                 <Select value={mode} onValueChange={(value) => onMode(resource, value === "never_ask" ? "never_ask" : "ask")} disabled={busy}>
-                    <SelectTrigger size="sm" aria-label={`${title} default permission`} className="min-w-44 bg-background/70">
+                    <SelectTrigger size="sm" aria-label={`${title} default permission`} className="min-w-44">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -60,7 +60,7 @@ function RuleSection({
                     onChange={(event) => setOrigin(event.target.value)}
                     placeholder="https://example.com"
                     aria-label={`${title} site URL`}
-                    className="min-w-48 flex-1 bg-background/70"
+                    className="h-8 min-w-48 flex-1"
                 />
                 <Button size="sm" variant="outline" className="h-9 gap-1.5 border-border/50" disabled={busy || !origin.trim()} onClick={() => void addRule("allow")}>
                     <Plus className="size-3.5" /> Allow
@@ -171,7 +171,7 @@ export function BrowserPermissionsSettings() {
                             <p className="mt-1 text-xs text-muted-foreground">Choose whether agents ask before reading your Chrome history.</p>
                         </div>
                         <Select value={data.modes.history} disabled={busy} onValueChange={(value) => { void mutate(() => api.browserUseSetMode("history", value === "never_ask" ? "never_ask" : "ask")) }}>
-                            <SelectTrigger size="sm" aria-label="Browsing history permission" className="min-w-44 bg-background/70"><SelectValue /></SelectTrigger>
+                            <SelectTrigger size="sm" aria-label="Browsing history permission" className="min-w-44"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="ask">Ask when needed</SelectItem>
                                 <SelectItem value="never_ask">Allow without asking</SelectItem>

@@ -20,6 +20,7 @@ import { MobileHeader, MobileHeaderContext, useFloatingHeaderOffset, useMobileCo
 import { MobileSpecChatsList, type MobileSpecChatTarget } from './MobileSpecChatsList'
 import { MobileSheet } from './MobileSheet'
 import { MobileDiffBrowser } from './MobileDiffBrowser'
+import { NativeSelect } from '@/components/ui/native-select'
 
 type Section = 'Overview' | 'Discussion' | 'Sessions' | 'Changes'
 type OpenChat = { tabId: string; chatId: number; providerId?: string }
@@ -164,9 +165,9 @@ function MobileSpecChanges({ workspaces, contentBottom, header }: { workspaces: 
   }, [workspace?.worktreePath])
   if (!workspace) return <p className="p-6 text-sm text-muted-foreground">The workspaces for this Spec have been removed. Conversations and review documents remain available.</p>
   const loaded = result?.path === workspace.worktreePath ? result : null
-  const picker = <select aria-label="Spec workspace" className="m-3 min-h-11 min-w-0 rounded-lg bg-muted/30 px-3 text-sm" value={workspace.id} onChange={(event) => setSelectedId(Number(event.target.value))}>
+  const picker = <NativeSelect aria-label="Spec workspace" className="m-3 h-11 text-base" value={workspace.id} onChange={(event) => setSelectedId(Number(event.target.value))}>
     {workspaces.map((item) => <option key={item.id} value={item.id}>{item.branchName}</option>)}
-  </select>
+  </NativeSelect>
   return <div className="flex min-h-0 flex-1 flex-col">
     {!header && picker}
     <MobileDiffBrowser

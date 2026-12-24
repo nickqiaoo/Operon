@@ -25,6 +25,8 @@ export interface Annotation {
    * unique per machine, so remote workspace 3 must not pick up local 3's items.
    */
   nodeId?: string
+  /** Creator comments are private to the chat that owns this draft. */
+  preview?: { chatId: number; appId: string; revision: string; missing?: boolean }
   /** Annotated element / region. */
   anchor: Anchor
   /** The user's comment text (may be empty for a design-only annotation). */
@@ -40,6 +42,10 @@ export interface Annotation {
 
 interface AnnotationsState {
   items: Annotation[]
+  /** Only the locations are needed to show the next revision's changes. */
+  sent: Pick<Annotation, "instanceId" | "anchor">[]
+  consume: (submitted: Annotation[]) => void
+  setMissing: (instanceId: string, ids: string[]) => void
   add: (annotation: Annotation) => void
   /** Replace an existing annotation in place (edit), or append if new. */
   upsert: (annotation: Annotation) => void
@@ -50,6 +56,23 @@ interface AnnotationsState {
 
 export const useAnnotationsStore = create<AnnotationsState>((set) => ({
   items: [],
+  sent: [],
+  consume: (submitted) => {
+    if (!submitted.length) return
+    set((s) => ({
+      items: s.items.filter((a) => !submitted.some((item) => item.id === a.id && item.comment === a.comment)),
+      sent: submitted.filter((a) => a.preview).map(({ instanceId, anchor }) => ({ instanceId, anchor })),
+    }))
+  },
+  setMissing: (instanceId, ids) => set((s) => {
+    let changed = false
+    const items = s.items.map((a) => {
+      if (!a.preview || a.instanceId !== instanceId || !!a.preview.missing === ids.includes(a.id)) return a
+      changed = true
+      return { ...a, preview: { ...a.preview, missing: ids.includes(a.id) } }
+    })
+    return changed ? { items } : s
+  }),
   add: (annotation) => set((s) => ({ items: [...s.items, annotation] })),
   upsert: (annotation) =>
     set((s) => {
@@ -74,6 +97,8 @@ export const annotationsForInstance = (
 export const annotationsForWorkspace = (
   items: Annotation[],
   workspaceId: ComposerScope,
-  nodeId?: string | null
+  nodeId?: string | null,
+  chatId?: number,
 ): Annotation[] =>
-  items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId))
+  items.filter((i) => i.workspaceId === workspaceId && sameNode(i.nodeId, nodeId)
+    && (!i.preview || i.preview.chatId === chatId))

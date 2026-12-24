@@ -10,6 +10,7 @@ import { useDraft } from "@/hooks/useDraft"
 import { settingsKeys, useEnvVars } from "@/lib/settings-queries"
 import { useRowKeys } from "@/hooks/useRowKeys"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
+import { Input } from "@/components/ui/input"
 
 export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void } = {}) {
     const api = useChatApi()
@@ -62,8 +63,6 @@ export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean
 
     if (envQuery.isLoadingError) return <LoadFailed retry={envQuery.refetch} />
 
-    const inputCn = 'min-w-0 flex-1 px-3 py-2 text-sm font-mono bg-background/80 rounded-xl border border-border/60 focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10 placeholder:text-muted-foreground/40'
-
     return (
         <SettingsSection
             title={<FormattedMessage id="channel.form.envVars" defaultMessage="Environment Variables" />}
@@ -77,21 +76,21 @@ export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean
                 <div className="space-y-2">
                     {vars.map((row, i) => (
                         <div key={rowKeys.keys[i]} className="flex items-center gap-2">
-                            <input
+                            <Input
                                 type="text"
                                 value={row.key}
                                 onChange={e => updateRow(i, 'key', e.target.value)}
                                 placeholder={intl.formatMessage({ id: 'channel.form.envKeyPlaceholder', defaultMessage: 'KEY' })}
-                                className={inputCn}
+                                className="h-8 flex-1 font-mono"
                                 spellCheck={false}
                             />
                             <span className="text-muted-foreground text-sm">=</span>
-                            <input
+                            <Input
                                 type="text"
                                 value={row.value}
                                 onChange={e => updateRow(i, 'value', e.target.value)}
                                 placeholder={intl.formatMessage({ id: 'channel.form.envValuePlaceholder', defaultMessage: 'value' })}
-                                className={inputCn}
+                                className="h-8 flex-1 font-mono"
                                 spellCheck={false}
                             />
                             <button

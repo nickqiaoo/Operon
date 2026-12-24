@@ -1,9 +1,6 @@
-import type { RuntimeForkSource } from '../../types.js'
+import type { RuntimeForkSource, RuntimeMcpServer } from '../../types.js'
 
-export type OpencodeMcpServerEntry =
-  | { type?: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
-  | { type: 'http'; url: string; headers?: Record<string, string> }
-  | { type: 'sse'; url: string; headers?: Record<string, string> }
+export type OpencodeMcpServerEntry = RuntimeMcpServer
 
 export interface OpencodeLogger {
   info: (message: string) => void

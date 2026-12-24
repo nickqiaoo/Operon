@@ -14,8 +14,12 @@ describe('builtinTool', () => {
       expect(spec?.icon).toBe(BotIcon);
       expect(spec?.label?.defaultMessage).toBe('Look up threads');
     }
-    expect(builtinTool('operonrepl__js')?.icon).toBe(BracesIcon);
-    expect(builtinTool('operonrepl_js')?.label?.defaultMessage).toBe('Run JavaScript');
+    expect(builtinTool('operon_cua_repl__js')?.icon).toBe(BracesIcon);
+    expect(builtinTool('operon_cua_repl_js')?.label?.defaultMessage).toBe('Run JavaScript');
+    // Conversations saved before the server was renamed.
+    expect(builtinTool('mcp__operonrepl__js')?.label?.defaultMessage).toBe('Run JavaScript');
+    // Codex's own Computer Use runs the same titled scripts.
+    expect(builtinTool('mcp__cua_repl__js')?.script).toBe(true);
   });
 
   it('keeps the server icon for a tool it does not list yet', () => {

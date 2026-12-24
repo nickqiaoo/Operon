@@ -8,15 +8,17 @@ vi.mock('../channel/agent-orchestrator.js', () => ({ maybeAutoDispatchTask: vi.f
 vi.mock('../ai/state.js', () => ({ getChatStorage: () => null }))
 vi.mock('../ai/providers.js', () => ({ getProviders: () => [] }))
 vi.mock('../spec/build-run.js', () => ({ isReviewedTicket: () => false }))
-vi.mock('../spec/spec-service.js', () => ({ SpecError: class extends Error {}, answerSpecQuestions: vi.fn(), startSpec: vi.fn() }))
-vi.mock('../spec/switch.js', () => ({ dismissSwitchProposal: vi.fn(), proposeSwitch: vi.fn(), switchSpecSeat: vi.fn() }))
-vi.mock('../spec/coordinator.js', () => ({}))
 
 import { TaskBoardService, type TaskBoardStorage } from './task-board-service.js'
 
 const taskCreate = vi.fn((input: { title: string }) => ({ id: 71, number: 8, title: input.title }))
+const cards: Record<number, object> = {
+  3: { id: 30, number: 3, parentTaskId: null, specStage: null, archivedAt: null },
+  4: { id: 40, number: 4, parentTaskId: 30, specStage: null, archivedAt: null },
+}
 const storage = {
   taskCreate,
+  taskGetByNumber: (_project: number, number: number) => cards[number] ?? null,
   getAgent: () => ({ id: 2, name: 'Workspace Assistant' }),
   listAgents: () => [
     { name: 'builder', provider: 'codex', model: 'gpt-5', hidden: false },
@@ -28,7 +30,7 @@ describe('the board from a chat', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('creates a plain task from a direct chat, with what the transcript card needs', () => {
-    const result = new TaskBoardService(storage, 5, 40).createTask({ title: ' Add divide ', description: 'Details', priority: 2 }, 2)
+    const result = new TaskBoardService(storage, 5).createTask({ title: ' Add divide ', description: 'Details', priority: 2 }, 2)
     expect(taskCreate).toHaveBeenCalledWith({
       projectId: 5, title: 'Add divide', description: 'Details', priority: 2, createdBy: 'agent', actorId: 2, actorName: 'Workspace Assistant',
     })
@@ -41,12 +43,21 @@ describe('the board from a chat', () => {
     expect(taskCreate).toHaveBeenCalledTimes(1)
   })
 
+  it('makes a sub-task that waits for others, by the numbers the chat knows', () => {
+    const board = new TaskBoardService(storage, 5)
+    board.createTask({ title: 'Page', parent: 3, blockedBy: [4] }, 2)
+    expect(taskCreate).toHaveBeenCalledWith(expect.objectContaining({ parentTaskId: 30, blockedBy: [40] }))
+    expect(board.createTask({ title: 'Deeper', parent: 4 }, 2).isError).toBe(true)
+    expect(() => board.createTask({ title: 'Lost', blockedBy: [9] }, 2)).toThrow('#9 not found')
+    expect(taskCreate).toHaveBeenCalledTimes(1)
+  })
+
   it('refuses an empty title', () => {
-    expect(new TaskBoardService(storage, 5, 40).createTask({ title: '  ' }, 2).isError).toBe(true)
+    expect(new TaskBoardService(storage, 5).createTask({ title: '  ' }, 2).isError).toBe(true)
     expect(taskCreate).not.toHaveBeenCalled()
   })
 
   it('lists only the agents a person could pick', () => {
-    expect(new TaskBoardService(storage, 5, 40).listAgents()).toBe('- @builder — codex, gpt-5')
+    expect(new TaskBoardService(storage, 5).listAgents()).toBe('- @builder — codex, gpt-5')
   })
 })

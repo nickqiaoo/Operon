@@ -147,7 +147,8 @@ export function observePendingInputPart(
     requestedAt: Date.now(),
     origin: options.origin,
     toolInput,
-    inputPreview: previewOf(toolInput),
+    // A script's own code says less than what it is asking to use.
+    inputPreview: req.subject?.message ?? previewOf(toolInput),
     ...(req.options?.length ? { options: req.options } : {}),
     userFacing: options.userFacing,
   }

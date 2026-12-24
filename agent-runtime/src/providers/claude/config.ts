@@ -2,7 +2,7 @@ import { parseWslPath, toWslPath } from '../../local-cli.js'
 import { sdkAllowedTools } from '../../utils/mcp-approval.js'
 import type { McpServerConfig, PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { RuntimeContext } from '../../context.js'
-import type { ProviderDescriptor, SessionOptions } from '../../types.js'
+import type { ProviderDescriptor, RuntimeMcpServers, SessionOptions } from '../../types.js'
 import type { ClaudeRuntimeSettings, ClaudeThinkingLevel } from './types.js'
 
 /** CLI alias: clear overrides / use account or org recommended model. */
@@ -57,6 +57,17 @@ export const CLAUDE_SLASH_COMMANDS: ProviderDescriptor['slashCommands'] = [
  */
 function buildSystemPromptAppend(instructions?: string): string | undefined {
   return instructions?.trim() || undefined
+}
+
+/** `alwaysLoad` also makes the CLI wait (5s at most) for the server before the first request. */
+export function toClaudeMcpServers(servers?: RuntimeMcpServers): Record<string, McpServerConfig> | undefined {
+  if (!servers) return undefined
+  return Object.fromEntries(
+    Object.entries(servers).map(([name, { alwaysLoadTools, ...server }]) => [
+      name,
+      alwaysLoadTools?.length ? { ...server, alwaysLoad: true } : server,
+    ]),
+  )
 }
 
 function resolvePermissionMode(modeId?: string): PermissionMode {
@@ -117,7 +128,7 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
     ...(params.coordinationOnly ? { coordinationOnly: true, ...(params.allowFileTools && { allowFileTools: true }) } : {}),
     allowedTools: sdkAllowedTools(params),
     disallowedTools: permissionMode === 'bypassPermissions' ? ['EnterPlanMode'] : [],
-    mcpServers: params.mcpServers as Record<string, McpServerConfig> | undefined,
+    mcpServers: toClaudeMcpServers(params.mcpServers),
     env,
     systemPrompt: systemPromptAppend
       ? {
@@ -127,5 +138,6 @@ export function buildClaudeRuntimeSettings(params: SessionOptions, ctx: RuntimeC
         }
       : undefined,
     extraArgs: { 'replay-user-messages': null },
+    toolHook: params.toolHook,
   }
 }

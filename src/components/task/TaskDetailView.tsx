@@ -1,7 +1,14 @@
-import { TaskAssigneeAvatar } from './TaskExecutionIndicator'
+import { codingAgentName } from '@/components/assistant/CodingAgentCard'
+import { TaskAssigneeAvatar, TaskExecutionIndicator } from './TaskExecutionIndicator'
+import { AssigneeOptions, agentOfChoice } from './AssigneeOptions'
+import { DispatchTaskDialog } from './DispatchTaskDialog'
+import { ProjectMark } from '@/components/coordinator/Identity'
+import { openTaskConversation } from '@/lib/task-conversation'
+import { useModelDisplayName } from '@/lib/provider-queries'
 import { useMemo, useState, useRef, useContext } from 'react'
 import {
   ArrowLeft,
+  ChevronRight,
   Ellipsis,
   Bot,
   ExternalLink,
@@ -33,6 +40,9 @@ import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { MobileHeader, useFloatingHeaderOffset, type MobileHeaderSpec } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { Button } from '@/components/ui/button'
+import { FIELD_SURFACE } from '@/components/ui/form-styles'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Select,
   SelectContent,
@@ -101,15 +111,6 @@ function TaskNavigation({ task, onBack, menu, actions }: {
 }
 
 /**
- * Shared inline-input look for the inline "create" fields (new label /
- * sub-task). A thin transparent border that only firms up on focus — no chunky
- * gray focus ring (per the project's light-border UI guideline).
- */
-const INLINE_INPUT =
-  'h-7 text-sm bg-muted/30 rounded-md px-2.5 outline-none border border-transparent ' +
-  'focus:border-border/60 focus:bg-muted/40 placeholder:text-muted-foreground/40 transition-colors'
-
-/**
  * Every value in the properties column has this one shape: a full-width 32px
  * row whose text lines up with its label. Hover brightens the text and icons
  * instead of filling a box — any fill has a width, and with short values it
@@ -120,9 +121,9 @@ const FIELD = 'group flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 
 const FIELD_BUTTON =
   `${FIELD} cursor-pointer outline-none hover:text-foreground focus-visible:bg-row-hover ` +
   '[&_.text-muted-foreground]:transition-colors hover:[&_.text-muted-foreground]:text-foreground'
-/** A Select trigger in that shape: no border, fill or shadow, and its chevron only on hover. */
+/** A ghost Select trigger in that shape, its chevron only on hover. */
 const FIELD_TRIGGER =
-  `${FIELD_BUTTON} justify-start border-transparent bg-transparent py-0 shadow-none hover:bg-transparent disabled:opacity-100 ` +
+  `${FIELD_BUTTON} justify-start py-0 hover:bg-transparent data-[state=open]:bg-transparent disabled:opacity-100 ` +
   '[&>svg:last-child]:ml-auto [&>svg:last-child]:opacity-0 [&>svg:last-child]:transition-opacity hover:[&>svg:last-child]:opacity-50 ' +
   'focus-visible:[&>svg:last-child]:opacity-50 data-[state=open]:[&>svg:last-child]:opacity-50'
 /** The actions under the properties: the same rows, quieter until hovered. */
@@ -131,10 +132,29 @@ const ACTION_BUTTON = `${FIELD_BUTTON} text-muted-foreground`
 /** What the assignee's session in the task worktree is doing, under the picker. */
 const EXECUTION_STATUS_MESSAGES = {
   active: { id: 'task.detail.session.active', defaultMessage: 'Working' },
+  waiting: { id: 'task.detail.session.waiting', defaultMessage: 'Waiting for you' },
   idle: { id: 'task.detail.session.idle', defaultMessage: 'Session idle' },
   offline: { id: 'task.detail.session.offline', defaultMessage: 'Session offline' },
   completed: { id: 'task.detail.session.completed', defaultMessage: 'Session finished' },
 } as const
+
+function ExecutionStatusLine({ status, className }: { status: keyof typeof EXECUTION_STATUS_MESSAGES; className?: string }) {
+  const intl = useIntl()
+  return (
+    <span className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', className)}>
+      <span
+        className={cn(
+          'h-1.5 w-1.5 shrink-0 rounded-full',
+          status === 'active' && 'bg-status-info animate-pulse',
+          status === 'waiting' && 'bg-status-warn',
+          status === 'idle' && 'bg-accent-green',
+          status === 'offline' && 'bg-muted-foreground/40',
+        )}
+      />
+      {intl.formatMessage(EXECUTION_STATUS_MESSAGES[status])}
+    </span>
+  )
+}
 
 /** Grow a textarea to its content (a no-op beside field-sizing, the fallback without it). */
 function autoGrow(el: HTMLTextAreaElement | null) {
@@ -248,10 +268,22 @@ export function TaskDetailView({
   useScrollActivity(contentScrollRef)
   useScrollActivity(propertiesScrollRef)
   const [dispatching, setDispatching] = useState(false)
+  /** Open when set; `providerId` is the agent picked in the assignee menu. */
+  const [dispatchForm, setDispatchForm] = useState<{ providerId?: string }>()
+  const conversation = detail.conversation
+  const runnerModel = useModelDisplayName(conversation?.providerId, conversation?.model, nodeId)
+  const openConversation = () => {
+    void openTaskConversation(detail, { nodeId, openChat: onOpenChat })
+      .catch((error) => toastTaskError(error, 'Could not open the conversation'))
+  }
   const workspaceName = useWorkspaceName(detail.workspaceId)
   // The Workspace row opens the workspace itself; a spec and its tickets have no such row.
   const hasWorkspaceRow = detail.specStage == null && detail.ticketState == null
   const isArchived = detail.archivedAt != null
+  // Its turn is still open while it waits for an answer.
+  const sessionStatus = detail.executionStatus === 'active' && detail.status === 'needs_input' ? 'waiting' : detail.executionStatus
+  const canDispatch = hasWorkspaceRow && !isArchived && detail.executionStatus !== 'active' &&
+    detail.status !== 'done' && detail.status !== 'cancelled'
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState(detail.title)
   const titleAtEdit = useRef(detail.title)
@@ -322,9 +354,16 @@ export function TaskDetailView({
   const githubLinks = useMemo(() => githubLinkInfo(detail.surfaces, intl), [detail.surfaces, intl])
 
   const statusOptions = TASK_STATUSES.filter((s) => isValidTaskTransition(detail.status, s))
+  // A card on a Project is an agent's to do, never a Bot's.
+  const assigneeLabel = detail.project
+    ? intl.formatMessage({ id: 'task.detail.workerLabel', defaultMessage: 'Worker' })
+    : intl.formatMessage({ id: 'task.detail.assigneeLabel', defaultMessage: 'Assignee' })
+  const nobody = detail.project
+    ? intl.formatMessage({ id: 'task.detail.notDispatched', defaultMessage: 'Not dispatched' })
+    : intl.formatMessage({ id: 'task.unassigned', defaultMessage: 'Unassigned' })
   const assigneeName = detail.assignedAgentId
     ? detail.assignedAgent?.name ?? agents.find((agent) => agent.id === detail.assignedAgentId)?.name ?? intl.formatMessage({ id: 'task.detail.unknownAgent', defaultMessage: 'Unknown' })
-    : intl.formatMessage({ id: 'task.unassigned', defaultMessage: 'Unassigned' })
+    : nobody
 
 
   const actionsLabel = intl.formatMessage({ id: 'task.detail.actions', defaultMessage: 'Task actions' })
@@ -335,7 +374,7 @@ export function TaskDetailView({
           value={detail.status}
           onValueChange={(v) => updateDetail({ status: v as TaskStatus })}
         >
-          <SelectTrigger size="sm" className={FIELD_TRIGGER}>
+          <SelectTrigger size="sm" variant="ghost" className={FIELD_TRIGGER}>
             <span className="flex items-center gap-2">
               <StatusIcon status={detail.status} />
               <span className="text-sm">{intl.formatMessage(STATUS_MESSAGES[detail.status])}</span>
@@ -359,7 +398,7 @@ export function TaskDetailView({
           value={String(detail.priority)}
           onValueChange={(v) => updateDetail({ priority: Number(v) as TaskPriority })}
         >
-          <SelectTrigger size="sm" className={FIELD_TRIGGER}>
+          <SelectTrigger size="sm" variant="ghost" className={FIELD_TRIGGER}>
             <span className="flex items-center gap-2">
               <PriorityIcon priority={detail.priority} />
               <span className="text-sm">{intl.formatMessage(priorityMessage(detail.priority))}</span>
@@ -378,19 +417,46 @@ export function TaskDetailView({
         </Select>
       </PropertyRow>
 
-      <PropertyRow label={intl.formatMessage({ id: 'task.detail.assigneeLabel', defaultMessage: 'Assignee' })}>
+      {detail.project && !nodeId && (
+        <PropertyRow label={intl.formatMessage({ id: 'task.detail.projectLabel', defaultMessage: 'Project' })}>
+          <button type="button" className={FIELD_BUTTON} title={detail.project.name}
+            onClick={() => useNavigationStore.getState().showMain({ kind: 'project', logicalProjectId: detail.project!.logicalProjectId })}>
+            <ProjectMark id={detail.project.logicalProjectId} className="size-4" />
+            <span className="min-w-0 truncate">{detail.project.name}</span>
+          </button>
+        </PropertyRow>
+      )}
+
+      {/* A card dispatched to an agent shows the conversation doing it. Until then
+          this picks who does: a Bot is assigned, an agent opens the dispatch form. */}
+      {conversation ? (
+      <PropertyRow label={intl.formatMessage({ id: 'task.detail.workerLabel', defaultMessage: 'Worker' })}>
+          <button type="button" className={cn(FIELD_BUTTON, 'h-auto min-h-8 py-1')} onClick={openConversation} data-testid="task-worker"
+            title={intl.formatMessage({ id: 'task.detail.openConversation', defaultMessage: 'Open conversation' })}>
+            <TaskAssigneeAvatar task={detail} agents={agents} showRunning={false} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">{[detail.executionAgent?.name, runnerModel].filter(Boolean).join(' · ')}</span>
+              {sessionStatus && <ExecutionStatusLine status={sessionStatus} />}
+            </span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          </button>
+      </PropertyRow>
+      ) : (
+      <PropertyRow label={assigneeLabel}>
         <Select
           disabled={detail.specStage != null}
           value={detail.assignedAgentId ? String(detail.assignedAgentId) : 'unassigned'}
           onValueChange={(v) => {
             // The last item is a way to the agents, not one of them.
             if (v === MANAGE_AGENTS) return useNavigationStore.getState().showMain({ kind: 'bots' })
+            const providerId = agentOfChoice(v)
+            if (providerId) return setDispatchForm({ providerId })
             updateDetail({
               assignedAgentId: v === 'unassigned' ? null : Number(v),
             })
           }}
         >
-          <SelectTrigger size="sm" className={cn(FIELD_TRIGGER, 'max-w-full')}>
+          <SelectTrigger size="sm" variant="ghost" className={cn(FIELD_TRIGGER, 'max-w-full')} aria-label={assigneeLabel} data-testid="task-assignee">
             <span className="flex min-w-0 items-center gap-2 overflow-hidden">
               {/* The status line under the picker already says it is working. */}
               <TaskAssigneeAvatar task={detail} agents={agents} showRunning={false} />
@@ -400,13 +466,10 @@ export function TaskDetailView({
             </span>
           </SelectTrigger>
           <SelectContent position="popper" align="start" sideOffset={6}>
-            <SelectItem value="unassigned"><FormattedMessage id="task.unassigned" defaultMessage="Unassigned" /></SelectItem>
-            {agents.map((a) => (
-              <SelectItem key={a.id} value={String(a.id)}>
-                {a.name}
-              </SelectItem>
-            ))}
-            {!nodeId && <>
+            <SelectItem value="unassigned">{nobody}</SelectItem>
+            <AssigneeOptions withAgents={hasWorkspaceRow} agentsDisabled={!canDispatch || openBlockers.length > 0}
+              bots={detail.project ? agents.filter((a) => a.id === detail.assignedAgentId) : agents} />
+            {!nodeId && !detail.project && <>
               <SelectSeparator />
               <SelectItem value={MANAGE_AGENTS} className="text-muted-foreground">
                 <Settings2 className="h-3.5 w-3.5" />
@@ -417,20 +480,11 @@ export function TaskDetailView({
         </Select>
         {/* The agent's session in the task worktree (not a channel session of
             the same agent). Absent until dispatched. */}
-        {detail.specStage == null && detail.assignedAgentId && detail.executionStatus && (
-          <div className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
-            <span
-              className={cn(
-                'h-1.5 w-1.5 shrink-0 rounded-full',
-                detail.executionStatus === 'active' && 'bg-status-info animate-pulse',
-                detail.executionStatus === 'idle' && 'bg-accent-green',
-                detail.executionStatus === 'offline' && 'bg-muted-foreground/40',
-              )}
-            />
-            {intl.formatMessage(EXECUTION_STATUS_MESSAGES[detail.executionStatus])}
-          </div>
+        {detail.specStage == null && detail.assignedAgentId && sessionStatus && (
+          <ExecutionStatusLine status={sessionStatus} className="px-2" />
         )}
       </PropertyRow>
+      )}
 
       {/* Where it runs — a spec and its tickets always get worktrees of their own. */}
       {hasWorkspaceRow && (
@@ -445,6 +499,7 @@ export function TaskDetailView({
             />
           ) : (
             <TaskWorkspaceSelect
+              variant="ghost"
               className={FIELD_TRIGGER}
               value={detail.workspaceMode}
               onChange={(workspaceMode) => updateDetail({ workspaceMode })}
@@ -487,13 +542,22 @@ export function TaskDetailView({
       {/* Actions: the one that starts work leads as the filled button; the
           rest sit under it, left-aligned like the rows above. */}
       <div className="space-y-1 border-t border-border/40 pt-4">
-      {/* Dispatch — start (or restart) the assigned agent in the task worktree.
-          Shown whenever the task is assigned and has no live execution session,
-          regardless of status — so a task that reached in_progress without ever
-          being dispatched (e.g. an agent flipped it via update_project_task) isn't stuck
-          with no way to launch the executor. A spec parent is never dispatched
-          itself: its tickets are the work. */}
-      {detail.assignedAgentId &&
+      {/* Dispatch opens the form: who runs it is confirmed every time. It stays
+          available while the card is open and nobody is working on it, whatever
+          its status, so a card that reached in_progress without a run isn't stuck. */}
+      {canDispatch && (
+        <Button size="sm" variant={conversation ? 'ghost' : 'secondary'} className="h-8 w-full gap-1.5"
+          disabled={openBlockers.length > 0} onClick={() => setDispatchForm({})} data-testid="task-dispatch">
+          <Zap className="h-3.5 w-3.5" />
+          {detail.executionChatId != null
+            ? intl.formatMessage({ id: 'task.detail.redispatch', defaultMessage: 'Re-dispatch' })
+            : intl.formatMessage({ id: 'task.detail.dispatch', defaultMessage: 'Dispatch' })}
+        </Button>
+      )}
+
+      {/* A spec's ticket is run by the agent the spec gave it. A spec parent is
+          never dispatched itself: its tickets are the work. */}
+      {detail.ticketState != null && detail.assignedAgentId &&
         detail.specStage == null &&
         detail.executionStatus !== 'active' &&
         detail.executionStatus !== 'idle' && (
@@ -506,7 +570,7 @@ export function TaskDetailView({
               if (detail.assignedAgentId == null) return
               setDispatching(true)
               try {
-                await dispatch(detail.id, detail.assignedAgentId)
+                await dispatch(detail.id, { assignedAgentId: detail.assignedAgentId })
               } catch (error) {
                 toastTaskError(error, 'Dispatch failed')
               } finally {
@@ -571,6 +635,7 @@ export function TaskDetailView({
   const top = offline ? undefined : headerOffset
   return (
     <GithubLinkProvider value={githubLinks}>
+    {dispatchForm && <DispatchTaskDialog task={detail} agents={agents} providerId={dispatchForm.providerId} onClose={() => setDispatchForm(undefined)} />}
     <div ref={pageScrollRef} className={cn('transcript-scrollbar flex h-full flex-col overflow-y-auto', !mobile && 'md:flex-row md:overflow-hidden')}
       style={{ paddingTop: top, scrollPaddingTop: top }}>
       {/* Left: content */}
@@ -656,7 +721,8 @@ export function TaskDetailView({
                   setEditingTitle(false)
                 }
               }}
-              className="-mx-2 block w-[calc(100%+1rem)] text-xl font-semibold bg-transparent outline-none border-b border-border/50 px-2 pb-1"
+              // The same box as the heading it replaces, so nothing moves.
+              className={cn(FIELD_SURFACE, "-mx-2 block w-[calc(100%+1rem)] px-2 text-xl font-semibold leading-snug")}
             />
           ) : (
             <h1
@@ -666,7 +732,7 @@ export function TaskDetailView({
                 setEditingTitle(true)
               }}
               className={cn(
-                "text-xl font-semibold leading-snug [overflow-wrap:anywhere] cursor-text hover:bg-row-hover rounded-lg px-2 -mx-2",
+                "-mx-2 cursor-text rounded-lg border border-transparent px-2 text-xl font-semibold leading-snug transition-colors [overflow-wrap:anywhere] hover:bg-row-hover",
                 detail.titlePending && "shimmer motion-reduce:shimmer-none",
               )}
             >
@@ -696,7 +762,7 @@ export function TaskDetailView({
             </div>
             {editingDesc ? (
               <div>
-                <textarea
+                <Textarea
                   autoFocus
                   value={descDraft}
                   onChange={(e) => setDescDraft(e.target.value)}
@@ -711,22 +777,21 @@ export function TaskDetailView({
                   }}
                   {...descImages.inputProps}
                   placeholder={intl.formatMessage({ id: 'task.new.descriptionPlaceholder', defaultMessage: 'Add a description… (markdown supported, paste or drop images)' })}
-                  // Edits in place: same box and text as the read view, a faint fill
-                  // the only sign of editing, and it grows with the text instead of
-                  // scrolling inside a bordered box. The ref sizes it where
+                  // Edits in place: the text stays where the read view had it, and the
+                  // box grows with it instead of scrolling. The ref sizes it where
                   // field-sizing is missing (older WebKit).
                   ref={autoGrow}
                   onInput={(e) => autoGrow(e.currentTarget)}
-                  className="-mx-2 block w-[calc(100%+1rem)] min-h-24 resize-none overflow-hidden rounded-lg border-0 bg-row-hover px-2 py-1.5 text-sm leading-relaxed text-foreground shadow-none outline-none field-sizing-content placeholder:text-muted-foreground/60 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+                  className="-mx-2 max-h-none min-h-24 w-[calc(100%+1rem)] overflow-hidden px-2 py-1.5"
                 />
                 <div className="mt-2 flex items-center justify-end gap-2">
                   <span className="mr-auto text-xs text-muted-foreground/60">
                     <FormattedMessage id="task.detail.descriptionSaveHint" defaultMessage="⌘↵ to save · Esc to cancel" />
                   </span>
-                  <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={cancelDesc}>
+                  <Button size="sm" variant="ghost" className="h-8" onClick={cancelDesc}>
                     <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
                   </Button>
-                  <Button size="sm" variant="secondary" className="h-7 gap-1.5 text-xs" onClick={saveDesc}>
+                  <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={saveDesc}>
                     <Check className="h-3.5 w-3.5" />
                     <FormattedMessage id="common.save" defaultMessage="Save" />
                   </Button>
@@ -737,7 +802,7 @@ export function TaskDetailView({
                 onDrop={descImages.inputProps.onDrop}
                 onDragOver={descImages.inputProps.onDragOver}
                 // Bleeds sideways only, so the text lines up with the heading.
-                className="-mx-2 rounded-lg px-2 py-1.5 text-sm text-foreground"
+                className="-mx-2 rounded-lg border border-transparent px-2 py-1.5 text-sm text-foreground"
               >
                 <MarkdownRenderer content={detail.description} githubLinks />
               </div>
@@ -750,7 +815,7 @@ export function TaskDetailView({
                 onDragOver={descImages.inputProps.onDragOver}
                 className="block min-h-10 w-full cursor-text rounded-lg border border-dashed border-border/50 px-3 py-2.5 text-left text-sm transition-colors hover:border-border/60 hover:bg-row-hover"
               >
-                <span className="text-muted-foreground/40"><FormattedMessage id="task.detail.addDescription" defaultMessage="Add a description…" /></span>
+                <span className="text-muted-foreground/70"><FormattedMessage id="task.detail.addDescription" defaultMessage="Add a description…" /></span>
               </button>
             )}
             {(detail.attachments.length > 0 || descImages.items.length > 0) && (
@@ -765,7 +830,7 @@ export function TaskDetailView({
           </div>
 
           {/* Sub-tasks (epic path) */}
-          <SubtasksSection detail={detail} />
+          <SubtasksSection detail={detail} agents={agents} />
 
           {/* OperonSpec: design, tickets, review and both gates */}
           {!nodeId && detail.specStage != null && <SpecPanel taskId={detail.id} stage={detail.specStage} onOpenWorkspace={onOpenWorkspace} onOpenChat={onOpenChat} />}
@@ -786,7 +851,7 @@ export function TaskDetailView({
             </div>
           </div>
 
-          {!mobile && <div className="flex flex-col gap-2">
+          {!mobile && <div className="rounded-xl bg-field">
             <textarea
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}
@@ -800,10 +865,10 @@ export function TaskDetailView({
                   : intl.formatMessage({ id: 'task.detail.commentPlaceholder', defaultMessage: 'Leave a comment… (⌘↵ to send)' })
               }
               aria-label={intl.formatMessage({ id: 'task.detail.comment', defaultMessage: 'Comment' })}
-              className="w-full min-h-[72px] resize-none rounded-xl border-0 bg-muted/25 px-3.5 py-3 text-sm shadow-none outline-none transition-colors placeholder:text-muted-foreground/60 focus:bg-muted/40 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0"
+              className="field-sizing-content block max-h-72 min-h-16 w-full resize-none bg-transparent px-3 py-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
             />
-            <PendingImageStrip uploads={commentImages} />
-            <div className="flex justify-end">
+            <PendingImageStrip uploads={commentImages} className="px-3" />
+            <div className="flex justify-end p-2">
               <Button
                 size="sm"
                 variant="secondary"
@@ -979,17 +1044,17 @@ function LabelPicker({ detail }: { detail: TaskDetail }) {
       <PopoverContent
         align="start"
         sideOffset={6}
-        className="w-60 p-0 overflow-hidden rounded-lg border border-border/50 bg-popover/95 backdrop-blur-sm shadow-float"
+        className="w-60 overflow-hidden p-0"
       >
         {labels.length === 0 ? (
-          <p className="px-3 py-2 text-xs text-muted-foreground/40 text-center"><FormattedMessage id="task.detail.noLabels" defaultMessage="No labels yet" /></p>
+          <p className="px-3 py-2 text-center text-xs text-muted-foreground"><FormattedMessage id="task.detail.noLabels" defaultMessage="No labels yet" /></p>
         ) : (
           <div className="max-h-52 overflow-y-auto p-1">
             {labels.map((l) => (
               <button
                 key={l.id}
                 onClick={() => toggle(l.id)}
-                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-row-hover text-sm transition-colors"
+                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-row-hover text-sm transition-colors"
               >
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: l.color }} />
                 <span className="flex-1 text-left truncate">{l.name}</span>
@@ -1001,19 +1066,19 @@ function LabelPicker({ detail }: { detail: TaskDetail }) {
 
         {/* Create a new label inline */}
         <div className="flex items-center gap-1.5 border-t border-border/40 p-1.5">
-          <input
+          <Input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleCreate()
             }}
             placeholder={intl.formatMessage({ id: 'task.detail.newLabelPlaceholder', defaultMessage: 'New label…' })}
-            className={cn(INLINE_INPUT, 'flex-1 min-w-0')}
+            className="h-8 flex-1 px-2.5"
           />
           <Button
             size="sm"
             variant="secondary"
-            className="h-7 px-2.5 text-xs shrink-0"
+            className="h-8"
             disabled={!newName.trim()}
             onClick={() => void handleCreate()}
           >
@@ -1025,7 +1090,7 @@ function LabelPicker({ detail }: { detail: TaskDetail }) {
   )
 }
 
-function SubtasksSection({ detail }: { detail: TaskDetail }) {
+function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents: Agent[] }) {
   const intl = useIntl()
   const createSubtask = useTaskStore((s) => s.createSubtask)
   const openDetail = useTaskStore((s) => s.openDetail)
@@ -1073,16 +1138,18 @@ function SubtasksSection({ detail }: { detail: TaskDetail }) {
           <button
             key={c.id}
             onClick={() => void openDetail(c.id)}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-row-hover text-left transition-colors"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-row-hover text-left transition-colors"
           >
             <StatusIcon status={c.status} />
             <span className="text-xs text-muted-foreground/50 tabular-nums">#{c.number}</span>
             <span className="flex-1 text-sm truncate text-foreground/90">{c.title}</span>
             <WaitingOn task={c} siblings={children} />
+            <TaskExecutionIndicator task={c} />
+            {(c.conversation || c.assignedAgentId != null) && <TaskAssigneeAvatar task={c} agents={agents} showRunning={false} />}
           </button>
         ))}
         {adding && (
-          <input
+          <Input
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -1097,13 +1164,13 @@ function SubtasksSection({ detail }: { detail: TaskDetail }) {
               if (!title.trim()) setAdding(false)
             }}
             placeholder={intl.formatMessage({ id: 'task.detail.subtaskPlaceholder', defaultMessage: 'Sub-task title…' })}
-            className={cn(INLINE_INPUT, 'w-full')}
+            className="h-8 px-2.5"
           />
         )}
         {children.length === 0 && !adding && (
           <button
             onClick={() => setAdding(true)}
-            className="w-full text-left text-xs text-muted-foreground/50 rounded-lg border border-dashed border-border/50 px-3 py-2 hover:border-border/60 hover:bg-row-hover hover:text-muted-foreground transition-colors"
+            className="w-full text-left text-sm text-muted-foreground/70 rounded-lg border border-dashed border-border/50 px-3 py-2 hover:border-border/60 hover:bg-row-hover hover:text-muted-foreground transition-colors"
           >
             <FormattedMessage id="task.detail.addSubtask" defaultMessage="+ Add sub-task" />
           </button>
@@ -1214,7 +1281,7 @@ function SurfacesBlock({ detail }: { detail: TaskDetail }) {
           <PopoverContent
             align="start"
             sideOffset={6}
-            className="w-60 p-0 overflow-hidden rounded-lg border border-border/50 bg-popover/95 backdrop-blur-sm shadow-float"
+            className="w-60 overflow-hidden p-0"
           >
             <div className="px-2 pt-2 pb-1 text-[11px] text-muted-foreground">
               <FormattedMessage id="task.surfaces.pickTeam" defaultMessage="Publish to which Linear team?" />
@@ -1237,7 +1304,7 @@ function SurfacesBlock({ detail }: { detail: TaskDetail }) {
                   type="button"
                   disabled={publishing !== null}
                   onClick={() => void publish(t.id)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-secondary-hover text-sm transition-colors disabled:opacity-60"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-row-hover text-sm transition-colors disabled:opacity-60"
                 >
                   <span className="font-mono text-[11px] text-muted-foreground w-10 shrink-0 text-left">{t.key}</span>
                   <span className="flex-1 text-left truncate">{t.name}</span>
@@ -1510,8 +1577,12 @@ function describeEvent(a: TaskActivity, intl: IntlShape): string {
       return meta.to
         ? intl.formatMessage({ id: 'task.activity.assigned', defaultMessage: 'assigned the task' })
         : intl.formatMessage({ id: 'task.activity.unassigned', defaultMessage: 'unassigned the task' })
-    case 'dispatch':
-      return intl.formatMessage({ id: 'task.activity.dispatched', defaultMessage: 'dispatched the task' })
+    case 'dispatch': {
+      // A conversation's row names its agent and model; a Bot's is on the assign row above it.
+      if (typeof meta.providerId !== 'string') return intl.formatMessage({ id: 'task.activity.dispatched', defaultMessage: 'dispatched the task' })
+      return intl.formatMessage({ id: 'task.activity.dispatchedTo', defaultMessage: 'dispatched the task to {runner}' },
+        { runner: [codingAgentName(meta.providerId), meta.model].filter(Boolean).join(' · ') })
+    }
     case 'branch':
       return intl.formatMessage(
         { id: 'task.activity.branch', defaultMessage: 'created branch {branch}' },

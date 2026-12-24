@@ -919,7 +919,6 @@ function ReviewerSignIn({
         autoCapitalize="none"
         autoCorrect="off"
         autoComplete="username"
-        className="h-9 border-border/50"
       />
       <Input
         type="password"
@@ -927,7 +926,6 @@ function ReviewerSignIn({
         onChange={(e) => setPassword(e.target.value)}
         placeholder={intl.formatMessage({ id: 'web.auth.login.password', defaultMessage: 'Password' })}
         autoComplete="current-password"
-        className="h-9 border-border/50"
       />
       <div className="flex items-center gap-2">
         <Button type="submit" size="sm" variant="secondary" className="h-8 gap-1.5" disabled={busy || !username || !password}>

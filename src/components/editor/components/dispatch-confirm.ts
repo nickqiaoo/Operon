@@ -4,6 +4,7 @@ import type {
   DispatchConfirmRow,
   DispatchProvider,
 } from '@shared/coordinators';
+import { dispatchMode } from '@shared/permission-modes';
 import type { ToolPartLike } from './toolName';
 
 /**
@@ -58,6 +59,8 @@ export interface RowChoice {
   providerId?: string;
   model?: string;
   effort?: string;
+  /** The permission mode picked; without one the row shows and sends the agent's auto-approval tier. */
+  modeId?: string;
 }
 
 export function isLocked(row: DispatchConfirmRow): boolean {
@@ -68,6 +71,14 @@ export function effortsFor(provider: DispatchProvider | undefined, modelId: stri
   if (!provider) return [];
   const model = provider.models.find((m) => m.id === modelId);
   return model?.efforts ?? provider.efforts ?? [];
+}
+
+/** The permission modes this agent and model can run in, and the one the row stands at. */
+export function modesFor(provider: DispatchProvider | undefined, modelId: string | undefined, wanted: string | undefined) {
+  if (!provider?.modes?.length) return { modes: [] };
+  const noAuto = provider.models.find((m) => m.id === modelId)?.supportsAutoMode === false;
+  const modes = provider.modes.filter((mode) => !(noAuto && mode.id === 'auto'));
+  return { modes, modeId: dispatchMode(provider.providerId, modes, { wanted }) };
 }
 
 /** Prefill from what was named or suggested, keeping only what this machine offers. */
@@ -87,6 +98,7 @@ export function initialChoice(row: DispatchConfirmRow, input: DispatchConfirmInp
     ...(provider || locked.providerId ? { providerId } : {}),
     ...(modelId ? { model: modelId } : {}),
     ...(effort ? { effort } : {}),
+    ...(provider?.modes?.some((m) => m.id === suggested.modeId) ? { modeId: suggested.modeId } : {}),
   };
 }
 
@@ -117,12 +129,14 @@ export function buildAnswers(input: DispatchConfirmInput, choices: Readonly<Reco
     const choice = choices[row.operationId];
     if (!choice?.selected) return { operationId: row.operationId, selected: false };
     if (choice.executor === 'bot') return { operationId: row.operationId, selected: true, botId: choice.botId! };
+    const { modeId } = modesFor(input.providers.find((p) => p.providerId === choice.providerId), choice.model, choice.modeId);
     return {
       operationId: row.operationId,
       selected: true,
       providerId: choice.providerId!,
       model: choice.model!,
       ...(choice.effort ? { effort: choice.effort } : {}),
+      ...(modeId ? { modeId } : {}),
     };
   });
 }

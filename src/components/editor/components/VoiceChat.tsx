@@ -136,7 +136,7 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
   }
 
   if (state === 'idle') return showTrigger ? controls(
-    <Button type="button" variant="brand" size="icon-sm" className="rounded-full" aria-label={title} title={title} onClick={start}>
+    <Button type="button" variant="brand" size="icon-sm" className="rounded-lg" aria-label={title} title={title} onClick={start}>
       <AudioLines />
     </Button>
   ) : null
@@ -171,17 +171,17 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
         </TooltipContent>
       </Tooltip>
     ), host)}
-    <Button type="button" size="icon-sm" variant="ghost" className="rounded-full"
+    <Button type="button" size="icon-sm" variant="ghost" className="rounded-lg"
       aria-label={speakerLabel} title={speakerLabel} aria-pressed={speakerMuted}
       onClick={() => { call.current?.muteSpeaker(!speakerMuted); setSpeakerMuted(!speakerMuted) }}>
       {speakerMuted ? <VolumeX /> : <Volume2 />}
     </Button>
-    <Button type="button" size="icon-sm" variant="ghost" className="rounded-full" disabled={state !== 'active'}
+    <Button type="button" size="icon-sm" variant="ghost" className="rounded-lg" disabled={state !== 'active'}
       aria-label={micLabel} title={micLabel} aria-pressed={muted}
       onClick={() => { call.current?.mute(!muted); setMuted(!muted) }}>
       {muted ? <MicOff /> : <Mic />}
     </Button>
-    <Button type="button" variant="brand" className="rounded-full" size="icon-sm" aria-label={endLabel} title={endLabel}
+    <Button type="button" variant="brand" className="rounded-lg" size="icon-sm" aria-label={endLabel} title={endLabel}
       onClick={() => { if (call.current) release(call.current, 'user'); setState('idle') }}><X /></Button>
   </div>)
 }

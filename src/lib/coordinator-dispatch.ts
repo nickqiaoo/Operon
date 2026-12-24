@@ -63,6 +63,11 @@ async function deliver(attempt: Attempt, check: boolean): Promise<WireChatRef | 
     }
     return receipt.chat
   } catch (error) {
+    // A host too old to take a permission mode refuses the whole request.
+    if (remoteHost && error instanceof ApiError && error.status === 400 && input.assignee.kind === "provider" && input.assignee.modeId) {
+      unresolved = false
+      throw new ApiError(422, error.message, "peer_upgrade_required")
+    }
     if (error instanceof ApiError && [400, 403, 409, 422].includes(error.status)) unresolved = false
     throw error
   } finally {

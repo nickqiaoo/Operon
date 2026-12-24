@@ -96,7 +96,7 @@ export interface BrowserApprovals {
   rememberedFromConversations: number
   fullCdpAccess: boolean
   configPath: string
-  /** Master switch. Off means neither the skill nor the operonrepl MCP is
+  /** Master switch. Off means neither the skill nor the operon_cua_repl MCP is
    *  injected, and the agent cannot see a browser at all. */
   enabled: boolean
 }
@@ -163,7 +163,7 @@ export function browserUseRoutes() {
    *    switch takes effect on its own for the next new session.
    *  - Sessions already running had their mcpServers baked at creation and the
    *    switch cannot reach them, so every long-lived kernel child process is
-   *    torn down instead. Their operonrepl dies immediately, and the route
+   *    torn down instead. Their operon_cua_repl dies immediately, and the route
    *    refuses reconnects.
    */
   router.post('/enabled', async (c) => {

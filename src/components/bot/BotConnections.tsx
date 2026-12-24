@@ -12,6 +12,7 @@ import type { IMProviderRecord } from '@/types/im'
 import type { Agent } from '@/types/channel'
 import { SlackQuickSetupDialog } from '../settings/SlackQuickSetupDialog'
 import { TelegramQuickSetupDialog } from '../settings/TelegramQuickSetupDialog'
+import { Input } from '@/components/ui/input'
 
 export function BotConnections({ bot }: { bot: Agent }) {
   const intl = useIntl()
@@ -224,8 +225,8 @@ function ConfirmAccess({
       </label>
       <label className="block space-y-1">
         <span><FormattedMessage id="bots.mentions" defaultMessage="Optional group mentions" /></span>
-        <input
-          className="block w-full rounded-md bg-muted px-2 py-1.5"
+        <Input
+          className="h-8"
           value={roomInput}
           onChange={(e) => setRoomInput(e.target.value)}
           placeholder={intl.formatMessage({ id: 'bots.roomIds', defaultMessage: 'Slack channel IDs or Telegram group IDs' })}

@@ -6,6 +6,8 @@ import {
   completeTaskAfterHumanReview,
   maybeAutoDispatchTask,
   maybeAutoIntegrate,
+  ProjectTaskError,
+  projectOfTask,
   scheduleTask,
 } from './channel/agent-orchestrator.js'
 import { broadcastTask } from './task-events.js'
@@ -32,6 +34,10 @@ export async function updateTaskAsHuman(
   const id = existing.id
   if (existing.specStage != null && updates.assignedAgentId !== undefined && updates.assignedAgentId !== existing.assignedAgentId) {
     return { ok: false, status: 409, body: { error: 'Use Switch agent in the Spec to change its coordinator' } }
+  }
+  if (updates.assignedAgentId != null && updates.assignedAgentId !== existing.assignedAgentId && existing.specStage == null) {
+    const project = projectOfTask({ id, parentTaskId: updates.parentTaskId !== undefined ? updates.parentTaskId : existing.parentTaskId })
+    if (project) return { ok: false, status: 409, body: { error: new ProjectTaskError(existing.number, project).message } }
   }
   if (updates.status !== undefined && !isValidTaskTransition(existing.status, updates.status)) {
     return { ok: false, status: 400, body: { error: `Invalid transition: ${existing.status} → ${updates.status}` } }

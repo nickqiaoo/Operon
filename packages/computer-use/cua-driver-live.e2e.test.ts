@@ -14,10 +14,10 @@
  */
 import net from "node:net";
 import fs from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CuaDriverService } from "./CuaDriverService.ts";
 import { CuaDriverBackend } from "./computer/cua/backend.ts";
-import { CuaDaemonTransport } from "./computer/cua/daemon.ts";
+import { CuaDaemonTransport, cuaSessionLabel } from "./computer/cua/daemon.ts";
 import type { NativePipeConnection } from "./computer/wire.ts";
 
 const CUA_BIN = process.env.OPERON_CUA_DRIVER_BIN ?? "";
@@ -48,7 +48,7 @@ describeLive("cua-driver, live daemon", () => {
     backend = new CuaDriverBackend({
       socketPath: service.socketPath,
       connect: connectPipe,
-      sessionId: `operon-live-${process.pid}`,
+      session: `operon-live-${process.pid}`,
     });
   }, 60_000);
 
@@ -109,6 +109,27 @@ describeLive("cua-driver, live daemon", () => {
       .rejects.toThrow(/window_id/i);
     expect(transport.isClosed).toBe(false);
     transport.end();
+  }, 30_000);
+
+  it("ends one conversation's session, which its next call starts again", async () => {
+    const connect = async (id: string) =>
+      new CuaDaemonTransport(await connectPipe(service!.socketPath), { session: cuaSessionLabel(id) });
+    const [one, other] = [await connect("one"), await connect("other")];
+    const starts = [vi.spyOn(one, "startSession"), vi.spyOn(other, "startSession")];
+    await one.call("list_apps");
+    await other.call("list_apps");
+
+    await service!.endSession("one");
+    await one.call("list_apps");
+    await other.call("list_apps");
+    expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 0]);
+
+    // Never used, or already over.
+    await service!.endSession("never");
+    await service!.endSession("one");
+    await service!.endSession("one");
+    one.end();
+    other.end();
   }, 30_000);
 
   it("leaves no stderr noise about telemetry or updates", () => {

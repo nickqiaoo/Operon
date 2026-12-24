@@ -99,7 +99,7 @@ export function CommitMessageSettings() {
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-3 items-center text-xs text-muted-foreground py-3">
             <span className="font-medium"><FormattedMessage id="settings.provider" defaultMessage="Provider" /></span>
             <Select value={providerId} onValueChange={handleProviderChange}>
-              <SelectTrigger className="h-8 text-xs w-full max-w-[280px] bg-background/80 border-border/50">
+              <SelectTrigger size="sm" className="w-full max-w-[280px]">
                 <SelectValue placeholder={intl.formatMessage({ id: "settings.selectProvider", defaultMessage: "Select a provider" })} />
               </SelectTrigger>
               <SelectContent>

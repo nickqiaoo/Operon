@@ -1,6 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CanvasIterationNodeData } from "@/types/canvas-workflow"
-import { Field, NumberField, TextAreaField, TextField, selectContentClass, selectTriggerClass } from "./fields"
+import { Field, NumberField, TextAreaField, TextField, selectTriggerClass } from "./fields"
 
 export function IterationPanel({
   nodeData,
@@ -21,7 +21,7 @@ export function IterationPanel({
           />
           <Select value={nodeData.sourceMode ?? "json"} onValueChange={(v) => onUpdate({ sourceMode: v as CanvasIterationNodeData["sourceMode"] })}>
             <SelectTrigger className={selectTriggerClass}><SelectValue /></SelectTrigger>
-            <SelectContent className={selectContentClass}>
+            <SelectContent>
               <SelectItem value="json">JSON array</SelectItem>
               <SelectItem value="lines">One item per line</SelectItem>
             </SelectContent>

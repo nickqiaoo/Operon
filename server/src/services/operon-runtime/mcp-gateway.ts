@@ -106,7 +106,7 @@ function signalIfGrantCleared(server: PluginMcpServerExport): void {
 }
 
 // Same heuristic the framework's MCP manager uses to decide a server is in needs-auth.
-function isUnauthorizedLike(error: unknown): boolean {
+export function isUnauthorizedLike(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   if (error.name === 'UnauthorizedError') return true
   const code = (error as { code?: unknown }).code

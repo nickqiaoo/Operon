@@ -3,6 +3,7 @@ import { ArrowLeft, Ellipsis, FolderTree, RefreshCw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
 import { usePageBack } from "@/hooks/useAndroidBackButton"
+import { cn } from "@/lib/utils"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useFileTreeSearchStore } from "@/stores/file-tree-search-store"
 import { FilePreviewPane, type FilePreviewHeader } from "@/components/workspace-browser/FilePreviewPane"
@@ -95,6 +96,7 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   const nativeSearch = useContext(NativeFeaturesContext).navigationSearch && !!headerOffset
   const paddingTop = headerOffset ?? "env(safe-area-inset-top)"
   const previewTree = usePageBack(selected != null, () => setSelected(null))
+  const showTree = selected == null || previewTree
   const treeApiRef = useRef<WorkspaceFileTreeHandle | null>(null)
   // The iOS tab bar floats over this page (it is portaled above the shell),
   // so the tree's viewport stops above it — the last row must be able to
@@ -104,12 +106,13 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   // make its native navigation buttons inert.
   useNativeShellOverlay(selected != null && !headerOffset)
 
-  // A file is open → full-screen preview with a back affordance in the header.
-  return <>
+  // Keep the virtualized tree laid out behind the preview so Back (including
+  // the iOS swipe preview) reveals the same rows at the same scroll offset.
+  return <div className="relative h-full">
     {selected != null && (
       <div
         hidden={previewTree}
-        className="flex h-full flex-col bg-background"
+        className="absolute inset-0 flex flex-col bg-background"
         style={{ paddingTop: headerOffset ? `calc(${headerOffset} + 8px)` : paddingTop, paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <FilePreviewPane
@@ -133,11 +136,12 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
         />
       </div>
     )}
-    {(selected == null || previewTree) && <div
-      className="flex h-full flex-col bg-background"
+    <div
+      inert={!showTree}
+      className={cn("flex h-full flex-col bg-background", !showTree && "invisible")}
       style={{ paddingTop }}
     >
-      {headerOffset ? <FilesHeader
+      {headerOffset ? showTree && <FilesHeader
         onBack={onBack}
         searchRoot={nativeSearch && rootPath ? rootPath : undefined}
         onRefresh={rootPath ? () => treeApiRef.current?.refresh() : undefined}
@@ -183,7 +187,6 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
         <WorkspaceFileTree
           key={rootPath}
           rootPath={rootPath}
-          selectedPath={null}
           onSelectFile={setSelected}
           apiRef={treeApiRef}
           navigationSearch={nativeSearch}
@@ -191,6 +194,6 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
           className={headerOffset ? "min-h-0 flex-1 pt-2.5" : "min-h-0 flex-1"}
         />
       )}
-    </div>}
-  </>
+    </div>
+  </div>
 }

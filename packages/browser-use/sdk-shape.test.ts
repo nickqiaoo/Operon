@@ -92,7 +92,7 @@ describe("model-facing shape: only what the documentation promises", () => {
     const tab = aTab();
     const browser = aBrowser();
     expect(own(tab)).toEqual([
-      "capabilities", "clipboard", "content", "cua", "dev", "dom_cua", "id", "playwright",
+      "ax", "capabilities", "clipboard", "content", "cua", "dev", "dom_cua", "id", "playwright",
     ]);
     expect(own(browser)).toEqual(["browserId", "capabilities", "tabs", "user"]);
     expect(proto(browser)).toEqual(["constructor", "documentation", "nameSession"]);
@@ -105,7 +105,7 @@ describe("model-facing shape: only what the documentation promises", () => {
     expect(own(browser.user)).toEqual(["claimTab", "openTabs"]);
     expect(own(tab.capabilities)).toEqual(["get", "list"]);
     expect(own(tab.clipboard)).toEqual(["read", "readText", "write", "writeText"]);
-    expect(own(tab.content)).toEqual(["export", "exportGsuite"]);
+    expect(own(tab.content)).toEqual(["export", "exportGsuite", "exportYouTubeTranscript"]);
     expect(own(tab.dev)).toEqual(["logs"]);
   });
 
@@ -156,10 +156,10 @@ describe("model-facing shape: only what the documentation promises", () => {
     expect(typeof combined.click).toBe("function");
     expect(proto(combined)).toEqual([
       "all", "allTextContents", "and", "check", "click", "constructor", "count",
-      "dblclick", "downloadMedia", "evaluate", "fill", "filter", "first",
+      "dblclick", "downloadMedia", "evaluate", "evaluateAll", "fill", "filter", "first",
       "getAttribute", "getByLabel", "getByPlaceholder", "getByRole", "getByTestId",
       "getByText", "innerText", "isEnabled", "isVisible", "last", "locator", "nth",
-      "or", "press", "selectOption", "setChecked", "textContent", "type", "uncheck",
+      "or", "press", "pressSequentially", "selectOption", "setChecked", "textContent", "type", "uncheck",
       "waitFor",
     ]);
     expect("selector" in combined).toBe(false);

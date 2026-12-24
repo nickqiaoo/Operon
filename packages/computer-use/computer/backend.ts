@@ -19,6 +19,7 @@
  * See docs/cua-driver-migration/design.md.
  */
 import type { CodexMetadata } from "./wire.ts";
+import { CODEX_TURN_METADATA_HEADER, type CodexTurnMetadata, type UserInput } from "../ipc.ts";
 
 // ---------------------------- Vocabulary ----------------------------
 //
@@ -99,6 +100,8 @@ export interface ComputerUseBackend {
       clickCount?: number;
       elementIndex?: number;
       mouseButton?: MouseButtonName;
+      /** Modifier keys held around the click. The window comes to the front for it. */
+      key?: string;
       x?: number;
       y?: number;
     },
@@ -111,7 +114,8 @@ export interface ComputerUseBackend {
   ): Promise<void>;
   /** One key or a chord, in xdotool syntax ("Return", "super+c"). */
   pressKey(args: { app: AppIdentifier; key: string }, options?: RequestOptions): Promise<void>;
-  typeText(args: { app: AppIdentifier; text: string }, options?: RequestOptions): Promise<void>;
+  /** Into the focused field, or the element given. */
+  typeText(args: { app: AppIdentifier; text: string; elementIndex?: number }, options?: RequestOptions): Promise<void>;
   scroll(
     args: {
       app: AppIdentifier;
@@ -233,6 +237,22 @@ export const CUA_DRIVER_SOCKET_ENV = "OPERON_CUA_DRIVER_SOCKET";
 interface NodeReplLike {
   nativePipe?: { createConnection?: (path: string) => Promise<unknown> };
   env?: Record<string, string | undefined>;
+  requestMeta?: Record<string, unknown>;
+  userInput?: (pid: number) => Promise<unknown>;
+}
+
+/** Read afresh for every use: the host replaces it each turn. */
+function turnMetadata(repl: NodeReplLike | undefined): CodexTurnMetadata | undefined {
+  return repl?.requestMeta?.[CODEX_TURN_METADATA_HEADER] as CodexTurnMetadata | undefined;
+}
+
+/** The conversation this code runs for, as the host names it. Its own id comes
+ *  first: `session_id` can be the one the agent uses for itself. */
+function conversationId(repl: NodeReplLike | undefined): string | undefined {
+  const meta = turnMetadata(repl);
+  return [meta?.operon_session_id, meta?.session_id].find(
+    (id): id is string => typeof id === "string" && id !== "",
+  );
 }
 
 /**
@@ -257,11 +277,15 @@ export async function selectBackend(): Promise<ComputerUseBackend> {
   if (typeof create !== "function") {
     throw new Error("the cua-driver backend requires nodeRepl.nativePipe support");
   }
+  const sessionId = conversationId(repl);
   const { CuaDriverBackend } = await import("./cua/backend.ts");
+  const { cuaSessionLabel } = await import("./cua/daemon.ts");
   return new CuaDriverBackend({
     socketPath,
     connect: create as CuaDriverBackendConnect,
-    sessionId: repl?.env?.OPERON_SESSION_ID,
+    ...(sessionId != null ? { session: cuaSessionLabel(sessionId) } : {}),
+    ...(repl?.userInput ? { userInput: repl.userInput as (pid: number) => Promise<UserInput> } : {}),
+    turnId: () => turnMetadata(repl)?.turn_id,
   });
 }
 

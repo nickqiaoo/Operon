@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useQueries, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { useQueries, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { subscribeEvents } from '@/lib/event-stream';
 import { aiUsageKeys, orderAntigravityUsage, usageQueries } from '@/lib/chat-queries';
 import type { AcpAccountUsage, ClaudeRateLimits, CodexRateLimits, RateLimitSnapshot } from '@/components/editor/utils/chatMetadata';
@@ -191,13 +191,14 @@ function groupUsage<T extends { quotaKey?: string; fetchedAt?: number }>(
 /** Only the first read gets a spinner, never a later retry after a failed poll. */
 const firstLoad = (query: { isLoading: boolean; isFetched: boolean }) => query.isLoading && !query.isFetched;
 
-export function useAccountUsage(machines: UsageMachine[] = LOCAL_ONLY, selected?: string | null) {
+/** `enabled` false keeps the last readings but stops polling (a page kept mounted while hidden). */
+export function useAccountUsage(machines: UsageMachine[] = LOCAL_ONLY, selected?: string | null, enabled = true) {
   // First available account drives the ring. Prefer the machine in view, then local.
   const ordered = [...machines].sort((a, b) => Number(b.nodeId === selected) - Number(a.nodeId === selected));
-  const claude = useQueries({ queries: ordered.map(m => usageQueries.claude(m.nodeId)) });
-  const codex = useQueries({ queries: ordered.map(m => usageQueries.codex(m.nodeId)) });
-  const antigravity = useQueries({ queries: ordered.map(m => usageQueries.antigravity(m.nodeId)) });
-  const grok = useQueries({ queries: ordered.map(m => usageQueries.grok(m.nodeId)) });
+  const claude = useQueries({ queries: ordered.map(m => ({ ...usageQueries.claude(m.nodeId), enabled })) });
+  const codex = useQueries({ queries: ordered.map(m => ({ ...usageQueries.codex(m.nodeId), enabled })) });
+  const antigravity = useQueries({ queries: ordered.map(m => ({ ...usageQueries.antigravity(m.nodeId), enabled })) });
+  const grok = useQueries({ queries: ordered.map(m => ({ ...usageQueries.grok(m.nodeId), enabled })) });
 
   useCodexSelection();
   return {
@@ -214,6 +215,17 @@ export function useAccountUsage(machines: UsageMachine[] = LOCAL_ONLY, selected?
       grok: grok.some(firstLoad),
     },
   };
+}
+
+/**
+ * Reads every quota on screen again now, for a pull to refresh. Not awaited by
+ * callers: a CLI can take seconds to answer, and the old numbers stay up meanwhile.
+ */
+export function refreshAccountUsage(client: QueryClient) {
+  // The keys end in the machine; dropping it covers all of them.
+  for (const key of [aiUsageKeys.claude(), aiUsageKeys.codex(), aiUsageKeys.antigravity(), aiUsageKeys.grok()]) {
+    void client.refetchQueries({ queryKey: key.slice(0, -1), type: 'active' });
+  }
 }
 
 /** A workspace switch invalidates only the machine that changed. */

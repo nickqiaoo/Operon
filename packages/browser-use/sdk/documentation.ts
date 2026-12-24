@@ -22,6 +22,7 @@ interface ApiManifest {
 interface DocumentationCondition {
   browserTypes?: string[];
   requiredApiMembers?: string[];
+  excludedApiMembers?: string[];
   requiredBrowserCapabilities?: string[];
 }
 
@@ -48,6 +49,7 @@ const UNSUPPORTED_BY_DEFAULT: Readonly<Record<string, readonly string[]>> = {
   "Tabs.new": ["mcpapps"],
   "Tabs.content": ["iab", "extension", "cdp", "mcpapps"],
   "Tabs.finalize": ["iab", "cdp", "mcpapps"],
+  "Tab.ax": ["mcpapps"],
   "Tab.back": ["mcpapps"],
   "Tab.close": ["mcpapps"],
   "Tab.forward": ["mcpapps"],
@@ -58,13 +60,6 @@ const UNSUPPORTED_BY_DEFAULT: Readonly<Record<string, readonly string[]>> = {
   "CUAAPI.downloadMedia": ["iab", "mcpapps"],
   "DomCUAAPI.downloadMedia": ["iab", "mcpapps"],
 };
-
-// Current browser-client keeps these runtime methods for internal compatibility,
-// but its model-facing API view always disables them in favour of Tabs.finalize().
-const DISABLED_MODEL_MEMBERS = new Set([
-  "Tab.markDeliverable",
-  "Tab.markHandoff",
-]);
 
 function documentationRoots(): string[] {
   return [
@@ -94,7 +89,6 @@ export function supportsBrowserApiMember(
   context: Pick<BrowserDocumentationContext, "browserType" | "apiSupportOverrides">,
   member: string,
 ): boolean {
-  if (DISABLED_MODEL_MEMBERS.has(member)) return false;
   const separator = member.indexOf(".");
   const interfaceName = separator === -1 ? member : member.slice(0, separator);
   const memberName = separator === -1 ? "" : member.slice(separator + 1);
@@ -117,6 +111,7 @@ function conditionMatches(
   ) {
     return false;
   }
+  if (condition?.excludedApiMembers?.some((member) => supportsBrowserApiMember(context, member))) return false;
   if (condition?.requiredBrowserCapabilities != null) {
     const capabilities = new Set((context.browserCapabilities ?? []).map((item) => item.id));
     if (!condition.requiredBrowserCapabilities.every((id) => capabilities.has(id))) return false;
@@ -124,13 +119,24 @@ function conditionMatches(
   return true;
 }
 
+/**
+ * Still callable, but two ways of saying which tabs to keep would only compete:
+ * where tabs are marked and the host ends the turn, `finalize` has nothing to add.
+ */
+function isSuperseded(context: BrowserDocumentationContext, member: string): boolean {
+  return member === "Tabs.finalize" && supportsBrowserApiMember(context, "Tab.markDeliverable");
+}
+
 function renderApiReference(context: BrowserDocumentationContext): string {
   const sections = ["# Browser API Reference"];
   for (const [interfaceName, members] of Object.entries(API_MANIFEST.interfaces)) {
+    // Reached only through the member that is missing.
+    if (interfaceName === "AXAPI" && !supportsBrowserApiMember(context, "Tab.ax")) continue;
     const declarations: string[] = [];
     for (const [memberName, member] of Object.entries(members)) {
       if (member.documented === false) continue;
-      if (!supportsBrowserApiMember(context, `${interfaceName}.${memberName}`)) continue;
+      const name = `${interfaceName}.${memberName}`;
+      if (!supportsBrowserApiMember(context, name) || isSuperseded(context, name)) continue;
       for (const declaration of member.declarations ?? []) declarations.push(declaration.text);
     }
     if (declarations.length === 0) continue;
@@ -249,6 +255,8 @@ const DEFAULT_DOCUMENTATION_CONTEXT: BrowserDocumentationContext = {
   browserType: "iab",
   apiSupportOverrides: {
     "BrowserUser.claimTab": true,
+    "Tab.markDeliverable": true,
+    "Tab.markHandoff": true,
     "Tabs.content": true,
     "Tabs.finalize": true,
   },

@@ -10,6 +10,7 @@ import { type MemoryPage, type MemoryType, type MemorySearchResult, type MemoryT
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { EmbeddingSettings } from "./EmbeddingSettings"
 import { MemoryMaintenanceSettings } from "./MemoryMaintenanceSettings"
+import { SearchInput } from "@/components/ui/search-input"
 
 const TYPE_COLORS: Record<MemoryType, string> = {
     user: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
@@ -174,21 +175,17 @@ export function MemorySettings() {
             {activeMemoryTab === "memory" && (
                 <div className="space-y-5">
                     <div className="flex items-center gap-2">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => {
-                                    setSearchQuery(e.target.value)
-                                    if (!e.target.value.trim()) setSearchResults(null)
-                                }}
-                                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                                className="w-full h-9 pl-9 pr-3 bg-muted/20 rounded-lg border border-border/50 text-sm focus:outline-none focus:border-tint/40 focus:ring-1 focus:ring-tint/10"
-                                placeholder={intl.formatMessage({ id: "settings.memory.search.placeholder", defaultMessage: "Hybrid search memory pages..." })}
-                            />
-                        </div>
-                        <Button size="sm" variant="secondary" onClick={handleSearch} disabled={searching} className="h-9 gap-1.5">
+                        <SearchInput
+                            className="flex-1"
+                            value={searchQuery}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value)
+                                if (!e.target.value.trim()) setSearchResults(null)
+                            }}
+                            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+                            placeholder={intl.formatMessage({ id: "settings.memory.search.placeholder", defaultMessage: "Hybrid search memory pages..." })}
+                        />
+                        <Button size="sm" variant="secondary" onClick={handleSearch} disabled={searching} className="h-8 gap-1.5">
                             {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
                             <FormattedMessage id="settings.memory.search.button" defaultMessage="Search" />
                         </Button>

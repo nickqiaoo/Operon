@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CanvasHttpAuth, CanvasHttpBodyType, CanvasHttpMethod, CanvasHttpNodeData } from "@/types/canvas-workflow"
-import { Field, NumberField, TextAreaField, TextField, VARIABLES_HINT, labelClass, selectContentClass, selectTriggerClass } from "./fields"
+import { Field, NumberField, TextAreaField, TextField, VARIABLES_HINT, labelClass, selectTriggerClass } from "./fields"
 import { KeyValueList } from "./KeyValueList"
 
 const METHODS: CanvasHttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"]
@@ -58,7 +58,7 @@ export function HttpPanel({
             <SelectTrigger className={`${selectTriggerClass} w-[96px] shrink-0`}>
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className={selectContentClass}>
+            <SelectContent>
               {METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -76,7 +76,7 @@ export function HttpPanel({
         <label className={labelClass}>Auth</label>
         <Select value={auth.type} onValueChange={(v) => setAuthType(v as CanvasHttpAuth["type"])}>
           <SelectTrigger className={selectTriggerClass}><SelectValue /></SelectTrigger>
-          <SelectContent className={selectContentClass}>
+          <SelectContent>
             <SelectItem value="none">None</SelectItem>
             <SelectItem value="bearer">Bearer token</SelectItem>
             <SelectItem value="basic">Basic</SelectItem>
@@ -126,7 +126,7 @@ export function HttpPanel({
           <label className={labelClass}>Body</label>
           <Select value={bodyType} onValueChange={(v) => onUpdate({ bodyType: v as CanvasHttpBodyType })}>
             <SelectTrigger className={selectTriggerClass}><SelectValue /></SelectTrigger>
-            <SelectContent className={selectContentClass}>
+            <SelectContent>
               {BODY_TYPES.map((b) => <SelectItem key={b.id} value={b.id}>{b.label}</SelectItem>)}
             </SelectContent>
           </Select>

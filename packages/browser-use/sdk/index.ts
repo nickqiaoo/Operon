@@ -44,8 +44,10 @@ import {
   supportsBrowserApiMember,
   type BrowserDocumentationContext,
 } from "./documentation.ts";
+import { AxApi } from "./ax/index.ts";
 import { CuaApi, DomCuaApi } from "./cua.ts";
 import { createWebMcpCapability } from "./webmcp.ts";
+import { renderTranscript, youTubeTranscript, youTubeVideoId, type YouTubeLoginRequired } from "./youtube.ts";
 import { installSiteAdapterBridge, registerAdapterBrowser } from "./adapter-bridge.ts";
 import {
   ensureFileTransferAllowed,
@@ -62,6 +64,7 @@ import {
   sessionRequest,
   tabLocation,
   tabCore,
+  trackDialogs,
 } from "./internals.ts";
 import {
   installBrowserResponseMetaHook,
@@ -82,6 +85,7 @@ export { BackendConnection, BrowserRpcError, connectPipe } from "./transport.ts"
 export { discoverBackends, probeBackends, filterForSession } from "./discovery.ts";
 export { SessionParamsSource, resolveSessionId, getTurnMetadata } from "./session.ts";
 export { PlaywrightApi, Locator, FrameLocator, DEFAULT_TIMEOUT_MS, OOPIF_MARKER_ATTR, type ClickOptions, type MouseButton } from "./playwright.ts";
+export { AxApi } from "./ax/index.ts";
 export { CuaApi, DomCuaApi, type CuaButton } from "./cua.ts";
 export { BROWSER_DOCUMENTATION } from "./documentation.ts";
 
@@ -317,6 +321,11 @@ function waitForTabNavigation(
         options.mainFrameId != null
           ? frame?.id === options.mainFrameId
           : frame?.parentId == null;
+      // A page kept in the back/forward cache comes back loaded: no event follows.
+      if (isMainFrame && (event.params as { type?: unknown }).type === "BackForwardCacheRestore") {
+        finish();
+        return;
+      }
       if (isMainFrame) {
         const url = typeof frame?.url === "string" ? normalizedNavigationUrl(frame.url) : undefined;
         if (
@@ -478,6 +487,7 @@ function apiInterfaceFor(value: object): string | undefined {
   if (value instanceof FrameLocator) return "PlaywrightFrameLocator";
   if (value instanceof PlaywrightDownload) return "PlaywrightDownload";
   if (value instanceof PlaywrightFileChooser) return "PlaywrightFileChooser";
+  if (value instanceof AxApi) return "AXAPI";
   if (value instanceof CuaApi) return "CUAAPI";
   if (value instanceof DomCuaApi) return "DomCUAAPI";
   if (value instanceof Tab) return "Tab";
@@ -600,7 +610,7 @@ function filteredApiSurface<T extends object>(
   if (rawTarget instanceof Tab) {
     const core = tabCore(rawTarget);
     attachTabCore(proxy, core);
-    registerTabResponseContext(proxy, core.conn, core.id, context);
+    registerTabResponseContext(proxy, core.conn, core.id, context, () => core.activeDialog != null);
   }
   return proxy;
 }
@@ -608,9 +618,9 @@ function filteredApiSurface<T extends object>(
 async function downloadFromTab(
   tab: Tab,
   url: string,
-  options: { timeout?: number; timeoutMs?: number } = {},
+  options: { timeout?: number } = {},
 ): Promise<{ id: string; filename: string; status: string; url: string }> {
-  const timeoutMs = options.timeoutMs ?? options.timeout ?? 60_000;
+  const timeoutMs = options.timeout ?? 60_000;
   await ensureFileTransferAllowed((await tab.url()) ?? "", "download");
   return await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -667,6 +677,17 @@ function exportFileStem(title: string | undefined): string {
   return cleaned.length === 0 ? "ExportedContent" : cleaned;
 }
 
+async function writeExport(title: string | undefined, extension: string, text: string): Promise<string> {
+  const tempRoot =
+    (globalThis as { nodeRepl?: { tmpDir?: string } }).nodeRepl?.tmpDir
+    ?? tmpdir();
+  const root = join(tempRoot, "browser-use", "exports");
+  await mkdir(root, { recursive: true });
+  const path = join(root, `${exportFileStem(title)}-${randomUUID()}.${extension}`);
+  await writeFile(path, text, "utf8");
+  return path;
+}
+
 /**
  * A handle on one tab: everything the model can see lives on this class, and
  * nothing else does.
@@ -698,8 +719,11 @@ export class Tab {
    * the wire-oracle recordings guard it.
    */
   readonly id: string;
-  /** `tab.playwright.locator(...)`: the locator layer, and the main path. See
-   *  ./playwright.ts */
+  /** `tab.ax`: the numbered accessibility tree, and the main path. See
+   *  ./ax/index.ts */
+  readonly ax: AxApi;
+  /** `tab.playwright.locator(...)`: the locator layer, for what the tree does not
+   *  reach and for long repetitive work. See ./playwright.ts */
   readonly playwright: PlaywrightApi;
   /** `tab.cua.click({x,y})`: the screenshot-and-coordinates fallback surface, see
    *  ./cua.ts. Prefer a locator whenever one will do. */
@@ -801,20 +825,16 @@ export class Tab {
 
   readonly content = {
     export: async (): Promise<string> => {
-      const tempRoot =
-        (globalThis as { nodeRepl?: { tmpDir?: string } }).nodeRepl?.tmpDir
-        ?? tmpdir();
-      const root = join(tempRoot, "browser-use", "exports");
-      await mkdir(root, { recursive: true });
-      const path = join(
-        root,
-        `${exportFileStem(await this.title())}-${randomUUID()}.html`,
-      );
       const html = await this.playwright.evaluate<string>(
         "document.documentElement.outerHTML",
       );
-      await writeFile(path, html, "utf8");
-      return path;
+      return await writeExport(await this.title(), "html", html);
+    },
+    exportYouTubeTranscript: async (): Promise<string | YouTubeLoginRequired> => {
+      const url = (await this.url()) ?? "";
+      const transcript = await youTubeTranscript(this, youTubeVideoId(url));
+      if ("status" in transcript) return transcript;
+      return await writeExport(transcript.title, "txt", renderTranscript(transcript, url));
     },
     exportGsuite: async (type: "pdf" | "md" | "xlsx" | "csv" | "docx" | "pptx"): Promise<string> => {
       const current = await this.url();
@@ -888,11 +908,12 @@ export class Tab {
       injectedTargets: new Set(),
       consoleLogs: [],
     });
-    registerTabResponseContext(this, conn, id, surfaceContext);
+    registerTabResponseContext(this, conn, id, surfaceContext, () => tabCore(this).activeDialog != null);
     this.capabilities = capabilityCollection(capabilityDescriptors, "tab", {
       webmcp: () => createWebMcpCapability(this),
     });
     this.playwright = new PlaywrightApi(this);
+    this.ax = filteredApiSurface(new AxApi(this), "AXAPI", surfaceContext);
     this.cua = filteredApiSurface(new CuaApi(this), "CUAAPI", surfaceContext);
     this.dom_cua = filteredApiSurface(new DomCuaApi(this), "DomCUAAPI", surfaceContext);
   }
@@ -1174,19 +1195,7 @@ export class Tab {
    * `getJsDialog()`.
    */
   #ensureDialogHandling(): void {
-    const core = tabCore(this);
-    if (core.dialogUnsubscribe != null) return;
-    core.dialogUnsubscribe = onTabCdpEvent(this, (e) => {
-      if (e.source.tabId !== tabCore(this).id) return;
-      if (e.method === "Page.javascriptDialogClosed") {
-        core.activeDialog = undefined;
-        return;
-      }
-      if (e.method !== "Page.javascriptDialogOpening") return;
-      const p = (e.params ?? {}) as { type?: string; message?: string; defaultPrompt?: string };
-      const info = { type: p.type ?? "alert", message: p.message ?? "", defaultPrompt: p.defaultPrompt };
-      core.activeDialog = info;
-    });
+    trackDialogs(this);
   }
 
   async #resolveDialog(
@@ -1739,17 +1748,19 @@ export class Browsers {
   }
 
   /**
-   * Look up by backend id, browser id or client type. A skill names Chrome as
-   * `"extension"`, and `"chrome"` is kept as a compatible alias.
+   * Look up by backend id, browser family (`"chrome"`, `"edge"`) or client type.
+   * `"extension"` is whichever of the user's browsers is connected.
    */
   async get(idOrType: string): Promise<Browser> {
     const found = await discoverBackends(this.#socketDir);
     const match =
       found.find((b) => b.info.id === idOrType) ??
-      found.find((b) => WIRE_TYPE_TO_BROWSER_ID[b.info.type] === idOrType) ??
+      found.find((b) => b.info.family === idOrType) ??
+      // "chrome" from an extension that does not say where it runs; not Edge.
+      found.find((b) => b.info.family == null && WIRE_TYPE_TO_BROWSER_ID[b.info.type] === idOrType) ??
       found.find((b) => b.info.type === idOrType);
     if (!match) {
-      const available = found.map((b) => b.info.type);
+      const available = found.map((b) => b.info.family ?? b.info.type);
       for (const b of found) b.conn.close();
       throw new Error(`No browser matching "${idOrType}" (available: ${available.join(", ") || "none"})`);
     }

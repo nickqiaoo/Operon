@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useIntl } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { BotHeartbeat, WorkItem } from "@shared/coordinators"
-import { FIELD_SURFACE } from "@/components/ui/form-styles"
+import { NativeSelect } from "@/components/ui/native-select"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
@@ -32,7 +32,7 @@ function CheckInterval({ minutes, disabled, onChange }: {
         setCustom(key === "custom")
         if (key !== "custom") onChange(Number(key))
       }}>
-        <SelectTrigger size="sm" aria-label={label} className="border-0 px-2 text-xs shadow-none hover:bg-row-hover"><SelectValue /></SelectTrigger>
+        <SelectTrigger size="sm" aria-label={label} variant="ghost" className="px-2 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent align="end" position="popper">
           {presets.map(n => <SelectItem key={n} value={String(n)}>{n < 60 ? duration(n, "minute") : duration(n / 60, "hour")}</SelectItem>)}
           <SelectItem value="custom">{intl.formatMessage({ id: "bots.customInterval", defaultMessage: "Custom" })}</SelectItem>
@@ -40,16 +40,16 @@ function CheckInterval({ minutes, disabled, onChange }: {
       </Select>
     </div>
     {isCustom && <div className="flex justify-end gap-2 text-xs">
-      <select aria-label={intl.formatMessage({ id: "bots.intervalHours", defaultMessage: "Hours" })}
-        className={`${FIELD_SURFACE} h-8 rounded-lg px-2`} disabled={disabled} value={hours}
+      <NativeSelect aria-label={intl.formatMessage({ id: "bots.intervalHours", defaultMessage: "Hours" })}
+        className="h-8 text-xs" disabled={disabled} value={hours}
         onChange={e => onChange(Math.max(15, Math.min(1440, Number(e.target.value) * 60 + minutes % 60)))}>
         {Array.from({ length: 25 }, (_, n) => <option key={n} value={n}>{duration(n, "hour")}</option>)}
-      </select>
-      <select aria-label={intl.formatMessage({ id: "bots.intervalMinutes", defaultMessage: "Minutes" })}
-        className={`${FIELD_SURFACE} h-8 rounded-lg px-2`} disabled={disabled || hours === 24} value={minutes % 60}
+      </NativeSelect>
+      <NativeSelect aria-label={intl.formatMessage({ id: "bots.intervalMinutes", defaultMessage: "Minutes" })}
+        className="h-8 text-xs" disabled={disabled || hours === 24} value={minutes % 60}
         onChange={e => onChange(hours * 60 + Number(e.target.value))}>
         {Array.from({ length: 60 }, (_, n) => hours || n >= 15 ? <option key={n} value={n}>{duration(n, "minute")}</option> : null)}
-      </select>
+      </NativeSelect>
     </div>}
   </>
 }
@@ -167,7 +167,7 @@ export function BotHeartbeatEditor({ chatId, runs, onOpenRun }: {
                     aria-label={field === "start"
                       ? intl.formatMessage({ id: "assistant.settings.quietStart", defaultMessage: "Quiet hours start" })
                       : intl.formatMessage({ id: "assistant.settings.quietEnd", defaultMessage: "Quiet hours end" })}
-                    className={`${FIELD_SURFACE} h-8 min-w-0 px-2 text-foreground md:text-xs`}
+                    className="h-8 px-2 text-foreground md:text-xs"
                     onChange={e => setDraft({ ...value, quietHours: { ...quiet, [field]: e.target.value } })} />
                 </label>
               ))}

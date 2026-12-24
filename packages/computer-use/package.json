@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "operon Computer Use — the operonrepl JavaScript runtime and its cua API, over a domain socket to the cua-driver engine. Framework-agnostic; plug in via ComputerUseIntegration.",
+  "description": "operon Computer Use — the operon_cua_repl JavaScript runtime and its cua API, over a domain socket to the cua-driver engine. Framework-agnostic; plug in via ComputerUseIntegration.",
   "main": "./index.ts",
   "exports": {
     ".": "./index.ts"

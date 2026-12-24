@@ -13,7 +13,6 @@ import {
   KeyRound,
   Loader2,
   RefreshCw,
-  Search,
   Plus,
   Trash2,
 } from "lucide-react"
@@ -57,6 +56,7 @@ import type {
   OperonPluginDTO,
   OperonPluginMcpServerDTO,
 } from "@/types/plugin"
+import { SearchInput } from "@/components/ui/search-input"
 
 /**
  * Session-independent plugin management, styled as an app marketplace (à la the ChatGPT apps
@@ -338,18 +338,14 @@ function MarketplaceGallery({
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground/60" />
-            <Input
-              value={query}
-              onChange={(e) => onQueryChange(e.target.value)}
-              placeholder={intl.formatMessage({
-                id: "settings.plugins.search.placeholder",
-                defaultMessage: "Search plugins…",
-              })}
-              className="h-8 border-border/50 bg-background pl-9 text-sm shadow-none"
-            />
-          </div>
+          <SearchInput
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder={intl.formatMessage({
+              id: "settings.plugins.search.placeholder",
+              defaultMessage: "Search plugins…",
+            })}
+          />
 
           <Button
             type="button"
@@ -1361,7 +1357,7 @@ function InstallFromSource({
           id: "settings.plugins.sourcePlaceholder",
           defaultMessage: "github / zip URL / absolute path",
         })}
-        className="h-8 border-border/50 text-xs"
+        className="h-8"
         onKeyDown={(e) => {
           if (e.key === "Enter" && !installing && source.trim()) onInstall(source.trim())
         }}

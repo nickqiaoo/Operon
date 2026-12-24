@@ -7,6 +7,7 @@ import { runIntegrationFlow } from "@/lib/integration-flow"
 import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { openExternalUrl } from "@/lib/open-external"
 import type { GithubCoverageProject, IntegrationAppStatus } from "@/types/integrations"
+import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 export function GithubSettings() {
   return (
@@ -190,7 +191,7 @@ function GithubAppCard() {
 
           {saasConnected && coverage.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground/70 ml-1">
+              <div className={FIELD_LABEL}>
                 <FormattedMessage id="settings.github.app.coverage" defaultMessage="Repository coverage" />
               </div>
               <div className="divide-y divide-border/40">

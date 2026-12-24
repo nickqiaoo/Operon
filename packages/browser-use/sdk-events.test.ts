@@ -56,7 +56,7 @@ describe("Browser CDP event isolation", () => {
   it("ignores a navigation event emitted by a different tab", async () => {
     const { emit, listenerCount, tab } = testTab(7);
     let resolved = false;
-    const waiting = tab.playwright.waitForLoadState({ timeoutMs: 1_000 }).then(() => {
+    const waiting = tab.playwright.waitForLoadState({ timeout: 1_000 }).then(() => {
       resolved = true;
     });
     await waitForSubscription(listenerCount);
@@ -72,7 +72,7 @@ describe("Browser CDP event isolation", () => {
 
   it("disables file chooser interception after a top-level chooser event", async () => {
     const { emit, listenerCount, requests, tab } = testTab(11);
-    const waiting = tab.playwright.waitForEvent("filechooser", { timeoutMs: 1_000 });
+    const waiting = tab.playwright.waitForEvent("filechooser", { timeout: 1_000 });
     await waitForSubscription(listenerCount);
 
     emit({
@@ -96,7 +96,7 @@ describe("Browser CDP event isolation", () => {
 
   it("rejects OOPIF file upload and still disables interception", async () => {
     const { emit, listenerCount, requests, tab } = testTab(13);
-    const waiting = tab.playwright.waitForEvent("filechooser", { timeoutMs: 1_000 });
+    const waiting = tab.playwright.waitForEvent("filechooser", { timeout: 1_000 });
     await waitForSubscription(listenerCount);
     emit({
       source: { tabId: 13, sessionId: "child-session", targetId: "child-target" },

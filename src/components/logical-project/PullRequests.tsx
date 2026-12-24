@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PullWatchSettings } from "./PullWatchSettings"
-import { ArrowLeft, ChevronDown, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, RefreshCw, Search, X } from "lucide-react"
+import { ArrowLeft, ChevronDown, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, RefreshCw, X } from "lucide-react"
 import type { LogicalProject, WorkItem } from "@shared/coordinators"
 import { canMergePull, defaultPullPolicy, type PullPolicy, type ThreadPull } from "@shared/project-delivery"
 import type { ProjectMachine } from "@/lib/coordinator-machines"
@@ -19,6 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { pullName, pullLabel } from "./DeliveryLinks"
 import { SnapshotReview } from "./DeliveryDiff"
+import { SearchInput } from "@/components/ui/search-input"
+import { NativeSelect } from "@/components/ui/native-select"
 
 const stateMessages = defineMessages({
   OPEN: { id: "project.pull.open", defaultMessage: "Open" },
@@ -102,10 +104,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   const time = ({ pull, item }: Row) => Date.parse(pull.snapshot?.updatedAt ?? "") || item.observedAt
   return (
     <section className="min-h-0 flex-1 overflow-auto p-2" data-testid="project-pulls">
-      {rows.length > 0 && <label className="mb-1 flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-        <Search className="size-3.5" />
-        <input type="search" aria-label={searchLabel} placeholder={searchLabel} className="min-w-0 flex-1 bg-transparent outline-none" value={search} onChange={e => setSearch(e.target.value)} />
-      </label>}
+      {rows.length > 0 && <SearchInput className="mb-2" aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={e => setSearch(e.target.value)} />}
       {!filtered.length && <div className="mx-auto max-w-64 py-12 text-center text-sm text-muted-foreground">
         <GitPullRequest className="mx-auto mb-3 size-5" />{rows.length
           ? intl.formatMessage({ id: "project.pull.noMatches", defaultMessage: "No matching pull requests." })
@@ -158,9 +157,9 @@ export function PullBar(props: PullProps) {
   const pull = pulls.find(p => p.url === choice) ?? pulls.find(p => p.snapshot?.state === "OPEN") ?? pulls[0]
   if (!pull || dismissed) return null
   return <div className="mb-2 rounded-xl bg-muted/60 px-2 py-1.5 text-xs" data-testid="thread-pr-bar">
-    {pulls.length > 1 && <select aria-label={intl.formatMessage({ id: "project.pull.choose", defaultMessage: "Pull request" })} className="mb-1 w-full truncate bg-transparent" value={pull.url} onChange={e => setChoice(e.target.value)}>
+    {pulls.length > 1 && <NativeSelect aria-label={intl.formatMessage({ id: "project.pull.choose", defaultMessage: "Pull request" })} className="mb-1.5 h-8 w-full text-xs" value={pull.url} onChange={e => setChoice(e.target.value)}>
       {pulls.map(p => <option key={p.url} value={p.url}>{pullName(p.url)}</option>)}
-    </select>}
+    </NativeSelect>}
     <PullStatus {...props} key={pull.url} url={pull.url} onDismiss={() => setDismissed(true)} />
   </div>
 }
@@ -319,12 +318,12 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
           <FormattedMessage id="project.pull.mergeConfirm" defaultMessage="Merge {name} at {commit} into {base}?"
             values={{ name: pullName(url), commit: mergeBar.headRefOid.slice(0, 8), base: mergeBar.baseRefName }} />
         </p>
-        <select aria-label={intl.formatMessage({ id: "project.pull.mergeMethod", defaultMessage: "Merge method" })} disabled={merge.isPending} className="mr-auto h-8 rounded-lg bg-muted px-2 text-xs"
+        <NativeSelect aria-label={intl.formatMessage({ id: "project.pull.mergeMethod", defaultMessage: "Merge method" })} disabled={merge.isPending} className="mr-auto h-8 text-xs"
           value={method} onChange={e => setMethod(e.target.value as typeof method)}>
           <option value="merge">{intl.formatMessage({ id: "project.pull.method.merge", defaultMessage: "Merge commit" })}</option>
           <option value="squash">{intl.formatMessage({ id: "project.pull.method.squash", defaultMessage: "Squash" })}</option>
           <option value="rebase">{intl.formatMessage({ id: "project.pull.method.rebase", defaultMessage: "Rebase" })}</option>
-        </select>
+        </NativeSelect>
         <Button variant="ghost" size="sm" className="h-8" disabled={merge.isPending} onClick={() => setConfirm(false)}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
         <Button variant="secondary" size="sm" className="h-8" disabled={merge.isPending} onClick={() => merge.mutate()}><FormattedMessage id="project.pull.confirmMerge" defaultMessage="Confirm merge" /></Button>
       </> : <Button variant="secondary" size="sm" className="h-8" disabled={view.isFetching || merge.isError} onClick={() => setConfirm(true)}><FormattedMessage id="project.pull.merge" defaultMessage="Merge PR" /></Button>)}

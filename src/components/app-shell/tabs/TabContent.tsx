@@ -1,5 +1,6 @@
 import { CoordinatorSlot } from "@/components/coordinator/CoordinatorPanels"
 import { AppEntry } from "@/components/mcp-apps/AppEntry"
+import { CreatorPanel } from "@/components/mcp-apps/CreatorPanel"
 import { BrowserTab } from "../content/BrowserTab"
 import { SnapshotReview } from "@/components/logical-project/DeliveryDiff"
 import { ReviewTab } from "../content/ReviewTab"
@@ -84,6 +85,10 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
       )
     case "mcp-app":
       if (tab.payload.nodeId) return <div className="p-4 text-sm text-muted-foreground">MCP Apps can only open on the local machine.</div>
+      if (tab.payload.preview && tab.payload.chatId) {
+        return <CreatorPanel tabId={tab.tabId} panelId={panelId} selection={tab.payload} preview={tab.payload.preview}
+          chatId={tab.payload.chatId} isActive={isActive} />
+      }
       return <AppEntry selection={tab.payload} location="thread" isActive={isActive} />
     case "workflow":
       return <WorkflowTab />

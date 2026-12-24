@@ -20,6 +20,7 @@ async function fakeBackend(options: {
   type: "iab" | "extension";
   tabs: string[];
   flavor?: string;
+  family?: string;
 }): Promise<FakeBackend> {
   const socketPath = path.join(options.dir, `${options.id}.sock`);
   const sockets = new Set<net.Socket>();
@@ -41,6 +42,7 @@ async function fakeBackend(options: {
             id: options.id,
             name: options.id,
             type: options.type,
+            ...(options.family != null ? { family: options.family } : {}),
             capabilities: {},
             metadata: {
               operonBuildFlavor: options.flavor ?? FLAVOR,
@@ -102,6 +104,7 @@ describe("Browsers URL routing", () => {
         type: "extension",
         tabs: ["https://wrong.example/"],
         flavor: "other-operon-build",
+        family: "edge",
       }),
       await fakeBackend({
         dir,
@@ -161,6 +164,33 @@ describe("Browsers URL routing", () => {
     const browser = await new Browsers(dir).getForUrl("https://unmatched.invalid/");
     expect(browser.browserId).toBe("iab-route");
     closeBrowser(browser);
+  });
+
+  it("tells the user's browsers apart by family", async () => {
+    const browsers = new Browsers(dir);
+    expect((await browsers.list()).find((info) => info.family === "edge")?.id).toBe("other-build-extension");
+    const edge = await browsers.get("edge");
+    expect(edge.browserId).toBe("other-build-extension");
+    closeBrowser(edge);
+    // An extension too old to say where it runs is taken for Chrome.
+    const chrome = await browsers.get("chrome");
+    expect(chrome.browserId).toBe("extension-route");
+    closeBrowser(chrome);
+    await expect(browsers.get("brave")).rejects.toThrow(/No browser matching "brave".*edge/);
+  });
+
+  it("does not take Edge for Chrome", async () => {
+    const only = fs.mkdtempSync(path.join(os.tmpdir(), "browser-family-"));
+    const edge = await fakeBackend({ dir: only, id: "edge", type: "extension", tabs: [], family: "edge" });
+    try {
+      await expect(new Browsers(only).get("chrome")).rejects.toThrow(/No browser matching "chrome"/);
+      const browser = await new Browsers(only).get("extension");
+      expect(browser.browserId).toBe("edge");
+      closeBrowser(browser);
+    } finally {
+      await edge.close();
+      fs.rmSync(only, { force: true, recursive: true });
+    }
   });
 
   it("accepts the current explicit Chrome client type", async () => {

@@ -121,11 +121,10 @@ export function SubtaskProposalCard({
               <div key={row.key} className="space-y-2 px-3 py-2.5">
                 <div className="flex items-start gap-2">
                   <input
-                    data-bare
                     value={row.title}
                     onChange={(e) => patch(row.key, { title: e.target.value })}
                     aria-label={intl.formatMessage({ id: 'task.proposal.itemTitle', defaultMessage: 'Sub-task title' })}
-                    className="min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
+                    className="-ml-2 min-w-0 flex-1 rounded-lg bg-transparent px-2 py-0.5 text-sm font-medium outline-none transition-colors hover:bg-row-hover focus:bg-row-hover"
                   />
                   {rows.length > 1 && (
                     <button
@@ -148,7 +147,7 @@ export function SubtaskProposalCard({
                     value={row.assignedAgentId != null ? String(row.assignedAgentId) : ''}
                     onValueChange={(v) => patch(row.key, { assignedAgentId: Number(v) })}
                   >
-                    <SelectTrigger className="h-8 w-auto gap-1.5 border-border/50 bg-muted/30 text-xs">
+                    <SelectTrigger size="sm" className="gap-1.5 text-xs">
                       <SelectValue placeholder={intl.formatMessage({ id: 'task.proposal.chooseAgent', defaultMessage: 'Choose agent' })} />
                     </SelectTrigger>
                     <SelectContent position="popper" align="start" sideOffset={6}>
@@ -159,7 +158,7 @@ export function SubtaskProposalCard({
                       ))}
                     </SelectContent>
                   </Select>
-                  <TaskWorkspaceSelect value={row.workspaceMode} onChange={(workspaceMode) => patch(row.key, { workspaceMode })} />
+                  <TaskWorkspaceSelect value={row.workspaceMode} onChange={(workspaceMode) => patch(row.key, { workspaceMode })} className="h-8 gap-1.5 text-xs" />
                 </div>
               </div>
             ))}

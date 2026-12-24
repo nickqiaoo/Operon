@@ -23,7 +23,7 @@ import type {
   SessionPatchApplied,
 } from '../../types.js'
 import type { ModelMessage } from 'ai'
-import { inputText, toUserMessages } from '../../utils/agent-input.js'
+import { inputText, joinInputs, toUserMessages } from '../../utils/agent-input.js'
 import { addUsage } from '../../utils/add-usage.js'
 import { UserFacingRuntimeError, RuntimeInjectionUnavailableError, type InjectOptions } from '../../types.js'
 import { readStreamAsAsyncIterable } from '../../utils/read-stream.js'
@@ -92,6 +92,7 @@ import { CodexTextStreamEmitter } from './text-stream-emitter.js'
 import { createUserInputResponse, nativeApprovalDecision } from './approval-response.js'
 import { codexCommandApproval, codexFileChangeApproval, type CodexApprovalChoices } from './approval-options.js'
 import { withLocalMcpNoProxy } from './local-mcp-env.js'
+import { codexToolHooks } from './tool-hooks.js'
 import { UNMEASURED_STEP_PERFORMANCE } from '../../stream-utils.js'
 
 /** What a switch can change on a turn that is already running. */
@@ -105,6 +106,16 @@ type Continuation = { threadId: string; kind: 'workspace' | 'account'; isCurrent
 function switchNotice({ kind }: Continuation, action: string): RuntimeStreamPart {
   const target = kind === 'account' ? 'accounts' : 'workspaces'
   return { type: 'injected-input', id: randomUUID(), notice: true, text: `Operon switched Codex ${target} and ${action}.` }
+}
+
+interface PendingSteer {
+  id: string
+  text: string
+  /** As the caller sent it, for sending it again after an interruption. */
+  content: AgentInput
+  turnId: string | null
+  /** Codex has acknowledged it; before that the caller may still see it fail. */
+  accepted: boolean
 }
 
 function finishTurn(
@@ -180,8 +191,11 @@ export function toCodexMcpServers(
   if (!mcpServers || Object.keys(mcpServers).length === 0) return undefined
   const result: Record<string, CodexSdkMcpServerConfig> = {}
   for (const [name, entry] of Object.entries(mcpServers)) {
+    // A Codex too old to know the setting ignores it in `thread/start`.
+    const loading = entry.alwaysLoadTools?.length ? { omitToolsFrom: ['code_mode', 'deferred'] } : {}
     if (!entry.type || entry.type === 'stdio') {
       result[name] = {
+        ...loading,
         transport: 'stdio',
         command: entry.command,
         args: entry.args,
@@ -190,6 +204,7 @@ export function toCodexMcpServers(
     } else {
       const httpEntry = entry as { url: string; headers?: Record<string, string> }
       result[name] = {
+        ...loading,
         transport: 'http',
         url: httpEntry.url,
         httpHeaders: httpEntry.headers,
@@ -280,6 +295,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
   private readonly forkFrom: RuntimeForkSource | undefined
   /** Writable as `cwd` is (`SessionOptions.writableDirs`): the sandbox's extra writable roots. */
   private readonly writableDirs: string[]
+  private readonly toolHookCommand: string | undefined
   /** Latest known thread goal, mirrored from goal RPC responses + notifications. */
   private currentGoal: CodexGoal | null = null
   private goalEdits = 0
@@ -312,6 +328,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     this.instructions = params.instructions?.trim() || undefined
     this.forkFrom = params.fork
     this.writableDirs = params.writableDirs?.map(this.agentPath) ?? []
+    this.toolHookCommand = params.toolHook?.command
   }
 
   private buildMemoryInstructions(): string | undefined {
@@ -668,6 +685,11 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     }
   }
 
+  private async threadConfig(settings: CodexAppServerSettings): Promise<Record<string, unknown>> {
+    const hooks = this.toolHookCommand && await codexToolHooks(this.toolHookCommand, settings)
+    return { ...buildConfigOverrides(settings), 'features.instant_interrupt': false, ...(hooks ? { hooks } : {}) }
+  }
+
   private async openThread(
     client: AppServerClient,
     effectiveSettings: CodexAppServerSettings,
@@ -684,7 +706,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         approvalsReviewer: effectiveSettings.approvalsReviewer,
         sandbox: mapSandboxMode(effectiveSettings.sandboxMode),
         developerInstructions: buildDeveloperInstructions(effectiveSettings, instructions),
-        config: { ...buildConfigOverrides(effectiveSettings), 'features.instant_interrupt': false },
+        config: await this.threadConfig(effectiveSettings),
       })
       return threadResult.thread.id
     }
@@ -724,7 +746,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
         // that restarts the session because its instructions changed (a bot
         // granted delegation, an edited persona) would otherwise change nothing.
         developerInstructions: buildDeveloperInstructions(effectiveSettings, instructions),
-        config: { ...buildConfigOverrides(effectiveSettings), 'features.instant_interrupt': false },
+        config: await this.threadConfig(effectiveSettings),
       })
       return resumeResult.thread.id
     }
@@ -741,7 +763,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       approvalsReviewer: effectiveSettings.approvalsReviewer,
       sandbox: mapSandboxMode(effectiveSettings.sandboxMode),
       developerInstructions: buildDeveloperInstructions(effectiveSettings, instructions),
-      config: { ...buildConfigOverrides(effectiveSettings), 'features.instant_interrupt': false },
+      config: await this.threadConfig(effectiveSettings),
     })
     return threadResult.thread.id
   }
@@ -772,7 +794,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
       developerInstructions: buildDeveloperInstructions(effectiveSettings, instructions),
       excludeTurns: true,
       ...(source.ephemeral === false ? {} : { ephemeral: true }),
-      config: { ...buildConfigOverrides(effectiveSettings), 'features.instant_interrupt': false },
+      config: await this.threadConfig(effectiveSettings),
     })
     const threadId = forked.thread.id
     client.markEphemeralThread(threadId)
@@ -996,6 +1018,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
           onFileChangeApproval: effectiveSettings.onFileChangeApproval,
           onToolRequestUserInput: effectiveSettings.onToolRequestUserInput,
           takeInjection: this.takeInjection,
+          willContinue: () => this.followups.continuing,
         })
         this.activeRouter = router
         router.subscribe()
@@ -1540,12 +1563,43 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
    * Messages added with `inject` whose `userMessage` item has not come back yet,
    * by the `clientUserMessageId` they were sent with.
    */
-  private pendingInjections = new Map<string, { id: string; text: string }>()
+  private pendingInjections = new Map<string, PendingSteer>()
 
   private readonly takeInjection = (clientId: string): { id: string; text: string } | undefined => {
     const injected = this.pendingInjections.get(clientId)
     this.pendingInjections.delete(clientId)
-    return injected
+    return injected && { id: injected.id, text: injected.text }
+  }
+
+  /**
+   * Codex drops the steers it has not read when a turn is interrupted, so the next
+   * turn, on the same thread, starts with them.
+   */
+  async sendSteerNow(id: string): Promise<boolean> {
+    const session = this.codexSession
+    const clicked = [...this.pendingInjections.values()].find((steer) => steer.id === id)
+    if (!clicked) return false
+    if (this.followups.continuing) return true
+    const undo = session?.isActive() ? this.followups.continueWith((finish) => {
+      const unread = [...this.pendingInjections].filter(([, steer]) => steer.accepted && steer.turnId === clicked.turnId)
+      for (const [clientId] of unread) this.pendingInjections.delete(clientId)
+      if (unread.length) {
+        return {
+          input: joinInputs(unread.map(([, steer]) => steer.content)),
+          injected: unread.map(([, steer]) => ({ id: steer.id, text: steer.text })),
+        }
+      }
+      // Codex read it just before the interruption, which then cut off the answer.
+      return finish?.rawFinishReason === 'interrupted' ? { input: clicked.content, injected: [] } : undefined
+    }) : undefined
+    if (!session || !undo) throw new RuntimeInjectionUnavailableError('No active Codex turn to interrupt')
+    try {
+      await session.interrupt()
+    } catch (error) {
+      undo()
+      throw error
+    }
+    return true
   }
 
   /** Images written to disk for steers into the running turn; removed when that turn ends. */
@@ -1562,7 +1616,10 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     this.logger.info(`Injecting follow-up into thread ${this.threadId ?? 'unknown'}`)
     const clientUserMessageId = randomUUID()
     const text = inputText(content)
-    if (options?.id) this.pendingInjections.set(clientUserMessageId, { id: options.id, text })
+    const steer: PendingSteer | undefined = options?.id
+      ? { id: options.id, text, content, turnId: this.codexSession.turnId, accepted: false }
+      : undefined
+    if (steer) this.pendingInjections.set(clientUserMessageId, steer)
     let inputs: string | CodexUserInput[]
     if (typeof content === 'string') {
       inputs = content
@@ -1581,6 +1638,7 @@ export class CodexRuntimeSession implements AgentSession<CodexSessionNative> {
     }
     try {
       await this.codexSession.injectMessage(inputs, { clientUserMessageId })
+      if (steer) steer.accepted = true
     } catch (error) {
       this.pendingInjections.delete(clientUserMessageId)
       throw error

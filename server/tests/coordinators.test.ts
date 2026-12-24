@@ -734,7 +734,7 @@ describe('local project and bot coordinators', () => {
       expect(app.storage.taskGetByNumber(project_id, 1)?.title).toBe('Review')
       expect((await home.callTool({ ...createTask, arguments: { ...createTask.arguments, target_node_id: 'other' } })).isError).toBe(true)
       app.storage.updateAgent(bot.id, { canDelegate: true })
-      expect((await home.listTools()).tools.map(t => t.name)).toEqual(expect.arrayContaining(['spec_start', 'board_dispatch', 'coding_list_agents', 'external_agent_run']))
+      expect((await home.listTools()).tools.map(t => t.name)).toEqual(expect.arrayContaining(['board_dispatch', 'coding_list_agents', 'external_agent_run']))
       app.storage.updateAgent(bot.id, { canDelegate: false })
       expect(names).not.toContain('external_agent_run')
       expect((await home.callTool({ name: 'external_agent_run', arguments: {} })).isError).toBe(true)

@@ -1,13 +1,17 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { FIELD_SURFACE } from "./form-styles"
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   return (
     <textarea
       data-slot="textarea"
       className={cn(
-        "border-border/50 placeholder:text-muted-foreground focus-visible:border-tint/40 focus-visible:ring-1 focus-visible:ring-tint/10 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive flex field-sizing-content min-h-16 w-full rounded-lg border bg-transparent px-3 py-2 text-base shadow-card transition-[color,box-shadow] outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
+        FIELD_SURFACE,
+        // It grows with its text, so no resize grip. An area this large does not
+        // change its fill under the pointer.
+        "hover:bg-field focus-visible:bg-field field-sizing-content flex max-h-72 min-h-16 w-full resize-none px-3 py-2 text-base leading-relaxed md:text-sm",
         className
       )}
       {...props}

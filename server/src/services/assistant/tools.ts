@@ -1,14 +1,11 @@
 import { z } from 'zod'
 import type { OperonState } from './operon-state.js'
 import type { OperonActions } from './operon-actions.js'
-import type { AssistantSpecs } from './specs.js'
-import { START_SPEC_DESCRIPTION } from '../spec/prompts.js'
 import { DEFAULT_PAGE, MAX_PAGE } from './paging.js'
 
 interface CollaborationHost {
   operon: OperonState
   actions: OperonActions
-  specs: AssistantSpecs
   coding: { models(agentTypes: string[], query: string | undefined): Promise<string> }
 }
 
@@ -318,97 +315,6 @@ async function settled(run: () => Promise<string>): Promise<ToolResult> {
   }
 }
 
-// The names and arguments of a workspace chat's spec tools, plus the project: what a spec
-// reports tells either kind of caller to use them by name.
-const specTask = z.number().int().describe('The spec\'s task number')
-
-const startSpec = collaborationTool({
-  name: 'spec_start',
-  description:
-    `${START_SPEC_DESCRIPTION}\n\nIts agent is the design's lead and the user's choice each time: unless they already chose in this conversation, call ${CODING_MODELS} and ask them first (never pick silently).`,
-  parameters: z.object({
-    project_id: projectId,
-    title: z.string().describe("Short title of the change, in the user's language"),
-    brief: z.string().describe('The brief, markdown, with exactly the sections listed above'),
-    agent: z.string().describe(`The lead's agent id, from ${CODING_MODELS}`),
-    model: z.string().describe(`A model id from ${CODING_MODELS}, or "default" if the user accepted the agent's own`),
-    candidates: z.array(z.string()).optional().describe('Only if the user named which agents design it: provider ids, or provider:model'),
-    selection_confirmed: z.boolean().describe('True only once the user has chosen both the agent and the model in this conversation'),
-  }),
-  run: async ({ project_id, title, brief, agent, model, candidates, selection_confirmed }, _caller, host) => {
-    if (!selection_confirmed) return failure(`Ask the user which agent and model lead the design (${CODING_MODELS} lists them), then call again with selection_confirmed: true.`)
-    return settled(() => host.specs.start({ projectId: project_id, title, brief, providerId: agent, model, ...(candidates ? { candidates } : {}) }))
-  },
-})
-
-const answerSpecQuestions = collaborationTool({
-  name: 'spec_answer_questions',
-  description: "Give a spec the user's answers to the questions it asked. Never answer on their behalf.",
-  parameters: z.object({
-    project_id: projectId,
-    task: specTask,
-    answers: z.string().describe("The user's answers, numbered to match the questions"),
-  }),
-  run: ({ project_id, task, answers }, _caller, host) => settled(() => host.specs.answer(project_id, task, answers)),
-})
-
-const specStatus = collaborationTool({
-  name: 'spec_get_status',
-  description: "Where a spec stands: its stage, and every ticket's build state, review rounds, why it is blocked and the issues still open.",
-  parameters: z.object({ project_id: projectId, task: specTask }),
-  run: ({ project_id, task }, _caller, host) => settled(() => host.specs.status(project_id, task)),
-})
-
-const specSwitchAgent = collaborationTool({
-  name: 'spec_switch_agent',
-  description:
-    "Move a role of a spec you started to another agent or model because the user said so (including agreeing to the coordinator's proposal). A stopped or failed spec carries on.",
-  parameters: z.object({
-    project_id: projectId,
-    task: specTask,
-    role: z.enum(['lead', 'explorer', 'candidate', 'judge', 'builder', 'implementer', 'reviewer', 'coordinator']),
-    ticket: z.number().int().optional().describe("For one ticket's implementer or reviewer: its task number"),
-    candidate: z.string().optional().describe('For role candidate: which one (A, B, …)'),
-    provider: z.string().describe('The agent to move it to, one spec_get_status lists as usable'),
-    model: z.string().optional().describe("The model on that agent; omit for the agent's default"),
-    description: changeDescription,
-  }),
-  run: ({ project_id, task, role, ticket, candidate, provider, model }, _caller, host) =>
-    settled(() =>
-      host.specs.switchAgent(project_id, task, {
-        role,
-        provider,
-        ...(ticket != null ? { ticket } : {}),
-        ...(candidate ? { candidate } : {}),
-        ...(model ? { model } : {}),
-      }),
-    ),
-})
-
-const specDeclineSwitch = collaborationTool({
-  name: 'spec_decline_switch',
-  description: "The user turned down the switch a spec's coordinator proposed. The coordinator hears so.",
-  parameters: z.object({
-    project_id: projectId,
-    task: specTask,
-    note: z.string().optional().describe('What the user said instead, if anything'),
-    description: changeDescription,
-  }),
-  run: ({ project_id, task, note }, _caller, host) => settled(() => host.specs.declineSwitch(project_id, task, note)),
-})
-
-const specMessageCoordinator = collaborationTool({
-  name: 'spec_message_coordinator',
-  description: "Pass the user's words to a spec's coordinator: an answer to what it asked, or something it should do about the build.",
-  parameters: z.object({
-    project_id: projectId,
-    task: specTask,
-    message: z.string().describe('What the user said, faithfully'),
-    description: changeDescription,
-  }),
-  run: ({ project_id, task, message }, _caller, host) => settled(() => host.specs.messageCoordinator(project_id, task, message)),
-})
-
 const workspaceTools = [
   workspaceList,
   workspaceOverview,
@@ -429,13 +335,4 @@ const workspaceTools = [
   codingAgents,
 ] as const
 
-const specTools = [
-  startSpec,
-  answerSpecQuestions,
-  specStatus,
-  specSwitchAgent,
-  specDeclineSwitch,
-  specMessageCoordinator,
-] as const
-
-export const collaborationTools = [...workspaceTools, ...specTools]
+export const collaborationTools = workspaceTools

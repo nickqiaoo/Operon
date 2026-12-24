@@ -38,12 +38,12 @@ final class NotificationService: UNNotificationServiceExtension {
         guard key.hasPrefix("ic_provider_") else { return nil }
         let name = String(key.dropFirst("ic_provider_".count))
         guard name.range(of: "^[a-z0-9]{1,24}$", options: .regularExpression) != nil,
-              let logo = UIImage(named: name) else { return nil }
-        // The monochrome vector assets need contrast on both lock screen themes.
+              let logo = UIImage(named: name, in: nil, compatibleWith: UITraitCollection(userInterfaceStyle: .light)) else { return nil }
+        // The light artwork on a white tile reads on both lock screen themes.
         return UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
             UIColor.white.setFill()
             context.fill(context.format.bounds)
-            logo.withTintColor(.black, renderingMode: .alwaysOriginal)
+            (logo.renderingMode == .alwaysTemplate ? logo.withTintColor(.black, renderingMode: .alwaysOriginal) : logo)
                 .draw(in: CGRect(x: 4, y: 4, width: 32, height: 32))
         }
     }

@@ -17,6 +17,9 @@ process.env.OPERON_ENABLE_FAKE_RUNTIME = '1'
 // Playwright drives the renderer in standalone-browser mode with no IPC channel
 // to receive the api token; auth here would test fixture plumbing, not product.
 process.env.OPERON_DISABLE_API_TOKEN = '1'
+// Agents reach the host's own MCP servers on this port. Without it that is 3100,
+// an installed Operon's.
+process.env.OPERON_PORT = process.env.PORT ?? '4100'
 
 const { serve } = await import('@hono/node-server')
 const fs = await import('fs')
@@ -24,6 +27,9 @@ const os = await import('os')
 const path = await import('path')
 const { SqliteStorage } = await import('./storage/sqlite.js')
 const { createApp } = await import('./app.js')
+const { mountMcpForFakeAgent } = await import('./services/mcp-config.js')
+
+mountMcpForFakeAgent()
 
 interface SeedResult {
   projectId: number

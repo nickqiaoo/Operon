@@ -138,6 +138,10 @@ function resolveAppWebContents(tabId: number): WebContents {
  * because `iframe#root` fills the `<webview>` viewport with zero offset.
  */
 export function isTopLevelCdpMethod(method: string): boolean {
+  // Locators focus the app's input inside the OOPIF. A fresh webview can accept
+  // keyboard commands without delivering them to that field. Keep pointer hit
+  // testing on the webview, but send text and keys to the app frame itself.
+  if (method === 'Input.insertText' || method === 'Input.dispatchKeyEvent') return false
   if (
     method === 'Page.captureScreenshot' ||
     method === 'Page.startScreencast' ||

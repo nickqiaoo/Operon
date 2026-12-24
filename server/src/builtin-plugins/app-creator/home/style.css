@@ -1,0 +1,14 @@
+* { box-sizing: border-box }
+body { margin: 0; color: var(--foreground); background: var(--background); font: 14px var(--font-sans, system-ui) }
+main { width: min(580px, 90vw); margin: auto; padding: max(50px, 19vh) 4px 42px }
+h1 { font-size: clamp(23px, 4vw, 32px); font-weight: 600; letter-spacing: -.04em; margin: 21px 0 8px }
+p { color: var(--muted-foreground); line-height: 1.55; margin: 0 0 25px; max-width: 490px }
+form { border: 1px solid var(--border); background: var(--card); border-radius: 18px; box-shadow: 0 5px 16px #110d3209; padding: 14px; display: flex; flex-direction: column }
+form:focus-within { border-color: color-mix(in srgb, var(--accent) 48%, var(--border)) }
+textarea { height: 88px; resize: none; outline: none; border: 0; background: transparent; color: inherit; font: inherit; line-height: 1.5 }
+button { font: inherit; cursor: pointer; border-radius: 9px; border: 0; padding: 9px 13px; background: var(--muted); color: var(--foreground); font-size: 13px }
+form button { align-self: flex-end; background: var(--accent); color: var(--accent-foreground); font-weight: 500 }
+span { padding-left: 6px }
+button:hover { filter: brightness(.94) }
+section { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px }
+[role=alert] { color: var(--danger); margin-top: 8px }
