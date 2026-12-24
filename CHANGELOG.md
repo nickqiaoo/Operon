@@ -14,7 +14,7 @@
 - Updated `operon-agents`, `operon-agents-peers` and `operon-code-mode` to `0.1.0-alpha.51`.
 - Track team wake and spend budgets per team instead of across one shared fleet ledger, show interrupted teammate states, and preserve queued legacy team messages during startup reconciliation.
 - App Creator model context now attaches only explicit item selections (`selectedId` / `selectedIds`) and clears when deselected or unmounted, keeping background list state out of the composer.
-- Updated the iOS TestFlight build to 1.0.8 (169).
+- Updated the iOS TestFlight build to 1.0.8 (170).
 
 ### Fixed
 
