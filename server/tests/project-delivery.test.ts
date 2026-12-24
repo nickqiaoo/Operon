@@ -53,7 +53,12 @@ beforeEach(async () => {
   coordinatorLifecycle(app.storage.coordinators).stop('pull-monitor')
   registerFakeScript('delivery', async function* () {
     yield { type: 'start' }
-    edit?.()
+    if (edit) {
+      const call = { toolCallId: 'write', toolName: 'Write', input: { file_path: 'release.txt' }, dynamic: true as const }
+      yield { type: 'tool-call', ...call }
+      edit()
+      yield { type: 'tool-result', ...call, output: 'Written' }
+    }
     yield { type: 'text-start', id: 'text' }
     yield { type: 'text-delta', id: 'text', text: 'Updated the documentation.' }
     yield { type: 'text-end', id: 'text' }

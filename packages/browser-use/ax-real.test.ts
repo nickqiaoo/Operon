@@ -138,7 +138,9 @@ describe.runIf(fs.existsSync(CHROME))("tab.ax in a real Chrome", () => {
   });
 
   it("works in a frame of another site inside a frame of another site, below the fold", async () => {
-    await open("/frames");
+    await chrome.tab.goto(chrome.origin + "/frames");
+    // Chrome may still be attaching the two cross-site frame targets after navigation.
+    await expect.poll(read, { timeout: 5_000 }).toContain("button Deep");
     await chrome.tab.ax.click(row(/Deep/));
     await chrome.tab.ax.typeText(row(/Field/), "hello");
     const after = await read();

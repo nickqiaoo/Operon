@@ -49,6 +49,7 @@
 ### Fixed
 
 - The Operon agent now reconnects to HTTP MCP servers after a connection drops or a session expires.
+- New chats appear in Recent even when the first reply finishes immediately.
 - Pressing Stop now also stops the clicks and typing an agent already had under way in apps and web pages.
 - Project chats running on OpenCode can use the project's Board and thread tools.
 - Links that open in a new tab now work in the in-app browser.

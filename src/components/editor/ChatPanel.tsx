@@ -29,7 +29,7 @@ import {
   usePromptInputActions,
 } from '@/components/ai-elements/prompt-input';
 import type { PromptInputFile } from '@/components/ai-elements/prompt-input-context';
-import { ChatApiProvider, useChatApi, useChatNodeId, useChatRef, useChatTransport } from '@/lib/chat-api-context';
+import { ChatApiProvider, onNode, useChatApi, useChatNodeId, useChatRef, useChatTransport } from '@/lib/chat-api-context';
 import { useEditorStore } from '@/stores/editor-store';
 import { isOnNode, useExternalAgentsStore } from '@/stores/external-agents-store';
 import { chatRefFromTabId, parseWorkspaceBucketKey, sameNode } from '@/lib/chat-ref';
@@ -298,7 +298,11 @@ function ChatPanelContent({
   const updateTabProvider = useEditorStore((state) => state.updateTabProvider);
   const openChatTab = useEditorStore((state) => state.openChatTab);
   const clearTabInputAttachment = useEditorStore((state) => state.clearTabInputAttachment);
-  const setTabChatId = useEditorStore((state) => state.setTabChatId);
+  const setTabChatId = useCallback((tabId: string, id: number) => {
+    useEditorStore.getState().setTabChatId(tabId, id);
+    // A fast first turn can start and finish before the sidebar sees a running chat.
+    void queryClient.invalidateQueries({ queryKey: onNode(chatHistoryKeys.recent(), chatNodeId) });
+  }, [chatNodeId]);
 
   /** This chat on its machine — what chat-keyed stores are indexed by. */
   const chatRef = useChatRef(dbChatId);

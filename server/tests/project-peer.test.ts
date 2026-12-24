@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import { delegationRoutes } from '../src/routes/delegations.js'
 import { SqliteStorage } from '../src/storage/sqlite.js'
 import { CoordinatorService } from '../src/services/coordinator/service.js'
 import { attach, reconcile } from '../src/services/coordinator/remote.js'
+import { coordinatorDirectory } from '../src/services/coordinator/runtime.js'
 import { delegationRequest, DelegationHttpError } from '../src/services/delegation-transport.js'
 import { DelegationHost } from '../src/services/delegation-host.js'
 import { delegationTunnelToken } from '../src/services/delegation-tunnel.js'
@@ -89,13 +90,16 @@ afterEach(async () => {
 
 describe('project peer operations', () => {
   it('recovers one allocated thread and one follow-up after lost responses without replaying them', async () => {
-    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1', instructions: 'Check tests' })
+    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
     const input: DispatchInput = { operationId: randomUUID(), worktree: 'shared', prompt: 'Run tests',
-      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'bot', nodeId: air, botId: bot.id } }
+      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'provider', ...fake } }
     await expect(service.dispatch(parent, input)).rejects.toThrow('repository not linked')
     await attach(service.store, studio, logicalProjectId, { kind: 'repository', nodeId: air, id: app.storage.getWorkspace(app.workspaceId)!.projectId }, randomUUID())
-    await expect(service.dispatch(parent, input)).rejects.toThrow('bot not linked')
-    await attach(service.store, studio, logicalProjectId, { kind: 'bot', nodeId: air, id: bot.id }, randomUUID())
+    await expect(service.dispatch(parent, { ...input, assignee: { kind: 'bot', nodeId: air, botId: bot.id } }))
+      .rejects.toMatchObject({ code: 'bot_not_in_project' })
+    await expect(attach(service.store, studio, logicalProjectId, { kind: 'bot', nodeId: air, id: bot.id }, randomUUID()))
+      .rejects.toMatchObject({ code: 'bot_not_in_project' })
+    writeFileSync(join(coordinatorDirectory({ kind: 'project', logicalProjectId }), 'rules.md'), 'Check tests')
     lose = 'dispatch'
     expect(await service.dispatch(parent, input)).toMatchObject({ state: 'uncertain' })
     origin.close()
@@ -108,7 +112,7 @@ describe('project peer operations', () => {
     const chat = result.chat!
     await vi.waitFor(() => expect(isChatTurnBusy(chat.chatId)).toBe(false))
     expect(getSessionManager().get(chat.chatId)?.params.cwd).toBe(app.workspaceCwd)
-    expect(getSessionManager().get(chat.chatId)?.params.instructions).toContain('Project-only instructions')
+    expect(getSessionManager().get(chat.chatId)?.params.instructions).not.toContain('Project-only instructions')
     expect(getSessionManager().get(chat.chatId)?.params.instructions).toContain('Check tests')
     expect((await service.workAll(parent)).items).toMatchObject([{ chat, linkId: input.operationId, state: 'completed' }])
     expect((await send('operations/' + parent + '/' + input.operationId, undefined, 'c'.repeat(32))).status).toBe(404)
@@ -146,12 +150,10 @@ describe('project peer operations', () => {
   })
 
   it('gives a thread on another machine no project memory and never asks the host for it', async () => {
-    const bot = app.storage.createAgent({ name: 'Alex', provider: 'fake', model: 'fake-1' })
     const repository = app.storage.getWorkspace(app.workspaceId)!.projectId
     await attach(service.store, studio, logicalProjectId, { kind: 'repository', nodeId: air, id: repository }, randomUUID())
-    await attach(service.store, studio, logicalProjectId, { kind: 'bot', nodeId: air, id: bot.id }, randomUUID())
     const result = await service.dispatch(parent, { operationId: randomUUID(), worktree: 'shared', prompt: 'Run tests',
-      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'bot', nodeId: air, botId: bot.id } })
+      place: { kind: 'workspace', nodeId: air, workspaceId: app.workspaceId }, assignee: { kind: 'provider', ...fake } })
     expect(result.state).toBe('accepted')
     const chatId = result.chat!.chatId
     await vi.waitFor(() => expect(isChatTurnBusy(chatId)).toBe(false))
