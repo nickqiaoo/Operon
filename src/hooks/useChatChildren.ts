@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { RevealAgentChat } from '@/lib/agent-chat-navigation'
 import { create } from 'zustand'
 import { buildChatChildren, type ChatChild } from '@/lib/chat-children'
 import { toast } from 'sonner'
@@ -131,6 +132,7 @@ function notReachable(nodeId: string): false {
 
 export async function openChildChat(
   child: Pick<ChatChild, 'childChatId' | 'nodeId' | 'title' | 'providerId' | 'modelId' | 'modeId' | 'workspaceId'>,
+  reveal?: RevealAgentChat,
 ): Promise<boolean> {
   const editor = useEditorStore.getState()
   const ref: ChatRef = child.nodeId ? { nodeId: child.nodeId, chatId: child.childChatId } : { chatId: child.childChatId }
@@ -157,13 +159,14 @@ export async function openChildChat(
       await activateWorkspace(workspaceId)
     }
   }
-  useEditorStore.getState().openChatTab(
+  const tabId = useEditorStore.getState().openChatTab(
     existing?.tabId ?? chatTabId(ref),
     child.title,
     { modelId: child.modelId ?? 'default', ...(child.modeId ? { modeId: child.modeId } : {}) },
     child.providerId,
     true,
   )
+  reveal?.(tabId)
   return true
 }
 
@@ -171,7 +174,7 @@ export async function openChildChat(
  * Jump back from a child agent session to its parent conversation, switching
  * workspaces first if the parent lives in another worktree.
  */
-export async function openParentChat(parent: ParentChatInfo, nodeId?: string): Promise<boolean> {
+export async function openParentChat(parent: ParentChatInfo, nodeId?: string, reveal?: RevealAgentChat): Promise<boolean> {
   // A Project's main chat or a Bot's Home Chat is shown on its page, never as a tab.
   if (!nodeId) {
     const project = projectOfMainChat(parent.chatId)
@@ -203,12 +206,14 @@ export async function openParentChat(parent: ParentChatInfo, nodeId?: string): P
       await activateWorkspace(workspaceId)
     }
   }
-  useEditorStore.getState().openChatTab(
+  const tabId = useEditorStore.getState().openChatTab(
     existing?.tabId ?? chatTabId(ref),
     parent.title || 'Chat',
     undefined,
     parent.providerId ?? undefined,
-    false,
+    // In a nested chain, the existing parent may itself be a child agent.
+    existing ? undefined : false,
   )
+  reveal?.(tabId)
   return true
 }

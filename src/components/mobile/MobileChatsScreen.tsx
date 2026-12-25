@@ -8,6 +8,8 @@ import { modelDisplayName, providerKeys, providerModelsQuery, providersQueryFor,
 import { cn } from "@/lib/utils"
 import { useChatHistoryList, type ChatHistoryListItem } from "@/lib/chat-queries"
 import { ChatsListSkeleton } from "./MobileListSkeleton"
+import { AgentChatNavigation } from "@/lib/agent-chat-navigation"
+import { useProjectStore } from "@/stores/project-store"
 import { useEditorStore } from "@/stores/editor-store"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatKey, chatRefFromTabId, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
@@ -69,6 +71,11 @@ interface MobileChatsScreenProps {
   onImmersiveChange?: (immersive: boolean) => void
 }
 
+function chatPage(tabId: string) {
+  const { currentWorkspaceId: workspaceId, currentProjectId: projectId, currentNodeId: nodeId } = useEditorStore.getState()
+  return { tabId, workspaceId, projectId, nodeId }
+}
+
 /** Conversations fetched per request; more load as the list scrolls. */
 const CHATS_PAGE_SIZE = 30
 
@@ -83,7 +90,53 @@ const CHATS_PAGE_SIZE = 30
  * the active workspace — otherwise switching workspace or reloading the web app
  * would show "No chats yet" even though past conversations exist.
  */
-export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false, initialChatTabId, openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed, onImmersiveChange, onChatBack, onPreviewFocus }: MobileChatsScreenProps) {
+export function MobileChatsScreen(props: MobileChatsScreenProps) {
+  // Keep the route above the keyed workspace UI. Opening an agent can switch
+  // machines/worktrees before openChatTab returns the actual tab id.
+  const workspaceId = useEditorStore(s => s.currentWorkspaceId)
+  const nodeId = useEditorStore(s => s.currentNodeId)
+  const [path, setPath] = useState(() => props.initialChatTabId ? [chatPage(props.initialChatTabId)] : [])
+  const current = path.at(-1)
+  const previous = path.at(-2)
+  const setOpenId = useCallback((id: string | null) => setPath(id ? [chatPage(id)] : []), [])
+  const reveal = useCallback((tabId: string) => {
+    useSessionPanelStore.getState().setOpen(false)
+    const page = chatPage(tabId)
+    const index = path.findIndex(p => p.tabId === tabId && p.nodeId === page.nodeId && p.workspaceId === page.workspaceId)
+    // The explicit parent link should pop back, without creating a loop.
+    setPath(index < 0 ? [...path, page] : path.slice(0, index + 1))
+  }, [path])
+
+  const backToChat = previous && (() => {
+    if (previous.workspaceId !== workspaceId || previous.nodeId !== nodeId) {
+      useProjectStore.getState().setActiveWorkspace(previous.workspaceId, previous.projectId, previous.nodeId)
+    }
+    useEditorStore.getState().setActiveTab(previous.tabId)
+    setPath(path.slice(0, -1))
+  })
+
+  return (
+    <AgentChatNavigation value={reveal}>
+      <WorkspaceChats
+        key={`workspace:${nodeId ?? "local"}:${workspaceId}`}
+        {...props}
+        openId={current?.tabId ?? null}
+        setOpenId={setOpenId}
+        backToChat={backToChat}
+      />
+    </AgentChatNavigation>
+  )
+}
+
+function WorkspaceChats({
+  specId, onOpenSpecChat, keyboardOpen = false, openId, setOpenId, backToChat,
+  openChatId, openChatTitle, openChatSubAgent, onDeepLinkConsumed,
+  onImmersiveChange, onChatBack, onPreviewFocus,
+}: MobileChatsScreenProps & {
+  openId: string | null
+  setOpenId: (id: string | null) => void
+  backToChat?: () => void
+}) {
   const intl = useIntl()
   const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && !s.open)
   const setSessionPanelOpen = useSessionPanelStore((s) => s.setOpen)
@@ -104,7 +157,6 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   const runningChats = useChatRunningStore((s) => s.runningChats)
   const isRunning = (chat: ChatRef) => runningChats.has(chatKey(chat))
 
-  const [openId, setOpenId] = useState<string | null>(initialChatTabId ?? null)
   const [pickerOpen, setPickerOpen] = useState(false)
   // Subscribed for the whole screen, not just while the picker is open, so the
   // "New" tap finds the list already cached instead of waiting on a round trip
@@ -188,11 +240,11 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     return [provider, modelDisplayName(catalog, model)].filter(Boolean).join(" · ")
   }
 
-  // If the open chat disappears (workspace switch parks its tabs), fall back to
-  // the list rather than rendering a dangling ChatPanel.
+  // A workspace switch parks the old tab. A pending notification replaces
+  // the route in a layout effect, so don't clear its new tab on the same commit.
   useEffect(() => {
-    if (openId && !chatTabs.some((t) => t.id === openId)) setOpenId(null)
-  }, [openId, chatTabs])
+    if (openChatId == null && openId && !openTab) setOpenId(null)
+  }, [openChatId, openId, openTab, setOpenId])
 
   // Tell the shell to go chrome-less while a conversation is open, and to come
   // back when we leave it — including via unmount (switching bottom tabs).
@@ -205,8 +257,8 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
   }, [previewingFocus, onPreviewFocus])
   useLayoutEffect(() => {
     onImmersiveChange?.(immersive)
+    return () => onImmersiveChange?.(false)
   }, [immersive, onImmersiveChange])
-  useEffect(() => () => onImmersiveChange?.(false), [onImmersiveChange])
 
   // Leaving a chat that never got a DB id (nothing was sent) drops its tab, so
   // tapping New and backing out doesn't leave an empty "Chat" row in the list.
@@ -224,6 +276,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
       return
     }
     if (openId) discardIfUnused(openId)
+    if (backToChat) return backToChat()
     onChatBack?.()
     setOpenId(null)
   }
@@ -237,9 +290,10 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     if (openIdRef.current) discardRef.current(openIdRef.current)
   }, [])
 
-  // Remain registered while UIKit reveals the list under its snapshot.
+  // A nested chat returns to the previous conversation. Use the native edge
+  // arrow there, reserving the list/Focus preview for the root conversation.
   useBackHandler(!!openTab, handleChatBack, {
-    preview: openTab ? { id: openTab.id, show: show => setPreviewId(show ? openTab.id : null) } : undefined,
+    preview: openTab && !backToChat ? { id: openTab.id, show: show => setPreviewId(show ? openTab.id : null) } : undefined,
   })
 
   // Inbox deep-link: open the target chat's conversation directly (mirrors
@@ -252,7 +306,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     setActiveTab(tabId)
     setOpenId(tabId)
     onDeepLinkConsumed?.()
-  }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, onDeepLinkConsumed])
+  }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, setOpenId, onDeepLinkConsumed])
 
   const pickerTitle = intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })
   const pickerEmptyText = providersQuery.isPending || providersQuery.isFetching
@@ -332,7 +386,7 @@ export function MobileChatsScreen({ specId, onOpenSpecChat, keyboardOpen = false
     setActiveTab(id)
     setOpenId(id)
     setPickerOpen(false)
-  }, [createChatTab, currentWorkspaceId, nodeId, setActiveTab])
+  }, [createChatTab, currentWorkspaceId, nodeId, setActiveTab, setOpenId])
 
   useEffect(() => {
     if (!hasNativeTabBar()) return

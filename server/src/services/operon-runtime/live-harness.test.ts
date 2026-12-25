@@ -1,17 +1,15 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fauxAssistantMessage, fauxProvider, fauxToolCall } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentTools } from '@earendil-works/pi-ai'
 import type { Context } from '@earendil-works/pi-ai'
 import type { HarnessSession } from 'operon-agents'
+import type { PeerNetworkHandle } from 'operon-agents-peers'
+import { COORDINATOR_DISABLED_TOOLS, DELEGATION_TOOLS } from '../ai/session-options.js'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
-/**
- * Two paths that only mean something on a real harness, with only the model faked: moving a running
- * command to the background, and Teams (the published bundle) spawning a teammate, waking it after
- * its session was closed, and disbanding.
- */
+/** Real harness and bundled Teams extension, with a scripted model. */
 const mocks = vi.hoisted(() => ({ createChat: vi.fn(), servers: vi.fn() }))
 vi.mock('./approved-extensions.js', () => ({ loadApprovedExtensions: vi.fn(), syncApprovedExtensions: vi.fn() }))
 vi.mock('./plugin-skill-sync.js', async (load) => ({ ...await load<typeof import('./plugin-skill-sync.js')>(), syncPluginSkills: vi.fn() }))
@@ -54,6 +52,9 @@ beforeAll(async () => {
   const { modelManager } = await import('./resolve-model.js')
   await runtime.getOperonHarness()
   modelManager.models.setProvider(fixture.provider)
+  // @ts-expect-error a build script without types
+  const { buildPeersExtension } = await import('../../../../scripts/build-peers-extension.mjs')
+  await buildPeersExtension({ root, outdir: join(home, 'data') })
 })
 afterAll(async () => {
   await (await runtime.getOperonHarness()).close()
@@ -79,14 +80,33 @@ it('moves a running command to the background from the offer the UI got', async 
   await chat.close()
 })
 
+it('offers AgentSend alongside Agent only where delegation is enabled', async () => {
+  const offered = async (disabledTools?: readonly string[]) => {
+    const chat = await new runtime.OperonRuntimeProvider().createSession({
+      cwd: home, model, mode: 'yolo', mcpServers: {}, operon: { disabledTools },
+    })
+    let tools: string[] = []
+    answerWith(context => {
+      tools = getCurrentTools(context.messages).map(tool => tool.name)
+      return say('Done.')
+    })
+    try {
+      for await (const _part of chat.send('Check the tool list')) { /* drain */ }
+      return tools
+    } finally {
+      await chat.close()
+    }
+  }
+  expect(await offered()).toEqual(expect.arrayContaining(['Agent', 'AgentSend', 'BackgroundList']))
+  for (const disabled of [DELEGATION_TOOLS, COORDINATOR_DISABLED_TOOLS]) {
+    expect((await offered(disabled)).filter(name => name === 'Agent' || name === 'AgentSend')).toEqual([])
+  }
+})
+
 it('spawns a teammate with a chat and its workspace servers, wakes it from disk, and disbands', async () => {
-  const { EXTENSIONS_DIR } = await import('./paths.js')
-  // @ts-expect-error a build script without types
-  const { buildPeersExtension } = await import('../../../../scripts/build-peers-extension.mjs')
-  await buildPeersExtension({ root, outdir: join(EXTENSIONS_DIR, '..') })
   const harness = await runtime.getOperonHarness()
   await harness.extensions!.load('peers')
-  const { disbandTeam, rosterForSession } = await import('./peers.js')
+  const { disbandTeam, rosterForSession, rosterAll } = await import('./peers.js')
 
   const chat = await new runtime.OperonRuntimeProvider().createSession({ cwd: home, model, mode: 'yolo', mcpServers: {} })
   const heard: string[] = []
@@ -105,6 +125,7 @@ it('spawns a teammate with a chat and its workspace servers, wakes it from disk,
 
   await drain('LEAD-START')
   await vi.waitFor(() => expect(heard.join()).toContain('ADA-START'), 5000)
+  expect(heard.join()).toContain('demo/lead')
   const row = mocks.createChat.mock.calls[0]![0] as { sessionId: string; title: string; metadata: { peer: object } }
   expect(row).toMatchObject({ tp: 'teammate', title: 'ada · Coder', model, metadata: { peer: { name: 'ada', type: 'coder', creatorSessionId: chat.id } } })
   const born = harness.sessions.get(row.sessionId)!
@@ -120,8 +141,46 @@ it('spawns a teammate with a chat and its workspace servers, wakes it from disk,
   expect(mcpServers(woken)).toEqual(['chat', 'workspace'])
   expect(mocks.createChat).toHaveBeenCalledTimes(1)
 
-  const { teams } = await rosterForSession(chat.id!)
+  const network = harness.services.handle<PeerNetworkHandle>('peers')
+  const other = await network.createTeam({ name: 'other' }, { sessionId: chat.id!, address: 'main' })
+  const { teams, stats } = await rosterForSession(chat.id!)
+  expect(stats).toBeNull()
+  expect(teams).toMatchObject([
+    { name: 'demo', stats: { totals: { messagesSent: 2, wakes: 2 }, budget: { maxWakes: 200 } } },
+    { name: 'other', members: [], stats: { totals: { messagesSent: 0, wakes: 0 } } },
+  ])
+  expect((await rosterAll()).teams.map(team => team.label)).toEqual(teams.map(team => team.label))
+  expect((await rosterForSession(row.sessionId)).teams).toEqual([])
+  await harness.extensions!.setSettings('peers', { budget: { maxWakes: 2 } })
+  const limited = await rosterForSession(chat.id!)
+  expect(limited.teams[0]?.stats?.exceeded).toContain('wake limit')
+  expect(limited.teams[1]?.stats?.exceeded).toBeUndefined()
+  expect(await disbandTeam(other.id)).toEqual({ members: 0 })
   expect(await disbandTeam(teams[0]!.label)).toEqual({ members: 1 })
   expect((await rosterForSession(chat.id!)).teams.flatMap((team) => team.members)).toEqual([])
   await chat.close()
+})
+
+it('keeps old roster cards and backs up pending legacy mail before SDK reconciliation', async () => {
+  const { EXTENSIONS_DIR } = await import('./paths.js')
+  const { reconcilePeers, rosterForSession } = await import('./peers.js')
+  const harness = await runtime.getOperonHarness()
+  const directory = join(EXTENSIONS_DIR, '.data', 'peers')
+  await mkdir(directory, { recursive: true })
+  const labels = ['team:legacy:demo']
+  const cards = {
+    legacy: { type: 'lead', sessionId: 'legacy', labels },
+    'team:legacy:demo/ada': { name: 'ada', type: 'coder', sessionId: 'old-ada', labels },
+  }
+  const mail = { legacy: [{ messageId: 'old', from: 'team:legacy:demo/ada', to: 'legacy', content: 'report', queuedAt: 1 }] }
+  await writeFile(join(directory, 'cards.json'), JSON.stringify(cards))
+  await writeFile(join(directory, 'mailbox.json'), JSON.stringify(mail))
+  await harness.extensions!.load('peers')
+  await reconcilePeers()
+  expect((await rosterForSession('legacy')).teams).toMatchObject([
+    { name: 'demo', members: [{ name: 'ada', sessionId: 'old-ada', status: 'parked' }] },
+  ])
+  const backup = (await readdir(directory)).find(file => file.startsWith('mailbox.legacy-'))
+  expect(JSON.parse(await readFile(join(directory, backup!), 'utf8'))).toEqual(mail)
+  expect(JSON.parse(await readFile(join(directory, 'mailbox.json'), 'utf8'))).toEqual({})
 })

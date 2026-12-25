@@ -72,6 +72,21 @@ function fitContext(groups: ContextGroup[]) {
 export function contextChipLabel(g: ContextGroup) {
   return g.hidden ? 'App context attached' : g.title
 }
+
+function isSelectionId(value: unknown) {
+  return typeof value === 'string' ? value.trim().length > 0 : Number.isFinite(value)
+}
+
+// Counts, filters and other background state must not produce a generic
+// attachment. App Creator reports the IDs of the actual selection.
+function hasSelection(data: unknown) {
+  const context = record(data)
+  return (
+    isSelectionId(context?.selectedId) ||
+    (Array.isArray(context?.selectedIds) && context.selectedIds.some(isSelectionId))
+  )
+}
+
 export function updateAppContext(
   tab: string,
   instance: string,
@@ -80,17 +95,21 @@ export function updateAppContext(
   source: AppContextSource = {},
 ) {
   const groups = new Map<string, ContextGroup>()
+  const selection = hasSelection(structured) ? [JSON.stringify(structured)] : undefined
   for (const block of blocks) {
+    const text = block.type === 'text' ? block.text : block.type === 'resource_link' ? block.uri : undefined
+    if (block.annotations?.audience?.length === 1 && block.annotations.audience[0] === 'assistant') {
+      // Keep private details with the selection so removing its chip removes both.
+      if (text) selection?.push(text)
+      continue
+    }
     const group = record(block._meta?.['openai/group'])
     const title = typeof group?.title === 'string' ? group.title.slice(0, 96) : 'App context'
-    const hidden = block.annotations?.audience?.length === 1 && block.annotations.audience[0] === 'assistant'
-    const key = JSON.stringify([instance, title, hidden])
-    const item = groups.get(key) ?? { ...source, instance, key, title, hidden, text: '' }
-    const text = block.type === 'text' ? block.text : block.type === 'resource_link' ? block.uri : undefined
+    const key = JSON.stringify([instance, 'content', title])
+    const item = groups.get(key) ?? { ...source, instance, key, title, hidden: false, text: '' }
     if (text) item.text += (item.text ? '\n' : '') + text
     const thumb = record(block._meta?.['openai/thumbnail'])?.src
     if (
-      !hidden &&
       typeof thumb === 'string' &&
       thumb.length <= 16384 &&
       /^data:image\/(png|jpeg|webp);base64,/.test(thumb)
@@ -98,9 +117,9 @@ export function updateAppContext(
       item.thumbnail = thumb
     if (item.text) groups.set(key, item)
   }
-  if (structured !== undefined) {
+  if (selection) {
     const key = JSON.stringify([instance, 'structured'])
-    groups.set(key, { ...source, key, instance, title: 'App context', text: JSON.stringify(structured), hidden: true })
+    groups.set(key, { ...source, key, instance, title: 'App context', text: selection.join('\n'), hidden: true })
   }
   const incoming = [...groups.values()]
   const incomingAppKeys = new Set(

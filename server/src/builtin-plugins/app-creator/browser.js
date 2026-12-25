@@ -34,7 +34,7 @@ window.operon = {
     return result.structuredContent
   },
   context(data) {
-    return app.updateModelContext({ structuredContent: data })
+    return app.updateModelContext(data == null ? { content: [] } : { structuredContent: data })
   },
   async message(text, target = 'active') {
     const result = await app.sendMessage({

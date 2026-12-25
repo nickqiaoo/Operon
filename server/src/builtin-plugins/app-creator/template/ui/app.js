@@ -12,7 +12,6 @@ function render() {
     check.onchange = () => {
       item.done = check.checked
       operon.save(items)
-      operon.context({ item })
     }
     label.append(check, item.text)
     list.appendChild(document.createElement('li')).append(label)

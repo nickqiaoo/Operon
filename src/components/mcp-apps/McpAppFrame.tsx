@@ -262,7 +262,7 @@ export default function McpAppFrame({
     host.onupdatemodelcontext = async (params) => {
       const c = current.current
       // Opened from the Apps page or a file: there is no conversation to feed yet.
-      if (!canFeedChatContext(mount.location, c)) return {}
+      if (!live || !canFeedChatContext(mount.location, c)) return {}
       const blocks = params.content ?? []
       lastModelContextRef.current = { blocks, structured: params.structuredContent }
       if (!activeRef.current) return {}
@@ -398,6 +398,7 @@ export default function McpAppFrame({
       clearTimeout(timeout)
       releaseFile?.()
       live = false
+      lastModelContextRef.current = null
       bridge.current = null
       webviewTransportRef.current = null
       clearAppContext(webviewInstanceId)

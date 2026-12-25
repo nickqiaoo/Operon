@@ -18,7 +18,7 @@ import { helpedThread, projectThread, resumeThread, silentPeerTurn, threadRoster
 import { threadMessageOf } from '../../../../shared/thread-message.js'
 import { withStandingAgentInstructions } from './agent-prompts.js'
 import { rememberSessionCli } from '../cli-path-config.js'
-import { COORDINATOR_DISABLED_TOOLS, FILE_TOOLS, type HostSessionOptions } from './session-options.js'
+import { COORDINATOR_DISABLED_TOOLS, DELEGATION_TOOLS, FILE_TOOLS, type HostSessionOptions } from './session-options.js'
 import { contextNotice, parseSessionState, planSession, recentConversation, scopedSessionOwner, sectionHash, sessionState, withContextNotice, withRecentConversation, type HandoffSource } from '../coordinator/session.js'
 import { HANDOFF_TOOL, providerLabel, withHandoffContext, withHandoffStep, writeHandoff, type HandoffResult } from '../coordinator/handoff.js'
 import { memoryStamp } from '../coordinator/memory.js'
@@ -284,7 +284,7 @@ async function startChat(
           operon: {
             ...((profile || imDirectory) && { standingPrompts: false as const }),
             ...(coordinationOnly ? { disabledTools: botHome ? COORDINATOR_DISABLED_TOOLS.filter(tool => !FILE_TOOLS.has(tool)) : COORDINATOR_DISABLED_TOOLS }
-              : profile?.role === 'worker' ? { disabledTools: ['Agent', 'Workflow'] } : {}),
+              : profile?.role === 'worker' ? { disabledTools: DELEGATION_TOOLS } : {}),
             ...(sshEnvironment || additional.length ? { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace } : {}),
             ...(providerId === 'custom' && chatId > 0 ? { chatId } : {}),
           },

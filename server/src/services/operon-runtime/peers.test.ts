@@ -23,7 +23,7 @@ import { configurePeersHost, createTeammateChat, restoredMcpServers } from './pe
 
 const recipient: AgentRef = {
   agentId: 'lead', sessionId: 'recipient-session', kind: 'session', type: 'lead',
-  address: 'main', status: 'parked', updatedAt: 0,
+  address: 'main', status: 'parked', labels: [],
 }
 
 beforeEach(() => {

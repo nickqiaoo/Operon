@@ -6,6 +6,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { AgentStackIcon } from '@/components/icons/AgentStackIcon'
 import { ProviderIcon } from '@/components/icons/ProviderLabel'
 import { ChildPendingInput } from '@/components/editor/components/ChildPendingInput'
+import { AgentChatNavigation } from '@/lib/agent-chat-navigation'
 import { openChildChat } from '@/hooks/useChatChildren'
 import { childCounts, isActiveState, type ChatChild, type ChildState } from '@/lib/chat-children'
 import { cn } from '@/lib/utils'
@@ -96,12 +97,13 @@ function ChatChildrenList({ agents }: { agents: ChatChild[] }) {
 function ChildRow({ child }: { child: ChatChild }) {
   const intl = useIntl()
   const project = useContext(ProjectThreads)
+  const reveal = useContext(AgentChatNavigation)
   const nodeId = useChatNodeId()
   const open = () => {
     if (project?.items.some(item => item.chat.chatId === child.childChatId && item.chat.nodeId === (child.nodeId ?? project.nodeId))) {
       project.open(child.childChatId, child.nodeId)
     }
-    else void openChildChat(child)
+    else void openChildChat(child, reveal)
   }
   const openLabel = intl.formatMessage({ id: 'assistant.coding.openConversation', defaultMessage: 'Open conversation' })
   const model = child.modelId && child.modelId !== 'default' ? child.modelId : undefined

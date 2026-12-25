@@ -10,18 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import type { PeerTeamDTO } from '@/types/peers'
 
-/**
- * Disbanding is not undoable and not always quiet.
- *
- * It closes every teammate's session — a teammate mid-task is cut off, not waited for —
- * and settles whatever is still sitting in their mailboxes, so a message the lead sent
- * but nobody has consumed yet is dropped rather than delivered. Neither is visible from
- * the button, which is why it takes a confirmation: the counts here are the two facts
- * that decide whether now is a good moment.
- *
- * Transcripts survive, and saying so is half the point of the dialog — without it the
- * safe reading of "disband" is that the conversations go too.
- */
+/** Disbanding stops running teammates. Teams bundles with per-team stats retain accepted mail. */
 export function DisbandConfirmDialog({
   team,
   onOpenChange,
@@ -48,11 +37,19 @@ export function DisbandConfirmDialog({
             />
           </DialogTitle>
           <DialogDescription>
-            <FormattedMessage
-              id="editor.team.disband.desc"
-              defaultMessage="Closes {count, plural, =0 {the team} one {# teammate's session} other {# teammates' sessions}} and frees their names. Undelivered messages between them are dropped."
-              values={{ count: members.length }}
-            />
+            {team?.stats ? (
+              <FormattedMessage
+                id="editor.team.disband.queued"
+                defaultMessage="Closes {count, plural, =0 {the team} one {# teammate's session} other {# teammates' sessions}} and frees their names. Queued messages may still arrive."
+                values={{ count: members.length }}
+              />
+            ) : (
+              <FormattedMessage
+                id="editor.team.disband.desc"
+                defaultMessage="Closes {count, plural, =0 {the team} one {# teammate's session} other {# teammates' sessions}} and frees their names. Undelivered messages between them are dropped."
+                values={{ count: members.length }}
+              />
+            )}
             {running > 0 && (
               <>
                 <br />

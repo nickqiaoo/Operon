@@ -44,7 +44,7 @@ import {
 import { ProviderIcon, ProviderLabel } from '@/components/icons/ProviderLabel';
 import { StructuredValue } from './StructuredValue';
 import { splitTrailingJson } from '@shared/json-reply';
-import { useEditorStore } from '@/stores/editor-store';
+import { useOpenAgentTab } from '@/lib/agent-chat-navigation';
 import { formatDuration } from '@/lib/format';
 
 /**
@@ -238,14 +238,6 @@ function ScriptSection({ runId }: { runId: string }) {
   );
 }
 
-/** An agent's conversation, as a tab in the editor the panel sits beside. */
-function openAgentChatTab(chatId: number, title: string, providerId?: string): void {
-  const { openChatTab, setTabChatId } = useEditorStore.getState();
-  const tabId = `chat:${chatId}`;
-  openChatTab(tabId, title, undefined, providerId, true);
-  setTabChatId(tabId, chatId);
-}
-
 /**
  * A run's final result as it should be read. A string that holds JSON is
  * parsed, and a lone wrapper key (`{ operonSpec: {…} }`) is looked through.
@@ -284,6 +276,7 @@ export function AgentRow({
   onOpenChat?: (chatId: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const openAgentTab = useOpenAgentTab();
   // The latest one: a handoff to another provider starts a new chat.
   const chatId = agent.chatIds?.at(-1);
   // Fetched on expand — a run can have many agents and their transcripts are the
@@ -329,7 +322,7 @@ export function AgentRow({
         {chatId != null && (
           <button
             type="button"
-            onClick={() => (onOpenChat ? onOpenChat(chatId) : openAgentChatTab(chatId, agent.label, agent.agentType))}
+            onClick={() => (onOpenChat ? onOpenChat(chatId) : openAgentTab(chatId, agent.label, agent.agentType, true))}
             className="inline-flex h-7 shrink-0 self-center items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             title="Open conversation"
             aria-label="Open conversation"

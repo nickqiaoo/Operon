@@ -708,12 +708,16 @@ function AgentRow({ agent, parentWorkspaceId, current }: {
       title={where ? `${title} · ${where}` : title}
       className={cn(
         treeRowClassName,
-        // One more 12px step in from its lead.
-        "pl-11",
+        "relative pl-13",
         current && "bg-row-selected hover:bg-row-selected",
         offline && "cursor-default",
       )}
     >
+      {/* Rows share a height. Start the first branch 2px below the lead's 16px icon, inside its highlight. */}
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-10 w-2 opacity-40">
+        <span className="absolute inset-x-0 top-0 bottom-1/2 rounded-bl-md border-b border-l border-muted-foreground group-first/chat-row:top-[calc(10px-50%)]" />
+        <span className="absolute inset-y-0 left-0 border-l border-muted-foreground group-last/chat-row:hidden" />
+      </span>
       <span className={cn("contents", offline && "[&>*]:opacity-50")}>
         <AgentIcon providerId={agent.providerId} group={AGENT_DOT[agent.state] ?? null} />
       </span>

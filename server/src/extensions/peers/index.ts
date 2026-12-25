@@ -1,4 +1,4 @@
-import { createFilePeerRepo, peers, peersOptionsFromSettings, sharedLabelVisibility } from 'operon-agents-peers'
+import { fileStore, localRuntime, peers, peersOptionsFromSettings } from 'operon-agents-peers'
 import { withStandingAgentInstructions } from '../../services/ai/agent-prompts.js'
 
 /**
@@ -20,8 +20,8 @@ export default peers((host) => {
   if (host.dataDir === undefined) throw new Error('Teams needs an extension data dir (extensionDir on the harness)')
   const { teammates, ...options } = peersOptionsFromSettings(host.settings)
   return {
-    repo: createFilePeerRepo(host.dataDir),
-    visibility: sharedLabelVisibility,
+    runtime: localRuntime(),
+    store: fileStore(host.dataDir),
     limits: { maxOutboundPerTurn: 20, mailboxCapacity: 200 },
     team: { type: 'lead', description: 'Coordinates the team from the user’s conversation' },
     ...options,

@@ -1,7 +1,9 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { RuntimeMcpServers } from '@operon/agent-runtime'
 import type { Harness, HarnessSession, SessionIdentity } from 'operon-agents'
 import {
-  budgetExceeded,
+  teammateOf,
   PEERS_SERVICE,
   type AgentRef,
   type PeerCounters,
@@ -13,6 +15,7 @@ import {
 import { getChatStorage, getProjectStorage, getSessionManager } from '../ai/state.js'
 import { resolveMcpServersForSession, userMcpServersForCli } from '../mcp-config.js'
 import { ensurePluginsLoaded } from './plugins.js'
+import { EXTENSIONS_DIR } from './paths.js'
 import { workspaceChatAgentContext } from '../workspace-assistant.js'
 
 /**
@@ -31,7 +34,7 @@ import { workspaceChatAgentContext } from '../workspace-assistant.js'
  *   `sessions.onOpened` with `teammateOf` (`createTeammateChat`);
  * - the Settings / Agent panel views of the roster (`rosterForSession`, `rosterAll`, `disbandTeam`).
  *
- * The network is the extension's HARNESS half: one roster, mailbox and budget for the whole
+ * The network is the extension's HARNESS half: one roster and mailbox for the whole
  * process, alive from the moment the extension is loaded until it is unloaded.
  */
 
@@ -45,11 +48,25 @@ export function configurePeersHost(next: PeersHostDeps): void {
   deps = next
 }
 
-/** `team:<creatorSessionId>:<name>` → its parts. */
-export function parseTeamLabel(label: string): { creatorSessionId: string; name: string } | undefined {
-  const parts = label.split(':')
-  if (parts.length < 3 || parts[0] !== 'team') return undefined
-  return { creatorSessionId: parts[1]!, name: parts.slice(2).join(':') }
+/** A subagent leader's id can itself contain colons. */
+export function parseTeamLabel(label: string): { creatorId: string; name: string } | undefined {
+  const match = /^team:(.+):([^:]+)$/.exec(label)
+  return match ? { creatorId: match[1]!, name: match[2]! } : undefined
+}
+
+/** Only called for a creation originating from the Teams extension. Installed bundles
+ *  predating alpha.51 still pass the identity through session config until updated. */
+export function createdTeammate(session: HarnessSession): TeammateIdentity | undefined {
+  const current = teammateOf(session)
+  if (current) return current
+  const params = session.config.extensions?.[PEERS_SERVICE]
+  if (!params || typeof params !== 'object' || !('member' in params)) return
+  const member = params.member
+  if (!member || typeof member !== 'object' || !('team' in member) || !('name' in member)) return
+  const { team, name } = member
+  if (typeof team !== 'string' || typeof name !== 'string') return
+  const type = 'type' in member && typeof member.type === 'string' ? member.type : 'member'
+  return { agentId: `${team}/${name}`, team, name, type }
 }
 
 function withId<T extends object>(meta: T | undefined, id: number): (T & { id: number }) | undefined {
@@ -145,9 +162,7 @@ export async function createTeammateChat(
 }
 
 /**
- * Disband a team: take every member off the roster (its mailbox settled, its name free
- * again), close their sessions, and drop the team label from its creator. Chat rows stay:
- * the transcripts are history.
+ * Disband a team and close its sessions. Transcripts and already accepted mail survive.
  */
 export async function disbandTeam(label: string): Promise<{ members: number }> {
   const harness = deps?.harness()
@@ -160,11 +175,42 @@ export async function disbandTeam(label: string): Promise<{ members: number }> {
   return { members: members.length }
 }
 
-/** The process-wide peer network (a handle; resolves at call time), when Teams is loaded. */
-function network(): PeerNetworkHandle | undefined {
+/** Older marketplace bundles expose a single shared stats() instead of stats(teamId). */
+type LegacyNetwork = Pick<PeerNetworkHandle, 'list' | 'reconcile'> & {
+  ownedMembers(sessionId: string): Promise<AgentRef[]>
+  stats(): Promise<PeerFleetStats>
+}
+
+function network(): PeerNetworkHandle | LegacyNetwork | undefined {
   const harness = deps?.harness()
   if (!harness || !harness.services.has(PEERS_SERVICE)) return undefined
-  return harness.services.handle<PeerNetworkHandle>(PEERS_SERVICE)
+  return harness.services.handle<PeerNetworkHandle | LegacyNetwork>(PEERS_SERVICE)
+}
+
+/** Run once at startup, before the marketplace can replace the loaded bundle. An
+ *  older bundle can still deliver its own queue. The new runtime drops old entries
+ *  during reconciliation, so preserve any remaining ones for manual recovery. */
+export async function reconcilePeers(): Promise<void> {
+  const net = network()
+  if (!net) return
+  if (!('ownedMembers' in net)) await backupLegacyMail()
+  await net.reconcile()
+}
+
+async function backupLegacyMail(): Promise<void> {
+  const directory = join(EXTENSIONS_DIR, '.data', PEERS_SERVICE)
+  const raw = await readFile(join(directory, 'mailbox.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error
+    return undefined
+  })
+  if (!raw) return
+  const queues: Record<string, Array<{ sessionId?: string; address?: string; mode?: string }>> = JSON.parse(raw)
+  const legacy = Object.entries(queues).some(([id, queue]) =>
+    queue.some(m => m.sessionId !== id || !m.address || !m.mode))
+  if (!legacy) return
+  const backup = join(directory, `mailbox.legacy-${Date.now()}.json`)
+  await writeFile(backup, raw, { flag: 'wx', mode: 0o600 })
+  console.warn(`[operon.peers] Saved undeliverable legacy mail to ${backup}`)
 }
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
@@ -188,18 +234,10 @@ export interface PeerTeamDTO {
   leadChatId?: number
   leadStatus?: AgentRef['status']
   members: PeerMemberDTO[]
+  stats?: PeersStatsDTO
 }
 
-/**
- * One line of the fleet's spend, named.
- *
- * The totals alone are unreadable: they are an accumulation of EVERY model call, so a number
- * far larger than any one conversation's context is normal and correct — and there is no way
- * to tell from the total which part of it a teammate spent. Worse, the framework attributes
- * `usage.updated` to any session that mounted the Teams hub, in or out of a team (see
- * `PeerNetwork.observe`), so a lead's ordinary back-and-forth with the user lands in the same
- * ledger. Splitting the total per agent is what makes that visible instead of suspicious.
- */
+/** Usage by member, including its subagents. Older Teams bundles report one shared ledger. */
 export interface PeerAgentStatsDTO extends PeerCounters {
   agentId: string
   /** How the row reads: a teammate's name, the lead's chat title, or the raw id. */
@@ -246,47 +284,26 @@ async function toMemberDTO(ref: AgentRef, settings: PeersSettings): Promise<Peer
     status: ref.status,
     sessionId: ref.sessionId,
     ...(chat ? { chatId: chat.id } : {}),
-    updatedAt: ref.updatedAt,
+    updatedAt: chat?.updatedAt ?? 0,
     pendingApprovals,
   }
 }
 
-async function groupTeams(refs: readonly AgentRef[], leads: readonly AgentRef[], settings: PeersSettings): Promise<PeerTeamDTO[]> {
-  const storage = getChatStorage()
-  const byLabel = new Map<string, PeerTeamDTO>()
-  const ensure = (label: string): PeerTeamDTO | undefined => {
-    const parsed = parseTeamLabel(label)
-    if (!parsed) return undefined
-    let team = byLabel.get(label)
-    if (!team) {
-      const leadChat = storage?.findChatBySessionId(parsed.creatorSessionId)
-      const lead = leads.find((l) => l.agentId === parsed.creatorSessionId)
-      team = {
-        label,
-        name: parsed.name,
-        creatorSessionId: parsed.creatorSessionId,
-        ...(leadChat ? { leadChatId: leadChat.id } : {}),
-        ...(lead ? { leadStatus: lead.status } : {}),
-        members: [],
-      }
-      byLabel.set(label, team)
-    }
-    return team
-  }
-  // A creator with a team label but no members yet still shows as a team.
-  for (const lead of leads) for (const label of lead.labels ?? []) ensure(label)
-  for (const ref of refs) {
-    const member = await toMemberDTO(ref, settings)
-    for (const label of ref.labels ?? []) ensure(label)?.members.push(member)
-  }
-  return [...byLabel.values()]
+function statsDTO(stats: PeerFleetStats, settings: PeersSettings, teams: PeerTeamDTO[]): PeersStatsDTO {
+  const budget = settings.budget ?? {}
+  const { totals } = stats
+  const exceeded = budget.maxTotalCost !== undefined && totals.cost >= budget.maxTotalCost
+    ? `cost limit reached ($${totals.cost.toFixed(4)} / $${budget.maxTotalCost})`
+    : budget.maxWakes !== undefined && totals.wakes >= budget.maxWakes
+      ? `wake limit reached (${totals.wakes} / ${budget.maxWakes})`
+      : undefined
+  const agents = stats.agents
+    .filter((a) => a.totalTokens > 0)
+    .map((a) => ({ ...a, ...labelAgent(a.agentId, teams) }))
+    .sort((a, b) => b.totalTokens - a.totalTokens)
+  return { totals, agents, budget, ...(exceeded ? { exceeded } : {}) }
 }
 
-/**
- * Name a spender. A member's roster id is `<team label>/<name>` (`memberAgentId`); every other
- * id is a SESSION id, because that is what a mounted hub reports usage under — either this
- * team's lead or an unrelated conversation, told apart by whether a team claims it as creator.
- */
 function labelAgent(agentId: string, teams: PeerTeamDTO[]): { label: string; kind: PeerAgentStatsDTO['kind'] } {
   for (const team of teams) {
     const member = team.members.find((m) => agentId === `${team.label}/${m.name}`)
@@ -300,46 +317,54 @@ function chatTitle(sessionId: string): string | undefined {
   return getChatStorage()?.findChatBySessionId(sessionId)?.title?.trim() || undefined
 }
 
-/** Spend across the network, as one table. */
-function statsDTO(stats: PeerFleetStats, settings: PeersSettings, teams: PeerTeamDTO[]): PeersStatsDTO {
-  const budget = settings.budget ?? {}
-  const exceeded = budgetExceeded(stats, budget)
-  const agents = stats.agents
-    // A row that never spent anything is noise — every mounted hub registers one.
-    .filter((a) => a.totalTokens > 0)
-    .map((a) => ({ ...a, ...labelAgent(a.agentId, teams) }))
-    .sort((a, b) => b.totalTokens - a.totalTokens)
-  return { totals: stats.totals, agents, budget, ...(exceeded ? { exceeded } : {}) }
-}
-
 function typesDTO(settings: PeersSettings): PeersRosterDTO['types'] {
   return Object.entries(settings.types ?? {}).map(([id, t]) => ({ id, title: t.title, ...(t.description ? { description: t.description } : {}) }))
 }
 
-/** Teams created by `sessionId` (a lead's chat) — what the Agent panel's Team section shows. */
-export async function rosterForSession(sessionId: string): Promise<PeersRosterDTO> {
+/** A single roster snapshot covers both empty teams and leads with several teams. */
+async function roster(sessionId?: string): Promise<PeersRosterDTO> {
   const settings = await peersSettings()
+  const types = typesDTO(settings)
   const net = network()
-  if (!net) return { available: false, teams: [], stats: null, types: typesDTO(settings) }
-  const [members, self, stats] = await Promise.all([net.ownedMembers(sessionId), net.getAgent(sessionId), net.stats()])
-  const teams = await groupTeams(members, self ? [self] : [], settings)
-  return { available: true, teams, stats: statsDTO(stats, settings, teams), types: typesDTO(settings) }
+  if (!net) return { available: false, teams: [], stats: null, types }
+
+  const refs = await net.list()
+  const byId = new Map(refs.map(ref => [ref.agentId, ref]))
+  const byLabel = new Map<string, PeerTeamDTO>()
+  for (const ref of refs) {
+    for (const label of ref.labels ?? []) {
+      const parsed = parseTeamLabel(label)
+      if (!parsed) continue
+      const lead = byId.get(parsed.creatorId)
+      const creatorSessionId = lead?.sessionId ?? parsed.creatorId
+      if (sessionId !== undefined && creatorSessionId !== sessionId) continue
+      let team = byLabel.get(label)
+      if (!team) {
+        const leadChat = getChatStorage()?.findChatBySessionId(creatorSessionId)
+        team = { label, name: parsed.name, creatorSessionId, leadChatId: leadChat?.id, leadStatus: lead?.status, members: [] }
+        byLabel.set(label, team)
+      }
+      if (ref.agentId !== parsed.creatorId) team.members.push(await toMemberDTO(ref, settings))
+    }
+  }
+
+  const teams = [...byLabel.values()]
+  // Marketplace bundles can lag the app. The old stats() ignores arguments and
+  // returns a global budget, so never show it once per team.
+  if ('ownedMembers' in net) {
+    const stats = await net.stats()
+    return { available: true, teams, stats: statsDTO(stats, settings, teams), types }
+  }
+  await Promise.all(teams.map(async team => {
+    team.stats = statsDTO(await net.stats(team.label), settings, [team])
+  }))
+  return { available: true, teams, stats: null, types }
 }
 
-/** Every team on the roster — the chat-less view for Settings. */
-export async function rosterAll(): Promise<PeersRosterDTO> {
-  const settings = await peersSettings()
-  const net = network()
-  if (!net) return { available: false, teams: [], stats: null, types: typesDTO(settings) }
-  const [all, stats] = await Promise.all([net.list(), net.stats()])
-  const members = all.filter((r) => r.kind === 'session' && r.type !== 'lead' && !isCreatorOnly(r))
-  const leads = all.filter((r) => !members.includes(r))
-  const teams = await groupTeams(members, leads, settings)
-  return { available: true, teams, stats: statsDTO(stats, settings, teams), types: typesDTO(settings) }
+export function rosterForSession(sessionId: string): Promise<PeersRosterDTO> {
+  return roster(sessionId)
 }
 
-/** A creator row: its labels are teams IT made (`team:<self>:…`), never memberships. */
-function isCreatorOnly(ref: AgentRef): boolean {
-  const labels = ref.labels ?? []
-  return labels.length > 0 && labels.every((l) => parseTeamLabel(l)?.creatorSessionId === ref.agentId)
+export function rosterAll(): Promise<PeersRosterDTO> {
+  return roster()
 }

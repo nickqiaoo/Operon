@@ -33,7 +33,7 @@ it('persists independent selections, reuses saved keys and runs the two DeepSeek
     const [search, read] = configuredWebTools()
     expect([search.schema.name, read.schema.name]).toEqual(['WebSearch', 'WebFetch'])
     const ctx = {
-      environment: new LocalEnvironment(process.cwd()), signal: new AbortController().signal, turnId: 't', toolCallId: 'tc',
+      environment: new LocalEnvironment(process.cwd()), signal: new AbortController().signal, turnId: 't', toolCallId: 'tc', invocationId: 'invocation-1',
       output: { progress: vi.fn(), write: vi.fn(), tryWrite: vi.fn(), toolCompleted: vi.fn() },
       runTask: (): never => { throw new Error('unexpected task') },
       suspend: (): never => { throw new Error('unexpected suspension') },
