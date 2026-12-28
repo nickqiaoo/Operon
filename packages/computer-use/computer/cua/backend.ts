@@ -41,13 +41,6 @@ import { diffTrees } from "./tree-diff.ts";
 /** How long a resolved (app -> pid, window) mapping is trusted. */
 const RESOLUTION_TTL_MS = 1_500;
 
-/**
- * Actions return as soon as their input is delivered; the wait for the UI to
- * react belongs to the read that follows, and is paid once however many actions
- * came before it. The driver's own wait is up to 300 ms per action.
- */
-const NO_ACTION_WAIT = { post_action_wait: "none" };
-
 /** A read this long after the last action is trusted as it is. */
 const SETTLE_MS = 350;
 /** Nothing at all changed yet: give a slow reaction (a window opening) longer. */
@@ -163,10 +156,22 @@ export interface CuaDriverBackendOptions {
   userInput?: (pid: number) => Promise<UserInput>;
   /** The chat turn this call belongs to. Stopping with Escape lasts for one. */
   turnId?: () => string | undefined;
+  /** The platform the driver runs on; this process's own by default. */
+  platform?: NodeJS.Platform;
 }
 
 export class CuaDriverBackend implements ComputerUseBackend {
   private readonly options: CuaDriverBackendOptions;
+  private readonly platform: NodeJS.Platform;
+  /**
+   * Actions return as soon as their input is delivered; the wait for the UI to
+   * react belongs to the read that follows, and is paid once however many
+   * actions came before it. The driver's own wait is up to 300 ms per action.
+   *
+   * Only the macOS driver has that wait. The others do not know the argument,
+   * and refuse a call with one they do not know.
+   */
+  private readonly noActionWait: Record<string, unknown>;
   private transport: CuaDaemonTransport | undefined;
   private connecting: Promise<CuaDaemonTransport> | undefined;
   private readonly resolutions = new Map<string, Resolved>();
@@ -181,6 +186,8 @@ export class CuaDriverBackend implements ComputerUseBackend {
 
   constructor(options: CuaDriverBackendOptions) {
     this.options = options;
+    this.platform = options.platform ?? process.platform;
+    this.noActionWait = this.platform === "darwin" ? { post_action_wait: "none" } : {};
   }
 
   // ------------------------------- transport -------------------------------
@@ -223,7 +230,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       try {
         return await t.call(name, args, timeoutMs);
       } catch (error) {
-        if (error instanceof SkyComputerUseError) error.message = translateDriverMessage(error.message);
+        if (error instanceof SkyComputerUseError) error.message = translateDriverMessage(error.message, error.details);
         throw error;
       }
     });
@@ -238,7 +245,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     // Loose Windows executables and Linux processes without a desktop
     // entry have no installed identity. Allow session approval by PID only.
     return (apps as CuaApp[]).map(app =>
-      process.platform !== "darwin" && !app.bundle_id && app.pid
+      this.platform !== "darwin" && !app.bundle_id && app.pid
         ? { ...app, bundle_id: `process:${app.pid}:${app.name ?? ""}` }
         : app);
   }
@@ -445,7 +452,19 @@ export class CuaDriverBackend implements ComputerUseBackend {
     throw new SkyComputerUseError({ code: ServerErrorCode.userIntervened, message, request: { app }, requestType });
   }
 
-  /** Deliver an action. Everything that changes the UI goes through here. */
+  /**
+   * Deliver an action. Everything that changes the UI goes through here.
+   *
+   * Without disturbing the user's own window where that is possible. On Windows
+   * and Linux it often is not: a Chromium window, which is most desktop apps,
+   * takes no typing, keys, scrolling or clicks at a point unless it is in front.
+   * The driver says so before it sends anything, and the action is then given to
+   * it once more to do in front: it activates the window, acts, and puts the
+   * user's window back.
+   *
+   * macOS delivers to a window behind others, so a refusal there means something
+   * else and stays one.
+   */
   private async act(
     app: AppIdentifier,
     name: string,
@@ -455,6 +474,9 @@ export class CuaDriverBackend implements ComputerUseBackend {
     if (typeof args.pid === "number") await this.makeWay(app, args.pid, name);
     try {
       return await this.call(name, args, options);
+    } catch (error) {
+      if (this.platform === "darwin" || args.delivery_mode != null || !needsForeground(error)) throw error;
+      return await this.call(name, { ...args, delivery_mode: "foreground" }, options);
     } finally {
       // Also after a failure: a refused click can still have opened a menu.
       this.acted(app);
@@ -582,7 +604,8 @@ export class CuaDriverBackend implements ComputerUseBackend {
       window_id: target.windowId,
       include_screenshot: want.screenshot,
     };
-    if (want.screenshot) request.screenshot_format = "jpeg";
+    // Only the macOS driver takes a format; the others answer with PNG.
+    if (want.screenshot && this.platform === "darwin") request.screenshot_format = "jpeg";
     if (want.tree) {
       // `both` because the markdown does not say which rows are selected, and
       // `verbose` because the report of refused input routes is dropped without it.
@@ -795,7 +818,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     const button = normalizeButton(args.mouseButton);
     // Only a window in front sees a held modifier, so the driver brings it there
     // for the click and puts the user's app back.
-    const held = args.key == null ? {} : { modifier: parseModifiers(args.key), delivery_mode: "foreground" };
+    const held = args.key == null ? {} : { modifier: parseModifiers(args.key, this.platform), delivery_mode: "foreground" };
     if (!Number.isInteger(count) || count < 1 || count > 3) {
       throw refusal("click", "clickCount must be 1, 2 or 3.", args);
     }
@@ -804,9 +827,9 @@ export class CuaDriverBackend implements ComputerUseBackend {
       // The driver presses an element through accessibility, which has no
       // keyboard: it accepts a modifier there and drops it without a word.
       if (args.key == null && count === 1) {
-        await this.act(args.app, "click", { ...target, button, ...NO_ACTION_WAIT }, options);
+        await this.act(args.app, "click", { ...target, button, ...this.noActionWait }, options);
       } else if (args.key == null && count === 2 && button === "left") {
-        await this.act(args.app, "double_click", { ...target, ...NO_ACTION_WAIT }, options);
+        await this.act(args.app, "double_click", { ...target, ...this.noActionWait }, options);
       } else {
         throw refusal(
           "click",
@@ -822,7 +845,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     await this.act(
       args.app,
       "click",
-      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...held, ...NO_ACTION_WAIT },
+      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...held, ...this.noActionWait },
       options,
     );
   }
@@ -843,8 +866,20 @@ export class CuaDriverBackend implements ComputerUseBackend {
       await this.bringToFront({ app: args.app }, options);
       return;
     }
+    // The Linux driver takes no name: a click there does what the element is for.
+    if (this.platform === "linux") {
+      if (!/^(?:press|click|activate|jump|dodefault)$/iu.test(args.action.trim())) {
+        throw refusal(
+          "performSecondaryAction",
+          `Only an element's main action can be invoked by name on Linux, not "${args.action}". For its menu, take a screenshot and click a point with mouseButton "right".`,
+          args,
+        );
+      }
+      await this.act(args.app, "click", { ...target, button: "left" }, options);
+      return;
+    }
     try {
-      await this.act(args.app, "click", { ...target, action: args.action, ...NO_ACTION_WAIT }, options);
+      await this.act(args.app, "click", { ...target, action: args.action, ...this.noActionWait }, options);
     } catch (error) {
       if (!(error instanceof Error) || !/unknown action/iu.test(error.message)) throw error;
       throw refusal(
@@ -856,13 +891,13 @@ export class CuaDriverBackend implements ComputerUseBackend {
   }
 
   async pressKey(args: { app: AppIdentifier; key: string }, options?: RequestOptions): Promise<void> {
-    const { modifiers, key } = parseKey(args.key);
+    const { modifiers, key } = parseKey(args.key, this.platform);
     // A chord goes through `hotkey`, which also runs a menu item's shortcut
     // while the app is in the background.
     if (modifiers.length > 0) {
-      await this.actInFront(args.app, "hotkey", { keys: [...modifiers, key], ...NO_ACTION_WAIT }, options);
+      await this.actInFront(args.app, "hotkey", { keys: [...modifiers, key], ...this.noActionWait }, options);
     } else {
-      await this.actInFront(args.app, "press_key", { key, ...NO_ACTION_WAIT }, options);
+      await this.actInFront(args.app, "press_key", { key, ...this.noActionWait }, options);
     }
   }
 
@@ -872,10 +907,10 @@ export class CuaDriverBackend implements ComputerUseBackend {
   ): Promise<void> {
     if (args.elementIndex != null) {
       const target = this.elementTarget(args.app, args.elementIndex);
-      await this.act(args.app, "type_text", { ...target, text: args.text, ...NO_ACTION_WAIT }, options);
+      await this.act(args.app, "type_text", { ...target, text: args.text, ...this.noActionWait }, options);
       return;
     }
-    await this.actInFront(args.app, "type_text", { text: args.text, ...NO_ACTION_WAIT }, options);
+    await this.actInFront(args.app, "type_text", { text: args.text, ...this.noActionWait }, options);
   }
 
   async scroll(
@@ -890,7 +925,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       direction: normalizeDirection(args.direction),
       by: "page",
       amount: args.pages ?? 1,
-      ...NO_ACTION_WAIT,
+      ...this.noActionWait,
     };
     if (args.elementIndex == null && args.x != null && args.y != null) {
       payload.x = args.x;
@@ -903,12 +938,17 @@ export class CuaDriverBackend implements ComputerUseBackend {
     args: { app: AppIdentifier; elementIndex: number; value: string },
     options?: RequestOptions,
   ): Promise<void> {
-    await this.act(
+    const write = () => this.act(
       args.app,
       "set_value",
-      { ...this.elementTarget(args.app, args.elementIndex), value: args.value, ...NO_ACTION_WAIT },
+      { ...this.elementTarget(args.app, args.elementIndex), value: args.value, ...this.noActionWait },
       options,
     );
+    const { structuredContent } = await write();
+    // On Linux the driver selects what is in the field and types over it. A busy
+    // Chromium can select late, over the first letters typed. The driver reads
+    // the field back, so that shows, and writing it again starts from nothing.
+    if (this.platform === "linux" && lostItsStart(args.value, structuredContent?.readback)) await write();
   }
 
   async drag(
@@ -921,7 +961,11 @@ export class CuaDriverBackend implements ComputerUseBackend {
       {
         ...(await this.windowTarget(args.app)),
         from_x: args.fromX, from_y: args.fromY, to_x: args.toX, to_y: args.toY,
-        ...NO_ACTION_WAIT,
+        // 2 ms a step. The Linux driver does not count the final release as its
+        // own input: more than 10 ms after the last step (default 25) it reads
+        // as the user's mouse, and the user's window is not given back.
+        ...(this.platform === "linux" ? { steps: 200 } : {}),
+        ...this.noActionWait,
       },
       options,
     );
@@ -1085,6 +1129,22 @@ function refusal(requestType: string, message: string, request: unknown): SkyCom
   return new SkyComputerUseError({ code: -32_000, message, request, requestType });
 }
 
+/** The driver sent nothing, because only a window in front takes this action.
+ *  Part of an action may have been sent under any other `effect`, and an app
+ *  that runs with more rights than the driver takes no input in front either. */
+function needsForeground(error: unknown): boolean {
+  if (!(error instanceof SkyComputerUseError) || error.details == null) return false;
+  const { code, effect, escalation } = error.details;
+  return (effect === "refused" || effect === "none")
+    && code !== "background_uipi_blocked"
+    && (escalation as { recommended?: unknown } | null | undefined)?.recommended === "foreground";
+}
+
+/** Whether a field holds only the end of what was written to it. */
+function lostItsStart(written: string, readback: unknown): boolean {
+  return typeof readback === "string" && readback !== "" && readback !== written && written.endsWith(readback);
+}
+
 /** The driver says the window it was given is not there (any more). */
 function isMissingWindow(error: unknown): boolean {
   return error instanceof Error
@@ -1099,12 +1159,18 @@ function isMissingWindow(error: unknown): boolean {
  * `get_window_state`, to send an `element_token`, to pass `delivery_mode`. None
  * of those exist here, and a model told to use them goes looking for them.
  */
-export function translateDriverMessage(message: string): string {
+export function translateDriverMessage(message: string, details?: Record<string, unknown>): string {
   if (/element_token.*(?:stale|out of range|unknown)|stale.*element_token/iu.test(message)) {
     return "That element is not in the latest state of the app. Call getAXState() and use an index from what it returns.";
   }
   if (/No screenshot (?:frame|of window)/iu.test(message)) {
     return "Points are in pixels of the latest screenshot of this window, and there is none. Call getScreenshot() first.";
+  }
+  if (details?.code === "background_uipi_blocked" && details.effect === "refused") {
+    return "This app runs as administrator, and Windows lets no input from here reach it. Nothing was done; ask the user to do this step.";
+  }
+  if (details?.code === "wm_chord_unavailable") {
+    return `${String(details.chord)} belongs to the desktop, not to the app, so it was not pressed. Shortcuts of an app mostly use ctrl here, for example ctrl+c.`;
   }
   return message
     .split("\n")

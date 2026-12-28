@@ -1,7 +1,9 @@
+import { drawsMonospace, quoteFamily } from "./system-fonts"
+
 /**
- * The Code Font setting offers a short built-in list of common programming
- * fonts, showing only the ones this device can actually draw. Nothing is typed
- * by hand, and the system's whole font list isn't dumped into the picker.
+ * The common programming fonts, showing only the ones this device can actually
+ * draw. On the web and phones this is the whole Code Font list; the desktop
+ * puts it above every monospace font installed (system-fonts.ts).
  */
 
 /** `ui-monospace` is how WebKit hands out the system's SF Mono, which it can't reach by name. Chromium doesn't support it. */
@@ -42,25 +44,18 @@ export interface CodeFontOption {
 }
 
 export function codeFontLabel(family: string): string {
-  return BUILT_IN_FONTS.find((font) => font.families.includes(family))?.label ?? family
+  // By exact family: "JetBrainsMono Nerd Font Mono" picked from the full list
+  // is not the "JetBrains Mono" entry, which stands for another family.
+  return family === SYSTEM_MONO ? "SF Mono" : availableCodeFonts().find((font) => font.family === family)?.label ?? family
 }
 
 function cssFamily(family: string): string {
-  return family === SYSTEM_MONO ? family : `"${family.replace(/["\\]/g, "")}"`
+  return family === SYSTEM_MONO ? family : quoteFamily(family)
 }
 
 /** The font-family stack for a chosen family: it first, then the defaults. */
 export function codeFontStack(family: string): string {
   return `${cssFamily(family)}, ${FALLBACK_STACK}`
-}
-
-/**
- * Installed and monospace, in one measurement: with a proportional fallback
- * (serif), a missing face draws "iiiii" and "WWWWW" at different widths.
- */
-function isAvailable(ctx: CanvasRenderingContext2D, family: string): boolean {
-  ctx.font = `32px ${cssFamily(family)}, serif`
-  return Math.abs(ctx.measureText("iiiii").width - ctx.measureText("WWWWW").width) < 0.5
 }
 
 let detected: CodeFontOption[] | undefined
@@ -72,7 +67,7 @@ export function availableCodeFonts(): CodeFontOption[] {
   detected = []
   if (ctx) {
     for (const font of BUILT_IN_FONTS) {
-      const family = font.families.find((name) => isAvailable(ctx, name))
+      const family = font.families.find((name) => drawsMonospace(ctx, cssFamily(name)))
       if (family) detected.push({ family, label: font.label })
     }
   }

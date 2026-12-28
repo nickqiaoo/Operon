@@ -30,6 +30,7 @@ vi.mock('@/lib/coordinator-machines', () => ({
 vi.mock('@/lib/event-stream', () => ({ subscribeEvents: () => ({ close: vi.fn() }) }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
 vi.mock('@/lib/mcp-app-navigation', () => ({ openWorkflowApp: vi.fn() }))
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false, useIsMobileShell: () => false }))
 
 it('keeps offline notices in the machine picker and distinguishes paired nodes with the same name', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

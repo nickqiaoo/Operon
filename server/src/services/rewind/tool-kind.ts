@@ -101,6 +101,51 @@ export function classifyTool(name: string, input: unknown, cwd: string): ToolKin
   return { kind: 'other' }
 }
 
+/** Every string in a call's arguments, for looking up which files it names. */
+export function argumentText(input: unknown): string {
+  const found: string[] = []
+  const visit = (value: unknown): void => {
+    if (typeof value === 'string') found.push(value)
+    else if (Array.isArray(value)) value.forEach(visit)
+    else if (isRecord(value)) for (const [key, item] of Object.entries(value)) {
+      found.push(key)
+      visit(item)
+    }
+  }
+  visit(argumentsOf(input))
+  // `app\.ts` in a sed expression, `my\ file.ts` in a shell.
+  return found.join('\n').replace(/\\([. ])/g, '$1')
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Whether a call's arguments name a file: its path, or just its name, since
+ * commands `cd` first or build paths from variables. A hint and no more: a
+ * command can read a file it names, and write one it doesn't.
+ */
+export function namesFile(text: string, file: string, cwd: string): boolean {
+  const name = path.posix.basename(file)
+  if (!text.includes(name)) return false
+  const parent = path.posix.basename(path.posix.dirname(path.posix.join(cwd.replaceAll('\\', '/'), file)))
+  const written = new RegExp(`(?<![\\p{L}\\p{N}_.-])${escaped(name)}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'gu')
+  for (const { index } of text.matchAll(written)) {
+    if (text[index - 1] !== '/') return true
+    // Another folder's file of the same name, unless a variable or pattern stands for the folder.
+    const [folder] = /[^\s'"`=:(),;|&<>/\\]*$/.exec(text.slice(Math.max(0, index - 256), index - 1))!
+    if (['', '.', '..', parent].includes(folder) || /[$*?{}[\]]/.test(folder)) return true
+  }
+  return false
+}
+
+/** Whether a call's arguments name a folder the file was in, as `rm -r` does. */
+export function namesFolderOf(text: string, file: string): boolean {
+  for (let folder = path.posix.dirname(file); folder !== '.'; folder = path.posix.dirname(folder)) {
+    if (new RegExp(`(?<![\\p{L}\\p{N}_.-])${escaped(folder)}(?=/?(?:[\\s'"\`;&|)*]|$))`, 'u').test(text)) return true
+  }
+  return false
+}
+
 /** The command was left running after its call returned. */
 export function leftRunning(input: unknown, output: unknown): boolean {
   if (argumentsOf(input).run_in_background === true) return true

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { openExternalUrl } from '@/lib/open-external'
 import { aiUsageKeys } from '@/lib/chat-queries'
 import { SettingsRow, SettingsSection } from './SettingsSection'
@@ -194,7 +195,8 @@ export function CodexAccountsSettings() {
     card.expiresAt && t(labels.expires, { time: resetTime(intl, card.expiresAt * 1000) })].filter(Boolean).join(' · ')
   const error = action.error ?? query.error
   const rotates = !!data && (signedIn.length > 1 || signedIn.some(a => (a.workspaces?.length ?? 0) > 1))
-  const ordering = rotates && !!data?.automatic && signedIn.length > 1
+  // The rotation order is set on the desktop: a phone list has no drag handles.
+  const ordering = !useIsMobileShell() && rotates && !!data?.automatic && signedIn.length > 1
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),

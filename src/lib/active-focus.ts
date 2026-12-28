@@ -221,14 +221,36 @@ export async function readFocusNotifications(client: QueryClient, nodeId: string
   client.setQueryData<Notification[]>(unreadKey(nodeId), previous => previous?.filter(n => !ids.includes(n.id)))
 }
 
-export async function focusChatTarget(chatId: number, nodeId?: string) {
-  const api = apiOn(nodeId)
-  const { owner, thread, workspaceId } = await api.coordinatorOwner(chatId).catch(error => {
+/** Wait this long for the first answer, then ask again: a phone back from the background can hold a dead connection. */
+const FIRST_LOOKUP_MS = 5_000
+const LAST_LOOKUP_MS = 15_000
+
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Timed out")), ms) })
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * Where a conversation opens. `ownWorkspaceId`: the chat's own workspace, as its
+ * notification names it (a list row can name one it only borrowed: leave it out).
+ * Such a chat is never a Project's or Bot's own (same rule as
+ * `/coordinators/:id/owner`), so when the tree has the workspace there is nothing
+ * to ask, and a tapped notification opens without waiting for the network.
+ */
+export async function focusChatTarget(chatId: number, nodeId?: string, ownWorkspaceId?: number | null) {
+  if (ownWorkspaceId != null && findWorkspace(ownWorkspaceId, nodeId)) return { owner: null, workspaceId: ownWorkspaceId }
+  const lookup = () => apiOn(nodeId).coordinatorOwner(chatId)
+  const found = await within(lookup(), FIRST_LOOKUP_MS).catch(error => {
+    if (error instanceof ApiError) throw error
+    return within(lookup(), LAST_LOOKUP_MS)
+  }).catch(error => {
     // Older nodes have ordinary conversations but no coordinator lookup.
     if (error instanceof ApiError && error.status === 404) return { owner: null, thread: undefined, workspaceId: undefined }
     throw error
   })
-  return { owner: owner && thread ? { ...owner, thread } : owner, workspaceId }
+  const { owner, thread } = found
+  return { owner: owner && thread ? { ...owner, thread } : owner, workspaceId: found.workspaceId }
 }
 
 /** Resolve a coordinator without opening or creating a Bot home chat. */
@@ -251,12 +273,13 @@ export async function openFocusChat(entry: ActiveEntry, openLocal: (entry: Activ
 export async function openChatDestination(
   entry: Pick<ActiveEntry, "nodeId" | "title" | "workspaceId" | "providerId"> & { chatId: number },
   openLocal: (workspaceId: number | null) => void,
+  ownWorkspaceId?: number | null,
 ) {
   const { chatId, nodeId } = entry
   const nav = useNavigationStore.getState()
   const before = nav.main
   const current = () => before === useNavigationStore.getState().main
-  const { owner, workspaceId: savedWorkspace } = await focusChatTarget(chatId, nodeId)
+  const { owner, workspaceId: savedWorkspace } = await focusChatTarget(chatId, nodeId, ownWorkspaceId)
   if (!current()) return false
   if (owner) {
     nav.requestChatLatest(chatId)

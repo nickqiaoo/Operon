@@ -89,7 +89,8 @@ it("hands the Files toolbar between the filtered tree and preview without losing
     expect(header().search).toBeUndefined()
     expect(host.querySelector("input")).not.toBeNull()
     await render(false, false)
-    expect(host.textContent).toContain("Back")
+    expect(host.querySelector('header [aria-label="Back"]')).not.toBeNull()
+    expect(host.querySelector("h1")?.textContent).toBe("Files")
     expect(host.querySelectorAll("input")).toHaveLength(1)
   } finally {
     await act(async () => root.unmount())

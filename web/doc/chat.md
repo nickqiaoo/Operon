@@ -6,17 +6,18 @@ Chat provides a streaming conversation with AI agents, with tool execution, file
 
 ## How it works
 
-Choose an agent and model above the input. Operon currently integrates nine agents:
+Choose an agent and model above the input. Operon currently integrates ten agents:
 
 - **Operon** — uses Operon’s built-in Agent Harness with [AI Providers](providers), tools, skills, MCP, and memory. Its permission modes are Manual, Workspace, Auto, and YOLO.
 - **Claude Code** — Default, Auto, Accept Edits, Plan, Bypass, and Don't Ask modes, with model-dependent thinking controls.
 - **Codex** — Request Approval, Approve for Me, Full Access, and Plan modes, plus sandboxed execution and Goal mode.
-- **Antigravity** — Google's agent over ACP, with Default, Accept edits, Auto, Plan, and Bypass modes. Install the `agy` CLI and check sign-in in **Settings > Antigravity**.
+- **Antigravity** — Google's agent over ACP, with Default, Accept edits, Auto, Plan, and Bypass modes. Install the `agy` CLI and check sign-in in **Settings > Agents > Antigravity**.
 - **GitHub Copilot** — Normal, Plan, and Autopilot modes, with account-specific models and reasoning controls.
 - **Grok** — ACP integration with Default, Plan, Auto, and Full Access modes.
 - **Cursor** — ACP integration with Agent, Plan, and Ask modes.
 - **OpenCode** — multi-provider agent with Build, Plan, and Full Access modes.
 - **Kimi Code** — ACP integration with Default, Plan, Auto, and YOLO modes.
+- **Qoder** — Default, Auto, Accept Edits, Plan, and Bypass modes. Install `qodercli` and sign in first.
 
 Model lists and available controls depend on the agent, installed version, and account. Each chat keeps its own session context across messages.
 

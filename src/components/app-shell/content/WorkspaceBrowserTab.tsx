@@ -18,7 +18,7 @@ import {
   openPreviewFile,
   previewFilesOf,
 } from "@/lib/workspace-preview-files"
-import { FileIcon } from "@/components/FileIcon"
+import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
 import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
 import {
   WorkspaceFileTree,
@@ -36,6 +36,8 @@ import { PANEL_TAB_CLOSE_CLASS, panelTabClass } from "../tabs/TabBarItem"
 import type { PanelId } from "../tabs/types"
 
 interface WorkspaceBrowserTabProps {
+  /** False while another tab is showing. */
+  isActive?: boolean
   panelId: PanelId
   tabId: string
   rootPath: string
@@ -59,6 +61,7 @@ interface WorkspaceBrowserTabProps {
  * and {@link FilePreviewPane}.
  */
 export function WorkspaceBrowserTab({
+  isActive = true,
   panelId,
   tabId,
   rootPath,
@@ -232,35 +235,41 @@ export function WorkspaceBrowserTab({
 
   return (
     // data-find-scope: ⌘F in the tree searches the file on screen too.
-    // @container: the toolbar drops labels / history arrows when the panel is narrow.
-    <div data-find-scope className="@container flex h-full min-h-0 flex-col">
-      {files.openPaths.length > 1 && (
-        <div className="flex shrink-0 items-center">
-          <div className="flex shrink-0 gap-0.5 pl-2 @min-[640px]:hidden">
-            {backButton}
-            {forwardButton}
+    <div data-find-scope className="flex h-full min-h-0 flex-col">
+      {/* @container: the toolbar drops labels / history arrows when the panel is
+          narrow. Around the bars only, never the file: WebKit restyles everything
+          inside a container on each width change, ~150ms a frame for a long
+          document while the sidebar slides. z-20 keeps the outline menu over
+          the file below. */}
+      <div className="@container relative z-20 shrink-0">
+        {files.openPaths.length > 1 && (
+          <div className="flex shrink-0 items-center">
+            <div className="flex shrink-0 gap-0.5 pl-2 @min-[640px]:hidden">
+              {backButton}
+              {forwardButton}
+            </div>
+            <PreviewFileStrip
+              openPaths={files.openPaths}
+              selectedPath={selectedPath}
+              onSelect={showFile}
+              onClose={closeFile}
+            />
           </div>
-          <PreviewFileStrip
-            openPaths={files.openPaths}
-            selectedPath={selectedPath}
-            onSelect={showFile}
-            onClose={closeFile}
-          />
-        </div>
-      )}
-      <div className="flex h-10 shrink-0 items-center gap-1.5 px-2">
-        <div ref={setToolbarSlot} className="flex min-w-0 flex-1 items-center gap-1.5" />
-        <div className="flex shrink-0 items-center gap-0.5">
-          <div ref={setToolbarEndSlot} className="flex items-center gap-0.5 empty:hidden" />
-          <div className="flex items-center gap-0.5 @max-[640px]:hidden">
-            {backButton}
-            {forwardButton}
-          </div>
-          {refreshButton}
-          {diffToggle}
-          {toggleButton}
-          <div className="ml-1">
-            <OpenWithMenu targetPath={selectedPath ?? rootPath} />
+        )}
+        <div className="flex h-10 shrink-0 items-center gap-1.5 px-2">
+          <div ref={setToolbarSlot} className="flex min-w-0 flex-1 items-center gap-1.5" />
+          <div className="flex shrink-0 items-center gap-0.5">
+            <div ref={setToolbarEndSlot} className="flex items-center gap-0.5 empty:hidden" />
+            <div className="flex items-center gap-0.5 @max-[640px]:hidden">
+              {backButton}
+              {forwardButton}
+            </div>
+            {refreshButton}
+            {diffToggle}
+            {toggleButton}
+            <div className="ml-1">
+              <OpenWithMenu targetPath={selectedPath ?? rootPath} />
+            </div>
           </div>
         </div>
       </div>
@@ -284,6 +293,7 @@ export function WorkspaceBrowserTab({
                   selectedPath={path}
                   rootPath={rootPath}
                   active={isSelected}
+                  onScreen={isSelected && isActive}
                   onOpenLink={showFile}
                   gotoLine={isSelected ? gotoLine : undefined}
                   gotoHeading={isSelected ? gotoHeading : undefined}
@@ -419,7 +429,7 @@ function PreviewFileStrip({
             className={panelTabClass(isSelected)}
             onClick={() => onSelect(path)}
           >
-            <FileIcon name={name} className="h-3.5 w-3.5 shrink-0" />
+            <FileAppIcon name={name} className="h-3.5 w-3.5 shrink-0" />
             <span className="min-w-0 truncate">{name}</span>
             {parent != null && (
               <span className="shrink-0 truncate text-muted-foreground/70">{parent}</span>

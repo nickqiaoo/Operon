@@ -8,16 +8,16 @@ import { BrowserPermissionsSettings } from "./BrowserPermissionsSettings"
 export function BrowserSettings({ initialSurface = "built-in" }: { initialSurface?: "built-in" | "chrome" }) {
     return (
         <Tabs defaultValue={initialSurface} className="gap-6">
-            <TabsList className="h-auto w-full flex-wrap justify-start gap-1 bg-muted/50 p-1 sm:w-fit">
-                <TabsTrigger value="built-in" className="px-3 py-1.5">
+            <TabsList>
+                <TabsTrigger value="built-in">
                     <AppWindow />
                     <FormattedMessage id="settings.browser.surface.builtIn" defaultMessage="Built-in Browser" />
                 </TabsTrigger>
-                <TabsTrigger value="chrome" className="px-3 py-1.5">
+                <TabsTrigger value="chrome">
                     <Chrome />
                     <FormattedMessage id="settings.browser.surface.chrome" defaultMessage="Chrome" />
                 </TabsTrigger>
-                <TabsTrigger value="permissions" className="px-3 py-1.5">
+                <TabsTrigger value="permissions">
                     <ShieldCheck />
                     <FormattedMessage id="settings.browser.surface.permissions" defaultMessage="Permissions" />
                 </TabsTrigger>

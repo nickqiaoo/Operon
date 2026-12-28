@@ -24,6 +24,7 @@ interface MobileSheetProps {
   contentRef?: Ref<HTMLDivElement>
   /** False when the content's own header carries the close button. */
   showClose?: boolean
+  testId?: string
 }
 
 /**
@@ -111,6 +112,7 @@ function SheetPanel({
   bodyClassName,
   contentRef,
   showClose = true,
+  testId,
 }: Omit<MobileSheetProps, "open" | "onClose"> & { onFling: (velocity: number) => void }) {
   const intl = useIntl()
   // Diff, preview and other live web content share the installed shell's
@@ -198,6 +200,7 @@ function SheetPanel({
         if (contentRef) contentRef.current = node
       }}
       data-slot="mobile-sheet-content"
+      data-testid={testId}
       onClick={(event) => event.stopPropagation()}
       className={cn(
         "relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-2xl border-t border-border/50 bg-background outline-none",
@@ -229,14 +232,14 @@ function SheetPanel({
       exit="exit"
     >
       {showClose && <DialogPrimitive.Close aria-label={intl.formatMessage({ id: "mobile.sheet.close", defaultMessage: "Close" })}
-        className={cn("absolute right-3 top-3 z-10 flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring",
-          (floating || titleAction) && "right-2.5 top-3.5 size-11 rounded-full text-foreground/70")}>
+        className={cn("absolute right-1 top-1 z-10 flex size-11 items-center justify-center rounded-full text-muted-foreground active:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring",
+          (floating || titleAction) && "right-2.5 top-3.5 text-foreground/70")}>
         <X className={floating ? "size-[18px]" : "size-4"} />
       </DialogPrimitive.Close>}
       <div className={cn("flex shrink-0 touch-none flex-col items-center pt-2.5", floating && "pt-1.5")}>
         <div className={cn("h-1 w-9 rounded-full bg-muted-foreground/25", floating && "w-14 bg-foreground/20")} />
         {title && (
-          <div className={cn("w-full px-5 pb-2 pt-3", (floating || titleAction || onBack) && "flex h-[52px] shrink-0 items-center py-0 pr-14")}>
+          <div className={cn("w-full px-5 pb-2 pt-3", showClose && "pr-14", (floating || titleAction || onBack) && "flex h-[52px] shrink-0 items-center py-0 pr-14")}>
             {onBack && (
               <button type="button" onClick={onBack} aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
                 className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full active:bg-row-hover">

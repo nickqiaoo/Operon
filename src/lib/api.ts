@@ -111,6 +111,30 @@ export interface RewindSkippedFile {
   reason: RewindSkipReason
 }
 
+/** A file a rewind can take back. */
+export interface RewindPreviewFile {
+  /** Project-relative path. */
+  path: string
+  status: string
+  additions: number
+  deletions: number
+  /** Why it may not be this chat's. */
+  doubt?: Exclude<RewindSkipReason, 'modified-by-others'>
+  /** Others changed the same lines since: taking it back discards their edits. */
+  conflict?: boolean
+  /** With `doubt`: another chat's command names the file and this chat's doesn't. */
+  likelyOther?: boolean
+}
+
+/** Which files a rewind takes back. */
+export interface RewindSelection {
+  /** Take back what is in doubt too, or only `files` when given (servers that predate it ignore them). */
+  force?: boolean
+  files?: string[]
+  /** Those of `files` to put back even where others changed the same lines. */
+  overwrite?: string[]
+}
+
 /** A file version a rewind wrote over, or wrote; null = no such file. Opaque to the client. */
 type RewindFileState = { blob: string; mode: string } | null
 
@@ -613,10 +637,9 @@ export function createApi(transport: ApiTransport) {
         get<ProviderModelsResponse>(`/ai/providers/${encodeURIComponent(providerId)}/models${force ? '?force=1' : ''}`),
       /**
        * Rewind this chat's files to a checkpoint. Files another chat changed come
-       * back in `skipped` instead of being reverted; re-call with `force` to revert
-       * those too once the user confirms.
+       * back in `skipped` instead of being reverted, unless `selection` asks for them.
        */
-      aiRewindToCheckpoint: (chatId: number, messageUid: string, cwd: string, force?: boolean) =>
+      aiRewindToCheckpoint: (chatId: number, messageUid: string, cwd: string, selection: RewindSelection) =>
         post<{
           success: boolean
           message?: string
@@ -625,7 +648,11 @@ export function createApi(transport: ApiTransport) {
           /** Absent from servers that only take the backup back. */
           written?: RewindWrite[]
           backupSnapshotId?: string
-        }>('/ai/rewind', { chatId, messageUid, cwd, force }),
+        }>('/ai/rewind', { chatId, messageUid, cwd, ...selection }),
+      /** The files that rewind can take back, to pick from. */
+      aiRewindPreview: (chatId: number, messageUid: string, cwd: string) =>
+        get<{ files: RewindPreviewFile[] }>(
+          `/ai/rewind-preview/${chatId}?cwd=${encodeURIComponent(cwd)}&messageUid=${encodeURIComponent(messageUid)}`),
       /**
        * Put back what a rewind took away. `skipped` lists files edited since in the
        * same place, which were left alone. The backup and `files` (the paths the
@@ -640,8 +667,8 @@ export function createApi(transport: ApiTransport) {
           turns: Array<{
             messageUid: string
             snapshotId: string
-            /** `uncertain`: the change may not be this chat's. */
-            files: Array<{ path: string; status: string; additions: number; deletions: number; uncertain?: boolean }>
+            /** `uncertain`: the change may not be this chat's; `likelyOther`: it probably isn't. */
+            files: Array<{ path: string; status: string; additions: number; deletions: number; uncertain?: boolean; likelyOther?: boolean }>
             /** Some of `files` may not be this chat's. */
             overlapped?: boolean
           }>

@@ -5,6 +5,7 @@ import {
   APP_CALL_NO_WINDOW,
   APP_CALL_TIMED_OUT,
   answerAppCall,
+  claimAppCall,
   pendingAppCalls,
   requestAppCall,
   resetAppCallsForTests,
@@ -57,6 +58,18 @@ describe('server app-calls broker', () => {
     await expect(promise).resolves.toEqual({ ok: true, data: { workflowId: 3 } })
     expect(pendingAppCalls()).toEqual([])
     expect(answerAppCall(call!.id, { ok: false, error: 'late' })).toBe(false)
+  })
+
+  it('lets one window take a call, so an edit is made once', async () => {
+    subscribeAppCalls(() => {})
+    subscribeAppCalls(() => {})
+    const promise = requestAppCall({ chatId: 1, pluginId: 'canvas-workflow', name: 'canvas_edit', arguments: {} })
+    const { id } = pendingAppCalls()[0]
+    expect(claimAppCall(id)).toBe(true)
+    expect(claimAppCall(id)).toBe(false)
+    answerAppCall(id, { ok: true, data: {} })
+    await promise
+    expect(claimAppCall(id)).toBe(false)
   })
 
   it('resolves with APP_CALL_TIMED_OUT when timeout elapses', async () => {

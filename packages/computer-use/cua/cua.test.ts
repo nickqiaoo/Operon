@@ -152,6 +152,19 @@ describe("the documentation", () => {
     expect(buildDocumentation({ computer, browsers }).core).toContain(CONFIRMATIONS_POLICY);
   });
 
+  it("names the keys and habits of the platform it runs on", () => {
+    const on = (platform: NodeJS.Platform) => buildDocumentation({ computer: true, browsers: true, platform }).core;
+    expect(on("darwin")).toContain('press "super+q" first');
+    expect(on("darwin")).toContain("If they pressed Escape there");
+    for (const platform of ["win32", "linux"] as const) {
+      const docs = on(platform);
+      expect(docs).toContain('press "alt+F4" first');
+      expect(docs).toContain('`"ctrl+c"`');
+      // Shortcuts, habits and protections that only a Mac has.
+      expect(docs).not.toMatch(/"super\+|another Space|Escape there|undefined/);
+    }
+  });
+
   it("leaves out what the session cannot do", () => {
     const browsers = buildDocumentation({ computer: false, browsers: true }).core;
     expect(browsers).not.toContain("getApp");

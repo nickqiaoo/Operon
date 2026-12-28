@@ -3,6 +3,7 @@
 //   operon serve                 run the node in the foreground (what the service runs)
 //   operon service install       run it as a systemd user service, started at boot
 //   operon node join <code>      sign in and pair, with a code from a signed-in machine
+//   operon remote                what Settings → Remote shows on a desktop
 //
 // Everything but `serve` and `service` is a thin client of the RUNNING node: it
 // finds it through the discovery file the server publishes (plugin-server.json)
@@ -16,6 +17,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import type { RemotePairingQrPayload, RemotePairingStatus } from '../../shared/e2ee/protocol.js'
 import { getOperonHome } from '../../shared/operon-home.js'
+import type { DirectLinkStatus } from '../../shared/delegations.js'
 import type { MobilePairingSummary } from './types/mobile.js'
 import type { Project, Workspace } from './types/project.js'
 
@@ -35,10 +37,19 @@ const USAGE = `Usage: operon <command>
       --label <name>        How this machine is listed (default: its hostname)
   node pair                 Show a pairing code to enter on another machine
   node pair <code>          Pair with the machine showing <code>
+  node unpair <machine>     Stop trusting a paired machine, by name or id (on all your machines)
   node status               Account, connection and paired machines
   node logout               Take this machine off the account
 
+  remote                    Show how this machine can be reached
+  remote access on|off      Let your other machines open this one and start agents on it
+  remote broker on|off      Relay connections and notifications through Broker (--yes: do not ask)
+  remote lan on|off         Let paired phones connect over the local network
+  remote tailscale on|off   Let paired devices connect over Tailscale
+
   device pair               Pair a web browser or mobile app with this node
+  device list               List paired browsers and phones
+  device remove <id>        Take away a browser's or phone's access to this machine
   project add [path]        Register a Git checkout as a project workspace (default: current directory)
 
   --version                 Print the version`
@@ -74,7 +85,7 @@ function localNode(): { base: string; token?: string } {
   return { base: (info.url ?? `http://127.0.0.1:${info.port}`).replace(/\/$/, ''), token }
 }
 
-async function call<T>(method: 'GET' | 'POST', route: string, body?: unknown): Promise<T> {
+async function call<T>(method: 'GET' | 'POST' | 'DELETE', route: string, body?: unknown): Promise<T> {
   const { base, token } = localNode()
   let response: Response
   try {
@@ -96,7 +107,7 @@ async function call<T>(method: 'GET' | 'POST', route: string, body?: unknown): P
   return parsed as T
 }
 
-interface Peer { nodeId: string; label?: string; fingerprint?: string }
+interface Peer { nodeId: string; label?: string; fingerprint?: string; status?: 'trusted' | 'revoked' }
 interface Account {
   signedIn: boolean; running: boolean; online?: boolean
   userId?: string; nodeId?: string; label?: string; acceptingOtherMachines: boolean
@@ -109,6 +120,38 @@ function flag(args: string[], name: string): string | undefined {
   if (!value || value.startsWith('--')) throw new CliError(`${name} needs a value`)
   args.splice(i, 2)
   return value
+}
+
+/** False for anything but a yes. Rejects with an AbortError when `signal` fires first. */
+async function confirm(question: string, signal?: AbortSignal): Promise<boolean> {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout })
+  try {
+    const answer = await (signal ? terminal.question(question, { signal }) : terminal.question(question))
+    return /^y(es)?$/i.test(answer.trim())
+  } finally {
+    terminal.close()
+  }
+}
+
+const pairedMachines = async (): Promise<Peer[]> =>
+  (await call<{ peers: Peer[] }>('GET', '/delegations/local/peers')).peers.filter((peer) => peer.status !== 'revoked')
+
+async function reportPaired(peer: Peer | undefined): Promise<void> {
+  console.log(`✓ Paired with "${peer?.label ?? peer?.nodeId}"`)
+  const { enabled } = await call<{ enabled: boolean }>('GET', '/delegations/local/settings')
+  console.log(enabled
+    ? 'Your other machines can open this one. Stop that with `operon remote access off`.'
+    : 'Access to this machine is off. Let your other machines in with `operon remote access on`.')
+}
+
+/** A reinstalled machine keeps its name, so a name can match several: those need the id. */
+function findMachine(peers: Peer[], wanted: string): Peer {
+  const byId = wanted.length >= 6 ? peers.filter((peer) => peer.nodeId.startsWith(wanted.toLowerCase())) : []
+  const matches = byId.length ? byId : peers.filter((peer) => peer.label?.toLowerCase() === wanted.toLowerCase())
+  if (matches.length === 1) return matches[0]
+  const list = (matches.length ? matches : peers).map((peer) => `  ${peer.nodeId}  ${peer.label ?? '(unnamed)'}`).join('\n')
+  if (matches.length) throw new CliError(`Several paired machines match "${wanted}". Use the id:\n${list}`)
+  throw new CliError(`No paired machine is called "${wanted}".${list ? ` Paired:\n${list}` : ''}`)
 }
 
 async function nodeCommand(args: string[]): Promise<void> {
@@ -129,7 +172,7 @@ async function nodeCommand(args: string[]): Promise<void> {
       const code = rest.join('')
       if (code) {
         const { peer } = await call<{ peer: Peer }>('POST', '/delegations/local/pair/join', { code })
-        console.log(`✓ Paired with "${peer.label ?? peer.nodeId}"`)
+        await reportPaired(peer)
         return
       }
       const shown = await call<{ code: string; expiresAt: number }>('POST', '/delegations/local/pair/code')
@@ -139,11 +182,19 @@ async function nodeCommand(args: string[]): Promise<void> {
         await new Promise((resolve) => setTimeout(resolve, 2_000))
         const status = await call<{ status: 'waiting' | 'paired' | 'expired'; peer?: Peer }>('GET', '/delegations/local/pair/code')
         if (status.status === 'paired') {
-          console.log(`✓ Paired with "${status.peer?.label ?? status.peer?.nodeId}"`)
+          await reportPaired(status.peer)
           return
         }
         if (status.status === 'expired') throw new CliError('The code expired. Run `operon node pair` again.')
       }
+    }
+    case 'unpair': {
+      const wanted = rest.join(' ')
+      if (!wanted) throw new CliError('Usage: operon node unpair <machine>  (its name or id, see `operon node status`)')
+      const peer = findMachine(await pairedMachines(), wanted)
+      await call('POST', `/delegations/local/peers/${peer.nodeId}/revoke`)
+      console.log(`✓ Unpaired "${peer.label ?? peer.nodeId}". Your other machines are told as they connect.`)
+      return
     }
     case 'status': {
       const account = await call<Account>('GET', '/delegations/local/account')
@@ -153,9 +204,10 @@ async function nodeCommand(args: string[]): Promise<void> {
       }
       console.log(`Machine:   ${account.label ?? '(unnamed)'} (${account.nodeId})`)
       console.log(`Broker:    ${account.online ? 'online' : account.running ? 'connecting…' : 'not connected'}`)
-      console.log(`Others may use this machine: ${account.acceptingOtherMachines ? 'yes' : 'no'}`)
-      const { peers } = await call<{ peers: Peer[] }>('GET', '/delegations/local/peers')
-      console.log(`Paired:    ${peers.length ? peers.map((p) => p.label ?? p.nodeId).join(', ') : 'none'}`)
+      console.log(`Access from your other machines: ${account.acceptingOtherMachines ? 'on' : 'off'}`)
+      const peers = await pairedMachines()
+      console.log(`Paired:    ${peers.length ? '' : 'none'}`)
+      for (const peer of peers) console.log(`  ${peer.nodeId}  ${peer.label ?? '(unnamed)'}`)
       return
     }
     case 'logout': {
@@ -168,6 +220,59 @@ async function nodeCommand(args: string[]): Promise<void> {
     default:
       throw new CliError(USAGE)
   }
+}
+
+/** The desktop's Settings → Remote, for a machine without a window. */
+async function remoteCommand(args: string[]): Promise<void> {
+  const usage = 'Usage: operon remote [access|broker|lan|tailscale on|off]'
+  const yes = args.includes('--yes')
+  const [what, state, ...extra] = args.filter((arg) => arg !== '--yes')
+  if (what !== undefined) {
+    if (!['access', 'broker', 'lan', 'tailscale'].includes(what) || (state !== 'on' && state !== 'off') || extra.length) throw new CliError(usage)
+    const on = state === 'on'
+    if (what === 'broker' && !on && !yes) {
+      if (!process.stdin.isTTY) throw new CliError('Turning Broker off can cut off the devices you use this machine from. Add --yes to do it anyway.')
+      console.log('Without Broker, only direct connections (local network, Tailscale) reach this machine, and it sends no notifications.')
+      if (!await confirm('Turn Broker off? [y/N] ')) {
+        console.log('Nothing changed.')
+        return
+      }
+    }
+    if (what === 'access') await call('POST', '/delegations/local/settings', { enabled: on })
+    else await call('POST', '/delegations/local/direct', { [what === 'tailscale' ? 'enabled' : what]: on })
+  }
+  const [access, link] = await Promise.all([
+    call<{ enabled: boolean }>('GET', '/delegations/local/settings'),
+    call<DirectLinkStatus>('GET', '/delegations/local/direct'),
+  ])
+  const line = (name: string, on: boolean, detail?: string) => console.log(`${name.padEnd(33)}${on ? 'on' : 'off'}${on && detail ? `  ${detail}` : ''}`)
+  line('Access from your other machines', access.enabled)
+  line('Broker', link.broker.enabled, link.broker.signedIn ? undefined : '(not signed in: run `operon node join <code>`)')
+  line('Local network', link.lan?.enabled ?? false, link.lan?.error ?? link.lan?.addresses.join(', '))
+  line('Tailscale', link.enabled, link.error ?? link.address)
+}
+
+async function deviceCommand(args: string[]): Promise<void> {
+  const [sub, value, ...extra] = args
+  if (sub === 'pair' && value === undefined) return pairDevice()
+  const devices = async () => (await call<{ devices: MobilePairingSummary[] }>('GET', '/e2ee/devices')).devices
+  if (sub === 'list' && value === undefined) {
+    const paired = await devices()
+    if (!paired.length) console.log('No paired browsers or phones.')
+    for (const device of paired) {
+      const seen = device.lastSeenAt ? `last seen ${new Date(device.lastSeenAt).toLocaleString()}` : 'never seen'
+      console.log(`${String(device.id).padEnd(5)}${JSON.stringify(device.mobileLabel ?? device.mobileDeviceId)}  ${seen}`)
+    }
+    return
+  }
+  if (sub === 'remove' && value !== undefined && !extra.length) {
+    const device = (await devices()).find((item) => String(item.id) === value)
+    if (!device) throw new CliError(`No paired device has the id ${value}. See \`operon device list\`.`)
+    await call('DELETE', `/e2ee/devices/${device.id}`)
+    console.log(`✓ Removed ${JSON.stringify(device.mobileLabel ?? device.mobileDeviceId)} from this machine. Remove it on your other machines separately.`)
+    return
+  }
+  throw new CliError('Usage: operon device pair | list | remove <id>')
 }
 
 async function pairDevice(): Promise<void> {
@@ -189,18 +294,15 @@ async function pairDevice(): Promise<void> {
     }
     if (status === 'pending' && pairing) {
       const device = JSON.stringify(pairing.mobileLabel ?? pairing.mobileDeviceId)
-      const terminal = createInterface({ input: process.stdin, output: process.stdout })
-      let answer: string
+      let approved: boolean
       try {
         const signal = AbortSignal.timeout(Math.max(0, code.expiresAt - Date.now()))
-        answer = await terminal.question(`Approve ${device} (${pairing.mobileFingerprint}) on this machine and trusted machines that allow access? [y/N] `, { signal })
+        approved = await confirm(`Approve ${device} (${pairing.mobileFingerprint}) on this machine and trusted machines that allow access? [y/N] `, signal)
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') throw new CliError(expired)
         throw error
-      } finally {
-        terminal.close()
       }
-      if (!/^y(es)?$/i.test(answer.trim())) {
+      if (!approved) {
         await call('POST', `${session}/reject`)
         console.log('Device pairing rejected.')
         return
@@ -339,8 +441,10 @@ async function main(argv: string[]): Promise<void> {
       await nodeCommand(args)
       return
     case 'device':
-      if (args.length !== 1 || args[0] !== 'pair') throw new CliError('Usage: operon device pair')
-      await pairDevice()
+      await deviceCommand(args)
+      return
+    case 'remote':
+      await remoteCommand(args)
       return
     case 'project':
       if (args[0] !== 'add' || args.length > 2) throw new CliError('Usage: operon project add [path]')

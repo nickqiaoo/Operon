@@ -38,8 +38,8 @@ export async function watchPath(root: string, path: string) {
 }
 
 export async function statAppFile(root: string, path: string) {
-  const file = await watchPath(root, path)
   try {
+    const file = await watchPath(root, path)
     const bytes = await load(file)
     return {
       exists: true,

@@ -4,6 +4,7 @@ import { MobileApp } from "./components/mobile/MobileApp"
 import { useIsMobile } from "./hooks/useIsMobile"
 import { useNativeStatusBar } from "./hooks/useNativeStatusBar"
 import { useApplyCodeFont } from "./stores/code-font-store"
+import { useApplyUIFont } from "./stores/ui-font-store"
 import { nativePlatform } from "./lib/native"
 
 /**
@@ -16,6 +17,7 @@ export default function Root() {
   const isMobile = useIsMobile()
   useNativeStatusBar()
   useApplyCodeFont()
+  useApplyUIFont()
   const wasMobile = useRef(isMobile)
   const resumeWorkbench = nativePlatform() === "ios" && !wasMobile.current
   useLayoutEffect(() => {

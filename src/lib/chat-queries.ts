@@ -326,6 +326,29 @@ export function useTurnDiffs(chatId: number | undefined, cwd: string | null, sta
   return chatId === undefined || !cwd ? null : data ?? null
 }
 
+/** Whether a turn changed files of its own, not only ones that are likely another chat's. */
+export function changedOwnFiles(turn: { files: ReadonlyArray<{ likelyOther?: boolean }> }): boolean {
+  return turn.files.some((file) => !file.likelyOther)
+}
+
+/**
+ * The files a rewind can take back, while its dialog is open. Read afresh each
+ * time: files change under it. A server that predates it answers 404.
+ */
+export function useRewindPreview(chatId: number | undefined, cwd: string | null, messageUid: string | null) {
+  const chatApi = useChatApi()
+  const nodeId = useChatNodeId()
+  return useQuery({
+    queryKey: onNode(['rewind-preview', chatId ?? null, cwd, messageUid] as const, nodeId),
+    queryFn: () => chatApi.aiRewindPreview(chatId!, messageUid!, cwd!),
+    enabled: chatId !== undefined && !!cwd && !!messageUid,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+}
+
 /**
  * The newest turn of a chat that changed files, read from the cache
  * {@link useTurnDiffs} fills. Never fetches on its own: that hook already waits
@@ -338,7 +361,7 @@ export function useLatestChangedTurnUid(chatId: number | undefined, cwd: string 
     queryKey: onNode(turnDiffKeys.detail(chatId, cwd), nodeId),
     queryFn: () => chatApi.aiGetTurnDiffs(chatId!, cwd!),
     enabled: false,
-    select: (diffs) => diffs.turns.at(-1)?.messageUid,
+    select: (diffs) => diffs.turns.filter(changedOwnFiles).at(-1)?.messageUid,
   })
   return data
 }

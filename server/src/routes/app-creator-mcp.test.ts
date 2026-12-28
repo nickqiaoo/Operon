@@ -1,6 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mcpToolVisible } from 'operon-agents/mcp-apps'
@@ -28,6 +28,9 @@ const file = (id: string, path: string, chat = 11) => join(home, 'operon-apps', 
 beforeAll(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), 'app-creator-test-')))
   vi.stubEnv('OPERON_HOME', home)
+  // The data folder is reached through a link, as when someone moved it to another drive.
+  await mkdir(join(home, 'moved'))
+  await symlink(join(home, 'moved'), join(home, 'data'), 'junction')
   vi.stubEnv('OPERON_DATA_DIR', join(home, 'data'))
   vi.stubEnv('OPERON_DEV', '1')
   const { creatorMcpServer } = await import('./app-creator-mcp.js')

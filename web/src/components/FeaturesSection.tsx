@@ -26,7 +26,7 @@ const COPY = {
     lead: 'The details that make a long day of running agents less tiring.',
     features: [
       { title: 'Codex account rotation', desc: 'Enable automatic switching to try another workspace on the same account when quota runs out, then another signed-in account.' },
-      { title: 'Usage limits', desc: 'How much of your Claude Code and Codex quota is left, in the title bar, coloured as a window fills.' },
+      { title: 'Usage limits', desc: 'How much of your Claude Code and Codex quota is left, in the corner of the sidebar and at the top of Focus on your phone. It changes colour as you run low.' },
       { title: 'Send later', desc: 'Schedule a chat message for a specific time, or send it after your Codex quota resets.' },
       { title: 'Side chats', desc: 'Ask a quick question beside the main thread, or about a passage you selected, without derailing it.' },
       { title: 'Rewind', desc: 'Undo the latest turn’s file changes, or rewind the code to any earlier message.' },
@@ -45,7 +45,7 @@ const COPY = {
     lead: '',
     features: [
       { title: 'Codex 多账号轮换', desc: '开启自动切换后，当前额度用完时会先尝试同一账号的其他工作区，再切到另一个已登录的账号。' },
-      { title: '额度显示', desc: 'Claude Code 和 Codex 还剩多少额度，标题栏上就能看到，快用完了会变色。' },
+      { title: '额度显示', desc: 'Claude Code 和 Codex 还剩多少额度，侧栏底部和手机的 Focus 顶部都能看到，快用完了会变色。' },
       { title: '定时发消息', desc: '先写好下一条消息，选个时间发送，也可以等 Codex 额度恢复后再发。' },
       { title: '旁支对话', desc: '临时问个问题，或者选中一段内容单独问，都不会打断主对话。' },
       { title: '回退', desc: '可以撤销上一轮的文件改动，也可以把代码退回到之前任意一条消息的状态。' },

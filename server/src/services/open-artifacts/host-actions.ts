@@ -3,6 +3,7 @@ import type {
   OpenArtifactsHostAction,
   OpenArtifactsHostFrame,
   OpenArtifactsHostResult,
+  OpenArtifactsView,
 } from '../../../../shared/open-artifacts.js'
 
 export const OPEN_ARTIFACTS_ACTION_TIMEOUT_MS = 15_000
@@ -12,7 +13,6 @@ export const OPEN_ARTIFACTS_TIMED_OUT = 'Operon window did not acknowledge the O
 type ActionPayload =
   | Omit<Extract<OpenArtifactsHostAction, { kind: 'wake' }>, 'id'>
   | Omit<Extract<OpenArtifactsHostAction, { kind: 'open' }>, 'id'>
-  | Omit<Extract<OpenArtifactsHostAction, { kind: 'start-session' }>, 'id'>
 
 type PendingEntry = {
   action: OpenArtifactsHostAction
@@ -20,6 +20,8 @@ type PendingEntry = {
 }
 
 const pending = new Map<string, PendingEntry>()
+const VIEWS_KEPT = 32
+const views = new Map<string, OpenArtifactsView>()
 const listeners = new Set<(frame: OpenArtifactsHostFrame) => void>()
 
 export function subscribeOpenArtifactsActions(listener: (frame: OpenArtifactsHostFrame) => void): () => void {
@@ -29,12 +31,20 @@ export function subscribeOpenArtifactsActions(listener: (frame: OpenArtifactsHos
   }
 }
 
-export function pendingOpenArtifactsActions(): OpenArtifactsHostAction[] {
-  return [...pending.values()].map((entry) => entry.action)
+/** Tells open windows what is selected in an artifact page; a window that connects later gets it on sync. */
+export function publishOpenArtifactsView(view: OpenArtifactsView): void {
+  views.delete(view.url)
+  views.set(view.url, view)
+  if (views.size > VIEWS_KEPT) views.delete(views.keys().next().value!)
+  for (const listener of [...listeners]) listener({ type: 'view', view })
 }
 
-export function hasOpenArtifactsActionListeners(): boolean {
-  return listeners.size > 0
+export function openArtifactsViews(): OpenArtifactsView[] {
+  return [...views.values()]
+}
+
+export function pendingOpenArtifactsActions(): OpenArtifactsHostAction[] {
+  return [...pending.values()].map((entry) => entry.action)
 }
 
 export function requestOpenArtifactsAction(
@@ -72,4 +82,5 @@ export function resetOpenArtifactsActionsForTests(): void {
     entry.settle({ ok: false, error: 'Reset' })
   }
   listeners.clear()
+  views.clear()
 }

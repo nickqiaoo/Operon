@@ -4,7 +4,6 @@ const path = require("node:path");
 
 app.commandLine.appendSwitch("force-renderer-accessibility");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
-app.setName("Operon CUA Electron Fixture");
 
 function argumentValue(name) {
   const prefix = `${name}=`;
@@ -13,6 +12,9 @@ function argumentValue(name) {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
+
+const title = argumentValue("--title") ?? "Operon CUA Electron Fixture";
+app.setName(title);
 
 const statePath = argumentValue("--state-file");
 if (!statePath) {
@@ -41,7 +43,9 @@ app.whenReady().then(async () => {
     x: 980,
     y: 150,
     show: false,
-    title: "Operon CUA Electron Fixture",
+    // A point in the page is then the same point in a screenshot of the window.
+    frame: false,
+    title,
     backgroundColor: "#f7f9fc",
     webPreferences: {
       contextIsolation: true,
@@ -49,9 +53,16 @@ app.whenReady().then(async () => {
       preload: path.join(__dirname, "preload.cjs"),
     },
   });
-  window.setTitle("Operon CUA Electron Fixture");
+  // The page has a title of its own, which would replace this one.
+  window.on("page-title-updated", (event) => event.preventDefault());
   await window.loadFile(path.join(__dirname, "index.html"));
-  window.showInactive();
+  if (process.argv.includes("--in-front")) {
+    window.show();
+    window.focus();
+    app.focus({ steal: true });
+  } else {
+    window.showInactive();
+  }
 });
 
 app.on("window-all-closed", () => app.quit());

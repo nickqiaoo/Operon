@@ -7,12 +7,14 @@ import { FolderGit2, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import type { DispatchInput, LogicalProject } from "@shared/coordinators"
 import { ProjectMark } from "@/components/coordinator/Identity"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AgentModelPicker, defaultAgentModel, type AgentModelValue } from "@/components/coordinator/AgentModelPicker"
+import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { ChatApiProvider } from "@/lib/chat-api-context"
 import { dispatchThread } from "@/lib/coordinator-dispatch"
 import { projectHas, useProjectMachines, useProjectResources } from "@/lib/coordinator-machines"
@@ -36,14 +38,16 @@ export function NewThreadDialog({ project, open, onClose, onStarted, remoteHost 
   onStarted: (chatId?: number, nodeId?: string) => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      {open && <NewThreadForm remoteHost={remoteHost} project={project} onClose={onClose} onStarted={onStarted} />}
-    </Dialog>
+    <ResponsiveDialog open={open} onClose={onClose} closeButton testId="new-thread-dialog"
+      className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-[480px]">
+      <NewThreadForm remoteHost={remoteHost} project={project} onClose={onClose} onStarted={onStarted} />
+    </ResponsiveDialog>
   )
 }
 
 function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost?: string; project: LogicalProject; onClose: () => void; onStarted: (chatId?: number, nodeId?: string) => void }) {
   const intl = useIntl()
+  const phone = useIsMobileShell()
   const host = project.coordinatorRef.nodeId
   const [nodeId, setNodeId] = useState(host)
   const machines = useProjectMachines(host, remoteHost)
@@ -101,8 +105,8 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
   }
 
   return (
-    <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-[480px]" data-testid="new-thread-dialog">
-      <DialogHeader>
+    <>
+      <DialogHeader className="text-left">
         <DialogTitle className="flex items-center gap-2.5">
           <ProjectMark id={project.logicalProjectId} className="size-7" />
           <FormattedMessage id="thread.new.title" defaultMessage="New thread" />
@@ -114,7 +118,7 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
       <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-1">
         <div className="space-y-1.5">
           <label htmlFor="new-thread-prompt" className={FIELD_LABEL}><FormattedMessage id="thread.new.prompt" defaultMessage="Task" /></label>
-          <Textarea id="new-thread-prompt" autoFocus rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)}
+          <Textarea id="new-thread-prompt" autoFocus={!phone} rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit() }}
             className="min-h-24"
             placeholder={intl.formatMessage({ id: "thread.new.promptPlaceholder", defaultMessage: "Describe what this thread should do." })} />
@@ -156,6 +160,6 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
           <FormattedMessage id="thread.new.submit" defaultMessage="Start thread" />
         </Button>
       </DialogFooter>
-    </DialogContent>
+    </>
   )
 }

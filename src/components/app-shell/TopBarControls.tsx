@@ -2,6 +2,7 @@ import { useIntl } from "react-intl"
 import { Maximize2, Minimize2, PanelBottom, PanelRight } from "lucide-react"
 import { SessionPanelIcon } from "@/components/icons/SessionPanelIcon"
 import { cn } from "@/lib/utils"
+import { useLabelWithShortcut } from "@/hooks/useLabelWithShortcut"
 import { useAppShellStore } from "@/stores/app-shell-store"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { toggleBottomPanelWithTerminal } from "./tabs/tab-entries"
@@ -49,6 +50,14 @@ export function TopBarControls() {
   const rightPanelExpanded = useAppShellStore((s) => s.rightPanelExpanded)
   const toggleRightPanel = useAppShellStore((s) => s.toggleRightPanel)
   const toggleRightPanelExpanded = useAppShellStore((s) => s.toggleRightPanelExpanded)
+  const bottomPanelTitle = useLabelWithShortcut(
+    "toggleBottomPanel",
+    intl.formatMessage({ id: "appShell.toggleBottomPanel", defaultMessage: "Toggle bottom panel" }),
+  )
+  const rightPanelTitle = useLabelWithShortcut(
+    "toggleRightPanel",
+    intl.formatMessage({ id: "appShell.toggleRightPanel", defaultMessage: "Toggle right panel" }),
+  )
 
   return (
     <div className="no-drag flex items-center gap-0.5">
@@ -75,7 +84,7 @@ export function TopBarControls() {
             ? "bg-muted/70 text-foreground"
             : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
         )}
-        title={intl.formatMessage({ id: "appShell.toggleBottomPanel", defaultMessage: "Toggle bottom panel (⌘J)" })}
+        title={bottomPanelTitle}
         aria-pressed={bottomPanelOpen}
       >
         <PanelBottom className="h-4 w-4" />
@@ -90,7 +99,7 @@ export function TopBarControls() {
             ? "bg-muted/70 text-foreground"
             : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
         )}
-        title={intl.formatMessage({ id: "appShell.toggleRightPanel", defaultMessage: "Toggle right panel (⌘\\)" })}
+        title={rightPanelTitle}
         aria-pressed={rightPanelOpen}
       >
         <PanelRight className="h-4 w-4" />

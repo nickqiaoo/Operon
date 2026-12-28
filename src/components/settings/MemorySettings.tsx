@@ -10,6 +10,7 @@ import { type MemoryPage, type MemoryType, type MemorySearchResult, type MemoryT
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { EmbeddingSettings } from "./EmbeddingSettings"
 import { MemoryMaintenanceSettings } from "./MemoryMaintenanceSettings"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { SearchInput } from "@/components/ui/search-input"
 
 const TYPE_COLORS: Record<MemoryType, string> = {
@@ -144,30 +145,19 @@ export function MemorySettings() {
     }
 
     const memoryTabs = [
-        { id: "embedding" as const, label: intl.formatMessage({ id: "settings.memory.tab.embedding", defaultMessage: "Embedding" }), icon: Database },
-        { id: "memory" as const, label: intl.formatMessage({ id: "settings.memory.tab.memory", defaultMessage: "Memory" }), icon: Brain },
-        { id: "maintenance" as const, label: intl.formatMessage({ id: "settings.memory.tab.maintenance", defaultMessage: "Maintenance" }), icon: Wand2 },
+        { value: "embedding" as const, label: intl.formatMessage({ id: "settings.memory.tab.embedding", defaultMessage: "Embedding" }), icon: Database },
+        { value: "memory" as const, label: intl.formatMessage({ id: "settings.memory.tab.memory", defaultMessage: "Memory" }), icon: Brain },
+        { value: "maintenance" as const, label: intl.formatMessage({ id: "settings.memory.tab.maintenance", defaultMessage: "Maintenance" }), icon: Wand2 },
     ]
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center gap-1 p-1 bg-muted/30 rounded-lg border border-border/50 w-fit">
-                {memoryTabs.map(({ id, label, icon: Icon }) => (
-                    <button
-                        key={id}
-                        onClick={() => setActiveMemoryTab(id)}
-                        className={cn(
-                            "flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md transition-all",
-                            activeMemoryTab === id
-                                ? "bg-background text-foreground shadow-card ring-1 ring-border/50"
-                                : "text-muted-foreground hover:text-foreground"
-                        )}
-                    >
-                        <Icon className="h-3.5 w-3.5" />
-                        {label}
-                    </button>
-                ))}
-            </div>
+            <SegmentedControl
+                aria-label={intl.formatMessage({ id: "settings.tab.memory", defaultMessage: "Memory" })}
+                value={activeMemoryTab}
+                onValueChange={setActiveMemoryTab}
+                options={memoryTabs}
+            />
 
             {activeMemoryTab === "embedding" && <EmbeddingSettings />}
             {activeMemoryTab === "maintenance" && <MemoryMaintenanceSettings />}
@@ -315,7 +305,7 @@ export function MemorySettings() {
                                                     handleDelete(page.type, page.slug)
                                                 }}
                                                 disabled={deleting === key}
-                                                className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100"
+                                                className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                                                 title={intl.formatMessage({ id: "settings.memory.page.delete", defaultMessage: "Delete page" })}
                                             >
                                                 {deleting === key

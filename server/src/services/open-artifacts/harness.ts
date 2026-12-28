@@ -1,37 +1,68 @@
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { OpenArtifactsChat, OpenArtifactsView } from '../../../../shared/open-artifacts.js'
 import type { ChatStorageAdapter, ProjectStorageAdapter } from '../../storage/interface.js'
 import { onChatTurnStatus, type ChatTurnStatus } from '../ai/chat-turn-lifecycle.js'
-import { getProviders } from '../ai/providers.js'
-import { requestOpenArtifactsAction } from './host-actions.js'
+import { OPERON_DATA_DIR } from '../operon-runtime/paths.js'
+import { OPEN_ARTIFACTS_NO_WINDOW, publishOpenArtifactsView, requestOpenArtifactsAction } from './host-actions.js'
 import { HARNESS_NAME, readDaemonInfo, type DaemonInfo } from './upstream-mcp.js'
 
 const HARNESS_SUBPROTOCOL = 'open-artifacts-harness'
+const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
+/** Older than this, a message goes to the composer for the person to look at, not straight to the agent. */
+const STALE_MESSAGE_MS = 10 * 60_000
+/** How long an artifact opened by one of several running tool calls waits to learn which chat made it. */
+const OPEN_WAIT_MS = 10_000
+const ARTIFACTS_KEPT = 200
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const text = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined
+
+/**
+ * The one session Operon has in Open Artifacts. Every artifact belongs to it, so a page's
+ * messages always reach Operon, which hands them to the conversation on the left. Each data
+ * folder (release, development) has its own, so two running copies don't take each other's.
+ */
+export function operonSession(dataDir: string = OPERON_DATA_DIR): string {
+  return `operon-app-${createHash('sha256').update(dataDir).digest('hex').slice(0, 8)}`
+}
+
+/** What pages call the agent ("Ask …"). Shown inside the artifact, so it follows the interface language. */
+export function agentNameFor(locale: string | undefined): string {
+  return locale?.toLowerCase().startsWith('zh') ? '当前对话' : 'this chat'
+}
 
 export interface OpenArtifactsHarnessStorage {
   getChatMeta?: ChatStorageAdapter['getChatMeta']
   getWorkspace?: ProjectStorageAdapter['getWorkspace']
 }
 
-export interface ProviderSummary {
-  id: string
-  label: string
-  available: boolean
-}
-
 export interface OpenArtifactsHarnessOptions {
   env?: NodeJS.ProcessEnv
   storage?: OpenArtifactsHarnessStorage
   fetchImpl?: typeof fetch
-  listProviders?: () => ProviderSummary[]
   requestAction?: typeof requestOpenArtifactsAction
+  publishView?: typeof publishOpenArtifactsView
   subscribeTurnStatus?: typeof onChatTurnStatus
+  session?: string
+  retryDelaysMs?: readonly number[]
+}
+
+export interface BindArtifactOptions {
+  /** The saved conversation the artifact is open beside. */
+  chatId?: number
+  /** Open beside a conversation (saved or not), not on the Apps page. */
+  panel?: boolean
+  locale?: string
 }
 
 export interface BindArtifactResult {
   bound: boolean
-  session?: string
   reason?: string
   error?: string
 }
@@ -42,170 +73,200 @@ interface PendingRpc {
   timer: ReturnType<typeof setTimeout>
 }
 
-interface SessionDescriptor {
+interface OpenArtifact {
   title: string
-  workspace: string | null
-  status: 'idle' | 'running'
+  type: string
+  root?: string
+  panel: boolean
+  bound: boolean
+  /** The connection being made; opening the page and connecting to the daemon both ask for it. */
+  assigning?: Promise<BindArtifactResult>
 }
 
-function parseSessionTarget(session: string | undefined): { chatId?: number; draftSession?: string } {
-  if (!session) return {}
-  const chatMatch = /^operon-session-(\d+)$/.exec(session)
-  if (chatMatch) return { chatId: Number(chatMatch[1]) }
-  const draftMatch = /^operon-draft-(.+)$/.exec(session)
-  if (draftMatch) return { draftSession: draftMatch[1] }
-  return {}
+interface Wake {
+  text: string
+  artifactId?: string
+  at?: string
+}
+
+export interface ToolCallNote {
+  /** Call with the result, or without one when the call failed. */
+  done: (result?: unknown) => void
 }
 
 function parseArtifactId(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
-  const match = /(?:^|\/)(art_[0-9a-z]+)$/.exec(raw.trim())
-  return match?.[1]
+  return /(?:^|\/)(art_[0-9a-z]+)(?:[/?#]|$)/.exec(raw.trim())?.[1]
+}
+
+function firstArtifactId(value: unknown): string | undefined {
+  return /open-artifacts:\/\/artifact\/(art_[0-9a-z]+)/.exec(JSON.stringify(value) ?? '')?.[1]
+}
+
+const HAND_OFF_LINE = /^\[Open Artifacts\] [^\n]*\n+/
+
+/** When a message that changed hands was written; upstream only says so in its first line. */
+function sentAt(raw: string): string | undefined {
+  const stamp = /It was sent at (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC/.exec(HAND_OFF_LINE.exec(raw)?.[0] ?? '')
+  return stamp ? `${stamp[1]}T${stamp[2]}:00Z` : undefined
 }
 
 export function cleanWakeText(raw: string): string {
-  // The sidebar resolves its own preview URL; keep the artifact root for editing.
-  return raw.replace(
-    /(\n---\nThe comments and requests above are the person's feedback on the artifact [^\n]+\nArtifact root: [^\n]+?\.) View it: https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^\s]+\.(?=\nRead the files again|\nThe person sent these comments)/g,
-    '$1',
+  return (
+    raw
+      // Says which session has the artifact now. Operon has only one.
+      .replace(HAND_OFF_LINE, '')
+      // The sidebar resolves its own preview URL; keep the artifact root for editing.
+      .replace(
+        /(\n---\nThe comments and requests above are the person's feedback on the artifact [^\n]+\nArtifact root: [^\n]+?\.) View it: https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^\s]+\.(?=\nRead the files again|\nThe person sent these comments)/g,
+        '$1',
+      )
   )
 }
 
+/** Words of the selected blocks of a document tab, whose view context only names block ids. */
+export function blockWords(doc: unknown, ids: readonly string[]): string {
+  const wanted = new Set(ids)
+  const words = (node: unknown): string => {
+    if (Array.isArray(node)) return node.map(words).join('')
+    if (!isRecord(node)) return ''
+    if (typeof node.text === 'string') return node.text
+    return Object.values(node)
+      .filter((value) => typeof value === 'object')
+      .map(words)
+      .join('')
+  }
+  const found: string[] = []
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(visit)
+    if (!isRecord(node)) return
+    if (typeof node.id === 'string' && wanted.has(node.id)) {
+      const line = words(node).trim()
+      if (line) found.push(line)
+      return
+    }
+    Object.values(node).forEach(visit)
+  }
+  visit(doc)
+  return found.join('\n').slice(0, 4_000)
+}
+
+async function selectedWords(root: string | undefined, context: Record<string, unknown>): Promise<string | undefined> {
+  const { tab, selected } = context
+  if (!root || typeof tab !== 'string' || !/^[\w-]+$/.test(tab) || !Array.isArray(selected)) return undefined
+  const ids = selected.filter((id): id is string => typeof id === 'string')
+  if (!ids.length) return undefined
+  try {
+    const words = blockWords(JSON.parse(await readFile(join(root, 'doc', 'tabs', `${tab}.json`), 'utf8')), ids)
+    const range = typeof context.range === 'string' ? /^(.+):(\d+)-(\d+)$/.exec(context.range) : null
+    // A range inside one block is an exact text selection.
+    if (range && ids.length === 1 && range[1] === ids[0]) return words.slice(Number(range[2]), Number(range[3])) || words
+    return words || undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
- * Native built-in Open Artifacts `/__harness` WebSocket client.
+ * Operon's side of the Open Artifacts `/__harness` WebSocket.
  *
- * Declares `wake`, `open` (`host.open`), and `sessions` (`session.start` + `session.models`),
- * mirrors Operon chat turn status (`running` / `idle`) and real titles to the daemon,
- * and forwards daemon callbacks directly to Operon's renderer via the unified event stream.
+ * Operon is one session there (see {@link operonSession}). The daemon sends it what the person
+ * writes in a page (`wake.deliver`) and which artifacts agents open (`host.open`); it is told
+ * whether an agent is working, and it reads what is selected in the pages open beside a chat.
  */
 export class OpenArtifactsHarness {
+  readonly session: string
   private readonly env: NodeJS.ProcessEnv
   private readonly storage?: OpenArtifactsHarnessStorage
   private readonly fetchImpl: typeof fetch
-  private readonly listProviders: () => ProviderSummary[]
   private readonly requestAction: typeof requestOpenArtifactsAction
+  private readonly publishView: typeof publishOpenArtifactsView
+  private readonly retryDelaysMs: readonly number[]
   private readonly unsubTurnStatus?: () => void
 
   private ws: WebSocket | null = null
-  private readyPromise: Promise<boolean> | null = null
+  private ready: Promise<boolean> | null = null
+  private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private retries = 0
   private rpcSeq = 1
   private pendingRpc = new Map<number, PendingRpc>()
-  private attached = new Map<string, Promise<boolean>>()
-  private sessions = new Map<string, SessionDescriptor>()
+  private agentName = agentNameFor(undefined)
   private closed = false
 
+  /** Artifacts open in Operon. */
+  private open = new Map<string, OpenArtifact>()
+  /** Artifact → the conversation that last had it open or worked on it. */
+  private chats = new Map<string, number>()
+  private runningChats = new Set<number>()
+  private running = false
+  private toolCalls = new Set<{ chatId: number }>()
+  private opening = new Map<string, (chatId?: number) => void>()
+  /** Messages that came while no window was open. */
+  private undelivered: Wake[] = []
+
   constructor(options: OpenArtifactsHarnessOptions = {}) {
+    this.session = options.session ?? operonSession()
     this.env = options.env ?? process.env
     this.storage = options.storage
     this.fetchImpl = options.fetchImpl ?? fetch
-    this.listProviders = options.listProviders ?? getProviders
     this.requestAction = options.requestAction ?? requestOpenArtifactsAction
+    this.publishView = options.publishView ?? publishOpenArtifactsView
+    this.retryDelaysMs = options.retryDelaysMs ?? RETRY_DELAYS_MS
 
     const subscribe = options.subscribeTurnStatus ?? (this.storage ? onChatTurnStatus : undefined)
-    if (subscribe) {
-      this.unsubTurnStatus = subscribe((status) => {
-        void this.handleChatTurnStatus(status)
-      })
-    }
+    this.unsubTurnStatus = subscribe?.((status) => this.handleChatTurnStatus(status))
   }
 
-  private describeSession(session: string, fallbackStatus?: 'idle' | 'running'): SessionDescriptor {
-    const existing = this.sessions.get(session)
-    const target = parseSessionTarget(session)
-    let title = existing?.title ?? (target.draftSession ? 'New Operon chat' : 'Operon chat')
-    let workspace = existing?.workspace ?? null
-    if (target.chatId && this.storage?.getChatMeta) {
-      const meta = this.storage.getChatMeta(target.chatId)
-      if (meta?.title?.trim()) {
-        title = meta.title.trim()
-      } else if (!existing?.title) {
-        title = `Operon chat ${target.chatId}`
-      }
-      if (meta?.workspaceId && this.storage.getWorkspace) {
-        const wsRecord = this.storage.getWorkspace(meta.workspaceId)
-        if (wsRecord?.worktreePath) workspace = wsRecord.worktreePath
-      }
-    } else if (target.chatId && !existing?.title) {
-      title = `Operon chat ${target.chatId}`
-    }
-    const desc: SessionDescriptor = {
-      title,
-      workspace,
-      status: fallbackStatus ?? existing?.status ?? 'idle',
-    }
-    this.sessions.set(session, desc)
-    return desc
-  }
+  // ---- connection ----
 
-  async handleChatTurnStatus(status: ChatTurnStatus): Promise<void> {
-    if (this.closed) return
-    const session = `operon-session-${status.chatId}`
-    if (!this.attached.has(session) && !this.sessions.has(session)) return
-    const prev = this.sessions.get(session)
-    const nextStatus = status.active ? 'running' : 'idle'
-    const desc = this.describeSession(session, nextStatus)
-    if (!(await this.ensureConnected())) return
-    if (!this.attached.has(session)) {
-      await this.ensureSession(session)
-      return
-    }
-    if (prev?.title && prev.title !== desc.title) {
-      await this.call('session.rename', { session, title: desc.title }).catch(() => {})
-    }
-    await this.call('session.status', { session, status: desc.status }).catch(() => {})
-  }
-
+  /** Connects unless already connected. A failed try is not remembered: the daemon may start later. */
   async ensureConnected(): Promise<boolean> {
     if (this.closed) return false
-    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.readyPromise) {
-      return this.readyPromise
-    }
-    if (this.readyPromise) return this.readyPromise
-    this.readyPromise = this.connect().catch(() => {
-      this.readyPromise = null
-      return false
-    })
-    return this.readyPromise
+    this.retries = 0
+    return this.connectOnce()
   }
 
-  async ensureSession(session: string): Promise<boolean> {
-    if (!(await this.ensureConnected())) return false
-    const desc = this.describeSession(session)
-    const existing = this.attached.get(session)
-    if (existing) {
-      const ok = await existing
+  private connectOnce(): Promise<boolean> {
+    if (this.ready) return this.ready
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    const attempt = this.connect().catch(() => false)
+    this.ready = attempt
+    void attempt.then((ok) => {
+      if (this.ready !== attempt) return
       if (ok) {
-        void this.call('session.rename', { session, title: desc.title }).catch(() => {})
+        this.retries = 0
+        return
       }
-      return ok
+      this.dropSocket()
+      this.scheduleRetry()
+    })
+    return attempt
+  }
+
+  private scheduleRetry(): void {
+    if (this.closed || this.retryTimer || this.retries >= this.retryDelaysMs.length) return
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      void this.connectOnce()
+    }, this.retryDelaysMs[this.retries++])
+    this.retryTimer.unref?.()
+  }
+
+  private dropSocket(): void {
+    const ws = this.ws
+    this.ws = null
+    this.ready = null
+    for (const entry of this.pendingRpc.values()) {
+      clearTimeout(entry.timer)
+      entry.fail(new Error('Harness closed'))
     }
-    const attachPromise = this.call('session.attach', {
-      session,
-      title: desc.title,
-      status: desc.status,
-      ...(desc.workspace ? { workspace: desc.workspace } : {}),
-    }).then(
-      (result) => {
-        if (isRecord(result) && Array.isArray(result.inbox)) {
-          for (const item of result.inbox) {
-            if (isRecord(item) && typeof item.text === 'string' && item.text.trim()) {
-              void this.forwardWake(session, {
-                text: item.text,
-                artifact: typeof item.artifact === 'string' ? item.artifact : undefined,
-                artifactId: typeof item.artifactId === 'string' ? item.artifactId : undefined,
-              })
-            }
-          }
-        }
-        return true
-      },
-      () => {
-        this.attached.delete(session)
-        return false
-      },
-    )
-    this.attached.set(session, attachPromise)
-    return attachPromise
+    this.pendingRpc.clear()
+    try {
+      ws?.close()
+    } catch {
+      // already closed
+    }
   }
 
   private async connect(): Promise<boolean> {
@@ -216,108 +277,63 @@ export class OpenArtifactsHarness {
 
     const ws = new WebSocket(wsUrl.href, HARNESS_SUBPROTOCOL)
     this.ws = ws
-
-    await new Promise<void>((resolveOpen, rejectOpen) => {
-      const timer = setTimeout(() => rejectOpen(new Error('Harness connect timeout')), 5000)
-      ws.addEventListener(
-        'open',
-        () => {
-          clearTimeout(timer)
-          resolveOpen()
-        },
-        { once: true },
-      )
-      ws.addEventListener(
-        'error',
-        () => {
-          clearTimeout(timer)
-          rejectOpen(new Error('Harness connect error'))
-        },
-        { once: true },
-      )
-    })
-
     ws.addEventListener('message', (event) => {
-      let msg: unknown
-      try {
-        msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data))
-      } catch {
-        return
-      }
-      if (!isRecord(msg)) return
-
-      if (msg.method === undefined && typeof msg.id === 'number' && this.pendingRpc.has(msg.id)) {
-        const entry = this.pendingRpc.get(msg.id)!
-        this.pendingRpc.delete(msg.id)
-        clearTimeout(entry.timer)
-        if (isRecord(msg.error)) {
-          entry.fail(new Error(typeof msg.error.message === 'string' ? msg.error.message : 'Harness RPC failed'))
-        } else {
-          entry.ok(msg.result)
-        }
-        return
-      }
-
-      if (typeof msg.method === 'string' && msg.id !== undefined) {
-        const rpcId = msg.id
-        const params = isRecord(msg.params) ? msg.params : {}
-        void this.handleDaemonCall(msg.method, params).then(
-          (result) => {
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ jsonrpc: '2.0', id: rpcId, result }))
-            }
-          },
-          (err) => {
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(
-                JSON.stringify({
-                  jsonrpc: '2.0',
-                  id: rpcId,
-                  error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
-                }),
-              )
-            }
-          },
-        )
-      }
+      if (this.ws === ws) this.handleMessage(ws, event.data)
     })
-
     ws.addEventListener('close', () => {
-      if (this.ws === ws) {
-        this.ws = null
-        this.readyPromise = null
-        this.attached.clear()
+      if (this.ws !== ws) return
+      this.dropSocket()
+      this.scheduleRetry()
+    })
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Harness connect timeout')), 5_000)
+      const settle = (done: () => void) => () => {
+        clearTimeout(timer)
+        done()
       }
-      for (const entry of this.pendingRpc.values()) {
-        clearTimeout(entry.timer)
-        entry.fail(new Error('Harness closed'))
-      }
-      this.pendingRpc.clear()
+      ws.addEventListener('open', settle(resolve), { once: true })
+      ws.addEventListener('error', settle(() => reject(new Error('Harness connect error'))), { once: true })
+      ws.addEventListener('close', settle(() => reject(new Error('Harness closed'))), { once: true })
     })
 
-    await this.call('hello', {
-      token: info.token,
-      harness: HARNESS_NAME,
-      protocols: { min: 1, max: 1 },
-      caps: {
-        wake: { mode: 'auto', resume: true },
-        open: true,
-        sessions: { start: true, models: true },
-      },
-      profile: { title: 'Operon' },
+    const name = this.agentName
+    await this.hello(info)
+    this.running = this.isRunning()
+    const attached = await this.call('session.attach', {
+      session: this.session,
+      title: 'Operon',
+      status: this.running ? 'running' : 'idle',
     })
+    // Not in every version; without it the chip names the artifact but not the selection.
+    await this.call('subscribe', { on: true }).catch(() => {})
+    if (name !== this.agentName) await this.hello(info).catch(() => {})
 
-    // Re-attach previously known sessions after reconnect.
-    for (const session of this.sessions.keys()) {
-      void this.ensureSession(session)
+    const inbox: unknown[] = isRecord(attached) && Array.isArray(attached.inbox) ? attached.inbox : []
+    for (const item of inbox) {
+      if (!isRecord(item) || typeof item.text !== 'string') continue
+      const id = parseArtifactId(item.artifactId) ?? parseArtifactId(item.artifact)
+      void this.forwardWake({ text: item.text, ...(id ? { artifactId: id } : {}), at: text(item.at) })
+    }
+    for (const [id, artifact] of this.open) {
+      if (artifact.bound) void this.refreshView(id)
+      else void this.assign(id)
     }
     return true
   }
 
+  private hello(info: DaemonInfo): Promise<unknown> {
+    return this.call('hello', {
+      token: info.token,
+      harness: HARNESS_NAME,
+      protocols: { min: 1, max: 1 },
+      caps: { wake: { mode: 'auto', resume: true }, open: true, agentName: this.agentName },
+      profile: { title: 'Operon' },
+    })
+  }
+
   private call(method: string, params: Record<string, unknown>): Promise<unknown> {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      return Promise.reject(new Error('Harness not connected'))
-    }
+    const ws = this.ws
+    if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.reject(new Error('Harness not connected'))
     const id = this.rpcSeq++
     return new Promise((ok, fail) => {
       const timer = setTimeout(() => {
@@ -325,213 +341,301 @@ export class OpenArtifactsHarness {
       }, 10_000)
       timer.unref?.()
       this.pendingRpc.set(id, { ok, fail, timer })
-      this.ws!.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+      ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
     })
   }
 
-  private chatMetaFields(chatId?: number): { workspaceId?: number; chatTitle?: string; providerId?: string } {
-    if (!chatId || !this.storage?.getChatMeta) return {}
-    const meta = this.storage.getChatMeta(chatId)
-    if (!meta) return {}
+  private handleMessage(ws: WebSocket, data: unknown): void {
+    let msg: unknown
+    try {
+      msg = JSON.parse(String(data))
+    } catch {
+      return
+    }
+    if (!isRecord(msg)) return
+    if (msg.method === undefined) {
+      const entry = typeof msg.id === 'number' ? this.pendingRpc.get(msg.id) : undefined
+      if (!entry) return
+      this.pendingRpc.delete(msg.id as number)
+      clearTimeout(entry.timer)
+      if (isRecord(msg.error)) entry.fail(new Error(text(msg.error.message) ?? 'Harness RPC failed'))
+      else entry.ok(msg.result)
+      return
+    }
+    if (typeof msg.method !== 'string') return
+    const params = isRecord(msg.params) ? msg.params : {}
+    if (msg.id === undefined) {
+      if (msg.method === 'event') this.handleDaemonEvent(params)
+      return
+    }
+    const answer = (body: Record<string, unknown>) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...body }))
+    }
+    void this.handleDaemonCall(msg.method, params).then(
+      (result) => answer({ result }),
+      (err) => answer({ error: { code: -32000, message: err instanceof Error ? err.message : String(err) } }),
+    )
+  }
+
+  // ---- conversations ----
+
+  private lastChat(chatId: number | undefined): { lastChat?: OpenArtifactsChat } {
+    if (!chatId) return {}
+    const meta = this.storage?.getChatMeta?.(chatId)
+    // Deleted since.
+    if (this.storage?.getChatMeta && !meta) return {}
+    const lastChat = {
+      chatId,
+      ...(meta?.workspaceId ? { workspaceId: meta.workspaceId } : {}),
+      ...(meta?.title?.trim() ? { chatTitle: meta.title.trim() } : {}),
+      ...(meta?.providerId ? { providerId: meta.providerId } : {}),
+    }
+    return { lastChat }
+  }
+
+  /**
+   * Where a new artifact of this chat is saved. Always answered: the daemon would otherwise
+   * reuse the folder of whichever chat made the last one.
+   */
+  workspaceFor(chatId: number | undefined): string {
+    const workspaceId = chatId ? this.storage?.getChatMeta?.(chatId)?.workspaceId : undefined
+    const path = workspaceId ? this.storage?.getWorkspace?.(workspaceId)?.worktreePath : undefined
+    return path || join(homedir(), 'OpenArtifacts')
+  }
+
+  private noteChat(artifactId: string, chatId: number): void {
+    this.chats.delete(artifactId)
+    this.chats.set(artifactId, chatId)
+    if (this.chats.size > ARTIFACTS_KEPT) this.chats.delete(this.chats.keys().next().value!)
+    this.opening.get(artifactId)?.(chatId)
+    this.syncStatus()
+  }
+
+  /** Remembers which chat works on which artifact, so an artifact it opens lands beside it. */
+  noteToolCall(chatId: number | undefined, args: Record<string, unknown>): ToolCallNote {
+    if (!chatId) return { done: () => {} }
+    const call = { chatId }
+    this.toolCalls.add(call)
+    const named = parseArtifactId(args.url) ?? firstArtifactId(args)
+    if (named) this.noteChat(named, chatId)
     return {
-      ...(meta.workspaceId ? { workspaceId: meta.workspaceId } : {}),
-      ...(meta.title?.trim() ? { chatTitle: meta.title.trim() } : {}),
-      ...(meta.providerId ? { providerId: meta.providerId } : {}),
+      done: (result) => {
+        this.toolCalls.delete(call)
+        // A list names every artifact there is, not the one being worked on.
+        const made = named || args.action === 'list' ? undefined : firstArtifactId(result)
+        if (made) this.noteChat(made, chatId)
+      },
     }
   }
 
-  private async forwardWake(
-    session: string | undefined,
-    wake: { text: string; artifact?: string; artifactId?: string },
-  ): Promise<{ status: 'delivered' | 'drafted' | 'failed' }> {
-    const cleaned = cleanWakeText(wake.text).trim()
-    if (!cleaned) return { status: 'failed' }
-    const target = parseSessionTarget(session)
+  private isRunning(): boolean {
+    return [...new Set(this.chats.values())].some((chatId) => this.runningChats.has(chatId))
+  }
+
+  private syncStatus(): void {
+    const running = this.isRunning()
+    if (running === this.running || !this.ws) return
+    this.running = running
+    void this.call('session.status', { session: this.session, status: running ? 'running' : 'idle' }).catch(() => {})
+  }
+
+  handleChatTurnStatus(status: ChatTurnStatus): void {
+    if (status.active) this.runningChats.add(status.chatId)
+    else this.runningChats.delete(status.chatId)
+    this.syncStatus()
+  }
+
+  // ---- messages from artifact pages ----
+
+  private async forwardWake(wake: Wake): Promise<{ status: 'delivered' | 'drafted' | 'failed' }> {
+    const body = cleanWakeText(wake.text).trim()
+    if (!body) return { status: 'failed' }
+    const written = Date.parse(wake.at ?? sentAt(wake.text) ?? '')
+    const root = wake.artifactId ? this.open.get(wake.artifactId)?.root : undefined
     const outcome = await this.requestAction({
       kind: 'wake',
-      ...(target.chatId ? { chatId: target.chatId, ...this.chatMetaFields(target.chatId) } : {}),
-      ...(target.draftSession ? { draftSession: target.draftSession } : {}),
-      text: cleaned,
-      ...(wake.artifact ? { artifact: wake.artifact } : {}),
+      text: body,
       ...(wake.artifactId ? { artifactId: wake.artifactId } : {}),
+      ...(root ? { root } : {}),
+      ...this.lastChat(wake.artifactId ? this.chats.get(wake.artifactId) : undefined),
+      ...(Date.now() - written > STALE_MESSAGE_MS ? { stale: true } : {}),
     })
-    if (!outcome.ok) return { status: 'failed' }
-    if (session && !this.attached.has(session)) {
-      void this.ensureSession(session)
+    if (outcome.ok) return { status: outcome.status ?? 'delivered' }
+    if (outcome.error === OPEN_ARTIFACTS_NO_WINDOW) {
+      // Taken from the daemon already; keep it until a window can show it.
+      this.undelivered.push({ ...wake, at: wake.at ?? sentAt(wake.text) ?? new Date().toISOString() })
+      return { status: 'drafted' }
     }
-    return { status: outcome.status ?? 'delivered' }
+    return { status: 'failed' }
   }
 
-  /** Public test seam for exercising daemon -> Operon RPC callbacks directly. */
-  async handleDaemonCall(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
-    switch (method) {
-      case 'wake.deliver': {
-        const session = typeof params.session === 'string' && params.session ? params.session : undefined
-        const rawText = typeof params.text === 'string' ? params.text : ''
-        return this.forwardWake(session, {
-          text: rawText,
-          artifact: typeof params.artifact === 'string' ? params.artifact : undefined,
-          artifactId: typeof params.artifactId === 'string' ? params.artifactId : undefined,
-        })
-      }
-      case 'host.open': {
-        const session = typeof params.session === 'string' && params.session ? params.session : undefined
-        const target = parseSessionTarget(session)
-        const url = typeof params.url === 'string' ? params.url : ''
-        const artifactId = parseArtifactId(url) ?? parseArtifactId(params.view_url)
-        if (!artifactId) return { opened: false }
-        const outcome = await this.requestAction({
-          kind: 'open',
-          ...(target.chatId ? { chatId: target.chatId, ...this.chatMetaFields(target.chatId) } : {}),
-          ...(target.draftSession ? { draftSession: target.draftSession } : {}),
-          artifactId,
-          url: url || `open-artifacts://artifact/${artifactId}`,
-          ...(typeof params.view_url === 'string' ? { viewUrl: params.view_url } : {}),
-          ...(typeof params.title === 'string' ? { title: params.title } : {}),
-        })
-        return { opened: outcome.ok && outcome.opened === true }
-      }
-      case 'session.models': {
-        const providers = this.listProviders().filter((p) => p.available)
-        return {
-          models: providers.map((p) => ({ id: p.id, name: p.label })),
-        }
-      }
-      case 'session.start': {
-        const artifact = isRecord(params.artifact) ? params.artifact : undefined
-        const artifactId = parseArtifactId(artifact?.id ?? artifact?.url)
-        const url =
-          typeof artifact?.url === 'string'
-            ? artifact.url
-            : artifactId
-              ? `open-artifacts://artifact/${artifactId}`
-              : undefined
-        const root = typeof artifact?.root === 'string' ? artifact.root : undefined
-        const prompt = typeof params.text === 'string' ? params.text : undefined
-        const providerId = typeof params.model === 'string' && params.model.trim() ? params.model.trim() : undefined
+  /** A window can show messages now. */
+  windowConnected(): void {
+    void this.ensureConnected()
+    for (const wake of this.undelivered.splice(0)) void this.forwardWake(wake)
+  }
 
-        const outcome = await this.requestAction(
-          {
-            kind: 'start-session',
-            ...(artifactId ? { artifactId } : {}),
-            ...(url ? { url } : {}),
-            ...(root ? { root } : {}),
-            ...(prompt ? { prompt } : {}),
-            ...(providerId ? { providerId } : {}),
-          },
-          25_000,
-        )
-        if (!outcome.ok) return { started: false }
-        const newSession = outcome.chatId
-          ? `operon-session-${outcome.chatId}`
-          : outcome.draftSession
-            ? `operon-draft-${outcome.draftSession}`
-            : undefined
-        if (newSession) {
-          this.sessions.set(newSession, {
-            title: outcome.chatId ? `Operon chat ${outcome.chatId}` : 'New Operon chat',
-            workspace: outcome.workspace ?? null,
-            status: 'running',
-          })
-          await this.ensureSession(newSession).catch(() => false)
-        }
-        return {
-          started: true,
-          ...(newSession ? { session: newSession } : {}),
-          ...(outcome.workspace ? { workspace: outcome.workspace } : {}),
-        }
-      }
-      default:
-        throw new Error(`Unsupported harness method: ${method}`)
+  /** Public so tests can stand in for the daemon. */
+  async handleDaemonCall(method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (method === 'wake.deliver') {
+      const id = parseArtifactId(params.artifactId) ?? parseArtifactId(params.artifact)
+      return this.forwardWake({
+        text: typeof params.text === 'string' ? params.text : '',
+        ...(id ? { artifactId: id } : {}),
+        at: text(params.at),
+      })
     }
+    if (method === 'host.open') {
+      const id = parseArtifactId(params.url) ?? parseArtifactId(params.view_url)
+      return { opened: id ? await this.openArtifact(id) : false }
+    }
+    throw new Error(`Unsupported harness method: ${method}`)
+  }
+
+  private async openArtifact(artifactId: string): Promise<boolean> {
+    const show = async (chatId?: number) => {
+      const outcome = await this.requestAction({ kind: 'open', artifactId, ...this.lastChat(chatId) })
+      return outcome.ok && outcome.opened === true
+    }
+    const calling = new Set([...this.toolCalls].map((call) => call.chatId))
+    const known = this.chats.get(artifactId) ?? (calling.size === 1 ? [...calling][0] : undefined)
+    if (known || calling.size === 0) return show(known)
+    // Several chats are making something at once. The tool result says whose this is, and it
+    // only comes after the daemon has its answer.
+    if (!this.opening.has(artifactId)) {
+      const settle = (chatId?: number) => {
+        clearTimeout(timer)
+        if (this.opening.delete(artifactId)) void show(chatId)
+      }
+      const timer = setTimeout(settle, OPEN_WAIT_MS)
+      timer.unref?.()
+      this.opening.set(artifactId, settle)
+    }
+    return true
+  }
+
+  // ---- what is selected ----
+
+  private handleDaemonEvent(event: Record<string, unknown>): void {
+    if (event.type !== 'view/context') return
+    const id = parseArtifactId(event.id) ?? parseArtifactId(event.url)
+    const artifact = id ? this.open.get(id) : undefined
+    if (!id || !artifact) return
+    // Opened while empty, or while the daemon was away: it can be connected now.
+    if (artifact.bound) void this.refreshView(id)
+    else void this.assign(id)
+  }
+
+  private async refreshView(id: string): Promise<void> {
+    const url = `open-artifacts://artifact/${id}`
+    const result = await this.call('view.context', { url, session: this.session }).catch(() => undefined)
+    const artifact = this.open.get(id)
+    if (!artifact || !isRecord(result) || !isRecord(result.context)) return
+    const excerpt = await selectedWords(artifact.root, result.context)
+    const view: OpenArtifactsView = {
+      url,
+      title: artifact.title,
+      type: artifact.type,
+      ...(artifact.root ? { root: artifact.root } : {}),
+      context: result.context,
+      ...(excerpt ? { excerpt } : {}),
+    }
+    this.publishView(view)
   }
 
   private async daemonApi(
     info: DaemonInfo,
     route: string,
-    opts: { method?: string; query?: Record<string, string>; body?: unknown } = {},
+    opts: { query?: Record<string, string>; body?: unknown } = {},
   ): Promise<Response> {
     const endpoint = new URL(`/api/open-artifacts.${route}`, info.url)
-    if (opts.query) {
-      for (const [k, v] of Object.entries(opts.query)) endpoint.searchParams.set(k, v)
-    }
+    for (const [k, v] of Object.entries(opts.query ?? {})) endpoint.searchParams.set(k, v)
     const headers: Record<string, string> = { Authorization: `Bearer ${info.token}` }
     if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
     return this.fetchImpl(endpoint, {
-      method: opts.method ?? 'GET',
+      method: opts.body === undefined ? 'GET' : 'POST',
       headers,
       ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
       signal: AbortSignal.timeout(10_000),
     })
   }
 
-  /**
-   * Prepares a viewed artifact for Operon:
-   * - Starts empty `data` artifacts blank so they open directly into the empty Data dashboard.
-   * - Never binds empty artifacts (avoids false "Agent took over and is writing" state).
-   * - Never binds without a chat session (real `operon-session-<id>` or sidebar `operon-draft-<tab>`).
-   * - Only assigns unowned artifacts (or promotes our own `fromDraftSession`), never stealing others.
-   */
-  async bindArtifact(
-    url: string,
-    session?: string,
-    options: { fromDraftSession?: string } = {},
-  ): Promise<BindArtifactResult> {
-    const { fromDraftSession } = options
-    if (session) {
-      void this.ensureSession(session)
-    }
+  /** Names Operon in the interface language. A page keeps the name it loaded with, so windows say it as they start. */
+  setLocale(locale: string | undefined): void {
+    const name = agentNameFor(locale)
+    if (!locale || name === this.agentName) return
+    this.agentName = name
+    const info = readDaemonInfo(this.env)
+    if (info && this.ws) void this.hello(info).catch(() => {})
+  }
+
+  /** Called when an artifact page opens in Operon, so what is said and selected in it reaches Operon. */
+  async bindArtifact(url: string, options: BindArtifactOptions = {}): Promise<BindArtifactResult> {
     const id = parseArtifactId(url)
     if (!id) return { bound: false, reason: 'invalid_url' }
+    this.setLocale(options.locale)
+    const previous = this.open.get(id)
+    this.open.delete(id)
+    this.open.set(id, {
+      title: previous?.title ?? id,
+      type: previous?.type ?? 'artifact',
+      root: previous?.root,
+      panel: options.panel === true,
+      bound: false,
+    })
+    if (this.open.size > ARTIFACTS_KEPT) this.open.delete(this.open.keys().next().value!)
+    if (options.chatId) this.noteChat(id, options.chatId)
+    return this.assign(id)
+  }
 
-    const info = readDaemonInfo(this.env)
-    if (!info) return { bound: false, error: 'Daemon harness unavailable' }
+  /**
+   * Makes the artifact Operon's. Beside a chat that is what opening it means, whoever made it;
+   * on the Apps page another tool's artifact stays with that tool. An empty artifact is left
+   * alone: the page would say an agent is already writing it.
+   */
+  private assign(id: string): Promise<BindArtifactResult> {
+    const artifact = this.open.get(id)
+    if (!artifact) return Promise.resolve({ bound: false, reason: 'closed' })
+    artifact.assigning ??= this.assignNow(id, artifact).finally(() => {
+      artifact.assigning = undefined
+    })
+    return artifact.assigning
+  }
 
+  private async assignNow(id: string, artifact: OpenArtifact): Promise<BindArtifactResult> {
     try {
-      const bootResp = await this.daemonApi(info, 'artifacts.boot', { query: { id } })
-      if (!bootResp.ok) return { bound: false, error: `Boot check failed (${bootResp.status})` }
-      const boot = (await bootResp.json()) as { empty?: boolean; type?: string; owner?: { key?: string } | null }
+      const connected = await this.ensureConnected()
+      const info = readDaemonInfo(this.env)
+      if (!connected || !info) return { bound: false, error: 'Open Artifacts is not running' }
+      const response = await this.daemonApi(info, 'artifacts.boot', { query: { id } })
+      if (!response.ok) return { bound: false, error: `Boot check failed (${response.status})` }
+      const boot: unknown = await response.json()
+      if (!isRecord(boot)) return { bound: false, error: 'Boot check failed' }
+      artifact.title = text(boot.title) ?? artifact.title
+      artifact.type = text(boot.type) ?? artifact.type
+      artifact.root = text(boot.root) ?? artifact.root
 
-      let isEmpty = boot?.empty === true
-      if (isEmpty && boot?.type === 'data') {
-        const blankResp = await this.daemonApi(info, 'artifacts.blank', { method: 'POST', body: { id } })
-        if (blankResp.ok) isEmpty = false
+      let empty = boot.empty === true
+      if (empty && boot.type === 'data') {
+        // Data opens straight into its empty dashboard.
+        empty = !(await this.daemonApi(info, 'artifacts.blank', { body: { id } })).ok
       }
+      if (empty) return { bound: false, reason: 'empty' }
 
-      if (isEmpty) return { bound: false, reason: 'empty' }
-      if (!session) return { bound: false, reason: 'no_session' }
-
-      const sessionKey = `${HARNESS_NAME}:${session}`
-      const fromDraftKey = fromDraftSession ? `${HARNESS_NAME}:${fromDraftSession}` : null
-      let move = false
-      if (boot?.owner) {
-        if (boot.owner.key === sessionKey) {
-          return { bound: true, reason: 'already_owned' }
+      const session = `${HARNESS_NAME}:${this.session}`
+      const owner = isRecord(boot.owner) ? text(boot.owner.key) : undefined
+      if (owner !== session) {
+        if (owner && !artifact.panel && !owner.startsWith(`${HARNESS_NAME}:`)) {
+          return { bound: false, reason: 'other_tool' }
         }
-        if (fromDraftKey && boot.owner.key === fromDraftKey) {
-          move = true
-        } else {
-          return { bound: false, reason: 'already_owned' }
-        }
+        const assigned = await this.daemonApi(info, 'artifacts.assign', {
+          body: { id, session, ...(owner ? { move: true } : {}) },
+        })
+        if (!assigned.ok) return { bound: false, error: `Assign failed (${assigned.status})` }
       }
-
-      const ok = await this.ensureSession(session)
-      if (!ok) return { bound: false, error: 'Daemon harness unavailable' }
-
-      const assignResp = await this.daemonApi(info, 'artifacts.assign', {
-        method: 'POST',
-        body: { id, session: sessionKey, ...(move ? { move: true } : {}) },
-      })
-      if (assignResp.ok) {
-        if (move && fromDraftSession) {
-          this.sessions.delete(fromDraftSession)
-          this.attached.delete(fromDraftSession)
-          void this.call('session.detach', { session: fromDraftSession }).catch(() => {})
-        }
-        return { bound: true, session }
-      }
-      if (assignResp.status === 409) return { bound: false, reason: 'already_owned' }
-      return { bound: false, error: `Assign failed (${assignResp.status})` }
+      artifact.bound = true
+      void this.refreshView(id)
+      return { bound: true }
     } catch (err) {
       return { bound: false, error: err instanceof Error ? err.message : String(err) }
     }
@@ -540,18 +644,7 @@ export class OpenArtifactsHarness {
   close(): void {
     this.closed = true
     this.unsubTurnStatus?.()
-    for (const entry of this.pendingRpc.values()) {
-      clearTimeout(entry.timer)
-      entry.fail(new Error('Harness closed'))
-    }
-    this.pendingRpc.clear()
-    if (this.ws) {
-      try {
-        this.ws.close()
-      } catch {
-        // ignore
-      }
-      this.ws = null
-    }
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.dropSocket()
   }
 }

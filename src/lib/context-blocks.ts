@@ -14,6 +14,8 @@
  * chat title / navigator show what the user actually asked.
  */
 
+import { parseArtifactEditRequests, stripArtifactFooter, type ArtifactEditRequest } from '@shared/open-artifacts-request'
+
 export interface ContextBlock {
   filename: string
   content: string
@@ -23,6 +25,8 @@ export interface ParsedContextBlocks {
   blocks: ContextBlock[]
   /** Whatever the user typed after the blocks. */
   body: string
+  /** Several artifact comments sent as one message: each place with its own words. `body` has all of the words. */
+  comments?: Array<{ block: ContextBlock; body: string }>
 }
 
 const OPEN = /^\[File: ([^\]\n]+)\]\n/
@@ -30,108 +34,9 @@ const CLOSE = '\n[/File]'
 // Older mid-turn follow-ups carried the selection without a [File] envelope.
 // Only accept the generated heading, quoted lines and paragraph boundary.
 const LEGACY_STEER_QUOTE = /^Selected (?:text|from `[^`\n]+`):\n\n> [^\n]*(?:\n> [^\n]*)*(?=\n\n|$)/
-const ARTIFACT_REQUEST_HEADER = '[Artifact edit request sent to agent]\n'
-const COMMENT_BOILERPLATE = /^A comment thread on ".*" was sent to you\./
 
 export const wrapContextBlock = (filename: string, content: string): string =>
   `[File: ${filename}]\n${content}${CLOSE}`
-
-interface ParsedArtifactEditRequest {
-  artifactUri?: string
-  target: string
-  body: string
-  selection: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function extractArtifactComment(selection: string): { where?: string; text?: string } | null {
-  if (!selection.startsWith('{')) return null
-  try {
-    const parsed: unknown = JSON.parse(selection)
-    if (!isRecord(parsed) || !isRecord(parsed.comment)) return null
-    const comment = parsed.comment
-    const where = typeof comment.where === 'string' && comment.where.trim() ? comment.where.trim() : undefined
-    let text: string | undefined
-    if (Array.isArray(comment.messages)) {
-      for (let i = comment.messages.length - 1; i >= 0; i -= 1) {
-        const msg = comment.messages[i]
-        if (isRecord(msg) && msg.from === 'user' && typeof msg.text === 'string' && msg.text.trim()) {
-          text = msg.text.trim()
-          break
-        }
-      }
-      if (!text) {
-        for (let i = comment.messages.length - 1; i >= 0; i -= 1) {
-          const msg = comment.messages[i]
-          if (isRecord(msg) && typeof msg.text === 'string' && msg.text.trim()) {
-            text = msg.text.trim()
-            break
-          }
-        }
-      }
-    }
-    return { where, text }
-  } catch {
-    return null
-  }
-}
-
-/**
- * Parse an Open Artifacts `ui/message` edit/comment request envelope so the
- * bubble shows a clean app reference and the user's actual comment/instruction
- * instead of raw metadata JSON and model instructions.
- */
-function parseArtifactEditRequest(text: string): ParsedArtifactEditRequest | null {
-  if (!text.startsWith(ARTIFACT_REQUEST_HEADER)) return null
-  const lines = text.slice(ARTIFACT_REQUEST_HEADER.length).split('\n')
-  let artifactUri: string | undefined
-  let label: string | undefined
-  const selectionLines: string[] = []
-  let inSelection = false
-  let bodyStart = lines.length
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i]
-    if (line.trim() === '') {
-      bodyStart = i + 1
-      break
-    }
-    if (inSelection && line.startsWith('>')) {
-      selectionLines.push(line.replace(/^>\s?/, ''))
-      continue
-    }
-    inSelection = false
-    if (line.startsWith('Artifact:')) {
-      artifactUri = line.slice('Artifact:'.length).trim() || undefined
-    } else if (line.startsWith('Label:')) {
-      label = line.slice('Label:'.length).trim() || undefined
-    } else if (/^Selection\b.*:$/.test(line)) {
-      inSelection = true
-    } else if (line.startsWith('Request:')) {
-      continue
-    } else {
-      // Unrecognized line before any blank line: treat the rest as body.
-      bodyStart = i
-      break
-    }
-  }
-
-  const trailingBody = lines.slice(bodyStart).join('\n').trim()
-  const selection = selectionLines.join('\n').trim()
-  const comment = extractArtifactComment(selection)
-  const cleanLabel = label?.replace(/^Comment:\s*/i, '').trim()
-  const target = comment?.where ?? cleanLabel ?? ''
-
-  let body = trailingBody
-  if (comment && (!trailingBody || COMMENT_BOILERPLATE.test(trailingBody))) {
-    body = comment.text ?? ''
-  }
-
-  return { artifactUri, target, body, selection }
-}
 
 /**
  * Split leading `[File: …] … [/File]` blocks off a message. A message written
@@ -160,27 +65,38 @@ export const parseContextBlocks = (text: string, options?: { steer?: boolean }):
     }
   }
 
-  // Older transcripts also include the proxy's link instructions after the daemon footer.
-  if (rest.startsWith(ARTIFACT_REQUEST_HEADER) || rest.startsWith('[Artifact comment sent to agent]\n')) {
-    const footer = rest.lastIndexOf('\n---\nThe comments and requests above are the person\'s feedback on the artifact "')
-    if (footer >= 0) rest = rest.slice(0, footer).trimEnd()
-  }
-  const artifactRequest = parseArtifactEditRequest(rest)
-  if (artifactRequest) {
-    const targetName = artifactRequest.target || 'Open Artifact'
-    const requestBlock: ContextBlock = {
-      filename: `App · Open Artifacts · ${targetName}`,
-      content: artifactRequest.selection || artifactRequest.body,
+  const requests = parseArtifactEditRequests(rest)
+  const requestBlockOf = (request: ArtifactEditRequest): ContextBlock => ({
+    filename: `App · Open Artifacts · ${request.target || 'Open Artifact'}`,
+    content: request.selection || request.body,
+  })
+  if (requests.length > 1) {
+    // Each comment names its own place, so the chip for what was selected meanwhile would only mislead.
+    const uris = new Set(requests.map((request) => request.artifactUri))
+    return {
+      blocks: blocks.filter((block) => {
+        const uri = describeContextBlock(block).mention?.uri
+        return !uri || !uris.has(uri)
+      }),
+      body: requests.map((request) => request.body).join('\n'),
+      comments: requests.map((request) => ({ block: requestBlockOf(request), body: request.body })),
     }
+  }
+  const [artifactRequest] = requests
+  if (artifactRequest) {
+    const requestBlock = requestBlockOf(artifactRequest)
     const existingIndex = artifactRequest.artifactUri
       ? blocks.findIndex((b) => describeContextBlock(b).mention?.uri === artifactRequest.artifactUri)
       : -1
-    if (existingIndex >= 0 && artifactRequest.target) {
+    // The chip already says what was selected, unless this was written on another place.
+    if (existingIndex >= 0 && artifactRequest.hasPlace) {
       blocks[existingIndex] = requestBlock
     } else if (existingIndex === -1) {
       blocks.push(requestBlock)
     }
     rest = artifactRequest.body
+  } else {
+    rest = stripArtifactFooter(rest)
   }
 
   return { blocks, body: rest }
@@ -282,13 +198,16 @@ export const describeContextBlock = (block: ContextBlock): ContextBlockView => {
   const openArtifactMatch = /^Currently viewing Open Artifact "([^"]+)" \(([^)]+)\)/.exec(content)
   if (openArtifactMatch) {
     const uriMatch = /(open-artifacts:\/\/[^\s,)]+)/.exec(openArtifactMatch[2])
+    // The chip said what was selected; the text only starts with the artifact's title.
+    const prefix = 'App · Open Artifacts · '
+    const name = (filename.startsWith(prefix) && filename.slice(prefix.length).trim()) || openArtifactMatch[1]
     return {
       kind: 'app-mention',
-      location: openArtifactMatch[1],
+      location: name,
       content,
       markdown: false,
       mention: {
-        name: openArtifactMatch[1],
+        name,
         app: 'Open Artifacts',
         uri: uriMatch?.[1],
       },

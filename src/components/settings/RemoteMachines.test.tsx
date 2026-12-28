@@ -90,6 +90,7 @@ describe('RemoteMachines', () => {
     await act(async () => button('Show code')!.click())
     await vi.waitFor(() => expect(container.querySelector('[aria-label="Pairing code"]')?.textContent).toBe('ABCD-EFGH-JKMN-PQRS'))
     expect(container.textContent).toContain('expires in 5:00')
+    expect(container.textContent).toContain('your other machines can open and control this one')
     codeStatus = { status: 'paired', peer: peer('b'.repeat(32)) }
     await vi.waitFor(() => expect(container.textContent).toContain('Paired with Studio.'), { timeout: 3_000 })
     expect(container.querySelector('[aria-label="Pairing code"]')).toBeNull()

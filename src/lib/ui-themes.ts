@@ -1,5 +1,7 @@
 /** Preset UI theme definitions for light and dark modes */
 
+import { changesSurfaces, deriveUIThemeColors, type ThemeSeed } from './theme-derive'
+
 export interface UIThemeColors {
   background: string
   foreground: string
@@ -87,7 +89,7 @@ const defaultDark: UITheme = {
     border: '#2b2b31',
     primary: '#fafafa',
     'primary-foreground': '#09090b',
-    secondary: '#202024',
+    secondary: '#2a2a2f',
     'secondary-foreground': '#f0f0f2',
     destructive: '#991b1b',
     'destructive-foreground': '#fecaca',
@@ -434,7 +436,7 @@ const githubDark: UITheme = {
     'canvas-muted': '#161b22',
     background: '#0d1117',
     foreground: '#e6edf3',
-    muted: '#161b22',
+    muted: '#1b2129',
     'muted-foreground': '#8b949e',
     accent: '#21262d',
     'accent-foreground': '#e6edf3',
@@ -445,10 +447,10 @@ const githubDark: UITheme = {
     'secondary-foreground': '#e6edf3',
     destructive: '#da3633',
     'destructive-foreground': '#ffffff',
-    popover: '#161b22',
+    popover: '#1c222a',
     'popover-foreground': '#e6edf3',
     ring: '#1f6feb',
-    sidebar: '#010409',
+    sidebar: '#151b23',
     'sidebar-foreground': '#e6edf3',
     'sidebar-border': '#30363d',
     brand: '#1f6feb',
@@ -488,7 +490,7 @@ const monokaiDark: UITheme = {
     popover: '#34352f',
     'popover-foreground': '#f8f8f2',
     ring: '#99947c',
-    sidebar: '#1e1f1c',
+    sidebar: '#303128',
     'sidebar-foreground': '#f8f8f2',
     'sidebar-border': '#414339',
     brand: '#a6e22e',
@@ -515,21 +517,21 @@ const ayuMirage: UITheme = {
     'canvas-muted': '#282e3b',
     background: '#242936',
     foreground: '#cccac2',
-    muted: '#282e3b',
+    muted: '#2d3341',
     'muted-foreground': '#98a2b3',
     accent: '#343f4c',
     'accent-foreground': '#cccac2',
     border: '#3a4354',
     primary: '#cccac2',
     'primary-foreground': '#242936',
-    secondary: '#282e3b',
+    secondary: '#2d3341',
     'secondary-foreground': '#cccac2',
     destructive: '#f27983',
     'destructive-foreground': '#242936',
-    popover: '#282e3b',
+    popover: '#2e3442',
     'popover-foreground': '#cccac2',
     ring: '#ffcc66',
-    sidebar: '#1f2430',
+    sidebar: '#292e3c',
     'sidebar-foreground': '#cccac2',
     'sidebar-border': '#3a4354',
     brand: '#ffcc66',
@@ -1633,6 +1635,18 @@ const CODE_COLOR_KEYS: (keyof UICodeThemeColors)[] = [
   'diff-added', 'diff-removed', 'diff-meta', 'diff-hunk',
 ]
 
+/** Code colors that are surfaces, and the UI color each takes in a custom theme. */
+const CODE_SURFACES: Partial<Record<keyof UICodeThemeColors, keyof UIThemeColors>> = {
+  bg: 'background',
+  fg: 'foreground',
+  muted: 'muted-foreground',
+  gutter: 'background',
+  border: 'border',
+  selection: 'accent',
+  line: 'muted',
+  caret: 'foreground',
+}
+
 /** Apply a UI theme's colors as CSS custom properties on :root */
 export function applyUIThemeColors(theme: UITheme) {
   const root = document.documentElement
@@ -1646,6 +1660,28 @@ export function applyUIThemeColors(theme: UITheme) {
   const codeColors = getCodeColorsForTheme(theme)
   for (const [key, value] of Object.entries(codeColors)) {
     root.style.setProperty(`--code-${key}`, value)
+  }
+}
+
+/**
+ * Apply a preset the user changed. Code surfaces follow a new background or
+ * text color; the syntax and diff colors stay the preset's, since nothing in a
+ * seed says what they should be.
+ */
+export function applyCustomUITheme(preset: UITheme, seed: ThemeSeed) {
+  clearUIThemeColors()
+  const root = document.documentElement
+  for (const [key, value] of Object.entries(deriveUIThemeColors(preset.mode, seed, preset.colors))) {
+    root.style.setProperty(key === 'scrollbar-thumb' ? `--${key}` : `--color-${key}`, value)
+  }
+  const code = getCodeColorsForTheme(preset)
+  const newSurfaces = changesSurfaces(seed, preset.colors)
+  // The default themes' code colors live in globals.css.
+  const isDefault = preset.id === 'default-light' || preset.id === 'default-dark'
+  for (const key of CODE_COLOR_KEYS) {
+    const surface = newSurfaces ? CODE_SURFACES[key] : undefined
+    if (surface) root.style.setProperty(`--code-${key}`, `var(--color-${surface})`)
+    else if (!isDefault) root.style.setProperty(`--code-${key}`, code[key])
   }
 }
 

@@ -93,19 +93,29 @@ it("keeps offline rows visible without falling back to local actions", async () 
   expect(button("bots-row-7")).toBeNull()
 })
 
-it("keeps the custom bot order on mobile but only offers Reset order on desktop", async () => {
+it("reorders bots on desktop only and leaves pinning to the row menu on mobile", async () => {
   const order = useCoordinatorUiStore.getState()
   try {
     act(() => order.setBotOrder(["air:7", "local:7"]))
     expect(host.textContent).toContain("Reset order")
+    expect(host.querySelector('[data-testid^="bots-row-"]')).toBe(button("bots-row-air-7"))
+    expect(host.querySelector('[aria-label="Reorder Alex"]')).toBeTruthy()
     await act(async () => root.render(
       <QueryClientProvider client={client}><IntlProvider locale="en"><BotsPage mobile /></IntlProvider></QueryClientProvider>,
     ))
     expect(host.textContent).not.toContain("Reset order")
-    expect(host.querySelector('[data-testid^="bots-row-"]')).toBe(button("bots-row-air-7"))
-    expect(host.querySelector('[aria-label="Reorder Alex"]')).toBeTruthy()
+    expect(host.querySelector('[data-testid^="bots-row-"]')).toBe(button("bots-row-7"))
+    expect(host.querySelector('[aria-label="Reorder Alex"]')).toBeNull()
+    expect(host.querySelector("[aria-pressed]")).toBeNull()
+    const more = button("bots-row-air-7")!.closest("li")!.querySelector('[aria-label="More for Alex"]')!
+    await act(async () => { more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })) })
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    expect(items.map(item => item.textContent)).toEqual(["Pin bot", "Edit bot", "Delete"])
+    await act(async () => items[0].click())
+    expect(useCoordinatorUiStore.getState().pinnedBots.air).toEqual([7])
+    expect(host.querySelector('[aria-label="Pinned bots"]')?.textContent).toContain("Alex")
   } finally {
-    act(() => order.setBotOrder(order.botOrder))
+    act(() => useCoordinatorUiStore.setState({ botOrder: order.botOrder, pinnedBots: order.pinnedBots, pinOrder: order.pinOrder }))
   }
 })
 

@@ -26,6 +26,7 @@
 - **Cursor** — Cursor 的 ACP Agent。
 - **OpenCode** — 多 Provider 编码 Agent。
 - **Kimi Code** — Moonshot 的 ACP Agent。
+- **Qoder** — Qoder 的编码 Agent。
 
 模型与推理强度以各 Agent 当前目录为准。可用模式见[聊天](chat)；委派会话的默认模式可能与手动打开的聊天不同。
 

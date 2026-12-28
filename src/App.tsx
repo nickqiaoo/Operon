@@ -241,7 +241,7 @@ export default function App() {
       void openChatDestination({ chatId, nodeId, workspaceId: n.workspaceId ?? null, title: n.title ?? "Chat" }, workspaceId => {
         requestChatLatest(chatId)
         openChat({ chatId, workspaceId: workspaceId ?? undefined, title: n.title })
-      }).catch(() => toast.error("Could not open this conversation."))
+      }, n.workspaceId).catch(() => toast.error("Could not open this conversation."))
     },
     [openChat, openTask, requestChatLatest, showMain, showWorkbench],
   )

@@ -17,13 +17,13 @@
 
 已启用的插件会向 Operon、Claude Code、Codex、OpenCode 及其他支持的 Agent 提供技能与 MCP 服务器。
 
-- **技能**会显示在 **Settings > Skills**，并标明由插件提供。请到 **Plugins** 管理。技能会同步到 Agent 的技能目录，兼容的终端 Agent 也能发现。已有的同名技能会被保留，冲突会显示在插件页。
+- **技能**会显示在 **Plugins > Skills**，并标明由插件提供。请到 **Plugins** 管理。技能会同步到 Agent 的技能目录，兼容的终端 Agent 也能发现。已有的同名技能会被保留，冲突会显示在插件页。
 - **MCP 服务器**显示在 **Settings > MCP > From plugins**。Operon 会把它们提供给自己启动的对话；独立启动 CLI 不会自动拿到这些连接。
 - **只需登录一次。** 打开插件详情，对需要登录的服务器点 **Connect**。Operon 为它运行的 Agent 保存连接。未登录的服务器会提示先连接；连接后，如果旧对话仍然只显示连接提示，请新开对话。
 
 ## 管理插件
 
-从左侧边栏底部打开 **Plugins**。独立技能在 **Settings > Skills** 管理。
+在左侧边栏打开 **Plugins**。标题栏可以在插件市场、**Skills** 和 **Installed** 之间切换。
 
 ### Marketplace（市场）
 
@@ -43,7 +43,7 @@
 
 ## 配置市场
 
-在 **Settings > Operon** 配置 GitHub 市场仓库：
+在 **Settings > Agents > Operon** 配置 GitHub 市场仓库：
 
 ```toml
 pluginMarketplaces = ["openai/plugins"]

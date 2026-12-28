@@ -26,6 +26,7 @@ Available configured agents include:
 - **Cursor** — Cursor's ACP agent.
 - **OpenCode** — multi-provider coding agent.
 - **Kimi Code** — Moonshot's ACP agent.
+- **Qoder** — Qoder's coding agent.
 
 Models and reasoning levels follow each agent's current catalog. See [Chat](chat) for available modes; delegated sessions can use different defaults from a manually opened chat.
 

@@ -69,7 +69,7 @@ export function ExternalAgentSection() {
   const t = useCopy(COPY)
 
   return (
-    <Section id="orchestration" tone="sidebar">
+    <Section id="orchestration">
       <Reveal>
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>

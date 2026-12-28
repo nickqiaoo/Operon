@@ -7,3 +7,13 @@
 [data-defer-markdown] > [data-markdown="root"] > :is(p, ul, ol, .markdown-table-scroll, [data-markdown="code-block"]) {
   content-visibility: auto;
 }
+
+/* Scaling dozens of diagrams costs more than all the text around them. They are
+   drawn later, so each one opts in once it has its real height (MermaidBlock). */
+[data-long-markdown] [data-mermaid-block] {
+  contain-intrinsic-block-size: auto 24rem;
+}
+
+[data-defer-markdown] [data-mermaid-block][data-mermaid-settled] {
+  content-visibility: auto;
+}

@@ -207,6 +207,35 @@ describe('AcpEventMapper', () => {
     expect(approval.approvalId).toBe('appr-1')
   })
 
+  it('shows a held question tool by its result when no elicitation came', () => {
+    const mapper = new AcpEventMapper('sess-q', 'gemini', [], undefined, undefined, undefined, false, 'Run ask_question')
+    mapper.startStep()
+    expect(mapper.handleUpdate({
+      sessionUpdate: 'tool_call', toolCallId: 'q', title: 'Run ask_question', status: 'in_progress',
+      rawInput: { questions: [{ question: 'Scope?' }] },
+    } as acp.SessionNotification['update'])).toEqual([])
+    expect(mapper.hasRunningTools()).toBe(true)
+    const done = mapper.handleUpdate({
+      sessionUpdate: 'tool_call_update', toolCallId: 'q', title: 'Run ask_question', status: 'failed',
+    } as acp.SessionNotification['update'])
+    expect(types(done)).toEqual(['tool-input-start', 'tool-input-delta', 'tool-input-end', 'tool-call', 'tool-error'])
+    expect(done.find((part) => part.type === 'tool-call')).toMatchObject({ input: '{"questions":[{"question":"Scope?"}]}' })
+    expect(mapper.hasRunningTools()).toBe(false)
+  })
+
+  it('keeps the question when the agent repeats its own arguments', () => {
+    const mapper = new AcpEventMapper('sess-q2', 'gemini', [], undefined, undefined, undefined, false, 'Run ask_question')
+    mapper.startStep()
+    const rawInput = { questions: [{ question: 'raw' }] }
+    mapper.handleUpdate({ sessionUpdate: 'tool_call', toolCallId: 'q', title: 'Run ask_question', rawInput } as acp.SessionNotification['update'])
+    const { toolCallId } = mapper.handleElicitationRequest('appr', 'q', { questions: [{ question: 'form' }] })
+    expect(toolCallId).toBe('q')
+    mapper.handleUpdate({ sessionUpdate: 'tool_call_update', toolCallId: 'q', title: 'Run ask_question', rawInput } as acp.SessionNotification['update'])
+    expect(mapper.resolveElicitation('q', { q1: 'a' })).toMatchObject([
+      { type: 'tool-result', toolName: 'AskUserQuestion', input: '{"questions":[{"question":"form"}]}' },
+    ])
+  })
+
   it('tracks current mode from current_mode_update', () => {
     const mapper = new AcpEventMapper('sess-5', 'grok-4.5', [])
     mapper.handleUpdate({

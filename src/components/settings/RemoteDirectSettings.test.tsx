@@ -32,7 +32,7 @@ const on: DirectLinkStatus = {
   address: 'http://100.101.102.103:47420',
   peers: [
     { nodeId: studio, address: 'http://100.90.0.2:47420', mode: 'auto', route: 'direct', checkedAt: 1 },
-    { nodeId: laptop, mode: 'auto', route: 'broker' },
+    { nodeId: laptop, address: 'http://100.90.0.3:47420', mode: 'auto', route: 'broker' },
   ],
   phones: phonesOff,
   broker: signedIn,
@@ -102,8 +102,22 @@ describe('RemoteDirectSettings', () => {
     await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(2))
     const [first, second] = [...container.querySelectorAll('li')].map((li) => li.textContent)
     expect(first).toMatch(/Studio.*100\.90\.0\.2.*Direct/)
-    expect(second).toMatch(/Laptop.*This computer has no Tailscale address for this device.*Via Broker/)
+    expect(second).toMatch(/Laptop.*Via Broker/)
     expect(container.textContent).toContain('Connected · mini.tail1234.ts.net')
+  })
+
+  it('leaves out machines with no direct address, unless their route was set by hand', async () => {
+    render({ ...on, peers: [{ nodeId: studio, mode: 'auto', route: 'broker' }, { nodeId: laptop, mode: 'direct', route: 'broker' }] })
+    await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(1))
+    expect(container.querySelector('li')!.textContent).toMatch(/Laptop.*no Tailscale address/)
+  })
+
+  it('tells machines of the same name apart', async () => {
+    api.machinePeers.mockResolvedValue({ peers: [studio, laptop].map((nodeId) => (
+      { nodeId, label: 'Mini', fingerprint: 'F', status: 'trusted', source: 'paired', changedAt: 1 })) })
+    render(on)
+    await vi.waitFor(() => expect(container.textContent).toContain('Mini (bbbbbbbb)'))
+    expect(container.textContent).toContain('Mini (cccccccc)')
   })
 
   it('shows why it is on but not listening', async () => {

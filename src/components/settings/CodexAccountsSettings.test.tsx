@@ -14,6 +14,8 @@ vi.mock('@/lib/api', () => ({ api: {
   codexAccounts: vi.fn(), codexAccountLogin: vi.fn(), codexAccountSelect: vi.fn(), codexWorkspaceSelect: vi.fn(), codexAccountReset: vi.fn(), codexAccountRotation: vi.fn(),
 } }))
 vi.mock('@/lib/open-external', () => ({ openExternalUrl: vi.fn() }))
+const display = vi.hoisted(() => ({ phone: false }))
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobileShell: () => display.phone }))
 
 it.each(['en', 'zh-CN'])('selects and signs in using the %s settings', async locale => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -154,8 +156,9 @@ it('lists every account and workspace for automatic switching and keeps one in r
   const container = document.createElement('div')
   const root = createRoot(container)
   const settle = () => new Promise(resolve => setTimeout(resolve, 20))
+  const render = () => act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><CodexAccountsSettings /></IntlProvider></QueryClientProvider>))
   try {
-    await act(async () => root.render(<QueryClientProvider client={client}><IntlProvider locale="en"><CodexAccountsSettings /></IntlProvider></QueryClientProvider>))
+    await render()
     await act(settle)
     const toggle = (name: string) => container.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="Use ${name} for automatic switching"]`)!
     expect(toggle('a@example.test · Personal').getAttribute('aria-checked')).toBe('true')
@@ -165,7 +168,15 @@ it('lists every account and workspace for automatic switching and keeps one in r
     expect(container.querySelectorAll('[role=radiogroup]')).toHaveLength(1)
     await act(async () => { toggle('a@example.test · Personal').click(); await settle() })
     expect(rotation).toHaveBeenCalledWith('a', 'personal', false)
+    // The order is dragged on the desktop; a phone shows the same accounts without handles.
+    const handles = () => container.querySelectorAll('[aria-label^="Drag to reorder"]').length
+    expect(handles()).toBe(2)
+    display.phone = true
+    await render()
+    expect(handles()).toBe(0)
+    expect(toggle('b@example.test')).not.toBeNull()
   } finally {
+    display.phone = false
     await act(async () => root.unmount())
     client.clear()
   }

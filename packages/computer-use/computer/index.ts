@@ -199,8 +199,16 @@ async function requestClipboardWrite(): Promise<void> {
   });
 }
 
-/** What a copy of plain text puts on the macOS clipboard. */
-const PLAIN_TEXT_TYPES = /^(?:public\.(?:utf8|utf16|utf16-external)-plain-text|public\.plain-text|NSStringPboardType|com\.apple\.traditional-mac-plain-text)$/u;
+/** What a copy of plain text puts on the clipboard: the types macOS, Windows and
+ *  X11 or Wayland list for it. The last line is not content, only questions every
+ *  X11 clipboard answers. */
+const PLAIN_TEXT_TYPES = new Set([
+  "public.utf8-plain-text", "public.utf16-plain-text", "public.utf16-external-plain-text",
+  "public.plain-text", "NSStringPboardType", "com.apple.traditional-mac-plain-text",
+  "CF_UNICODETEXT", "CF_TEXT", "CF_OEMTEXT", "CF_LOCALE",
+  "UTF8_STRING", "STRING", "TEXT", "COMPOUND_TEXT", "text/plain", "text/plain;charset=utf-8",
+  "TARGETS", "TIMESTAMP", "MULTIPLE", "SAVE_TARGETS",
+]);
 /** How long an app gets to take what was pasted before the clipboard is put back. */
 const PASTE_READ_MS = 400;
 
@@ -386,14 +394,14 @@ export const computer = {
   async paste(input: { app: AppIdentifier; text: string }): Promise<void> {
     await withApproval(input, async ({ app, text }, _target, engine) => {
       const { types } = await engine.clipboardRead();
-      const restorable = types.every((type) => PLAIN_TEXT_TYPES.test(type));
+      const restorable = types.every((type) => PLAIN_TEXT_TYPES.has(type));
       if (!restorable) await requestClipboardWrite();
       const previous = restorable && types.length > 0
         ? (await engine.clipboardRead({ includeText: true })).text
         : undefined;
       await engine.clipboardWrite({ text });
       try {
-        await engine.pressKey({ app, key: "super+v" });
+        await engine.pressKey({ app, key: process.platform === "darwin" ? "super+v" : "ctrl+v" });
         await new Promise((resolve) => setTimeout(resolve, PASTE_READ_MS));
       } finally {
         if (previous != null) await engine.clipboardWrite({ text: previous });

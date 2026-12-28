@@ -22,9 +22,23 @@ export const FIELD_SURFACE =
  * kept free for the label SelectRow lays over it.
  */
 export const ROW_SURFACE =
-  "w-full min-w-0 justify-end rounded-lg pl-[34%] pr-2.5 text-muted-foreground outline-none transition-colors " +
+  "w-full min-w-0 justify-end rounded-lg pl-[34%] pr-2.5 phone:pl-[37%] text-muted-foreground outline-none transition-colors " +
   "hover:bg-row-hover focus-visible:bg-row-hover data-[state=open]:bg-row-hover " +
   "disabled:cursor-not-allowed disabled:opacity-50"
 
 /** The label above a field. */
 export const FIELD_LABEL = "block text-xs font-medium text-muted-foreground"
+
+/**
+ * The one look of a segmented control (ui/segmented-control.tsx, ui/tabs.tsx): the
+ * fill of a field, and the chosen segment raised off it. No line around either, or
+ * it reads as a button inside a button. As tall as the `h-8` controls beside it.
+ */
+export const SEGMENT_TRACK = "inline-flex h-8 w-fit shrink-0 items-stretch rounded-lg bg-field p-0.5"
+
+/** One segment. Its owner sets `data-state` to `active` or `inactive`. */
+export const SEGMENT =
+  "inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium whitespace-nowrap " +
+  "text-muted-foreground outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 " +
+  "data-[state=inactive]:hover:bg-row-hover data-[state=inactive]:hover:text-foreground " +
+  "data-[state=active]:bg-segment data-[state=active]:text-foreground data-[state=active]:shadow-tab"

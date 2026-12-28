@@ -164,6 +164,8 @@ export const unwrapToolEnvelope = (
   toolName: string,
   input: Record<string, unknown>,
 ): { toolName: string; input: Record<string, unknown> } => {
+  const antigravity = antigravityMcpCall(input)
+  if (antigravity) return antigravity
   // Codex reports an MCP call as `mcp__<server>__<tool>` with
   // `{ server, tool, arguments, status }`: the name already says server and
   // tool, so the row describes the call by its arguments. A call with no arguments
@@ -192,6 +194,19 @@ export const unwrapToolEnvelope = (
 }
 
 /**
+ * Antigravity titles an MCP call `MCP Tool <tool>` and keeps the server, the tool and its
+ * arguments in the input. Undefined when `input` isn't one of those.
+ */
+export const antigravityMcpCall = (
+  input: Record<string, unknown>,
+): { toolName: string; input: Record<string, unknown> } | undefined => {
+  const { ServerName: server, ToolName: tool, Arguments: raw, ...rest } = input
+  if (typeof server !== 'string' || !server || typeof tool !== 'string' || !tool || Object.keys(rest).length) return undefined
+  const args = typeof raw === 'string' ? parseObject(raw) : raw
+  return { toolName: `mcp__${server}__${tool}`, input: isPlainObject(args) ? args : {} }
+}
+
+/**
  * Presentation-only label. `getToolDisplayName` feeds identity checks across the
  * renderers (`=== 'Workflow'`, `EXIT_PLAN_NAMES.has(...)`, diff-view detection),
  * so its value must stay byte-stable — this wraps it purely for display.
@@ -217,6 +232,7 @@ export const getToolDisplayName = (toolPart: ToolPartLike): string => {
   const fromType = typeName?.startsWith('tool-') ? typeName.slice(5) : typeName
 
   return (
+    antigravityMcpCall(rawInput)?.toolName ||
     (typeof toolPart.toolName === 'string' && toolPart.toolName) ||
     (typeof toolPart.name === 'string' && toolPart.name) ||
     inputToolName ||

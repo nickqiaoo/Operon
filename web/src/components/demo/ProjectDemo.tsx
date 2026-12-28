@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   FileDiff,
@@ -18,6 +19,7 @@ import {
   PanelRight,
   Plus,
   RotateCcw,
+  Shield,
   SquareTerminal,
   Users,
   X,
@@ -335,21 +337,23 @@ function DispatchForm({ onStart, pulse }: { onStart: () => void; pulse: boolean 
       </div>
       {THREADS.map((thread, index) => (
         <div key={thread.id} className={cn('flex gap-2.5 pt-3', index > 0 && 'mt-3 border-t border-border/40')}>
-          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-brand text-white">
+          <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-brand-fill text-white">
             <Check className="size-2.5" strokeWidth={3} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[14px] leading-snug font-semibold text-foreground">{thread.title}</p>
             <p className="mt-1 text-[12px] text-muted-foreground">In a new worktree · {thread.repo}</p>
             <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-muted-foreground">{thread.brief}</p>
-            <div className="mt-2 flex gap-2">
-              {['Agent and model', 'Codex', 'GPT-6-Luna', "Model's default effort"].map((label, i) => (
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {['Codex', 'GPT-6-Luna', "Model's default effort", 'Approve for Me'].map((label, i) => (
                 <span
                   key={label}
-                  className="inline-flex h-8 min-w-0 flex-1 items-center gap-1.5 truncate rounded-lg bg-secondary px-2.5 text-[13px] text-foreground"
+                  className="inline-flex h-8 min-w-0 items-center gap-2 rounded-lg bg-field px-2.5 text-[13px] text-foreground"
                 >
-                  {i === 1 && <AgentMark agent="codex" size={14} />}
-                  <span className={cn('truncate', i === 3 && 'text-muted-foreground')}>{label}</span>
+                  {i === 0 && <AgentMark agent="codex" size={14} />}
+                  {i === 3 && <Shield className="size-3.5 text-muted-foreground" />}
+                  <span className={cn('min-w-0 flex-1 truncate', i === 2 && 'text-muted-foreground')}>{label}</span>
+                  <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
                 </span>
               ))}
             </div>

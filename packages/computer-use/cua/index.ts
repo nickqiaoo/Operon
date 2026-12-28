@@ -13,7 +13,7 @@ export interface CuaState {
 }
 
 export interface CreateCuaOptions {
-  /** Whether Mac apps can be controlled in this session. */
+  /** Whether desktop apps can be controlled in this session. */
   computer: boolean;
   /** `agent.browsers`, when browsers can, and which of them. */
   browsers?: SdkBrowsers;

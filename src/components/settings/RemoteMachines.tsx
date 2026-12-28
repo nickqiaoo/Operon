@@ -153,6 +153,7 @@ export function RemoteMachines() {
                       values={{ time: formatRemaining(shown.expiresAt - now) }}
                     />}
             </p>
+            {!serverCommand && !expired && <AccessNote />}
           </div>
           {!expired && (serverCommand
             ? <div className="select-all break-all border-b border-border/40 py-2 last:border-b-0 font-mono text-xs" aria-label={intl.formatMessage({ id: 'settings.remote.machines.serverCommandLabel', defaultMessage: 'Command to run on the server' })}>{serverCommand}</div>
@@ -194,6 +195,7 @@ export function RemoteMachines() {
             <p className="mt-1 text-xs text-muted-foreground">
               <FormattedMessage id="settings.remote.machines.enterDesc" defaultMessage="There: Settings → Remote → Show code. That machine must be online." />
             </p>
+            <AccessNote />
           </div>
           <Input
             autoFocus
@@ -356,6 +358,18 @@ function errorText(intl: IntlShape, error: Error): string {
 }
 
 /** Pairing changes which machines this one can reach, so the machine lists refresh too. */
+/** What pairing switches on (`acceptAfterPairing`), said before it happens. */
+function AccessNote() {
+  return (
+    <p className="mt-1 text-xs text-muted-foreground">
+      <FormattedMessage
+        id="settings.remote.machines.accessNote"
+        defaultMessage="Once paired, your other machines can open and control this one, unless you turned that off under Access from your other machines."
+      />
+    </p>
+  )
+}
+
 function invalidatePairing(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: machinePeerKeys.all })
   void queryClient.invalidateQueries({ queryKey: delegationKeys.all })

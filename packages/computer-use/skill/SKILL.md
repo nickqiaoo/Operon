@@ -18,7 +18,7 @@ let app = await cua.getApp("Example App");
 The result shows the documentation of the API, the confirmation policy and the app's current state. Read it before acting. It is the reference for everything else; use only the methods it lists. An app is named by its name, bundle id or path and is opened in the background if it is not running. If you do not know which app to use, call `await cua.getState();` instead.
 
 - Variables declared at the top level stay available in later calls, and an app stays bound across turns. Do not get it again unless it was lost.
-- Work in the background. Every action reaches the app directly, so the user keeps the window they are in. Do not bring an app to the front as preparation.
+- Work in the background, so the user keeps the window they are in. Do not bring an app to the front as preparation.
 - Put predictable actions and the state reading after them into one call:
 
 ```js

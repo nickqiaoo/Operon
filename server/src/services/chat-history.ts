@@ -1,4 +1,5 @@
 import type { ChatStorageAdapter, ListChatEntriesQuery } from '../storage/interface.js'
+import { parseArtifactEditRequests } from '../../../shared/open-artifacts-request.js'
 import type {
   ChatHistoryListItem,
   CreateChatInput,
@@ -9,8 +10,11 @@ import type {
 // Mirrors `parseContextBlocks` in src/lib/context-blocks.ts: quoted context
 // (selected text, line comments…) is sent ahead of the prompt as
 // `[File: name]\n…\n[/File]` blocks, and the title should come from the prompt.
-const stripContextBlocks = (text: string): string =>
-  text.replace(/^(?:\[File: [^\]\n]+\]\n[\s\S]*?\n\[\/File\]\n*)+/, '')
+const stripContextBlocks = (text: string): string => {
+  const prompt = text.replace(/^(?:\[File: [^\]\n]+\]\n[\s\S]*?\n\[\/File\]\n*)+/, '')
+  const requests = parseArtifactEditRequests(prompt)
+  return requests.length > 0 ? requests.map((request) => request.body).join('\n') : prompt
+}
 
 export const extractTitle = (messages: readonly unknown[]): string => {
   const findText = (message: unknown) => {

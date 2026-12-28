@@ -2,7 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { AppCallOutcome, AppCallRequest, McpAppInfo } from '@shared/mcp-apps'
 import { creatorEntry, creatorPluginId } from '@shared/app-creator'
 import { queryClient } from '@/lib/query-client'
-import { answerAppCall, appCatalog } from '@/lib/mcp-app-queries'
+import { answerAppCall, appCatalog, claimAppCall } from '@/lib/mcp-app-queries'
 import { hasMcpAppWebview, openThreadApp } from '@/lib/mcp-app-navigation'
 import { appChatTab } from '@/stores/mcp-app-context'
 import { useTabsStore } from '@/stores/tabs-store'
@@ -88,6 +88,7 @@ function openPanelFor(app: McpAppInfo, call: AppCallRequest): boolean {
  */
 export async function handleAppCall(call: AppCallRequest): Promise<void> {
   if (call.preview && call.pluginId === creatorPluginId) {
+    // A draft is checked and commented on through the desktop's webview, so only the desktop previews it.
     if (!hasMcpAppWebview() || !viewingChat(call)) return
     const { preview, chatId } = call
     openThreadApp({
@@ -110,6 +111,8 @@ export async function handleAppCall(call: AppCallRequest): Promise<void> {
     target = await waitForAppCallTarget(key, APP_CALL_OPEN_WAIT_MS)
     if (!target) return
   }
+  // The desktop app and a browser can both show this panel. An edit must be made once.
+  if (!(await claimAppCall(call.id).then(() => true, () => false))) return
   let outcome: AppCallOutcome
   try {
     outcome = await target(call.name, call.arguments)

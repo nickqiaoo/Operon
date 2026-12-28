@@ -359,6 +359,8 @@ export class CopilotRuntimeSession implements AgentSession {
   private async *runTurn(input: AgentInput, signal: AbortSignal | undefined): AsyncIterable<RuntimeStreamPart> {
     const prompt = buildPrompt(toUserMessages(input))
     const session = await this.ensureSession()
+    // Stopped while the session was still starting: nothing would end this turn later.
+    if (signal?.aborted) return
     const mapper = new CopilotMessageMapper()
     let unsubscribe: () => void = () => {}
 

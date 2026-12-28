@@ -2,6 +2,7 @@ import { AlertCircle, FolderOpen, X } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { FilePreviewPane } from "@/components/workspace-browser/FilePreviewPane"
 import { useChatNodeId } from "@/lib/chat-api-context"
+import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { DrawerShell, useDrawer } from "./Drawer"
 
 interface ResolvedFile {
@@ -91,7 +92,9 @@ export function AssistantFileView({ file, onClose }: { file: OpenAssistantFile; 
               <button
                 type="button"
                 onClick={reveal}
-                title={intl.formatMessage({ id: "assistant.files.reveal", defaultMessage: "Show in Finder" })}
+                title={isMacPlatform()
+                  ? intl.formatMessage({ id: "assistant.files.reveal", defaultMessage: "Show in Finder" })
+                  : intl.formatMessage({ id: "common.showInFolder", defaultMessage: "Show in folder" })}
                 className={ICON_BUTTON}
               >
                 <FolderOpen className="h-4 w-4" />

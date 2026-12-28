@@ -11,8 +11,8 @@
 </p>
 
 Run Claude Code, Codex, Cursor, OpenCode and more side by side. Hand work between
-agents, review their changes, and let an assistant keep things moving across
-your projects — on your desktop, in the browser and on your phone.
+agents, review their changes, and keep Bots on recurring work — on your desktop,
+in the browser and on your phone.
 
 Operon connects to the agents on your machine through their SDKs, app servers
 and CLI protocols. Bring the subscriptions you already use, or configure an API
@@ -20,8 +20,8 @@ key for the built-in Operon Agent. Operon does not resell model access.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/hero-dark.webp" />
-    <img src="./web/src/assets/shots/hero-light.webp" alt="A Codex conversation in Operon with the files it changed and the diff open in the review panel" width="1100" />
+    <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/project-dark.webp" />
+    <img src="./web/src/assets/shots/project-light.webp" alt="An Operon project: the main conversation started two threads on their own branches and both reported back" width="1100" />
   </picture>
 </p>
 
@@ -58,24 +58,24 @@ when resumed. Use a local drive with WSL's default mount layout (`C:\` maps
 to `/mnt/c`) or a folder in the selected distribution. Operon's built-in MCP
 tools use Windows interop. Leave it enabled in that distribution.
 
-## An assistant across your projects
+## Keep an agent as a Bot
 
-Ask the assistant to check a project, start a coding task or get a second
-opinion. It can create workspaces, delegate to coding agents, follow their
-progress and bring results back to one conversation.
+A Bot is a role you keep: an agent and model, instructions and its own memory.
+Chat with it privately, mention it in a channel, assign it a task on the board
+or put it on a schedule. Any Bot can be your personal assistant.
 
-- **Approvals in context** — answer an agent's permission request or question
-  directly on its activity card.
-- **Memory** — keep project facts, preferences and daily notes across sessions.
-- **Heartbeat and schedules** — maintain a recurring checklist and schedule work
-  for later.
-- **Your choice of agent** — configure the assistant to run on an agent you
-  already use or on Operon's built-in agent.
+- **Schedules and heartbeat** — run a job at a set time, or let the Bot work
+  through its own checklist, with quiet hours.
+- **Soul and memory** — `soul.md` sets how it talks and decides, `memory.md`
+  keeps what it learned. Both are plain files you can edit.
+- **Slack and Telegram** — message a Bot from your phone.
+- **Any agent underneath** — switch the agent or model later and the Bot keeps
+  its role and memory.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/assistant-dark.webp" />
-    <img src="./web/src/assets/shots/assistant-light.webp" alt="The assistant reporting a code review with delegated agent activities beside the conversation" width="1100" />
+    <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/bot-dark.webp" />
+    <img src="./web/src/assets/shots/bot-light.webp" alt="Atlas, a Bot running on Codex, sets up a weekday check of two repositories and reports what is ready for review" width="1100" />
   </picture>
 </p>
 
@@ -106,7 +106,7 @@ status, priority and comments in sync.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/board-dark.webp" />
-    <img src="./web/src/assets/shots/board-light.webp" alt="The task board across projects with work assigned to Claude Code, Codex and Cursor" width="1100" />
+    <img src="./web/src/assets/shots/board-light.webp" alt="The task board across projects with work assigned to Bots running on Claude Code and Codex" width="1100" />
   </picture>
 </p>
 
@@ -142,10 +142,6 @@ Slack integrations are also available for messaging your agents.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/phone-board-dark.webp" />
-    <img src="./web/src/assets/shots/phone-board-light.webp" alt="Task board on iPhone" width="240" />
-  </picture>
-  <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./web/src/assets/shots/phone-chat-dark.webp" />
     <img src="./web/src/assets/shots/phone-chat-light.webp" alt="Coding conversation and changed files on iPhone" width="240" />
   </picture>
@@ -170,7 +166,7 @@ supports prompt suggestions and a session task panel.
 Start with [Getting Started](https://operon.chatcode.top/docs/getting-started),
 or browse the [full documentation](https://operon.chatcode.top/docs).
 
-- [Assistant](https://operon.chatcode.top/docs/assistant) — delegation, memory and recurring work
+- [Projects](https://operon.chatcode.top/docs/projects) and [Bots](https://operon.chatcode.top/docs/bots) — planning, parallel threads, private chats and recurring work
 - [Chat](https://operon.chatcode.top/docs/chat) — conversations, tools, attachments and session controls
 - [Tasks](https://operon.chatcode.top/docs/tasks) and [OperonSpec](https://operon.chatcode.top/docs/sdd) — tracked work and design approval
 - [Workflows](https://operon.chatcode.top/docs/workflow) and [External Agents](https://operon.chatcode.top/docs/external-agents) — orchestration

@@ -36,6 +36,25 @@ describe('inline MCP Apps', () => {
     )
     expect(appToolResult({ output: 'legacy text' }).content).toEqual([{ type: 'text', text: 'legacy text' }])
   })
+  it('recognizes an Antigravity call and splits its joined result back into blocks', () => {
+    const data = { xml: '<a value="}{ \\"q\\""/>', id: 'd1' }
+    const text = JSON.stringify(data) + '\nThe diagram is shown.\nSaved.'
+    const part = {
+      toolName: 'MCP Tool show',
+      input: { Arguments: { item: 1 }, ServerName: 'plugin_a', ToolName: 'show' },
+      output: { output: text, raw: { output: text } },
+    }
+    expect(matchApp(part, [app])).toMatchObject({ id: app.id, name: 'show', input: { item: 1 }, state: 'done' })
+    expect(appToolResult(part)).toEqual({
+      content: [
+        { type: 'text', text: JSON.stringify(data) },
+        { type: 'text', text: 'The diagram is shown.\nSaved.' },
+      ],
+      structuredContent: data,
+    })
+    expect(appToolResult({ output: { output: 'plain' } })).toEqual({ content: [{ type: 'text', text: 'plain' }] })
+    expect(matchApp({ ...part, input: { ...part.input, ServerName: 'other' } }, [app])).toBeUndefined()
+  })
   it('rebuilds structuredContent from the bare JSON Claude Code keeps', () => {
     const data = { workflow: { id: 6, name: 'Stream Test' }, version: 1 }
     for (const output of [data, JSON.stringify(data)]) {

@@ -3,7 +3,8 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import type { ActiveEntry } from './active-conversations'
 import { useNavigationStore } from '@/stores/navigation-store'
-import { notificationsByMachine, openFocusChat, readFocusNotifications, watchFocusNode } from './active-focus'
+import { useProjectStore } from '@/stores/project-store'
+import { focusChatTarget, notificationsByMachine, openFocusChat, readFocusNotifications, watchFocusNode } from './active-focus'
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(), owner: vi.fn(), close: vi.fn(), release: vi.fn(),
@@ -88,5 +89,34 @@ describe('desktop Focus', () => {
     useNavigationStore.getState().showMain({ kind: 'projects' })
     expect(await opening).toBe(false)
     expect(useNavigationStore.getState().main.kind).toBe('projects')
+  })
+})
+
+describe('a tapped notification', () => {
+  const workspace = { id: 6, projectId: 1, name: 'main', branchName: 'main', worktreePath: '/repo', createdAt: 0, updatedAt: 0 }
+
+  it('opens a chat whose workspace is known without asking the machine', async () => {
+    mocks.owner.mockClear()
+    useProjectStore.setState({ projects: [{ id: 1, name: 'operon', rootPath: '/repo', createdAt: 0, updatedAt: 0, workspaces: [workspace] }] })
+    expect(await focusChatTarget(7, undefined, 6)).toEqual({ owner: null, workspaceId: 6 })
+    expect(mocks.owner).not.toHaveBeenCalled()
+    // Workspace ids repeat across machines: the other one still has to be asked.
+    mocks.owner.mockResolvedValueOnce({ owner: null, workspaceId: 6 })
+    await focusChatTarget(7, 'air', 6)
+    expect(mocks.owner).toHaveBeenCalledWith('air', 7)
+  })
+
+  it('asks again when the first lookup hangs on a dead connection', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.owner.mockClear()
+      mocks.owner.mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce({ owner: { kind: 'bot', botId: 2 } })
+      const target = focusChatTarget(7)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await target).toMatchObject({ owner: { kind: 'bot', botId: 2 } })
+      expect(mocks.owner).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

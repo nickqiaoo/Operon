@@ -8,8 +8,8 @@ import { DelegationHttpError } from './delegation-transport.js'
 import { listExternalAgents } from './external-agent.js'
 
 /**
- * This machine as a target for the account's other machines: the "Run agents
- * for other machines" switch, the catalog of agents and workspaces it offers,
+ * This machine as a target for the account's other machines: the "Access from
+ * your other machines" switch, the catalog of agents and workspaces it offers,
  * and which of its external agents other machines started.
  *
  * Those agents are ordinary external agents of this machine (see
@@ -43,6 +43,14 @@ export class DelegationHost {
     for (const agent of listExternalAgents()) {
       if (agent.remoteParent && (agent.status === 'running' || agent.status === 'queued')) abortChat(agent.childChatId)
     }
+  }
+
+  /**
+   * Two machines were just paired by code, which is what someone does to use one
+   * from the other. Someone who switched access off on this machine keeps it off.
+   */
+  acceptAfterPairing(): void {
+    if (this.storage.get(ENABLED_KEY) === undefined) this.setAccepting(true)
   }
 
   /** For Remote settings: the agents other machines started here, newest first. */

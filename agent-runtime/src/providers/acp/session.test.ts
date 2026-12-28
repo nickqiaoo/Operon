@@ -90,3 +90,52 @@ it('streams ACP window updates and per-turn usage through stdio for a generic pr
     await session.close()
   }
 })
+
+describe('stopping a turn while the agent is still starting', () => {
+  // Answers session/new only after a while, and leaves the "first" prompt open until cancelled.
+  const agent = `
+    const lines = require('node:readline').createInterface({ input: process.stdin })
+    const send = message => console.log(JSON.stringify({ jsonrpc: '2.0', ...message }))
+    let open
+    lines.on('line', line => {
+      const { id, method, params } = JSON.parse(line)
+      if (method === 'initialize') send({ id, result: { protocolVersion: 1 } })
+      if (method === 'session/new') setTimeout(() => send({ id, result: { sessionId: 's' } }), 200)
+      if (method === 'session/cancel') send({ id: open, result: { stopReason: 'cancelled' } })
+      if (method === 'session/prompt') {
+        const { text } = params.prompt[0]
+        if (text === 'first') { open = id; return }
+        send({ method: 'session/update', params: { sessionId: 's', update: {
+          sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'got ' + text } } } })
+        send({ id, result: { stopReason: 'end_turn' } })
+      }
+    })
+  `
+  const createSession = () => new AcpRuntimeSession({ cwd: process.cwd() }, {
+    providerId: 'test', cliId: 'test', label: 'Test', logo: '', fallbackCommand: process.execPath,
+    agentArgs: ['-e', agent], defaultModelId: 'model', defaultModeId: 'default', modes: [], modelProbe: 'none',
+    features: { permissions: false, attachments: false, injection: false, sessionResume: false },
+    extractModels: () => ({ models: [], currentModelId: 'model' }),
+  }, createRuntimeContext())
+  const read = async (stream: AsyncIterable<RuntimeStreamPart>) => {
+    const parts: RuntimeStreamPart[] = []
+    for await (const part of stream) parts.push(part)
+    return parts
+  }
+
+  it.each(['signal', 'abort()'])('never sends the prompt, so the next message runs (%s)', async (how) => {
+    const session = createSession()
+    try {
+      const controller = new AbortController()
+      const first = read(session.send('first', { signal: controller.signal }))
+      await new Promise(resolve => setTimeout(resolve, 50))
+      if (how === 'signal') controller.abort()
+      else session.abort()
+      const second = await read(session.send('second'))
+      expect(second.flatMap(part => part.type === 'text-delta' ? [part.text] : [])).toEqual(['got second'])
+      expect((await first).some(part => part.type === 'error')).toBe(false)
+    } finally {
+      await session.close()
+    }
+  }, 10_000)
+})

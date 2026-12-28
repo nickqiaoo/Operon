@@ -193,7 +193,7 @@ function InstructionsSection({ project, remoteHost }: { project: LogicalProject;
           <ProjectMark id={project.logicalProjectId} className="size-8" />
           <h2 className="min-w-0 flex-1 break-words text-[15px] font-semibold tracking-tight">{project.name}</h2>
           {!project.archived && (
-            <Button variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground"
+            <Button variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground phone:-mr-2 phone:size-11"
               title={editLabel} aria-label={editLabel} onClick={startEdit} data-testid="project-edit-instructions">
               <Pencil className="size-3.5" />
             </Button>
@@ -235,14 +235,14 @@ function Section({ title, addLabel, addHint, choices, onAdd, empty, children }: 
   const hasChildren = Array.isArray(children) ? children.length > 0 : children != null
   return (
     <section>
-      <div className="flex h-7 items-center">
+      <div className="flex h-7 items-center phone:h-11">
         <span className="flex flex-1 items-center gap-2 text-[13px] font-semibold">{title}
           {Array.isArray(children) && <span className="text-xs font-normal tabular-nums text-muted-foreground">{children.length}</span>}
         </span>
         {addLabel && onAdd && choices && choices.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-6 rounded-md text-muted-foreground hover:text-foreground" aria-label={addLabel} title={addHint ?? addLabel}>
+              <Button variant="ghost" size="icon" className="size-6 rounded-md text-muted-foreground hover:text-foreground phone:-mr-2 phone:size-11 phone:[&_svg]:size-5" aria-label={addLabel} title={addHint ?? addLabel}>
                 <Plus className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
@@ -282,7 +282,7 @@ function LinkRow({ icon, label, detail, busy, removeLabel, onRemove }: {
         <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
       ) : onRemove ? (
         <Button variant="ghost" size="icon" aria-label={removeLabel} title={removeLabel} onClick={onRemove}
-          className="size-6 rounded-md text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/link:opacity-100">
+          className="size-6 rounded-md text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/link:opacity-100 [@media(hover:none)]:size-10 [@media(hover:none)]:opacity-100">
           <X className="size-3.5" />
         </Button>
       ) : null}

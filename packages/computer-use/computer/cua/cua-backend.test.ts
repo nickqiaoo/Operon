@@ -224,6 +224,15 @@ describe("CuaDriverBackend.renderTreeNotes", () => {
   });
 });
 
+/** What the driver answers when it will not do something, with its reasons. */
+class Refused extends Error {
+  structured: Record<string, unknown>;
+  constructor(message: string, structured: Record<string, unknown>) {
+    super(message);
+    this.structured = structured;
+  }
+}
+
 /** Backend wired to a scripted daemon, so policy and mapping can be tested
  *  without a desktop. */
 function backendWith(
@@ -236,6 +245,8 @@ function backendWith(
   const backend = new CuaDriverBackend({
     socketPath: "/unused",
     connect: async () => peer.socket,
+    // The fixtures are a Mac's. What differs elsewhere is tested by naming it.
+    platform: "darwin",
     ...options,
   });
   // Answer every request the moment it is written.
@@ -251,7 +262,14 @@ function backendWith(
       calls.push({ name: request.name, args: request.args });
       const scripted = script(request.name, request.args);
       if (scripted instanceof Error) {
-        peer.reply({ ok: true, result: { isError: true, content: [{ type: "text", text: scripted.message }] } });
+        peer.reply({
+          ok: true,
+          result: {
+            isError: true,
+            content: [{ type: "text", text: scripted.message }],
+            ...(scripted instanceof Refused ? { structuredContent: scripted.structured } : {}),
+          },
+        });
         return;
       }
       peer.reply({
@@ -591,6 +609,156 @@ describe("CuaDriverBackend action mapping", () => {
     for (const name of ["press_key", "type_text", "drag"]) {
       expect(calls.find((c) => c.name === name)?.args, name).toMatchObject({ pid: 42, window_id: 7 });
     }
+  });
+});
+
+describe("CuaDriverBackend on Windows and Linux", () => {
+  const BACKGROUND = new Refused(
+    "Background delivery is not available for target window class 'Chrome_WidgetWin_1'. Retry this action with delivery_mode:\"foreground\".",
+    { code: "background_unavailable", effect: "refused", escalation: { recommended: "foreground", reason: "…" } },
+  );
+  /** A daemon that refuses every input that is not asked to be done in front. */
+  const chromium = (name: string, args: Record<string, unknown>) =>
+    /^(?:click|press_key|hotkey|type_text|scroll|drag)$/u.test(name) && args.delivery_mode !== "foreground"
+      ? BACKGROUND
+      : withSnapshot(name);
+
+  it.each(["win32", "linux"] as const)("does in front what cannot be done behind, on %s", async (platform) => {
+    const { backend, calls } = backendWith(chromium, undefined, { platform });
+    await backend.typeText({ app: "Calculator", text: "hi" });
+    await backend.pressKey({ app: "Calculator", key: "ctrl+v" });
+    await backend.pressKey({ app: "Calculator", key: "Page_Down" });
+    await backend.click({ app: "Calculator", x: 1, y: 2 });
+    await backend.scroll({ app: "Calculator", direction: "down" });
+    for (const name of ["type_text", "hotkey", "press_key", "click", "scroll"]) {
+      const sent = calls.filter((c) => c.name === name).map((c) => c.args);
+      expect(sent, name).toHaveLength(2);
+      expect(sent[0], name).not.toHaveProperty("delivery_mode");
+      expect(sent[1], name).toEqual({ ...sent[0], delivery_mode: "foreground" });
+    }
+  });
+
+  it("sets a value in front when the field takes none from behind", async () => {
+    // Linux words this one differently, with the same meaning: nothing was done.
+    const refused = new Refused("set_value: no accessibility write route", {
+      code: "set_value_unavailable", effect: "none", escalation: { recommended: "foreground" },
+    });
+    const { backend, calls } = backendWith(
+      (name, args) => (name === "set_value" && args.delivery_mode !== "foreground" ? refused : withSnapshot(name)),
+      undefined,
+      { platform: "linux" },
+    );
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
+    expect(calls.filter((c) => c.name === "set_value").map((c) => c.args.delivery_mode)).toEqual([undefined, "foreground"]);
+  });
+
+  it.each([
+    ["lost its first letters", "t once", 2],
+    ["is right", "all at once", 1],
+    // A field may format or refuse a value. Writing it again would not help.
+    ["is something else", "All At Once", 1],
+    ["cannot be read", null, 1],
+  ])("writes a value once more on Linux only when what is in the field %s", async (_what, readback, writes) => {
+    const { backend, calls } = backendWith(
+      (name) => (name === "set_value" ? { effect: "suspected_noop", readback } : withSnapshot(name)),
+      undefined,
+      { platform: "linux" },
+    );
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "all at once" });
+    expect(calls.filter((c) => c.name === "set_value")).toHaveLength(writes);
+  });
+
+  it.each([["linux", 200], ["win32", undefined], ["darwin", undefined]] as const)(
+    "drags on %s in steps the driver knows as its own",
+    async (platform, steps) => {
+      const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
+      await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
+      expect(calls.find((c) => c.name === "drag")?.args.steps).toBe(steps);
+    },
+  );
+
+  it("leaves the user's window alone when the app takes it from behind", async () => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "win32" });
+    await backend.typeText({ app: "Calculator", text: "hi" });
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(1);
+  });
+
+  it("does not take over the screen on macOS", async () => {
+    const { backend, calls } = backendWith(chromium);
+    await expect(backend.typeText({ app: "Calculator", text: "hi" })).rejects.toThrow(/bringToFront/);
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(1);
+  });
+
+  it("tries in front only once", async () => {
+    const { backend, calls } = backendWith(
+      (name) => (name === "type_text" ? BACKGROUND : withSnapshot(name)), undefined, { platform: "win32" },
+    );
+    await expect(backend.typeText({ app: "Calculator", text: "hi" })).rejects.toThrow(/not available/);
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(2);
+  });
+
+  it.each([
+    // Part of it may have arrived; sending it all again would type it twice.
+    ["part of it was sent", { code: "background_unavailable", effect: "unverifiable", escalation: { recommended: "foreground" } }],
+    ["the driver has no better way", { code: "background_unavailable", effect: "refused" }],
+    ["the app runs with more rights", { code: "background_uipi_blocked", effect: "refused", escalation: { recommended: "foreground" } }],
+    ["the driver gave no reasons", undefined],
+  ])("does not try again when %s", async (_why, structured) => {
+    const refused = structured ? new Refused("no", structured) : new Error("no");
+    const { backend, calls } = backendWith(
+      (name) => (name === "type_text" ? refused : withSnapshot(name)), undefined, { platform: "win32" },
+    );
+    await expect(backend.typeText({ app: "Calculator", text: "hi" })).rejects.toThrow();
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(1);
+  });
+
+  // The drivers refuse a call that has an argument they do not know.
+  it.each(["win32", "linux"] as const)("sends nothing only the macOS driver takes, on %s", async (platform) => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
+    await backend.getAppState({ app: "Calculator", includeScreenshot: true });
+    await backend.click({ app: "Calculator", elementIndex: 1 });
+    await backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2 });
+    await backend.click({ app: "Calculator", x: 1, y: 2 });
+    await backend.performAction({ app: "Calculator", elementIndex: 1, action: "press" });
+    await backend.pressKey({ app: "Calculator", key: "a" });
+    await backend.pressKey({ app: "Calculator", key: "ctrl+a" });
+    await backend.typeText({ app: "Calculator", text: "x" });
+    await backend.scroll({ app: "Calculator", direction: "down", elementIndex: 1 });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
+    await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
+    expect(calls.some((c) => c.name === "get_window_state" && c.args.include_screenshot === true)).toBe(true);
+    for (const { name, args } of calls) {
+      expect(args, name).not.toHaveProperty("post_action_wait");
+      expect(args, name).not.toHaveProperty("screenshot_format");
+    }
+  });
+
+  it("invokes only the main action of an element on Linux, whose driver takes no names", async () => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "linux" });
+    await backend.getAppState({ app: "Calculator" });
+    await backend.performAction({ app: "Calculator", elementIndex: 1, action: "Press" });
+    expect(calls.find((c) => c.name === "click")?.args).not.toHaveProperty("action");
+    await expect(backend.performAction({ app: "Calculator", elementIndex: 1, action: "showmenu" }))
+      .rejects.toThrow(/main action.*mouseButton "right"/);
+  });
+
+  it("names keys as the platform's driver does", async () => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "win32" });
+    await backend.pressKey({ app: "Calculator", key: "alt+F4" });
+    await backend.click({ app: "Calculator", x: 1, y: 2, key: "super+alt" });
+    expect(calls.find((c) => c.name === "hotkey")?.args).toMatchObject({ keys: ["alt", "f4"] });
+    expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ modifier: ["win", "alt"] });
+  });
+
+  it("says why a refused key or app cannot be reached", () => {
+    expect(translateDriverMessage("Refused super+c on pid 4: super+c is a window-manager binding", {
+      code: "wm_chord_unavailable", effect: "refused", chord: "super+c",
+    })).toMatch(/^super\+c belongs to the desktop.*ctrl\+c/);
+    expect(translateDriverMessage("Background delivery is not available: UIPI", {
+      code: "background_uipi_blocked", effect: "refused",
+    })).toMatch(/administrator.*ask the user/);
   });
 });
 

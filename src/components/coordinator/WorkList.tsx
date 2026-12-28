@@ -2,10 +2,11 @@ import { DeliveryLinks } from "@/components/logical-project/DeliveryLinks"
 import { BotAvatar } from "@/components/icons/BotAvatar"
 import { useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { BellDot, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, CirclePause, CircleSlash, CircleStop, ClockCheck, Loader2, MessagesSquare, PanelsTopLeft, RotateCw, Search, WifiOff, X } from "lucide-react"
+import { BellDot, CheckCircle2, ChevronDown, ChevronRight, Circle, CircleAlert, CirclePause, CircleSlash, CircleStop, ClockCheck, Loader2, MessagesSquare, MoreHorizontal, PanelsTopLeft, RotateCw, Search, WifiOff, X } from "lucide-react"
 import { toast } from "sonner"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { ProviderIcon } from "@/components/icons/ProviderLabel"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useQuery } from "@tanstack/react-query"
 import { machineBotsQuery, useShowMachine, type ProjectMachine } from "@/lib/coordinator-machines"
@@ -306,7 +307,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
         {showActions && (
           <div className={cn(
             "absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-md bg-background shadow-sm",
-            !sending && "pointer-events-none group-hover/work-row:pointer-events-auto group-focus-within/work-row:pointer-events-auto",
+            !sending && "pointer-events-none group-hover/work-row:pointer-events-auto group-focus-within/work-row:pointer-events-auto [@media(hover:none)]:hidden",
             !sending && "opacity-0 transition-opacity group-hover/work-row:opacity-100 group-focus-within/work-row:opacity-100",
           )}>
             {sending ? (
@@ -325,6 +326,28 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
               </RowAction>}
             </>}
           </div>
+        )}
+        {/* Touch has no hover to reveal the buttons above: the same actions, behind one visible button. */}
+        {showActions && !sending && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" data-testid={`work-more-${item.chat.chatId}`}
+                aria-label={intl.formatMessage({ id: "projects.more", defaultMessage: "More for {name}" }, { name: title })}
+                className="hidden size-10 shrink-0 place-items-center rounded-lg text-muted-foreground active:bg-row-hover [@media(hover:none)]:grid">
+                <MoreHorizontal className="size-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {onOpenTask && <DropdownMenuItem onSelect={onOpenTask}>
+                <PanelsTopLeft className="size-4" />
+                {intl.formatMessage({ id: "work.action.openTask", defaultMessage: "Open task" })}
+              </DropdownMenuItem>}
+              {canStop && <DropdownMenuItem onSelect={() => void stop()}>
+                <CircleStop className="size-4" />
+                {intl.formatMessage({ id: "work.action.stop", defaultMessage: "Stop" })}
+              </DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {!activity && <DeliveryLinks item={item} compact />}

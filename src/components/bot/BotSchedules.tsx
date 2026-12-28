@@ -6,8 +6,9 @@ import type { BotSchedule, BotScheduleAction, BotScheduleInput, WorkItem } from 
 import { cn } from "@/lib/utils"
 import { FieldPanel, FieldRow } from "@/components/ui/field"
 import { FIELD_LABEL } from "@/components/ui/form-styles"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
@@ -31,7 +32,9 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
   const client = useQueryClient()
   const key = onNode([...coordinatorKeys.all, "schedules", chatId], nodeId)
   const query = useQuery({ queryKey: key, queryFn: () => api.botSchedules(chatId), refetchInterval: 30000, retry: false })
+  // Kept after closing, so the form is still there while the dialog animates out.
   const [draft, setDraft] = useState<BotScheduleInput>()
+  const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -43,6 +46,12 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
     setError(undefined)
     setDeleting(false)
     setDraft(item ? editable(item) : { revision: 0, name: "", prompt: "", enabled: true, time: "09:00", days: weekdays.slice(0, 5) })
+    setEditing(true)
+  }
+  function close() {
+    if (busy) return
+    setEditing(false)
+    setError(undefined)
   }
   async function change(action: BotScheduleAction) {
     if (busy) return
@@ -50,7 +59,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
     setError(undefined)
     try {
       client.setQueryData(key, await api.changeBotSchedule(chatId, action))
-      setDraft(undefined)
+      setEditing(false)
     } catch (e) {
       setError(coordinatorErrorMessage(intl, e))
     } finally {
@@ -66,10 +75,10 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
           {title}
           {query.data && <span className="text-xs font-normal tabular-nums text-muted-foreground">{items.length}</span>}
         </h3>
-        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" aria-label={create} title={create}
+        <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground phone:-mr-2 phone:size-11 phone:[&_svg]:size-5" aria-label={create} title={create}
           disabled={!query.data || busy} onClick={() => open()}><Plus className="size-4" /></Button>
       </div>
-      {(query.error || (!draft && error)) && <div role="alert" className="text-xs text-destructive">
+      {(query.error || (!editing && error)) && <div role="alert" className="text-xs text-destructive">
         {error ?? coordinatorErrorMessage(intl, query.error)}
         <Button variant="ghost" size="sm" onClick={() => { setError(undefined); void query.refetch() }}>
           {intl.formatMessage({ id: "common.retry", defaultMessage: "Retry" })}
@@ -103,9 +112,9 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
     <section className="py-3">
       <Triggers chatId={chatId} nodeId={nodeId} />
     </section>
-    <Dialog open={!!draft} onOpenChange={open => { if (!open && !busy) { setDraft(undefined); setError(undefined) } }}>
-      {draft && <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+    <ResponsiveDialog open={editing} onClose={close} closeButton className="max-h-[90vh] overflow-y-auto">
+      {draft && <>
+        <DialogHeader className="text-left">
           <DialogTitle>{draft.id ? intl.formatMessage({ id: "bots.editSchedule", defaultMessage: "Edit scheduled task" }) : create}</DialogTitle>
           <DialogDescription>{intl.formatMessage({ id: "bots.scheduleHint", defaultMessage: "Runs in this bot’s workspace using its machine’s local time. Results appear in Activity." })}</DialogDescription>
         </DialogHeader>
@@ -125,14 +134,14 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
             <FieldPanel>
               <div className="flex gap-1 p-1">
                 {weekdays.map(day => <button key={day} type="button" aria-pressed={draft.days.includes(day)}
-                  className={cn("h-7 min-w-0 flex-1 rounded-lg text-xs font-medium transition-colors", draft.days.includes(day)
+                  className={cn("h-7 min-w-0 flex-1 rounded-lg phone:h-11 text-xs font-medium transition-colors", draft.days.includes(day)
                     ? "bg-background text-foreground shadow-tab dark:bg-secondary-active" : "text-muted-foreground hover:bg-row-hover hover:text-foreground")}
                   onClick={() => setDraft({ ...draft, days: draft.days.includes(day) ? draft.days.filter(d => d !== day) : [...draft.days, day] })}>
                   {dayName(intl, day)}
                 </button>)}
               </div>
               <FieldRow htmlFor="bot-schedule-time" label={intl.formatMessage({ id: "bots.scheduleTime", defaultMessage: "Run at" })}>
-                <Input id="bot-schedule-time" className="h-8 w-32" type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
+                <Input id="bot-schedule-time" className="h-8 w-32 phone:w-36" type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
               </FieldRow>
               <FieldRow htmlFor="bot-schedule-repeat" label="Repeat within the day">
                 <Switch id="bot-schedule-repeat" checked={draft.intervalMinutes != null} onCheckedChange={repeat => setDraft({
@@ -148,7 +157,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
                   </span>
                 </FieldRow>
                 <FieldRow htmlFor="bot-schedule-until" label="Until">
-                  <Input id="bot-schedule-until" className="h-8 w-32" type="time" required value={draft.endTime ?? ""}
+                  <Input id="bot-schedule-until" className="h-8 w-32 phone:w-36" type="time" required value={draft.endTime ?? ""}
                     onChange={e => setDraft({ ...draft, endTime: e.target.value })} />
                 </FieldRow>
                 {draft.endTime && draft.endTime <= draft.time && <p role="alert" className="px-2.5 pb-1.5 text-xs text-destructive">End time must be later than start time.</p>}
@@ -156,7 +165,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
             </FieldPanel>
           </fieldset>
           {current?.lastChatId && <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => {
-            setDraft(undefined)
+            setEditing(false)
             onActivity(current.lastChatId!)
           }}>{intl.formatMessage({ id: "bots.openRun", defaultMessage: "View latest run" })}<ChevronRight className="size-4" /></Button>}
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
@@ -170,7 +179,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
                 <Play className="size-3.5" />{intl.formatMessage({ id: "assistant.schedule.runNow", defaultMessage: "Run now" })}
               </Button>
             </div>}
-            <Button type="button" size="sm" variant="ghost" className="h-8" disabled={busy} onClick={() => { if (deleting) setDeleting(false); else { setDraft(undefined); setError(undefined) } }}>
+            <Button type="button" size="sm" variant="ghost" className="h-8" disabled={busy} onClick={() => { if (deleting) setDeleting(false); else close() }}>
               {intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}
             </Button>
             {deleting ? <Button type="button" size="sm" variant="destructive" className="h-8" disabled={busy}
@@ -181,7 +190,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
             </Button>}
           </DialogFooter>
         </form>
-      </DialogContent>}
-    </Dialog>
+      </>}
+    </ResponsiveDialog>
   </div>
 }

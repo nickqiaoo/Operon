@@ -3,7 +3,7 @@ import { RichMarkdown, type RichMarkdownProps } from "@/components/ai-elements/r
 import { cn } from "@/lib/utils";
 import type { MarkdownMention } from "@/lib/markdown-mentions";
 
-export interface MarkdownRendererProps extends Pick<RichMarkdownProps, "onLocalLink" | "onHeadingsReady"> {
+export interface MarkdownRendererProps extends Pick<RichMarkdownProps, "onLocalLink" | "onContentReady"> {
   content: string;
   className?: string;
   /** Render single newlines as hard breaks in surfaces such as the README preview. */

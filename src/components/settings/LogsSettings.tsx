@@ -1,3 +1,4 @@
+import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { cn } from "@/lib/utils"
 import { Eye, EyeOff, FolderOpen, RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -69,7 +70,9 @@ export function LogsSettings() {
                         )}
                         <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => window.electronAPI?.revealLogFile?.()}>
                             <FolderOpen className="h-3.5 w-3.5" />
-                            <FormattedMessage id="settings.logs.reveal" defaultMessage="Reveal in Finder" />
+                            {isMacPlatform()
+                                ? <FormattedMessage id="settings.logs.reveal" defaultMessage="Reveal in Finder" />
+                                : <FormattedMessage id="common.showInFolder" defaultMessage="Show in folder" />}
                         </Button>
                     </div>
 

@@ -1,15 +1,14 @@
 import { useIntl } from "react-intl"
-import { CalendarClock, Pencil, Play, Trash2 } from "lucide-react"
+import { MoreHorizontal, Pencil, Play, Trash2 } from "lucide-react"
 import type { CronjobTask } from "@/types/cronjob"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Switch } from "@/components/ui/switch"
 import { describeSchedule, formatDateTime } from "./cronjobUtils"
 
 interface CronjobListItemProps {
   job: CronjobTask
-  selected: boolean
   onSelect: () => void
   onToggle: (job: CronjobTask, enabled: boolean) => void
   onRun: (job: CronjobTask) => void
@@ -18,83 +17,56 @@ interface CronjobListItemProps {
   running: boolean
 }
 
-export function CronjobListItem({
-  job,
-  selected,
-  onSelect,
-  onToggle,
-  onRun,
-  onEdit,
-  onDelete,
-  running,
-}: CronjobListItemProps) {
+/** A schedule on the phone (the desktop page is a table). Tap for its history; the rest is in the menu. */
+export function CronjobListItem({ job, onSelect, onToggle, onRun, onEdit, onDelete, running }: CronjobListItemProps) {
   const intl = useIntl()
+  const next = running
+    ? intl.formatMessage({ id: "assistant.schedule.running", defaultMessage: "Running…" })
+    : job.nextRunAt
+      ? intl.formatMessage({ id: "cronjob.listItem.next", defaultMessage: "Next: {time}" }, { time: formatDateTime(intl, job.nextRunAt) })
+      : null
   return (
-    <div
-      className={cn(
-        "group mx-2 my-1 rounded-xl border px-4 py-3 transition-all duration-200 ease-out cursor-pointer",
-        selected
-          ? "bg-muted/50 border-border/50"
-          : "bg-transparent border-transparent hover:bg-row-hover"
-      )}
-      onClick={onSelect}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <span className={cn("text-sm font-medium truncate transition-colors", selected ? "text-tint" : "text-foreground")}>
-              {job.name}
-            </span>
-            {job.taskType === 'canvas-workflow' && (
-              <Badge variant="secondary" className="text-[10px] px-1.5 h-4 font-normal border-transparent shrink-0">
-                {intl.formatMessage({ id: "cronjob.listItem.workflow", defaultMessage: "Workflow" })}
-              </Badge>
-            )}
-            {job.lastResult && (
-              <span
-                className={cn(
-                  "flex h-2 w-2 rounded-full ring-1 ring-background/50",
-                  job.lastResult.status === "success" ? "bg-accent-green shadow-[0_0_8px_rgba(34,197,94,0.4)]" : "bg-accent-red shadow-[0_0_8px_rgba(239,68,68,0.4)]"
-                )}
-                title={`Last run: ${job.lastResult.status}`}
-              />
-            )}
-          </div>
-
-          <div className="flex flex-col gap-0.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <CalendarClock className="h-3 w-3 opacity-70" />
-              <span className="font-medium">{describeSchedule(intl, job.schedule)}</span>
-            </div>
-            {job.nextRunAt && (
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground/70">
-                <Play className="h-3 w-3 opacity-70" />
-                <span>{intl.formatMessage({ id: "cronjob.listItem.next", defaultMessage: "Next: {time}" }, { time: formatDateTime(intl, job.nextRunAt) })}</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-col items-end gap-2 shrink-0">
-          <Switch
-            checked={job.enabled}
-            onCheckedChange={(val) => onToggle(job, val)}
-            onClick={(e) => e.stopPropagation()}
-          />
-
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity -mr-1">
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-background/80" onClick={(e) => { e.stopPropagation(); onRun(job) }} disabled={running} title={intl.formatMessage({ id: "cronjob.listItem.runNow", defaultMessage: "Run now" })}>
-              <Play className={cn("h-3.5 w-3.5", running && "animate-pulse")} />
-            </Button>
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-background/80" onClick={(e) => { e.stopPropagation(); onEdit(job) }} title={intl.formatMessage({ id: "common.edit", defaultMessage: "Edit" })}>
-              <Pencil className="h-3.5 w-3.5" />
-            </Button>
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={(e) => { e.stopPropagation(); onDelete(job) }} title={intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}>
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-      </div>
+    <div className="flex min-h-mobile-row items-center gap-1">
+      <button type="button" onClick={onSelect} data-testid={`schedule-item-${job.id}`}
+        className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl px-3 py-2.5 text-left active:bg-row-hover">
+        <span className="flex max-w-full items-center gap-2">
+          <span className="truncate text-[15px] font-medium">{job.name}</span>
+          {job.taskType === "canvas-workflow" && (
+            <Badge variant="secondary" className="h-4 shrink-0 border-transparent px-1.5 text-[10px] font-normal">
+              {intl.formatMessage({ id: "cronjob.listItem.workflow", defaultMessage: "Workflow" })}
+            </Badge>
+          )}
+          {job.lastResult && (
+            <span role="img" aria-label={`Last run: ${job.lastResult.status}`}
+              className={cn("size-2 shrink-0 rounded-full", job.lastResult.status === "success" ? "bg-accent-green" : "bg-accent-red")} />
+          )}
+        </span>
+        <span className="max-w-full truncate text-[13px] text-muted-foreground">{describeSchedule(intl, job.schedule)}</span>
+        {next && <span className="max-w-full truncate text-[13px] text-muted-foreground">{next}</span>}
+      </button>
+      <Switch checked={job.enabled} onCheckedChange={(enabled) => onToggle(job, enabled)} aria-label={job.name} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground active:bg-row-hover"
+            aria-label={intl.formatMessage({ id: "projects.more", defaultMessage: "More for {name}" }, { name: job.name })}>
+            <MoreHorizontal className="size-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem disabled={running} onSelect={() => onRun(job)}>
+            <Play className="size-4" />
+            {intl.formatMessage({ id: "cronjob.listItem.runNow", defaultMessage: "Run now" })}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onEdit(job)}>
+            <Pencil className="size-4" />
+            {intl.formatMessage({ id: "common.edit", defaultMessage: "Edit" })}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onDelete(job)} className="text-destructive focus:text-destructive">
+            <Trash2 className="size-4" />
+            {intl.formatMessage({ id: "common.delete", defaultMessage: "Delete" })}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

@@ -106,7 +106,7 @@ export function HeroSection() {
         </ZoomablePicture>
 
 
-        <div className="mx-auto mt-10 flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-3 text-muted-foreground">
+        <div className="mx-auto mt-10 flex max-w-5xl flex-wrap items-center justify-center gap-x-5 gap-y-3 text-muted-foreground">
           {AGENT_MARKS.map((mark) => (
             <span key={mark.name} className="inline-flex items-center gap-2 text-[13px]">
               <MaskIcon src={mark.icon} size={16} />

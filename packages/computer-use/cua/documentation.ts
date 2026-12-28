@@ -12,7 +12,7 @@ type Direction = "up" | "down" | "left" | "right";
 type MouseButton = "left" | "right" | "middle";
 type PasteOptions = { format?: "text" | "md" | "html" }; // "md" inserts the Markdown source`;
 
-const APP_TYPES = `
+const appTypes = (mac: boolean) => `
 interface App {
   getAXState(options?: StateOptions & { query?: string; maxElements?: number; maxDepth?: number }): Promise<string>;
   getScreenshot(options?: ObservationOptions): Promise<Uint8Array>;
@@ -33,7 +33,7 @@ interface App {
   zoom(from: Vec2, to: Vec2, options?: ObservationOptions): Promise<Uint8Array>; // close-up of part of the window
   verifyState(expect: Expect[], options?: { timeoutMs?: number; stableSamples?: number }): Promise<{ status: string; results?: unknown[] }>;
   bringToFront(): Promise<void>; // last resort: takes the foreground from the user
-  kill(): Promise<void>; // force-quit; press "super+q" first
+  kill(): Promise<void>; // force-quit; press "${mac ? "super+q" : "alt+F4"}" first
 }
 
 type Expect =
@@ -104,10 +104,17 @@ ${example}
 - Calls that show their result: \`getAXState\`, \`getScreenshot\`, \`getAXStateAndScreenshot\`, and every \`cua.get…\`, \`cua.list…\` and \`cua.createBrowserTab\`. Writing it again repeats it.
 - Stop once the requested result is visible. Performing an action is not the same as it having worked: check that the state shows the outcome, and try another way if it does not.`;
 
-const APPS = `## Desktop apps
+const MAC_BACKGROUND = `- **Stay in the background.** Every action reaches its app directly, whether or not it is in front, so the user can keep working. Never raise a window as preparation. \`bringToFront()\` is for a window that really cannot be operated otherwise (minimised, on another Space) once the other ways below have failed.
+- **The user goes first.** An action is refused with nothing done while they are using that app, or when they did something in it since your last reading. Wait as long as the error says, read the state again and go on from what it shows: what they changed is what they want. If they pressed Escape there, they stopped you for this turn.`;
 
-- **Stay in the background.** Every action reaches its app directly, whether or not it is in front, so the user can keep working. Never raise a window as preparation. \`bringToFront()\` is for a window that really cannot be operated otherwise (minimised, on another Space) once the other ways below have failed.
-- **The user goes first.** An action is refused with nothing done while they are using that app, or when they did something in it since your last reading. Wait as long as the error says, read the state again and go on from what it shows: what they changed is what they want. If they pressed Escape there, they stopped you for this turn.
+/** Windows and Linux: many apps take input only in front, which the engine sees
+ *  to, and nothing there tells what the user is doing in an app. */
+const OTHER_BACKGROUND = `- **Stay in the background.** Actions reach their app without raising it where the app allows that. Where it does not, the window comes to the front for the moment of the action and the user's window comes back, all by itself. Never raise a window as preparation. \`bringToFront()\` is for a window that really cannot be operated otherwise, such as a minimised one, once the other ways below have failed.
+- **Disturb the user little.** They may be typing in another window. Prefer \`setValue\` and clicks on an element index, which most apps take in the background, to keys, typing and points, and \`paste\` to typing a long text.`;
+
+const apps = (mac: boolean) => `## Desktop apps
+
+${mac ? MAC_BACKGROUND : OTHER_BACKGROUND}
 - **Reading the state.** A row looks like \`- [12] AXButton "Save" = "value" [id=save enabled=false actions=[press]]\`. The number in brackets is the element index. A row without one is text to read. \`(selected)\` follows the role of a selected row. Lines in square brackets above the tree are about the tree itself, such as an input route that this window refuses.
 - **Changes only.** A state shows what changed since the last one this conversation read: \`+\` added, \`~\` changed, \`-\` removed. Rows it does not list keep their index unless a \`Renumbered:\` line says otherwise. Pass \`{ disableDiffing: true }\` when you need the whole tree.
 - **Large windows.** A reading covers about 250 elements and says \`PARTIAL TREE\` when it stopped early. \`{ query: "text" }\` searches the whole window and returns matching rows with their ancestors; \`maxElements\` and \`maxDepth\` change the limits.
@@ -115,10 +122,10 @@ const APPS = `## Desktop apps
 - Prefer element indexes to points. Use a screenshot and points when an element is missing from the tree or does not respond. A point is in pixels of the latest screenshot of that window.
 - A refused or ineffective click on an element: read the state, then try the same control by point.
 - \`setValue\` replaces the value of a field, slider, stepper or pop-up button (the option's title) in one step. \`typeText\` types at the focused field; a newline in it presses Return, which sends or submits in many apps. \`paste\` inserts several lines without that, and puts the user's clipboard back. To change part of a field, write the whole new value with \`setValue\`.
-- \`pressKey\` takes xdotool names: \`"a"\`, \`"Return"\`, \`"Tab"\`, \`"Escape"\`, \`"BackSpace"\`, \`"Page_Down"\`, \`"super+c"\`. It goes to the app, so it cannot trigger system-wide shortcuts.
+- \`pressKey\` takes xdotool names: \`"a"\`, \`"Return"\`, \`"Tab"\`, \`"Escape"\`, \`"BackSpace"\`, \`"Page_Down"\`, ${mac ? '\`"super+c"\`' : '\`"ctrl+c"\`, \`"alt+F4"\`'}. ${mac ? "It goes to the app, so it cannot trigger system-wide shortcuts." : "It is for the shortcuts of the app, which use ctrl here and not super, and not for those of the desktop."}
 - \`click([x, y], { key: "shift" })\` holds modifier keys around a click, for selecting a range or several items. It takes a point from a screenshot, not an element index, and the window comes to the front for a moment.
 - \`performSecondaryAction\` invokes an action the element's row lists in \`actions\` or \`custom_actions\`, such as \`"showmenu"\`. Do not guess names.
-- Menu bar items are not in the window. Use \`invokeMenu(["File", "Save"])\`.
+- ${mac ? "Menu bar items are not in the window. Use" : "For an item of the menu bar, use"} \`invokeMenu(["File", "Save"])\`.
 - \`verifyState\` waits for conditions on the window. A \`status\` of \`unknown\` never means success.
 - If an app is not found by name, use its id from \`cua.listApps()\`. Do not list apps just to look up a name you already know.`;
 
@@ -141,11 +148,14 @@ const TAB_EXAMPLE = `await tab.setValue(12, "hello");
 await tab.pressKey(12, "Return");
 await tab.getAXState();`;
 
-/** The documentation for what this session can do. */
-export function buildDocumentation({ computer, browsers }: { computer: boolean; browsers: boolean }): Documentation {
+/** The documentation for what this session can do, on the platform it runs on. */
+export function buildDocumentation(
+  { computer, browsers, platform = process.platform }: { computer: boolean; browsers: boolean; platform?: NodeJS.Platform },
+): Documentation {
+  const mac = platform === "darwin";
   const types = [
     COMMON_TYPES,
-    ...(computer ? [APP_TYPES] : []),
+    ...(computer ? [appTypes(mac)] : []),
     ...(browsers ? [BROWSER_TYPES] : []),
     cuaDeclaration(computer, browsers),
   ].join("\n").trim();
@@ -153,7 +163,7 @@ export function buildDocumentation({ computer, browsers }: { computer: boolean; 
     "# cua",
     `\`\`\`ts\n${types}\n\`\`\``,
     workflow(computer ? APP_EXAMPLE : TAB_EXAMPLE),
-    ...(computer ? [APPS] : []),
+    ...(computer ? [apps(mac)] : []),
     ...(browsers ? [BROWSERS] : []),
     CONFIRMATIONS_POLICY,
   ].join("\n\n");

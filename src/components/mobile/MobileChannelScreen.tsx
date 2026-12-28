@@ -6,7 +6,7 @@ import { useLogicalProject } from "@/lib/coordinator-queries"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { ArrowLeft, Bot, Folder, ListFilter, Plus, Settings2 } from "lucide-react"
+import { Bot, Folder, ListFilter, Plus, Settings2 } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
 import { ChannelScope } from "@/components/channel/ChannelScope"
@@ -26,7 +26,7 @@ import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, NativeShell } from "@/lib/native"
 import { PageVisibleContext } from "@/lib/page-visibility"
 import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
+import { MobileHeader, MobilePageHeader, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
 import type { SpecChatRef } from "@shared/spec"
 import { Input } from "@/components/ui/input"
 
@@ -510,30 +510,15 @@ function AgentsPage({
 
   return (
     <div className="flex h-full flex-col">
-      {/* No bar above it any more: this row clears the status bar itself. */}
-      <div className="shrink-0 border-b border-border/50" style={{ paddingTop: topInset }}>
-      <div className="flex h-11 items-center gap-1 px-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-base text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          <FormattedMessage id="sidebar.board" defaultMessage="Board" />
-        </button>
-        <span className="min-w-0 flex-1 truncate text-center text-base font-semibold text-foreground/90">
-          <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />
-        </span>
-        <button
-          type="button"
-          onClick={() => useNavigationStore.getState().showMain({ kind: "bots" })}
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
-          aria-label={intl.formatMessage({ id: "bots.manage", defaultMessage: "Manage bots" })}
-        >
-          <Settings2 className="size-4" />
-        </button>
-      </div>
-      </div>
+      <MobilePageHeader
+        title={<FormattedMessage id="channel.section.agents" defaultMessage="Bots" />}
+        onBack={onBack}
+        inset={topInset}
+        actions={[{
+          id: "manage-bots", label: intl.formatMessage({ id: "bots.manage", defaultMessage: "Manage bots" }), symbol: "slider.horizontal.3",
+          icon: <Settings2 />, onClick: () => useNavigationStore.getState().showMain({ kind: "bots" }),
+        }]}
+      />
 
       <div className="min-h-0 flex-1">
         {agents.length === 0 ? (

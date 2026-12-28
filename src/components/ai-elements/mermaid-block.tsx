@@ -1,5 +1,5 @@
 import { DownloadIcon, MaximizeIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { CodeBlockCopyButton } from "@/components/ui/code-block";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -137,6 +137,7 @@ export default function MermaidBlock({ source, incomplete, controls }: { source:
   const dark = useResolvedMode() === "dark";
   const [diagram, setDiagram] = useState<Diagram | null>(null);
   const [failedSource, setFailedSource] = useState<string | null>(null);
+  const block = useRef<HTMLDivElement>(null);
   // During streaming, an unfinished line may temporarily invalidate an otherwise
   // valid diagram. Render complete lines and keep the previous valid result.
   const completeSource = incomplete ? source.slice(0, source.lastIndexOf("\n") + 1) : source;
@@ -154,11 +155,26 @@ export default function MermaidBlock({ source, incomplete, controls }: { source:
     return () => { cancelled = true; };
   }, [completeSource, dark, incomplete]);
 
+  // Diagrams are drawn after the text around them. As with that text (see
+  // WordsMessageMarkdown), lay the drawn one out at its real height before a
+  // long document may skip it offscreen, so scrolling to it doesn't jump.
+  useLayoutEffect(() => {
+    const element = block.current;
+    if (!element || !diagram) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => element.setAttribute("data-mermaid-settled", ""));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      element.removeAttribute("data-mermaid-settled");
+    };
+  }, [diagram]);
+
   const sourceFallback = !incomplete && failedSource === completeSource;
   if (incomplete && !diagram) return null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-muted" data-mermaid-block>
+    <div ref={block} className="overflow-hidden rounded-xl border border-border bg-muted" data-mermaid-block>
       <div className="flex h-8 items-center justify-between border-b border-border/50 px-3 font-mono text-xs text-muted-foreground">
         <span>mermaid</span>
         {controls && (

@@ -4,7 +4,7 @@ import {
   invalidateServerCatalog,
   toolAllowed,
 } from '../mcp-apps/host.js'
-import { toolVisible } from '../../../../shared/mcp-apps.js'
+import { appResourceUri, toolVisible } from '../../../../shared/mcp-apps.js'
 import type { MCPTool, MCPToolResult } from 'operon-agents/mcp'
 import { createRuntimeLogger } from '@operon/agent-runtime'
 import type { PluginMcpServerExport } from './codex-plugin-apps.js'
@@ -50,6 +50,12 @@ export function gatewayNeedsAuth(server: PluginMcpServerExport): boolean {
 export async function gatewayListTools(server: PluginMcpServerExport): Promise<MCPTool[]> {
   const tools = await withGatewayAuth(server, () => catalogTools(server))
   return tools.filter((tool) => toolAllowed(server, tool.name) && toolVisible(tool._meta, 'model'))
+}
+
+/** Whether an App draws this tool's result. */
+export async function gatewayAppTool(server: PluginMcpServerExport, name: string): Promise<boolean> {
+  const tools = await catalogTools(server).catch(() => [])
+  return tools.some((tool) => tool.name === name && appResourceUri(tool._meta) !== undefined)
 }
 
 export async function gatewayCallTool(

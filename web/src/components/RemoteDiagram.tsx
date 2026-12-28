@@ -11,14 +11,17 @@ import chatDark from '../assets/shots/phone-chat-dark.webp'
 
 const COPY = {
   en: {
-    heading: 'Connect over Tailscale or Broker',
+    heading: 'Connect over your local network, Tailscale or Broker',
     routes: [
+      ['Local network', 'Turn on Local Network in Operon, then scan the computer’s QR code with your phone. While both are on the same Wi-Fi or Ethernet network, the phone connects straight to the computer. No account or Tailscale needed.'],
       ['Tailscale', 'Enable direct connections in Operon to reach paired computers and phones on your tailnet. For two computers, enable it on both. Paired phones use the HTTPS address published with Tailscale Serve.'],
-      ['Broker', 'Your Mac makes an outbound connection to Broker, which relays encrypted traffic. Use Broker for the web app, mobile push notifications and integrations.'],
+      ['Broker', 'Your computer makes an outbound connection to Broker, which relays encrypted traffic. Use Broker for the web app, mobile push notifications and integrations.'],
     ],
-    direct: { path: 'Your private tailnet', mac: 'Operon on your Mac listens on its Tailscale address.', device: 'Paired computer, phone or iPad', detail: 'Open Operon on another device on the same tailnet to reach this Mac.', alt: 'Operon project board on a paired iPad' },
+    lan: { path: 'Same Wi-Fi or Ethernet', mac: 'Operon on your computer answers the phones you have paired.', device: 'Paired phone or iPad', detail: 'The app tries the local network first, then Tailscale and Broker, so it keeps working when you leave home.' },
+    tailscale: { path: 'Your private tailnet', mac: 'Operon on your computer listens on its Tailscale address.', device: 'Paired computer, phone or iPad', detail: 'Open Operon on another device on the same tailnet to reach this computer.' },
+    ipadAlt: 'Operon task board on a paired iPad',
     mac: {
-      title: 'Your Mac',
+      title: 'Your computer',
       desc: 'Agents, repositories and terminals stay here. It connects out, so no port is ever opened.',
     },
     broker: { title: 'Broker', desc: 'Routes traffic, can’t read it' },
@@ -27,17 +30,20 @@ const COPY = {
       title: 'Any browser, iPhone or Android',
       desc: 'The same interface as the desktop, live — sessions, diffs, terminals and approvals. In a browser there is nothing to install.',
     },
-    alt: 'The Operon desktop interface, shown both in the Mac app and in a web browser',
+    alt: 'The Operon desktop interface, shown both in the desktop app and in a web browser',
   },
   zh: {
-    heading: '通过 Tailscale 或 Broker 连接',
+    heading: '通过局域网、Tailscale 或 Broker 连接',
     routes: [
+      ['局域网直连', '在 Operon 设置中开启 Local Network，再用手机扫电脑上的二维码配对。手机和电脑在同一个 Wi-Fi 或有线网络时会直接相连，不需要账号，也不需要 Tailscale。'],
       ['Tailscale 直连', '设备加入同一个 Tailscale 网络后，在 Operon 设置中开启直连。两台电脑互连时，两边都要开启。手机配对后会使用 Tailscale Serve 提供的 HTTPS 地址连接电脑。'],
-      ['Broker 中转', 'Mac 会主动连接 Broker，由它转发加密流量。使用网页版、接收手机推送或连接第三方集成时，需要开启 Broker。'],
+      ['Broker 中转', '电脑会主动连接 Broker，由它转发加密流量。使用网页版、接收手机推送或连接第三方集成时，需要开启 Broker。'],
     ],
-    direct: { path: '你的 Tailscale 网络', mac: '在 Mac 上开启直连，允许已配对的设备通过 Tailscale 地址访问。', device: '已配对的电脑、手机或 iPad', detail: '在另一台设备上打开 Operon，通过同一个 Tailscale 网络访问这台 Mac。', alt: '已配对的 iPad 上显示 Operon 项目看板' },
+    lan: { path: '同一个 Wi-Fi 或有线网络', mac: '电脑上的 Operon 直接响应已配对的手机。', device: '已配对的手机或 iPad', detail: 'App 会先试局域网，再试 Tailscale 和 Broker，出门后也能接着用。' },
+    tailscale: { path: '你的 Tailscale 网络', mac: '在电脑上开启直连，允许已配对的设备通过 Tailscale 地址访问。', device: '已配对的电脑、手机或 iPad', detail: '在另一台设备上打开 Operon，通过同一个 Tailscale 网络访问这台电脑。' },
+    ipadAlt: '已配对的 iPad 上显示 Operon 任务看板',
     mac: {
-      title: '你的 Mac',
+      title: '你的电脑',
       desc: '代码、Agent 和终端都在这台机器上跑。它主动连出去，不需要开放任何端口。',
     },
     broker: { title: 'Broker', desc: '只转发，看不到内容' },
@@ -46,34 +52,36 @@ const COPY = {
       title: '任意浏览器、iPhone 或 Android',
       desc: '界面和桌面端一样，会话、diff、终端、审批实时同步。浏览器里打开就能用，不用装任何东西。',
     },
-    alt: 'Operon 桌面端界面，同时显示在 Mac 应用和网页浏览器里',
+    alt: 'Operon 桌面端界面，同时显示在桌面应用和网页浏览器里',
   },
 }
 
 export function RemoteDiagram() {
   const t = useCopy(COPY)
-  const [direct, setDirect] = useState(true)
+  const [route, setRoute] = useState(0)
+  // The first two routes reach the Mac directly; Broker relays.
+  const direct = [t.lan, t.tailscale][route]
 
   return (
     <div className="mt-16 md:mt-20">
       <h3 className="font-display text-3xl font-semibold tracking-tight">{t.heading}</h3>
-      <div className="mt-5 inline-flex gap-1 rounded-xl bg-secondary p-1">
+      <div className="mt-5 inline-flex max-w-full gap-1 rounded-xl bg-secondary p-1">
         {t.routes.map(([title], i) => (
-          <button type="button" key={title} aria-pressed={direct === (i === 0)} onClick={() => setDirect(i === 0)}
-            className={cn('rounded-lg px-4 py-2 text-sm', direct === (i === 0) && 'bg-background font-medium shadow-card')}>{title}</button>
+          <button type="button" key={title} aria-pressed={route === i} onClick={() => setRoute(i)}
+            className={cn('rounded-lg px-3 py-2 text-sm sm:px-4', route === i && 'bg-background font-medium shadow-card')}>{title}</button>
         ))}
       </div>
-      <p className="my-6 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">{t.routes[direct ? 0 : 1][1]}</p>
+      <p className="my-6 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">{t.routes[route][1]}</p>
       <div className="grid grid-cols-1 gap-x-0 gap-y-4 lg:grid-cols-[minmax(0,1fr)_260px_minmax(0,1fr)] lg:gap-y-5">
         <Frame className="order-1 lg:order-none" bar={<span className="text-[10.5px] text-muted-foreground">Operon</span>}>
           <Shot light={heroLight} dark={heroDark} alt={t.alt} />
         </Frame>
 
-        <Broker className="order-3 lg:order-none" title={direct ? 'Tailscale' : t.broker.title} desc={direct ? t.direct.path : t.broker.desc} lock={direct ? undefined : t.lock} />
+        <Broker className="order-3 lg:order-none" title={direct ? t.routes[route][0] : t.broker.title} desc={direct ? direct.path : t.broker.desc} lock={direct ? undefined : t.lock} />
 
         {direct ? <ZoomablePicture className="order-4 mx-auto block w-full max-w-80 lg:order-none">
           <source srcSet={ipadDark} media="(prefers-color-scheme: dark)" />
-          <img src={ipadLight} width={3000} height={2300} alt={t.direct.alt} loading="lazy" />
+          <img src={ipadLight} width={3000} height={2300} alt={t.ipadAlt} loading="lazy" />
         </ZoomablePicture> : <div className="relative order-4 lg:order-none">
           <Frame bar={<span className="w-full max-w-[220px] truncate rounded bg-muted px-2 py-0.5 text-center text-[10.5px] text-muted-foreground">app.operon.chatcode.top</span>}>
             <Shot light={heroLight} dark={heroDark} alt={t.remote.title} />
@@ -84,9 +92,9 @@ export function RemoteDiagram() {
           </ZoomablePicture>
         </div>}
 
-        <Caption className="order-2 lg:order-none" title={t.mac.title} desc={direct ? t.direct.mac : t.mac.desc} />
+        <Caption className="order-2 lg:order-none" title={t.mac.title} desc={direct ? direct.mac : t.mac.desc} />
         <div className="hidden lg:block" />
-        <Caption className="order-5 pr-[26%] lg:order-none" title={direct ? t.direct.device : t.remote.title} desc={direct ? t.direct.detail : t.remote.desc} />
+        <Caption className="order-5 pr-[26%] lg:order-none" title={direct ? direct.device : t.remote.title} desc={direct ? direct.detail : t.remote.desc} />
       </div>
     </div>
   )

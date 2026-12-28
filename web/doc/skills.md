@@ -14,7 +14,7 @@ Skills can be installed **globally** or for the **current project**. A project s
 
 ### Browsing & Installing
 
-1. Open **Settings > Skills**.
+1. Open **Plugins > Skills**.
 2. Choose **Global** or the current project scope.
 3. Browse installed and available skills, search by name, or load a GitHub source (default: `vercel-labs/agent-skills`).
 4. Open a skill to read it, then use **Install** or **Update** where offered. Start a new conversation to use the updated instructions.
@@ -40,4 +40,4 @@ description: "A brief description of what this skill does"
 Detailed instructions for the AI go here...
 ```
 
-Use `~/.agents/skills/my-skill/SKILL.md` for a shared global skill, or `.agents/skills/my-skill/SKILL.md` in your project. Check the agent badges in Settings to confirm discovery.
+Use `~/.agents/skills/my-skill/SKILL.md` for a shared global skill, or `.agents/skills/my-skill/SKILL.md` in your project. Check the agent badges on the Skills page to confirm discovery.

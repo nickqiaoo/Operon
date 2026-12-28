@@ -17,13 +17,13 @@ Install or enable a plugin, then start a new conversation to ensure its capabili
 
 Enabled plugins supply skills and MCP servers to Operon, Claude Code, Codex, OpenCode, and the other supported agents.
 
-- **Skills** appear in **Settings > Skills** marked as provided by the plugin. Manage them from **Plugins**. They are synced to agent skill folders, so compatible terminal agents can discover them too. Existing skills with the same name are kept; conflicts are shown on the plugin page.
+- **Skills** appear in **Plugins > Skills** marked as provided by the plugin. Manage them from **Plugins**. They are synced to agent skill folders, so compatible terminal agents can discover them too. Existing skills with the same name are kept; conflicts are shown on the plugin page.
 - **MCP servers** appear under **Settings > MCP > From plugins**. Operon supplies them to its conversations; a CLI launched independently does not receive those connections automatically.
 - **Sign in once.** Open the plugin detail and use **Connect** for a server that requires sign-in. Operon keeps the connection for the agents it runs. An unsigned-in server asks you to connect first; after connecting, start a new conversation if an existing one still shows only the connection prompt.
 
 ## Managing plugins
 
-Open **Plugins** from the bottom of the left sidebar. Skills alone are managed in **Settings > Skills**.
+Open **Plugins** in the left sidebar. The title bar switches between the marketplace, **Skills** and **Installed**.
 
 ### Marketplace
 
@@ -43,7 +43,7 @@ Warnings identify loading problems or skill conflicts. Installation alone does n
 
 ## Configuring marketplaces
 
-Configure GitHub marketplace repositories in **Settings > Operon**:
+Configure GitHub marketplace repositories in **Settings > Agents > Operon**:
 
 ```toml
 pluginMarketplaces = ["openai/plugins"]

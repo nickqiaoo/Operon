@@ -1,5 +1,6 @@
 import { lazy, memo, Suspense } from "react";
 import type { MarkdownMention } from "@/lib/markdown-mentions";
+import type { MarkdownLineLocation } from "@/lib/markdown-line-target";
 import type { UiProgram } from "@shared/ui-program";
 
 export interface RichMarkdownProps {
@@ -13,7 +14,8 @@ export interface RichMarkdownProps {
   citations?: boolean;
   headingIds?: boolean;
   onLocalLink?: (href: string) => boolean;
-  onHeadingsReady?: () => void;
+  /** Runs once the document is on the page, to scroll to a heading id or a source line. */
+  onContentReady?: (locateLine: (line: number) => MarkdownLineLocation | null) => void;
   breaks?: boolean;
   codeControls?: boolean;
   /** Bare GitHub PR / issue URLs render as chips (see `GithubLinkChip`). */

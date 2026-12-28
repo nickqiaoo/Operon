@@ -89,7 +89,7 @@ import { useCacheExpiryNotice } from './hooks/useCacheExpiryNotice';
 import { useChatSessionControls } from './hooks/useChatSessionControls';
 import { MessagesList } from './components/MessagesList';
 import { ChatDbIdContext, ChatProviderIdContext } from './components/chat-db-id-context';
-import { chatHistoryKeys, useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
+import { changedOwnFiles, chatHistoryKeys, useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
 import { ChatComposer } from './components/ChatComposer';
 import { DraftChatBar } from './components/DraftChatBar';
 import { EnvironmentPicker } from './components/EnvironmentPicker';
@@ -945,9 +945,7 @@ function ChatPanelContent({
   const showCompactBanner = compactedInfo && compactDismissed !== JSON.stringify(compactedInfo);
   const updateTabProviderId = useEditorStore((state) => state.updateTabProviderId);
   const {
-    rewindDialogOpen,
-    setRewindDialogOpen,
-    rewindMode,
+    rewindTarget,
     rewindedCheckpoint,
     pendingConflicts,
     handleRewindToCheckpoint,
@@ -993,7 +991,7 @@ function ChatPanelContent({
       setMobileReviewMessageUid(messageUid);
       return;
     }
-    const isLatestTurn = turnDiffs?.turns.at(-1)?.messageUid === messageUid;
+    const isLatestTurn = turnDiffs?.turns.filter(changedOwnFiles).at(-1)?.messageUid === messageUid;
     openTurnReview(reviewCwd, dbChatId, messageUid, intl.formatMessage({ id: 'tab.review.label', defaultMessage: 'Review' }), isLatestTurn);
   }, [dbChatId, intl, isMobile, reviewCwd, turnDiffs]);
 
@@ -1674,9 +1672,8 @@ function ChatPanelContent({
       )}
     >
       <RewindConfirmDialog
-        open={rewindDialogOpen}
-        mode={rewindMode}
-        onOpenChange={setRewindDialogOpen}
+        chatId={dbChatId}
+        target={rewindTarget}
         onCancel={cancelRewind}
         onConfirm={confirmRewind}
       />

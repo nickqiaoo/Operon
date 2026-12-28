@@ -21,6 +21,7 @@ import type { ActivityStatus } from '@shared/assistant'
 import { codingAgentName } from '@/components/assistant/CodingAgentCard'
 import { ACTIVITY_STATUS_MESSAGES } from '@/components/assistant/assistant-i18n'
 import { ProviderIcon } from './ModelSelectorPanel'
+import { antigravityMcpCall, unwrapToolEnvelope } from '@shared/tool-rendering/toolName'
 import { ChildPendingInput } from './ChildPendingInput'
 import { useModelDisplayName } from '@/lib/provider-queries'
 
@@ -36,8 +37,9 @@ export function isExternalAgentTool(toolPart: { toolName?: string; name?: string
   )
 }
 
-export function hasExternalAgentResult(part: { toolName?: string; name?: string; output?: unknown; result?: unknown }): boolean {
-  const name = part.toolName ?? part.name ?? ''
+export function hasExternalAgentResult(part: { toolName?: string; name?: string; input?: unknown; args?: unknown; output?: unknown; result?: unknown }): boolean {
+  const raw = (part.input ?? part.args) as Record<string, unknown> | undefined
+  const name = unwrapToolEnvelope(part.toolName ?? part.name ?? '', raw ?? {}).toolName
   const helper = /^(?:mcp__external_agent__|external_agent_)?helper_(?:start|continue)$/.test(name)
   return (isExternalAgentTool(part) || (helper && !!findResult(part.result ?? part.output,
     obj => obj.state === 'accepted' && obj.chat ? true : undefined))) && (part.output !== undefined || part.result !== undefined)
@@ -54,7 +56,7 @@ export function externalAgentIdOf(part: { toolName?: string; name?: string; inpu
   if (fromOutput) return fromOutput
   const raw = (part.args ?? part.input) as Record<string, unknown> | undefined
   // MCP dynamic tools wrap the actual args in "arguments".
-  const args = (raw?.arguments as Record<string, unknown> | undefined) ?? raw
+  const args = (raw?.arguments as Record<string, unknown> | undefined) ?? (raw && antigravityMcpCall(raw)?.input) ?? raw
   return typeof args?.agent_id === 'string' ? args.agent_id : undefined
 }
 

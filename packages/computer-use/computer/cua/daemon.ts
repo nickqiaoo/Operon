@@ -185,12 +185,12 @@ export class CuaDaemonTransport {
     const result = (envelope.result ?? {}) as CuaToolResult;
     if (result.isError === true) {
       const text = result.content?.map((part) => part.text ?? "").join(" ").trim();
-      const structured = result.structuredContent;
       throw new SkyComputerUseError({
-        code: typeof structured?.code === "string" ? -32_000 : -32_000,
+        code: -32_000,
         message: text && text !== "" ? text : `cua-driver tool ${name} reported an error`,
         request: args,
         requestType: name,
+        details: result.structuredContent,
       });
     }
     return result;

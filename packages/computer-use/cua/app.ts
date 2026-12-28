@@ -78,7 +78,7 @@ function reject(options: object | undefined, names: readonly string[], why: stri
   }
 }
 
-/** Bind the API of one Mac app. `app` is the identifier the policy approved. */
+/** Bind the API of one desktop app. `app` is the identifier the policy approved. */
 export function createApp(app: string, computer: ComputerClient, output: CuaOutput) {
   const read = (options: StateOptions | undefined, includeScreenshot: boolean) =>
     computer.getAppState({
@@ -231,7 +231,7 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
 
     selectText: unavailable(
       "selectText",
-      "To change part of a field, read its value from the tree and write the whole new value with setValue(index, value). To select everything, press \"super+a\".",
+      `To change part of a field, read its value from the tree and write the whole new value with setValue(index, value). To select everything, press "${process.platform === "darwin" ? "super" : "ctrl"}+a".`,
     ),
   };
 }

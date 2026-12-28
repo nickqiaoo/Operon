@@ -45,12 +45,21 @@ export class SkyComputerUseError extends Error {
   code: number;
   request: unknown;
   requestType: string;
-  constructor(args: { code: number; message: string; request: unknown; requestType: string }) {
+  /** What the driver said about the failure next to its message. */
+  details?: Record<string, unknown>;
+  constructor(args: {
+    code: number;
+    message: string;
+    request: unknown;
+    requestType: string;
+    details?: Record<string, unknown>;
+  }) {
     super(args.message);
     this.name = "SkyComputerUseError";
     this.code = args.code;
     this.request = args.request;
     this.requestType = args.requestType;
+    this.details = args.details;
   }
 }
 

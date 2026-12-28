@@ -11,7 +11,7 @@ export const appCatalog = (nodeId?: string) =>
     staleTime: 60000,
   })
 
-// Electron's app driver controls only local views. A disabled query can still
+// Apps open only for this window's own machine. A disabled query can still
 // return cached metadata (e.g. from plugin settings), so gate the result too.
 export function useLocalAppCatalog(nodeId: string | undefined, enabled: boolean) {
   const local = !nodeId && enabled
@@ -54,12 +54,19 @@ export async function appAction(
   return result.structuredContent
 }
 export type AppFile = {
+  /** From the workspace's folder, or the whole path when the file is in no workspace. */
   relativePath: string
-  workspaceId: number
-  root: string
+  workspaceId?: number
+  root?: string
   path: string
   uri: string
   nodeId?: string
+}
+/** How the server is told which file: inside its workspace when it has one, else by its whole path. */
+export function appFileLocation(path: string, workspace?: { id: number; root: string }) {
+  if (!workspace) return { relativePath: path }
+  const root = workspace.root.replaceAll('\\', '/').replace(/\/+$/, '')
+  return { relativePath: path.replaceAll('\\', '/').slice(root.length + 1), workspaceId: workspace.id, root: workspace.root }
 }
 export function readAppFile(file: AppFile, representation: 'text' | 'blob' = 'text') {
   return requestVia<({ text: string } | { blob: string }) & { etag: string; writable: boolean }>(
@@ -92,6 +99,12 @@ export function statAppFile(file: AppFile) {
     },
   )
 }
+
+/** Takes a server app call for this window. Rejects when another window has it, so it runs once. */
+export const claimAppCall = (id: string) =>
+  requestVia<{ ok: true }>(transportFor(undefined), '/mcp-apps/app-calls/' + encodeURIComponent(id) + '/claim', {
+    method: 'POST',
+  })
 
 /** Posts a panel's answer to a server app call (local machine only). */
 export const answerAppCall = (id: string, outcome: AppCallOutcome) =>

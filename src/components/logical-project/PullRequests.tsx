@@ -87,7 +87,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   if (target) return (
     <section className="flex min-h-0 flex-1 flex-col text-sm">
       <div className="flex items-center gap-2 border-b border-border/40 p-2">
-        <Button variant="ghost" size="icon" aria-label={intl.formatMessage({ id: "project.pull.back", defaultMessage: "Back to pull requests" })} className="size-7" onClick={() => onSelect()}><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon" aria-label={intl.formatMessage({ id: "project.pull.back", defaultMessage: "Back to pull requests" })} className="size-7 phone:size-11 phone:[&_svg]:size-5" onClick={() => onSelect()}><ArrowLeft /></Button>
         <span className="flex-1 truncate font-medium">{target.url ? pullName(target.url) : intl.formatMessage({ id: "project.pull.threadChanges", defaultMessage: "Thread changes" })}</span>
         {item && <Button size="sm" variant="ghost" onClick={() => onOpen(item.chat.chatId, item.chat.nodeId)}><FormattedMessage id="project.viewThread" defaultMessage="View thread" /></Button>}
       </div>
@@ -225,7 +225,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   )
   const details = mobileDiff && source ? (
     <div className="flex min-h-0 flex-1 flex-col">
-      <Button variant="ghost" size="sm" className="self-start" onClick={() => setMobileDiff(false)}>
+      <Button variant="ghost" size="sm" className="self-start phone:h-11" onClick={() => setMobileDiff(false)}>
         <ArrowLeft className="size-3.5" /><FormattedMessage id="project.pull.backToPull" defaultMessage="Back to pull request" />
       </Button>
       <div className="h-72 min-h-0"><SnapshotReview source={source} /></div>
@@ -257,9 +257,9 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
     {view.isError && <p role="alert" className="shrink-0 px-3 pt-3 text-xs text-status-warn"><FormattedMessage id="project.pull.checkFailed" defaultMessage="Could not check GitHub. Check GitHub CLI access on the thread’s machine." /></p>}
     <Tabs defaultValue="overview" key={String(canWatch)} className="min-h-0 flex-auto gap-0">
       <div className="shrink-0 px-3 pt-3">
-        <TabsList aria-label={intl.formatMessage({ id: "project.pull.details", defaultMessage: "Pull request details" })} className="h-8 w-full">
+        <TabsList aria-label={intl.formatMessage({ id: "project.pull.details", defaultMessage: "Pull request details" })} className="w-full">
           {(["overview", "checks", "comments", ...(canWatch ? ["monitoring"] as const : [])] as const).map(name =>
-            <TabsTrigger key={name} value={name} className="px-1 text-xs">{intl.formatMessage(tabMessages[name])}</TabsTrigger>)}
+            <TabsTrigger key={name} value={name} className="px-1">{intl.formatMessage(tabMessages[name])}</TabsTrigger>)}
         </TabsList>
       </div>
       {/* Every panel stays mounted in one grid cell, so the body is as tall as the tallest tab

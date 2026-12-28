@@ -172,6 +172,12 @@ export interface AcpProviderConfig {
    */
   readonly supersedeUnsettledMessage?: boolean
   /**
+   * Title of the agent's own ask-the-user tool, when it reports the call and then
+   * asks through `elicitation/create` with the same id. The call is held back so
+   * the question is not listed twice.
+   */
+  readonly questionToolTitle?: string
+  /**
    * Recognize, among the agent's private notifications about this session, the
    * one saying its model request failed and is being retried. Return the attempt,
    * null once the retries are over (given up, or the request went through), and

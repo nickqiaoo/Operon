@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useIntl } from 'react-intl'
 import { toast } from 'sonner'
-import type { RewindSkippedFile, RewindWrite } from '@/lib/api'
+import type { RewindSelection, RewindSkippedFile, RewindWrite } from '@/lib/api'
 import { useChatApi } from '@/lib/chat-api-context'
 import { useProjectStore } from '@/stores/project-store'
 import { trackEvent } from '@/lib/analytics'
@@ -16,13 +16,6 @@ type RewindedCheckpoint = {
 }
 
 /**
- * Files the rewind refused to touch, held until the user decides.
- *
- * A rewind takes back only what this chat changed. Files where that can't be told
- * apart from someone else's changes come back here instead of being overwritten.
- * Confirming re-runs the same rewind with `force`.
- */
-/**
  * Where the rewind was offered. Both rewind to the checkpoint taken before the
  * turn's user message; they differ only in how that reads. `undo` comes from the
  * newest turn's diff card, where it reverts just that turn. `rewind` comes from
@@ -30,9 +23,21 @@ type RewindedCheckpoint = {
  */
 export type RewindMode = 'undo' | 'rewind'
 
+/**
+ * Files the rewind refused to touch, held until the user decides: edited by
+ * someone else since the dialog listed them, or, from a server that can't list
+ * them first, ones that may not be this chat's. Confirming takes them back too.
+ */
 type PendingConflicts = {
   messageId: string
+  cwd: string
   files: RewindSkippedFile[]
+}
+
+export type RewindTarget = {
+  messageId: string
+  mode: RewindMode
+  cwd: string
 }
 
 export function useRewindController({
@@ -44,29 +49,29 @@ export function useRewindController({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [rewindDialogOpen, setRewindDialogOpen] = useState(false)
-  const [rewindTargetMessageId, setRewindTargetMessageId] = useState<string | null>(null)
-  const [rewindMode, setRewindMode] = useState<RewindMode>('rewind')
+  const [rewindTarget, setRewindTarget] = useState<RewindTarget | null>(null)
   const [rewindedCheckpoint, setRewindedCheckpoint] = useState<RewindedCheckpoint | null>(null)
   const [pendingConflicts, setPendingConflicts] = useState<PendingConflicts | null>(null)
 
   const handleRewindToCheckpoint = useCallback((userMessageId: string, mode: RewindMode) => {
-    setRewindTargetMessageId(userMessageId)
-    setRewindMode(mode)
-    setRewindDialogOpen(true)
-  }, [])
+    const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.'
+    if (cwd) setRewindTarget({ messageId: userMessageId, mode, cwd })
+  }, [coordinator])
+
+  const reportFailure = useCallback(() => {
+    toast.error(intl.formatMessage({ id: 'editor.rewind.failed', defaultMessage: 'Could not take the changes back' }))
+  }, [intl])
 
   /** Runs one rewind pass and records what it changed; returns the files it skipped. */
   const runRewind = useCallback(
-    async (messageId: string, force: boolean): Promise<RewindSkippedFile[]> => {
+    async (messageId: string, cwd: string, selection: RewindSelection): Promise<RewindSkippedFile[]> => {
       if (dbChatId === undefined) return []
 
-      const cwd = coordinator ? coordinator.cwd : useProjectStore.getState().getActiveWorkspace()?.worktreePath ?? '.'
-      if (!cwd) return []
-      const result = await api.aiRewindToCheckpoint(dbChatId, messageId, cwd, force)
+      const result = await api.aiRewindToCheckpoint(dbChatId, messageId, cwd, selection)
 
       if (!result.success) {
         console.error('[Rewind] Failed:', result.message)
+        reportFailure()
         return []
       }
 
@@ -74,11 +79,11 @@ export function useRewindController({
       // away. Without both sides, a high turn count reads as engagement whether
       // the turns were useful or not.
       trackEvent('changes_rewound', {
-        forced: force,
+        forced: selection.force === true,
         files_changed: result.filesChanged?.length ?? 0,
       })
 
-      if (result.backupSnapshotId) {
+      if (result.backupSnapshotId && result.filesChanged?.length) {
         setRewindedCheckpoint((previous) => ({
           messageId,
           written: result.written && [
@@ -98,40 +103,39 @@ export function useRewindController({
       }
       return result.skipped ?? []
     },
-    [api, dbChatId, coordinator],
+    [api, dbChatId, reportFailure],
   )
 
-  const confirmRewind = useCallback(async () => {
-    if (!rewindTargetMessageId || dbChatId === undefined) return
-    const messageId = rewindTargetMessageId
+  const confirmRewind = useCallback(async (selection: RewindSelection) => {
+    if (!rewindTarget) return
+    const { messageId, cwd } = rewindTarget
 
     try {
-      const skipped = await runRewind(messageId, false)
-      if (skipped.length > 0) setPendingConflicts({ messageId, files: skipped })
+      const skipped = await runRewind(messageId, cwd, selection)
+      if (skipped.length > 0) setPendingConflicts({ messageId, cwd, files: skipped })
     } catch (err) {
       console.error('[Rewind] Error:', err)
+      reportFailure()
     } finally {
-      setRewindDialogOpen(false)
-      setRewindTargetMessageId(null)
+      setRewindTarget(null)
     }
-  }, [dbChatId, rewindTargetMessageId, runRewind])
+  }, [reportFailure, rewindTarget, runRewind])
 
-  const cancelRewind = useCallback(() => {
-    setRewindDialogOpen(false)
-    setRewindTargetMessageId(null)
-  }, [])
+  const cancelRewind = useCallback(() => setRewindTarget(null), [])
 
   /** Revert the skipped files too, overwriting what others left where it can't be kept. */
   const confirmConflicts = useCallback(async () => {
     if (!pendingConflicts) return
     try {
-      await runRewind(pendingConflicts.messageId, true)
+      const files = pendingConflicts.files.map((file) => file.path)
+      await runRewind(pendingConflicts.messageId, pendingConflicts.cwd, { force: true, files, overwrite: files })
     } catch (err) {
       console.error('[Rewind] Forced rewind error:', err)
+      reportFailure()
     } finally {
       setPendingConflicts(null)
     }
-  }, [pendingConflicts, runRewind])
+  }, [pendingConflicts, reportFailure, runRewind])
 
   const dismissConflicts = useCallback(() => setPendingConflicts(null), [])
 
@@ -166,9 +170,7 @@ export function useRewindController({
   }, [api, coordinator, dbChatId, intl, rewindedCheckpoint])
 
   return {
-    rewindDialogOpen,
-    setRewindDialogOpen,
-    rewindMode,
+    rewindTarget,
     rewindedCheckpoint,
     pendingConflicts,
     handleRewindToCheckpoint,

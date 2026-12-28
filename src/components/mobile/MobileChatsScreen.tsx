@@ -467,7 +467,7 @@ function WorkspaceChats({
   )
 
   const floatingButton =
-    "absolute z-30 grid size-9 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-muted/60"
+    "absolute z-30 grid size-11 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-muted/60"
   const conversation = openTab && (
     <div className={cn("absolute inset-0 flex flex-col bg-background", !immersive && "invisible")} inert={!immersive}>
       {/* Dim, don't cover: the transcript stays visible under the status
@@ -477,7 +477,7 @@ function WorkspaceChats({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 z-20"
         style={{
-          height: "calc(env(safe-area-inset-top) + 2.5rem)",
+          height: "calc(env(safe-area-inset-top) + 3rem)",
           background:
             "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 82%, transparent) 0%, color-mix(in srgb, var(--color-background) 55%, transparent) env(safe-area-inset-top), transparent 100%)",
         }}
@@ -504,7 +504,7 @@ function WorkspaceChats({
           The apps put both in the native bar. */}
       {!hasNativeTabBar() && (
       <div
-        className="absolute right-2 z-30 flex h-9 items-center rounded-full border border-border/50 bg-background/70 px-0.5 text-muted-foreground"
+        className="absolute right-2 z-30 flex h-11 items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground"
         style={{ top: "calc(env(safe-area-inset-top) + 0.25rem)" }}
       >
         {specId == null && (
@@ -512,7 +512,7 @@ function WorkspaceChats({
           type="button"
           onClick={newChatFromOpenChat}
           aria-label={intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })}
-          className="grid size-8 place-items-center rounded-full active:bg-muted/60"
+          className="grid size-[42px] place-items-center rounded-full active:bg-muted/60"
         >
           <SquarePen className="size-[18px]" />
         </button>
@@ -522,7 +522,7 @@ function WorkspaceChats({
           type="button"
           onClick={() => setSessionPanelOpen(true)}
           aria-label={intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" })}
-          className="grid size-8 place-items-center rounded-full active:bg-muted/60"
+          className="grid size-[42px] place-items-center rounded-full active:bg-muted/60"
         >
           <SessionPanelIcon className="size-[18px]" />
         </button>

@@ -1,8 +1,9 @@
 import { useId, useMemo, useState } from 'react'
 import type { WebviewTag } from 'electron'
 import { useQuery } from '@tanstack/react-query'
-import { appResource, callAppTool } from '@/lib/mcp-app-queries'
-import type { AppSelection } from '@/lib/mcp-app-navigation'
+import { FormattedMessage } from 'react-intl'
+import { appCatalog, appFileLocation, appResource, callAppTool, statAppFile } from '@/lib/mcp-app-queries'
+import { hasMcpAppWebview, type AppSelection } from '@/lib/mcp-app-navigation'
 import { TraceLine } from '@/components/ui/trace'
 import Frame from './McpAppFrame'
 import { AppLoading } from './AppIcon'
@@ -32,14 +33,10 @@ export function AppEntry({
   const id = selection.preview?.runtimeName ?? selection.id
   const file = useMemo(
     () =>
-      filePath && root && workspaceId
+      filePath
         ? {
             path: filePath,
-            relativePath: filePath
-              .replaceAll('\\', '/')
-              .slice(root.replaceAll('\\', '/').replace(/\/+$/, '').length + 1),
-            workspaceId,
-            root,
+            ...appFileLocation(filePath, root && workspaceId ? { id: workspaceId, root } : undefined),
             nodeId,
             uri: 'host-resource://' + crypto.randomUUID(),
           }
@@ -52,14 +49,46 @@ export function AppEntry({
   )
   const resource = useQuery(appResource(id, uri, instance, nodeId, selection.preview && selection.chatId))
   const data = resource.data
+  // Its page talks to a program on the computer Operon runs on, at an address only that computer can reach.
+  const needsDesktop = !!data?.csp?.allowLoopback && !hasMcpAppWebview()
+  const catalog = useQuery({ ...appCatalog(nodeId), enabled: !hasMcpAppWebview() })
   const start = useQuery({
     queryKey: ['mcp-apps', 'entry', instance, id, uri, nodeId, tool, file?.uri, data?.grant],
-    enabled: !!data,
-    queryFn: () => callAppTool(id, uri, data!.grant, tool, input, nodeId, file?.path, selection.chatId),
+    enabled: !!data && !needsDesktop,
+    // An app that cannot read its file shows its own home page, which reads as an empty file. Say it is missing instead.
+    queryFn: async () =>
+      file && !(await statAppFile(file)).exists
+        ? null
+        : callAppTool(id, uri, data!.grant, tool, input, nodeId, file?.path, selection.chatId),
     refetchOnWindowFocus: false,
+    // Open it if it is written again.
+    refetchInterval: (query) => (query.state.data === null ? 2000 : false),
   })
   if (start.error || resource.error)
     return <TraceLine status="error">{(start.error ?? resource.error)?.message}</TraceLine>
+  if (needsDesktop)
+    return (
+      <div className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
+        <span className="text-sm font-medium text-foreground">
+          <FormattedMessage id="mcpApps.desktopOnly" defaultMessage="{title} only opens in the desktop app" values={{ title }} />
+        </span>
+        <span className="text-xs text-muted-foreground">
+          <FormattedMessage
+            id="mcpApps.desktopOnlyHint"
+            defaultMessage="It connects to a program on your computer, which a browser can't reach."
+          />
+        </span>
+      </div>
+    )
+  if (file && start.data === null)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
+        <span className="text-sm font-medium text-foreground">File not found</span>
+        <span className="text-xs text-muted-foreground">
+          {file.path.split('/').pop()} was deleted or moved. It opens here if it comes back.
+        </span>
+      </div>
+    )
   if (!data || !start.data) return <AppLoading appId={id} nodeId={nodeId} title={title} />
   return (
     <Frame
@@ -74,6 +103,7 @@ export function AppEntry({
         ...data,
         appId: id,
         storageId: selection.preview && selection.id,
+        keepsOwnData: !!selection.preview || !!catalog.data?.find((app) => app.id === id)?.created,
         path,
         nodeId,
         chatId: selection.chatId,

@@ -4,12 +4,12 @@
 
 Remote Web Access lets you drive the agents running on your desktop from a browser, iPhone, or Android device. Chats, tasks, files, terminal sessions, and git review still run against the repositories and tools on your own machine.
 
-Your machine never opens an inbound port. It keeps an outbound connection to Operon's Broker, which routes remote requests back to the selected machine. Request and response content is end-to-end encrypted between each approved client and the desktop.
+The browser connects through Operon's Broker, so your machine doesn't need an inbound port. It keeps an outbound connection to the Broker, which routes remote requests back to the selected machine. The mobile apps can also connect directly over your local network or Tailscale; see [Mobile](mobile). Request and response content is end-to-end encrypted between each approved client and the desktop.
 
 ## Connecting
 
 1. Open **Settings → Remote** in the desktop app.
-2. Turn Remote on and complete sign-in.
+2. Sign in and keep **Use Broker** on.
 3. Open the web or mobile app, sign in, and select the machine.
 4. Complete the one-time secure pairing shown by the client.
 
@@ -23,4 +23,4 @@ Some settings that control local desktop hardware are hidden in remote builds, i
 
 ## Disconnecting
 
-Turn Remote off on the desktop. The machine is removed from the Broker and remote clients can no longer reach it. Local conversations, tasks, and repositories remain unchanged.
+Turn off **Use Broker**, or sign out, in **Settings → Remote**. Remote clients can no longer reach the machine through the Broker. Local Network and Tailscale have their own switches on the same page. Local conversations, tasks, and repositories remain unchanged.

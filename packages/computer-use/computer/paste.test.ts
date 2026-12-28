@@ -23,12 +23,16 @@ vi.mock("./backend.ts", async (importOriginal) => ({
 }));
 const { computer } = await import("./index.ts");
 
+const realPlatform = process.platform;
+const runOn = (platform: NodeJS.Platform) => Object.defineProperty(process, "platform", { value: platform });
+
 const asked: string[] = [];
 let answer = "accept";
 beforeEach(() => {
   engine.log.length = 0;
   asked.length = 0;
   answer = "accept";
+  runOn("darwin");
   vi.stubGlobal("nodeRepl", {
     createElicitation: async ({ message }: { message: string }) => {
       asked.push(message);
@@ -36,7 +40,10 @@ beforeEach(() => {
     },
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  runOn(realPlatform);
+  vi.unstubAllGlobals();
+});
 
 describe("pasting into an app", () => {
   it("puts back the text the user had copied", async () => {
@@ -55,5 +62,27 @@ describe("pasting into an app", () => {
     answer = "accept";
     await computer.paste({ app: "Notes", text: "ours" });
     expect(engine.log).toEqual(["read types", "read types", "write ours", "super+v in /Applications/Notes.app"]);
+  });
+
+  it.each([
+    ["win32", ["CF_UNICODETEXT", "CF_LOCALE", "CF_TEXT", "CF_OEMTEXT"]],
+    ["linux", ["TARGETS", "TIMESTAMP", "UTF8_STRING", "STRING", "text/plain;charset=utf-8", "text/plain"]],
+  ] as const)("presses ctrl+v and puts plain text back on %s", async (platform, types) => {
+    runOn(platform);
+    engine.clipboard = { types: [...types], text: "theirs" };
+    await computer.paste({ app: "Notes", text: "ours" });
+    expect(engine.log).toEqual(["read types", "read text", "write ours", "ctrl+v in /Applications/Notes.app", "write theirs"]);
+    expect(asked).toHaveLength(1);
+  });
+
+  it.each([
+    ["win32", ["CF_UNICODETEXT", "HTML Format"]],
+    ["linux", ["TARGETS", "text/plain", "text/html"]],
+  ] as const)("asks first about formatted text on %s", async (platform, types) => {
+    runOn(platform);
+    engine.clipboard = { types: [...types], text: "theirs" };
+    await computer.paste({ app: "Notes", text: "ours" });
+    expect(engine.log).toEqual(["read types", "write ours", "ctrl+v in /Applications/Notes.app"]);
+    expect(asked).toHaveLength(2);
   });
 });

@@ -654,24 +654,28 @@ export function ReviewSurface({
   // a content row of [diff | sliding file-tree]. The tree never hosts chrome —
   // dual-hosting is what made the button strip flash on open/close.
   return (
-    <div ref={container} className="@container flex h-full min-h-0 flex-col">
-      {renderToolbar({
-        files: files ?? [],
-        activePath,
-        onSelectPath: handleSelectPath,
-        wordWrap,
-        onToggleWordWrap: toggleWordWrap,
-        wordDiff,
-        onToggleWordDiff: toggleWordDiff,
-        isRefreshing,
-        onRefresh,
-        viewMode,
-        onViewModeChange: setViewMode,
-        isTreeVisible: treeOpen,
-        onToggleTree: () => tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(open => !open),
-        areAllDiffsCollapsed,
-        onToggleAllDiffs: toggleAllDiffs,
-      }, totals)}
+    <div ref={container} className="flex h-full min-h-0 flex-col">
+      {/* Around the toolbar only: WebKit restyles everything inside a container
+          on each width change, and the diffs are most of this page. */}
+      <div className="@container shrink-0">
+        {renderToolbar({
+          files: files ?? [],
+          activePath,
+          onSelectPath: handleSelectPath,
+          wordWrap,
+          onToggleWordWrap: toggleWordWrap,
+          wordDiff,
+          onToggleWordDiff: toggleWordDiff,
+          isRefreshing,
+          onRefresh,
+          viewMode,
+          onViewModeChange: setViewMode,
+          isTreeVisible: treeOpen,
+          onToggleTree: () => tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(open => !open),
+          areAllDiffsCollapsed,
+          onToggleAllDiffs: toggleAllDiffs,
+        }, totals)}
+      </div>
       {isCapped && (
         <div className="shrink-0 px-3 pt-3 text-xs text-muted-foreground">
           Large diff detected — showing one file at a time.

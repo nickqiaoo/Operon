@@ -260,8 +260,26 @@ export function UserMessageWithContext({ text, steer, botBubble }: {
   steer?: boolean;
   botBubble?: boolean;
 }) {
-  const { blocks, body } = parseContextBlocks(text, { steer });
+  const { blocks, body, comments } = parseContextBlocks(text, { steer });
   const { cards, mentions } = partitionContextBlocks(blocks);
+  if (comments) {
+    return (
+      <>
+        <UserContextBlocks cards={cards} />
+        {mentions.length > 0 && (
+          <div className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
+            <UserMentionTags views={mentions} />
+          </div>
+        )}
+        {comments.map((comment, index) => (
+          <div key={index} className="flex items-baseline flex-wrap gap-x-1.5 gap-y-1">
+            <UserMentionTags views={partitionContextBlocks([comment.block]).mentions} />
+            {comment.body && <UserMessageText text={comment.body} />}
+          </div>
+        ))}
+      </>
+    );
+  }
   const { skills, cleanText } = parseSkillTags(body);
   return (
     <>

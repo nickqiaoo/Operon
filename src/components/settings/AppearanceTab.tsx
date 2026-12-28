@@ -1,18 +1,21 @@
 import { useState } from "react"
-import { FormattedMessage } from "react-intl"
-import { useThemeStore, applyTheme } from "@/stores/theme-store"
+import { FormattedMessage, useIntl } from "react-intl"
+import { useThemeStore } from "@/stores/theme-store"
+import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { useTerminalThemeStore } from "@/stores/terminal-theme-store"
 import { useLocaleStore, LOCALE_OPTIONS, type LocalePref } from "@/stores/locale-store"
-import { darkThemes, lightThemes, getThemeById } from "@/lib/ui-themes"
 import {
     lightTerminalThemes,
     darkTerminalThemes,
     type TerminalTheme,
 } from "@/lib/terminal-themes"
-import { cn } from "@/lib/utils"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Switch } from "@/components/ui/switch"
 import { useChatDisplayStore } from "@/stores/chat-display-store"
+import { HAS_SYSTEM_FONTS } from "@/lib/system-fonts"
+import { CodeFontPicker, UIFontPicker } from "./FontPicker"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
+import { ThemeColorsSection } from "./ThemeColorsSection"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useCodeFontStore } from "@/stores/code-font-store"
 import { availableCodeFonts, codeFontLabel, codeFontStack, type CodeFontOption } from "@/lib/code-fonts"
@@ -26,14 +29,12 @@ const THEME_LABEL: Record<"light" | "dark" | "system", React.ReactNode> = {
 }
 
 export function AppearanceTab() {
+    const intl = useIntl()
     const localeOverride = useLocaleStore((s) => s.localeOverride)
     const setLocale = useLocaleStore((s) => s.setLocale)
     const theme = useThemeStore((s) => s.theme)
     const setTheme = useThemeStore((s) => s.setTheme)
-    const lightUITheme = useThemeStore((s) => s.lightUITheme)
-    const darkUITheme = useThemeStore((s) => s.darkUITheme)
-    const setLightUITheme = useThemeStore((s) => s.setLightUITheme)
-    const setDarkUITheme = useThemeStore((s) => s.setDarkUITheme)
+    const phone = useIsMobileShell()
     const lightTerminalTheme = useTerminalThemeStore((s) => s.lightTheme)
     const darkTerminalTheme = useTerminalThemeStore((s) => s.darkTheme)
     const setLightTerminalTheme = useTerminalThemeStore((s) => s.setLightTheme)
@@ -42,100 +43,69 @@ export function AppearanceTab() {
     const conciseMode = useChatDisplayStore((s) => s.conciseMode)
     const setConciseMode = useChatDisplayStore((s) => s.setConciseMode)
 
-    const handleLightUITheme = (id: string) => {
-        setLightUITheme(id)
-        // Re-apply if currently in light mode
-        applyTheme(theme)
-    }
-
-    const handleDarkUITheme = (id: string) => {
-        setDarkUITheme(id)
-        // Re-apply if currently in dark mode
-        applyTheme(theme)
-    }
-
-    const lightPreset = getThemeById(lightUITheme)
-    const darkPreset = getThemeById(darkUITheme)
-
     return (
         <div className="space-y-4">
             <SettingsSection
                 title={<FormattedMessage id="settings.appearance.section.interface" defaultMessage="Interface" />}
-                description={<FormattedMessage id="settings.appearance.section.interfaceDesc" defaultMessage="Language, color mode and the theme used in each mode." />}
+                description={<FormattedMessage id="settings.appearance.section.interfaceDesc" defaultMessage="Language, color mode and fonts." />}
             >
                 <div>
                     <SettingsRow
                         title={<FormattedMessage id="settings.appearance.language.title" defaultMessage="Language" />}
                         description={<FormattedMessage id="settings.appearance.language.desc" defaultMessage="Choose your interface language" />}
                         control={
-                            <SegmentedControl>
-                                {LOCALE_OPTIONS.map((opt) => (
-                                    <SegmentedButton
-                                        key={opt.id}
-                                        testId={`settings-appearance-locale-${opt.id}`}
-                                        active={localeOverride === opt.id}
-                                        onClick={() => setLocale(opt.id as LocalePref)}
-                                    >
-                                        {opt.id === "system" ? THEME_LABEL.system : opt.label}
-                                    </SegmentedButton>
-                                ))}
-                            </SegmentedControl>
+                            <Select value={localeOverride} onValueChange={(id) => setLocale(id as LocalePref)}>
+                                <SelectTrigger
+                                    size="sm"
+                                    data-testid="settings-appearance-locale"
+                                    aria-label={intl.formatMessage({ id: "settings.appearance.language.title", defaultMessage: "Language" })}
+                                    className="min-w-[200px]"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent position="popper" align="end" className="min-w-[200px]">
+                                    {LOCALE_OPTIONS.map((opt) => (
+                                        <SelectItem key={opt.id} value={opt.id} data-testid={`settings-appearance-locale-${opt.id}`}>
+                                            {opt.id === "system" ? THEME_LABEL.system : opt.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         }
                     />
                     <SettingsRow
                         title={<FormattedMessage id="settings.appearance.theme.title" defaultMessage="Theme" />}
-                        description={<FormattedMessage id="settings.appearance.theme.desc" defaultMessage="Select your interface color theme" />}
+                        description={<FormattedMessage id="settings.appearance.theme.desc" defaultMessage="Light, dark, or whatever your system uses" />}
                         control={
-                            <SegmentedControl>
-                                {(["system", "light", "dark"] as const).map((mode) => (
-                                    <SegmentedButton
-                                        key={mode}
-                                        testId={`settings-appearance-theme-${mode}`}
-                                        active={theme === mode}
-                                        onClick={() => setTheme(mode)}
-                                    >
-                                        {THEME_LABEL[mode]}
-                                    </SegmentedButton>
-                                ))}
-                            </SegmentedControl>
-                        }
-                    />
-                    <SettingsRow
-                        title={<FormattedMessage id="settings.appearance.lightPreset.title" defaultMessage="Light Theme Preset" />}
-                        description={<FormattedMessage id="settings.appearance.lightPreset.desc" defaultMessage="Color scheme for light mode" />}
-                        control={
-                            <ThemeDropdown
-                                themes={lightThemes}
-                                value={lightUITheme}
-                                onChange={handleLightUITheme}
-                                selectedName={lightPreset?.name ?? 'Default'}
-                                selectedPreview={lightPreset?.preview ?? '#6358DC'}
+                            <SegmentedControl
+                                aria-label={intl.formatMessage({ id: "settings.appearance.theme.title", defaultMessage: "Theme" })}
+                                value={theme}
+                                onValueChange={setTheme}
+                                options={(["system", "light", "dark"] as const).map((mode) => ({
+                                    value: mode, label: THEME_LABEL[mode], testId: `settings-appearance-theme-${mode}`,
+                                }))}
                             />
                         }
                     />
-                    <SettingsRow
-                        title={<FormattedMessage id="settings.appearance.darkPreset.title" defaultMessage="Dark Theme Preset" />}
-                        description={<FormattedMessage id="settings.appearance.darkPreset.desc" defaultMessage="Color scheme for dark mode" />}
-                        control={
-                            <ThemeDropdown
-                                themes={darkThemes}
-                                value={darkUITheme}
-                                onChange={handleDarkUITheme}
-                                selectedName={darkPreset?.name ?? 'Default'}
-                                selectedPreview={darkPreset?.preview ?? '#8B7DF0'}
-                            />
-                        }
-                    />
+                    {HAS_SYSTEM_FONTS && (
+                        <SettingsRow
+                            title={<FormattedMessage id="settings.appearance.uiFont.title" defaultMessage="Interface Font" />}
+                            description={<FormattedMessage id="settings.appearance.uiFont.desc" defaultMessage="Font for menus, controls and conversations" />}
+                            control={<UIFontPicker />}
+                        />
+                    )}
                     {/* Nothing to choose between (one or no built-in font found): no row. */}
-                    {codeFonts.length > 1 && (
+                    {(HAS_SYSTEM_FONTS || codeFonts.length > 1) && (
                         <SettingsRow
                             title={<FormattedMessage id="settings.appearance.codeFont.title" defaultMessage="Code Font" />}
                             description={<FormattedMessage id="settings.appearance.codeFont.desc" defaultMessage="Font for code blocks, inline code and diffs" />}
-                            control={<CodeFontDropdown options={codeFonts} />}
+                            control={HAS_SYSTEM_FONTS ? <CodeFontPicker /> : <CodeFontDropdown options={codeFonts} />}
                         />
                     )}
                 </div>
             </SettingsSection>
+
+            <ThemeColorsSection />
 
             <SettingsSection
                 title={<FormattedMessage id="settings.appearance.section.chat" defaultMessage="Chat" />}
@@ -156,7 +126,8 @@ export function AppearanceTab() {
                 </div>
             </SettingsSection>
 
-            <SettingsSection
+            {/* The phone shell has no terminal. */}
+            {!phone && <SettingsSection
                 title={<FormattedMessage id="settings.appearance.section.terminal" defaultMessage="Terminal" />}
                 description={<FormattedMessage id="settings.appearance.section.terminalDesc" defaultMessage="Colors for the embedded terminal." />}
             >
@@ -172,67 +143,9 @@ export function AppearanceTab() {
                         control={<TerminalThemeDropdown themes={darkTerminalThemes} value={darkTerminalTheme} onChange={setDarkTerminalTheme} />}
                     />
                 </div>
-            </SettingsSection>
+            </SettingsSection>}
         </div>
     )
-}
-
-// ── Segmented control (language / theme) ──
-
-function SegmentedControl({ children }: { children: React.ReactNode }) {
-    return <div className="flex items-center rounded-lg border border-border/50 bg-muted/30 p-1">{children}</div>
-}
-
-function SegmentedButton({ testId, active, onClick, children }: { testId: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
-    return (
-        <button
-            data-testid={testId}
-            data-active={active ? 'true' : undefined}
-            onClick={onClick}
-            className={cn(
-                "px-3 py-1.5 text-xs font-medium rounded-md transition-all",
-                active
-                    ? "bg-background text-foreground shadow-card ring-1 ring-border/50"
-                    : "text-muted-foreground hover:text-foreground"
-            )}
-        >
-            {children}
-        </button>
-    )
-}
-
-// ── Theme dropdown ──
-
-interface ThemeDropdownProps {
-    themes: { id: string; name: string; preview: string }[]
-    value: string
-    onChange: (id: string) => void
-    selectedName: string
-    selectedPreview: string
-}
-
-function ThemeDropdown({ themes, value, onChange, selectedName, selectedPreview }: ThemeDropdownProps) {
-    return (
-        <Select value={value} onValueChange={onChange}>
-            <SelectTrigger size="sm" aria-label="UI theme preset" className="min-w-[200px]">
-                <SelectValue>
-                    <ThemeSwatch preview={selectedPreview} />
-                    <span>{selectedName}</span>
-                </SelectValue>
-            </SelectTrigger>
-            <SelectContent position="popper" align="end" className="max-h-80 min-w-[200px]">
-                {themes.map((theme) => (
-                    <SelectItem key={theme.id} value={theme.id} textValue={theme.name}>
-                        <ThemeSwatch preview={theme.preview} />{theme.name}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
-    )
-}
-
-function ThemeSwatch({ preview }: { preview: string }) {
-    return <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white" style={{ backgroundColor: preview }}>Aa</span>
 }
 
 // ── Code font ──

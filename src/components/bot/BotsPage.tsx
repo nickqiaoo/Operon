@@ -1,4 +1,3 @@
-import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { BotStatusAvatar, BotStatusLabel } from "./BotPresence"
@@ -49,7 +48,6 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
   const [form, setForm] = useState<BotForm | null>(null)
   const pinned = useCoordinatorUiStore(s => s.pinnedBots)
   const order = useCoordinatorUiStore(s => s.pinOrder)
-  useNativeShellOverlay(mobile && form != null, { fullscreen: true })
   const filter = query.trim().toLowerCase()
   const botOrder = useCoordinatorUiStore(s => s.botOrder)
   const setBotOrder = useCoordinatorUiStore(s => s.setBotOrder)
@@ -57,7 +55,8 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  const rank = new Map(botOrder.map((key, i) => [key, i]))
+  // Reordering is desktop only. An order dragged on a phone before that could no longer be changed there, so ignore it.
+  const rank = new Map(mobile ? [] : botOrder.map((key, i) => [key, i]))
   const all = bots
     .map(({ bot, source }) => ({ bot, source, key: machineStorageKey(source.nodeId) + ":" + bot.id }))
     .sort((a, b) => (rank.get(a.key) ?? rank.size) - (rank.get(b.key) ?? rank.size)
@@ -94,7 +93,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
         empty={bots.length ? undefined : {
           icon: <BotAvatar bot="headphones" className="size-24" />,
           title: intl.formatMessage({ id: "bots.empty.title", defaultMessage: "Create a bot" }),
-          body: intl.formatMessage({ id: "bots.empty.body", defaultMessage: "A bot keeps a role, an agent and a model. Message it directly, give it tasks, or add it to channels and projects." }),
+          body: intl.formatMessage({ id: "bots.empty.body", defaultMessage: "A bot keeps a role, an agent and a model. Message it directly, give it tasks, or add it to channels." }),
         }}>
         {pins.length > 0 && <li className="flex gap-3 overflow-x-auto py-3" aria-label="Pinned bots">
           {pins.map(({ bot, source, key }) => <button key={key} type="button"
@@ -107,7 +106,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
         </li>}
         <SortableContext items={rows.map(row => row.key)} strategy={verticalListSortingStrategy}>
           {rows.map(({ bot, source, key }) => <BotRow key={key} rowKey={key} bot={bot} machine={multiple ? source : undefined}
-            sortable={rows.length > 1} onMoveToTop={key === all[0].key ? undefined : () => moveBot(key, all[0].key)}
+            mobile={mobile} sortable={!mobile && rows.length > 1} onMoveToTop={mobile || key === all[0].key ? undefined : () => moveBot(key, all[0].key)}
             onOpen={() => openBotHome(bot.id, source.nodeId)} onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />)}
         </SortableContext>
       </Directory>
@@ -115,16 +114,19 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
   )
 }
 
-function BotRow({ bot, machine, rowKey, sortable, onMoveToTop, onOpen, onEdit }: {
-  bot: Agent; machine?: DirectoryMachine & { chatUnsupported: boolean }; rowKey: string; sortable: boolean
+function BotRow({ bot, machine, rowKey, mobile, sortable, onMoveToTop, onOpen, onEdit }: {
+  bot: Agent; machine?: DirectoryMachine & { chatUnsupported: boolean }; rowKey: string; mobile: boolean; sortable: boolean
   onMoveToTop?: () => void; onOpen: () => void; onEdit: () => void
 }) {
   const intl = useIntl()
   const { ids, setPinned } = useBotPins(machine?.nodeId)
   const pinned = ids.includes(bot.id)
   const togglePin = () => setPinned(bot.id, !pinned)
-  const pinLabel = pinned ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
-    : intl.formatMessage({ id: "bots.pin", defaultMessage: "Pin to sidebar" })
+  const pinLabel = mobile
+    ? pinned ? intl.formatMessage({ id: "mobile.bot.unpin", defaultMessage: "Unpin bot" })
+      : intl.formatMessage({ id: "mobile.bot.pin", defaultMessage: "Pin bot" })
+    : pinned ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
+      : intl.formatMessage({ id: "bots.pin", defaultMessage: "Pin to sidebar" })
   const dragLabel = intl.formatMessage({ id: "bots.reorder", defaultMessage: "Reorder {name}" }, { name: bot.name })
   const drag = useSortable({ id: rowKey, disabled: !sortable })
   const modelName = useModelDisplayName(bot.provider, bot.model, machine?.nodeId)
@@ -154,7 +156,7 @@ function BotRow({ bot, machine, rowKey, sortable, onMoveToTop, onOpen, onEdit }:
         className="flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 hover:text-foreground active:cursor-grabbing">
         <GripVertical className="size-4" />
       </button>}
-      actions={<Button variant="ghost" size="icon" title={pinLabel} aria-label={pinLabel} aria-pressed={pinned}
+      actions={!mobile && <Button variant="ghost" size="icon" title={pinLabel} aria-label={pinLabel} aria-pressed={pinned}
         onClick={togglePin} className="size-9 shrink-0 rounded-md text-muted-foreground hover:text-foreground aria-pressed:text-tint sm:size-7">
         <Pin className="size-4" fill={pinned ? "currentColor" : "none"} />
       </Button>}

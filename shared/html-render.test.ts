@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   appThemeMessage,
   buildHtmlRenderDocument,
@@ -6,6 +6,8 @@ import {
   readHtmlRenderImageRequest,
   readHtmlRenderLinkRequest,
   readHtmlRenderRef,
+  STORAGE_LOST_MESSAGE,
+  STORAGE_SHIM_SCRIPT,
 } from './html-render'
 
 const theme = { appearance: 'dark' as const, variables: { '--background': '#0b0b0d', '--bad;}': 'x', '--foreground': 'red;}</style>' } }
@@ -130,5 +132,40 @@ describe('bridge messages', () => {
     expect(image('https://a.b/c.png?secret=1')).toBeUndefined()
     expect(image('javascript:alert(1)')).toBeUndefined()
     expect(image('file:///etc/passwd')).toBeUndefined()
+  })
+})
+
+describe('storage in a sandboxed frame', () => {
+  type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void }
+  const run = (window: object) => {
+    const parent = { postMessage: vi.fn() }
+    new Function('window', 'parent', STORAGE_SHIM_SCRIPT)(window, parent)
+    return parent.postMessage
+  }
+
+  it('stands in for the storage the browser refuses, and says once that data will not be kept', () => {
+    const window = Object.defineProperty({}, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('sandboxed')
+      },
+    }) as { localStorage: Store; sessionStorage: Store }
+    const post = run(window)
+    expect(window.localStorage.getItem('state')).toBeNull()
+    window.sessionStorage.setItem('tab', '1')
+    expect(post).not.toHaveBeenCalled()
+    window.localStorage.setItem('state', '{}')
+    window.localStorage.setItem('state', '{"a":1}')
+    expect(window.localStorage.getItem('state')).toBe('{"a":1}')
+    expect(post.mock.calls).toEqual([[{ type: STORAGE_LOST_MESSAGE }, '*']])
+  })
+
+  it('leaves working storage alone, and is only added when asked for', () => {
+    const localStorage = {}
+    const window = { localStorage }
+    run(window)
+    expect(window.localStorage).toBe(localStorage)
+    expect(buildHtmlRenderDocument('<p>x</p>', theme, { appCsp: {} })).not.toContain(STORAGE_LOST_MESSAGE)
+    expect(buildHtmlRenderDocument('<p>x</p>', theme, { appCsp: {}, storageShim: true })).toContain(STORAGE_LOST_MESSAGE)
   })
 })

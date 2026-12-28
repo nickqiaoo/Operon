@@ -9,6 +9,7 @@ import { api } from "@/lib/api"
 import { CoordinatorPanel, CoordinatorPanelProvider, CoordinatorSlot } from "@/components/coordinator/CoordinatorPanels"
 import { ProjectContext } from "./ProjectContext"
 
+vi.mock("@/hooks/useIsMobile", () => ({ useIsMobile: () => false, useIsMobileShell: () => false }))
 vi.mock("@/lib/coordinator-events", () => ({
   ensureCoordinatorEvents: () => {}, projectsPollInterval: () => false, workPollInterval: () => false,
 }))

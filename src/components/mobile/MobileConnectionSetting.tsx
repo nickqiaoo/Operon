@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { defineMessages, FormattedMessage, useIntl } from "react-intl"
 import type { DirectRouteMode } from "@shared/delegations"
 import { toast } from "sonner"
-import { cn } from "@/lib/utils"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { isAccountless, setRouteMode } from "@/lib/remote-route"
 import { reachableLan } from "@/lib/lan-route"
 import { supportsLan } from "@/lib/lan-transport"
@@ -54,25 +54,14 @@ export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
           />
         </p>
       ) : (
-      <div className="flex rounded-lg bg-muted/40 p-0.5">
-        {MODES.map((m) => (
-          <button
-            key={m}
-            type="button"
-            aria-pressed={mode === m}
-            disabled={changeMode.isPending}
-            onClick={() => changeMode.mutate(m)}
-            className={cn(
-              "flex-1 rounded-md py-1.5 text-[13px] font-medium transition-colors",
-              mode === m
-                ? "bg-background text-foreground shadow-card"
-                : "text-muted-foreground/70 hover:text-muted-foreground"
-            )}
-          >
-            {intl.formatMessage(MODE_LABELS[m])}
-          </button>
-        ))}
-      </div>
+        <SegmentedControl
+          aria-label={intl.formatMessage({ id: "mobile.more.connection", defaultMessage: "Connection" })}
+          className="w-full"
+          value={mode}
+          disabled={changeMode.isPending}
+          onValueChange={(next) => changeMode.mutate(next)}
+          options={MODES.map((m) => ({ value: m, label: intl.formatMessage(MODE_LABELS[m]) }))}
+        />
       )}
       <div className="space-y-0.5 px-1 text-xs text-muted-foreground">
         {!status || (isFetching && status.error) ? (

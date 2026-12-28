@@ -185,6 +185,7 @@ export const ANTIGRAVITY_CONFIG: AcpProviderConfig = {
   // `usage_update` (or a tool call). Mid-stream retries start a fresh step
   // without settling the previous one, leaving truncated prose unless replaced.
   supersedeUnsettledMessage: true,
+  questionToolTitle: 'Run ask_question',
   modelProbe: 'session',
   probeModelEfforts: true,
   extractModels: extractAntigravityModels,

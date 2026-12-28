@@ -2,7 +2,7 @@
 
 ## 这是什么
 
-**Operon Agent** 通过 Operon 内置的 Agent Harness 调用模型。你可以在 AI Providers 中配置模型的 API key。CLI 适配器（Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code）自带各自的认证，而 Operon Agent 直接对接模型 API，所以你需要为想用的提供商填入 key。
+**Operon Agent** 通过 Operon 内置的 Agent Harness 调用模型。你可以在 AI Providers 中配置模型的 API key。CLI 适配器（Claude Code、Codex、Antigravity、GitHub Copilot、Grok、Cursor、OpenCode、Kimi Code、Qoder）自带各自的认证，而 Operon Agent 直接对接模型 API，所以你需要为想用的提供商填入 key。
 
 ## 两类 provider
 
@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 是什么 | Operon 驱动你已经装好的编码 CLI | Operon 内置的 Agent Harness 直接调用模型 API |
 | 认证方式 | 用 CLI 自己的登录——你已有的订阅或账号 | 你粘贴进 Operon 的 API key |
-| 配置位置 | **Settings > Claude Code / Codex / …**，以及[环境与 CLI 路径](environment) | **Settings > AI Providers** |
+| 配置位置 | **Settings > Agents**，以及[环境与 CLI 路径](environment) | **Settings > AI Providers** |
 | 如何选用 | 作为 Agent 的 adapter，或聊天输入框上方的选择器 | 选 *Operon* Agent，再从下拉里选模型 |
 
 ### CLI 适配器
@@ -27,8 +27,9 @@
 | OpenCode | `opencode` |
 | Kimi Code | `kimi` |
 | Grok | `grok` |
+| Qoder | `qodercli` |
 
-各 CLI 使用自己的认证。Operon 通过登录 shell 发现已安装的二进制，并在提供相应设置时支持路径覆盖。Antigravity 也可以在 **Settings > Antigravity** 登录，登录与 `agy` 共用。
+各 CLI 使用自己的认证。Operon 通过登录 shell 发现已安装的二进制，并在提供相应设置时支持路径覆盖。Antigravity 也可以在 **Settings > Agents > Antigravity** 登录，登录与 `agy` 共用。
 
 [终端](terminal)菜单也能启动交互式 CLI。
 

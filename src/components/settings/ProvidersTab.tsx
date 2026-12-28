@@ -7,7 +7,7 @@ import { invalidateProviderQueries, useProviderConfigs } from '@/lib/provider-qu
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Check, Eye, EyeOff, Loader2, RefreshCw, AlertCircle, Plus, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Loader2, RefreshCw, AlertCircle, Plus, Trash2, X } from 'lucide-react'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CUSTOM_PROVIDER_APIS, customProviderId, isCustomProviderApi, type CustomProviderApi, type CustomProviderInfo, type ProviderConfigState } from '@shared/provider-config'
 import { cloudAuthMethod, cloudProvider, isCloudProviderReady } from '@shared/cloud-providers'
@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { FormattedMessage, useIntl } from 'react-intl'
 
 import { useTransientFlag } from '@/hooks/useTransientFlag'
+import { usePageBack } from '@/hooks/useAndroidBackButton'
 import { Input } from '@/components/ui/input'
 import { FIELD_LABEL } from '@/components/ui/form-styles'
 
@@ -486,8 +487,9 @@ function ProviderItem({ provider, state, selected, onClick }: {
           onClick={onClick}
           className={cn(
             'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left transition-all',
+            // Below lg the list is a page of its own: nothing stays open beside it.
             selected
-              ? 'bg-background text-foreground shadow-card ring-1 ring-border/40'
+              ? 'text-muted-foreground max-lg:hover:bg-row-hover lg:bg-background lg:text-foreground lg:shadow-card lg:ring-1 lg:ring-border/40'
               : 'text-muted-foreground hover:bg-row-hover hover:text-foreground'
           )}
         >
@@ -501,6 +503,7 @@ function ProviderItem({ provider, state, selected, onClick }: {
             'h-1.5 w-1.5 rounded-full flex-shrink-0',
             state?.enabled ? 'bg-accent-green' : state?.usable ? 'bg-accent-warm' : 'bg-muted-foreground/20'
           )} />
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 lg:hidden" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8} className="max-w-xs whitespace-normal break-words">
@@ -515,6 +518,10 @@ function ProviderItem({ provider, state, selected, onClick }: {
 // ---------------------------------------------------------------------------
 export function ProvidersTab() {
   const [selectedId, setSelectedId] = useState('anthropic')
+  // Below lg the list and the panel can't sit side by side: show one at a time.
+  const [mobileDetail, setMobileDetail] = useState(false)
+  const previewList = usePageBack(mobileDetail, () => setMobileDetail(false))
+  const detail = mobileDetail && !previewList
   const query = useProviderConfigs()
   const { data } = query
   const configs: Record<string, ProviderConfigState> = data?.configs ?? {}
@@ -547,19 +554,28 @@ export function ProvidersTab() {
     providers[0] ?? customProviders[0]
   const takenIds = new Set(Object.keys(configs))
 
+  function open(id: string) {
+    setSelectedId(id)
+    setMobileDetail(true)
+  }
+
   function handleSaved(createdId?: string) {
     if (createdId) setSelectedId(createdId)
   }
 
   function handleDeleted() {
     setSelectedId(providers[0]?.id ?? 'anthropic')
+    setMobileDetail(false)
   }
 
   return (
     <div className="grid min-h-[520px] gap-4 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6">
 
       {/* Left column */}
-      <div className="flex min-h-0 max-h-72 flex-col self-start overflow-hidden lg:border-r lg:border-border/40 lg:pr-4 lg:max-h-[min(640px,70dvh)]">
+      <div className={cn(
+        "min-h-0 flex-col self-start overflow-hidden lg:flex lg:max-h-[min(640px,70dvh)] lg:border-r lg:border-border/40 lg:pr-4",
+        detail ? "hidden" : "flex",
+      )}>
         <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider px-2 pb-2 shrink-0">
           <FormattedMessage id="settings.providers.heading" defaultMessage="Providers" />
         </p>
@@ -572,18 +588,18 @@ export function ProvidersTab() {
                 provider={p}
                 state={configs[p.id]}
                 selected={p.id === selectedId}
-                onClick={() => setSelectedId(p.id)}
+                onClick={() => open(p.id)}
               />
             ))}
           </div>
 
           <div className="mt-2 space-y-0.5">
             {selectedId === NEW_CUSTOM_ID ? (
-              <ProviderItem provider={draftRow} state={undefined} selected onClick={() => {}} />
+              <ProviderItem provider={draftRow} state={undefined} selected onClick={() => open(NEW_CUSTOM_ID)} />
             ) : (
               <button
                 type="button"
-                onClick={() => { setDraftName(''); setSelectedId(NEW_CUSTOM_ID) }}
+                onClick={() => { setDraftName(''); open(NEW_CUSTOM_ID) }}
                 className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left text-sm text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
               >
                 <span className="flex items-center justify-center w-6 h-6 flex-shrink-0">
@@ -611,7 +627,17 @@ export function ProvidersTab() {
       </div>
 
       {/* Right column */}
-      <div className="min-w-0">
+      <div className={cn("min-w-0 lg:block", detail ? "block" : "hidden")}>
+        {/* The phone shell's own Back already returns to the list. */}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mb-4 h-7 gap-1.5 -ml-2 text-xs text-muted-foreground hover:text-foreground lg:hidden phone:hidden"
+          onClick={() => setMobileDetail(false)}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <FormattedMessage id="settings.tab.providers" defaultMessage="AI Providers" />
+        </Button>
         {selectedProvider && <ProviderPanel
           key={selectedProvider.id}
           provider={selectedProvider}

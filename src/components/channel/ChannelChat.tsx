@@ -30,7 +30,7 @@ import { useNativeShellOverlay } from '@/hooks/useNativeShellOverlay'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { hasNativeComposer } from '@/lib/native-composer'
 import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
-import { MobileHeader } from '@/components/mobile/MobileHeader'
+import { MobileHeader, MobilePageHeader } from '@/components/mobile/MobileHeader'
 import { MemberManageDialog } from './MemberManageDialog'
 
 interface ChannelChatProps {
@@ -489,6 +489,14 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
     { id: 'channel.agentCount', defaultMessage: '{count, plural, one {# bot} other {# bots}}' },
     { count: memberAgents.length },
   ) : undefined
+  const phoneTitle = {
+    title: '#' + channelTitle,
+    subtitle: [botCount, channel?.description].filter(Boolean).join(' · ') || undefined,
+  }
+  const phoneActions = channel ? [{
+    id: 'channel-members', label: membersLabel, symbol: 'AgentStack',
+    icon: <Users />, onClick: () => setMembersOpen(true),
+  }] : []
 
   return (
     <div className="flex h-full min-h-0">
@@ -499,16 +507,10 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
             title: intl.formatMessage({ id: 'channel.thread.title', defaultMessage: 'Thread' }),
             subtitle: '#' + channelTitle,
             onBack: () => setThreadRootId(null),
-          } : {
-            title: '#' + channelTitle,
-            subtitle: [botCount, channel?.description].filter(Boolean).join(' · ') || undefined,
-            onBack,
-          }}
-          actions={channel && !showingThread ? [{
-            id: 'channel-members', label: membersLabel, symbol: 'AgentStack',
-            icon: <Users />, onClick: () => setMembersOpen(true),
-          }] : []}
-        /> : <div className="flex h-10 items-center gap-3 border-b border-border/40 px-3 md:px-5 shrink-0 bg-background">
+          } : { ...phoneTitle, onBack }}
+          actions={showingThread ? [] : phoneActions}
+        /> : isMobile && onBack ? <MobilePageHeader {...phoneTitle} onBack={onBack} actions={phoneActions} />
+        : <div className="flex h-10 items-center gap-3 border-b border-border/40 px-3 md:px-5 shrink-0 bg-background">
           {onBack && (
             <button
               type="button"

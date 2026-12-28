@@ -7,8 +7,9 @@ import { StatusIcon } from "@/components/task/task-meta"
 import { STATUS_MESSAGES } from "@/components/task/task-i18n"
 import { TASK_PILL, TaskBodyField, TaskTitleField } from "@/components/task/writing-fields"
 import { Button } from "@/components/ui/button"
-import { DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { apiOn } from "@/lib/chat-api-context"
 import { coordinatorErrorMessage, invalidateCoordinatorWork, invalidateLogicalProjects, newOperationId } from "@/lib/coordinator-queries"
 import { projectHas } from "@/lib/coordinator-machines"
@@ -111,8 +112,10 @@ export function ProjectTasks({ project, tasks, threads, renderThread, remoteHost
   )
 }
 
+/** The body of the dialog a thread's header opens (`ProjectThread`). */
 export function ThreadTaskForm({ project, item, onClose, remoteHost }: { remoteHost?: string; project: LogicalProject; item: WorkItem; onClose: () => void }) {
   const intl = useIntl()
+  const phone = useIsMobileShell()
   const host = project.coordinatorRef.nodeId
   const local = item.chat.nodeId === host
   const repositories = useProjectStore(s => projectsOn(s, remoteHost)).filter(r => projectHas(project, { kind: "repository", nodeId: host, id: r.id }))
@@ -145,8 +148,8 @@ export function ThreadTaskForm({ project, item, onClose, remoteHost }: { remoteH
   }
 
   return (
-    <DialogContent className="sm:max-w-[460px]" data-testid="thread-task-dialog">
-      <DialogHeader>
+    <>
+      <DialogHeader className="text-left">
         <DialogTitle className={repositories.length ? "text-xs font-medium text-muted-foreground" : undefined}><FormattedMessage id="task.new.title" defaultMessage="New task" /></DialogTitle>
         <DialogDescription>
           {!repositories.length ? <FormattedMessage id="project.tasks.noRepository" defaultMessage="Link a repository on the project host in Context to create a task." />
@@ -155,7 +158,7 @@ export function ThreadTaskForm({ project, item, onClose, remoteHost }: { remoteH
         </DialogDescription>
       </DialogHeader>
       {!!repositories.length && <>
-        <TaskTitleField autoFocus maxLength={250} value={title} aria-label={intl.formatMessage({ id: "project.tasks.title", defaultMessage: "Task title" })}
+        <TaskTitleField autoFocus={!phone} maxLength={250} value={title} aria-label={intl.formatMessage({ id: "project.tasks.title", defaultMessage: "Task title" })}
           onChange={event => setTitle(event.target.value)}
           placeholder={intl.formatMessage({ id: "project.tasks.title", defaultMessage: "Task title" })} />
         <TaskBodyField value={description} maxLength={100000} onChange={event => setDescription(event.target.value)}
@@ -177,6 +180,6 @@ export function ThreadTaskForm({ project, item, onClose, remoteHost }: { remoteH
           <FormattedMessage id="task.new.create" defaultMessage="Create task" />
         </Button>
       </DialogFooter>
-    </DialogContent>
+    </>
   )
 }

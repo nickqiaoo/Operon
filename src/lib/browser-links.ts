@@ -1,5 +1,6 @@
 import type { UIMessage } from 'ai'
 import { createContext } from 'react'
+import { unwrapToolEnvelope } from '@shared/tool-rendering/toolName'
 
 export const ReplyBrowserUrls = createContext<ReadonlySet<string> | undefined>(undefined)
 
@@ -20,9 +21,10 @@ const BROWSER_TOOLS = new Set(['mcp__operon_cua_repl__js', 'mcp__operonrepl__js'
 export function shownBrowserUrls(parts: UIMessage['parts']) {
   let urls: Set<string> | undefined
   for (const part of parts) {
-    if (part.type !== 'dynamic-tool' || part.state !== 'output-available' || !BROWSER_TOOLS.has(part.toolName)) continue
-    const input = part.input
-    if (!input || typeof input !== 'object' || !('code' in input) || typeof input.code !== 'string') continue
+    if (part.type !== 'dynamic-tool' || part.state !== 'output-available') continue
+    if (!part.input || typeof part.input !== 'object') continue
+    const { toolName, input } = unwrapToolEnvelope(part.toolName, part.input as Record<string, unknown>)
+    if (!BROWSER_TOOLS.has(toolName) || typeof input.code !== 'string') continue
     const calls = /cua\.createBrowserTab\(\s*["']iab["']\s*,\s*["']([^"'\s]+)["']\s*,\s*\{\s*visible:\s*true\s*,?\s*\}\s*\)/g
     for (const match of input.code.matchAll(calls)) {
       const url = webUrl(match[1])

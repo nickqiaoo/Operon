@@ -84,6 +84,25 @@ jobs:
             npm test -- packages/computer-use/cua-driver-live.e2e.test.ts
           fi
 
+      - name: Test Computer Use input in real windows
+        shell: bash
+        env:
+          OPERON_HOME: ${{ runner.temp }}/operon-input
+          OPERON_CUA_DRIVER_BIN: ${{ matrix.driver }}
+          OPERON_RUN_COMPUTER_USE_FIXTURE_E2E: '1'
+        run: |
+          # The install above skipped this download.
+          node node_modules/electron/install.js
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends openbox at-spi2-core dbus-x11
+            # Bringing a window to the front takes a window manager, and reading
+            # one an accessibility bus.
+            xvfb-run -a dbus-run-session -- bash -c 'openbox & npm run test:computer-use:e2e'
+          else
+            npm run test:computer-use:e2e
+          fi
+
       - name: Exercise the packaged WSL stdio bridge on Windows
         if: runner.os == 'Windows'
         env:

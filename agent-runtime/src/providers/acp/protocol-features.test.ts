@@ -402,6 +402,22 @@ describe('form elicitations (elicitation/create)', () => {
     })
   })
 
+  it('lists the question once when the agent also reports its question tool', async () => {
+    const { parts } = await elicit(
+      (approvalId, session) => {
+        session.respond(approvalId, { type: 'allow', updatedInput: { answers: { q1: 'New 14' } } })
+      },
+      { questionToolTitle: 'Run ask_question' },
+    )
+    const calls = parts.filter((part) => part.type === 'tool-call')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ toolCallId: 'call_ask', toolName: 'AskUserQuestion' })
+    expect(parts.filter((part) => part.type === 'tool-input-start')).toHaveLength(1)
+    const results = parts.filter((part) => part.type === 'tool-result')
+    expect(results).toHaveLength(1)
+    expect(results[0]).toMatchObject({ toolCallId: 'call_ask', output: { answers: { q1: 'New 14' } } })
+  })
+
   it('maps Cancel to action: cancel', async () => {
     const { parts } = await elicit((approvalId, session) => session.respond(approvalId, { type: 'deny' }))
     expect(textOf(parts)).toBe('elicit:{"action":"cancel"}')

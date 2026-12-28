@@ -10,7 +10,7 @@
 
 A self-contained module that gives a model a persistent `operon_cua_repl` JavaScript
 session, a privileged `globalThis.nodeRepl` surface, and the `cua` API, which drives
-the `cua-driver` daemon to control macOS applications and `packages/browser-use` to
+the `cua-driver` daemon to control desktop applications and `packages/browser-use` to
 control browsers.
 
 > **On the engine.** This package used to ship its own Swift engine
@@ -114,6 +114,42 @@ surfaced.
 Do not hand-write expectations. Run the sky-wire-oracle suite and let it record the traffic
 afresh.
 
+## Windows and Linux
+
+The driver has the same tools everywhere, but these things differ, and
+`computer/cua/` handles them so that the API above it stays one:
+
+- **Input behind other windows.** Many apps take none: a Chromium window drops
+  typing, keys, scrolling and clicks at a point unless it is in front, and most
+  desktop apps are one. The driver refuses such an action before sending anything
+  and recommends `delivery_mode: "foreground"`. `CuaDriverBackend.act` then sends
+  it once more that way: the window comes to the front for the action and the
+  user's window comes back. Not when part of the input may have arrived
+  (`effect: "unverifiable"`), nor when the app runs with more rights than the
+  driver (`background_uipi_blocked`), and never on macOS. A click on an element
+  goes through accessibility and works in the background. So does `setValue`,
+  except on Linux in a field that has no way to write to it, as in Chromium.
+- **Arguments.** Some exist only in the macOS driver (`post_action_wait`,
+  `screenshot_format`), and the others refuse a call that has one they do not
+  know. Check a new argument against all three.
+- **Two faults of the Linux driver** that `CuaDriverBackend` works around. It
+  takes the end of a slow drag for the user's own mouse and keeps the window in
+  front, so a drag is sent in 2 ms steps. And `setValue` in Chromium can, rarely,
+  lose the first letters, so a value that reads back without them is written once
+  more.
+- **Key names.** Each driver has its own, and the Windows one presses the first
+  letter of a name it does not know. `keys.ts` spells every key per platform and
+  refuses the rest.
+- **What the model is told.** `documentation.ts` and `adapters/tool.ts` name the
+  shortcuts and habits of the platform the session runs on.
+
+`npm run test:computer-use:e2e` checks all of this in real windows, on Linux and
+Windows only, and CI runs it on both. On Linux it needs an X display, a window
+manager and a session bus: see `build-desktop.yml`.
+
+`UserInputMonitor` is macOS only, so elsewhere an action does not wait for the
+user to stop using an app.
+
 ## Background control on macOS
 
 The goal is that Computer Use can drive an application while the user keeps
@@ -188,33 +224,21 @@ OPERON_RUN_COMPUTER_USE_ELECTRON_SMOKE=1 \
   npx vitest run packages/computer-use/desktop-electron.e2e.test.ts
 ```
 
-### Controlled end-to-end tests, with no access to real application data
+### Input into real windows, on Windows and Linux
 
-There are separate fixtures for AppKit and for Electron. The tests call the
-public `computer.*` API from the same persistent `operon_cua_repl` a model uses, through
-approval, app policy, the wire, and the Swift accessibility and input engine, and
-verify the outcome against the fixture's own state file. They open no real
-applications and read no user data. The Electron fixture is copied to a temporary
-bundle id at runtime, so it cannot connect to a development build by mistake.
+`desktop-input.e2e.test.ts` starts two windows of a small Electron app
+(`fixtures/electron`): one to operate, and one that stands for the window the user
+is in. It clicks, types, presses keys and pastes into the first through the public
+`computer.*` API and the real driver, and reads what arrived, and where, from the
+files both windows write. The user's window has to have the focus again after every
+action and must not have received any of it.
+
+It takes over the desktop, so it only runs when asked to. CI runs it on both
+platforms after packaging:
 
 ```bash
-npm run test:computer-use:e2e
+OPERON_RUN_COMPUTER_USE_FIXTURE_E2E=1 npm run test:computer-use:e2e
 ```
-
-The suite also asserts the controlled target never became frontmost. All ten
-public `computer.*` capabilities have real passing background cases on both the
-AppKit and Chromium fixtures, with no `it.fails` gaps.
-
-Five cases were once recorded as known gaps and are all resolved:
-
-- Background scroll and Chromium background `press_key`: our own CPS
-  notification tap was active, which made events posted with `CGEventPostToPid`
-  lose their in-window position. Making it passive fixed both.
-- Native AppKit background `press_key`, and `type_text` after a click: a
-  background click does not change AppKit's firstResponder, so focus has to be
-  written through accessibility first.
-- `type_text` after `set_value`: not a defect. `type_text` appends, and the test
-  asserted the wrong thing.
 
 ### Screenshots
 

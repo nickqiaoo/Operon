@@ -7,6 +7,7 @@ import { FormattedMessage, useIntl } from 'react-intl'
 import { codingAgentName } from '@/components/assistant/CodingAgentCard'
 import { ProviderIcon } from '@/components/icons/ProviderLabel'
 import { Button } from '@/components/ui/button'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   Select,
   SelectContent,
@@ -366,20 +367,15 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
       {!controls && (
       <div className="h-12 flex items-center shrink-0 bg-background">
         <div className="h-full min-w-0 flex-1 flex items-center gap-2 pl-[var(--rail-page-gutter,1rem)] pr-4 overflow-x-auto [&>*]:shrink-0">
-          <div className="flex items-center rounded-lg bg-muted/25 p-0.5">
-            <ToolbarToggle
-              active={view === 'list'}
-              onClick={() => setView('list')}
-              icon={<ListIcon className="w-3.5 h-3.5" />}
-              label={intl.formatMessage({ id: 'task.toolbar.list', defaultMessage: 'List' })}
-            />
-            <ToolbarToggle
-              active={view === 'board'}
-              onClick={() => setView('board')}
-              icon={<LayoutGrid className="w-3.5 h-3.5" />}
-              label={intl.formatMessage({ id: 'task.toolbar.board', defaultMessage: 'Board' })}
-            />
-          </div>
+          <SegmentedControl
+            aria-label={intl.formatMessage({ id: 'task.toolbar.view', defaultMessage: 'View' })}
+            value={view}
+            onValueChange={setView}
+            options={[
+              { value: 'list', icon: ListIcon, label: intl.formatMessage({ id: 'task.toolbar.list', defaultMessage: 'List' }) },
+              { value: 'board', icon: LayoutGrid, label: intl.formatMessage({ id: 'task.toolbar.board', defaultMessage: 'Board' }) },
+            ]}
+          />
 
           <GroupBySelect value={groupBy} onChange={setGroupBy} />
 
@@ -505,31 +501,6 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
     </div>
     </TaskScopeContext.Provider>
   </>
-}
-
-function ToolbarToggle({
-  active,
-  onClick,
-  icon,
-  label,
-}: {
-  active: boolean
-  onClick: () => void
-  icon: React.ReactNode
-  label: string
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors',
-        active ? 'bg-popover text-foreground shadow-tab' : 'text-muted-foreground hover:text-foreground hover:bg-row-hover',
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  )
 }
 
 function GroupBySelect({ value, onChange }: { value: GroupBy; onChange: (v: GroupBy) => void }) {

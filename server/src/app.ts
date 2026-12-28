@@ -280,13 +280,15 @@ export async function createApp(deps: AppDeps) {
   initMachinePairing({
     // Another machine can now reach this one (if it serves others), so, like a
     // new phone, it is something to look at in the inbox.
-    onPaired: (peer) => {
+    onPaired: (peer, addedServer) => {
+      // A server is added to be used from here; that is no reason to let it in here.
+      if (!addedServer) delegationHost.acceptAfterPairing()
       notify(deps.storage, {
         kind: 'device_paired',
         severity: 'action',
         sourceKey: `machine:${peer.nodeId}`,
         title: 'Machine paired',
-        body: `${peer.label || 'Another machine'} is now paired with this machine. Fingerprint ${peer.fingerprint}. Revoke it in Settings → Remote if this was not you.`,
+        body: `${peer.label || 'Another machine'} is now paired with this machine${delegationHost.accepting() ? ' and can open it' : ''}. Fingerprint ${peer.fingerprint}. Revoke it in Settings → Remote if this was not you.`,
       })
     },
   })

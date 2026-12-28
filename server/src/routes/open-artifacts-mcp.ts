@@ -16,6 +16,7 @@ import type { OpenArtifactsHostFrame, OpenArtifactsHostResult } from '../../../s
 import { serveMcpOverHono } from './mcp-http.js'
 import {
   answerOpenArtifactsAction,
+  openArtifactsViews,
   pendingOpenArtifactsActions,
   subscribeOpenArtifactsActions,
 } from '../services/open-artifacts/host-actions.js'
@@ -27,26 +28,24 @@ import {
   OPERON_SESSION_SCOPED,
   SEARCH_TOOL,
   UpstreamOpenArtifactsMcp,
-  callerSession,
-  draftSessionName,
+  callerChatId,
   enhanceResourceReadResult,
   enhanceResourcesListResult,
   enhanceToolsListResult,
   extractMentionItems,
-  withCallerSession,
+  withCaller,
 } from '../services/open-artifacts/upstream-mcp.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
+const localeSchema = z.object({ locale: z.string().min(1).max(35) })
+
 const hostActionResultSchema = z.discriminatedUnion('ok', [
   z.object({
     ok: z.literal(true),
-    status: z.enum(['delivered', 'drafted', 'failed']).optional(),
+    status: z.enum(['delivered', 'drafted']).optional(),
     opened: z.boolean().optional(),
-    chatId: z.number().int().positive().optional(),
-    draftSession: z.string().min(1).optional(),
-    workspace: z.string().min(1).optional(),
   }),
   z.object({
     ok: z.literal(false),
@@ -56,7 +55,7 @@ const hostActionResultSchema = z.discriminatedUnion('ok', [
 
 export interface OpenArtifactsMcpDeps {
   upstream: Pick<UpstreamOpenArtifactsMcp, 'request' | 'ensureStarted' | 'instructions'>
-  harness: Pick<OpenArtifactsHarness, 'bindArtifact' | 'ensureSession' | 'ensureConnected'>
+  harness: Pick<OpenArtifactsHarness, 'session' | 'bindArtifact' | 'ensureConnected' | 'noteToolCall' | 'workspaceFor'>
 }
 
 function jsonToolResult(data: Record<string, unknown>): CallToolResult {
@@ -102,8 +101,7 @@ export function openArtifactsMcpServer({ upstream, harness }: OpenArtifactsMcpDe
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const toolName = params.name
     const toolArgs = isRecord(params.arguments) ? params.arguments : {}
-    const realSession = callerSession(params._meta)
-    const session = realSession ?? draftSessionName(toolArgs.draftSession)
+    const chatId = callerChatId(params._meta)
 
     if (toolName === SEARCH_TOOL) {
       const listResult = await upstream.request('tools/call', {
@@ -116,26 +114,30 @@ export function openArtifactsMcpServer({ upstream, harness }: OpenArtifactsMcpDe
 
     if (toolName === BIND_TOOL) {
       const url = typeof toolArgs.url === 'string' ? toolArgs.url : ''
-      const fromDraftSession = realSession ? draftSessionName(toolArgs.fromDraftSession) : undefined
-      const data = await harness.bindArtifact(url, session, { fromDraftSession })
-      return jsonToolResult(data as unknown as Record<string, unknown>)
+      const result = await harness.bindArtifact(url, {
+        chatId,
+        panel: toolArgs.panel === true,
+        ...(typeof toolArgs.locale === 'string' ? { locale: toolArgs.locale } : {}),
+      })
+      return jsonToolResult({ ...result })
     }
 
-    if (realSession) {
-      void harness.ensureSession(realSession)
-    } else {
-      void harness.ensureConnected()
+    void harness.ensureConnected()
+    const note = harness.noteToolCall(chatId, toolArgs)
+    try {
+      const result = (await upstream.request(
+        'tools/call',
+        withCaller(
+          { name: toolName, arguments: toolArgs, ...(isRecord(params._meta) ? { _meta: params._meta } : {}) },
+          { session: harness.session, workspace: harness.workspaceFor(chatId) },
+        ),
+      )) as CallToolResult
+      note.done(result)
+      return result
+    } catch (error) {
+      note.done()
+      throw error
     }
-
-    const forwarded = withCallerSession(
-      {
-        name: toolName,
-        arguments: toolArgs,
-        ...(isRecord(params._meta) ? { _meta: params._meta } : {}),
-      },
-      realSession,
-    )
-    return (await upstream.request('tools/call', forwarded)) as CallToolResult
   })
 
   return server
@@ -163,7 +165,7 @@ export function openArtifactsMcpRoutes(deps: OpenArtifactsMcpDeps) {
   return router
 }
 
-export function openArtifactsHostRoutes(deps?: Pick<OpenArtifactsMcpDeps, 'harness'>) {
+export function openArtifactsHostRoutes(deps?: { harness: Pick<OpenArtifactsHarness, 'windowConnected' | 'setLocale'> }) {
   const router = new Hono()
   router.get('/actions/stream', (c) =>
     streamSSE(c, async (stream) => {
@@ -172,14 +174,16 @@ export function openArtifactsHostRoutes(deps?: Pick<OpenArtifactsMcpDeps, 'harne
         finish = resolve
       })
       stream.onAbort(finish)
-      const sync: OpenArtifactsHostFrame = { type: 'sync', actions: pendingOpenArtifactsActions() }
+      const sync: OpenArtifactsHostFrame = {
+        type: 'sync',
+        actions: pendingOpenArtifactsActions(),
+        views: openArtifactsViews(),
+      }
       await stream.writeSSE({ data: JSON.stringify(sync) }).catch(finish)
       const off = subscribeOpenArtifactsActions((frame) => {
         void stream.writeSSE({ data: JSON.stringify(frame) }).catch(finish)
       })
-      if (deps) {
-        void deps.harness.ensureConnected()
-      }
+      deps?.harness.windowConnected()
       try {
         await closed
       } finally {
@@ -187,6 +191,12 @@ export function openArtifactsHostRoutes(deps?: Pick<OpenArtifactsMcpDeps, 'harne
       }
     }),
   )
+  router.post('/locale', async (c) => {
+    const parsed = localeSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'Invalid locale' }, 400)
+    deps?.harness.setLocale(parsed.data.locale)
+    return c.json({ ok: true })
+  })
   router.post('/actions/:id', async (c) => {
     const parsed = hostActionResultSchema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: 'Invalid Open Artifacts action answer' }, 400)

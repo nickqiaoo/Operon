@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot } from "react-dom/client"
+import { IntlProvider } from "react-intl"
 import { expect, it, vi } from "vitest"
 import { dispatchBack } from "@/hooks/useAndroidBackButton"
 import { MobileDiffBrowser } from "./MobileDiffBrowser"
@@ -20,13 +21,15 @@ it("uses the floating file header for a full-page diff and restores the list on 
   }
   const files = [{ path: "agent-runtime/package.json", status: "M" }, { path: "README.md", status: "A" }]
   const render = (native: boolean) => act(async () => root.render(
-    <MobileHeaderContext value={{ ...shell, native }}>
-      <MobileDiffBrowser
-        title="Changes" emptyTitle="No changes" files={files}
-        renderHeader={actions => <MobileHeader title="Changes" actions={actions} />}
-        onRefresh={vi.fn()} loadDiff={async () => "@@ -1 +1 @@\n-before\n+after"}
-      />
-    </MobileHeaderContext>,
+    <IntlProvider locale="en">
+      <MobileHeaderContext value={{ ...shell, native }}>
+        <MobileDiffBrowser
+          title="Changes" emptyTitle="No changes" files={files}
+          renderHeader={actions => <MobileHeader title="Changes" actions={actions} />}
+          onRefresh={vi.fn()} loadDiff={async () => "@@ -1 +1 @@\n-before\n+after"}
+        />
+      </MobileHeaderContext>
+    </IntlProvider>,
   ))
   const open = (path: string) => act(async () => {
     Array.from(host.querySelectorAll("button")).find(button => button.textContent?.includes(path))!.click()
@@ -48,7 +51,9 @@ it("uses the floating file header for a full-page diff and restores the list on 
     await render(false)
     await open(files[0].path)
     expect(host.querySelector('[aria-label="Back"]')).toBeTruthy()
-    expect(host.textContent).toContain(files[0].path)
+    // Without a native bar the page draws the same title: the name, its folder below.
+    expect(host.querySelector("h1")?.textContent).toBe("package.json")
+    expect(host.querySelector("header")?.textContent).toContain("agent-runtime/")
   } finally {
     await act(async () => root.unmount())
   }

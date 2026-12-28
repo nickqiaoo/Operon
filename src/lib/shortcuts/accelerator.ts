@@ -200,6 +200,11 @@ export function formatAccelerator(accelerator: string): string {
   return parts.join("+")
 }
 
+/** The key that sends or saves what is being written. Not rebindable. */
+export function submitKeyLabel(): string {
+  return isMacPlatform() ? "⌘↵" : "Ctrl+↵"
+}
+
 const MODIFIER_CODES = new Set([
   "ShiftLeft", "ShiftRight",
   "ControlLeft", "ControlRight",

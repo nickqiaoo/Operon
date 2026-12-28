@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { Monitor } from "lucide-react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
+import { DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { LOCAL_NODE, nodeIdOf, nodeKeyOf } from "@/lib/chat-ref"
 import { ChatApiProvider } from "@/lib/chat-api-context"
@@ -73,18 +74,18 @@ export function CreateOnMachine({ initial, onClose, children }: {
   // Keep the form and destination even when a refresh reports disconnection.
   if (chosen) return children(nodeIdOf(chosen), selected?.label ?? chosen.slice(0, 8))
   if (!discovering && machines.length === 1 && machines[0].online) choose(nodeKeyOf(machines[0].nodeId))
-  return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-    <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
+  return (
+    <ResponsiveDialog open onClose={onClose} closeButton className="sm:max-w-sm">
       <DialogTitle><FormattedMessage id="schedule.chooseMachine" defaultMessage="Choose a machine" /></DialogTitle>
       <div className="space-y-1">
         {discovering ? <FormattedMessage id="common.loading" defaultMessage="Loading…" /> : machines.map(m => <button type="button" key={nodeKeyOf(m.nodeId)}
-          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-row-hover disabled:opacity-50"
+          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-row-hover disabled:opacity-50 phone:py-3 phone:text-base"
           disabled={!m.online} onClick={() => choose(nodeKeyOf(m.nodeId))}>
           <Monitor className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">{m.label}</span>
           {!m.online && <FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" />}
         </button>)}
       </div>
-    </DialogContent>
-  </Dialog>
+    </ResponsiveDialog>
+  )
 }

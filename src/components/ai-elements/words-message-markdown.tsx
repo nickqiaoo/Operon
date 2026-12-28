@@ -15,6 +15,7 @@ import { GithubIcon } from "@/components/icons/GithubIcon";
 import { LinearIcon } from "@/components/icons/LinearIcon";
 import { GithubLinkChip } from "./github-link-chip";
 import { MARKDOWN_INLINE_HTML, prepareMarkdownHtml } from "@/lib/markdown-html";
+import { locateMarkdownLine } from "@/lib/markdown-line-target";
 import { prepareVisualizations } from "@/lib/visualize";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
 import type { RichMarkdownProps } from "./rich-markdown";
@@ -207,7 +208,7 @@ const Words = memo(Markdown);
 const LONG_MARKDOWN_CHARS = 4096;
 
 export default function WordsMessageMarkdown({
-  children, className, uiBlocks = false, uiPrograms, citations = false, headingIds = false, onLocalLink, onHeadingsReady,
+  children, className, uiBlocks = false, uiPrograms, citations = false, headingIds = false, onLocalLink, onContentReady,
   breaks = false, codeControls: showControls = true, githubLinks = false, chatLinks = false, mentions, ...stream
 }: RichMarkdownProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -274,10 +275,10 @@ export default function WordsMessageMarkdown({
     }
   }, [source, headingIds, components, uiBlocks, showControls, stream.isAnimating, stream.mode, stream.parseIncompleteMarkdown]);
 
-  // This renderer is lazy. Only reveal a requested section once its ids exist.
+  // This renderer is lazy. Only reveal a requested place once it is on the page.
   useEffect(() => {
-    onHeadingsReady?.();
-  }, [source, onHeadingsReady]);
+    onContentReady?.((line) => root.current && locateMarkdownLine(root.current, children, line));
+  }, [children, source, onContentReady]);
 
   let uiOrdinal = 0;
   return (

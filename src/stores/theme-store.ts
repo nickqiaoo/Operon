@@ -2,9 +2,11 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import {
   getThemeById,
+  applyCustomUITheme,
   applyUIThemeColors,
   clearUIThemeColors,
 } from "@/lib/ui-themes"
+import { presetSeed, sameSeed, type ThemeMode, type ThemeSeed } from "@/lib/theme-derive"
 
 type Theme = "light" | "dark" | "system"
 
@@ -14,9 +16,12 @@ interface ThemeStore {
   lightUITheme: string
   /** Selected UI preset for dark mode (theme id) */
   darkUITheme: string
+  /** The user's own colors on top of each preset; null = the preset as written. */
+  lightCustom: ThemeSeed | null
+  darkCustom: ThemeSeed | null
   setTheme: (theme: Theme) => void
-  setLightUITheme: (id: string) => void
-  setDarkUITheme: (id: string) => void
+  /** Pick a preset, or change its colors by passing a seed. */
+  setUITheme: (mode: ThemeMode, id: string, seed?: ThemeSeed) => void
 }
 
 export const useThemeStore = create<ThemeStore>()(
@@ -25,9 +30,17 @@ export const useThemeStore = create<ThemeStore>()(
       theme: "system",
       lightUITheme: "default-light",
       darkUITheme: "default-dark",
+      lightCustom: null,
+      darkCustom: null,
       setTheme: (theme) => set({ theme }),
-      setLightUITheme: (lightUITheme) => set({ lightUITheme }),
-      setDarkUITheme: (darkUITheme) => set({ darkUITheme }),
+      setUITheme: (mode, id, seed) => {
+        const preset = getThemeById(id)
+        // Colors set back to the preset's own are the preset again.
+        const custom = seed && preset && !sameSeed(seed, presetSeed(preset.colors)) ? seed : null
+        set(mode === "dark"
+          ? { darkUITheme: id, darkCustom: custom }
+          : { lightUITheme: id, lightCustom: custom })
+      },
     }),
     {
       name: "operon-theme",
@@ -62,10 +75,13 @@ export function applyTheme(theme: Theme) {
   // Apply the matching UI theme preset
   const store = useThemeStore.getState()
   const presetId = mode === "dark" ? store.darkUITheme : store.lightUITheme
+  const custom = mode === "dark" ? store.darkCustom : store.lightCustom
   const defaultId = mode === "dark" ? "default-dark" : "default-light"
   const preset = getThemeById(presetId)
 
-  if (preset && presetId !== defaultId) {
+  if (preset && custom) {
+    applyCustomUITheme(preset, custom)
+  } else if (preset && presetId !== defaultId) {
     applyUIThemeColors(preset)
   } else {
     // Default → clear overrides, let CSS handle it

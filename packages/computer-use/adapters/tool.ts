@@ -26,8 +26,8 @@ export const ALL_NODE_REPL_SURFACES: readonly NodeReplSurface[] = [
   "chrome",
 ];
 
-const BASE_DESCRIPTION =
-  "Control native apps and browsers on the user's Mac by reading and operating their UI, in Operon's " +
+const baseDescription = (mac: boolean) =>
+  `Control native apps and browsers on the user's ${mac ? "Mac" : "computer"} by reading and operating their UI, in Operon's ` +
   "persistent `operon_cua_repl` JavaScript session (`mcp__operon_cua_repl__js`). Prefer a purpose-built skill, " +
   "connector, API or CLI when one can do the task. Top-level `await` works, and variables declared at " +
   "the top level keep their values between calls. Use `mcp__operon_cua_repl__js_reset` to start over.";
@@ -65,9 +65,9 @@ const OUTPUT_DESCRIPTION =
  * to advertise app control that did not exist in it, and the model would burn a
  * turn discovering that.
  */
-const SURFACE_DESCRIPTIONS: Record<NodeReplSurface, string> = {
+const surfaceDescriptions = (mac: boolean): Record<NodeReplSurface, string> => ({
   computer:
-    "To use a Mac app, get it by name, bundle id or path:\n\n" +
+    `To use a ${mac ? "Mac app, get it by name, bundle id or path" : "desktop app, get it by name, id or path"}:\n\n` +
     "```js\nlet app = await cua.getApp(\"Example App\");\n```",
   browser:
     "To open a URL in Operon's in-app browser (id `\"iab\"`; for localhost and pages that need no login). " +
@@ -77,7 +77,7 @@ const SURFACE_DESCRIPTIONS: Record<NodeReplSurface, string> = {
     "To open a URL in the user's own Chrome (id `\"extension\"`; their real logins, tabs and history). " +
     "Pass a short `sessionName` that starts with an emoji when starting a task:\n\n" +
     "```js\nlet tab = await cua.createBrowserTab(\"extension\", url, { sessionName: \"🔎 Task\" });\n```",
-};
+});
 
 const BROWSER_COMMON =
   "For a tab that is already open, by id or exact URL: `await cua.getTab(tabId, { browser })` or " +
@@ -99,7 +99,9 @@ const SURFACE_DISABLED: Record<NodeReplSurface, string> = {
  */
 export function buildNodeReplToolDescription(
   surfaces: readonly NodeReplSurface[] = ALL_NODE_REPL_SURFACES,
+  platform: NodeJS.Platform = process.platform,
 ): string {
+  const mac = platform === "darwin";
   const enabled = new Set(surfaces);
   if (enabled.size === 0) {
     // Nothing to drive. Say so once rather than listing three absences: this
@@ -110,8 +112,9 @@ export function buildNodeReplToolDescription(
       "Use `nodeRepl.write(value)` for text output and `await nodeRepl.emitImage(image)` for images.",
     ].join("\n\n");
   }
+  const descriptions = surfaceDescriptions(mac);
   const lines = ALL_NODE_REPL_SURFACES.map((surface) =>
-    enabled.has(surface) ? SURFACE_DESCRIPTIONS[surface] : SURFACE_DISABLED[surface],
+    enabled.has(surface) ? descriptions[surface] : SURFACE_DISABLED[surface],
   );
   if (enabled.has("browser") || enabled.has("chrome")) {
     const backend = enabled.has("browser") ? "iab" : "extension";
@@ -122,7 +125,7 @@ export function buildNodeReplToolDescription(
       "Reuse the user's selected browser and account. Writes preview by default. " +
       "Only execute: true requests one-time user confirmation. Stop on denial or uncertain results.");
   }
-  return [BASE_DESCRIPTION, FIRST_CALL_DESCRIPTION, ...lines, OUTPUT_DESCRIPTION].join("\n\n");
+  return [baseDescription(mac), FIRST_CALL_DESCRIPTION, ...lines, OUTPUT_DESCRIPTION].join("\n\n");
 }
 
 export const JS_RESET_TOOL_DESCRIPTION =

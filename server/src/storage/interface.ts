@@ -262,9 +262,10 @@ export interface TurnFileChangeRecord {
   after: TurnFileState | null
   /**
    * Why the change may not be this chat's: another chat's command was running
-   * at the same time, or only a background process was.
+   * at the same time, or only a background process was. `likely-*` are the
+   * first, when the file's name in the commands suggests whose it is.
    */
-  doubt?: 'concurrent' | 'background'
+  doubt?: 'concurrent' | 'likely-own' | 'likely-other' | 'background'
   /** `rewind` is what undoing or redoing wrote, as opposed to the agent. */
   source: 'tool' | 'rewind'
 }
