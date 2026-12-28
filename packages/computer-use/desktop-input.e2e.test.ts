@@ -309,15 +309,17 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     const field = await element("Fixture Search");
     await screenshot();
     await computer.setWindowFrame({ app: usersApp, x: 0, y: 0, width: 1000, height: 710 });
-    const clicks = target.state!.coordinateCount;
-    const offset = target.state!.scrollOffsetY;
-
-    await computer.click({ app, ...middle("fixture-coordinate") });
-    await soon(() => target.state?.coordinateCount, clicks + 1);
-    await computer.scroll({ app, direction: offset > 0 ? "up" : "down", ...middle("fixture-scroll") });
-    await soon(() => target.state?.scrollOffsetY !== offset, true);
-    await soon(() => user.state?.windowFocused, true);
+    // Several times: scrolling that is lost to bad timing is not lost every time.
+    for (let round = 0; round < 6; round += 1) {
+      const clicks = target.state!.coordinateCount;
+      const down = target.state!.scrollOffsetY === 0;
+      await computer.click({ app, ...middle("fixture-coordinate") });
+      await soon(() => target.state?.coordinateCount, clicks + 1);
+      await computer.scroll({ app, direction: down ? "down" : "up", ...middle("fixture-scroll") });
+      await soon(() => (target.state?.scrollOffsetY ?? 0) > 0, down);
+      await soon(() => user.state?.windowFocused, true);
+    }
     await computer.setValue({ app, elementIndex: field, value: "from behind" });
     await soon(() => target.state?.searchValue, "from behind");
-  }, 30_000);
+  }, 60_000);
 });

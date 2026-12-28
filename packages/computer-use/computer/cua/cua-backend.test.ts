@@ -741,6 +741,25 @@ describe("CuaDriverBackend on Windows and Linux", () => {
     expect(steps("scroll")).toEqual(expected);
   });
 
+  it("keeps the window in front on Windows until its page has scrolled", async () => {
+    let inFront = 9;
+    let handled: Promise<number> | undefined;
+    const { backend } = backendWith((name, args) => {
+      if (name === "list_windows") {
+        return { windows: [[42, 7], [43, 9]].map(([pid, window_id]) =>
+          ({ ...WINDOWS.windows[0]!, pid, window_id, bounds: { x: 0, y: 0, width: 900, height: 900 }, z_index: window_id === inFront ? 1 : 0 }))
+          .filter((w) => args.pid == null || w.pid === args.pid) };
+      }
+      if (name === "bring_to_front") inFront = Number(args.window_id);
+      // The driver answers at once; the page gets to it later.
+      if (name === "scroll") handled = new Promise((resolve) => setTimeout(() => resolve(inFront), 50));
+      return withSnapshot(name);
+    }, undefined, { platform: "win32" });
+    await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });
+    expect(await handled).toBe(7);
+    expect(inFront).toBe(9);
+  });
+
   it("raises the window itself before it lets the Windows driver scroll in front", async () => {
     const { backend, steps } = behind([500, 0, 900, 900], chromium);
     await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });

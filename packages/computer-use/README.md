@@ -135,8 +135,11 @@ reaches a window is in `computer/cua/platforms/`, one file for each system;
   all of it, the driver refuses to scroll or to set a value (`background_occluded`).
   `windows.ts` brings the window to the front, acts, and gives the user's window
   back. It does so by way of the user's window: a window that was clicked while all
-  covered still takes itself for hidden the first time it is in front. `delivery_mode: "foreground"` alone will not do: with it the
-  driver scrolls whatever window is at that place.
+  covered still takes itself for hidden the first time it is in front. And it waits
+  a moment before giving the window back, because the driver only posts the input:
+  a page that is covered again before it got to it drops scrolling.
+  `delivery_mode: "foreground"` alone will not do: with it the driver scrolls
+  whatever window is at that place.
 - **Double clicks, right clicks and drags on Windows** always go with
   `delivery_mode: "foreground"`. From behind, the driver does them with a simulated
   pen or finger. After the pen a Chromium window loses every click sent to it from

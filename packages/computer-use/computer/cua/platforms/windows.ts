@@ -5,6 +5,13 @@ import {
   type CallDriver, type CuaPlatform, type CuaWindow, type ToolArgs,
 } from "./platform.ts";
 
+/**
+ * The driver only posts its input. When the user's window covers a Chromium
+ * window again before the page got to it, scrolling is lost: about one in three
+ * without a wait, and none in 112 with 50 ms, on a busy machine too.
+ */
+const HANDLED_MS = 150;
+
 export const windows: CuaPlatform = {
   name: "win32",
   screenshotArgs: {},
@@ -21,7 +28,9 @@ export const windows: CuaPlatform = {
         await bringToFront(call, users);
         await bringToFront(call, args);
       }
-      return await send();
+      const result = await send();
+      if (users != null) await new Promise((resolve) => setTimeout(resolve, HANDLED_MS));
+      return result;
     });
     if (action === "scroll") return await scroll(call, args, raised);
     try {
