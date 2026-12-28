@@ -112,6 +112,8 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
   let user: FixtureWindow;
   let computer: typeof import("./computer/index.ts").computer;
   let app: string;
+  let usersApp: string;
+  let usersKeys = 0;
 
   /** Wait for a window to report something. */
   const soon = <T>(read: () => T, expected: T, timeout = 8_000) =>
@@ -126,6 +128,18 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
   const focus = async (name: string, id: string) => {
     await computer.click({ app, elementIndex: await element(name) });
     await soon(() => target.state?.focusedId, id);
+  };
+
+  /**
+   * Windows keeps an app that was clicked from coming to the front only while the
+   * last input went to the user's window, and was not minutes ago. On a CI machine
+   * there is no user, so the test has to be one.
+   */
+  const userPressesKey = async () => {
+    if (process.platform !== "win32") return;
+    await computer.pressKey({ app: usersApp, key: "F8" });
+    usersKeys += 1;
+    await soon(() => user.state?.keyDownCount, usersKeys);
   };
 
   /** The middle of an element, in pixels of the window's screenshot. */
@@ -153,10 +167,12 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     user = new FixtureWindow("Operon User Window", directory, ["--in-front"]);
     await soon(() => user.state?.windowFocused, true, 30_000);
 
-    const listed = (await engine.backend.listApps())
-      .find((candidate) => candidate.bundleIdentifier?.startsWith(`process:${target.state!.pid}:`));
-    expect(listed, "the target among the running apps").toBeDefined();
-    app = listed!.bundleIdentifier!;
+    const listed = await engine.backend.listApps();
+    [app, usersApp] = [target, user].map((window) => {
+      const found = listed.find((candidate) => candidate.bundleIdentifier?.startsWith(`process:${window.state!.pid}:`));
+      expect(found, `${window.title} among the running apps`).toBeDefined();
+      return found!.bundleIdentifier!;
+    }) as [string, string];
     // Chromium builds the tree of a page only once something asks for it.
     await vi.waitFor(() => element("Fixture Search"), { timeout: 15_000, interval: 200 });
   }, 90_000);
@@ -171,7 +187,10 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
 
   // CI is the only Windows machine these run on, so a failure has to say what
   // the windows saw and what they printed.
-  beforeEach(({ onTestFailed }) => {
+  beforeEach(async ({ onTestFailed }) => {
+    // A test that left the user's window behind fails alone, not with the rest.
+    if (!user.state?.windowFocused) await computer.bringToFront({ app: usersApp });
+    await userPressesKey();
     onTestFailed(() => {
       for (const window of [target, user]) {
         console.error(`${window.title}: ${JSON.stringify(window.state)}\n${window.output}`);
@@ -183,7 +202,7 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
   // nothing of it went to their window.
   afterEach(async () => {
     await soon(() => user.state?.windowFocused, true);
-    expect(user.state).toMatchObject({ keyDownCount: 0, inputValue: "", incrementCount: 0 });
+    expect(user.state).toMatchObject({ keyDownCount: usersKeys, inputValue: "", incrementCount: 0, scrollOffsetY: 0 });
   });
 
   it("presses a button by its element", async () => {
@@ -203,8 +222,26 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     await soon(() => target.state?.coordinateCount, 1);
     await computer.click({ app, ...point, key: "shift" });
     await soon(() => target.state?.coordinateShiftCount, 1);
+    // Two clicks in a row at one point are a double click to the page.
+    const before = target.state!.coordinateDoubleCount;
+    await new Promise((resolve) => setTimeout(resolve, 600));
     await computer.click({ app, ...point, clickCount: 2 });
-    await soon(() => target.state?.coordinateDoubleCount, 1);
+    await soon(() => target.state?.coordinateDoubleCount, before + 1);
+  }, 30_000);
+
+  // At a point the user's window leaves visible, which is where the Windows driver
+  // would use a pen.
+  it("still takes clicks after a double and a right click", async () => {
+    await screenshot();
+    const point = middle("fixture-increment");
+    const before = target.state!.incrementCount;
+    await computer.click({ app, ...point, clickCount: 2 });
+    await soon(() => target.state?.incrementCount, before + 2);
+    await computer.click({ app, ...point, mouseButton: "right" });
+    await soon(() => user.state?.windowFocused, true);
+    await userPressesKey();
+    await computer.click({ app, ...point });
+    await soon(() => target.state?.incrementCount, before + 3);
   }, 30_000);
 
   it("clicks a point of a screenshot at the window's own resolution", async () => {
@@ -264,5 +301,23 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     await computer.paste({ app, text: "one\ntwo" });
     await soon(() => target.state?.selectableValue, "one\ntwo");
     expect((await engine.backend!.clipboardRead({ includeText: true })).text).toBe("theirs");
+  }, 30_000);
+
+  // Last, because the user's window stays that large. Elsewhere the driver acts in
+  // front anyway.
+  it.runIf(process.platform === "win32")("acts on a window that the user's hides completely", async () => {
+    const field = await element("Fixture Search");
+    await screenshot();
+    await computer.setWindowFrame({ app: usersApp, x: 0, y: 0, width: 1000, height: 710 });
+    const clicks = target.state!.coordinateCount;
+    const offset = target.state!.scrollOffsetY;
+
+    await computer.click({ app, ...middle("fixture-coordinate") });
+    await soon(() => target.state?.coordinateCount, clicks + 1);
+    await computer.scroll({ app, direction: offset > 0 ? "up" : "down", ...middle("fixture-scroll") });
+    await soon(() => target.state?.scrollOffsetY !== offset, true);
+    await soon(() => user.state?.windowFocused, true);
+    await computer.setValue({ app, elementIndex: field, value: "from behind" });
+    await soon(() => target.state?.searchValue, "from behind");
   }, 30_000);
 });

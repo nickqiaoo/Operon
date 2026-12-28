@@ -53,8 +53,10 @@ app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: 760,
     height: 680,
-    x: 980,
-    y: 150,
+    // All of it on the 1024x768 screen of a CI machine: input at a point off the
+    // screen goes nowhere. The one in front leaves a strip of the other visible.
+    x: process.argv.includes("--in-front") ? 240 : 40,
+    y: 20,
     show: false,
     // A point in the page is then the same point in a screenshot of the window.
     frame: false,

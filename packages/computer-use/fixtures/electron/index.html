@@ -122,6 +122,9 @@
       });
       byId("fixture-coordinate").addEventListener("dblclick", () => { state.coordinateDoubleCount += 1; snapshot(); });
       document.addEventListener("keydown", (event) => {
+        // The Windows driver sends a key that means nothing after its own, to see
+        // when they have been read.
+        if (event.key === "Unidentified") return;
         state.keyDownCount += 1;
         state.lastKey = event.key;
         // By the physical key: a modifier can change what a key types.
