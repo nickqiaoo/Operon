@@ -41,6 +41,7 @@
 - Stopping a reply while Antigravity, Grok, Kimi, Cursor or Copilot is still starting now really stops it, so your next message no longer fails with "turn is already in progress".
 - Diagrams and other plugin apps now appear in Antigravity conversations, including large ones.
 - A question from Antigravity no longer shows up twice in the conversation.
+- Computer Use on Windows and Linux now clicks, drags, scrolls and types reliably in apps behind your window, and gives your window back afterwards.
 - Settings stay usable on this computer while its Broker connection is down.
 - A plugin editor no longer shows an error or misses outside changes when its folder contains a socket.
 - Opening a deleted file that belongs to a plugin now says the file is missing instead of showing the plugin's home page.

@@ -700,12 +700,68 @@ describe("CuaDriverBackend on Windows and Linux", () => {
     if (times > 0) expect(raised[0]).toMatchObject({ pid: 43, window_id: 9 });
   });
 
+  it.each([
+    ["win32", { clickCount: 2 }, "foreground"],
+    ["win32", { mouseButton: "right" }, "foreground"],
+    ["win32", {}, undefined],
+    ["darwin", { clickCount: 2 }, undefined],
+  ] as const)("clicks on %s with %o in front only where a pen would do it", async (platform, how, mode) => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", elementIndex: 1, ...how });
+    await backend.click({ app: "Calculator", x: 1, y: 1, ...how });
+    expect(calls.filter((c) => c.name === "click").map((c) => c.args.delivery_mode)).toEqual([mode, mode]);
+  });
+
+  /** The app's window at 100,100 (400 x 300), and one of the user's in front of it. */
+  const behind = (at: [x: number, y: number, width: number, height: number], reply: (name: string, args: Record<string, unknown>) => unknown) => {
+    let front = 9;
+    const window = (pid: number, window_id: number, [x, y, width, height]: typeof at) =>
+      ({ ...WINDOWS.windows[0]!, pid, window_id, bounds: { x, y, width, height }, z_index: window_id === front ? 1 : 0 });
+    const { backend, calls } = backendWith((name, args) => {
+      if (name === "list_windows") {
+        return { windows: [window(42, 7, [100, 100, 400, 300]), window(43, 9, at)].filter((w) => args.pid == null || w.pid === args.pid) };
+      }
+      if (name === "bring_to_front") front = Number(args.window_id);
+      return front === 7 ? withSnapshot(name) : reply(name, args);
+    }, undefined, { platform: "win32" });
+    /** The windows raised, by id, and how the action was sent. */
+    const steps = (action: string) => calls.splice(0)
+      .filter((c) => c.name === "bring_to_front" || c.name === action)
+      .map((c) => (c.name === action ? c.args.delivery_mode ?? "behind" : c.args.window_id));
+    return { backend, steps };
+  };
+
+  it.each([
+    ["over part of it", [300, 0, 900, 900], [7, 9, 7, "behind", 9]],
+    ["beside it", [500, 0, 900, 900], ["behind"]],
+  ] as const)("scrolls on Windows with the user's window %s", async (_where, at, expected) => {
+    const { backend, steps } = behind([...at], (name) => withSnapshot(name));
+    await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });
+    expect(steps("scroll")).toEqual(expected);
+  });
+
+  it("raises the window itself before it lets the Windows driver scroll in front", async () => {
+    const { backend, steps } = behind([500, 0, 900, 900], chromium);
+    await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });
+    expect(steps("scroll")).toEqual(["behind", 7, 9, 7, "foreground", 9]);
+  });
+
+  it("sets a value in front when the driver says the window is covered", async () => {
+    const refused = new Refused("covered", { code: "background_occluded", effect: "refused" });
+    const { backend, steps } = behind([0, 0, 900, 900], (name) => (name === "set_value" ? refused : withSnapshot(name)));
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "5" });
+    expect(steps("set_value")).toEqual(["behind", 7, 9, 7, "behind", 9]);
+  });
+
   it.each([["linux", 200], ["win32", undefined], ["darwin", undefined]] as const)(
     "drags on %s in steps the driver knows as its own",
     async (platform, steps) => {
       const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
       await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
       expect(calls.find((c) => c.name === "drag")?.args.steps).toBe(steps);
+      expect(calls.find((c) => c.name === "drag")?.args.delivery_mode).toBe(platform === "win32" ? "foreground" : undefined);
     },
   );
 

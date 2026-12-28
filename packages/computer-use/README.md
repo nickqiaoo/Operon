@@ -116,23 +116,38 @@ afresh.
 
 ## Windows and Linux
 
-The driver has the same tools everywhere, but these things differ, and
-`computer/cua/` handles them so that the API above it stays one:
+The driver has the same tools everywhere, but these things differ. How an action
+reaches a window is in `computer/cua/platforms/`, one file for each system;
+`CuaDriverBackend` has the rest, and asks no questions about the platform:
 
 - **Input behind other windows.** Many apps take none: a Chromium window drops
   typing, keys, scrolling and clicks at a point unless it is in front, and most
   desktop apps are one. The driver refuses such an action before sending anything
-  and recommends `delivery_mode: "foreground"`. `CuaDriverBackend.act` then sends
+  and recommends `delivery_mode: "foreground"`. `fromBehind` then sends
   it once more that way: the window comes to the front for the action and the
   user's window comes back. Not when part of the input may have arrived
   (`effect: "unverifiable"`), nor when the app runs with more rights than the
   driver (`background_uipi_blocked`), and never on macOS. A click on an element
   goes through accessibility and works in the background. So does `setValue`,
   except on Linux in a field that has no way to write to it, as in Chromium.
+- **Covered windows on Windows.** A Chromium window drops scrolling at a point where
+  another window is on top, without a word from the driver. When other windows hide
+  all of it, the driver refuses to scroll or to set a value (`background_occluded`).
+  `windows.ts` brings the window to the front, acts, and gives the user's window
+  back. It does so by way of the user's window: a window that was clicked while all
+  covered still takes itself for hidden the first time it is in front. `delivery_mode: "foreground"` alone will not do: with it the
+  driver scrolls whatever window is at that place.
+- **Double clicks, right clicks and drags on Windows** always go with
+  `delivery_mode: "foreground"`. From behind, the driver does them with a simulated
+  pen or finger. After the pen a Chromium window loses every click sent to it from
+  behind, and the drags do not always arrive (seen with 0.87.0).
+- **A click can bring its app to the front on Windows.** The system prevents that only
+  while the user has used the keyboard or mouse in the last minutes. Nothing is done
+  about it: taking the front away again would close a menu the click opened.
 - **Arguments.** Some exist only in the macOS driver (`post_action_wait`,
   `screenshot_format`), and the others refuse a call that has one they do not
   know. Check a new argument against all three.
-- **Two faults of the Linux driver** that `CuaDriverBackend` works around. It
+- **Two faults of the Linux driver** that `linux.ts` works around. It
   takes the end of a slow drag for the user's own mouse and keeps the window in
   front, so a drag is sent in 2 ms steps. And `setValue` in Chromium can, rarely,
   lose the first letters, so a value that reads back without them is written once
