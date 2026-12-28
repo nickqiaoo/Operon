@@ -60,13 +60,14 @@ afterEach(async () => {
 })
 
 afterAll(async () => {
-  await client.close()
+  // Retire MCP stdio worker processes first so Windows releases directory handles before rm().
   host?.resetAppConnections()
+  await client.close()
   const { resetAppCallsForTests } = await import('../services/mcp-apps/app-calls.js')
   resetAppCallsForTests()
   vi.unstubAllEnvs()
-  if (home) await rm(home, { recursive: true, force: true })
-})
+  if (home) await rm(home, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 })
+}, 20_000)
 
 function approveOnce(chatId: number) {
   return approvals.attachHostApprovalStream(chatId, (event) => {
