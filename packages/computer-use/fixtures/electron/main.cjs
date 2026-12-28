@@ -13,6 +13,13 @@ function argumentValue(name) {
   return index >= 0 ? process.argv[index + 1] : undefined;
 }
 
+// Electron reports an uncaught error in a dialog, which takes the foreground
+// from the windows under test. Fail in the output instead, where the test shows it.
+process.on("uncaughtException", (error) => {
+  console.error(error);
+  app.exit(1);
+});
+
 const title = argumentValue("--title") ?? "Operon CUA Electron Fixture";
 app.setName(title);
 
@@ -28,8 +35,14 @@ function writeState(rendererState = {}) {
     ...rendererState,
   };
   const temporaryPath = `${statePath}.tmp`;
-  fs.writeFileSync(temporaryPath, JSON.stringify(payload), "utf8");
-  fs.renameSync(temporaryPath, statePath);
+  try {
+    fs.writeFileSync(temporaryPath, JSON.stringify(payload), "utf8");
+    fs.renameSync(temporaryPath, statePath);
+  } catch (error) {
+    // Windows does not replace a file while the test is reading it. The page
+    // reports again in 50 ms.
+    if (!["EPERM", "EACCES", "EBUSY"].includes(error.code)) throw error;
+  }
 }
 
 ipcMain.on("fixture-state", (_event, state) => {
