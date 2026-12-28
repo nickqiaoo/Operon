@@ -182,7 +182,12 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     await Promise.all([target?.close(), user?.close()]);
     await service?.stop();
     vi.unstubAllGlobals();
-    if (directory) fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    try {
+      if (directory) fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+      // On a busy Windows machine Electron's helpers hold their files for longer.
+      console.warn(`Left ${directory} behind: ${String(error)}`);
+    }
   }, 30_000);
 
   // CI is the only Windows machine these run on, so a failure has to say what
