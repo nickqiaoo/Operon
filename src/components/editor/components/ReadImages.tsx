@@ -1,11 +1,13 @@
 import { toolEnvironment } from './toolEnvironment';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useState, type ReactNode } from 'react';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
+import { ImageSetContext, imageSrcKey } from '@/components/ai-elements/image-set-context';
 import { ImageViewer, type ImageViewerNav } from '@/components/ai-elements/image-viewer';
 import { normalizeToolOutputBlocks } from '@/components/ai-elements/tool';
 import { useAttachmentSrc, useSeen } from '@/hooks/useAttachmentSrc';
 import { useAuthedObjectUrl } from '@/hooks/useAuthedObjectUrl';
 import { useIsMobileShell } from '@/hooks/useIsMobile';
+import { getAttachmentThumbnail } from '@/lib/attachment-thumbnails';
 import { getImageMediaType } from '@/lib/file-preview';
 import { useFileStat, useFileUrl } from '@/lib/fs-queries';
 import { cn } from '@/lib/utils';
@@ -39,13 +41,8 @@ export function imageReadPathOf(toolPart: ToolPartLike & { state?: string }): st
  * browser / computer-use / devtools tool, inline as base64 or a URL.
  */
 export type ToolImage =
-  | { key: string; path: string; src?: undefined }
-  | { key: string; src: string; path?: undefined };
-
-/** A stable short key for an inline image: data URLs share their prefix, so take length + tail. */
-function srcKey(src: string): string {
-  return `src:${src.length}:${src.slice(-48)}`;
-}
+  | { key: string; path: string; src?: undefined; name?: undefined }
+  | { key: string; src: string; path?: undefined; name?: string };
 
 /** The images a finished tool call read or returned, in order; [] for anything else. */
 export function toolImagesOf(toolPart: ToolPartLike & { state?: string }): ToolImage[] {
@@ -58,7 +55,7 @@ export function toolImagesOf(toolPart: ToolPartLike & { state?: string }): ToolI
   const seen = new Set<string>();
   for (const block of blocks) {
     if (block.kind !== 'image') continue;
-    const key = srcKey(block.src);
+    const key = imageSrcKey(block.src);
     if (seen.has(key)) continue;
     seen.add(key);
     images.push({ key, src: block.src });
@@ -210,7 +207,7 @@ export function ReadImageFigure({ image, set, index, more }: { image: ToolImage;
 }
 
 function imageName(image: ToolImage): string {
-  return image.path ? basename(image.path) : 'Screenshot';
+  return image.name ?? (image.path ? basename(image.path) : 'Screenshot');
 }
 
 /**
@@ -233,20 +230,41 @@ function useToolImageSrc(image: ToolImage, seen = true) {
 }
 
 /** The viewer for one image of a set, stepping through the others with ← / → or a swipe. */
-function ToolImageSetViewer({ images, initialIndex }: { images: ToolImage[]; initialIndex: number }) {
-  const [index, setIndex] = useState(() => Math.min(Math.max(0, initialIndex), images.length - 1));
-  const current = images[Math.min(index, images.length - 1)];
+export function ImageSetViewer({ images, index, onIndexChange, onCloseAutoFocus }: {
+  images: (ToolImage & { id?: string })[];
+  index: number;
+  onIndexChange: (index: number) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  const current = images[index];
   const { src, unavailable } = useToolImageSrc(current);
   const count = images.length;
   const nav: ImageViewerNav | undefined = count > 1
     ? {
+        id: current.id,
         index,
         count,
-        onPrev: index > 0 ? () => setIndex((i) => Math.max(0, i - 1)) : undefined,
-        onNext: index < count - 1 ? () => setIndex((i) => Math.min(count - 1, i + 1)) : undefined,
+        onPrev: index > 0 ? () => onIndexChange(index - 1) : undefined,
+        onNext: index < count - 1 ? () => onIndexChange(index + 1) : undefined,
       }
     : undefined;
-  return <ImageViewer src={src} filename={imageName(current)} unavailable={unavailable} nav={nav} />;
+  // Something to show while an attachment downloads (web), as its thumbnail does.
+  const placeholder = current.src === undefined ? undefined : getAttachmentThumbnail(current.src);
+  return (
+    <ImageViewer
+      src={src ?? placeholder ?? null}
+      filename={imageName(current)}
+      unavailable={unavailable}
+      nav={nav}
+      onCloseAutoFocus={onCloseAutoFocus}
+    />
+  );
+}
+
+/** Outside a conversation: a viewer of the thumbnail's own row. */
+function RowImagesViewer({ images, initialIndex }: { images: ToolImage[]; initialIndex: number }) {
+  const [index, setIndex] = useState(initialIndex);
+  return <ImageSetViewer images={images} index={Math.min(index, images.length - 1)} onIndexChange={setIndex} />;
 }
 
 function ReadImageThumb({
@@ -260,7 +278,7 @@ function ReadImageThumb({
   image: ToolImage;
   variant: ThumbVariant;
   onRatio?: (key: string, ratio: number) => void;
-  /** The images this one is shown with: its viewer steps through them. Alone without it. */
+  /** The images this one is shown with: outside a conversation its viewer steps through them. */
   set?: ToolImage[];
   index?: number;
   /** This cell also stands for the images after it: shown as "+N" over the picture. */
@@ -271,6 +289,7 @@ function ReadImageThumb({
   const { src, unavailable, statLoaded } = useToolImageSrc(image, seen);
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const openInSet = useContext(ImageSetContext);
   const name = imageName(image);
 
   if (src !== null && src === brokenSrc) return null;
@@ -281,7 +300,12 @@ function ReadImageThumb({
 
   const thumbnail = (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+      <DialogTrigger
+        asChild
+        onClick={(event) => {
+          if (openInSet?.(image.key, event.currentTarget)) event.preventDefault();
+        }}
+      >
         <button
           ref={buttonRef}
           type="button"
@@ -322,7 +346,7 @@ function ReadImageThumb({
           )}
         </button>
       </DialogTrigger>
-      {open && <ToolImageSetViewer images={set ?? [image]} initialIndex={set ? index : 0} />}
+      {open && <RowImagesViewer images={set ?? [image]} initialIndex={set ? index : 0} />}
     </Dialog>
   );
 

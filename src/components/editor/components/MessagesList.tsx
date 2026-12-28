@@ -39,6 +39,7 @@ import type { SendToModel } from '../SendToButton';
 import { segmentMessageParts, type Segment } from './compact-tool/segmentParts';
 import { ToolCallGroup } from './compact-tool/ToolCallGroup';
 import { ReplyImageGallery } from './ReplyImageGallery';
+import { ConversationImages, MessageImages } from './ConversationImages';
 import { uniqueToolImages, type ToolImage } from './ReadImages';
 import { collectSteerAttachments, findLatestTurnMessageId, groupArchivedSteers, isSteerUserMessage, steerPreview } from './steer-message';
 import { SteerAttachmentsContext } from './InjectedSteerMessage';
@@ -536,6 +537,7 @@ const MessageItem = memo(function MessageItem({
   return (
     <ReplyBrowserUrls.Provider value={message.browserUrls ?? shownBrowserUrls(sortedParts)}>
     <ApprovalOptionsProvider value={approvalOptions}>
+    <MessageImages messageId={message.id}>
     <ConversationItem
       messageId={message.id}
       scrollAnchor={scrollAnchor}
@@ -672,6 +674,7 @@ const MessageItem = memo(function MessageItem({
       <ArchivedSteers messages={archivedSteers} />
       {turnFooter}
     </ConversationItem>
+    </MessageImages>
     </ApprovalOptionsProvider>
     </ReplyBrowserUrls.Provider>
   );
@@ -960,5 +963,11 @@ export const MessagesList = memo(function MessagesList({
     index = fold.end - 1;
   }
 
-  return <SteerAttachmentsContext.Provider value={steerAttachments}>{items}</SteerAttachmentsContext.Provider>;
+  return (
+    <SteerAttachmentsContext.Provider value={steerAttachments}>
+      <ConversationImages messages={messages} steerAttachments={steerAttachments} galleryMessageIds={lastAssistantInRoundIds}>
+        {items}
+      </ConversationImages>
+    </SteerAttachmentsContext.Provider>
+  );
 });

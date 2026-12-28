@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import { apiOn, onNode, useChatNodeId } from './chat-api-context'
 
 /**
@@ -17,17 +17,25 @@ export const fsKeys = {
   fileUrl: (path: string) => ['fs', 'file-url', path] as const,
 }
 
+const fileStatQuery = (path: string | null, nodeId: string | undefined) => queryOptions({
+  queryKey: onNode(fsKeys.stat(path ?? ''), nodeId),
+  queryFn: () => apiOn(nodeId).stat(path!),
+  enabled: !!path,
+  staleTime: 30_000,
+  // A missing file is an answer, not a failure worth retrying three times.
+  retry: false,
+})
+
 /** Whether a cited file still exists. Rechecked after 30s; a click rechecks anyway. */
 export function useFileStat(path: string | null) {
+  return useQuery(fileStatQuery(path, useChatNodeId()))
+}
+
+/** Which of these files are known to be gone. One not checked yet counts as there. */
+export function useMissingFiles(paths: string[]): ReadonlySet<string> {
   const nodeId = useChatNodeId()
-  return useQuery({
-    queryKey: onNode(fsKeys.stat(path ?? ''), nodeId),
-    queryFn: () => apiOn(nodeId).stat(path!),
-    enabled: !!path,
-    staleTime: 30_000,
-    // A missing file is an answer, not a failure worth retrying three times.
-    retry: false,
-  })
+  const stats = useQueries({ queries: paths.map((path) => fileStatQuery(path, nodeId)) })
+  return new Set(paths.filter((_, i) => stats[i].isError || stats[i].data?.isFile === false))
 }
 
 /** A URL an `<img>` can load the file from. */

@@ -7,6 +7,7 @@
 - On a server without a window, `operon remote`, `operon node unpair` and `operon device list` / `remove` now cover what Settings › Remote does on a desktop.
 - Settings › Appearance now lets you change the background, text and accent colors and the contrast of any theme, and copy or import a theme as text.
 - The desktop app can use any installed font for the interface, and any installed monospaced font for code.
+- Opening an image in a chat now lets you step through every image of that conversation with the arrows, not only the ones on the same row.
 - The composer shows what is selected in an open artifact, such as a slide title or a paragraph, and clicking it shows exactly what will be sent.
 - Apps such as Canvas Workflows and draw.io now open in the browser version and on iPad, beside a chat or from the Apps page. Open Artifacts still needs the desktop app.
 

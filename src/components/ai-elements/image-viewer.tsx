@@ -44,7 +44,14 @@ type Gesture =
  * One image of a set: where it is, and how to step to its neighbours. A missing
  * handler means there is nothing that way (first / last image).
  */
-export type ImageViewerNav = { index: number; count: number; onPrev?: () => void; onNext?: () => void };
+export type ImageViewerNav = {
+  /** Names the image shown, for a set that can change while it is open. Its index by default. */
+  id?: string;
+  index: number;
+  count: number;
+  onPrev?: () => void;
+  onNext?: () => void;
+};
 
 type ImageViewerProps = {
   /** null while the image's URL is still resolving, or when it is gone (`unavailable`). */
@@ -53,6 +60,8 @@ type ImageViewerProps = {
   /** The file is gone since: say so instead of loading forever. */
   unavailable?: boolean;
   nav?: ImageViewerNav;
+  /** Where the focus goes on closing, for a dialog opened without a trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 type KeyHandler = (event: ReactKeyboardEvent<HTMLDivElement>) => void;
@@ -545,6 +554,7 @@ export function ImageViewer(props: ImageViewerProps) {
       // Phone: the viewer paints its own backdrop, which fades while dragging down to close.
       overlayClassName={mobile ? "bg-transparent" : "bg-background/65 backdrop-blur-md"}
       showCloseButton={false}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       // On the dialog, which is what has the focus when it opens.
       onKeyDown={(event) => {
         keys.current?.(event);
@@ -557,7 +567,7 @@ export function ImageViewer(props: ImageViewerProps) {
       }}
     >
       {/* A fresh viewer per image, so zoom, pan and the loaded size start over. */}
-      <ImageViewerContent key={`${props.nav?.index ?? 0}:${props.src ?? ""}`} {...props} mobile={mobile} keys={keys} />
+      <ImageViewerContent key={`${props.nav?.id ?? props.nav?.index ?? 0}:${props.src ?? ""}`} {...props} mobile={mobile} keys={keys} />
     </DialogContent>
   );
 }
