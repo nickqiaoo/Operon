@@ -67,6 +67,11 @@ const get = (id: string) => host.querySelector<HTMLButtonElement>(`[data-testid=
 const settle = async () => {
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 4)) })
 }
+// A busy machine takes longer than a fixed wait to draw the row.
+const openWorker = async () => {
+  for (let i = 0; i < 500 && !get("work-row-9"); i++) await settle()
+  await act(async () => get("work-row-9")!.click())
+}
 const render = async () => {
   await act(async () => root.render(<QueryClientProvider client={client}>
     <IntlProvider locale="en"><BotHomePage active onOpenChat={vi.fn()} /></IntlProvider>
@@ -147,7 +152,7 @@ it("routes home, activity, records, profile, schedule and writes to the same rem
   }
   expect(client.getQueryData(["coordinator", "memory", 12, air])).toMatchObject({ text: "Air memory" })
   expect(client.getQueryData(["coordinator", "memory", 12])).toBeUndefined()
-  await act(async () => get("work-row-9")!.click())
+  await openWorker()
   expect(host.querySelector(`[data-chat="chat:${air}:9"]`)).toBeTruthy()
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Heartbeat"][role="switch"]')!.click())
   await act(async () => host.querySelector<HTMLButtonElement>('form button[type=submit]')!.click())
@@ -180,7 +185,7 @@ it("reveals Activity during an iOS worker swipe and keeps the worker mounted on 
   await renderPhone(false)
   await settle()
   await settle()
-  await act(async () => get("work-row-9")!.click())
+  await openWorker()
   const worker = get("project-thread")
   const id = `chat:${air}:9`
   expect(swipe.target).toHaveBeenLastCalledWith({ id, preview: true })
@@ -229,7 +234,7 @@ it("swipes out of a file preview before leaving the worker conversation", async 
   await renderPhone()
   await settle()
   await settle()
-  await act(async () => get("work-row-9")!.click())
+  await openWorker()
   const worker = get("project-thread")
   expect(worker).toBeTruthy()
   await renderPhone(true)
@@ -249,7 +254,7 @@ it("swipes out of a file preview before leaving the worker conversation", async 
 it("expands a worker inside the same Bot without duplicating the chat or opening a repository tab", async () => {
   await render()
   await settle()
-  await act(async () => get("work-row-9")!.click())
+  await openWorker()
   await act(async () => get("project-thread-expand")!.click())
   expect(useNavigationStore.getState().main).toMatchObject({ ...owner, nodeId: air, thread: { chatId: 9 } })
   expect(get("expanded-thread")?.textContent).toContain("Notes")
@@ -334,7 +339,7 @@ it("drops the worker selection and heartbeat draft when switching to another bot
   await settle()
   await settle()
   expect(get("work-row-9")).toBeTruthy()
-  await act(async () => get("work-row-9")!.click())
+  await openWorker()
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Heartbeat"][role="switch"]')!.click())
   expect(get("bot-schedules")?.querySelector('[aria-label="Edit checklist"]')).toBeTruthy()
   vi.mocked(api.coordinatorOpen).mockResolvedValue({ ...home, ref: { ...home.ref, nodeId: "studio" } })

@@ -53,6 +53,7 @@ import { eventRoutes } from './routes/events.js'
 import { externalAgentMcpRoutes } from './routes/external-agent-mcp.js'
 import { projectThreadsMcpRoutes } from './routes/project-threads-mcp.js'
 import { scheduleMcpRoutes } from './routes/schedule-mcp.js'
+import { codeReviewMcpRoutes } from './routes/code-review-mcp.js'
 import { visualMcpRoutes } from './routes/visual-mcp.js'
 import { workflowMcpRoutes } from './routes/workflow-mcp.js'
 import { sweepInterruptedRuns } from './services/workflow/store.js'
@@ -84,6 +85,7 @@ import { initSpecRoleSettings, setUsableProviderSource } from './services/spec/r
 import { getProviders } from './services/ai/providers.js'
 import { saasRoutes } from './routes/saas.js'
 import { integrationsRoutes } from './routes/integrations.js'
+import { codeReviewRoutes } from './routes/code-review.js'
 import { initIntegrationConfigService } from './services/integration-config.js'
 import { initTaskSurfaceBridge } from './gateway/surfaces/task-surface-bridge.js'
 import { initSurfaceSync } from './gateway/surfaces/surface-sync.js'
@@ -280,13 +282,15 @@ export async function createApp(deps: AppDeps) {
   initMachinePairing({
     // Another machine can now reach this one (if it serves others), so, like a
     // new phone, it is something to look at in the inbox.
-    onPaired: (peer) => {
+    onPaired: (peer, addedServer) => {
+      // A server is added to be used from here; that is no reason to let it in here.
+      if (!addedServer) delegationHost.acceptAfterPairing()
       notify(deps.storage, {
         kind: 'device_paired',
         severity: 'action',
         sourceKey: `machine:${peer.nodeId}`,
         title: 'Machine paired',
-        body: `${peer.label || 'Another machine'} is now paired with this machine. Fingerprint ${peer.fingerprint}. Revoke it in Settings → Remote if this was not you.`,
+        body: `${peer.label || 'Another machine'} is now paired with this machine${delegationHost.accepting() ? ' and can open it' : ''}. Fingerprint ${peer.fingerprint}. Revoke it in Settings → Remote if this was not you.`,
       })
     },
   })
@@ -465,6 +469,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/external-agent-mcp', externalAgentMcpRoutes(deps.storage))
   app.route('/api/project-threads-mcp', projectThreadsMcpRoutes(deps.storage))
   app.route('/api/schedule-mcp', scheduleMcpRoutes(deps.storage))
+  app.route('/api/code-review-mcp', codeReviewMcpRoutes(deps.storage))
   app.route('/api/visual-mcp', visualMcpRoutes())
   app.route('/api/external-agents', externalAgents)
   app.route('/api/delegations', delegationRoutes(delegationHost, deps.storage.coordinators))
@@ -486,6 +491,7 @@ export async function createApp(deps: AppDeps) {
   app.route('/api/ssh-environments', sshEnvironmentRoutes())
   app.route('/api/saas', saasRoutes())
   app.route('/api/integrations', integrationsRoutes(deps.storage))
+  app.route('/api/code-review', codeReviewRoutes(deps.storage))
   app.route('/api/plugin', pluginApiRoutes(deps.storage))
   app.route('/api/mcp-apps', mcpApps)
   app.route('/api/plugins', pluginRoutes())

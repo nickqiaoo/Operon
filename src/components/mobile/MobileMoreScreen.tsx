@@ -1,47 +1,46 @@
-import { useState } from "react"
+import { useState, type ComponentType, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { ArrowLeft, ChevronRight, Shield, BarChart3, CalendarClock, FolderTree, Loader2, LogOut, Settings, Trash2 } from "lucide-react"
-import { FormattedMessage, defineMessages, useIntl } from "react-intl"
+import { BarChart3, CalendarClock, ChevronRight, CircleHelp, ExternalLink, FolderGit2, FolderTree, Loader2, LogOut, Shield, Trash2 } from "lucide-react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
-import { cn } from "@/lib/utils"
-import { useThemeStore } from "@/stores/theme-store"
+import { MachineSelect } from "@/components/coordinator/MachineTarget"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
-import { SettingsPage } from "@/components/settings/SettingsPage"
+import { dispatchBack, useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
+import { SettingsPane, useSettingsSelection, useSettingsTabGroups } from "@/components/settings/SettingsPage"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { isAnalyticsOptedOut, setAnalyticsOptedOut } from "@/lib/analytics"
+import { openExternalUrl } from "@/lib/open-external"
 import { deleteAccount, getSelectedNodeId, logout } from "@/lib/web-auth"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { MobileMachineRows } from "./MobileMachineRows"
 import { MobileCronjobScreen } from "./MobileCronjobScreen"
 import { MobileConnectionSetting } from "./MobileConnectionSetting"
 import { isAccountless } from "@/lib/remote-route"
 import { MobileFilesScreen } from "./MobileFilesScreen"
 import { PageVisibleContext, usePageVisible } from "@/lib/page-visibility"
-import { useMobileContentBottom, useMobileTopInset } from "./MobileHeader"
-
-type Theme = "light" | "dark" | "system"
-const THEMES: Theme[] = ["light", "dark", "system"]
-
-const THEME_LABELS = defineMessages({
-  light: { id: "mobile.more.theme.light", defaultMessage: "Light" },
-  dark: { id: "mobile.more.theme.dark", defaultMessage: "Dark" },
-  system: { id: "mobile.more.theme.system", defaultMessage: "System" },
-})
+import { MobilePageHeader, useMobileContentBottom, useMobileTopInset } from "./MobileHeader"
 
 /**
- * Catch-all surface: appearance, full settings (reuses the desktop
- * {@link SettingsPage} overlay) and workspace/automation entries.
+ * Account and settings: this device's machines and connection, the pages with no
+ * tab of their own, then every settings tab as a row. Each row opens the same
+ * pane the desktop settings page shows.
  */
-export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
+export function MobileMoreScreen({ onBack, onOpenChat }: {
+  onBack: () => void
+  /** Leave for a conversation, e.g. the one a scheduled run left behind. */
+  onOpenChat: (chat: { chatId: number; workspaceId?: number; title: string }) => void
+}) {
   const intl = useIntl()
   const topInset = useMobileTopInset()
   const contentBottom = useMobileContentBottom()
-  const theme = useThemeStore((s) => s.theme)
-  const setTheme = useThemeStore((s) => s.setTheme)
+  const groups = useSettingsTabGroups()
+  const { tab, showTab, target, changeMachine, markDirty } = useSettingsSelection("appearance")
+  const projects = useProjectStore((s) => projectsOn(s, target.nodeId))
   const [privacyOpen, setPrivacyOpen] = useState(false)
   useNativeShellOverlay(privacyOpen)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  // Closing only hides the pane, so opening the same row again finds unsaved edits intact.
+  const [pane, setPane] = useState<"unopened" | "open" | "closed">("unopened")
   const [cronjobOpen, setCronjobOpen] = useState(false)
   const [filesOpen, setFilesOpen] = useState(false)
   const accountless = __APP_TARGET__ === "web" && isAccountless()
@@ -52,11 +51,19 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   // Android back closes whichever full-screen overlay is up. These sit above
   // the shell's own fallback, so back never skips past an open panel.
   const previewAccount = usePageBack(privacyOpen && !confirmDelete && !deleting, () => setPrivacyOpen(false))
-  const previewFromSettings = usePageBack(settingsOpen, () => setSettingsOpen(false))
+  const previewFromPane = usePageBack(pane === "open", () => setPane("closed"))
   const previewFromCronjob = usePageBack(cronjobOpen, () => setCronjobOpen(false))
   const previewFromFiles = usePageBack(filesOpen, () => setFilesOpen(false))
   const visible = usePageVisible()
   useBackHandler(confirmDelete && !deleting, () => setConfirmDelete(false))
+
+  const openTab = (id: string) => {
+    showTab(id)
+    setPane("open")
+  }
+  const paneTitle = tab.startsWith("repo:")
+    ? projects.find((p) => `repo:${p.id}` === tab)?.name
+    : groups.flatMap((g) => g.tabs).find((t) => t.id === tab)?.label
 
   const runDeleteAccount = async () => {
     setDeleting(true)
@@ -75,21 +82,17 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    // No header: machine, appearance and settings are not about the current
-    // project, and the inbox is a tab away. The page just clears the status bar.
     <div className="flex h-full flex-col" style={{ paddingTop: topInset }}>
-      <header className="flex h-14 shrink-0 items-center gap-2 px-2">
-        <button onClick={onBack} aria-label="Back" className="grid size-11 place-items-center rounded-full active:bg-muted">
-          <ArrowLeft className="size-5" />
-        </button>
-        <h1 className="text-lg font-semibold">Account and settings</h1>
-      </header>
+      {privacyOpen && !previewAccount
+        ? <MobilePageHeader title="Privacy &amp; account" backDisabled={deleting}
+            onBack={() => { setPrivacyOpen(false); setConfirmDelete(false) }} />
+        : <MobilePageHeader title="Account and settings" onBack={onBack} />}
       <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: contentBottom }}>
       <div className="space-y-6 p-4">
         {(!privacyOpen || previewAccount) && <>
         {__APP_TARGET__ === "web" && (
           <Section title={<FormattedMessage id="mobile.more.machines" defaultMessage="Machines" />}>
-            <div className="overflow-hidden rounded-lg border border-border/40 bg-muted/10">
+            <div className="overflow-hidden rounded-xl border border-border/40 bg-muted/10">
               <MobileMachineRows accountless={accountless} />
               <button
                 type="button"
@@ -113,86 +116,53 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
           </Section>
         )}
 
-        <Section title={<FormattedMessage id="mobile.more.appearance" defaultMessage="Appearance" />}>
-          <div className="flex rounded-lg bg-muted/40 p-0.5">
-            {THEMES.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTheme(t)}
-                className={cn(
-                  "flex-1 rounded-md py-1.5 text-[13px] font-medium capitalize transition-colors",
-                  theme === t
-                    ? "bg-background text-foreground shadow-card"
-                    : "text-muted-foreground/70 hover:text-muted-foreground"
-                )}
-              >
-                {intl.formatMessage(THEME_LABELS[t])}
-              </button>
-            ))}
-          </div>
-        </Section>
-
         <Section title={<FormattedMessage id="mobile.more.workspace" defaultMessage="Workspace" />}>
-          <button
-            type="button"
-            onClick={() => setFilesOpen(true)}
-            className="flex w-full items-center gap-3 rounded-lg border border-border/40 bg-muted/10 px-4 py-3 text-left hover:bg-row-hover"
-          >
-            <FolderTree className="size-4 text-muted-foreground/70" />
-            <span className="text-base text-foreground/85">
+          <Card>
+            <NavRow icon={FolderTree} onClick={() => setFilesOpen(true)}>
               <FormattedMessage id="mobile.files.title" defaultMessage="Files" />
-            </span>
-          </button>
-        </Section>
-
-        <Section title={<FormattedMessage id="mobile.more.automation" defaultMessage="Automation" />}>
-          <button
-            type="button"
-            onClick={() => setCronjobOpen(true)}
-            className="flex w-full items-center gap-3 rounded-lg border border-border/40 bg-muted/10 px-4 py-3 text-left hover:bg-row-hover"
-          >
-            <CalendarClock className="size-4 text-muted-foreground/70" />
-            <span className="text-base text-foreground/85">
+            </NavRow>
+            <NavRow icon={CalendarClock} onClick={() => setCronjobOpen(true)}>
               <FormattedMessage id="mobile.cron.title" defaultMessage="Schedules" />
-            </span>
-          </button>
+            </NavRow>
+          </Card>
         </Section>
 
-        <Section title={<FormattedMessage id="mobile.more.settings" defaultMessage="Settings" />}>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="flex w-full items-center gap-3 rounded-lg border border-border/40 bg-muted/10 px-4 py-3 text-left hover:bg-row-hover"
+        {groups.map((group) => (
+          <Section
+            key={group.id}
+            title={group.label}
+            action={group.id === "machine" && <MachineSelect target={target} onSelect={changeMachine} />}
           >
-            <Settings className="size-4 text-muted-foreground/70" />
-            <span className="text-base text-foreground/85">
-              <FormattedMessage id="mobile.more.openSettings" defaultMessage="Open settings" />
-            </span>
-          </button>
-        </Section>
+            <Card>
+              {group.tabs.map((item) => (
+                <NavRow key={item.id} icon={item.icon} testId={`settings-tab-${item.id}`} onClick={() => openTab(item.id)}>
+                  {item.label}
+                </NavRow>
+              ))}
+            </Card>
+          </Section>
+        ))}
 
-        <button
-          type="button"
-          onClick={() => setPrivacyOpen(true)}
-          className="flex w-full items-center gap-3 rounded-lg border border-border/40 bg-muted/10 px-4 py-3 text-left hover:bg-row-hover"
-        >
-          <Shield className="size-4 shrink-0 text-muted-foreground/70" />
-          <span className="flex-1 text-base text-foreground/85">Privacy &amp; account</span>
-          <ChevronRight className="size-4 text-muted-foreground/50" />
-        </button>
+        {projects.length > 0 && (
+          <Section title={<FormattedMessage id="settings.repositories" defaultMessage="Repositories" />}>
+            <Card>
+              {projects.map((project) => (
+                <NavRow key={project.id} icon={FolderGit2} onClick={() => openTab(`repo:${project.id}`)}>
+                  {project.name}
+                </NavRow>
+              ))}
+            </Card>
+          </Section>
+        )}
+
+        <Card>
+          <NavRow icon={CircleHelp} external onClick={() => openExternalUrl("https://github.com/Nickqiaoo/Operon")}>
+            <FormattedMessage id="settings.help" defaultMessage="Help & feedback" />
+          </NavRow>
+          <NavRow icon={Shield} onClick={() => setPrivacyOpen(true)}>Privacy &amp; account</NavRow>
+        </Card>
         </>}
         {privacyOpen && !previewAccount && <>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Back"
-              disabled={deleting}
-              onClick={() => { setPrivacyOpen(false); setConfirmDelete(false) }}
-            ><ArrowLeft className="size-4" /></Button>
-            <h1 className="text-lg font-semibold">Privacy &amp; account</h1>
-          </div>
         {/*
           The privacy policy states analytics can be turned off; this is what
           makes that true. Takes effect immediately — opting out also resets the
@@ -283,10 +253,23 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
       </div>
       </div>
 
-      {settingsOpen &&
+      {pane !== "unopened" &&
         createPortal(
-          <div hidden={previewFromSettings} className="fixed inset-0 z-50 bg-background">
-            <SettingsPage onBack={() => setSettingsOpen(false)} />
+          <div data-testid="settings-pane" hidden={pane === "closed" || previewFromPane} className="fixed inset-0 z-50 bg-background">
+            <div className="flex h-full flex-col" style={{ paddingTop: topInset }}>
+              {/* Back is one step up: out of an agent or provider to its list, then out of the pane. */}
+              <MobilePageHeader title={paneTitle} onBack={() => dispatchBack()} />
+              <div
+                key={tab}
+                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3"
+                style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1.5rem)" }}
+              >
+                <SettingsPane tab={tab} target={target} onDirtyChange={markDirty} onRepoClosed={() => {
+                  setPane("closed")
+                  showTab("appearance")
+                }} />
+              </div>
+            </div>
           </div>,
           document.body
         )}
@@ -294,7 +277,7 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
       {cronjobOpen &&
         createPortal(
           <div hidden={previewFromCronjob} className="fixed inset-0 z-50 bg-background">
-            <MobileCronjobScreen onBack={() => setCronjobOpen(false)} />
+            <MobileCronjobScreen onBack={() => setCronjobOpen(false)} onOpenChat={onOpenChat} />
           </div>,
           document.body
         )}
@@ -312,13 +295,41 @@ export function MobileMoreScreen({ onBack }: { onBack: () => void }) {
   )
 }
 
-function Section({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
+function Section({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="px-1 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground/60">
-        {title}
-      </h2>
+      <div className="flex min-w-0 items-center justify-between gap-2 px-1">
+        <h2 className="shrink-0 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground/60">
+          {title}
+        </h2>
+        {action}
+      </div>
       {children}
     </section>
+  )
+}
+
+function Card({ children }: { children: ReactNode }) {
+  return <div className="divide-y divide-border/40 overflow-hidden rounded-xl border border-border/40 bg-muted/10">{children}</div>
+}
+
+function NavRow({ icon: Icon, external, testId, onClick, children }: {
+  icon: ComponentType<{ className?: string }>
+  /** Opens outside the app. */
+  external?: boolean
+  testId?: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button type="button" data-testid={testId} onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-row-hover active:bg-row-selected"
+    >
+      <Icon className="size-4 shrink-0 text-muted-foreground/70" />
+      <span className="min-w-0 flex-1 truncate text-base text-foreground/85">{children}</span>
+      {external
+        ? <ExternalLink className="size-4 shrink-0 text-muted-foreground/50" />
+        : <ChevronRight className="size-4 shrink-0 text-muted-foreground/50" />}
+    </button>
   )
 }

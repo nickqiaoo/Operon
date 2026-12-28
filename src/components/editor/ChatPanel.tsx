@@ -3,6 +3,8 @@
 import { useChatPromptSuggestion } from '@/stores/chat-prompt-suggestion-store';
 import { toast } from 'sonner';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { createdPulls } from '@/lib/created-pulls';
+import { reviewMode, reviewModeAllowed } from '@shared/permission-modes';
 import { isTypingTarget } from '@/lib/shadcn-react/message-scroller/components';
 import { FormattedMessage, useIntl } from 'react-intl';
 import type { FileUIPart } from 'ai';
@@ -89,7 +91,7 @@ import { useCacheExpiryNotice } from './hooks/useCacheExpiryNotice';
 import { useChatSessionControls } from './hooks/useChatSessionControls';
 import { MessagesList } from './components/MessagesList';
 import { ChatDbIdContext, ChatProviderIdContext } from './components/chat-db-id-context';
-import { chatHistoryKeys, useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
+import { changedOwnFiles, chatHistoryKeys, useAntigravityUsage, useGrokUsage, useTurnDiffs } from '@/lib/chat-queries';
 import { ChatComposer } from './components/ChatComposer';
 import { DraftChatBar } from './components/DraftChatBar';
 import { EnvironmentPicker } from './components/EnvironmentPicker';
@@ -417,10 +419,12 @@ function ChatPanelContent({
   const codexChat = (selectedModel?.providerId ?? providerId) === 'codex';
   const separatePlan = codexChat && modelManagement.currentProviderConfig?.supportsPlanMode;
   const hasPlan = codexChat && (separatePlan || providerModes.some(option => option.value === 'plan'));
-  const modeOptions = useMemo(() => codexChat
-    ? providerModes.filter(option => option.value !== 'plan')
-    : providerModes, [codexChat, providerModes]);
-  const currentMode = codexChat && providerMode === 'plan' ? 'requestApproval' : providerMode;
+  // What a pull request says was written by strangers, so nothing runs unasked there.
+  const reviewChat = !!coordinator?.key?.startsWith('coordinator/review/');
+  const modeOptions = useMemo(() => providerModes.filter(option =>
+    !(codexChat && option.value === 'plan') && (!reviewChat || reviewModeAllowed(providerId ?? '', option.value))), [codexChat, reviewChat, providerId, providerModes]);
+  const pickedMode = codexChat && providerMode === 'plan' ? 'requestApproval' : providerMode;
+  const currentMode = reviewChat ? reviewMode(providerId ?? '', pickedMode) ?? pickedMode : pickedMode;
   const [intent, setIntent] = useState<'plan' | 'goal' | null>(null);
   const planArmed = hasPlan && intent === 'plan';
   const forcedMode = tab?.options?.modeId;
@@ -945,9 +949,7 @@ function ChatPanelContent({
   const showCompactBanner = compactedInfo && compactDismissed !== JSON.stringify(compactedInfo);
   const updateTabProviderId = useEditorStore((state) => state.updateTabProviderId);
   const {
-    rewindDialogOpen,
-    setRewindDialogOpen,
-    rewindMode,
+    rewindTarget,
     rewindedCheckpoint,
     pendingConflicts,
     handleRewindToCheckpoint,
@@ -974,7 +976,10 @@ function ChatPanelContent({
     if (absolute) setMobilePreview({ path: absolute, ...options, nonce: Date.now() });
   }, [reviewCwd]);
   const thinkingEffortLabel = thinkingEffortOptions.find((option) => option.value === thinkingEffort)?.label;
+  // One string, so the same pull requests keep the same facts.
+  const pullList = createdPulls(messages).join(' ');
   const sessionFacts = useMemo(() => ({
+    pulls: pullList ? pullList.split(' ') : [],
     cwd: reviewCwd,
     model: selectedModel ? { id: selectedModel.id, label: selectedModel.label, provider: selectedModel.provider } : undefined,
     effort: thinkingEffortLabel,
@@ -982,7 +987,7 @@ function ChatPanelContent({
     sshName: sshEnvironment?.name,
     sshCwd: sshEnvironment?.cwd,
     parentChat: loadedParentChat,
-  }), [reviewCwd, selectedModel, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd, loadedParentChat]);
+  }), [pullList, reviewCwd, selectedModel, thinkingEffortLabel, chatNodeId, sshEnvironment?.name, sshEnvironment?.cwd, loadedParentChat]);
   const turnDiffs = useTurnDiffs(dbChatId, reviewCwd, status, nodeTurnActive);
   const [mobileReviewMessageUid, setMobileReviewMessageUid] = useState<string | null>(null);
 
@@ -993,7 +998,7 @@ function ChatPanelContent({
       setMobileReviewMessageUid(messageUid);
       return;
     }
-    const isLatestTurn = turnDiffs?.turns.at(-1)?.messageUid === messageUid;
+    const isLatestTurn = turnDiffs?.turns.filter(changedOwnFiles).at(-1)?.messageUid === messageUid;
     openTurnReview(reviewCwd, dbChatId, messageUid, intl.formatMessage({ id: 'tab.review.label', defaultMessage: 'Review' }), isLatestTurn);
   }, [dbChatId, intl, isMobile, reviewCwd, turnDiffs]);
 
@@ -1303,7 +1308,8 @@ function ChatPanelContent({
   };
   const appMessage = useAppComposer((s) => s.messages[chatId]);
   useEffect(() => {
-    if (!appMessage || !visible || useAppComposer.getState().messages[chatId] !== appMessage) return;
+    // A message can be left for a conversation that is only now being opened.
+    if (!appMessage || !visible || historyLoading || useAppComposer.getState().messages[chatId] !== appMessage) return;
     useAppComposer.setState((s) => {
       const messages = { ...s.messages };
       delete messages[chatId];
@@ -1311,7 +1317,7 @@ function ChatPanelContent({
     });
     if (appMessage.send) handleSubmitRef.current({ text: appMessage.text, files: [] });
     else setInput([getInput(), appMessage.text].filter(Boolean).join('\n'));
-  }, [appMessage, visible, chatId, setInput, getInput]);
+  }, [appMessage, visible, historyLoading, chatId, setInput, getInput]);
   const handleStop = useCallback(() => { void stop(); }, [stop]);
   // Clicking the transcript moves focus out of the composer, whose form handles Escape otherwise.
   // Radix overlays opened from a message claim Escape (preventDefault) before it bubbles here.
@@ -1674,9 +1680,8 @@ function ChatPanelContent({
       )}
     >
       <RewindConfirmDialog
-        open={rewindDialogOpen}
-        mode={rewindMode}
-        onOpenChange={setRewindDialogOpen}
+        chatId={dbChatId}
+        target={rewindTarget}
         onCancel={cancelRewind}
         onConfirm={confirmRewind}
       />
@@ -2059,6 +2064,8 @@ function ChatPanelContent({
             ? intl.formatMessage({ id: 'project.thread.reply', defaultMessage: 'Reply directly to this thread…' })
             : coordinator?.key?.startsWith('coordinator/project/')
               ? intl.formatMessage({ id: 'project.chat.message', defaultMessage: 'Message the project…' })
+              : reviewChat
+                ? intl.formatMessage({ id: 'codeReview.assistant.placeholder', defaultMessage: 'Ask about this pull request…' })
               : botHome && coordinatorTitle
                 ? intl.formatMessage({ id: 'bots.messagePlaceholder', defaultMessage: 'Message {name}…' }, { name: coordinatorTitle })
                 : undefined}

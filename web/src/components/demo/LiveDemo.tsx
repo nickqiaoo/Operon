@@ -177,17 +177,18 @@ function Sidebar({
         <Row icon={<LayoutDashboard />} active={view === 'board'} onClick={() => onView('board')}>
           Board
         </Row>
-        <Row icon={<Hash />}>Channels</Row>
         <Row icon={<CalendarClock />}>Schedule</Row>
+        {view !== 'focus' && (
+          <>
+            <Row icon={<Package />}>Plugins</Row>
+            <Row icon={<Shapes />}>Apps</Row>
+          </>
+        )}
       </nav>
       {view === 'focus' ? (
         <FocusList onOpenProject={() => onView('project')} onOpenBot={() => onView('bot')} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-hidden border-t border-border/40">
-          <nav className="space-y-px px-2 pt-2">
-            <Row icon={<Package />}>Plugins</Row>
-            <Row icon={<Shapes />}>Apps</Row>
-          </nav>
+        <div className="min-h-0 flex-1 overflow-hidden">
           <Group label="Projects">
             <Row
               icon={<ProjectFolder />}
@@ -210,6 +211,16 @@ function Sidebar({
               </Row>
             ))}
           </Group>
+          <Group label="Channels">
+            <Row icon={<Hash />} quiet>
+              general
+            </Row>
+            <Row icon={<Hash />} quiet>
+              invoice-pdfs
+            </Row>
+          </Group>
+          {/* The app's draggable split: what you open daily above, code below. */}
+          <div className="mx-2 mt-2 h-px bg-gradient-to-r from-transparent via-foreground/10 to-transparent" />
           <Group label="Repositories">
             <Row icon={<Folder />} quiet>
               api-server
@@ -227,10 +238,40 @@ function Sidebar({
           </Group>
         </div>
       )}
-      <div className="flex h-12 shrink-0 items-center px-2">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-t border-border/40 px-2">
         <Row icon={<Settings />}>Settings</Row>
+        <UsageRing agent="claude" fiveHour={82} week={64} />
+        <UsageRing agent="codex" fiveHour={45} week={71} />
       </div>
     </div>
+  )
+}
+
+/**
+ * What is left of an agent's quota: the short top arc is the 5-hour window,
+ * the long bottom one the week. Same geometry as the app's own ring.
+ */
+function UsageRing({ agent, fiveHour, week }: { agent: 'claude' | 'codex'; fiveHour: number; week: number }) {
+  const point = (deg: number) => {
+    const rad = (deg * Math.PI) / 180
+    return `${(14 + 12.75 * Math.sin(rad)).toFixed(2)} ${(14 - 12.75 * Math.cos(rad)).toFixed(2)}`
+  }
+  const arcs = [
+    { d: `M ${point(-52)} A 12.75 12.75 0 0 1 ${point(52)}`, left: fiveHour },
+    { d: `M ${point(280)} A 12.75 12.75 0 1 0 ${point(80)}`, left: week },
+  ]
+  return (
+    <span className="relative flex size-7 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 28 28" className="absolute inset-0 size-7" fill="none" strokeWidth={1.75} strokeLinecap="round" aria-hidden>
+        {arcs.map(arc => (
+          <g key={arc.d}>
+            <path d={arc.d} className="stroke-foreground/15" />
+            <path d={arc.d} pathLength={100} strokeDasharray={`${arc.left} 200`} className="stroke-foreground/80" />
+          </g>
+        ))}
+      </svg>
+      <AgentMark agent={agent} size={12} />
+    </span>
   )
 }
 

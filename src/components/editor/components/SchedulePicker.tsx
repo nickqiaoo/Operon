@@ -88,7 +88,6 @@ function TimeOptions({ value, quotaAt, select }: TimeOptions) {
   function apply() {
     if (valid && (mode === 'delay' || canScheduleAt(exact))) select(mode === 'delay' ? { minutes: count } : { at: exact })
   }
-  const tabClass = 'text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-tint/25'
   return <>
     <div className="flex items-baseline justify-between">
       <span className="text-sm font-semibold">{intl.formatMessage(scheduleText.title)}</span>
@@ -105,9 +104,9 @@ function TimeOptions({ value, quotaAt, select }: TimeOptions) {
       <kbd className="font-sans text-xs text-muted-foreground">{isMacPlatform() ? '⌘⌥↵' : 'Ctrl+Alt+↵'}</kbd>
     </Button>
     <Tabs value={mode} onValueChange={setMode} className="gap-2.5">
-      <TabsList aria-label={intl.formatMessage(scheduleText.mode)} className="h-8 w-full">
-        <TabsTrigger value="delay" className={tabClass}>{intl.formatMessage(scheduleText.delay)}</TabsTrigger>
-        <TabsTrigger value="date" className={tabClass}>{intl.formatMessage(scheduleText.date)}</TabsTrigger>
+      <TabsList aria-label={intl.formatMessage(scheduleText.mode)} className="w-full">
+        <TabsTrigger value="delay">{intl.formatMessage(scheduleText.delay)}</TabsTrigger>
+        <TabsTrigger value="date">{intl.formatMessage(scheduleText.date)}</TabsTrigger>
       </TabsList>
       <TabsContent value="delay" className="space-y-2">
         <div className="flex gap-1.5">{[10, 30, 60].map(n =>

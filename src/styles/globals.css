@@ -130,6 +130,8 @@
      and focus only deepen it. */
   --color-field: color-mix(in srgb, #000 4.5%, transparent);
   --color-field-hover: color-mix(in srgb, #000 7.5%, transparent);
+  /* The chosen segment on a `field` track: raised, so lighter than it in both modes. */
+  --color-segment: var(--color-background);
   --color-floating: var(--color-popover);
   --color-floating-foreground: var(--color-popover-foreground);
   --color-ring: #9b9db5;
@@ -288,6 +290,7 @@
   --color-dialog-foreground: var(--color-popover-foreground);
   --color-field: color-mix(in srgb, var(--color-foreground) 6%, transparent);
   --color-field-hover: color-mix(in srgb, var(--color-foreground) 9%, transparent);
+  --color-segment: color-mix(in srgb, var(--color-foreground) 11%, transparent);
   --color-floating: color-mix(in srgb, var(--color-dialog) 94%, var(--color-foreground) 6%);
   --color-floating-foreground: var(--color-popover-foreground);
   --color-ring: #5f5f68;
@@ -713,10 +716,13 @@
   /* First paint only; useApplyCodeFont (stores/code-font-store.ts) then writes
      the chosen stack. Keep in sync with its default preset. */
   --font-code: Monaco, "SF Mono", ui-monospace, Menlo, monospace;
+  /* The interface font. Settings › Appearance on the desktop overrides it
+     (stores/ui-font-store.ts), together with Tailwind's `--font-sans`. */
+  --font-ui: "SF Pro Text", "SF Pro Display", "Avenir Next", "Helvetica Neue", sans-serif;
 }
 
 body {
-  font-family: "SF Pro Text", "SF Pro Display", "Avenir Next", "Helvetica Neue", sans-serif;
+  font-family: var(--font-ui);
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -1446,6 +1452,10 @@ samp {
 .mobile-shell .pierre-file-preview-view {
   --diffs-font-size: 13px;
   --diffs-line-height: 20px;
+  /* Narrow line-number column, so more code fits. Read by PIERRE_GUTTER_CSS.
+     The left side has to clear the 4px change bar. */
+  --code-gutter-padding: 7px 5px;
+  --code-gutter-font-size: 11px;
 }
 
 /* ── Sonner toast overrides ── */
@@ -1453,7 +1463,7 @@ samp {
   --normal-bg: var(--color-popover);
   --normal-text: var(--color-foreground);
   --normal-border: var(--color-border);
-  font-family: "SF Pro Text", "SF Pro Display", "Avenir Next", "Helvetica Neue", sans-serif;
+  font-family: var(--font-ui);
 }
 
 [data-sonner-toast] {

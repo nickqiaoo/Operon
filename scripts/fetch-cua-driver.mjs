@@ -7,14 +7,10 @@
  * binaries — so this downloads one rather than compiling ~13 Rust crates on
  * every machine.
  *
- * **Upstream's per-arch assets are a red herring.** `darwin-arm64.tar.gz` and
- * `darwin-x86_64.tar.gz` both carry the *same universal* `cua-driver`, byte for
- * byte identical to the one in `darwin-universal-binary.tar.gz` (61,867,824
- * bytes, `lipo -archs` reports both slices). Downloading the "matching" asset
- * would save nothing, so we take the universal archive and run `lipo -thin`
- * ourselves: 61.9 MB becomes 29.9 MB on arm64 and 32.0 MB on x86_64, off both
- * the dmg the user downloads and the zip the notarize step uploads to Apple.
- * Each slice of a universal binary carries its own signature, so the thinned
+ * **macOS takes the universal archive** and runs `lipo -thin` on it, so that one
+ * download serves both builds and the restore of the host's own driver after a
+ * cross build. Shipping it whole would add the other arch's 25 MB to the dmg the
+ * user downloads and to the zip the notarize step uploads to Apple. Each slice of a universal binary carries its own signature, so the thinned
  * file is still validly signed (electron-builder re-signs it as ours anyway).
  *
  * Arch-specific, so it must run once per arch, like `build:native-addons`.
@@ -35,23 +31,23 @@ import { fileURLToPath } from "node:url";
 
 /** Pinned deliberately: an engine that drives the desktop is not something to
  *  float on "latest". Update the version, asset ID and checksum together. */
-const VERSION = "0.81.1";
+const VERSION = "0.87.0";
 const platform = process.platform;
 const requestedArch = process.env.TARGET_ARCH ?? process.env.npm_config_arch ?? process.arch;
 const arch = ({ arm64: "arm64", aarch64: "arm64", x64: "x86_64", x86_64: "x86_64" })[requestedArch];
 const slice = platform === "darwin" ? "darwin-universal" : (platform === "win32" ? "windows" : platform) + "-" + arch;
 const ARCHIVE_SHA256 = {
-  "darwin-universal": "34c931d2bc803cdc64ecc989844c1ee2775ab1591d4636aa69697b39211ffe67",
-  "linux-x86_64": "8df5b60b3f552e0f9800d606a029deb08e33cd2ac6d5e05b39f6cc791fd38707",
-  "linux-arm64": "b0b95ecdee17120b6446a167ac2c54f236549cc8b799bb617f5e7ab545b1a039",
-  "windows-x86_64": "32e385fdd8c4ec0af95bb87bf5f1a4552f5d0d98214fb6f6663124b466641471",
-  "windows-arm64": "9bcce0b0d2c47970b09934621e175b5301c7f159be47d26074f6957a4d77031e",
+  "darwin-universal": "e76bb4bda0a75246a23b89bf8145975d622545f9a0c79b6e00ef2eba7d34a24d",
+  "linux-x86_64": "80206d5a4573f9f8ed033dcadb5b2ceb35fc0b74bfd3074756f609b5c8bed131",
+  "linux-arm64": "3891e5b76ecb86f8247401942aecf3a82b31945206a0191abf8e8754fc104003",
+  "windows-x86_64": "5a0ceb799f8d7660f9479e47ade86c0c8b255886147d075bcec2581b87d63f78",
+  "windows-arm64": "eb7b1fbc833bce6b3f945f1b87991db46761fc86867047ee725ef019e38ffcad",
 }[slice];
 if (!arch || !ARCHIVE_SHA256) throw new Error(`cua-driver: unsupported ${platform}-${requestedArch}`);
 const windows = platform === "win32";
 const ASSET = `cua-driver-rs-${VERSION}-${slice}-binary.${windows ? "zip" : "tar.gz"}`;
 const URL = `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${VERSION}/${ASSET}`;
-const ASSET_API_URL = platform === "darwin" ? "https://api.github.com/repos/trycua/cua/releases/assets/912161531" : URL;
+const ASSET_API_URL = platform === "darwin" ? "https://api.github.com/repos/trycua/cua/releases/assets/950947790" : URL;
 const binaries = windows ? ["cua-driver.exe", "cua-driver-uia.exe"] : ["cua-driver"];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

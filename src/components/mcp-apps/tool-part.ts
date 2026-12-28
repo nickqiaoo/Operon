@@ -1,6 +1,6 @@
 import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { record, type McpAppInfo } from '@shared/mcp-apps'
-import { getToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '@shared/tool-rendering/toolName'
+import { antigravityMcpCall, getToolDisplayName, unwrapToolEnvelope, type ToolPartLike } from '@shared/tool-rendering/toolName'
 import { resultText } from '@/components/editor/components/TaskCreatedRenderer'
 
 export type AppCallState = 'streaming' | 'running' | 'done'
@@ -26,7 +26,8 @@ export function matchApp(part: AppToolPart, apps?: McpAppInfo[], options: { live
   else return
   const raw = getToolDisplayName(part)
   const args = part.args ?? part.input ?? {}
-  const { toolName, input } = raw === 'use_tool' ? unwrapToolEnvelope(raw, args) : { toolName: raw, input: args }
+  const { toolName, input } =
+    raw === 'use_tool' ? unwrapToolEnvelope(raw, args) : (antigravityMcpCall(args) ?? { toolName: raw, input: args })
   const matches = (apps ?? []).flatMap((app) =>
     app.tools
       .filter(
@@ -63,6 +64,41 @@ function jsonObject(value: unknown) {
   }
 }
 
+/**
+ * An ACP agent's result: every text block run together in `{ output, raw }`. An App reads the first
+ * block as JSON, so take that JSON back out of the front and leave the rest as a second block.
+ */
+function joinedResult(raw: unknown): CallToolResult | undefined {
+  const { output: text, raw: _raw, ...rest } = record(raw) ?? {}
+  if (typeof text !== 'string' || Object.keys(rest).length) return
+  const json = leadingJsonObject(text)
+  if (!json) return { content: [{ type: 'text', text }] }
+  const note = text.slice(json.text.length).trim()
+  return {
+    content: [{ type: 'text', text: json.text }, ...(note ? [{ type: 'text' as const, text: note }] : [])],
+    structuredContent: json.value,
+  }
+}
+
+function leadingJsonObject(text: string) {
+  if (!text.startsWith('{')) return
+  let depth = 0
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (quoted) {
+      if (char === '\\') i++
+      else if (char === '"') quoted = false
+    } else if (char === '"') quoted = true
+    else if (char === '{') depth++
+    else if (char === '}' && --depth === 0) {
+      const json = text.slice(0, i + 1)
+      const value = jsonObject(json)
+      return value && { text: json, value }
+    }
+  }
+}
+
 export function appToolResult(part: AppToolPart): CallToolResult {
   const raw = nativeAppResult(part) ?? part.output ?? part.result
   const envelope = record(raw)
@@ -76,6 +112,8 @@ export function appToolResult(part: AppToolPart): CallToolResult {
     })
     if (parsed.success) return parsed.data
   }
+  const joined = result ? undefined : joinedResult(raw)
+  if (joined) return joined
   // Claude Code keeps only the tool's JSON: its structuredContent, or the text block MCP says
   // must mirror it. Rebuild the result so the app still receives structuredContent.
   const structured = result ? undefined : jsonObject(raw)

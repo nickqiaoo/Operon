@@ -30,7 +30,7 @@ const COPY = {
 export function ChannelsSection() {
   const t = useCopy(COPY)
   return (
-    <Section id="channels" tone="sidebar">
+    <Section id="channels">
       <Reveal>
         <Eyebrow>{t.label}</Eyebrow>
         <Title>{t.title}</Title>

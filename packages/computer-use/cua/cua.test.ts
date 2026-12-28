@@ -46,9 +46,7 @@ function fakeClient() {
     bringToFront: vi.fn(async () => {}),
     invokeMenu: vi.fn(async () => {}),
     setWindowFrame: vi.fn(async () => ({ x: 0, y: 0, width: 1, height: 1 })),
-    zoom: vi.fn(async () => shot),
     kill: vi.fn(async () => {}),
-    verifyState: vi.fn(async () => ({ status: "satisfied" })),
     getScreenSize: vi.fn(async () => ({ width: 1, height: 1, scaleFactor: 2 })),
     getDesktopState: vi.fn(async () => shot),
     clipboardRead: vi.fn(async () => ({ types: [] })),
@@ -109,6 +107,8 @@ describe("an app", () => {
     const app = await cua.getApp!("Finder");
     await app.getScreenshot();
     expect(client.getAppState).toHaveBeenLastCalledWith({ app: expect.any(String), includeTree: false });
+    await app.getScreenshot({ fullResolution: true, emit: false });
+    expect(client.getAppState).toHaveBeenLastCalledWith({ app: expect.any(String), includeTree: false, fullResolution: true });
     expect(await app.getAXStateAndScreenshot()).toEqual({ state: "- [0] AXWindow", screenshot: shot });
     expect(images).toEqual([shot, shot]);
   });
@@ -117,6 +117,8 @@ describe("an app", () => {
     const { client, cua } = withApps();
     const app = await cua.getApp!("Finder");
     await expect(app.selectText()).rejects.toThrow(/setValue/);
+    await expect(app.zoom()).rejects.toThrow(/fullResolution/);
+    await expect(app.verifyState()).rejects.toThrow(/getAXState/);
     await expect(app.paste("<b>x</b>", { format: "html" })).rejects.toThrow(/plain text/);
     await expect(app.click(1, { durationMs: 500 } as never)).rejects.toThrow(/durationMs/);
     await expect(app.pressKey("a", { durationMs: 500 })).rejects.toThrow(/durationMs/);
@@ -140,7 +142,7 @@ describe("an app", () => {
     const app = await cua.getApp!("Finder");
     const docs = written[0]!;
     for (const name of Object.keys(app)) {
-      if (name === "selectText") expect(docs).not.toContain(`${name}(`);
+      if (["selectText", "zoom", "verifyState"].includes(name)) expect(docs).not.toContain(`${name}(`);
       else expect(docs, name).toContain(`${name}(`);
     }
     for (const name of Object.keys(cua)) expect(docs, name).toContain(name);
@@ -150,6 +152,19 @@ describe("an app", () => {
 describe("the documentation", () => {
   it.each([[true, true], [true, false], [false, true]])("carries the confirmation policy (apps: %s, browsers: %s)", (computer, browsers) => {
     expect(buildDocumentation({ computer, browsers }).core).toContain(CONFIRMATIONS_POLICY);
+  });
+
+  it("names the keys and habits of the platform it runs on", () => {
+    const on = (platform: NodeJS.Platform) => buildDocumentation({ computer: true, browsers: true, platform }).core;
+    expect(on("darwin")).toContain('press "super+q" first');
+    expect(on("darwin")).toContain("If they pressed Escape there");
+    for (const platform of ["win32", "linux"] as const) {
+      const docs = on(platform);
+      expect(docs).toContain('press "alt+F4" first');
+      expect(docs).toContain('`"ctrl+c"`');
+      // Shortcuts, habits and protections that only a Mac has.
+      expect(docs).not.toMatch(/"super\+|another Space|Escape there|undefined/);
+    }
   });
 
   it("leaves out what the session cannot do", () => {

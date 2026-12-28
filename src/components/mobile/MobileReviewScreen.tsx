@@ -48,7 +48,8 @@ interface MobileReviewScreenProps {
 export function MobileReviewScreen({ worktreePath, onBack }: MobileReviewScreenProps) {
   const intl = useIntl()
   const shell = useContext(MobileHeaderContext)
-  const navigation = shell?.nativeRootHeaders ? {
+  // A native bar that can't draw a title with Back (Android) gets Back as an action from the shell instead.
+  const navigation = shell && (!shell.native || shell.nativeRootHeaders) ? {
     title: shell.projectName ?? intl.formatMessage({ id: "mobile.changes.title", defaultMessage: "Changes" }),
     subtitle: shell.workspaceName ?? undefined,
     onTitlePress: shell.openContext,

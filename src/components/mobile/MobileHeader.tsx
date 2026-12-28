@@ -1,5 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react"
 import { ArrowLeft, Check, ChevronDown } from "lucide-react"
+import { useIntl } from "react-intl"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import { basename } from "@/lib/workspace-files"
 import { usePageVisible } from "@/lib/page-visibility"
@@ -136,6 +138,82 @@ export function fileNavigation(file: string, onBack: () => void) {
   return { title: basename(path), subtitle: folder || undefined, onBack }
 }
 
+/** An icon button in a phone header: 44px, the smallest target iOS and Android both call comfortable. */
+export function MobileHeaderButton({ className, ...props }: ComponentPropsWithoutRef<"button"> & { "aria-label": string }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        "grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground active:bg-row-hover disabled:opacity-50 [&_svg]:size-5",
+        className,
+      )}
+    />
+  )
+}
+
+/** Back, wherever the web draws it. Every phone page uses this one, so it never changes shape or place. */
+export function MobileBackButton({ className, ...props }: Omit<ComponentPropsWithoutRef<"button">, "children">) {
+  const intl = useIntl()
+  return (
+    <MobileHeaderButton aria-label={intl.formatMessage({ id: "common.back", defaultMessage: "Back" })}
+      {...props} className={cn("text-foreground", className)}>
+      <ArrowLeft />
+    </MobileHeaderButton>
+  )
+}
+
+/**
+ * The top row of a pushed phone page where no native bar draws it: Back, the title, then
+ * the page's own buttons (`menu`, `actions`, or `children` for anything else). `inset` is
+ * the status bar's height, for a page whose parent has not already made room for it.
+ */
+export function MobilePageHeader({ title, subtitle, onBack, backTestId, backDisabled, onTitlePress, menu, actions, inset, className, children }: {
+  title: ReactNode
+  subtitle?: ReactNode
+  onBack: () => void
+  backTestId?: string
+  backDisabled?: boolean
+  onTitlePress?: () => void
+  menu?: MobileHeaderMenu
+  actions?: MobileHeaderAction[]
+  inset?: string
+  className?: string
+  children?: ReactNode
+}) {
+  const text = (
+    <span className="min-w-0">
+      <h1 className="truncate text-base font-semibold leading-5">{title}</h1>
+      {subtitle && <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>}
+    </span>
+  )
+  return (
+    <header className={cn("shrink-0 border-b border-border/40 bg-background", className)} style={{ paddingTop: inset }}>
+      <div className="flex h-12 items-center px-1">
+        <MobileBackButton onClick={onBack} disabled={backDisabled} data-testid={backTestId} />
+        <div className="flex min-w-0 flex-1 items-center pl-1 pr-2">
+          {onTitlePress ? <button type="button" onClick={onTitlePress} className="flex h-11 min-w-0 items-center gap-2 text-left">
+            {text}<ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          </button> : text}
+        </div>
+        <HeaderButtons menu={menu} actions={actions} />
+        {children}
+      </div>
+    </header>
+  )
+}
+
+function HeaderButtons({ menu, actions }: Pick<MobileHeaderSpec, "menu" | "actions">) {
+  return (
+    <>
+      {menu && <MenuButton {...menu} />}
+      {actions?.map((action) => (
+        <MobileHeaderButton key={action.id} onClick={action.onClick} aria-label={action.label}>{action.icon}</MobileHeaderButton>
+      ))}
+    </>
+  )
+}
+
 /** Native bars float over the list on iOS and sit above it on Android. */
 export function MobileHeader(props: MobileHeaderSpec) {
   const shell = useContext(MobileHeaderContext)
@@ -182,59 +260,30 @@ export function MobileHeader(props: MobileHeaderSpec) {
     )
   }
 
-  const navigationTitle = spec.navigation && (
-    <span className="min-w-0">
-      <span className="block truncate text-sm font-semibold">{spec.navigation.title}</span>
-      {spec.navigation.subtitle && <span className="block truncate text-xs text-muted-foreground">{spec.navigation.subtitle}</span>}
-    </span>
-  )
+  const inset = shell?.topInset ?? FALLBACK_INSET
+  if (spec.navigation) return <MobilePageHeader {...spec.navigation} menu={spec.menu} actions={spec.actions} inset={inset} />
   return (
-    <header className="shrink-0 border-b border-border/40 bg-background" style={{ paddingTop: shell?.topInset ?? FALLBACK_INSET }}>
-      <div className="flex h-12 items-center gap-1 pl-2 pr-1.5">
-        {spec.navigation && <button type="button" aria-label="Back" onClick={spec.navigation.onBack} className="grid size-11 shrink-0 place-items-center rounded-lg active:bg-row-hover"><ArrowLeft className="size-5" /></button>}
+    <header className="shrink-0 border-b border-border/40 bg-background" style={{ paddingTop: inset }}>
+      <div className="flex h-12 items-center pl-2 pr-1">
         <div className="flex min-w-0 flex-1 items-center">
-          {spec.navigation?.onTitlePress ? <button type="button" onClick={spec.navigation.onTitlePress} className="flex h-11 min-w-0 items-center gap-2 text-left">
-            {navigationTitle}<ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-          </button> : navigationTitle ?? (spec.title ? <h1 className="text-xl font-semibold">{spec.title}</h1> : spec.segments ? <Segments {...spec.segments} /> : <MobileContextChip />)}
+          {spec.title ? <h1 className="text-xl font-semibold">{spec.title}</h1> : spec.segments ? <HeaderSegments {...spec.segments} /> : <MobileContextChip />}
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          {spec.menu && <MenuButton {...spec.menu} />}
-          {spec.actions?.map((action) => (
-            <button
-              key={action.id}
-              type="button"
-              onClick={action.onClick}
-              aria-label={action.label}
-              className="flex size-9 items-center justify-center rounded-lg text-muted-foreground active:bg-row-hover"
-            >
-              {action.icon}
-            </button>
-          ))}
-          {!spec.navigation && shell?.bell}
-        </div>
+        <HeaderButtons menu={spec.menu} actions={spec.actions} />
+        {shell?.bell}
       </div>
     </header>
   )
 }
 
-function Segments({ items, selected, onSelect }: MobileHeaderSegments) {
+function HeaderSegments({ items, selected, onSelect }: MobileHeaderSegments) {
+  const intl = useIntl()
   return (
-    <div className="flex shrink-0 items-center rounded-lg border border-border/40 bg-muted/25 p-0.5">
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          aria-pressed={selected === item.id}
-          onClick={() => onSelect(item.id)}
-          className={cn(
-            "flex h-8 items-center rounded-md px-3 text-[14px] font-medium transition-colors",
-            selected === item.id ? "bg-popover/90 text-foreground shadow-card" : "text-muted-foreground",
-          )}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      aria-label={intl.formatMessage({ id: "task.toolbar.view", defaultMessage: "View" })}
+      value={selected}
+      onValueChange={onSelect}
+      options={items.map((item) => ({ value: item.id, label: item.label }))}
+    />
   )
 }
 
@@ -264,14 +313,7 @@ function MenuButton({ label, icon, nodes, onSelect }: MobileHeaderMenu) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={label}
-        className="flex size-9 items-center justify-center rounded-lg text-muted-foreground active:bg-row-hover"
-      >
-        {icon}
-      </button>
+      <MobileHeaderButton onClick={() => setOpen(true)} aria-label={label}>{icon}</MobileHeaderButton>
       <MobileSheet open={open} onClose={() => setOpen(false)} title={label}>
         <MenuNodes
           nodes={nodes}

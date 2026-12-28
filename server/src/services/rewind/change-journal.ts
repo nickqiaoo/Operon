@@ -5,22 +5,25 @@ import type { TurnFileChangeRecord } from '../../storage/interface.js'
 import * as CheckpointStore from './checkpoint-store.js'
 import { changesBetween, pinStates, type FileChange } from './file-changes.js'
 import * as RewindService from './rewind-service.js'
-import { classifyTool, leftRunning, type ToolKind } from './tool-kind.js'
+import { argumentText, classifyTool, leftRunning, namesFile, namesFolderOf, type ToolKind } from './tool-kind.js'
 
 /**
  * Who changed what, when several chats work in one directory.
  *
  * A snapshot is taken around every tool call that could write, by any chat in
  * the directory. What differs between two consecutive snapshots was changed in
- * that short window, and belongs to the tool that was running then. The command
- * itself is never read for clues: a script that rewrites files it doesn't
- * mention is seen the same as an `Edit`.
+ * that short window, and belongs to the tool that was running then. A script
+ * that rewrites files it doesn't mention is seen the same as an `Edit`.
  *
  * - A file an edit tool named belongs to that call.
  * - Otherwise it belongs to the one chat running a command at the time. The
  *   file's ctime narrows that down when several ran within the same window.
- * - Two chats running commands at once can't be told apart. The change is
- *   recorded for both with a doubt, and a rewind asks before touching it.
+ * - Two chats running commands at once can't be told apart for sure. The change
+ *   is recorded for both with a doubt. When only one of the commands names the
+ *   file, the doubt says so: a guess, good enough to choose what to show and
+ *   preselect, never to leave the other chat out.
+ * - An MCP tool may write too, so it shares the doubt with another chat's
+ *   command, unless that command names the file.
  * - With no tool running, the user or another program made it: nobody's.
  *
  * In memory on purpose: a restart ends every turn it follows. What it works out
@@ -41,6 +44,8 @@ interface RunningTool {
   /** Returned, but its process is still running. */
   background?: boolean
   input: unknown
+  /** {@link argumentText} of `input`, once it was needed. */
+  text?: string
 }
 
 interface Turn {
@@ -110,16 +115,16 @@ async function attributeChanges(ws: Workspace): Promise<string | null> {
 async function record(ws: Workspace, changes: FileChange[], ended: number): Promise<void> {
   const byChat = new Map<number, TurnFileChangeRecord[]>()
   for (const change of changes) {
-    const { chats, doubt } = await ownersOf(ws, change, ended)
-    for (const chatId of chats) {
+    const owners = await ownersOf(ws, change, ended)
+    for (const [chatId, doubt] of owners) {
       if (!ws.turns.has(chatId)) continue
       const rows = byChat.get(chatId) ?? []
       rows.push({ ...change, ...(doubt ? { doubt } : {}), source: 'tool' })
       byChat.set(chatId, rows)
     }
-    if (chats.length === 0) continue
+    if (owners.size === 0) continue
     for (const [chatId, turn] of ws.turns) {
-      if (doubt === 'concurrent' || !chats.includes(chatId)) turn.overlapped = true
+      if (!owners.has(chatId) || [...owners.values()].some((doubt) => doubt && doubt !== 'background')) turn.overlapped = true
     }
   }
   for (const [chatId, rows] of byChat) await save(ws.cwd, chatId, ws.turns.get(chatId)!.messageUid, rows)
@@ -130,11 +135,14 @@ async function save(cwd: string, chatId: number, messageUid: string, rows: TurnF
   await pinStates(cwd, RewindService.changesRef(chatId, messageUid), CheckpointStore.changes(chatId, messageUid))
 }
 
-async function ownersOf(
-  ws: Workspace,
-  change: FileChange,
-  ended: number,
-): Promise<{ chats: number[]; doubt?: TurnFileChangeRecord['doubt'] }> {
+/** The chats a change may belong to, each with why it may not be theirs. */
+type Owners = Map<number, TurnFileChangeRecord['doubt']>
+
+const chatsOf = (tools: RunningTool[]): number[] => [...new Set(tools.map((tool) => tool.chatId))]
+
+const ownedBy = (chats: number[], doubt?: TurnFileChangeRecord['doubt']): Owners => new Map(chats.map((chatId) => [chatId, doubt]))
+
+async function ownersOf(ws: Workspace, change: FileChange, ended: number): Promise<Owners> {
   const tools = [...ws.tools.values()].filter((tool) => tool.waitingSince === undefined && tool.start - tool.slack <= ended)
   const running = tools.filter((tool) => tool.end === undefined || tool.end + tool.slack >= ws.since)
   const written = change.after
@@ -144,24 +152,36 @@ async function ownersOf(
   const at = written !== undefined && written <= ended + 1 ? written : undefined
   const ranThen = (tool: RunningTool): boolean =>
     at === undefined || (tool.start - tool.slack <= at && at <= (tool.end ?? ended) + tool.slack)
-  const chatsOf = (list: RunningTool[]): number[] => [...new Set(list.map((tool) => tool.chatId))]
-  const verdict = (chats: number[]) => (chats.length > 1 ? { chats, doubt: 'concurrent' as const } : { chats })
+  const verdict = (chats: number[]): Owners => ownedBy(chats, chats.length > 1 ? 'concurrent' : undefined)
 
   const editing = running.filter((tool) => tool.paths?.has(change.path))
   const named = chatsOf(editing)
-  if (named.length === 1) return { chats: named }
+  if (named.length === 1) return ownedBy(named)
   if (named.length > 1) {
     const then = chatsOf(editing.filter(ranThen))
     return verdict(then.length > 0 ? then : named)
   }
 
   const candidates = running.filter((tool) => tool.kind !== 'edit' && ranThen(tool))
-  const shells = candidates.filter((tool) => tool.kind === 'shell')
-  const chats = chatsOf(shells.length > 0 ? shells : candidates)
-  if (chats.length > 0) return verdict(chats)
+  if (candidates.length > 0) return amongCommands(ws, change, candidates)
 
-  const background = chatsOf(tools.filter((tool) => tool.background))
-  return background.length > 0 ? { chats: background, doubt: 'background' } : { chats: [] }
+  return ownedBy(chatsOf(tools.filter((tool) => tool.background)), 'background')
+}
+
+/** Whose change it is when only calls that could write anything were running. */
+function amongCommands(ws: Workspace, change: FileChange, candidates: RunningTool[]): Owners {
+  if (chatsOf(candidates).length === 1) return ownedBy(chatsOf(candidates))
+  const textOf = (tool: RunningTool): string => (tool.text ??= argumentText(tool.input))
+  let naming = candidates.filter((tool) => namesFile(textOf(tool), change.path, ws.cwd))
+  if (naming.length === 0 && !change.after) naming = candidates.filter((tool) => namesFolderOf(textOf(tool), change.path))
+
+  // An MCP tool rarely writes: a command that names the file outweighs it.
+  const shells = candidates.filter((tool) => tool.kind === 'shell')
+  const chats = chatsOf(naming.some((tool) => tool.kind === 'shell') ? shells : candidates)
+  if (chats.length === 1) return ownedBy(chats)
+  const likely = chatsOf(naming)
+  if (likely.length !== 1) return ownedBy(chats, 'concurrent')
+  return new Map(chats.map((chatId) => [chatId, chatId === likely[0] ? 'likely-own' : 'likely-other']))
 }
 
 /**

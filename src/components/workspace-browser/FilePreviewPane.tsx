@@ -1,12 +1,16 @@
 import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useLocalAppCatalog } from "@/lib/mcp-app-queries"
+import { useFileApp } from "@/lib/file-app"
+import { appFileLocation } from "@/lib/mcp-app-queries"
+import { subscribeAppFile } from "@/lib/mcp-app-file-events"
 import { AppEntry } from "@/components/mcp-apps/AppEntry"
+import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
+import { AppIcon } from "@/components/mcp-apps/AppIcon"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { createPortal } from "react-dom"
 import { toast } from "sonner"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useSelectedTextStore } from "@/stores/selected-text-store"
-import { Code, Eye, FileIcon, FileSearch, Loader2 } from "lucide-react"
+import { Code, Eye, FileSearch, Loader2 } from "lucide-react"
 import { CodeView, type CodeViewHandle, FileDiff, File as PierreFile } from "@pierre/diffs/react"
 import {
   DEFAULT_VIRTUAL_FILE_METRICS,
@@ -28,7 +32,7 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@/components/ui/hover-card"
-import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
+import { MarkdownRenderer, type MarkdownRendererProps } from "@/components/ui/markdown-renderer"
 import { resolvePreviewLink, type PreviewLink } from "@/lib/markdown-preview-link"
 import { MarkdownToc, scrollToMarkdownHeading } from "@/components/ui/markdown-toc"
 import { SelectionToolbar, type SelectionAction } from "@/components/ui/selection-toolbar"
@@ -39,7 +43,7 @@ import AssetPreview from "./AssetPreview"
 import { basename } from "@/lib/workspace-files"
 import { usePanelComposerScope } from "@/stores/composer-scope"
 import { useThemeStore } from "@/stores/theme-store"
-import { createPierreDiffOptions, createPierreFileOptions, PIERRE_HSCROLL_CSS } from "@shared/tool-rendering/diff"
+import { createPierreDiffOptions, createPierreFileOptions, PIERRE_GUTTER_CSS, PIERRE_HSCROLL_CSS } from "@shared/tool-rendering/diff"
 import { useLineComments, type CommentMeta } from "@/components/editor/comments/useLineComments"
 import { useAuthedObjectUrl } from "@/hooks/useAuthedObjectUrl"
 import { isMacPlatform } from "@/lib/shortcuts/accelerator"
@@ -74,7 +78,7 @@ interface FilePreviewPaneProps {
   selectedPath: string | null
   /** Workspace root. When present, the header shows paths relative to it. */
   rootPath?: string | null
-  /** 1-based source line to scroll to and highlight. */
+  /** 1-based source line to scroll to and highlight. In rendered markdown, the block it became. */
   gotoLine?: number
   gotoHeading?: string
   onOpenLink?: (link: PreviewLink) => void
@@ -106,15 +110,26 @@ interface FilePreviewPaneProps {
    * the active pane answers ⌘F and paints find highlights.
    */
   active?: boolean
+  /** Whether the pane can be seen. An app's view floats over the page, so it has to be told to hide. */
+  onScreen?: boolean
   /**
    * Line comments and "Add to chat" — both feed the active workspace's chat.
    * Off where the file isn't a workspace's (the assistant's files).
    */
   workspaceTools?: boolean
+  /**
+   * What floats over the pane's edges on a phone: the native bar, the home
+   * indicator (CSS lengths). Text scrolls under both and only starts and ends
+   * clear of them; everything else (images, PDFs, apps) stays between them.
+   */
+  contentInset?: { top: string; bottom: string }
   className?: string
 }
 
 type PreviewMode = "preview" | "source"
+
+/** A cited line lands this far down the preview, with some of what precedes it in view. */
+const MARKDOWN_JUMP_ALIGN = 0.25
 
 const LARGE_SOURCE_CHARS = 1024 * 1024
 const LARGE_SOURCE_LINES = 10000
@@ -139,7 +154,9 @@ export function FilePreviewPane({
   gitChanges = false,
   reloadNonce,
   active = true,
+  onScreen = true,
   workspaceTools = true,
+  contentInset,
   className,
 }: FilePreviewPaneProps) {
   const intl = useIntl()
@@ -188,22 +205,21 @@ export function FilePreviewPane({
       .filter((w) => path.startsWith(normalizePath(w.worktreePath).replace(/\/+$/, "") + "/"))
       .sort((a, b) => b.worktreePath.length - a.worktreePath.length)[0]
   })
-  const apps = useLocalAppCatalog(nodeId, !!rootPath && !!selectedPath && workspaceTools)
-  const match =
-    fileWorkspace &&
-    workspaceTools &&
-    rootPath &&
-    selectedPath &&
-    apps?.flatMap((app) =>
-      app.entrypoints
-        .filter(
-          (entry) =>
-            entry.type === "file" &&
-            entry.extensions.some((ext) => selectedPath.toLowerCase().endsWith(ext.toLowerCase())),
-        )
-        .map((entry) => ({ ...entry, id: app.id, title: app.title ?? app.id, nodeId })),
-    )[0]
+  const match = useFileApp(selectedPath, nodeId)
   const [original, setOriginal] = useState<string>()
+  const showsApp = !!match && original !== selectedPath
+  // The app saves into the file, so its contents are read again on every write while they are on screen.
+  const [diskNonce, setDiskNonce] = useState(0)
+  const originalPath = match && !showsApp ? selectedPath : null
+  const fileWorkspaceId = fileWorkspace?.id
+  const fileWorkspaceRoot = fileWorkspace?.worktreePath
+  useEffect(() => {
+    if (!originalPath) return
+    const workspace = fileWorkspaceId && fileWorkspaceRoot ? { id: fileWorkspaceId, root: fileWorkspaceRoot } : undefined
+    const watch = subscribeAppFile(appFileLocation(originalPath, workspace), () => setDiskNonce((n) => n + 1))
+    watch.ready.catch((err) => console.warn("FilePreviewPane: failed to watch", originalPath, err))
+    return () => void watch.close()
+  }, [originalPath, fileWorkspaceId, fileWorkspaceRoot])
   const diffEnabled = useFilePreviewDiffStore((s) => s.enabled)
   const setDiffBase = useFilePreviewDiffStore((s) => s.setBase)
   const { base: diffBase, diff } = useFileBaseDiff({
@@ -215,7 +231,7 @@ export function FilePreviewPane({
   })
   const diffChanges = diff.status === "ready" ? diff.changes : null
   // Rendered markdown has no lines to mark; the comparison is a source-view thing.
-  const diffApplies = diff.status !== "off" && viewMode === "source"
+  const diffApplies = diff.status !== "off" && viewMode === "source" && !showsApp
   const showingDiff = diffApplies && diff.status === "ready" && diff.changes.length > 0
   const [activeChange, setActiveChange] = useState(-1)
   useEffect(() => setActiveChange(-1), [diff])
@@ -355,7 +371,7 @@ export function FilePreviewPane({
       cancelled = true
     }
     // reloadNonce re-reads the file when the refresh button is clicked.
-  }, [selectedPath, isText, reloadNonce, api])
+  }, [selectedPath, isText, reloadNonce, diskNonce, api])
 
   // Load image URL.
   useEffect(() => {
@@ -378,28 +394,34 @@ export function FilePreviewPane({
     return () => {
       cancelled = true
     }
-  }, [isRasterImage, selectedPath, reloadNonce, api])
+  }, [isRasterImage, selectedPath, reloadNonce, diskNonce, api])
 
   useEffect(() => {
     setViewMode(selectedPath != null && isText && isMarkdown ? "preview" : "source")
   }, [selectedPath, isText, isMarkdown])
 
-  const fromMarkdownLink = onOpenLink != null && gotoNonce != null
-  // Line jumps and line comments operate on source rows, not rendered markdown.
-  // Kept apart from the default above so a pane losing its jump (another file
-  // became active) doesn't throw away the view mode the user picked.
+  // Line jumps work in both views, so they keep the one the user is in. Only
+  // the rendered document has headings to jump to.
   useEffect(() => {
-    if (gotoLine != null) setViewMode("source")
-    else if (isMarkdown && fromMarkdownLink) setViewMode("preview")
-  }, [gotoLine, gotoNonce, isMarkdown, fromMarkdownLink])
+    if (isMarkdown && gotoHeading) setViewMode("preview")
+  }, [gotoHeading, gotoNonce, isMarkdown])
 
-  const revealHeading = useCallback(() => {
+  const revealInMarkdown = useCallback<NonNullable<MarkdownRendererProps["onContentReady"]>>((locateLine) => {
     const container = markdownRef.current
-    if (!gotoHeading || !container) return
-    if (!scrollToMarkdownHeading(container, container.parentElement, gotoHeading)) {
-      toast.error("Section not found")
+    const viewport = container?.parentElement
+    if (!container || !viewport) return
+    if (gotoHeading) {
+      if (!scrollToMarkdownHeading(container, viewport, gotoHeading)) toast.error("Section not found")
+      return
     }
-  }, [gotoHeading, gotoNonce])
+    const target = gotoLine != null ? locateLine(gotoLine) : null
+    if (!target) return
+    const { element, ratio } = target
+    const rect = element.getBoundingClientRect()
+    const top = rect.top - viewport.getBoundingClientRect().top + viewport.scrollTop + rect.height * ratio
+    viewport.scrollTo({ top: Math.max(0, top - viewport.clientHeight * MARKDOWN_JUMP_ALIGN), behavior: "instant" })
+    flashJumpTarget(element)
+  }, [gotoHeading, gotoLine, gotoNonce])
 
   // A slow stat on a remote node must not override a later navigation.
   const linkRequest = useRef(0)
@@ -439,6 +461,16 @@ export function FilePreviewPane({
   }, [content])
   const virtual = largeSource && !showingDiff && !showingMarkdownPreview
   const viewer = useRef<CodeViewHandle<CommentMeta, undefined>>(null)
+  const insetTop = contentInset?.top
+  const insetBottom = contentInset?.bottom
+  const scrollsUnderBars = contentInset != null && content != null && !showsApp
+  const scrollInset = scrollsUnderBars
+    ? { paddingTop: insetTop, paddingBottom: insetBottom, scrollPaddingTop: insetTop }
+    : undefined
+  // CodeView places its rows itself and doesn't see padding on its scroller, so
+  // it gets the same space as a header and footer, which it measures.
+  const renderInsetTop = useCallback(() => <div style={{ height: insetTop }} />, [insetTop])
+  const renderInsetBottom = useCallback(() => <div style={{ height: insetBottom }} />, [insetBottom])
   const scrollToRow = useCallback((row: Pick<FindRow, "line" | "deletion">) => {
     if (viewer.current != null) {
       viewer.current.scrollTo({ type: "line", id: "source", lineNumber: row.line, align: "center", behavior: "instant" })
@@ -509,7 +541,7 @@ export function FilePreviewPane({
   const virtualOptions = useMemo(() => ({
     ...fileOptions, overflow: "scroll" as const, stickyHeaders: false,
     itemMetrics: { lineHeight: isMobile ? 20 : 17 },
-    unsafeCSS: FIND_HIGHLIGHT_CSS,
+    unsafeCSS: FIND_HIGHLIGHT_CSS + PIERRE_GUTTER_CSS,
     tokenizeMaxLength: LARGE_SOURCE_LINES,
     onPostRender: () => paintFindRef.current(),
   }), [fileOptions, isMobile])
@@ -542,7 +574,7 @@ export function FilePreviewPane({
   // ⌘F / Ctrl+F while focus is anywhere in this file browser — the preview
   // itself or the tree beside it (`data-find-scope`). ⌘G / ⇧⌘G step matches.
   useEffect(() => {
-    if (!active || selectedPath == null || !isText) return
+    if (!active || selectedPath == null || !isText || showsApp) return
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = isMacPlatform() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
       if (!mod || e.altKey) return
@@ -564,7 +596,7 @@ export function FilePreviewPane({
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [active, selectedPath, isText, findOpen, find.next, find.previous, openFind])
+  }, [active, selectedPath, isText, showsApp, findOpen, find.next, find.previous, openFind])
 
   useEffect(() => {
     if (gotoLine == null || !isText || content == null || viewMode !== "source") return
@@ -603,11 +635,7 @@ export function FilePreviewPane({
       const row = findRow()
       if (row == null) return false
       stop()
-      // A one-off flash that cleans up after itself (no inline style left behind).
-      row.animate(
-        [{ backgroundColor: "var(--code-line, rgba(120,150,255,0.15))" }, { backgroundColor: "transparent" }],
-        { duration: 1400, easing: "ease-out" },
-      )
+      flashJumpTarget(row)
       return true
     }
     const giveUp = window.setTimeout(stop, 5000)
@@ -663,12 +691,29 @@ export function FilePreviewPane({
           toolbarSlot,
         )
       : null
-  // Right: tools that act on the file — find, outline.
+  const appToggleLabel = !match
+    ? ""
+    : showsApp
+      ? intl.formatMessage({ id: "filePreview.app.showOriginal", defaultMessage: "Show original file" })
+      : intl.formatMessage({ id: "filePreview.app.open", defaultMessage: "Open in {app}" }, { app: match.title })
+  const appToggle = match && (
+    <button
+      type="button"
+      onClick={() => setOriginal(showsApp ? (selectedPath ?? undefined) : undefined)}
+      aria-label={appToggleLabel}
+      title={appToggleLabel}
+      className={TOOLBAR_ICON_BUTTON}
+    >
+      {showsApp ? <Code className="h-3.5 w-3.5" /> : <AppIcon src={match.icon} className="h-3.5 w-3.5" />}
+    </button>
+  )
+  // Right: tools that act on the file — find, outline, the app that opens it.
   const toolbarEndControls =
     toolbarEndSlot != null && onToolbar
       ? createPortal(
           <>
-            {isText && content != null && (
+            {appToggle}
+            {isText && content != null && !showsApp && (
               <button
                 type="button"
                 onClick={openFind}
@@ -706,47 +751,42 @@ export function FilePreviewPane({
   }
 
   return (
-    <div className={`flex flex-col ${className ?? ""}`}>
+    <div
+      className={`flex flex-col ${className ?? ""}`}
+      style={contentInset && !scrollsUnderBars ? { paddingTop: insetTop, paddingBottom: insetBottom } : undefined}
+    >
       {toolbarControls}
       {toolbarEndControls}
       {renderHeader ? renderHeader({
         path: displayPath ?? selectedPath,
         markdown: showMarkdownToggle ? { mode: viewMode, setMode: setViewMode, content, contentRef: markdownRef } : undefined,
       }) : toolbarSlot === undefined && (
-        <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground">
+        <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/50 pl-3 pr-2 text-xs text-muted-foreground phone:h-12 phone:pl-1">
           {leftAccessory}
-          <FileIcon className="h-3.5 w-3.5 shrink-0" />
+          <FileAppIcon name={selectedPath} className="h-3.5 w-3.5 shrink-0" />
           {displayPath != null && <PathBreadcrumb path={displayPath} title={selectedPath} />}
-          {(showMarkdownToggle || rightAccessory != null) && (
+          {(showMarkdownToggle || appToggle || rightAccessory != null) && (
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {appToggle}
               {markdownControls}
               {rightAccessory}
             </div>
           )}
         </div>
       )}
-      {match && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="self-end"
-          onClick={() => setOriginal(original === selectedPath ? undefined : selectedPath)}
-        >
-          {original === selectedPath ? "Open in " + match.title : "Original preview"}
-        </Button>
-      )}
-      {match && original !== selectedPath && rootPath && (
+      {showsApp && (
         <AppEntry
           key={selectedPath}
           location="file"
           selection={match}
           filePath={selectedPath}
-          root={fileWorkspace.worktreePath}
-          workspaceId={fileWorkspace.id}
+          root={fileWorkspace?.worktreePath}
+          workspaceId={fileWorkspace?.id}
+          isActive={onScreen}
         />
       )}
       <div
-        hidden={!!match && original !== selectedPath}
+        hidden={showsApp}
         ref={previewRef}
         tabIndex={-1}
         className="relative min-h-0 flex-1 outline-none"
@@ -761,6 +801,7 @@ export function FilePreviewPane({
             onOptionsChange={setFindOptions}
             find={find}
             onClose={closeFind}
+            style={scrollsUnderBars ? { top: `calc(${insetTop} + 0.5rem)` } : undefined}
           />
         )}
         {assetKind !== "text" && assetKind !== "image" ? (
@@ -791,13 +832,13 @@ export function FilePreviewPane({
             <Loader2 className="h-4 w-4 animate-spin" /> Loading…
           </div>
         ) : showingMarkdownPreview ? (
-          <div className="h-full w-full overflow-auto code-scrollbar">
+          <div className="h-full w-full overflow-auto code-scrollbar" style={scrollInset}>
             <div ref={markdownRef} className={cn("min-w-0 px-4 pb-5 sm:px-6 sm:pb-6", renderHeader ? "pt-2" : "pt-5 sm:pt-6")}>
               <MarkdownRenderer
                 content={content}
                 className={renderHeader ? "[&>:first-child]:mt-0" : undefined}
                 onLocalLink={onOpenLink ? openLocalLink : undefined}
-                onHeadingsReady={gotoHeading ? revealHeading : undefined}
+                onContentReady={gotoHeading || gotoLine != null ? revealInMarkdown : undefined}
               />
             </div>
           </div>
@@ -809,6 +850,8 @@ export function FilePreviewPane({
             options={virtualOptions}
             selectedLines={selectedLines ? { id: "source", range: selectedLines } : null}
             renderAnnotation={(...args) => renderCard(args[0].metadata)}
+            renderCodeViewHeader={scrollsUnderBars ? renderInsetTop : undefined}
+            renderCodeViewFooter={scrollsUnderBars ? renderInsetBottom : undefined}
             className="pierre-diff-file-view pierre-file-preview-view code-scrollbar h-full w-full overflow-auto"
           />
         ) : (
@@ -818,6 +861,7 @@ export function FilePreviewPane({
             <TouchSafeVirtualizer
               instanceRef={virtualizerRef}
               className={cn("h-full w-full overflow-auto code-scrollbar", isMobile && "pierre-hscroll")}
+              style={scrollInset}
               contentClassName={isMobile ? "w-max min-w-full" : undefined}
             >
             {showingDiff && diff.status === "ready" ? (
@@ -850,6 +894,14 @@ export function FilePreviewPane({
 }
 
 function noop() {}
+
+/** A one-off flash that cleans up after itself (no inline style left behind). */
+function flashJumpTarget(element: HTMLElement) {
+  element.animate(
+    [{ backgroundColor: "var(--code-line, rgba(120,150,255,0.15))" }, { backgroundColor: "transparent" }],
+    { duration: 1400, easing: "ease-out" },
+  )
+}
 
 /**
  * The rows the unified diff shows, in order: the whole new file (it's rendered
@@ -910,7 +962,7 @@ function MarkdownViewToggle({
     <div
       className={cn(
         "flex items-center overflow-hidden [&>button]:h-full",
-        capsule ? TOOLBAR_PILL : "h-7 rounded-md border border-border/50 bg-muted/20",
+        capsule ? TOOLBAR_PILL : "h-7 rounded-md border border-border/50 bg-muted/20 phone:h-9 phone:rounded-lg",
       )}
     >
       <Button

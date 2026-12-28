@@ -47,12 +47,21 @@ export function getDiffStats(content: string): DiffStats {
 export type PierreOverflow = 'wrap' | 'scroll'
 
 /**
+ * Lets the page set the line-number column's padding and font size, which pierre
+ * hard-codes inside its shadow root. The phone shell narrows them in globals.css;
+ * unset, they stay at pierre's own values. Rows without a number (annotations,
+ * buffers) share the column, so they must match or they widen it again.
+ */
+export const PIERRE_GUTTER_CSS =
+  '[data-column-number],[data-gutter-buffer]{padding-inline:var(--code-gutter-padding,2ch 1ch);font-size:var(--code-gutter-font-size,inherit)}'
+
+/**
  * With overflow 'scroll', for a view inside a `.pierre-hscroll` wrapper: the
  * wrapper does the sideways scrolling, so pierre's code grid must neither scroll
  * nor size-contain itself (its `contain: content` would clip the long lines and
  * hide their width from the wrapper).
  */
-export const PIERRE_HSCROLL_CSS = '[data-code]{overflow:visible;contain:none;container-type:normal}'
+export const PIERRE_HSCROLL_CSS = `[data-code]{overflow:visible;contain:none;container-type:normal}${PIERRE_GUTTER_CSS}`
 
 export function createPierreDiffOptions(
   themeType: PierreDiffThemeType,

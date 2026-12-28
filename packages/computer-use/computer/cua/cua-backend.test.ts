@@ -224,6 +224,15 @@ describe("CuaDriverBackend.renderTreeNotes", () => {
   });
 });
 
+/** What the driver answers when it will not do something, with its reasons. */
+class Refused extends Error {
+  structured: Record<string, unknown>;
+  constructor(message: string, structured: Record<string, unknown>) {
+    super(message);
+    this.structured = structured;
+  }
+}
+
 /** Backend wired to a scripted daemon, so policy and mapping can be tested
  *  without a desktop. */
 function backendWith(
@@ -236,6 +245,8 @@ function backendWith(
   const backend = new CuaDriverBackend({
     socketPath: "/unused",
     connect: async () => peer.socket,
+    // The fixtures are a Mac's. What differs elsewhere is tested by naming it.
+    platform: "darwin",
     ...options,
   });
   // Answer every request the moment it is written.
@@ -251,7 +262,14 @@ function backendWith(
       calls.push({ name: request.name, args: request.args });
       const scripted = script(request.name, request.args);
       if (scripted instanceof Error) {
-        peer.reply({ ok: true, result: { isError: true, content: [{ type: "text", text: scripted.message }] } });
+        peer.reply({
+          ok: true,
+          result: {
+            isError: true,
+            content: [{ type: "text", text: scripted.message }],
+            ...(scripted instanceof Refused ? { structuredContent: scripted.structured } : {}),
+          },
+        });
         return;
       }
       peer.reply({
@@ -452,9 +470,10 @@ describe("CuaDriverBackend action mapping", () => {
     await backend.scroll({ app: "Calculator", direction: "down", elementIndex: 1 });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
     await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
-    for (const name of ["click", "double_click", "press_key", "hotkey", "type_text", "scroll", "set_value", "drag"]) {
-      expect(calls.find((c) => c.name === name)?.args, name).toMatchObject({ post_action_wait: "none" });
-    }
+    const actions = calls.filter((c) => !/^(?:list_|get_)/u.test(c.name));
+    expect(actions.map((c) => c.name))
+      .toEqual(["click", "click", "press_key", "press_key", "type_text", "scroll", "set_value", "drag"]);
+    for (const { name, args } of actions) expect(args, name).toMatchObject({ post_action_wait: "none" });
   });
 
   it("keeps using the snapshot the model read, however many actions follow", async () => {
@@ -532,21 +551,24 @@ describe("CuaDriverBackend action mapping", () => {
     await backend.scroll({ app: "Calculator", direction: "d", elementIndex: 1 });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
     await backend.performAction({ app: "Calculator", elementIndex: 1, action: "showmenu" });
-    for (const name of ["click", "scroll", "set_value", "double_click"]) {
-      const args = calls.find((c) => c.name === name)?.args;
+    const actions = calls.filter((c) => !/^(?:list_|get_)/u.test(c.name));
+    expect(actions).toHaveLength(5);
+    for (const { name, args } of actions) {
       expect(args, name).toHaveProperty("element_token");
       expect(args, name).not.toHaveProperty("element_index");
       expect(args, name).not.toHaveProperty("snapshot_id");
     }
   });
 
-  it("maps click counts and buttons onto the tool that takes them", async () => {
+  it("passes click counts and buttons on, and refuses what an element does not take", async () => {
     const { backend, calls } = backendWith(withSnapshot);
     await backend.getAppState({ app: "Calculator" });
     await backend.click({ app: "Calculator", elementIndex: 1, mouseButton: "r" });
+    await backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2 });
     await backend.click({ app: "Calculator", x: 1, y: 2, clickCount: 3 });
     expect(calls.filter((c) => c.name === "click").map((c) => c.args))
-      .toMatchObject([{ button: "right" }, { count: 3, x: 1, y: 2 }]);
+      .toMatchObject([{ button: "right", count: 1 }, { button: "left", count: 2 }, { count: 3, x: 1, y: 2 }]);
+    await expect(backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2, mouseButton: "right" })).rejects.toThrow(/point/);
     await expect(backend.click({ app: "Calculator", elementIndex: 1, clickCount: 3 })).rejects.toThrow(/point/);
     await expect(backend.click({ app: "Calculator" })).rejects.toThrow(/element index or a point/);
   });
@@ -566,12 +588,14 @@ describe("CuaDriverBackend action mapping", () => {
     expect(calls.find((c) => c.name === "bring_to_front")?.args).toMatchObject({ pid: 42, window_id: 7 });
   });
 
-  it("sends a chord to hotkey and a single key to press_key", async () => {
+  it("sends the keys of a chord apart from the one they are held around", async () => {
     const { backend, calls } = backendWith(withSnapshot);
     await backend.pressKey({ app: "Calculator", key: "super+shift+z" });
     await backend.pressKey({ app: "Calculator", key: "Page_Down" });
-    expect(calls.find((c) => c.name === "hotkey")?.args).toMatchObject({ keys: ["cmd", "shift", "z"] });
-    expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ key: "Page_Down" });
+    const [chord, single] = calls.filter((c) => c.name === "press_key").map((c) => c.args);
+    expect(chord).toMatchObject({ key: "z", modifiers: ["cmd", "shift"] });
+    expect(single).toMatchObject({ key: "Page_Down" });
+    expect(single).not.toHaveProperty("modifiers");
   });
 
   it("does not attach a snapshot to a coordinate action", async () => {
@@ -591,6 +615,255 @@ describe("CuaDriverBackend action mapping", () => {
     for (const name of ["press_key", "type_text", "drag"]) {
       expect(calls.find((c) => c.name === name)?.args, name).toMatchObject({ pid: 42, window_id: 7 });
     }
+  });
+});
+
+describe("CuaDriverBackend on Windows and Linux", () => {
+  const BACKGROUND = new Refused(
+    "Background delivery is not available for target window class 'Chrome_WidgetWin_1'. Retry this action with delivery_mode:\"foreground\".",
+    { code: "background_unavailable", effect: "refused", escalation: { recommended: "foreground", reason: "…" } },
+  );
+  /** A daemon that refuses every input that is not asked to be done in front. */
+  const chromium = (name: string, args: Record<string, unknown>) =>
+    /^(?:click|press_key|type_text|scroll|drag)$/u.test(name) && args.delivery_mode !== "foreground"
+      ? BACKGROUND
+      : withSnapshot(name);
+
+  it.each(["win32", "linux"] as const)("does in front what cannot be done behind, on %s", async (platform) => {
+    const { backend, calls } = backendWith(chromium, undefined, { platform });
+    await backend.typeText({ app: "Calculator", text: "hi" });
+    await backend.pressKey({ app: "Calculator", key: "ctrl+v" });
+    await backend.click({ app: "Calculator", x: 1, y: 2 });
+    await backend.scroll({ app: "Calculator", direction: "down" });
+    for (const name of ["type_text", "press_key", "click", "scroll"]) {
+      const sent = calls.filter((c) => c.name === name).map((c) => c.args);
+      expect(sent, name).toHaveLength(2);
+      expect(sent[0], name).not.toHaveProperty("delivery_mode");
+      expect(sent[1], name).toEqual({ ...sent[0], delivery_mode: "foreground" });
+    }
+  });
+
+  it("sets a value in front when the field takes none from behind", async () => {
+    // Linux words this one differently, with the same meaning: nothing was done.
+    const refused = new Refused("set_value: no accessibility write route", {
+      code: "set_value_unavailable", effect: "none", escalation: { recommended: "foreground" },
+    });
+    const { backend, calls } = backendWith(
+      (name, args) => (name === "set_value" && args.delivery_mode !== "foreground" ? refused : withSnapshot(name)),
+      undefined,
+      { platform: "linux" },
+    );
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
+    expect(calls.filter((c) => c.name === "set_value").map((c) => c.args.delivery_mode)).toEqual([undefined, "foreground"]);
+  });
+
+  it.each([
+    ["is something else", "suspected_noop", 2],
+    ["is right", "confirmed", 1],
+    ["cannot be read", "unverifiable", 1],
+  ])("writes a value once more on Linux only when what is in the field %s", async (_what, effect, writes) => {
+    const { backend, calls } = backendWith(
+      (name) => (name === "set_value" ? { effect } : withSnapshot(name)),
+      undefined,
+      { platform: "linux" },
+    );
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "all at once" });
+    expect(calls.filter((c) => c.name === "set_value")).toHaveLength(writes);
+  });
+
+  /** The user's window is in front, until typing brings the app's there. */
+  const typing = (platform: NodeJS.Platform, left: boolean) => {
+    let front = 9;
+    const window = (pid: number, window_id: number) =>
+      ({ ...WINDOWS.windows[0]!, pid, window_id, z_index: window_id === front ? 1 : 0 });
+    return backendWith((name, args) => {
+      if (name === "list_windows") {
+        return { windows: [window(42, 7), window(43, 9)].filter((w) => args.pid == null || w.pid === args.pid) };
+      }
+      if (name === "type_text" && args.delivery_mode === "foreground" && left) front = 7;
+      return chromium(name, args);
+    }, undefined, { platform });
+  };
+
+  it.each([
+    ["linux", "你好", true, 1],
+    ["linux", "hello", true, 0], // The driver sees to it.
+    ["linux", "你好", false, 0],
+    ["win32", "你好", true, 0],
+  ] as const)("gives the user's window back on %s after %s (left behind: %s)", async (platform, text, left, times) => {
+    const { backend, calls } = typing(platform, left);
+    await backend.typeText({ app: "Calculator", text });
+    const raised = calls.filter((c) => c.name === "bring_to_front").map((c) => c.args);
+    expect(raised).toHaveLength(times);
+    if (times > 0) expect(raised[0]).toMatchObject({ pid: 43, window_id: 9 });
+  });
+
+  it.each([
+    ["win32", { clickCount: 2 }, "foreground"],
+    ["win32", { mouseButton: "right" }, "foreground"],
+    ["win32", {}, undefined],
+    ["darwin", { clickCount: 2 }, undefined],
+  ] as const)("clicks on %s with %o in front only where a pen would do it", async (platform, how, mode) => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
+    await backend.getAppState({ app: "Calculator" });
+    await backend.click({ app: "Calculator", elementIndex: 1, ...how });
+    await backend.click({ app: "Calculator", x: 1, y: 1, ...how });
+    expect(calls.filter((c) => c.name === "click").map((c) => c.args.delivery_mode)).toEqual([mode, mode]);
+  });
+
+  /** The app's window at 100,100 (400 x 300), and one of the user's in front of it. */
+  const behind = (at: [x: number, y: number, width: number, height: number], reply: (name: string, args: Record<string, unknown>) => unknown) => {
+    let front = 9;
+    const window = (pid: number, window_id: number, [x, y, width, height]: typeof at) =>
+      ({ ...WINDOWS.windows[0]!, pid, window_id, bounds: { x, y, width, height }, z_index: window_id === front ? 1 : 0 });
+    const { backend, calls } = backendWith((name, args) => {
+      if (name === "list_windows") {
+        return { windows: [window(42, 7, [100, 100, 400, 300]), window(43, 9, at)].filter((w) => args.pid == null || w.pid === args.pid) };
+      }
+      if (name === "bring_to_front") front = Number(args.window_id);
+      return front === 7 ? withSnapshot(name) : reply(name, args);
+    }, undefined, { platform: "win32" });
+    /** The windows raised, by id, and how the action was sent. */
+    const steps = (action: string) => calls.splice(0)
+      .filter((c) => c.name === "bring_to_front" || c.name === action)
+      .map((c) => (c.name === action ? c.args.delivery_mode ?? "behind" : c.args.window_id));
+    return { backend, steps };
+  };
+
+  it.each([
+    ["over part of it", [300, 0, 900, 900], [7, 9, 7, "behind", 9]],
+    ["beside it", [500, 0, 900, 900], ["behind"]],
+  ] as const)("scrolls on Windows with the user's window %s", async (_where, at, expected) => {
+    const { backend, steps } = behind([...at], (name) => withSnapshot(name));
+    await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });
+    expect(steps("scroll")).toEqual(expected);
+  });
+
+  it("keeps the window in front on Windows until its page has scrolled", async () => {
+    let inFront = 9;
+    let handled: Promise<number> | undefined;
+    const { backend } = backendWith((name, args) => {
+      if (name === "list_windows") {
+        return { windows: [[42, 7], [43, 9]].map(([pid, window_id]) =>
+          ({ ...WINDOWS.windows[0]!, pid, window_id, bounds: { x: 0, y: 0, width: 900, height: 900 }, z_index: window_id === inFront ? 1 : 0 }))
+          .filter((w) => args.pid == null || w.pid === args.pid) };
+      }
+      if (name === "bring_to_front") inFront = Number(args.window_id);
+      // The driver answers at once; the page gets to it later.
+      if (name === "scroll") handled = new Promise((resolve) => setTimeout(() => resolve(inFront), 50));
+      return withSnapshot(name);
+    }, undefined, { platform: "win32" });
+    await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });
+    expect(await handled).toBe(7);
+    expect(inFront).toBe(9);
+  });
+
+  it("raises the window itself before it lets the Windows driver scroll in front", async () => {
+    const { backend, steps } = behind([500, 0, 900, 900], chromium);
+    await backend.scroll({ app: "Calculator", direction: "down", x: 1, y: 1 });
+    expect(steps("scroll")).toEqual(["behind", 7, 9, 7, "foreground", 9]);
+  });
+
+  it("sets a value in front when the driver says the window is covered", async () => {
+    const refused = new Refused("covered", { code: "background_occluded", effect: "refused" });
+    const { backend, steps } = behind([0, 0, 900, 900], (name) => (name === "set_value" ? refused : withSnapshot(name)));
+    await backend.getAppState({ app: "Calculator" });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "5" });
+    expect(steps("set_value")).toEqual(["behind", 7, 9, 7, "behind", 9]);
+  });
+
+  it.each([["linux", 200], ["win32", undefined], ["darwin", undefined]] as const)(
+    "drags on %s in steps the driver knows as its own",
+    async (platform, steps) => {
+      const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
+      await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
+      expect(calls.find((c) => c.name === "drag")?.args.steps).toBe(steps);
+      expect(calls.find((c) => c.name === "drag")?.args.delivery_mode).toBe(platform === "win32" ? "foreground" : undefined);
+    },
+  );
+
+  it("leaves the user's window alone when the app takes it from behind", async () => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "win32" });
+    await backend.typeText({ app: "Calculator", text: "hi" });
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(1);
+  });
+
+  it("does not take over the screen on macOS", async () => {
+    const { backend, calls } = backendWith(chromium);
+    await expect(backend.typeText({ app: "Calculator", text: "hi" })).rejects.toThrow(/bringToFront/);
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(1);
+  });
+
+  it("tries in front only once", async () => {
+    const { backend, calls } = backendWith(
+      (name) => (name === "type_text" ? BACKGROUND : withSnapshot(name)), undefined, { platform: "win32" },
+    );
+    await expect(backend.typeText({ app: "Calculator", text: "hi" })).rejects.toThrow(/not available/);
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(2);
+  });
+
+  it.each([
+    // Part of it may have arrived; sending it all again would type it twice.
+    ["part of it was sent", { code: "background_unavailable", effect: "unverifiable", escalation: { recommended: "foreground" } }],
+    ["the driver has no better way", { code: "background_unavailable", effect: "refused" }],
+    ["the app runs with more rights", { code: "background_uipi_blocked", effect: "refused", escalation: { recommended: "foreground" } }],
+    ["the driver gave no reasons", undefined],
+  ])("does not try again when %s", async (_why, structured) => {
+    const refused = structured ? new Refused("no", structured) : new Error("no");
+    const { backend, calls } = backendWith(
+      (name) => (name === "type_text" ? refused : withSnapshot(name)), undefined, { platform: "win32" },
+    );
+    await expect(backend.typeText({ app: "Calculator", text: "hi" })).rejects.toThrow();
+    expect(calls.filter((c) => c.name === "type_text")).toHaveLength(1);
+  });
+
+  // The drivers refuse a call that has an argument they do not know.
+  it.each(["win32", "linux"] as const)("sends nothing only the macOS driver takes, on %s", async (platform) => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform });
+    await backend.getAppState({ app: "Calculator", includeScreenshot: true });
+    await backend.click({ app: "Calculator", elementIndex: 1 });
+    await backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2 });
+    await backend.click({ app: "Calculator", x: 1, y: 2 });
+    await backend.performAction({ app: "Calculator", elementIndex: 1, action: "press" });
+    await backend.pressKey({ app: "Calculator", key: "a" });
+    await backend.pressKey({ app: "Calculator", key: "ctrl+a" });
+    await backend.typeText({ app: "Calculator", text: "x" });
+    await backend.scroll({ app: "Calculator", direction: "down", elementIndex: 1 });
+    await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
+    await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
+    expect(calls.some((c) => c.name === "get_window_state" && c.args.include_screenshot === true)).toBe(true);
+    for (const { name, args } of calls) {
+      expect(args, name).not.toHaveProperty("post_action_wait");
+      expect(args, name).not.toHaveProperty("screenshot_format");
+    }
+  });
+
+  it("invokes only the main action of an element on Linux, whose driver takes no names", async () => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "linux" });
+    await backend.getAppState({ app: "Calculator" });
+    await backend.performAction({ app: "Calculator", elementIndex: 1, action: "Press" });
+    expect(calls.find((c) => c.name === "click")?.args).not.toHaveProperty("action");
+    await expect(backend.performAction({ app: "Calculator", elementIndex: 1, action: "showmenu" }))
+      .rejects.toThrow(/main action.*mouseButton "right"/);
+  });
+
+  it("names keys as the platform's driver does", async () => {
+    const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "win32" });
+    await backend.pressKey({ app: "Calculator", key: "alt+F4" });
+    await backend.click({ app: "Calculator", x: 1, y: 2, key: "super+alt" });
+    expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ key: "f4", modifiers: ["alt"] });
+    expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ modifier: ["win", "alt"] });
+  });
+
+  it("says why a refused key or app cannot be reached", () => {
+    expect(translateDriverMessage("Refused super+c on pid 4: super+c is a window-manager binding", {
+      code: "wm_chord_unavailable", effect: "refused", chord: "super+c",
+    })).toMatch(/^super\+c belongs to the desktop.*ctrl\+c/);
+    expect(translateDriverMessage("Background delivery is not available: UIPI", {
+      code: "background_uipi_blocked", effect: "refused",
+    })).toMatch(/administrator.*ask the user/);
   });
 });
 
@@ -729,6 +1002,15 @@ describe("CuaDriverBackend reads", () => {
       .toMatchObject({ include_accessibility_tree: false, include_screenshot: true });
     await backend.click({ app: "Calculator", elementIndex: 2 });
     expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ element_token: "s00000001:2" });
+  });
+
+  it("takes a screenshot at the window's own resolution on request, and only then", async () => {
+    const { backend, calls } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator", includeTree: false });
+    await backend.getAppState({ app: "Calculator", includeTree: false, fullResolution: true });
+    const [usual, full] = calls.filter((c) => c.name === "get_window_state").map((c) => c.args);
+    expect(usual).not.toHaveProperty("max_image_dimension");
+    expect(full).toMatchObject({ max_image_dimension: 0 });
   });
 
   it("looks again when the window it resolved is gone", async () => {

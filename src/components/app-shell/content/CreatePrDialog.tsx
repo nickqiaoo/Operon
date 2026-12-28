@@ -4,6 +4,7 @@ import { ArrowRight, ArrowUpRight, GitPullRequest, GitPullRequestDraft } from "l
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
+import { submitKeyLabel } from "@/lib/shortcuts/accelerator"
 import type { PrRepoStatus } from "@/lib/git-queries"
 import type { PrAction, StartPrInput } from "./use-pr-creation"
 import { Input } from "@/components/ui/input"
@@ -252,7 +253,7 @@ function ActionRow({
       <span className="flex-1">{label}</span>
       {selected && (
         <kbd className="rounded bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-          ⌘↵
+          {submitKeyLabel()}
         </kbd>
       )}
     </button>

@@ -4,8 +4,9 @@ import { FolderGit2, GitBranchPlus, Loader2, Zap } from 'lucide-react'
 import { AgentModelPicker, defaultAgentModel, type AgentModelValue } from '@/components/coordinator/AgentModelPicker'
 import { ProjectMark } from '@/components/coordinator/Identity'
 import { BotAvatar } from '@/components/icons/BotAvatar'
+import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FieldPanel, SelectRow } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useChatNodeId } from '@/lib/chat-api-context'
@@ -92,78 +93,76 @@ export function DispatchTaskDialog({ task, agents, providerId, onClose, onDispat
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="sm:max-w-[440px]" data-testid="dispatch-task-dialog">
-        <DialogHeader>
-          <DialogTitle className="break-words pr-6 leading-snug">
-            <FormattedMessage id="task.dispatch.title" defaultMessage="Dispatch #{number}" values={{ number: task.number }} />
-          </DialogTitle>
-          <DialogDescription className="break-words">
-            {!task.titlePending && <span className="block text-foreground/85">{task.title}</span>}
-            {project
-              ? <FormattedMessage id="task.dispatch.projectHint" defaultMessage="Starts a thread in {project}. The project chat follows it." values={{ project: project.name }} />
-              : <FormattedMessage id="task.dispatch.hint" defaultMessage="Starts a conversation for this task. The task follows it." />}
-          </DialogDescription>
-        </DialogHeader>
+    <ResponsiveDialog open onClose={onClose} closeButton className="sm:max-w-[440px]" testId="dispatch-task-dialog">
+      <DialogHeader className="text-left">
+        <DialogTitle className="break-words pr-6 leading-snug phone:pr-0">
+          <FormattedMessage id="task.dispatch.title" defaultMessage="Dispatch #{number}" values={{ number: task.number }} />
+        </DialogTitle>
+        <DialogDescription className="break-words">
+          {!task.titlePending && <span className="block text-foreground/85">{task.title}</span>}
+          {project
+            ? <FormattedMessage id="task.dispatch.projectHint" defaultMessage="Starts a thread in {project}. The project chat follows it." values={{ project: project.name }} />
+            : <FormattedMessage id="task.dispatch.hint" defaultMessage="Starts a conversation for this task. The task follows it." />}
+        </DialogDescription>
+      </DialogHeader>
 
-        <FieldPanel>
-        {!task.project && joinable.length > 0 && (
-          <SelectRow label={<FormattedMessage id="task.detail.projectLabel" defaultMessage="Project" />}>
-            <Select value={joined ? joining : NO_PROJECT} onValueChange={setJoining}>
-              <SelectTrigger variant="row" aria-label={intl.formatMessage({ id: 'task.detail.projectLabel', defaultMessage: 'Project' })}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" sideOffset={6}>
-                <SelectItem value={NO_PROJECT}><FormattedMessage id="task.dispatch.noProject" defaultMessage="No project" /></SelectItem>
-                {joinable.map((p) => (
-                  <SelectItem key={p.logicalProjectId} value={p.logicalProjectId}>
-                    <ProjectMark id={p.logicalProjectId} className="size-4" />{p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </SelectRow>
-        )}
-          {bots.length > 0 && (
-            <SelectRow label={<FormattedMessage id="thread.new.who" defaultMessage="Runs with" />}><Select value={runner} onValueChange={setRunner}>
-              <SelectTrigger variant="row" aria-label={intl.formatMessage({ id: 'thread.new.who', defaultMessage: 'Runs with' })}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" sideOffset={6}>
-                <SelectItem value={AGENT}><FormattedMessage id="thread.new.anAgent" defaultMessage="An agent and model" /></SelectItem>
-                {bots.map((bot) => <SelectItem key={bot.id} value={String(bot.id)}><BotAvatar bot={bot} className="size-5" />{bot.name}</SelectItem>)}
-              </SelectContent>
-            </Select></SelectRow>
-          )}
-          {runner === AGENT && <AgentModelPicker value={agent} onChange={setAgent} withEffort withMode />}
-        <SelectRow label={<FormattedMessage id="thread.new.where" defaultMessage="Works in" />}>
-          <Select value={place} onValueChange={setPlace}>
-            <SelectTrigger variant="row" aria-label={intl.formatMessage({ id: 'thread.new.where', defaultMessage: 'Works in' })}>
+      <FieldPanel>
+      {!task.project && joinable.length > 0 && (
+        <SelectRow label={<FormattedMessage id="task.detail.projectLabel" defaultMessage="Project" />}>
+          <Select value={joined ? joining : NO_PROJECT} onValueChange={setJoining}>
+            <SelectTrigger variant="row" aria-label={intl.formatMessage({ id: 'task.detail.projectLabel', defaultMessage: 'Project' })}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper" sideOffset={6}>
-              <SelectItem value={NEW_WORKTREE}>
-                <GitBranchPlus className="size-4" />
-                {ownWorktree
-                  ? <FormattedMessage id="task.dispatch.sameWorktree" defaultMessage="This task's worktree" />
-                  : <FormattedMessage id="task.workspace.new" defaultMessage="New worktree" />}
-              </SelectItem>
-              {workspaces.map((w) => <SelectItem key={w.id} value={String(w.id)}><FolderGit2 className="size-4" />{repository?.name} / {w.name}</SelectItem>)}
+              <SelectItem value={NO_PROJECT}><FormattedMessage id="task.dispatch.noProject" defaultMessage="No project" /></SelectItem>
+              {joinable.map((p) => (
+                <SelectItem key={p.logicalProjectId} value={p.logicalProjectId}>
+                  <ProjectMark id={p.logicalProjectId} className="size-4" />{p.name}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </SelectRow>
-        </FieldPanel>
+      )}
+        {bots.length > 0 && (
+          <SelectRow label={<FormattedMessage id="thread.new.who" defaultMessage="Runs with" />}><Select value={runner} onValueChange={setRunner}>
+            <SelectTrigger variant="row" aria-label={intl.formatMessage({ id: 'thread.new.who', defaultMessage: 'Runs with' })}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" sideOffset={6}>
+              <SelectItem value={AGENT}><FormattedMessage id="thread.new.anAgent" defaultMessage="An agent and model" /></SelectItem>
+              {bots.map((bot) => <SelectItem key={bot.id} value={String(bot.id)}><BotAvatar bot={bot} className="size-5" />{bot.name}</SelectItem>)}
+            </SelectContent>
+          </Select></SelectRow>
+        )}
+        {runner === AGENT && <AgentModelPicker value={agent} onChange={setAgent} withEffort withMode />}
+      <SelectRow label={<FormattedMessage id="thread.new.where" defaultMessage="Works in" />}>
+        <Select value={place} onValueChange={setPlace}>
+          <SelectTrigger variant="row" aria-label={intl.formatMessage({ id: 'thread.new.where', defaultMessage: 'Works in' })}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" sideOffset={6}>
+            <SelectItem value={NEW_WORKTREE}>
+              <GitBranchPlus className="size-4" />
+              {ownWorktree
+                ? <FormattedMessage id="task.dispatch.sameWorktree" defaultMessage="This task's worktree" />
+                : <FormattedMessage id="task.workspace.new" defaultMessage="New worktree" />}
+            </SelectItem>
+            {workspaces.map((w) => <SelectItem key={w.id} value={String(w.id)}><FolderGit2 className="size-4" />{repository?.name} / {w.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </SelectRow>
+      </FieldPanel>
 
-        <DialogFooter>
-          <Button size="sm" variant="ghost" className="h-8" onClick={onClose}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
-          <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={!canSubmit} onClick={() => void submit()} data-testid="dispatch-task-submit">
-            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
-            {saving
-              ? <FormattedMessage id="task.detail.dispatching" defaultMessage="Dispatching…" />
-              : <FormattedMessage id="task.detail.dispatch" defaultMessage="Dispatch" />}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <DialogFooter>
+        <Button size="sm" variant="ghost" className="h-8" onClick={onClose}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
+        <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={!canSubmit} onClick={() => void submit()} data-testid="dispatch-task-submit">
+          {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+          {saving
+            ? <FormattedMessage id="task.detail.dispatching" defaultMessage="Dispatching…" />
+            : <FormattedMessage id="task.detail.dispatch" defaultMessage="Dispatch" />}
+        </Button>
+      </DialogFooter>
+    </ResponsiveDialog>
   )
 }

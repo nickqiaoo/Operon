@@ -16,7 +16,7 @@ const STATUS_LABELS = defineMessages<IncomingDelegation['status']>({
   idle: { id: 'settings.remote.delegation.status.idle', defaultMessage: 'Idle' },
 })
 
-/** Whether other machines of the account may run external agents here, and which recently did. */
+/** Whether other machines of the account may open this one at all, and which recently ran agents here. */
 export function RemoteDelegationSettings() {
   const intl = useIntl()
   const queryClient = useQueryClient()
@@ -32,16 +32,16 @@ export function RemoteDelegationSettings() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-medium">
-            <FormattedMessage id="settings.remote.delegation.title" defaultMessage="Let other machines use this one" />
+            <FormattedMessage id="settings.remote.delegation.title" defaultMessage="Access from your other machines" />
           </h3>
           <p className="text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.remote.delegation.desc"
-              defaultMessage="Paired machines can open files, Git, terminals and conversations here, start external agents, and introduce phones and browsers approved on those machines. Revoke device access separately under Phones and browsers."
+              defaultMessage="Paired machines can open and control this one: files, Git, terminals, conversations and agents. Phones and browsers approved on those machines can connect here too. You don't need this to open other machines from here, or for phones and browsers paired directly with this one."
             />
           </p>
         </div>
-        <Switch aria-label={intl.formatMessage({ id: 'settings.remote.delegation.title', defaultMessage: 'Let other machines use this one' })} checked={settings.data?.enabled ?? false}
+        <Switch aria-label={intl.formatMessage({ id: 'settings.remote.delegation.title', defaultMessage: 'Access from your other machines' })} checked={settings.data?.enabled ?? false}
           disabled={update.isPending || !settings.data} onCheckedChange={(enabled) => update.mutate(enabled)} />
       </div>
       {!!settings.data?.recent.length && (

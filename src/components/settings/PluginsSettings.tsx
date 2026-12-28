@@ -653,7 +653,11 @@ function PluginDetail({
   const examplePrompts = info?.examplePrompts ?? marketInfo?.examplePrompts ?? []
   const connectorBlocked =
     marketView?.entry.connectorSupport !== undefined && marketView.entry.connectorSupport !== "supported"
-  const needsAuthServers = (info?.mcpServers ?? []).filter((s) => s.requiresAuth && !s.authenticated)
+  // Most plugins bring one MCP server: the plugin's own switch and the sign-in card below stand for
+  // it. Only with several does each row get its own switch and Connect.
+  const soleServer = info?.mcpServers.length === 1 ? info.mcpServers[0] : undefined
+  const serverToConnect =
+    installedPlugin?.enabled && soleServer?.requiresAuth && !soleServer.authenticated ? soleServer : undefined
   const blockedInstalledApps = (info?.apps ?? []).filter((app) => app.required && app.support !== "supported")
 
   return (
@@ -789,8 +793,8 @@ function PluginDetail({
         </div>
       ))}
 
-      {/* Connect CTA — appears when an installed plugin has an OAuth server that isn't authorized yet */}
-      {isInstalled && needsAuthServers.length > 0 && (
+      {/* Connect CTA — the plugin's only server needs a sign-in (signing in requires the plugin to be on) */}
+      {serverToConnect && (
         <div className="flex items-center gap-3 rounded-xl border border-border/50 bg-muted/20 p-4">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground">
             <KeyRound className="h-4 w-4" />
@@ -818,7 +822,7 @@ function PluginDetail({
               </Button>
             </div>
           ) : (
-            <Button size="sm" className="h-8 shrink-0 gap-1.5 rounded-full px-4" onClick={() => connectServer(needsAuthServers[0]!.name)}>
+            <Button size="sm" className="h-8 shrink-0 gap-1.5 rounded-full px-4" onClick={() => connectServer(serverToConnect.name)}>
               <KeyRound className="h-3.5 w-3.5" />{" "}
               <FormattedMessage id="settings.plugins.connect" defaultMessage="Connect" />
             </Button>
@@ -849,6 +853,7 @@ function PluginDetail({
                     logoUrl={logoUrl}
                     brand={brand}
                     pluginEnabled={installedPlugin?.enabled ?? false}
+                    ownControls={soleServer === undefined}
                     busy={busy}
                     connecting={connecting}
                     onConnect={() => connectServer(s.name)}
@@ -1031,15 +1036,17 @@ function EmptyLine({ children }: { children: ReactNode }) {
   return <div className="text-xs text-muted-foreground">{children}</div>
 }
 
-// One MCP server row: auth/enable controls on the right. Clicking the row opens a dialog with the
-// server's tools (lazy-fetched by connecting — only openable once authorized, since tools/list needs
-// a session).
+// One MCP server row. `ownControls` (plugins with several servers) adds its own switch and Connect;
+// a plugin's only server leaves both to the page header and the sign-in card. Clicking the row opens
+// a dialog with the server's tools (lazy-fetched by connecting — only openable once authorized,
+// since tools/list needs a session).
 function McpServerRow({
   pluginId,
   server,
   logoUrl,
   brand,
   pluginEnabled,
+  ownControls,
   busy,
   connecting,
   onConnect,
@@ -1052,6 +1059,7 @@ function McpServerRow({
   logoUrl?: string
   brand?: string
   pluginEnabled: boolean
+  ownControls: boolean
   busy: string | null
   connecting: string | null
   onConnect: () => void
@@ -1061,7 +1069,8 @@ function McpServerRow({
 }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const canOpen = !server.requiresAuth || server.authenticated
+  const needsAuth = server.requiresAuth && !server.authenticated
+  const canOpen = !needsAuth
   const toolsQuery = usePluginMcpTools(pluginId, server.name, { enabled: open })
   const tools = toolsQuery.data ?? null
   const loading = toolsQuery.isFetching && tools == null
@@ -1087,6 +1096,11 @@ function McpServerRow({
               <FormattedMessage id="settings.plugins.mcp.connected" defaultMessage="Connected" />
             </span>
           )}
+          {needsAuth && (
+            <span className="shrink-0 text-[11px] text-muted-foreground">
+              <FormattedMessage id="settings.plugins.mcp.notConnected" defaultMessage="Not connected" />
+            </span>
+          )}
         </div>
         <div className="text-xs text-muted-foreground">{meta}</div>
       </div>
@@ -1107,28 +1121,40 @@ function McpServerRow({
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-3">{identity}</div>
       )}
-      {server.requiresAuth && !server.authenticated ? (
-        connecting === server.name ? (
-          <Button size="sm" variant="ghost" className="h-8 shrink-0 gap-1.5 text-xs" onClick={onCancelConnect}>
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
-            <FormattedMessage id="settings.plugins.cancel" defaultMessage="Cancel" />
-          </Button>
-        ) : (
-          <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5" disabled={connecting !== null} onClick={onConnect}>
-            <KeyRound className="h-3.5 w-3.5" />{" "}
-            <FormattedMessage id="settings.plugins.connect" defaultMessage="Connect" />
-          </Button>
-        )
-      ) : (
-        <div className="flex shrink-0 items-center gap-2">
-          {server.requiresAuth && server.authenticated && (
-            <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" disabled={busy !== null} onClick={onDisconnect}>
-              <FormattedMessage id="settings.plugins.disconnect" defaultMessage="Disconnect" />
+      <div className="flex shrink-0 items-center gap-2">
+        {needsAuth && ownControls && (
+          connecting === server.name ? (
+            <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs" onClick={onCancelConnect}>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />{" "}
+              <FormattedMessage id="settings.plugins.cancel" defaultMessage="Cancel" />
             </Button>
-          )}
-          <Switch checked={server.enabled} disabled={busy !== null || !pluginEnabled} onCheckedChange={onToggleEnabled} />
-        </div>
-      )}
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-8 gap-1.5"
+              disabled={connecting !== null || !pluginEnabled || !server.enabled}
+              onClick={onConnect}
+            >
+              <KeyRound className="h-3.5 w-3.5" />{" "}
+              <FormattedMessage id="settings.plugins.connect" defaultMessage="Connect" />
+            </Button>
+          )
+        )}
+        {server.requiresAuth && server.authenticated && (
+          <Button size="sm" variant="ghost" className="h-7 text-xs text-muted-foreground" disabled={busy !== null} onClick={onDisconnect}>
+            <FormattedMessage id="settings.plugins.disconnect" defaultMessage="Disconnect" />
+          </Button>
+        )}
+        {ownControls && (
+          <Switch
+            aria-label={server.name}
+            checked={server.enabled}
+            disabled={busy !== null || !pluginEnabled}
+            onCheckedChange={onToggleEnabled}
+          />
+        )}
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">

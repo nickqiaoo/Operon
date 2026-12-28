@@ -5,12 +5,14 @@ import { appChatTab, clearAppContext, queueAppMessage, updateAppContext } from '
 import { bindFile } from './file-bridge'
 import type { AppFile } from '@/lib/mcp-app-queries'
 import { openWorkspaceFilePreview } from '@/lib/workspace-file-preview'
+import { useEditorStore } from '@/stores/editor-store'
 import { useTabsStore } from '@/stores/tabs-store'
 import { useProjectStore } from '@/stores/project-store'
-import { hasMcpAppWebview, routeAppLink } from '@/lib/mcp-app-navigation'
+import { canOpenApps, routeAppLink } from '@/lib/mcp-app-navigation'
 import { Z_FULL_PAGE } from '@/lib/z-index'
 import { Button } from '@/components/ui/button'
 import { Minimize2 } from 'lucide-react'
+import { FormattedMessage } from 'react-intl'
 import { useContext, useId, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { useMotionValue, useMotionValueEvent } from 'motion/react'
 import { TitlebarClearanceContext } from '@/components/app-shell/TitlebarRow'
@@ -23,7 +25,7 @@ import {
 import { z } from 'zod'
 import { ContentBlockSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { CallToolRequest, CallToolResult, ContentBlock } from '@modelcontextprotocol/sdk/types.js'
-import { appThemeMessage, buildHtmlRenderDocument, type HtmlRenderTheme } from '@shared/html-render'
+import { appThemeMessage, buildHtmlRenderDocument, STORAGE_LOST_MESSAGE, type HtmlRenderTheme } from '@shared/html-render'
 import type { AppCsp } from '@shared/mcp-apps'
 import { useHtmlRenderTheme } from '@/hooks/useHtmlRenderTheme'
 import { TraceLine } from '@/components/ui/trace'
@@ -35,12 +37,15 @@ import { version } from '../../../package.json'
 
 import { toolNotifications } from './tool-notifications'
 import { outcomeFromToolResult, registerAppCallTarget } from './app-calls'
+import { APP_FRAME_SANDBOX, ManagedAppFrame, type AppSurface } from './app-surface'
 import { ManagedMcpWebview } from './webview-host'
 import { WebviewAppTransport } from './webview-transport'
 
 export interface FrameContent {
   /** Catalog id of the app, for its logo and name in the loading view and composer chips. */
   appId?: string
+  /** The user's own app, which keeps its data in the page's storage. A browser window cannot keep it. */
+  keepsOwnData?: boolean
   /** Stable storage partition across reloads of one chat's Creator preview. */
   storageId?: string
   file?: AppFile
@@ -112,7 +117,7 @@ export default function McpAppFrame({
   content: FrameContent
   title: string
   mount?: FrameMount
-  /** False when hosted in an inactive/collapsed side-panel tab; parks the desktop webview. */
+  /** False when hosted in an inactive/collapsed side-panel tab; parks the app's view. */
   isActive?: boolean
   onPreview?: (view: WebviewTag | null) => void
   /** Called once the view has been sent a call's input and result (or partial input). */
@@ -120,9 +125,10 @@ export default function McpAppFrame({
 }) {
   const { location, displayMode } = requestedMount
   const mount = useMemo(() => ({ location, displayMode }), [location, displayMode])
-  const hasDesktopWebview = hasMcpAppWebview()
-  const useWebview = mount.location !== 'inline' && hasDesktopWebview
-  const desktopOnlyUnsupported = mount.location !== 'inline' && !hasDesktopWebview
+  // Apps outside the chat flow live in a surface over the page: a webview on the desktop, a sandboxed
+  // iframe in a browser. Cards in the chat flow scroll with it, so theirs stays in the React tree.
+  const overlay = mount.location !== 'inline'
+  const unsupported = overlay && !canOpenApps()
   const webviewInstanceId = useId()
   const locale = useLocaleStore((s) => resolveLocale(s.localeOverride))
   const [full, setFull] = useState(false)
@@ -130,10 +136,11 @@ export default function McpAppFrame({
   const slot = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const expanded = useRef<HTMLDivElement>(null)
-  const webviewHostRef = useRef<ManagedMcpWebview | null>(null)
+  const surfaceRef = useRef<AppSurface | null>(null)
   const webviewTransportRef = useRef<WebviewAppTransport | null>(null)
+  const [storageLost, setStorageLost] = useState(false)
   useLayoutEffect(() => {
-    if (useWebview) return
+    if (overlay) return
     const target = full ? expanded.current : slot.current
     if (!target) return
     if (full) dialog.current?.showModal()
@@ -146,7 +153,7 @@ export default function McpAppFrame({
     surface.className = 'relative h-full w-full'
     if (!full) dialog.current?.close()
     else dialog.current?.querySelector('button')?.focus()
-  }, [full, surface, useWebview])
+  }, [full, surface, overlay])
   useEffect(() => {
     if (!full) return
     const close = () => setFull(false)
@@ -203,21 +210,27 @@ export default function McpAppFrame({
   const fullRef = useRef(full)
   fullRef.current = full
   const lastModelContextRef = useRef<{ blocks: readonly ContentBlock[]; structured: unknown } | null>(null)
+  // The Apps page and files have no conversation beside them; a side panel always does, even
+  // when it was opened before one existed.
   const canFeedChatContext = (location: FrameMount['location'], c: FrameContent) =>
-    (location === 'thread' || location === 'inline') && (c.chatId != null || c.editorTabId != null)
+    location === 'thread' || (location === 'inline' && (c.chatId != null || c.editorTabId != null))
+  // Read by `appChatTab`; subscribed so a side panel without its own chat follows the one on the left.
+  useTabsStore((s) => s.coordinator)
+  const contextTabId = useEditorStore(() =>
+    canFeedChatContext(mount.location, content)
+      ? appChatTab(content.chatId, content.nodeId, content.editorTabId)?.id
+      : undefined,
+  )
   useEffect(() => {
-    if (desktopOnlyUnsupported) return
-    if (!useWebview && !frame.current?.contentWindow) return
+    if (unsupported) return
+    if (!overlay && !frame.current?.contentWindow) return
     let live = true
+    let started = false
     let registeredDocId: string | undefined
     const hasUserActivation = (requireFocus: boolean): boolean => {
-      if (useWebview) {
-        const wv = webviewHostRef.current?.webview
-        const focused = !requireFocus || document.activeElement === wv
-        return focused && (webviewTransportRef.current?.isUserActive === true || !!navigator.userActivation?.isActive)
-      }
-      const focused = !requireFocus || document.activeElement === frame.current
-      return focused && !!navigator.userActivation?.isActive
+      const view = overlay ? surfaceRef.current?.view : frame.current
+      const focused = !requireFocus || document.activeElement === view
+      return focused && (webviewTransportRef.current?.isUserActive === true || !!navigator.userActivation?.isActive)
     }
     const host = new AppBridge(
       null,
@@ -255,13 +268,13 @@ export default function McpAppFrame({
     }
     setError(undefined)
     setLoaded(false)
+    setStorageLost(false)
     setInitialized(null)
     // The view's script is inline, so it connects as soon as it runs; silence means it is broken.
     const timeout = setTimeout(() => fail(Error("The app didn't start")), 20000)
     host.oncalltool = (params) => current.current.callTool(params)
     host.onupdatemodelcontext = async (params) => {
       const c = current.current
-      // Opened from the Apps page or a file: there is no conversation to feed yet.
       if (!live || !canFeedChatContext(mount.location, c)) return {}
       const blocks = params.content ?? []
       lastModelContextRef.current = { blocks, structured: params.structuredContent }
@@ -328,15 +341,41 @@ export default function McpAppFrame({
     }
     host.onsizechange = ({ height: h }) => {
       if (!live || typeof h !== 'number' || !Number.isFinite(h)) return
-      if (!useWebview && frame.current && frame.current.getBoundingClientRect().width <= 0) return
+      if (!overlay && frame.current && frame.current.getBoundingClientRect().width <= 0) return
       setHeight(Math.min(1400, Math.max(80, Math.ceil(h))))
     }
     host.oninitialized = () => {
       clearTimeout(timeout)
+      started = true
       if (live) setInitialized(host)
     }
 
-    if (useWebview && window.electronAPI?.mcpApp) {
+    const show = (managed: AppSurface) => {
+      surfaceRef.current = managed
+      managed.setFullscreen(fullRef.current)
+      managed.setVisible(fullRef.current || activeRef.current)
+      const rect = (fullRef.current ? expanded.current : slot.current)?.getBoundingClientRect()
+      if (rect) managed.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })
+    }
+    // PostMessageTransport checks event.source against target and sends to the opaque origin using "*".
+    // srcdoc inherits the embedding document's CSP. A future shell CSP must also allow the
+    // resource/frame domains approved here or the intersection will block nested editors.
+    const startFrame = (view: HTMLIFrameElement, storageShim: boolean) =>
+      host
+        .connect(new PostMessageTransport(view.contentWindow!, view.contentWindow!))
+        .then(() => {
+          if (!live) return
+          view.srcdoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {}, storageShim })
+          setLoaded(true)
+        })
+        .catch(fail)
+    const onStorageLost = (event: MessageEvent) => {
+      const view = surfaceRef.current?.view
+      if (!(view instanceof HTMLIFrameElement) || event.source !== view.contentWindow) return
+      if (event.data?.type === STORAGE_LOST_MESSAGE) setStorageLost(true)
+    }
+
+    if (overlay && window.electronAPI?.mcpApp) {
       const mcpApi = window.electronAPI.mcpApp
       const renderedDoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {}, webMcp: true })
       void mcpApi
@@ -360,14 +399,7 @@ export default function McpAppFrame({
               url: `${contentOrigin}/${docId}`,
             },
           })
-          webviewHostRef.current = managed
-          managed.setFullscreen(fullRef.current)
-          managed.setVisible(fullRef.current || activeRef.current)
-          const el = fullRef.current ? expanded.current : slot.current
-          if (el) {
-            const rect = el.getBoundingClientRect()
-            managed.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })
-          }
+          show(managed)
           const transport = new WebviewAppTransport(managed.webview, {
             onFrameLoaded: () => transport.sendRaw(appThemeMessage(latest.current)),
           })
@@ -378,59 +410,65 @@ export default function McpAppFrame({
           setLoaded(true)
         })
         .catch(fail)
+    } else if (overlay) {
+      const managed = new ManagedAppFrame(
+        `${webviewInstanceId}:${attempt}`,
+        titleRef.current,
+        latest.current.appearance,
+      )
+      const view = managed.frame
+      view.addEventListener('load', () => view.contentWindow?.postMessage(appThemeMessage(latest.current), '*'))
+      window.addEventListener('message', onStorageLost)
+      show(managed)
+      void startFrame(view, true)
     } else {
-      const target = frame.current!.contentWindow!
-      // PostMessageTransport checks event.source against target and sends to the opaque origin using "*".
-      // srcdoc inherits the embedding document's CSP. A future shell CSP must also allow the
-      // resource/frame domains approved here or the intersection will block nested editors.
-      void host
-        .connect(new PostMessageTransport(target, target))
-        .then(() => {
-          if (live && frame.current) {
-            frame.current.srcdoc = buildHtmlRenderDocument(html, latest.current, { appCsp: csp ?? {} })
-            setLoaded(true)
-          }
-        })
-        .catch(fail)
+      void startFrame(frame.current!, false)
     }
 
     return () => {
       clearTimeout(timeout)
-      releaseFile?.()
       live = false
       lastModelContextRef.current = null
       bridge.current = null
       webviewTransportRef.current = null
       clearAppContext(webviewInstanceId)
-      const managed = webviewHostRef.current
-      webviewHostRef.current = null
-      managed?.dispose()
-      if (registeredDocId) {
-        void window.electronAPI?.mcpApp?.unregisterDocument(registeredDocId)
+      window.removeEventListener('message', onStorageLost)
+      const managed = surfaceRef.current
+      surfaceRef.current = null
+      const close = () => {
+        releaseFile?.()
+        managed?.dispose()
+        if (registeredDocId) {
+          void window.electronAPI?.mcpApp?.unregisterDocument(registeredDocId)
+        }
+        void host.close()
       }
-      void host.close()
+      if (!content.file || !managed || !started) return close()
+      // An app saves a moment after each edit. Let it write the last one before its view goes away.
+      managed.retire()
+      void host
+        .teardownResource({}, { timeout: 3000 })
+        .catch(() => {})
+        .then(close)
     }
-  }, [html, csp, attempt, mount, useWebview, desktopOnlyUnsupported, webviewInstanceId])
+  }, [html, csp, attempt, mount, overlay, unsupported, webviewInstanceId])
   useEffect(() => {
+    if (!isActive || !contextTabId) return
     const c = current.current
-    if (!isActive || !canFeedChatContext(mount.location, c)) {
-      clearAppContext(webviewInstanceId)
-      return
-    }
     const last = lastModelContextRef.current
-    if (!last) return
-    const tab = appChatTab(c.chatId, c.nodeId, c.editorTabId)
-    if (!tab) return
-    updateAppContext(tab.id, webviewInstanceId, last.blocks, last.structured, {
-      appId: c.appId,
-      nodeId: c.nodeId,
-      appTitle: titleRef.current,
-    })
-  }, [isActive, mount.location, content.chatId, content.nodeId, content.editorTabId, webviewInstanceId])
-  useEffect(() => () => clearAppContext(webviewInstanceId), [webviewInstanceId])
+    if (last) {
+      updateAppContext(contextTabId, webviewInstanceId, last.blocks, last.structured, {
+        appId: c.appId,
+        nodeId: c.nodeId,
+        appTitle: titleRef.current,
+      })
+    }
+    return () => clearAppContext(webviewInstanceId)
+  }, [isActive, contextTabId, webviewInstanceId])
   const ready = loaded && !!initialized
   useEffect(() => {
-    const view = webviewHostRef.current?.webview
+    const managed = surfaceRef.current
+    const view = managed instanceof ManagedMcpWebview ? managed.webview : undefined
     if (!onPreview || !view || !ready || !isActive || full || error) return
     onPreview(view)
     return () => onPreview(null)
@@ -459,11 +497,12 @@ export default function McpAppFrame({
   }, [initialized, notify, content.toolCallId, content.input, content.result, content.inputPartial])
   useEffect(() => {
     bridge.current?.setHostContext(contextRef.current)
-    if (useWebview) {
-      webviewTransportRef.current?.sendRaw(appThemeMessage(theme))
-      webviewHostRef.current?.setColorScheme(theme.appearance)
-    } else {
-      frame.current?.contentWindow?.postMessage(appThemeMessage(theme), '*')
+    const managed = surfaceRef.current
+    managed?.setColorScheme(theme.appearance)
+    if (webviewTransportRef.current) webviewTransportRef.current.sendRaw(appThemeMessage(theme))
+    else {
+      const view = managed instanceof ManagedAppFrame ? managed.frame : frame.current
+      view?.contentWindow?.postMessage(appThemeMessage(theme), '*')
     }
   }, [
     theme,
@@ -476,24 +515,23 @@ export default function McpAppFrame({
     content.chatId,
     content.editorTabId,
     safeInsetLeft,
-    useWebview,
   ])
   useEffect(() => {
-    if (!useWebview) return
-    const managed = webviewHostRef.current
+    const managed = surfaceRef.current
     if (!managed) return
     managed.setReady(ready)
     managed.setErrored(!!error)
     managed.setFullscreen(full)
     managed.setVisible(full || isActive)
-    managed.setCdpOwner(mount.location === 'thread' && content.chatId != null ? String(content.chatId) : undefined)
-  }, [useWebview, ready, error, full, isActive, loaded, mount.location, content.chatId])
+    if (managed instanceof ManagedMcpWebview)
+      managed.setCdpOwner(mount.location === 'thread' && content.chatId != null ? String(content.chatId) : undefined)
+  }, [ready, error, full, isActive, loaded, mount.location, content.chatId])
   useEffect(() => {
-    if (!useWebview) return
+    if (!overlay) return
     const el = full ? expanded.current : slot.current
     if (!el) return
     const flush = () => {
-      const managed = webviewHostRef.current
+      const managed = surfaceRef.current
       if (!managed) return
       const rect = el.getBoundingClientRect()
       managed.setBounds({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })
@@ -509,32 +547,42 @@ export default function McpAppFrame({
       observer.disconnect()
       window.removeEventListener('resize', flush)
     }
-  }, [useWebview, full, loaded])
-  if (desktopOnlyUnsupported) {
+  }, [overlay, full, loaded])
+  if (unsupported) {
     return (
       <div className="flex h-full min-h-0 flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
-        MCP Apps are only available in the Operon desktop app.
+        <FormattedMessage id="mcpApps.needsWideWindow" defaultMessage="Open this app on a computer or an iPad." />
       </div>
     )
   }
-  if (useWebview) {
+  if (overlay) {
     return (
       <>
-        <div ref={slot} className="relative h-full min-h-0 flex-1">
-          {error && (
-            <TraceLine role="alert" status="error">
-              {error} <button onClick={() => retry((x) => x + 1)}>Try again</button>
-            </TraceLine>
+        <div className="flex h-full min-h-0 flex-1 flex-col">
+          {storageLost && content.keepsOwnData && (
+            <div role="status" className="shrink-0 border-b border-border/40 px-3 py-1.5 text-xs text-muted-foreground">
+              <FormattedMessage
+                id="mcpApps.dataNotKept"
+                defaultMessage="Changes here are lost when you close this app. Use the desktop app to keep them."
+              />
+            </div>
           )}
-          {!error && !ready && (
-            <AppLoading
-              appId={content.appId}
-              nodeId={content.nodeId}
-              title={title}
-              inline={false}
-              className="absolute inset-0 z-10 h-full"
-            />
-          )}
+          <div ref={slot} className="relative min-h-0 flex-1">
+            {error && (
+              <TraceLine role="alert" status="error">
+                {error} <button onClick={() => retry((x) => x + 1)}>Try again</button>
+              </TraceLine>
+            )}
+            {!error && !ready && (
+              <AppLoading
+                appId={content.appId}
+                nodeId={content.nodeId}
+                title={title}
+                inline={false}
+                className="absolute inset-0 z-10 h-full"
+              />
+            )}
+          </div>
         </div>
         {full &&
           createPortal(
@@ -616,7 +664,7 @@ export default function McpAppFrame({
             ref={frame}
             title={title}
             onLoad={() => frame.current?.contentWindow?.postMessage(appThemeMessage(latest.current), '*')}
-            sandbox="allow-scripts allow-forms"
+            sandbox={APP_FRAME_SANDBOX}
             // Laid out (not display:none) while it starts, so the view can measure itself under the loading cover.
             className={cn('block w-full border-0', error ? 'hidden' : !ready && 'invisible')}
             style={{

@@ -334,6 +334,22 @@ test('offers Mermaid download, zoom and expanded view within the Words reply', a
   await expect.poll(() => document.querySelector('[role="dialog"] svg[id$="-expanded"]')).not.toBeNull()
 })
 
+test('skips offscreen diagrams in a long document only once they have their real height', async () => {
+  const diagram = fence + 'mermaid\nflowchart TD\n A[Start] --> B[Middle] --> C[End]\n' + fence
+  const filler = Array.from({ length: 80 }, (_, i) => 'Paragraph ' + i + '. ' + 'Long article text. '.repeat(6)).join('\n\n')
+  container.style.cssText = 'height:300px;overflow:auto'
+  await act(async () => root.render(<MarkdownRenderer content={filler + '\n\n' + diagram + '\n\n' + filler} />))
+  const block = () => container.querySelector<HTMLElement>('[data-mermaid-block]')!
+  await expect.poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 }).not.toBeNull()
+  await expect.poll(() => getComputedStyle(block()).contentVisibility).toBe('auto')
+  await new Promise(requestAnimationFrame)
+  const skipped = block().offsetHeight
+  block().scrollIntoView({ block: 'center' })
+  await expect.poll(() => container.querySelector('[data-mermaid-block] svg')!.checkVisibility({ contentVisibilityAuto: true })).toBe(true)
+  expect(block().offsetHeight).toBe(skipped)
+  expect(skipped).toBeGreaterThan(100)
+})
+
 test('uses Words for reasoning text', async () => {
   await act(async () => root.render(
     <Reasoning open isStreaming>

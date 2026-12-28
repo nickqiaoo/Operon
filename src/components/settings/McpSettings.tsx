@@ -13,6 +13,7 @@ import {
 import { openPluginsPage } from "@/lib/open-settings"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import { Plus, Trash2, ChevronDown, ChevronUp, Save, Loader2, ChevronRight, ShieldCheck } from "lucide-react"
 import { SettingsSection } from "./SettingsSection"
@@ -22,6 +23,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { FIELD_LABEL } from "@/components/ui/form-styles"
 
 type McpType = 'stdio' | 'http' | 'sse'
+
+const MCP_TYPES: { value: McpType; label: string }[] = [
+  { value: 'stdio', label: 'stdio' },
+  { value: 'http', label: 'HTTP' },
+  { value: 'sse', label: 'SSE' },
+]
 
 interface McpServerForm {
   name: string
@@ -235,21 +242,13 @@ function ServerFormPanel({ initial, existingNames, editingName, onSave, onCancel
         <label className={FIELD_LABEL}>
           <FormattedMessage id="settings.mcp.type.label" defaultMessage="Type" />
         </label>
-        <div className="flex gap-1 p-1 bg-muted/30 rounded-lg border border-border/50 w-fit">
-          {(['stdio', 'http', 'sse'] as McpType[]).map(t => (
-            <button
-              key={t}
-              onClick={() => set({ type: t })}
-              className={cn(
-                "px-3 py-1 text-xs font-medium rounded-md transition-colors",
-                form.type === t
-                  ? "bg-background text-foreground shadow-card"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {t === 'stdio' ? 'stdio' : t.toUpperCase()}
-            </button>
-          ))}
+        <div>
+          <SegmentedControl
+            aria-label={intl.formatMessage({ id: "settings.mcp.type.label", defaultMessage: "Type" })}
+            value={form.type}
+            onValueChange={type => set({ type })}
+            options={MCP_TYPES}
+          />
         </div>
       </div>
 

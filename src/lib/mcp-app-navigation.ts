@@ -7,11 +7,17 @@ import { useAppShellStore } from '@/stores/app-shell-store'
 import { useTabsStore } from '@/stores/tabs-store'
 import { useEditorStore } from '@/stores/editor-store'
 import { parseAppLink } from '@shared/mcp-app-link'
+import { appShell } from './app-platform'
 
 export const WORKFLOW_PLUGIN_ID = 'canvas-workflow'
 
 export function hasMcpAppWebview(): boolean {
   return typeof window !== 'undefined' && !!window.electronAPI?.mcpApp
+}
+
+/** Whether an app can open beside a chat, on the Apps page or for a file here. The phone layout has no place for one yet. */
+export function canOpenApps(): boolean {
+  return hasMcpAppWebview() || (typeof window !== 'undefined' && appShell() === 'desktop')
 }
 
 export interface AppSelection {

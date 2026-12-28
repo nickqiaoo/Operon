@@ -2,8 +2,9 @@ import { LoadFailed, SettingsSkeleton } from "@/components/ui/load-state"
 import { useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { ArrowLeft, Loader2, RefreshCw } from "lucide-react"
+import { ArrowLeft, ChevronRight, Loader2, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { settingsKeys, useCliPaths, useCliVersion, type CliPathInfo } from "@/lib/settings-queries"
 import { cn } from "@/lib/utils"
@@ -57,6 +58,8 @@ export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
     const [picked, setPicked] = useState<string | null>(() => initialAgentId ?? readLastAgent())
     // Below lg the list and the panel can't sit side by side: show one at a time.
     const [mobileDetail, setMobileDetail] = useState(initialAgentId != null)
+    const previewList = usePageBack(mobileDetail, () => setMobileDetail(false))
+    const detail = mobileDetail && !previewList
 
     const rows = useMemo(
         () => AGENT_SETTINGS.map((agent) => ({
@@ -89,7 +92,7 @@ export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
                 data-testid="settings-agents-list"
                 className={cn(
                     "min-h-0 flex-col self-start overflow-hidden lg:border-r lg:border-border/40 lg:pr-4 lg:sticky lg:top-4 lg:flex lg:max-h-[min(640px,70dvh)]",
-                    mobileDetail ? "hidden" : "flex",
+                    detail ? "hidden" : "flex",
                 )}
             >
                 <div className="min-h-0 overflow-y-auto overscroll-contain code-scrollbar">
@@ -110,11 +113,12 @@ export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
             </div>
 
             {/* Right column */}
-            <div className={cn("min-w-0 space-y-6 lg:block", mobileDetail ? "block" : "hidden")}>
+            <div className={cn("min-w-0 space-y-6 lg:block", detail ? "block" : "hidden")}>
+                {/* The phone shell's own Back already returns to the list. */}
                 <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 gap-1.5 -ml-2 text-xs text-muted-foreground hover:text-foreground lg:hidden"
+                    className="h-7 gap-1.5 -ml-2 text-xs text-muted-foreground hover:text-foreground lg:hidden phone:hidden"
                     onClick={() => setMobileDetail(false)}
                 >
                     <ArrowLeft className="h-3.5 w-3.5" />
@@ -159,8 +163,9 @@ function AgentItem({ agent, status, selected, onClick }: {
             onClick={onClick}
             className={cn(
                 "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors",
+                // Below lg the list is a page of its own: nothing stays open beside it.
                 selected
-                    ? "bg-row-selected text-foreground"
+                    ? "text-muted-foreground max-lg:hover:bg-row-hover lg:bg-row-selected lg:text-foreground"
                     : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
             )}
         >
@@ -169,6 +174,7 @@ function AgentItem({ agent, status, selected, onClick }: {
             </span>
             <span className="flex-1 truncate text-sm font-medium">{agent.label}</span>
             {status === "attention" && <span className="text-xs text-status-warn"><FormattedMessage id="settings.agents.legendAttention" defaultMessage="Needs attention" /></span>}
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 lg:hidden" />
         </button>
     )
 }

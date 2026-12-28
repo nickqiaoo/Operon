@@ -44,7 +44,7 @@ export async function createNodeEnrollmentCode(): Promise<NodeEnrollmentCode> {
   const response = await brokerRequest('/agent/enroll', { method: 'POST', headers: { Authorization: `Bearer ${nodeToken}` } })
   const enroll = (await response.json()) as { code?: string; expiresAt?: number }
   if (!enroll.code || enroll.code.length !== ENROLL_CHARS) throw new DelegationHttpError(502, 'Broker returned no enrollment code')
-  const pairing = startPairingCode()
+  const pairing = startPairingCode({ forServer: true })
   return {
     code: group(enroll.code + pairing.code.replace(/-/g, '')),
     expiresAt: Math.min(enroll.expiresAt ?? pairing.expiresAt, pairing.expiresAt),

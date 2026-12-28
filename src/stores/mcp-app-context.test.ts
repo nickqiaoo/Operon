@@ -1,13 +1,17 @@
 import { expect, it, vi } from 'vitest'
-vi.mock('./editor-store', () => ({ useEditorStore: {} }))
+const editor = vi.hoisted(() => ({ tabs: [] as object[], activeTabId: null as string | null }))
+vi.mock('./editor-store', () => ({ useEditorStore: { getState: () => editor } }))
 vi.mock('./navigation-store', () => ({ useNavigationStore: {} }))
 vi.mock('./project-store', () => ({ useProjectStore: {} }))
 vi.mock('@/lib/new-chat', () => ({ startNewChatInWorkspace: vi.fn() }))
+import { useTabsStore } from './tabs-store'
 import {
+  appChatTab,
   clearAppContext,
   contextChipLabel,
   contextFiles,
   removeAppGroup,
+  setContextDetail,
   updateAppContext,
   useAppComposer,
 } from './mcp-app-context'
@@ -97,4 +101,53 @@ it('deduplicates identical app context across instances and clears on unmount', 
   clearAppContext('inst-2')
   expect(useAppComposer.getState().groups.c).toBeUndefined()
   expect(contextFiles('c')).toEqual([])
+})
+
+it('keeps a followed selection up to date, and a removed one away until it changes', () => {
+  const block = {
+    type: 'text' as const,
+    text: 'Currently viewing Deck',
+    _meta: { 'openai/group': { title: 'Deck' }, 'operon/contextKey': 'art://1' },
+  }
+  const source = { appId: 'oa', appTitle: 'Open Artifacts' }
+  const sent = () => contextFiles('live').map((f) => [f.filename, f.content])
+  updateAppContext('live', 'view', [block], undefined, source)
+  expect(sent()).toEqual([['App · Open Artifacts · Deck', 'Currently viewing Deck']])
+
+  setContextDetail('art://1', { label: 'Slide 1 · “a [b]”', text: 'on a' })
+  expect(sent()).toEqual([['App · Open Artifacts · Slide 1 · “a b ”', 'on a']])
+
+  removeAppGroup('live', useAppComposer.getState().groups.live[0].key)
+  expect(sent()).toEqual([])
+  // Leaving the panel tab and coming back is not a new selection.
+  clearAppContext('view')
+  updateAppContext('live', 'view', [block], undefined, source)
+  expect(sent()).toEqual([])
+  setContextDetail('art://1', { label: 'Slide 2', text: 'on b' })
+  expect(sent()).toEqual([['App · Open Artifacts · Slide 2', 'on b']])
+  clearAppContext('view')
+  expect(sent()).toEqual([])
+})
+
+it('lets a panel opened beside no conversation follow the one on the left', () => {
+  expect(appChatTab()).toBeUndefined()
+  editor.tabs = [
+    { id: 'chat:a', type: 'chat', chatId: 1 },
+    { id: 'chat:b', type: 'chat' },
+    { id: 'chat:side', type: 'chat', chatId: 2, isSideChat: true },
+    { id: 'chat:remote', type: 'chat', chatId: 1, nodeId: 'mac' },
+  ]
+  const follows = (active: string) => {
+    editor.activeTabId = active
+    return appChatTab()?.id
+  }
+  expect(['chat:a', 'chat:b', 'chat:side', 'chat:remote'].map(follows)).toEqual(['chat:a', 'chat:b', undefined, undefined])
+  // One that has a conversation stays with it.
+  expect(appChatTab(1)?.id).toBe('chat:a')
+  expect(appChatTab(undefined, undefined, 'chat:b')?.id).toBe('chat:b')
+
+  const before = useTabsStore.getState().coordinator
+  useTabsStore.setState({ coordinator: { chatId: 9 } as never })
+  expect(appChatTab()?.id).toBe('chat:9')
+  useTabsStore.setState({ coordinator: before })
 })

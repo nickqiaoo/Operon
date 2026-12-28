@@ -118,7 +118,7 @@ export function MarkdownToc({
     let raf = 0
     const update = () => {
       raf = 0
-      const top = viewport.getBoundingClientRect().top + SCROLL_OFFSET + 1
+      const top = viewport.getBoundingClientRect().top + scrollOffset(viewport) + 1
       let current = headings[0]?.id ?? null
       for (const heading of headings) {
         const el = findHeading(container, heading.id)
@@ -242,9 +242,14 @@ export function scrollToMarkdownHeading(
     el.getBoundingClientRect().top -
     viewport.getBoundingClientRect().top +
     viewport.scrollTop -
-    SCROLL_OFFSET
+    scrollOffset(viewport)
   viewport.scrollTo({ top: Math.max(0, top), behavior })
   return true
+}
+
+/** How far below the viewport's top a heading lands: clear of any bar floating over it. */
+function scrollOffset(viewport: HTMLElement) {
+  return SCROLL_OFFSET + (parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0)
 }
 
 /** Scoped id lookup — chat markdown on screen carries the same slugs. */

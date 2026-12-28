@@ -21,6 +21,13 @@ const ATTACHMENT_PATH = /^\/api\/attachments\/[a-f0-9]{64}$/
 export const isAttachmentUrl = (url: string | undefined): boolean =>
   !!url && ATTACHMENT_PATH.test(url)
 
+/** An image part's URL as it is stored (see `resolveAttachmentUrl`); null for anything but an image. */
+export function imagePartUrl({ url, mediaType }: { url?: string; mediaType?: string }): string | null {
+  if (!url || !mediaType?.startsWith('image/')) return null
+  // Older messages stored bare base64.
+  return isAttachmentUrl(url) || /^(data:|blob:|https?:\/\/|file:\/\/)/.test(url) ? url : `data:${mediaType};base64,${url}`
+}
+
 /** Absolute URL for an attachment path, or null if the base URL isn't known yet. */
 export function resolveAttachmentUrl(url: string, transport: ApiTransport = localTransport): string | null {
   if (!isAttachmentUrl(url)) return url

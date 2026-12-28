@@ -127,7 +127,7 @@ function grant(target: Target, uri: string, nonce: string) {
 }
 export class AppRequestError extends Error {
   constructor(
-    readonly status: 403 | 404,
+    readonly status: 400 | 403 | 404,
     message: string,
   ) {
     super(message)

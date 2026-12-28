@@ -1,5 +1,5 @@
 import { useCallback, type HTMLAttributes, type MouseEvent } from "react"
-import { getFileIcon } from "@/components/FileIcon"
+import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
 import { formatLineLabel, decodeCitation, resolveCitationFile, type FileReference } from "@/lib/file-citation"
 import { useCitationRoot, useFileOpenHandler } from "@/lib/file-open-context"
 import { cn } from "@/lib/utils"
@@ -59,7 +59,7 @@ export function FileCitationChip({ path, line, endLine, className }: FileCitatio
       )}
     >
       <span className="relative top-[0.06em] inline-flex h-[0.78em] w-[0.78em] shrink-0 items-center justify-center">
-        {getFileIcon(basename, "h-full w-full")}
+        <FileAppIcon name={basename} className="h-full w-full" />
       </span>
       <span className="truncate">{basename}</span>
       {lineLabel != null && <span className="whitespace-nowrap">({lineLabel})</span>}

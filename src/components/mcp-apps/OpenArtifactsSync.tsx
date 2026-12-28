@@ -1,19 +1,24 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useIntl } from 'react-intl'
 import type {
   OpenArtifactsHostAction,
   OpenArtifactsHostFrame,
   OpenArtifactsHostResult,
+  OpenArtifactsView,
 } from '@shared/open-artifacts'
-import { localChat } from '@/lib/chat-ref'
+import { chatTabId, localChat } from '@/lib/chat-ref'
 import { requestVia, transportFor } from '@/lib/api-client'
 import { subscribeEvents } from '@/lib/event-stream'
-import { routeAppLink } from '@/lib/mcp-app-navigation'
+import { hasMcpAppWebview, routeAppLink } from '@/lib/mcp-app-navigation'
 import { startNewChatInWorkspace } from '@/lib/new-chat'
+import { describeArtifactView } from '@/lib/open-artifacts-view'
 import { mainWorkspaceOf } from '@/lib/workspace-actions'
 import { useEditorStore } from '@/stores/editor-store'
-import { queueAppMessage } from '@/stores/mcp-app-context'
+import { queueAppMessage, setContextDetail, useAppComposer } from '@/stores/mcp-app-context'
+import { resolveLocale, useLocaleStore } from '@/stores/locale-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
+import { useTabsStore } from '@/stores/tabs-store'
 
 function answerAction(id: string, result: OpenArtifactsHostResult): Promise<unknown> {
   return requestVia(transportFor(undefined), '/open-artifacts/actions/' + encodeURIComponent(id), {
@@ -89,66 +94,100 @@ function ensureChatTabOpen(
   useEditorStore.getState().setTabChatId(tabId, chatId)
 }
 
+type WakeAction = Extract<OpenArtifactsHostAction, { kind: 'wake' }>
+
+const artifactLink = (artifactId: string) =>
+  `operon://plugins/open-artifacts/app/ShowArtifact?path=${encodeURIComponent('/a/' + artifactId)}`
+
+/** The conversation on the left, on this machine; undefined on any other page. */
+function visibleConversation(): { tabId: string; chatId?: number } | undefined {
+  const scope = useTabsStore.getState().coordinator
+  if (scope) return scope.nodeId || scope.chatId == null ? undefined : { tabId: chatTabId({ chatId: scope.chatId }), chatId: scope.chatId }
+  if (useNavigationStore.getState().main.kind !== 'workbench') return undefined
+  const editor = useEditorStore.getState()
+  const tab = editor.tabs.find((t) => t.id === editor.activeTabId && t.type === 'chat' && !t.nodeId && !t.isSideChat)
+  return tab && { tabId: tab.id, chatId: tab.chatId ?? undefined }
+}
+
+/** Starts a conversation on the left and moves the artifact to its side. */
+async function startConversation(action: WakeAction): Promise<{ tabId: string; chatId?: number }> {
+  const target = resolveStartWorkspace(action.root)
+  if (!target) throw Error('Open a project workspace first')
+  const tabId = await startNewChatInWorkspace(target.workspaceId, target.projectId)
+  // A panel opened while the left was empty is already beside it.
+  const shown = useTabsStore
+    .getState()
+    .right.tabs.some(
+      ({ payload: p }) => p.type === 'mcp-app' && p.tool === 'ShowArtifact' && p.chatId == null && p.editorTabId == null,
+    )
+  // The message still goes out if the artifact can't be shown beside it.
+  if (action.artifactId && !shown) await routeAppLink(artifactLink(action.artifactId), undefined, undefined, tabId).catch(() => {})
+  return { tabId }
+}
+
+/**
+ * Which conversation a message from an artifact page belongs to. Artifacts have no conversation
+ * of their own: it is the one on the left. Only when none is there (the Apps page) does a new
+ * one start; and a page open outside Operon goes back to the chat that last worked on it.
+ */
+async function conversationFor(action: WakeAction): Promise<{ tabId?: string; chatId?: number }> {
+  const left = visibleConversation()
+  const url = `open-artifacts://artifact/${action.artifactId}`
+  if (left && useAppComposer.getState().groups[left.tabId]?.some((g) => g.contextKey === url)) return left
+  const main = useNavigationStore.getState().main
+  if (main.kind === 'apps' && main.selection?.tool === 'ShowArtifact') return startConversation(action)
+  if (action.lastChat) {
+    const { chatId, workspaceId, chatTitle, providerId } = action.lastChat
+    if (left?.chatId !== chatId) ensureChatTabOpen(chatId, { workspaceId, title: chatTitle, providerId })
+    return { chatId }
+  }
+  return left ?? startConversation(action)
+}
+
 async function handleOpenArtifactsAction(action: OpenArtifactsHostAction): Promise<OpenArtifactsHostResult> {
   try {
-    if (action.kind === 'wake') {
-      if (action.chatId != null) {
-        ensureChatTabOpen(action.chatId, {
-          workspaceId: action.workspaceId,
-          title: action.chatTitle,
-          providerId: action.providerId,
-        })
-      }
-      await queueAppMessage(
-        action.text,
-        { target: 'active', send: true },
-        action.chatId,
-        undefined,
-        action.draftSession,
-      )
-      return { ok: true, status: 'delivered' }
-    }
-
     if (action.kind === 'open') {
-      if (action.chatId != null) {
-        ensureChatTabOpen(action.chatId, {
-          workspaceId: action.workspaceId,
-          title: action.chatTitle,
-          providerId: action.providerId,
-        })
+      if (action.lastChat && visibleConversation()?.chatId !== action.lastChat.chatId) {
+        const { chatId, workspaceId, chatTitle, providerId } = action.lastChat
+        ensureChatTabOpen(chatId, { workspaceId, title: chatTitle, providerId })
       }
-      const link = `operon://plugins/open-artifacts/app/ShowArtifact?path=${encodeURIComponent('/a/' + action.artifactId)}`
-      await routeAppLink(link, undefined, action.chatId, action.draftSession)
+      await routeAppLink(artifactLink(action.artifactId), undefined, action.lastChat?.chatId)
       return { ok: true, opened: true }
     }
-
-    const target = resolveStartWorkspace(action.root)
-    if (!target) {
-      return { ok: false, error: 'Open a project workspace first' }
-    }
-    const tabId = await startNewChatInWorkspace(target.workspaceId, target.projectId, undefined, action.providerId)
-    if (action.artifactId) {
-      const link = `operon://plugins/open-artifacts/app/ShowArtifact?path=${encodeURIComponent('/a/' + action.artifactId)}`
-      await routeAppLink(link, undefined, undefined, tabId).catch(() => {})
-    }
-    if (action.prompt?.trim()) {
-      await queueAppMessage(action.prompt, { target: 'active', send: true }, undefined, undefined, tabId)
-    }
-    return { ok: true, draftSession: tabId, workspace: target.worktreePath }
+    const { chatId, tabId } = await conversationFor(action)
+    await queueAppMessage(action.text, { target: 'active', send: !action.stale }, chatId, undefined, tabId)
+    return { ok: true, status: action.stale ? 'drafted' : 'delivered' }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Open Artifacts action failed' }
   }
 }
 
 /**
- * Global renderer listener for built-in Open Artifacts harness callbacks
- * (`wake.deliver`, `host.open`, `session.start`).
+ * Global renderer side of the built-in Open Artifacts plugin: sends what the person writes in an
+ * artifact page to the conversation on the left, and keeps the composer chip on what is selected.
  */
 export function OpenArtifactsSync() {
+  const intl = useIntl()
+  const intlRef = useRef(intl)
+  intlRef.current = intl
+  const locale = useLocaleStore((s) => resolveLocale(s.localeOverride))
   useEffect(() => {
+    if (!hasMcpAppWebview()) return
+    void requestVia(transportFor(undefined), '/open-artifacts/locale', {
+      method: 'POST',
+      body: JSON.stringify({ locale }),
+    }).catch(() => {})
+  }, [locale])
+  useEffect(() => {
+    // Only the desktop app shows artifact pages. A browser connected at the same time would
+    // send every message a second time.
+    if (!hasMcpAppWebview()) return
     const seen = new Set<string>()
+    const show = (view: OpenArtifactsView) => setContextDetail(view.url, describeArtifactView(view, intlRef.current))
     const subscription = subscribeEvents<OpenArtifactsHostFrame>('open-artifacts', {
       onEvent: (frame) => {
+        if (frame.type === 'view') return show(frame.view)
+        if (frame.type === 'sync') frame.views.forEach(show)
         const actions = frame.type === 'sync' ? frame.actions : [frame.action]
         for (const action of actions) {
           if (seen.has(action.id)) continue

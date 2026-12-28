@@ -29,7 +29,6 @@ import {
 const TAB_TRIGGER = cn(
   'relative h-8 flex-none gap-1.5 rounded-none border-0 bg-transparent px-0.5 text-xs font-medium',
   'text-foreground/75 transition-colors hover:text-foreground',
-  'data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none',
   'after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full',
   'after:bg-transparent data-[state=active]:after:bg-foreground/80',
   'disabled:text-muted-foreground disabled:opacity-100',
@@ -164,23 +163,23 @@ function SpecTabs({
     <Tabs value={selectedTab ?? first} onValueChange={(tab) => onSelectTab(tab as WorkflowArtifact)} className="gap-3">
       {/* Documents follow the spec stages; the strip scrolls on smaller screens. */}
       <TabsList className="h-8 w-full justify-start gap-5 overflow-x-auto overflow-y-hidden rounded-none border-0 border-b border-border/40 bg-transparent p-0 scrollbar-none">
-        <TabsTrigger value="brief" className={TAB_TRIGGER}>
+        <TabsTrigger variant="line" value="brief" className={TAB_TRIGGER}>
           <FormattedMessage id="spec.tab.brief" defaultMessage="Brief" />
         </TabsTrigger>
-        <TabsTrigger value="candidates" disabled={spec.candidates.length === 0} className={TAB_TRIGGER}>
+        <TabsTrigger variant="line" value="candidates" disabled={spec.candidates.length === 0} className={TAB_TRIGGER}>
           <FormattedMessage id="spec.tab.candidates" defaultMessage="Candidates" />
           {spec.candidates.length > 0 && (
             <span className="text-[11px] font-normal text-muted-foreground">{spec.candidates.length}</span>
           )}
         </TabsTrigger>
-        <TabsTrigger value="design" disabled={!spec.design} className={TAB_TRIGGER}>
+        <TabsTrigger variant="line" value="design" disabled={!spec.design} className={TAB_TRIGGER}>
           <FormattedMessage id="spec.tab.design" defaultMessage="Design" />
         </TabsTrigger>
-        <TabsTrigger value="tickets" disabled={!spec.tickets} className={TAB_TRIGGER}>
+        <TabsTrigger variant="line" value="tickets" disabled={!spec.tickets} className={TAB_TRIGGER}>
           <FormattedMessage id="spec.tab.tickets" defaultMessage="Tickets" />
           {spec.tickets && <span className="text-[11px] font-normal text-muted-foreground">{spec.tickets.length}</span>}
         </TabsTrigger>
-        <TabsTrigger value="review" disabled={!spec.review} className={TAB_TRIGGER}>
+        <TabsTrigger variant="line" value="review" disabled={!spec.review} className={TAB_TRIGGER}>
           <FormattedMessage id="spec.tab.review" defaultMessage="Review" />
         </TabsTrigger>
       </TabsList>

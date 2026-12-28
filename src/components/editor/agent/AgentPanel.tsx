@@ -37,7 +37,10 @@ import { MachineActionsContext } from '@/components/web/MachineSwitcher'
 import { openExternalUrl } from '@/lib/open-external'
 import { openPluginsPage, openSettingsTab } from '@/lib/open-settings'
 
-import { useGitDiffStat, useGitStatus, type WorkspaceDiffStat } from '@/lib/git-queries'
+import { useGitDiffStat, useGitStatus, usePrForBranch, type WorkspaceDiffStat } from '@/lib/git-queries'
+import { normalPullUrl, usePull } from '@/lib/code-review-queries'
+import { openPull } from '@/lib/open-pull'
+import { CheckIcon, PullIcon } from '@/components/code-review/parts'
 import { DiffStatBadges } from '@/components/app-shell/content/review/DiffStats'
 import { NO_SESSION, useAgentSessionState, useTaskOutput, type SessionResource } from '@/lib/agent-session-queries'
 import { formatDuration } from '@/lib/format'
@@ -109,6 +112,8 @@ export interface SessionFacts {
   /** The SSH environment the chat runs in, when it does. */
   sshName?: string
   sshCwd?: string
+  /** The pull requests the chat opened, newest first. */
+  pulls?: readonly string[]
   /** The parent conversation that dispatched this child agent, if any. */
   parentChat?: ParentChatInfo | null
 }
@@ -139,6 +144,8 @@ const LIVE_POLL_MS = 4000
 // The branch line: a checkout is rare and `git status` costs more than a poll of
 // the runtime, so it refreshes slower (and on the panel's refresh button).
 const GIT_POLL_MS = 15000
+/** Pull requests listed; each is asked for on GitHub. */
+const MAX_PULLS = 3
 
 // `agentControl` answers this when the chat has no runtime session yet — every
 // section would show the same error, so we swap the whole body for one message.
@@ -263,6 +270,8 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const gitOptions = { enabled: open && live && cwd != null, refetchInterval: open && live ? GIT_POLL_MS : undefined }
   const git = useGitStatus(cwd ?? '', gitOptions)
   const diffStat = useGitDiffStat(cwd ?? '', gitOptions)
+  const branchPull = usePrForBranch(cwd ?? '', git.data?.current ?? null, gitOptions.enabled).data?.pr
+  const pulls = [...new Set([...(branchPull ? [normalPullUrl(branchPull.url) ?? branchPull.url] : []), ...(facts?.pulls ?? [])])].slice(0, MAX_PULLS)
 
   const reloadAll = useCallback(() => {
     if (cwd != null) {
@@ -313,7 +322,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
         )}
       </div>}
       {/* Workspace facts first: they hold before the first message, too. */}
-      <SessionFactRows sheet={sheet} cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} parentChat={facts?.parentChat} />
+      <SessionFactRows sheet={sheet} cwd={facts?.sshCwd ?? cwd} git={git.data} diffStat={diffStat.data} model={facts?.model} effort={facts?.effort} nodeId={facts?.nodeId ?? undefined} sshName={facts?.sshName} parentChat={facts?.parentChat} pulls={pulls} live={open && live} />
       {noSession ? (
         <div className={cn("mt-1 text-[11px] leading-relaxed text-muted-foreground", sheet && "mt-3 text-[13px] leading-5")}>
           <div className="font-medium text-foreground/80"><FormattedMessage id="editor.session.none" defaultMessage="No active session" /></div>
@@ -547,8 +556,12 @@ function SessionFactRows({
   nodeId,
   sshName,
   parentChat,
+  pulls,
+  live,
 }: {
   sheet: boolean
+  pulls: readonly string[]
+  live: boolean
   cwd: string | null
   git?: { current: string | null; ahead: number; behind: number; files: unknown[] }
   diffStat?: WorkspaceDiffStat
@@ -588,6 +601,7 @@ function SessionFactRows({
           )}
         </div>
       )}
+      {pulls.map((url) => <PullFactRow key={url} url={url} live={live} sheet={sheet} />)}
       {cwd && (
         <div className={row} title={cwd}>
           <Folder className={icon} />
@@ -617,6 +631,21 @@ function SessionFactRows({
         </button>
       )}
     </div>
+  )
+}
+
+/** A pull request of the chat: its number, its title and how its checks stand. */
+function PullFactRow({ url, live, sheet }: { url: string; live: boolean; sheet: boolean }) {
+  const { data: pr } = usePull(url, live)
+  const name = `#${url.split('/').at(-1)}`
+  return (
+    <button type="button" data-testid="session-pull" title={pr ? `${pr.repo}#${pr.number} ${pr.title}` : url} onClick={() => openPull(url)}
+      className={cn('-mx-1.5 flex w-[calc(100%+0.75rem)] min-w-0 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50', sheet && 'gap-2.5 py-1')}>
+      <PullIcon state={pr?.state ?? 'OPEN'} isDraft={pr?.isDraft ?? false} className={sheet ? 'size-4' : 'size-3'} />
+      <span className="shrink-0 tabular-nums">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-foreground/85">{pr?.title}</span>
+      {pr?.checks && pr.checks !== 'skipped' && <CheckIcon state={pr.checks} className={sheet ? 'size-4' : 'size-3'} />}
+    </button>
   )
 }
 

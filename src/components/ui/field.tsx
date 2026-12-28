@@ -43,7 +43,7 @@ function SelectRow({ label, htmlFor, className, children }: {
   return (
     <div data-slot="select-row" className={cn("relative flex min-h-9 min-w-0 items-center", className)}>
       {children}
-      <label htmlFor={htmlFor} className={cn(ROW_LABEL, "pointer-events-none absolute left-2.5 max-w-[31%] truncate")}>{label}</label>
+      <label htmlFor={htmlFor} className={cn(ROW_LABEL, "pointer-events-none absolute left-2.5 max-w-[31%] truncate phone:max-w-[35%]")}>{label}</label>
     </div>
   )
 }

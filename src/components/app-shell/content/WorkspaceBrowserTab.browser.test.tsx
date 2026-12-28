@@ -53,6 +53,9 @@ test("follows Markdown links in the preview strip, scrolls to headings and prese
     ))
     await expect.poll(() => container.querySelector("a")?.textContent).toBe("移除 AgentBinding")
     const first = container.querySelector<HTMLElement>(".code-scrollbar")!
+    // A query container around the file makes WebKit restyle all of it on each
+    // frame of a width animation (seconds per sidebar toggle on an iPad).
+    expect(first.closest('[class*="@container"]')).toBeNull()
     first.scrollTop = 400
     stat.mockRejectedValueOnce(new Error("Not found"))
     await click("missing")

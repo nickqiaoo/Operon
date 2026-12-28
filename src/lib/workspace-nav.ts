@@ -29,10 +29,11 @@ export function reloadTree(): Promise<void> {
  * does not reload on every frame that names it. Before the tree's first load there is
  * nothing to do: that load brings it.
  *
- * `force` waits for the tree even before its first load, for a caller about to open it.
+ * `force` waits for the tree even before its first load, and reloads even if this id was
+ * already looked for, for a caller about to open it.
  */
 export async function ensureWorkspaceKnown(workspaceId: number, force = false): Promise<void> {
-  if (findWorkspace(workspaceId) || reloadedFor.has(workspaceId)) return
+  if (findWorkspace(workspaceId) || (!force && reloadedFor.has(workspaceId))) return
   if (!force && !useProjectStore.getState().projectsLoaded) return
   reloadedFor.add(workspaceId)
   try {

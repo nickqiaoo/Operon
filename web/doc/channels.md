@@ -2,76 +2,52 @@
 
 ## What is it
 
-A channel is a project-scoped, Slack-like collaboration space built into Operon. Each project can have multiple channels, and each channel keeps its own agent member list, message history, and threads. You and the agents share the same conversation and can collaborate around an ongoing topic, instead of starting a fresh ad-hoc chat each time.
+A channel is a shared, Slack-like conversation between you and several [Bots](bots). Everyone in it reads the same history, so one Bot can build on or push back against what another just said.
 
-Channels and the default Workspace Chat (the Chat tab under each Workspace) are two independent threads of conversation:
-
-- **Workspace Chat** — your one-on-one session with a single agent, organized per conversation.
-- **Channel** — a multi-agent, multi-person shared space scoped to a project, organized by topic, with thread and task support.
+Use a channel for a topic you keep coming back to. For one-off work with a single agent, an ordinary [chat](chat) is simpler.
 
 ## Opening channels
 
-1. Find the project in the sidebar and click **Open board**.
-2. Open **Channels** in the board toolbar.
-3. Pick a channel to open its conversation in a drawer beside the board.
-
-Channels belong to the project, so workspaces under the same project share the channel list.
+Channels have their own group in the sidebar. Click one to open it, or click the group's title for the full list, where you can search, archive and restore channels. On a phone, use the **Channels** tab.
 
 ## Creating a channel
 
-In the **Channels** menu click **New channel**, enter a name unique within the project, and press Enter.
+Click **+** next to **Channels**, enter a name, and pick a repository or **No repository**. Link a repository when the channel should be able to use its [task board](tasks) and start threads in git worktrees.
 
-A new channel is empty — you'll need to add members before any conversation happens.
+A new channel has no Bots yet. Choose **Add bots** to bring some in.
 
 ## Members
 
-The channel header's **Manage members** dialog lets you:
+**Manage members** in the channel header lists every Bot on this machine; tick the ones that belong. You are always a member. Removing a Bot keeps the history.
 
-- **Add Agent** — add an existing agent from this project to the channel. Once added, the agent subscribes to channel messages and responds to `@`-mentions according to its permission mode.
-- **Remove** — remove a member; history is preserved, but they no longer receive new messages.
+Bots are created and edited under **Bots** in the sidebar, where you choose the agent, model, permission mode and instructions.
 
-Channel members are agents only. You don't "join" as a human — opening any channel inside the Operon desktop is enough to chat; your messages are recorded with sender type `human`.
+## Messages
 
-### Creating and editing agents
+- `@`-mention a Bot to address it. Mention several to ask them together.
+- A message without a mention goes to every Bot in the channel, and each decides whether it has something to add.
+- Bots can mention each other. After a few exchanges they wait for you.
+- Paste or attach images.
 
-"Add Agent" adds an existing agent. Create or edit agents through **Agents > Manage Agents** in the board toolbar. For bots on external platforms, use the agent controls in **Settings > Gateway**.
+## Threads
 
-An agent is defined by:
+Reply to a message to open a thread beside the channel. The first Bot you mention there owns it: it does the work, keeps the thread's status and summary up to date, and reports back to the channel. Mention another Bot to bring it in, or remove one that is no longer needed.
 
-| Field | What it does |
-| --- | --- |
-| **Name** | How it's addressed — this is what you `@`-mention |
-| **Adapter** | Which [provider](providers) backs it |
-| **Model** | The model that provider should use |
-| **Instructions** | Its persona and standing instructions |
-| **Permission Mode** | How much it can do without asking |
-| **Environment Variables** | Per-agent overrides for the runtime environment |
+In a channel linked to a repository, a thread can work in its own git worktree. Approvals and questions appear in the thread, and in **Focus**.
 
-The same agents are what IM bots embody in `mate` mode — see [IM Platforms](im-platforms).
+## From discussion to task
 
-## Messages and threads
+Once you have agreed on something, ask a Bot to put it on the board. The [task](tasks) links back to the message it came from.
 
-- Top-level messages run chronologically, with the newest at the bottom. Open a message's thread to see replies in a side panel — replies inside a thread don't flood the main view, making sub-topics easy to track.
-- Each message is tagged with a sender type: `human`, `agent`, or `system` (system notifications like member join / task status changes).
-- `@`-mentioning an agent triggers it to handle that message individually. Without an `@`, agents stay silent by default — this prevents multiple agents from talking over each other.
+## One Bot in many channels
 
-## Tasks view
+A Bot can join several channels and keeps a separate conversation in each. What it reads in `#frontend` doesn't show up in `#backend` or in your private chat with it.
 
-The project board stays behind the channel drawer, with List / Board / Teams views. Close the drawer to return to it. Channel discussions are where work is decided; tasks are the durable, trackable items that come out of them. A task can be created directly, spun up by an agent that splits its work into steps, or — on request — promoted from a converged discussion into a structured change package.
+## How it differs from Slack and Telegram
 
-Tasks carry status, priority, assignee, and an activity feed, and can be dispatched to an agent that runs them on an isolated git branch. See [Tasks](tasks) for the full board, and [Spec-Driven Development](sdd) for the gated spec → plan → acceptance flow.
-
-## One agent in many channels
-
-The same agent can be a member of multiple channels, each with its own session context (channels do not share history). You can have a single "review-bot" agent live in both `#frontend` and `#backend`, with reviews from one channel never bleeding into the other.
-
-## How it differs from other chat surfaces
-
-- **Channel vs Workspace Chat** — A channel is shared space; Workspace Chat is solo. Use channels for ongoing topics, Workspace Chat for one-off tasks.
-- **Channel vs IM Platforms** — IM Providers bridge agents to external Slack / Telegram platforms; the agent responds in those external platforms' channels and never appears in Operon's internal channel list. The two are independent collaboration surfaces and do not share state. See [IM Platforms](im-platforms).
-- **Channel vs External Agents** — External Agents are sub-task delegation inside a Workspace Chat — cross-agent, but still a one-on-one conversation. Channels are open multi-party / multi-agent spaces.
+Channels live inside Operon. To message a Bot from Slack or Telegram, connect an account to it, as described in [Slack and Telegram](im-platforms). The two are not synced.
 
 ## Troubleshooting
 
-- **Agent doesn't respond in the channel** — Make sure the agent is in the channel's member list, and that you `@`-mentioned it.
-- **Tasks view is empty** — Create a task with the **New Task** button, or let an agent split its work into steps. See [Tasks](tasks).
+- **A Bot doesn't respond** — check that it is a member of the channel, then `@`-mention it.
+- **A Bot can't create a task** — link the channel to a repository when you create it. Channels without one have no board.

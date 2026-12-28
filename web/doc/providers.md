@@ -2,7 +2,7 @@
 
 ## What is it
 
-AI Providers are the model API keys used by **Operon Agent**, which runs on Operon’s built-in Agent Harness. The CLI adapters (Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code) bring their own authentication, but the Operon Agent talks to model APIs directly, so you add the keys for whichever providers you want it to use.
+AI Providers are the model API keys used by **Operon Agent**, which runs on Operon’s built-in Agent Harness. The CLI adapters (Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, Qoder) bring their own authentication, but the Operon Agent talks to model APIs directly, so you add the keys for whichever providers you want it to use.
 
 ## Two kinds of provider
 
@@ -12,7 +12,7 @@ This is the distinction worth getting straight, because the two are configured i
 | --- | --- | --- |
 | What it is | Operon drives a coding CLI you already have installed | Operon’s built-in Agent Harness calls a model API directly |
 | Authentication | The CLI's own login — your existing subscription or account | An API key you paste into Operon |
-| Configured in | **Settings > Claude Code / Codex / …**, plus [environment and CLI paths](environment) | **Settings > AI Providers** |
+| Configured in | **Settings > Agents**, plus [environment and CLI paths](environment) | **Settings > AI Providers** |
 | Chosen as | The adapter on an agent, or the picker above the chat input | The *Operon* agent, then a model from the dropdown |
 
 ### CLI adapters
@@ -27,8 +27,9 @@ This is the distinction worth getting straight, because the two are configured i
 | OpenCode | `opencode` |
 | Kimi Code | `kimi` |
 | Grok | `grok` |
+| Qoder | `qodercli` |
 
-Use each CLI's own authentication. Operon discovers installed binaries through your login shell and supports path overrides where offered. For Antigravity, you can also sign in from **Settings > Antigravity**; the sign-in is shared with `agy`.
+Use each CLI's own authentication. Operon discovers installed binaries through your login shell and supports path overrides where offered. For Antigravity, you can also sign in from **Settings > Agents > Antigravity**; the sign-in is shared with `agy`.
 
 The [terminal](terminal) menu can launch interactive CLIs too.
 

@@ -8,10 +8,11 @@ import {
 } from "@/components/ui/attachment";
 import { useQuery } from "@tanstack/react-query";
 import { Dialog, DialogTrigger } from "@/components/ui/dialog";
+import { ImageSetContext, imageSrcKey } from "@/components/ai-elements/image-set-context";
 import { ImageViewer } from "@/components/ai-elements/image-viewer";
 import { cn } from "@/lib/utils";
 import { getAttachmentThumbnail } from "@/lib/attachment-thumbnails";
-import { isAttachmentUrl, resolveAttachmentUrl } from "@/lib/attachments";
+import { imagePartUrl, isAttachmentUrl, resolveAttachmentUrl } from "@/lib/attachments";
 import { getBaseUrl, getBaseUrlSync, type ApiTransport } from "@/lib/api-client";
 import { useChatTransport } from "@/lib/chat-api-context";
 import { useAuthedObjectUrl } from "@/hooks/useAuthedObjectUrl";
@@ -90,28 +91,11 @@ export const getAttachmentLabel = (data: AttachmentData): string => {
 };
 
 const getImageAttachmentSrc = (data: AttachmentData, transport: ApiTransport): string | null => {
-  if (data.type !== "file" || !data.url || !data.mediaType?.startsWith("image/")) {
-    return null;
-  }
-
-  // Stored attachment: a node-relative path that needs the current base URL.
+  const url = data.type === "file" ? imagePartUrl(data) : null;
+  // A stored attachment is a node-relative path that needs the current base URL.
   // Null while the base URL is still being resolved — the preview falls back to
   // its icon for that one frame rather than requesting a broken src.
-  if (isAttachmentUrl(data.url)) {
-    return resolveAttachmentUrl(data.url, transport);
-  }
-
-  if (
-    data.url.startsWith("data:") ||
-    data.url.startsWith("blob:") ||
-    data.url.startsWith("http://") ||
-    data.url.startsWith("https://") ||
-    data.url.startsWith("file://")
-  ) {
-    return data.url;
-  }
-
-  return `data:${data.mediaType};base64,${data.url}`;
+  return url && resolveAttachmentUrl(url, transport);
 };
 
 // ============================================================================
@@ -204,6 +188,7 @@ export const AttachmentPreview = ({
 }: AttachmentPreviewProps) => {
   const { data, mediaCategory } = useAttachmentContext();
   const [imageOpen, setImageOpen] = useState(false);
+  const openInSet = useContext(ImageSetContext);
   // Re-render once the base URL lands, so a stored attachment rendered before
   // the desktop port was known still gets its src.
   const [baseUrlReady, setBaseUrlReady] = useState(() => getBaseUrlSync() !== null);
@@ -264,7 +249,13 @@ export const AttachmentPreview = ({
     return (
       <AttachmentMedia variant="image" className={className}>
         <Dialog open={imageOpen} onOpenChange={setImageOpen}>
-          <DialogTrigger asChild>
+          <DialogTrigger
+            asChild
+            onClick={(event) => {
+              const url = data.type === "file" ? imagePartUrl(data) : null;
+              if (url && openInSet?.(imageSrcKey(url), event.currentTarget)) event.preventDefault();
+            }}
+          >
             <button
               aria-label={`Preview ${data.filename || "image"}`}
               className="size-full cursor-zoom-in"

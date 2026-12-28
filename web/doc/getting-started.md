@@ -2,7 +2,7 @@
 
 ## What is Operon
 
-Operon is a desktop application for working with AI agents. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, and Operon Agent (powered by the built-in Agent Harness) share one interface. Projects plan work and run it in parallel threads on any of your machines; Bots are reusable roles you can chat with, schedule, and reach from Slack or Telegram.
+Operon is a desktop application for working with AI agents. Claude Code, Codex, Antigravity, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, Qoder, and Operon Agent (powered by the built-in Agent Harness) share one interface. Projects plan work and run it in parallel threads on any of your machines; Bots are reusable roles you can chat with, schedule, and reach from Slack or Telegram.
 
 ## Installation
 
@@ -10,22 +10,21 @@ Download the latest release from the [direct download link](/download). Choose m
 
 ## Setting Up Your First Workspace
 
-1. Launch Operon. You'll see the sidebar on the left with a **Workspaces** section.
-2. Click **New** to add a project folder.
-3. A folder picker dialog will open — select your project directory.
-4. The workspace appears in the sidebar showing the folder name and current git branch.
+1. Launch Operon. The sidebar on the left has a **Repositories** section.
+2. Click **+** next to it and select your project folder.
+3. The repository appears in the sidebar, with its workspaces and their git branches underneath.
 
-You can add multiple workspaces and switch between them at any time. Each workspace tracks its own git status, showing live addition and deletion counts.
+You can add several repositories and switch between their workspaces at any time. Each workspace tracks its own git status, showing live addition and deletion counts.
 
 ## Connecting an AI Agent
 
-Operon automatically discovers locally installed CLI agents (Claude Code, Codex, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code). If auto-discovery fails, you can manually configure the CLI path in the **Settings** page.
+Operon automatically discovers locally installed CLI agents (Claude Code, Codex, GitHub Copilot, Grok, Cursor, OpenCode, Kimi Code, Qoder). If auto-discovery fails, set the CLI path in **Settings > Agents**.
 
-On Windows, open **Settings** and choose Claude Code or Codex. The CLI path setting lists Windows installations. To use an existing WSL installation, click **Scan WSL** next to its distribution, select the CLI and save. Scanning can start that distribution. No pairing or installation is required. New chats use the selected CLI and its own login. Existing chats keep the installation they started with.
+On Windows, open **Settings > Agents** and choose Claude Code or Codex. The CLI path setting lists Windows installations. To use an existing WSL installation, click **Scan WSL** next to its distribution, select the CLI and save. Scanning can start that distribution. No pairing or installation is required. New chats use the selected CLI and its own login. Existing chats keep the installation they started with.
 
 For WSL, keep Windows interop enabled for Operon's built-in tools. Choose a workspace in that distribution or on a Windows drive mounted at its default location, such as `/mnt/c`.
 
-For Antigravity, install the `agy` CLI and check sign-in in **Settings > Antigravity**. For Operon Agent, configure model access in **Settings > AI Providers**.
+For Antigravity, install the `agy` CLI and check sign-in in **Settings > Agents > Antigravity**. For Operon Agent, configure model access in **Settings > AI Providers**.
 
 ## Your First Conversation
 
@@ -40,7 +39,7 @@ When the AI needs to read files, write code, or run commands, it will use tools.
 
 The window is organized around a left sidebar and a central work area, plus two collapsible panels you open as needed:
 
-- **Left Sidebar** — Focus and search, New chat, Board, Channels, Schedule, Plugins and Apps, then your Projects, Bots and Repositories, and Settings. Skills are managed in Settings. Toggle it with the panel button in the top-left corner; use the arrows next to it (or ⌘[ / ⌘]) to go back and forward.
+- **Left Sidebar** — Focus and search, then New chat, Board, Schedule, Plugins and Apps. Below them are your Projects, Bots, Channels and Repositories, with recent chats at the end. Settings and your remaining Claude and Codex quota are at the bottom. Skills are managed in Plugins. Toggle it with the panel button in the top-left corner; use the arrows next to it (or ⌘[ / ⌘]) to go back and forward.
 - **Center** — The main tabbed area for chat, file preview, and diffs.
 - **Right Panel** — A collapsible, tabbed panel that slides in beside the center area. Toggle it with ⌘\.
 - **Bottom Panel** — A collapsible, tabbed panel that slides up from the bottom. Toggle it with ⌘J.
@@ -61,8 +60,8 @@ Operon is more than a chat box. Once you're comfortable with a basic conversatio
 - **[Projects](projects)** — a main chat that plans work and runs it in threads across your machines.
 - **[Bots](bots)** — reusable roles with their own private chat, memory, schedules, and Slack or Telegram connections.
 - **[Channels](channels)** — Slack-like shared spaces where multiple agents and people collaborate around a topic.
-- **[Tasks](tasks)** — a project task board where humans and agents create, assign, and dispatch work that runs on isolated git branches.
-- **[Spec-Driven Development](sdd)** — an optional, gated workflow that takes a change from spec → plan → acceptance with approvals for the spec and plan before implementation, then acceptance review afterward.
+- **[Tasks](tasks)** — one board across your repositories where you and your agents create, assign, and dispatch work that runs on its own git branch.
+- **[OperonSpec](sdd)** — for larger changes: several models design it, you approve one design, and it becomes tasks that another model reviews.
 - **[Browser](browser)** — a built-in browser where you can annotate page elements and send them to an agent as feedback.
 - **[Workflow](workflow)** — build pipelines on a visual canvas, or ask an agent to orchestrate a workflow from chat.
 

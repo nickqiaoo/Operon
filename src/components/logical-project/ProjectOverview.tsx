@@ -121,7 +121,7 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
           <div className="mx-3 mb-3 shrink-0 border-t border-border/40 pt-3">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-full gap-1.5 rounded-lg bg-tint-muted text-tint-soft hover:bg-tint/15 data-[state=open]:bg-tint/15"
+                <Button variant="ghost" size="sm" className="h-8 w-full gap-1.5 rounded-lg phone:h-11 bg-tint-muted text-tint-soft hover:bg-tint/15 data-[state=open]:bg-tint/15"
                   disabled={!hostOnline} data-testid="project-new">
                   <Plus className="size-3.5" />
                   {intl.formatMessage({ id: "project.new.menu", defaultMessage: "New" })}

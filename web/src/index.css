@@ -31,6 +31,7 @@
   --color-secondary-hover: color-mix(in srgb, var(--color-secondary) 92%, var(--color-foreground));
   --color-secondary-active: color-mix(in srgb, var(--color-secondary) 84%, var(--color-foreground));
   --color-primary-hover: color-mix(in srgb, var(--color-foreground) 84%, var(--color-background));
+  --color-field: color-mix(in srgb, #000 4.5%, transparent);
 
   --color-brand: #6358dc;
   --color-brand-muted: rgba(99, 88, 220, 0.08);
@@ -76,6 +77,7 @@
        pins the dark result instead of relying on source order. */
     --color-secondary-hover: color-mix(in srgb, var(--color-secondary) 92%, var(--color-foreground));
     --color-secondary-active: color-mix(in srgb, var(--color-secondary) 84%, var(--color-foreground));
+    --color-field: color-mix(in srgb, var(--color-foreground) 6%, transparent);
     --color-primary-hover: color-mix(in srgb, var(--color-foreground) 84%, var(--color-background));
 
     --color-brand: #8b7df0;

@@ -4,7 +4,8 @@ import type { AppCallFrame, AppCallOutcome, AppCallRequest } from '../../../../s
 /**
  * Calls the server asks an open app panel to answer. The renderer hears about them on the
  * `app-calls` event channel, hands each to the panel of the same chat, and posts the outcome to
- * `POST /api/mcp-apps/app-calls/:id`. The first answer wins; later ones are ignored.
+ * `POST /api/mcp-apps/app-calls/:id`. Every open window hears a call, so one takes it first
+ * (`POST /api/mcp-apps/app-calls/:id/claim`) and only that one carries it out.
  */
 export const APP_CALL_TIMEOUT_MS = 30_000
 export const APP_CALL_NO_WINDOW = 'No Operon window is open to show the workflow canvas. Use workflow_get and workflow_update instead.'
@@ -12,7 +13,7 @@ export const APP_CALL_TIMED_OUT =
   "The workflow canvas didn't respond. Ask the user to open this chat and its workflow panel, then try again."
 export const APP_CALL_CANCELLED = 'Cancelled.'
 
-type Pending = { call: AppCallRequest; settle: (outcome: AppCallOutcome) => void }
+type Pending = { call: AppCallRequest; settle: (outcome: AppCallOutcome) => void; claimed?: boolean }
 const pending = new Map<string, Pending>()
 const listeners = new Set<(frame: AppCallFrame) => void>()
 
@@ -53,6 +54,14 @@ export function requestAppCall(
     pending.set(call.id, { call, settle: finish })
     for (const listener of [...listeners]) listener({ type: 'call', call })
   })
+}
+
+/** True for the first window to ask; false when another took the call or it already finished. */
+export function claimAppCall(id: string): boolean {
+  const entry = pending.get(id)
+  if (!entry || entry.claimed) return false
+  entry.claimed = true
+  return true
 }
 
 /** False when the call is unknown or already answered / timed out. */

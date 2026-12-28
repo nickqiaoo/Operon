@@ -40,6 +40,7 @@ import { createRuntimeLogger } from '@operon/agent-runtime'
 import { OPENCODE_SESSION_META, resolveOpencodeCaller } from '@operon/agent-runtime/opencode'
 import type { PluginMcpServerExport } from '../services/operon-runtime/codex-plugin-apps.js'
 import {
+  gatewayAppTool,
   gatewayCallTool,
   gatewayListTools,
   gatewaySignedOut,
@@ -48,6 +49,7 @@ import {
 import { onMcpAuthChanged } from '../services/operon-runtime/mcp-oauth.js'
 import { findGatewayServer, pluginMcpMountName } from '../services/operon-runtime/plugin-mcp.js'
 import { ensurePluginsLoaded } from '../services/operon-runtime/plugins.js'
+import { recordAppResult, wantsAppResult } from '../services/mcp-apps/call-results.js'
 import { readJsonBody, withCodexElicitationFallback } from './mcp-http.js'
 import { OPERON_SESSION_META } from '../../../shared/mcp-apps.js'
 
@@ -150,13 +152,12 @@ function buildGatewayServer(name: string, chatId?: number): Server {
       return errorResult(new GatewayNeedsAuthError(target).message)
     }
     try {
-      return (await gatewayCallTool(
-        target,
-        tool,
-        args ?? null,
-        extra.signal,
-        gatewayCallerChat(chatId, req.params._meta),
-      )) as CallToolResult
+      const caller = gatewayCallerChat(chatId, req.params._meta)
+      const result = (await gatewayCallTool(target, tool, args ?? null, extra.signal, caller)) as CallToolResult
+      if (wantsAppResult(caller) && (await gatewayAppTool(target, tool))) {
+        recordAppResult(caller, { mount: name, tool, args: args ?? {}, result })
+      }
+      return result
     } catch (error) {
       if (error instanceof GatewayNeedsAuthError) return errorResult(error.message)
       const message = error instanceof Error ? error.message : String(error)

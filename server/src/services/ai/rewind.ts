@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { UIMessage } from 'ai'
 import { ChangeJournal, CheckpointStore, RewindService } from '../rewind/index.js'
-import { changesBetween, netChange, sameState, takeBack, treesOf, type FileChange, type NetChange } from '../rewind/file-changes.js'
+import { canTakeBack, changesBetween, netChange, sameState, takeBack, treesOf, type FileChange, type NetChange } from '../rewind/file-changes.js'
 
 /** Maximum rewind points kept per chat; older ones are pruned on each capture. */
 const MAX_CHECKPOINTS_PER_CHAT = 10
@@ -98,6 +98,61 @@ export interface RewindResult {
 export interface RewindOptions {
   /** Revert the previously skipped files too — the user confirmed the overwrite. */
   force?: boolean
+  /** Only these files, picked by the user from {@link previewRewind}. Picking one settles whose it is. */
+  files?: readonly string[]
+  /** Those of `files` to put back even where others changed the same lines. */
+  overwrite?: readonly string[]
+}
+
+export interface RewindPreviewFile extends RewindService.TurnFileChange {
+  /** Why it may not be this chat's; unset when the commands suggest it is. */
+  doubt?: Step['doubt']
+  /** Others changed the same lines since: taking it back discards their edits. */
+  conflict?: boolean
+  /** Another chat's command names the file and this chat's doesn't. */
+  likelyOther?: boolean
+}
+
+/**
+ * The files a rewind to `messageUid` can take back, for the user to pick from.
+ * The counts are of what the chat changed, which is what goes away.
+ */
+export async function previewRewind(
+  chatId: number,
+  messageUid: string,
+  cwd: string,
+): Promise<{ files: RewindPreviewFile[] }> {
+  const changes = await changesSince(chatId, messageUid.trim(), cwd)
+  if (!changes || changes.length === 0) return { files: [] }
+  const verdicts = await canTakeBack(cwd, changes)
+  const left = changes.flatMap((change, index) => (verdicts[index] === 'gone' ? [] : [{
+    change,
+    conflict: change.tangled || verdicts[index] === 'conflict',
+  }]))
+  if (left.length === 0) return { files: [] }
+  const { before, after } = await treesOf(cwd, left.map(({ change }) => change))
+  const counts = new Map((await RewindService.changedFilesBetween(cwd, before, after)).map((file) => [file.path, file]))
+  return {
+    files: left.map(({ change: { path: file, doubt, likely }, conflict }) => {
+      return {
+        ...(counts.get(file) ?? { path: file, status: 'M', additions: 0, deletions: 0 }),
+        ...(doubt && likely !== 'own' ? { doubt } : {}),
+        ...(conflict ? { conflict } : {}),
+        ...(likely === 'other' ? { likelyOther: true } : {}),
+      }
+    }),
+  }
+}
+
+/** What the chat changed from the turn of `messageUid` onward; null when there is no such turn. */
+async function changesSince(chatId: number, messageUid: string, cwd: string): Promise<OwnChange[] | null> {
+  const ordered = orderTurns(chatId)
+  const from = ordered.findIndex((turn) => turn.messageUid === messageUid)
+  if (from < 0) return null
+  const now = Date.now()
+  const steps: Step[] = []
+  for (let index = from; index < ordered.length; index++) steps.push(...await turnSteps(chatId, cwd, ordered, index, now))
+  return ownChanges(cwd, steps)
 }
 
 /**
@@ -107,6 +162,7 @@ export interface RewindOptions {
  * same file stays, as with `git revert`. Files that may not be this chat's, or
  * where others changed the same lines since, are left alone and reported in
  * `skipped`. `force` takes those back too, overwriting the file where needed.
+ * With `files`, takes back exactly what the user picked.
  */
 export async function rewindToCheckpoint(
   chatId: number,
@@ -119,31 +175,27 @@ export async function rewindToCheckpoint(
     return { success: false, message: 'Missing messageUid argument' }
   }
 
-  const ordered = orderTurns(chatId)
-  const from = ordered.findIndex((turn) => turn.messageUid === trimmedUid)
-  if (from < 0) {
-    return { success: false, message: 'No checkpoint found for this message' }
-  }
-
   try {
-    const force = options?.force === true
-    const now = Date.now()
-    const steps: Step[] = []
-    for (let index = from; index < ordered.length; index++) steps.push(...await turnSteps(chatId, cwd, ordered, index, now))
+    const changes = await changesSince(chatId, trimmedUid, cwd)
+    if (!changes) return { success: false, message: 'No checkpoint found for this message' }
 
+    const picked = options?.files && new Set(options.files)
+    const overwrite = picked ? new Set(options.overwrite) : options?.force === true
+    const mayOverwrite = (file: string): boolean => (typeof overwrite === 'boolean' ? overwrite : overwrite.has(file))
     const skipped: RewindSkippedFile[] = []
     const targets: FileChange[] = []
-    for (const change of await ownChanges(cwd, steps)) {
-      const reason = change.doubt ?? (change.tangled ? 'modified-by-others' : undefined)
-      if (reason && !force) skipped.push({ path: change.path, reason })
+    for (const change of changes) {
+      if (picked && !picked.has(change.path)) continue
+      const reason = (picked ? undefined : change.doubt) ?? (change.tangled ? 'modified-by-others' : undefined)
+      if (reason && !mayOverwrite(change.path)) skipped.push({ path: change.path, reason })
       else targets.push(change)
     }
 
     const backupSnapshotId = await RewindService.capture(cwd)
     if (!backupSnapshotId) return { success: false, message: 'Failed to back up the workspace' }
     const written: FileChange[] = []
-    await ChangeJournal.writeOutsideTools(cwd, latestTurn(chatId, ordered), async () => {
-      const result = await takeBack(cwd, targets, { overwrite: force })
+    await ChangeJournal.writeOutsideTools(cwd, latestTurn(chatId, orderTurns(chatId)), async () => {
+      const result = await takeBack(cwd, targets, { overwrite })
       written.push(...result.changed)
       skipped.push(...result.conflicts.map((file) => ({ path: file, reason: 'modified-by-others' as const })))
       return result.changed
@@ -189,6 +241,8 @@ function latestTurn(chatId: number, ordered: TurnPoint[]): { chatId: number; mes
 interface Step extends FileChange {
   /** Why it may not be this chat's after all. */
   doubt?: Exclude<RewindSkipReason, 'modified-by-others'>
+  /** With a doubt: whose the commands running then suggest it is. */
+  likely?: 'own' | 'other'
   /** Written by a rewind (or its undo) rather than by the agent. */
   rewind?: boolean
 }
@@ -200,7 +254,8 @@ async function turnSteps(chatId: number, cwd: string, ordered: TurnPoint[], inde
     path,
     before,
     after,
-    ...(doubt ? { doubt: doubt === 'concurrent' ? 'concurrent-turn' : 'background' } : {}),
+    ...(doubt ? { doubt: doubt === 'background' ? 'background' : 'concurrent-turn' } : {}),
+    ...(doubt === 'likely-own' ? { likely: 'own' } : doubt === 'likely-other' ? { likely: 'other' } : {}),
     ...(source === 'rewind' ? { rewind: true } : {}),
   }))
   return turn.tracked ? recorded : [...await intervalSteps(cwd, ordered, index, now), ...recorded]
@@ -235,6 +290,20 @@ async function intervalSteps(cwd: string, ordered: TurnPoint[], index: number, n
 
 interface OwnChange extends NetChange {
   doubt?: Step['doubt']
+  /** Set when every doubtful step suggests the same. */
+  likely?: Step['likely']
+}
+
+/**
+ * One file's steps without those that are likely another chat's, when the chat
+ * also changed the file itself. What a rewind already took back stays in, or
+ * the rewind's own step would be left with nothing to undo.
+ */
+function withoutOthers(steps: readonly Step[]): readonly Step[] {
+  const own = steps.findIndex((step) => !step.rewind && step.likely !== 'other')
+  if (own < 0) return steps
+  const takenBack = steps.slice(0, own).map((step) => step.rewind).lastIndexOf(true)
+  return steps.filter((step, index) => step.likely !== 'other' || index < takenBack)
 }
 
 /** What steps add up to for each file, dropping files that end up as they began. */
@@ -246,11 +315,13 @@ async function ownChanges(cwd: string, steps: readonly Step[]): Promise<OwnChang
     else byPath.set(step.path, [step])
   }
   const changes: OwnChange[] = []
-  for (const own of byPath.values()) {
+  for (const all of byPath.values()) {
+    const own = withoutOthers(all)
     const net = await netChange(cwd, own)
     if (sameState(net.before, net.after)) continue
-    const doubt = own.find((step) => step.doubt)?.doubt
-    changes.push({ ...net, ...(doubt ? { doubt } : {}) })
+    const doubtful = own.filter((step) => step.doubt)
+    const { doubt, likely } = doubtful.find((step) => !step.likely) ?? doubtful[0] ?? {}
+    changes.push({ ...net, ...(doubt ? { doubt } : {}), ...(doubtful.every((step) => step.likely === likely) && likely ? { likely } : {}) })
   }
   return changes
 }
@@ -302,8 +373,10 @@ export async function getTurnFileDiffs(
 }
 
 export interface TurnDiffFile extends RewindService.TurnFileChange {
-  /** The change may be another chat's; a rewind asks before touching it. */
+  /** The change may be another chat's; a rewind leaves it out unless picked. */
   uncertain?: boolean
+  /** With `uncertain`: another chat's command names the file and this chat's doesn't. */
+  likelyOther?: boolean
 }
 
 export interface TurnDiffEntry {
@@ -321,9 +394,10 @@ export async function getTurnDiffs(chatId: number, cwd: string): Promise<{ turns
   const turns = await Promise.all(ordered.map(async ({ messageUid, snapshotId }, index): Promise<TurnDiffEntry[]> => {
     const turn = await shownTurn(chatId, cwd, ordered, index, now)
     if (!turn) return []
-    const uncertain = new Set(turn.changes.flatMap((change) => (change.doubt ? [change.path] : [])))
+    const uncertain = new Map(turn.changes.flatMap(({ path: file, doubt, likely }) =>
+      (doubt && likely !== 'own' ? [[file, likely === 'other' ? { uncertain: true, likelyOther: true } : { uncertain: true }] as const] : [])))
     const files = (await RewindService.changedFilesBetween(cwd, turn.before, turn.after))
-      .map((file) => (uncertain.has(file.path) ? { ...file, uncertain: true } : file))
+      .map((file) => ({ ...file, ...uncertain.get(file.path) }))
     return [{ messageUid, snapshotId, files, ...(uncertain.size > 0 ? { overlapped: true } : {}) }]
   }))
   return { turns: turns.flat() }

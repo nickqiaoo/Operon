@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { useIntl } from "react-intl"
+import { ChevronLeft, ChevronRight } from "lucide-react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { TouchSafeVirtualizer } from "@/components/diff/TouchSafeVirtualizer"
@@ -38,6 +39,8 @@ import { ChangedFilesTree } from "./review/ChangedFilesTree"
 import { CappedDiff, FileSection } from "./review/FileSection"
 import { BulkActionPill, RevertAllConfirmDialog } from "./review/BulkActionPill"
 import { EmptyState } from "./review/ReviewEmptyState"
+import { ReviewExtrasContext, lineOffset, type ReviewExtras, type ReviewJump } from "./review/review-extras"
+import { Button } from "@/components/ui/button"
 
 interface ReviewTabProps {
   tabId: string
@@ -438,17 +441,21 @@ interface ReviewSurfaceProps {
   isRefreshing: boolean
   onRefresh: () => void
   onFileAction?: (path: string, action: FileAction) => void
-  renderToolbar: (controls: DiffToolbarControlsProps, totals: ReviewToolbarProps["totals"]) => ReactNode
+  renderToolbar: (controls: DiffToolbarControlsProps, totals: ReviewToolbarProps["totals"], pager: ReactNode) => ReactNode
   children?: ReactNode
+  /** The host's own cards, gutter button and file contents, in place of the workspace's. */
+  extras?: ReviewExtras
+  jump?: ReviewJump
 }
 
 // The workspace and saved deliveries share display state and navigation. Only
 // the workspace supplies Git actions, live queries and working-tree controls.
 export function ReviewSurface({
   tabId, rootPath, workspaceId, loadedFiles, refs, error, onFileAction, isRefreshing,
-  onRefresh, renderToolbar, children,
+  onRefresh, renderToolbar, children, extras, jump,
 }: ReviewSurfaceProps) {
   const { scope } = refs
+  const intl = useIntl()
   const wordWrap = useReviewDisplayStore((s) => s.wordWrap)
   const wordDiff = useReviewDisplayStore((s) => s.wordDiff)
   const toggleWordWrap = useReviewDisplayStore((s) => s.toggleWordWrap)
@@ -464,7 +471,8 @@ export function ReviewSurface({
   const fileTreeRef = useRef<HTMLElement | null>(null)
   const pendingScrollPathRef = useRef<string | null>(null)
 
-  const [localTree, setLocalTree] = useState(false)
+  // Null until the user says: then open where a diff shows one file at a time.
+  const [localTree, setLocalTree] = useState<boolean | null>(null)
   const container = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
@@ -474,7 +482,6 @@ export function ReviewSurface({
     return () => observer.disconnect()
   }, [])
   const treeVisible = useAppShellStore(s => !!tabId && !s.workspaceTreeHidden[tabId])
-  const isTreeVisible = narrow || !tabId ? localTree : treeVisible
   const toggleWorkspaceTree = useAppShellStore((s) => s.toggleWorkspaceTree)
 
   const theme = useThemeStore((s) => s.theme)
@@ -512,7 +519,6 @@ export function ReviewSurface({
   const hasChangedFiles = files != null && files.length > 0
   // Keep the panel in the DOM whenever there are files so open/close is a pure
   // width transition (no mount/unmount pop at the end of the slide).
-  const treeOpen = isTreeVisible && hasChangedFiles
   // Disable width transition while the user is dragging the resize handle.
   const [isResizingTree, setIsResizingTree] = useState(false)
 
@@ -551,15 +557,17 @@ export function ReviewSurface({
       totals.changedLines > LARGE_DIFF_CHANGED_LINE_THRESHOLD ||
       totals.changedBytes > LARGE_DIFF_CHANGED_BYTE_THRESHOLD)
 
-  const scrollToReviewPath = (path: string) => {
+  const isTreeVisible = narrow || !tabId ? localTree ?? (!narrow && !!extras && isCapped) : treeVisible
+  const treeOpen = isTreeVisible && hasChangedFiles
+
+  const reviewSection = (path: string) => {
     const escapedPath =
       typeof CSS !== "undefined" && CSS.escape != null
         ? CSS.escape(path)
         : path.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
-    diffScrollRef.current
-      ?.querySelector<HTMLElement>(`[data-review-path="${escapedPath}"]`)
-      ?.scrollIntoView({ block: "start", behavior: "auto" })
+    return diffScrollRef.current?.querySelector<HTMLElement>(`[data-review-path="${escapedPath}"]`)
   }
+  const scrollToReviewPath = (path: string) => reviewSection(path)?.scrollIntoView({ block: "start", behavior: "auto" })
 
   const handleSelectPath = (path: string | null) => {
     if (narrow && path) setLocalTree(false)
@@ -650,31 +658,102 @@ export function ReviewSurface({
     return () => window.cancelAnimationFrame(frame)
   }, [activePath, files, isCapped])
 
+  const folded = extras?.folded
+  const wasFolded = useRef<ReadonlySet<string>>(new Set())
+  const loaded = files != null
+  useEffect(() => {
+    if (!folded || !loaded) return
+    const before = wasFolded.current
+    wasFolded.current = folded
+    for (const path of folded) if (!before.has(path)) setFileCollapsed(path, true)
+    for (const path of before) if (!folded.has(path)) setFileCollapsed(path, false)
+  }, [folded, loaded, setFileCollapsed])
+
+  // The line is only drawn once it is near the screen, so go to about where it
+  // is first, then to the card on it as soon as there is one.
+  useEffect(() => {
+    if (!jump || !loaded) return
+    const file = files.find((f) => f.path === jump.path)
+    if (!file) return
+    setActivePath(file.path)
+    setFileCollapsed(file.path, false)
+    if (narrow) setLocalTree(false)
+    let frame = 0
+    let tries = 0
+    let near = false
+    let centred = 0
+    const step = () => {
+      const section = reviewSection(file.path)
+      const scroller = diffScrollRef.current?.querySelector<HTMLElement>(".code-scrollbar")
+      const card = section?.querySelector<HTMLElement>(`[data-review-line="${jump.side}:${jump.line ?? 0}"]`)
+      if (card) {
+        card.scrollIntoView({ block: "center" })
+        // Its neighbours are still being measured; a few more frames settle it.
+        if (++centred > 6) return
+      } else if (section && scroller && !near) {
+        near = true
+        section.scrollIntoView({ block: "start" })
+        if (jump.line) scroller.scrollTop += Math.max(0, lineOffset(file.diff, jump.side, jump.line) - scroller.clientHeight / 2)
+      }
+      if (++tries < 60) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+    // Once per request: later changes to the files must not take the reader back there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump?.nonce, loaded])
+
+  const fileIndex = files?.findIndex((f) => f.path === activePath) ?? -1
+
   // Codex layout: one full-width review header (buttons always live here), then
   // a content row of [diff | sliding file-tree]. The tree never hosts chrome —
   // dual-hosting is what made the button strip flash on open/close.
+  // One file at a time: which one, and the ones beside it.
+  const pager = isCapped && (
+    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+      <span className="tabular-nums"><FormattedMessage id="review.filePosition" defaultMessage="{index} of {count}" values={{ index: fileIndex + 1, count: files.length }} /></span>
+      {([-1, 1] as const).map((step) => {
+        const label = step < 0
+          ? intl.formatMessage({ id: "review.previousFile", defaultMessage: "Previous file" })
+          : intl.formatMessage({ id: "review.nextFile", defaultMessage: "Next file" })
+        const target = files[fileIndex + step]
+        return (
+          <Button key={step} variant="ghost" size="icon" className="size-6 rounded-md" aria-label={label} title={label}
+            disabled={!target} onClick={() => target && handleSelectPath(target.path)}>
+            {step < 0 ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          </Button>
+        )
+      })}
+    </span>
+  )
   return (
-    <div ref={container} className="@container flex h-full min-h-0 flex-col">
-      {renderToolbar({
-        files: files ?? [],
-        activePath,
-        onSelectPath: handleSelectPath,
-        wordWrap,
-        onToggleWordWrap: toggleWordWrap,
-        wordDiff,
-        onToggleWordDiff: toggleWordDiff,
-        isRefreshing,
-        onRefresh,
-        viewMode,
-        onViewModeChange: setViewMode,
-        isTreeVisible: treeOpen,
-        onToggleTree: () => tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(open => !open),
-        areAllDiffsCollapsed,
-        onToggleAllDiffs: toggleAllDiffs,
-      }, totals)}
-      {isCapped && (
-        <div className="shrink-0 px-3 pt-3 text-xs text-muted-foreground">
-          Large diff detected — showing one file at a time.
+    <ReviewExtrasContext value={extras ?? null}>
+    <div ref={container} className="flex h-full min-h-0 flex-col">
+      {/* Around the toolbar only: WebKit restyles everything inside a container
+          on each width change, and the diffs are most of this page. */}
+      <div className="@container shrink-0">
+        {renderToolbar({
+          files: files ?? [],
+          activePath,
+          onSelectPath: handleSelectPath,
+          wordWrap,
+          onToggleWordWrap: toggleWordWrap,
+          wordDiff,
+          onToggleWordDiff: toggleWordDiff,
+          isRefreshing,
+          onRefresh,
+          viewMode,
+          onViewModeChange: setViewMode,
+          isTreeVisible: treeOpen,
+          onToggleTree: () => tabId && !narrow ? toggleWorkspaceTree(tabId) : setLocalTree(!treeOpen),
+          areAllDiffsCollapsed,
+          onToggleAllDiffs: toggleAllDiffs,
+        }, totals, pager)}
+      </div>
+      {isCapped && !extras && (
+        <div className="flex h-8 shrink-0 items-center gap-1 px-3 text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1 truncate"><FormattedMessage id="review.oneFileAtATime" defaultMessage="Large diff: one file at a time" /></span>
+          {pager}
         </div>
       )}
       <div className="relative flex min-h-0 flex-1">
@@ -782,5 +861,6 @@ export function ReviewSurface({
         )}
       </div>
     </div>
+    </ReviewExtrasContext>
   )
 }

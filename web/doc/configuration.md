@@ -6,7 +6,7 @@ Every editor here validates before it saves: JSON and TOML files are parsed as y
 
 ## Operon's own config
 
-**Settings > Operon** edits `~/.operon/config.toml`. It controls three things:
+**Settings > Agents > Operon** edits `~/.operon/config.toml`. It controls three things:
 
 | Key | What it does |
 | --- | --- |
@@ -31,5 +31,6 @@ The same editor opens the config files of the CLIs Operon drives, so you can adj
 | **OpenCode** | `~/.config/opencode` | `opencode.json`, `AGENTS.md` |
 | **Kimi Code** | `~/.kimi` | `config.toml` |
 | **Grok** | `~/.grok` | `config.toml` |
+| **Qoder** | `~/.qoder` | `settings.json` |
 
 The markdown files (`CLAUDE.md`, `instructions.md`, `AGENTS.md`) are global custom instructions — they apply to every project that CLI runs in, which makes them the wrong place for anything project-specific.

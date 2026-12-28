@@ -13,7 +13,7 @@ import {
   CircleAlert,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { openExternalUrl } from '@/lib/open-external'
+import { openPull } from '@/lib/open-pull'
 import { GithubIcon } from '@/components/icons/GithubIcon'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
@@ -184,7 +184,7 @@ export function PullRequestBadge({ pr, className }: { pr: TaskPullRequest; class
   const open = (e: SyntheticEvent) => {
     e.stopPropagation()
     e.preventDefault()
-    if (url) openExternalUrl(url)
+    if (url) openPull(url)
   }
   return (
     <span

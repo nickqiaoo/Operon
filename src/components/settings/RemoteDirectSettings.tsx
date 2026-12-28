@@ -52,7 +52,16 @@ export function RemoteDirectSettings() {
 
   // Without Broker there is only the direct route: nothing to choose per machine.
   const brokerOn = !!data && data.broker.enabled && data.broker.signedIn
-  const labelOf = (nodeId: string) => peers.data?.peers.find((peer) => peer.nodeId === nodeId)?.label ?? nodeId.slice(0, 8)
+  // Only machines with a route to choose: without a direct address everything goes
+  // through Broker. One set to a fixed route stays, so it can be set back.
+  const routable = data?.peers.filter((peer) => peer.address || peer.mode !== 'auto') ?? []
+  const nameOf = (nodeId: string) => peers.data?.peers.find((peer) => peer.nodeId === nodeId)?.label
+  const labelOf = (nodeId: string) => {
+    const name = nameOf(nodeId)
+    if (!name) return nodeId.slice(0, 8)
+    // A reinstall registers a new machine under the same name; tell them apart.
+    return routable.some((peer) => peer.nodeId !== nodeId && nameOf(peer.nodeId) === name) ? `${name} (${nodeId.slice(0, 8)})` : name
+  }
   const portValue = Number(port)
   // One above it is the phone address.
   const portValid = Number.isInteger(portValue) && portValue >= 1024 && portValue <= 65_534
@@ -182,9 +191,9 @@ export function RemoteDirectSettings() {
           <PhoneDirect phones={data.phones} />
         )}
 
-        {data?.enabled && data.peers.length > 0 && (
+        {data?.enabled && routable.length > 0 && (
           <ul className="divide-y divide-border/40 dark:divide-border/35 dark:border-border/35">
-            {data.peers.map((peer) => (
+            {routable.map((peer) => (
               <li key={peer.nodeId} className="flex items-center gap-3 py-2">
                 <Monitor aria-hidden="true" className="mt-0.5 size-3.5 self-start shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">

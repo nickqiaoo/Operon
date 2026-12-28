@@ -20,13 +20,13 @@ const ADAPTERS: Adapter[] = [
     icon: AGENT_ICONS.operon,
     copy: {
       en: {
-        vendor: 'Built-in Agent Harness',
+        vendor: 'Built-in',
         description:
           "Give Operon Agent access to multiple environments in one conversation. Ask it to read code on your Mac and inspect logs on a connected SSH host, with both results in the same thread.",
         features: ['8+ model providers', 'Multi-environment sessions', 'Skills, MCP and plugins', 'Browser and Computer Use'],
       },
       zh: {
-        vendor: '内置 Agent Harness',
+        vendor: '内置',
         description:
           '在同一个对话里给 Operon Agent 连接多个环境。让它在 Mac 上读代码，再到已连接的 SSH 主机上查日志，两边的结果都能在当前对话里对照。',
         features: ['8+ 家模型供应商', '多环境会话', 'Skills、MCP 与插件', '浏览器与 Computer Use'],
@@ -41,13 +41,13 @@ const ADAPTERS: Adapter[] = [
       en: {
         vendor: 'Anthropic',
         description:
-          'Runs on the Claude Agent SDK with your own subscription. Permission modes, thinking levels, sub-agents, background agents and slash commands all have proper UI, and your 5-hour and weekly usage sits in the title bar.',
+          'Runs on the Claude Agent SDK with your own subscription. Permission modes, thinking levels, sub-agents, background agents and slash commands all have proper UI, and your 5-hour and weekly usage sits in the sidebar.',
         features: ['Permission modes incl. auto', 'Sub-agents and background agents', 'Slash commands', 'Live usage limits'],
       },
       zh: {
         vendor: 'Anthropic',
         description:
-          '基于 Claude Agent SDK，用的是你自己的订阅。权限模式、思考强度、子 Agent、后台 Agent、斜杠命令都能在界面里操作，5 小时额度和周额度直接显示在标题栏。',
+          '基于 Claude Agent SDK，用的是你自己的订阅。权限模式、思考强度、子 Agent、后台 Agent、斜杠命令都能在界面里操作，5 小时额度和周额度直接显示在侧栏底部。',
         features: ['权限模式（含 auto）', '子 Agent 与后台 Agent', '斜杠命令', '实时额度'],
       },
     },
@@ -173,13 +173,32 @@ const ADAPTERS: Adapter[] = [
       en: {
         vendor: 'Moonshot',
         description:
-          "Moonshot's coding agent. Default, Plan and Full Access modes, slash commands like /compact, and streaming tool calls.",
-        features: ['Default · Plan · Full Access', 'Slash commands', 'Session resume', 'Streaming tool calls'],
+          "Moonshot's coding agent. Default, Plan, Auto and YOLO modes, slash commands like /compact, and streaming tool calls.",
+        features: ['Default · Plan · Auto · YOLO', 'Slash commands', 'Session resume', 'Streaming tool calls'],
       },
       zh: {
         vendor: '月之暗面',
-        description: '月之暗面出的编程 Agent。支持 Default、Plan、Full Access 三种模式，能用 /compact 这类斜杠命令，工具调用也是流式显示的。',
-        features: ['Default · Plan · Full Access', '斜杠命令', '会话恢复', '流式工具调用'],
+        description: '月之暗面出的编程 Agent。支持 Default、Plan、Auto、YOLO 四种模式，能用 /compact 这类斜杠命令，工具调用也是流式显示的。',
+        features: ['Default · Plan · Auto · YOLO', '斜杠命令', '会话恢复', '流式工具调用'],
+      },
+    },
+  },
+  {
+    id: 'qoder',
+    name: 'Qoder',
+    icon: AGENT_ICONS.qoder,
+    copy: {
+      en: {
+        vendor: 'Qoder',
+        description:
+          'Built on the Qoder Agent SDK, using the CLI you installed and your own account. Auto, Accept Edits, Plan and Bypass modes, and conversations that pick up where they left off.',
+        features: ['Auto · Plan · Bypass', 'Your own account', 'Session resume', 'Rich tool UI'],
+      },
+      zh: {
+        vendor: 'Qoder',
+        description:
+          '基于 Qoder Agent SDK，用的是你自己安装的 CLI 和账号。支持 Auto、Accept Edits、Plan、Bypass 等模式，之前的对话可以接着聊。',
+        features: ['Auto · Plan · Bypass', '用你自己的账号', '会话恢复', '完整工具界面'],
       },
     },
   },
@@ -207,7 +226,7 @@ export function AdaptersSection() {
   const { locale } = useLocale()
 
   return (
-    <Section id="agents">
+    <Section id="agents" tone="sidebar">
       <Reveal>
         <div className="max-w-2xl">
           <Eyebrow>{t.eyebrow}</Eyebrow>
@@ -247,9 +266,9 @@ export function AdaptersSection() {
             })}
           </div>
 
-          <div className="rounded-xl border border-border/60 bg-sidebar p-6 md:p-8">
+          <div className="rounded-xl border border-border/60 bg-background p-6 shadow-card md:p-8">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-background text-foreground">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-border/60 bg-sidebar text-foreground">
                 <MaskIcon src={active.icon} size={20} />
               </span>
               <div>
@@ -262,7 +281,7 @@ export function AdaptersSection() {
               {active.copy[locale].features.map((feature) => (
                 <div
                   key={feature}
-                  className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-background px-3 py-2.5 text-[13.5px] text-foreground"
+                  className="flex items-center gap-2.5 rounded-lg border border-border/50 bg-sidebar px-3 py-2.5 text-[13.5px] text-foreground"
                 >
                   <CheckIcon />
                   {feature}

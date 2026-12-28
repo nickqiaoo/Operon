@@ -3,7 +3,7 @@ import { defineMessages, useIntl } from "react-intl"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { switchPanelOwner } from "@/stores/workspace-sync"
-import { Activity, ArrowLeft, Ellipsis, MessagesSquare } from "lucide-react"
+import { Activity, Ellipsis, MessagesSquare } from "lucide-react"
 import { usePageBack } from "@/hooks/useAndroidBackButton"
 import type { OpenChat } from "@/lib/active-conversations"
 import { BotHomePage } from "@/components/bot/BotHomePage"
@@ -11,7 +11,7 @@ import { LogicalProjectPage } from "@/components/logical-project/LogicalProjectP
 import { CoordinatorPanelProvider, CoordinatorSlot } from "@/components/coordinator/CoordinatorPanels"
 import { PhonePanels, type PhoneTitle } from "@/components/coordinator/PhonePanels"
 import type { CoordinatorTab } from "@/components/app-shell/tabs/types"
-import { MobileHeader, MobileHeaderContext, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
+import { MobileHeader, MobileHeaderButton, MobileHeaderContext, MobilePageHeader, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
 
 const sections = defineMessages({
@@ -115,20 +115,10 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
               if (next) select(next)
             },
           }}
-        /> : <header className="flex h-12 shrink-0 items-center gap-1 px-2">
-          <button className="grid size-11 place-items-center rounded-full active:bg-muted" aria-label="Back" onClick={back}>
-            <ArrowLeft className="size-5" />
-          </button>
-          {visibleSection ? <span className="flex-1 truncate font-medium">{title}</span> :
-            <div className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">{title}</span>
-              <span className="block truncate text-xs text-muted-foreground">{identity?.subtitle}</span>
-            </div>}
-          {!visibleSection && <button className="h-11 px-3 text-sm font-medium text-tint" onClick={() => select(items[0])}>{primary}</button>}
-          <button className="grid size-11 place-items-center rounded-full active:bg-muted" aria-label="More options" onClick={() => setMenu(true)}>
-            <Ellipsis className="size-5" />
-          </button>
-        </header>)}
+        /> : <MobilePageHeader title={title} subtitle={visibleSection ? identity?.title : identity?.subtitle} onBack={back}>
+          {!visibleSection && <button type="button" className="h-11 shrink-0 px-3 text-sm font-medium text-tint" onClick={() => select(items[0])}>{primary}</button>}
+          <MobileHeaderButton aria-label="More options" onClick={() => setMenu(true)}><Ellipsis /></MobileHeaderButton>
+        </MobilePageHeader>)}
         <div inert={!!visibleSection} className={visibleSection && !activity ? "hidden" : "relative z-0 min-h-0 flex-1"}>
           <Page active onOpenChat={onOpenChat} />
         </div>

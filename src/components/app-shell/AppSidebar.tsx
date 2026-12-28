@@ -7,8 +7,7 @@ import { useNavigationStore } from "@/stores/navigation-store"
 import { goForward, useNavigationHistory } from "@/stores/navigation-history"
 import { startNewChat } from "@/lib/new-chat"
 import { navigateBack } from "@/lib/shortcuts/commands"
-import { formatAccelerator } from "@/lib/shortcuts/accelerator"
-import { useShortcutsStore } from "@/stores/shortcuts-store"
+import { useLabelWithShortcut } from "@/hooks/useLabelWithShortcut"
 import { ProjectSidebar } from "@/components/project/ProjectSidebar"
 import type { Notification } from "@/types/notification"
 import type { OpenChat } from "@/lib/active-conversations"
@@ -194,13 +193,6 @@ function TitlebarNewChatButton({ sidebarWidth }: { sidebarWidth: MotionValue<num
       </button>
     </motion.div>
   )
-}
-
-/** "Back (⌘[)": the label, with the key bound to it now, if any. */
-function useLabelWithShortcut(commandId: string, label: string): string {
-  const key = useShortcutsStore((s) => s.keysFor(commandId)[0])
-  const shortcut = key ? formatAccelerator(key) : ""
-  return shortcut ? `${label} (${shortcut})` : label
 }
 
 function HistoryButtons() {

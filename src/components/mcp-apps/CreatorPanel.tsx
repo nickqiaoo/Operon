@@ -8,7 +8,7 @@ import type { PanelId } from '@/components/app-shell/tabs/types'
 import { Button } from '@/components/ui/button'
 import { request } from '@/lib/api-client'
 import { subscribeAppFile } from '@/lib/mcp-app-file-events'
-import type { AppSelection } from '@/lib/mcp-app-navigation'
+import { hasMcpAppWebview, type AppSelection } from '@/lib/mcp-app-navigation'
 import { appCatalog } from '@/lib/mcp-app-queries'
 import { queueAppMessage } from '@/stores/mcp-app-context'
 import { useTabsStore } from '@/stores/tabs-store'
@@ -145,20 +145,23 @@ export function CreatorPanel({
         <span className="flex-1 truncate text-muted-foreground" title={path}>
           v{preview.version}
         </span>
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-pressed={comments.mode}
-          disabled={!comments.enabled}
-          className="aria-pressed:bg-brand/10 aria-pressed:text-brand"
-          onClick={comments.toggle}
-          aria-label={commentLabel}
-          title={commentHint}
-        >
-          <SquareDashedMousePointer className="size-3.5" />
-          <span className="hidden @[330px]:inline">{commentLabel}</span>
-          {comments.count > 0 && <span className="tabular-nums">{comments.count}</span>}
-        </Button>
+        {/* Picking an element needs the desktop webview. */}
+        {hasMcpAppWebview() && (
+          <Button
+            size="xs"
+            variant="ghost"
+            aria-pressed={comments.mode}
+            disabled={!comments.enabled}
+            className="aria-pressed:bg-brand/10 aria-pressed:text-brand"
+            onClick={comments.toggle}
+            aria-label={commentLabel}
+            title={commentHint}
+          >
+            <SquareDashedMousePointer className="size-3.5" />
+            <span className="hidden @[330px]:inline">{commentLabel}</span>
+            {comments.count > 0 && <span className="tabular-nums">{comments.count}</span>}
+          </Button>
+        )}
         <Button
           size="xs"
           variant={saved || comments.mode ? 'ghost' : 'brand'}

@@ -1,5 +1,5 @@
 import type { SessionOptions } from '@operon/agent-runtime'
-import { PROJECT_THREAD_TOOLS, type McpServersConfig } from './mcp-config.js'
+import { CODE_REVIEW_TOOLS, PROJECT_THREAD_TOOLS, type McpServersConfig } from './mcp-config.js'
 
 type Rules = NonNullable<SessionOptions['mcpAutoApprove']>
 
@@ -8,6 +8,7 @@ const progress = ['helper_report_progress', 'heartbeat_finish']
 const botMessage = { server: 'bot_message', tools: ['send_to_user'] }
 const memory = ['memory_search', 'memory_upsert']
 const projectThreads = { server: 'project_threads', tools: [...PROJECT_THREAD_TOOLS] }
+const codeReview = { server: 'code_review', tools: [...CODE_REVIEW_TOOLS] }
 const taskQueries = ['list_project_tasks', 'get_project_task']
 
 const antigravity: Rules = [
@@ -20,6 +21,7 @@ const antigravity: Rules = [
   { server: 'bot_progress', tools: progress },
   botMessage,
   projectThreads,
+  codeReview,
   { server: 'memory', tools: memory },
   { server: 'taskboard', tools: taskQueries },
 ]
@@ -38,6 +40,7 @@ const claudeCompatible: Rules = [
   { server: 'bot_progress', tools: progress },
   botMessage,
   projectThreads,
+  codeReview,
   { server: 'workspace_chat', tools: [
     'send_message', 'check_messages', 'read_history', 'list_server', 'open_thread', 'list_threads', 'update_thread',
   ] },

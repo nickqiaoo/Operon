@@ -46,16 +46,13 @@ export const APP_ONLY_TOOLS = [
   },
   {
     name: BIND_TOOL,
-    description: 'Prepare and bind the currently viewed Open Artifact to Operon.',
+    description: 'Connect the currently viewed Open Artifact to Operon.',
     inputSchema: {
       type: 'object' as const,
       properties: {
         url: { type: 'string', description: 'Artifact URL: open-artifacts://artifact/<id>.' },
-        draftSession: { type: 'string', description: 'Optional draft chat tab identifier before a chatId exists.' },
-        fromDraftSession: {
-          type: 'string',
-          description: 'Previous draft chat tab identifier when promoting ownership to a persisted chatId.',
-        },
+        panel: { type: 'boolean', description: 'Open beside a conversation, not on the Apps page.' },
+        locale: { type: 'string', description: 'Interface language, for the name shown in the page.' },
       },
       required: ['url'],
       additionalProperties: false,
@@ -70,11 +67,12 @@ export const APP_ONLY_TOOLS = [
  * 1. Hides the redundant outer bar and pads below window controls when the sidebar is collapsed.
  * 2. Routes `openai/deepLink` updates to `#page`.
  * 3. Syncs `shell_hello` / `home_hello` to Operon's composer chip (`ui/update-model-context`)
- *    and calls `operon_bind_artifact` (which prepares blank Data and binds non-empty unowned
- *    artifacts to the current chat session).
+ *    and calls `operon_bind_artifact`, which routes the page's messages to Operon. The chip's
+ *    `operon/contextKey` lets the app keep it up to date with what is selected in the page.
+ * 4. Turns off upstream's own untitled "looking at" context, which would replace that chip.
  *
- * Wakes, `host.open`, and `session.start` are handled directly over the built-in TS
- * `/__harness` WebSocket + Operon's event stream (no long-polling loop needed).
+ * Messages from the page and `host.open` arrive over the built-in `/__harness` WebSocket
+ * and Operon's event stream.
  */
 export const OPERON_VIEW_ENHANCEMENT = `<style>
 .bar{display:none!important}
@@ -83,17 +81,18 @@ body{height:100vh;box-sizing:border-box;padding-top:var(--operon-titlebar-height
 </style>
 <script>
 (function(){
-  var nextId=900000,pending={},lastKey='',boundUrl='',draftSession='',lastDeepLink='';
+  var nextId=900000,pending={},lastKey='',boundUrl='',boundAs='',draftSession='',panel=false,locale='',lastDeepLink='';
+  if(typeof window.tellModel==='function')window.tellModel=function(){};
   function rpc(method,params){
     var id=nextId++;
     window.parent.postMessage({jsonrpc:'2.0',id:id,method:method,params:params||{}},'*');
     return new Promise(function(ok,fail){pending[id]={ok:ok,fail:fail};});
   }
-  function bindArtifact(url,fromDraft){
-    var args={url:url};
-    if(draftSession)args.draftSession=draftSession;
-    if(fromDraft)args.fromDraftSession=fromDraft;
-    rpc('tools/call',{name:'${BIND_TOOL}',arguments:args}).catch(function(){});
+  function bindArtifact(){
+    var key=[boundUrl,draftSession,panel,locale].join('|');
+    if(!boundUrl||key===boundAs)return;
+    boundAs=key;
+    rpc('tools/call',{name:'${BIND_TOOL}',arguments:{url:boundUrl,panel:panel,locale:locale}}).catch(function(){});
   }
   function applyHostContext(ctx){
     if(ctx.safeAreaInsets || ctx.displayMode==='fullscreen'){
@@ -101,13 +100,12 @@ body{height:100vh;box-sizing:border-box;padding-top:var(--operon-titlebar-height
       document.body.style.setProperty('--operon-titlebar-height',covered?'40px':'0px');
     }
     if(Object.prototype.hasOwnProperty.call(ctx,'operon/draftSession')){
-      var nextDraft=typeof ctx['operon/draftSession']==='string'?ctx['operon/draftSession']:'';
-      if(nextDraft!==draftSession){
-        var prevDraft=draftSession;
-        draftSession=nextDraft;
-        if(boundUrl)bindArtifact(boundUrl,prevDraft);
-      }
+      // Only the panel beside a conversation sends this; it empties once the draft becomes a saved chat.
+      panel=true;
+      draftSession=ctx['operon/draftSession']||'';
     }
+    if(typeof ctx.locale==='string')locale=ctx.locale;
+    bindArtifact();
     handleDeepLink(ctx);
   }
   function handleDeepLink(ctx){
@@ -159,18 +157,17 @@ body{height:100vh;box-sizing:border-box;padding-top:var(--operon-titlebar-height
           content:[{
             type:'text',
             text:'Currently viewing Open Artifact "'+title+'" ('+type+', '+url+'). Use Artifact, ArtifactData, or ArtifactComments with this url when the user asks about it.',
-            _meta:{'openai/group':{title:title}}
+            _meta:{'openai/group':{title:title},'operon/contextKey':url}
           }]
         }).catch(function(){});
       }
-      if(boundUrl!==url){
-        boundUrl=url;
-        bindArtifact(url,'');
-      }
+      boundUrl=url;
+      bindArtifact();
     }else if(msg.openArtifacts==='home_hello'){
       if(!lastKey&&!boundUrl)return;
       lastKey='';
       boundUrl='';
+      boundAs='';
       rpc('ui/update-model-context',{content:[]}).catch(function(){});
     }
   });
@@ -327,20 +324,18 @@ export function readDaemonInfo(env: NodeJS.ProcessEnv = process.env): DaemonInfo
   return null
 }
 
-export function callerSession(meta: unknown): string | undefined {
+export function callerChatId(meta: unknown): number | undefined {
   const id = isRecord(meta) ? meta[OPERON_SESSION_META] : undefined
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? `operon-session-${id}` : undefined
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined
 }
 
-export function draftSessionName(raw: unknown): string | undefined {
-  return typeof raw === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(raw) ? `operon-draft-${raw}` : undefined
-}
-
-export function withCallerSession(params: Record<string, unknown>, session?: string): Record<string, unknown> {
-  if (!session) return params
+/** Open Artifacts knows one Operon session; `workspace` still says which project the calling chat is in. */
+export function withCaller(
+  params: Record<string, unknown>,
+  caller: { session: string; workspace: string },
+): Record<string, unknown> {
   const meta = isRecord(params._meta) ? params._meta : {}
-  if (meta.sessionId || meta.threadId || meta.conversationId) return params
-  return { ...params, _meta: { ...meta, sessionId: session } }
+  return { ...params, _meta: { ...meta, sessionId: caller.session, workspace: caller.workspace } }
 }
 
 /**

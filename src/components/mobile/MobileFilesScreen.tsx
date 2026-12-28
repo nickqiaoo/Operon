@@ -1,5 +1,5 @@
 import { useContext, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Ellipsis, FolderTree, RefreshCw } from "lucide-react"
+import { Ellipsis, FolderTree, RefreshCw } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
 import { usePageBack } from "@/hooks/useAndroidBackButton"
@@ -13,7 +13,7 @@ import {
   type WorkspaceFileTreeHandle,
 } from "@/components/workspace-browser/WorkspaceFileTree"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { fileNavigation, MobileHeader, useFloatingHeaderOffset, useMobileContentBottom } from "./MobileHeader"
+import { fileNavigation, MobileBackButton, MobileHeader, MobilePageHeader, useFloatingHeaderOffset } from "./MobileHeader"
 import { NativeFeaturesContext } from "./useMobileTabs"
 
 interface MobileFilesScreenProps {
@@ -98,10 +98,9 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
   const previewTree = usePageBack(selected != null, () => setSelected(null))
   const showTree = selected == null || previewTree
   const treeApiRef = useRef<WorkspaceFileTreeHandle | null>(null)
-  // The iOS tab bar floats over this page (it is portaled above the shell),
-  // so the tree's viewport stops above it — the last row must be able to
-  // scroll clear of the bar, which swallows touches.
-  const contentBottom = useMobileContentBottom()
+  // Rows scroll under the floating bar. A shell without its own filter field
+  // has ours in between, so there the list starts below that instead.
+  const treeUnderHeader = nativeSearch && rootPath != null
   // A pushed Files page already hides the iOS tabs. An overlay slot would
   // make its native navigation buttons inert.
   useNativeShellOverlay(selected != null && !headerOffset)
@@ -113,7 +112,7 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
       <div
         hidden={previewTree}
         className="absolute inset-0 flex flex-col bg-background"
-        style={{ paddingTop: headerOffset ? `calc(${headerOffset} + 8px)` : paddingTop, paddingBottom: "env(safe-area-inset-bottom)" }}
+        style={{ paddingTop: headerOffset ? undefined : paddingTop }}
       >
         <FilePreviewPane
           selectedPath={selected}
@@ -122,53 +121,33 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
           renderHeader={headerOffset ? file => !previewTree &&
             <FilesHeader file={file} onBack={() => setSelected(null)} onRefresh={() => setReload(n => n + 1)} />
           : undefined}
+          contentInset={{
+            top: headerOffset ? `calc(${headerOffset} + 8px)` : "0px",
+            bottom: "env(safe-area-inset-bottom)",
+          }}
           className="min-h-0 flex-1"
-          leftAccessory={
-            <button
-              type="button"
-              aria-label="Back"
-              onClick={() => setSelected(null)}
-              className="-ml-1 flex items-center rounded-md px-1.5 py-1 text-muted-foreground hover:bg-row-hover hover:text-foreground"
-            >
-              <ArrowLeft className="size-4" />
-            </button>
-          }
+          leftAccessory={<MobileBackButton onClick={() => setSelected(null)} />}
         />
       </div>
     )}
     <div
       inert={!showTree}
       className={cn("flex h-full flex-col bg-background", !showTree && "invisible")}
-      style={{ paddingTop }}
+      style={{ paddingTop: treeUnderHeader ? undefined : paddingTop }}
     >
       {headerOffset ? showTree && <FilesHeader
         onBack={onBack}
         searchRoot={nativeSearch && rootPath ? rootPath : undefined}
         onRefresh={rootPath ? () => treeApiRef.current?.refresh() : undefined}
       /> :
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border/50 px-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 rounded-md px-2 py-1.5 text-base text-muted-foreground hover:bg-row-hover hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          <FormattedMessage id="common.back" defaultMessage="Back" />
-        </button>
-        <span className="ml-1 text-base font-semibold text-foreground/90">
-          <FormattedMessage id="mobile.files.title" defaultMessage="Files" />
-        </span>
-        {rootPath != null && (
-          <button
-            type="button"
-            onClick={() => treeApiRef.current?.refresh()}
-            className="ml-auto flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent-hover"
-            aria-label={intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" })}
-          >
-            <RefreshCw className="size-4" />
-          </button>
-        )}
-      </div>}
+      <MobilePageHeader
+        title={<FormattedMessage id="mobile.files.title" defaultMessage="Files" />}
+        onBack={onBack}
+        actions={rootPath == null ? [] : [{
+          id: "files-refresh", label: intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" }), symbol: "arrow.clockwise",
+          icon: <RefreshCw />, onClick: () => treeApiRef.current?.refresh(),
+        }]}
+      />}
 
       {rootPath == null ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
@@ -190,8 +169,11 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
           onSelectFile={setSelected}
           apiRef={treeApiRef}
           navigationSearch={nativeSearch}
-          bottomInset={contentBottom}
-          className={headerOffset ? "min-h-0 flex-1 pt-2.5" : "min-h-0 flex-1"}
+          contentInset={{
+            top: treeUnderHeader ? `calc(${headerOffset} + 10px)` : "0px",
+            bottom: "env(safe-area-inset-bottom)",
+          }}
+          className={cn("min-h-0 flex-1", headerOffset && !treeUnderHeader && "pt-2.5")}
         />
       )}
     </div>

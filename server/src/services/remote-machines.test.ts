@@ -420,6 +420,16 @@ describe('pairing between machines', () => {
     expect(seen).toHaveLength(0)
   })
 
+  it('opens a machine to the others when it is paired, unless access was turned off there', () => {
+    const host = new DelegationHost(storage)
+    expect(host.accepting()).toBe(false)
+    host.acceptAfterPairing()
+    expect(host.accepting()).toBe(true)
+    host.setAccepting(false)
+    host.acceptAfterPairing()
+    expect(host.accepting()).toBe(false)
+  })
+
   it('pairs two machines with a code shown on one and entered on the other', async () => {
     clearPeers()
     const { code } = startPairingCode()

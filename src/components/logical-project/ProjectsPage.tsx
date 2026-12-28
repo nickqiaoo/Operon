@@ -1,4 +1,3 @@
-import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
 import { useState } from "react"
 import { useIntl } from "react-intl"
 import { Archive, ArchiveRestore, FolderGit2, MessagesSquare } from "lucide-react"
@@ -28,7 +27,6 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
   const [query, setQuery] = useState("")
   const [creating, setCreating] = useState(false)
   const [showArchived, setShowArchived] = useState(false)
-  useNativeShellOverlay(mobile && creating, { fullscreen: true })
   const filter = query.trim().toLowerCase()
   const archived = projects.filter(p => p.archived).length
   const includeArchived = showArchived || archived === projects.length

@@ -49,6 +49,15 @@ describe("the js description follows the enabled surfaces", () => {
     );
   });
 
+  it("does not call a PC a Mac", () => {
+    expect(buildNodeReplToolDescription(["computer"], "darwin")).toMatch(/user's Mac .*use a Mac app/su);
+    for (const platform of ["win32", "linux"] as const) {
+      const description = buildNodeReplToolDescription(["computer"], platform);
+      expect(description).toMatch(/user's computer .*use a desktop app/su);
+      expect(description).not.toMatch(/\bMac\b|bundle id/u);
+    }
+  });
+
   it("a session with nothing to drive is described as plain JavaScript", () => {
     const description = buildNodeReplToolDescription([]);
     expect(description).toContain("`cua` and `agent` do not exist");

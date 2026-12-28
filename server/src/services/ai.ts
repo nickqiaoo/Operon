@@ -24,7 +24,7 @@ export { listChatPromptSuggestions, subscribePromptSuggestions } from './ai/chat
 export { getSubagentTranscript } from './ai/background-events.js'
 
 // Rewind / Checkpoints
-export { rewindToCheckpoint, undoRewind, listCheckpoints, getTurnDiffs, getTurnFileDiffs } from './ai/rewind.js'
+export { previewRewind, rewindToCheckpoint, undoRewind, listCheckpoints, getTurnDiffs, getTurnFileDiffs } from './ai/rewind.js'
 
 // Session / Agent operations
 export {

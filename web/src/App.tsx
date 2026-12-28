@@ -10,7 +10,6 @@ import { IntelligentUiSection } from './components/IntelligentUiSection'
 import { ExternalAgentSection } from './components/ExternalAgentSection'
 import { WorkflowSection } from './components/WorkflowSection'
 import { TasksSection } from './components/TasksSection'
-import { SddSection } from './components/SddSection'
 import { PluginsSection } from './components/PluginsSection'
 import { BrowserComputerSection } from './components/BrowserComputerSection'
 import { ChannelsSection } from './components/ChannelsSection'
@@ -40,7 +39,6 @@ function App() {
         <ChannelsSection />
         <IntelligentUiSection />
         <TasksSection />
-        <SddSection />
         <PluginsSection />
         <MobileSection />
         <SiteAdaptersSection />

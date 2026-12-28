@@ -36,6 +36,7 @@ import { readStreamAsAsyncIterable } from '@operon/agent-runtime'
 import { inputText } from './message-utils.js'
 import { stripSupersededParts } from '../../../../shared/superseded-part.js'
 import { UiReplyStream } from '../visual/ui-stream.js'
+import { trackAppResults } from '../mcp-apps/call-results.js'
 import {
   attachHostApprovalStream,
   observeHostApprovalStreamPart,
@@ -277,6 +278,9 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
       ? session.goal.run(inputText(input.input), { signal: input.signal })
       : session.send(input.input, { signal: input.signal, planMode: input.planMode })
 
+  const turnChatId = input.traffic?.chatId
+  const appResults = turnChatId != null && turnChatId > 0 ? trackAppResults(turnChatId) : undefined
+
   const recorder = input.traffic
     ? createTrafficRecorder({ requestId: input.requestId, ...input.traffic })
     : null
@@ -337,6 +341,7 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
         next.value = { ...next.value, text: next.value.text.replace(/^<voice_conversation_background>[\s\S]*?<\/voice_conversation_background>\s*/, '') }
       }
       logPart(next.value)
+      if (appResults) next.value = appResults.attach(next.value)
       const hadText = next.value.type === 'text-delta' && !!next.value.text
       next.value = ui.project(next.value)
       // A program-only revision goes directly to the UI assembly above. Do
@@ -424,6 +429,8 @@ export function runAgentTurn(session: AgentSession, input: AgentTurnInput): Agen
     } catch (err) {
       streamError ??= err
       console.error('[AI] runAgentTurn stream error:', err)
+    } finally {
+      appResults?.close()
     }
     return {
       message: assembled ?? { id: input.assistantMessageId, role: 'assistant', parts: [] },

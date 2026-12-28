@@ -3,8 +3,9 @@ import { useMemo, useRef, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
 import type { LogicalProject } from "@shared/coordinators"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
 import { AgentIcon } from "@/components/active/ActiveConversations"
 import { useQuery } from "@tanstack/react-query"
 import { apiOn } from "@/lib/chat-api-context"
@@ -27,9 +28,9 @@ export function AddExistingChatDialog({ project, open, onClose, remoteHost }: {
   onClose: () => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      {open && <AddExistingChat remoteHost={remoteHost} project={project} onClose={onClose} />}
-    </Dialog>
+    <ResponsiveDialog open={open} onClose={onClose} closeButton flush testId="add-existing-chat-dialog" className="gap-3 p-0 sm:max-w-[480px]">
+      <AddExistingChat remoteHost={remoteHost} project={project} onClose={onClose} />
+    </ResponsiveDialog>
   )
 }
 
@@ -84,8 +85,8 @@ function AddExistingChat({ project, onClose, remoteHost }: { remoteHost?: string
   }
 
   return (
-    <DialogContent className="gap-3 p-0 sm:max-w-[480px]" data-testid="add-existing-chat-dialog">
-      <DialogHeader className="px-6 pt-6">
+    <>
+      <DialogHeader className="px-6 pt-6 text-left phone:pb-3 phone:pt-3">
         <DialogTitle><FormattedMessage id="project.addChat.title" defaultMessage="Add existing chat" /></DialogTitle>
         <DialogDescription>
           <FormattedMessage id="project.addChat.description" defaultMessage="The chat stays where it is. {project} can follow it and pick up its results." values={{ project: project.name }} />
@@ -95,9 +96,10 @@ function AddExistingChat({ project, onClose, remoteHost }: { remoteHost?: string
         <ProjectMachineSelect machines={machines} nodeId={nodeId} onChange={setNodeId} disabled={adding != null}
           label={intl.formatMessage({ id: "projects.column.machine", defaultMessage: "Machine" })} />
       </FieldPanel></div>}
-      <Command key={nodeId} className="border-t border-border/40 bg-transparent">
+      {/* A fixed height on the phone, so the sheet doesn't jump as a search narrows the list. */}
+      <Command key={nodeId} className="border-t border-border/40 bg-transparent phone:h-[65dvh] phone:shrink">
         <CommandInput placeholder={intl.formatMessage({ id: "project.addChat.search", defaultMessage: "Search chats…" })} />
-        <CommandList className="max-h-80">
+        <CommandList className="max-h-80 phone:max-h-none phone:flex-1">
           <CommandEmpty>
             {!available ? intl.formatMessage({ id: "coordinator.error.offline", defaultMessage: "The machine can't be reached right now." })
               : isLoading
@@ -119,6 +121,6 @@ function AddExistingChat({ project, onClose, remoteHost }: { remoteHost?: string
       {hasMore && available && <button type="button" disabled={isLoadingMore} className="pb-3 text-xs text-muted-foreground hover:text-foreground" onClick={loadMore}>
         <FormattedMessage id="inbox.loadMore" defaultMessage="Load more" />
       </button>}
-    </DialogContent>
+    </>
   )
 }

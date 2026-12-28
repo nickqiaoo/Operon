@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   findAppCallTarget,
+  handleAppCall,
   outcomeFromToolResult,
   registerAppCallTarget,
   resetAppCallTargetsForTests,
@@ -8,12 +9,41 @@ import {
   type AppCallHandler,
 } from './app-calls'
 
+const api = vi.hoisted(() => ({ claim: vi.fn(), answer: vi.fn(async () => ({ ok: true })) }))
+vi.mock('@/lib/mcp-app-queries', async (original) => ({
+  ...(await original<typeof import('@/lib/mcp-app-queries')>()),
+  appCatalog: () => ({
+    queryKey: ['catalog'],
+    queryFn: async () => [{ id: 'plugin-canvas:canvas', pluginId: 'canvas-workflow', entrypoints: [] }],
+  }),
+  claimAppCall: api.claim,
+  answerAppCall: api.answer,
+}))
+
 beforeEach(() => {
   resetAppCallTargetsForTests()
 })
 
 afterEach(() => {
   vi.useRealTimers()
+})
+
+describe('handleAppCall', () => {
+  it('makes an edit only in the window that took the call', async () => {
+    const edit = vi.fn<AppCallHandler>(async () => ({ ok: true, data: {} }))
+    registerAppCallTarget({ chatId: 7, appId: 'plugin-canvas:canvas' }, edit)
+    const call = { id: 'c1', chatId: 7, pluginId: 'canvas-workflow', name: 'canvas_edit', arguments: {} }
+
+    api.claim.mockRejectedValueOnce(new Error('Another window has this call'))
+    await handleAppCall(call)
+    expect(edit).not.toHaveBeenCalled()
+    expect(api.answer).not.toHaveBeenCalled()
+
+    api.claim.mockResolvedValueOnce({ ok: true })
+    await handleAppCall(call)
+    expect(edit).toHaveBeenCalledOnce()
+    expect(api.answer).toHaveBeenCalledWith('c1', { ok: true, data: {} })
+  })
 })
 
 describe('app-calls registry', () => {

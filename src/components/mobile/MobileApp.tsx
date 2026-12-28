@@ -59,11 +59,13 @@ import { setAnalyticsScreen } from "@/lib/analytics"
 const SESSION_PANEL_ACTION = "session"
 /** Its partner to the left (`action:new-chat`): start a fresh chat with the same agent. */
 const NEW_CHAT_ACTION = "new-chat"
+const PUSH_OPENING_TOAST = "push-opening"
 
 type NotificationTarget = Partial<
   Pick<Notification, "chatId" | "taskId" | "projectId" | "workspaceId" | "title">
 > & {
   nodeId?: string
+  /** Set on a notification, whose workspace is the chat's own; a Focus row's may not be. */
   kind?: string
   /** An agent's conversation (tp 'subagent'), e.g. one the assistant dispatched: it keeps its model. */
   subAgent?: boolean
@@ -205,6 +207,10 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const loadProjects = useProjectStore((s) => s.loadProjects)
   const setActiveWorkspace = useProjectStore((s) => s.setActiveWorkspace)
   const theme = useThemeStore((s) => s.theme)
+  const lightUITheme = useThemeStore((s) => s.lightUITheme)
+  const darkUITheme = useThemeStore((s) => s.darkUITheme)
+  const lightCustom = useThemeStore((s) => s.lightCustom)
+  const darkCustom = useThemeStore((s) => s.darkCustom)
   const intl = useIntl()
 
   const overlayCount = useNativeShellOverlayCount()
@@ -333,7 +339,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         setExtra(null)
         return true
       }
-      const target = fromHistory ? undefined : await focusChatTarget(n.chatId, nodeId)
+      const target = fromHistory ? undefined : await focusChatTarget(n.chatId, nodeId, n.kind ? n.workspaceId : undefined)
       const owner = target?.owner
       if (id !== request.current) return false
       if (owner) {
@@ -442,7 +448,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   // Tapping a push lands on exactly the same surface as tapping its inbox row.
   useNativePushNotifications(target => {
     if (!target.nodeId && (focus.multiple || focus.loading)) { chooseTab("focus"); return }
-    void handleOpenNotification(target)
+    // Outside Focus the page underneath stays put while a lookup runs: say the tap was heard.
+    const slow = setTimeout(() => toast.loading(
+      intl.formatMessage({ id: "editor.chat.loadingConversation", defaultMessage: "Loading conversation…" }),
+      { id: PUSH_OPENING_TOAST },
+    ), 400)
+    void handleOpenNotification(target).finally(() => {
+      clearTimeout(slow)
+      toast.dismiss(PUSH_OPENING_TOAST)
+    })
   })
 
   // A task is addressed by id. Switching projects here would reset the
@@ -469,7 +483,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     }
     mq.addEventListener("change", onChange)
     return () => mq.removeEventListener("change", onChange)
-  }, [theme])
+  }, [theme, lightUITheme, darkUITheme, lightCustom, darkCustom])
 
   useEffect(() => {
     void loadProjects().catch((e) => console.error("Failed to load projects:", e))
@@ -798,7 +812,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       }}>
         {(extra || coordinator) && <div className="h-full" hidden={previewRoot}>
           <PageVisibleContext value={!previewRoot}>
-            {extra === "more" && <MobileMoreScreen onBack={backFromPage} />}
+            {extra === "more" && <MobileMoreScreen onBack={backFromPage} onOpenChat={(chat) => void handleOpenNotification(chat)} />}
             {extra === "files" && <MobileFilesScreen onBack={() => setExtra(null)} />}
             {extra === "changes" && <WorkspaceApiProvider>
               <MobileReviewScreen key={activeNodeId ?? "local"} worktreePath={activeInfo?.workspace.worktreePath ?? null} onBack={backFromPage} />

@@ -217,6 +217,8 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
   readonly onSessionId = this.sessionIds.subscribe
   private sessionId: string | undefined
   private initPromise: Promise<void> | null = null
+  /** The turn waiting for the agent to connect: too early for `activeTurn`, but it can already be stopped. */
+  private startingTurn: { aborted: boolean } | null = null
   private activeTurn: ActiveTurn | null = null
   private didPrependInstructions = false
   /** The instructions went with the session request (system prompt), not the first prompt. */
@@ -484,7 +486,17 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       throw new Error(`A ${this.config.label} turn is already in progress`)
     }
 
-    await this.ensureConnected()
+    // Connecting takes seconds. A turn stopped meanwhile must not reach the agent:
+    // nobody would be left to end it, and it would block the next message.
+    if (this.startingTurn) this.startingTurn.aborted = true
+    const starting = { aborted: false }
+    this.startingTurn = starting
+    try {
+      await this.ensureConnected()
+    } finally {
+      if (this.startingTurn === starting) this.startingTurn = null
+    }
+    if (starting.aborted || signal?.aborted) return
 
     const conversion = convertToAcpPrompt(toUserMessages(input))
     if (conversion.warnings.length > 0) {
@@ -515,6 +527,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
       this.config.parseContextTokens,
       this.contextWindows.get(this.currentModelId),
       this.config.supersedeUnsettledMessage === true,
+      this.config.questionToolTitle,
     )
     let resolveSettled!: () => void
     const settled = new Promise<void>((resolve) => { resolveSettled = resolve })
@@ -1080,6 +1093,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
   abort(): void {
     this.followups.cancel()
+    if (this.startingTurn) this.startingTurn.aborted = true
     if (!this.connection || !this.sessionId) return
     if (this.pendingDecisions.size > 0) this.cancelPendingDecisions()
     if (!this.activeTurn) return
@@ -1138,6 +1152,7 @@ export class AcpRuntimeSession implements AgentSession<AcpSessionNative> {
 
   async close(): Promise<void> {
     this.followups.cancel()
+    if (this.startingTurn) this.startingTurn.aborted = true
     this.cancelPendingDecisions()
     this.activeTurn?.queue.close()
     this.activeTurn?.resolveSettled()

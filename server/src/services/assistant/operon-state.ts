@@ -46,7 +46,7 @@ const appLiveState: OperonLiveState = {
 export const workspaceLiveState: OperonLiveState = { ...appLiveState, workspaceOnly: true }
 
 /** Kinds of chat that are not someone's conversation in a workspace. */
-const HIDDEN_CHAT_TYPES = new Set(['side', 'canvas', 'workflow-agent'])
+const HIDDEN_CHAT_TYPES = new Set(['side', 'canvas', 'workflow-agent', 'review'])
 /** Conversations per page of a workspace overview. */
 const OVERVIEW_CHATS = 15
 /** Only the most recent conversations carry their last reply; older ones are just listed. */

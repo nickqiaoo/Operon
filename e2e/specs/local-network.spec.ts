@@ -65,3 +65,25 @@ test('Remote can pair a phone on Wi-Fi without signing in or enabling Tailscale'
   await expect(tailscale).not.toBeChecked()
   expect(changes).toEqual([{ lan: true }, { lan: false }])
 })
+
+test('Remote belongs to the selected machine and stays usable here while Broker is down', async ({ page }) => {
+  fakeOnly()
+  // Broker lists this machine as offline once its own connection drops.
+  await page.route('**/api/delegations/local/machines', route => route.fulfill({ json: { machines: [
+    { nodeId: 'a'.repeat(32), label: 'Studio', online: false, current: true },
+    { nodeId: 'b'.repeat(32), label: 'Air', online: true, current: false, paired: true },
+    { nodeId: 'c'.repeat(32), label: 'Cloud', online: true, current: false, paired: true, device: 'server' },
+  ] } }))
+  await settings.open(page)
+  await settings.openTab(page, 'saas')
+  await page.getByRole('button', { name: 'Show code' }).click({ trial: true })
+
+  await page.getByTestId('machine-target').click()
+  await page.getByRole('option', { name: 'Air' }).click()
+  await expect(page.getByText('Open Operon on that machine to change these settings.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show code' })).toHaveCount(0)
+
+  await page.getByTestId('machine-target').click()
+  await page.getByRole('option', { name: 'Cloud' }).click()
+  await expect(page.getByText('operon remote', { exact: true })).toBeVisible()
+})

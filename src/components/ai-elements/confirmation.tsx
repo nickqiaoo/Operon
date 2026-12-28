@@ -216,7 +216,7 @@ export const ConfirmationAction = ({
   return (
     <Button
       className={cn(
-        "h-8",
+        "h-8 phone:h-11 phone:px-4 phone:text-sm",
         tone === "reject" && "text-status-error hover:text-status-error",
         // The solid allow takes the brand fill (same as send/stop), not black and
         // not green: green reads "safe", and this is the one click to think about.

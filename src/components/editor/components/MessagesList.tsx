@@ -5,6 +5,7 @@ import type { PermissionDecide } from './permission-utils';
 import { useEditorStore } from '@/stores/editor-store';
 import { InlineApp } from '@/components/mcp-apps/InlineApp';
 import { useLocalAppCatalog } from '@/lib/mcp-app-queries';
+import { changedOwnFiles } from '@/lib/chat-queries';
 import { useChatNodeId } from '@/lib/chat-api-context';
 import { ConversationItem } from '@/components/ai-elements/conversation';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,7 @@ import type { SendToModel } from '../SendToButton';
 import { segmentMessageParts, type Segment } from './compact-tool/segmentParts';
 import { ToolCallGroup } from './compact-tool/ToolCallGroup';
 import { ReplyImageGallery } from './ReplyImageGallery';
+import { ConversationImages, MessageImages } from './ConversationImages';
 import { uniqueToolImages, type ToolImage } from './ReadImages';
 import { collectSteerAttachments, findLatestTurnMessageId, groupArchivedSteers, isSteerUserMessage, steerPreview } from './steer-message';
 import { SteerAttachmentsContext } from './InjectedSteerMessage';
@@ -186,7 +188,7 @@ interface MessagesListProps {
    * affordance falls back to showing.
    */
   /** Per-turn file diffs (keyed by the round's user message); one card per turn. */
-  turnDiffs?: { turns: Array<{ messageUid: string; snapshotId: string; files: TurnDiffFile[]; overlapped?: boolean }> } | null;
+  turnDiffs?: { turns: Array<{ messageUid: string; snapshotId: string; files: TurnDiffFile[] }> } | null;
   /** Open the Review tab focused on the given turn (the round's user-message id). */
   onReviewTurn?: (messageUid: string) => void;
   externalAgentNotificationsByTaskId?: ReadonlyMap<string, ExternalAgentResultMetadata>;
@@ -239,8 +241,6 @@ interface MessageItemProps {
   canRewindHere: boolean;
   /** This turn's changed files; rendered as a card at the end of the round. */
   turnDiffFiles?: TurnDiffFile[];
-  /** Another chat edited the workspace during this turn, so its files may not all be this turn's. */
-  turnDiffOverlapped?: boolean;
   onReviewTurn?: (messageUid: string) => void;
   externalAgentNotificationsByTaskId?: ReadonlyMap<string, ExternalAgentResultMetadata>;
   onPermissionDecide: PermissionDecide;
@@ -310,7 +310,6 @@ const MessageItem = memo(function MessageItem({
   detachableIds,
   canRewindHere,
   turnDiffFiles,
-  turnDiffOverlapped,
   onReviewTurn,
   externalAgentNotificationsByTaskId,
   onPermissionDecide,
@@ -477,10 +476,9 @@ const MessageItem = memo(function MessageItem({
             <FormattedMessage id="editor.rewind.undo" defaultMessage="Undo" />
           </CheckpointTrigger>
         </Checkpoint>
-      ) : turnDiffFiles != null && turnDiffFiles.length > 0 ? (
+      ) : turnDiffFiles != null && changedOwnFiles({ files: turnDiffFiles }) ? (
         <TurnDiffCard
           files={turnDiffFiles}
-          overlapped={turnDiffOverlapped}
           onUndo={isLatestChangedTurn ? () => onRewindToCheckpoint(precedingUserMessageId, 'undo') : undefined}
           onReview={onReviewTurn ? () => onReviewTurn(precedingUserMessageId) : undefined}
           // mb-3 separates the turn's diff card from the next turn's user message
@@ -539,6 +537,7 @@ const MessageItem = memo(function MessageItem({
   return (
     <ReplyBrowserUrls.Provider value={message.browserUrls ?? shownBrowserUrls(sortedParts)}>
     <ApprovalOptionsProvider value={approvalOptions}>
+    <MessageImages messageId={message.id}>
     <ConversationItem
       messageId={message.id}
       scrollAnchor={scrollAnchor}
@@ -675,6 +674,7 @@ const MessageItem = memo(function MessageItem({
       <ArchivedSteers messages={archivedSteers} />
       {turnFooter}
     </ConversationItem>
+    </MessageImages>
     </ApprovalOptionsProvider>
     </ReplyBrowserUrls.Provider>
   );
@@ -852,20 +852,12 @@ export const MessagesList = memo(function MessagesList({
     return map;
   }, [turnDiffs]);
 
-  // Rounds with changes that may not be this chat's.
-  const overlappedTurnIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const turn of turnDiffs?.turns ?? []) {
-      if (turn.overlapped) ids.add(turn.messageUid);
-    }
-    return ids;
-  }, [turnDiffs]);
-
   // The newest round (in message order) whose turn changed files.
   const latestChangedTurnId = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       const message = messages[index];
-      if (message.role === 'user' && turnFilesByMessageId.has(message.id)) return message.id;
+      const files = message.role === 'user' ? turnFilesByMessageId.get(message.id) : undefined;
+      if (files && changedOwnFiles({ files })) return message.id;
     }
     return undefined;
   }, [messages, turnFilesByMessageId]);
@@ -929,9 +921,6 @@ export const MessagesList = memo(function MessagesList({
           ? turnFilesByMessageId.get(precedingUserMessageIds[index]!)
           : undefined
       }
-      turnDiffOverlapped={
-        precedingUserMessageIds[index] != null && overlappedTurnIds.has(precedingUserMessageIds[index]!)
-      }
       onReviewTurn={onReviewTurn}
       externalAgentNotificationsByTaskId={externalAgentNotificationsByMessageId.get(message.id)}
       onPermissionDecide={onPermissionDecide}
@@ -974,5 +963,11 @@ export const MessagesList = memo(function MessagesList({
     index = fold.end - 1;
   }
 
-  return <SteerAttachmentsContext.Provider value={steerAttachments}>{items}</SteerAttachmentsContext.Provider>;
+  return (
+    <SteerAttachmentsContext.Provider value={steerAttachments}>
+      <ConversationImages messages={messages} steerAttachments={steerAttachments} galleryMessageIds={lastAssistantInRoundIds}>
+        {items}
+      </ConversationImages>
+    </SteerAttachmentsContext.Provider>
+  );
 });

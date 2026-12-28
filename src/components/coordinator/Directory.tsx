@@ -11,12 +11,13 @@ import { Laptop, Loader2, MoreHorizontal, Plus } from "lucide-react"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { useOtherMachines, useThisMachine, useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
 import { nodeKeyOf } from "@/lib/chat-ref"
+import type { MachineDevice } from "@shared/machine-device"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { SearchInput } from "@/components/ui/search-input"
 
-export type DirectoryMachine = { nodeId?: string; label: string; online: boolean; unsupported?: boolean }
+export type DirectoryMachine = { nodeId?: string; label: string; online: boolean; device?: MachineDevice; unsupported?: boolean }
 
 export function useDirectoryMachines() {
   const intl = useIntl()
@@ -24,8 +25,8 @@ export function useDirectoryMachines() {
   const local = current.label || intl.formatMessage({ id: "sidebar.machine.this", defaultMessage: "This machine" })
   const peers = useOtherMachines()
   const [selection, setSelected] = useState("all")
-  const machines: DirectoryMachine[] = [{ label: local, online: current.online }, ...peers.map(({ nodeId, label, online }) => ({
-    nodeId, online, label: label === local || peers.some(p => p.nodeId !== nodeId && p.label === label)
+  const machines: DirectoryMachine[] = [{ label: local, online: current.online }, ...peers.map(({ nodeId, label, online, device }) => ({
+    nodeId, online, device, label: label === local || peers.some(p => p.nodeId !== nodeId && p.label === label)
       ? `${label} (${nodeId.slice(0, 8)})` : label || nodeId.slice(0, 8),
   }))]
   const selected = machines.some(m => nodeKeyOf(m.nodeId) === selection) ? selection : "all"
@@ -89,7 +90,7 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
       {!mobile && <TitlebarRow className="drag-region flex h-10 shrink-0 items-center text-xs text-muted-foreground">{title}</TitlebarRow>}
       <div
         className={cn("@container flex min-h-0 flex-1 flex-col overflow-auto px-5 sm:px-8", !mobile && "scroll-fade-y")}
-        style={mobile ? { paddingTop: native ? offset : undefined, paddingBottom: shell?.tabBarOverlay } : undefined}
+        style={mobile ? { paddingTop: native ? `calc(${offset} + 0.5rem)` : undefined, paddingBottom: shell?.tabBarOverlay } : undefined}
       >
         {loading && !multiple && !count && empty ? (
           <Loading className="m-auto" />

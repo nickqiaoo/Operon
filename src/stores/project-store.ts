@@ -154,6 +154,12 @@ interface ProjectStore {
    * workspace. Not persisted: a launch starts on this machine.
    */
   activeNodeId: string | null
+  /**
+   * `setActiveWorkspace(null)` was asked for: a chat without a workspace is open.
+   * Tells that null apart from "nothing picked yet" or a removed workspace, which
+   * `loadProjects` fills in with the first one. Not persisted.
+   */
+  noWorkspaceSelected: boolean
   /** Other machines' trees, by node id. In memory only, refetched while shown. */
   remoteProjects: Record<string, RemoteProjectTree>
   /** Local sidebar preference; omitted ids stay collapsed. */
@@ -257,6 +263,7 @@ export const useProjectStore = create<ProjectStore>()(
       activeProjectId: null,
       activeWorkspaceId: null,
       activeNodeId: null,
+      noWorkspaceSelected: false,
       remoteProjects: {},
       expandedProjectIds: [],
       expandedWorkspaceIds: [],
@@ -272,6 +279,7 @@ export const useProjectStore = create<ProjectStore>()(
           activeProjectId: null,
           activeWorkspaceId: null,
           activeNodeId: null,
+          noWorkspaceSelected: false,
           remoteProjects: {},
           expandedProjectIds: [],
           expandedWorkspaceIds: [],
@@ -298,8 +306,10 @@ export const useProjectStore = create<ProjectStore>()(
           throw error
         }
         set((state) => {
-          // The selection is another machine's: this tree has nothing to say about it.
-          const selectionElsewhere = state.activeNodeId != null
+          // The selection is another machine's, or a chat without a workspace: this
+          // tree has nothing to say about it.
+          const selectionElsewhere = state.activeNodeId != null ||
+            (state.noWorkspaceSelected && state.activeWorkspaceId === null)
           const hasActiveProject =
             selectionElsewhere ||
             state.activeProjectId !== null &&
@@ -511,6 +521,7 @@ export const useProjectStore = create<ProjectStore>()(
           activeProjectId: id,
           activeWorkspaceId: project?.workspaces[0]?.id ?? null,
           activeNodeId: null,
+          noWorkspaceSelected: false,
         })
       },
 
@@ -523,6 +534,7 @@ export const useProjectStore = create<ProjectStore>()(
             // switching machine without one clears it rather than keeping it.
             activeProjectId: projectId ?? (activeNodeId === state.activeNodeId ? state.activeProjectId : null),
             activeNodeId,
+            noWorkspaceSelected: id === null,
           }
         })
         trackEvent('workspace_switched', {})

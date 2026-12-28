@@ -1,10 +1,14 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { OpenArtifactsHostAction, OpenArtifactsHostResult } from '../../../../shared/open-artifacts.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WebSocketServer, type WebSocket } from 'ws'
+import type { OpenArtifactsHostAction, OpenArtifactsHostResult, OpenArtifactsView } from '../../../../shared/open-artifacts.js'
 import { OpenArtifactsHarness, cleanWakeText } from './harness.js'
 import {
+  OPEN_ARTIFACTS_NO_WINDOW,
   answerOpenArtifactsAction,
   pendingOpenArtifactsActions,
   requestOpenArtifactsAction,
@@ -15,15 +19,14 @@ import {
   MCP_APP_EXTENSION,
   MCP_APP_MIME,
   UpstreamOpenArtifactsMcp,
-  callerSession,
-  draftSessionName,
+  callerChatId,
   enhanceInstructions,
   enhanceResourceReadResult,
   enhanceResourcesListResult,
   enhanceToolsListResult,
   extractMentionItems,
   stopStaleDaemonIfNeeded,
-  withCallerSession,
+  withCaller,
 } from './upstream-mcp.js'
 import { createOpenArtifactsRuntime, openArtifactsHostRoutes } from '../../routes/open-artifacts-mcp.js'
 import { LocalEnvironment } from 'operon-agents'
@@ -41,20 +44,14 @@ describe('built-in open-artifacts upstream transforms', () => {
     expect(enhanceInstructions(out)).toBe(out)
   })
 
-  it('maps calling chat and draft sessions safely', () => {
-    expect(callerSession({ 'operon/sessionId': 7 })).toBe('operon-session-7')
-    expect(callerSession({ 'operon/sessionId': 'x' })).toBeUndefined()
-    expect(callerSession(undefined)).toBeUndefined()
-    expect(draftSessionName('draft-1')).toBe('operon-draft-draft-1')
-    expect(draftSessionName('bad/session')).toBeUndefined()
-    expect(draftSessionName('')).toBeUndefined()
-
-    expect(withCallerSession({ name: 'Artifact', _meta: { 'operon/sessionId': 7 } }, 'operon-session-7')).toEqual({
-      name: 'Artifact',
-      _meta: { 'operon/sessionId': 7, sessionId: 'operon-session-7' },
-    })
-    const named = { name: 'Artifact', _meta: { 'operon/sessionId': 7, threadId: 't' } }
-    expect(withCallerSession(named, 'operon-session-7')).toBe(named)
+  it('calls upstream as one Operon session, with the project of the calling chat', () => {
+    expect(callerChatId({ 'operon/sessionId': 7 })).toBe(7)
+    expect(callerChatId({ 'operon/sessionId': 'x' })).toBeUndefined()
+    expect(callerChatId(undefined)).toBeUndefined()
+    // Codex names its own thread; that must not become a second session.
+    expect(
+      withCaller({ name: 'Artifact', _meta: { threadId: 't', sessionId: 'x' } }, { session: 'operon-app-1', workspace: '/repo' }),
+    ).toEqual({ name: 'Artifact', _meta: { threadId: 't', sessionId: 'operon-app-1', workspace: '/repo' } })
   })
 
   it('adds openai/ui entrypoints to ShowArtifact and appends app-only search/bind tools without poll tools', () => {
@@ -76,7 +73,7 @@ describe('built-in open-artifacts upstream transforms', () => {
     expect(appOnly.map((t) => t.name)).toEqual(['operon_search_artifacts', 'operon_bind_artifact'])
   })
 
-  it('injects lean view enhancement without pollLoop and preserves loopbackNetwork permission', () => {
+  it('injects the view enhancement and preserves loopbackNetwork permission', () => {
     const list = enhanceResourcesListResult({
       resources: [
         {
@@ -112,8 +109,7 @@ describe('built-in open-artifacts upstream transforms', () => {
     expect(html).toContain("rpc('ui/update-model-context'")
     expect(html).toContain('operon_bind_artifact')
     expect(html).toContain('operon/draftSession')
-    expect(html).not.toContain('operon_poll_wakes')
-    expect(html).not.toContain('pollLoop')
+    expect(html).toContain('operon/contextKey')
     const injectedScript = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1]
     expect(injectedScript).toBeTruthy()
     expect(() => new Function(injectedScript!)).not.toThrow()
@@ -271,229 +267,294 @@ describe('built-in open-artifacts upstream transforms', () => {
   })
 })
 
-describe('built-in OpenArtifactsHarness', () => {
-  it('handles wake.deliver, host.open, session.models, and session.start callbacks', async () => {
-    const received: Array<Omit<OpenArtifactsHostAction, 'id'>> = []
-    const requestAction = vi.fn(
-      async (input: Omit<OpenArtifactsHostAction, 'id'>): Promise<OpenArtifactsHostResult> => {
-        received.push(input)
-        if (input.kind === 'wake') return { ok: true, status: 'delivered' }
-        if (input.kind === 'open') return { ok: true, opened: true }
-        return { ok: true, draftSession: 'tab-new-1', workspace: '/repo/app' }
-      },
-    )
+type Rpc = { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown }
 
-    const harness = new OpenArtifactsHarness({
+/** A stand-in for the Open Artifacts daemon: its HTTP API and its `/__harness` socket. */
+async function fakeDaemon(home: string) {
+  const artifacts: Record<string, { empty?: boolean; type?: string; title?: string; root?: string; owner?: string }> = {}
+  const calls: Rpc[] = []
+  const posts: Array<{ route: string; body: Record<string, unknown> }> = []
+  const contexts: Record<string, Record<string, unknown>> = {}
+  let inbox: unknown[] = []
+  const sockets = new Set<WebSocket>()
+  const http = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x')
+    const route = url.pathname.replace('/api/open-artifacts.', '')
+    let raw = ''
+    req.on('data', (chunk) => (raw += chunk))
+    req.on('end', () => {
+      const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+      const found = artifacts[String(body.id ?? url.searchParams.get('id'))]
+      if (req.method === 'POST') {
+        posts.push({ route, body })
+        if (route === 'artifacts.assign') found.owner = String(body.session)
+        if (route === 'artifacts.blank') found.empty = false
+      }
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ ...found, owner: found?.owner ? { key: found.owner } : null }))
+    })
+  })
+  const wss = new WebSocketServer({ server: http, path: '/__harness' })
+  wss.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+    socket.on('message', (data) => {
+      const msg = JSON.parse(String(data)) as Rpc
+      calls.push(msg)
+      if (!msg.method) return
+      const result =
+        msg.method === 'session.attach'
+          ? { inbox: inbox.splice(0) }
+          : msg.method === 'view.context'
+            ? { context: contexts[String(msg.params?.url)] ?? null }
+            : {}
+      socket.send(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }))
+    })
+  })
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
+  const port = (http.address() as AddressInfo).port
+  await writeFile(join(home, 'daemon.json'), JSON.stringify({ url: `http://127.0.0.1:${port}`, token: 'tok' }))
+  return {
+    artifacts,
+    posts,
+    contexts,
+    sent: (method: string) => calls.filter((call) => call.method === method).map((call) => call.params ?? {}),
+    setInbox: (items: unknown[]) => {
+      inbox = items
+    },
+    emit: (event: Record<string, unknown>) => {
+      for (const socket of sockets) socket.send(JSON.stringify({ jsonrpc: '2.0', method: 'event', params: event }))
+    },
+    drop: () => {
+      for (const socket of sockets) socket.terminate()
+    },
+    close: async () => {
+      for (const socket of sockets) socket.terminate()
+      wss.close()
+      await new Promise((resolve) => http.close(resolve))
+    },
+  }
+}
+
+const artifactUrl = (id: string) => `open-artifacts://artifact/${id}`
+
+describe('built-in OpenArtifactsHarness', () => {
+  let home = ''
+  let daemon: Awaited<ReturnType<typeof fakeDaemon>> | undefined
+  let harness: OpenArtifactsHarness | undefined
+  const actions: Array<Record<string, unknown>> = []
+  const views: OpenArtifactsView[] = []
+  let answer: OpenArtifactsHostResult = { ok: true, opened: true }
+
+  const start = (options: ConstructorParameters<typeof OpenArtifactsHarness>[0] = {}) => {
+    harness = new OpenArtifactsHarness({
+      env: { OPEN_ARTIFACTS_HOME: home },
+      session: 'operon-app-test',
+      retryDelaysMs: [20, 40, 80, 160],
+      requestAction: (async (input: Record<string, unknown>) => {
+        actions.push(input)
+        return answer
+      }) as typeof requestOpenArtifactsAction,
+      publishView: (view) => {
+        views.push(view)
+      },
+      ...options,
+    })
+    return harness
+  }
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'oa-harness-'))
+    actions.length = 0
+    views.length = 0
+    answer = { ok: true, opened: true }
+  })
+  afterEach(async () => {
+    harness?.close()
+    await daemon?.close()
+    daemon = undefined
+    await rm(home, { recursive: true, force: true })
+  })
+
+  it('connects once the daemon starts, even after earlier tries found none', async () => {
+    const h = start({ retryDelaysMs: [] })
+    expect(await h.ensureConnected()).toBe(false)
+    daemon = await fakeDaemon(home)
+    expect(await h.ensureConnected()).toBe(true)
+  })
+
+  it('retries on its own, and reconnects and attaches again after the daemon drops it', async () => {
+    const h = start()
+    expect(await h.ensureConnected()).toBe(false)
+    daemon = await fakeDaemon(home)
+    await vi.waitFor(() => expect(daemon!.sent('session.attach')).toHaveLength(1))
+    daemon.drop()
+    await vi.waitFor(() => expect(daemon!.sent('session.attach')).toHaveLength(2))
+    expect(daemon.sent('session.attach').map((params) => params.session)).toEqual(['operon-app-test', 'operon-app-test'])
+  })
+
+  it('is one session with no chat picker, named in the interface language', async () => {
+    daemon = await fakeDaemon(home)
+    daemon.artifacts.art_1 = { type: 'docs' }
+    const h = start()
+    await h.bindArtifact(artifactUrl('art_1'), { chatId: 1, panel: true, locale: 'en' })
+    await h.bindArtifact(artifactUrl('art_1'), { chatId: 2, panel: true, locale: 'zh-CN' })
+    await vi.waitFor(() => expect(daemon!.sent('hello')).toHaveLength(2))
+    const caps = daemon.sent('hello').map((params) => params.caps as Record<string, unknown>)
+    expect(caps.map((c) => c.agentName)).toEqual(['this chat', '当前对话'])
+    expect(caps[0]).not.toHaveProperty('sessions')
+    expect(new Set(daemon.sent('session.attach').map((params) => params.session))).toEqual(new Set(['operon-app-test']))
+  })
+
+  it('uses the language a window reported before any page opened', async () => {
+    daemon = await fakeDaemon(home)
+    const h = start()
+    h.setLocale('zh-CN')
+    await h.ensureConnected()
+    const caps = daemon.sent('hello').map((params) => params.caps as Record<string, unknown>)
+    expect(caps.map((c) => c.agentName)).toEqual(['当前对话'])
+  })
+
+  it('takes over artifacts opened beside a chat, and leaves empty ones and other tools’ alone elsewhere', async () => {
+    daemon = await fakeDaemon(home)
+    Object.assign(daemon.artifacts, {
+      art_new: { type: 'docs' },
+      art_draft: { type: 'docs', owner: 'operon:operon-draft-chat:old' },
+      art_other: { type: 'docs', owner: 'claude-code:abc' },
+      art_empty: { type: 'design', empty: true },
+      art_data: { type: 'data', empty: true },
+      art_mine: { type: 'docs', owner: 'operon:operon-app-test' },
+    })
+    const h = start()
+    const bind = (id: string, panel: boolean) => h.bindArtifact(artifactUrl(id), { panel })
+    expect(await bind('art_new', true)).toEqual({ bound: true })
+    expect(await bind('art_other', false)).toEqual({ bound: false, reason: 'other_tool' })
+    expect(await bind('art_draft', false)).toEqual({ bound: true })
+    expect(await bind('art_other', true)).toEqual({ bound: true })
+    expect(await bind('art_empty', true)).toEqual({ bound: false, reason: 'empty' })
+    expect(await bind('art_data', true)).toEqual({ bound: true })
+    expect(await bind('art_mine', true)).toEqual({ bound: true })
+    const session = 'operon:operon-app-test'
+    expect(daemon.posts).toEqual([
+      { route: 'artifacts.assign', body: { id: 'art_new', session } },
+      { route: 'artifacts.assign', body: { id: 'art_draft', session, move: true } },
+      { route: 'artifacts.assign', body: { id: 'art_other', session, move: true } },
+      { route: 'artifacts.blank', body: { id: 'art_data' } },
+      { route: 'artifacts.assign', body: { id: 'art_data', session } },
+    ])
+    expect(await h.bindArtifact('https://example.com')).toEqual({ bound: false, reason: 'invalid_url' })
+  })
+
+  it('passes on messages with the chat that last had the artifact, and marks old ones', async () => {
+    daemon = await fakeDaemon(home)
+    daemon.artifacts.art_1 = { type: 'docs', root: '/repo/app/doc' }
+    daemon.setInbox([{ text: 'written last week', artifactId: 'art_1', at: '2020-01-01T00:00:00Z' }])
+    const h = start({
       storage: {
         getChatMeta: (id) =>
           id === 42 ? ({ id: 42, title: 'Fix Deck', workspaceId: 5, providerId: 'codex' } as never) : undefined,
       },
-      listProviders: () => [
-        { id: 'claude-code', label: 'Claude Code', available: true },
-        { id: 'codex', label: 'Codex', available: true },
-        { id: 'unavailable-cli', label: 'Unavailable', available: false },
-      ],
-      requestAction: requestAction as typeof requestOpenArtifactsAction,
+      subscribeTurnStatus: () => () => {},
     })
-    vi.spyOn(harness, 'ensureSession').mockResolvedValue(true)
+    const lastChat = { chatId: 42, workspaceId: 5, chatTitle: 'Fix Deck', providerId: 'codex' }
+    await h.bindArtifact(artifactUrl('art_1'), { chatId: 42, panel: true })
+    expect(actions[0]).toMatchObject({ kind: 'wake', text: 'written last week', stale: true })
 
-    try {
-      // 1. wake.deliver
-      const wakeRes = await harness.handleDaemonCall('wake.deliver', {
-        session: 'operon-session-42',
-        text: 'Make the KPI cards larger',
-        artifact: 'open-artifacts://artifact/art_1',
-        artifactId: 'art_1',
-      })
-      expect(wakeRes).toEqual({ status: 'delivered' })
-      expect(received[0]).toEqual({
-        kind: 'wake',
-        chatId: 42,
-        workspaceId: 5,
-        chatTitle: 'Fix Deck',
-        providerId: 'codex',
-        text: 'Make the KPI cards larger',
-        artifact: 'open-artifacts://artifact/art_1',
-        artifactId: 'art_1',
-      })
+    answer = { ok: true, status: 'delivered' }
+    expect(
+      await h.handleDaemonCall('wake.deliver', { session: 'whichever', text: 'hi', artifact: artifactUrl('art_1') }),
+    ).toEqual({ status: 'delivered' })
+    expect(actions[1]).toEqual({ kind: 'wake', text: 'hi', artifactId: 'art_1', root: '/repo/app/doc', lastChat })
 
-      // 2. host.open
-      const openRes = await harness.handleDaemonCall('host.open', {
-        session: 'operon-session-42',
-        url: 'open-artifacts://artifact/art_1',
-        view_url: 'http://127.0.0.1:4800/a/art_1',
-        title: 'Sales Dashboard',
-      })
-      expect(openRes).toEqual({ opened: true })
-      expect(received[1]).toEqual({
-        kind: 'open',
-        chatId: 42,
-        workspaceId: 5,
-        chatTitle: 'Fix Deck',
-        providerId: 'codex',
-        artifactId: 'art_1',
-        url: 'open-artifacts://artifact/art_1',
-        viewUrl: 'http://127.0.0.1:4800/a/art_1',
-        title: 'Sales Dashboard',
-      })
+    // Sent before the artifact changed hands: upstream says when, in a line meant for agents.
+    await h.handleDaemonCall('wake.deliver', {
+      text: '[Open Artifacts] It is yours now. It was sent at 2020-01-01 10:00 UTC, 900 days ago: check it.\n\nold note',
+      artifactId: 'art_1',
+    })
+    expect(actions[2]).toMatchObject({ text: 'old note', stale: true })
 
-      // 3. session.models lists only available Operon providers
-      const modelsRes = await harness.handleDaemonCall('session.models', {})
-      expect(modelsRes).toEqual({
-        models: [
-          { id: 'claude-code', name: 'Claude Code' },
-          { id: 'codex', name: 'Codex' },
-        ],
-      })
-
-      // 4. session.start forwards chosen provider & artifact root and returns attached draft session
-      const startRes = await harness.handleDaemonCall('session.start', {
-        text: 'Build a revenue dashboard',
-        model: 'codex',
-        artifact: {
-          id: 'art_2',
-          url: 'open-artifacts://artifact/art_2',
-          root: '/repo/app/artifacts/art_2',
-        },
-      })
-      expect(startRes).toEqual({
-        started: true,
-        session: 'operon-draft-tab-new-1',
-        workspace: '/repo/app',
-      })
-      expect(received[2]).toEqual({
-        kind: 'start-session',
-        artifactId: 'art_2',
-        url: 'open-artifacts://artifact/art_2',
-        root: '/repo/app/artifacts/art_2',
-        prompt: 'Build a revenue dashboard',
-        providerId: 'codex',
-      })
-    } finally {
-      harness.close()
-    }
+    // A deleted chat is not a place to send anything.
+    h.noteToolCall(7, { url: artifactUrl('art_9') }).done()
+    await h.handleDaemonCall('wake.deliver', { text: 'hello', artifactId: 'art_9' })
+    expect(actions[3]).toEqual({ kind: 'wake', text: 'hello', artifactId: 'art_9' })
   })
 
-  it('starts empty data blank, skips empty/global binding, never steals owners, and promotes draft sessions', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'oa-builtin-bind-'))
-    await writeFile(join(dir, 'daemon.json'), JSON.stringify({ url: 'http://127.0.0.1:4812', token: 'tok' }))
+  it('keeps messages that arrive while no window is open', async () => {
+    daemon = await fakeDaemon(home)
+    const h = start()
+    answer = { ok: false, error: OPEN_ARTIFACTS_NO_WINDOW }
+    expect(await h.handleDaemonCall('wake.deliver', { text: 'hi', artifactId: 'art_1' })).toEqual({ status: 'drafted' })
+    answer = { ok: true }
+    h.windowConnected()
+    h.windowConnected()
+    await vi.waitFor(() => expect(actions).toHaveLength(2))
+    expect(actions[1]).toEqual({ kind: 'wake', text: 'hi', artifactId: 'art_1' })
+  })
 
-    const calls: Array<{ url: string; method: string; body?: unknown }> = []
-    const bootById: Record<string, { empty: boolean; type: string; owner: { key: string } | null }> = {
-      art_data1: { empty: true, type: 'data', owner: null },
-      art_design1: { empty: true, type: 'design', owner: null },
-      art_docs1: { empty: false, type: 'docs', owner: null },
-      art_owned1: { empty: false, type: 'docs', owner: { key: 'operon:operon-session-99' } },
-      art_draft1: { empty: false, type: 'data', owner: { key: 'operon:operon-draft-tab-1' } },
-      art_raced1: { empty: false, type: 'docs', owner: null },
-    }
-    const fakeFetch = vi.fn(async (input: URL | string, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.toString()
-      const method = init?.method ?? 'GET'
-      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-      calls.push({ url, method, body })
-      if (url.includes('/api/open-artifacts.artifacts.boot')) {
-        const id = new URL(url).searchParams.get('id') ?? ''
-        return { ok: true, status: 200, json: async () => bootById[id] }
-      }
-      if (url.includes('/api/open-artifacts.artifacts.blank')) {
-        return { ok: true, status: 200, json: async () => ({ id: body.id }) }
-      }
-      if (url.includes('/api/open-artifacts.artifacts.assign')) {
-        if (body.id === 'art_raced1') return { ok: false, status: 409, json: async () => ({}) }
-        return { ok: true, status: 200, json: async () => ({ artifact: { id: body.id } }) }
-      }
-      return { ok: false, status: 404, json: async () => ({}) }
-    }) as unknown as typeof fetch
+  it('opens an artifact beside the chat that made it, even when several chats are working', async () => {
+    const h = start()
+    const open = (id: string) => h.handleDaemonCall('host.open', { url: artifactUrl(id) })
+    const first = h.noteToolCall(1, { action: 'create' })
+    expect(await open('art_a')).toEqual({ opened: true })
+    expect(actions.at(-1)).toEqual({ kind: 'open', artifactId: 'art_a', lastChat: { chatId: 1 } })
 
-    const harness = new OpenArtifactsHarness({ env: { OPEN_ARTIFACTS_HOME: dir }, fetchImpl: fakeFetch })
-    vi.spyOn(harness, 'ensureSession').mockResolvedValue(true)
+    const second = h.noteToolCall(2, { action: 'create' })
+    expect(await open('art_b')).toEqual({ opened: true })
+    expect(actions).toHaveLength(1)
+    h.noteToolCall(3, { action: 'list' }).done({ text: artifactUrl('art_b') })
+    first.done({ text: 'failed' })
+    expect(actions).toHaveLength(1)
+    second.done({ content: [{ type: 'text', text: `Made ${artifactUrl('art_b')}` }] })
+    expect(actions.at(-1)).toEqual({ kind: 'open', artifactId: 'art_b', lastChat: { chatId: 2 } })
 
-    try {
-      // 1. Empty Data in a sidebar chat: blank first, then assign
-      calls.length = 0
-      expect(await harness.bindArtifact('open-artifacts://artifact/art_data1', 'operon-session-42')).toEqual({
-        bound: true,
-        session: 'operon-session-42',
-      })
-      expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
-        'GET /api/open-artifacts.artifacts.boot',
-        'POST /api/open-artifacts.artifacts.blank',
-        'POST /api/open-artifacts.artifacts.assign',
-      ])
+    await open('art_c')
+    expect(actions.at(-1)).toEqual({ kind: 'open', artifactId: 'art_c' })
+  })
 
-      // 2. Empty Design: never bind
-      calls.length = 0
-      expect(await harness.bindArtifact('open-artifacts://artifact/art_design1', 'operon-session-42')).toEqual({
-        bound: false,
-        reason: 'empty',
-      })
-      expect(calls).toHaveLength(1)
+  it('says it is working only while a chat with an artifact is', async () => {
+    daemon = await fakeDaemon(home)
+    daemon.artifacts.art_1 = { type: 'docs' }
+    const h = start()
+    await h.bindArtifact(artifactUrl('art_1'), { chatId: 1, panel: true })
+    const turn = (chatId: number, active: boolean) =>
+      h.handleChatTurnStatus({ chatId, active, turnId: null, startedAt: null })
+    turn(2, true)
+    turn(1, true)
+    turn(2, false)
+    turn(1, false)
+    await vi.waitFor(() =>
+      expect(daemon!.sent('session.status').map((params) => params.status)).toEqual(['running', 'idle']),
+    )
+  })
 
-      // 3. Non-empty unowned Docs: assign directly
-      calls.length = 0
-      expect(await harness.bindArtifact('open-artifacts://artifact/art_docs1', 'operon-session-42')).toEqual({
-        bound: true,
-        session: 'operon-session-42',
-      })
+  it('reads what is selected in open artifacts, with the words of a document’s blocks', async () => {
+    daemon = await fakeDaemon(home)
+    await mkdir(join(home, 'doc/tabs'), { recursive: true })
+    await writeFile(
+      join(home, 'doc/tabs/t1.json'),
+      JSON.stringify({ blocks: [{ id: 'b1', inline: [{ id: 'i', text: 'Hello ' }, { id: 'j', text: 'world' }] }] }),
+    )
+    daemon.artifacts.art_1 = { type: 'docs', title: 'Notes', root: home, empty: true }
+    const h = start()
+    expect(await h.bindArtifact(artifactUrl('art_1'), { panel: true })).toEqual({ bound: false, reason: 'empty' })
 
-      // 4. Owned by another chat: never steal
-      calls.length = 0
-      expect(await harness.bindArtifact('open-artifacts://artifact/art_owned1', 'operon-session-42')).toEqual({
-        bound: false,
-        reason: 'already_owned',
-      })
-      expect(calls).toHaveLength(1)
-
-      // 5. Global Apps page (no session): still blanks empty Data, never binds fake session
-      calls.length = 0
-      expect(await harness.bindArtifact('open-artifacts://artifact/art_data1', undefined)).toEqual({
-        bound: false,
-        reason: 'no_session',
-      })
-      expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
-        'GET /api/open-artifacts.artifacts.boot',
-        'POST /api/open-artifacts.artifacts.blank',
-      ])
-
-      // 6. Draft promotion moves ownership from our own draft session
-      calls.length = 0
-      expect(
-        await harness.bindArtifact('open-artifacts://artifact/art_draft1', 'operon-session-42', {
-          fromDraftSession: 'operon-draft-tab-1',
-        }),
-      ).toEqual({
-        bound: true,
-        session: 'operon-session-42',
-      })
-      expect(calls[1].body).toEqual({
-        id: 'art_draft1',
-        session: 'operon:operon-session-42',
-        move: true,
-      })
-
-      // 7. Draft promotion never steals another real session's artifact
-      calls.length = 0
-      expect(
-        await harness.bindArtifact('open-artifacts://artifact/art_owned1', 'operon-session-42', {
-          fromDraftSession: 'operon-draft-tab-1',
-        }),
-      ).toEqual({
-        bound: false,
-        reason: 'already_owned',
-      })
-      expect(calls).toHaveLength(1)
-
-      // 8. Concurrent 409 conflict reports already_owned cleanly
-      calls.length = 0
-      expect(await harness.bindArtifact('open-artifacts://artifact/art_raced1', 'operon-session-42')).toEqual({
-        bound: false,
-        reason: 'already_owned',
-      })
-    } finally {
-      harness.close()
-      await rm(dir, { recursive: true, force: true })
-    }
+    // Written in since: the next event connects it.
+    daemon.artifacts.art_1.empty = false
+    daemon.contexts[artifactUrl('art_1')] = { tab: 't1', selected: ['b1'], range: 'b1:0-5' }
+    daemon.emit({ type: 'view/context', id: 'art_1' })
+    daemon.emit({ type: 'view/context', id: 'art_unopened' })
+    await vi.waitFor(() => expect(views).toHaveLength(1))
+    expect(views[0]).toEqual({
+      url: artifactUrl('art_1'),
+      title: 'Notes',
+      type: 'docs',
+      root: home,
+      context: { tab: 't1', selected: ['b1'], range: 'b1:0-5' },
+      excerpt: 'Hello',
+    })
+    daemon.contexts[artifactUrl('art_1')] = { tab: 't1', selected: ['b1'] }
+    daemon.emit({ type: 'view/context', id: 'art_1' })
+    await vi.waitFor(() => expect(views[1]?.excerpt).toBe('Hello world'))
   })
 
   it('strips redundant localhost view_url from wake text', () => {
@@ -515,9 +576,7 @@ describe('openArtifactsHostRoutes & host-actions', () => {
     try {
       const promise = requestOpenArtifactsAction({
         kind: 'open',
-        chatId: 7,
         artifactId: 'art_1',
-        url: 'open-artifacts://artifact/art_1',
       })
       expect(seen).toHaveLength(1)
       expect(pendingOpenArtifactsActions()).toHaveLength(1)

@@ -6,7 +6,7 @@ import type { MachinePeerRow, MachinePeerStorageAdapter, MachinePeerWrite } from
 import { ReplayGuard, parseE2EETime } from './replay-guard.js'
 import { initMachinePeers, isTrustedPeer, listMachinePeers, mergePeerRecords, pinPairedPeer, revokePeer } from './machine-peers.js'
 import {
-  answerPairingClaim, decodePairingCode, encodePairingCode, machinePairingTestUtils, pairingAad, pairingCodeStatus,
+  answerPairingClaim, decodePairingCode, encodePairingCode, initMachinePairing, machinePairingTestUtils, pairingAad, pairingCodeStatus,
   pairingSecrets, pushPeerSync, receivePeerSync, startPairingCode,
 } from './machine-pairing.js'
 import { delegationRequest } from './delegation-transport.js'
@@ -99,6 +99,14 @@ describe('answering a pairing claim', () => {
     const hello = { nodeId: claimer, publicKey: bytesToBase64(claimerKey.publicKey), label: 'Laptop', challenge: 'c'.repeat(24) }
     return { pairingId, key, body: { pairingId, envelope: seal(utf8(JSON.stringify(hello)), key, pairingAad(pairingId, 'claim', sealedBy, shower)) } }
   }
+
+  it('tells pairing two machines from adding a server', () => {
+    const onPaired = vi.fn()
+    initMachinePairing({ onPaired })
+    answerPairingClaim(claimer, claimFor(startPairingCode().code).body)
+    answerPairingClaim(claimer, claimFor(startPairingCode({ forServer: true }).code).body)
+    expect(onPaired.mock.calls.map(([, addedServer]) => addedServer)).toEqual([false, true])
+  })
 
   it('pins the claimer and answers with this machine\'s key, bound to the claim', () => {
     const { code } = startPairingCode()

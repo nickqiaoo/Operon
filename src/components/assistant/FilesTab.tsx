@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
 import { AlertCircle, FolderOpen, Loader2 } from "lucide-react"
 import { FormattedMessage, useIntl, type IntlShape } from "react-intl"
-import { getFileIcon } from "@/components/FileIcon"
+import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
+import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { cn } from "@/lib/utils"
 import type { AssistantWorkspaceFile } from "./types"
 import { Empty, formatClock, isSameDay } from "./shared"
@@ -29,7 +30,7 @@ function formatSize(intl: IntlShape, bytes: number): string {
   return intl.formatNumber(kb / 1024, { style: "unit", unit: "megabyte", unitDisplay: "short", maximumFractionDigits: 1 })
 }
 
-/** Opens the assistant's outputs folder in Finder. Desktop only: `null` where there is no Finder to open. */
+/** Opens the assistant's outputs folder in Finder or its equivalent. Desktop only: `null` in a browser. */
 export function RevealFolderButton({ dir }: { dir: string }) {
   const openInIde = __APP_TARGET__ !== "web" ? window.electronAPI?.openInIde : undefined
   if (!openInIde) return null
@@ -41,7 +42,9 @@ export function RevealFolderButton({ dir }: { dir: string }) {
       className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
     >
       <FolderOpen className="h-3.5 w-3.5" />
-      <FormattedMessage id="assistant.files.reveal" defaultMessage="Show in Finder" />
+      {isMacPlatform()
+        ? <FormattedMessage id="assistant.files.reveal" defaultMessage="Show in Finder" />
+        : <FormattedMessage id="common.showInFolder" defaultMessage="Show in folder" />}
     </button>
   )
 }
@@ -122,7 +125,7 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
                   )}
                 >
                   <span className={cn("flex shrink-0 items-center justify-center", large ? "mt-0.5 size-6" : "mt-0.5 h-4 w-4")}>
-                    {getFileIcon(name, "h-full w-full")}
+                    <FileAppIcon name={name} className="h-full w-full" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className={cn("truncate text-foreground/90", large ? "text-[17px] font-semibold leading-snug" : "text-sm font-medium")}>

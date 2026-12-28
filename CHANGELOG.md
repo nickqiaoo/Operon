@@ -1,6 +1,59 @@
 # Changelog
 
-## [Unreleased]
+## [1.7.14] - 2026-12-28
+
+### Added
+
+- Code Review in the sidebar: read GitHub pull requests with their checks and discussion, comment on lines, submit a review and merge, and ask an agent to review one privately. It uses the GitHub CLI on your computer.
+- Pull request links now open in Code Review. Hold ⌘ or Ctrl to open them in the browser.
+- On a server without a window, `operon remote`, `operon node unpair` and `operon device list` / `remove` now cover what Settings › Remote does on a desktop.
+- Settings › Appearance now lets you change the background, text and accent colors and the contrast of any theme, and copy or import a theme as text.
+- The desktop app can use any installed font for the interface, and any installed monospaced font for code.
+- Opening an image in a chat now lets you step through every image of that conversation with the arrows, not only the ones on the same row.
+- The composer shows what is selected in an open artifact, such as a slide title or a paragraph, and clicking it shows exactly what will be sent.
+- Apps such as Canvas Workflows and draw.io now open in the browser version and on iPad, beside a chat or from the Apps page. Open Artifacts still needs the desktop app.
+
+### Changed
+
+- Undo and Rewind now list the files first, so you can choose which ones to take back. Files that may be from another chat start unchecked.
+- Whatever you ask or comment in an artifact now goes to the conversation beside it. From the Apps page it starts a new conversation with the artifact next to it.
+- Files a plugin can open, such as draw.io diagrams, show that plugin's icon, and now open in it from outside your repositories too.
+- draw.io files now save as you edit, without a title row or Save button above the canvas.
+- The GitHub Dark, Monokai Classic and Ayu Mirage sidebars are now slightly lighter than the page, like every other dark theme.
+- Markdown files opened from a chat reference with a line number now show the rendered document at that line instead of its source.
+- The file list and file previews on iPhone now scroll under the top bar and to the bottom edge of the screen instead of being cut off.
+- The Bots and Codex accounts lists on phones no longer have drag handles. Pin a bot from its "…" menu.
+- Account and settings on phones now lists every setting directly, and AI Providers opens one provider at a time.
+- Project, thread, schedule, webhook and dispatch forms on phones now slide up from the bottom.
+- A task on phones shows its status, priority and assignee under the title.
+- Pairing two machines with a code now lets your other machines open both right away. A machine where you turned access off stays closed, and adding a server does not open your computer to it.
+- "Let other machines use this one" is now "Access from your other machines" and says what it allows and when you don't need it.
+- Remote settings now sit under Machine, and say so when the selected machine has to be changed on that machine itself.
+- The Tailscale section lists only computers with a direct address or a route you set, and tells computers of the same name apart.
+- Every page on phones has the same title row and Back button, and buttons are easier to tap.
+- Updated the Computer Use engine (cua-driver) to 0.87.0. Agents can take a screenshot at a window's full resolution when something is too small to read.
+- Updated the iOS TestFlight build to 1.0.8 (176).
+
+### Fixed
+
+- When two chats work in the same folder, a reply's file list no longer counts files the other chat most likely changed.
+- A file open in an app, such as a draw.io diagram, no longer covers the other tabs when you switch to them.
+- Dragging the edge of the side panel no longer gets stuck when the pointer passes over an app.
+- Messages sent from an artifact no longer disappear after Open Artifacts restarts or starts later than Operon.
+- Sending all comments from an artifact now shows every one of them in the conversation, each with the place it is about, instead of only the first.
+- Stopping a reply while Antigravity, Grok, Kimi, Cursor or Copilot is still starting now really stops it, so your next message no longer fails with "turn is already in progress".
+- Diagrams and other plugin apps now appear in Antigravity conversations, including large ones.
+- A question from Antigravity no longer shows up twice in the conversation.
+- Computer Use on Windows and Linux now clicks, drags, scrolls and types reliably in apps behind your window, and gives your window back afterwards.
+- Settings stay usable on this computer while its Broker connection is down.
+- A plugin editor no longer shows an error or misses outside changes when its folder contains a socket.
+- Opening a deleted file that belongs to a plugin now says the file is missing instead of showing the plugin's home page.
+- Opening and closing the sidebar on iPad no longer stutters beside a long document, diff or conversation.
+- Run, edit, delete, stop and remove buttons that only appeared on hover can now be reached on touch screens.
+- Tapping a past run of a schedule on phones now opens its conversation.
+- Tapping a notification on phones now opens its conversation right away, and a conversation outside any repository no longer closes when the repository list refreshes.
+- A plugin with a single connection now has one switch instead of two that could disagree, and shows when it still needs you to sign in.
+- Opening and closing the sidebar no longer stutters when it lists Antigravity conversations.
 
 ## [1.7.13] - 2026-12-24
 

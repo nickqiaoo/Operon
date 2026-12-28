@@ -234,12 +234,45 @@ export interface TakeBackResult {
   conflicts: string[]
 }
 
+/** What taking one change out of the file on disk comes to. */
+interface Planned {
+  /** The file as it is now. */
+  found: OnDisk
+  /** The file without the change; null when others changed the same lines since. */
+  merged: { state: FileState | null } | null
+}
+
+/** Works out {@link takeBack} without writing anything. In the order given. */
+async function plan(cwd: string, changes: readonly FileChange[]): Promise<Planned[]> {
+  const found = await onDisk(cwd, changes.map((change) => change.path))
+  const planned: Planned[] = []
+  for (let from = 0; from < changes.length; from += MERGES_AT_ONCE) {
+    planned.push(...await Promise.all(changes.slice(from, from + MERGES_AT_ONCE).map(async (change, index) => {
+      const file = found[from + index]
+      return { found: file, merged: await merge(cwd, file.state, change.after, change.before) }
+    })))
+  }
+  return planned
+}
+
+/** For each change, whether it can be taken back: cleanly, only by overwriting others' edits, or it is already gone. */
+export async function canTakeBack(cwd: string, changes: readonly FileChange[]): Promise<Array<'clean' | 'conflict' | 'gone'>> {
+  const release = await repoMutex.acquire(gitdir(cwd))
+  try {
+    return (await plan(cwd, changes)).map(({ found, merged }) =>
+      !merged ? 'conflict' : sameState(found.state, merged.state) ? 'gone' : 'clean')
+  } finally {
+    release()
+  }
+}
+
 /**
  * Take changes out of the files on disk, keeping everything else in them.
  *
  * A file that still holds exactly what the change left goes back to `before`.
  * One edited since is merged, as `git revert` would. When the two touch the
- * same lines the file is left as it is and reported, unless `overwrite`.
+ * same lines the file is left as it is and reported, unless `overwrite` says
+ * so, for all files or for some.
  *
  * Git is asked about all files at once, so thousands take seconds; only a file
  * that needs merging costs processes of its own.
@@ -247,26 +280,22 @@ export interface TakeBackResult {
 export async function takeBack(
   cwd: string,
   changes: readonly FileChange[],
-  options: { overwrite?: boolean } = {},
+  options: { overwrite?: boolean | ReadonlySet<string> } = {},
 ): Promise<TakeBackResult> {
+  const { overwrite = false } = options
+  const mayOverwrite = (file: string): boolean => (typeof overwrite === 'boolean' ? overwrite : overwrite.has(file))
   const release = await repoMutex.acquire(gitdir(cwd))
   try {
     const conflicts: string[] = []
-    const found = await onDisk(cwd, changes.map((change) => change.path))
     const planned: Array<FileChange & { stamp: string }> = []
-    for (let from = 0; from < changes.length; from += MERGES_AT_ONCE) {
-      const batch = changes.slice(from, from + MERGES_AT_ONCE)
-      const merges = await Promise.all(batch.map((change, index) => merge(cwd, found[from + index].state, change.after, change.before)))
-      for (const [index, change] of batch.entries()) {
-        const { state: before, stamp } = found[from + index]
-        const merged = merges[index]
-        if (!merged && !options.overwrite) {
-          conflicts.push(change.path)
-          continue
-        }
-        const after = merged ? merged.state : change.before
-        if (!sameState(before, after)) planned.push({ path: change.path, before, after, stamp })
+    for (const [index, { found: { state: before, stamp }, merged }] of (await plan(cwd, changes)).entries()) {
+      const change = changes[index]
+      if (!merged && !mayOverwrite(change.path)) {
+        conflicts.push(change.path)
+        continue
       }
+      const after = merged ? merged.state : change.before
+      if (!sameState(before, after)) planned.push({ path: change.path, before, after, stamp })
     }
 
     // Deletions first: a file may go back to where a directory is now.

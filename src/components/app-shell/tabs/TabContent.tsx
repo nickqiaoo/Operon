@@ -43,6 +43,7 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
         <WorkspaceBrowserTab
           panelId={panelId}
           tabId={tab.tabId}
+          isActive={isActive}
           rootPath={tab.payload.rootPath}
           selectedPath={tab.payload.selectedPath}
           openPaths={tab.payload.openPaths}

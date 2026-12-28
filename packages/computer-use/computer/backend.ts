@@ -81,6 +81,9 @@ export interface ComputerUseBackend {
       includeTree?: boolean;
       /** Default false. */
       includeScreenshot?: boolean;
+      /** The screenshot at the window's own resolution, for detail that is lost
+       *  when a large window is shrunk. Default false. */
+      fullResolution?: boolean;
       /** Case-insensitive filter: matching actionable rows plus their ancestors.
        *  A Chrome window reports 1500+ nodes; this is how the model asks for the
        *  few it cares about instead of paying for all of them. */
@@ -163,25 +166,8 @@ export interface ComputerUseBackend {
     options?: RequestOptions,
   ): Promise<WindowFrame>;
 
-  /** A cropped, magnified capture of one window region. */
-  zoom(
-    args: { app: AppIdentifier; x1: number; y1: number; x2: number; y2: number },
-    options?: RequestOptions,
-  ): Promise<{ screenshot: { url?: string | null; mimeType?: string | null } | null }>;
-
   /** Force-terminate the app. The cooperative path (⌘Q) comes first. */
   killApp(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void>;
-
-  /** Check bounded predicates against the app's window, with a bounded wait. */
-  verifyState(
-    args: {
-      app: AppIdentifier;
-      expect: readonly unknown[];
-      timeoutMs?: number;
-      stableSamples?: number;
-    },
-    options?: RequestOptions,
-  ): Promise<VerifyStateResult>;
 
   // ---- Not scoped to an app ----
 
@@ -217,12 +203,6 @@ export interface ScreenSize {
 export interface ClipboardContents {
   types: string[];
   text?: string;
-}
-
-export interface VerifyStateResult {
-  /** `satisfied` / `unsatisfied` / `unknown` — unknown never implies success. */
-  status: string;
-  results?: unknown[];
 }
 
 /**

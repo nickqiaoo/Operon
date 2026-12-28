@@ -96,12 +96,14 @@ interface PendingCode {
   key: Uint8Array
   expiresAt: number
   failures: number
+  /** Shown to add a server (node-enrollment.ts), not to pair two machines. */
+  forServer: boolean
   peer?: MachinePeer
 }
 
 interface Hooks {
-  /** A machine was paired with this one by a code, on either side. */
-  onPaired?: (peer: MachinePeer) => void
+  /** A machine was paired with this one by a code, on either side. `addedServer`: it is a server this machine added. */
+  onPaired?: (peer: MachinePeer, addedServer: boolean) => void
 }
 
 let hooks: Hooks = {}
@@ -132,20 +134,20 @@ function parseHello(bytes: Uint8Array): (Omit<MachinePairHello, 'publicKey' | 'l
   return { nodeId: value.nodeId, publicKey, label: cleanLabel(value.label), challenge: value.challenge }
 }
 
-function paired(peer: MachinePeer): void {
-  try { hooks.onPaired?.(peer) } catch (error) { console.error('[machine-pairing] onPaired failed:', error) }
+function paired(peer: MachinePeer, addedServer = false): void {
+  try { hooks.onPaired?.(peer, addedServer) } catch (error) { console.error('[machine-pairing] onPaired failed:', error) }
   schedulePeerSync()
 }
 
 // ── The machine showing the code ────────────────────────────────────────────
 
 /** A new code, replacing any this machine was showing. */
-export function startPairingCode(): MachinePairingCode {
+export function startPairingCode({ forServer = false } = {}): MachinePairingCode {
   selfNodeId()
   const secret = crypto.randomBytes(SECRET_BYTES)
   const { pairingId, key } = pairingSecrets(secret)
   const expiresAt = Date.now() + CODE_TTL_MS
-  pending = { pairingId, key, expiresAt, failures: 0 }
+  pending = { pairingId, key, expiresAt, failures: 0, forServer }
   return { code: encodePairingCode(secret), expiresAt }
 }
 
@@ -184,7 +186,7 @@ export function answerPairingClaim(source: string, body: unknown): { status: 200
   const peer = pinPairedPeer({ nodeId: source, publicKey: hello.publicKey, label: hello.label })
   current.peer = peer
   const answer = seal(utf8(JSON.stringify(ownHello(hello.challenge))), current.key, pairingAad(current.pairingId, 'answer', source, self))
-  paired(peer)
+  paired(peer, current.forServer)
   return { status: 200, body: { envelope: answer } }
 }
 

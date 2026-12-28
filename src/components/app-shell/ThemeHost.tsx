@@ -10,8 +10,10 @@ export const ThemeHost = memo(function ThemeHost() {
   const theme = useThemeStore((state) => state.theme)
   const lightUITheme = useThemeStore((state) => state.lightUITheme)
   const darkUITheme = useThemeStore((state) => state.darkUITheme)
+  const lightCustom = useThemeStore((state) => state.lightCustom)
+  const darkCustom = useThemeStore((state) => state.darkCustom)
 
-  // Apply theme on mount and when theme or UI preset changes
+  // Apply theme on mount and when the theme, a UI preset or its custom colors change
   useEffect(() => {
     applyTheme(theme)
 
@@ -24,7 +26,7 @@ export const ThemeHost = memo(function ThemeHost() {
     }
     mediaQuery.addEventListener("change", handleChange)
     return () => mediaQuery.removeEventListener("change", handleChange)
-  }, [theme, lightUITheme, darkUITheme])
+  }, [theme, lightUITheme, darkUITheme, lightCustom, darkCustom])
 
   return <Toaster position="bottom-right" closeButton theme={theme} />
 })

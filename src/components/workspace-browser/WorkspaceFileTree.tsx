@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useIntl } from "react-intl"
 import { Loader2, Search, X } from "lucide-react"
 import {
@@ -105,6 +105,70 @@ function treeStyle(mode: string, touch = false): React.CSSProperties {
   } as React.CSSProperties
 }
 
+/** What floats over the list's top and bottom edges on a phone (CSS lengths). */
+interface ContentInset {
+  top: string
+  bottom: string
+}
+
+/**
+ * Keep `inset` free before the first row and after the last, inside the scroll
+ * range, so rows scroll under the bars floating there.
+ *
+ * Padding alone doesn't work: Pierre takes the range to be rows − viewport and,
+ * on every scroll event, writes a scrollTop beyond that back to it, so the list
+ * shakes at the bottom and its last rows can't be reached. So this scroller
+ * reports how far the rows have scrolled, leaving the padding out, which always
+ * stays within Pierre's range. The browser's own scrolling doesn't go through
+ * the property.
+ */
+function padScroller(scroller: HTMLElement, inset: ContentInset) {
+  scroller.style.paddingBlock = `${inset.top} ${inset.bottom}`
+  const native = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")
+  const padding = () => {
+    const style = getComputedStyle(scroller)
+    return { top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 }
+  }
+  Object.defineProperty(scroller, "scrollTop", {
+    configurable: true,
+    get: () => {
+      const { top, bottom } = padding()
+      const end = scroller.scrollHeight - scroller.clientHeight - top - bottom
+      return Math.max(0, Math.min(native?.get?.call(scroller) - top, end))
+    },
+    set: (value: number) => native?.set?.call(scroller, value > 0 ? value + padding().top : 0),
+  })
+  return () => {
+    scroller.style.paddingBlock = ""
+    Reflect.deleteProperty(scroller, "scrollTop")
+  }
+}
+
+/** Pierre's tree in the app's theme; the directory tree and the search results share it. */
+function ThemedTree({ model, touch, contentInset }: {
+  model: FileTree
+  touch: boolean
+  contentInset?: ContentInset
+}) {
+  const mode = useResolvedMode()
+  const top = contentInset?.top
+  const bottom = contentInset?.bottom
+  // Pierre fills its shadow root one render after its host mounts. Holding our
+  // own node in state puts the effect below in that same render, after Pierre's.
+  const [mounted, setMounted] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (mounted == null || top == null || bottom == null) return
+    const scroller = model.getFileTreeContainer()?.shadowRoot
+      ?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")
+    return scroller ? padScroller(scroller, { top, bottom }) : undefined
+  }, [mounted, model, top, bottom])
+  return (
+    <div ref={setMounted} className="h-full">
+      <PierreFileTree model={model} style={treeStyle(mode, touch)} />
+    </div>
+  )
+}
+
 export interface WorkspaceFileTreeHandle {
   refresh: () => void
 }
@@ -125,14 +189,8 @@ interface WorkspaceFileTreeProps {
   gitStatus?: readonly GitStatusEntry[] | null
   /** Added / removed lines per changed file (tree path), shown at the end of its row. */
   lineStats?: ReadonlyMap<string, LineStat> | null
-  /**
-   * Shrinks the tree's viewport from the bottom, for a bar floating over the
-   * page (the iOS tab bar on mobile). Any CSS length. Must shorten the scroll
-   * element itself: Pierre clamps scrollTop to rows × rowHeight − viewport, so
-   * padding inside the scroll element is fought back on every scroll event
-   * (jitter at the bottom, last rows stuck under the bar).
-   */
-  bottomInset?: string
+  /** Rows scroll under these edges and only start and end clear of them. */
+  contentInset?: ContentInset
   /** On iOS the navigation bar owns the filter and the rows are touch targets. */
   navigationSearch?: boolean
   className?: string
@@ -152,7 +210,7 @@ export function WorkspaceFileTree({
   apiRef,
   gitStatus,
   lineStats,
-  bottomInset,
+  contentInset,
   navigationSearch = false,
   className,
 }: WorkspaceFileTreeProps) {
@@ -221,7 +279,7 @@ export function WorkspaceFileTree({
         apiRef={treeRef}
         gitStatus={gitStatus}
         lineStats={lineStats}
-        className="h-full"
+        contentInset={contentInset}
       />
     )
 
@@ -231,14 +289,9 @@ export function WorkspaceFileTree({
       <div className="relative min-h-0 flex-1">
         {/* Hidden, not unmounted, while a filter is up: clearing it brings the
             tree back with the folders that were open. */}
-        <div
-          className={cn("absolute inset-x-0 top-0", searching && "invisible")}
-          style={{ bottom: bottomInset ?? 0 }}
-        >
-          {tree}
-        </div>
+        <div className={cn("absolute inset-0", searching && "invisible")}>{tree}</div>
         {searching && (
-          <div className="absolute inset-x-0 top-0" style={{ bottom: bottomInset ?? 0 }}>
+          <div className="absolute inset-0">
             <SearchResults
               touch={navigationSearch}
               rootPath={rootPath}
@@ -247,6 +300,7 @@ export function WorkspaceFileTree({
               onSelectFile={onSelectFile}
               gitStatus={gitStatus}
               lineStats={lineStats}
+              contentInset={contentInset}
             />
           </div>
         )}
@@ -311,6 +365,7 @@ function SearchResults({
   onSelectFile,
   gitStatus,
   lineStats,
+  contentInset,
 }: {
   touch: boolean
   rootPath: string
@@ -319,6 +374,7 @@ function SearchResults({
   onSelectFile: (absolutePath: string) => void
   gitStatus?: readonly GitStatusEntry[] | null
   lineStats?: ReadonlyMap<string, LineStat> | null
+  contentInset?: ContentInset
 }) {
   const api = useChatApi()
   const nodeId = useChatNodeId()
@@ -339,14 +395,14 @@ function SearchResults({
   const files = results.data
   if (results.isError) {
     return (
-      <SearchStatus>
+      <SearchStatus top={contentInset?.top}>
         <FormattedSearchStatus kind="failed" />
       </SearchStatus>
     )
   }
   if (files == null) {
     return (
-      <SearchStatus>
+      <SearchStatus top={contentInset?.top}>
         <Loader2 className="h-3.5 w-3.5 animate-spin" />
         <FormattedSearchStatus kind="searching" />
       </SearchStatus>
@@ -354,7 +410,7 @@ function SearchResults({
   }
   if (files.length === 0) {
     return (
-      <SearchStatus>
+      <SearchStatus top={contentInset?.top}>
         <FormattedSearchStatus kind={results.isFetching ? "searching" : "empty"} />
       </SearchStatus>
     )
@@ -370,12 +426,17 @@ function SearchResults({
       onSelectFile={onSelectFile}
       gitStatus={gitStatus}
       lineStats={lineStats}
+      contentInset={contentInset}
     />
   )
 }
 
-function SearchStatus({ children }: { children: React.ReactNode }) {
-  return <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">{children}</div>
+function SearchStatus({ top, children }: { top?: string; children: React.ReactNode }) {
+  return (
+    <div style={{ paddingTop: top }}>
+      <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">{children}</div>
+    </div>
+  )
 }
 
 function FormattedSearchStatus({ kind }: { kind: "searching" | "empty" | "failed" }) {
@@ -399,6 +460,7 @@ function ResultsTree({
   onSelectFile,
   gitStatus,
   lineStats,
+  contentInset,
 }: {
   touch: boolean
   rootPath: string
@@ -407,6 +469,7 @@ function ResultsTree({
   onSelectFile: (absolutePath: string) => void
   gitStatus?: readonly GitStatusEntry[] | null
   lineStats?: ReadonlyMap<string, LineStat> | null
+  contentInset?: ContentInset
 }) {
   const renderLineStats = useLineStatRenderer(lineStats)
   const selectedTreePath =
@@ -427,7 +490,6 @@ function ResultsTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
-  const mode = useResolvedMode()
   const { model } = useFileTree(fileTreeOptions)
 
   useEffect(() => {
@@ -450,7 +512,7 @@ function ResultsTree({
     onSelectFileRef.current(toAbsolutePath(rootPath, treePath))
   }, [selectedPaths, rootPath, model, keepSelection])
 
-  return <PierreFileTree model={model} style={treeStyle(mode, touch)} className="h-full" />
+  return <ThemedTree model={model} touch={touch} contentInset={contentInset} />
 }
 
 interface TreeInnerProps {
@@ -463,7 +525,7 @@ interface TreeInnerProps {
   apiRef?: React.MutableRefObject<WorkspaceFileTreeHandle | null>
   gitStatus?: readonly GitStatusEntry[] | null
   lineStats?: ReadonlyMap<string, LineStat> | null
-  className?: string
+  contentInset?: ContentInset
 }
 
 /** A directory listing as a Pierre child page: every folder in it is still unloaded. */
@@ -522,7 +584,7 @@ function TreeInner({
   apiRef,
   gitStatus,
   lineStats,
-  className,
+  contentInset,
 }: TreeInnerProps) {
   const intl = useIntl()
   const renderLineStats = useLineStatRenderer(lineStats)
@@ -595,7 +657,6 @@ function TreeInner({
     []
   )
 
-  const mode = useResolvedMode()
   const { model } = useFileTree(fileTreeOptions)
   modelRef.current = model
 
@@ -718,11 +779,5 @@ function TreeInner({
     onSelectFileRef.current(absolutePath)
   }, [selectedPaths, rootPath, model, keepSelection])
 
-  return (
-    <PierreFileTree
-      model={model}
-      style={treeStyle(mode, touch)}
-      className={className}
-    />
-  )
+  return <ThemedTree model={model} touch={touch} contentInset={contentInset} />
 }

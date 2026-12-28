@@ -6,12 +6,12 @@ import {
 import { AppFileWatches } from '../services/mcp-apps/file-watch.js'
 import { streamSSE } from 'hono/streaming'
 import { readAppFile, statAppFile, watchPath, writeAppFile } from '../services/mcp-apps/files.js'
-import { isAbsolute, resolve, win32 } from 'node:path'
+import { dirname, isAbsolute, resolve, win32 } from 'node:path'
 import type { ProjectStorageAdapter } from '../storage/interface.js'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { AppRequestError, appInfo, callAppAction, readApp, callApp } from '../services/mcp-apps/host.js'
-import { answerAppCall, pendingAppCalls, subscribeAppCalls } from '../services/mcp-apps/app-calls.js'
+import { answerAppCall, claimAppCall, pendingAppCalls, subscribeAppCalls } from '../services/mcp-apps/app-calls.js'
 import type { AppCallFrame } from '../../../shared/mcp-apps.js'
 import { ensurePluginsLoaded, pluginLinkId, pluginManager } from '../services/operon-runtime/plugins.js'
 import { hasMcpTokens } from '../services/operon-runtime/mcp-oauth.js'
@@ -42,13 +42,14 @@ async function appTarget(id: string, chatId?: number) {
 }
 const fileLocation = z
   .object({
-    workspaceId: z.number().int().positive(),
+    workspaceId: z.number().int().positive().optional(),
     path: z
       .string()
       .min(1)
-      .refine((p) => !/^[a-z]:/i.test(p) && !isAbsolute(p) && !win32.isAbsolute(p) && !p.split(/[\\/]/).includes('..')),
+      .refine((p) => !p.split(/[\\/]/).includes('..')),
   })
   .strict()
+const relativePath = (p: string) => !/^[a-z]:/i.test(p) && !isAbsolute(p) && !win32.isAbsolute(p)
 const watchKey = z.object({ connectionId: z.string().uuid(), watchId: z.string().uuid() }).strict()
 const appCallOutcome = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(true), data: z.record(z.string(), z.unknown()) }).strict(),
@@ -56,6 +57,17 @@ const appCallOutcome = z.discriminatedUnion('ok', [
 ])
 export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'>) {
   const router = new Hono()
+  /** A path inside the named workspace, or the absolute path of a file in none, held to its own folder. */
+  function locate({ workspaceId, path }: z.infer<typeof fileLocation>) {
+    if (workspaceId === undefined) {
+      if (!isAbsolute(path)) throw new AppRequestError(400, 'Expected an absolute path')
+      return { root: dirname(path), path }
+    }
+    if (!relativePath(path)) throw new AppRequestError(400, 'Expected a path inside the workspace')
+    const root = storage.getWorkspace(workspaceId)?.worktreePath
+    if (!root) throw new AppRequestError(404, 'Unknown workspace')
+    return { root, path: resolve(root, path) }
+  }
   router.onError((error, c) => {
     if (error instanceof AppRequestError) return c.json({ error: error.message }, error.status)
     return c.json({ error: 'The plugin server could not complete the request.' }, 502)
@@ -78,6 +90,9 @@ export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'
         off()
       }
     }),
+  )
+  router.post('/app-calls/:id/claim', (c) =>
+    claimAppCall(c.req.param('id')) ? c.json({ ok: true }) : c.json({ error: 'Another window has this call' }, 409),
   )
   router.post('/app-calls/:id', async (c) => {
     const body = appCallOutcome.safeParse(await c.req.json().catch(() => null))
@@ -118,9 +133,8 @@ export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'
     const request = fileLocation.extend(watchKey.shape).safeParse(await c.req.json().catch(() => null))
     if (!request.success) return c.json({ error: 'Invalid file subscription' }, 400)
     const { workspaceId, path, connectionId, watchId } = request.data
-    const root = storage.getWorkspace(workspaceId)?.worktreePath
-    if (!root) return c.json({ error: 'Unknown workspace' }, 404)
-    const file = await watchPath(root, resolve(root, path)).catch(() => null)
+    const location = locate({ workspaceId, path })
+    const file = await watchPath(location.root, location.path).catch(() => null)
     if (!file) return c.json({ error: 'Expected a workspace file in an existing directory' }, 400)
     if (!(await watches.subscribe(connectionId, watchId, file, path)))
       return c.json({ error: 'Invalid connection or duplicate watch' }, 409)
@@ -133,7 +147,7 @@ export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'
     return c.json({ ok: true })
   })
   // Only the authenticated shell supplies filesystem paths. The iframe bridge binds its
-  // opaque URI to the selected workspace file and rejects any other URI.
+  // opaque URI to the selected file and rejects any other URI.
   router.post('/workspace-file/:action', async (c) => {
     const schema = fileLocation
       .extend({
@@ -145,10 +159,8 @@ export function mcpAppRoutes(storage: Pick<ProjectStorageAdapter, 'getWorkspace'
       .strict()
     const parsed = schema.safeParse(await c.req.json().catch(() => null))
     if (!parsed.success) return c.json({ error: 'Invalid file request' }, 400)
-    const { workspaceId, text, blob, ifMatch, representation } = parsed.data
-    const root = storage.getWorkspace(workspaceId)?.worktreePath
-    if (!root) return c.json({ error: 'Unknown workspace' }, 404)
-    const path = resolve(root, parsed.data.path)
+    const { text, blob, ifMatch, representation } = parsed.data
+    const { root, path } = locate(parsed.data)
     if (c.req.param('action') === 'stat') return c.json(await statAppFile(root, path))
     if (c.req.param('action') === 'read') return c.json(await readAppFile(root, path, representation))
     if (c.req.param('action') !== 'write' || (text === undefined) === (blob === undefined))

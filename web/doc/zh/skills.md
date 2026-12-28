@@ -14,7 +14,7 @@
 
 ### 浏览与安装
 
-1. 打开 **Settings > Skills**。
+1. 打开 **Plugins > Skills**。
 2. 选择 **Global** 或当前项目范围。
 3. 浏览已安装和可用技能、按名称搜索，或加载 GitHub 来源（默认 `vercel-labs/agent-skills`）。
 4. 打开技能阅读内容，有相应操作时可用 **Install** 或 **Update**。新开对话以使用更新后的指令。
@@ -40,4 +40,4 @@ description: "A brief description of what this skill does"
 Detailed instructions for the AI go here...
 ```
 
-共享全局技能可放在 `~/.agents/skills/my-skill/SKILL.md`，项目技能可放在项目的 `.agents/skills/my-skill/SKILL.md`。在设置中查看 Agent 标记，确认它们是否发现了技能。
+共享全局技能可放在 `~/.agents/skills/my-skill/SKILL.md`，项目技能可放在项目的 `.agents/skills/my-skill/SKILL.md`。在 Skills 页查看 Agent 标记，确认它们是否发现了技能。

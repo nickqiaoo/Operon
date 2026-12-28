@@ -7,7 +7,7 @@ import { copyImageToClipboard } from "@/lib/copy-image";
 import { useIsMobileShell } from "@/hooks/useIsMobile";
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, ImageIcon, Loader2Icon, MaximizeIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { toast } from "sonner";
 
 type View = { scale: number; x: number; y: number };
@@ -44,7 +44,14 @@ type Gesture =
  * One image of a set: where it is, and how to step to its neighbours. A missing
  * handler means there is nothing that way (first / last image).
  */
-export type ImageViewerNav = { index: number; count: number; onPrev?: () => void; onNext?: () => void };
+export type ImageViewerNav = {
+  /** Names the image shown, for a set that can change while it is open. Its index by default. */
+  id?: string;
+  index: number;
+  count: number;
+  onPrev?: () => void;
+  onNext?: () => void;
+};
 
 type ImageViewerProps = {
   /** null while the image's URL is still resolving, or when it is gone (`unavailable`). */
@@ -53,9 +60,17 @@ type ImageViewerProps = {
   /** The file is gone since: say so instead of loading forever. */
   unavailable?: boolean;
   nav?: ImageViewerNav;
+  /** Where the focus goes on closing, for a dialog opened without a trigger. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
-function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }: ImageViewerProps & { mobile: boolean }) {
+type KeyHandler = (event: ReactKeyboardEvent<HTMLDivElement>) => void;
+
+function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, keys }: ImageViewerProps & {
+  mobile: boolean;
+  /** Receives the viewer's shortcuts, for the dialog around it to call. */
+  keys: Ref<KeyHandler>;
+}) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -401,7 +416,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
     </div>
   );
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown: KeyHandler = (event) => {
     if (ready && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
       event.preventDefault();
       void copyImage();
@@ -413,6 +428,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
     else if (event.key === "0") { event.preventDefault(); fit(); }
     else if (event.key === "1") { event.preventDefault(); actualSize(); }
   };
+  useImperativeHandle(keys, () => onKeyDown);
 
   if (mobile) {
     const chromeButton = cn(
@@ -420,7 +436,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
       !showChrome && "pointer-events-none opacity-0 disabled:opacity-0",
     );
     return (
-      <div className="relative h-full" onKeyDown={onKeyDown}>
+      <div className="relative h-full">
         <div aria-hidden className="absolute inset-0 bg-background" style={{ opacity: 1 - dismissProgress }} />
         <DialogTitle className="sr-only">{filename || "Image preview"}</DialogTitle>
         {canvas}
@@ -449,7 +465,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile }:
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
+    <div className="flex h-full min-h-0 flex-col">
       <header className="flex shrink-0 items-center gap-3 border-b border-border/40 px-4 py-3 sm:px-5">
         <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted/70 text-muted-foreground">
           <ImageIcon className="size-4" />
@@ -521,6 +537,7 @@ function NavButton({ side, onClick }: { side: "prev" | "next"; onClick?: () => v
  */
 export function ImageViewer(props: ImageViewerProps) {
   const mobile = useIsMobileShell();
+  const keys = useRef<KeyHandler>(null);
   // Callers mount this only while open. In the packaged apps the native composer, tab bar,
   // scroll button and (for the phone's full-screen layout) top bar sit above the web view,
   // so they must step aside.
@@ -537,7 +554,10 @@ export function ImageViewer(props: ImageViewerProps) {
       // Phone: the viewer paints its own backdrop, which fades while dragging down to close.
       overlayClassName={mobile ? "bg-transparent" : "bg-background/65 backdrop-blur-md"}
       showCloseButton={false}
+      onCloseAutoFocus={props.onCloseAutoFocus}
+      // On the dialog, which is what has the focus when it opens.
       onKeyDown={(event) => {
+        keys.current?.(event);
         const { nav } = props;
         if (!nav || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const step = event.key === "ArrowLeft" ? nav.onPrev : event.key === "ArrowRight" ? nav.onNext : undefined;
@@ -547,7 +567,7 @@ export function ImageViewer(props: ImageViewerProps) {
       }}
     >
       {/* A fresh viewer per image, so zoom, pan and the loaded size start over. */}
-      <ImageViewerContent key={`${props.nav?.index ?? 0}:${props.src ?? ""}`} {...props} mobile={mobile} />
+      <ImageViewerContent key={`${props.nav?.id ?? props.nav?.index ?? 0}:${props.src ?? ""}`} {...props} mobile={mobile} keys={keys} />
     </DialogContent>
   );
 }

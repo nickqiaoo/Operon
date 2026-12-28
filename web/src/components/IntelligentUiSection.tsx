@@ -51,7 +51,7 @@ export function IntelligentUiSection() {
   const example = t.examples[selected]
 
   return (
-    <Section id="intelligent-ui">
+    <Section id="intelligent-ui" tone="sidebar">
       <Reveal>
         <Split
           copy={

@@ -10,7 +10,7 @@
 
 A self-contained module that gives a model a persistent `operon_cua_repl` JavaScript
 session, a privileged `globalThis.nodeRepl` surface, and the `cua` API, which drives
-the `cua-driver` daemon to control macOS applications and `packages/browser-use` to
+the `cua-driver` daemon to control desktop applications and `packages/browser-use` to
 control browsers.
 
 > **On the engine.** This package used to ship its own Swift engine
@@ -46,9 +46,9 @@ and the documentation text are ours.
   point and not an element, because cua-driver presses elements without a keyboard.
 - **Pasting into an app uses the clipboard**, because an app reads no other. Plain text
   the user had copied is put back afterwards; anything else is replaced only after asking.
-- **Extras**, beyond the common API: `app.invokeMenu`, `setWindowFrame`, `zoom`,
-  `verifyState`, `bringToFront`, `kill`, the `query` option of `getAXState`, and
-  `cua.computer` for what is not about one app.
+- **Extras**, beyond the common API: `app.invokeMenu`, `setWindowFrame`,
+  `bringToFront`, `kill`, the `query` option of `getAXState`, the `fullResolution`
+  option of `getScreenshot`, and `cua.computer` for what is not about one app.
 - **Tabs** are the SDK's own (`packages/browser-use`) with `getAXState`,
   `getScreenshot`, `getAXStateAndScreenshot` and the same input methods an app has,
   forwarded to `tab.ax`. An MCP App's tab has no `tab.ax` and is operated through
@@ -113,6 +113,60 @@ surfaced.
 
 Do not hand-write expectations. Run the sky-wire-oracle suite and let it record the traffic
 afresh.
+
+## Windows and Linux
+
+The driver has the same tools everywhere, but these things differ. How an action
+reaches a window is in `computer/cua/platforms/`, one file for each system;
+`CuaDriverBackend` has the rest, and asks no questions about the platform:
+
+- **Input behind other windows.** Many apps take none: a Chromium window drops
+  typing, keys, scrolling and clicks at a point unless it is in front, and most
+  desktop apps are one. The driver refuses such an action before sending anything
+  and recommends `delivery_mode: "foreground"`. `fromBehind` then sends
+  it once more that way: the window comes to the front for the action and the
+  user's window comes back. Not when part of the input may have arrived
+  (`effect: "unverifiable"`), nor when the app runs with more rights than the
+  driver (`background_uipi_blocked`), and never on macOS. A click on an element
+  goes through accessibility and works in the background. So does `setValue`,
+  except on Linux in a field that has no way to write to it, as in Chromium.
+- **Covered windows on Windows.** A Chromium window drops scrolling at a point where
+  another window is on top, without a word from the driver. When other windows hide
+  all of it, the driver refuses to scroll or to set a value (`background_occluded`).
+  `windows.ts` brings the window to the front, acts, and gives the user's window
+  back. It does so by way of the user's window: a window that was clicked while all
+  covered still takes itself for hidden the first time it is in front. And it waits
+  a moment before giving the window back, because the driver only posts the input:
+  a page that is covered again before it got to it drops scrolling.
+  `delivery_mode: "foreground"` alone will not do: with it the driver scrolls
+  whatever window is at that place.
+- **Double clicks, right clicks and drags on Windows** always go with
+  `delivery_mode: "foreground"`. From behind, the driver does them with a simulated
+  pen or finger. After the pen a Chromium window loses every click sent to it from
+  behind, and the drags do not always arrive (seen with 0.87.0).
+- **A click can bring its app to the front on Windows.** The system prevents that only
+  while the user has used the keyboard or mouse in the last minutes. Nothing is done
+  about it: taking the front away again would close a menu the click opened.
+- **Arguments.** Some exist only in the macOS driver (`post_action_wait`,
+  `screenshot_format`), and the others refuse a call that has one they do not
+  know. Check a new argument against all three.
+- **Two faults of the Linux driver** that `linux.ts` works around. It
+  takes the end of a slow drag for the user's own mouse and keeps the window in
+  front, so a drag is sent in 2 ms steps. And `setValue` in Chromium can, rarely,
+  lose the first letters, so a value that reads back without them is written once
+  more.
+- **Key names.** Each driver has its own, and the Windows one presses the first
+  letter of a name it does not know. `keys.ts` spells every key per platform and
+  refuses the rest.
+- **What the model is told.** `documentation.ts` and `adapters/tool.ts` name the
+  shortcuts and habits of the platform the session runs on.
+
+`npm run test:computer-use:e2e` checks all of this in real windows, on Linux and
+Windows only, and CI runs it on both. On Linux it needs an X display, a window
+manager and a session bus: see `build-desktop.yml`.
+
+`UserInputMonitor` is macOS only, so elsewhere an action does not wait for the
+user to stop using an app.
 
 ## Background control on macOS
 
@@ -188,33 +242,21 @@ OPERON_RUN_COMPUTER_USE_ELECTRON_SMOKE=1 \
   npx vitest run packages/computer-use/desktop-electron.e2e.test.ts
 ```
 
-### Controlled end-to-end tests, with no access to real application data
+### Input into real windows, on Windows and Linux
 
-There are separate fixtures for AppKit and for Electron. The tests call the
-public `computer.*` API from the same persistent `operon_cua_repl` a model uses, through
-approval, app policy, the wire, and the Swift accessibility and input engine, and
-verify the outcome against the fixture's own state file. They open no real
-applications and read no user data. The Electron fixture is copied to a temporary
-bundle id at runtime, so it cannot connect to a development build by mistake.
+`desktop-input.e2e.test.ts` starts two windows of a small Electron app
+(`fixtures/electron`): one to operate, and one that stands for the window the user
+is in. It clicks, types, presses keys and pastes into the first through the public
+`computer.*` API and the real driver, and reads what arrived, and where, from the
+files both windows write. The user's window has to have the focus again after every
+action and must not have received any of it.
+
+It takes over the desktop, so it only runs when asked to. CI runs it on both
+platforms after packaging:
 
 ```bash
-npm run test:computer-use:e2e
+OPERON_RUN_COMPUTER_USE_FIXTURE_E2E=1 npm run test:computer-use:e2e
 ```
-
-The suite also asserts the controlled target never became frontmost. All ten
-public `computer.*` capabilities have real passing background cases on both the
-AppKit and Chromium fixtures, with no `it.fails` gaps.
-
-Five cases were once recorded as known gaps and are all resolved:
-
-- Background scroll and Chromium background `press_key`: our own CPS
-  notification tap was active, which made events posted with `CGEventPostToPid`
-  lose their in-window position. Making it passive fixed both.
-- Native AppKit background `press_key`, and `type_text` after a click: a
-  background click does not change AppKit's firstResponder, so focus has to be
-  written through accessibility first.
-- `type_text` after `set_value`: not a defect. `type_text` appends, and the test
-  asserted the wrong thing.
 
 ### Screenshots
 

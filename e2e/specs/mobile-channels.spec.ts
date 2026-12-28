@@ -56,7 +56,7 @@ test('phone opens Board from Focus, remembers Channels and returns one layer per
   await button('More options').click()
   await button('Details').click()
   await button('discuss').click()
-  await expect(page.getByRole('heading', { name: 'discuss' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '#discuss' })).toBeVisible()
   await button('Reply').tap()
   await expect(page.getByPlaceholder('Reply in thread...')).toBeVisible()
   await swipe()
@@ -68,11 +68,13 @@ test('phone opens Board from Focus, remembers Channels and returns one layer per
 })
 
 async function mountPhone(page: Page) {
-  // Mount the phone shell using the fake server's standard React and Query providers.
-  await page.route('**/src/Root.tsx*', route => route.fulfill({
-    contentType: 'application/javascript',
-    body: 'export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"',
-  }))
+  // Mount the phone shell using the fake server's standard React and Query providers. The build
+  // is still the desktop one, so tell the shared pages they are on a phone too.
+  const js = (body: string) => ({ contentType: 'application/javascript', body })
+  await page.route('**/src/Root.tsx*', route => route.fulfill(
+    js('export { MobileApp as default } from "/src/components/mobile/MobileApp.tsx"')))
+  await page.route('**/src/hooks/useIsMobile.ts*', route => route.fulfill(
+    js('export const useIsMobile = () => true; export const useIsMobileShell = () => true')))
   await page.reload()
 }
 
@@ -102,10 +104,10 @@ test('phone returns from a linked board task to the original channel', async ({ 
   await reviews.click()
   await page.getByRole('button', { name: /Verify board/ }).click()
   await expect(page.getByRole('heading', { name: 'Verify board' })).toBeVisible()
-  await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(page.getByRole('button', { name: 'New Task' })).toBeVisible()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'reviews' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '#reviews' })).toBeVisible()
 })
 
 test('phone confirms who runs a task before it is dispatched, and opens its conversation', async ({ page }, testInfo) => {
@@ -117,8 +119,13 @@ test('phone confirms who runs a task before it is dispatched, and opens its conv
   await mountPhone(page)
   await page.getByRole('button', { name: 'Board', exact: true }).click()
   await page.getByText('Round prices', { exact: true }).click()
+  // Its properties show under the title, and any of them opens the sheet that changes them.
+  await expect(page.getByRole('button', { name: 'Priority: No priority' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Assignee: Unassigned' })).toBeVisible()
+  await page.getByRole('button', { name: /^Status: / }).click()
   await page.getByTestId('task-dispatch').click()
   const dialog = page.getByTestId('dispatch-task-dialog')
+  await expect(dialog).toHaveAttribute('data-slot', 'mobile-sheet-content')
   await expect(dialog.getByRole('combobox', { name: 'Works in' })).toContainText('main')
   await page.screenshot({ path: testInfo.outputPath('1-form.png'), animations: 'disabled' })
   await dialog.getByTestId('dispatch-task-submit').click()
@@ -153,4 +160,46 @@ test('phone writes a new task and picks its properties from pills', async ({ pag
   await expect(page.getByRole('heading', { name: 'Round prices' })).toBeVisible()
   const { tasks } = await (await page.request.get(api + '/tasks')).json()
   expect(tasks).toMatchObject([{ title: 'Round prices', priority: 3, workspaceMode: 'shared' }])
+})
+
+test('phone forms of a project and a bot slide up from the bottom', async ({ page }) => {
+  fakeOnly()
+  const { projects } = await (await page.request.get(api + '/projects?include=workspaces')).json()
+  await post(page, '/logical-projects', {
+    logicalProjectId: crypto.randomUUID(), name: 'Apollo', providerId: 'fake', model: 'fake-1', instructions: '',
+    repositories: [{ nodeId: 'local', kind: 'repository', id: projects[0].id }],
+  })
+  await post(page, '/agents', { name: 'Bee', provider: 'fake', model: 'fake-1', instructions: '' })
+  await page.evaluate(() => localStorage.setItem('operon.chat.last-provider:v1', 'fake'))
+  await mountPhone(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const sheet = page.locator('[data-slot="mobile-sheet-content"]')
+
+  await button('Projects').click()
+  await page.getByText('Apollo').first().click()
+  await page.getByRole('button', { name: /new thread/i }).first().click()
+  const thread = page.getByTestId('new-thread-dialog')
+  await expect(thread).toHaveAttribute('data-slot', 'mobile-sheet-content')
+  // Opening it must not raise the keyboard over the form.
+  await expect(thread.getByRole('textbox')).not.toBeFocused()
+  await thread.getByRole('textbox').fill('Check release notes')
+  await thread.getByTestId('new-thread-submit').click()
+  await expect(page.getByRole('heading', { name: 'Check release notes' })).toBeVisible()
+  await button('Create task').click()
+  await expect(sheet.getByRole('textbox', { name: 'Task title' })).toHaveValue('Check release notes')
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  await expect(sheet).toHaveCount(0)
+
+  await page.reload()
+  await button('Bots').click()
+  await page.getByRole('button', { name: /^Bee Fake/ }).click()
+  await button('More options').click()
+  await button('Schedules').click()
+  await button('New scheduled task').click()
+  await sheet.getByRole('textbox', { name: 'Task name' }).fill('Triage')
+  await sheet.getByRole('textbox', { name: 'What should this bot do?' }).fill('Summarise')
+  await sheet.getByRole('button', { name: 'Save' }).click()
+  await expect(sheet).toHaveCount(0)
+  await page.getByRole('button', { name: /^Triage 09:00/ }).click()
+  await expect(sheet.getByRole('heading', { name: 'Edit scheduled task' })).toBeVisible()
 })

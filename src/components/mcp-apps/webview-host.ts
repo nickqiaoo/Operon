@@ -1,12 +1,5 @@
 import type { WebviewTag } from 'electron'
-import { Z_FULL_PAGE, Z_HOST_SURFACE } from '@/lib/z-index'
-
-export interface McpWebviewBounds {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+import { AppSurface } from './app-surface'
 
 export interface McpWebviewMeta {
   owner?: string
@@ -84,27 +77,17 @@ function ensureControlBridge(): void {
 }
 
 /**
- * Body-level fixed overlay hosting an isolated MCP App `<webview>`.
- *
- * Keeping the `<webview>` outside the React tree prevents Electron from
- * destroying and reloading its guest `WebContents` during fullscreen toggles
- * or panel layout transitions, and lets CDP capture frames even when the tab
- * is parked in the background.
+ * An isolated MCP App `<webview>`. Being an {@link AppSurface}, it is never moved in the DOM, so
+ * Electron keeps its guest `WebContents` through fullscreen toggles and panel layout transitions,
+ * and CDP can capture frames even when the tab is parked in the background.
  */
-export class ManagedMcpWebview {
+export class ManagedMcpWebview extends AppSurface {
   readonly instanceId: string
-  readonly container: HTMLDivElement
   readonly webview: WebviewTag
 
   private exposeToCdp: boolean
   private cdpListenersAttached = false
   private readonly meta: McpWebviewMeta
-  private disposed = false
-  private bounds: McpWebviewBounds = { x: 0, y: 0, width: 0, height: 0 }
-  private visible = true
-  private ready = false
-  private errored = false
-  private fullscreen = false
   private browserUseActive = false
   private captureSurface: { width: number; height: number } | null = null
 
@@ -120,41 +103,14 @@ export class ManagedMcpWebview {
 
   constructor(options: ManagedMcpWebviewOptions) {
     ensureControlBridge()
-    this.instanceId = options.instanceId
-    this.exposeToCdp = options.exposeToCdp
-    this.meta = options.meta
-
-    const container = document.createElement('div')
-    container.dataset.mcpAppHost = options.instanceId
-    Object.assign(container.style, {
-      position: 'fixed',
-      left: '0px',
-      top: '0px',
-      width: '0px',
-      height: '0px',
-      zIndex: String(Z_HOST_SURFACE),
-      visibility: 'hidden',
-      opacity: '0',
-      pointerEvents: 'none',
-      overflow: 'hidden',
-    })
-
     const webview = document.createElement('webview') as WebviewTag
     webview.setAttribute('partition', options.partition)
     webview.setAttribute('src', options.hostUrl)
-    Object.assign(webview.style, {
-      width: '100%',
-      height: '100%',
-      display: 'flex',
-      border: '0',
-      colorScheme: options.colorScheme,
-    })
-
-    container.appendChild(webview)
-    document.body.appendChild(container)
-
-    this.container = container
+    super(options.instanceId, webview, options.colorScheme)
     this.webview = webview
+    this.instanceId = options.instanceId
+    this.exposeToCdp = options.exposeToCdp
+    this.meta = options.meta
 
     if (this.exposeToCdp) {
       this.attachCdpListeners()
@@ -186,35 +142,6 @@ export class ManagedMcpWebview {
     }
   }
 
-  setBounds(bounds: McpWebviewBounds): void {
-    this.bounds = bounds
-    this.applyLayout()
-  }
-
-  setVisible(visible: boolean): void {
-    this.visible = visible
-    this.applyLayout()
-  }
-
-  setReady(ready: boolean): void {
-    this.ready = ready
-    this.applyLayout()
-  }
-
-  setErrored(errored: boolean): void {
-    this.errored = errored
-    this.applyLayout()
-  }
-
-  setFullscreen(fullscreen: boolean): void {
-    this.fullscreen = fullscreen
-    this.applyLayout()
-  }
-
-  setColorScheme(colorScheme: 'light' | 'dark'): void {
-    this.webview.style.colorScheme = colorScheme
-  }
-
   setCaptureSurface(size: { width: number; height: number } | null): void {
     this.captureSurface = size
     this.applyLayout()
@@ -225,71 +152,49 @@ export class ManagedMcpWebview {
     this.applyLayout()
   }
 
-  private applyLayout(): void {
-    if (this.disposed) return
-
-    if (this.captureSurface) {
-      Object.assign(this.container.style, {
-        left: '0px',
-        top: '0px',
-        width: `${this.captureSurface.width}px`,
-        height: `${this.captureSurface.height}px`,
-        zIndex: '0',
-        visibility: 'visible',
-        opacity: '0.01',
-        pointerEvents: 'none',
-      })
-      return
-    }
-
-    const hasArea = this.bounds.width > 0 && this.bounds.height > 0
-    if (this.visible && hasArea && !this.errored) {
-      Object.assign(this.container.style, {
-        left: `${Math.round(this.bounds.x)}px`,
-        top: `${Math.round(this.bounds.y)}px`,
-        width: `${Math.round(this.bounds.width)}px`,
-        height: `${Math.round(this.bounds.height)}px`,
-        zIndex: String(this.fullscreen ? Z_FULL_PAGE + 2 : Z_HOST_SURFACE),
-        visibility: 'visible',
-        // While starting, keep the webview laid out at its real size under the loading cover.
-        opacity: this.ready ? '1' : '0',
-        pointerEvents: this.ready ? 'auto' : 'none',
-      })
-      return
-    }
-
-    if (this.browserUseActive && !this.errored) {
-      const width = Math.max(Math.round(this.bounds.width), 800)
-      const height = Math.max(Math.round(this.bounds.height), 600)
-      Object.assign(this.container.style, {
-        left: '0px',
-        top: '0px',
-        width: `${width}px`,
-        height: `${height}px`,
-        zIndex: '0',
-        visibility: 'visible',
-        opacity: '0.01',
-        pointerEvents: 'none',
-      })
-      return
-    }
-
-    Object.assign(this.container.style, {
-      visibility: 'hidden',
-      opacity: '0',
+  protected override overrideLayout() {
+    if (!this.captureSurface) return
+    return {
+      left: '0px',
+      top: '0px',
+      width: `${this.captureSurface.width}px`,
+      height: `${this.captureSurface.height}px`,
+      zIndex: '0',
+      visibility: 'visible',
+      opacity: '0.01',
       pointerEvents: 'none',
-    })
+    }
   }
 
-  dispose(): void {
+  protected override backgroundLayout() {
+    if (!this.browserUseActive || this.errored) return
+    return {
+      left: '0px',
+      top: '0px',
+      width: `${Math.max(Math.round(this.bounds.width), 800)}px`,
+      height: `${Math.max(Math.round(this.bounds.height), 600)}px`,
+      zIndex: '0',
+      visibility: 'visible',
+      opacity: '0.01',
+      pointerEvents: 'none',
+    }
+  }
+
+  override retire(): void {
+    this.setCdpOwner(undefined)
+    this.captureSurface = null
+    this.browserUseActive = false
+    super.retire()
+  }
+
+  override dispose(): void {
     if (this.disposed) return
-    this.disposed = true
-    liveHosts.delete(this.instanceId)
+    if (liveHosts.get(this.instanceId) === this) liveHosts.delete(this.instanceId)
     if (this.cdpListenersAttached) {
       this.webview.removeEventListener('did-attach', this.handleAttachOrReady)
       this.webview.removeEventListener('dom-ready', this.handleAttachOrReady)
       void window.electronAPI?.mcpApp?.unregisterTab(this.instanceId)
     }
-    this.container.remove()
+    super.dispose()
   }
 }

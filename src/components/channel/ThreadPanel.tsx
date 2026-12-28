@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { ArrowLeft, Loader2, UserMinus, X } from 'lucide-react'
+import { Loader2, UserMinus, X } from 'lucide-react'
 import { AgentAvatar, UserAvatar } from '@/components/icons/AgentAvatar'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/format'
@@ -16,6 +16,7 @@ import { PendingImageStrip } from '@/components/task/task-attachments'
 import { useChannelComposer } from './useChannelComposer'
 import { ChannelImages } from './ChannelImages'
 import type { ChannelAttachment, ChannelMessage, ChannelThread, Agent } from '@/types/channel'
+import { MobilePageHeader } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { hasNativeComposer } from '@/lib/native-composer'
 import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
@@ -103,16 +104,13 @@ export function ThreadPanel({
     <div className="flex flex-col h-full bg-background md:border-l md:border-border/50 dark:md:border-border/35">
       {/* Header — fixed h-10, matching the channel header on the left so both
           bottom borders land on the same line regardless of their contents. */}
-      {!floatingHeaderOffset && <div className="flex h-10 items-center justify-between gap-2 px-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
-        {/* Phone: a page you go back from, like every other one pushed over a list. */}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={intl.formatMessage({ id: 'common.back', defaultMessage: 'Back' })}
-          className="-ml-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground md:hidden"
-        >
-          <ArrowLeft className="h-[18px] w-[18px]" />
-        </button>
+      {/* Phone: a page you go back from, like every other one pushed over a list. */}
+      {!floatingHeaderOffset && isMobile && <MobilePageHeader
+        title={<FormattedMessage id="channel.thread.title" defaultMessage="Thread" />}
+        subtitle={channelName && '#' + channelName}
+        onBack={onClose}
+      >{threadInfo}</MobilePageHeader>}
+      {!floatingHeaderOffset && !isMobile && <div className="flex h-10 items-center justify-between gap-2 px-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
         <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
           <span className="text-sm font-semibold text-foreground shrink-0">
             <FormattedMessage id="channel.thread.title" defaultMessage="Thread" />
@@ -129,7 +127,7 @@ export function ThreadPanel({
           onClick={onClose}
           title={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
           aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
-          className="-mr-1.5 hidden size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground md:flex"
+          className="-mr-1.5 flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
         >
           <X className="h-4 w-4" />
         </button>
@@ -267,7 +265,7 @@ function ThreadMembers({ thread, members }: { thread: ChannelThread; members: Ag
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="group/members flex h-7 shrink-0 items-center rounded-lg px-1.5 transition-colors hover:bg-secondary-hover"
+          className="group/members flex h-7 shrink-0 items-center rounded-lg px-1.5 transition-colors hover:bg-secondary-hover phone:h-11 phone:min-w-11 phone:justify-center"
           title={intl.formatMessage({ id: 'channel.thread.members', defaultMessage: 'Thread members' })}
           aria-label={intl.formatMessage({ id: 'channel.thread.members', defaultMessage: 'Thread members' })}
         >

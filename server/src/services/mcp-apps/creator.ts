@@ -33,6 +33,9 @@ type Preview = {
   base?: string
 }
 const versions = (id: string) => join(OPERON_DATA_DIR, 'created-apps', id)
+/** The saved source of an installed version. The data folder itself may be behind a link; nothing below it may. */
+const savedSource = async (id: string, revision: string) =>
+  readSource(join(await realpath(OPERON_DATA_DIR), 'created-apps', id, revision, 'source'), id)
 const keyOf = (draft: Draft) => draft.chatId + ':' + draft.id
 const previews = new Map<string, Preview>()
 const busy = new Set<string>()
@@ -106,7 +109,7 @@ export async function startDraft(draft: Draft, { name, description }: z.infer<ty
   const installed = await createdApp(pluginId)
   let files: Source['files']
   if (installed) {
-    files = (await readSource(join(versions(id), installed.revision, 'source'), id)).files
+    files = (await savedSource(id, installed.revision)).files
   } else {
     if (pluginManager.get(pluginId)) throw Error('Another plugin already uses this id. Choose another id.')
     if (!name) throw Error('No draft or installed app found. Check the id or provide a name to create a new app.')
@@ -306,7 +309,7 @@ export function restoreCreatedApp(id: string, revision: string) {
     if (!current?.previous || current.revision !== revision) throw Error('No previous version available.')
     const root = join(versions(id), current.previous)
     // Reconstruct the trusted launch settings instead of executing an editable package config.
-    const source = await readSource(join(root, 'source'), id)
+    const source = await savedSource(id, current.previous)
     const metadata = await revisionInfo(root)
     if (source.hash !== metadata.hash) throw Error('Saved version changed.')
     const restored = join(versions(id), randomUUID())

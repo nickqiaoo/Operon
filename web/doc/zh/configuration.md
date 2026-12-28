@@ -6,7 +6,7 @@
 
 ## Operon 自己的配置
 
-**Settings > Operon** 编辑的是 `~/.operon/config.toml`。它控制三件事：
+**Settings > Agents > Operon** 编辑的是 `~/.operon/config.toml`。它控制三件事：
 
 | 配置项 | 作用 |
 | --- | --- |
@@ -31,5 +31,6 @@
 | **OpenCode** | `~/.config/opencode` | `opencode.json`、`AGENTS.md` |
 | **Kimi Code** | `~/.kimi` | `config.toml` |
 | **Grok** | `~/.grok` | `config.toml` |
+| **Qoder** | `~/.qoder` | `settings.json` |
 
 其中的 markdown 文件（`CLAUDE.md`、`instructions.md`、`AGENTS.md`）是全局自定义指令——它们对该 CLI 运行的每一个项目都生效，因此不适合放任何项目专属的内容。

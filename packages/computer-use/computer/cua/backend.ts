@@ -29,24 +29,18 @@ import type {
   RequestOptions,
   ScreenSize,
   SkyDiscoveredApp,
-  VerifyStateResult,
   WindowFrame,
 } from "../backend.ts";
 import { ServerErrorCode, SkyComputerUseError, SkyComputerUseTransportError, type NativePipeConnection } from "../wire.ts";
 import type { UserInput } from "../../ipc.ts";
 import { CuaDaemonTransport, type CuaToolResult } from "./daemon.ts";
 import { parseKey, parseModifiers } from "./keys.ts";
+import { cuaPlatform } from "./platforms/index.ts";
+import { pickWindow, type CuaApp, type CuaPlatform, type CuaWindow } from "./platforms/platform.ts";
 import { diffTrees } from "./tree-diff.ts";
 
 /** How long a resolved (app -> pid, window) mapping is trusted. */
 const RESOLUTION_TTL_MS = 1_500;
-
-/**
- * Actions return as soon as their input is delivered; the wait for the UI to
- * react belongs to the read that follows, and is paid once however many actions
- * came before it. The driver's own wait is up to 300 ms per action.
- */
-const NO_ACTION_WAIT = { post_action_wait: "none" };
 
 /** A read this long after the last action is trusted as it is. */
 const SETTLE_MS = 350;
@@ -70,44 +64,6 @@ const USER_IDLE_MS = 3_000;
 /** Escape stops an agent that used the app within this time before. Later than
  *  that the user is most likely closing something of their own. */
 const ESCAPE_REACH_MS = 60_000;
-
-/** Ordinary windows, and the modal panels (alerts, open and save dialogs) an app
- *  puts above them. Menus, tooltips and palettes are on other layers. */
-const WINDOW_LAYERS = new Set([0, 8]);
-
-/** The window an action should address: frontmost of the ordinary, on-screen
- *  ones, falling back to any window when none is on screen. `z_index` grows
- *  toward the front, and is null when the driver cannot tell the stacking. The
- *  indicator macOS attaches to an app being captured is never a target. */
-function pickWindow(windows: CuaWindow[]): CuaWindow | undefined {
-  const own = windows.filter((w) => w.kind !== "window_sharing_indicator");
-  const onScreen = own.filter((w) => w.is_on_screen && WINDOW_LAYERS.has(w.layer ?? 0));
-  const pool = onScreen.length > 0 ? onScreen : own;
-  return [...pool].sort((a, b) => (b.z_index ?? -1) - (a.z_index ?? -1))[0];
-}
-
-interface CuaApp {
-  bundle_id?: string;
-  name?: string;
-  launch_path?: string;
-  active?: boolean;
-  last_used?: string;
-  kind?: string;
-  /** False for an installed-but-not-running app, whose `pid` is then 0. */
-  running?: boolean;
-  pid?: number;
-}
-
-interface CuaWindow {
-  app_name?: string;
-  pid: number;
-  window_id: number;
-  title?: string;
-  is_on_screen?: boolean;
-  layer?: number;
-  z_index?: number | null;
-  kind?: string;
-}
 
 interface CuaElement {
   element_index?: number;
@@ -163,10 +119,14 @@ export interface CuaDriverBackendOptions {
   userInput?: (pid: number) => Promise<UserInput>;
   /** The chat turn this call belongs to. Stopping with Escape lasts for one. */
   turnId?: () => string | undefined;
+  /** The platform the driver runs on; this process's own by default. */
+  platform?: NodeJS.Platform;
 }
 
 export class CuaDriverBackend implements ComputerUseBackend {
   private readonly options: CuaDriverBackendOptions;
+  /** How actions reach a window on the system the driver runs on. */
+  private readonly platform: CuaPlatform;
   private transport: CuaDaemonTransport | undefined;
   private connecting: Promise<CuaDaemonTransport> | undefined;
   private readonly resolutions = new Map<string, Resolved>();
@@ -181,6 +141,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
 
   constructor(options: CuaDriverBackendOptions) {
     this.options = options;
+    this.platform = cuaPlatform(options.platform ?? process.platform);
   }
 
   // ------------------------------- transport -------------------------------
@@ -223,7 +184,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       try {
         return await t.call(name, args, timeoutMs);
       } catch (error) {
-        if (error instanceof SkyComputerUseError) error.message = translateDriverMessage(error.message);
+        if (error instanceof SkyComputerUseError) error.message = translateDriverMessage(error.message, error.details);
         throw error;
       }
     });
@@ -235,12 +196,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     const result = await this.call("list_apps", {});
     const apps = result.structuredContent?.apps;
     if (!Array.isArray(apps)) return [];
-    // Loose Windows executables and Linux processes without a desktop
-    // entry have no installed identity. Allow session approval by PID only.
-    return (apps as CuaApp[]).map(app =>
-      process.platform !== "darwin" && !app.bundle_id && app.pid
-        ? { ...app, bundle_id: `process:${app.pid}:${app.name ?? ""}` }
-        : app);
+    return (apps as CuaApp[]).map((app) => this.platform.identify(app));
   }
 
   private static matchesQuery(app: CuaApp, query: string): boolean {
@@ -454,7 +410,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
   ): Promise<CuaToolResult> {
     if (typeof args.pid === "number") await this.makeWay(app, args.pid, name);
     try {
-      return await this.call(name, args, options);
+      return await this.platform.deliver((tool, sent) => this.call(tool, sent, options), name, args);
     } finally {
       // Also after a failure: a refused click can still have opened a menu.
       this.acted(app);
@@ -574,7 +530,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
   /** One read of a window. `tree` and `screenshot` choose what it captures. */
   private async readWindow(
     target: { pid: number; windowId: number },
-    want: { tree: boolean; screenshot: boolean; query?: string; maxElements?: number; maxDepth?: number },
+    want: { tree: boolean; screenshot: boolean; fullResolution?: boolean; query?: string; maxElements?: number; maxDepth?: number },
     options?: RequestOptions,
   ): Promise<TreeRead> {
     const request: Record<string, unknown> = {
@@ -582,7 +538,9 @@ export class CuaDriverBackend implements ComputerUseBackend {
       window_id: target.windowId,
       include_screenshot: want.screenshot,
     };
-    if (want.screenshot) request.screenshot_format = "jpeg";
+    if (want.screenshot) Object.assign(request, this.platform.screenshotArgs);
+    // By default the driver shrinks a large window to what a model sees anyway.
+    if (want.screenshot && want.fullResolution) request.max_image_dimension = 0;
     if (want.tree) {
       // `both` because the markdown does not say which rows are selected, and
       // `verbose` because the report of refused input routes is dropped without it.
@@ -659,6 +617,8 @@ export class CuaDriverBackend implements ComputerUseBackend {
       includeTree?: boolean;
       /** Default false. */
       includeScreenshot?: boolean;
+      /** The screenshot at the window's own resolution. */
+      fullResolution?: boolean;
       query?: string;
       maxElements?: number;
       maxDepth?: number;
@@ -690,6 +650,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
   ): Promise<MacWindowAppState> {
     const includeTree = args.includeTree !== false;
     const includeScreenshot = args.includeScreenshot === true;
+    const picture = { tree: false, screenshot: true, fullResolution: args.fullResolution === true };
     const resolved = await this.resolve(args.app);
     const { pid, windowId } = resolved;
     const app = { bundleIdentifier: resolved.bundleId, pid };
@@ -700,7 +661,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     if (!includeTree) {
       const acted = this.lastActionAt.get(args.app);
       if (acted != null && Date.now() - acted < SETTLE_MS) await delay(SETTLE_MS - (Date.now() - acted));
-      const shot = await this.readWindow({ pid, windowId }, { tree: false, screenshot: true }, options);
+      const shot = await this.readWindow({ pid, windowId }, picture, options);
       // The screenshot's coordinates belong to this window; a tree of another
       // one stops being what element indexes refer to.
       this.observations.set(args.app, { ...(sameWindow ?? { pid, windowId }), readAt: shot.readAt });
@@ -721,7 +682,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
       filtered ? undefined : sameWindow?.tree,
     );
     const screenshot = includeScreenshot
-      ? (await this.readWindow({ pid, windowId }, { tree: false, screenshot: true }, options)).screenshot
+      ? (await this.readWindow({ pid, windowId }, picture, options)).screenshot
       : null;
     const change = filtered || args.disableDiff === true || sameWindow?.tree == null
       ? undefined
@@ -795,7 +756,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     const button = normalizeButton(args.mouseButton);
     // Only a window in front sees a held modifier, so the driver brings it there
     // for the click and puts the user's app back.
-    const held = args.key == null ? {} : { modifier: parseModifiers(args.key), delivery_mode: "foreground" };
+    const held = args.key == null ? {} : { modifier: parseModifiers(args.key, this.platform.name), delivery_mode: "foreground" };
     if (!Number.isInteger(count) || count < 1 || count > 3) {
       throw refusal("click", "clickCount must be 1, 2 or 3.", args);
     }
@@ -803,17 +764,14 @@ export class CuaDriverBackend implements ComputerUseBackend {
       const target = this.elementTarget(args.app, args.elementIndex);
       // The driver presses an element through accessibility, which has no
       // keyboard: it accepts a modifier there and drops it without a word.
-      if (args.key == null && count === 1) {
-        await this.act(args.app, "click", { ...target, button, ...NO_ACTION_WAIT }, options);
-      } else if (args.key == null && count === 2 && button === "left") {
-        await this.act(args.app, "double_click", { ...target, ...NO_ACTION_WAIT }, options);
-      } else {
+      if (args.key != null || count > (button === "left" ? 2 : 1)) {
         throw refusal(
           "click",
           `Clicking an element${count === 1 ? "" : ` ${count} times`}${button === "left" ? "" : ` with the ${button} button`}${args.key == null ? "" : ` with ${args.key} held`} is not available. Take a screenshot and click a point instead.`,
           args,
         );
       }
+      await this.act(args.app, "click", { ...target, button, count }, options);
       return;
     }
     if (args.x == null || args.y == null) {
@@ -822,7 +780,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     await this.act(
       args.app,
       "click",
-      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...held, ...NO_ACTION_WAIT },
+      { ...(await this.windowTarget(args.app)), x: args.x, y: args.y, count, button, ...held },
       options,
     );
   }
@@ -843,8 +801,10 @@ export class CuaDriverBackend implements ComputerUseBackend {
       await this.bringToFront({ app: args.app }, options);
       return;
     }
+    const how = this.platform.elementAction(args.action);
+    if ("refusal" in how) throw refusal("performSecondaryAction", how.refusal, args);
     try {
-      await this.act(args.app, "click", { ...target, action: args.action, ...NO_ACTION_WAIT }, options);
+      await this.act(args.app, "click", { ...target, ...how.click }, options);
     } catch (error) {
       if (!(error instanceof Error) || !/unknown action/iu.test(error.message)) throw error;
       throw refusal(
@@ -856,14 +816,13 @@ export class CuaDriverBackend implements ComputerUseBackend {
   }
 
   async pressKey(args: { app: AppIdentifier; key: string }, options?: RequestOptions): Promise<void> {
-    const { modifiers, key } = parseKey(args.key);
-    // A chord goes through `hotkey`, which also runs a menu item's shortcut
-    // while the app is in the background.
-    if (modifiers.length > 0) {
-      await this.actInFront(args.app, "hotkey", { keys: [...modifiers, key], ...NO_ACTION_WAIT }, options);
-    } else {
-      await this.actInFront(args.app, "press_key", { key, ...NO_ACTION_WAIT }, options);
-    }
+    const { modifiers, key } = parseKey(args.key, this.platform.name);
+    await this.actInFront(
+      args.app,
+      "press_key",
+      { key, ...(modifiers.length > 0 ? { modifiers } : {}) },
+      options,
+    );
   }
 
   async typeText(
@@ -872,10 +831,10 @@ export class CuaDriverBackend implements ComputerUseBackend {
   ): Promise<void> {
     if (args.elementIndex != null) {
       const target = this.elementTarget(args.app, args.elementIndex);
-      await this.act(args.app, "type_text", { ...target, text: args.text, ...NO_ACTION_WAIT }, options);
+      await this.act(args.app, "type_text", { ...target, text: args.text }, options);
       return;
     }
-    await this.actInFront(args.app, "type_text", { text: args.text, ...NO_ACTION_WAIT }, options);
+    await this.actInFront(args.app, "type_text", { text: args.text }, options);
   }
 
   async scroll(
@@ -890,7 +849,6 @@ export class CuaDriverBackend implements ComputerUseBackend {
       direction: normalizeDirection(args.direction),
       by: "page",
       amount: args.pages ?? 1,
-      ...NO_ACTION_WAIT,
     };
     if (args.elementIndex == null && args.x != null && args.y != null) {
       payload.x = args.x;
@@ -906,7 +864,7 @@ export class CuaDriverBackend implements ComputerUseBackend {
     await this.act(
       args.app,
       "set_value",
-      { ...this.elementTarget(args.app, args.elementIndex), value: args.value, ...NO_ACTION_WAIT },
+      { ...this.elementTarget(args.app, args.elementIndex), value: args.value },
       options,
     );
   }
@@ -921,7 +879,6 @@ export class CuaDriverBackend implements ComputerUseBackend {
       {
         ...(await this.windowTarget(args.app)),
         from_x: args.fromX, from_y: args.fromY, to_x: args.toX, to_y: args.toY,
-        ...NO_ACTION_WAIT,
       },
       options,
     );
@@ -964,18 +921,6 @@ export class CuaDriverBackend implements ComputerUseBackend {
     };
   }
 
-  async zoom(
-    args: { app: AppIdentifier; x1: number; y1: number; x2: number; y2: number },
-    options?: RequestOptions,
-  ): Promise<{ screenshot: { url?: string | null; mimeType?: string | null } | null }> {
-    const result = await this.call(
-      "zoom",
-      { ...(await this.windowTarget(args.app)), x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2 },
-      options,
-    );
-    return { screenshot: screenshotUrl(result) };
-  }
-
   async killApp(args: { app: AppIdentifier }, options?: RequestOptions): Promise<void> {
     const resolved = await this.resolve(args.app);
     await this.makeWay(args.app, resolved.pid, "killApp");
@@ -985,36 +930,8 @@ export class CuaDriverBackend implements ComputerUseBackend {
     this.observations.delete(args.app);
   }
 
-  async verifyState(
-    args: {
-      app: AppIdentifier;
-      expect: readonly unknown[];
-      timeoutMs?: number;
-      stableSamples?: number;
-    },
-    options?: RequestOptions,
-  ): Promise<VerifyStateResult> {
-    if (args.expect.length === 0 || args.expect.length > 8) {
-      throw refusal("verifyState", "verifyState takes one to eight predicates, combined with AND.", args);
-    }
-    const payload: Record<string, unknown> = {
-      ...(await this.windowTarget(args.app)),
-      expect: [...args.expect],
-      include_screenshot: false,
-    };
-    if (args.timeoutMs != null) payload.timeout_ms = args.timeoutMs;
-    if (args.stableSamples != null) payload.stable_samples = args.stableSamples;
-    const result = await this.call("verify_state", payload, options);
-    const structured = result.structuredContent ?? {};
-    return {
-      // `unknown` is the honest default: absence of evidence is never success.
-      status: typeof structured.status === "string" ? structured.status : "unknown",
-      results: Array.isArray(structured.results) ? structured.results : undefined,
-    };
-  }
-
   async getScreenSize(options?: RequestOptions): Promise<ScreenSize> {
-    const structured = (await this.call("get_screen_size", {}, options)).structuredContent ?? {};
+    const structured = (await this.call("get_desktop_state", { metadata_only: "display" }, options)).structuredContent ?? {};
     return {
       width: numberOr(structured.width, 0),
       height: numberOr(structured.height, 0),
@@ -1099,12 +1016,18 @@ function isMissingWindow(error: unknown): boolean {
  * `get_window_state`, to send an `element_token`, to pass `delivery_mode`. None
  * of those exist here, and a model told to use them goes looking for them.
  */
-export function translateDriverMessage(message: string): string {
+export function translateDriverMessage(message: string, details?: Record<string, unknown>): string {
   if (/element_token.*(?:stale|out of range|unknown)|stale.*element_token/iu.test(message)) {
     return "That element is not in the latest state of the app. Call getAXState() and use an index from what it returns.";
   }
   if (/No screenshot (?:frame|of window)/iu.test(message)) {
     return "Points are in pixels of the latest screenshot of this window, and there is none. Call getScreenshot() first.";
+  }
+  if (details?.code === "background_uipi_blocked" && details.effect === "refused") {
+    return "This app runs as administrator, and Windows lets no input from here reach it. Nothing was done; ask the user to do this step.";
+  }
+  if (details?.code === "wm_chord_unavailable") {
+    return `${String(details.chord)} belongs to the desktop, not to the app, so it was not pressed. Shortcuts of an app mostly use ctrl here, for example ctrl+c.`;
   }
   return message
     .split("\n")

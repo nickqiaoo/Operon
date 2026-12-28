@@ -2,6 +2,7 @@ import { createContext, useContext, type MouseEvent, type ReactNode } from "reac
 import { GithubIcon } from "@/components/icons/GithubIcon";
 import { githubLinkKey, type GithubLinkRef } from "@/lib/github-links";
 import { openExternalUrl } from "@/lib/open-external";
+import { openPull } from "@/lib/open-pull";
 import { cn } from "@/lib/utils";
 
 /**
@@ -32,7 +33,8 @@ export function GithubLinkChip({ link }: { link: GithubLinkRef }) {
   const open = (e: MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    openExternalUrl(link.url);
+    if (e.metaKey || e.ctrlKey) openExternalUrl(link.url);
+    else openPull(link.url);
   };
   return (
     <button

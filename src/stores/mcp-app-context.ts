@@ -17,24 +17,64 @@ export type ContextGroup = {
   text: string
   hidden: boolean
   thumbnail?: string
+  /** What the group is about, when the app keeps that up to date itself (see `setContextDetail`). */
+  contextKey?: string
 } & AppContextSource
 interface AppComposerState {
   groups: Record<string, ContextGroup[]>
+  /** Live title and text of a `contextKey`, replacing those its view was opened with. */
+  details: Record<string, { label: string; text: string }>
+  /** Text the person removed from a conversation, by `[tab, contextKey]`; it stays away until it changes. */
+  dismissed: Record<string, string>
   messages: Record<string, { text: string; send: boolean }>
 }
 
-export const useAppComposer = create<AppComposerState>(() => ({ groups: {}, messages: {} }))
-export function appChatTab(chatId?: number, nodeId?: string, editorTabId?: string) {
+export const useAppComposer = create<AppComposerState>(() => ({
+  groups: {},
+  details: {},
+  dismissed: {},
+  messages: {},
+}))
+const dismissedKey = (tab: string, contextKey: string) => JSON.stringify([tab, contextKey])
+
+export function setContextDetail(contextKey: string, detail: { label: string; text: string }) {
+  useAppComposer.setState((s) => {
+    const current = s.details[contextKey]
+    if (current?.label === detail.label && current.text === detail.text) return s
+    return { details: { ...s.details, [contextKey]: detail } }
+  })
+}
+
+/** The groups a message from this conversation carries, as they are right now. */
+export function attachedGroups(s: Pick<AppComposerState, 'groups' | 'details' | 'dismissed'>, tab: string) {
+  return (s.groups[tab] ?? []).flatMap((g) => {
+    if (!g.contextKey) return [g]
+    const detail = s.details[g.contextKey]
+    const shown = detail ? { ...g, title: detail.label, text: detail.text } : g
+    return s.dismissed[dismissedKey(tab, g.contextKey)] === shown.text ? [] : [shown]
+  })
+}
+/**
+ * The conversation an app belongs to. One that was opened beside none has no ids and follows
+ * whichever conversation is on the left now, since its panel shows beside every one of them.
+ */
+export function appChatTab(chatId?: number, nodeId?: string, editorTabId?: string): { id: string } | undefined {
   const scope = useTabsStore.getState().coordinator
-  if (scope && chatId != null && scope.chatId === chatId && scope.nodeId === nodeId) {
-    return { id: chatTabId({ chatId, nodeId }) }
+  const unowned = chatId == null && editorTabId == null
+  if (scope && scope.chatId != null && (unowned || scope.chatId === chatId) && scope.nodeId === nodeId) {
+    return { id: chatTabId({ chatId: scope.chatId, nodeId }) }
   }
+  if (scope && unowned) return undefined
   const editor = useEditorStore.getState()
   return editor.tabs.find(
     (t) =>
       t.nodeId === nodeId &&
       t.type === 'chat' &&
-      (chatId != null ? t.chatId === chatId : editorTabId != null ? t.id === editorTabId : t.id === editor.activeTabId),
+      (chatId != null
+        ? t.chatId === chatId
+        : editorTabId != null
+          ? t.id === editorTabId
+          : t.id === editor.activeTabId && !t.isSideChat),
   )
 }
 const contextBudget = 16 * 1024
@@ -108,6 +148,8 @@ export function updateAppContext(
     const key = JSON.stringify([instance, 'content', title])
     const item = groups.get(key) ?? { ...source, instance, key, title, hidden: false, text: '' }
     if (text) item.text += (item.text ? '\n' : '') + text
+    const contextKey = block._meta?.['operon/contextKey']
+    if (typeof contextKey === 'string') item.contextKey = contextKey
     const thumb = record(block._meta?.['openai/thumbnail'])?.src
     if (
       typeof thumb === 'string' &&
@@ -154,13 +196,17 @@ export function clearAppContext(instance: string) {
   })
 }
 export function removeAppGroup(tab: string, key: string) {
-  useAppComposer.setState((s) => ({
-    groups: { ...s.groups, [tab]: s.groups[tab]?.filter((g) => g.key !== key) ?? [] },
-  }))
+  useAppComposer.setState((s) => {
+    const group = attachedGroups(s, tab).find((g) => g.key === key)
+    if (group?.contextKey)
+      return { dismissed: { ...s.dismissed, [dismissedKey(tab, group.contextKey)]: group.text } }
+    return { groups: { ...s.groups, [tab]: s.groups[tab]?.filter((g) => g.key !== key) ?? [] } }
+  })
 }
 export function contextFiles(tab: string) {
-  return (useAppComposer.getState().groups[tab] ?? []).map((g) => {
-    const label = contextChipLabel(g)
+  return attachedGroups(useAppComposer.getState(), tab).map((g) => {
+    // The name goes into a one-line `[File: …]` marker.
+    const label = contextChipLabel(g).replace(/[[\]\s]+/g, ' ')
     return {
       type: 'file' as const,
       id: g.key,
@@ -195,5 +241,12 @@ export async function queueAppMessage(
     useEditorStore.getState().setActiveTab(tab)
     useNavigationStore.getState().showWorkbench()
   }
-  useAppComposer.setState((s) => ({ messages: { ...s.messages, [tab]: { text, send: config?.send !== false } } }))
+  const target = tab
+  const send = config?.send !== false
+  useAppComposer.setState((s) => {
+    // The conversation takes its message on the next render; one that is still waiting isn't lost.
+    const waiting = s.messages[target]
+    const joined = waiting ? `${waiting.text}\n\n${text}` : text
+    return { messages: { ...s.messages, [target]: { text: joined, send: send && waiting?.send !== false } } }
+  })
 }

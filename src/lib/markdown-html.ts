@@ -50,13 +50,32 @@ function boundAutolinks(node: RootContent, source: string, replacements: Replace
   }
 }
 
+export function parseMarkdown(source: string) {
+  return parser.parse(source) as Root;
+}
+
+/**
+ * Raw HTML that opens a `<details>` / `<div>` / `<table>` renders as one block
+ * with the Markdown it wraps. Returns the index of the node that closes it, or
+ * `index` itself for every other node.
+ */
+export function groupedHtmlEnd(children: RootContent[], index: number) {
+  const node = children[index];
+  const tag = node.type === "html" ? groupedBlock.exec(node.value)?.[1] : undefined;
+  if (node.type !== "html" || !tag) return index;
+  const closing = new RegExp("</" + tag + "\\s*>", "i");
+  if (closing.test(node.value)) return index;
+  const close = children.findIndex((child, at) => at > index && child.type === "html" && closing.test(child.value));
+  return close === -1 ? index : close;
+}
+
 /** Prepare bare links and carry raw HTML through Words as sanitized `operon-html` slots. */
 export function prepareMarkdownHtml(source: string) {
   const checkLinks = urlBeforePunctuation.test(source);
   const checkHtml = possibleHtmlBlock.test(source)
     && classifyMarkdownLines(source).some(({ line, prose }) => prose && possibleHtmlBlock.test(line));
   if (!checkLinks && !checkHtml) return source;
-  const { children } = parser.parse(source) as Root;
+  const { children } = parseMarkdown(source);
   const replacements: Replacement[] = [];
   for (let index = 0; index < children.length; index++) {
     const node = children[index];
@@ -66,18 +85,8 @@ export function prepareMarkdownHtml(source: string) {
     }
     const position = offsets(node);
     if (!position) continue;
-    const tag = groupedBlock.exec(node.value)?.[1];
-    if (tag) {
-      const closing = new RegExp("</" + tag + "\\s*>", "i");
-      if (!closing.test(node.value)) {
-        const close = children.findIndex((child, at) => at > index && child.type === "html" && closing.test(child.value));
-        const end = close > index ? offsets(children[close])?.end : undefined;
-        if (end !== undefined) {
-          position.end = end;
-          index = close;
-        }
-      }
-    }
+    index = groupedHtmlEnd(children, index);
+    position.end = offsets(children[index])?.end ?? position.end;
     const value = JSON.stringify(source.slice(position.start, position.end));
     replacements.push({ ...position, value: "\n\n" + fence + "operon-html\n" + value + "\n" + fence + "\n\n" });
   }

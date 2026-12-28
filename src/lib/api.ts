@@ -1,3 +1,6 @@
+import type {
+  PullFiles, PullGroup, PullList, PullOverview, PullPerson, PullThread, PullWrite, ReviewChat, ReviewReport,
+} from '@shared/code-review'
 import type { ProviderModelsResponse } from './provider-queries'
 import type { TriggerChange, TriggerResponse, TriggerRun } from '@shared/triggers'
 import type { PullAction, PullDetails } from '@shared/project-delivery'
@@ -109,6 +112,30 @@ export interface RewindSkippedFile {
   /** Project-relative path. */
   path: string
   reason: RewindSkipReason
+}
+
+/** A file a rewind can take back. */
+export interface RewindPreviewFile {
+  /** Project-relative path. */
+  path: string
+  status: string
+  additions: number
+  deletions: number
+  /** Why it may not be this chat's. */
+  doubt?: Exclude<RewindSkipReason, 'modified-by-others'>
+  /** Others changed the same lines since: taking it back discards their edits. */
+  conflict?: boolean
+  /** With `doubt`: another chat's command names the file and this chat's doesn't. */
+  likelyOther?: boolean
+}
+
+/** Which files a rewind takes back. */
+export interface RewindSelection {
+  /** Take back what is in doubt too, or only `files` when given (servers that predate it ignore them). */
+  force?: boolean
+  files?: string[]
+  /** Those of `files` to put back even where others changed the same lines. */
+  overwrite?: string[]
 }
 
 /** A file version a rewind wrote over, or wrote; null = no such file. Opaque to the client. */
@@ -613,10 +640,9 @@ export function createApi(transport: ApiTransport) {
         get<ProviderModelsResponse>(`/ai/providers/${encodeURIComponent(providerId)}/models${force ? '?force=1' : ''}`),
       /**
        * Rewind this chat's files to a checkpoint. Files another chat changed come
-       * back in `skipped` instead of being reverted; re-call with `force` to revert
-       * those too once the user confirms.
+       * back in `skipped` instead of being reverted, unless `selection` asks for them.
        */
-      aiRewindToCheckpoint: (chatId: number, messageUid: string, cwd: string, force?: boolean) =>
+      aiRewindToCheckpoint: (chatId: number, messageUid: string, cwd: string, selection: RewindSelection) =>
         post<{
           success: boolean
           message?: string
@@ -625,7 +651,11 @@ export function createApi(transport: ApiTransport) {
           /** Absent from servers that only take the backup back. */
           written?: RewindWrite[]
           backupSnapshotId?: string
-        }>('/ai/rewind', { chatId, messageUid, cwd, force }),
+        }>('/ai/rewind', { chatId, messageUid, cwd, ...selection }),
+      /** The files that rewind can take back, to pick from. */
+      aiRewindPreview: (chatId: number, messageUid: string, cwd: string) =>
+        get<{ files: RewindPreviewFile[] }>(
+          `/ai/rewind-preview/${chatId}?cwd=${encodeURIComponent(cwd)}&messageUid=${encodeURIComponent(messageUid)}`),
       /**
        * Put back what a rewind took away. `skipped` lists files edited since in the
        * same place, which were left alone. The backup and `files` (the paths the
@@ -640,8 +670,8 @@ export function createApi(transport: ApiTransport) {
           turns: Array<{
             messageUid: string
             snapshotId: string
-            /** `uncertain`: the change may not be this chat's. */
-            files: Array<{ path: string; status: string; additions: number; deletions: number; uncertain?: boolean }>
+            /** `uncertain`: the change may not be this chat's; `likelyOther`: it probably isn't. */
+            files: Array<{ path: string; status: string; additions: number; deletions: number; uncertain?: boolean; likelyOther?: boolean }>
             /** Some of `files` may not be this chat's. */
             overlapped?: boolean
           }>
@@ -1375,6 +1405,24 @@ export function createApi(transport: ApiTransport) {
       inboxMarkRead: httpClient.inboxMarkRead,
       inboxArchive: httpClient.inboxArchive,
       inboxSetViewing: httpClient.inboxSetViewing,
+      // --- Code Review: GitHub pull requests, through this machine's `gh` ---
+      reviewStatus: (fresh = false) => get<{ isInstalled: boolean; isAuthenticated: boolean }>(`/code-review/status${fresh ? '?fresh=1' : ''}`),
+      reviewPulls: (group: PullGroup, limit: number) => get<PullList>(`/code-review/pulls?group=${group}&limit=${limit}`),
+      reviewSearch: (q: string, limit = 30) => get<PullList>(`/code-review/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+      reviewPull: (url: string) => get<PullOverview>(`/code-review/pull?url=${encodeURIComponent(url)}`),
+      reviewThreads: (url: string) => get<{ threads: PullThread[] }>(`/code-review/threads?url=${encodeURIComponent(url)}`),
+      reviewFiles: (url: string) => get<PullFiles>(`/code-review/files?url=${encodeURIComponent(url)}`),
+      reviewFile: (input: { url: string; path: string; previousPath?: string; status: string; head: string; base: string }) =>
+        get<{ before: string; after: string }>(`/code-review/file?${new URLSearchParams(
+          Object.entries(input).filter((entry): entry is [string, string] => entry[1] !== undefined),
+        )}`),
+      reviewReviewers: (url: string, q: string) =>
+        get<{ people: PullPerson[] }>(`/code-review/reviewers?url=${encodeURIComponent(url)}&q=${encodeURIComponent(q)}`),
+      reviewWrite: (input: PullWrite) => post<{ success: boolean }>('/code-review/write', input),
+      reviewChats: () => get<{ chats: ReviewChat[] }>('/code-review/chats'),
+      reviewChatOpen: (input: { url: string; title: string; providerId: string }) => post<ReviewChat>('/code-review/chats', input),
+      reviewChatRemove: (chatId: number) => del<{ success: boolean }>(`/code-review/chats/${chatId}`),
+      reviewReport: (url: string) => get<{ report: ReviewReport | null }>(`/code-review/report?url=${encodeURIComponent(url)}`),
       // --- OperonSpec ---
       specGet: httpClient.specGet,
       specStop: httpClient.specStop,

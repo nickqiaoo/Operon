@@ -2,7 +2,7 @@
 
 ## What is it
 
-A Bot is a role you keep: a name and avatar, an agent and model, instructions, a **soul** (how it talks and decides) and its own **memory**. Chat with it privately, link it to [Projects](projects) and [Channels](channels), give it scheduled work, or reach it from Slack and Telegram.
+A Bot is a role you keep: a name and avatar, an agent and model, instructions, a **soul** (how it talks and decides) and its own **memory**. Chat with it privately, add it to [Channels](channels), assign it [tasks](tasks), give it scheduled work, or reach it from Slack and Telegram.
 
 Any Bot can be your personal assistant. Bots replace the Assistant page of earlier versions: on upgrade, a configured Assistant becomes a Bot with its name, model, memory and daily notes. Old chats, activity, approvals and plans are not carried over.
 
@@ -12,19 +12,23 @@ Use **+** next to **Bots** in the sidebar, or **View all** to open the Bot direc
 
 Choose the agent (Codex, Claude Code, Cursor, OpenCode or another connected agent), the model and the permission mode, and write its instructions. Pinned Bots appear at the top of the sidebar.
 
+You can switch a Bot to another agent or model later with **Edit bot**. It keeps its instructions, soul and memory, and its chats hand over to the new agent on their next message. Work that is already running finishes on the old one.
+
+**Allow delegation to other agents** lets you ask the Bot to hand work to other Bots and coding agents, or to dispatch tasks on the Board.
+
 ## Private chat
 
 Select a Bot to open its private chat. The avatar shows when it is waiting for you or working in the background; select it to open **Activity** or **Details**.
 
-A Bot's private chat, its work in projects and its channel conversations are kept apart. Linking a Bot to a project doesn't let it take over the project's main chat.
+A Bot's private chat, its tasks and its channel conversations are kept apart. [Projects](projects) run their threads with agents, so a Bot can't be added to one.
 
 ## Details
 
 The right panel shows:
 
-- **Details** — instructions, working directory, **Connections**, linked projects, channels and assigned work.
+- **Details** — instructions, working directory, **Connections**, channels, assigned work, **Soul** and **Memory**.
 - **Activity** — background workers the Bot started; open one to see its chat.
-- **Files** — `soul.md`, `memory.md` and other files in the Bot's folder. Edit them directly, or ask the Bot to remember or forget something.
+- **Files** — the Bot's folder, with the reports and documents it saves under **Outputs**. Edit `soul.md` and `memory.md` directly, or ask the Bot to remember or forget something.
 - **Scheduled tasks** — the Bot's own jobs.
 
 ## Schedules and heartbeat
@@ -35,7 +39,7 @@ The **heartbeat** runs the Bot's own checklist (`heartbeat.md`) on an interval. 
 
 ## Slack and Telegram
 
-Open **Details → Connections → Connect account** and choose Telegram or Slack. Send `/pair` with the pairing code in a private chat, then check the sender on the desktop and confirm.
+Open **Details → Connections → Connect account** and choose Telegram or Slack. Send `/pair` with the pairing code in a private chat, then check the sender on the desktop and confirm. [Slack and Telegram](im-platforms) covers setup, commands and permissions.
 
 By default the connection gets its own private chat. Sharing the main conversation, workspace chats, diff uploads and group chats are each turned on separately. In groups, the Bot only answers mentions from the paired user in rooms you allowed.
 

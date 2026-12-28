@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { FormattedMessage } from "react-intl"
 import { ContextAction } from "@/components/coordinator/ContextAction"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
 import { useQuery } from "@tanstack/react-query"
 import { Pause, Play, Webhook } from "lucide-react"
 import type { LogicalProject } from "@shared/coordinators"
@@ -13,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { FieldPanel, SelectRow } from "@/components/ui/field"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 
 type Props = { chatId: number; nodeId?: string; project?: LogicalProject }
 
@@ -24,10 +25,12 @@ export function Triggers(props: Props) {
   const [open, setOpen] = useState(false)
   const label = <FormattedMessage id="coordinator.webhooks" defaultMessage="Webhook triggers" />
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <>
       <ContextAction icon={Webhook} onClick={() => setOpen(true)}>{label}</ContextAction>
-      {open && <Editor key={`${props.nodeId}/${props.chatId}`} {...props} />}
-    </Dialog>
+      <ResponsiveDialog open={open} onClose={() => setOpen(false)} closeButton className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
+        <Editor key={`${props.nodeId}/${props.chatId}`} {...props} />
+      </ResponsiveDialog>
+    </>
   )
 }
 
@@ -86,8 +89,8 @@ function Editor({ chatId, nodeId, project }: Props) {
     }
   }
   return (
-    <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
-      <DialogHeader>
+    <>
+      <DialogHeader className="text-left">
         <DialogTitle><FormattedMessage id="coordinator.webhooks" defaultMessage="Webhook triggers" /></DialogTitle>
         <DialogDescription>
           The model receives the full JSON payload. The broker can also read it. Keep secrets out of events.
@@ -265,7 +268,7 @@ function Editor({ chatId, nodeId, project }: Props) {
           </>
         )}
       </fieldset>
-    </DialogContent>
+    </>
   )
 }
 

@@ -61,7 +61,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
 })
 
-const DESTINATIONS = ['New chat', 'Board', 'Schedule', 'Plugins']
+const DESTINATIONS = ['New chat', 'Board', 'Schedule', 'Code Review', 'Plugins']
 
 test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -88,8 +88,8 @@ test('the sidebar is one column: named destinations on top, the projects below, 
     previous = heading.y
     expect(heading.y).toBeLessThan(tree.y)
   }
-  // A wide browser uses the desktop layout but has no Electron MCP App webview.
-  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toHaveCount(0)
+  // Apps open in a wide browser too, not only in Electron.
+  await expect(sidebar.getByRole('button', { name: 'Apps', exact: true })).toBeVisible()
   const settings = (await page.getByTestId('settings-button').boundingBox())!
   expect(settings.y + settings.height).toBeGreaterThan(900 - 56)
   await expect.poll(() => sidebarWidth(page)).toBe(260)
@@ -131,6 +131,7 @@ test('the sidebar stays out on every page, and only the toggle takes it away', a
 test('sidebar labels follow live language changes', async ({ page }) => {
   await page.getByTestId('settings-button').click()
   await page.getByTestId('settings-tab-appearance').click()
+  await page.getByTestId('settings-appearance-locale').click()
   await page.getByTestId('settings-appearance-locale-zh-CN').click()
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await page.getByTestId('settings-back-button').click()
@@ -145,6 +146,7 @@ test('sidebar labels follow live language changes', async ({ page }) => {
   await page.getByTestId('toggle-sidebar').click()
   await page.getByTestId('settings-button').click()
   await page.getByTestId('settings-tab-appearance').click()
+  await page.getByTestId('settings-appearance-locale').click()
   await page.getByTestId('settings-appearance-locale-en').click()
   await page.getByTestId('settings-back-button').click()
   for (const label of DESTINATIONS) {
@@ -338,13 +340,7 @@ test('Plugins switches between the marketplace, what is installed and skills fro
   await expect(page.getByRole('heading', { name: 'Plugins', exact: true, level: 1 })).toBeVisible()
 })
 
-test('an app leads back to the Apps page from its titlebar', async ({ page }) => {
-  await page.addInitScript(() => {
-    // Only exercise navigation. Leave the native webview loading until we go back.
-    const mcpApp = { registerDocument: () => new Promise(() => {}) }
-    Object.defineProperty(window, 'electronAPI', { value: { mcpApp } })
-  })
-  await page.reload()
+test('an app opens in the browser and leads back to the Apps page from its titlebar', async ({ page }) => {
   await page.route('**/api/mcp-apps', route => route.fulfill({ json: [{
     id: 'example-app',
     title: 'Example app',
@@ -364,7 +360,11 @@ test('an app leads back to the Apps page from its titlebar', async ({ page }) =>
   await page.route('**/api/mcp-apps/example-app/tools/call', route => route.fulfill({ json: { content: [] } }))
   await page.getByTestId('sidebar').getByRole('button', { name: 'Apps', exact: true }).click()
   await page.getByRole('button', { name: /^Example app$/ }).click()
+  const view = page.locator('[data-mcp-app-host] iframe')
+  await expect(view).toHaveAttribute('sandbox', 'allow-scripts allow-forms')
+  await expect(view.contentFrame().getByText('Example app')).toHaveCount(1)
   await page.getByTestId('apps-back').click()
+  await expect(view).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Apps', exact: true, level: 1 })).toBeVisible()
 })
 

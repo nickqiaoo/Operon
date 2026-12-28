@@ -31,6 +31,8 @@ interface ToolState {
   inputClosed: boolean
   callEmitted: boolean
   resultEmitted: boolean
+  /** Kept off the stream for now: a form elicitation is expected to take its place. */
+  held: boolean
 }
 
 function zeroUsage(): RuntimeUsage {
@@ -214,6 +216,8 @@ export class AcpEventMapper {
     private contextWindow?: number,
     /** Mark unfinished text/reasoning superseded when a new messageId arrives before settlement. */
     private readonly supersedeUnsettledMessage = false,
+    /** Title of the agent's own question tool, whose calls come back as a form elicitation. */
+    private readonly questionToolTitle?: string,
   ) {}
 
   getCurrentModeId(): string | undefined {
@@ -333,9 +337,24 @@ export class AcpEventMapper {
       inputClosed: false,
       callEmitted: false,
       resultEmitted: false,
+      held: false,
     }
     this.toolStates.set(toolCallId, created)
     return created
+  }
+
+  /**
+   * Hold back the agent's question tool until its elicitation arrives and takes
+   * over the call, so the question shows once. A call that settles without one
+   * (an unsupported form) is shown by its result, like any other tool.
+   */
+  private holdQuestion(toolCallId: string, title: string | null | undefined, rawInput: unknown): boolean {
+    const known = this.toolStates.get(toolCallId)
+    if (known ? !known.held : !title || title !== this.questionToolTitle) return false
+    const state = known ?? this.getOrCreateToolState(toolCallId, title ?? '')
+    state.held = true
+    if (rawInput !== undefined) state.input = toJsonString(rawInput)
+    return true
   }
 
   private ensureToolCall(
@@ -356,7 +375,10 @@ export class AcpEventMapper {
     finalize: boolean,
   ): RuntimeToolCall {
     const state = this.getOrCreateToolState(toolCallId, toolName)
-    if (input !== undefined && input !== '{}' && input !== state.input) {
+    state.held = false
+    // The agent's later updates for a call turned into a question repeat its own arguments.
+    const ownArguments = state.toolName === CHOICE_TOOL_NAME && toolName !== CHOICE_TOOL_NAME
+    if (input !== undefined && input !== '{}' && !ownArguments) {
       state.input = input
     }
     const finalInput = state.input || '{}'
@@ -486,13 +508,15 @@ export class AcpEventMapper {
         // An empty `{}` says as little as no input at all: the arguments (or a
         // permission request that turns this call into a question) may still
         // follow, so don't freeze the call on it. The result finalizes it anyway.
-        this.ensureToolCall(parts, update.toolCallId, toolName, input, input !== undefined && input !== '{}')
+        if (!this.holdQuestion(update.toolCallId, update.title, update.rawInput)) {
+          this.ensureToolCall(parts, update.toolCallId, toolName, input, input !== undefined && input !== '{}')
+        }
         this.emitToolResult(parts, update.toolCallId, toolName, update.status, update.content, update.rawOutput)
         return parts
       }
       case 'tool_call_update': {
         const toolName = update.title || 'tool'
-        if (update.rawInput !== undefined) {
+        if (!this.holdQuestion(update.toolCallId, update.title, update.rawInput) && update.rawInput !== undefined) {
           this.ensureToolCall(parts, update.toolCallId, toolName, toJsonString(update.rawInput), true)
         }
         this.emitToolResult(
@@ -650,7 +674,7 @@ export class AcpEventMapper {
   /** A tool call that has not come back yet. */
   hasRunningTools(): boolean {
     for (const state of this.toolStates.values()) {
-      if (state.inputStarted && !state.resultEmitted) return true
+      if ((state.inputStarted || state.held) && !state.resultEmitted) return true
     }
     return false
   }

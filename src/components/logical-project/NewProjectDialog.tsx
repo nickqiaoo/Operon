@@ -8,10 +8,12 @@ import { ProjectMark } from "@/components/coordinator/Identity"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { AgentModelPicker, defaultAgentModel, type AgentModelValue } from "@/components/coordinator/AgentModelPicker"
 import { ChatApiProvider, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
+import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { coordinatorErrorMessage, storeLogicalProject } from "@/lib/coordinator-queries"
 import { moveChatOutOfWorkbench } from "@/lib/coordinator-navigation"
 import { useNavigationStore } from "@/stores/navigation-store"
@@ -34,9 +36,10 @@ export function NewProjectDialog({ open, onClose, fromChat, initial }: {
   if (!open) return null
   const render = (nodeId?: string, machine?: string) => (
     <ChatApiProvider nodeId={nodeId}>
-      <Dialog open onOpenChange={next => { if (!next) onClose() }}>
+      <ResponsiveDialog open onClose={onClose} closeButton testId="new-project-dialog"
+        className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-[480px]">
         <NewProjectForm onClose={onClose} fromChat={fromChat} machine={machine} />
-      </Dialog>
+      </ResponsiveDialog>
     </ChatApiProvider>
   )
   if (fromChat) return render(fromChat.nodeId)
@@ -47,6 +50,7 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
   const nodeId = useChatNodeId()
   const api = useChatApi()
   const intl = useIntl()
+  const phone = useIsMobileShell()
   const [logicalProjectId] = useState(() => crypto.randomUUID())
   const [name, setName] = useState(fromChat?.title ?? "")
   const [instructions, setInstructions] = useState("")
@@ -84,8 +88,8 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
   }
 
   return (
-    <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-[480px]" data-testid="new-project-dialog">
-      <DialogHeader>
+    <>
+      <DialogHeader className="text-left">
         <DialogTitle className="flex items-center gap-2.5">
           <ProjectMark id={logicalProjectId} className="size-7" />
           {fromChat
@@ -103,7 +107,7 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
       <form className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-1" onSubmit={(e) => { e.preventDefault(); void submit() }}>
         <div className="space-y-1.5">
           <label htmlFor="new-project-name" className={FIELD_LABEL}><FormattedMessage id="project.form.name" defaultMessage="Name" /></label>
-          <Input id="new-project-name" autoFocus value={name} onChange={(e) => setName(e.target.value)}
+          <Input id="new-project-name" autoFocus={!phone} value={name} onChange={(e) => setName(e.target.value)}
             placeholder={intl.formatMessage({ id: "project.form.namePlaceholder", defaultMessage: "e.g. Operon" })} />
         </div>
         <div className="space-y-1.5">
@@ -136,6 +140,6 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
           <FormattedMessage id="project.new.submit" defaultMessage="Create project" />
         </Button>
       </DialogFooter>
-    </DialogContent>
+    </>
   )
 }

@@ -354,6 +354,27 @@ export function appPolicy(csp: AppCsp): string {
     .join('; ')
 }
 
+/** Sent by {@link STORAGE_SHIM_SCRIPT} the first time an app writes data that will not be kept. */
+export const STORAGE_LOST_MESSAGE = 'operon:storage-lost'
+
+/**
+ * A sandboxed frame has no `localStorage`: touching it throws, which stops an app that only wanted
+ * to remember something. This stands in for it until the frame closes, and says so on first write.
+ */
+export const STORAGE_SHIM_SCRIPT = `(function(){
+try{window.localStorage;return}catch(e){}
+var told=false;
+function store(keeps){var m=new Map();return{
+get length(){return m.size},
+key:function(i){var k=Array.from(m.keys())[i];return k===undefined?null:k},
+getItem:function(k){k=String(k);return m.has(k)?m.get(k):null},
+setItem:function(k,v){m.set(String(k),String(v));if(keeps&&!told){told=true;parent.postMessage({type:'${STORAGE_LOST_MESSAGE}'},'*')}},
+removeItem:function(k){m.delete(String(k))},
+clear:function(){m.clear()}}}
+Object.defineProperty(window,'localStorage',{configurable:true,value:store(true)});
+Object.defineProperty(window,'sessionStorage',{configurable:true,value:store(false)});
+})()`
+
 /**
  * The page as the iframe loads it: the stored HTML with theme and bridge injected
  * first in `<head>`. `standalone` is for a saved file, opened with no chat behind
@@ -362,7 +383,7 @@ export function appPolicy(csp: AppCsp): string {
 export function buildHtmlRenderDocument(
   html: string,
   theme: HtmlRenderTheme,
-  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean },
+  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean; storageShim?: boolean },
 ): string {
   return withPolicy(injectHead(html, theme, options), options?.appCsp ? appPolicy(options.appCsp) : HTML_RENDER_CSP)
 }
@@ -385,7 +406,7 @@ function withPolicy(doc: string, policy: string): string {
 function injectHead(
   html: string,
   theme: HtmlRenderTheme,
-  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean },
+  options?: { standalone?: boolean; appCsp?: AppCsp; webMcp?: boolean; storageShim?: boolean },
 ): string {
   const scan = blankNonMarkup(html)
   const markup = [
@@ -394,6 +415,7 @@ function injectHead(
     `<style id="operon-theme">${rootRule(theme)}${options?.appCsp ? APP_BASE_CSS : BASE_CSS}</style>`,
     options?.standalone ? '<style>html{background:var(--background)}</style>' : '',
     options?.webMcp ? `<script>${WEBMCP_SHIM_SCRIPT}</script>` : '',
+    options?.storageShim ? `<script>${STORAGE_SHIM_SCRIPT}</script>` : '',
     `<script>${options?.appCsp ? APP_THEME_SCRIPT : BOOTSTRAP_SCRIPT}</script>`,
   ].join('')
   const head = /<head(?:\s[^>]*)?>/i.exec(scan)

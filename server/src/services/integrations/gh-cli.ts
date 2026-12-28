@@ -7,7 +7,7 @@ const GH_TIMEOUT_MS = 60_000
 const STATUS_CACHE_MS = 30_000
 
 /** Read PATH after Electron has enriched it from the login shell. */
-function ghEnv(): NodeJS.ProcessEnv {
+export function ghEnv(): NodeJS.ProcessEnv {
   return {
     ...process.env,
     GH_NO_UPDATE_NOTIFIER: '1',

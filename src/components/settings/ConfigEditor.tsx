@@ -1,6 +1,7 @@
 import { Loader2, Save, Check, AlertCircle } from "lucide-react"
-import { FormattedMessage } from "react-intl"
+import { FormattedMessage, useIntl } from "react-intl"
 import { Button } from "@/components/ui/button"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { cn } from "@/lib/utils"
 import { useConfigEditor, type ConfigFileDefinition } from "./useConfigEditor"
 
@@ -12,6 +13,7 @@ interface ConfigEditorProps<T extends string> {
 }
 
 export function ConfigEditor<T extends string>({ configDir, files, onSaved }: ConfigEditorProps<T>) {
+    const intl = useIntl()
     const {
         activeFile,
         setActiveFile,
@@ -31,27 +33,16 @@ export function ConfigEditor<T extends string>({ configDir, files, onSaved }: Co
         <div className="space-y-6">
             {/* File Tabs: a single file has nothing to switch to */}
             {files.length > 1 && (
-                <div className="flex items-center p-1 bg-muted/30 rounded-xl border border-border/60 w-fit">
-                    {files.map(({ id, label, icon: Icon }) => (
-                        <button
-                            key={id}
-                            onClick={() => setActiveFile(id)}
-                            className={cn(
-                                "flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg transition-all duration-200 ease-out",
-                                activeFile === id
-                                    ? "bg-background text-foreground shadow-card"
-                                    : "text-muted-foreground hover:text-foreground hover:bg-row-hover"
-                            )}
-                        >
-                            <Icon className="h-3.5 w-3.5" />
-                            {label}
-                        </button>
-                    ))}
-                </div>
+                <SegmentedControl
+                    aria-label={intl.formatMessage({ id: "settings.configEditor.files", defaultMessage: "Config files" })}
+                    value={activeFile}
+                    onValueChange={setActiveFile}
+                    options={files.map(({ id, label, icon }) => ({ value: id, label, icon }))}
+                />
             )}
 
             {/* File Path Display */}
-            <div className="text-xs text-muted-foreground font-mono px-1">
+            <div className="break-all px-1 font-mono text-xs text-muted-foreground">
                 {homePath ? getFilePath(currentFileDef?.filename || "") : <FormattedMessage id="common.loading" defaultMessage="Loading…" />}
             </div>
 

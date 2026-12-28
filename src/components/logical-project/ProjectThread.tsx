@@ -3,9 +3,8 @@ import { usePhonePanels } from "@/components/coordinator/PhonePanels"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useIntl } from "react-intl"
 import { ArrowLeft, ArrowUpRight, ListPlus, Loader2 } from "lucide-react"
-import { MobileHeader } from "@/components/mobile/MobileHeader"
-import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
-import { Dialog, DialogTrigger } from "@/components/ui/dialog"
+import { MobileHeader, MobilePageHeader } from "@/components/mobile/MobileHeader"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
 import { ThreadTaskForm } from "./ProjectTasks"
 import type { LogicalProject, WorkItem } from "@shared/coordinators"
 import type { EditorTab } from "@/types/editor"
@@ -37,7 +36,6 @@ export function ProjectThread({ item, activity = false, dispatched, backToList =
   const intl = useIntl()
   const phone = usePhonePanels()
   const [creating, setCreating] = useState(false)
-  useNativeShellOverlay(!!phone && creating, { fullscreen: true })
   const create = intl.formatMessage({ id: "task.new.create", defaultMessage: "Create task" })
   const title = workTitle(intl, item)
   const stateLabel = workStateLabel(intl, item.state, activity)
@@ -97,24 +95,21 @@ export function ProjectThread({ item, activity = false, dispatched, backToList =
       void useProjectStore.getState().loadRemoteProjects(nodeId)
     }
   }, [readyTab, tabId, nodeId, item.workspaceId, workspace])
+  const subtitle = [stateLabel, machine, workspace?.name].filter(Boolean).join(" · ")
+  const phoneActions = task ? [{
+    id: "thread-create-task", label: create, symbol: "text.badge.plus", icon: <ListPlus />, onClick: () => setCreating(true),
+  }] : []
   const coordinator = useMemo(() => ({
     key: `coordinator/thread/${chatKey({ chatId, nodeId })}` as const, workspaceId: item.workspaceId, cwd,
   }), [chatId, nodeId, item.workspaceId, cwd])
 
   return (
     <section data-testid="project-thread" className={phone?.previewingThreads ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-      <Dialog open={creating} onOpenChange={setCreating}>
-        {phone?.native && !phone.previewingThreads ? <MobileHeader
-          navigation={{
-            title, subtitle: [stateLabel, machine, workspace?.name].filter(Boolean).join(" · "),
-            onBack,
-          }}
-          actions={task ? [{
-            id: "thread-create-task", label: create, symbol: "text.badge.plus",
-            icon: <ListPlus />, onClick: () => setCreating(true),
-          }] : []}
-        /> : <header className="mx-2 flex shrink-0 items-center gap-2 border-b border-border/40 py-2">
-          <Button variant="ghost" size="icon" className="size-11 shrink-0 rounded-lg text-muted-foreground sm:size-7"
+      {phone ? !phone.previewingThreads && (phone.native
+        ? <MobileHeader navigation={{ title, subtitle, onBack }} actions={phoneActions} />
+        : <MobilePageHeader title={title} subtitle={subtitle} onBack={onBack} backTestId="project-thread-back" actions={phoneActions} />)
+        : <header className="mx-2 flex shrink-0 items-center gap-2 border-b border-border/40 py-2">
+          <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground"
             data-testid="project-thread-back" onClick={onBack} aria-label={back} title={back}>
             <ArrowLeft className="size-4" />
           </Button>
@@ -127,17 +122,16 @@ export function ProjectThread({ item, activity = false, dispatched, backToList =
               {workspace && <span className="truncate" title={cwd}>· {workspace.name}</span>}
             </div>
           </div>
-          {task && <DialogTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground" title={create}
-              aria-label={create} data-testid="thread-create-task"><ListPlus className="size-4" /></Button>
-          </DialogTrigger>}
-          {!phone && <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground"
+          {task && <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground" title={create}
+            aria-label={create} aria-haspopup="dialog" data-testid="thread-create-task" onClick={() => setCreating(true)}><ListPlus className="size-4" /></Button>}
+          <Button variant="ghost" size="icon" className="size-7 shrink-0 rounded-lg text-muted-foreground"
             data-testid="project-thread-expand" onClick={onExpand} aria-label={expand} title={expand}>
             <ArrowUpRight className="size-4" />
-          </Button>}
+          </Button>
         </header>}
-        {task && creating && <ThreadTaskForm {...task} item={item} onClose={() => setCreating(false)} />}
-      </Dialog>
+      {task && <ResponsiveDialog open={creating} onClose={() => setCreating(false)} closeButton testId="thread-task-dialog" className="sm:max-w-[460px]">
+        <ThreadTaskForm {...task} item={item} onClose={() => setCreating(false)} />
+      </ResponsiveDialog>}
       <div className="relative min-h-0 flex-1">
         {ownsChat && readyTab === tabId ? <ChatPanel key={tabId} chatId={tabId} providerId={tab.providerId} embeddedThread={tab}
           coordinator={coordinator} composerHeader={composerHeader}

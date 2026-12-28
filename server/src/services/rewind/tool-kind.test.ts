@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyTool, leftRunning } from './tool-kind.js'
+import { argumentText, classifyTool, leftRunning, namesFile, namesFolderOf } from './tool-kind.js'
 
 const CWD = '/work/app'
 const kind = (name: string, input: unknown) => {
@@ -45,5 +45,37 @@ describe('leftRunning', () => {
     expect(leftRunning({}, { stdout: '', backgroundTaskId: 'b1' })).toBe(true)
     expect(leftRunning({}, 'Command is running in the background with ID 3')).toBe(true)
     expect(leftRunning({}, 'done')).toBe(false)
+  })
+})
+
+describe('files a command names', () => {
+  const names = (command: string, file: string) => namesFile(argumentText({ command }), file, CWD)
+
+  it('finds the file however the path is written', () => {
+    const file = 'src/stores/project-store.ts'
+    for (const command of [
+      "python3 - <<'E'\np='src/stores/project-store.ts'\ns=open(p).read()\nE",
+      'cd src/stores && sed -i "" s/a/b/ project-store.ts',
+      'cat /work/app/src/stores/project-store.ts',
+      'rm "$DIR/project-store.ts" ./x',
+      'find src -name project-store\\.ts -delete',
+      'cp a.ts src/*/project-store.ts',
+    ]) expect(names(command, file), command).toBe(true)
+    expect(namesFile(argumentText('{"CommandLine":"touch CHANGELOG.md"}'), 'CHANGELOG.md', CWD)).toBe(true)
+    expect(names('cat /work/app/CHANGELOG.md', 'CHANGELOG.md')).toBe(true)
+  })
+
+  it('is not fooled by similar names', () => {
+    const file = 'src/stores/project-store.ts'
+    for (const command of ['cat my-project-store.ts', 'cat project-store.tsx', 'rm project-store.ts.bak', 'cat old/project-store.ts', 'npm run format']) {
+      expect(names(command, file), command).toBe(false)
+    }
+    expect(names('cat web/CHANGELOG.md', 'CHANGELOG.md')).toBe(false)
+  })
+
+  it('finds the folder of a removed file', () => {
+    expect(namesFolderOf('rm -rf /work/app/apps/todo && ls', 'apps/todo/ui/app.js')).toBe(true)
+    expect(namesFolderOf('rm -rf apps/todo/', 'apps/todo/app.js')).toBe(true)
+    expect(namesFolderOf('rm -rf apps/todo-old apps/todo/other', 'apps/todo/app.js')).toBe(false)
   })
 })

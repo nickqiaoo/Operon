@@ -34,6 +34,31 @@ it('binds reads and writes to the workspace in storage', async () => {
   }
 })
 
+it('opens a file outside every workspace by its absolute path, held to its folder', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'loose-file-'))
+  const secret = await mkdtemp(join(tmpdir(), 'loose-secret-'))
+  const app = mcpAppRoutes({ getWorkspace: () => null })
+  const post = (action: string, body: object) =>
+    app.request('/workspace-file/' + action, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  try {
+    const path = join(dir, 'a.drawio')
+    await writeFile(path, 'old')
+    expect(await (await post('read', { path })).json()).toMatchObject({ text: 'old', writable: true })
+    expect((await post('write', { path, text: 'new' })).status).toBe(200)
+    expect(await readFile(path, 'utf8')).toBe('new')
+    for (const other of ['a.drawio', dir + '/../x.drawio']) expect((await post('read', { path: other })).status).toBe(400)
+    await writeFile(join(secret, 'b.drawio'), 'private')
+    await symlink(join(secret, 'b.drawio'), join(dir, 'link.drawio'))
+    expect((await post('read', { path: join(dir, 'link.drawio') })).status).toBe(502)
+  } finally {
+    await Promise.all([dir, secret].map((path) => rm(path, { recursive: true, force: true })))
+  }
+})
+
 it('binds watches to the SSE lifetime and exposes only workspace file metadata', async () => {
   const root = await mkdtemp(join(tmpdir(), 'watch-route-'))
   const outside = await mkdtemp(join(tmpdir(), 'watch-outside-'))

@@ -33,7 +33,7 @@ const COPY = {
 export function EnvironmentsSection() {
   const t = useCopy(COPY)
   return (
-    <Section id="environments">
+    <Section id="environments" tone="sidebar">
       <Reveal>
         <Split copy={<>
           <Eyebrow>{t.label}</Eyebrow>

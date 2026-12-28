@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { Link } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { useLocale, type Locale } from '../lib/i18n'
 
 // English docs
@@ -84,7 +84,7 @@ const docs: DocSection[] = [
   { slug: 'git', title: { en: 'Git', zh: 'Git' }, content: { en: gitEn, zh: gitZh } },
   { slug: 'channels', title: { en: 'Channels', zh: '频道' }, content: { en: channelsEn, zh: channelsZh } },
   { slug: 'tasks', title: { en: 'Tasks', zh: '任务' }, content: { en: tasksEn, zh: tasksZh } },
-  { slug: 'sdd', title: { en: 'Spec-Driven Development', zh: '规格驱动开发' }, content: { en: sddEn, zh: sddZh } },
+  { slug: 'sdd', title: { en: 'OperonSpec', zh: 'OperonSpec' }, content: { en: sddEn, zh: sddZh } },
   { slug: 'workflow', title: { en: 'Workflow', zh: '工作流' }, content: { en: workflowEn, zh: workflowZh } },
   { slug: 'memory', title: { en: 'Memory', zh: '记忆' }, content: { en: memoryEn, zh: memoryZh } },
   { slug: 'external-agents', title: { en: 'External Agents', zh: '外部 Agent' }, content: { en: externalAgentsEn, zh: externalAgentsZh } },
@@ -95,7 +95,7 @@ const docs: DocSection[] = [
   { slug: 'cronjob', title: { en: 'Cronjob', zh: '定时任务' }, content: { en: cronjobEn, zh: cronjobZh } },
   { slug: 'mobile', title: { en: 'Mobile', zh: '移动端' }, content: { en: mobileEn, zh: mobileZh } },
   { slug: 'remote-access', title: { en: 'Remote Web Access', zh: '远程网页访问' }, content: { en: remoteAccessEn, zh: remoteAccessZh } },
-  { slug: 'im-platforms', title: { en: 'IM Platforms', zh: 'IM 平台集成' }, content: { en: imPlatformsEn, zh: imPlatformsZh } },
+  { slug: 'im-platforms', title: { en: 'Slack and Telegram', zh: 'Slack 与 Telegram' }, content: { en: imPlatformsEn, zh: imPlatformsZh } },
   { slug: 'github', title: { en: 'GitHub', zh: 'GitHub' }, content: { en: githubEn, zh: githubZh } },
   { slug: 'notifications', title: { en: 'Notifications', zh: '通知' }, content: { en: notificationsEn, zh: notificationsZh } },
   { slug: 'configuration', title: { en: 'Configuration Files', zh: '配置文件' }, content: { en: configurationEn, zh: configurationZh } },
@@ -125,12 +125,14 @@ function extractHeadings(md: string): { id: string; text: string; level: number 
 
 export function Docs() {
   const { locale: lang, setLocale } = useLocale()
-  const [activeSlug, setActiveSlug] = useState(docs[0].slug)
+  const { slug } = useParams()
   const [activeHeading, setActiveHeading] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
 
-  const activeDoc = docs.find((d) => d.slug === activeSlug)!
+  // An unknown slug opens the first page rather than a blank one.
+  const activeDoc = docs.find((d) => d.slug === slug) ?? docs[0]
+  const activeSlug = activeDoc.slug
   const activeContent = activeDoc.content[lang]
   const headings = useMemo(() => extractHeadings(activeContent), [activeContent])
 
@@ -281,12 +283,10 @@ export function Docs() {
             Documentation
           </div>
           {docs.map((doc) => (
-            <button
+            <Link
               key={doc.slug}
-              onClick={() => {
-                setActiveSlug(doc.slug)
-                setSidebarOpen(false)
-              }}
+              to={`/docs/${doc.slug}`}
+              onClick={() => setSidebarOpen(false)}
               style={{
                 display: 'block',
                 width: '100%',
@@ -296,14 +296,13 @@ export function Docs() {
                 fontWeight: activeSlug === doc.slug ? 500 : 400,
                 color: activeSlug === doc.slug ? 'var(--color-foreground)' : 'var(--color-muted-foreground)',
                 background: activeSlug === doc.slug ? 'var(--color-muted)' : 'transparent',
-                border: 'none',
-                cursor: 'pointer',
+                textDecoration: 'none',
                 transition: 'all 0.15s',
                 borderLeft: activeSlug === doc.slug ? '2px solid var(--color-brand)' : '2px solid transparent',
               }}
             >
               {doc.title[lang]}
-            </button>
+            </Link>
           ))}
         </aside>
 
@@ -440,24 +439,24 @@ export function Docs() {
                     </td>
                   ),
                   a: ({ href, children }) => {
-                    // Docs live on a single route; cross-references are bare slugs
-                    // ("channels") and in-page anchors ("#agent-automation"). Both
-                    // have to be handled here — following them as real URLs would
-                    // navigate to routes that don't exist.
+                    // Cross-references are bare slugs ("channels") and in-page anchors
+                    // ("#agent-automation"). A bare slug would resolve against the
+                    // current URL, so it is turned into a full docs path; anchors
+                    // scroll the content pane, because the document itself is fixed.
                     const linkStyle = { color: 'var(--color-link)', textDecoration: 'underline', textUnderlineOffset: 3 }
                     const target = href ?? ''
-                    const isAnchor = target.startsWith('#')
-                    const linkedDoc = docs.find((d) => d.slug === target)
 
-                    if (isAnchor || linkedDoc) {
+                    if (docs.some((d) => d.slug === target)) {
+                      return <Link to={`/docs/${target}`} style={linkStyle}>{children}</Link>
+                    }
+
+                    if (target.startsWith('#')) {
                       return (
                         <a
                           href={target}
                           onClick={(e) => {
                             e.preventDefault()
-                            // Switching slug already scrolls the pane back to the top.
-                            if (linkedDoc) setActiveSlug(linkedDoc.slug)
-                            else scrollToHeading(decodeURIComponent(target.slice(1)))
+                            scrollToHeading(decodeURIComponent(target.slice(1)))
                           }}
                           style={linkStyle}
                         >

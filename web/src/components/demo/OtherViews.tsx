@@ -1,20 +1,29 @@
 import { useState } from 'react'
 import {
+  Bot,
   CalendarClock,
-  Check,
+  ChevronDown,
   ChevronRight,
+  Circle,
+  CircleAlert,
+  CircleCheck,
   CircleDot,
   CircleHelp,
   FolderClosed,
   History,
-  Loader2,
+  LayoutGrid,
+  List,
   NotebookText,
   Pencil,
   Pin,
   ShieldAlert,
+  SignalHigh,
+  SignalLow,
+  SignalMedium,
   Plus,
   Sparkles,
   Terminal,
+  TriangleAlert,
   UserRound,
 } from 'lucide-react'
 import { cn } from '../../lib/styles'
@@ -73,7 +82,6 @@ export function BotView() {
 
 export function BotDetails() {
   const rows: { label: string; value: string }[] = [
-    { label: 'Projects', value: 'Invoice PDFs' },
     { label: 'Channels', value: 'No channels joined' },
     { label: 'Assigned work', value: 'No assignments' },
   ]
@@ -111,6 +119,10 @@ export function BotDetails() {
           interrupt me for things that need a decision.
         </p>
         <div className="mt-4 border-t border-border/40 pt-3">
+          <p className="text-[13px] font-semibold text-foreground">Working directory</p>
+          <p className="mt-1 truncate font-mono text-[11.5px] text-muted-foreground">~/.operon/bots/1/workspace</p>
+        </div>
+        <div className="mt-3 border-t border-border/40 pt-3">
           <p className="text-[13px] font-semibold text-foreground">Connections</p>
           <div className="mt-2 flex items-center gap-2 text-[12.5px]">
             <span className="size-1.5 rounded-full bg-accent-green" />
@@ -159,93 +171,67 @@ export function BotDetails() {
 type Card = {
   id: string
   title: string
-  repo: string
+  priority: 'low' | 'medium' | 'high' | 'urgent'
   agent?: BotAvatarId
-  tag?: string
+  running?: boolean
+}
+
+const PRIORITY: Record<Card['priority'], React.ReactNode> = {
+  low: <SignalLow className="size-3.5 text-muted-foreground/70" />,
+  medium: <SignalMedium className="size-3.5 text-status-info" />,
+  high: <SignalHigh className="size-3.5 text-status-warn" />,
+  urgent: <TriangleAlert className="size-3.5 text-status-error" />,
 }
 
 const COLUMNS: { name: string; icon: React.ReactNode; cards: Card[] }[] = [
   {
     name: 'Todo',
-    icon: <CircleDot className="size-3.5 text-muted-foreground" />,
+    icon: <Circle className="size-3.5 text-muted-foreground/60" />,
     cards: [
-      {
-        id: 'api-server #2',
-        title: 'Rotate API keys without downtime',
-        repo: 'api-server',
-      },
-      {
-        id: 'acme-web #9',
-        title: 'Partial payments for invoices',
-        repo: 'acme-web',
-        tag: 'Designing',
-      },
+      { id: 'api-server #2', title: 'Rotate API keys without downtime', priority: 'medium' },
+      { id: 'acme-web #9', title: 'Partial payments for invoices', priority: 'high' },
     ],
   },
   {
     name: 'In Progress',
-    icon: <Loader2 className="size-3.5 text-status-warn" />,
+    icon: <CircleDot className="size-3.5 text-status-info" />,
     cards: [
-      {
-        id: 'acme-web #6',
-        title: 'Void an invoice from the API',
-        repo: 'acme-web',
-        agent: 'sprout',
-      },
+      { id: 'acme-web #6', title: 'Void an invoice from the API', priority: 'high', agent: 'sprout', running: true },
       {
         id: 'acme-web #4',
         title: 'CSV export for the monthly revenue report',
-        repo: 'acme-web',
-        agent: 'antenna',
+        priority: 'medium',
+        agent: 'headphones',
+        running: true,
       },
-      {
-        id: 'api-server #1',
-        title: 'Rate-limit requests per API key',
-        repo: 'api-server',
-        agent: 'sprout',
-      },
+      { id: 'api-server #1', title: 'Rate-limit requests per API key', priority: 'urgent', agent: 'fox', running: true },
     ],
   },
   {
-    name: 'In Review',
-    icon: <CircleDot className="size-3.5 text-[#8b5cf6]" />,
+    name: 'Needs Input',
+    icon: <CircleAlert className="size-3.5 text-status-warn" />,
+    cards: [{ id: 'acme-web #10', title: 'Add pdfkit as a dependency', priority: 'medium', agent: 'sprout' }],
+  },
+  {
+    name: 'Needs Review',
+    icon: <CircleDot className="size-3.5 text-violet-500" />,
     cards: [
-      {
-        id: 'acme-web #5',
-        title: 'Show amounts in the customer’s currency',
-        repo: 'acme-web',
-        agent: 'sprout',
-      },
+      { id: 'acme-web #5', title: 'Show amounts in the customer’s currency', priority: 'high', agent: 'sprout' },
       {
         id: 'acme-web #2',
         title: 'Share one total helper across invoices and refunds',
-        repo: 'acme-web',
+        priority: 'low',
         agent: 'fox',
       },
-      {
-        id: 'acme-web #3',
-        title: 'Test the payment webhook handler',
-        repo: 'acme-web',
-        agent: 'sprout',
-      },
+      { id: 'acme-web #3', title: 'Test the payment webhook handler', priority: 'medium', agent: 'sprout' },
     ],
   },
   {
     name: 'Done',
-    icon: <Check className="size-3.5 text-status-ok" />,
+    icon: <CircleCheck className="size-3.5 text-status-ok" />,
     cards: [
-      {
-        id: 'api-server #3',
-        title: 'Document the /v1/invoices endpoint',
-        repo: 'api-server',
-        agent: 'antenna',
-      },
-      {
-        id: 'acme-web #7',
-        title: 'Move invoices from memory to SQLite',
-        repo: 'acme-web',
-        agent: 'fox',
-      },
+      { id: 'api-server #3', title: 'Document the /v1/invoices endpoint', priority: 'low', agent: 'headphones' },
+      { id: 'acme-web #7', title: 'Move invoices from memory to SQLite', priority: 'high', agent: 'fox' },
     ],
   },
 ]
@@ -255,22 +241,44 @@ export function BoardView() {
   return (
     <div className="flex min-w-0 flex-1 flex-col bg-background">
       <TitleBar>
-        <span className="font-medium text-foreground">Board</span>
+        <span className="text-[12px] text-muted-foreground">Board</span>
         <span className="flex-1" />
-        <span className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-secondary px-2.5 text-[13px] font-medium text-foreground">
-          <Plus className="size-3.5" /> New task
+        <Filter icon={<FolderClosed className="size-3.5" />}>All repositories</Filter>
+        <span className="ml-2 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+          <Bot className="size-3.5" /> Bots 3
         </span>
       </TitleBar>
-      <div className="grid min-h-0 flex-1 grid-cols-4 gap-3 px-4 pt-1 pb-4">
+      <div className="flex h-12 shrink-0 items-center gap-3 px-4">
+        <span className="flex items-center rounded-lg bg-muted/25 p-0.5 text-[12px] font-medium">
+          <span className="inline-flex h-6 items-center gap-1.5 px-2 text-muted-foreground">
+            <List className="size-3.5" /> List
+          </span>
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-md bg-background px-2 text-foreground shadow-card">
+            <LayoutGrid className="size-3.5" /> Board
+          </span>
+        </span>
+        <Filter>
+          <span className="text-muted-foreground/60">Group:</span> Status
+        </Filter>
+        <span className="flex-1" />
+        <Filter>All status</Filter>
+        <Filter>All priority</Filter>
+        <Filter>All assignees</Filter>
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-secondary px-2.5 text-[13px] font-medium text-foreground">
+          <Plus className="size-3.5" /> New Task
+        </span>
+      </div>
+      {/* As in the app: fixed-width columns, and the row scrolls to Done. */}
+      <div className="no-scrollbar flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pt-1 pb-4">
         {COLUMNS.map(column => (
           <div
             key={column.name}
-            className="flex min-h-0 flex-col rounded-xl border border-border/50 bg-muted/20 p-2 dark:border-border/35"
+            className="flex min-h-0 w-[259px] shrink-0 flex-col rounded-xl border border-border/50 bg-muted/20 p-2 dark:border-border/35 dark:bg-muted/15"
           >
-            <div className="flex items-center gap-1.5 px-1.5 pt-0.5 pb-2 text-[13px] font-medium text-foreground">
+            <div className="flex items-center gap-2 px-1.5 pb-2 text-[12px]">
               {column.icon}
-              {column.name}
-              <span className="font-normal text-muted-foreground">{column.cards.length}</span>
+              <span className="font-semibold text-foreground/80">{column.name}</span>
+              <span className="text-muted-foreground/50">{column.cards.length}</span>
             </div>
             <div className="space-y-2">
               {column.cards.map(card => (
@@ -285,17 +293,18 @@ export function BoardView() {
                       : 'border-border/60 hover:border-border dark:border-border/35',
                   )}
                 >
-                  <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                  <span className="flex h-6 items-center gap-2 text-[11px] text-muted-foreground/70">
+                    {PRIORITY[card.priority]}
                     {card.id}
                     <span className="flex-1" />
-                    {card.agent && <BotAvatar avatar={card.agent} className="size-4" />}
+                    {card.running && <span className="text-status-info">Running</span>}
+                    {card.agent ? (
+                      <BotAvatar avatar={card.agent} className="size-5" />
+                    ) : (
+                      <span className="size-5 rounded-full border border-dashed border-muted-foreground/40" />
+                    )}
                   </span>
-                  <span className="mt-1 block text-[13px] leading-snug text-foreground">{card.title}</span>
-                  {card.tag && (
-                    <span className="mt-2 inline-flex h-5 items-center rounded-md bg-status-info/10 px-1.5 text-[11px] font-medium text-status-info">
-                      {card.tag}
-                    </span>
-                  )}
+                  <span className="mt-1.5 block text-[14px] leading-snug text-foreground/90">{card.title}</span>
                 </button>
               ))}
             </div>
@@ -303,6 +312,17 @@ export function BoardView() {
         ))}
       </div>
     </div>
+  )
+}
+
+/** A toolbar dropdown, drawn closed. */
+function Filter({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-[12px] text-muted-foreground">
+      {icon}
+      {children}
+      <ChevronDown className="size-3 text-muted-foreground/70" />
+    </span>
   )
 }
 

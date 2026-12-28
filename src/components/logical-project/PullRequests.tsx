@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PullWatchSettings } from "./PullWatchSettings"
-import { ArrowLeft, ChevronDown, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, RefreshCw, X } from "lucide-react"
+import { ArrowLeft, ChevronDown, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, RefreshCw, X } from "lucide-react"
 import type { LogicalProject, WorkItem } from "@shared/coordinators"
 import { canMergePull, defaultPullPolicy, type PullPolicy, type ThreadPull } from "@shared/project-delivery"
 import type { ProjectMachine } from "@/lib/coordinator-machines"
@@ -12,6 +12,7 @@ import { apiOn } from "@/lib/chat-api-context"
 import { coordinatorKeys } from "@/lib/coordinator-queries"
 import { formatRelativeTime } from "@/lib/format"
 import { openExternalUrl } from "@/lib/open-external"
+import { openPull } from "@/lib/open-pull"
 import { openSnapshotReview } from "@/lib/open-turn-review"
 import { usePhonePanels } from "@/components/coordinator/PhonePanels"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -87,7 +88,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   if (target) return (
     <section className="flex min-h-0 flex-1 flex-col text-sm">
       <div className="flex items-center gap-2 border-b border-border/40 p-2">
-        <Button variant="ghost" size="icon" aria-label={intl.formatMessage({ id: "project.pull.back", defaultMessage: "Back to pull requests" })} className="size-7" onClick={() => onSelect()}><ArrowLeft /></Button>
+        <Button variant="ghost" size="icon" aria-label={intl.formatMessage({ id: "project.pull.back", defaultMessage: "Back to pull requests" })} className="size-7 phone:size-11 phone:[&_svg]:size-5" onClick={() => onSelect()}><ArrowLeft /></Button>
         <span className="flex-1 truncate font-medium">{target.url ? pullName(target.url) : intl.formatMessage({ id: "project.pull.threadChanges", defaultMessage: "Thread changes" })}</span>
         {item && <Button size="sm" variant="ghost" onClick={() => onOpen(item.chat.chatId, item.chat.nodeId)}><FormattedMessage id="project.viewThread" defaultMessage="View thread" /></Button>}
       </div>
@@ -225,7 +226,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   )
   const details = mobileDiff && source ? (
     <div className="flex min-h-0 flex-1 flex-col">
-      <Button variant="ghost" size="sm" className="self-start" onClick={() => setMobileDiff(false)}>
+      <Button variant="ghost" size="sm" className="self-start phone:h-11" onClick={() => setMobileDiff(false)}>
         <ArrowLeft className="size-3.5" /><FormattedMessage id="project.pull.backToPull" defaultMessage="Back to pull request" />
       </Button>
       <div className="h-72 min-h-0"><SnapshotReview source={source} /></div>
@@ -233,9 +234,9 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   ) : <div className="flex min-h-0 flex-auto flex-col text-sm">
     <div className="shrink-0 space-y-1 px-3 pt-3">
       <div className="flex items-start gap-1">
-        <button type="button" title={intl.formatMessage({ id: "project.pull.viewOnGitHub", defaultMessage: "View on GitHub" })} className="line-clamp-2 min-w-0 flex-1 break-words py-1 text-left font-semibold hover:underline"
-          onClick={() => openExternalUrl(url)}>
-          {snapshot?.title || pullName(url)} <ExternalLink className="inline size-3 text-muted-foreground" />
+        <button type="button" title={intl.formatMessage({ id: "codeReview.openIn", defaultMessage: "Open in Code Review" })} className="line-clamp-2 min-w-0 flex-1 break-words py-1 text-left font-semibold hover:underline"
+          onClick={() => openPull(url)}>
+          {snapshot?.title || pullName(url)}
         </button>
         {expanded && reviewButton}
         <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground" aria-label={checkLabel}
@@ -257,9 +258,9 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
     {view.isError && <p role="alert" className="shrink-0 px-3 pt-3 text-xs text-status-warn"><FormattedMessage id="project.pull.checkFailed" defaultMessage="Could not check GitHub. Check GitHub CLI access on the thread’s machine." /></p>}
     <Tabs defaultValue="overview" key={String(canWatch)} className="min-h-0 flex-auto gap-0">
       <div className="shrink-0 px-3 pt-3">
-        <TabsList aria-label={intl.formatMessage({ id: "project.pull.details", defaultMessage: "Pull request details" })} className="h-8 w-full">
+        <TabsList aria-label={intl.formatMessage({ id: "project.pull.details", defaultMessage: "Pull request details" })} className="w-full">
           {(["overview", "checks", "comments", ...(canWatch ? ["monitoring"] as const : [])] as const).map(name =>
-            <TabsTrigger key={name} value={name} className="px-1 text-xs">{intl.formatMessage(tabMessages[name])}</TabsTrigger>)}
+            <TabsTrigger key={name} value={name} className="px-1">{intl.formatMessage(tabMessages[name])}</TabsTrigger>)}
         </TabsList>
       </div>
       {/* Every panel stays mounted in one grid cell, so the body is as tall as the tallest tab
@@ -335,7 +336,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   const color = view.isError || pull?.unavailable ? "bg-muted-foreground" : checks?.failed.length ? "bg-status-error"
     : checks?.pending ? "bg-status-warn" : checks?.passed ? "bg-status-ok" : "bg-muted-foreground/50"
   return <div className="flex min-w-0 items-center gap-2">
-    <button className="inline-flex shrink-0 items-center gap-1 font-medium" title={pullName(url)} onClick={() => openExternalUrl(url)}>
+    <button className="inline-flex shrink-0 items-center gap-1 font-medium" title={pullName(url)} onClick={() => openPull(url)}>
       {snapshot?.state === "MERGED" ? <GitMerge className="size-4 text-violet-500" /> :
         snapshot?.state === "CLOSED" ? <GitPullRequestClosed className="size-4" /> :
         <GitPullRequest className="size-4 text-status-ok" />}#{url.split("/").pop()}

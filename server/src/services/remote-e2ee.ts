@@ -389,8 +389,8 @@ export const WEBHOOK_EVENTS_PREFIX = '/api/integrations/events/'
 
 export interface RemoteE2EEMiddlewareOptions {
   /**
-   * Whether this machine serves the account's other machines ("Run agents for
-   * other machines" in Remote settings). Off: every request from another machine
+   * Whether this machine serves the account's other machines ("Access from
+   * your other machines" in Remote settings). Off: every request from another machine
    * is refused, whatever its path.
    */
   acceptsMachines?: () => boolean

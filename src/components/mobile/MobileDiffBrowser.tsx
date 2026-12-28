@@ -1,12 +1,12 @@
 import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Title as DialogTitle } from "@radix-ui/react-dialog"
-import { ArrowLeft, ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
+import { ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
 import { PatchDiff } from "@pierre/diffs/react"
 import { PIERRE_HSCROLL_CSS, PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
 import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from "@shared/tool-rendering/pierre-theme"
 import { cn } from "@/lib/utils"
-import { fileNavigation, MobileHeader, useFloatingHeaderOffset, type MobileHeaderAction } from "./MobileHeader"
+import { fileNavigation, MobileHeader, MobilePageHeader, useFloatingHeaderOffset, type MobileHeaderAction } from "./MobileHeader"
 import { NativeFeaturesContext } from "./useMobileTabs"
 import { useThemeStore } from "@/stores/theme-store"
 
@@ -298,19 +298,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
         {fileOffset ? (
           !previewList && <MobileHeader navigation={fileNavigation(selectedFile.path, closeFile)} />
         ) : (
-          <div className="shrink-0 border-b border-border/50" style={{ paddingTop: topInset }}>
-            <div className="flex h-11 items-center px-2">
-              <button
-                type="button"
-                onClick={closeFile}
-                aria-label="Back"
-                className="flex shrink-0 items-center rounded-md px-2 py-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground"
-              >
-                <ArrowLeft className="size-4 shrink-0" />
-              </button>
-              <span className="ml-1 min-w-0 truncate font-mono text-[13px] text-foreground/85">{selectedFile.path}</span>
-            </div>
-          </div>
+          <MobilePageHeader {...fileNavigation(selectedFile.path, closeFile)} inset={topInset} />
         )}
         <div
           className="pierre-hscroll min-h-0 flex-1 overflow-auto pb-[var(--sheet-bottom,0px)]"

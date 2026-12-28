@@ -7,6 +7,7 @@ import copilotIcon from '../assets/copilot.svg'
 import cursorIcon from '../assets/cursor.svg'
 import googleIcon from '../assets/google.svg'
 import grokIcon from '../assets/grok.svg'
+import qoderIcon from '../assets/qoder.svg'
 
 /** Monochrome marks for the "works with" strip; drawn through MaskIcon. */
 export const AGENT_MARKS = [
@@ -18,6 +19,7 @@ export const AGENT_MARKS = [
   { name: 'Antigravity', icon: googleIcon },
   { name: 'Grok', icon: grokIcon },
   { name: 'Kimi', icon: kimiIcon },
+  { name: 'Qoder', icon: qoderIcon },
   { name: 'Operon Agent', icon: operonIcon },
 ]
 
@@ -31,4 +33,5 @@ export const AGENT_ICONS = {
   cursor: cursorIcon,
   google: googleIcon,
   grok: grokIcon,
+  qoder: qoderIcon,
 }

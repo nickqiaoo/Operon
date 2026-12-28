@@ -68,6 +68,24 @@ describe("loadProjects", () => {
     expect(useProjectStore.getState().activeWorkspaceId).toBe(11)
   })
 
+  it("leaves a chat opened without a workspace alone when the tree arrives", async () => {
+    projectListWithWorkspaces.mockResolvedValue({ projects: tree })
+    // A tapped notification can select it before the first load, or before a reconnect's refresh.
+    useProjectStore.getState().setActiveWorkspace(null, null)
+    await useProjectStore.getState().loadProjects()
+    expect(useProjectStore.getState().activeWorkspaceId).toBeNull()
+    await useProjectStore.getState().loadProjects()
+    expect(useProjectStore.getState().activeWorkspaceId).toBeNull()
+  })
+
+  it("still falls back to the first workspace when the selected one is gone", async () => {
+    projectListWithWorkspaces.mockResolvedValue({ projects: tree })
+    useProjectStore.getState().setActiveWorkspace(null, null)
+    useProjectStore.getState().setActiveWorkspace(99, 1)
+    await useProjectStore.getState().loadProjects()
+    expect(useProjectStore.getState().activeWorkspaceId).toBe(10)
+  })
+
   it("marks the load as settled when it fails, so the sidebar drops its skeleton", async () => {
     projectListWithWorkspaces.mockRejectedValue(new Error("tunnel down"))
 

@@ -17,7 +17,7 @@ import { useModelDisplayName } from "@/lib/provider-queries"
 import { codingAgentName } from "@/components/assistant/CodingAgentCard"
 
 const row = "flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] text-left hover:bg-row-hover"
-const action = "size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+const action = "size-7 shrink-0 rounded-lg text-muted-foreground hover:text-foreground phone:size-11"
 
 export function BotDetails({ bot, chatId, cwd, machine, onOpen, onEdit }: {
   bot: Agent

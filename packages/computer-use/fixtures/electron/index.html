@@ -16,9 +16,9 @@
       input, textarea { width: 100%; padding: 9px 11px; }
       button { padding: 9px 14px; color: #23446c; background: #eef5ff; cursor: default; }
       .row { display: flex; gap: 10px; }
-      #scroll { height: 180px; overflow: auto; padding: 10px; border: 1px solid #d6ddea; border-radius: 8px; background: white; }
-      #drag { height: 92px; border: 1px solid #abc0dd; border-radius: 8px; background: #eef5ff; }
-      #selectable { height: 118px; resize: none; }
+      #fixture-scroll { height: 180px; overflow: auto; padding: 10px; border: 1px solid #d6ddea; border-radius: 8px; background: white; }
+      #fixture-drag { height: 92px; border: 1px solid #abc0dd; border-radius: 8px; background: #eef5ff; }
+      #fixture-selectable { height: 118px; resize: none; }
     </style>
   </head>
   <body>
@@ -51,10 +51,14 @@
       const state = {
         incrementCount: 0,
         coordinateCount: 0,
+        coordinateShiftCount: 0,
+        coordinateDoubleCount: 0,
         inputValue: "",
         keyValue: "",
         keyDownCount: 0,
         lastKey: "",
+        lastChord: "",
+        windowFocused: false,
         searchValue: "",
         searchSubmitCount: 0,
         scrollOffsetY: 0,
@@ -89,6 +93,8 @@
         state.searchValue = byId("fixture-search").value;
         state.scrollOffsetY = byId("fixture-scroll").scrollTop;
         state.focusedId = document.activeElement?.id ?? "";
+        state.windowFocused = document.hasFocus();
+        state.selectableValue = selectable.value;
         state.selectedStart = selectable.selectionStart;
         state.selectedEnd = selectable.selectionEnd;
         state.selectedText = selectable.value.slice(selectable.selectionStart, selectable.selectionEnd);
@@ -109,10 +115,21 @@
       }
 
       byId("fixture-increment").addEventListener("click", () => { state.incrementCount += 1; snapshot(); });
-      byId("fixture-coordinate").addEventListener("click", () => { state.coordinateCount += 1; snapshot(); });
+      byId("fixture-coordinate").addEventListener("click", (event) => {
+        state.coordinateCount += 1;
+        if (event.shiftKey) state.coordinateShiftCount += 1;
+        snapshot();
+      });
+      byId("fixture-coordinate").addEventListener("dblclick", () => { state.coordinateDoubleCount += 1; snapshot(); });
       document.addEventListener("keydown", (event) => {
+        // The Windows driver sends a key that means nothing after its own, to see
+        // when they have been read.
+        if (event.key === "Unidentified") return;
         state.keyDownCount += 1;
         state.lastKey = event.key;
+        // By the physical key: a modifier can change what a key types.
+        state.lastChord = [event.ctrlKey && "ctrl", event.altKey && "alt", event.shiftKey && "shift", event.metaKey && "meta", event.code]
+          .filter(Boolean).join("+");
         snapshot();
       });
       byId("fixture-search").addEventListener("keydown", (event) => {

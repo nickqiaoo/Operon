@@ -62,6 +62,18 @@ it('offers only what the server allows, and shows why a run failed', async () =>
   expect(q('work-error-7')?.textContent).toBe('Rate limited by provider')
 })
 
+it('offers the same actions in a menu, for touch', async () => {
+  const action = vi.spyOn(api, 'coordinatorAction').mockImplementation(async (_: number, input: WorkActionInput): Promise<WorkActionReceipt> => ({
+    operationId: input.operationId, chat: input.target, state: 'accepted', delivery: 'stopped',
+  }))
+  await render(<WorkGroups coordinatorChatId={9} onOpen={vi.fn()} items={[item(), item({ chat: { nodeId: 'n', chatId: 6 }, allowed: ['inspect'] })]} />)
+  expect(q('work-more-6')).toBeNull()
+  await act(async () => { q('work-more-5')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+  const stop = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(el => el.textContent === 'Stop')
+  await act(async () => stop!.click())
+  expect(action.mock.calls[0][1]).toMatchObject({ action: 'stop', target: { nodeId: 'n', chatId: 5 } })
+})
+
 it('opens the chat from the row itself', async () => {
   const onOpen = vi.fn()
   await render(<WorkGroups coordinatorChatId={9} onOpen={onOpen} items={[item()]} />)

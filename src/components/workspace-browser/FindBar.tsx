@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode } from "react"
+import { forwardRef, type CSSProperties, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -11,6 +11,7 @@ interface FindBarProps {
   onOptionsChange: (options: FindOptions) => void
   find: TextFindState
   onClose: () => void
+  style?: CSSProperties
 }
 
 /**
@@ -19,7 +20,7 @@ interface FindBarProps {
  * step through matches, Escape closes.
  */
 export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindBar(
-  { query, onQueryChange, options, onOptionsChange, find, onClose },
+  { query, onQueryChange, options, onOptionsChange, find, onClose, style },
   inputRef
 ) {
   const intl = useIntl()
@@ -38,6 +39,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
   return (
     <div
       role="search"
+      style={style}
       className="absolute right-4 top-2 z-20 flex max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-border/60 bg-popover p-1 shadow-float dark:border-border/35"
       onKeyDown={(e) => {
         if (e.key === "Escape") {

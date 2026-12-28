@@ -76,7 +76,10 @@ export function SpecPage({ target, onOpenWorkspace, onFocusWorkspace, onFocusCha
   }, [visible, target?.taskId, project?.id, spec?.taskId, conversation?.chatId, conversation?.workspaceId, workspace?.id, onFocusChat, onFocusWorkspace])
 
   return (
-    <div className="@container/spec flex h-full min-h-0 flex-col bg-background" data-testid={target ? 'spec-page' : undefined} data-spec-id={target?.taskId}>
+    // A container only on Spec pages, the one place that queries it. Ordinary chats
+    // render in here too, and WebKit restyles everything inside a container on
+    // each width change: a long conversation dropped frames as the sidebar slid.
+    <div className={cn("flex h-full min-h-0 flex-col bg-background", target && "@container/spec")} data-testid={target ? 'spec-page' : undefined} data-spec-id={target?.taskId}>
       {target ? <>
       <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-2 pr-2 text-xs text-muted-foreground">
         <span className="shrink-0">{project?.name ?? 'Project'}</span>
@@ -93,7 +96,7 @@ export function SpecPage({ target, onOpenWorkspace, onFocusWorkspace, onFocusCha
           <div className="flex shrink-0 items-center gap-3 border-b border-border/40 px-4">
             <TabsList aria-label="Spec navigation" className="h-11 min-w-0 flex-1 justify-start gap-5 overflow-x-auto rounded-none bg-transparent p-0 scrollbar-none">
               {(['overview', 'discussion', 'sessions', 'changes'] as const).map((item) => (
-                <TabsTrigger key={item} value={item} id={`spec-tab-${taskId}-${item}`} aria-controls={`spec-content-${taskId}`} className="relative h-full flex-none rounded-none border-0 bg-transparent px-0 text-xs capitalize text-muted-foreground shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none data-[state=active]:after:bg-tint">
+                <TabsTrigger variant="line" key={item} value={item} id={`spec-tab-${taskId}-${item}`} aria-controls={`spec-content-${taskId}`} className="relative h-full flex-none rounded-none border-0 bg-transparent px-0 text-xs capitalize text-muted-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full data-[state=active]:after:bg-tint">
                   {item}{item === 'sessions' && sessions.length > 0 && <span className="ml-1 text-[10px] tabular-nums text-muted-foreground">{sessions.length}</span>}
                 </TabsTrigger>
               ))}

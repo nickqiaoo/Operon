@@ -2,6 +2,7 @@ import { canScheduleAt } from '@shared/scheduled-messages'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { posix } from 'node:path'
+import { reviewModeAllowed } from '@shared/permission-modes'
 import { z } from 'zod'
 import type { FileUIPart } from 'ai'
 import * as aiService from '../services/ai.js'
@@ -281,17 +282,30 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
 
   // POST /api/ai/rewind — unified git-based rewind (provider-agnostic).
   // Reverts only files this chat can claim; anything another chat touched comes
-  // back in `skipped`. Re-post with `force` once the user confirms those.
+  // back in `skipped`. Re-post with `force` once the user confirms those, or
+  // send `files` with exactly what the user picked from the preview.
   router.post('/rewind', async (c) => {
-    const { chatId, messageUid, cwd, force } = await c.req.json<{
+    const { chatId, messageUid, cwd, force, files, overwrite } = await c.req.json<{
       chatId: number
       messageUid: string
       cwd: string
       force?: boolean
+      files?: string[]
+      overwrite?: string[]
     }>()
     if (storage.getChatScope?.(chatId)) return c.json({error:'managed_chat'},409)
-    const result = await aiService.rewindToCheckpoint(chatId, messageUid, cwd, { force })
+    const result = await aiService.rewindToCheckpoint(chatId, messageUid, cwd, { force, files, overwrite })
     return c.json(result)
+  })
+
+  // GET /api/ai/rewind-preview/:chatId?cwd=&messageUid= — the files that rewind
+  // can take back, and which of them may not be this chat's.
+  router.get('/rewind-preview/:chatId', async (c) => {
+    const chatId = parseInt(c.req.param('chatId'), 10)
+    const cwd = c.req.query('cwd')
+    const messageUid = c.req.query('messageUid')
+    if (!cwd || !messageUid) return c.json({ error: 'cwd and messageUid are required' }, 400)
+    return c.json(await aiService.previewRewind(chatId, messageUid, cwd))
   })
 
   // GET /api/ai/checkpoints/:chatId — list all checkpoints for a chat
@@ -423,6 +437,9 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     const storage = getChatStorage()
     const owner = storage?.coordinators?.owner(chatId)
     const meta = storage?.getChatMeta(chatId)
+    if (meta?.metadata?.codeReview && modeId && !reviewModeAllowed(meta.providerId ?? '', modeId)) {
+      return c.json({ success: false, error: 'A code review cannot run with full access.' }, 409)
+    }
     const child = meta?.metadata?.externalAgent
     if (owner?.kind === 'bot' || child?.worker) {
       return c.json({ success: false, error: 'Edit the bot to change its settings.' }, 409)

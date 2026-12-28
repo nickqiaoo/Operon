@@ -36,8 +36,9 @@ import { GithubIcon } from '@/components/icons/GithubIcon'
 import { toast } from 'sonner'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { openExternalUrl } from '@/lib/open-external'
+import { openPull } from '@/lib/open-pull'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
-import { MobileHeader, useFloatingHeaderOffset, type MobileHeaderSpec } from '@/components/mobile/MobileHeader'
+import { MobileHeader, MobilePageHeader, useFloatingHeaderOffset, type MobileHeaderSpec } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { Button } from '@/components/ui/button'
 import { FIELD_SURFACE } from '@/components/ui/form-styles'
@@ -76,6 +77,7 @@ import type { Agent, AgentSession } from '@/types/channel'
 import type { LinearPublishOptions } from '@/types/integrations'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { cn } from '@/lib/utils'
+import { submitKeyLabel } from '@/lib/shortcuts/accelerator'
 import { toastTaskError } from './task-error-toast'
 import type { SpecChatRef } from '@shared/spec'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
@@ -99,15 +101,32 @@ function TaskNavigation({ task, onBack, menu, actions }: {
 } & Pick<MobileHeaderSpec, 'menu' | 'actions'>) {
   const { nodeId, machine } = useContext(TaskScopeContext)
   const project = useProjectName(task?.projectId ?? -1, nodeId)
-  return <MobileHeader
-    navigation={{
-      title: task ? `${project || 'Task'} #${task.number}` : 'Tasks',
-      subtitle: [machine, task?.archivedAt != null && 'Archived'].filter(Boolean).join(' · ') || undefined,
-      onBack,
-    }}
-    menu={menu}
-    actions={actions}
-  />
+  const native = useFloatingHeaderOffset() != null
+  const navigation = {
+    title: task ? `${project || 'Task'} #${task.number}` : 'Tasks',
+    subtitle: [machine, task?.archivedAt != null && 'Archived'].filter(Boolean).join(' · ') || undefined,
+    onBack,
+  }
+  // The page around it already clears the status bar; the row stays put while the page scrolls.
+  return native ? <MobileHeader navigation={navigation} menu={menu} actions={actions} />
+    : <MobilePageHeader {...navigation} menu={menu} actions={actions} className="sticky top-0 z-10" />
+}
+
+/** One property under a phone's task title; it opens the sheet where every property is edited. */
+function PropertyPill({ label, value, icon, disabled, onOpen }: {
+  label: string
+  value: string
+  icon: React.ReactNode
+  disabled?: boolean
+  onOpen: () => void
+}) {
+  return (
+    <button type="button" aria-haspopup="dialog" aria-label={`${label}: ${value}`} disabled={disabled} onClick={onOpen}
+      className="flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-border/50 px-3 text-sm text-foreground/85 active:bg-row-hover dark:border-border/35">
+      {icon}
+      <span className="min-w-0 truncate">{value}</span>
+    </button>
+  )
 }
 
 /**
@@ -183,13 +202,14 @@ export function TaskDetailPlaceholder({
   offline?: boolean
 }) {
   const offset = useFloatingHeaderOffset()
+  const mobile = useIsMobileShell()
   return (
     <div className="flex h-full flex-col">
-      {offset ? <TaskNavigation task={task} onBack={onClose} /> : <div className="h-11 flex items-center gap-2 pr-3 md:px-4 border-b border-border/40 shrink-0 bg-background">
+      {mobile ? <TaskNavigation task={task} onBack={onClose} /> : <div className="h-11 flex items-center gap-2 px-4 border-b border-border/40 shrink-0 bg-background">
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-muted-foreground hover:text-foreground rounded-lg h-11 md:h-7 px-2.5"
+          className="gap-1.5 text-muted-foreground hover:text-foreground rounded-lg h-7 px-2.5"
           onClick={onClose}
         >
           <ArrowLeft className="h-4 w-4" />
@@ -368,7 +388,7 @@ export function TaskDetailView({
 
   const actionsLabel = intl.formatMessage({ id: 'task.detail.actions', defaultMessage: 'Task actions' })
   const properties = (
-    <div className={cn("space-y-5 p-4", headerOffset && "space-y-2.5 pt-1 [&_button[role=combobox]]:min-h-11")}>
+    <div className={cn("space-y-5 p-4", mobile && "space-y-2.5 pt-1 [&_button]:min-h-11")}>
       <PropertyRow label={intl.formatMessage({ id: 'task.detail.statusLabel', defaultMessage: 'Status' })}>
         <Select
           value={detail.status}
@@ -640,7 +660,7 @@ export function TaskDetailView({
       style={{ paddingTop: top, scrollPaddingTop: top }}>
       {/* Left: content */}
       <div className={mobile ? "contents" : "flex flex-col min-w-0 md:flex-1 md:min-h-0"}>
-        {headerOffset ? <TaskNavigation task={detail} onBack={onClose}
+        {mobile ? <TaskNavigation task={detail} onBack={onClose}
           actions={offline ? [] : [{
             id: 'task-actions', label: actionsLabel, icon: <Ellipsis />, symbol: 'ellipsis', onClick: () => setActionsOpen(true),
           }]}
@@ -655,11 +675,11 @@ export function TaskDetailView({
               if (id === 'source' && sourceChannel) onOpenChannel?.(sourceChannel.id, detail.sourceMessageId)
             },
           } : undefined}
-        /> : <div className="h-11 flex items-center gap-2 pr-3 md:px-4 border-b border-border/40 shrink-0 sticky top-0 z-10 bg-background">
+        /> : <div className="h-11 flex items-center gap-2 px-4 border-b border-border/40 shrink-0 sticky top-0 z-10 bg-background">
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-muted-foreground hover:text-foreground rounded-lg h-11 md:h-7 px-2.5"
+            className="gap-1.5 text-muted-foreground hover:text-foreground rounded-lg h-7 px-2.5"
             onClick={onClose}
           >
             <ArrowLeft className="h-4 w-4" />
@@ -695,12 +715,6 @@ export function TaskDetailView({
               <Archive className="h-3 w-3" />
               <FormattedMessage id="task.detail.archivedBadge" defaultMessage="Archived" />
             </span>
-          )}
-          {mobile && (
-            <Button variant="ghost" size="icon" className="ml-auto size-11" aria-label={actionsLabel}
-              aria-haspopup="dialog" aria-expanded={actionsOpen} onClick={() => setActionsOpen(true)}>
-              <Ellipsis className="size-5 text-muted-foreground" />
-            </Button>
           )}
         </div>}
 
@@ -740,9 +754,24 @@ export function TaskDetailView({
             </h1>
           )}
 
+          {/* The desktop page has these in the column beside the text; a phone has no beside. */}
+          {mobile && (
+            <div className="-mt-3 flex flex-wrap gap-2">
+              <PropertyPill label={intl.formatMessage({ id: 'task.detail.statusLabel', defaultMessage: 'Status' })}
+                value={intl.formatMessage(STATUS_MESSAGES[detail.status])} icon={<StatusIcon status={detail.status} />}
+                disabled={offline} onOpen={() => setActionsOpen(true)} />
+              <PropertyPill label={intl.formatMessage({ id: 'task.detail.priorityLabel', defaultMessage: 'Priority' })}
+                value={intl.formatMessage(priorityMessage(detail.priority))} icon={<PriorityIcon priority={detail.priority} />}
+                disabled={offline} onOpen={() => setActionsOpen(true)} />
+              <PropertyPill label={assigneeLabel} value={conversation ? detail.executionAgent?.name ?? assigneeName : assigneeName}
+                icon={<TaskAssigneeAvatar task={detail} agents={agents} showRunning={false} />}
+                disabled={offline} onOpen={() => setActionsOpen(true)} />
+            </div>
+          )}
+
           {/* Description */}
           <div>
-            <div className="mb-1.5 flex h-6 items-center justify-between gap-2">
+            <div className="mb-1.5 flex h-6 items-center justify-between gap-2 phone:mb-0 phone:h-11">
               <div className="heading-section">
                 <FormattedMessage id="task.detail.description" defaultMessage="Description" />
               </div>
@@ -752,7 +781,7 @@ export function TaskDetailView({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground phone:-mr-2 phone:h-11 phone:text-sm"
                   onClick={startEditDesc}
                 >
                   <Pencil className="h-3.5 w-3.5" />
@@ -785,13 +814,13 @@ export function TaskDetailView({
                   className="-mx-2 max-h-none min-h-24 w-[calc(100%+1rem)] overflow-hidden px-2 py-1.5"
                 />
                 <div className="mt-2 flex items-center justify-end gap-2">
-                  <span className="mr-auto text-xs text-muted-foreground/60">
-                    <FormattedMessage id="task.detail.descriptionSaveHint" defaultMessage="⌘↵ to save · Esc to cancel" />
-                  </span>
-                  <Button size="sm" variant="ghost" className="h-8" onClick={cancelDesc}>
+                  {!mobile && <span className="mr-auto text-xs text-muted-foreground/60">
+                    <FormattedMessage id="task.detail.descriptionSaveHint" defaultMessage="{shortcut} to save · Esc to cancel" values={{ shortcut: submitKeyLabel() }} />
+                  </span>}
+                  <Button size="sm" variant="ghost" className="h-8 phone:h-11" onClick={cancelDesc}>
                     <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
                   </Button>
-                  <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={saveDesc}>
+                  <Button size="sm" variant="secondary" className="h-8 gap-1.5 phone:h-11" onClick={saveDesc}>
                     <Check className="h-3.5 w-3.5" />
                     <FormattedMessage id="common.save" defaultMessage="Save" />
                   </Button>
@@ -861,8 +890,8 @@ export function TaskDetailView({
               {...commentImages.inputProps}
               placeholder={
                 detail.executionChatId != null
-                  ? intl.formatMessage({ id: 'task.detail.commentPlaceholderWake', defaultMessage: 'Leave a comment — wakes the agent… (⌘↵ to send)' })
-                  : intl.formatMessage({ id: 'task.detail.commentPlaceholder', defaultMessage: 'Leave a comment… (⌘↵ to send)' })
+                  ? intl.formatMessage({ id: 'task.detail.commentPlaceholderWake', defaultMessage: 'Leave a comment — wakes the agent… ({shortcut} to send)' }, { shortcut: submitKeyLabel() })
+                  : intl.formatMessage({ id: 'task.detail.commentPlaceholder', defaultMessage: 'Leave a comment… ({shortcut} to send)' }, { shortcut: submitKeyLabel() })
               }
               aria-label={intl.formatMessage({ id: 'task.detail.comment', defaultMessage: 'Comment' })}
               className="field-sizing-content block max-h-72 min-h-16 w-full resize-none bg-transparent px-3 py-2.5 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/70"
@@ -1128,7 +1157,7 @@ function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents: Agent
         <button
           onClick={() => setAdding((v) => !v)}
           aria-label={intl.formatMessage({ id: 'task.detail.addSubtaskButton', defaultMessage: 'Add sub-task' })}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
+          className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground phone:-mr-2 phone:size-11 phone:[&_svg]:size-5"
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
@@ -1138,7 +1167,7 @@ function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents: Agent
           <button
             key={c.id}
             onClick={() => void openDetail(c.id)}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-row-hover text-left transition-colors"
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-row-hover text-left transition-colors phone:min-h-11"
           >
             <StatusIcon status={c.status} />
             <span className="text-xs text-muted-foreground/50 tabular-nums">#{c.number}</span>
@@ -1170,7 +1199,7 @@ function SubtasksSection({ detail, agents }: { detail: TaskDetail; agents: Agent
         {children.length === 0 && !adding && (
           <button
             onClick={() => setAdding(true)}
-            className="w-full text-left text-sm text-muted-foreground/70 rounded-lg border border-dashed border-border/50 px-3 py-2 hover:border-border/60 hover:bg-row-hover hover:text-muted-foreground transition-colors"
+            className="w-full text-left text-sm text-muted-foreground/70 rounded-lg border border-dashed border-border/50 px-3 py-2 hover:border-border/60 hover:bg-row-hover hover:text-muted-foreground transition-colors phone:min-h-11"
           >
             <FormattedMessage id="task.detail.addSubtask" defaultMessage="+ Add sub-task" />
           </button>
@@ -1375,7 +1404,7 @@ function SurfaceRow({ surface: s }: { surface: TaskSurface }) {
   if (s.url) {
     const url = s.url
     return (
-      <button type="button" className={FIELD_BUTTON} onClick={() => openExternalUrl(url)}>
+      <button type="button" className={FIELD_BUTTON} onClick={() => openPull(url)}>
         {inner}
       </button>
     )
@@ -1529,7 +1558,7 @@ function ActivityItem({ activity: a, taskId, agents }: { activity: TaskActivity;
         {prUrl ? (
           <button
             type="button"
-            onClick={() => openExternalUrl(prUrl)}
+            onClick={() => openPull(prUrl)}
             className="inline-flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
           >
             <span className="truncate">{describeEvent(a, intl)}</span>
