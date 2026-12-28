@@ -66,10 +66,12 @@ afterEach(() => {
 describe('remote coordinator tools', () => {
   it('lists only linked resources and rejects missing and foreign workspaces', async () => {
     const visible = await tool('project_workspace_list')
-    expect(visible).toMatchObject({ workspaces: [
-      { name: 'main', target_node_id: air, workspace_id: 3 },
-      { name: 'main', target_node_id: mini, workspace_id: 3 },
-    ] })
+    // Linked in the same millisecond, the two come in either order.
+    const { workspaces } = visible as { workspaces: unknown[] }
+    expect(workspaces).toHaveLength(2)
+    for (const target_node_id of [air, mini]) {
+      expect(workspaces).toContainEqual(expect.objectContaining({ name: 'main', target_node_id, workspace_id: 3 }))
+    }
     expect(JSON.stringify(visible)).not.toMatch(/Private|Alex|Kim/)
     await expect(tool('list_bots')).rejects.toThrow()
     expect(await tool('external_agent_list_models', { target_node_id: air, query: 'GPT' })).toMatchObject({
