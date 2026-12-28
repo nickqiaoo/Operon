@@ -235,7 +235,7 @@ export class OperonPluginManager extends PluginManager {
     const declared = Object.entries(record.manifest?.mcpServers ?? {}).map(([name, config]) => ({
       name,
       runtimeName: runtimeName(key, name),
-      enabled: record.capabilities?.mcpServers?.[name]?.enabled ?? config.enabled !== false,
+      enabled: this.isMcpServerEnabled(key, name),
       transport: config.transport,
       ...(config.url !== undefined ? { url: config.url } : {}),
     }))
@@ -256,8 +256,7 @@ export class OperonPluginManager extends PluginManager {
     if (record === undefined || !record.enabled || record.state !== 'ok' || this.isBlocked(key)) return undefined
     const declared = record.manifest?.mcpServers?.[server]
     if (declared !== undefined) {
-      const enabled = record.capabilities?.mcpServers?.[server]?.enabled ?? declared.enabled !== false
-      if (!enabled) return undefined
+      if (!this.isMcpServerEnabled(key, server)) return undefined
       const config = [builtinConfig, builtinOpenArtifactsConfig, creatorConfig].reduce(
         (current, configure) => configure(key, record.root, server, current),
         declared,
@@ -346,8 +345,20 @@ export class OperonPluginManager extends PluginManager {
     return this.appRuntime.get(normalizeId(id))?.blockedApp !== undefined
   }
 
-  private isMcpServerEnabled(id: string, server: string, config?: McpServerConfig): boolean {
-    return this.persistedState.plugins[normalizeId(id)]?.[server]?.enabled ?? config?.enabled !== false
+  /**
+   * A plugin's only server follows the plugin's own switch: the UI shows no second switch for it, so
+   * a stored "off" (older versions had one) or `enabled: false` in the manifest could never be undone.
+   */
+  private isMcpServerEnabled(id: string, server: string): boolean {
+    const key = normalizeId(id)
+    const record = this.get(key)
+    const declared = record?.manifest?.mcpServers ?? {}
+    const dynamic = this.appRuntime.get(key)?.dynamicMcpServers ?? {}
+    if (new Set([...Object.keys(declared), ...Object.keys(dynamic)]).size <= 1) return true
+    const declaredServer = declared[server]
+    return declaredServer !== undefined
+      ? record?.capabilities?.mcpServers?.[server]?.enabled ?? declaredServer.enabled !== false
+      : this.persistedState.plugins[key]?.[server]?.enabled ?? true
   }
 
   private async loadPersistedState(): Promise<void> {

@@ -1797,6 +1797,7 @@
   "settings.plugins.mcp.connected": "Connected",
   "settings.plugins.mcp.loadingTools": "Loading tools…",
   "settings.plugins.mcp.local": "Local (stdio)",
+  "settings.plugins.mcp.notConnected": "Not connected",
   "settings.plugins.mcp.noTools": "No tools reported.",
   "settings.plugins.mcp.remote": "Remote (HTTP)",
   "settings.plugins.mcp.serverLabel": "MCP server",

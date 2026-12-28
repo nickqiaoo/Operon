@@ -1547,6 +1547,7 @@
   "settings.plugins.mcp.remote": "远程 (HTTP)",
   "settings.plugins.mcp.local": "本地 (stdio)",
   "settings.plugins.mcp.connected": "已连接",
+  "settings.plugins.mcp.notConnected": "未连接",
   "settings.plugins.mcp.serverLabel": "MCP 服务器",
   "settings.plugins.mcp.toolCounts": " · {total} 个工具（{write} 个写入，{read} 个读取）",
   "settings.plugins.mcp.loadingTools": "正在加载工具…",

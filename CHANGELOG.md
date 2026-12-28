@@ -50,6 +50,7 @@
 - Run, edit, delete, stop and remove buttons that only appeared on hover can now be reached on touch screens.
 - Tapping a past run of a schedule on phones now opens its conversation.
 - Tapping a notification on phones now opens its conversation right away, and a conversation outside any repository no longer closes when the repository list refreshes.
+- A plugin with a single connection now has one switch instead of two that could disagree, and shows when it still needs you to sign in.
 
 ## [1.7.13] - 2026-12-24
 

@@ -29,7 +29,10 @@ describe('Codex plugin App adapter', () => {
   })
 
   it('resolves app-only connectors into MCP configs and persists their enabled state in xui', async () => {
-    const root = await makePlugin('notion-app', { notion: { id: 'app_notion', required: true } })
+    const root = await makePlugin('notion-app', {
+      notion: { id: 'app_notion', required: true },
+      calendar: { id: 'app_calendar', required: true },
+    })
     const home = await tempDir('operon-plugin-home-')
     const resolver = vi.fn(async () => ({
       support: 'supported' as const,
@@ -41,15 +44,47 @@ describe('Codex plugin App adapter', () => {
 
     await manager.install(root)
     expect(manager.mcpServerConfigs()['plugin-notion-app:notion']?.url).toBe('https://mcp.notion.test/mcp')
-    expect(manager.mcpServerInfos('notion-app')[0]).toMatchObject({ requiresAuth: true, enabled: true })
+    expect(manager.mcpServerInfos('notion-app').find((s) => s.name === 'notion')).toMatchObject({ requiresAuth: true, enabled: true })
 
     await manager.setMcpServerEnabled('notion-app', 'notion', false)
     expect(manager.mcpServerConfigs()['plugin-notion-app:notion']).toBeUndefined()
+    expect(manager.mcpServerConfigs()['plugin-notion-app:calendar']).toBeDefined()
 
     const reloaded = new OperonPluginManager({ environment: new LocalEnvironment(home), homeDir: home, appResolver: resolver })
     await reloaded.load()
-    expect(reloaded.mcpServerInfos('notion-app')[0]?.enabled).toBe(false)
+    expect(reloaded.mcpServerInfos('notion-app').find((s) => s.name === 'notion')?.enabled).toBe(false)
     expect(reloaded.mcpServerConfigs()['plugin-notion-app:notion']).toBeUndefined()
+  })
+
+  it("ignores a stored off state for a plugin's only server: the plugin switch decides", async () => {
+    const declared = await makePlugin('linear', {}, { linear: { type: 'http', url: 'https://mcp.linear.test/mcp' } })
+    const dynamic = await makePlugin('notion-app', { notion: { id: 'app_notion', required: true } })
+    const home = await tempDir('operon-plugin-sole-')
+    const manager = new OperonPluginManager({
+      environment: new LocalEnvironment(home),
+      homeDir: home,
+      appResolver: async () => ({ support: 'supported', mcpServer: { transport: 'http', url: 'https://mcp.notion.test/mcp' } }),
+    })
+    for (const [root, id, server] of [[declared, 'linear', 'linear'], [dynamic, 'notion-app', 'notion']] as const) {
+      await manager.install(root)
+      await manager.setMcpServerEnabled(id, server, false)
+      expect(manager.mcpServerInfos(id)[0]?.enabled).toBe(true)
+      expect(manager.mcpServerConfigs()[`plugin-${id}:${server}`]).toBeDefined()
+      await manager.setEnabled(id, false)
+      expect(manager.mcpServerConfigs()[`plugin-${id}:${server}`]).toBeUndefined()
+    }
+  })
+
+  it('keeps separate switches when a plugin declares several servers', async () => {
+    const root = await makePlugin('suite', {}, {
+      mail: { type: 'http', url: 'https://mail.test/mcp' },
+      chat: { type: 'http', url: 'https://chat.test/mcp' },
+    })
+    const home = await tempDir('operon-plugin-suite-')
+    const manager = new OperonPluginManager({ environment: new LocalEnvironment(home), homeDir: home })
+    await manager.install(root)
+    await manager.setMcpServerEnabled('suite', 'chat', false)
+    expect(Object.keys(manager.mcpServerConfigs())).toEqual(['plugin-suite:mail'])
   })
 
   it('allows unsupported optional apps but rejects unsupported required apps before installation', async () => {
