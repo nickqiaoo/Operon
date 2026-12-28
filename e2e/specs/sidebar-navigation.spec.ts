@@ -61,7 +61,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
   }
 })
 
-const DESTINATIONS = ['New chat', 'Board', 'Schedule', 'Plugins']
+const DESTINATIONS = ['New chat', 'Board', 'Schedule', 'Code Review', 'Plugins']
 
 test('the sidebar is one column: named destinations on top, the projects below, Settings at the foot', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
