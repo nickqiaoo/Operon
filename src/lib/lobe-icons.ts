@@ -26,7 +26,9 @@ import groq from '@lobehub/icons-static-svg/icons/groq.svg'
 import huggingface from '@lobehub/icons-static-svg/icons/huggingface-color.svg'
 import meta from '@lobehub/icons-static-svg/icons/meta-color.svg'
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg'
-import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg'
+// The SVG has eleven blur filters, drawn again in every frame of an animation: a list of these
+// icons dropped the sidebar to a few frames a second. This is that SVG as a picture.
+import antigravity from '@/assets/logos/antigravity.png'
 import qoder from '@lobehub/icons-static-svg/icons/qoder-color.svg?raw'
 import opencode from '@lobehub/icons-static-svg/icons/opencode.svg'
 import minimax from '@lobehub/icons-static-svg/icons/minimax-color.svg'
