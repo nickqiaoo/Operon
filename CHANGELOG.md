@@ -28,6 +28,7 @@
 - Remote settings now sit under Machine, and say so when the selected machine has to be changed on that machine itself.
 - The Tailscale section lists only computers with a direct address or a route you set, and tells computers of the same name apart.
 - Every page on phones has the same title row and Back button, and buttons are easier to tap.
+- Updated the Computer Use engine (cua-driver) to 0.87.0. Agents can take a screenshot at a window's full resolution when something is too small to read.
 - Updated the iOS TestFlight build to 1.0.8 (176).
 
 ### Fixed

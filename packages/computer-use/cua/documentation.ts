@@ -15,7 +15,7 @@ type PasteOptions = { format?: "text" | "md" | "html" }; // "md" inserts the Mar
 const appTypes = (mac: boolean) => `
 interface App {
   getAXState(options?: StateOptions & { query?: string; maxElements?: number; maxDepth?: number }): Promise<string>;
-  getScreenshot(options?: ObservationOptions): Promise<Uint8Array>;
+  getScreenshot(options?: ObservationOptions & { fullResolution?: boolean }): Promise<Uint8Array>;
   getAXStateAndScreenshot(options?: StateOptions): Promise<{ state: string; screenshot?: Uint8Array }>;
 
   // A target is an element index from the latest state, or a point in screenshot pixels.
@@ -30,15 +30,10 @@ interface App {
 
   invokeMenu(path: string[]): Promise<void>; // e.g. ["File", "Save"]
   setWindowFrame(frame: { x: number; y: number; width: number; height: number }): Promise<Frame>;
-  zoom(from: Vec2, to: Vec2, options?: ObservationOptions): Promise<Uint8Array>; // close-up of part of the window
-  verifyState(expect: Expect[], options?: { timeoutMs?: number; stableSamples?: number }): Promise<{ status: string; results?: unknown[] }>;
   bringToFront(): Promise<void>; // last resort: takes the foreground from the user
   kill(): Promise<void>; // force-quit; press "${mac ? "super+q" : "alt+F4"}" first
 }
 
-type Expect =
-  | { element: { selector: { role?: string; label_contains?: string }; exists?: true; value_equals?: string; enabled?: boolean; selected?: boolean } }
-  | { window: { exists?: boolean } };
 type AppInfo = { id: string; displayName?: string; lastUsedDate?: string; isRunning?: boolean };
 type Frame = { x: number; y: number; width: number; height: number };`;
 
@@ -119,14 +114,13 @@ ${mac ? MAC_BACKGROUND : OTHER_BACKGROUND}
 - **Changes only.** A state shows what changed since the last one this conversation read: \`+\` added, \`~\` changed, \`-\` removed. Rows it does not list keep their index unless a \`Renumbered:\` line says otherwise. Pass \`{ disableDiffing: true }\` when you need the whole tree.
 - **Large windows.** A reading covers about 250 elements and says \`PARTIAL TREE\` when it stopped early. \`{ query: "text" }\` searches the whole window and returns matching rows with their ancestors; \`maxElements\` and \`maxDepth\` change the limits.
 - **Not on screen.** Rows scrolled out of view are usually missing, and acting on one that is listed can fail with \`element_outside_target_window\`. Make the window larger with \`setWindowFrame\`, which shows more rows at once, or scroll, then read again.
-- Prefer element indexes to points. Use a screenshot and points when an element is missing from the tree or does not respond. A point is in pixels of the latest screenshot of that window.
+- Prefer element indexes to points. Use a screenshot and points when an element is missing from the tree or does not respond. A point is in pixels of the latest screenshot of that window. A large window is shrunk in it: pass \`{ fullResolution: true }\` to \`getScreenshot\` when something is too small to read.
 - A refused or ineffective click on an element: read the state, then try the same control by point.
 - \`setValue\` replaces the value of a field, slider, stepper or pop-up button (the option's title) in one step. \`typeText\` types at the focused field; a newline in it presses Return, which sends or submits in many apps. \`paste\` inserts several lines without that, and puts the user's clipboard back. To change part of a field, write the whole new value with \`setValue\`.
 - \`pressKey\` takes xdotool names: \`"a"\`, \`"Return"\`, \`"Tab"\`, \`"Escape"\`, \`"BackSpace"\`, \`"Page_Down"\`, ${mac ? '\`"super+c"\`' : '\`"ctrl+c"\`, \`"alt+F4"\`'}. ${mac ? "It goes to the app, so it cannot trigger system-wide shortcuts." : "It is for the shortcuts of the app, which use ctrl here and not super, and not for those of the desktop."}
 - \`click([x, y], { key: "shift" })\` holds modifier keys around a click, for selecting a range or several items. It takes a point from a screenshot, not an element index, and the window comes to the front for a moment.
 - \`performSecondaryAction\` invokes an action the element's row lists in \`actions\` or \`custom_actions\`, such as \`"showmenu"\`. Do not guess names.
 - ${mac ? "Menu bar items are not in the window. Use" : "For an item of the menu bar, use"} \`invokeMenu(["File", "Save"])\`.
-- \`verifyState\` waits for conditions on the window. A \`status\` of \`unknown\` never means success.
 - If an app is not found by name, use its id from \`cua.listApps()\`. Do not list apps just to look up a name you already know.`;
 
 const BROWSERS = `## Browsers

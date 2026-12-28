@@ -2,7 +2,6 @@ import type {
   ComputerClient,
   DirectionName,
   MouseButtonName,
-  VerifyStateResult,
   WindowFrame,
 } from "../computer/index.ts";
 import type { CuaOutput, ObservationOptions } from "./output.ts";
@@ -16,6 +15,11 @@ export interface StateOptions extends ObservationOptions {
   query?: string;
   maxElements?: number;
   maxDepth?: number;
+}
+
+export interface ScreenshotOptions extends ObservationOptions {
+  /** The window's own pixels, where a large window is otherwise shrunk. */
+  fullResolution?: boolean;
 }
 
 export interface ClickOptions {
@@ -99,8 +103,12 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
       return state.text;
     },
 
-    async getScreenshot(options?: ObservationOptions): Promise<Uint8Array> {
-      const state = await computer.getAppState({ app, includeTree: false });
+    async getScreenshot(options?: ScreenshotOptions): Promise<Uint8Array> {
+      const state = await computer.getAppState({
+        app,
+        includeTree: false,
+        ...(options?.fullResolution === true ? { fullResolution: true } : {}),
+      });
       if (state.screenshot == null) throw new Error(`A screenshot of ${app} is not available.`);
       await output.showImage(state.screenshot, options);
       return state.screenshot;
@@ -195,30 +203,6 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
       });
     },
 
-    /** A magnified image of one part of the window. */
-    async zoom(from: Vec2, to: Vec2, options?: ObservationOptions): Promise<Uint8Array> {
-      const [x1, y1] = point(from, "zoom corner");
-      const [x2, y2] = point(to, "zoom corner");
-      const image = await computer.zoom({ app, x1, y1, x2, y2 });
-      if (image == null) throw new Error(`A close-up of ${app} is not available.`);
-      await output.showImage(image, options);
-      return image;
-    },
-
-    async verifyState(
-      expect: unknown[],
-      options?: ObservationOptions & { timeoutMs?: number; stableSamples?: number },
-    ): Promise<VerifyStateResult> {
-      const result = await computer.verifyState({
-        app,
-        expect,
-        ...(options?.timeoutMs != null ? { timeoutMs: options.timeoutMs } : {}),
-        ...(options?.stableSamples != null ? { stableSamples: options.stableSamples } : {}),
-      });
-      output.show(result, options);
-      return result;
-    },
-
     /** Takes the foreground away from the user. A last resort. */
     async bringToFront(): Promise<void> {
       await computer.bringToFront({ app });
@@ -228,6 +212,13 @@ export function createApp(app: string, computer: ComputerClient, output: CuaOutp
     async kill(): Promise<void> {
       await computer.kill({ app });
     },
+
+    zoom: unavailable("zoom", "For small detail, take a screenshot with getScreenshot({ fullResolution: true })."),
+
+    verifyState: unavailable(
+      "verifyState",
+      "Read the state again and look for the outcome in it. getAXState({ query: \"text\" }) searches the whole window.",
+    ),
 
     selectText: unavailable(
       "selectText",

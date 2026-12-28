@@ -24,7 +24,6 @@ import type {
   MouseButtonName,
   ScreenSize,
   SkyDiscoveredApp,
-  VerifyStateResult,
   WindowFrame,
 } from "./backend.ts";
 import { selectBackend } from "./backend.ts";
@@ -35,7 +34,6 @@ export type {
   DirectionName,
   MouseButtonName,
   ScreenSize,
-  VerifyStateResult,
   WindowFrame,
 } from "./backend.ts";
 
@@ -128,7 +126,7 @@ function validateAndFreeze<T extends { app: AppIdentifier }>(input: T, appOverri
     Object.defineProperty(out, key, {
       configurable: false,
       enumerable: descriptor.enumerable,
-      // Array arguments (hotkey keys, menu path, verify predicates) are copied
+      // Array arguments (a menu path) are copied
       // and frozen, not passed by reference: freezing only the wrapper would
       // leave the caller free to rewrite the contents after approval, which is
       // the same time-of-check-to-time-of-use hole `app` is guarded against.
@@ -342,6 +340,7 @@ export const computer = {
     disableDiff?: boolean;
     includeTree?: boolean;
     includeScreenshot?: boolean;
+    fullResolution?: boolean;
     query?: string;
     maxElements?: number;
     maxDepth?: number;
@@ -446,28 +445,8 @@ export const computer = {
     return await withApproval(input, (a, _t, engine) => engine.setWindowFrame(a));
   },
 
-  async zoom(input: {
-    app: AppIdentifier;
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
-  }): Promise<Uint8Array | undefined> {
-    return await withApproval(input, async (a, _t, engine) =>
-      await screenshotBytes((await engine.zoom(a)).screenshot?.url));
-  },
-
   async kill(input: { app: AppIdentifier }): Promise<void> {
     await withApproval(input, (a, _t, engine) => engine.killApp(a));
-  },
-
-  async verifyState(input: {
-    app: AppIdentifier;
-    expect: unknown[];
-    timeoutMs?: number;
-    stableSamples?: number;
-  }): Promise<VerifyStateResult> {
-    return await withApproval(input, (a, _t, engine) => engine.verifyState(a));
   },
 
   // ---- Not scoped to an app ----

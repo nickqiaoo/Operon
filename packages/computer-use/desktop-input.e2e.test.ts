@@ -24,7 +24,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CuaDriverService } from "./CuaDriverService.ts";
 import type { CuaDriverBackend } from "./computer/cua/backend.ts";
 import type { NativePipeConnection } from "./computer/wire.ts";
@@ -169,6 +169,16 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     if (directory) fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }, 30_000);
 
+  // CI is the only Windows machine these run on, so a failure has to say what
+  // the windows saw and what they printed.
+  beforeEach(({ onTestFailed }) => {
+    onTestFailed(() => {
+      for (const window of [target, user]) {
+        console.error(`${window.title}: ${JSON.stringify(window.state)}\n${window.output}`);
+      }
+    });
+  });
+
   // Whatever an action had to do to arrive, the user is back where they were and
   // nothing of it went to their window.
   afterEach(async () => {
@@ -197,6 +207,14 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
     await soon(() => target.state?.coordinateDoubleCount, 1);
   }, 30_000);
 
+  it("clicks a point of a screenshot at the window's own resolution", async () => {
+    const before = target.state!.coordinateCount;
+    const { screenshot: taken } = await computer.getAppState({ app, includeTree: false, fullResolution: true });
+    expect(taken?.length, "bytes of the screenshot").toBeGreaterThan(1_000);
+    await computer.click({ app, ...middle("fixture-coordinate") });
+    await soon(() => target.state?.coordinateCount, before + 1);
+  }, 30_000);
+
   it("drags", async () => {
     await screenshot();
     const { x, y } = middle("fixture-drag");
@@ -212,8 +230,19 @@ describe.runIf(RUN)("input into a Chromium window behind the user's", () => {
 
   it("types into the focused field", async () => {
     await focus("Fixture Input", "fixture-input");
-    await computer.typeText({ app, text: "Hello, wörld 1+1" });
-    await soon(() => target.state?.inputValue, "Hello, wörld 1+1");
+    await computer.typeText({ app, text: "Hello, world 1+1" });
+    await soon(() => target.state?.inputValue, "Hello, world 1+1");
+  }, 30_000);
+
+  // The Linux driver types these another way.
+  it("types letters no keyboard here has", async () => {
+    await computer.setValue({ app, elementIndex: await element("Fixture Search"), value: "wörld" });
+    await soon(() => target.state?.searchValue, "wörld");
+    await soon(() => user.state?.windowFocused, true);
+    await focus("Fixture Selectable", "fixture-selectable");
+    await computer.pressKey({ app, key: "ctrl+a" });
+    await computer.typeText({ app, text: "wörld 你好" });
+    await soon(() => target.state?.selectableValue, "wörld 你好");
   }, 30_000);
 
   it.each([

@@ -470,9 +470,10 @@ describe("CuaDriverBackend action mapping", () => {
     await backend.scroll({ app: "Calculator", direction: "down", elementIndex: 1 });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
     await backend.drag({ app: "Calculator", fromX: 0, fromY: 0, toX: 1, toY: 1 });
-    for (const name of ["click", "double_click", "press_key", "hotkey", "type_text", "scroll", "set_value", "drag"]) {
-      expect(calls.find((c) => c.name === name)?.args, name).toMatchObject({ post_action_wait: "none" });
-    }
+    const actions = calls.filter((c) => !/^(?:list_|get_)/u.test(c.name));
+    expect(actions.map((c) => c.name))
+      .toEqual(["click", "click", "press_key", "press_key", "type_text", "scroll", "set_value", "drag"]);
+    for (const { name, args } of actions) expect(args, name).toMatchObject({ post_action_wait: "none" });
   });
 
   it("keeps using the snapshot the model read, however many actions follow", async () => {
@@ -550,21 +551,24 @@ describe("CuaDriverBackend action mapping", () => {
     await backend.scroll({ app: "Calculator", direction: "d", elementIndex: 1 });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "x" });
     await backend.performAction({ app: "Calculator", elementIndex: 1, action: "showmenu" });
-    for (const name of ["click", "scroll", "set_value", "double_click"]) {
-      const args = calls.find((c) => c.name === name)?.args;
+    const actions = calls.filter((c) => !/^(?:list_|get_)/u.test(c.name));
+    expect(actions).toHaveLength(5);
+    for (const { name, args } of actions) {
       expect(args, name).toHaveProperty("element_token");
       expect(args, name).not.toHaveProperty("element_index");
       expect(args, name).not.toHaveProperty("snapshot_id");
     }
   });
 
-  it("maps click counts and buttons onto the tool that takes them", async () => {
+  it("passes click counts and buttons on, and refuses what an element does not take", async () => {
     const { backend, calls } = backendWith(withSnapshot);
     await backend.getAppState({ app: "Calculator" });
     await backend.click({ app: "Calculator", elementIndex: 1, mouseButton: "r" });
+    await backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2 });
     await backend.click({ app: "Calculator", x: 1, y: 2, clickCount: 3 });
     expect(calls.filter((c) => c.name === "click").map((c) => c.args))
-      .toMatchObject([{ button: "right" }, { count: 3, x: 1, y: 2 }]);
+      .toMatchObject([{ button: "right", count: 1 }, { button: "left", count: 2 }, { count: 3, x: 1, y: 2 }]);
+    await expect(backend.click({ app: "Calculator", elementIndex: 1, clickCount: 2, mouseButton: "right" })).rejects.toThrow(/point/);
     await expect(backend.click({ app: "Calculator", elementIndex: 1, clickCount: 3 })).rejects.toThrow(/point/);
     await expect(backend.click({ app: "Calculator" })).rejects.toThrow(/element index or a point/);
   });
@@ -584,12 +588,14 @@ describe("CuaDriverBackend action mapping", () => {
     expect(calls.find((c) => c.name === "bring_to_front")?.args).toMatchObject({ pid: 42, window_id: 7 });
   });
 
-  it("sends a chord to hotkey and a single key to press_key", async () => {
+  it("sends the keys of a chord apart from the one they are held around", async () => {
     const { backend, calls } = backendWith(withSnapshot);
     await backend.pressKey({ app: "Calculator", key: "super+shift+z" });
     await backend.pressKey({ app: "Calculator", key: "Page_Down" });
-    expect(calls.find((c) => c.name === "hotkey")?.args).toMatchObject({ keys: ["cmd", "shift", "z"] });
-    expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ key: "Page_Down" });
+    const [chord, single] = calls.filter((c) => c.name === "press_key").map((c) => c.args);
+    expect(chord).toMatchObject({ key: "z", modifiers: ["cmd", "shift"] });
+    expect(single).toMatchObject({ key: "Page_Down" });
+    expect(single).not.toHaveProperty("modifiers");
   });
 
   it("does not attach a snapshot to a coordinate action", async () => {
@@ -619,7 +625,7 @@ describe("CuaDriverBackend on Windows and Linux", () => {
   );
   /** A daemon that refuses every input that is not asked to be done in front. */
   const chromium = (name: string, args: Record<string, unknown>) =>
-    /^(?:click|press_key|hotkey|type_text|scroll|drag)$/u.test(name) && args.delivery_mode !== "foreground"
+    /^(?:click|press_key|type_text|scroll|drag)$/u.test(name) && args.delivery_mode !== "foreground"
       ? BACKGROUND
       : withSnapshot(name);
 
@@ -627,10 +633,9 @@ describe("CuaDriverBackend on Windows and Linux", () => {
     const { backend, calls } = backendWith(chromium, undefined, { platform });
     await backend.typeText({ app: "Calculator", text: "hi" });
     await backend.pressKey({ app: "Calculator", key: "ctrl+v" });
-    await backend.pressKey({ app: "Calculator", key: "Page_Down" });
     await backend.click({ app: "Calculator", x: 1, y: 2 });
     await backend.scroll({ app: "Calculator", direction: "down" });
-    for (const name of ["type_text", "hotkey", "press_key", "click", "scroll"]) {
+    for (const name of ["type_text", "press_key", "click", "scroll"]) {
       const sent = calls.filter((c) => c.name === name).map((c) => c.args);
       expect(sent, name).toHaveLength(2);
       expect(sent[0], name).not.toHaveProperty("delivery_mode");
@@ -654,20 +659,45 @@ describe("CuaDriverBackend on Windows and Linux", () => {
   });
 
   it.each([
-    ["lost its first letters", "t once", 2],
-    ["is right", "all at once", 1],
-    // A field may format or refuse a value. Writing it again would not help.
-    ["is something else", "All At Once", 1],
-    ["cannot be read", null, 1],
-  ])("writes a value once more on Linux only when what is in the field %s", async (_what, readback, writes) => {
+    ["is something else", "suspected_noop", 2],
+    ["is right", "confirmed", 1],
+    ["cannot be read", "unverifiable", 1],
+  ])("writes a value once more on Linux only when what is in the field %s", async (_what, effect, writes) => {
     const { backend, calls } = backendWith(
-      (name) => (name === "set_value" ? { effect: "suspected_noop", readback } : withSnapshot(name)),
+      (name) => (name === "set_value" ? { effect } : withSnapshot(name)),
       undefined,
       { platform: "linux" },
     );
     await backend.getAppState({ app: "Calculator" });
     await backend.setValue({ app: "Calculator", elementIndex: 1, value: "all at once" });
     expect(calls.filter((c) => c.name === "set_value")).toHaveLength(writes);
+  });
+
+  /** The user's window is in front, until typing brings the app's there. */
+  const typing = (platform: NodeJS.Platform, left: boolean) => {
+    let front = 9;
+    const window = (pid: number, window_id: number) =>
+      ({ ...WINDOWS.windows[0]!, pid, window_id, z_index: window_id === front ? 1 : 0 });
+    return backendWith((name, args) => {
+      if (name === "list_windows") {
+        return { windows: [window(42, 7), window(43, 9)].filter((w) => args.pid == null || w.pid === args.pid) };
+      }
+      if (name === "type_text" && args.delivery_mode === "foreground" && left) front = 7;
+      return chromium(name, args);
+    }, undefined, { platform });
+  };
+
+  it.each([
+    ["linux", "你好", true, 1],
+    ["linux", "hello", true, 0], // The driver sees to it.
+    ["linux", "你好", false, 0],
+    ["win32", "你好", true, 0],
+  ] as const)("gives the user's window back on %s after %s (left behind: %s)", async (platform, text, left, times) => {
+    const { backend, calls } = typing(platform, left);
+    await backend.typeText({ app: "Calculator", text });
+    const raised = calls.filter((c) => c.name === "bring_to_front").map((c) => c.args);
+    expect(raised).toHaveLength(times);
+    if (times > 0) expect(raised[0]).toMatchObject({ pid: 43, window_id: 9 });
   });
 
   it.each([["linux", 200], ["win32", undefined], ["darwin", undefined]] as const)(
@@ -748,7 +778,7 @@ describe("CuaDriverBackend on Windows and Linux", () => {
     const { backend, calls } = backendWith(withSnapshot, undefined, { platform: "win32" });
     await backend.pressKey({ app: "Calculator", key: "alt+F4" });
     await backend.click({ app: "Calculator", x: 1, y: 2, key: "super+alt" });
-    expect(calls.find((c) => c.name === "hotkey")?.args).toMatchObject({ keys: ["alt", "f4"] });
+    expect(calls.find((c) => c.name === "press_key")?.args).toMatchObject({ key: "f4", modifiers: ["alt"] });
     expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ modifier: ["win", "alt"] });
   });
 
@@ -897,6 +927,15 @@ describe("CuaDriverBackend reads", () => {
       .toMatchObject({ include_accessibility_tree: false, include_screenshot: true });
     await backend.click({ app: "Calculator", elementIndex: 2 });
     expect(calls.find((c) => c.name === "click")?.args).toMatchObject({ element_token: "s00000001:2" });
+  });
+
+  it("takes a screenshot at the window's own resolution on request, and only then", async () => {
+    const { backend, calls } = withTree(() => tree("0"));
+    await backend.getAppState({ app: "Calculator", includeTree: false });
+    await backend.getAppState({ app: "Calculator", includeTree: false, fullResolution: true });
+    const [usual, full] = calls.filter((c) => c.name === "get_window_state").map((c) => c.args);
+    expect(usual).not.toHaveProperty("max_image_dimension");
+    expect(full).toMatchObject({ max_image_dimension: 0 });
   });
 
   it("looks again when the window it resolved is gone", async () => {

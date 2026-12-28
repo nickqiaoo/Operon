@@ -46,9 +46,9 @@ and the documentation text are ours.
   point and not an element, because cua-driver presses elements without a keyboard.
 - **Pasting into an app uses the clipboard**, because an app reads no other. Plain text
   the user had copied is put back afterwards; anything else is replaced only after asking.
-- **Extras**, beyond the common API: `app.invokeMenu`, `setWindowFrame`, `zoom`,
-  `verifyState`, `bringToFront`, `kill`, the `query` option of `getAXState`, and
-  `cua.computer` for what is not about one app.
+- **Extras**, beyond the common API: `app.invokeMenu`, `setWindowFrame`,
+  `bringToFront`, `kill`, the `query` option of `getAXState`, the `fullResolution`
+  option of `getScreenshot`, and `cua.computer` for what is not about one app.
 - **Tabs** are the SDK's own (`packages/browser-use`) with `getAXState`,
   `getScreenshot`, `getAXStateAndScreenshot` and the same input methods an app has,
   forwarded to `tab.ax`. An MCP App's tab has no `tab.ax` and is operated through

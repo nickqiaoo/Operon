@@ -100,6 +100,13 @@ describeLive("cua-driver, live daemon", () => {
     expect(finder.target.bundleIdentifier).toBe("com.apple.finder");
   }, 30_000);
 
+  it("reads the size of the display", async () => {
+    const { width, height, scaleFactor } = await backend!.getScreenSize();
+    expect(width).toBeGreaterThan(0);
+    expect(height).toBeGreaterThan(0);
+    expect(scaleFactor).toBeGreaterThanOrEqual(1);
+  }, 30_000);
+
   it("reports a refusal with the driver's own message", async () => {
     const socket = await connectPipe(service!.socketPath);
     const transport = new CuaDaemonTransport(socket);
