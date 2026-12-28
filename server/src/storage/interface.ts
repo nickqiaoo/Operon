@@ -135,6 +135,8 @@ export interface ChatStorageAdapter {
   updateChatSessionId(chatId: number, sessionId: string): void
   /** The chat whose provider session is `sessionId`, if any (chats.session_id is unique per session). */
   findChatBySessionId(sessionId: string): (ChatMeta & { id: number }) | undefined
+  /** The conversations of the Code Review page, one per pull request. */
+  listReviewChats(): import('@shared/code-review').ReviewChat[]
   /** Update only the metadata JSON column */
   updateChatMetadata(chatId: number, metadata: import('../types/chat.js').ChatMetadata): void
   // --- Workflow: one append-only event log + a rebuildable index (0038) ---

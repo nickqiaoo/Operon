@@ -382,6 +382,27 @@ export function mountMcpForFakeAgent(): void {
   MCP_CLI_NAME_BY_PROVIDER.fake = 'fake'
 }
 
+/** The tools of `code_review` (routes/code-review-mcp.ts). All of them only read. */
+export const CODE_REVIEW_TOOLS = ['pull_request', 'changed_files', 'read_diff', 'read_file', 'find_files', 'search_code', 'line_comments'] as const
+
+/**
+ * What the conversation beside a pull request gets, and all it gets: it reads
+ * what strangers wrote, so none of the user's own servers are within reach of
+ * that text. Each such conversation has a directory of its own, but OpenCode
+ * still names no conversation in the URL (see external_agent above).
+ */
+export function resolveReviewMcp(providerId: string, chatId: number) {
+  if (!mcpCliName(providerId)) return undefined
+  const servers: McpServersConfig = {
+    code_review: {
+      type: 'http',
+      url: withApiToken(`http://127.0.0.1:${process.env.OPERON_PORT ?? '3100'}/api/code-review-mcp?chatId=${providerId === 'opencode' ? '' : chatId}`),
+      alwaysLoadTools: CODE_REVIEW_TOOLS,
+    },
+  }
+  return { servers, builtins: servers }
+}
+
 /** The CLI name {@link buildMcpServersForCli} expects for a runtime provider id; undefined = no MCP. */
 export function mcpCliName(runtimeProviderId: string): string | undefined {
   return MCP_CLI_NAME_BY_PROVIDER[runtimeProviderId]

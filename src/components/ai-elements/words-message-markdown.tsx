@@ -20,6 +20,7 @@ import { prepareVisualizations } from "@/lib/visualize";
 import { findMention, MENTION_BASE_CLASS, mentionPattern, type MarkdownMention } from "@/lib/markdown-mentions";
 import type { RichMarkdownProps } from "./rich-markdown";
 import { UiBlock } from "./ui-block";
+import { ReviewFindings } from "@/components/code-review/ReviewFindings";
 import type { UiProgram } from "@shared/ui-program";
 import "./markdown-blocks.css";
 
@@ -179,7 +180,7 @@ function breakListItem(html: string) {
 }
 
 const baseRenderers: NonNullable<PluginConfig["renderers"]> = [{
-  language: ["mermaid", "operon-html"],
+  language: ["mermaid", "operon-html", "operon-review"],
   render: ({ code, language, isIncomplete }) => blockSlot(language, code, isIncomplete),
 }];
 const withUi: PluginConfig = {
@@ -320,6 +321,7 @@ const MarkdownSlot = memo(function MarkdownSlot({ slot, controls, program }: { s
   if (slot.kind === "mermaid") {
     return <Suspense><MermaidBlock source={source} incomplete={incomplete} controls={controls} /></Suspense>;
   }
+  if (slot.kind === "operon-review") return <ReviewFindings source={source} incomplete={incomplete} />;
   // Always sanitize legacy HTML, including an explicitly authored fence.
   let raw: unknown;
   try { raw = JSON.parse(source); } catch { return <pre>{source}</pre>; }

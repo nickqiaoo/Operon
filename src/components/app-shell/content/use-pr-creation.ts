@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { useChatApi } from "@/lib/chat-api-context"
 import { gitKeys } from "@/lib/git-queries"
 import { openExternalUrl } from "@/lib/open-external"
+import { openPull } from "@/lib/open-pull"
 
 export type PrAction = "pr" | "draft" | "browser"
 
@@ -98,7 +99,7 @@ export function usePrCreation(rootPath: string) {
           {
             action: {
               label: intl.formatMessage({ id: "common.open", defaultMessage: "Open" }),
-              onClick: () => openExternalUrl(res.pr.url),
+              onClick: () => openPull(res.pr.url),
             },
           },
         )

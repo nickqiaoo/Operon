@@ -9,6 +9,7 @@ import { useChatNodeId } from "@/lib/chat-api-context";
 import { useChatDbId } from "@/components/editor/components/chat-db-id-context";
 import { openChatBrowserLink } from "@/components/app-shell/tabs/tab-entries";
 import { openExternalUrl } from "@/lib/open-external";
+import { openPull } from "@/lib/open-pull";
 import { decodeLocalPath } from "@/lib/reply-images";
 
 /**
@@ -43,7 +44,7 @@ export function localFileHref(url: string): string | undefined {
   return /^(?:sandbox:|file:\/\/)(\/(?![/\\]).*)$/i.exec(url.trim())?.[1]?.replace(/^\/([a-z]:\/)/i, "$1");
 }
 
-function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, root: HTMLElement, nodeId?: string) {
+function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, root: HTMLElement, nodeId: string | undefined, inBrowser: boolean) {
   const appUrl = decodeOperonAppHref(href);
   if (appUrl) {
     void routeAppLink(appUrl, nodeId).catch((error) => toast.error(error instanceof Error ? error.message : String(error)));
@@ -54,7 +55,8 @@ function activateMarkdownLink(href: string, openFile: FileOpenHandler | null, ro
     const target = root.querySelector(`#${CSS.escape(id)}`) ?? document.getElementById(id);
     target?.scrollIntoView({ behavior: "smooth" });
   } else if (href.startsWith("http://") || href.startsWith("https://")) {
-    openExternalUrl(href);
+    if (inBrowser) openExternalUrl(href);
+    else openPull(href);
   } else if ((href.startsWith("/") && !href.startsWith("//")) || /^[a-z]:[\\/]/i.test(href)) {
     const match = href.match(/#L(\d+)$/);
     openFile?.(decodeLocalPath(href.split("#")[0]), match ? { line: Number.parseInt(match[1], 10) } : undefined);
@@ -97,6 +99,6 @@ export function useMarkdownLinkHandler(onLocalLink?: (href: string) => boolean, 
       openFile(path, options);
       return;
     }
-    activateMarkdownLink(href, openFile, event.currentTarget, nodeId);
+    activateMarkdownLink(href, openFile, event.currentTarget, nodeId, event.metaKey || event.ctrlKey);
   }, [openFile, nodeId, chatId, shown, onLocalLink, chatLinks, root]);
 }

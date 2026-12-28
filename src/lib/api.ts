@@ -1,3 +1,6 @@
+import type {
+  PullFiles, PullGroup, PullList, PullOverview, PullPerson, PullThread, PullWrite, ReviewChat, ReviewReport,
+} from '@shared/code-review'
 import type { ProviderModelsResponse } from './provider-queries'
 import type { TriggerChange, TriggerResponse, TriggerRun } from '@shared/triggers'
 import type { PullAction, PullDetails } from '@shared/project-delivery'
@@ -1402,6 +1405,24 @@ export function createApi(transport: ApiTransport) {
       inboxMarkRead: httpClient.inboxMarkRead,
       inboxArchive: httpClient.inboxArchive,
       inboxSetViewing: httpClient.inboxSetViewing,
+      // --- Code Review: GitHub pull requests, through this machine's `gh` ---
+      reviewStatus: (fresh = false) => get<{ isInstalled: boolean; isAuthenticated: boolean }>(`/code-review/status${fresh ? '?fresh=1' : ''}`),
+      reviewPulls: (group: PullGroup, limit: number) => get<PullList>(`/code-review/pulls?group=${group}&limit=${limit}`),
+      reviewSearch: (q: string, limit = 30) => get<PullList>(`/code-review/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+      reviewPull: (url: string) => get<PullOverview>(`/code-review/pull?url=${encodeURIComponent(url)}`),
+      reviewThreads: (url: string) => get<{ threads: PullThread[] }>(`/code-review/threads?url=${encodeURIComponent(url)}`),
+      reviewFiles: (url: string) => get<PullFiles>(`/code-review/files?url=${encodeURIComponent(url)}`),
+      reviewFile: (input: { url: string; path: string; previousPath?: string; status: string; head: string; base: string }) =>
+        get<{ before: string; after: string }>(`/code-review/file?${new URLSearchParams(
+          Object.entries(input).filter((entry): entry is [string, string] => entry[1] !== undefined),
+        )}`),
+      reviewReviewers: (url: string, q: string) =>
+        get<{ people: PullPerson[] }>(`/code-review/reviewers?url=${encodeURIComponent(url)}&q=${encodeURIComponent(q)}`),
+      reviewWrite: (input: PullWrite) => post<{ success: boolean }>('/code-review/write', input),
+      reviewChats: () => get<{ chats: ReviewChat[] }>('/code-review/chats'),
+      reviewChatOpen: (input: { url: string; title: string; providerId: string }) => post<ReviewChat>('/code-review/chats', input),
+      reviewChatRemove: (chatId: number) => del<{ success: boolean }>(`/code-review/chats/${chatId}`),
+      reviewReport: (url: string) => get<{ report: ReviewReport | null }>(`/code-review/report?url=${encodeURIComponent(url)}`),
       // --- OperonSpec ---
       specGet: httpClient.specGet,
       specStop: httpClient.specStop,

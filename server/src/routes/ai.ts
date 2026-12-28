@@ -2,6 +2,7 @@ import { canScheduleAt } from '@shared/scheduled-messages'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { posix } from 'node:path'
+import { reviewModeAllowed } from '@shared/permission-modes'
 import { z } from 'zod'
 import type { FileUIPart } from 'ai'
 import * as aiService from '../services/ai.js'
@@ -436,6 +437,9 @@ export function aiRoutes(storage: AiRouteStorage, scheduled?: import('../service
     const storage = getChatStorage()
     const owner = storage?.coordinators?.owner(chatId)
     const meta = storage?.getChatMeta(chatId)
+    if (meta?.metadata?.codeReview && modeId && !reviewModeAllowed(meta.providerId ?? '', modeId)) {
+      return c.json({ success: false, error: 'A code review cannot run with full access.' }, 409)
+    }
     const child = meta?.metadata?.externalAgent
     if (owner?.kind === 'bot' || child?.worker) {
       return c.json({ success: false, error: 'Edit the bot to change its settings.' }, 409)

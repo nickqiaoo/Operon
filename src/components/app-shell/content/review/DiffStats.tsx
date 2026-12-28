@@ -1,18 +1,20 @@
-import { FormattedMessage } from "react-intl"
+import { FormattedMessage, useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
 
-
-export function DiffStats({ additions, deletions }: { additions: number; deletions: number }) {
+/** `compact`: beside a label, in its font and with large counts rounded (10K). */
+export function DiffStats({ additions, deletions, compact }: { additions: number; deletions: number; compact?: boolean }) {
+  const intl = useIntl()
+  const count = (value: number) => compact && value >= 10_000 ? intl.formatNumber(value, { notation: "compact", maximumFractionDigits: 1 }) : value.toLocaleString()
   if (additions === 0 && deletions === 0) {
     return <span className="text-muted-foreground"><FormattedMessage id="review.diffStats.noChanges" defaultMessage="no changes" /></span>
   }
   return (
-    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+    <span className={cn("inline-flex items-center gap-1 tabular-nums", !compact && "font-mono")}>
       {additions > 0 && (
-        <span className="text-diff-add">+{additions.toLocaleString()}</span>
+        <span className="text-diff-add">+{count(additions)}</span>
       )}
       {deletions > 0 && (
-        <span className="text-diff-remove">-{deletions.toLocaleString()}</span>
+        <span className="text-diff-remove">-{count(deletions)}</span>
       )}
     </span>
   )

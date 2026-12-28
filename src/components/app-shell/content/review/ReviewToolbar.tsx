@@ -15,7 +15,7 @@ import {
   WrapText,
   Square,
 } from "lucide-react"
-import { openExternalUrl } from "@/lib/open-external"
+import { openPull } from "@/lib/open-pull"
 import { cn } from "@/lib/utils"
 import {
   DropdownMenu,
@@ -277,7 +277,7 @@ export function CommitSplitButton({
         <button
           type="button"
           onClick={
-            showsExisting ? () => openExternalUrl(existingPr.url) : primaryIsPr ? onCreatePr : onCommit
+            showsExisting ? () => openPull(existingPr.url) : primaryIsPr ? onCreatePr : onCommit
           }
           disabled={!primaryIsPr && commitBlockedReason != null}
           className={cn(TOOLBAR_PILL_BUTTON, "gap-1.5 pl-3 pr-2 font-medium text-foreground")}
@@ -333,7 +333,7 @@ export function CommitSplitButton({
           </DropdownMenuItem>
           {existingPr != null && (
             <DropdownMenuItem
-              onSelect={() => openExternalUrl(existingPr.url)}
+              onSelect={() => openPull(existingPr.url)}
               className="gap-2"
             >
               <GitPullRequest className="h-4 w-4 text-muted-foreground" />

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from "react"
+import { memo, useCallback, useContext, useMemo } from "react"
 import { useIntl } from "react-intl"
 import { useQueryClient } from "@tanstack/react-query"
 import { FileDiff } from "@pierre/diffs/react"
@@ -8,6 +8,7 @@ import {
   type DiffLineAnnotation,
   type FileDiffLoadedChangedFiles,
   type FileDiffOptions,
+  type SelectedLineRange,
 } from "@pierre/diffs"
 import { ChevronDown, Minus, Plus, Undo2 } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,7 @@ import {
 } from "./constants"
 import { joinPath, normalizePatch } from "./diff-utils"
 import { DiffStats } from "./DiffStats"
+import { ReviewExtrasContext } from "./review-extras"
 
 export interface CappedDiffProps {
   workspaceId?: number
@@ -79,6 +81,8 @@ export function CappedDiff({
  * bar. On the staged scope it collapses to a single "Unstage all".
  */
 
+const NO_ANNOTATIONS: DiffLineAnnotation<CommentMeta>[] = []
+
 export interface FileSectionProps {
   workspaceId?: number
   file: FileChange
@@ -124,7 +128,8 @@ export const FileSection = memo(function FileSection({
     path: file.path,
     mode: "diff",
   })
-  const lineAnnotations = useMemo<DiffLineAnnotation<CommentMeta>[]>(
+  const extras = useContext(ReviewExtrasContext)
+  const ownAnnotations = useMemo<DiffLineAnnotation<CommentMeta>[]>(
     () =>
       entries.map((entry) => ({
         side: entry.side === "left" ? "deletions" : "additions",
@@ -133,6 +138,10 @@ export const FileSection = memo(function FileSection({
       })),
     [entries],
   )
+  const lineAnnotations = extras ? extras.annotations.get(file.path) ?? NO_ANNOTATIONS : ownAnnotations
+  const onAddComment = extras?.onAddComment
+  const addExtraComment = useCallback((range: SelectedLineRange) => onAddComment?.(file.path, range), [onAddComment, file.path])
+  const onGutterClick = onAddComment ? addExtraComment : onGutterUtilityClick
   // The diff renders straight from the git patch. Its unchanged regions still
   // get expand controls: Pierre calls `loadDiffFiles` the first time one is
   // clicked, shows its own loading / error state on that separator, and fills
@@ -141,8 +150,11 @@ export const FileSection = memo(function FileSection({
     file.additions + file.deletions > FULL_FILE_CHANGED_LINE_THRESHOLD ||
     file.changedBytes > FULL_FILE_CHANGED_BYTE_THRESHOLD ||
     file.maxChangedLineBytes > FULL_FILE_MAX_CHANGED_LINE_BYTE_THRESHOLD
-  const loadDiffFiles = useLoadReviewFiles(file, rootPath, refs)
-  const canLoadFullFiles = loadFullFilesEnabled && !fullFileTooLarge
+  const loadWorkspaceFiles = useLoadReviewFiles(file, rootPath, refs)
+  const loadFile = extras?.loadFile
+  const loadExtraFiles = useMemo(() => loadFile && (() => loadFile(file)), [loadFile, file])
+  const loadDiffFiles = loadExtraFiles ?? loadWorkspaceFiles
+  const canLoadFullFiles = (loadFullFilesEnabled || !!loadExtraFiles) && !fullFileTooLarge
 
   const commentDiffOptions = useMemo<FileDiffOptions<CommentMeta, undefined>>(
     () => ({
@@ -152,10 +164,10 @@ export const FileSection = memo(function FileSection({
       collapsed,
       enableGutterUtility: true,
       lineHoverHighlight: "line" as const,
-      onGutterUtilityClick,
+      onGutterUtilityClick: onGutterClick,
       loadDiffFiles: canLoadFullFiles ? loadDiffFiles : undefined,
     }),
-    [collapsed, diffOptions, onGutterUtilityClick, canLoadFullFiles, loadDiffFiles],
+    [collapsed, diffOptions, onGutterClick, canLoadFullFiles, loadDiffFiles],
   )
 
   // Stage/unstage/revert only apply to working-tree scopes; range scopes
@@ -181,7 +193,9 @@ export const FileSection = memo(function FileSection({
           <FileActionButtons scope={scope} onAction={(action) => onFileAction(file.path, action)} />
         )}
         <DiffStats additions={file.additions} deletions={file.deletions} />
+        {extras?.headerAction?.(file)}
       </header>
+      {!collapsed && extras?.note?.(file)}
       <div className="text-sm">
         <FileDiff
           fileDiff={patchDiff}
@@ -190,7 +204,9 @@ export const FileSection = memo(function FileSection({
           options={commentDiffOptions}
           lineAnnotations={lineAnnotations}
           selectedLines={selectedLines}
-          renderAnnotation={(annotation) => renderCard(annotation.metadata)}
+          renderAnnotation={(annotation) => extras
+            ? annotation.metadata && extras.render(file.path, annotation.metadata.commentId)
+            : renderCard(annotation.metadata)}
         />
       </div>
     </section>

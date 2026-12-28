@@ -19,6 +19,8 @@ export type MainView =
   /** The editor: the workspace's chat / terminal tabs. */
   | { kind: "workbench" }
   | { kind: "schedule" }
+  /** Pull requests on GitHub; `url` is the one open beside the list. */
+  | { kind: "code-review"; url?: string }
   | { kind: "plugins" }
   | { kind: "apps"; selection?: import("@/lib/mcp-app-navigation").AppSelection }
   | { kind: "assistant" }
@@ -65,6 +67,8 @@ interface NavigationStore {
   visited: ReadonlySet<MainViewKind>
   /** The Board page keeps showing the view it was last on while it is hidden. */
   lastBoardView: BoardPageView | null
+  /** The pull request Code Review shows, kept while another view is up. */
+  pullUrl?: string
   /** A task the Board should open its detail on; cleared once the Board consumes it. */
   boardTaskId: number | null
   /** A chat to show at its newest message; cleared once its transcript has moved there. */
@@ -109,6 +113,7 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
       boardTaskId: view.kind === "board" && view.view === "board" ? taskId ?? null : null,
       visited: state.visited.has(view.kind) ? state.visited : new Set([...state.visited, view.kind]),
       lastBoardView: view.kind === "board" ? view.view : state.lastBoardView,
+      pullUrl: view.kind === "code-review" ? view.url : state.pullUrl,
     })),
   showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null, botReview: undefined })),
   openTask: (taskId) => get().showMain({ kind: "board", view: "board" }, taskId),

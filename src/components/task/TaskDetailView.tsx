@@ -36,6 +36,7 @@ import { GithubIcon } from '@/components/icons/GithubIcon'
 import { toast } from 'sonner'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
 import { openExternalUrl } from '@/lib/open-external'
+import { openPull } from '@/lib/open-pull'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { MobileHeader, MobilePageHeader, useFloatingHeaderOffset, type MobileHeaderSpec } from '@/components/mobile/MobileHeader'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
@@ -1403,7 +1404,7 @@ function SurfaceRow({ surface: s }: { surface: TaskSurface }) {
   if (s.url) {
     const url = s.url
     return (
-      <button type="button" className={FIELD_BUTTON} onClick={() => openExternalUrl(url)}>
+      <button type="button" className={FIELD_BUTTON} onClick={() => openPull(url)}>
         {inner}
       </button>
     )
@@ -1557,7 +1558,7 @@ function ActivityItem({ activity: a, taskId, agents }: { activity: TaskActivity;
         {prUrl ? (
           <button
             type="button"
-            onClick={() => openExternalUrl(prUrl)}
+            onClick={() => openPull(prUrl)}
             className="inline-flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
           >
             <span className="truncate">{describeEvent(a, intl)}</span>

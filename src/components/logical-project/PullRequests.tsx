@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PullWatchSettings } from "./PullWatchSettings"
-import { ArrowLeft, ChevronDown, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, RefreshCw, X } from "lucide-react"
+import { ArrowLeft, ChevronDown, GitMerge, GitPullRequest, GitPullRequestClosed, MessageSquare, RefreshCw, X } from "lucide-react"
 import type { LogicalProject, WorkItem } from "@shared/coordinators"
 import { canMergePull, defaultPullPolicy, type PullPolicy, type ThreadPull } from "@shared/project-delivery"
 import type { ProjectMachine } from "@/lib/coordinator-machines"
@@ -12,6 +12,7 @@ import { apiOn } from "@/lib/chat-api-context"
 import { coordinatorKeys } from "@/lib/coordinator-queries"
 import { formatRelativeTime } from "@/lib/format"
 import { openExternalUrl } from "@/lib/open-external"
+import { openPull } from "@/lib/open-pull"
 import { openSnapshotReview } from "@/lib/open-turn-review"
 import { usePhonePanels } from "@/components/coordinator/PhonePanels"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
@@ -233,9 +234,9 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   ) : <div className="flex min-h-0 flex-auto flex-col text-sm">
     <div className="shrink-0 space-y-1 px-3 pt-3">
       <div className="flex items-start gap-1">
-        <button type="button" title={intl.formatMessage({ id: "project.pull.viewOnGitHub", defaultMessage: "View on GitHub" })} className="line-clamp-2 min-w-0 flex-1 break-words py-1 text-left font-semibold hover:underline"
-          onClick={() => openExternalUrl(url)}>
-          {snapshot?.title || pullName(url)} <ExternalLink className="inline size-3 text-muted-foreground" />
+        <button type="button" title={intl.formatMessage({ id: "codeReview.openIn", defaultMessage: "Open in Code Review" })} className="line-clamp-2 min-w-0 flex-1 break-words py-1 text-left font-semibold hover:underline"
+          onClick={() => openPull(url)}>
+          {snapshot?.title || pullName(url)}
         </button>
         {expanded && reviewButton}
         <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground" aria-label={checkLabel}
@@ -335,7 +336,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   const color = view.isError || pull?.unavailable ? "bg-muted-foreground" : checks?.failed.length ? "bg-status-error"
     : checks?.pending ? "bg-status-warn" : checks?.passed ? "bg-status-ok" : "bg-muted-foreground/50"
   return <div className="flex min-w-0 items-center gap-2">
-    <button className="inline-flex shrink-0 items-center gap-1 font-medium" title={pullName(url)} onClick={() => openExternalUrl(url)}>
+    <button className="inline-flex shrink-0 items-center gap-1 font-medium" title={pullName(url)} onClick={() => openPull(url)}>
       {snapshot?.state === "MERGED" ? <GitMerge className="size-4 text-violet-500" /> :
         snapshot?.state === "CLOSED" ? <GitPullRequestClosed className="size-4" /> :
         <GitPullRequest className="size-4 text-status-ok" />}#{url.split("/").pop()}

@@ -4,6 +4,8 @@
 
 ### Added
 
+- Code Review in the sidebar: read GitHub pull requests with their checks and discussion, comment on lines, submit a review and merge, and ask an agent to review one privately. It uses the GitHub CLI on your computer.
+- Pull request links now open in Code Review. Hold ⌘ or Ctrl to open them in the browser.
 - On a server without a window, `operon remote`, `operon node unpair` and `operon device list` / `remove` now cover what Settings › Remote does on a desktop.
 - Settings › Appearance now lets you change the background, text and accent colors and the contrast of any theme, and copy or import a theme as text.
 - The desktop app can use any installed font for the interface, and any installed monospaced font for code.

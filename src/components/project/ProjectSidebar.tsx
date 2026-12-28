@@ -1,6 +1,6 @@
 import { fileCitationsToText } from '@/lib/file-citation'
 import { api } from "@/lib/api"
-import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, ListFilter, Monitor, Search, Settings, Package, LayoutDashboard, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
+import { CalendarClock, ChevronRight, CloudOff, Folder, FolderGit2, FolderOpen, GitBranch, GitPullRequest, ListFilter, Monitor, Search, Settings, Package, LayoutDashboard, Pin, PinOff, Shapes, SquarePen, Trash2, type LucideIcon } from "lucide-react"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { SpecIcon } from "@/components/icons/SpecIcon"
 import { toast } from "sonner"
@@ -38,6 +38,7 @@ import { canOpenApps } from "@/lib/mcp-app-navigation"
 import type { Notification } from "@/types/notification"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
 import { projectSidebarEntries } from "./workspace-groups"
+import { useAssistantActivity } from "@/components/code-review/parts"
 import type { DelegationMachine } from "@shared/delegations"
 import { chatRefFromTabId, chatRefOf, chatRefOfTab, chatTabId, localChat, sameChat, sameNode, workspaceBucketKey } from "@/lib/chat-ref"
 import { MachineStrip, RemoteMachinesSync, RemoteMachineTree, useMachinePages, useOtherMachines, useThisMachine } from "./RemoteMachineTrees"
@@ -844,10 +845,12 @@ interface SidebarNavItemProps extends ComponentProps<"button"> {
   icon: LucideIcon | ComponentType<{ className?: string }>
   label: string
   active?: boolean
+  /** At the right end. */
+  badge?: ReactNode
 }
 
 /** One of the app's destinations above the tree: icon and name, like the tree's rows. */
-function SidebarNavItem({ icon: Icon, label, active, className, ...props }: SidebarNavItemProps) {
+function SidebarNavItem({ icon: Icon, label, active, badge, className, ...props }: SidebarNavItemProps) {
   return (
     <button
       type="button"
@@ -861,7 +864,24 @@ function SidebarNavItem({ icon: Icon, label, active, className, ...props }: Side
     >
       <Icon className="size-4 shrink-0 text-foreground/70" strokeWidth={1.75} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge}
     </button>
+  )
+}
+
+/** Its own component: the AI conversations' state changes often, the sidebar around it does not. */
+function CodeReviewNavItem({ active, onClick }: { active: boolean; onClick: () => void }) {
+  const intl = useIntl()
+  const doing = [...useAssistantActivity().values()]
+  const waiting = doing.includes("waiting")
+  return (
+    <SidebarNavItem icon={GitPullRequest} label={intl.formatMessage({ id: "codeReview.title", defaultMessage: "Code Review" })} active={active} onClick={onClick}
+      data-testid="sidebar-code-review"
+      badge={(waiting || doing.includes("unread")) && (
+        <span role="img" className={cn("size-1.5 shrink-0 rounded-full", waiting ? "bg-status-warn" : "bg-tint")}
+          aria-label={waiting ? intl.formatMessage({ id: "codeReview.activity.waiting", defaultMessage: "The AI is waiting for you" })
+            : intl.formatMessage({ id: "codeReview.activity.unread", defaultMessage: "New AI reply" })} />
+      )} />
   )
 }
 
@@ -1103,6 +1123,9 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
           active={mainView.kind === "schedule"}
           // From anywhere, and again from a schedule's detail, it lands on the list.
           onClick={() => useNavigationStore.getState().selectSchedule(null)} />
+        <CodeReviewNavItem active={mainView.kind === "code-review"}
+          // Back to the pull request that was open there.
+          onClick={() => { if (mainView.kind !== "code-review") go({ kind: "code-review", url: useNavigationStore.getState().pullUrl }) }} />
         {!sidebarFocus && <>
           <SidebarNavItem icon={Package} label={intl.formatMessage({ id: "sidebar.plugins", defaultMessage: "Plugins" })}
             active={mainView.kind === "plugins"}

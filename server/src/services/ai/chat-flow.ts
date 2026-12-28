@@ -39,7 +39,7 @@ import { notify } from '../notification-service.js'
 import { observePendingInputPart, clearPendingApprovals } from './chat-pending-input.js'
 // Registers the inbox as a subscriber to pending input.
 import './approval-inbox.js'
-import { OPERON_OWN_MCP_SERVERS, resolveSessionMcp } from '../mcp-config.js'
+import { OPERON_OWN_MCP_SERVERS, resolveReviewMcp, resolveSessionMcp } from '../mcp-config.js'
 import { operonMcpApprovals } from '../mcp-approval.js'
 import { ensurePluginsLoaded } from '../operon-runtime/plugins.js'
 import { additionalSshRefs, sshProfile } from '../ssh-environments.js'
@@ -63,6 +63,8 @@ import {
 import { captureCheckpointIfNeeded, captureTurnEndSnapshot } from './rewind.js'
 import { ChangeJournal } from '../rewind/index.js'
 import { toolHookFor } from './tool-hooks.js'
+import { reviewDirectory, reviewInstructions } from '../code-review/chat.js'
+import { reviewMode } from '@shared/permission-modes'
 import {
   prepareChatRecord,
   createSessionIdSaver,
@@ -216,7 +218,9 @@ async function startChat(
     mkdirSync(imDirectory, { recursive: true, mode: 0o700 })
     if (!lstatSync(imDirectory).isDirectory()) throw new Error('Invalid conversation directory')
   }
-  const cwd = channelDirectory ?? imDirectory ?? sshEnvironment?.cwd ?? workflowAgentCwd(workflowAgent) ?? profile?.cwd ?? resolveWorkspaceCwd(payload.workspaceId)
+  // The conversation beside a pull request on the Code Review page.
+  const review = existingChat?.metadata?.codeReview
+  const cwd = (review && reviewDirectory(chatId)) ?? channelDirectory ?? imDirectory ?? sshEnvironment?.cwd ?? workflowAgentCwd(workflowAgent) ?? profile?.cwd ?? resolveWorkspaceCwd(payload.workspaceId)
   // Backfill the spec source chat with the server-assigned chatId. The route
   // sets agentId/projectId but leaves sourceChatId unset because a new chat's
   // first message has no chatId yet; chatRecord.chatId is the real id even on
@@ -244,14 +248,14 @@ async function startChat(
   await ensurePluginsLoaded().catch((error) => console.error('[plugins] load failed:', error))
   if (!workflowAgent && providerId !== 'custom') await preparePluginAppMounts()
   // Workflow sub-agents retain their existing tool set.
-  const mounts = imDirectory || workflowAgent ? undefined : resolveSessionMcp(providerId, mcpContext)
+  const mounts = imDirectory || workflowAgent ? undefined : review ? resolveReviewMcp(providerId, chatId) : resolveSessionMcp(providerId, mcpContext)
   const mcpServers = imDirectory ? {} : mounts?.servers
   if (profile && mcpServers) scopeCoordinatorTools(profile, mcpServers, mounts?.builtins)
   const mcpAutoApprove = mounts && operonMcpApprovals(providerId, mounts)
   // Taskboard hint for a direct workspace chat (sourceChatId set), part of the session's
   // instructions. sourceChatId is resolved above, before the session exists, so the hint is
   // there from message #1 and never changes the session's params afterwards.
-  const instructions = payload.agentContext?.sourceChatId != null
+  const instructions = review ? reviewInstructions(review.url) : payload.agentContext?.sourceChatId != null
     ? [payload.instructions?.trim(), TASKBOARD_CHAT_HINT].filter(Boolean).join('\n\n')
     : profile?.role === 'thread' && !profile.isolatedTrigger ? withExternalAgentChildInstructions(payload.instructions) : payload.instructions
   // Codex's approveForMe reviewer judges each MCP call and can't tell the host
@@ -260,12 +264,13 @@ async function startChat(
   const approvedMcpServers = providerId === 'codex' && mcpServers
     ? [...OPERON_OWN_MCP_SERVERS.filter((name) => mcpServers[name] && mcpServers[name] === mounts?.builtins[name]), ...((profile?.canReportProgress || profile?.heartbeat) && mcpServers.bot_progress ? ['bot_progress'] : [])]
     : []
-  const coordinationOnly = botHome || profile?.isolatedTrigger || !!imDirectory
+  // A review reads what strangers wrote: it gets no shell and no files for that text to reach.
+  const coordinationOnly = botHome || profile?.isolatedTrigger || !!imDirectory || !!review
   const sessionOptions: HostSessionOptions = {
     cwd,
     env: payload.env,
     model: payload.modelId,
-    mode: payload.modeId,
+    mode: review ? reviewMode(providerId, payload.modeId) : payload.modeId,
     effort: payload.thinkingLevel,
     serviceTier: payload.serviceTier,
     resume: chatRecord.sessionId,
@@ -277,12 +282,12 @@ async function startChat(
     ...((profile?.isolatedTrigger || imDirectory) && { interactive: false }),
     mcpServers,
     ...(mcpAutoApprove && { mcpAutoApprove }),
-    ...((profile || imDirectory) && { privateMemory: true }),
+    ...((profile || imDirectory || review) && { privateMemory: true }),
     instructions: profile && providerId === 'custom' && !coordinationOnly ? withStandingAgentInstructions(instructions, true) : instructions,
     ...(sshEnvironment || additional.length || (providerId === 'custom' && chatId > 0)
       ? {
           operon: {
-            ...((profile || imDirectory) && { standingPrompts: false as const }),
+            ...((profile || imDirectory || review) && { standingPrompts: false as const }),
             ...(coordinationOnly ? { disabledTools: botHome ? COORDINATOR_DISABLED_TOOLS.filter(tool => !FILE_TOOLS.has(tool)) : COORDINATOR_DISABLED_TOOLS }
               : profile?.role === 'worker' ? { disabledTools: DELEGATION_TOOLS } : {}),
             ...(sshEnvironment || additional.length ? { sshEnvironment, additionalSshEnvironments: additional, hostWorkspace } : {}),
@@ -291,7 +296,7 @@ async function startChat(
         }
       : {}),
     ...(coordinationOnly && providerId === 'codex'
-      ? { codex: { approvedMcpServers: profile?.isolatedTrigger || imDirectory ? [] : ['external_agent', BOT_MESSAGE_SERVER] } }
+      ? { codex: { approvedMcpServers: review ? ['code_review'] : profile?.isolatedTrigger || imDirectory ? [] : ['external_agent', BOT_MESSAGE_SERVER] } }
       : approvedMcpServers.length > 0 ? { codex: { approvedMcpServers } } : {}),
     ...(chatId > 0 ? { opencode: { callerTag: String(chatId) } } : {}),
     ...(profile?.role === 'side' && profile.owner.kind === 'bot' ? {} : resolveForkSource(chatId)),

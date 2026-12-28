@@ -31,6 +31,9 @@ import { LogicalProjectPage } from "@/components/logical-project/LogicalProjectP
 import { BotsPage } from "@/components/bot/BotsPage"
 import { BotHomePage } from "@/components/bot/BotHomePage"
 import { botOfHomeChat, projectOfMainChat } from "@/lib/coordinator-queries"
+import { pullOfReviewChat } from "@/lib/code-review-queries"
+import { useCodeReviewStore } from "@/stores/code-review-store"
+import { CodeReviewPage } from "@/components/code-review/CodeReviewPage"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
 import { useBotInputAlerts } from "@/hooks/useBotInputAlerts"
@@ -189,6 +192,13 @@ export default function App() {
       const botId = botOfHomeChat(target.chatId)
       if (botId != null) {
         showMain({ kind: 'bot', botId })
+        return
+      }
+      const pull = pullOfReviewChat(target.chatId)
+      if (pull) {
+        const { assistant, setAssistant } = useCodeReviewStore.getState()
+        if (assistant === 'closed') setAssistant('floating')
+        showMain({ kind: 'code-review', url: pull })
         return
       }
       showWorkbench()
@@ -418,6 +428,9 @@ export default function App() {
               webview hides itself once its placeholder has no size. */}
           <KeepAliveView mounted={visited.has('schedule')} active={mainView.kind === 'schedule'} visible={mainView.kind === 'schedule' && !isPageOpen}>
             <CronjobPage onOpenChat={openChatFromPage} />
+          </KeepAliveView>
+          <KeepAliveView mounted={visited.has('code-review')} active={mainView.kind === 'code-review'} visible={mainView.kind === 'code-review' && !isPageOpen}>
+            <CodeReviewPage />
           </KeepAliveView>
           {mainView.kind === 'apps' && <AppsView selection={mainView.selection} />}
           <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>

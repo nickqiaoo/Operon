@@ -778,6 +778,14 @@ export class SqliteStorage
       .run(JSON.stringify(metadata), chatId)
   }
 
+  listReviewChats(): import('@shared/code-review').ReviewChat[] {
+    const rows = this.db.prepare(
+      "SELECT id, title, provider_id, json_extract(metadata, '$.codeReview.url') AS url FROM chats WHERE tp = 'review' ORDER BY id",
+    ).all() as { id: number; title: string; provider_id: string | null; url: string | null }[]
+    return rows.flatMap((row) => row.url
+      ? [{ url: row.url, chatId: row.id, title: row.title, ...(row.provider_id && { providerId: row.provider_id }) }] : [])
+  }
+
   // --- Workflow event log (0038) ---------------------------------------------
   // One append-only table plus a derived index. There is no snapshot column and
   // no second table holding the same facts: everything the panel shows is folded
@@ -982,10 +990,11 @@ export class SqliteStorage
     } else {
       // Workspace history includes its workflow/spec agents. Keep those out of
       // the global list, where large runs would bury ordinary conversations.
-      // Side chats remain reachable only through their owning tab.
+      // Side chats remain reachable only through their owning tab, and a review
+      // only through its pull request.
       whereClauses.push(query?.workspaceId !== undefined
-        ? "tp != 'side'"
-        : "tp NOT IN ('side', 'workflow-agent')")
+        ? "tp NOT IN ('side', 'review')"
+        : "tp NOT IN ('side', 'review', 'workflow-agent')")
     }
 
     if (query?.before) {

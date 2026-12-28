@@ -1,4 +1,4 @@
-export type ChatType = 'chat' | 'canvas' | 'cronjob' | 'subagent' | 'linear' | 'side' | 'teammate' | 'workflow-agent'
+export type ChatType = 'chat' | 'canvas' | 'cronjob' | 'subagent' | 'linear' | 'side' | 'teammate' | 'workflow-agent' | 'review'
 
 export interface ChatMetadata {
   /** An independent, server-owned external-agent conversation (not a fork). */
@@ -32,6 +32,8 @@ export interface ChatMetadata {
     /** Where it ran — a disposable worktree, usually; used while it still exists. */
     cwd: string
   }
+  /** The private conversation about a pull request on the Code Review page (tp 'review'): its address. */
+  codeReview?: { url: string }
   /**
    * The hidden row standing for the personal assistant as a spec's source chat. A
    * spec needs a chat to report to; the assistant's thread is not one, and one row
