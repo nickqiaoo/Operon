@@ -79,7 +79,7 @@ describe('marketplace repo cache', () => {
     })
     // The download is still blocked, yet the browse returns — from the old copy.
     expect(await ids()).toEqual(['v1'])
-    expect(materialize).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(materialize).toHaveBeenCalledTimes(1))
     gate.resolve()
     await vi.waitFor(async () => expect(await ids()).toEqual(['v2']))
     expect(materialize).toHaveBeenCalledTimes(1)
