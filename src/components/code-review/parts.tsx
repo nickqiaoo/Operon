@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type RefObject } from "react"
+import { useEffect, useMemo, useState, type AnimationEvent, type RefObject } from "react"
 import { useTransform, type MotionValue } from "motion/react"
-import { Check, CircleDashed, CircleDot, CircleSlash, X, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "lucide-react"
+import { Check, CircleDashed, CircleSlash, X, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "lucide-react"
 import type { CheckState, PullPerson, PullState } from "@shared/code-review"
 import { leftSidebarAnimatedWidth, leftSidebarOpenWidth } from "@/components/app-shell/sidebar-motion"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -20,7 +20,13 @@ export function PullIcon({ state, isDraft, className }: { state: PullState; isDr
     state === "MERGED" ? "text-violet-500" : state === "OPEN" && !isDraft ? "text-status-ok" : "text-muted-foreground", className)} />
 }
 
-export function CheckIcon({ state, className }: { state: CheckState; className?: string }) {
+/** Counts the turns from one moment for all, so that rings which came at different times point the same way. */
+function inStep({ currentTarget }: AnimationEvent<HTMLElement>) {
+  for (const animation of currentTarget.getAnimations()) animation.startTime = 0
+}
+
+/** `running`: a pending one that has begun. It turns; one still waiting for its turn is a half disc. */
+export function CheckIcon({ state, running, className }: { state: CheckState; running?: boolean; className?: string }) {
   // The two that settle it are solid, so they are found at a glance among the rest.
   if (state === "passed" || state === "failed") {
     const Mark = state === "passed" ? Check : X
@@ -30,8 +36,32 @@ export function CheckIcon({ state, className }: { state: CheckState; className?:
       </span>
     )
   }
-  const Icon = state === "pending" ? CircleDot : state === "cancelled" ? CircleDashed : CircleSlash
-  return <Icon className={cn("size-3.5 shrink-0", state === "pending" ? "text-status-warn" : "text-muted-foreground", className)} />
+  if (state === "pending") return running
+    ? <span onAnimationStart={inStep} className={cn("size-3.5 shrink-0 animate-[spin_2s_linear_infinite] rounded-full border-[1.5px] border-accent-warm border-l-accent-warm/25", className)} />
+    : <svg viewBox="0 0 14 14" className={cn("size-3.5 shrink-0 text-accent-warm", className)} aria-hidden>
+        <circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M7 3.25a3.75 3.75 0 0 1 0 7.5z" fill="currentColor" />
+      </svg>
+  const Icon = state === "cancelled" ? CircleDashed : CircleSlash
+  return <Icon className={cn("size-3.5 shrink-0 text-muted-foreground", className)} />
+}
+
+/** `02:07`, `1:02:07`. */
+export function clockOf(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  const two = (n: number) => String(n).padStart(2, "0")
+  const hours = Math.floor(seconds / 3600)
+  return `${hours ? `${hours}:` : ""}${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`
+}
+
+/** The time since then, counting. */
+export function Stopwatch({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return <span className="shrink-0 tabular-nums text-muted-foreground">{clockOf(now - Date.parse(since))}</span>
 }
 
 export function PersonAvatar({ person, className }: { person: PullPerson; className?: string }) {

@@ -28,8 +28,14 @@ describe('what GitHub says', () => {
     expect(run('COMPLETED', 'CANCELLED').state).toBe('cancelled')
     expect(run('COMPLETED', 'NEUTRAL').state).toBe('skipped')
     expect(run('COMPLETED', 'TIMED_OUT').state).toBe('failed')
-    expect(run('IN_PROGRESS', null).state).toBe('pending')
     expect(toCheck({ __typename: 'StatusContext', context: 'ci/x', state: 'ERROR', targetUrl: 'u' })).toEqual({ name: 'ci/x', state: 'failed', url: 'u' })
+  })
+
+  it('tells a check that runs from one that waits for its turn', () => {
+    const run = (status: string, conclusion: string | null = null) => toCheck({ __typename: 'CheckRun', name: 'test', status, startedAt: 't', conclusion, detailsUrl: null, checkSuite: null })
+    expect(run('IN_PROGRESS')).toEqual({ name: 'test', state: 'pending', startedAt: 't' })
+    expect(run('QUEUED')).toEqual({ name: 'test', state: 'pending' })
+    expect(run('COMPLETED', 'SUCCESS')).toEqual({ name: 'test', state: 'passed' })
   })
 
   it('lists who answered and who is still asked', () => {

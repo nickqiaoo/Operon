@@ -57,6 +57,8 @@ export interface PullCheck {
   /** The GitHub Actions workflow it belongs to. */
   workflow?: string
   state: CheckState
+  /** Set while it runs. A pending one without it is still waiting for its turn. */
+  startedAt?: string
   url?: string
 }
 

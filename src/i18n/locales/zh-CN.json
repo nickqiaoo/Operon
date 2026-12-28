@@ -3400,7 +3400,6 @@
   "codeReview.requestReview": "请求审查",
   "codeReview.requestReview.none": "没有可以邀请的人",
   "codeReview.checks.failed": "{count, plural, other {# 项检查失败}}",
-  "codeReview.checks.pending": "{count, plural, other {# 项检查进行中}}",
   "codeReview.checks.passed": "{count, plural, other {# 项检查通过}}",
   "codeReview.event.merged": "{name} 合并了它",
   "codeReview.event.closed": "{name} 关闭了它",
@@ -3518,5 +3517,7 @@
   "codeReview.check.skipped": "已跳过",
   "codeReview.checks": "检查",
   "codeReview.checks.cancelled": "{count, plural, other {# 项检查已取消}}",
-  "codeReview.assistant.request": "审查这个拉取请求。"
+  "codeReview.assistant.request": "审查这个拉取请求。",
+  "codeReview.checks.running": "运行中",
+  "codeReview.checks.queued": "排队中"
 }

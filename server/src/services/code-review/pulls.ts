@@ -98,7 +98,7 @@ export const searchPulls = (words: string, limit: number): Promise<PullList> =>
 // Overview
 
 type RawCheck =
-  | { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null; detailsUrl: string | null; checkSuite: { workflowRun: { workflow: { name: string } } | null } | null }
+  | { __typename: 'CheckRun'; name: string; status: string; startedAt?: string | null; conclusion: string | null; detailsUrl: string | null; checkSuite: { workflowRun: { workflow: { name: string } } | null } | null }
   | { __typename: 'StatusContext'; context: string; state: string; targetUrl: string | null }
 
 export function toCheck(raw: RawCheck): PullCheck {
@@ -111,7 +111,8 @@ export function toCheck(raw: RawCheck): PullCheck {
     // A newer push or a failed sibling stops the rest; that says nothing against the code.
     : raw.conclusion === 'CANCELLED' || raw.conclusion === 'STALE' ? 'cancelled'
     : raw.conclusion === 'SKIPPED' || raw.conclusion === 'NEUTRAL' ? 'skipped' : 'failed'
-  return { name: raw.name, ...(workflow && { workflow }), state, ...(raw.detailsUrl && { url: raw.detailsUrl }) }
+  const startedAt = raw.status === 'IN_PROGRESS' && raw.startedAt
+  return { name: raw.name, ...(workflow && { workflow }), state, ...(startedAt && { startedAt }), ...(raw.detailsUrl && { url: raw.detailsUrl }) }
 }
 
 type RawReview = { id: string; author: Actor; state: ReviewState }
@@ -182,7 +183,7 @@ const OVERVIEW = `query($owner: String!, $repo: String!, $number: Int!) {
       totalCommentsCount
       checks: commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
         __typename
-        ... on CheckRun { name status conclusion detailsUrl checkSuite { workflowRun { workflow { name } } } }
+        ... on CheckRun { name status startedAt conclusion detailsUrl checkSuite { workflowRun { workflow { name } } } }
         ... on StatusContext { context state targetUrl }
       } } } } } }
       reviewRequests(first: 50) { nodes { requestedReviewer {

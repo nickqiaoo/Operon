@@ -13,7 +13,7 @@ import { useReviewerChoices } from "@/lib/code-review-queries"
 import { openExternalUrl } from "@/lib/open-external"
 import { cn } from "@/lib/utils"
 import { mergeBlockMessages, reviewStateMessages } from "./merge-messages"
-import { CheckIcon, PersonAvatar, PullIcon } from "./parts"
+import { CheckIcon, PersonAvatar, PullIcon, Stopwatch } from "./parts"
 
 type Write = (input: PullWrite) => Promise<unknown>
 
@@ -158,7 +158,9 @@ function Checks({ runs, card }: { runs: readonly PullCheck[]; card: boolean }) {
   const [all, setAll] = useState(false)
   const count = (state: PullCheck["state"]) => runs.filter((run) => run.state === state).length
   const [failed, pending, cancelled, passed] = CHECK_ORDER.map(count)
-  const sorted = [...runs].sort((a, b) => CHECK_ORDER.indexOf(a.state) - CHECK_ORDER.indexOf(b.state))
+  const sorted = [...runs].sort((a, b) => CHECK_ORDER.indexOf(a.state) - CHECK_ORDER.indexOf(b.state) || Number(!!b.startedAt) - Number(!!a.startedAt))
+  // The one that has been at it the longest.
+  const since = runs.flatMap((run) => run.startedAt ?? []).sort()[0]
   const shown = all ? sorted : sorted.slice(0, CHECKS_SHOWN)
   const more = runs.length > CHECKS_SHOWN
   const note = {
@@ -168,13 +170,17 @@ function Checks({ runs, card }: { runs: readonly PullCheck[]; card: boolean }) {
   return (
     <Group card={card} label={<FormattedMessage id="codeReview.checks" defaultMessage="Checks" />}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(ROW, ACTION)}>
-        <CheckIcon state={failed ? "failed" : pending ? "pending" : passed || !cancelled ? "passed" : "cancelled"} className="mx-px" />
+        <CheckIcon state={failed ? "failed" : pending ? "pending" : passed || !cancelled ? "passed" : "cancelled"} running={!!since} className="mx-px" />
         <span className="min-w-0 truncate">
           {failed ? <FormattedMessage id="codeReview.checks.failed" defaultMessage="{count, plural, one {# check failed} other {# checks failed}}" values={{ count: failed }} />
-            : pending ? <FormattedMessage id="codeReview.checks.pending" defaultMessage="{count, plural, one {# check running} other {# checks running}}" values={{ count: pending }} />
+            : pending ? <>
+                {card && <><FormattedMessage id="codeReview.checks" defaultMessage="Checks" /> · </>}
+                {since ? <FormattedMessage id="codeReview.checks.running" defaultMessage="Running" /> : <FormattedMessage id="codeReview.checks.queued" defaultMessage="Queued" />}
+              </>
             : passed || !cancelled ? <FormattedMessage id="codeReview.checks.passed" defaultMessage="{count, plural, one {# check passed} other {# checks passed}}" values={{ count: passed }} />
             : <FormattedMessage id="codeReview.checks.cancelled" defaultMessage="{count, plural, one {# check cancelled} other {# checks cancelled}}" values={{ count: cancelled }} />}
         </span>
+        {since && <Stopwatch since={since} />}
         <ChevronDown className={cn("-ml-1 size-3.5 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
         <span aria-hidden className={cn("flex h-1 w-14 shrink-0 gap-0.5", !card && "ml-auto")}>
           {RAMP.map(([state, color]) => count(state) > 0 && <span key={state} className={cn("min-w-1 rounded-full", color)} style={{ flex: `${count(state)} 1 0` }} />)}
@@ -186,7 +192,7 @@ function Checks({ runs, card }: { runs: readonly PullCheck[]; card: boolean }) {
             <button type="button" disabled={!run.url?.startsWith("https://")} onClick={() => run.url && openExternalUrl(run.url)}
               title={run.workflow ? `${run.workflow} / ${run.name}` : run.name}
               className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left enabled:hover:bg-row-hover">
-              <CheckIcon state={run.state} />
+              <CheckIcon state={run.state} running={!!run.startedAt} />
               <span className="min-w-0 truncate text-foreground/90">{run.name}</span>
               {(run.state === "cancelled" || run.state === "skipped") && <span className="shrink-0 text-muted-foreground">{note[run.state]}</span>}
             </button>

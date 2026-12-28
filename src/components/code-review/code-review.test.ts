@@ -4,6 +4,7 @@ import type { PullActivity, PullFile, PullThread, ReviewFinding } from "@shared/
 import { createdPulls } from "@/lib/created-pulls"
 import type { DraftComment } from "@/stores/code-review-store"
 import { annotationsOf, findingComment, placeCards, questionAbout, quoteLines, rangesOf, toFileChange } from "./diff-model"
+import { clockOf } from "./parts"
 import { timelineOf } from "./timeline"
 
 const patch = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n\\ No newline at end of file\n"
@@ -93,4 +94,8 @@ describe("createdPulls", () => {
   it("ignores links that are only read or mentioned", () => {
     expect(createdPulls([message({ type: "text", text: link(1) }, bash("gh pr view 1", link(1)), bash("gh pr create", undefined, "input-available"))])).toEqual([])
   })
+})
+
+it("counts like a stopwatch", () => {
+  expect([-5_000, 127_900, 3_727_000].map(clockOf)).toEqual(["00:00", "02:07", "1:02:07"])
 })
