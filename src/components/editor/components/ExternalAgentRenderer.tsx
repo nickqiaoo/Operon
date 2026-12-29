@@ -18,6 +18,7 @@ import { openChildChat, useOtherWorkspaceName } from '@/hooks/useChatChildren'
 import type { UIMessage } from 'ai'
 import type { WorkItem } from '@shared/coordinators'
 import type { ActivityStatus } from '@shared/assistant'
+import type { ExternalAgentView } from '@shared/external-agent'
 import { codingAgentName } from '@/components/assistant/CodingAgentCard'
 import { ACTIVITY_STATUS_MESSAGES } from '@/components/assistant/assistant-i18n'
 import { ProviderIcon } from './ModelSelectorPanel'
@@ -234,12 +235,53 @@ export function ExternalAgentToolRenderer(props: AgentCardProps) {
   return <AgentCard {...props} />
 }
 
-function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
+/** Opens an external agent's conversation; undefined when there is none to open. */
+export function useOpenAgentChat({ live, nodeId, tabId: targetTabId, description, providerId, dbChatId }: {
+  /** The agent as its machine reports it now, when it is still listed. */
+  live: ExternalAgentView | undefined
+  /** The machine the conversation lives on. */
+  nodeId: string | undefined
+  tabId: string | undefined
+  description: string
+  providerId: string
+  dbChatId?: number
+}): (() => void) | undefined {
   const intl = useIntl()
   const setActiveTab = useEditorStore((s) => s.setActiveTab)
   const openChatTab = useEditorStore((s) => s.openChatTab)
   const setTabChatId = useEditorStore((s) => s.setTabChatId)
-  const tabs = useEditorStore((s) => s.tabs)
+  const tabExists = useEditorStore((s) => s.tabs.some((t) => t.id === targetTabId))
+  const project = useContext(ProjectThreads)
+  const reveal = useContext(AgentChatNavigation)
+  if (!live && !targetTabId) return undefined
+  return () => {
+    const target = targetTabId && chatRefFromTabId(targetTabId)
+    if (project && target && project.items.some(item => item.chat.chatId === target.chatId && item.chat.nodeId === (target.nodeId ?? project.nodeId))) {
+      project.open(target.chatId, target.nodeId)
+      return
+    }
+    // The usual case now that children don't open a tab when they start: open it
+    // with the child's own model and mode.
+    if (live) {
+      void openChildChat({ childChatId: live.childChatId, nodeId, title: live.description, providerId: live.providerId, modelId: live.modelId, modeId: live.modeId, workspaceId: live.workspaceId }, reveal)
+      return
+    }
+    if (!targetTabId) return
+    let tabId = targetTabId
+    if (tabExists) {
+      setActiveTab(tabId)
+    } else {
+      // A conversation reopened from history may already have a session-local tab id.
+      const title = intl.formatMessage({ id: 'editor.external.tabTitle', defaultMessage: 'Agent: {desc}' }, { desc: description })
+      tabId = openChatTab(targetTabId, title, undefined, providerId, true)
+    }
+    if (dbChatId !== undefined) setTabChatId(tabId, dbChatId)
+    reveal?.(tabId)
+  }
+}
+
+function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
+  const intl = useIntl()
   const rawArgs = (toolPart.args ?? toolPart.input ?? {}) as Record<string, unknown>
   // MCP dynamic tools wrap actual args in "arguments", direct tools have them at top level
   const args = (rawArgs.arguments as Record<string, unknown>) ?? rawArgs
@@ -263,38 +305,12 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
   const childKey = childId != null ? chatKey({ nodeId: childNodeId, chatId: childId }) : undefined
   const pending = useChatPendingInputStore((s) => (childKey != null ? s.pendingByChat.get(childKey) : undefined))
   const targetTabId = childId ? chatTabId({ nodeId: childNodeId, chatId: childId }) : notificationInfo?.childChatId
-  const tabExists = targetTabId ? tabs.some((t) => t.id === targetTabId) : false
-  const canClick = !!targetTabId
-
-  const project = useContext(ProjectThreads)
-  const reveal = useContext(AgentChatNavigation)
-  const handleClick = () => {
-    const target = targetTabId && chatRefFromTabId(targetTabId)
-    if (project && target && project.items.some(item => item.chat.chatId === target.chatId && item.chat.nodeId === (target.nodeId ?? project.nodeId))) {
-      project.open(target.chatId, target.nodeId)
-      return
-    }
-    // The usual case now that children don't open a tab when they start: open it
-    // with the child's own model and mode.
-    if (live) {
-      void openChildChat({ childChatId: live.childChatId, nodeId: childNodeId, title: description, providerId: live.providerId, modelId: live.modelId, modeId: live.modeId, workspaceId: live.workspaceId }, reveal)
-      return
-    }
-    if (!targetTabId) return
-    const dbChatId = notificationInfo?.dbChatId
-
-    let tabId = targetTabId
-    if (tabExists) {
-      setActiveTab(tabId)
-    } else {
-      // A conversation reopened from history may already have a session-local tab id.
-      const title = intl.formatMessage({ id: 'editor.external.tabTitle', defaultMessage: 'Agent: {desc}' }, { desc: notificationInfo?.description ?? description })
-      const providerId = notificationInfo?.agentType ?? agentType
-      tabId = openChatTab(targetTabId, title, undefined, providerId, true)
-    }
-    if (dbChatId !== undefined) setTabChatId(tabId, dbChatId)
-    reveal?.(tabId)
-  }
+  const handleClick = useOpenAgentChat({
+    live, nodeId: childNodeId, tabId: targetTabId,
+    description: notificationInfo?.description ?? description,
+    providerId: notificationInfo?.agentType ?? agentType,
+    dbChatId: notificationInfo?.dbChatId,
+  })
 
   const waiting = childId != null && !!pending?.length
   const status = waiting ? 'waiting' : activityStatusOf(live?.status ?? notificationInfo?.status)
@@ -328,14 +344,14 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
           <FormattedMessage {...statusLabel} />
         </TraceDescription>
       )}
-      {canClick && <TraceIcon><ChevronRightIcon /></TraceIcon>}
+      {handleClick && <TraceIcon><ChevronRightIcon /></TraceIcon>}
     </TraceLine>
   )
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <Trace>
-        {canClick ? (
+        {handleClick ? (
           <button type="button" onClick={handleClick} aria-label={openLabel} title={openLabel}>
             {line}
           </button>
@@ -344,7 +360,7 @@ function AgentCard({ toolPart, notificationInfo }: AgentCardProps) {
         )}
       </Trace>
       {error && <div className="line-clamp-2 pl-6 text-xs text-status-error">{error}</div>}
-      {waiting ? (
+      {waiting && handleClick ? (
         <ChatApiProvider nodeId={childNodeId}>
           <ChildPendingInput childChatId={childId} pending={pending} onOpen={handleClick} />
         </ChatApiProvider>

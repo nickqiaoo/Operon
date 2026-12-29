@@ -3,6 +3,7 @@ import type { PromptInputFile } from '@/components/ai-elements/prompt-input-cont
 import { parseThreadMessage } from '@shared/thread-message';
 import { parseContextBlocks } from '@/lib/context-blocks';
 import type { SelectedTextSnippet } from '@/stores/selected-text-store';
+import { parseExternalAgentResults } from './external-agent-result';
 
 export type SteerMessageMetadata = {
   steer: true;
@@ -41,6 +42,15 @@ export function getInjectedInput(part: MessagePart): InjectedInputData | null {
   const data = injectedData(part);
   if (data?.notice === true) return null;
   return typeof data?.id === 'string' && typeof data.text === 'string' ? { id: data.id, text: data.text } : null;
+}
+
+/**
+ * A follow-up somebody wrote, as opposed to an external agent's result, which reaches the
+ * reply the same way: that one answers no question and is not part of what the user said.
+ */
+export function getWrittenInput(part: MessagePart): InjectedInputData | null {
+  const injected = getInjectedInput(part);
+  return injected && !parseExternalAgentResults(injected.text) ? injected : null;
 }
 
 /**

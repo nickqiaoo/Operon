@@ -43,6 +43,8 @@ import { ConversationImages, MessageImages } from './ConversationImages';
 import { uniqueToolImages, type ToolImage } from './ReadImages';
 import { collectSteerAttachments, findLatestTurnMessageId, groupArchivedSteers, isSteerUserMessage, steerPreview } from './steer-message';
 import { SteerAttachmentsContext } from './InjectedSteerMessage';
+import { ExternalAgentResultList } from './ExternalAgentResultNotice';
+import { parseExternalAgentResults, type ExternalAgentResult } from './external-agent-result';
 import { foldMonitorEventRuns } from './background-notice';
 import { automatedTrigger, backgroundRunFolds, type AutomatedTrigger } from './automated-turn';
 import { BackgroundRunFold } from './BackgroundRunFold';
@@ -263,30 +265,43 @@ function ArchivedSteers({ messages }: { messages: readonly UIMessage[] }) {
   const intl = useIntl();
   if (messages.length === 0) return null;
   const label = intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' });
-  const texts = messages.map((message) => steerPreview(getMessageText(message), label));
+  // An agent's result delivered mid-turn is stored as a steer too, but nobody wrote it.
+  const results: ExternalAgentResult[] = [];
+  const texts: string[] = [];
+  for (const message of messages) {
+    const text = getMessageText(message);
+    const parsed = parseExternalAgentResults(text);
+    if (parsed) results.push(...parsed);
+    else texts.push(steerPreview(text, label));
+  }
+  const resultList = results.length > 0 ? <ExternalAgentResultList results={results} /> : null;
+  if (texts.length === 0) return resultList;
 
   return (
-    <div
-      data-testid="archived-steers"
-      className="mt-0.5 ml-auto flex w-fit min-w-0 max-w-[90%] items-center gap-1.5 rounded-md bg-tint/5 px-2 py-1 text-xs text-foreground/80"
-    >
-      <CornerDownRight aria-hidden="true" className="size-3 shrink-0 text-tint/80" />
-      <span className="shrink-0 font-medium text-muted-foreground">
-        <FormattedMessage
-          id="editor.steer.archived"
-          defaultMessage="{count, plural, one {Follow-up} other {{count} follow-ups}}"
-          values={{ count: messages.length }}
-        />
-      </span>
-      <span aria-hidden="true" className="shrink-0 text-muted-foreground/70">·</span>
-      <span
-        data-testid="archived-steer"
-        title={texts.join('\n')}
-        className="min-w-0 truncate text-foreground/80"
+    <>
+      {resultList}
+      <div
+        data-testid="archived-steers"
+        className="mt-0.5 ml-auto flex w-fit min-w-0 max-w-[90%] items-center gap-1.5 rounded-md bg-tint/5 px-2 py-1 text-xs text-foreground/80"
       >
-        {texts.join(' · ')}
-      </span>
-    </div>
+        <CornerDownRight aria-hidden="true" className="size-3 shrink-0 text-tint/80" />
+        <span className="shrink-0 font-medium text-muted-foreground">
+          <FormattedMessage
+            id="editor.steer.archived"
+            defaultMessage="{count, plural, one {Follow-up} other {{count} follow-ups}}"
+            values={{ count: texts.length }}
+          />
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-muted-foreground/70">·</span>
+        <span
+          data-testid="archived-steer"
+          title={texts.join('\n')}
+          className="min-w-0 truncate text-foreground/80"
+        >
+          {texts.join(' · ')}
+        </span>
+      </div>
+    </>
   );
 }
 

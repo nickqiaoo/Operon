@@ -30,6 +30,8 @@ import { BackgroundNoticeList } from './MonitorNotices';
 import { parseBackgroundNotices } from './background-notice';
 import { getInjectedInput, getInjectedNotice, isSteerUserMessage } from './steer-message';
 import { InjectedSteerMessage } from './InjectedSteerMessage';
+import { ExternalAgentResultList } from './ExternalAgentResultNotice';
+import { parseExternalAgentResults } from './external-agent-result';
 import {
   ExternalAgentToolRenderer,
   extractExternalAgentTaskId,
@@ -516,6 +518,9 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   if (injected) {
     const fromThread = parseThreadMessage(injected.text);
     if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />;
+    // An agent this one dispatched came back while it was still working.
+    const agentResults = parseExternalAgentResults(injected.text);
+    if (agentResults) return <ExternalAgentResultList key={`${message.id}-${partIndex}`} results={agentResults} />;
     return <InjectedSteerMessage key={`${message.id}-${partIndex}`} injected={injected} />;
   }
 

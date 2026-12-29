@@ -55,6 +55,13 @@ describe('answers received during the turn', () => {
     expect(textPartQuestionAnswer(parts, 0)).toBe('B');
   });
 
+  it('does not take a dispatched agent\'s result for the user\'s answer', () => {
+    const result: Part = { type: 'data-injected-input', data: { id: 'external-result-1', text: '[External Agent Result]\n<external-agent-result>\n<agent-type>codex</agent-type>\n<status>completed</status>\n<result>B</result>\n</external-agent-result>' } };
+    expect(textPartQuestionAnswer([asked, result], 0)).toBeUndefined();
+    expect(textPartQuestionAnswer([asked, result, answer], 0)).toBe('B');
+    expect(textPartQuestion([asked, result, closing], 0)).toEqual({ hidden: true });
+  });
+
   it('does not use an answer received before the question', () => {
     expect(textPartQuestionAnswer([answer, asked, closing], 1)).toBeUndefined();
   });
