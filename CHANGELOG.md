@@ -27,6 +27,7 @@
 - A Board card drops its Blocked mark as soon as the task in its way is done.
 - Loading older messages no longer moves you away from the end of a conversation.
 - Refreshing Changes on phones now reloads the open file's diff too.
+- Opening the Session panel in a chat no longer opens it in Code Review's AI window too.
 - A bot's file on phones now opens in a sheet instead of under the title bar.
 - After you flip a plugin's switch, its other buttons work again right away instead of staying gray for seconds.
 - The result of an agent is no longer mistaken for your answer to a question in the chat.

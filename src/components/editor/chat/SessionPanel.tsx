@@ -33,7 +33,7 @@ export function sessionPanelProvider({ activeProviderId, supportsSessionPanel }:
  * (TopBarControls), which only offers the button while the visible chat has
  * claimed it.
  */
-export function useSessionPanelPlacement({ chatId, embedded, isMobile }: ChatIdentity, {
+export function useSessionPanelPlacement({ chatId, embedded, isReviewChat, isMobile }: ChatIdentity, {
   rootRef, providerId, visible,
 }: {
   rootRef: RefObject<HTMLElement | null>;
@@ -41,18 +41,21 @@ export function useSessionPanelPlacement({ chatId, embedded, isMobile }: ChatIde
   visible: boolean;
 }) {
   const wanted = useSessionPanelStore((s) => s.open);
+  // `open` is app-wide: a chat drawn inside another page, or in the small window
+  // beside a pull request, has no room for the cards and no button to close them.
+  const offered = !embedded && !isReviewChat && providerId != null;
   // Not gated on `visible`: a background tab keeps the panel's room, otherwise
   // switching back slid the chat over again (and back) as the padding re-animated.
-  const open = !embedded && wanted && providerId != null;
+  const open = offered && wanted;
   // Beside an open right panel the chat may be too narrow to give the cards a column
   // and still be read: then they lie over it instead of squeezing it.
   const fits = useAtLeastWidth(rootRef, CENTER_CONTENT_MIN_WIDTH + SESSION_PANEL_WIDTH, !isMobile && open);
   useEffect(() => {
-    if (embedded || !visible || !providerId) return;
+    if (!offered || !visible) return;
     const { claim, release } = useSessionPanelStore.getState();
     claim(chatId);
     return () => release(chatId);
-  }, [visible, providerId, chatId, embedded]);
+  }, [visible, offered, chatId]);
   return { open, fits };
 }
 
