@@ -264,9 +264,9 @@ function HeaderButtons({ menu, actions }: Pick<MobileHeaderSpec, "menu" | "actio
 }
 
 /** Radius, and how far down (%) it is full and gone. Each adds to the ones before. */
-const EDGE_BLUR = [[1, 60, 82], [2, 50, 72], [4, 35, 62], [8, 10, 50]]
-/** How much of the page's own color covers it, and where (%). */
-const EDGE_TINT = [[94, 0], [90, 35], [78, 55], [50, 72], [18, 88], [0, 100]]
+const EDGE_BLUR = [[1, 68, 84], [2, 60, 78], [4, 48, 70], [8, 20, 60]]
+/** How much of the page's own color covers it, and where (%). It holds to the end of a two-line title (about 70). */
+const EDGE_TINT = [[94, 0], [92, 45], [85, 66], [62, 77], [18, 88], [0, 98]]
   .map(([amount, at]) => `color-mix(in srgb, var(--color-background) ${amount}%, transparent) ${at}%`).join(", ")
 
 /**

@@ -3,6 +3,8 @@ import { useIntl } from "react-intl"
 import { RefreshCw } from "lucide-react"
 import type { CoordinatorWork } from "@shared/coordinators"
 import { FilesTab, RevealFolderButton } from "@/components/assistant/FilesTab"
+import { usePhonePanels } from "@/components/coordinator/PhonePanels"
+import { MobileFilePreviewSheet } from "@/components/mobile/MobileFilePreviewSheet"
 import { AssistantFileDrawer, assistantFile, type OpenAssistantFile } from "@/components/assistant/AssistantFileDrawer"
 import { CoordinatorPanel } from "@/components/coordinator/CoordinatorPanels"
 import { Button } from "@/components/ui/button"
@@ -14,6 +16,7 @@ export function BotRecords({ chatId, work }: {
   const intl = useIntl()
   const api = useChatApi()
   const nodeId = useChatNodeId()
+  const phone = !!usePhonePanels()
   const [file, setFile] = useState<OpenAssistantFile | null>(null)
   const [dir, setDir] = useState("")
   const [refresh, setRefresh] = useState(0)
@@ -34,7 +37,8 @@ export function BotRecords({ chatId, work }: {
             emptyText={intl.formatMessage({ id: "bots.emptyFiles", defaultMessage: "Reports and documents this bot saves in its outputs folder will appear here." })}
             onOpen={(path, root) => setFile(assistantFile(path, { resolved: { path, root } }))} />
         </div>
-        <AssistantFileDrawer file={file} onClose={() => setFile(null)} />
+        {phone ? <MobileFilePreviewSheet preview={file} rootPath={file?.resolved?.root ?? null} onClose={() => setFile(null)} />
+          : <AssistantFileDrawer file={file} onClose={() => setFile(null)} />}
       </div>
     </CoordinatorPanel>
   )
