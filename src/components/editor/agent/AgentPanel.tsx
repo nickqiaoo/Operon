@@ -7,8 +7,7 @@ import {
 import { FormattedMessage, useIntl } from 'react-intl'
 import { cn } from '@/lib/utils'
 
-import { useGitDiffStat, useGitStatus, usePrForBranch } from '@/lib/git-queries'
-import { normalPullUrl } from '@/lib/code-review-queries'
+import { useGitDiffStat, useGitStatus } from '@/lib/git-queries'
 import { NO_SESSION, useAgentSessionState } from '@/lib/agent-session-queries'
 import { useChatTasks } from '@/stores/chat-background-task-store'
 import { useChatChildren } from '@/hooks/useChatChildren'
@@ -225,8 +224,8 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const gitOptions = { enabled: open && live && cwd != null, refetchInterval: open && live ? GIT_POLL_MS : undefined }
   const git = useGitStatus(cwd ?? '', gitOptions)
   const diffStat = useGitDiffStat(cwd ?? '', gitOptions)
-  const branchPull = usePrForBranch(cwd ?? '', git.data?.current ?? null, gitOptions.enabled).data?.pr
-  const pulls = [...new Set([...(branchPull ? [normalPullUrl(branchPull.url) ?? branchPull.url] : []), ...(facts?.pulls ?? [])])].slice(0, MAX_PULLS)
+  // Only the ones this chat opened: every chat on a branch shares the branch's own.
+  const pulls = facts?.pulls?.slice(0, MAX_PULLS) ?? []
 
   const reloadAll = useCallback(() => {
     if (cwd != null) {
