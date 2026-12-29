@@ -166,7 +166,7 @@ const ProjectRow = memo(function ProjectRow({ project, active, onOpen, nodeId, m
       <span className="flex size-4 shrink-0 items-center justify-center">
         <ProjectMark id={project.logicalProjectId} className="size-[18px]" />
       </span>
-      <span className={cn("min-w-0 flex-1 truncate", attention === "running" && "shimmer")}>{project.name}</span>
+      <span className={cn("min-w-0 flex-1 truncate", attention === "running" && "text-foreground/70 shimmer")}>{project.name}</span>
       {attention === "needs" ? (
         <SidebarDot className="bg-accent-warm" label={intl.formatMessage({ id: "coordinator.group.needs", defaultMessage: "Needs you" })} />
       ) : attention === "done" ? (

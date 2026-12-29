@@ -13,6 +13,8 @@ export interface McpAppInfo {
   linkId?: string
   pluginId?: string
   title?: string
+  /** What the plugin says it does. */
+  description?: string
   /** The plugin's logo as a data URL. */
   icon?: string
   mount: string

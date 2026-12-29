@@ -348,7 +348,7 @@ function DispatchedWorkspaceRow({
                 : isActive
                   ? "font-medium text-foreground"
                   : "text-foreground/75",
-              streaming && "shimmer",
+              streaming && "text-foreground/70 shimmer",
             )}
           >
             {label}
@@ -455,12 +455,13 @@ function WorkspaceRow({ workspaceId, nodeId, label, title, isActive, expanded, s
       className={cn(
         'flex w-full min-w-0 items-center gap-2 rounded-lg py-1 pl-5 pr-3 text-left transition-colors hover:bg-row-hover group-hover/workspace-row:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2',
         filled && 'bg-row-selected hover:bg-row-selected group-hover/workspace-row:bg-row-selected',
-        streaming && 'animate-shimmer-sweep',
       )}
     >
       <FolderGit2 className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className={cn('min-w-0 flex-1 truncate text-sm', isActive ? 'font-semibold text-foreground' : 'font-medium text-foreground/70')}>{fileCitationsToText(label)}</span>
+        <span className={cn('min-w-0 flex-1 truncate text-sm', isActive ? 'font-semibold text-foreground' : 'font-medium text-foreground/70',
+          // Open, the conversation that runs says so in its own row below.
+          streaming && !expanded && 'text-foreground/70 shimmer')}>{fileCitationsToText(label)}</span>
         {stats && <DiffStatBadges additions={stats.additions} deletions={stats.deletions} />}
         {/* Room for the pen while it shows, so it never covers the name. */}
         <span aria-hidden className="hidden w-5 shrink-0 group-hover/workspace-row:block group-has-[:focus-visible]/workspace-row:block [@media(hover:none)]:block" />
@@ -535,11 +536,12 @@ const ChatRow = memo(function ChatRow({ chat, workspaceId, nodeId, onOpen }: {
     >
       <AgentIcon providerId={chat.providerId} group={attention} />
       {/* Running shimmers the title, not the row: a lead and its agents often
-          run at once, and stacked full-row sweeps merged into one blue block. */}
+          run at once, and stacked full-row sweeps merged into one blue block.
+          Dimmed even when current: on the dark theme's near-white text the sweep would not show. */}
       <span className={cn(
         "min-w-0 flex-1 sidebar-title-fade text-sm",
         current || wantsYou ? "font-medium text-foreground" : "text-foreground/70",
-        attention === "running" && "shimmer",
+        attention === "running" && "text-foreground/70 shimmer",
       )}>
         {title}
       </span>
@@ -695,7 +697,7 @@ function AgentRow({ agent, parentWorkspaceId, current }: {
       <span className={cn(
         "min-w-0 flex-1 sidebar-title-fade text-sm",
         offline ? "text-muted-foreground" : current || agent.state === "needs-you" ? "font-medium text-foreground" : finished ? "text-muted-foreground" : "text-foreground/70",
-        agent.state === "running" && "shimmer",
+        agent.state === "running" && !offline && "text-foreground/70 shimmer",
       )}>
         {title}
       </span>

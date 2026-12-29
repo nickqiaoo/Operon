@@ -26,7 +26,8 @@ export function MobileConversationRow({ icon, label, subtitle, running, updatedA
     >
       <span className="grid size-10 shrink-0 place-items-center">{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className={cn("text-[15px] font-medium", subtitle ? "block truncate" : "line-clamp-2 wrap-anywhere")}>{label}</span>
+        {/* Dimmed while it runs: on the near-white title of the dark theme the sweep would not show. */}
+        <span className={cn("text-[15px] font-medium", subtitle ? "block truncate" : "line-clamp-2 wrap-anywhere", running && "text-foreground/70 shimmer")}>{label}</span>
         {subtitle && <span className="block truncate text-[13px] text-muted-foreground">{subtitle}</span>}
       </span>
       {running ? (

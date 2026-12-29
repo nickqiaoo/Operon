@@ -52,9 +52,10 @@ it("keeps same-number chats separate, hides offline actions and deduplicates his
   }
   const air: ActiveEntry = { ...local, key: "air/chat:7", nodeId: "air", machine: "Air", group: "needs", title: "Tests" }
   const offline: ActiveEntry = { ...air, key: "offline/chat:7", nodeId: "offline", machine: "Mini", offline: true }
+  const stale: ActiveEntry = { ...local, key: "offline/chat:8", nodeId: "offline", machine: "Mini", chatId: 8, title: "Last seen working", offline: true }
   const unread: ActiveEntry = { ...local, group: "done", key: "chat:9", chatId: 9, title: "Results" }
   const recent: ActiveEntry = { ...air, group: "recent", key: "air/chat:10", chatId: 10, title: "Remote history" }
-  const focus = { host: "Studio", rows: [recent, unread, local, air, offline], multiple: true, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
+  const focus = { host: "Studio", rows: [recent, unread, local, stale, air, offline], multiple: true, hasMore: false, loading: false, loadMore: vi.fn(), refresh: vi.fn() }
   const onOpen = vi.fn()
   try {
     await act(async () => root.render(<IntlProvider locale="en">
@@ -63,8 +64,11 @@ it("keeps same-number chats separate, hides offline actions and deduplicates his
     expect(container.textContent).toContain("Review on Air")
     expect(container.textContent).not.toContain("Review on Mini")
     expect(Array.from(container.querySelectorAll("h2"), h => h.textContent)).toEqual([
-      "Needs you · 2", "Working · 1", "Unread · 1", "Recent",
+      "Needs you · 2", "Working · 2", "Unread · 1", "Recent",
     ])
+    // Only what is known to be working moves: an offline machine's row is from its last sync.
+    expect(Array.from(container.querySelectorAll(".shimmer"), title => title.textContent)).toEqual(["Build"])
+    expect(container.querySelectorAll("[aria-label=Running]")).toHaveLength(1)
     expect(container.textContent!.indexOf("Remote history")).toBeLessThan(container.textContent!.indexOf("Older chat"))
     expect(container.textContent).toContain("Air · main")
     const buttons = Array.from(container.querySelectorAll("button"))

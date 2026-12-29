@@ -116,6 +116,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewC
                 icon={<AgentIcon entry={entry} size={26} providerId={entry.providerId} group={entry.group} ringClassName="ring-background" />}
                 label={title}
                 subtitle={[entry.offline && "Offline", entry.machine, location(entry)].filter(Boolean).join(" · ")}
+                running={entry.group === "running" && !entry.offline}
                 updatedAt={!review && entry.at > 0 && entry.at < Number.MAX_SAFE_INTEGER ? updatedAt : undefined}
               />
               {review && entry.chatId != null && <FocusApproval mobile entry={entry} title={title}

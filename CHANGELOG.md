@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.16] - 2026-12-29
+
+### Changed
+
+- Replaced the sidebar filter button with an All / Focus switch that carries the attention dot, and promoted Needs you, Working and Unread to top-level sections in Focus view.
+- Running chats, agents and folded workspaces now show activity with a title shimmer instead of full-row sweeps or pulsing dots (keeping a static dot when reduced motion is enabled).
+- Centered the Apps page in a two-column grid showing each plugin's description, with a Browse plugins link below.
+- The Session panel now lists pull requests linked in the assistant's replies (excluding code blocks and tool output) instead of only detecting `gh pr create` calls.
+- Updated the iOS TestFlight build to 1.0.8 (180).
+
 ## [1.7.15] - 2026-12-29
 
 ### Added

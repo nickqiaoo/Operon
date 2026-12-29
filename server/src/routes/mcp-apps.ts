@@ -27,12 +27,16 @@ async function targets() {
 }
 export async function discoverInstalledApps() {
   const results = await Promise.allSettled(
-    (await targets()).map(async (t) => ({
-      ...(await appInfo(t, pluginMcpMountName(t.runtimeName))),
-      created: await createdApp(t.pluginId).catch(() => undefined),
-      linkId: await pluginLinkId(t.pluginId).catch(() => undefined),
-      icon: await pluginLogo(pluginManager.get(t.pluginId)?.root),
-    })),
+    (await targets()).map(async (t) => {
+      const plugin = pluginManager.get(t.pluginId)
+      return {
+        ...(await appInfo(t, pluginMcpMountName(t.runtimeName))),
+        description: plugin?.manifest?.interface?.shortDescription ?? plugin?.manifest?.description,
+        created: await createdApp(t.pluginId).catch(() => undefined),
+        linkId: await pluginLinkId(t.pluginId).catch(() => undefined),
+        icon: await pluginLogo(plugin?.root),
+      }
+    }),
   )
   return results.flatMap((r) => (r.status === 'fulfilled' && r.value.declaresApp ? [r.value] : []))
 }

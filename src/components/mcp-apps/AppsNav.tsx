@@ -76,31 +76,43 @@ export function AppsPage() {
         className="h-full"
         icon={Shapes}
         title={intl.formatMessage({ id: 'apps.empty.title', defaultMessage: 'Apps from your plugins open here' })}
-        action={(
-          <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => useNavigationStore.getState().selectPlugins({ section: 'plugins', pluginId: null })}>
-            <Plug className="size-3.5" />
-            {intl.formatMessage({ id: 'apps.empty.browse', defaultMessage: 'Browse plugins' })}
-          </Button>
-        )}
+        action={<BrowsePlugins variant="secondary" />}
       />
     )
   }
   return (
-    <div className="h-full overflow-y-auto scroll-fade-y">
-      <div className="mx-auto w-full max-w-4xl px-6 py-8 sm:px-8">
+    <div className="flex h-full overflow-y-auto scroll-fade-y">
+      {/* In the middle while there are few; a list taller than the page starts at its top. */}
+      <div className="@container m-auto w-full max-w-3xl px-8 py-7">
         {catalog.error && <TraceLine status="error">{catalog.error.message}</TraceLine>}
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+        <div className="grid auto-rows-fr grid-cols-1 gap-3 @lg:grid-cols-2">
           {apps.map(({ app, selection }) => (
             <LaunchTile
               key={app.id + ':' + selection.tool}
-              icon={<AppIcon src={app.icon} className="size-9" />}
+              className="items-center"
+              icon={<AppIcon src={app.icon} className="size-10" />}
               title={selection.title}
+              description={app.description && <span className="line-clamp-2">{app.description}</span>}
               onClick={() => open(selection)}
             />
           ))}
         </div>
+        <div className="mt-5 flex justify-center">
+          <BrowsePlugins variant="ghost" />
+        </div>
       </div>
     </div>
+  )
+}
+
+/** More apps come with plugins. */
+function BrowsePlugins({ variant }: { variant: 'secondary' | 'ghost' }) {
+  const intl = useIntl()
+  return (
+    <Button size="sm" variant={variant} className="h-8 gap-1.5" onClick={() => useNavigationStore.getState().selectPlugins({ section: 'plugins', pluginId: null })}>
+      <Plug className="size-3.5" />
+      {intl.formatMessage({ id: 'apps.empty.browse', defaultMessage: 'Browse plugins' })}
+    </Button>
   )
 }
 
