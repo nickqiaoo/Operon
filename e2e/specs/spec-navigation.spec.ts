@@ -266,6 +266,6 @@ test('completed Spec logs remain accessible after all execution worktrees are re
   expect((await sent).postDataJSON()).toMatchObject({ chatId: spec.sourceChat!.chatId, workspaceId: main.id })
   await expect(task.getByRole('log').locator('[data-testid="message-assistant"]').last()).toContainText(/fake runtime/i)
   await task.getByRole('tab', { name: 'changes', exact: true }).click()
-  await expect(task.getByText('The workspaces for this Spec have been removed. Sessions and review documents remain available.')).toBeVisible()
+  await expect(task.getByText('The workspaces for this Spec have been removed')).toBeVisible()
   await expect(task.getByRole('button', { name: 'Open workspace' })).toHaveCount(0)
 })

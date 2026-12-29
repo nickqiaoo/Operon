@@ -1,16 +1,8 @@
 import { useState } from "react"
-import { GitBranch, Loader2 } from "lucide-react"
+import { GitBranch } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { deleteWorktreeWorkspace } from "@/lib/workspace-actions"
 import type { Project, Workspace } from "@/stores/project-store"
 
@@ -53,50 +45,34 @@ export function DeleteWorktreeDialog({ target, onClose, onDeleted }: DeleteWorkt
   }
 
   return (
-    <Dialog open={target != null} onOpenChange={(open) => { if (!open && !deleting) onClose() }}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            <FormattedMessage id="workspace.deleteWorktree.title" defaultMessage="Delete worktree" />
-          </DialogTitle>
-          <DialogDescription>
-            <FormattedMessage
-              id="workspace.deleteWorktree.description"
-              defaultMessage="This removes the worktree directory from disk and discards any uncommitted changes. Past conversations will remain available as read-only history."
-            />
-          </DialogDescription>
-        </DialogHeader>
-
-        {target && (
-          <div className="rounded-lg border border-border/50 bg-muted/30 px-3 py-2.5 text-xs">
-            <div className="font-medium text-foreground">{target.workspace.name}</div>
-            <div className="mt-1 flex items-center gap-1.5 font-mono text-muted-foreground">
-              <GitBranch className="size-3 shrink-0" />
-              <span className="truncate">{target.workspace.branchName}</span>
-            </div>
-            <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground/75" title={target.workspace.worktreePath}>
-              {target.workspace.worktreePath}
-            </div>
+    <ConfirmDialog
+      open={target != null}
+      destructive
+      busy={deleting}
+      title={<FormattedMessage id="workspace.deleteWorktree.ask" defaultMessage="Delete this worktree?" />}
+      description={
+        <FormattedMessage
+          id="workspace.deleteWorktree.description"
+          defaultMessage="This removes the worktree directory from disk and discards any uncommitted changes. Past conversations will remain available as read-only history."
+        />
+      }
+      confirmLabel={<FormattedMessage id="workspace.deleteWorktree.confirm" defaultMessage="Delete worktree" />}
+      confirmTestId="confirm-delete-worktree"
+      onCancel={onClose}
+      onConfirm={() => void handleConfirm()}
+    >
+      {target && (
+        <div className="min-w-0 rounded-lg border border-border/50 bg-muted/30 px-3 py-2.5 text-xs">
+          <div className="font-medium text-foreground">{target.workspace.name}</div>
+          <div className="mt-1 flex items-center gap-1.5 font-mono text-muted-foreground">
+            <GitBranch className="size-3 shrink-0" />
+            <span className="truncate">{target.workspace.branchName}</span>
           </div>
-        )}
-
-        <DialogFooter>
-          <Button variant="ghost" size="sm" className="h-8" onClick={onClose} disabled={deleting}>
-            <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            className="h-8 gap-1.5"
-            onClick={() => void handleConfirm()}
-            disabled={deleting}
-            data-testid="confirm-delete-worktree"
-          >
-            {deleting && <Loader2 className="size-3.5 animate-spin" />}
-            <FormattedMessage id="workspace.deleteWorktree.confirm" defaultMessage="Delete worktree" />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={target.workspace.worktreePath}>
+            {target.workspace.worktreePath}
+          </div>
+        </div>
+      )}
+    </ConfirmDialog>
   )
 }

@@ -198,7 +198,7 @@ function ContextBlockCard({ view }: { view: CardBlockView }) {
           {hasBody && (
             <ChevronDownIcon
               className={cn(
-                'ml-auto size-3.5 shrink-0 text-muted-foreground/60 transition-transform',
+                'ml-auto size-3.5 shrink-0 text-muted-foreground/70 transition-transform',
                 open && 'rotate-180',
               )}
             />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { THREAD_TITLE_MAX, threadTitle } from './thread-title'
+import { THREAD_TITLE_MAX, chatTitle, threadTitle } from './thread-title'
 
 const length = (text: string) => Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)).length
 
@@ -36,5 +36,16 @@ describe('threadTitle', () => {
     const prompt = 'A'.repeat(200)
     threadTitle(prompt)
     expect(prompt).toHaveLength(200)
+  })
+})
+
+describe('chatTitle', () => {
+  it('keeps the whole message when it fits, on one line', () => {
+    expect(chatTitle('  Hi.\nFix the   login bug ')).toBe('Hi. Fix the login bug')
+  })
+
+  it('shows that a long message was cut, between words', () => {
+    const title = chatTitle('Percentage discount on the quote calculator: edit the totals helper and keep the invoice totals in line')
+    expect(title).toBe('Percentage discount on the quote calculator: edit the totals helper and keep…')
   })
 })

@@ -1,5 +1,6 @@
 import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { Title as DialogTitle } from "@radix-ui/react-dialog"
 import { ChevronDown, ChevronRight, FileDiff, ListCollapse, ListRestart, RefreshCw, X } from "lucide-react"
 import { PatchDiff } from "@pierre/diffs/react"
@@ -39,7 +40,6 @@ interface MobileDiffBrowserProps<TFile extends MobileDiffFileBase> {
   emptyTitle: ReactNode
   emptyDescription?: ReactNode
   loadingLabel?: ReactNode
-  diffErrorMessage?: string
   onRefresh?: () => void
   /** In a sheet: a close button at the end of the title row, so it lines up with the others. */
   onClose?: () => void
@@ -82,8 +82,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   error = null,
   emptyTitle,
   emptyDescription,
-  loadingLabel = "Loading changes...",
-  diffErrorMessage = "Couldn't load diff.",
+  loadingLabel,
   onRefresh,
   onClose,
   autoSelectFirst = false,
@@ -95,6 +94,8 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   contentOffset = "0px",
   contentBottom = "0px",
 }: MobileDiffBrowserProps<TFile>) {
+  const intl = useIntl()
+  const diffErrorMessage = intl.formatMessage({ id: "mobile.changes.diffError", defaultMessage: "Couldn't load diff." })
   const insetReview = useContext(NativeFeaturesContext).insetSheets && !!onClose
   const floatingOffset = useFloatingHeaderOffset()
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
@@ -294,25 +295,25 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     // their enclosing screen's navigation and handle Back within the pane.
     const fileOffset = renderHeader && floatingOffset
     detail = (
-      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: fileOffset ? undefined : contentBottom }}>
+      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)}>
         {fileOffset ? (
           !previewList && <MobileHeader navigation={fileNavigation(selectedFile.path, closeFile)} />
         ) : (
           <MobilePageHeader {...fileNavigation(selectedFile.path, closeFile)} inset={topInset} />
         )}
         <div
-          className="pierre-hscroll min-h-0 flex-1 overflow-auto pb-[var(--sheet-bottom,0px)]"
-          style={fileOffset ? {
-            paddingTop: `calc(${fileOffset} + 8px)`,
-            paddingBottom: `calc(max(${contentBottom}, env(safe-area-inset-bottom)) + 8px)`,
-          } : undefined}
+          className="pierre-hscroll min-h-0 flex-1 overflow-auto"
+          style={{
+            paddingTop: fileOffset && `calc(${fileOffset} + 8px)`,
+            paddingBottom: `calc(max(${contentBottom}, var(--sheet-bottom, 0px)) + 8px)`,
+          }}
         >
           {diffLoading ? (
-            <p className="p-4 text-[13px] text-muted-foreground/70">Loading diff...</p>
+            <p className="p-4 text-[13px] text-muted-foreground"><FormattedMessage id="review.loadingDiff" defaultMessage="Loading diff…" /></p>
           ) : diffError ? (
             <p className="p-4 text-[13px] text-destructive">{diffError}</p>
           ) : !diff.trim() ? (
-            <p className="p-4 text-[13px] text-muted-foreground/70">No diff to show.</p>
+            <p className="p-4 text-[13px] text-muted-foreground"><FormattedMessage id="review.noDiff" defaultMessage="No diff to show." /></p>
           ) : (
             <PatchDiff
               patch={normalizePatch(selectedFile.path, diff)}
@@ -375,13 +376,13 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
   const statusBody: ReactNode = error ? (
     <p className="text-[13px] text-destructive">{error}</p>
   ) : loading ? (
-    <p className="text-[13px] text-muted-foreground/70">{loadingLabel}</p>
+    <p className="text-[13px] text-muted-foreground">{loadingLabel ?? <FormattedMessage id="mobile.changes.loading" defaultMessage="Loading changes…" />}</p>
   ) : files.length === 0 ? (
     <>
-      <FileDiff className="size-6 text-muted-foreground/60" />
+      <FileDiff className="size-6 text-muted-foreground/70" />
       <p className="text-base font-medium text-foreground/85">{emptyTitle}</p>
       {emptyDescription ? (
-        <p className="text-[13px] text-muted-foreground/70">{emptyDescription}</p>
+        <p className="text-[13px] text-muted-foreground">{emptyDescription}</p>
       ) : null}
     </>
   ) : null
@@ -409,8 +410,8 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
           style={{ paddingTop: insetReview ? 0 : `calc(${contentOffset} + 0.5rem)`, paddingBottom: insetReview ? "var(--sheet-bottom, 1rem)" : `calc(${contentBottom} + 0.5rem)` }}
         >
           {stackedIsLarge ? (
-            <p className="px-1 pb-2 text-xs leading-snug text-muted-foreground/70">
-              Large diff — files are collapsed. Tap a file to view its changes.
+            <p className="px-1 pb-2 text-xs leading-snug text-muted-foreground">
+              <FormattedMessage id="mobile.diff.largeHint" defaultMessage="Large diff — files are collapsed. Tap a file to view its changes." />
             </p>
           ) : null}
           <div className="space-y-3">
@@ -430,14 +431,14 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
                       insetReview && "min-h-11 aria-[expanded=false]:border-0")}
                     style={{ top: contentOffset }}
                     aria-expanded={!collapsed}
-                    title={collapsed ? "Expand diff" : "Collapse diff"}
+                    title={collapsed ? intl.formatMessage({ id: "review.expandDiff", defaultMessage: "Expand diff" }) : intl.formatMessage({ id: "review.collapseDiff", defaultMessage: "Collapse diff" })}
                   >
                     {collapsed ? (
                       <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/70" />
                     ) : (
                       <ChevronDown className="size-3.5 shrink-0 text-muted-foreground/70" />
                     )}
-                    <span className="w-4 shrink-0 text-center font-mono text-[13px] text-muted-foreground/70">
+                    <span className="w-4 shrink-0 text-center font-mono text-[13px] text-muted-foreground">
                       {file.status?.trim()?.[0] ?? "-"}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-foreground/85">{file.path}</span>
@@ -449,11 +450,11 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
                     ) : null}
                   </button>
                   {collapsed ? null : (loaded?.loading ?? true) ? (
-                    <p className="p-4 text-[13px] text-muted-foreground/70">Loading diff...</p>
+                    <p className="p-4 text-[13px] text-muted-foreground"><FormattedMessage id="review.loadingDiff" defaultMessage="Loading diff…" /></p>
                   ) : loaded.error ? (
                     <p className="p-4 text-[13px] text-destructive">{loaded.error}</p>
                   ) : !loaded.diff.trim() ? (
-                    <p className="p-4 text-[13px] text-muted-foreground/70">No diff to show.</p>
+                    <p className="p-4 text-[13px] text-muted-foreground"><FormattedMessage id="review.noDiff" defaultMessage="No diff to show." /></p>
                   ) : (
                     <div className="pierre-hscroll">
                       <PatchDiff
@@ -482,7 +483,7 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
               onClick={() => void openFile(file)}
               className="flex w-full shrink-0 items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-row-hover"
             >
-              <span className="w-4 shrink-0 text-center font-mono text-[13px] text-muted-foreground/70">
+              <span className="w-4 shrink-0 text-center font-mono text-[13px] text-muted-foreground">
                 {file.status?.trim()?.[0] ?? "-"}
               </span>
               <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-foreground/85">{file.path}</span>

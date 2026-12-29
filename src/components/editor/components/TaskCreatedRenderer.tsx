@@ -16,6 +16,7 @@ import {
 import { SpecChatCard } from '@/components/spec/SpecChatCard'
 import { TaskDispatchCard } from '@/components/task/TaskDispatchCard'
 import { unwrapToolEnvelope, type ToolPartLike } from './toolName'
+import { useIntl } from 'react-intl'
 
 /**
  * Success line of a task-creating tool. Anchored on the verb so a FAILED call
@@ -141,6 +142,7 @@ export function createdTaskNumber(toolPart: ToolPartLike): number | null {
  *     transcript rendering free of network calls.
  */
 export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
+  const intl = useIntl()
   // The board is this machine's. A task made by a chat on another machine is on
   // that machine's board, so here it is a plain line with nothing to open.
   const remote = useChatNodeId() != null
@@ -173,7 +175,7 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
       <Trace>
         <TraceLine>
           <TraceIcon><ClipboardList /></TraceIcon>
-          <TraceTitle>{isSpec ? 'Created spec-driven task' : 'Created task'} {title}</TraceTitle>
+          <TraceTitle>{isSpec ? intl.formatMessage({ id: 'editor.taskCreated.spec', defaultMessage: 'Created spec-driven task' }) : intl.formatMessage({ id: 'editor.taskCreated.task', defaultMessage: 'Created task' })} {title}</TraceTitle>
           <TraceDescription className="font-mono">#{number}</TraceDescription>
         </TraceLine>
       </Trace>
@@ -221,7 +223,7 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
       <button type="button" onClick={() => void open()} disabled={projectId == null || busy} className="disabled:cursor-not-allowed">
         <TraceLine status={busy ? 'running' : undefined}>
           <TraceIcon><ClipboardList /></TraceIcon>
-          <TraceTitle>{isSpec ? 'Created spec-driven task' : 'Created task'} {title}</TraceTitle>
+          <TraceTitle>{isSpec ? intl.formatMessage({ id: 'editor.taskCreated.spec', defaultMessage: 'Created spec-driven task' }) : intl.formatMessage({ id: 'editor.taskCreated.task', defaultMessage: 'Created task' })} {title}</TraceTitle>
           <TraceDescription className="font-mono">#{number}</TraceDescription>
           <TraceIcon>{busy ? <Loader2 className="animate-spin" /> : <ChevronRightIcon />}</TraceIcon>
         </TraceLine>

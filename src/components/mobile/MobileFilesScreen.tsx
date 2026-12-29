@@ -151,11 +151,11 @@ function WorkspaceFiles({ onBack }: MobileFilesScreenProps) {
 
       {rootPath == null ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
-          <FolderTree className="size-6 text-muted-foreground/60" />
+          <FolderTree className="size-6 text-muted-foreground/70" />
           <p className="text-base font-medium text-foreground/85">
             <FormattedMessage id="mobile.files.noWorkspaceTitle" defaultMessage="No workspace selected" />
           </p>
-          <p className="text-[13px] text-muted-foreground/70">
+          <p className="text-[13px] text-muted-foreground">
             <FormattedMessage
               id="mobile.files.noWorkspaceDesc"
               defaultMessage="Pick a workspace from the context bar, then reopen Files."

@@ -18,6 +18,7 @@ import {
   getTailSpacerHeight,
   getUnanchoredScrollAnchor,
   hasMultipleNewScrollAnchors,
+  isArrivedItem,
 } from "./geometry"
 import {
   DEFAULT_SCROLL_EDGE_THRESHOLD,
@@ -110,7 +111,7 @@ function useMessageScrollerController({
     visibilityObserverRef,
     visibilityStore,
     visibleMessageIdsRef,
-    handledScrollAnchorsRef,
+    knownItemsRef,
   } = refs
 
   const turnActiveRef = React.useRef(turnActive)
@@ -592,7 +593,7 @@ function useMessageScrollerController({
       if (items.length > previousItemCount) {
         const anchor = getNewScrollAnchor(items, previousItemCount)
 
-        if (anchor) {
+        if (anchor && isArrivedItem(anchor, items, knownItemsRef.current)) {
           // While the reader is following the live end, a batch of several
           // anchored turns arriving at once should keep following the end — not
           // yank back to anchor the first turn of the batch. A single new anchor
@@ -611,24 +612,19 @@ function useMessageScrollerController({
             { align: "start" },
             { keepPreviousPeek: true }
           )
-          handledScrollAnchorsRef.current.add(anchor)
           return
         }
       }
 
       if (items.length === previousItemCount) {
-        const anchor = getUnanchoredScrollAnchor(
-          items,
-          handledScrollAnchorsRef.current
-        )
+        const anchor = getUnanchoredScrollAnchor(items, knownItemsRef.current)
 
-        if (anchor) {
+        if (anchor && isArrivedItem(anchor, items, knownItemsRef.current)) {
           scrollToElement(
             anchor,
             { align: "start" },
             { keepPreviousPeek: true }
           )
-          handledScrollAnchorsRef.current.add(anchor)
           return
         }
       }
@@ -644,6 +640,9 @@ function useMessageScrollerController({
     }
 
     reconcileScrollPosition()
+    for (const item of items) {
+      knownItemsRef.current.add(item)
+    }
     capturePrependAnchor()
     captureReadingAnchor()
   }, [

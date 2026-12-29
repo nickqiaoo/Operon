@@ -129,7 +129,7 @@ export function MemoryEditor({ chatId, nodeId, readOnly = false, projectName, bo
                       className="min-w-0 flex-1 bg-transparent outline-none" />
                     <span className="text-muted-foreground">.md</span>
                   </label>
-                  <Button size="sm" disabled={saving || !canCreate}>{intl.formatMessage({ id: "coordinator.memory.create", defaultMessage: "Create" })}</Button>
+                  <Button size="sm" variant="secondary" disabled={saving || !canCreate}>{intl.formatMessage({ id: "coordinator.memory.create", defaultMessage: "Create" })}</Button>
                   <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setNewFile(undefined)}>{intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}</Button>
                 </div>
                 <p className="text-xs text-muted-foreground">{duplicate

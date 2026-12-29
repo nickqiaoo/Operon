@@ -220,7 +220,7 @@ export function CommitSplitButton({
     id: "review.commitOrPush",
     defaultMessage: "Commit or push",
   })
-  const prLabel = intl.formatMessage({ id: "review.createPr", defaultMessage: "Create Pull Request" })
+  const prLabel = intl.formatMessage({ id: "review.createPr", defaultMessage: "Create pull request" })
   // An existing PR is its own reason, and it outranks the rest: the branch is
   // already published, so none of the earlier checks are what stops you.
   const createPrDisabledReason =
@@ -619,7 +619,7 @@ export function DiffLayoutIcon({ targetMode }: { targetMode: "unified" | "split"
     return (
       <span
         aria-hidden="true"
-        className="grid h-3.5 w-3.5 grid-rows-2 overflow-hidden rounded-[3px] border border-border/60 bg-background"
+        className="grid h-3.5 w-3.5 grid-rows-2 overflow-hidden rounded border border-border/60 bg-background"
       >
         <span className="relative bg-diff-remove/20">
           <span className="absolute left-0 top-0 h-full w-0.5 bg-diff-remove/75" />
@@ -634,7 +634,7 @@ export function DiffLayoutIcon({ targetMode }: { targetMode: "unified" | "split"
   return (
     <span
       aria-hidden="true"
-      className="grid h-3.5 w-3.5 grid-cols-2 overflow-hidden rounded-[3px] border border-border/60 bg-background"
+      className="grid h-3.5 w-3.5 grid-cols-2 overflow-hidden rounded border border-border/60 bg-background"
     >
       <span className="relative bg-diff-remove/20">
         <span className="absolute left-0 top-0 h-full w-0.5 bg-diff-remove/75" />

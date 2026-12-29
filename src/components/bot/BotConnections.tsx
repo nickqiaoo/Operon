@@ -13,6 +13,7 @@ import type { Agent } from '@/types/channel'
 import { SlackQuickSetupDialog } from '../settings/SlackQuickSetupDialog'
 import { TelegramQuickSetupDialog } from '../settings/TelegramQuickSetupDialog'
 import { Input } from '@/components/ui/input'
+import { confirmDialog } from '@/lib/confirm-dialog'
 
 export function BotConnections({ bot }: { bot: Agent }) {
   const intl = useIntl()
@@ -88,9 +89,12 @@ export function BotConnections({ bot }: { bot: Agent }) {
         const pair = p.pairing
         const label = pair?.senderId && (pair.displayName || p.source) + ' (' + pair.senderId + ')'
         const online = p.enabled && p.connected
-        const startPairing = () => {
-          if (pair?.confirmed && !window.confirm(intl.formatMessage({
-            id: 'bots.replaceWarning', defaultMessage: 'Unpair the current account and generate a new pairing code?',
+        const startPairing = async () => {
+          if (pair?.confirmed && !(await confirmDialog({
+            title: intl.formatMessage({ id: 'bots.replaceTitle', defaultMessage: 'Replace the paired account?' }),
+            description: intl.formatMessage({ id: 'bots.replaceHint', defaultMessage: 'The current account is unpaired, and you get a new pairing code.' }),
+            confirmLabel: intl.formatMessage({ id: 'bots.replaceAccount', defaultMessage: 'Replace account' }),
+            destructive: true,
           }))) return
           void change(async () => setCode({ id: p.id, ...(await api.imPair(p.id)) }))
         }
@@ -135,10 +139,13 @@ export function BotConnections({ bot }: { bot: Agent }) {
             </dl>}
             <div className="flex items-center gap-2 border-t border-border/40 pt-2">
               <label className="flex cursor-pointer items-center gap-2">
-                <Switch disabled={saving} checked={p.enabled} aria-label={enabled} onCheckedChange={value => {
-                  if (value || !pair?.confirmed || window.confirm(intl.formatMessage({
-                    id: 'bots.disableWarning', defaultMessage: 'Turning off this connection unpairs your account. Continue?',
-                  }))) void change(() => api.imProviderUpdate(p.id, { enabled: value }))
+                <Switch disabled={saving} checked={p.enabled} aria-label={enabled} onCheckedChange={async value => {
+                  if (value || !pair?.confirmed || await confirmDialog({
+                    title: intl.formatMessage({ id: 'bots.disableTitle', defaultMessage: 'Turn off this connection?' }),
+                    description: intl.formatMessage({ id: 'bots.disableHint', defaultMessage: 'Your account is unpaired. To use it again you pair it again.' }),
+                    confirmLabel: intl.formatMessage({ id: 'bots.disableConfirm', defaultMessage: 'Turn off' }),
+                    destructive: true,
+                  })) void change(() => api.imProviderUpdate(p.id, { enabled: value }))
                 }} />
                 {enabled}
               </label>
@@ -155,18 +162,24 @@ export function BotConnections({ bot }: { bot: Agent }) {
                   {others.length > 0 && <DropdownMenuSub>
                     <DropdownMenuSubTrigger><ArrowRightLeft /><FormattedMessage id="bots.moveConnection" defaultMessage="Move to another bot" /></DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
-                      {others.map(b => <DropdownMenuItem key={b.id} onSelect={() => {
-                        if (window.confirm(intl.formatMessage({
-                          id: 'bots.moveWarning', defaultMessage: 'Move this connection to {name}? Your account will be unpaired.',
-                        }, { name: b.name }))) void change(() => api.imProviderUpdate(p.id, { agentId: b.id }))
+                      {others.map(b => <DropdownMenuItem key={b.id} onSelect={async () => {
+                        if (await confirmDialog({
+                          title: intl.formatMessage({ id: 'bots.moveTitle', defaultMessage: 'Move this connection to {name}?' }, { name: b.name }),
+                          description: intl.formatMessage({ id: 'bots.disableHint', defaultMessage: 'Your account is unpaired. To use it again you pair it again.' }),
+                          confirmLabel: intl.formatMessage({ id: 'bots.moveConfirm', defaultMessage: 'Move connection' }),
+                          destructive: true,
+                        })) void change(() => api.imProviderUpdate(p.id, { agentId: b.id }))
                       }}>{b.name}</DropdownMenuItem>)}
                     </DropdownMenuSubContent>
                   </DropdownMenuSub>}
                   {(!!pair?.confirmed || others.length > 0) && <DropdownMenuSeparator />}
-                  <DropdownMenuItem variant="destructive" onSelect={() => {
-                    if (window.confirm(intl.formatMessage({
-                      id: 'bots.removeWarning', defaultMessage: 'Remove this connection? Chat history will be kept.',
-                    }))) void change(() => api.imProviderDelete(p.id))
+                  <DropdownMenuItem variant="destructive" onSelect={async () => {
+                    if (await confirmDialog({
+                      title: intl.formatMessage({ id: 'bots.removeTitle', defaultMessage: 'Delete this connection?' }),
+                      description: intl.formatMessage({ id: 'bots.removeHint', defaultMessage: 'Chat history is kept.' }),
+                      confirmLabel: intl.formatMessage({ id: 'bots.deleteConnection', defaultMessage: 'Delete connection' }),
+                      destructive: true,
+                    })) void change(() => api.imProviderDelete(p.id))
                   }}>
                     <Trash2 /><FormattedMessage id="bots.deleteConnection" defaultMessage="Delete connection" />
                   </DropdownMenuItem>
@@ -238,6 +251,7 @@ function ConfirmAccess({
       {invalid && <p role="alert"><FormattedMessage id="bots.roomLimit" defaultMessage="Enter up to 20 IDs separated by commas." /></p>}
       <Button
         size="sm"
+        variant="secondary"
         disabled={disabled || invalid}
         onClick={() => onConfirm({ shareMain, workspaces, diff, rooms })}
       >

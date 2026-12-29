@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { Braces, ChevronRight } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
@@ -41,6 +42,7 @@ export function VariablePicker({
   /** The Command root, so the field can forward Enter / arrow keys to it. */
   commandRef?: React.RefObject<HTMLDivElement | null>
 }) {
+  const intl = useIntl()
   const [ownQuery, setOwnQuery] = useState("")
   const query = externalQuery ?? ownQuery
   const setQuery = externalQuery === undefined ? setOwnQuery : () => undefined
@@ -61,9 +63,9 @@ export function VariablePicker({
         onSelect={() => { onPick(item.path); onOpenChange(false); setQuery("") }}
         className="flex items-center gap-2 text-xs"
       >
-        {depth > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/40" style={{ marginLeft: (depth - 1) * 10 }} />}
+        {depth > 0 && <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/70" style={{ marginLeft: (depth - 1) * 10 }} />}
         <span className="font-mono">{item.path}</span>
-        {item.preview && <span className="ml-auto max-w-[45%] truncate text-[10px] text-muted-foreground/60">{item.preview}</span>}
+        {item.preview && <span className="ml-auto max-w-[45%] truncate text-[10px] text-muted-foreground">{item.preview}</span>}
       </CommandItem>
     )
   }
@@ -73,9 +75,9 @@ export function VariablePicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title="Insert variable"
+          title={intl.formatMessage({ id: "canvas.panel.insertVariable", defaultMessage: "Insert variable" })}
           className={cn(
-            "flex h-5 w-5 items-center justify-center rounded text-muted-foreground/60 transition-colors hover:bg-secondary-hover hover:text-foreground",
+            "flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground",
             open && "bg-secondary-hover text-foreground",
             className
           )}
@@ -94,21 +96,31 @@ export function VariablePicker({
         <Command ref={commandRef}>
           {keepFieldFocus ? (
             <div className="border-b border-border/40 px-3 py-2 text-[11px] text-muted-foreground">
-              {query ? <>Matching <span className="font-mono text-foreground">{query}</span> — Enter to insert, keep typing to narrow</> : "Keep typing to filter — Enter inserts the first match"}
+              {query ? (
+                <FormattedMessage
+                  id="canvas.panel.matching"
+                  defaultMessage="Matching {query} — Enter to insert, keep typing to narrow"
+                  values={{ query: <span className="font-mono text-foreground">{query}</span> }}
+                />
+              ) : (
+                <FormattedMessage id="canvas.panel.filterHint" defaultMessage="Keep typing to filter — Enter inserts the first match" />
+              )}
               {/* Keeps cmdk's filter in sync with what the field says. */}
               <CommandInput value={query} onValueChange={() => undefined} className="sr-only h-0 p-0" tabIndex={-1} />
             </div>
           ) : (
-            <CommandInput placeholder="Search variables…" value={query} onValueChange={setQuery} className="h-8 text-xs" />
+            <CommandInput placeholder={intl.formatMessage({ id: "canvas.panel.searchVariables", defaultMessage: "Search variables…" })} value={query} onValueChange={setQuery} className="h-8 text-xs" />
           )}
           <CommandList className="max-h-[260px]">
             <CommandEmpty className="py-4 text-xs text-muted-foreground">
-              {items.length === 0 ? "Nothing upstream yet. Connect a node before this one." : "No match."}
+              {items.length === 0
+                ? intl.formatMessage({ id: "canvas.panel.nothingUpstream", defaultMessage: "Nothing upstream yet. Connect a node before this one." })
+                : intl.formatMessage({ id: "canvas.panel.noMatch", defaultMessage: "No match." })}
             </CommandEmpty>
-            {groups.node.length > 0 && <CommandGroup heading="Upstream nodes">{groups.node.map(renderItem)}</CommandGroup>}
-            {groups.group.length > 0 && <CommandGroup heading="This group">{groups.group.map(renderItem)}</CommandGroup>}
-            {groups.caller.length > 0 && <CommandGroup heading="From calling workflows">{groups.caller.map(renderItem)}</CommandGroup>}
-            {groups.env.length > 0 && <CommandGroup heading="Environment">{groups.env.map(renderItem)}</CommandGroup>}
+            {groups.node.length > 0 && <CommandGroup heading={intl.formatMessage({ id: "canvas.panel.upstream", defaultMessage: "Upstream nodes" })}>{groups.node.map(renderItem)}</CommandGroup>}
+            {groups.group.length > 0 && <CommandGroup heading={intl.formatMessage({ id: "canvas.panel.thisGroup", defaultMessage: "This group" })}>{groups.group.map(renderItem)}</CommandGroup>}
+            {groups.caller.length > 0 && <CommandGroup heading={intl.formatMessage({ id: "canvas.panel.fromCallers", defaultMessage: "From calling workflows" })}>{groups.caller.map(renderItem)}</CommandGroup>}
+            {groups.env.length > 0 && <CommandGroup heading={intl.formatMessage({ id: "canvas.panel.environment", defaultMessage: "Environment" })}>{groups.env.map(renderItem)}</CommandGroup>}
           </CommandList>
         </Command>
       </PopoverContent>

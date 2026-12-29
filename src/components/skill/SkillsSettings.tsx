@@ -1,68 +1,30 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useChatApi, useChatNodeId } from '@/lib/chat-api-context'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useIntl } from "react-intl"
 import {
   AlertTriangle,
   ArrowLeft,
-  Blocks,
   Check,
-  ChevronDown,
   ChevronRight,
-  Download,
-  FileText,
-  Folder,
-  Globe,
   Loader2,
-  Package,
   RefreshCw,
-  Trash2,
 } from "lucide-react"
-import type { InstalledSkill, SkillInfo, SkillManagedBy, SkillScope } from "@/types/skill"
-import { invalidateInstalledSkills, refreshAvailableSkills, useAvailableSkills, useInstalledSkills, useSkillDetail } from "@/lib/skill-queries"
-import { SkillIcon } from "@/components/icons/SkillIcon"
-import { openPluginsPage } from "@/lib/open-settings"
-import { projectsOn, useProjectStore, type Project } from "@/stores/project-store"
-import { AgentBadges, AgentChips } from "./AgentBadges"
-import { Badge } from "@/components/ui/badge"
+import type { InstalledSkill, SkillInfo, SkillScope } from "@/types/skill"
+import { invalidateInstalledSkills, refreshAvailableSkills, useAvailableSkills, useInstalledSkills } from "@/lib/skill-queries"
+import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { cn } from "@/lib/utils"
-import { formatBytes, formatRelativeTime } from "@/lib/format"
-import { SearchInput } from "@/components/ui/search-input"
+import { confirmDialog } from "@/lib/confirm-dialog"
+import { EmptyState } from "@/components/ui/empty-state"
+import { ScopeProjectNameContext, SkillCard, type SkillListItem } from './SkillCard'
+import { FilterInput, ProjectScopeHint, ScopeSwitcher, SourceInput } from './SkillToolbar'
+import { SkillDetailView } from './SkillDetailView'
 
 const DEFAULT_SOURCE = "vercel-labs/agent-skills"
+
 const NO_INSTALLED: InstalledSkill[] = []
+
 const NO_AVAILABLE: SkillInfo[] = []
-
-/** The project the page's project scope points at, named in "Install into …". */
-const ScopeProjectNameContext = createContext<string | undefined>(undefined)
-
-/** A skill as shown in the list — installed, available, or both. */
-interface SkillListItem {
-  name: string
-  description: string
-  installed: boolean
-  /** Installed location, shown on the detail screen. */
-  path?: string
-  /** `owner/repo` it was installed from, when Operon has a record of it. */
-  source?: string
-  updatedAt?: string
-  /** Agents that can see this skill. */
-  agents?: string[]
-  /** A project skill of the same name wins over this global one. */
-  shadowed?: boolean
-  /** Provided by a plugin — managed from the Plugins page, not here. */
-  managedBy?: SkillManagedBy
-}
 
 type SkillSelection = { name: string; scope: SkillScope }
 
@@ -183,16 +145,18 @@ export function SkillsSettings({
 
         // The server refuses to clobber local edits until the user says so.
         if (res.needsForce) {
-          const confirmed = window.confirm(
-            intl.formatMessage(
-              {
-                id: "skill.updateOverwriteConfirm",
-                defaultMessage:
-                  '"{name}" has local edits. Updating will overwrite them. Continue?',
-              },
+          const confirmed = await confirmDialog({
+            title: intl.formatMessage(
+              { id: "skill.updateOverwriteTitle", defaultMessage: "Overwrite your edits to “{name}”?" },
               { name: skillName },
             ),
-          )
+            description: intl.formatMessage({
+              id: "skill.updateOverwriteHint",
+              defaultMessage: "This skill has local edits. Updating replaces them.",
+            }),
+            confirmLabel: intl.formatMessage({ id: "skill.updateOverwrite", defaultMessage: "Overwrite and update" }),
+            destructive: true,
+          })
           if (!confirmed) return
           const forced = await api.skillUpdate({
             skillName,
@@ -213,9 +177,11 @@ export function SkillsSettings({
   }
 
   const handleRemove = async (skillName: string) => {
-    const confirmed = window.confirm(
-      intl.formatMessage({ id: "skill.uninstallConfirm", defaultMessage: 'Uninstall skill "{name}"?' }, { name: skillName }),
-    )
+    const confirmed = await confirmDialog({
+      title: intl.formatMessage({ id: "skill.uninstallTitle", defaultMessage: "Uninstall “{name}”?" }, { name: skillName }),
+      confirmLabel: intl.formatMessage({ id: "skill.uninstallConfirmLabel", defaultMessage: "Uninstall skill" }),
+      destructive: true,
+    })
     if (!confirmed) return
     await withPending(skillName, setRemovingNames, async () => {
       try {
@@ -316,7 +282,7 @@ export function SkillsSettings({
                   {intl.formatMessage({ id: "settings.tab.skills", defaultMessage: "Skills" })}
                 </span>
               </Button>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
               <span className="truncate font-semibold tracking-tight">{selected}</span>
             </>
           )}
@@ -399,7 +365,7 @@ export function SkillsSettings({
                 scope === "project"
                   ? intl.formatMessage({
                       id: "skill.installed.emptyProject",
-                      defaultMessage: "No skills in this project yet — install one from the library below.",
+                      defaultMessage: "No skills in this repository yet — install one from the library below.",
                     })
                   : intl.formatMessage({
                       id: "skill.installed.empty",
@@ -455,133 +421,6 @@ export function SkillsSettings({
   )
 }
 
-// ── Scope: which set of directories the whole page is talking about ──────────
-/** Global, or any one project — not just the one whose workspace happens to be open. */
-function ScopeSwitcher({
-  scope,
-  projectId,
-  projects,
-  onChange,
-}: {
-  scope: SkillScope
-  projectId: number | null
-  projects: Project[]
-  onChange: (scope: SkillScope, projectId?: number) => void
-}) {
-  const intl = useIntl()
-  const value = scope === "project" && projectId != null ? `project:${projectId}` : "global"
-
-  return (
-    <Select
-      value={value}
-      onValueChange={(next) => {
-        if (next === "global") onChange("global")
-        else onChange("project", Number(next.slice("project:".length)))
-      }}
-    >
-      <SelectTrigger size="sm" className="max-w-56 gap-1.5 text-xs">
-        {scope === "global" ? <Globe className="h-3.5 w-3.5 shrink-0" /> : <Folder className="h-3.5 w-3.5 shrink-0" />}
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper" align="end" sideOffset={6}>
-        <SelectItem value="global">
-          {intl.formatMessage({ id: "skill.scope.global", defaultMessage: "Global" })}
-        </SelectItem>
-        {projects.length > 0 && <SelectSeparator />}
-        {projects.map((p) => (
-          <SelectItem key={p.id} value={`project:${p.id}`}>
-            {p.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-/**
- * Project installs write into the user's repository, which the CLI equivalent makes
- * obvious by running in that directory and this GUI does not. Say it once, up front.
- */
-function ProjectScopeHint({ path }: { path: string }) {
-  const intl = useIntl()
-  return (
-    <div className="flex items-start gap-2 rounded-lg border border-border/40 bg-muted/20 p-3 text-xs text-muted-foreground">
-      <Folder className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <span className="min-w-0 break-words">
-        <code className="font-mono text-foreground">{path}/.agents/skills</code>{" "}
-        {intl.formatMessage({
-          id: "skill.scope.projectHint",
-          defaultMessage:
-            "— project skills are written into the repository and will show up in git status. Commit them to share the set with your team.",
-        })}
-      </span>
-    </div>
-  )
-}
-
-// ── Filter: page-level, narrows both Installed and Library ───────────────────
-function FilterInput({
-  value,
-  onChange,
-  compact,
-}: {
-  value: string
-  onChange: (value: string) => void
-  compact?: boolean
-}) {
-  const intl = useIntl()
-  return (
-    <SearchInput
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={intl.formatMessage({
-        id: "skill.filter.placeholder",
-        defaultMessage: "Filter installed and library skills…",
-      })}
-      className={compact ? undefined : "h-9"}
-    />
-  )
-}
-
-// ── Source: scoped to the Library section, which is all it affects ───────────
-function SourceInput({
-  value,
-  loading,
-  onChange,
-  onLoad,
-}: {
-  value: string
-  loading: boolean
-  onChange: (value: string) => void
-  onLoad: () => void
-}) {
-  const intl = useIntl()
-  return (
-    <div className="flex gap-2">
-      <Input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") onLoad()
-        }}
-        placeholder="owner/repo"
-        className="h-8 flex-1 font-mono"
-        spellCheck={false}
-      />
-      <Button
-        size="sm"
-        variant="secondary"
-        className="h-8 shrink-0 gap-1.5"
-        onClick={onLoad}
-        disabled={loading || !value.trim()}
-      >
-        {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-        {intl.formatMessage({ id: "skill.browse.loadSource", defaultMessage: "Load" })}
-      </Button>
-    </div>
-  )
-}
-
 // ── One list section (Installed / Library) ───────────────────────────────────
 function SkillSection({
   title,
@@ -622,13 +461,14 @@ function SkillSection({
   onRemove: (name: string) => void
   onUpdate: (name: string) => void
 }) {
+  const intl = useIntl()
   return (
     <section className="space-y-3">
       <div className="flex items-baseline gap-2">
         <h2 className="text-sm font-semibold">{title}</h2>
         {!loading && count > 0 && <span className="text-xs text-muted-foreground">{count}</span>}
         {subtitle && (
-          <span className="truncate font-mono text-[11px] text-muted-foreground/70">{subtitle}</span>
+          <span className="truncate font-mono text-[11px] text-muted-foreground">{subtitle}</span>
         )}
       </div>
 
@@ -637,9 +477,7 @@ function SkillSection({
       {loading ? (
         <SkillListSkeleton />
       ) : failed ? null : items.length === 0 ? (
-        <div className="p-6 text-center text-xs text-muted-foreground">
-          {count > 0 ? "No skills match the filter." : empty}
-        </div>
+        <EmptyState title={count > 0 ? intl.formatMessage({ id: "settings.skills.noMatch", defaultMessage: "No skills match the filter." }) : empty} />
       ) : (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {items.map((item) => (
@@ -672,444 +510,3 @@ function SkillListSkeleton() {
     </div>
   )
 }
-
-// ── Skill card: the whole card opens the preview ─────────────────────────────
-function SkillCard({
-  item,
-  scope,
-  otherScope,
-  installing,
-  removing,
-  updating,
-  onOpen,
-  onInstall,
-  onRemove,
-  onUpdate,
-}: {
-  item: SkillListItem
-  scope: SkillScope
-  otherScope: SkillScope | null
-  installing: boolean
-  removing: boolean
-  updating: boolean
-  onOpen: () => void
-  onInstall: (scope?: SkillScope) => void
-  onRemove: () => void
-  onUpdate: () => void
-}) {
-  const intl = useIntl()
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault()
-          onOpen()
-        }
-      }}
-      className={cn(
-        "group flex min-w-0 cursor-pointer items-start gap-3 rounded-xl p-3 text-left",
-        "transition-colors hover:bg-row-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-      )}
-    >
-      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted/50">
-        <SkillIcon variant="color" className="h-5 w-5" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-medium">{item.name}</span>
-          {item.installed && <Check className="h-3.5 w-3.5 shrink-0 text-tint" />}
-        </div>
-        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-          {item.description || intl.formatMessage({ id: "skill.noDescription", defaultMessage: "No description." })}
-        </p>
-        {item.installed && <SkillCardMeta item={item} />}
-      </div>
-      {item.installed && item.managedBy ? (
-        <ManagedByPluginButton managedBy={item.managedBy} compact />
-      ) : item.installed ? (
-        <div className="flex shrink-0 items-center gap-0.5">
-          {item.source && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 w-7 shrink-0 text-muted-foreground/60 hover:text-foreground"
-              disabled={updating}
-              title={intl.formatMessage({ id: "skill.update", defaultMessage: "Update" })}
-              onClick={(e) => {
-                e.stopPropagation()
-                onUpdate()
-              }}
-            >
-              {updating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
-              )}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 w-7 shrink-0 text-muted-foreground/60 hover:text-destructive"
-            disabled={removing}
-            title={intl.formatMessage({ id: "skill.uninstall", defaultMessage: "Uninstall" })}
-            onClick={(e) => {
-              e.stopPropagation()
-              onRemove()
-            }}
-          >
-            {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-          </Button>
-        </div>
-      ) : (
-        <InstallButton
-          scope={scope}
-          otherScope={otherScope}
-          installing={installing}
-          onInstall={onInstall}
-        />
-      )}
-    </div>
-  )
-}
-
-/** Provenance line: where it came from, when, and who can see it. */
-function SkillCardMeta({ item }: { item: SkillListItem }) {
-  const intl = useIntl()
-  const agentCount = item.agents?.length ?? 0
-
-  return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground/70">
-      {item.managedBy ? (
-        <span className="inline-flex min-w-0 items-center gap-1">
-          <Blocks className="h-3 w-3 shrink-0" />
-          <span className="truncate">
-            {intl.formatMessage(
-              { id: "skill.viaPlugin", defaultMessage: "via {plugin}" },
-              { plugin: item.managedBy.displayName },
-            )}
-          </span>
-        </span>
-      ) : item.source && (
-        <span className="inline-flex min-w-0 items-center gap-1" title={item.source}>
-          <Package className="h-3 w-3 shrink-0" />
-          <span className="truncate font-mono">{item.source}</span>
-        </span>
-      )}
-      {item.updatedAt && <span className="shrink-0">{formatRelativeTime(intl, item.updatedAt)}</span>}
-      {agentCount > 0 && <AgentBadges agents={item.agents!} />}
-      {item.shadowed && (
-        <Badge
-          variant="outline"
-          className="gap-1 border-status-warn/15 bg-status-warn/10 px-1.5 py-0 text-[10px] font-normal text-status-warn"
-          title={intl.formatMessage({
-            id: "skill.shadowedHint",
-            defaultMessage:
-              "A project skill with this name takes priority — agents will load that one instead.",
-          })}
-        >
-          <AlertTriangle className="h-2.5 w-2.5" />
-          {intl.formatMessage({ id: "skill.shadowed", defaultMessage: "Shadowed by project" })}
-        </Badge>
-      )}
-    </div>
-  )
-}
-
-/**
- * A plugin-provided skill is added and removed with its plugin, so instead of Update/Uninstall
- * it offers a way to the plugin's page.
- */
-function ManagedByPluginButton({ managedBy, compact = false }: { managedBy: SkillManagedBy; compact?: boolean }) {
-  const intl = useIntl()
-  const label = intl.formatMessage({ id: "skill.manageInPlugins", defaultMessage: "Manage in Plugins" })
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className={cn("shrink-0 gap-1.5 text-muted-foreground hover:text-foreground", compact ? "h-7 text-xs" : "h-8")}
-      title={intl.formatMessage(
-        { id: "skill.managedHint", defaultMessage: "Provided by the {plugin} plugin" },
-        { plugin: managedBy.displayName },
-      )}
-      onClick={(e) => {
-        e.stopPropagation()
-        openPluginsPage(managedBy.plugin)
-      }}
-    >
-      <Blocks className="h-3.5 w-3.5" />
-      {label}
-    </Button>
-  )
-}
-
-/**
- * Install into the current scope, with the other scope one click away.
- *
- * Collapses to a plain button when there is no second scope to offer, so a user
- * without a project open never sees a dropdown with one item in it.
- */
-function InstallButton({
-  scope,
-  otherScope,
-  installing,
-  onInstall,
-}: {
-  scope: SkillScope
-  otherScope: SkillScope | null
-  installing: boolean
-  onInstall: (scope?: SkillScope) => void
-}) {
-  const intl = useIntl()
-  const projectName = useContext(ScopeProjectNameContext)
-  const label = intl.formatMessage({ id: "skill.install", defaultMessage: "Install" })
-
-  const primary = (
-    <Button
-      size="sm"
-      variant="ghost"
-      className={cn("h-7 shrink-0 gap-1.5 text-xs text-muted-foreground", otherScope && "pr-1")}
-      disabled={installing}
-      onClick={(e) => {
-        e.stopPropagation()
-        onInstall(scope)
-      }}
-    >
-      {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-      {label}
-    </Button>
-  )
-
-  if (!otherScope) return primary
-
-  return (
-    <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
-      {primary}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 w-6 shrink-0 px-0 text-muted-foreground/60 hover:text-foreground"
-            disabled={installing}
-            title={intl.formatMessage({ id: "skill.installElsewhere", defaultMessage: "Install elsewhere" })}
-          >
-            <ChevronDown className="h-3.5 w-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[200px]">
-          <DropdownMenuItem onClick={() => onInstall(otherScope)} className="gap-2 text-xs">
-            {otherScope === "global" ? (
-              <Globe className="h-3.5 w-3.5" />
-            ) : (
-              <Folder className="h-3.5 w-3.5" />
-            )}
-            {otherScope === "global"
-              ? intl.formatMessage({ id: "skill.installGlobal", defaultMessage: "Install globally" })
-              : intl.formatMessage(
-                  { id: "skill.installIntoProject", defaultMessage: "Install into {project}" },
-                  { project: projectName ?? "project" },
-                )}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  )
-}
-
-/** Coarse relative time — the exact minute never matters for an install date. */
-// ── Detail: the rendered SKILL.md, read from the install or the source repo ──
-function SkillDetailView({
-  name,
-  source,
-  scope,
-  workspacePath,
-  installed,
-  fallbackDescription,
-  agents,
-  installing,
-  removing,
-  updating,
-  canUpdate,
-  managedBy,
-  onInstall,
-  onRemove,
-  onUpdate,
-}: {
-  name: string
-  source: string
-  scope: SkillScope
-  workspacePath?: string
-  installed: boolean
-  fallbackDescription: string
-  /** Agents this skill is installed for; empty when previewing from the library. */
-  agents: string[]
-  installing: boolean
-  removing: boolean
-  updating: boolean
-  canUpdate: boolean
-  managedBy?: SkillManagedBy
-  onInstall: () => void
-  onRemove: () => void
-  onUpdate: () => void
-}) {
-  const intl = useIntl()
-  const scopeProjectName = useContext(ScopeProjectNameContext)
-  // Keyed by `installed` and refreshed after an update, so the preview switches
-  // between the installed copy and the source repo copy.
-  const detailQuery = useSkillDetail(name, source, scope, workspacePath, installed)
-  const detail = detailQuery.data ?? null
-  const loading = detailQuery.isPending || (updating && detailQuery.isFetching)
-  const error = detailQuery.error ? (detailQuery.error instanceof Error ? detailQuery.error.message : String(detailQuery.error)) : null
-
-  const description = detail?.description || fallbackDescription
-
-  return (
-    <div className="space-y-6">
-      <header className="space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint-muted text-tint">
-            <Package className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{name}</h1>
-            {description && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>}
-          </div>
-          {installed && managedBy ? (
-            <ManagedByPluginButton managedBy={managedBy} />
-          ) : installed ? (
-            <div className="flex shrink-0 items-center gap-1.5">
-              {canUpdate && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-8 gap-1.5 text-muted-foreground hover:text-foreground"
-                  disabled={updating}
-                  onClick={onUpdate}
-                >
-                  {updating ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  )}
-                  {intl.formatMessage({ id: "skill.update", defaultMessage: "Update" })}
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 gap-1.5 text-muted-foreground hover:text-destructive"
-                disabled={removing}
-                onClick={onRemove}
-              >
-                {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                {intl.formatMessage({ id: "skill.uninstall", defaultMessage: "Uninstall" })}
-              </Button>
-            </div>
-          ) : (
-            <Button size="sm" variant="secondary" className="h-8 shrink-0 gap-1.5" disabled={installing} onClick={onInstall}>
-              {installing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              {intl.formatMessage({ id: "skill.install", defaultMessage: "Install" })}
-            </Button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {installed && (
-            <Badge variant="outline" className="gap-1 border-border/50 bg-tint-muted px-2 py-0.5 text-[11px] font-normal text-tint">
-              <Check className="h-3 w-3" />
-              {intl.formatMessage({ id: "skill.badge.installed", defaultMessage: "Installed" })}
-            </Badge>
-          )}
-          <Badge
-            variant="outline"
-            className="gap-1 border-border/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
-          >
-            {scope === "global" ? <Globe className="h-3 w-3" /> : <Folder className="h-3 w-3" />}
-            {scope === "global"
-              ? intl.formatMessage({ id: "skill.scope.global", defaultMessage: "Global" })
-              : scopeProjectName ?? intl.formatMessage({ id: "skill.scope.project", defaultMessage: "Project" })}
-          </Badge>
-          {detail?.path && (
-            <Badge
-              variant="outline"
-              className="max-w-full border-border/50 px-2 py-0.5 font-mono text-[11px] font-normal text-muted-foreground"
-              title={detail.path}
-            >
-              <span className="truncate">{detail.path}</span>
-            </Badge>
-          )}
-          {detail && Object.entries(detail.metadata).map(([key, value]) => (
-            <Badge
-              key={key}
-              variant="outline"
-              className="max-w-full border-border/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground"
-              title={`${key}: ${value}`}
-            >
-              <span className="truncate">
-                {key}: {value}
-              </span>
-            </Badge>
-          ))}
-        </div>
-
-        {installed && agents.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] text-muted-foreground/70">
-              {intl.formatMessage({ id: "skill.availableIn", defaultMessage: "Available in" })}
-            </span>
-            <AgentChips agents={agents} />
-          </div>
-        )}
-      </header>
-
-      {loading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          {intl.formatMessage({ id: "skill.detail.loading", defaultMessage: "Loading SKILL.md…" })}
-        </div>
-      ) : error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span className="min-w-0 break-words">{error}</span>
-        </div>
-      ) : detail ? (
-        <>
-          <div className="py-3">
-            {detail.content ? (
-              <MarkdownRenderer content={detail.content} />
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                {intl.formatMessage({ id: "skill.detail.emptyBody", defaultMessage: "SKILL.md has no body content." })}
-              </p>
-            )}
-          </div>
-
-          {detail.files.length > 0 && (
-            <section className="space-y-2">
-              <h2 className="text-xs font-semibold text-muted-foreground">
-                {intl.formatMessage(
-                  { id: "skill.detail.files", defaultMessage: "Bundled files ({count})" },
-                  { count: detail.files.length },
-                )}
-              </h2>
-              <div className="divide-y divide-border/40">
-                {detail.files.map((file) => (
-                  <div key={file.path} className="flex items-center gap-2 py-2 text-xs">
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-                    <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
-                    <span className="shrink-0 text-muted-foreground">{formatBytes(file.size)}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      ) : null}
-    </div>
-  )
-}
-

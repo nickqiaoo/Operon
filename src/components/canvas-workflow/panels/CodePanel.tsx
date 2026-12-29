@@ -1,3 +1,4 @@
+import { useIntl } from "react-intl"
 import type { CanvasCodeNodeData } from "@/types/canvas-workflow"
 import { Field, NumberField, TextAreaField } from "./fields"
 
@@ -8,11 +9,15 @@ export function CodePanel({
   nodeData: CanvasCodeNodeData
   onUpdate: (updates: Partial<CanvasCodeNodeData>) => void
 }) {
+  const intl = useIntl()
   return (
     <div className="space-y-4">
       <Field
         label="JavaScript"
-        hint="Function body. `inputs` holds every upstream variable by node name (JSON outputs already parsed). Return a value; objects become JSON. No require, fs or network."
+        hint={intl.formatMessage({
+          id: "canvas.panel.codeHint",
+          defaultMessage: "Function body. `inputs` holds every upstream variable by node name (JSON outputs already parsed). Return a value; objects become JSON. No require, fs or network.",
+        })}
       >
         <TextAreaField
           value={nodeData.code || ""}
@@ -22,7 +27,10 @@ export function CodePanel({
           minHeight="min-h-[200px]"
         />
       </Field>
-      <Field label="Timeout (ms)" hint="Default 10000.">
+      <Field
+        label={intl.formatMessage({ id: "canvas.panel.timeout", defaultMessage: "Timeout (ms)" })}
+        hint={intl.formatMessage({ id: "canvas.panel.default10000", defaultMessage: "Default 10000." })}
+      >
         <NumberField value={nodeData.timeoutMs} onChange={(timeoutMs) => onUpdate({ timeoutMs })} placeholder="10000" />
       </Field>
     </div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { CheckCircle2, AlertCircle, Loader2, Clock, ChevronDown, ChevronRight, MinusCircle, Layers, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
+import { useNow } from "@/hooks/useNow"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -13,7 +14,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { CanvasWorkflowRun } from "@/types/canvas-workflow"
 import { cn } from "@/lib/utils"
-import { formatDuration, formatRelativeTime } from "@/lib/format"
+import { formatDuration } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 
 interface RunResultPanelProps {
   run: CanvasWorkflowRun | null
@@ -24,6 +26,8 @@ interface RunResultPanelProps {
 
 export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunResultPanelProps) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
+  const now = useNow(!!run && !run.finishedAt)
   return (
     <div className="h-full flex flex-col">
       {/* Run Selector */}
@@ -34,9 +38,9 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
               <button className="flex items-center gap-2 text-sm hover:bg-row-hover rounded-md px-2 py-1 -ml-2 transition-colors">
                 {run && <RunStatusIcon status={run.status} size="sm" />}
                 <span className="text-foreground/80">
-                  {run ? formatRelativeTime(intl, run.startedAt, { dateAfterDays: 1 }) : "Select a run"}
+                  {run ? relativeTime(run.startedAt, { dateAfterDays: 1 }) : intl.formatMessage({ id: "canvas.run.select", defaultMessage: "Select a run" })}
                 </span>
-                <ChevronDown className="h-3 w-3 text-muted-foreground/60" />
+                <ChevronDown className="h-3 w-3 text-muted-foreground/70" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -53,8 +57,8 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                   )}
                 >
                   <RunStatusIcon status={r.status} size="sm" />
-                  <span className="flex-1">{formatRelativeTime(intl, r.startedAt, { dateAfterDays: 1 })}</span>
-                  <span className="text-[10px] text-muted-foreground/50">
+                  <span className="flex-1">{relativeTime(r.startedAt, { dateAfterDays: 1 })}</span>
+                  <span className="text-[10px] text-muted-foreground">
                     {r.finishedAt ? formatDuration(r.finishedAt - r.startedAt) : "..."}
                   </span>
                 </DropdownMenuItem>
@@ -62,9 +66,9 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
             </DropdownMenuContent>
           </DropdownMenu>
           {run?.startedAt && (
-            <span className="text-[10px] text-muted-foreground/50 flex items-center gap-1">
+            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              {formatDuration((run.finishedAt || Date.now()) - run.startedAt)}
+              {formatDuration((run.finishedAt || Math.max(now, run.startedAt)) - run.startedAt)}
             </span>
           )}
         </div>
@@ -85,14 +89,14 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                     <NodeResultStatusIcon status={result.status} />
                     <span className="text-xs font-medium">{result.nodeId}</span>
                     {result.status === "skipped" && (
-                      <span className="text-[10px] text-muted-foreground/60">Skipped</span>
+                      <span className="text-[10px] text-muted-foreground"><FormattedMessage id="codeReview.check.skipped" defaultMessage="Skipped" /></span>
                     )}
                     {result.status === "waiting" && (
                       <span className="text-[10px] text-status-warn"><FormattedMessage id="canvas.run.waitingApproval" defaultMessage="Waiting for approval" /></span>
                     )}
                     {result.startedAt && result.finishedAt && (
-                      <span className="text-[10px] text-muted-foreground/50 ml-auto">
-                        {formatDuration((result.finishedAt || Date.now()) - result.startedAt)}
+                      <span className="text-[10px] text-muted-foreground ml-auto">
+                        {formatDuration(result.finishedAt - result.startedAt)}
                       </span>
                     )}
                   </div>
@@ -115,8 +119,8 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
               {/* Final Outputs */}
               {run.outputs && Object.keys(run.outputs).length > 0 && (
                 <div className="pt-3 border-t border-border/40">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60">
-                    Final Outputs
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    <FormattedMessage id="canvas.run.finalOutputs" defaultMessage="Final outputs" />
                   </span>
                   {Object.entries(run.outputs).map(([key, value]) => (
                     <div key={key} className="mt-2 rounded-lg border border-border/40 bg-muted/10 overflow-hidden">
@@ -142,8 +146,10 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
           </ScrollArea>
         </>
       ) : (
-        <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground/60 p-6">
-          {runs.length > 0 ? "Select a run to view details" : "Execute a workflow to see results"}
+        <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground p-6">
+          {runs.length > 0
+            ? intl.formatMessage({ id: "canvas.run.selectHint", defaultMessage: "Select a run to view details" })
+            : intl.formatMessage({ id: "canvas.run.executeHint", defaultMessage: "Execute a workflow to see results" })}
         </div>
       )}
     </div>
@@ -166,11 +172,11 @@ function ApprovalActions({ runId, nodeId }: { runId: number; nodeId: string }) {
     <div className="flex items-center gap-1.5 border-t border-border/40 px-3 py-2">
       <Button size="sm" variant="secondary" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => void decide(true)}>
         <CheckCircle2 className="h-3.5 w-3.5" />
-        Approve
+        <FormattedMessage id="codeReview.verdict.approve" defaultMessage="Approve" />
       </Button>
       <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={busy} onClick={() => void decide(false)}>
         <XCircle className="h-3.5 w-3.5" />
-        Reject
+        <FormattedMessage id="canvas.run.reject" defaultMessage="Reject" />
       </Button>
     </div>
   )
@@ -181,9 +187,11 @@ function ApprovalActions({ runId, nodeId }: { runId: number; nodeId: string }) {
  * They are fetched on demand so the top-level panel stays one request.
  */
 function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
+  const intl = useIntl()
   const [open, setOpen] = useState(false)
   const [children, setChildren] = useState<CanvasWorkflowRun[] | null>(null)
   const [expanded, setExpanded] = useState<number | null>(null)
+  const now = useNow(open && !!children?.some((child) => !child.finishedAt))
 
   useEffect(() => {
     setChildren(null)
@@ -205,21 +213,21 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   return (
     <div className="pt-3 border-t border-border/40">
       <button
-        className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/60 hover:text-foreground transition-colors"
+        className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors"
         onClick={() => setOpen((o) => !o)}
       >
         {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
         <Layers className="h-3 w-3" />
-        Rounds
+        <FormattedMessage id="canvas.run.rounds" defaultMessage="Rounds" />
         {children && <span className="font-normal normal-case tracking-normal">({children.length})</span>}
       </button>
       {open && (
         <div className="mt-2 space-y-1.5">
           {children === null && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…</div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" /></div>
           )}
           {children?.length === 0 && (
-            <div className="text-xs text-muted-foreground/60">No rounds recorded for this run.</div>
+            <div className="text-xs text-muted-foreground"><FormattedMessage id="canvas.run.noRounds" defaultMessage="No rounds recorded for this run." /></div>
           )}
           {children?.map((child) => (
             <div key={child.id} className="rounded-lg border border-border/40 bg-muted/10 overflow-hidden">
@@ -229,10 +237,10 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
               >
                 <RunStatusIcon status={child.status} size="sm" />
                 <span className="text-xs">
-                  {child.trigger === "subworkflow" ? "Sub-workflow" : `Round ${(child.iteration ?? 0) + 1}`}
+                  {child.trigger === "subworkflow" ? intl.formatMessage({ id: "canvas.run.subWorkflow", defaultMessage: "Sub-workflow" }) : `Round ${(child.iteration ?? 0) + 1}`}
                 </span>
-                <span className="ml-auto text-[10px] text-muted-foreground/50">
-                  {formatDuration((child.finishedAt || Date.now()) - child.startedAt)}
+                <span className="ml-auto text-[10px] text-muted-foreground">
+                  {formatDuration((child.finishedAt || Math.max(now, child.startedAt)) - child.startedAt)}
                 </span>
               </button>
               {expanded === child.id && (
@@ -287,7 +295,7 @@ function NodeResultStatusIcon({ status }: { status: string }) {
     case "error":
       return <AlertCircle className="h-3 w-3 text-status-error" />
     case "skipped":
-      return <MinusCircle className="h-3 w-3 text-muted-foreground/50" />
+      return <MinusCircle className="h-3 w-3 text-muted-foreground/70" />
     default:
       return <div className="h-3 w-3 rounded-full border border-muted-foreground/30" />
   }

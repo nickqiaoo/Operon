@@ -14,7 +14,7 @@ import { ProjectMachineSelect } from "./ProjectMachineSelect"
 import { useChatHistoryList } from "@/lib/chat-queries"
 import { coordinatorKeys, coordinatorErrorMessage, invalidateCoordinatorWork, storeLogicalProject, useLogicalProjects } from "@/lib/coordinator-queries"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 
 /**
  * Overview → Add existing chat: an ordinary chat on a paired machine joins the
@@ -36,6 +36,7 @@ export function AddExistingChatDialog({ project, open, onClose, remoteHost }: {
 
 function AddExistingChat({ project, onClose, remoteHost }: { remoteHost?: string; project: LogicalProject; onClose: () => void }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const machines = useProjectMachines(project.coordinatorRef.nodeId, remoteHost)
   const api = apiOn(remoteHost)
   const [nodeId, setNodeId] = useState(project.coordinatorRef.nodeId)
@@ -112,7 +113,7 @@ function AddExistingChat({ project, onClose, remoteHost }: { remoteHost?: string
               <CommandItem key={chat.id} value={`${title} ${chat.id}`} disabled={!available || adding != null} onSelect={() => void add(chat.id)}>
                 <AgentIcon providerId={chat.providerId} group={null} ringClassName="ring-popover" />
                 <span className="min-w-0 flex-1 truncate">{title}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatRelativeTime(intl, chat.updatedAt, { compact: true })}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{relativeTime(chat.updatedAt, { compact: true })}</span>
               </CommandItem>
             )
           })}

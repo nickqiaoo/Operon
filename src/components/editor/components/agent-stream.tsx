@@ -172,7 +172,7 @@ function ToolRow({ tc }: { tc: TrackedToolCall }) {
       ) : (
         <LoaderIcon className="size-3 shrink-0 animate-spin text-muted-foreground" />
       )}
-      <WrenchIcon className="size-3 shrink-0 text-muted-foreground/60" />
+      <WrenchIcon className="size-3 shrink-0 text-muted-foreground/70" />
       <span className="font-medium">{tc.toolName}</span>
       {tc.description && (
         <code className={cn('truncate font-mono text-muted-foreground')}>{tc.description}</code>
@@ -184,7 +184,7 @@ function ToolRow({ tc }: { tc: TrackedToolCall }) {
 export function AgentStreamView({ state }: { state: AgentStreamState }) {
   const intl = useIntl()
   if (state.timeline.length === 0 && !state.error) {
-    return <div className="py-1 text-xs text-muted-foreground/60">{intl.formatMessage({ id: "editor.agentStream.noActivity", defaultMessage: "no activity yet" })}</div>;
+    return <div className="py-1 text-xs text-muted-foreground">{intl.formatMessage({ id: "editor.agentStream.noActivity", defaultMessage: "no activity yet" })}</div>;
   }
 
   const toolById = new Map(state.toolCalls.map((tc) => [tc.toolCallId, tc]));

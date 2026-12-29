@@ -51,8 +51,8 @@ function startOfDay(ms: number): number {
 }
 
 /** "Today" / "Yesterday" / "Tomorrow", else a short date in the app's language ("10月12日周日"). */
-export function dayLabel(intl: IntlShape, ms: number): string {
-  const diffDays = Math.round((startOfDay(Date.now()) - startOfDay(ms)) / 86_400_000)
+export function dayLabel(intl: IntlShape, ms: number, now: number): string {
+  const diffDays = Math.round((startOfDay(now) - startOfDay(ms)) / 86_400_000)
   if (diffDays === 0) return intl.formatMessage(DAY_MESSAGES.today)
   if (diffDays === 1) return intl.formatMessage(DAY_MESSAGES.yesterday)
   if (diffDays === -1) return intl.formatMessage(DAY_MESSAGES.tomorrow)
@@ -161,7 +161,7 @@ export function blockerText(intl: IntlShape, blocker: string, reason: AssistantB
     case "no-model":
       return intl.formatMessage({
         id: "assistant.blocker.noModel",
-        defaultMessage: "No model is set up for the assistant yet. Add a provider in Settings → AI Providers, then pick models in Settings → Assistant.",
+        defaultMessage: "No model is set up for the assistant yet. Add a provider in Settings → AI providers, then pick models in Settings → Assistant.",
       })
     default:
       return blocker

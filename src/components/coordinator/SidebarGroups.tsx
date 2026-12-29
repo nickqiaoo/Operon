@@ -1,9 +1,13 @@
 import { BotStatusAvatar } from "@/components/bot/BotPresence"
 import { memo, useEffect, useState, type ReactNode } from "react"
 import { useIntl } from "react-intl"
-import { BellDot, ChevronRight, PinOff, Plus } from "lucide-react"
+import { Archive, BellDot, ChevronRight, Pencil, Pin, PinOff, Plus } from "lucide-react"
+import { toast } from "sonner"
 import type { LogicalProject } from "@shared/coordinators"
 import { Button } from "@/components/ui/button"
+import { ContextMenu } from "@/components/ui/context-menu"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { archiveLogicalProject, coordinatorErrorMessage } from "@/lib/coordinator-queries"
 import { useChatAttention } from "@/components/active/ActiveConversations"
 import { ProjectMark } from "./Identity"
 import { BotFormDialog, type BotForm } from "@/components/bot/BotsPage"
@@ -16,9 +20,11 @@ import { inboxUnreadQuery } from "@/lib/inbox-queries"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { useBotDirectory, useDirectoryMachines, useProjectDirectory } from "./Directory"
+import { SidebarDot } from "./SidebarDot"
 import { cn } from "@/lib/utils"
 import { useCoordinatorUiStore, type SidebarGroup } from "@/stores/coordinator-ui-store"
 import { useNavigationStore } from "@/stores/navigation-store"
+import { StatusBadge } from "@/components/ui/status-badge"
 
 /** Rows a group shows before "View all" (PROJECTS-UI 2.1, option B). */
 export const SHOWN = 3
@@ -84,13 +90,14 @@ export function useGroupCollapsed(group: SidebarGroup): boolean {
   return useCoordinatorUiStore((s) => s.collapsedGroups[group] ?? false)
 }
 
-const rowClassName = "disabled:opacity-50 group/coord-row flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-10"
+const rowClassName = "disabled:opacity-50 group/coord-row flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:h-10"
 
 export function ViewAllRow({ onClick, testId }: { onClick: () => void; testId: string }) {
   const intl = useIntl()
   return (
     <button type="button" onClick={onClick} data-testid={testId}
-      className={cn(rowClassName, "h-7 text-xs text-muted-foreground hover:bg-row-hover hover:text-foreground")}>
+      // Starts where the names above it do.
+      className={cn(rowClassName, "h-7 pl-8.5 text-xs text-muted-foreground hover:bg-row-hover hover:text-foreground")}>
       {intl.formatMessage({ id: "sidebar.viewAll", defaultMessage: "View all" })}
     </button>
   )
@@ -142,21 +149,31 @@ const ProjectRow = memo(function ProjectRow({ project, active, onOpen, nodeId, m
 }) {
   const intl = useIntl()
   const attention = useChatAttention(project.coordinatorRef.chatId, nodeId)
+  const archive = () => {
+    void archiveLogicalProject(project, true, nodeId).catch((error: unknown) => toast.error(coordinatorErrorMessage(intl, error)))
+  }
   return (
+    <ContextMenu menu={
+      <DropdownMenuItem onSelect={archive}>
+        <Archive />
+        {intl.formatMessage({ id: "projects.archive", defaultMessage: "Archive" })}
+      </DropdownMenuItem>
+    }>
     <button type="button" onClick={() => onOpen(project.logicalProjectId)} aria-current={active ? "page" : undefined}
       data-sidebar-activity={attention === "needs" || attention === "done" ? "" : undefined}
       data-testid={`sidebar-project-${rowKey(nodeId, project.logicalProjectId)}`} title={[project.name, machine, project.description].filter(Boolean).join(" · ")} disabled={!online}
       className={cn(rowClassName, active ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground")}>
-      <ProjectMark id={project.logicalProjectId} className="size-[18px]" />
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <ProjectMark id={project.logicalProjectId} className="size-[18px]" />
+      </span>
       <span className={cn("min-w-0 flex-1 truncate", attention === "running" && "shimmer")}>{project.name}</span>
       {attention === "needs" ? (
-        <span className="size-2 shrink-0 rounded-full bg-accent-warm" role="img"
-          aria-label={intl.formatMessage({ id: "coordinator.group.needs", defaultMessage: "Needs you" })} />
+        <SidebarDot className="bg-accent-warm" label={intl.formatMessage({ id: "coordinator.group.needs", defaultMessage: "Needs you" })} />
       ) : attention === "done" ? (
-        <span className="size-1.5 shrink-0 rounded-full bg-tint" role="img"
-          aria-label={intl.formatMessage({ id: "sidebar.unread", defaultMessage: "Unread" })} />
+        <UnreadDot />
       ) : null}
     </button>
+    </ContextMenu>
   )
 })
 
@@ -165,17 +182,36 @@ function rowKey(nodeId: string | undefined, id: string | number) {
 }
 
 function NeedsYou({ count, compact }: { count: number; compact?: boolean }) {
+  const intl = useIntl()
   if (!count) return null
-  return <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-status-warn/10 px-1.5 py-0.5 text-xs font-medium text-status-warn"
-    role="status" title="Needs you" aria-label={count === 1 ? "1 pending request" : `${count} pending requests`}>
-    <BellDot className="size-3.5" />{compact || count > 1 ? count : "Needs you"}
-  </span>
+  const label = intl.formatMessage({ id: "sidebar.needsYou", defaultMessage: "Needs you" })
+  return <StatusBadge tone="warn"
+    role="status" title={label} aria-label={intl.formatMessage({ id: "sidebar.pendingRequests", defaultMessage: "{count, plural, one {# pending request} other {# pending requests}}" }, { count })}>
+    <BellDot />{compact || count > 1 ? count : label}
+  </StatusBadge>
 }
 
 function UnreadDot() {
   const intl = useIntl()
-  return <span className="size-2 shrink-0 rounded-full bg-tint" role="img"
-    aria-label={intl.formatMessage({ id: "sidebar.unread", defaultMessage: "Unread" })} />
+  return <SidebarDot className="bg-tint" label={intl.formatMessage({ id: "sidebar.unread", defaultMessage: "Unread" })} />
+}
+
+function BotMenu({ pinned, onTogglePin, onEdit }: { pinned: boolean; onTogglePin: () => void; onEdit: () => void }) {
+  const intl = useIntl()
+  return (
+    <>
+      <DropdownMenuItem onSelect={onTogglePin}>
+        {pinned ? <PinOff /> : <Pin />}
+        {pinned
+          ? intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
+          : intl.formatMessage({ id: "bots.pin", defaultMessage: "Pin to sidebar" })}
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onEdit}>
+        <Pencil />
+        {intl.formatMessage({ id: "bots.edit", defaultMessage: "Edit bot" })}
+      </DropdownMenuItem>
+    </>
+  )
 }
 
 function useSidebarBots() {
@@ -254,19 +290,26 @@ export function SidebarBotsGroup({ onNavigate }: { onNavigate: () => void }) {
         addLabel={intl.formatMessage({ id: "bots.new", defaultMessage: "New bot" })} onAdd={() => setForm({ kind: "create" })} />
       {!collapsed && (
         <div className="space-y-px px-2">
-          {visible.map(({ bot, key, source, title, count, unread }) => (
-            <button key={key} type="button" disabled={!source.online} onClick={() => {
+          {visible.map(({ bot, key, node, source, title, count, unread }) => (
+            <ContextMenu key={key} menu={
+              <BotMenu pinned={false} onTogglePin={() => useCoordinatorUiStore.getState().setBotPinned(node, bot.id, true)}
+                onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />
+            }>
+            <button type="button" disabled={!source.online} onClick={() => {
               useNavigationStore.getState().showMain({ kind: "bot", botId: bot.id, nodeId: source.nodeId })
               onNavigate()
             }} aria-current={current === key ? "page" : undefined}
               data-sidebar-activity={count > 0 || unread ? "" : undefined}
               data-testid={`sidebar-bot-${key}`} title={title}
               className={cn(rowClassName, current === key ? "bg-row-selected font-medium text-foreground" : "text-foreground/85 hover:bg-row-hover hover:text-foreground")}>
-              <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="size-6" />
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="size-5" />
+              </span>
               <span className="min-w-0 flex-1 truncate">{bot.name}</span>
               <NeedsYou count={count} />
               {unread && <UnreadDot />}
             </button>
+            </ContextMenu>
           ))}
           {(sorted.length > visible.length || unpinned.some(({ source }) => !source.online || source.chatUnsupported)) && (
             <ViewAllRow testId="sidebar-bots-view-all" onClick={() => { useNavigationStore.getState().showMain({ kind: "bots" }); onNavigate() }} />
@@ -282,14 +325,20 @@ export function PinnedBots({ onNavigate }: { onNavigate: () => void }) {
   const { current, rows, order } = useSidebarBots()
   const [dragged, setDragged] = useState<string>()
   const [over, setOver] = useState<string>()
+  const [form, setForm] = useState<BotForm | null>(null)
   const pins = rows.filter(r => r.pinned).sort((a, b) => order.indexOf(a.pin) - order.indexOf(b.pin))
   if (!pins.length) return null
   const unpin = intl.formatMessage({ id: "bots.unpin", defaultMessage: "Unpin from sidebar" })
   return (
     <div className="max-h-[24vh] space-y-px overflow-y-auto" data-testid="pinned-bots">
+      <BotFormDialog form={form} onClose={() => setForm(null)} />
       {pins.map(({ bot, key, pin, source, node, title, count, unread }) => (
-        <div key={key} draggable={pins.length > 1}
-          className={cn("group/pin relative rounded-md hover:bg-row-hover",
+        <ContextMenu key={key} menu={
+          <BotMenu pinned onTogglePin={() => useCoordinatorUiStore.getState().setBotPinned(node, bot.id, false)}
+            onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />
+        }>
+        <div draggable={pins.length > 1}
+          className={cn("group/pin relative rounded-lg hover:bg-row-hover",
             current === key && "bg-row-selected", over === pin && "bg-tint/10")}
           onDragStart={e => {
             e.dataTransfer.setData("application/x-operon-bot", pin)
@@ -313,7 +362,7 @@ export function PinnedBots({ onNavigate }: { onNavigate: () => void }) {
             title={source.chatUnsupported ? title + " · " + intl.formatMessage({ id: "bots.noChat", defaultMessage: "Chat unavailable" }) : title}
             aria-current={current === key ? "page" : undefined}
             onClick={() => { useNavigationStore.getState().showMain({ kind: "bot", botId: bot.id, nodeId: source.nodeId }); onNavigate() }}
-            className={cn(rowClassName, "gap-2.5 pr-8", current === key ? "font-medium" : "text-foreground/85")}>
+            className={cn(rowClassName, "pr-8", current === key ? "font-medium" : "text-foreground/85")}>
             <span className="flex size-4 shrink-0 items-center justify-center">
               <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online} className="pointer-events-none size-5" />
             </span>
@@ -327,6 +376,7 @@ export function PinnedBots({ onNavigate }: { onNavigate: () => void }) {
             <PinOff className="size-3.5" />
           </Button>
         </div>
+        </ContextMenu>
       ))}
     </div>
   )

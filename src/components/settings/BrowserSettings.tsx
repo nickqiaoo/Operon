@@ -11,7 +11,7 @@ export function BrowserSettings({ initialSurface = "built-in" }: { initialSurfac
             <TabsList>
                 <TabsTrigger value="built-in">
                     <AppWindow />
-                    <FormattedMessage id="settings.browser.surface.builtIn" defaultMessage="Built-in Browser" />
+                    <FormattedMessage id="settings.browser.surface.builtIn" defaultMessage="Built-in browser" />
                 </TabsTrigger>
                 <TabsTrigger value="chrome">
                     <Chrome />

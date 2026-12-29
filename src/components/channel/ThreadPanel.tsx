@@ -116,7 +116,7 @@ export function ThreadPanel({
             <FormattedMessage id="channel.thread.title" defaultMessage="Thread" />
           </span>
           {channelName && (
-            <span className="truncate text-xs text-muted-foreground/70">
+            <span className="truncate text-xs text-muted-foreground">
               <span aria-hidden="true">· </span>#{channelName}
             </span>
           )}
@@ -151,7 +151,7 @@ export function ThreadPanel({
           )}
 
           {replies.length > 0 && (
-            <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground/70">
+            <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
               <span className="shrink-0">
                 <FormattedMessage
                   id="channel.message.replyCount"
@@ -172,7 +172,7 @@ export function ThreadPanel({
           {[...typingAgentIds].map((agentId) => {
             const agent = agents.find((a) => a.id === agentId)
             return (
-              <div key={agentId} className="flex items-center gap-2.5 text-xs text-muted-foreground/70">
+              <div key={agentId} className="flex items-center gap-2.5 text-xs text-muted-foreground">
                 <AgentAvatar agent={agent} size="sm" className="size-7" />
                 <span>
                   <FormattedMessage
@@ -211,7 +211,7 @@ export function ThreadPanel({
             hasContext={images.items.length > 0}
             keepTextOnSend
             submitting={images.uploading}
-            placeholder="Reply in thread…"
+            placeholder={intl.formatMessage({ id: "channel.thread.replyPlaceholder", defaultMessage: "Reply in thread…" })}
             overlayLevel={floatingHeaderOffset ? 0 : 1}
           />
         ) : (
@@ -222,7 +222,7 @@ export function ThreadPanel({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={intl.formatMessage({ id: 'channel.thread.replyPlaceholder', defaultMessage: 'Reply in thread...' })}
+              placeholder={intl.formatMessage({ id: 'channel.thread.replyPlaceholder', defaultMessage: 'Reply in thread…' })}
               rows={1}
               className={COMPOSER_TEXTAREA_CLASS}
             />
@@ -355,7 +355,7 @@ function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscard
   const mentions = useAgentMentions(agents)
 
   if (isSystem) {
-    return <div className="text-center text-xs text-muted-foreground/70">{message.content}</div>
+    return <div className="text-center text-xs text-muted-foreground">{message.content}</div>
   }
 
   const name = isAgent
@@ -381,7 +381,7 @@ function MessageBubble({ message, agents, isRoot = false, onRetrySend, onDiscard
         <span className={cn('text-[13px] font-semibold', isAgent ? agentNameColor(agent?.id) : 'text-foreground')}>
           {name}
         </span>
-        <span className="text-[11px] text-muted-foreground/60 tabular-nums">
+        <span className="text-[11px] text-muted-foreground tabular-nums">
           {formatDateTime(message.createdAt, { hour: '2-digit', minute: '2-digit' })}
         </span>
       </div>

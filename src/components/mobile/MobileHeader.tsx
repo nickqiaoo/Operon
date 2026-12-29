@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { basename } from "@/lib/workspace-files"
 import { usePageVisible } from "@/lib/page-visibility"
 import { MobileSheet } from "./MobileSheet"
+import { NativeFeaturesContext } from "./useMobileTabs"
 import { hasNativeTabBar, nativeTopBarTakesSpace } from "@/lib/native"
 
 /** One of a page's own header actions. `symbol` is its SF Symbol in the native iOS bar. */
@@ -19,7 +20,8 @@ export interface MobileHeaderAction {
 
 /** A segmented switch in place of the context switcher. */
 export interface MobileHeaderSegments {
-  items: { id: string; label: string }[]
+  /** `added` and `removed`: line counts after the label, in the diff colors. Only the floating switch shows them. */
+  items: { id: string; label: string; added?: string; removed?: string }[]
   selected: string
   onSelect: (id: string) => void
 }
@@ -44,6 +46,21 @@ export interface MobileHeaderMenu {
   onSelect: (id: string) => void
 }
 
+/** A floating native Liquid Glass footer action bar (iOS). */
+export interface MobileHeaderFooterAction {
+  id: string
+  label: string
+  symbol?: string
+  badge?: string
+  muted?: boolean
+  onClick: () => void
+}
+
+export interface MobileHeaderFooter {
+  caption?: string
+  actions: MobileHeaderFooterAction[]
+}
+
 /**
  * What a list screen's one top row holds. Leading: the project › workspace
  * switcher, or `segments`. Trailing: a `menu`, the page's `actions`, then the
@@ -56,6 +73,7 @@ export interface MobileHeaderSpec {
   segments?: MobileHeaderSegments
   menu?: MobileHeaderMenu
   actions?: MobileHeaderAction[]
+  footer?: MobileHeaderFooter
 }
 
 /** Shared workspace context, root actions and native bar integration. */
@@ -75,6 +93,8 @@ export interface MobileHeaderShell {
   barHeight: number
   /** The floating tab bar's height while it floats over the page (iOS), else 0. */
   tabBarOverlay: number
+  /** The page stops above a tab bar that takes its own space, so its bottom is not the screen's. */
+  aboveTabBar?: boolean
   publishHeader: (owner: object, spec: MobileHeaderSpec) => void
   clearHeader: (owner: object) => void
 }
@@ -89,12 +109,14 @@ export function useMobileTopInset(): string {
 }
 
 /**
- * Bottom padding for a list screen's scrolling content. The iOS tab bar floats
- * over the page, so the list runs under its glass and pads only its last row
- * clear of it; elsewhere the shell already stops the page above the bar.
+ * Bottom padding for a page's scrolling content. The page itself always reaches the
+ * edge of the screen: only its last row is kept clear of what floats there — the iOS
+ * tab bar, else the home indicator. Goes on the scroller, never on a box around it.
  */
 export function useMobileContentBottom(): string {
-  return `${useContext(MobileHeaderContext)?.tabBarOverlay ?? 0}px`
+  const shell = useContext(MobileHeaderContext)
+  if (shell?.tabBarOverlay) return `${shell.tabBarOverlay}px`
+  return shell?.aboveTabBar ? "0px" : "env(safe-area-inset-bottom)"
 }
 
 /**
@@ -129,6 +151,22 @@ function floatingOffset(shell: MobileHeaderShell | null) {
 export function useFloatingHeaderOffset(): string | undefined {
   const shell = useContext(MobileHeaderContext)
   return shell?.nativeRootHeaders ? floatingOffset(shell) : undefined
+}
+
+/** Bottom padding that clears the native footer: 48px of buttons, 8px above the home indicator. */
+export const NATIVE_FOOTER_SPACE = "calc(max(env(safe-area-inset-bottom), 0.75rem) + 4.5rem)"
+
+/** What the native switch below a title takes: 6px down from the bar, 36px tall. */
+export const FLOATING_SWITCH_SPACE = 42
+
+/** With a title in the bar the switch has no room there, and floats below it. */
+export const hasFloatingSwitch = (spec: MobileHeaderSpec) => !!spec.navigation && !!spec.segments
+
+/** True when the iOS native shell draws floating Liquid Glass accessory segments and footer pills. */
+export function useNativeFloatingControls(): boolean {
+  const { floatingControls } = useContext(NativeFeaturesContext)
+  const floats = useFloatingHeaderOffset() != null
+  return !!floatingControls && floats
 }
 
 /** Keep the filename visible even when the parent path has to truncate. */
@@ -203,6 +241,17 @@ export function MobilePageHeader({ title, subtitle, onBack, backTestId, backDisa
   )
 }
 
+/**
+ * The top of a pushed page: the native bar where it floats over the page, else the row
+ * above. The page pads its content by `useFloatingHeaderOffset`, which is unset for the row.
+ */
+export function MobilePageBar({ navigation, segments, menu, actions, footer }: Pick<MobileHeaderSpec, "segments" | "menu" | "actions" | "footer"> & { navigation: NonNullable<MobileHeaderSpec["navigation"]> }) {
+  const floats = useFloatingHeaderOffset() != null
+  const inset = useMobileTopInset()
+  return floats ? <MobileHeader navigation={navigation} segments={segments} menu={menu} actions={actions} footer={footer} />
+    : <MobilePageHeader {...navigation} menu={menu} actions={actions} inset={inset} />
+}
+
 function HeaderButtons({ menu, actions }: Pick<MobileHeaderSpec, "menu" | "actions">) {
   return (
     <>
@@ -211,6 +260,33 @@ function HeaderButtons({ menu, actions }: Pick<MobileHeaderSpec, "menu" | "actio
         <MobileHeaderButton key={action.id} onClick={action.onClick} aria-label={action.label}>{action.icon}</MobileHeaderButton>
       ))}
     </>
+  )
+}
+
+/** Radius, and how far down (%) it is full and gone. Each adds to the ones before. */
+const EDGE_BLUR = [[1, 68, 84], [2, 60, 78], [4, 48, 70], [8, 20, 60]]
+/** How much of the page's own color covers it, and where (%). It holds to the end of a two-line title (about 70). */
+const EDGE_TINT = [[94, 0], [92, 45], [85, 66], [62, 77], [18, 88], [0, 98]]
+  .map(([amount, at]) => `color-mix(in srgb, var(--color-background) ${amount}%, transparent) ${at}%`).join(", ")
+
+/**
+ * What iOS puts at the top of a scroll view under a bar, which web content does not get.
+ * The title and the clock are drawn straight over the page, with no glass of their own:
+ * strongest at the screen's edge and fading to nothing, so it has no end of its own to see.
+ * Only the top has one (DESIGN.md M3): controls at the bottom bring their own glass, and
+ * the page stays visible around them to the very edge.
+ */
+export function TopScrollEdge({ height }: { height: string }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-20" style={{ height }}>
+      {EDGE_BLUR.map(([radius, full, gone]) => (
+        <div key={radius} className="absolute inset-0" style={{
+          backdropFilter: `blur(${radius}px)`,
+          maskImage: `linear-gradient(to bottom, black ${full}%, transparent ${gone}%)`,
+        }} />
+      ))}
+      <div className="absolute inset-0" style={{ background: `linear-gradient(to bottom, ${EDGE_TINT})` }} />
+    </div>
   )
 }
 
@@ -237,27 +313,10 @@ export function MobileHeader(props: MobileHeaderSpec) {
 
   // Android's native bar sits above the web view: nothing to draw or reserve.
   if (native && nativeTopBarTakesSpace()) return null
-  // iOS: the bar floats over the content, which scrolls under it. Web content
-  // gets no system scroll-edge blur, so fade it out under the status bar and the
-  // bar's glass items, as an open chat does.
+  // iOS: the bar floats over the content, which scrolls under it.
   if (native) {
-    return (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-20"
-        style={spec.navigation || spec.title ? {
-          // Keep moving transcript text out of the two-line navigation title.
-          height: `calc(${shell?.topInset ?? FALLBACK_INSET} + ${shell?.barHeight ?? 44}px + 12px)`,
-          backdropFilter: "blur(10px)",
-          background: "color-mix(in srgb, var(--color-background) 65%, transparent)",
-          maskImage: "linear-gradient(to bottom, black calc(100% - 24px), transparent)",
-        } : {
-          height: `calc(${shell?.topInset ?? FALLBACK_INSET} + ${shell?.barHeight ?? 44}px)`,
-          background:
-            "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 88%, transparent) 0%, color-mix(in srgb, var(--color-background) 60%, transparent) 55%, transparent 100%)",
-        }}
-      />
-    )
+    const bars = (shell?.barHeight ?? 44) + (hasFloatingSwitch(spec) ? FLOATING_SWITCH_SPACE : 0)
+    return <TopScrollEdge height={`calc(${shell?.topInset ?? FALLBACK_INSET} + ${bars + 28}px)`} />
   }
 
   const inset = shell?.topInset ?? FALLBACK_INSET
@@ -299,11 +358,11 @@ function MobileContextChip() {
       <span className="truncate text-[15px] font-semibold text-foreground/90">{shell?.projectName ?? "operon"}</span>
       {shell?.workspaceName && (
         <>
-          <span className="shrink-0 text-muted-foreground/40">›</span>
+          <span className="shrink-0 text-muted-foreground/70">›</span>
           <span className="min-w-0 truncate text-[14px] text-muted-foreground">{shell.workspaceName}</span>
         </>
       )}
-      <ChevronDown className="size-4 shrink-0 text-muted-foreground/60" />
+      <ChevronDown className="size-4 shrink-0 text-muted-foreground/70" />
     </button>
   )
 }
@@ -335,7 +394,7 @@ function MenuNodes({ nodes, onSelect }: { nodes: MobileMenuNode[]; onSelect: (id
           <MenuRow key={node.id} label={node.label} selected={node.selected} onClick={() => onSelect(node.id)} />
         ) : (
           <div key={node.id}>
-            <div className="px-3 pb-1 text-[13px] font-medium text-muted-foreground/80">{node.label}</div>
+            <div className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">{node.label}</div>
             <div className="space-y-0.5">
               {node.children.map((child) =>
                 child.kind === "item" ? (

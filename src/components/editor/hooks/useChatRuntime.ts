@@ -422,7 +422,7 @@ export function useChatRuntime({
       // has to wind the turn down and write the partial reply. Until that write
       // lands, chat history is BEHIND what is on screen, so anything that
       // reconciles the transcript against the server in that window deletes the
-      // reply the user just watched stream in (the steer sync in ChatPanel did
+      // reply the user just watched stream in (the steer sync in useTranscriptSync did
       // exactly that). `/ai/abort` only answers once the write has landed, so
       // awaiting it is what gives the flag its meaning; the timeout is a floor
       // under a request that never comes back (dropped tunnel), so the sync is

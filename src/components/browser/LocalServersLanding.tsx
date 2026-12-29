@@ -7,6 +7,9 @@ import {
   subscribeServerHistory,
   type LocalServerEntry,
 } from "./serverHistory"
+import { EmptyState } from "@/components/ui/empty-state"
+import { IconButton } from "@/components/ui/icon-button"
+import { FormattedMessage, useIntl } from "react-intl"
 
 interface LocalServersLandingProps {
   /** Open the chosen server's URL in this browser tab's webview. */
@@ -26,6 +29,7 @@ interface ServerRow extends LocalServerEntry {
  * dot reflects a liveness probe of each remembered port.
  */
 export function LocalServersLanding({ onOpen }: LocalServersLandingProps) {
+  const intl = useIntl()
   const canProbe =
     typeof window !== "undefined" && Boolean(window.electronAPI?.probeLocalServers)
   const [history, setHistory] = useState<LocalServerEntry[]>(() => getServerHistory())
@@ -80,65 +84,48 @@ export function LocalServersLanding({ onOpen }: LocalServersLandingProps) {
     <div className="absolute inset-0 overflow-auto bg-background">
       <div className="mx-auto flex min-h-full w-full max-w-[460px] flex-col items-center gap-7 px-6 py-12">
         <div className="flex flex-col items-center gap-2 text-center">
-          <Globe className="h-7 w-7 text-muted-foreground" />
-          <div className="text-base font-medium text-foreground">Start browsing</div>
-          <div className="text-sm text-muted-foreground">Enter a URL to open a page</div>
+          <Globe aria-hidden className="size-5 text-muted-foreground" strokeWidth={1.6} />
+          <div className="text-sm text-muted-foreground"><FormattedMessage id="browser.landing.hint" defaultMessage="Enter a URL to open a page" /></div>
         </div>
 
         <div className="w-full">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-normal text-muted-foreground">Local</h2>
+            <h2 className="text-sm font-normal text-muted-foreground"><FormattedMessage id="browser.landing.local" defaultMessage="On this computer" /></h2>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setFilter((f) => (f === "online" ? "all" : "online"))}
                 className="rounded-md px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
               >
-                {filter === "online" ? "Online" : "All"}
+                {filter === "online"
+                  ? <FormattedMessage id="browser.landing.online" defaultMessage="Online" />
+                  : <FormattedMessage id="browser.landing.all" defaultMessage="All" />}
               </button>
-              <button
-                type="button"
-                onClick={refresh}
-                aria-label="Refresh local servers"
-                title="Refresh"
-                className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-              </button>
+              <IconButton label={intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" })} onClick={refresh}>
+                <RefreshCw className={cn(loading && "animate-spin")} />
+              </IconButton>
             </div>
           </div>
 
           {rows.length === 0 ? (
-            <div className="rounded-xl border border-border/40 bg-muted/10 px-4 py-8 text-center text-sm text-muted-foreground">
-              No servers yet — open a localhost URL and it'll show up here.
-            </div>
+            <EmptyState title={<FormattedMessage id="browser.landing.empty" defaultMessage="Open a localhost URL and it will show up here." />} />
           ) : visible.length === 0 ? (
-            <div className="rounded-xl border border-border/40 bg-muted/10 py-8 text-center text-sm text-muted-foreground">
-              No local online servers
-            </div>
+            <EmptyState title={<FormattedMessage id="browser.landing.noneOnline" defaultMessage="No local servers are online" />} />
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-0.5">
               {visible.map((server) => (
                 <div
                   key={`${server.host}:${server.port}`}
-                  className="group flex items-center gap-3 rounded-xl border border-border/40 bg-muted/10 p-2.5 transition-colors hover:border-border/60 hover:bg-row-hover"
+                  className="group flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-row-hover"
                 >
                   <button
                     type="button"
                     onClick={() => onOpen(server.url)}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    {/* Mini-browser thumbnail placeholder (no screenshot yet). */}
-                    <div className="flex h-12 w-16 shrink-0 flex-col gap-1 rounded-md border border-border/40 bg-background p-1.5">
-                      <div className="flex gap-0.5">
-                        <span className="h-1 w-1 rounded-full bg-muted-foreground/30" />
-                        <span className="h-1 w-1 rounded-full bg-muted-foreground/30" />
-                        <span className="h-1 w-1 rounded-full bg-muted-foreground/30" />
-                      </div>
-                      <div className="truncate text-[7px] font-medium text-muted-foreground">
-                        {server.title}
-                      </div>
-                    </div>
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+                      <Globe aria-hidden className="size-4" strokeWidth={1.6} />
+                    </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium text-foreground">
                         {server.title}
@@ -153,17 +140,17 @@ export function LocalServersLanding({ onOpen }: LocalServersLandingProps) {
                       "h-2 w-2 shrink-0 rounded-full",
                       server.online ? "bg-accent-green" : "bg-muted-foreground/40"
                     )}
-                    title={server.online ? "Online" : "Offline"}
+                    title={server.online
+                      ? intl.formatMessage({ id: "browser.landing.online", defaultMessage: "Online" })
+                      : intl.formatMessage({ id: "browser.landing.offline", defaultMessage: "Offline" })}
                   />
-                  <button
-                    type="button"
+                  <IconButton
+                    label={intl.formatMessage({ id: "browser.landing.remove", defaultMessage: "Remove {name}" }, { name: `${server.host}:${server.port}` })}
                     onClick={() => handleRemove(server.url)}
-                    aria-label={`Remove ${server.host}:${server.port}`}
-                    title="Remove"
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent-hover hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                    className="opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                   >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
+                    <X />
+                  </IconButton>
                 </div>
               ))}
             </div>

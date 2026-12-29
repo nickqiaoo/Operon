@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Slider } from '@/components/ui/slider';
 import { useIsMobileShell } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
+import { useIntl } from 'react-intl';
 
 interface EffortOption {
   value: string;
@@ -57,7 +58,11 @@ export function ThinkingEffortPicker({
   useEffect(() => setDraftIndex(committedIndex), [committedIndex]);
 
   const label = options[committedIndex]?.label ?? 'Fast';
-  const title = options.length ? `Thinking level: ${label}` : 'Fast mode';
+  const intl = useIntl();
+  const heading = options.length
+    ? intl.formatMessage({ id: 'editor.input.thinkingLevel', defaultMessage: 'Thinking level' })
+    : intl.formatMessage({ id: 'editor.input.fastMode', defaultMessage: 'Fast mode' });
+  const title = options.length ? intl.formatMessage({ id: 'editor.input.thinkingLevelValue', defaultMessage: 'Thinking level: {level}' }, { level: label }) : heading;
   const draftLabel = options[draftIndex]?.label ?? label;
   const last = options.length - 1;
 
@@ -86,9 +91,9 @@ export function ThinkingEffortPicker({
           <button
             type="button"
             data-testid="chat-fast-toggle"
-            aria-label="Fast mode"
+            aria-label={intl.formatMessage({ id: 'editor.input.fastMode', defaultMessage: 'Fast mode' })}
             aria-pressed={fast.enabled}
-            title={fast.enabled ? 'Turn off Fast mode' : fast.description || 'Turn on Fast mode'}
+            title={fast.enabled ? intl.formatMessage({ id: 'editor.input.fastOff', defaultMessage: 'Turn off Fast mode' }) : fast.description || intl.formatMessage({ id: 'editor.input.fastOn', defaultMessage: 'Turn on Fast mode' })}
             disabled={disabled}
             onClick={fast.toggle}
             className={cn(
@@ -102,7 +107,7 @@ export function ThinkingEffortPicker({
         <span data-testid="chat-thinking-level">{draftLabel}</span>
       </div>
       {options.length > 0 && <Slider
-        aria-label="Thinking level"
+        aria-label={heading}
         min={0}
         max={Math.max(last, 1)}
         step={1}
@@ -150,7 +155,7 @@ export function ThinkingEffortPicker({
     return (
       <>
         {trigger}
-        <MobileSheet open={open} onClose={() => onOpenChange(false)} title={options.length ? "Thinking level" : "Fast mode"} bodyClassName="px-4 pb-6 pt-1">
+        <MobileSheet open={open} onClose={() => onOpenChange(false)} title={heading} bodyClassName="px-4 pb-6 pt-1">
           {body}
         </MobileSheet>
       </>
@@ -165,7 +170,7 @@ export function ThinkingEffortPicker({
         align="start"
         sideOffset={6}
         collisionPadding={8}
-        aria-label={options.length ? "Thinking level" : "Fast mode"}
+        aria-label={heading}
         // Returning focus to the pill paints its focus ring after a mouse pick.
         onCloseAutoFocus={(event) => event.preventDefault()}
         className="w-64 max-w-[calc(100vw-1rem)] p-3"

@@ -43,7 +43,7 @@ export function SendToButton({ availableModels, onSendTo, onOpen }: SendToButton
         </MessageAction>
       </ModelSelectorTrigger>
       <ModelSelectorContent>
-        <ModelSelectorInput placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models...' })} />
+        <ModelSelectorInput placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' })} />
         <ModelSelectorList>
           {Object.entries(
             availableModels.reduce<Record<string, DynamicModel[]>>((groups, item) => {

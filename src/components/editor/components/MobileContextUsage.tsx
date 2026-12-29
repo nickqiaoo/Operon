@@ -98,8 +98,8 @@ function contextSections({ usedTokens, maxTokens, usage, detailedContextUsage: d
   const hasPercent = maxTokens != null && maxTokens > 0 && (usedTokens != null || contextTokens > 0);
   const rows: NonNullable<NativeInfoSection['rows']> = [];
   if (inputTotal > 0) rows.push({ label: 'Input', value: compact(inputTotal) });
-  if (cacheRead > 0) rows.push({ label: 'Cache Read', value: compact(cacheRead), indent: true });
-  if (cacheWrite > 0) rows.push({ label: 'Cache Write', value: compact(cacheWrite), indent: true });
+  if (cacheRead > 0) rows.push({ label: 'Cache read', value: compact(cacheRead), indent: true });
+  if (cacheWrite > 0) rows.push({ label: 'Cache write', value: compact(cacheWrite), indent: true });
   if (outputTokens > 0) rows.push({ label: 'Output', value: compact(outputTokens) });
   if (reasoning > 0) rows.push({ label: 'Reasoning', value: compact(reasoning), indent: true });
   return [{

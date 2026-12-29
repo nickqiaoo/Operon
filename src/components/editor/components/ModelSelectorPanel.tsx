@@ -102,9 +102,9 @@ export function ModelSelectorPanel({
     }
     pickNative({
       title: intl.formatMessage({ id: 'editor.model.selectTitle', defaultMessage: 'Select model' }),
-      searchPlaceholder: intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models...' }),
+      searchPlaceholder: intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' }),
       emptyText: availableModels.length === 0
-        ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings -> AI Providers.' })
+        ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings → AI providers.' })
         : intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' }),
       selectedId: model || undefined,
       items: [
@@ -130,11 +130,11 @@ export function ModelSelectorPanel({
           value={modelSearch}
           onValueChange={setModelSearch}
           aria-label={title}
-          placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models...' })}
+          placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' })}
           className="pr-7 text-base md:text-sm"
         />
         {modelRefresh && (
-          <button type="button" aria-label="Refresh models" title="Refresh models"
+          <button type="button" aria-label={intl.formatMessage({ id: 'editor.models.refresh', defaultMessage: 'Refresh models' })} title={intl.formatMessage({ id: 'editor.models.refresh', defaultMessage: 'Refresh models' })}
             className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
             disabled={modelRefresh.busy} onClick={modelRefresh.refresh}>
             <RefreshCwIcon className={cn('size-3.5', modelRefresh.busy && 'animate-spin')} />
@@ -143,15 +143,15 @@ export function ModelSelectorPanel({
       </div>
       {modelRefresh?.source && (
         <div role="status" className="px-3 pt-2 text-xs text-muted-foreground">
-          {modelRefresh.busy ? 'Refreshing models…' : modelRefresh.source === 'cached'
-            ? "Couldn't refresh models. Showing cached models."
-            : modelRefresh.source === 'fallback' ? 'Showing default models. Retrying…' : 'Waiting for models…'}
+          {modelRefresh.busy ? intl.formatMessage({ id: 'editor.models.refreshing', defaultMessage: 'Refreshing models…' }) : modelRefresh.source === 'cached'
+            ? intl.formatMessage({ id: 'editor.models.refreshFailed', defaultMessage: 'Couldn\'t refresh models. Showing cached models.' })
+            : modelRefresh.source === 'fallback' ? intl.formatMessage({ id: 'editor.models.retrying', defaultMessage: 'Showing default models. Retrying…' }) : intl.formatMessage({ id: 'editor.models.waiting', defaultMessage: 'Waiting for models…' })}
         </div>
       )}
       <ModelSelectorList data-testid="model-selector-list" className="max-h-[min(18rem,50vh)] py-1">
         <ModelSelectorEmpty>
           {availableModels.length === 0 && modelRefresh?.source ? null : availableModels.length === 0
-            ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings -> AI Providers.' })
+            ? intl.formatMessage({ id: 'editor.model.noProviders', defaultMessage: 'No providers enabled. Go to Settings → AI providers.' })
             : intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' })}
         </ModelSelectorEmpty>
         {Object.entries(groupedModels).map(([group, items]) => (
@@ -215,7 +215,7 @@ export function ModelSelectorPanel({
           in steps (Mode 400 → Thinking 380 → this, last) rather
           than ellipsizing the model name. */}
       <span className={cn('whitespace-nowrap', isMobile ? '@max-[460px]:hidden' : '@max-[345px]:hidden', iconOnly && 'hidden')}>
-        {selectedModel?.label ?? intl.formatMessage({ id: 'editor.model.selectPlaceholder', defaultMessage: 'Select model...' })}
+        {selectedModel?.label ?? intl.formatMessage({ id: 'editor.model.selectPlaceholder', defaultMessage: 'Select model…' })}
       </span>
     </PromptInputButton>
   );

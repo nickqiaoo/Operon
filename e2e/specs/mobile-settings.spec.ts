@@ -13,7 +13,7 @@ test('the account page lists every settings tab and opens one level at a time', 
   const back = pane.getByRole('button', { name: 'Back', exact: true })
 
   await page.getByTestId('settings-tab-appearance').click()
-  await expect(pane.getByText('Code Font', { exact: true })).toBeVisible()
+  await expect(pane.getByText('Code font', { exact: true })).toBeVisible()
   await expect(pane.getByText('Terminal', { exact: true })).toHaveCount(0)
   await back.click()
   await expect(pane).toBeHidden()
@@ -51,7 +51,7 @@ test('a schedule is managed from its row menu and a past run opens its chat', as
   const more = page.getByRole('button', { name: 'More for Nightly triage' })
   await more.click()
   await page.getByRole('menuitem', { name: 'Edit' }).click()
-  const editor = page.getByRole('dialog', { name: 'Edit Schedule' })
+  const editor = page.getByRole('dialog', { name: 'Edit schedule' })
   await expect(editor).toHaveAttribute('data-slot', 'mobile-sheet-content')
   await editor.getByRole('button', { name: 'Cancel' }).click()
   await expect(editor).toHaveCount(0)

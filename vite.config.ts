@@ -72,6 +72,9 @@ export default defineConfig({
     }),
     react({
       fastRefresh: enableFastRefresh,
+      // Memoizes components and hooks, so new code need not. What it leaves alone:
+      // `npm run check:compiler`.
+      babel: { plugins: ['babel-plugin-react-compiler'] },
     }),
     // PWA only on the *browser* web target. Electron has no use for a service
     // worker, and neither does the iOS shell: its assets already come off local
@@ -241,23 +244,6 @@ export default defineConfig({
   build: {
     outDir: isWeb ? 'dist-web' : 'dist',
     emptyOutDir: true,
-    rollupOptions: {
-      output: {
-        // Electron loads its bundle from disk, so collapsing every dependency
-        // into one chunk costs nothing there. On the web it is fatal: folding
-        // all of node_modules into a single chunk defeats code splitting, so
-        // shiki's per-language grammars (7MB), mermaid and cytoscape — all of
-        // which are lazily imported and most of which a session never touches —
-        // become part of the boot path. That pushed the entry graph to 15.6MB,
-        // which a phone cannot download and evaluate inside the boot watchdog.
-        // Letting Rollup split naturally leaves 4.7MB on the boot path.
-        manualChunks: isWeb ? undefined : (id) => {
-          if (/node_modules\/(pdfjs-dist|react-pdf)\//.test(id)) return 'pdf-preview'
-          if (/node_modules\/(docx-preview|jszip)\//.test(id)) return 'word-preview'
-          return createVendorChunkName(id)
-        },
-      },
-    },
   },
   server: {
     port: 5173,

@@ -18,7 +18,7 @@ test.describe('Memory toggle', () => {
 
     await page.getByRole('button', { name: 'Memory' }).click()
 
-    const toggle = page.getByRole('switch', { name: 'Enable Memory Embedding' })
+    const toggle = page.getByRole('switch', { name: 'Enable memory embedding' })
     await expect(toggle).toBeVisible()
 
     const isCurrentlyEnabled = (await toggle.getAttribute('aria-checked')) === 'true'

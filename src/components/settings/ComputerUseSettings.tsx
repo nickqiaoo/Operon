@@ -8,10 +8,11 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
+import { SettingsSection } from "./SettingsSection"
 import { api } from "@/lib/api"
 import { alertMissingComputerUsePermissions } from "@/hooks/useComputerUsePermissionAlert"
 import { ComputerUseAppPermissions } from "./ComputerUseAppPermissions"
-import { FormattedMessage } from "react-intl"
+import { FormattedMessage, useIntl } from "react-intl"
 
 type PermissionKind = "accessibility" | "screenRecording"
 
@@ -44,6 +45,7 @@ const PERMISSION_ROWS: Array<{
  * the standing app decisions (see ComputerUseAppPermissions).
  */
 export function ComputerUseSettings() {
+    const intl = useIntl()
     const [enabled, setEnabled] = useState<boolean | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
@@ -136,21 +138,14 @@ export function ComputerUseSettings() {
                 </div>
             )}
 
-            <section className="space-y-4 settings-section">
-                <div className="flex items-start gap-3">
-                    <div className="flex-1">
-                        <h2 className="text-sm font-semibold mb-1">
-                            <FormattedMessage id="settings.computerUse.enabled.title" defaultMessage="Computer Use" />
-                        </h2>
-                        <p className="text-xs text-muted-foreground">
-                            <FormattedMessage
-                                id="settings.computerUse.enabled.desc"
-                                defaultMessage="Let agents read windows, click, type, scroll and press keys in desktop apps. Enabling Computer Use installs the skill and starts the native engine. Disabling it removes the skill and stops the engine."
-                            />
-                        </p>
-                    </div>
-                    <Switch checked={enabled ?? false} disabled={busy} onCheckedChange={(v) => void toggle(v)} />
-                </div>
+            <SettingsSection
+                title={<FormattedMessage id="settings.computerUse.enabled.title" defaultMessage="Computer Use" />}
+                description={<FormattedMessage
+                    id="settings.computerUse.enabled.desc"
+                    defaultMessage="Let agents read windows, click, type, scroll and press keys in desktop apps. Enabling Computer Use installs the skill and starts the native engine. Disabling it removes the skill and stops the engine."
+                />}
+                action={<Switch checked={enabled ?? false} disabled={busy} onCheckedChange={(v) => void toggle(v)} />}
+            >
 
                 {enabled ? (
                     <div className="py-3 text-xs text-muted-foreground">
@@ -175,7 +170,7 @@ export function ComputerUseSettings() {
                         />
                     </div>
                 )}
-            </section>
+            </SettingsSection>
 
             {enabled && permissions?.platform === "darwin" && (
                 <section className="space-y-4 settings-section">
@@ -244,7 +239,7 @@ export function ComputerUseSettings() {
                                         <div className="min-w-0 flex-1">
                                             <div className="text-xs font-medium">{row.title}</div>
                                             <div className="text-xs text-muted-foreground">
-                                                {granted ? "Granted" : row.description}
+                                                {granted ? intl.formatMessage({ id: "settings.computerUse.granted", defaultMessage: "Granted" }) : row.description}
                                             </div>
                                         </div>
                                         {!granted && (
@@ -257,7 +252,7 @@ export function ComputerUseSettings() {
                                                 <ExternalLink className="h-3.5 w-3.5" />
                                                 <FormattedMessage
                                                     id="settings.computerUse.permissions.open"
-                                                    defaultMessage="Open Settings"
+                                                    defaultMessage="Open settings"
                                                 />
                                             </Button>
                                         )}

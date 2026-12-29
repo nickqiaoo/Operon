@@ -9,7 +9,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   CircleDot,
   Copy,
@@ -30,9 +29,11 @@ import {
   Trash2,
   Workflow,
   XCircle,
+  type LucideIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { ModelSelectorLogo, type ModelSelectorLogoProps } from "@/components/ai-elements/model-selector"
+import { TitlebarCrumb, TitlebarCurrent, TitlebarTitle } from "@/components/app-shell/TitlebarCrumbs"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -45,7 +46,8 @@ import { ChatApiProvider } from "@/lib/chat-api-context"
 import { apiFor } from "@/lib/api"
 import { useProjectMachines } from "@/lib/coordinator-machines"
 import { useCronjobActions, useCronjobHistory, useMachineSchedules } from "@/lib/cronjob-queries"
-import { formatDuration, formatRelativeTime } from "@/lib/format"
+import { formatDuration } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { usePageVisible } from "@/lib/page-visibility"
 import { providersQueryFor } from "@/lib/provider-queries"
 import { findWorkspace } from "@/lib/workspace-nav"
@@ -56,9 +58,13 @@ import { useNavigationStore, type ScheduleTemplate } from "@/stores/navigation-s
 import { useEditorStore } from "@/stores/editor-store"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import type { CronjobExecutionHistoryItem, CronjobTask } from "@/types/cronjob"
+import { confirmDialog } from "@/lib/confirm-dialog"
 import { CronjobEditorDialog } from "./CronjobEditorDialog"
 import { ScheduleTable } from "./ScheduleTable"
 import { cleanRunTitle, DEFAULT_DAYS, describeSchedule, formatDateTime, WEEKDAYS, weekdayName } from "./cronjobUtils"
+import { EmptyState } from "@/components/ui/empty-state"
+import { LaunchTile } from "@/components/ui/launch-tile"
+import { STATUS_TONE, StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 
 const titles = defineMessages({
   summary: { id: "schedule.summary", defaultMessage: "Morning repository summary" },
@@ -101,44 +107,26 @@ function isLongPrompt(prompt: string): boolean {
 
 type DisplayRunStatus = CronjobExecutionHistoryItem["status"] | "waiting"
 
-function RunStatusBadge({ status }: { status: DisplayRunStatus }) {
-  if (status === "waiting") {
-    return (
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-status-warn/10 text-status-warn">
-        <AlertCircle className="size-3.5" />
-      </span>
-    )
-  }
-  if (status === "running") {
-    return (
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-status-info/10 text-status-info">
-        <Loader2 className="size-3.5 animate-spin" />
-      </span>
-    )
-  }
-  if (status === "success") {
-    return (
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-status-ok/10 text-status-ok">
-        <CheckCircle2 className="size-3.5" />
-      </span>
-    )
-  }
-  if (status === "error") {
-    return (
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-status-error/10 text-status-error">
-        <XCircle className="size-3.5" />
-      </span>
-    )
-  }
+const RUN_STATUS: Record<DisplayRunStatus, { icon: LucideIcon; tone: StatusTone }> = {
+  waiting: { icon: AlertCircle, tone: "warn" },
+  running: { icon: Loader2, tone: "info" },
+  success: { icon: CheckCircle2, tone: "ok" },
+  error: { icon: XCircle, tone: "error" },
+  unknown: { icon: CircleDot, tone: "neutral" },
+}
+
+function RunStatusTile({ status }: { status: DisplayRunStatus }) {
+  const { icon: Icon, tone } = RUN_STATUS[status]
   return (
-    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
-      <CircleDot className="size-3.5" />
+    <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg", STATUS_TONE[tone])}>
+      <Icon className={cn("size-3.5", status === "running" && "animate-spin")} />
     </span>
   )
 }
 
 export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: string, provider?: string) => void }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const visible = usePageVisible()
   const hosts = useMachineSchedules(useProjectMachines(), visible)
   const machines = hosts.map(m => ({ ...m, label: distinctMachineLabel(m.label, m.remoteId, hosts) }))
@@ -250,11 +238,12 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
   }
 
   async function removeJob(target: CronjobTask) {
-    const confirm = intl.formatMessage(
-      { id: "cronjob.page.deleteConfirm", defaultMessage: 'Delete schedule "{name}"?' },
-      { name: target.name },
-    )
-    if (!window.confirm(confirm)) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: "schedule.deleteTitle", defaultMessage: "Delete “{name}”?" }, { name: target.name }),
+      description: intl.formatMessage({ id: "schedule.deleteHint", defaultMessage: "It stops running. Conversations from past runs are kept." }),
+      confirmLabel: intl.formatMessage({ id: "schedule.delete", defaultMessage: "Delete schedule" }),
+      destructive: true,
+    }))) return
     try {
       await actions.remove(target.id)
     } catch (error) {
@@ -276,7 +265,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
       setCopiedPrompt(true)
       window.setTimeout(() => setCopiedPrompt(false), 1600)
     } catch {
-      toast.error(intl.formatMessage({ id: "common.copyFailed", defaultMessage: "Copy failed" }))
+      toast.error(intl.formatMessage({ id: "common.copyFailed", defaultMessage: "Could not copy" }))
     }
   }
 
@@ -289,6 +278,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
     return run.status
   }
 
+  const pageTitle = intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedule" })
   const activeDays = job ? (job.schedule.days.length ? job.schedule.days : DEFAULT_DAYS) : []
   const recentRuns = history.data ? history.data.slice(0, HEALTH_STRIP_LIMIT).reverse() : []
   const collapsiblePrompt = job?.prompt ? isLongPrompt(job.prompt) : false
@@ -299,20 +289,12 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
         {/* The way back to the list, now that the sidebar keeps none. */}
         {id !== null ? (
           <>
-            <button
-              type="button"
-              data-testid="schedule-back"
-              className="no-drag rounded-md px-1 -mx-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={() => nav.selectSchedule(null)}
-            >
-              {intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })}
-            </button>
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
-            <span className="truncate text-foreground/85">{job?.name}</span>
+            <TitlebarCrumb data-testid="schedule-back" onClick={() => nav.selectSchedule(null)}>{pageTitle}</TitlebarCrumb>
+            <TitlebarCurrent>{job?.name}</TitlebarCurrent>
             {(multiple || offline) && <span className="ml-auto truncate pr-3">{machineLabel}</span>}
           </>
         ) : (
-          intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })
+          <TitlebarTitle>{pageTitle}</TitlebarTitle>
         )}
         {id === null && rows.length > 0 && loadingList && (
           <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-3.5 animate-spin" />
@@ -338,24 +320,11 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   <h1 className="min-w-0 break-words text-xl font-semibold tracking-tight text-foreground">
                     {job.name}
                   </h1>
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
-                      job.enabled
-                        ? "bg-status-ok/10 text-status-ok"
-                        : "bg-muted/80 text-muted-foreground",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "size-1.5 rounded-full",
-                        job.enabled ? "bg-status-ok" : "bg-muted-foreground/50",
-                      )}
-                    />
+                  <StatusBadge tone={job.enabled ? "ok" : "neutral"}>
                     {job.enabled
                       ? intl.formatMessage({ id: "schedule.active", defaultMessage: "Active" })
                       : intl.formatMessage({ id: "schedule.paused", defaultMessage: "Paused" })}
-                  </span>
+                  </StatusBadge>
                   {job.taskType === "canvas-workflow" && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-muted/70 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                       <Workflow className="size-3" />
@@ -368,10 +337,10 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   <p className="text-xs tabular-nums text-muted-foreground">
                     {intl.formatMessage(
                       { id: "schedule.lastRunRelative", defaultMessage: "Last run {time}" },
-                      { time: formatRelativeTime(intl, job.lastRunAt) },
+                      { time: relativeTime(job.lastRunAt) },
                     )}
                     {job.lastResult?.durationMs != null && (
-                      <span className="text-muted-foreground/70"> · {formatDuration(job.lastResult.durationMs)}</span>
+                      <span className="text-muted-foreground"> · {formatDuration(job.lastResult.durationMs)}</span>
                     )}
                   </p>
                 )}
@@ -426,7 +395,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
             {job.lastResult?.status === "error" && job.lastResult.error && (
               <div
                 role="alert"
-                className="flex items-start gap-3 rounded-2xl bg-status-error/8 px-4 py-3 text-xs text-status-error"
+                className="flex items-start gap-3 rounded-xl bg-status-error/10 px-4 py-3 text-xs text-status-error"
               >
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -439,7 +408,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
             )}
 
             {/* Overview Metadata Strip (borderless tonal surface) */}
-            <section className="grid grid-cols-1 gap-6 rounded-2xl bg-muted/45 px-5 py-4 sm:grid-cols-3 dark:bg-muted/30">
+            <section className="grid grid-cols-1 gap-6 rounded-xl bg-muted/45 px-5 py-4 sm:grid-cols-3 dark:bg-muted/30">
               {/* Schedule */}
               <div className="min-w-0 space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
@@ -460,7 +429,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                           "flex size-5 items-center justify-center rounded-md text-[11px] font-medium",
                           active
                             ? "bg-background text-foreground shadow-tab dark:bg-secondary"
-                            : "text-muted-foreground/45",
+                            : "text-muted-foreground",
                         )}
                       >
                         {weekdayName(intl, day, "narrow")}
@@ -484,7 +453,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                 >
                   {!job.enabled ? "–" : formatDateTime(intl, job.nextRunAt)}
                 </div>
-                <div className="text-xs tabular-nums text-muted-foreground/80">
+                <div className="text-xs tabular-nums text-muted-foreground">
                   {job.lastRunAt
                     ? intl.formatMessage(
                         { id: "schedule.lastRunAt", defaultMessage: "Last: {time}" },
@@ -555,7 +524,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                         </span>
                       )}
                       {job.modeId && (
-                        <span className="rounded-md bg-background/60 px-1.5 py-0.5 text-[11px] capitalize text-muted-foreground/85 dark:bg-background/30">
+                        <span className="rounded-md bg-background/60 px-1.5 py-0.5 text-[11px] capitalize text-muted-foreground dark:bg-background/30">
                           {job.modeId}
                         </span>
                       )}
@@ -593,11 +562,11 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   </Button>
                 </div>
 
-                <div className="rounded-2xl bg-muted/35 px-5 py-4 dark:bg-muted/25">
+                <div className="rounded-xl bg-muted/35 px-5 py-4 dark:bg-muted/25">
                   <div className="relative">
                     <p
                       className={cn(
-                        "whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-foreground/90",
+                        "whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90",
                         collapsiblePrompt && !promptExpanded && "max-h-44 overflow-hidden",
                       )}
                     >
@@ -707,7 +676,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
               {history.isError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-2xl bg-status-error/8 px-4 py-3 text-xs text-status-error"
+                  className="flex items-center gap-2 rounded-xl bg-status-error/10 px-4 py-3 text-xs text-status-error"
                 >
                   <AlertCircle className="size-4 shrink-0" />
                   {intl.formatMessage({ id: "schedule.historyFailed", defaultMessage: "Could not load runs" })} ·{" "}
@@ -716,20 +685,14 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
               )}
 
               {history.isSuccess && history.data.length === 0 && (
-                <div className="flex flex-col items-center justify-center rounded-2xl bg-muted/25 px-6 py-9 text-center">
-                  <div className="mb-2.5 flex size-9 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground/70">
-                    <Play className="size-4" />
-                  </div>
-                  <p className="text-sm font-medium text-foreground/80">
-                    {intl.formatMessage({ id: "cronjob.history.empty", defaultMessage: "No executions yet" })}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground/80">
-                    {intl.formatMessage({
-                      id: "cronjob.history.emptyHint",
-                      defaultMessage: "Run the job manually or wait for the schedule.",
-                    })}
-                  </p>
-                </div>
+                <EmptyState
+                  icon={Play}
+                  title={intl.formatMessage({ id: "cronjob.history.empty", defaultMessage: "No executions yet" })}
+                  description={intl.formatMessage({
+                    id: "cronjob.history.emptyHint",
+                    defaultMessage: "Run it now or wait for the schedule.",
+                  })}
+                />
               )}
 
               {history.data && history.data.length > 0 && (
@@ -753,7 +716,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                         className="group -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition-colors enabled:cursor-pointer enabled:hover:bg-row-hover disabled:cursor-default"
                         onClick={() => void openRun(run)}
                       >
-                        <RunStatusBadge status={displayStatus} />
+                        <RunStatusTile status={displayStatus} />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium text-foreground/90" title={summary}>
                             {summary}
@@ -775,13 +738,13 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                             >
                               {statusText}
                             </span>
-                            <span className="text-muted-foreground/40">·</span>
-                            <span>{formatRelativeTime(intl, run.timestamp)}</span>
+                            <span className="text-muted-foreground/70">·</span>
+                            <span>{relativeTime(run.timestamp)}</span>
                             {multiple && <span className="truncate">{machine?.label}</span>}
                             {run.model && (
                               <>
-                                <span className="text-muted-foreground/40">·</span>
-                                <span className="truncate font-mono text-[11px] text-muted-foreground/80">
+                                <span className="text-muted-foreground/70">·</span>
+                                <span className="truncate font-mono text-[11px] text-muted-foreground">
                                   {run.model}
                                 </span>
                               </>
@@ -793,7 +756,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                             {formatDateTime(intl, run.timestamp)}
                           </span>
                           {run.chatId && (
-                            <ArrowUpRight className="size-4 shrink-0 text-muted-foreground/35 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
+                            <ArrowUpRight className="size-4 shrink-0 text-muted-foreground/70 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
                           )}
                         </div>
                       </button>
@@ -823,9 +786,6 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
         ) : (
           <div className="@container m-auto w-full max-w-3xl py-10">
             <div className="text-center">
-              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-muted/60 text-foreground/80">
-                <CalendarClock className="size-6" />
-              </div>
               <h1 className="text-xl font-semibold tracking-tight text-foreground">
                 {intl.formatMessage({ id: "schedule.landing", defaultMessage: "Schedule a task" })}
               </h1>
@@ -853,10 +813,12 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
               {suggestions.map(([key, Icon, prompt, time, days]) => {
                 const templateSchedule = { type: "daily" as const, time, days: [...days] }
                 return (
-                  <button
-                    type="button"
+                  <LaunchTile
                     key={key}
-                    className="group flex items-start gap-3.5 rounded-2xl bg-muted/40 p-4 text-left transition-colors hover:bg-muted/70 dark:bg-muted/25 dark:hover:bg-muted/45"
+                    icon={<Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                    title={intl.formatMessage(titles[key])}
+                    description={intl.formatMessage(descriptions[key])}
+                    meta={time}
                     onClick={() =>
                       newSchedule({
                         name: intl.formatMessage(titles[key]),
@@ -864,24 +826,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                         schedule: templateSchedule,
                       })
                     }
-                  >
-                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-background/80 text-muted-foreground transition-colors group-hover:text-foreground dark:bg-background/40">
-                      <Icon className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1 space-y-1">
-                      <span className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-medium text-foreground">
-                          {intl.formatMessage(titles[key])}
-                        </span>
-                        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/80">
-                          {time}
-                        </span>
-                      </span>
-                      <span className="block text-xs leading-relaxed text-muted-foreground">
-                        {intl.formatMessage(descriptions[key])}
-                      </span>
-                    </span>
-                  </button>
+                  />
                 )
               })}
             </div>

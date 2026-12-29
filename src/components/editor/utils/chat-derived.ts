@@ -13,6 +13,7 @@ import {
 } from './chatMetadata'
 import { getToolDisplayName, type ToolPartLike } from '../components/toolName'
 import { isSupersededPart } from '@shared/superseded-part'
+import { chatTitle } from '@shared/thread-title'
 
 export type TodoEntry = {
   id?: string
@@ -124,8 +125,7 @@ export const getFirstUserTitleFromMessage = (message: UIMessage): string | null 
   if (!textPart) return null
   // Title from what the user typed: not the quoted context in front of it, nor the
   // per-turn reminder the server appends behind it.
-  const typed = stripContextBlocks(stripSystemReminders(textPart.text)).replace(/\s+/g, ' ').trim()
-  return typed ? typed.slice(0, 48) : null
+  return chatTitle(stripContextBlocks(stripSystemReminders(textPart.text))) || null
 }
 
 const getTodoToolName = (part: UIMessage['parts'][number]) =>

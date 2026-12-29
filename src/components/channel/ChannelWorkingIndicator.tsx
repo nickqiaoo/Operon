@@ -59,7 +59,7 @@ export function ChannelWorkingIndicator({ agents }: { agents: Agent[] }) {
           />
         ))}
         {extraFaces > 0 && (
-          <span className={`${STACK_DISC} flex flex-none items-center justify-center rounded-full text-[9px] font-semibold tabular-nums text-muted-foreground`}>
+          <span className={`${STACK_DISC} flex flex-none items-center justify-center rounded-full text-[10px] font-semibold tabular-nums text-muted-foreground`}>
             +{extraFaces}
           </span>
         )}

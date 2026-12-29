@@ -169,19 +169,12 @@ export function SaasSettings() {
 
   return (
     <div className="space-y-4 settings-section">
-      <div className="flex items-start gap-3">
-        <div className="flex-1">
-          <h3 className="mb-1 text-sm font-semibold">
-            <FormattedMessage id="settings.saas.title" defaultMessage="Remote" />
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            <FormattedMessage
-              id="settings.saas.connectionDesc"
-              defaultMessage="Choose how your devices connect to this machine."
-            />
-          </p>
-        </div>
-      </div>
+      <p className="text-sm text-muted-foreground">
+        <FormattedMessage
+          id="settings.saas.connectionDesc"
+          defaultMessage="Choose how your devices connect to this machine."
+        />
+      </p>
 
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -274,6 +267,7 @@ export function SaasSettings() {
                 <button
                   type="button"
                   onClick={() => void connect('apple')}
+                  // design-ok C1: Apple's button
                   className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-black px-3 text-sm font-medium text-white transition-colors hover:bg-black/80 dark:bg-white dark:text-black dark:hover:bg-white/80"
                 >
                   <AppleMark className="h-3.5 w-3.5" />

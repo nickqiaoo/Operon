@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from "react"
 import { useIntl, type IntlShape } from "react-intl"
 import { activeEntryTitle, useLocationLabel } from "@/components/active/ActiveConversations"
 import { dismissibleNotification, entryNotificationIds, unreadNotificationIds, type ActiveEntry } from "@/lib/active-conversations"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { useInboxUnread } from "@/lib/inbox-queries"
 import { hasNativeTabBar, NativeShell, type NativeInboxState } from "@/lib/native"
 import { useInboxStore } from "@/stores/inbox-store"
@@ -47,6 +47,7 @@ interface NativeInboxSheetProps {
  */
 export function NativeInboxSheet({ handle, onOpen, onAttentionChange }: NativeInboxSheetProps) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const entries = usePhoneFocusEntries()
   const locationOf = useLocationLabel()
   const { isPending } = useInboxUnread()
@@ -67,7 +68,7 @@ export function NativeInboxSheet({ handle, onOpen, onAttentionChange }: NativeIn
         id,
         title: activeEntryTitle(entry, intl),
         body: body || undefined,
-        time: entry.at > 0 ? formatRelativeTime(intl, entry.at, { compact: true }) : "",
+        time: entry.at > 0 ? relativeTime(entry.at, { compact: true }) : "",
         symbol: focusEntrySymbol(entry),
         action: entry.group === "needs",
         unread: entry.group === "needs" || entry.group === "done",
@@ -84,7 +85,7 @@ export function NativeInboxSheet({ handle, onOpen, onAttentionChange }: NativeIn
       unreadCount: unreadIds.length,
     }
     return { state, byId, unreadIds }
-  }, [entries, intl, isPending, locationOf])
+  }, [entries, intl, isPending, locationOf, relativeTime])
 
   const latest = useRef({ snapshot, intl, onOpen })
   latest.current = { snapshot, intl, onOpen }

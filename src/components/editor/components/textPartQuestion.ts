@@ -1,6 +1,6 @@
 import type { UIMessage } from 'ai';
 import type { Question } from '@/components/ai-elements/question-form';
-import { getInjectedInput } from './steer-message';
+import { getWrittenInput } from './steer-message';
 
 type Part = UIMessage['parts'][number];
 
@@ -26,7 +26,7 @@ export function textPartQuestion(parts: readonly Part[], index: number): TextPar
   const own = runtimeOf(parts[index])?.questions;
   if (own) {
     for (const part of parts.slice(index + 1)) {
-      if (getInjectedInput(part)) break;
+      if (getWrittenInput(part)) break;
       if (runtimeOf(part)?.questions) break;
       if (isFinal(part)) return { hidden: true };
     }
@@ -34,7 +34,7 @@ export function textPartQuestion(parts: readonly Part[], index: number): TextPar
   }
   if (!isFinal(parts[index])) return undefined;
   for (let i = index - 1; i >= 0; i--) {
-    if (getInjectedInput(parts[i])) break;
+    if (getWrittenInput(parts[i])) break;
     const asked = runtimeOf(parts[i])?.questions;
     if (asked) return { hidden: false, text: (parts[index] as { text: string }).text, questions: asked, sourceIndex: i };
     if (isFinal(parts[i])) return undefined;
@@ -46,7 +46,7 @@ export function textPartQuestion(parts: readonly Part[], index: number): TextPar
 export function textPartQuestionAnswer(parts: readonly Part[], sourceIndex: number): string | undefined {
   for (const part of parts.slice(sourceIndex + 1)) {
     if (runtimeOf(part)?.questions) break;
-    const injected = getInjectedInput(part);
+    const injected = getWrittenInput(part);
     if (injected) return injected.text;
   }
   return undefined;

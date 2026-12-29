@@ -23,7 +23,7 @@ public final class NativeComposerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocument
     ]
     private var editor: NativeComposerView?
     private var pickingOwner: String?
-    private var scrollButton: UIVisualEffectView?
+    private var scrollButton: UIView?
     private var scrollOwner = ""
 
     override public func load() {
@@ -72,8 +72,7 @@ public final class NativeComposerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocument
                     glass.isInteractive = true
                     material = glass
                 } else { material = UIBlurEffect(style: .systemMaterial) }
-                let view = UIVisualEffectView(effect: material)
-                view.clipsToBounds = true
+                let glass = UIVisualEffectView(effect: material)
                 let button = UIButton(type: .system)
                 button.setImage(UIImage(systemName: "arrow.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)), for: .normal)
                 button.tintColor = .label
@@ -82,14 +81,23 @@ public final class NativeComposerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocument
                     guard let self else { return }
                     self.notifyListeners("scrollToBottom", data: ["id": self.scrollOwner])
                 }, for: .touchUpInside)
-                view.contentView.addSubview(button)
+                glass.contentView.addSubview(button)
+                // The blur under the glass is what `frost` is to the field.
+                let view = UIView()
+                for layer in [UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial)), glass] {
+                    layer.clipsToBounds = true
+                    view.addSubview(layer)
+                }
                 self.scrollButton = view
             }
             guard let view = self.scrollButton else { call.resolve(); return }
             self.scrollOwner = id
             view.frame = CGRect(x: CGFloat(call.getDouble("x") ?? 0), y: CGFloat(call.getDouble("y") ?? 0), width: size, height: size)
-            view.layer.cornerRadius = size / 2
-            view.contentView.subviews.first?.frame = view.bounds
+            for case let layer as UIVisualEffectView in view.subviews {
+                layer.frame = view.bounds
+                layer.layer.cornerRadius = size / 2
+                layer.contentView.subviews.first?.frame = view.bounds
+            }
             if view.superview == nil { root.view.insertSubview(view, aboveSubview: root.bridgeController.view) }
             call.resolve()
         }
@@ -331,6 +339,10 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
     private(set) var owner = ""
     private var revision = 0
     private let glass: UIVisualEffectView
+    /// The transcript runs under the field to the bottom of the screen, and a line of it
+    /// right behind "Ask anything…" read as one with it. Blurred here in the field's own
+    /// shape, so that around it the page stays clear (as ShellChromeController's `frosted`).
+    private let frost = UIVisualEffectView(effect: nil)
     let textView = UITextView()
     private let placeholder = UILabel()
     private let attach = UIButton(type: .system)
@@ -385,6 +397,9 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         glass.layer.cornerRadius = 28
         glass.layer.cornerCurve = .continuous
         glass.clipsToBounds = true
+        frost.layer.cornerCurve = .continuous
+        frost.clipsToBounds = true
+        addSubview(frost)
         addSubview(glass)
         for child in [tokens, attach, textView, placeholder, send, options, contextRing, dismissAction, mode] {
             glass.contentView.addSubview(child)
@@ -563,7 +578,10 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         refresh()
         if #available(iOS 26.0, *), glass.effect == nil {
             // Install the material after it has a frame and a rendered WebView backdrop.
-            UIView.animate(withDuration: 0.2) { self.glass.effect = UIGlassEffect(style: .regular) }
+            UIView.animate(withDuration: 0.2) {
+                self.frost.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+                self.glass.effect = UIGlassEffect(style: .regular)
+            }
         }
     }
 
@@ -609,6 +627,8 @@ final class NativeComposerView: UIView, UITextViewDelegate, UITextPasteDelegate 
         let composerY = panelHeight + panelGap
         frame = CGRect(x: anchorX, y: bottom - total - composerY, width: anchorWidth, height: total + composerY)
         glass.frame = CGRect(x: 0, y: composerY, width: anchorWidth, height: total)
+        frost.layer.cornerRadius = glass.layer.cornerRadius
+        frost.frame = glass.frame
         suggestionPanel.frame = CGRect(x: 0, y: 0, width: anchorWidth, height: panelHeight)
         suggestionPanel.isHidden = panelHeight == 0
         suggestions.frame = CGRect(x: 4, y: 4, width: anchorWidth - 8, height: max(0, panelHeight - 8))

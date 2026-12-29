@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { memo, Suspense, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import { PageVisibleContext } from "@/lib/page-visibility"
 
@@ -9,6 +9,8 @@ interface KeepAliveViewProps {
   active: boolean
   /** On screen and not covered by a full-screen page; read below via `usePageVisible()`. */
   visible: boolean
+  /** Keep passing `children` down while hidden: what it shows can change from outside (a chat opened in the background). */
+  live?: boolean
   children: ReactNode
 }
 
@@ -19,12 +21,17 @@ interface KeepAliveViewProps {
  *
  * Not React's `<Activity>`: a hidden Activity tears down its effects, which would drop the live
  * subscriptions these views keep running in the background (chat streams, the assistant thread).
+ *
+ * While a view stays hidden, `App` rendering again does not reach it; its own state and
+ * subscriptions still do. Otherwise every page opened so far renders again on each switch. It is
+ * handed the current `children` when it is shown, and once more as it is hidden (`active` props).
  */
-export function KeepAliveView({ mounted, active, visible, children }: KeepAliveViewProps) {
+export const KeepAliveView = memo(function KeepAliveView({ mounted, active, visible, children }: KeepAliveViewProps) {
   if (!mounted) return null
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", !active && "hidden")}>
-      <PageVisibleContext value={visible}>{children}</PageVisibleContext>
+      {/* A page's code may still be on its way (lazy-page.ts). */}
+      <PageVisibleContext value={visible}><Suspense>{children}</Suspense></PageVisibleContext>
     </div>
   )
-}
+}, (prev, next) => !next.live && !prev.active && !next.active && prev.mounted === next.mounted && prev.visible === next.visible)

@@ -83,9 +83,15 @@ export function AppEntry({
   if (file && start.data === null)
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
-        <span className="text-sm font-medium text-foreground">File not found</span>
+        <span className="text-sm font-medium text-foreground">
+          <FormattedMessage id="app.fileNotFound" defaultMessage="File not found" />
+        </span>
         <span className="text-xs text-muted-foreground">
-          {file.path.split('/').pop()} was deleted or moved. It opens here if it comes back.
+          <FormattedMessage
+            id="app.fileDeleted"
+            defaultMessage="{name} was deleted or moved. It opens here if it comes back."
+            values={{ name: file.path.split('/').pop() }}
+          />
         </span>
       </div>
     )

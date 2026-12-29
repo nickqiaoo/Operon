@@ -21,6 +21,7 @@ import { FormattedMessage, useIntl } from "react-intl"
 import { useTransientFlag } from "@/hooks/useTransientFlag"
 import { Textarea } from "@/components/ui/textarea"
 import { FIELD_LABEL } from "@/components/ui/form-styles"
+import { EmptyState } from "@/components/ui/empty-state"
 
 type McpType = 'stdio' | 'http' | 'sse'
 
@@ -193,7 +194,7 @@ function PluginServerRow({ server }: { server: PluginMcpServerView }) {
           )}
         </div>
       </div>
-      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-colors group-hover:text-foreground" />
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground" />
     </button>
   )
 }
@@ -399,7 +400,7 @@ export function McpSettings() {
   return (
     <div className="space-y-4">
       <SettingsSection
-        title={<FormattedMessage id="settings.mcp.title" defaultMessage="MCP Servers" />}
+        title={<FormattedMessage id="settings.mcp.title" defaultMessage="MCP servers" />}
         description={<FormattedMessage id="settings.mcp.desc" defaultMessage="Configure Model Context Protocol servers available to all providers." />}
         action={editing !== 'new' && (
           <Button
@@ -416,9 +417,7 @@ export function McpSettings() {
       >
         <div className="space-y-2">
           {names.length === 0 && editing !== 'new' && (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              <FormattedMessage id="settings.mcp.empty" defaultMessage="No MCP servers configured yet." />
-            </div>
+            <EmptyState title={<FormattedMessage id="settings.mcp.empty" defaultMessage="No MCP servers configured yet." />} />
           )}
 
           {names.map(name => (

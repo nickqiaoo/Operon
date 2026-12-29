@@ -17,6 +17,7 @@ import { attentionOf, hasUnread, useChannelUnreadMap } from '@/lib/channel-queri
 import { UNREAD_CAP } from '@/types/channel'
 import { Input } from '@/components/ui/input'
 import { SearchInput } from '@/components/ui/search-input'
+import { EmptyState } from '@/components/ui/empty-state'
 
 export function useLocalChannelList(enabled: boolean, refresh = false) {
   const loadChannels = useChannelStore(s => s.loadChannels)
@@ -93,10 +94,8 @@ export function ChannelList({ shown }: ChannelListProps) {
           {groups.length === 0 && !nodeId && localList.isLoadingError ? <LoadFailed retry={localList.refetch} />
             : groups.length === 0 && !nodeId && (localList.isPending || !projectsLoaded) ? <Loading />
             : groups.length === 0 && archived.length === 0 && (
-            <div className="py-8 text-center text-sm text-muted-foreground">
-              {query ? <FormattedMessage id="chatSearch.empty" defaultMessage="No results" />
-                : <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />}
-            </div>
+            <EmptyState title={query ? <FormattedMessage id="chatSearch.empty" defaultMessage="No results" />
+              : <FormattedMessage id="channel.noChannels" defaultMessage="No channels yet" />} />
           )}
           {groups.map(({ project, channels: list }) => (
             <div key={project.id ?? 'none'} className="group/project px-2">
@@ -169,7 +168,7 @@ export function ChannelList({ shown }: ChannelListProps) {
                         type="button"
                         onClick={() => setArchiveId(channel.id)}
                         data-archive
-                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground/60 opacity-0 transition-opacity hover:bg-accent-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
+                        className="absolute right-1.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-accent-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
                         title={archiveLabel}
                         aria-label={archiveLabel}
                       >
@@ -194,7 +193,8 @@ export function ChannelList({ shown }: ChannelListProps) {
                     <div className="truncate text-xs">{projects.find(p => p.id === channel.projectId)?.name ?? standalone}</div>
                   </div>
                   <Button variant="ghost" size="icon-sm" disabled={saving}
-                    aria-label={`Restore #${channel.name}`} title="Restore channel"
+                    aria-label={intl.formatMessage({ id: 'channel.list.restoreNamed', defaultMessage: 'Restore #{name}' }, { name: channel.name })}
+                    title={intl.formatMessage({ id: 'channel.list.restore', defaultMessage: 'Restore channel' })}
                     onClick={() => void changeArchive(channel.id, false)}>
                     <ArchiveRestore />
                   </Button>

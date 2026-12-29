@@ -4,6 +4,7 @@ import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { listSpecSessions } from '@/components/spec/session-groups'
 import { useSpecView } from '@/components/spec/spec-shared'
 import { fileCitationsToText } from '@/lib/file-citation'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 export interface MobileSpecChatTarget {
   chatId: number
@@ -21,18 +22,19 @@ export function MobileSpecChatsList({ specId, onOpenChat, view, includeDiscussio
   includeDiscussion?: boolean
   selectedChatId?: number
 }) {
+  const intl = useIntl()
   const result = useSpecView(specId, undefined, view == null)
   const spec = view ?? result.spec
   const error = result.error
   if (!spec) return (
     <div className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-muted-foreground" role="status">
       {error ? <AlertCircle className="size-4" /> : <Loader2 className="size-4 animate-spin" />}
-      <span>{error ? 'Could not load conversations. Retrying…' : 'Loading conversations…'}</span>
+      <span>{error ? intl.formatMessage({ id: 'spec.chats.retrying', defaultMessage: 'Could not load conversations. Retrying…' }) : intl.formatMessage({ id: 'spec.chats.loading', defaultMessage: 'Loading conversations…' })}</span>
     </div>
   )
   const sessions = listSpecSessions(spec).filter((entry) => includeDiscussion || entry.chat.chatId !== spec.sourceChat?.chatId)
   if (sessions.length === 0) return (
-    <p className="px-4 py-10 text-center text-sm text-muted-foreground">No conversations yet.</p>
+    <p className="px-4 py-10 text-center text-sm text-muted-foreground"><FormattedMessage id="editor.history.empty" defaultMessage="No conversations yet." /></p>
   )
   const openChat = (chat: SpecChatRef) => onOpenChat({
     chatId: chat.chatId,
@@ -52,10 +54,10 @@ export function MobileSpecChatsList({ specId, onOpenChat, view, includeDiscussio
     >
       <AgentAvatar provider={chat.providerId ?? undefined} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm text-foreground/85">{chat.chatId === spec.sourceChat?.chatId ? 'Discussion' : fileCitationsToText(label)}</span>
+        <span className="block text-sm text-foreground/85">{chat.chatId === spec.sourceChat?.chatId ? intl.formatMessage({ id: 'spec.chats.discussion', defaultMessage: 'Discussion' }) : fileCitationsToText(label)}</span>
       </span>
-      {state === 'running' && <Loader2 className="size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />}
-      {state === 'error' && <AlertCircle className="size-4 shrink-0 text-status-error" aria-label="Error" />}
+      {state === 'running' && <Loader2 className="size-4 shrink-0 animate-spin text-status-info" aria-label={intl.formatMessage({ id: 'task.execution.running', defaultMessage: 'Running' })} />}
+      {state === 'error' && <AlertCircle className="size-4 shrink-0 text-status-error" aria-label={intl.formatMessage({ id: 'settings.extensions.state.error', defaultMessage: 'Error' })} />}
     </button>
     </div>
   ))

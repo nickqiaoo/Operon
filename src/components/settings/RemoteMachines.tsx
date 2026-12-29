@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { ApiError } from '@/lib/api-client'
 import { delegationKeys, useDelegationMachines } from '@/lib/delegation-queries'
 import { machinePeerKeys, useMachinePairingCodeStatus, useMachinePeers } from '@/lib/machine-peer-queries'
+import { useNow } from '@/hooks/useNow'
 import { useTransientFlag } from '@/hooks/useTransientFlag'
 import type { MachinePairingCode, MachinePeer } from '@shared/delegations'
 
@@ -373,18 +374,6 @@ function AccessNote() {
 function invalidatePairing(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: machinePeerKeys.all })
   void queryClient.invalidateQueries({ queryKey: delegationKeys.all })
-}
-
-/** The current time, ticking each second while `running`. */
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!running) return
-    setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000)
-    return () => window.clearInterval(timer)
-  }, [running])
-  return now
 }
 
 function formatRemaining(ms: number): string {

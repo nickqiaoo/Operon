@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 const value = z.union([z.string(), z.number(), z.boolean()])
 const settings = z.object({
@@ -52,14 +53,14 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
           onClick={() => save.mutate()}
         >
           <Save className="size-3.5" />
-          Save
+          <FormattedMessage id="common.save" defaultMessage="Save" />
         </Button>
       }
     >
       {query.isPending && (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" />
-          Loading…
+          <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       )}
       {(query.error || save.error) && (
@@ -94,7 +95,7 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
                 ) : (
                   <Input
                     {...label}
-                    className="h-8"
+                    className="h-8 w-72 max-w-full"
                     type={field.type === 'string' ? 'text' : 'number'}
                     min={field.minimum}
                     max={field.maximum}
@@ -112,8 +113,10 @@ function ServerSettings({ id, title }: { id: string; title: string }) {
 }
 export function AppSettings({ pluginId }: { pluginId: string }) {
   const nodeId = useChatNodeId()
+  const intl = useIntl()
   const catalog = useQuery(appCatalog(nodeId))
-  return catalog.data
-    ?.filter((a) => a.pluginId === pluginId && a.hasSettings)
-    .map((a) => <ServerSettings key={a.id} id={a.id} title={a.title ?? a.id} />)
+  const apps = catalog.data?.filter((a) => a.pluginId === pluginId && a.hasSettings) ?? []
+  // One app is the plugin itself, and the page is already titled with its name.
+  const only = apps.length === 1 && intl.formatMessage({ id: 'settings.plugins.appSettings', defaultMessage: 'Settings' })
+  return apps.map((a) => <ServerSettings key={a.id} id={a.id} title={only || (a.title ?? a.id)} />)
 }

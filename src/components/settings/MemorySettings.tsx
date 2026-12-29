@@ -12,6 +12,7 @@ import { EmbeddingSettings } from "./EmbeddingSettings"
 import { MemoryMaintenanceSettings } from "./MemoryMaintenanceSettings"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { SearchInput } from "@/components/ui/search-input"
+import { EmptyState } from "@/components/ui/empty-state"
 
 const TYPE_COLORS: Record<MemoryType, string> = {
     user: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
@@ -47,7 +48,7 @@ function TimelineList({ entries }: { entries: TimelineListEntry[] }) {
                         {t.entry}
                     </div>
                     {t.reason && (
-                        <div className="mt-0.5 text-xs text-muted-foreground/70">
+                        <div className="mt-0.5 text-xs text-muted-foreground">
                             <FormattedMessage
                                 id="settings.memory.page.reason"
                                 defaultMessage="Evidence: {reason}"
@@ -173,7 +174,7 @@ export function MemorySettings() {
                                 if (!e.target.value.trim()) setSearchResults(null)
                             }}
                             onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                            placeholder={intl.formatMessage({ id: "settings.memory.search.placeholder", defaultMessage: "Hybrid search memory pages..." })}
+                            placeholder={intl.formatMessage({ id: "settings.memory.search.placeholder", defaultMessage: "Hybrid search memory pages…" })}
                         />
                         <Button size="sm" variant="secondary" onClick={handleSearch} disabled={searching} className="h-8 gap-1.5">
                             {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
@@ -185,7 +186,7 @@ export function MemorySettings() {
                         <button
                             onClick={() => { setFilterType(""); setSearchResults(null) }}
                             className={cn(
-                                "px-2.5 py-1 text-xs rounded-lg transition-all",
+                                "px-2.5 py-1 text-xs rounded-lg transition-colors",
                                 !filterType
                                     ? "bg-row-selected text-foreground font-medium"
                                     : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
@@ -198,7 +199,7 @@ export function MemorySettings() {
                                 key={key}
                                 onClick={() => { setFilterType(key); setSearchResults(null) }}
                                 className={cn(
-                                    "px-2.5 py-1 text-xs rounded-lg transition-all",
+                                    "px-2.5 py-1 text-xs rounded-lg transition-colors",
                                     filterType === key
                                         ? "bg-row-selected text-foreground font-medium"
                                         : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
@@ -212,9 +213,7 @@ export function MemorySettings() {
                     {pageQuery.isPending ? <Loading /> : pageQuery.isLoadingError ? <LoadFailed retry={pageQuery.refetch} />
                     : searchResults !== null ? (
                         searchResults.length === 0 ? (
-                            <div className="py-12 text-center text-sm text-muted-foreground">
-                                <FormattedMessage id="settings.memory.noResults" defaultMessage="No matching pages found." />
-                            </div>
+                            <EmptyState title={<FormattedMessage id="settings.memory.noResults" defaultMessage="No matching pages found." />} />
                         ) : (
                             <div className="space-y-2">
                                 <div className="text-xs text-muted-foreground mb-2">
@@ -261,9 +260,7 @@ export function MemorySettings() {
                             </div>
                         )
                     ) : pages.length === 0 ? (
-                        <div className="py-12 text-center text-sm text-muted-foreground">
-                            <FormattedMessage id="settings.memory.noPages" defaultMessage="No memory pages yet. Pages are created via the memory MCP / tools." />
-                        </div>
+                        <EmptyState title={<FormattedMessage id="settings.memory.noPages" defaultMessage="No memory pages yet. Pages are created via the memory MCP / tools." />} />
                     ) : (
                         <div className="space-y-2">
                             <div className="text-xs text-muted-foreground mb-2">

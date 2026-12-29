@@ -9,7 +9,7 @@ import { availableCodeFonts, codeFontLabel, codeFontStack } from "@/lib/code-fon
 import { monospaceFontsQuery, systemFontsQuery } from "@/lib/font-queries"
 import { cn } from "@/lib/utils"
 import { useCodeFontStore } from "@/stores/code-font-store"
-import { SYSTEM_UI_FONT, uiFontStack, useUIFontStore } from "@/stores/ui-font-store"
+import { uiFontStack, useUIFontStore } from "@/stores/ui-font-store"
 
 /** Code font on the desktop: the common ones first, then every monospace font installed. */
 export function CodeFontPicker() {
@@ -27,7 +27,7 @@ export function CodeFontPicker() {
     return (
         <FontPopover
             testId="settings-appearance-code-font"
-            label={intl.formatMessage({ id: "settings.appearance.codeFont.title", defaultMessage: "Code Font" })}
+            label={intl.formatMessage({ id: "settings.appearance.codeFont.title", defaultMessage: "Code font" })}
             open={open}
             onOpenChange={setOpen}
             value={<span style={{ fontFamily: codeFontStack(codeFont) }}>{codeFontLabel(codeFont)}</span>}
@@ -50,14 +50,13 @@ export function CodeFontPicker() {
     )
 }
 
-/** Interface font: Operon's default, the system's, or any font installed. Desktop only. */
+/** Interface font: the system's own by default, or any font installed. Desktop only. */
 export function UIFontPicker() {
     const intl = useIntl()
     const uiFont = useUIFontStore((s) => s.uiFont)
     const setUIFont = useUIFontStore((s) => s.setUIFont)
     const [open, setOpen] = useState(false)
     const fonts = useQuery({ ...systemFontsQuery, enabled: open })
-    const defaultLabel = intl.formatMessage({ id: "settings.appearance.fonts.default", defaultMessage: "Default" })
     const systemLabel = intl.formatMessage({ id: "settings.appearance.fonts.system", defaultMessage: "System font" })
     const choose = (family: string | null) => {
         setUIFont(family)
@@ -66,16 +65,15 @@ export function UIFontPicker() {
     return (
         <FontPopover
             testId="settings-appearance-ui-font"
-            label={intl.formatMessage({ id: "settings.appearance.uiFont.title", defaultMessage: "Interface Font" })}
+            label={intl.formatMessage({ id: "settings.appearance.uiFont.title", defaultMessage: "Interface font" })}
             open={open}
             onOpenChange={setOpen}
-            value={uiFont === null ? defaultLabel : uiFont === SYSTEM_UI_FONT ? systemLabel : uiFont}
+            value={uiFont ?? systemLabel}
             loading={fonts.isPending}
             failed={fonts.isError}
         >
             <CommandGroup>
-                <FontItem label={defaultLabel} selected={uiFont === null} onSelect={() => choose(null)} />
-                <FontItem label={systemLabel} stack={uiFontStack(SYSTEM_UI_FONT)} selected={uiFont === SYSTEM_UI_FONT} onSelect={() => choose(SYSTEM_UI_FONT)} />
+                <FontItem label={systemLabel} stack="system-ui" selected={uiFont === null} onSelect={() => choose(null)} />
             </CommandGroup>
             {fonts.data && (
                 <CommandGroup heading={<FormattedMessage id="settings.appearance.fonts.all" defaultMessage="All fonts" />}>

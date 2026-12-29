@@ -12,7 +12,7 @@ import { canOpenApps, routeAppLink } from '@/lib/mcp-app-navigation'
 import { Z_FULL_PAGE } from '@/lib/z-index'
 import { Button } from '@/components/ui/button'
 import { Minimize2 } from 'lucide-react'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { useContext, useId, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { useMotionValue, useMotionValueEvent } from 'motion/react'
 import { TitlebarClearanceContext } from '@/components/app-shell/TitlebarRow'
@@ -123,6 +123,7 @@ export default function McpAppFrame({
   /** Called once the view has been sent a call's input and result (or partial input). */
   onDelivered?: (toolCallId: string) => void
 }) {
+  const intl = useIntl()
   const { location, displayMode } = requestedMount
   const mount = useMemo(() => ({ location, displayMode }), [location, displayMode])
   // Apps outside the chat flow live in a surface over the page: a webview on the desktop, a sandboxed
@@ -570,7 +571,7 @@ export default function McpAppFrame({
           <div ref={slot} className="relative min-h-0 flex-1">
             {error && (
               <TraceLine role="alert" status="error">
-                {error} <button onClick={() => retry((x) => x + 1)}>Try again</button>
+                {error} <button onClick={() => retry((x) => x + 1)}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
               </TraceLine>
             )}
             {!error && !ready && (
@@ -598,8 +599,8 @@ export default function McpAppFrame({
                   size="icon-sm"
                   variant="ghost"
                   className="no-drag text-muted-foreground hover:text-foreground"
-                  title="Exit fullscreen"
-                  aria-label="Exit fullscreen"
+                  title={intl.formatMessage({ id: 'app.exitFullscreen', defaultMessage: 'Exit fullscreen' })}
+                  aria-label={intl.formatMessage({ id: 'app.exitFullscreen', defaultMessage: 'Exit fullscreen' })}
                   onClick={() => setFull(false)}
                 >
                   <Minimize2 className="h-4 w-4" />
@@ -632,8 +633,8 @@ export default function McpAppFrame({
                 size="icon-sm"
                 variant="ghost"
                 className="no-drag text-muted-foreground hover:text-foreground"
-                title="Exit fullscreen"
-                aria-label="Exit fullscreen"
+                title={intl.formatMessage({ id: 'app.exitFullscreen', defaultMessage: 'Exit fullscreen' })}
+                aria-label={intl.formatMessage({ id: 'app.exitFullscreen', defaultMessage: 'Exit fullscreen' })}
                 onClick={() => setFull(false)}
               >
                 <Minimize2 className="h-4 w-4" />
@@ -648,7 +649,7 @@ export default function McpAppFrame({
         <>
           {error && (
             <TraceLine role="alert" status="error">
-              {error} <button onClick={() => retry((x) => x + 1)}>Try again</button>
+              {error} <button onClick={() => retry((x) => x + 1)}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
             </TraceLine>
           )}
           {!error && !ready && (

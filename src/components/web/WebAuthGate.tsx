@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useIntl } from 'react-intl'
+import { useIntl, FormattedMessage } from 'react-intl'
 import { toast, Toaster } from 'sonner'
 import { KeyRound, Loader2, Monitor, LogOut, RefreshCw, Github } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -446,7 +446,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
                 </div>
               ) : nodesError ? (
                 <div role="alert" className="space-y-2 rounded-lg border border-border/50 p-4 text-xs text-muted-foreground">
-                  <p className="font-medium text-foreground">Couldn't load machines</p>
+                  <p className="font-medium text-foreground"><FormattedMessage id="web.machines.loadFailed" defaultMessage="Couldn't load machines" /></p>
                   <p>{nodesError}</p>
                 </div>
               ) : nodes.length === 0 && isAccountless() ? (
@@ -525,7 +525,7 @@ export function WebAuthGate({ children }: { children: React.ReactNode }) {
               <div className="flex items-center justify-between pt-1">
                 <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" disabled={loadingNodes} onClick={() => void loadNodes()}>
                   <RefreshCw className="h-3.5 w-3.5" />
-                  {nodesError ? 'Retry' : intl.formatMessage({ id: 'web.auth.refresh', defaultMessage: 'Refresh' })}
+                  {nodesError ? intl.formatMessage({ id: 'common.retry', defaultMessage: 'Retry' }) : intl.formatMessage({ id: 'web.auth.refresh', defaultMessage: 'Refresh' })}
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={() => logout()}>
                   <LogOut className="h-3.5 w-3.5" />
@@ -657,7 +657,7 @@ function LoginLanding({ onSignedIn, onAccountless }: LoginProps) {
           <ConnectionStrip />
         </div>
 
-        <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground/80">
+        <footer className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <a
             className="transition-colors hover:text-foreground"
             href={DETAILED_GUIDE_URL}
@@ -764,7 +764,7 @@ function MobileLogin({ onSignedIn, onAccountless }: LoginProps) {
 
         {isNativeApp() && <ReviewerSignIn onSignedIn={onSignedIn} compact />}
 
-        <div className="flex items-center justify-center gap-4 text-[11px] text-muted-foreground/70">
+        <div className="flex items-center justify-center gap-4 text-[11px] text-muted-foreground">
           <a href="https://operon.chatcode.top/support" target="_blank" rel="noopener noreferrer">
             {intl.formatMessage({ id: 'web.auth.footer.support', defaultMessage: 'Support' })}
           </a>
@@ -837,7 +837,7 @@ function AccountlessLink({ onClick }: { onClick: () => void }) {
           ? intl.formatMessage({ id: 'web.auth.accountless.startLocal', defaultMessage: 'Use without an account' })
           : intl.formatMessage({ id: 'web.auth.accountless.start', defaultMessage: 'Use without an account (Tailscale)' })}
       </button>
-      <p className="text-[11px] leading-relaxed text-muted-foreground/70">
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
         {isNativeApp() ? intl.formatMessage({
           id: 'web.auth.accountless.localHint',
           defaultMessage: 'Connect directly over Wi-Fi or Tailscale. No push notifications.',
@@ -895,7 +895,7 @@ function ReviewerSignIn({
         onClick={() => setOpen(true)}
         className={
           compact
-            ? 'w-full text-center text-[11px] text-muted-foreground/70 underline-offset-4 hover:text-foreground hover:underline'
+            ? 'w-full text-center text-[11px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline'
             : 'w-full text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline'
         }
       >

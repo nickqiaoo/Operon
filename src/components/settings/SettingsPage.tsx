@@ -32,7 +32,8 @@ import { nodeKeyOf } from "@/lib/chat-ref"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { cn } from "@/lib/utils"
-import { useRef, useState, useMemo, type ComponentType, type ReactNode } from "react"
+import { confirmDialog } from "@/lib/confirm-dialog"
+import { useRef, useState, useMemo, type ComponentType } from "react"
 
 interface SettingsPageProps {
     onBack: () => void
@@ -44,7 +45,7 @@ export type SettingsTab = "appearance" | "notifications" | "logs" | "memory" | "
 
 interface SettingsTabDef {
     id: SettingsTab
-    label: ReactNode
+    label: string
     icon: ComponentType<{ className?: string }>
 }
 
@@ -62,72 +63,73 @@ function resolveInitialTab(tab: SettingsTab | undefined): { tab: SettingsTab; ag
     return { tab }
 }
 
-/** Every coding agent (Claude Code, Codex, …) lives inside this one tab. */
-const AGENTS_TAB: SettingsTabDef = { id: "agents", label: <FormattedMessage id="settings.tab.agents" defaultMessage="Agents" />, icon: Bot }
-
 /**
  * Every settings tab, grouped. A phone has no keyboard to set shortcuts for, and
  * its list has no room for an Agents heading over a lone Agents row.
  */
 export function useSettingsTabGroups() {
+    const intl = useIntl()
     const phone = useIsMobileShell()
-    return useMemo((): { id: string; label: ReactNode; tabs: SettingsTabDef[] }[] => [
+    // Every coding agent (Claude Code, Codex, …) lives inside this one tab.
+    const agents: SettingsTabDef = { id: "agents", label: intl.formatMessage({ id: "settings.tab.agents", defaultMessage: "Agents" }), icon: Bot }
+    const groups: { id: string; label: string; tabs: SettingsTabDef[] }[] = [
         {
             id: "general",
-            label: <FormattedMessage id="settings.group.general" defaultMessage="General" />,
+            label: intl.formatMessage({ id: "settings.group.general", defaultMessage: "General" }),
             tabs: [
-                { id: "appearance", label: <FormattedMessage id="settings.tab.appearance" defaultMessage="Appearance" />, icon: Palette },
-                { id: "notifications", label: <FormattedMessage id="settings.tab.notifications" defaultMessage="Notifications" />, icon: Bell },
-                ...(phone ? [] : [{ id: "shortcuts", label: <FormattedMessage id="settings.tab.shortcuts" defaultMessage="Keyboard shortcuts" />, icon: Keyboard }]),
+                { id: "appearance", label: intl.formatMessage({ id: "settings.tab.appearance", defaultMessage: "Appearance" }), icon: Palette },
+                { id: "notifications", label: intl.formatMessage({ id: "settings.tab.notifications", defaultMessage: "Notifications" }), icon: Bell },
+                ...(phone ? [] : [{ id: "shortcuts", label: intl.formatMessage({ id: "settings.tab.shortcuts", defaultMessage: "Keyboard shortcuts" }), icon: Keyboard }]),
             ],
         },
         {
             id: "machine",
-            label: <FormattedMessage id="settings.group.machine" defaultMessage="Machine" />,
+            label: intl.formatMessage({ id: "settings.group.machine", defaultMessage: "Machine" }),
             tabs: [
                 // Who may reach this machine, and how. The web client is already remote and cannot change it.
-                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "saas", label: <FormattedMessage id="settings.tab.saas" defaultMessage="Remote" />, icon: Cloud }]),
+                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "saas", label: intl.formatMessage({ id: "settings.tab.saas", defaultMessage: "Remote" }), icon: Cloud }]),
                 // Then model access: nothing else works until a provider is set up.
-                { id: "providers", label: <FormattedMessage id="settings.tab.providers" defaultMessage="AI Providers" />, icon: Cpu },
-                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "voice", label: <FormattedMessage id="voice.title" defaultMessage="Voice chat" />, icon: AudioLines }]),
-                ...(phone ? [AGENTS_TAB] : []),
+                { id: "providers", label: intl.formatMessage({ id: "settings.tab.providers", defaultMessage: "AI providers" }), icon: Cpu },
+                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "voice", label: intl.formatMessage({ id: "voice.title", defaultMessage: "Voice chat" }), icon: AudioLines }]),
+                ...(phone ? [agents] : []),
             ],
         },
         {
             id: "agents",
-            label: <FormattedMessage id="settings.group.agents" defaultMessage="Agents" />,
+            label: intl.formatMessage({ id: "settings.group.agents", defaultMessage: "Agents" }),
             // Operon's own features are not agents you pick — kept out of this group.
-            tabs: phone ? [] : [AGENTS_TAB],
+            tabs: phone ? [] : [agents],
         },
         {
             id: "capabilities",
-            label: <FormattedMessage id="settings.group.capabilities" defaultMessage="Capabilities" />,
+            label: intl.formatMessage({ id: "settings.group.capabilities", defaultMessage: "Capabilities" }),
             tabs: [
-                { id: "mcp", label: <FormattedMessage id="settings.tab.mcp" defaultMessage="MCP" />, icon: Plug },
-                { id: "extensions", label: <FormattedMessage id="settings.tab.extensions" defaultMessage="Extensions" />, icon: Puzzle },
-                ...(__ENABLE_MEMORY__ ? [{ id: "memory", label: <FormattedMessage id="settings.tab.memory" defaultMessage="Memory" />, icon: Brain }] : []),
-                { id: "env", label: <FormattedMessage id="settings.tab.env" defaultMessage="Env" />, icon: Server },
+                { id: "mcp", label: intl.formatMessage({ id: "settings.tab.mcp", defaultMessage: "MCP" }), icon: Plug },
+                { id: "extensions", label: intl.formatMessage({ id: "settings.tab.extensions", defaultMessage: "Extensions" }), icon: Puzzle },
+                ...(__ENABLE_MEMORY__ ? [{ id: "memory", label: intl.formatMessage({ id: "settings.tab.memory", defaultMessage: "Memory" }), icon: Brain }] : []),
+                { id: "env", label: intl.formatMessage({ id: "settings.tab.env", defaultMessage: "Env" }), icon: Server },
                 // Both browser surfaces share one permission store; Computer Use is separate.
-                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "browser", label: <FormattedMessage id="settings.tab.browser" defaultMessage="Browser" />, icon: Globe }]),
-                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "computer", label: <FormattedMessage id="settings.tab.computer" defaultMessage="Computer" />, icon: MonitorCog }]),
+                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "browser", label: intl.formatMessage({ id: "settings.tab.browser", defaultMessage: "Browser" }), icon: Globe }]),
+                ...(__APP_TARGET__ === 'web' ? [] : [{ id: "computer", label: intl.formatMessage({ id: "settings.tab.computer", defaultMessage: "Computer" }), icon: MonitorCog }]),
             ],
         },
         {
             id: "integrations",
-            label: <FormattedMessage id="settings.group.integrations" defaultMessage="Integrations" />,
+            label: intl.formatMessage({ id: "settings.group.integrations", defaultMessage: "Integrations" }),
             tabs: [
-                { id: "github", label: <FormattedMessage id="settings.tab.github" defaultMessage="GitHub" />, icon: Github },
-                { id: "linear", label: <FormattedMessage id="settings.tab.linear" defaultMessage="Linear" />, icon: LinearIcon },
-                { id: "bot", label: <FormattedMessage id="settings.diffPreview.title" defaultMessage="Diff Preview" />, icon: FileDiff },
+                { id: "github", label: intl.formatMessage({ id: "settings.tab.github", defaultMessage: "GitHub" }), icon: Github },
+                { id: "linear", label: intl.formatMessage({ id: "settings.tab.linear", defaultMessage: "Linear" }), icon: LinearIcon },
+                { id: "bot", label: intl.formatMessage({ id: "settings.diffPreview.title", defaultMessage: "Diff preview" }), icon: FileDiff },
             ],
         },
         {
             id: "diagnostics",
-            label: <FormattedMessage id="settings.group.diagnostics" defaultMessage="Diagnostics" />,
+            label: intl.formatMessage({ id: "settings.group.diagnostics", defaultMessage: "Diagnostics" }),
             // Logs read the local operon.log via electronAPI — unavailable on the web build.
-            tabs: __APP_TARGET__ === 'web' ? [] : [{ id: "logs", label: <FormattedMessage id="settings.tab.logs" defaultMessage="Logs" />, icon: FileText }],
+            tabs: __APP_TARGET__ === 'web' ? [] : [{ id: "logs", label: intl.formatMessage({ id: "settings.tab.logs", defaultMessage: "Logs" }), icon: FileText }],
         },
-    ].filter((g) => g.tabs.length > 0), [phone])
+    ]
+    return groups.filter((g) => g.tabs.length > 0)
 }
 
 /**
@@ -146,10 +148,13 @@ export function useSettingsSelection(initial: SettingsTab) {
             if (id !== tab) dirty.current = false
             setTab(id)
         },
-        changeMachine: (key: string) => {
+        changeMachine: async (key: string) => {
             if (key === target.value) return
-            if (dirty.current && !window.confirm(intl.formatMessage({
-                id: "settings.machine.discard", defaultMessage: "Switch machines? Any unsaved edits on this page will be discarded.",
+            if (dirty.current && !(await confirmDialog({
+                title: intl.formatMessage({ id: "settings.machine.discardTitle", defaultMessage: "Switch machines?" }),
+                description: intl.formatMessage({ id: "settings.machine.discardHint", defaultMessage: "Unsaved edits on this page will be lost." }),
+                confirmLabel: intl.formatMessage({ id: "settings.machine.discardConfirm", defaultMessage: "Discard and switch" }),
+                destructive: true,
             }))) return
             dirty.current = false
             if (tab.startsWith("repo:")) setTab("providers")
@@ -284,7 +289,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             {/* Main Content — full screen on phones (detail view), flex-1 at md+ */}
             <div
                 className={cn(
-                    "overflow-auto bg-background code-scrollbar md:block md:flex-1 md:scroll-fade-y",
+                    "overflow-auto bg-background code-scrollbar [scrollbar-gutter:stable] md:block md:flex-1 md:scroll-fade-y",
                     mobileDetail && !previewList ? "block flex-1" : "hidden"
                 )}
             >
@@ -309,7 +314,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                     "mx-auto py-6 px-6 lg:px-10",
                     activeTab === "agents" || activeTab === "providers" ? "max-w-5xl" : "max-w-4xl",
                 )}>
-                    <h1 className="text-3xl font-semibold mb-8">
+                    <h1 className="mb-6 text-xl font-semibold">
                         {activeProject ? activeProject.name : tabs.find(t => t.id === activeTab)?.label}
                     </h1>
 

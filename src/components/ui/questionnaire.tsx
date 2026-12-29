@@ -6,6 +6,7 @@ import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionn
 import { cn } from "@/lib/utils"
 
 import { buttonVariants, type Button } from "@/components/ui/button"
+import { useIntl } from "react-intl"
 
 function Questionnaire({
   className,
@@ -216,6 +217,7 @@ function QuestionnairePrevious({
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Previous> &
   Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  const intl = useIntl()
   return (
     <QuestionnairePrimitive.Previous
       data-slot="questionnaire-previous"
@@ -228,7 +230,7 @@ function QuestionnairePrevious({
       )}
       {...props}
     >
-      {children ?? "Previous"}
+      {children ?? intl.formatMessage({ id: "editor.ask.previous", defaultMessage: "Previous" })}
     </QuestionnairePrimitive.Previous>
   )
 }
@@ -241,6 +243,7 @@ function QuestionnaireSkip({
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Skip> &
   Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  const intl = useIntl()
   return (
     <QuestionnairePrimitive.Skip
       data-slot="questionnaire-skip"
@@ -253,7 +256,7 @@ function QuestionnaireSkip({
       )}
       {...props}
     >
-      {children ?? "Skip"}
+      {children ?? intl.formatMessage({ id: "common.skip", defaultMessage: "Skip" })}
     </QuestionnairePrimitive.Skip>
   )
 }
@@ -266,6 +269,7 @@ function QuestionnaireNext({
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Next> &
   Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  const intl = useIntl()
   return (
     <QuestionnairePrimitive.Next
       data-slot="questionnaire-next"
@@ -278,7 +282,7 @@ function QuestionnaireNext({
       )}
       {...props}
     >
-      {children ?? "Next"}
+      {children ?? intl.formatMessage({ id: "editor.ask.next", defaultMessage: "Next" })}
     </QuestionnairePrimitive.Next>
   )
 }
@@ -291,6 +295,7 @@ function QuestionnaireSubmit({
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Submit> &
   Pick<React.ComponentProps<typeof Button>, "size" | "variant">) {
+  const intl = useIntl()
   return (
     <QuestionnairePrimitive.Submit
       data-slot="questionnaire-submit"
@@ -303,7 +308,7 @@ function QuestionnaireSubmit({
       )}
       {...props}
     >
-      {children ?? "Submit"}
+      {children ?? intl.formatMessage({ id: "chat.question.submit", defaultMessage: "Submit" })}
     </QuestionnairePrimitive.Submit>
   )
 }

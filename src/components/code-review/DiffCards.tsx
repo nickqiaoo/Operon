@@ -5,21 +5,22 @@ import { toast } from "sonner"
 import type { DiffSide, PullThread, PullWrite, ReviewFinding } from "@shared/code-review"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 import { useCodeReviewStore, type DraftComment } from "@/stores/code-review-store"
 import { findingComment, type ReviewCard } from "./diff-model"
 import { PersonAvatar, PullMarkdown } from "./parts"
 import { PriorityBadge } from "./ReviewFindings"
 
-const SMALL = "h-7 gap-1.5 px-2.5 text-xs"
+const SMALL = "h-7 gap-1.5 px-2.5 text-xs phone:h-10 phone:px-3 phone:text-sm"
 
 export interface CardActions {
   url: string
   head: string
   /** Whether GitHub takes a comment on these lines. */
   canComment: (at: { path: string; side: DiffSide; line: number; startLine?: number }) => boolean
-  ask: (at: { path: string; side: DiffSide; line: number; startLine?: number }, question: string) => void
+  /** Puts a question about them to the AI, where there is one. */
+  ask?: (at: { path: string; side: DiffSide; line: number; startLine?: number }, question: string) => void
   write: (input: PullWrite) => Promise<unknown>
 }
 
@@ -59,6 +60,7 @@ function useSubmitOnEnter(submit: () => void, cancel?: () => void) {
 /** A conversation that is on GitHub. */
 function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActions }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [open, setOpen] = useState(!thread.isResolved)
   const [reply, setReply] = useState("")
   const [busy, setBusy] = useState<"reply" | "resolve" | null>(null)
@@ -97,7 +99,7 @@ function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActi
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="truncate font-medium text-foreground">{comment.author.login}</span>
-                <span className="shrink-0">{formatRelativeTime(intl, Date.parse(comment.at), { compact: true })}</span>
+                <span className="shrink-0">{relativeTime(Date.parse(comment.at), { compact: true })}</span>
                 {index === 0 && <span className="ml-auto flex items-center gap-1.5">
                   {thread.isOutdated && <FormattedMessage id="codeReview.thread.outdated" defaultMessage="Outdated" />}
                   <LineLabel at={thread} />
@@ -172,8 +174,8 @@ function DraftCard({ draft, actions }: { draft: DraftComment; actions: CardActio
           {allowed ? <LineLabel at={draft} /> : <FormattedMessage id="codeReview.draft.outside" defaultMessage="GitHub only takes comments on lines the diff shows" />}
         </span>
         <Button variant="ghost" size="sm" className={SMALL} onClick={cancel}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
-        {!draft.body && <Button variant="ghost" size="sm" className={SMALL} disabled={!text.trim()}
-          onClick={() => { actions.ask(draft, text.trim()); removeDrafts(url, [draft.id]) }}>
+        {actions.ask && !draft.body && <Button variant="ghost" size="sm" className={SMALL} disabled={!text.trim()}
+          onClick={() => { actions.ask?.(draft, text.trim()); removeDrafts(url, [draft.id]) }}>
           <FormattedMessage id="codeReview.askAi" defaultMessage="Ask AI" />
         </Button>}
         <Button variant="secondary" size="sm" className={SMALL} disabled={!text.trim() || !allowed} onClick={save}>
@@ -213,10 +215,10 @@ function FindingCard({ finding, outdated, actions }: { finding: ReviewFinding; o
       <PullMarkdown>{finding.body}</PullMarkdown>
       <div className="mt-2 flex items-center justify-end gap-2">
         <Button variant="ghost" size="sm" className={SMALL} onClick={() => dismiss(url, finding.id)}><FormattedMessage id="codeReview.finding.dismiss" defaultMessage="Dismiss" /></Button>
-        <Button variant="ghost" size="sm" className={SMALL}
-          onClick={() => actions.ask(finding, intl.formatMessage({ id: "codeReview.finding.question", defaultMessage: "Explain this finding in more detail: {title}" }, { title: finding.title }))}>
+        {actions.ask && <Button variant="ghost" size="sm" className={SMALL}
+          onClick={() => actions.ask?.(finding, intl.formatMessage({ id: "codeReview.finding.question", defaultMessage: "Explain this finding in more detail: {title}" }, { title: finding.title }))}>
           <FormattedMessage id="codeReview.askAi" defaultMessage="Ask AI" />
-        </Button>
+        </Button>}
         <Button variant="secondary" size="sm" className={SMALL} disabled={!allowed} onClick={add}
           title={allowed ? undefined : intl.formatMessage({ id: "codeReview.draft.outside", defaultMessage: "GitHub only takes comments on lines the diff shows" })}>
           <FormattedMessage id="codeReview.addToReview" defaultMessage="Add to review" />

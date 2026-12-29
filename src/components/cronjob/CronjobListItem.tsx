@@ -30,6 +30,7 @@ export function CronjobListItem({ job, onSelect, onToggle, onRun, onEdit, onDele
       <button type="button" onClick={onSelect} data-testid={`schedule-item-${job.id}`}
         className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl px-3 py-2.5 text-left active:bg-row-hover">
         <span className="flex max-w-full items-center gap-2">
+          {/* design-ok T2: a phone list row */}
           <span className="truncate text-[15px] font-medium">{job.name}</span>
           {job.taskType === "canvas-workflow" && (
             <Badge variant="secondary" className="h-4 shrink-0 border-transparent px-1.5 text-[10px] font-normal">
@@ -37,8 +38,11 @@ export function CronjobListItem({ job, onSelect, onToggle, onRun, onEdit, onDele
             </Badge>
           )}
           {job.lastResult && (
-            <span role="img" aria-label={`Last run: ${job.lastResult.status}`}
-              className={cn("size-2 shrink-0 rounded-full", job.lastResult.status === "success" ? "bg-accent-green" : "bg-accent-red")} />
+            <span
+              role="img"
+              aria-label={intl.formatMessage({ id: "cronjob.listItem.lastRun", defaultMessage: "Last run: {status}" }, { status: job.lastResult.status })}
+              className={cn("size-2 shrink-0 rounded-full", job.lastResult.status === "success" ? "bg-accent-green" : "bg-accent-red")}
+            />
           )}
         </span>
         <span className="max-w-full truncate text-[13px] text-muted-foreground">{describeSchedule(intl, job.schedule)}</span>

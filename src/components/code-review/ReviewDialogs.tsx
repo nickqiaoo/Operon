@@ -4,13 +4,15 @@ import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import type { MergeMethod, PullOverview, PullWrite, ReviewEvent } from "@shared/code-review"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Textarea } from "@/components/ui/textarea"
 import { useCodeReviewStore, usePullState, type DraftComment } from "@/stores/code-review-store"
 import { mergeMethodMessages } from "./merge-messages"
 
 interface DialogProps {
+  open: boolean
   pr: PullOverview
   /** The version on screen. The server refuses when GitHub has a newer one. */
   head: string
@@ -35,10 +37,15 @@ function useDialogWrite({ write, onClose }: Pick<DialogProps, "write" | "onClose
       setBusy(false)
     }
   }
-  return { busy, error, run }
+  const close = () => {
+    if (busy) return
+    setError(null)
+    onClose()
+  }
+  return { busy, error, run, close }
 }
 
-export function SubmitReviewDialog({ pr, head, comments, left, write, onClose }: DialogProps & {
+export function SubmitReviewDialog({ open, pr, head, comments, left, write, onClose }: DialogProps & {
   comments: readonly DraftComment[]
   /** Comments whose lines are gone from the diff; they stay behind. */
   left: number
@@ -46,10 +53,11 @@ export function SubmitReviewDialog({ pr, head, comments, left, write, onClose }:
   const intl = useIntl()
   const { summary } = usePullState(pr.url)
   const { setSummary, removeDrafts } = useCodeReviewStore.getState()
-  const { busy, error, run } = useDialogWrite({ write, onClose })
+  const { busy, error, run, close } = useDialogWrite({ write, onClose })
   // GitHub takes neither on one's own pull request, nor on one that is closed.
   const onlyComment = pr.viewer.isAuthor || pr.state !== "OPEN"
-  const [event, setEvent] = useState<ReviewEvent>(onlyComment ? "COMMENT" : "APPROVE")
+  const [verdict, setVerdict] = useState<ReviewEvent>("APPROVE")
+  const event = onlyComment ? "COMMENT" : verdict
   const text = summary.trim()
   const complete = event === "APPROVE" || !!text || (event === "COMMENT" && comments.length > 0)
   const label = intl.formatMessage({ id: "codeReview.submit.summary", defaultMessage: "Summary" })
@@ -62,8 +70,7 @@ export function SubmitReviewDialog({ pr, head, comments, left, write, onClose }:
     toast.success(intl.formatMessage({ id: "codeReview.submit.done", defaultMessage: "Review submitted" }))
   })
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent>
+    <ResponsiveDialog open={open} closeButton className="" onClose={close}>
         <DialogHeader>
           <DialogTitle><FormattedMessage id="codeReview.submit" defaultMessage="Submit review" /></DialogTitle>
           <DialogDescription>
@@ -71,7 +78,7 @@ export function SubmitReviewDialog({ pr, head, comments, left, write, onClose }:
               values={{ name: `${pr.repo}#${pr.number}`, count: comments.length }} />
           </DialogDescription>
         </DialogHeader>
-        {!onlyComment && <SegmentedControl<ReviewEvent> className="w-full" value={event} onValueChange={setEvent} disabled={busy}
+        {!onlyComment && <SegmentedControl<ReviewEvent> className="w-full" value={event} onValueChange={setVerdict} disabled={busy}
           aria-label={intl.formatMessage({ id: "codeReview.submit.verdict", defaultMessage: "Verdict" })}
           options={[
             { value: "APPROVE", label: intl.formatMessage({ id: "codeReview.verdict.approve", defaultMessage: "Approve" }) },
@@ -85,23 +92,21 @@ export function SubmitReviewDialog({ pr, head, comments, left, write, onClose }:
         </p>}
         {error && <p role="alert" className="break-words text-xs text-status-error">{error}</p>}
         <DialogFooter>
-          <Button variant="ghost" size="sm" className="h-8" disabled={busy} onClick={onClose}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
+          <Button variant="ghost" size="sm" className="h-8" disabled={busy} onClick={close}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
           <Button variant="secondary" size="sm" className="h-8 gap-1.5" disabled={busy || !complete} onClick={submit}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}<FormattedMessage id="codeReview.submit" defaultMessage="Submit review" />
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveDialog>
   )
 }
 
-export function MergeDialog({ pr, head, write, onClose }: DialogProps) {
+export function MergeDialog({ open, pr, head, write, onClose }: DialogProps) {
   const intl = useIntl()
   const [method, setMethod] = useState<MergeMethod>(pr.mergeMethods[0] ?? "merge")
-  const { busy, error, run } = useDialogWrite({ write, onClose })
+  const { busy, error, run, close } = useDialogWrite({ write, onClose })
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
-      <DialogContent>
+    <ResponsiveDialog open={open} closeButton className="" onClose={close}>
         <DialogHeader>
           <DialogTitle><FormattedMessage id="codeReview.merge.title" defaultMessage="Merge pull request" /></DialogTitle>
           <DialogDescription className="break-words">
@@ -114,13 +119,12 @@ export function MergeDialog({ pr, head, write, onClose }: DialogProps) {
           options={pr.mergeMethods.map((value) => ({ value, label: intl.formatMessage(mergeMethodMessages[value]) }))} />}
         {error && <p role="alert" className="break-words text-xs text-status-error">{error}</p>}
         <DialogFooter>
-          <Button variant="ghost" size="sm" className="h-8" disabled={busy} onClick={onClose}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
+          <Button variant="ghost" size="sm" className="h-8" disabled={busy} onClick={close}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
           <Button variant="secondary" size="sm" className="h-8 gap-1.5" disabled={busy} onClick={() => void run({ action: "merge", url: pr.url, head, method },
             () => toast.success(intl.formatMessage({ id: "codeReview.merge.done", defaultMessage: "Merged #{number}" }, { number: pr.number })))}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}<FormattedMessage id="codeReview.merge" defaultMessage="Merge" />
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveDialog>
   )
 }

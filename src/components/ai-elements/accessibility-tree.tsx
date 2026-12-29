@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { FormattedMessage } from "react-intl";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { countAxNodes, type AxNode, type AxSnapshot } from "@shared/tool-rendering/accessibilityTree";
@@ -38,21 +39,27 @@ export const AccessibilityTreeOutput = ({ snapshot, className }: AccessibilityTr
             {line}
           </span>
         ))}
-        <span className="text-[11px] text-muted-foreground/70">{snapshot.nodeCount} nodes</span>
+        <span className="text-[11px] text-muted-foreground">
+          <FormattedMessage
+            id="editor.accessibility.nodes"
+            defaultMessage="{count, plural, one {# node} other {# nodes}}"
+            values={{ count: snapshot.nodeCount }}
+          />
+        </span>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
             className="text-[11px] text-muted-foreground hover:text-foreground"
             onClick={() => setAll(true)}
           >
-            Expand all
+            <FormattedMessage id="common.expandAll" defaultMessage="Expand all" />
           </button>
           <button
             type="button"
             className="text-[11px] text-muted-foreground hover:text-foreground"
             onClick={() => setAll(false)}
           >
-            Collapse all
+            <FormattedMessage id="common.collapseAll" defaultMessage="Collapse all" />
           </button>
         </div>
       </div>
@@ -83,40 +90,51 @@ const AxRow = ({
   const hasChildren = node.children.length > 0;
   const [open, setOpen] = useState(openAll ?? depth < DEFAULT_OPEN_DEPTH);
 
+  const row = "flex w-full items-start gap-1.5 rounded px-1 py-0.5 text-left text-xs";
+  const indent = { paddingLeft: `${depth * 12 + 4}px` };
+  const content = (
+    <>
+      {hasChildren ? (
+        <ChevronRightIcon
+          className={cn(
+            "mt-[3px] size-3 shrink-0 text-muted-foreground/70 transition-transform",
+            open && "rotate-90",
+          )}
+        />
+      ) : (
+        <span className="size-3 shrink-0" />
+      )}
+
+      {node.index !== undefined && (
+        <span className="shrink-0 font-mono tabular-nums text-muted-foreground">
+          {node.index}
+        </span>
+      )}
+      {node.role && <span className="shrink-0 font-mono text-muted-foreground">{node.role}</span>}
+      {node.label && <span className="min-w-0 break-words">{node.label}</span>}
+      {hasChildren && !open && (
+        <span className="ml-auto shrink-0 pl-2 text-[10px] text-muted-foreground">
+          {countAxNodes(node) - 1}
+        </span>
+      )}
+    </>
+  );
+
   return (
     <div>
-      <div
-        className={cn(
-          "flex items-start gap-1.5 rounded px-1 py-0.5 text-xs",
-          hasChildren && "cursor-pointer hover:bg-row-hover",
-        )}
-        style={{ paddingLeft: `${depth * 12 + 4}px` }}
-        onClick={hasChildren ? () => setOpen((v) => !v) : undefined}
-      >
-        {hasChildren ? (
-          <ChevronRightIcon
-            className={cn(
-              "mt-[3px] size-3 shrink-0 text-muted-foreground/60 transition-transform",
-              open && "rotate-90",
-            )}
-          />
-        ) : (
-          <span className="size-3 shrink-0" />
-        )}
-
-        {node.index !== undefined && (
-          <span className="shrink-0 font-mono tabular-nums text-muted-foreground/70">
-            {node.index}
-          </span>
-        )}
-        {node.role && <span className="shrink-0 font-mono text-muted-foreground">{node.role}</span>}
-        {node.label && <span className="min-w-0 break-words">{node.label}</span>}
-        {hasChildren && !open && (
-          <span className="ml-auto shrink-0 pl-2 text-[10px] text-muted-foreground/60">
-            {countAxNodes(node) - 1}
-          </span>
-        )}
-      </div>
+      {hasChildren ? (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={cn(row, "hover:bg-row-hover")}
+          style={indent}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={row} style={indent}>{content}</div>
+      )}
 
       {hasChildren && open && (
         <div>

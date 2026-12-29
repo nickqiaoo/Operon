@@ -159,7 +159,7 @@ export function SteerNoticeMessage({ notice }: { notice: SteerNotice }) {
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">{notice.detail}</CodeBlockContent>
           </CodeBlock>
-          <p className="text-xs text-muted-foreground/70">
+          <p className="text-xs text-muted-foreground">
             <FormattedMessage
               id="editor.steerNotice.automated"
               defaultMessage="Automated event — not a message you sent."

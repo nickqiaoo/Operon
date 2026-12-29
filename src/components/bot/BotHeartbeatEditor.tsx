@@ -191,7 +191,7 @@ export function BotHeartbeatEditor({ chatId, runs, onOpenRun }: {
           <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={reset} disabled={saving}>
             {intl.formatMessage({ id: "common.cancel", defaultMessage: "Cancel" })}
           </Button>
-          <Button type="submit" size="sm" className="h-7 text-xs" disabled={saving || (draft.enabled && !draft.prompt.trim())}>
+          <Button type="submit" variant="secondary" size="sm" className="h-7 text-xs" disabled={saving || (draft.enabled && !draft.prompt.trim())}>
             {intl.formatMessage({ id: "common.save", defaultMessage: "Save" })}
           </Button>
         </div>}

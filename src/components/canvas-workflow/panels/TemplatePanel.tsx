@@ -1,5 +1,6 @@
+import { useIntl } from "react-intl"
 import type { CanvasTemplateNodeData } from "@/types/canvas-workflow"
-import { Field, TextAreaField, VARIABLES_HINT } from "./fields"
+import { Field, TextAreaField, useVariablesHint } from "./fields"
 
 export function TemplatePanel({
   nodeData,
@@ -8,8 +9,16 @@ export function TemplatePanel({
   nodeData: CanvasTemplateNodeData
   onUpdate: (updates: Partial<CanvasTemplateNodeData>) => void
 }) {
+  const intl = useIntl()
+  const variables = useVariablesHint()
   return (
-    <Field label="Template" hint={`${VARIABLES_HINT} Filters: | tojson, | lines. Skipped nodes are undefined: {{ a or b }}.`}>
+    <Field
+      label={intl.formatMessage({ id: "canvas.panel.template", defaultMessage: "Template" })}
+      hint={intl.formatMessage(
+        { id: "canvas.panel.templateHint", defaultMessage: "{variables} Filters: | tojson, | lines. Skipped nodes are undefined: {example}." },
+        { variables, example: "{{ a or b }}" },
+      )}
+    >
       <TextAreaField
         value={nodeData.template || ""}
         onChange={(template) => onUpdate({ template })}

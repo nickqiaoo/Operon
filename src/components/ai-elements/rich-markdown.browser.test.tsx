@@ -307,7 +307,7 @@ test('shows HTML that would render to nothing as its text', async () => {
 
 test('offers Mermaid download, zoom and expanded view within the Words reply', async () => {
   const source = fence + 'mermaid\nflowchart LR\n A[Start] --> B[End]\n' + fence
-  await act(async () => root.render(<MessageResponse>{source}</MessageResponse>))
+  await act(async () => root.render(<IntlProvider locale="en"><MessageResponse>{source}</MessageResponse></IntlProvider>))
   await expect.poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 }).not.toBeNull()
   const downloaded: string[] = []
   const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
@@ -338,7 +338,7 @@ test('skips offscreen diagrams in a long document only once they have their real
   const diagram = fence + 'mermaid\nflowchart TD\n A[Start] --> B[Middle] --> C[End]\n' + fence
   const filler = Array.from({ length: 80 }, (_, i) => 'Paragraph ' + i + '. ' + 'Long article text. '.repeat(6)).join('\n\n')
   container.style.cssText = 'height:300px;overflow:auto'
-  await act(async () => root.render(<MarkdownRenderer content={filler + '\n\n' + diagram + '\n\n' + filler} />))
+  await act(async () => root.render(<IntlProvider locale="en"><MarkdownRenderer content={filler + '\n\n' + diagram + '\n\n' + filler} /></IntlProvider>))
   const block = () => container.querySelector<HTMLElement>('[data-mermaid-block]')!
   await expect.poll(() => container.querySelector('[data-mermaid-block] svg[id^="operon-mermaid-"]'), { timeout: 12000 }).not.toBeNull()
   await expect.poll(() => getComputedStyle(block()).contentVisibility).toBe('auto')
@@ -365,7 +365,7 @@ test('renders branded chat links with short or authored labels and the original 
   const linear = 'https://linear.app/example/issue/eng-123/fix-login'
   const other = 'https://example.org/report'
   const source = [pr, '[**Review login**](' + issue + ')', linear, other, '`' + issue + '`'].join('\n\n')
-  await act(async () => root.render(<MessageResponse>{source}</MessageResponse>))
+  await act(async () => root.render(<IntlProvider locale="en"><MessageResponse>{source}</MessageResponse></IntlProvider>))
   await expect.poll(() => container.querySelectorAll('a svg').length).toBe(3)
   const links = Array.from(container.querySelectorAll('a'))
   expect(links.map(link => link.textContent)).toEqual(['PR #11', 'Review login', 'ENG-123', other])
@@ -387,7 +387,7 @@ test('ends bare links before Chinese punctuation and keeps surrounding Markdown 
     '`' + example + '`',
     fence + 'md\n' + example + '\n' + fence,
   ].join('\n\n')
-  await act(async () => root.render(<MessageResponse>{source}</MessageResponse>))
+  await act(async () => root.render(<IntlProvider locale="en"><MessageResponse>{source}</MessageResponse></IntlProvider>))
   await expect.poll(() => container.querySelectorAll('a').length).toBe(4)
   const links = Array.from(container.querySelectorAll('a'))
   expect(links.map(link => link.href)).toEqual([pr, linear, other, encodeURI(authored)])

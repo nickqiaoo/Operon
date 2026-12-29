@@ -1,5 +1,6 @@
 import { BellDot, ChevronRight } from "lucide-react"
 import { inputLabel, reviewBotInput, type BotInput } from "@/lib/bot-input"
+import { FormattedMessage } from "react-intl"
 
 export function BotInputBar({ inputs }: { inputs: BotInput[] }) {
   if (!inputs.length) return null
@@ -16,7 +17,7 @@ export function BotInputBar({ inputs }: { inputs: BotInput[] }) {
             </span>
           </span>
           <span className="inline-flex items-center gap-0.5 text-xs font-medium text-status-warn">
-            Review <ChevronRight className="size-3.5" />
+            <FormattedMessage id="focus.reviewApproval" defaultMessage="Review" /> <ChevronRight className="size-3.5" />
           </span>
         </button>
       ))}

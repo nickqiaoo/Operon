@@ -26,7 +26,7 @@ it('clears native settings when entering a bot and keeps the attachment button o
     const { textInput, attachments } = usePromptInputController()
     return <ChatInputArea floating botManaged={bot}
       input={textInput.value} setInput={textInput.setInput} attachments={attachments} onSubmit={vi.fn()}
-      status="ready" onStop={vi.fn()} isGenerating={false} selectorOpen={false} setSelectorOpen={vi.fn()}
+      status="ready" onStop={vi.fn()} isGenerating={false}
       model={model.id} selectedModel={model} availableModels={[model]} setModel={changeSettings}
       modeOptions={[{ value: 'default', label: 'Default' }]} currentMode="default" setMode={changeSettings}
       thinkingEffort="high" thinkingEffortOptions={[{ value: 'high', label: 'High' }]} setThinkingEffort={changeSettings}
@@ -54,7 +54,7 @@ it('clears native settings when entering a bot and keeps the attachment button o
     expect(changeSettings).not.toHaveBeenCalled()
     vi.mocked(hasNativeComposer).mockReturnValue(false)
     render(true)
-    expect(host.querySelector('[data-composer-attach] .lucide-plus')).toBeTruthy()
+    expect(host.querySelector('[data-composer-attach] .lucide-paperclip')).toBeTruthy()
     expect(host.querySelector('[data-testid="chat-mode-toggle"]')).toBeNull()
     expect(host.textContent).not.toContain('Astra')
   } finally {

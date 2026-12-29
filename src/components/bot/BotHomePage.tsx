@@ -9,6 +9,7 @@ import { useIntl } from "react-intl"
 import { BellDot, ChevronRight } from "lucide-react"
 import type { Agent } from "@/types/channel"
 import type { WorkItem } from "@shared/coordinators"
+import { TitlebarCrumb, TitlebarCurrent } from "@/components/app-shell/TitlebarCrumbs"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { ProjectThreads, useThreadSelection } from "@/components/logical-project/project-thread-context"
 import { BotActivity, isBotThread } from "./BotActivity"
@@ -79,7 +80,7 @@ function BotChatUnsupported({ bot, nodeId, retry }: { bot: Agent; nodeId?: strin
   return (
     <div role="status" className="flex max-w-sm flex-col items-center gap-2 px-6 text-center">
       <BotAvatar bot={bot} className="size-16" />
-      <h2 className="max-w-full truncate text-lg font-semibold text-foreground">{bot.name}</h2>
+      <h2 className="max-w-full truncate text-base font-semibold text-foreground">{bot.name}</h2>
       <p className="max-w-full break-words text-xs">{machine}</p>
       <p className="mt-2 leading-relaxed">{intl.formatMessage({
         id: "bots.chatUnsupported",
@@ -146,7 +147,7 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
     <button type="button" onClick={() => inputs.length ? reviewBotInput(inputs[0]) : waiting || working ? showActivity() : selectCoordinatorTab("bot")}
       aria-label={waiting || working ? statusLabel : `${bot.name} · ${detailsLabel}`} title={statusLabel} data-testid="bot-presence"
       data-state={waiting ? "waiting" : working ? "working" : replying ? "replying" : "idle"}
-      className="bot-presence relative shrink-0 rounded-2xl outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/50">
+      className="bot-presence relative shrink-0 rounded-xl outline-none hover:bg-row-hover focus-visible:ring-2 focus-visible:ring-ring/50">
       <BotAvatar bot={bot} className={size} />
       {(waiting || working) && (
         <span aria-hidden="true" className="absolute bottom-[8%] right-0 flex h-4 min-w-5 items-center justify-center gap-0.5 rounded-full bg-background px-1 ring-1 ring-border/60">
@@ -178,16 +179,14 @@ function BotView({ bot, cwd, chatId, host, active, onOpenChat }: {
       {!phone && (
         <div className="drag-region flex h-10 shrink-0 items-center">
           <TitlebarRow className="@container flex min-w-0 flex-1 items-center gap-1.5 pr-3 text-xs text-muted-foreground">
-            <button type="button" className="no-drag -mx-1 shrink-0 rounded-md px-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={() => useNavigationStore.getState().showMain({ kind: "bots" })}>
+            <TitlebarCrumb onClick={() => useNavigationStore.getState().showMain({ kind: "bots" })}>
               {intl.formatMessage({ id: "sidebar.bots", defaultMessage: "Bots" })}
-            </button>
+            </TitlebarCrumb>
             {showMachine && machine.label && <>
-              <ChevronRight className="hidden size-3 shrink-0 text-muted-foreground/60 @md:block" />
-              <span title={machine.label} className="hidden max-w-[28%] truncate text-muted-foreground/70 @md:block">{machine.label}</span>
+              <span title={machine.label} className="hidden max-w-[28%] truncate text-[13px] @md:block">{machine.label}</span>
+              <ChevronRight className="hidden size-3 shrink-0 text-muted-foreground/70 @md:block" />
             </>}
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
-            <span title={bot.name} className="min-w-0 truncate font-medium text-foreground" data-testid="bot-breadcrumb">{bot.name}</span>
+            <TitlebarCurrent title={bot.name} data-testid="bot-breadcrumb">{bot.name}</TitlebarCurrent>
           </TitlebarRow>
           <TopBarControlsReserve closed={76} open={0} />
         </div>

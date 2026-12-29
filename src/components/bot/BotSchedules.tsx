@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useIntl, type IntlShape } from "react-intl"
+import { useIntl, type IntlShape, FormattedMessage } from "react-intl"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CalendarClock, ChevronRight, Plus, Play, Trash2 } from "lucide-react"
 import type { BotSchedule, BotScheduleAction, BotScheduleInput, WorkItem } from "@shared/coordinators"
@@ -67,7 +67,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
       void query.refetch()
     }
   }
-  return <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pb-4" data-testid="bot-schedules">
+  return <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pt-[var(--sheet-top,0px)] pb-[calc(1rem+var(--sheet-bottom,0px))]" data-testid="bot-schedules">
     <BotHeartbeatEditor chatId={chatId} runs={runs} onOpenRun={onOpenRun} />
     <section aria-label={title} className="py-3">
       <div className="flex items-center justify-between">
@@ -143,24 +143,24 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
               <FieldRow htmlFor="bot-schedule-time" label={intl.formatMessage({ id: "bots.scheduleTime", defaultMessage: "Run at" })}>
                 <Input id="bot-schedule-time" className="h-8 w-32 phone:w-36" type="time" required value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} />
               </FieldRow>
-              <FieldRow htmlFor="bot-schedule-repeat" label="Repeat within the day">
+              <FieldRow htmlFor="bot-schedule-repeat" label={intl.formatMessage({ id: "bots.schedule.repeatInDay", defaultMessage: "Repeat within the day" })}>
                 <Switch id="bot-schedule-repeat" checked={draft.intervalMinutes != null} onCheckedChange={repeat => setDraft({
                   ...draft, intervalMinutes: repeat ? 30 : undefined, endTime: repeat ? "23:59" : undefined,
                 })} />
               </FieldRow>
               {draft.intervalMinutes != null && <>
-                <FieldRow htmlFor="bot-schedule-every" label="Every">
+                <FieldRow htmlFor="bot-schedule-every" label={intl.formatMessage({ id: "cronjob.editor.every", defaultMessage: "Every" })}>
                   <span className="flex items-center gap-2 text-muted-foreground">
                     <Input id="bot-schedule-every" className="h-8 w-20 text-foreground" type="number" min={15} step={1} required
                       value={draft.intervalMinutes || ""} onChange={e => setDraft({ ...draft, intervalMinutes: Number(e.target.value) })} />
-                    min
+                    <FormattedMessage id="bots.schedule.minutes" defaultMessage="min" />
                   </span>
                 </FieldRow>
-                <FieldRow htmlFor="bot-schedule-until" label="Until">
+                <FieldRow htmlFor="bot-schedule-until" label={intl.formatMessage({ id: "bots.schedule.until", defaultMessage: "Until" })}>
                   <Input id="bot-schedule-until" className="h-8 w-32 phone:w-36" type="time" required value={draft.endTime ?? ""}
                     onChange={e => setDraft({ ...draft, endTime: e.target.value })} />
                 </FieldRow>
-                {draft.endTime && draft.endTime <= draft.time && <p role="alert" className="px-2.5 pb-1.5 text-xs text-destructive">End time must be later than start time.</p>}
+                {draft.endTime && draft.endTime <= draft.time && <p role="alert" className="px-2.5 pb-1.5 text-xs text-destructive"><FormattedMessage id="bots.schedule.endBeforeStart" defaultMessage="End time must be later than start time." /></p>}
               </>}
             </FieldPanel>
           </fieldset>

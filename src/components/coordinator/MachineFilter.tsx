@@ -1,7 +1,7 @@
 import { Monitor } from "lucide-react"
 import { useIntl } from "react-intl"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 
 type Machine = { nodeId: string; label: string; offline?: boolean; status?: string; syncedAt?: number }
@@ -18,6 +18,7 @@ export function MachineFilter({ machines, value, onChange, className }: {
   className?: string
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const all = intl.formatMessage({ id: "board.allMachines", defaultMessage: "All machines" })
   const selected = machines.find(m => m.nodeId === value)
   return (
@@ -37,7 +38,7 @@ export function MachineFilter({ machines, value, onChange, className }: {
                 <span className="text-xs text-muted-foreground">
                   {m.status}
                   {!!m.syncedAt && intl.formatMessage({ id: "schedule.lastSync", defaultMessage: " · Last updated {time}" },
-                    { time: formatRelativeTime(intl, m.syncedAt) })}
+                    { time: relativeTime(m.syncedAt) })}
                 </span>
               )}
             </span>

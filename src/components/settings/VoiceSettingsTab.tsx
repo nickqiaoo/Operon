@@ -89,7 +89,7 @@ export function VoiceSettingsTab({ onDirtyChange }: { onDirtyChange?: (dirty: bo
     } finally { setSaving(false) }
   }
   return <div className="@container space-y-5">
-    <SettingsSection title={<FormattedMessage id="voice.chat" defaultMessage="Voice chat" />}>
+    <SettingsSection>
       <SettingsRow
         title={<label htmlFor="voice-enabled"><FormattedMessage id="voice.enabled" defaultMessage="Show voice button in chat" /></label>}
         description={<FormattedMessage id="voice.enabledHint" defaultMessage="Replaces the send button while the message box is empty." />}

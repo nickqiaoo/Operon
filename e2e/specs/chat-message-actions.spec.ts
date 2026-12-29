@@ -13,7 +13,7 @@ test.describe('Desktop message actions', () => {
     await waitForStreamIdle(page)
 
     const reply = page.locator('[data-message-item-role="assistant"]').filter({ hasText: 'received: Check the second tab' })
-    await expect(reply.getByRole('button', { name: 'Send to Tab', exact: true })).toBeVisible()
+    await expect(reply.getByRole('button', { name: 'Send to tab', exact: true })).toBeVisible()
     await expect(reply.getByRole('button', { name: 'Copy', exact: true })).toBeVisible()
     await page.waitForTimeout(5_000)
     await expect(reply.getByRole('button', { name: /share/i })).toHaveCount(0)

@@ -301,7 +301,7 @@ export function WorkflowToolRenderer({ toolPart, messageId, partIndex, childPart
                 </TraceDescription>
               )}
               {isHostBuiltIn && (
-                <TraceDescription title="This agent's own workflow tool — it does not appear in Operon's Workflows panel.">
+                <TraceDescription title={intl.formatMessage({ id: 'editor.workflow.nativeTool', defaultMessage: 'This agent\'s own workflow tool — it does not appear in Operon\'s Workflows panel.' })}>
                   <FormattedMessage id="editor.workflow.hostBuiltIn" defaultMessage="agent's own" />
                 </TraceDescription>
               )}
@@ -348,18 +348,18 @@ export function WorkflowToolRenderer({ toolPart, messageId, partIndex, childPart
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 {argsSummary && (
                   <span>
-                    <span className="text-muted-foreground/60">args:</span> {argsSummary}
+                    <span className="text-muted-foreground">args:</span> {argsSummary}
                   </span>
                 )}
                 {rawInput.scriptPath && (
                   <span className="font-mono">
-                    <span className="font-sans text-muted-foreground/60">scriptPath:</span>{' '}
+                    <span className="font-sans text-muted-foreground">scriptPath:</span>{' '}
                     {rawInput.scriptPath}
                   </span>
                 )}
                 {rawInput.resumeFromRunId && (
                   <span className="font-mono">
-                    <span className="font-sans text-muted-foreground/60">resume:</span>{' '}
+                    <span className="font-sans text-muted-foreground">resume:</span>{' '}
                     {rawInput.resumeFromRunId}
                   </span>
                 )}
@@ -401,7 +401,7 @@ export function WorkflowToolRenderer({ toolPart, messageId, partIndex, childPart
               </CodeBlock>
             )}
             {(output?.taskId || output?.runId) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground/70">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs text-muted-foreground">
                 {output?.runId && <span>runId: {output.runId}</span>}
                 {output?.taskId && <span>taskId: {output.taskId}</span>}
                 {/* The panel auto-opens once per run and stays closed after the user

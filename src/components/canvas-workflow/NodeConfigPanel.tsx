@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { FormattedMessage, useIntl } from "react-intl"
 import type { Edge, Node } from "@xyflow/react"
 import type { CanvasWorkflowRun } from "@/types/canvas-workflow"
 import type { CanvasNode } from "./utils/canvasConversions"
@@ -112,7 +113,7 @@ export function NodeConfigPanel({ node, providers, workflowId, nodes, edges, las
         {/* Name */}
         <div className="space-y-1.5">
           <label className={labelClass}>
-            Name
+            <FormattedMessage id="project.form.name" defaultMessage="Name" />
           </label>
           <Input
             value={(data.name as string) || ""}
@@ -160,6 +161,7 @@ function InputNodeConfig({
   nodeData: CanvasInputNodeData
   onUpdate: (updates: Partial<CanvasInputNodeData>) => void
 }) {
+  const intl = useIntl()
   const [prompt, setPrompt] = useState(nodeData.prompt || "")
 
   useEffect(() => {
@@ -169,7 +171,7 @@ function InputNodeConfig({
   return (
     <div className="space-y-1.5">
       <label className={labelClass}>
-        Prompt
+        <FormattedMessage id="cronjob.editor.prompt" defaultMessage="Prompt" />
       </label>
       <Textarea
         value={prompt}
@@ -177,7 +179,7 @@ function InputNodeConfig({
           setPrompt(e.target.value)
           onUpdate({ prompt: e.target.value })
         }}
-        placeholder="Enter the initial prompt for this workflow..."
+        placeholder={intl.formatMessage({ id: "canvas.panel.initialPrompt", defaultMessage: "Enter the initial prompt for this workflow…" })}
         className={`${textareaClass} min-h-[120px]`}
       />
     </div>
@@ -278,6 +280,7 @@ function AISessionNodeConfig({
   parentProviderId?: string
   onUpdate: (updates: Partial<CanvasAISessionNodeData>) => void
 }) {
+  const intl = useIntl()
   const [prompt, setPrompt] = useState(nodeData.prompt || "")
 
   useEffect(() => {
@@ -289,15 +292,19 @@ function AISessionNodeConfig({
       {/* Session chain info */}
       <div className="rounded-lg bg-status-info/5 border border-status-info/10 px-3 py-2.5 space-y-1.5">
         <div className="text-[10px] uppercase font-bold tracking-wider text-status-info/60">
-          Continues Session
+          <FormattedMessage id="canvas.panel.continuesSession" defaultMessage="Continues session" />
         </div>
         <div className="flex items-center gap-1.5 text-xs text-status-info/80">
           <Link2 className="h-3 w-3" />
           <span className="font-medium">{parentName || nodeData.parentNodeId}</span>
         </div>
         {parentProviderId && (
-          <div className="text-[10px] text-muted-foreground/50">
-            Provider: {parentProviderId} (inherited)
+          <div className="text-[10px] text-muted-foreground">
+            <FormattedMessage
+              id="canvas.panel.inheritedProvider"
+              defaultMessage="Provider: {provider} (inherited)"
+              values={{ provider: parentProviderId }}
+            />
           </div>
         )}
       </div>
@@ -305,7 +312,7 @@ function AISessionNodeConfig({
       {/* Prompt */}
       <div className="space-y-1.5">
         <label className={labelClass}>
-          Prompt
+          <FormattedMessage id="cronjob.editor.prompt" defaultMessage="Prompt" />
         </label>
         <Textarea
           value={prompt}
@@ -313,11 +320,17 @@ function AISessionNodeConfig({
             setPrompt(e.target.value)
             onUpdate({ prompt: e.target.value })
           }}
-          placeholder='Enter the next message for this session... Use {{summary}} to reference output from node name "summary".'
+          placeholder={intl.formatMessage({
+            id: "canvas.panel.nextMessage",
+            defaultMessage: "Enter the next message for this session… Use '{{summary}}' to reference output from node name \"summary\".",
+          })}
           className={`${textareaClass} min-h-[120px]`}
         />
-        <p className="text-[10px] text-muted-foreground/50">
-          {'Variables: {{ summary }} = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: {{ review.passed }}.'}
+        <p className="text-[10px] text-muted-foreground">
+          <FormattedMessage
+            id="canvas.panel.variablesHint"
+            defaultMessage={'Variables: \'{{ summary }}\' = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: \'{{ review.passed }}\'.'}
+          />
         </p>
       </div>
     </div>
@@ -333,6 +346,7 @@ function AINodeConfig({
   providers: ProviderInfo[]
   onUpdate: (updates: Partial<CanvasAINodeData>) => void
 }) {
+  const intl = useIntl()
   const [userPrompt, setUserPrompt] = useState(nodeData.userPrompt || "")
   // Same cache entry the chat panels read for this provider.
   const modelsQuery = useProviderModels(nodeData.providerId || undefined)
@@ -355,14 +369,14 @@ function AINodeConfig({
       {/* Provider */}
       <div className="space-y-1.5">
         <label className={labelClass}>
-          Provider
+          <FormattedMessage id="settings.provider" defaultMessage="Provider" />
         </label>
         <Select
           value={nodeData.providerId || ""}
           onValueChange={handleProviderChange}
         >
           <SelectTrigger className={selectTriggerClass}>
-            <SelectValue placeholder="Select provider" />
+            <SelectValue placeholder={intl.formatMessage({ id: "settings.maintenance.provider.placeholder", defaultMessage: "Select provider" })} />
           </SelectTrigger>
           <SelectContent>
             {providers.map((p) => (
@@ -378,7 +392,7 @@ function AINodeConfig({
       {descriptor && descriptor.models.length > 0 && (
         <div className="space-y-1.5">
           <label className={labelClass}>
-            Model
+            <FormattedMessage id="settings.model" defaultMessage="Model" />
           </label>
           <Select
             value={nodeData.modelId || descriptor.currentModelId || ""}
@@ -386,7 +400,7 @@ function AINodeConfig({
             disabled={loading}
           >
             <SelectTrigger className={selectTriggerClass}>
-              <SelectValue placeholder="Select model" />
+              <SelectValue placeholder={intl.formatMessage({ id: "editor.model.selectTitle", defaultMessage: "Select model" })} />
             </SelectTrigger>
             <SelectContent>
               {descriptor.models.map((m) => (
@@ -403,7 +417,7 @@ function AINodeConfig({
       {descriptor && descriptor.modes.length > 0 && (
         <div className="space-y-1.5">
           <label className={labelClass}>
-            Mode
+            <FormattedMessage id="cronjob.editor.mode" defaultMessage="Mode" />
           </label>
           <Select
             value={nodeData.modeId || descriptor.currentModeId || ""}
@@ -411,7 +425,7 @@ function AINodeConfig({
             disabled={loading}
           >
             <SelectTrigger className={selectTriggerClass}>
-              <SelectValue placeholder="Select mode" />
+              <SelectValue placeholder={intl.formatMessage({ id: "cronjob.editor.modeSelect", defaultMessage: "Select mode" })} />
             </SelectTrigger>
             <SelectContent>
               {descriptor.modes.map((m) => (
@@ -427,7 +441,7 @@ function AINodeConfig({
       {/* User Prompt */}
       <div className="space-y-1.5">
         <label className={labelClass}>
-          User Prompt
+          <FormattedMessage id="canvas.panel.userPrompt" defaultMessage="User prompt" />
         </label>
         <Textarea
           value={userPrompt}
@@ -435,18 +449,27 @@ function AINodeConfig({
             setUserPrompt(e.target.value)
             onUpdate({ userPrompt: e.target.value })
           }}
-          placeholder='Enter the prompt template... Use {{summary}} to reference output from node name "summary".'
+          placeholder={intl.formatMessage({
+            id: "canvas.panel.promptTemplate",
+            defaultMessage: "Enter the prompt template… Use '{{summary}}' to reference output from node name \"summary\".",
+          })}
           className={`${textareaClass} min-h-[120px]`}
         />
-        <p className="text-[10px] text-muted-foreground/50">
-          {'Variables: {{ summary }} = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: {{ review.passed }}.'}
+        <p className="text-[10px] text-muted-foreground">
+          <FormattedMessage
+            id="canvas.panel.variablesHint"
+            defaultMessage={'Variables: \'{{ summary }}\' = output of the node named "summary" (any node that ran before this one). JSON outputs are objects: \'{{ review.passed }}\'.'}
+          />
         </p>
       </div>
 
       {/* Structured output */}
       <Field
-        label="Structured output (JSON Schema, optional)"
-        hint="When set, the reply must be JSON matching this schema; invalid replies get a correction round. Downstream nodes then read fields directly: {{ review.passed }}."
+        label={intl.formatMessage({ id: "canvas.panel.structuredOutput", defaultMessage: "Structured output (JSON Schema, optional)" })}
+        hint={intl.formatMessage({
+          id: "canvas.panel.structuredOutputHint",
+          defaultMessage: "When set, the reply must be JSON matching this schema; invalid replies get a correction round. Downstream nodes then read fields directly: '{{ review.passed }}'.",
+        })}
       >
         <TextAreaField
           value={nodeData.outputSchema || ""}
@@ -457,7 +480,10 @@ function AINodeConfig({
         />
       </Field>
       {nodeData.outputSchema && (
-        <Field label="Correction rounds" hint="Default 2.">
+        <Field
+          label={intl.formatMessage({ id: "canvas.panel.correctionRounds", defaultMessage: "Correction rounds" })}
+          hint={intl.formatMessage({ id: "canvas.panel.default2", defaultMessage: "Default 2." })}
+        >
           <NumberField value={nodeData.maxRetries} onChange={(maxRetries) => onUpdate({ maxRetries })} placeholder="2" />
         </Field>
       )}

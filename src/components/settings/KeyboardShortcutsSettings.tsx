@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { Pencil, Plus, RotateCcw, Trash2 } from "lucide-react"
+import { Plus, RotateCcw, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/lib/shortcuts/commands"
 import { commandsBoundTo, useShortcutsStore } from "@/stores/shortcuts-store"
 import { SearchInput } from "@/components/ui/search-input"
+import { EmptyState } from "@/components/ui/empty-state"
 
 const SECTION_LABEL: Record<ShortcutSection, React.ReactNode> = {
   navigation: <FormattedMessage id="settings.shortcuts.section.navigation" defaultMessage="Navigation" />,
@@ -36,6 +37,7 @@ interface Recording {
  * A rendering of the command table: one row per command, each showing its
  * current bindings as editable chips. A command can hold several bindings (a
  * "+" adds one), which is why the chips are a list rather than a single value.
+ * Clicking a chip records it anew.
  */
 export function KeyboardShortcutsSettings() {
   const intl = useIntl()
@@ -100,6 +102,8 @@ export function KeyboardShortcutsSettings() {
     return () => window.removeEventListener("keydown", handler, true)
   }, [recording, setKeys])
 
+  const addLabel = intl.formatMessage({ id: "settings.shortcuts.addShortcut", defaultMessage: "Add shortcut" })
+
   return (
     <div className="space-y-8">
       <div className="flex items-center gap-2">
@@ -136,7 +140,7 @@ export function KeyboardShortcutsSettings() {
                 <div
                   key={command.id}
                   data-testid={`shortcut-row-${command.id}`}
-                  className="flex items-start gap-4 py-3 first:pt-0 last:pb-0"
+                  className="flex items-center gap-4 py-2.5 first:pt-0 last:pb-0"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="text-sm">{intl.formatMessage(command.title)}</div>
@@ -145,9 +149,9 @@ export function KeyboardShortcutsSettings() {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-1">
+                  <div className="flex max-w-[60%] shrink-0 flex-wrap items-center justify-end gap-1">
                     {keys.length === 0 && recording?.commandId !== command.id && (
-                      <span className="text-xs text-muted-foreground/70">
+                      <span className="text-xs text-muted-foreground">
                         <FormattedMessage
                           id="settings.shortcuts.unassigned"
                           defaultMessage="Unassigned"
@@ -155,7 +159,7 @@ export function KeyboardShortcutsSettings() {
                       </span>
                     )}
                     {keys.map((key) => (
-                      <BindingRow
+                      <Binding
                         key={key}
                         label={formatAccelerator(key)}
                         conflicts={commandsBoundTo(key, command.id).length > 0}
@@ -171,19 +175,17 @@ export function KeyboardShortcutsSettings() {
                       />
                     ))}
                     {recording?.commandId === command.id && recording.replacing == null && (
-                      <BindingRow label={null} recording onEdit={() => {}} />
+                      <Binding label={null} recording onEdit={() => {}} />
                     )}
                     <Button
-                      size="sm"
+                      size="icon-sm"
                       variant="ghost"
-                      className="h-6 gap-1 px-1.5 text-[11px] text-muted-foreground"
+                      className="size-7 text-muted-foreground"
+                      title={addLabel}
+                      aria-label={`${addLabel}: ${intl.formatMessage(command.title)}`}
                       onClick={() => setRecording({ commandId: command.id })}
                     >
-                      <Plus className="h-3 w-3" />
-                      <FormattedMessage
-                        id="settings.shortcuts.addBinding"
-                        defaultMessage="Add"
-                      />
+                      <Plus className="size-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -194,12 +196,10 @@ export function KeyboardShortcutsSettings() {
       ))}
 
       {sections.length === 0 && (
-        <div className="py-8 text-center text-xs text-muted-foreground">
-          <FormattedMessage
+        <EmptyState title={<FormattedMessage
             id="settings.shortcuts.noMatches"
             defaultMessage="No shortcuts match that search."
-          />
-        </div>
+          />} />
       )}
 
       <p className="text-xs text-muted-foreground">
@@ -212,7 +212,7 @@ export function KeyboardShortcutsSettings() {
   )
 }
 
-interface BindingRowProps {
+interface BindingProps {
   /** null while recording a brand-new binding. */
   label: string | null
   recording?: boolean
@@ -221,18 +221,24 @@ interface BindingRowProps {
   onRemove?: () => void
 }
 
-function BindingRow({ label, recording, conflicts, onEdit, onRemove }: BindingRowProps) {
+function Binding({ label, recording, conflicts, onEdit, onRemove }: BindingProps) {
+  const intl = useIntl()
   return (
-    <div className="flex items-center gap-1">
-      <kbd
-        className={cn(
-          "rounded-md px-1.5 py-0.5 font-sans text-[11px] leading-4",
-          recording
-            ? "bg-status-info/10 text-status-info"
-            : conflicts
-              ? "bg-status-warn/10 text-status-warn"
-              : "bg-muted text-muted-foreground"
-        )}
+    <span
+      className={cn(
+        "inline-flex h-7 items-center rounded-md text-xs",
+        recording
+          ? "bg-status-info/10 text-status-info"
+          : conflicts
+            ? "bg-status-warn/10 text-status-warn"
+            : "bg-muted text-foreground/80"
+      )}
+    >
+      <button
+        type="button"
+        onClick={onEdit}
+        title={intl.formatMessage({ id: "settings.shortcuts.edit", defaultMessage: "Change shortcut" })}
+        className="h-full rounded-md px-2 transition-colors hover:text-foreground"
       >
         {recording ? (
           <FormattedMessage
@@ -240,27 +246,19 @@ function BindingRow({ label, recording, conflicts, onEdit, onRemove }: BindingRo
             defaultMessage="Press a shortcut…"
           />
         ) : (
-          label
+          <kbd className="font-sans">{label}</kbd>
         )}
-      </kbd>
-      <button
-        type="button"
-        onClick={onEdit}
-        aria-label="Edit shortcut"
-        className="flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent-hover hover:text-foreground"
-      >
-        <Pencil className="h-3 w-3" />
       </button>
-      {onRemove != null && (
+      {onRemove != null && !recording && (
         <button
           type="button"
           onClick={onRemove}
-          aria-label="Remove shortcut"
-          className="flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent-hover hover:text-destructive"
+          aria-label={intl.formatMessage({ id: "settings.shortcuts.remove", defaultMessage: "Remove shortcut {keys}" }, { keys: label })}
+          className="mr-0.5 -ml-1 flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
         >
-          <Trash2 className="h-3 w-3" />
+          <X className="size-3" />
         </button>
       )}
-    </div>
+    </span>
   )
 }

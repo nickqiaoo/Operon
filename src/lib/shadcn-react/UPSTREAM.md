@@ -77,6 +77,12 @@ gh api "repos/shadcn-ui/ui/contents/packages/react/src/message-scroller/<file>?r
    `restoreReadingAnchor`, `getReadingPoint`, `handleScrollEnd`)
 7. **`stopFollowing()`** on `useMessageScroller()`: leave following as a gesture
    would, without moving the viewport.
+8. **Only a row that arrives at the end is a new turn.** Upstream took any anchor
+   past the previous row count, or any it had not scrolled to yet, as new. The
+   anchor a transcript opened with was never marked, and older history can replace
+   rows (background rounds folding into a summary), so loading it moved a reader at
+   the end up to the last prompt or notice. An anchor now has to be a row not seen
+   before, with no earlier row below it. (`knownItemsRef`, `isArrivedItem`)
 
 Upstream test changed: `message-scroller.browser.test.tsx` "drains a released
 spacer..." now releases with an upward wheel (a downward one at the anchored max

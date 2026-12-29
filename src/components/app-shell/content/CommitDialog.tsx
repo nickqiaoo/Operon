@@ -184,7 +184,7 @@ export function CommitDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
+      <DialogContent aria-describedby={undefined} className="gap-0 overflow-hidden p-0 sm:max-w-md">
         <div className="space-y-4 p-5 pb-4">
           <DialogHeader>
             <DialogTitle>
@@ -312,7 +312,7 @@ export function CommitDialog({
                 />
               </div>
               {nothingToDo && (
-                <p className="ml-1 text-[11px] text-muted-foreground/80">
+                <p className="ml-1 text-[11px] text-muted-foreground">
                   <FormattedMessage
                     id="commit.nothingToDo"
                     defaultMessage="Nothing to commit or push — the branch is clean and up to date."
@@ -320,7 +320,7 @@ export function CommitDialog({
                 </p>
               )}
               {nextStep === "commit-and-push" && (
-                <p className="ml-1 text-[11px] text-muted-foreground/80">
+                <p className="ml-1 text-[11px] text-muted-foreground">
                   <FormattedMessage
                     id="push.commitAndPushHint"
                     defaultMessage="Stages all changes and auto-generates the commit message when empty."
@@ -455,7 +455,7 @@ function BranchTarget({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
+        <DropdownMenuLabel className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
           <FormattedMessage id="commit.commitTo" defaultMessage="Commit to" />
         </DropdownMenuLabel>
         <DropdownMenuItem className="gap-2" onSelect={() => onNewBranchChange(null)}>

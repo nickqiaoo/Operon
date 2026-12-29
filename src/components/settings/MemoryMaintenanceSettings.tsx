@@ -32,6 +32,8 @@ import { useProviders } from "@/lib/provider-queries"
 import { settingsKeys, useMemoryMaintenanceConfig, useMemoryMaintenanceRuns } from "@/lib/settings-queries"
 import { SettingsRow, SettingsSection } from "./SettingsSection"
 import { formatDateTime, formatDuration } from "@/lib/format"
+import { EmptyState } from "@/components/ui/empty-state"
+import { IconButton } from "@/components/ui/icon-button"
 
 const NO_PROVIDERS: { id: string; label: string; available: boolean }[] = []
 const NO_RUNS: MemoryMaintenanceRun[] = []
@@ -139,7 +141,7 @@ export function MemoryMaintenanceSettings() {
     (loadError
       ? loadError instanceof Error
         ? loadError.message
-        : intl.formatMessage({ id: "settings.maintenance.failedLoad", defaultMessage: "Failed to load settings" })
+        : intl.formatMessage({ id: "settings.maintenance.failedLoad", defaultMessage: "Failed to load" })
       : null)
 
   const updateConfig = async (updates: Partial<Omit<MemoryMaintenanceConfig, "updatedAt">>) => {
@@ -183,7 +185,7 @@ export function MemoryMaintenanceSettings() {
   return (
     <div className="space-y-4">
       <SettingsSection
-        title={<FormattedMessage id="settings.maintenance.title" defaultMessage="Memory Maintenance" />}
+        title={<FormattedMessage id="settings.maintenance.title" defaultMessage="Memory maintenance" />}
         description={
           <FormattedMessage
             id="settings.maintenance.desc"
@@ -201,7 +203,7 @@ export function MemoryMaintenanceSettings() {
       <div>
         <Row
           title={intl.formatMessage({ id: "settings.maintenance.enabled.title", defaultMessage: "Enabled" })}
-          hint={intl.formatMessage({ id: "settings.maintenance.enabled.hint", defaultMessage: "Run the daily maintenance job." })}
+          hint={intl.formatMessage({ id: "settings.maintenance.enabled.hint", defaultMessage: "Tidy up memory once a day." })}
         >
           <Switch
             checked={config.enabled}
@@ -278,7 +280,7 @@ export function MemoryMaintenanceSettings() {
               </Button>
             </ModelSelectorTrigger>
             <ModelSelectorContent>
-              <ModelSelectorInput placeholder={intl.formatMessage({ id: "settings.maintenance.model.searchPlaceholder", defaultMessage: "Search models..." })} />
+              <ModelSelectorInput placeholder={intl.formatMessage({ id: "settings.maintenance.model.searchPlaceholder", defaultMessage: "Search models…" })} />
               <ModelSelectorList>
                 <ModelSelectorGroup heading={intl.formatMessage({ id: "settings.maintenance.model.defaults", defaultMessage: "Defaults" })}>
                   <ModelSelectorItem
@@ -381,9 +383,7 @@ export function MemoryMaintenanceSettings() {
         title={<FormattedMessage id="settings.maintenance.recentRuns" defaultMessage="Recent runs" />}
       >
         {runsQuery.isPending ? <Loading /> : runsQuery.isLoadingError ? <LoadFailed retry={reloadRuns} /> : runs.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-            <FormattedMessage id="settings.maintenance.noRuns" defaultMessage='No runs yet. Click "Run now" to trigger one manually.' />
-          </div>
+          <EmptyState title={<FormattedMessage id="settings.maintenance.noRuns" defaultMessage='No runs yet. Click "Run now" to trigger one manually.' />} />
         ) : (
           <div className="overflow-hidden">
             <table className="w-full text-xs">
@@ -416,16 +416,25 @@ export function MemoryMaintenanceSettings() {
                   const log = logs[r.id]
                   return (
                     <Fragment key={r.id}>
+                      {/* design-ok X1: the button inside takes the keyboard */}
                       <tr
                         onClick={() => void toggleRunLog(r.id)}
                         className="border-t border-border/40 hover:bg-row-hover transition-colors cursor-pointer"
                       >
-                        <td className="pl-3 pr-0 py-2 text-muted-foreground">
-                          {expanded ? (
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          )}
+                        <td className="pl-3 pr-0 py-2">
+                          {/* The row takes a click anywhere; this is how the keyboard gets to it. */}
+                          <IconButton
+                            label={expanded
+                              ? intl.formatMessage({ id: "settings.maintenance.hideLog", defaultMessage: "Hide log" })
+                              : intl.formatMessage({ id: "settings.maintenance.showLog", defaultMessage: "Show log" })}
+                            aria-expanded={expanded}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              void toggleRunLog(r.id)
+                            }}
+                          >
+                            {expanded ? <ChevronDown /> : <ChevronRight />}
+                          </IconButton>
                         </td>
                         <td className="px-3 py-2 text-muted-foreground">{formatDateTime(r.startedAt)}</td>
                         <td className={`px-3 py-2 font-medium ${statusColor(r.status)}`}>{r.status}</td>

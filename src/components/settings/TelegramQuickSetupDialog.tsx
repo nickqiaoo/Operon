@@ -142,6 +142,7 @@ export function TelegramQuickSetupDialog({
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent
+        aria-describedby={undefined}
         className="max-h-[85vh] max-w-lg overflow-hidden flex flex-col"
         showCloseButton={false}
       >
@@ -149,10 +150,10 @@ export function TelegramQuickSetupDialog({
           <div>
             <DialogTitle className="flex items-center gap-2">
               <MessagingIcon source="telegram" className="size-5" />
-              <FormattedMessage id="settings.telegram.title" defaultMessage="Telegram Quick Setup" />
+              <FormattedMessage id="settings.telegram.title" defaultMessage="Telegram quick setup" />
               <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>· {agent.name}</span>
             </DialogTitle>
-            <p className="text-xs text-muted-foreground/70 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               <FormattedMessage id="settings.telegram.subtitle" defaultMessage="Create a bot in BotFather, paste the token — we configure the rest." />
             </p>
           </div>
@@ -248,7 +249,7 @@ function Stepper({ step }: { step: Step }) {
             <div
               className={
                 "flex items-center justify-center h-5 w-5 rounded-full text-[10px] font-semibold transition-colors " +
-                (reached ? "bg-tint/20 text-tint" : "bg-muted/30 text-muted-foreground/60")
+                (reached ? "bg-tint/20 text-tint" : "bg-muted/30 text-muted-foreground")
               }
             >
               {i + 1}
@@ -256,7 +257,7 @@ function Stepper({ step }: { step: Step }) {
             <span
               className={
                 "text-[11px] uppercase tracking-wider truncate " +
-                (reached ? "text-foreground/80" : "text-muted-foreground/50")
+                (reached ? "text-foreground/80" : "text-muted-foreground")
               }
             >
               {s.label}
@@ -306,7 +307,7 @@ function TokenStep({
       </div>
 
       <Field
-        label={intl.formatMessage({ id: "settings.telegram.token.label", defaultMessage: "Bot Token" })}
+        label={intl.formatMessage({ id: "settings.telegram.token.label", defaultMessage: "Bot token" })}
         hint={intl.formatMessage({ id: "settings.telegram.token.hint", defaultMessage: "Format: 1234567890:ABCdefGHIjklMNOpqrSTUvwxYZ" })}
       >
         <div className="relative">
@@ -361,7 +362,7 @@ function ConfigureStep({
       </div>
 
       <Field
-        label={intl.formatMessage({ id: "settings.telegram.configure.displayName", defaultMessage: "Display Name" })}
+        label={intl.formatMessage({ id: "settings.telegram.configure.displayName", defaultMessage: "Display name" })}
         hint={intl.formatMessage({ id: "settings.telegram.configure.displayNameHint", defaultMessage: "Shown in IM and prompts. Pre-filled from the bot's BotFather name — change if you want." })}
       >
         <Input
@@ -397,8 +398,18 @@ function DoneStep({
 }) {
   return (
     <div className="space-y-3 text-sm">
-      <p>{displayName} is ready for pairing. Close this dialog and get a pairing code.</p>
-      {info.username && <Button variant="outline" onClick={() => openExternalUrl("https://t.me/" + info.username)}>Message @{info.username}</Button>}
+      <p>
+        <FormattedMessage
+          id="settings.telegram.readyForPairing"
+          defaultMessage="{name} is ready for pairing. Close this dialog and get a pairing code."
+          values={{ name: displayName }}
+        />
+      </p>
+      {info.username && (
+        <Button variant="outline" onClick={() => openExternalUrl("https://t.me/" + info.username)}>
+          <FormattedMessage id="settings.telegram.messageBot" defaultMessage="Message @{username}" values={{ username: info.username }} />
+        </Button>
+      )}
       {warning && <p className="text-xs text-status-warn">{warning}</p>}
     </div>
   )

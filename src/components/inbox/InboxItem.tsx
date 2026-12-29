@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 import { useInboxStore } from "@/stores/inbox-store"
 import { InboxApprovals } from "./InboxApprovals"
 import { localizeNotification } from "./localize-notification"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 
 const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   chat_complete: MessageSquare,
@@ -93,6 +93,7 @@ interface FocusInboxRowProps {
 export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
   const markRead = useInboxStore((s) => s.markRead)
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const { notification } = entry
   const title = activeEntryTitle(entry, intl)
   // What the notice says, else where the conversation is.
@@ -132,7 +133,7 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
             {title}
           </div>
           {body && (
-            <div className="mt-0.5 truncate text-xs text-muted-foreground/80">
+            <div className="mt-0.5 truncate text-xs text-muted-foreground">
               {body}
             </div>
           )}
@@ -141,8 +142,8 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
         {/* Time, replaced by a dismiss button on hover. */}
         <div className="relative mt-0.5 w-10 shrink-0 text-right">
           {entry.at > 0 && (
-            <span className={cn("text-[11px] tabular-nums text-muted-foreground/60", dismissible && "group-hover:invisible")}>
-              {formatRelativeTime(intl, entry.at, { compact: true })}
+            <span className={cn("text-[11px] tabular-nums text-muted-foreground", dismissible && "group-hover:invisible")}>
+              {relativeTime(entry.at, { compact: true })}
             </span>
           )}
           {dismissible && (
@@ -153,7 +154,7 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
                 e.stopPropagation()
                 void markRead(entryNotificationIds(entry))
               }}
-              className="invisible absolute right-0 top-0 rounded-md p-0.5 text-muted-foreground/60 hover:bg-accent-hover hover:text-foreground group-hover:visible"
+              className="invisible absolute right-0 top-0 rounded-md p-0.5 text-muted-foreground hover:bg-accent-hover hover:text-foreground group-hover:visible"
             >
               <X className="size-3.5" />
             </button>

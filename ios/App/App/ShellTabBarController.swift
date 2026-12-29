@@ -90,6 +90,7 @@ final class ShellRootController: UIViewController {
         chrome.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         chrome.view.backgroundColor = .clear
         chromeHost.addSubview(chrome.view)
+        chrome.addFloatingControls(to: chromeHost)
         view.addSubview(chromeHost)
         chrome.didMove(toParent: self)
 
@@ -152,9 +153,10 @@ final class PassthroughHostView: UIView {
         guard let hit = super.hitTest(point, with: event) else { return nil }
         var candidate: UIView? = hit
         while let current = candidate {
-            // Tab bar: the whole floating platter. Navigation bar: only its
-            // buttons (the transparent middle must not swallow the page).
-            if current is UITabBar || current is UIControl { return hit }
+            // Tab bar: the whole floating platter. Navigation bar & floating
+            // controls: interactive controls and captioned glass capsules (the
+            // empty space beside them must still pass through to the web view).
+            if current is UITabBar || current is UIControl || current.tag == ShellChromeController.footerCapsuleTag { return hit }
             candidate = current.superview
         }
         return nil
@@ -185,7 +187,7 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
     /// For the bars that float over the page (`back`, `assistant`) the page
     /// pads its content by this itself, since the safe area does not grow.
     var onTopBarHeightChanged: ((CGFloat) -> Void)?
-    private var reportedBarHeight: CGFloat = 0
+    private(set) var reportedBarHeight: CGFloat = 0
     /// Space the tab bar takes from the bottom (0 while hidden).
     var onTabBarInsetChanged: ((CGFloat) -> Void)? {
         get { tabsController.onTabBarInsetChanged }
@@ -219,6 +221,34 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             top: 0, leading: Self.barSideInset, bottom: 0, trailing: Self.barSideInset)
     }
 
+    /// Puts the switch and the footer over the bars. In the host rather than in this
+    /// controller's own view: UIKit lays that one out itself, with the tabs' full-screen
+    /// page above whatever is added when it loads, and the bar is not in it yet by then.
+    func addFloatingControls(to host: UIView) {
+        host.addSubview(segmentsHost)
+        host.addSubview(footerHost)
+        let safeArea = host.safeAreaLayoutGuide
+        let top = segmentsHost.topAnchor.constraint(equalTo: host.topAnchor)
+        segmentsTop = top
+        NSLayoutConstraint.activate([
+            top,
+            segmentsHost.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            segmentsHost.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: 16),
+            segmentsHost.trailingAnchor.constraint(lessThanOrEqualTo: safeArea.trailingAnchor, constant: -16),
+
+            footerHost.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor, constant: -8),
+            footerHost.centerXAnchor.constraint(equalTo: host.centerXAnchor),
+            footerHost.leadingAnchor.constraint(greaterThanOrEqualTo: safeArea.leadingAnchor, constant: 16),
+            footerHost.trailingAnchor.constraint(lessThanOrEqualTo: safeArea.trailingAnchor, constant: -16),
+        ])
+    }
+
+    /// Follows the navigation bar, whose height is the system's.
+    private var segmentsTop: NSLayoutConstraint?
+
+    /// Tag identifying a captioned Liquid Glass footer capsule for hit testing.
+    static let footerCapsuleTag = 0x464F4F54
+
     /// The floating tab bar's distance from the screen's sides.
     private static let barSideInset: CGFloat = 21
 
@@ -235,6 +265,7 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             onTopBarInsetChanged?(top)
         }
         updateSearchWidth(in: tabsController.navigationItem)
+        segmentsTop?.constant = navigationBar.frame.maxY + 6
         let barHeight = navigationBar.frame.height
         if !isNavigationBarHidden, barHeight > 0, barHeight != reportedBarHeight {
             reportedBarHeight = barHeight
@@ -276,12 +307,35 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
         }
         struct Menu { let symbol: String; let label: String; let nodes: [MenuNode] }
         struct Action { let id: String; let symbol: String; let label: String }
+        struct Segment: Equatable {
+            let id: String
+            let title: String
+            /// Lines added and removed, as they read after the title ("+64").
+            var added: String?
+            var removed: String?
+        }
+        struct Segments: Equatable { let items: [Segment]; let selected: String }
+        struct FooterAction: Equatable {
+            let id: String
+            let label: String
+            let symbol: String?
+            let badge: String?
+            let muted: Bool
+        }
+        struct Footer: Equatable {
+            let caption: String?
+            let actions: [FooterAction]
+        }
         let leading: Leading
         let menu: Menu?
         let actions: [Action]
         var back = false
         /// The inbox bell; only the Chats tab keeps it.
         var bell = true
+        /// Floating segmented switch below the navigation bar (e.g. Overview / Changes).
+        var accessorySegments: Segments?
+        /// Floating bottom Liquid Glass action bar (e.g. Merge / Submit review, or Diff next file).
+        var footer: Footer?
     }
 
     /// The leading project › workspace switcher: left-aligned, as wide as its text.
@@ -367,6 +421,247 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
         return control
     }()
     private var segmentIds: [String] = []
+
+    /// Native Liquid Glass segmented switch floating below the navigation bar.
+    private lazy var floatingSegments: UISegmentedControl = {
+        let control = UISegmentedControl()
+        control.apportionsSegmentWidthsByContent = true
+        control.addAction(UIAction { [weak self, weak control] _ in
+            guard let self, let control, control.selectedSegmentIndex >= 0,
+                  control.selectedSegmentIndex < self.floatingSegmentIds.count else { return }
+            self.onTopBarAction?("segment:\(self.floatingSegmentIds[control.selectedSegmentIndex])")
+        }, for: .valueChanged)
+        return control
+    }()
+    private var floatingSegmentIds: [String] = []
+
+    /// The control on its glass.
+    private lazy var segmentsHost: UIView = {
+        let glass = Self.glassCapsule(height: 36)
+        Self.fill(glass.contentView, with: floatingSegments)
+        let host = Self.frosted(glass, height: 36)
+        host.isHidden = true
+        return host
+    }()
+
+    private static func fill(_ host: UIView, with view: UIView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: host.topAnchor),
+            view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+        ])
+    }
+
+    private static func glassCapsule(height: CGFloat) -> UIVisualEffectView {
+        let effect: UIVisualEffect
+        if #available(iOS 26.0, *) {
+            let glass = UIGlassEffect(style: .regular)
+            glass.isInteractive = true
+            effect = glass
+        } else {
+            effect = UIBlurEffect(style: .systemMaterial)
+        }
+        let capsule = UIVisualEffectView(effect: effect)
+        capsule.layer.cornerRadius = height / 2
+        capsule.layer.cornerCurve = .continuous
+        capsule.clipsToBounds = true
+        return capsule
+    }
+
+    /// Glass this small hardly blurs, and a line of the page passing right under a label
+    /// ran into it. A scroll edge effect fades the page along the whole edge of the screen;
+    /// this blurs it in the control's own shape and nowhere else, so that around it the
+    /// page stays clear to the very bottom.
+    private static func frosted(_ control: UIView, height: CGFloat) -> UIView {
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        blur.layer.cornerRadius = height / 2
+        blur.layer.cornerCurve = .continuous
+        blur.clipsToBounds = true
+        let host = UIView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        host.heightAnchor.constraint(equalToConstant: height).isActive = true
+        fill(host, with: blur)
+        fill(host, with: control)
+        return host
+    }
+
+    /// Native Liquid Glass footer bar floating above the bottom safe area.
+    private lazy var footerHost: UIView = {
+        let host = UIView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        host.backgroundColor = .clear
+        host.isHidden = true
+        return host
+    }()
+    private var currentFooter: HeaderSpec.Footer?
+
+    private func applyAccessorySegments(_ segments: HeaderSpec.Segments?, visible: Bool) {
+        guard visible, let segments, !segments.items.isEmpty else {
+            segmentsHost.isHidden = true
+            return
+        }
+        if floatingSegments.numberOfSegments != segments.items.count {
+            floatingSegments.removeAllSegments()
+            for index in segments.items.indices { floatingSegments.insertSegment(withTitle: nil, at: index, animated: false) }
+            drawnSegments = []
+        }
+        floatingSegmentIds = segments.items.map(\.id)
+        drawSegments(segments.items)
+        let targetIndex = floatingSegmentIds.firstIndex(of: segments.selected) ?? UISegmentedControl.noSegment
+        if floatingSegments.selectedSegmentIndex != targetIndex {
+            floatingSegments.selectedSegmentIndex = targetIndex
+        }
+        segmentsHost.isHidden = false
+    }
+
+    private var drawnSegments: [HeaderSpec.Segment] = []
+
+    private func drawSegments(_ items: [HeaderSpec.Segment], redraw: Bool = false) {
+        guard redraw || items != drawnSegments else { return }
+        drawnSegments = items
+        for (index, item) in items.enumerated() {
+            if item.added == nil, item.removed == nil { floatingSegments.setTitle(item.title, forSegmentAt: index) }
+            else { floatingSegments.setImage(segmentImage(item), forSegmentAt: index) }
+        }
+    }
+
+    /// A segment's title takes one color, so one with line counts is a picture of its text.
+    private func segmentImage(_ item: HeaderSpec.Segment) -> UIImage {
+        let dark = traitCollection.userInterfaceStyle == .dark
+        // `--color-diff-add` and `--color-diff-remove`.
+        let green = dark ? UIColor(red: 0.290, green: 0.871, blue: 0.502, alpha: 1) : UIColor(red: 0.082, green: 0.502, blue: 0.239, alpha: 1)
+        let red = dark ? UIColor(red: 0.973, green: 0.443, blue: 0.443, alpha: 1) : UIColor(red: 0.773, green: 0.188, blue: 0.188, alpha: 1)
+        let text = NSMutableAttributedString()
+        for (part, color) in [(item.title, UIColor.label.resolvedColor(with: traitCollection)), (item.added, green), (item.removed, red)] {
+            guard let part else { continue }
+            text.append(NSAttributedString(string: text.length == 0 ? part : " \(part)", attributes: [
+                .font: UIFont.monospacedDigitSystemFont(ofSize: 14, weight: .medium), .foregroundColor: color,
+            ]))
+        }
+        let size = text.size()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: ceil(size.width), height: ceil(size.height)))
+            .image { _ in text.draw(at: .zero) }.withRenderingMode(.alwaysOriginal)
+        image.accessibilityLabel = text.string
+        return image
+    }
+
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.userInterfaceStyle != traitCollection.userInterfaceStyle { drawSegments(drawnSegments, redraw: true) }
+    }
+
+    private func applyFooter(_ footer: HeaderSpec.Footer?, visible: Bool) {
+        guard visible, let footer, !footer.actions.isEmpty else {
+            footerHost.isHidden = true
+            return
+        }
+        if currentFooter != footer {
+            currentFooter = footer
+            for subview in footerHost.subviews { subview.removeFromSuperview() }
+            Self.fill(footerHost, with: buildFooterView(footer))
+        }
+        footerHost.isHidden = false
+    }
+
+    private func buildFooterView(_ footer: HeaderSpec.Footer) -> UIView {
+        if let caption = footer.caption, !caption.isEmpty {
+            let capsule = Self.glassCapsule(height: 48)
+            capsule.tag = Self.footerCapsuleTag
+
+            let row = UIStackView()
+            row.translatesAutoresizingMaskIntoConstraints = false
+            row.axis = .horizontal
+            row.alignment = .center
+            row.spacing = 10
+
+            let label = UILabel()
+            label.text = caption
+            label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+            label.textColor = .secondaryLabel
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            row.addArrangedSubview(label)
+
+            for action in footer.actions {
+                row.addArrangedSubview(makeCaptionedFooterButton(action))
+            }
+
+            capsule.contentView.addSubview(row)
+            NSLayoutConstraint.activate([
+                row.leadingAnchor.constraint(equalTo: capsule.contentView.leadingAnchor, constant: 16),
+                row.trailingAnchor.constraint(equalTo: capsule.contentView.trailingAnchor, constant: -6),
+                row.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: 6),
+                row.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -6),
+            ])
+            return Self.frosted(capsule, height: 48)
+        }
+
+        let row = UIStackView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 10
+        let lone = footer.actions.count == 1
+        for action in footer.actions {
+            row.addArrangedSubview(Self.frosted(makeGlassFooterButton(action, wide: lone), height: 46))
+        }
+
+        return row
+    }
+
+    private func makeGlassFooterButton(_ action: HeaderSpec.FooterAction, wide: Bool) -> UIButton {
+        var config: UIButton.Configuration
+        if #available(iOS 26.0, *) {
+            config = .glass()
+        } else {
+            config = .bordered()
+        }
+        config.cornerStyle = .capsule
+        let color: UIColor = action.muted ? .secondaryLabel : .label
+        config.baseForegroundColor = color
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20)
+        config.imagePadding = 7
+        if let symbol = action.symbol {
+            // Glass takes the title's color from the configuration, but not the image's.
+            config.image = (UIImage(named: symbol) ?? UIImage(systemName: symbol))?.withTintColor(color, renderingMode: .alwaysOriginal)
+        }
+        var title = AttributedString(action.label)
+        title.font = .systemFont(ofSize: 15, weight: .medium)
+        if let badge = action.badge, !badge.isEmpty {
+            var sep = AttributedString("  \(badge)")
+            sep.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+            sep.foregroundColor = .secondaryLabel
+            title += sep
+        }
+        config.attributedTitle = title
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            self?.onTopBarAction?("footer:\(action.id)")
+        })
+        button.accessibilityLabel = action.label
+        if wide {
+            button.widthAnchor.constraint(greaterThanOrEqualToConstant: 156).isActive = true
+        }
+        return button
+    }
+
+    private func makeCaptionedFooterButton(_ action: HeaderSpec.FooterAction) -> UIButton {
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .capsule
+        config.baseBackgroundColor = .tertiarySystemFill
+        config.baseForegroundColor = action.muted ? .secondaryLabel : .label
+        config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
+        var title = AttributedString(action.label)
+        title.font = .systemFont(ofSize: 14, weight: .medium)
+        config.attributedTitle = title
+        let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+            self?.onTopBarAction?("footer:\(action.id)")
+        })
+        button.accessibilityLabel = action.label
+        button.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        return button
+    }
 
     /// A bar button for one of the page's actions: an SF Symbol, falling back
     /// to a plain circle should the web page name one this iOS lacks.
@@ -622,12 +917,17 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
         }
         switch mode {
         case .hidden:
-            break
+            applyAccessorySegments(nil, visible: false)
+            applyFooter(nil, visible: false)
         case .header:
             if let header {
                 applyHeader(header, unread: unread, to: item)
             }
+            applyAccessorySegments(header?.accessorySegments, visible: interactive)
+            applyFooter(header?.footer, visible: interactive)
         case .context:
+            applyAccessorySegments(nil, visible: false)
+            applyFooter(nil, visible: false)
             var config = titleButton.configuration ?? .plain()
             let text = subtitle.map { "\(title) › \($0)" } ?? title
             var attributed = AttributedString(text)
@@ -644,6 +944,8 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             bell.accessibilityLabel = "Inbox"
             item.rightBarButtonItem = bell
         case .assistant:
+            applyAccessorySegments(nil, visible: false)
+            applyFooter(nil, visible: false)
             var config = assistantButton.configuration ?? .plain()
             // Idle is the usual state and says nothing worth a label: the name
             // then. Only while it works does the capsule show a status, its dot
@@ -673,6 +975,8 @@ final class ShellChromeController: UINavigationController, UISearchBarDelegate {
             // its Activity list, as Muse does.
             item.rightBarButtonItem = nil
         case .back:
+            applyAccessorySegments(nil, visible: false)
+            applyFooter(nil, visible: false)
             item.titleView = nil
             // Right to left, as in `header`.
             item.rightBarButtonItems = actions.reversed().map(actionItem)

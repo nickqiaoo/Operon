@@ -1,5 +1,6 @@
 import type { ChatStorageAdapter, ListChatEntriesQuery } from '../storage/interface.js'
 import { parseArtifactEditRequests } from '../../../shared/open-artifacts-request.js'
+import { chatTitle } from '../../../shared/thread-title.js'
 import type {
   ChatHistoryListItem,
   CreateChatInput,
@@ -33,9 +34,7 @@ export const extractTitle = (messages: readonly unknown[]): string => {
   )
   const text = findText(firstUser) || findText(messages[0])
 
-  const trimmed = (stripContextBlocks(text) || text).replace(/\s+/g, ' ').trim()
-  if (!trimmed) return 'Chat'
-  return trimmed.slice(0, 48)
+  return chatTitle(stripContextBlocks(text) || text) || 'Chat'
 }
 
 export class ChatHistoryService {

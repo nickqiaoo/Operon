@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { TableOfContents } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { useIntl } from "react-intl"
 
 interface TocHeading {
   /** Anchor id on the rendered heading. */
@@ -94,6 +95,7 @@ export function MarkdownToc({
   className,
   buttonClassName,
 }: MarkdownTocProps) {
+  const intl = useIntl()
   const headings = useMarkdownHeadings(contentRef, content)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
@@ -190,8 +192,8 @@ export function MarkdownToc({
         type="button"
         variant="ghost"
         size="sm"
-        aria-label="Table of contents"
-        title="Outline"
+        aria-label={intl.formatMessage({ id: "document.contents", defaultMessage: "Contents" })}
+        title={intl.formatMessage({ id: "document.outline", defaultMessage: "Outline" })}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={buttonClassName ?? "h-7 w-7 px-0"}

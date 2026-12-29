@@ -10,6 +10,7 @@ import { apiAuthHeaders, getBaseUrl } from '@/lib/api-client'
 import { cronjobKeys } from '@/lib/cronjob-queries'
 import { queryClient } from '@/lib/query-client'
 import { useChatDbId } from './chat-db-id-context'
+import { FormattedMessage, useIntl } from 'react-intl'
 
 async function withClient<T>(chatId: number | undefined, run: (client: Client) => Promise<T>) {
   const url = new URL((await getBaseUrl()) + '/schedule-mcp')
@@ -23,6 +24,7 @@ async function withClient<T>(chatId: number | undefined, run: (client: Client) =
   }
 }
 export default function ScheduleTaskApp({ taskId }: { taskId: number }) {
+  const intl = useIntl()
   const chatId = useChatDbId()
   const query = useQuery({
     queryKey: ['schedule-app', chatId, taskId],
@@ -65,14 +67,14 @@ export default function ScheduleTaskApp({ taskId }: { taskId: number }) {
   if (query.error)
     return (
       <TraceLine role="alert" status="error">
-        {query.error.message} <button onClick={() => void query.refetch()}>Try again</button>
+        {query.error.message} <button onClick={() => void query.refetch()}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
       </TraceLine>
     )
   return content ? (
-    <McpAppFrame content={content} title="Scheduled task editor" />
+    <McpAppFrame content={content} title={intl.formatMessage({ id: 'editor.scheduleTask.editor', defaultMessage: 'Scheduled task editor' })} />
   ) : (
     <TraceLine role="status" status="running">
-      <TraceTitle>Loading scheduled task…</TraceTitle>
+      <TraceTitle><FormattedMessage id="editor.scheduleTask.loading" defaultMessage="Loading scheduled task…" /></TraceTitle>
     </TraceLine>
   )
 }

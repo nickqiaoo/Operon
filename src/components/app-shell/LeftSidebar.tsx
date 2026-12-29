@@ -8,6 +8,7 @@ import {
   LEFT_SIDEBAR_MAX_WIDTH,
   LEFT_SIDEBAR_MIN_WIDTH,
 } from "./constants"
+import { useIntl } from "react-intl"
 
 interface LeftSidebarProps {
   children: ReactNode
@@ -47,6 +48,7 @@ export function LeftSidebar({
   onClose,
   className,
 }: LeftSidebarProps) {
+  const intl = useIntl()
   const animatedLabelOpacity = useTransform(progress, labelOpacity)
   const style = {
     width: animatedWidth,
@@ -67,7 +69,7 @@ export function LeftSidebar({
 
   return (
     <motion.aside
-      aria-label="Main navigation"
+      aria-label={intl.formatMessage({ id: "sidebar.mainNavigation", defaultMessage: "Main navigation" })}
       data-testid="left-sidebar"
       // Closed, it is out of the tab order and the accessibility tree.
       inert={closed}

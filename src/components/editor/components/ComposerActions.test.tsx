@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { IntlProvider } from 'react-intl'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useMentionOverlay } from './useMentionOverlay'
@@ -67,7 +68,7 @@ it('keeps Fast inside the effort picker and leaves the chosen effort unchanged',
       value="high" onChange={change} open={open} onOpenChange={setOpen}
       fast={{ enabled: fast, toggle: () => setFast(!fast) }} />
   }
-  act(() => root.render(<Picker />))
+  act(() => root.render(<IntlProvider locale="en"><Picker /></IntlProvider>))
   const bolt = () => document.querySelector<HTMLButtonElement>('[data-testid="chat-fast-toggle"]')
   expect(bolt()).toBeNull()
   await act(async () => host.querySelector('button')!.click())

@@ -1,4 +1,5 @@
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { cn } from "@/lib/utils"
 import { Loading } from "@/components/ui/load-state"
 import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
@@ -10,7 +11,7 @@ import { canMergePull, defaultPullPolicy, type PullPolicy, type ThreadPull } fro
 import type { ProjectMachine } from "@/lib/coordinator-machines"
 import { apiOn } from "@/lib/chat-api-context"
 import { coordinatorKeys } from "@/lib/coordinator-queries"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { openExternalUrl } from "@/lib/open-external"
 import { openPull } from "@/lib/open-pull"
 import { openSnapshotReview } from "@/lib/open-turn-review"
@@ -22,6 +23,7 @@ import { pullName, pullLabel } from "./DeliveryLinks"
 import { SnapshotReview } from "./DeliveryDiff"
 import { SearchInput } from "@/components/ui/search-input"
 import { NativeSelect } from "@/components/ui/native-select"
+import { EmptyState } from "@/components/ui/empty-state"
 
 const stateMessages = defineMessages({
   OPEN: { id: "project.pull.open", defaultMessage: "Open" },
@@ -78,6 +80,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   onOpen: (chatId: number, nodeId: string) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [search, setSearch] = useState("")
   const rows = collectPulls(items)
   const phone = usePhonePanels()
@@ -86,7 +89,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   const machine = machines.find(m => m.nodeId === item?.chat.nodeId)
   // Read-only fallback for archived or unavailable conversations, and phone diffs.
   if (target) return (
-    <section className="flex min-h-0 flex-1 flex-col text-sm">
+    <section className="flex min-h-0 flex-1 flex-col pt-[var(--sheet-top,0px)] text-sm">
       <div className="flex items-center gap-2 border-b border-border/40 p-2">
         <Button variant="ghost" size="icon" aria-label={intl.formatMessage({ id: "project.pull.back", defaultMessage: "Back to pull requests" })} className="size-7 phone:size-11 phone:[&_svg]:size-5" onClick={() => onSelect()}><ArrowLeft /></Button>
         <span className="flex-1 truncate font-medium">{target.url ? pullName(target.url) : intl.formatMessage({ id: "project.pull.threadChanges", defaultMessage: "Thread changes" })}</span>
@@ -104,13 +107,11 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   const searchLabel = intl.formatMessage({ id: "project.pull.search", defaultMessage: "Search pull requests" })
   const time = ({ pull, item }: Row) => Date.parse(pull.snapshot?.updatedAt ?? "") || item.observedAt
   return (
-    <section className="min-h-0 flex-1 overflow-auto p-2" data-testid="project-pulls">
+    <section className="min-h-0 flex-1 overflow-auto p-2 pt-[calc(0.5rem+var(--sheet-top,0px))] pb-[calc(0.5rem+var(--sheet-bottom,0px))]" data-testid="project-pulls">
       {rows.length > 0 && <SearchInput className="mb-2" aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={e => setSearch(e.target.value)} />}
-      {!filtered.length && <div className="mx-auto max-w-64 py-12 text-center text-sm text-muted-foreground">
-        <GitPullRequest className="mx-auto mb-3 size-5" />{rows.length
-          ? intl.formatMessage({ id: "project.pull.noMatches", defaultMessage: "No matching pull requests." })
-          : intl.formatMessage({ id: "project.pull.empty", defaultMessage: "Pull requests shared in thread results will appear here." })}
-      </div>}
+      {!filtered.length && <EmptyState icon={GitPullRequest} title={rows.length
+        ? intl.formatMessage({ id: "project.pull.noMatches", defaultMessage: "No matching pull requests." })
+        : intl.formatMessage({ id: "project.pull.empty", defaultMessage: "Pull requests shared in thread results will appear here." })} />}
       {(["OPEN", "MERGED", "CLOSED", "UNKNOWN"] as const).map(state => {
         const group = filtered.filter(({ pull }) => (pull.snapshot?.state ?? "UNKNOWN") === state).sort((a,b) => time(b) - time(a))
         if (!group.length) return null
@@ -139,7 +140,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
                 </span>
                 {state === "OPEN" && <span className={pr?.checks.failed.length || pull.unavailable ? "text-status-warn" : "text-muted-foreground"}>{pullLabel(intl, pull)}</span>}
               </span>
-              <span className="shrink-0 text-muted-foreground">{formatRelativeTime(intl, time(row), { compact: true })}</span>
+              <span className="shrink-0 text-muted-foreground">{relativeTime(time(row), { compact: true })}</span>
             </button>
           })}
         </details>
@@ -218,6 +219,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   const checkLabel = intl.formatMessage({ id: "project.pull.check", defaultMessage: "Check latest status" })
   const canMerge = pr && !archived && snapshot === pr && canMergePull(pr)
   const mergeBar = pr && canMerge && !view.isError ? pr : undefined
+  const footer = !!mergeBar || merge.isError
   const reviewButton = snapshot && (
     <button type="button" className="shrink-0 rounded-md bg-background px-2 py-1 shadow-xs hover:bg-row-hover"
       aria-label={reviewLabel} title={reviewLabel} onClick={review}>
@@ -265,7 +267,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
       </div>
       {/* Every panel stays mounted in one grid cell, so the body is as tall as the tallest tab
           and switching tabs never resizes the popover. Inactive panels are only made invisible. */}
-      <div className="scroll-fade-y min-h-0 flex-auto overflow-y-auto overscroll-contain p-3">
+      <div className={cn("scroll-fade-y min-h-0 flex-auto overflow-y-auto overscroll-contain p-3", !footer && "pb-[calc(0.75rem+var(--sheet-bottom,0px))]")}>
         <div className="grid [&>*]:[grid-area:1/1] [&>[data-state=inactive]]:invisible">
           {canWatch && <TabsContent forceMount value="monitoring" className="text-xs">
             <PullWatchSettings value={policy} disabled={watch.isPending} onChange={watch.mutate} />
@@ -289,10 +291,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
             <TabsContent forceMount value="comments" className="space-y-3 text-xs">
               {pr.inlineUnavailable && <p className="text-status-warn"><FormattedMessage id="project.pull.inlineUnavailable" defaultMessage="Inline comments unavailable." /></p>}
               {!pr.comments?.length && !pr.inlineUnavailable && (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
-                  <MessageSquare className="size-5" strokeWidth={1.5} />
-                  <p><FormattedMessage id="project.pull.noComments" defaultMessage="No comments yet." /></p>
-                </div>
+                <EmptyState className="h-full" icon={MessageSquare} title={<FormattedMessage id="project.pull.noComments" defaultMessage="No comments yet." />} />
               )}
               {pr.comments?.map((c, i) => <div key={c.url ?? i} className="space-y-1 break-words">
                 <button className="text-left font-medium" disabled={!c.url?.startsWith("https://github.com/")}
@@ -312,7 +311,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
         </div>
       </div>
     </Tabs>
-    {(mergeBar || merge.isError) && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/40 px-3 py-2.5 text-xs">
+    {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/40 px-3 pt-2.5 pb-[calc(0.625rem+var(--sheet-bottom,0px))] text-xs">
       {merge.isError && <p role="alert" className="w-full text-status-warn"><FormattedMessage id="project.pull.mergeFailed" defaultMessage="Merge not confirmed. Check the latest status before trying again." /></p>}
       {mergeBar && (confirm ? <>
         <p className="w-full break-words">

@@ -78,7 +78,7 @@ export function AgentBadges({
       {shown.map((id) => (
         <AgentIcon key={id} id={id} size={size} />
       ))}
-      {overflow > 0 && <span className="text-[10px] text-muted-foreground/70">+{overflow}</span>}
+      {overflow > 0 && <span className="text-[10px] text-muted-foreground">+{overflow}</span>}
     </span>
   )
 }

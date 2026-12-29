@@ -32,14 +32,14 @@ export function SendToChatButton({ onSendTo, currentChatId }: SendToChatButtonPr
   return (
     <ModelSelector open={open} onOpenChange={setOpen}>
       <ModelSelectorTrigger asChild>
-        <MessageAction label={intl.formatMessage({ id: 'editor.action.sendToTab', defaultMessage: 'Send to Tab' })}>
+        <MessageAction label={intl.formatMessage({ id: 'editor.action.sendToTab', defaultMessage: 'Send to tab' })}>
           <CornerUpRightIcon className="size-3" />
         </MessageAction>
       </ModelSelectorTrigger>
       <ModelSelectorContent>
-        <ModelSelectorInput placeholder={intl.formatMessage({ id: 'editor.tabSearch', defaultMessage: 'Search tabs...' })} />
+        <ModelSelectorInput placeholder={intl.formatMessage({ id: 'editor.tabSearch', defaultMessage: 'Search tabs…' })} />
         <ModelSelectorList>
-          <ModelSelectorGroup heading={intl.formatMessage({ id: 'editor.openChats', defaultMessage: 'Open Chats' })}>
+          <ModelSelectorGroup heading={intl.formatMessage({ id: 'editor.openChats', defaultMessage: 'Open chats' })}>
             {otherTabs.map((tab) => (
               <ModelSelectorItem
                 key={tab.id}

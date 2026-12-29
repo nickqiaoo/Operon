@@ -53,7 +53,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
     expect(await toggle.boundingBox()).toEqual(before)
     await expect(page.getByTestId('toggle-sidebar')).toHaveCount(1)
-    const title = await page.locator('.drag-region > span:visible').filter({ hasText: new RegExp(`^${name}$`) }).first().boundingBox()
+    const title = await page.locator('.drag-region > h1:visible').filter({ hasText: new RegExp(`^${name}$`) }).first().boundingBox()
     const button = await toggle.boundingBox()
     expect(title).not.toBeNull()
     expect(button).not.toBeNull()
@@ -303,7 +303,7 @@ test('Schedule lists its tasks in the page, and a task leads back to the list', 
     { id: 102, name: 'Paused schedule', enabled: false, taskType: 'chat', prompt: 'Sample', schedule: { type: 'daily', time: '10:00', days: [2] } },
   ] } }))
   await page.getByTestId('sidebar').getByRole('button', { name: 'Schedule', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Schedules', exact: true, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Schedule', exact: true, level: 1 })).toBeVisible()
   const rows = page.locator('[data-testid^="schedule-row-"]')
   await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('Example schedule')
@@ -490,7 +490,7 @@ test('schedule suggestions open a fresh prefilled form', async ({ page }) => {
     await pending
     await route.fulfill({ status: 500, json: { error: 'test save failure' } })
   })
-  const create = dialog.getByRole('button', { name: 'Create Job' })
+  const create = dialog.getByRole('button', { name: 'Create schedule' })
   await create.click()
   await expect(create).toBeDisabled()
   release()
@@ -515,4 +515,22 @@ test('the Add dialog clears its install error when reopened', async ({ page }) =
   await add.click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('Test source unavailable')).toHaveCount(0)
+})
+
+test('a row\'s unread dot sits under the + of its group', async ({ page }, testInfo) => {
+  const created = await page.request.post(`${apiUrl}/agents`, {
+    data: { name: 'Release helper', provider: 'fake', model: 'fake-1', instructions: 'Ship releases.' },
+  })
+  const { agent } = await created.json() as { agent: { id: number } }
+  await page.route('**/api/inbox?unreadOnly=1*', route => route.fulfill({ json: { notifications: [{
+    id: 1, kind: 'bot_message', severity: 'info', projectId: null, workspaceId: null, chatId: null, taskId: null, agentId: agent.id,
+    title: 'Release helper', body: null, sourceKey: 'bot:1', readAt: null, archivedAt: null, createdAt: Date.now(), updatedAt: Date.now(),
+  }] } }))
+  await page.reload()
+  const dot = page.getByTestId(`sidebar-bot-${agent.id}`).getByRole('img', { name: 'Unread', exact: true }).locator('span')
+  await expect(dot).toBeVisible()
+  const centerX = (box: { x: number; width: number } | null) => box!.x + box!.width / 2
+  const plus = page.getByTestId('sidebar-group-bots-add').locator('svg')
+  expect(Math.abs(centerX(await dot.boundingBox()) - centerX(await plus.boundingBox()))).toBeLessThan(0.6)
+  await page.screenshot({ path: testInfo.outputPath('unread-dot.png'), clip: { x: 0, y: 0, width: 320, height: 720 } })
 })

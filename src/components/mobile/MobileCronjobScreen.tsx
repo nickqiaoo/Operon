@@ -9,7 +9,8 @@ import { useProjectStore } from "@/stores/project-store"
 import { CronjobListItem } from "@/components/cronjob/CronjobListItem"
 import { CronjobEditorDialog } from "@/components/cronjob/CronjobEditorDialog"
 import { CronjobHistoryPanel } from "@/components/cronjob/CronjobHistoryPanel"
-import { MobilePageHeader } from "./MobileHeader"
+import { confirmDialog } from "@/lib/confirm-dialog"
+import { MobilePageBar, useFloatingHeaderOffset } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
 
 const NO_CRONJOBS: CronjobTask[] = []
@@ -30,6 +31,7 @@ interface MobileCronjobScreenProps {
  */
 export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenProps) {
   const intl = useIntl()
+  const offset = useFloatingHeaderOffset()
   const projects = useProjectStore((s) => s.projects)
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
   const activeWorkspaceId = useProjectStore((s) => s.activeWorkspaceId)
@@ -66,7 +68,12 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   }
 
   const handleDelete = async (job: CronjobTask) => {
-    if (!window.confirm(intl.formatMessage({ id: "mobile.cron.deleteConfirm", defaultMessage: 'Delete schedule "{name}"?' }, { name: job.name }))) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: "schedule.deleteTitle", defaultMessage: "Delete “{name}”?" }, { name: job.name }),
+      description: intl.formatMessage({ id: "schedule.deleteHint", defaultMessage: "It stops running. Conversations from past runs are kept." }),
+      confirmLabel: intl.formatMessage({ id: "schedule.delete", defaultMessage: "Delete schedule" }),
+      destructive: true,
+    }))) return
     await remove(job.id)
   }
 
@@ -77,13 +84,9 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   const handleRun = (job: CronjobTask) => run(job)
 
   return (
-    <div
-      className="flex h-full flex-col bg-background"
-      style={{ paddingTop: "env(safe-area-inset-top)" }}
-    >
-      <MobilePageHeader
-        title={<FormattedMessage id="mobile.cron.title" defaultMessage="Schedules" />}
-        onBack={onBack}
+    <div className="flex h-full flex-col bg-background">
+      <MobilePageBar
+        navigation={{ title: intl.formatMessage({ id: "mobile.cron.title", defaultMessage: "Schedules" }), onBack }}
         actions={[{
           id: "refresh", label: intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" }), symbol: "arrow.clockwise",
           icon: <RefreshCw className={cn(cronjobsQuery.isFetching && "animate-spin")} />, onClick: refresh,
@@ -96,18 +99,19 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
         }]}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto"
+        style={{ paddingTop: offset && `calc(${offset} + 0.5rem)`, paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}>
         {loading ? (
-          <p className="p-6 text-center text-base text-muted-foreground/70">
+          <p className="p-6 text-center text-base text-muted-foreground">
             <FormattedMessage id="mobile.cron.loading" defaultMessage="Loading schedules…" />
           </p>
         ) : sorted.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-            <CalendarClock className="size-7 text-muted-foreground/50" />
+            <CalendarClock className="size-7 text-muted-foreground/70" />
             <p className="text-base font-medium text-foreground/85">
               <FormattedMessage id="mobile.cron.emptyTitle" defaultMessage="No schedules yet" />
             </p>
-            <p className="text-[13px] text-muted-foreground/70">
+            <p className="text-[13px] text-muted-foreground">
               <FormattedMessage
                 id="mobile.cron.emptyDesc"
                 defaultMessage="Create a scheduled task to run agents automatically."

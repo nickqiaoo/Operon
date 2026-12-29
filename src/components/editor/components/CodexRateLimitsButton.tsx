@@ -125,12 +125,12 @@ const renderWindowBlock = (windowValue: RateLimitSnapshot['primary'], intl: Intl
   const percent = showRemaining ? 100 - usedPercent : usedPercent;
 
   return (
-    <div className="space-y-2 rounded-xl bg-muted/40 px-3 py-2.5">
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3 text-[11px]">
         <span className="text-muted-foreground">
           {formatWindowLabel(windowValue.windowDurationMins, intl)}
         </span>
-        <span className="font-mono text-foreground">
+        <span className="tabular-nums text-foreground">
           {showRemaining
             ? intl.formatMessage({ id: 'usageRail.percentLeft', defaultMessage: '{percent}% left' }, { percent: Math.round(percent) })
             : intl.formatMessage({ id: 'editor.codex.percentUsed', defaultMessage: '{percent} used' }, { percent: formatPercent(percent) })}
@@ -148,10 +148,10 @@ const renderWindowBlock = (windowValue: RateLimitSnapshot['primary'], intl: Intl
 function CodexRateLimitsContent({ snapshots, showRemaining = false }: { snapshots: RateLimitSnapshot[]; showRemaining?: boolean }) {
   const intl = useIntl();
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-4">
       {snapshots.length > 0 ? (
         snapshots.map((snapshot) => (
-          <div className="space-y-2" key={getSnapshotKey(snapshot)}>
+          <div className="space-y-3" key={getSnapshotKey(snapshot)}>
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-foreground">
@@ -169,7 +169,7 @@ function CodexRateLimitsContent({ snapshots, showRemaining = false }: { snapshot
                     ? intl.formatMessage({ id: 'editor.codex.unlimitedCredits', defaultMessage: 'Unlimited credits' })
                     : intl.formatMessage({ id: 'editor.codex.credits', defaultMessage: 'Credits' })}</p>
                   {!snapshot.credits.unlimited && snapshot.credits.balance ? (
-                    <p className="font-mono text-foreground">{snapshot.credits.balance}</p>
+                    <p className="tabular-nums text-foreground">{snapshot.credits.balance}</p>
                   ) : null}
                 </div>
               ) : null}
@@ -201,7 +201,7 @@ function TriggerContent({ usedPercent }: { usedPercent: number | null }) {
   return (
     <>
       {usedPercent != null ? (
-        <span className={cn('font-mono text-xs', usageTextTone(usedPercent))}>{formatPercent(usedPercent)}</span>
+        <span className={cn('text-xs tabular-nums', usageTextTone(usedPercent))}>{formatPercent(usedPercent)}</span>
       ) : null}
       <Gauge className={cn('size-3.5', usedPercent != null ? usageTextTone(usedPercent) : undefined)} />
     </>

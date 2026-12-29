@@ -205,12 +205,12 @@ function EditorForm({
       <DialogHeader className="shrink-0 flex-row items-center justify-between gap-3 space-y-0 pr-7 text-left phone:pr-0">
         <DialogTitle className="min-w-0 truncate text-base font-semibold tracking-tight">
           {initial
-            ? intl.formatMessage({ id: "cronjob.editor.editTitle", defaultMessage: "Edit Schedule" })
-            : intl.formatMessage({ id: "cronjob.editor.newTitle", defaultMessage: "New Schedule" })}
+            ? intl.formatMessage({ id: "cronjob.editor.editTitle", defaultMessage: "Edit schedule" })
+            : intl.formatMessage({ id: "cronjob.editor.newTitle", defaultMessage: "New schedule" })}
           {machineLabel && <span className="ml-2 text-xs font-normal text-muted-foreground">{machineLabel}</span>}
         </DialogTitle>
         <SegmentedControl
-          aria-label={intl.formatMessage({ id: "cronjob.editor.taskType", defaultMessage: "Task Type" })}
+          aria-label={intl.formatMessage({ id: "cronjob.editor.taskType", defaultMessage: "Task type" })}
           value={taskType}
           onValueChange={setTaskType}
           options={[
@@ -252,7 +252,7 @@ function EditorForm({
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder={intl.formatMessage({
                   id: "cronjob.editor.promptPlaceholder",
-                  defaultMessage: "Write the prompt for this schedule...",
+                  defaultMessage: "Write the prompt for this schedule…",
                 })}
               />
             </div>
@@ -303,10 +303,10 @@ function EditorForm({
                       key={day}
                       type="button"
                       className={cn(
-                        "flex size-7 items-center justify-center rounded-lg text-xs font-medium transition-all phone:size-11 phone:text-sm",
+                        "flex size-7 items-center justify-center rounded-lg text-xs font-medium transition-colors phone:size-11 phone:text-sm",
                         active
                           ? "bg-background text-foreground shadow-tab dark:bg-secondary-active"
-                          : "text-muted-foreground/65 hover:bg-background/50 hover:text-foreground",
+                          : "text-muted-foreground hover:bg-row-hover hover:text-foreground",
                       )}
                       onClick={() => handleToggleDay(day)}
                     >
@@ -385,7 +385,7 @@ function EditorForm({
                     <SelectValue
                       placeholder={intl.formatMessage({
                         id: "cronjob.editor.adapterPlaceholder",
-                        defaultMessage: "Select adapter",
+                        defaultMessage: "Select agent",
                       })}
                     />
                   </SelectTrigger>
@@ -427,7 +427,7 @@ function EditorForm({
                     <ModelSelectorInput
                       placeholder={intl.formatMessage({
                         id: "cronjob.editor.modelSearch",
-                        defaultMessage: "Search models...",
+                        defaultMessage: "Search models…",
                       })}
                     />
                     <ModelSelectorList>
@@ -464,7 +464,7 @@ function EditorForm({
               </SelectRow>
 
               {/* Project */}
-              <SelectRow htmlFor={`${formId}-project`} label={intl.formatMessage({ id: "cronjob.editor.project", defaultMessage: "Project" })}>
+              <SelectRow htmlFor={`${formId}-project`} label={intl.formatMessage({ id: "cronjob.editor.project", defaultMessage: "Repository" })}>
                 <Select
                   value={projectId != null ? String(projectId) : ""}
                   onValueChange={(v) => setProjectId(Number(v))}
@@ -473,7 +473,7 @@ function EditorForm({
                     <SelectValue
                       placeholder={intl.formatMessage({
                         id: "cronjob.editor.projectPlaceholder",
-                        defaultMessage: "Select project",
+                        defaultMessage: "Select repository",
                       })}
                     />
                   </SelectTrigger>
@@ -543,7 +543,7 @@ function EditorForm({
 
               {/* Thinking Level */}
               {thinkingEffortOptions.length > 0 && (
-                <SelectRow htmlFor={`${formId}-thinking`} label={intl.formatMessage({ id: "cronjob.editor.thinkingLevel", defaultMessage: "Thinking Level", })}>
+                <SelectRow htmlFor={`${formId}-thinking`} label={intl.formatMessage({ id: "cronjob.editor.thinkingLevel", defaultMessage: "Thinking level", })}>
                   <Select value={thinkingLevel} onValueChange={setThinkingLevel}>
                     <SelectTrigger id={`${formId}-thinking`} variant="row">
                       <SelectValue
@@ -588,8 +588,8 @@ function EditorForm({
           className="h-8 px-4"
         >
           {initial
-            ? intl.formatMessage({ id: "cronjob.editor.saveChanges", defaultMessage: "Save Changes" })
-            : intl.formatMessage({ id: "cronjob.editor.createJob", defaultMessage: "Create Job" })}
+            ? intl.formatMessage({ id: "cronjob.editor.saveChanges", defaultMessage: "Save changes" })
+            : intl.formatMessage({ id: "cronjob.editor.createJob", defaultMessage: "Create schedule" })}
         </Button>
       </DialogFooter>
     </ResponsiveDialog>

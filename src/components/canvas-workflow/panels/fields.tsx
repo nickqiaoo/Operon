@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useIntl } from "react-intl"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
@@ -12,7 +13,13 @@ export const inputClass = "h-8 px-2.5"
 export const textareaClass = "px-2.5 code-scrollbar"
 export const selectTriggerClass = "h-8 px-2.5"
 
-export const VARIABLES_HINT = 'Variables: {{ name }} = output of the node named "name" (any node that ran before this one). JSON outputs are objects: {{ review.passed }}.'
+export function useVariablesHint(): string {
+  const intl = useIntl()
+  return intl.formatMessage({
+    id: "canvas.panel.variables",
+    defaultMessage: "Variables: '{{ name }}' = output of the node named \"name\" (any node that ran before this one). JSON outputs are objects: '{{ review.passed }}'.",
+  })
+}
 
 /** Names nunjucks itself understands, so a template using them is not flagged. */
 const BUILTIN_ROOTS = new Set(["true", "false", "none", "null", "range", "loop", "item", "index", "env", "not", "if", "else", "and", "or", "in", "is"])
@@ -22,7 +29,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     <div className="space-y-1.5">
       <label className={labelClass}>{label}</label>
       {children}
-      {hint && <p className="text-[10px] text-muted-foreground/50">{hint}</p>}
+      {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
     </div>
   )
 }

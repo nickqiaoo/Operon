@@ -5,8 +5,10 @@ import { FileAppIcon } from "@/components/mcp-apps/FileAppIcon"
 import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { cn } from "@/lib/utils"
 import type { AssistantWorkspaceFile } from "./types"
-import { Empty, formatClock, isSameDay } from "./shared"
+import { formatClock, isSameDay } from "./shared"
 import { dayLabel } from "./assistant-i18n"
+import { useCurrentMinute } from "@/hooks/useRelativeTime"
+import { EmptyState } from "@/components/ui/empty-state"
 
 interface FilesTabProps {
   loadFiles: () => Promise<{ dir: string; files: AssistantWorkspaceFile[] }>
@@ -56,6 +58,7 @@ export function RevealFolderButton({ dir }: { dir: string }) {
  */
 export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadFiles, emptyText }: FilesTabProps) {
   const intl = useIntl()
+  const now = useCurrentMinute()
   const [listing, setListing] = useState<{ dir: string; files: AssistantWorkspaceFile[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -94,9 +97,9 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
   return (
     <div className="px-2 pb-4">
       {files.length === 0 ? (
-        <Empty icon={FolderOpen}
+        <EmptyState icon={FolderOpen}
           title={intl.formatMessage({ id: "bots.emptyFilesTitle", defaultMessage: "No files yet" })}
-          text={emptyText ?? intl.formatMessage({
+          description={emptyText ?? intl.formatMessage({
             id: "assistant.files.empty",
             defaultMessage: "Nothing yet. What the assistant makes for you — plans, reports, documents — shows up here.",
           })}
@@ -111,7 +114,7 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
               <div key={file.path}>
                 {(i === 0 || !isSameDay(files[i - 1].updatedAt, file.updatedAt)) && (
                   <div className={large ? "px-3 pb-1.5 pt-5 text-lg font-semibold" : "heading-section px-2 pb-1 pt-3"}>
-                    {dayLabel(intl, file.updatedAt)}
+                    {dayLabel(intl, file.updatedAt, now)}
                   </div>
                 )}
                 <button
@@ -128,16 +131,17 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
                     <FileAppIcon name={name} className="h-full w-full" />
                   </span>
                   <div className="min-w-0 flex-1">
+                    {/* design-ok T2: `large` is the phone's list */}
                     <div className={cn("truncate text-foreground/90", large ? "text-[17px] font-semibold leading-snug" : "text-sm font-medium")}>
                       {name}
                     </div>
-                    <div className={cn("flex items-center gap-1 text-muted-foreground/70", large ? "text-[13px]" : "text-[11px]")}>
+                    <div className={cn("flex items-center gap-1 text-muted-foreground", large ? "text-[13px]" : "text-[11px]")}>
                       <span className="shrink-0">{formatClock(file.updatedAt)}</span>
-                      <span className="text-muted-foreground/50">·</span>
+                      <span className="text-muted-foreground/70">·</span>
                       <span className="shrink-0">{formatSize(intl, file.size)}</span>
                       {folder && (
                         <>
-                          <span className="text-muted-foreground/50">·</span>
+                          <span className="text-muted-foreground/70">·</span>
                           <span className="truncate">{folder}</span>
                         </>
                       )}

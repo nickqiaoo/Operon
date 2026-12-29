@@ -166,7 +166,7 @@ export function AskUserQuestionRenderer({
 
   const handleDeny = () => { void decide('deny'); };
 
-  const answerPlaceholder = intl.formatMessage({ id: 'editor.ask.answerPlaceholder', defaultMessage: 'Enter your answer...' });
+  const answerPlaceholder = intl.formatMessage({ id: 'editor.ask.answerPlaceholder', defaultMessage: 'Enter your answer…' });
   const otherPlaceholder = intl.formatMessage({ id: 'editor.ask.otherPlaceholder', defaultMessage: 'Something else…' });
 
   return (
@@ -175,7 +175,7 @@ export function AskUserQuestionRenderer({
         <TraceCollapsibleTrigger>
           <ToolLine
             icon={<MessageCircleQuestionIcon />}
-            name={intl.formatMessage({ id: 'editor.ask.toolName', defaultMessage: 'Ask User' })}
+            name={intl.formatMessage({ id: 'editor.ask.toolName', defaultMessage: 'Ask user' })}
             status={awaiting ? undefined : toolTraceStatus(state)}
             trailing={
               awaiting ? null : answered ? (
@@ -188,7 +188,7 @@ export function AskUserQuestionRenderer({
         </TraceCollapsibleTrigger>
         <ToolContent>
           {state === 'input-streaming' ? (
-            <p className="text-sm"><FormattedMessage id="editor.ask.loading" defaultMessage="Loading questions..." /></p>
+            <p className="text-sm"><FormattedMessage id="editor.ask.loading" defaultMessage="Loading questions…" /></p>
           ) : (
             <dl className="space-y-2 text-sm">
               {questions.map((question, qIndex) => {

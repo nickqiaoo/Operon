@@ -19,7 +19,7 @@ export function pullUrl({ owner, repo, number }: PullRef): string {
   return `https://github.com/${owner}/${repo}/pull/${number}`
 }
 
-export const PULL_GROUPS = ['review', 'authored', 'team'] as const
+export const PULL_GROUPS = ['review', 'authored', 'team', 'merged'] as const
 export type PullGroup = (typeof PULL_GROUPS)[number]
 
 export type PullState = 'OPEN' | 'CLOSED' | 'MERGED'

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { resultText, toolNameOf } from './TaskCreatedRenderer'
 import type { ToolPartLike } from './toolName'
+import { FormattedMessage } from 'react-intl'
 
 const ScheduleTaskApp = lazy(() => import('./ScheduleTaskApp'))
 
@@ -52,7 +53,7 @@ export function ScheduleTaskRenderer({ toolPart }: { toolPart: ToolPartLike }) {
   if (!task) return null
 
   return (
-    <Suspense fallback={<p className="py-3 text-xs text-muted-foreground">Loading scheduled task…</p>}>
+    <Suspense fallback={<p className="py-3 text-xs text-muted-foreground"><FormattedMessage id="editor.scheduleTask.loading" defaultMessage="Loading scheduled task…" /></p>}>
       <ScheduleTaskApp key={task.id} taskId={task.id} />
     </Suspense>
   )

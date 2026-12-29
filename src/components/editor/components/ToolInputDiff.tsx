@@ -135,7 +135,7 @@ export function ToolInputDiff({ toolName, input, className }: ToolInputDiffProps
         <div className={cn('space-y-2 overflow-hidden', className)}>
           {editInput.replace_all && (
             <span className="text-xs text-status-warn font-medium">
-              {intl.formatMessage({ id: "editor.toolInput.replaceAll", defaultMessage: "Replace All" })}
+              {intl.formatMessage({ id: "editor.toolInput.replaceAll", defaultMessage: "Replace all" })}
             </span>
           )}
           <EditDiffViewer

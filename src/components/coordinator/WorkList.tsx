@@ -27,8 +27,9 @@ import type { ProjectTaskSummary, WorkItem } from "@shared/coordinators"
 import { StatusIcon } from "@/components/task/task-meta"
 import { STATUS_MESSAGES } from "@/components/task/task-i18n"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
+import { EmptyState } from "@/components/ui/empty-state"
 
 const STATE_TEXT: Record<WorkGroup, string> = {
   review: "text-status-info", landing: "text-status-ok",
@@ -117,13 +118,11 @@ export function WorkGroups({ coordinatorChatId, items, onOpen, previewCompleted,
       <>
         {notices}
         {emptyHint && error == null && !unavailableNodes?.length && (
-          <div className="mx-auto flex max-w-64 flex-col items-center gap-2 px-5 py-10 text-center">
-            <div className="mb-1 grid size-10 place-items-center rounded-xl bg-tint-muted text-tint-soft">
-              <MessagesSquare className="size-5" strokeWidth={1.6} />
-            </div>
-            <div className="text-sm font-medium"><FormattedMessage id="coordinator.noThreads" defaultMessage="No threads yet" /></div>
-            <p className="text-xs leading-relaxed text-muted-foreground">{emptyHint}</p>
-          </div>
+          <EmptyState
+            icon={MessagesSquare}
+            title={<FormattedMessage id="coordinator.noThreads" defaultMessage="No threads yet" />}
+            description={emptyHint}
+          />
         )}
       </>
     )
@@ -231,6 +230,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
   onOpen: (item: WorkItem) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const { data: bots = [] } = useQuery({
     ...machineBotsQuery(machine ?? { nodeId: item.chat.nodeId, label: "", online: true }),
     enabled: item.botId != null && !offline,
@@ -296,7 +296,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
               <span className="min-w-0 truncate" title={metadata}>{metadata}</span>
               {activity && <span className="shrink-0">· {stateLabel}</span>}
               {offline && <span className="shrink-0 text-status-warn"><FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" /></span>}
-              <span className="ml-auto shrink-0 tabular-nums text-muted-foreground/80">{formatRelativeTime(intl, item.observedAt, { compact: true })}</span>
+              <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{relativeTime(item.observedAt, { compact: true })}</span>
             </span>
             {item.progress ? <span className="block truncate text-xs text-muted-foreground">{item.progress}</span> : item.summary && item.summary !== item.title && <span className="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-muted-foreground">{item.summary}</span>}
             {failed && item.error && (
@@ -306,7 +306,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
         </button>
         {showActions && (
           <div className={cn(
-            "absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-md bg-background shadow-sm",
+            "absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-md bg-background shadow-card",
             !sending && "pointer-events-none group-hover/work-row:pointer-events-auto group-focus-within/work-row:pointer-events-auto [@media(hover:none)]:hidden",
             !sending && "opacity-0 transition-opacity group-hover/work-row:opacity-100 group-focus-within/work-row:opacity-100",
           )}>

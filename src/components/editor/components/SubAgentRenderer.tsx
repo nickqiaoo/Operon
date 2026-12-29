@@ -56,7 +56,7 @@ function getTaskDescription(toolPart: ToolInvocationPart, intl: IntlShape): stri
   };
   if (rawInput.description) return rawInput.description;
   if (rawInput.subagent_type) return intl.formatMessage({ id: 'editor.subagent.runningType', defaultMessage: 'Running {type} agent' }, { type: rawInput.subagent_type });
-  return intl.formatMessage({ id: 'editor.subagent.running', defaultMessage: 'Running agent...' });
+  return intl.formatMessage({ id: 'editor.subagent.running', defaultMessage: 'Running agent…' });
 }
 
 export function SubAgentRenderer({
@@ -173,7 +173,7 @@ export function SubAgentRenderer({
             {steps.length === 0 && isStreaming && (
               <TraceLine status="running">
                 <TraceIcon><CircleDashedIcon /></TraceIcon>
-                <TraceTitle><FormattedMessage id="editor.subagent.starting" defaultMessage="Starting..." /></TraceTitle>
+                <TraceTitle><FormattedMessage id="editor.subagent.starting" defaultMessage="Starting…" /></TraceTitle>
               </TraceLine>
             )}
             <SubAgentChildList childParts={steps} onPermissionDecide={onPermissionDecide} />

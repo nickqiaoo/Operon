@@ -1,7 +1,7 @@
 import { shownBrowserUrls } from '@/lib/browser-links'
 import type { DisplayMessage } from './voice-messages'
 import { isAutomatedUserMessage } from './automated-turn'
-import { getInjectedInput } from './steer-message'
+import { getWrittenInput } from './steer-message'
 import { isToolPart } from './toolParentUtils'
 import { isSentText } from '@shared/sent-text'
 import { isSupersededPart } from '@shared/superseded-part'
@@ -22,7 +22,7 @@ export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<D
       for (let i = message.parts.length - 1; i >= 0; i--) {
         const part = message.parts[i]
         if (isSupersededPart(part)) continue
-        if (isToolPart(part) || getInjectedInput(part)) break
+        if (isToolPart(part) || getWrittenInput(part)) break
         if (part.type !== 'text' || !part.text.trim()) continue
         if (part.state !== 'streaming') lastText = i
         break
@@ -31,7 +31,7 @@ export function botMessages(messages: DisplayMessage[], botBubble: NonNullable<D
     const parts = message.parts.filter((part, index) => {
       if (isSupersededPart(part)) return false
       if (part.type === 'text') return index === lastText || isSentText(part) || !!part.providerMetadata?.runtime?.questions
-      if (getInjectedInput(part) || part.type === 'data-approval-options') return true
+      if (getWrittenInput(part) || part.type === 'data-approval-options') return true
       return isToolPart(part) && 'state' in part && part.state === 'approval-requested'
     })
     if (!parts.some(part => part.type !== 'data-approval-options')) return []

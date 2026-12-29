@@ -16,6 +16,7 @@ import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { hasNativeTabBar, pickNative } from "@/lib/native"
 import type { ProviderModelOption } from "@/lib/provider-queries"
 import { cn } from "@/lib/utils"
+import { FIELD_SURFACE } from "@/components/ui/form-styles"
 
 /** cmdk needs a non-empty value to highlight the "no specific model" row. */
 const DEFAULT_ITEM = "__default__"
@@ -81,7 +82,7 @@ export function ModelCombobox({
     }
     pickNative({
       title,
-      searchPlaceholder: intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models..." }),
+      searchPlaceholder: intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models…" }),
       emptyText: intl.formatMessage({ id: "editor.model.noModelsFound", defaultMessage: "No models found." }),
       selectedId: value || (defaultLabel !== undefined ? DEFAULT_ITEM : undefined),
       items: [
@@ -103,7 +104,8 @@ export function ModelCombobox({
       disabled={disabled}
       onClick={isMobile ? openSheet : undefined}
       className={cn(
-        "flex h-9 items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/80 px-3 text-xs whitespace-nowrap shadow-card transition-[color,box-shadow] outline-none focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50",
+        FIELD_SURFACE,
+        "flex h-8 items-center justify-between gap-2 px-3 text-xs whitespace-nowrap",
         className,
       )}
     >
@@ -172,7 +174,7 @@ function ModelComboboxList({
         value={search}
         onValueChange={setSearch}
         aria-label={title}
-        placeholder={intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models..." })}
+        placeholder={intl.formatMessage({ id: "editor.modelSearch", defaultMessage: "Search models…" })}
         className="text-base md:text-sm"
       />
       <ModelSelectorList className="max-h-[min(18rem,50vh)] p-1">

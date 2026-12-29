@@ -23,29 +23,8 @@ import { useState } from "react"
 import { useIntl } from "react-intl"
 import { useAppInfo } from "@/components/mcp-apps/AppIcon"
 import { cn } from "@/lib/utils"
+import { PANEL_TAB_CLOSE_CLASS, panelTabClass } from "./tab-styles"
 import type { Tab, TabPayload } from "./types"
-
-/**
- * A panel tab's look, shared with the file browser's strip of open files so
- * the two rows of tabs read as one family (same size, type, selected and hover
- * states) rather than two near-misses.
- *
- * Selected is a plain fill, not a raised tab (ring + shadow): the two rows
- * stack right on top of each other, and raised tabs in both read as a pile of
- * outlines.
- */
-export function panelTabClass(isActive: boolean) {
-  return cn(
-    "group inline-flex h-7 max-w-50 shrink-0 cursor-pointer items-center gap-2 rounded-lg pl-2.5 pr-1.5 text-[13px] transition-colors",
-    isActive
-      ? "bg-row-selected text-foreground"
-      : "text-muted-foreground hover:bg-row-hover hover:text-foreground"
-  )
-}
-
-/** The close button inside a {@link panelTabClass} tab. */
-export const PANEL_TAB_CLOSE_CLASS =
-  "flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-foreground/8 hover:text-foreground dark:hover:bg-white/10"
 
 interface TabBarItemProps {
   tab: Tab
@@ -137,6 +116,13 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
     event.stopPropagation()
   }
 
+  // The tab is a div so the close button can sit inside it: Enter and Space are ours to handle.
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return
+    event.preventDefault()
+    onActivate()
+  }
+
   const Icon = getTabIcon(tab.payload)
   const section = tab.payload.type === "coordinator" ? tab.payload.section : undefined
   const label = section === "overview" ? intl.formatMessage({ id: "project.tab.overview", defaultMessage: "Overview" })
@@ -173,6 +159,9 @@ export function TabBarItem({ tab, isActive, onActivate, onClose }: TabBarItemPro
       {...attributes}
       {...listeners}
       onClick={onActivate}
+      onKeyDown={handleKeyDown}
+      aria-pressed={isActive}
+      title={label}
       data-testid="panel-tab"
       data-active={isActive}
       data-dragging={isDragging}

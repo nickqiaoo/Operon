@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { FormattedMessage, useIntl } from 'react-intl';
 import { FileDiff } from '@pierre/diffs/react';
 import { TouchSafeVirtualizer } from '@/components/diff/TouchSafeVirtualizer';
 import { DEFAULT_VIRTUAL_FILE_METRICS } from '@pierre/diffs';
@@ -18,6 +19,7 @@ interface FileDiffViewerProps {
 }
 
 export function FileDiffViewer({ filePath, oldContent, newContent, className }: FileDiffViewerProps) {
+  const intl = useIntl();
   const isMobile = useIsMobileShell();
   const openFile = useFileOpenHandler();
   const theme = useThemeStore((s) => s.theme);
@@ -38,20 +40,30 @@ export function FileDiffViewer({ filePath, oldContent, newContent, className }: 
     ...DEFAULT_VIRTUAL_FILE_METRICS, lineHeight, spacing: 4,
   }), [lineHeight]);
 
-  if (!result) return <div className="py-3 text-xs text-muted-foreground">Preparing preview…</div>;
+  if (!result) return <div className="py-3 text-xs text-muted-foreground"><FormattedMessage id="editor.diff.preparing" defaultMessage="Preparing preview…" /></div>;
   if (result.status === 'limited') {
     // Never pass oversized/failed comparisons through the main-thread highlighter.
     const preview = (newContent || oldContent).slice(0, 16_000).split('\n').slice(0, 120).join('\n');
     return <div className={className}>
       <div className="flex items-center justify-between gap-3 py-2 text-xs text-muted-foreground">
-        <span>Preview limited. Showing the beginning of the {newContent ? 'new' : 'previous'} content.</span>
-        {openFile && <Button variant="ghost" size="sm" onClick={() => openFile(filePath)} title="Open the current file on disk">Open file</Button>}
+        <span>
+          {newContent ? (
+            <FormattedMessage id="editor.diff.limitedNew" defaultMessage="Preview limited. Showing the beginning of the new content." />
+          ) : (
+            <FormattedMessage id="editor.diff.limitedPrevious" defaultMessage="Preview limited. Showing the beginning of the previous content." />
+          )}
+        </span>
+        {openFile && (
+          <Button variant="ghost" size="sm" onClick={() => openFile(filePath)} title={intl.formatMessage({ id: 'editor.diff.openFileHint', defaultMessage: 'Open the current file on disk' })}>
+            <FormattedMessage id="editor.diff.openFile" defaultMessage="Open file" />
+          </Button>
+        )}
       </div>
       <pre className="max-h-120 overflow-auto rounded-lg bg-muted/30 p-3 text-xs">{preview}</pre>
     </div>;
   }
   if (result.fileDiff.hunks.length === 0) {
-    return <div className="py-3 text-xs text-muted-foreground">No changes.</div>;
+    return <div className="py-3 text-xs text-muted-foreground"><FormattedMessage id="editor.diff.noChanges" defaultMessage="No changes." /></div>;
   }
 
   const diff = <FileDiff fileDiff={result.fileDiff} options={options} metrics={metrics}

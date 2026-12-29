@@ -4,6 +4,7 @@ import { FormattedMessage } from 'react-intl';
 import { humanizeKey, splitTrailingJson } from '@shared/json-reply';
 import { MarkdownRenderer } from '@/components/ui/markdown-renderer';
 import { cn } from '@/lib/utils';
+import { StatusBadge, type StatusTone } from '@/components/ui/status-badge';
 
 /**
  * A JSON value drawn as what it means rather than as its source.
@@ -25,24 +26,20 @@ const PROSE_CHARS = 120;
 /** Nesting deeper than this is shown as JSON — real replies never get here. */
 const MAX_DEPTH = 4;
 
-function badgeTone(value: string): string {
+function badgeTone(value: string): StatusTone {
   const v = value.toLowerCase();
   if (['pass', 'passed', 'ok', 'done', 'converged', 'completed', 'merged'].includes(v)) {
-    return 'bg-status-ok/10 text-status-ok';
+    return 'ok';
   }
   if (['fail', 'failed', 'critical', 'changes', 'error', 'blocked', 'diverged'].includes(v)) {
-    return 'bg-status-error/10 text-status-error';
+    return 'error';
   }
-  if (['important', 'warning', 'not_run', 'synthesized'].includes(v)) return 'bg-status-warn/10 text-status-warn';
-  return 'bg-muted text-muted-foreground';
+  if (['important', 'warning', 'not_run', 'synthesized'].includes(v)) return 'warn';
+  return 'neutral';
 }
 
-function Badge({ value }: { value: string }) {
-  return (
-    <span className={cn('rounded px-1.5 py-px text-[10px] font-medium uppercase tracking-wide', badgeTone(value))}>
-      {value.replace(/_/g, ' ')}
-    </span>
-  );
+function ValueBadge({ value }: { value: string }) {
+  return <StatusBadge tone={badgeTone(value)}>{value.replace(/_/g, ' ')}</StatusBadge>;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -55,7 +52,7 @@ function isEmpty(value: unknown): boolean {
 
 function Scalar({ value, fieldKey }: { value: unknown; fieldKey?: string }) {
   if (typeof value === 'string') {
-    if (fieldKey && BADGE_KEYS.has(fieldKey) && value.length <= 24) return <Badge value={value} />;
+    if (fieldKey && BADGE_KEYS.has(fieldKey) && value.length <= 24) return <ValueBadge value={value} />;
     if (value.length > PROSE_CHARS || value.includes('\n') || value.includes('【F:')) {
       return <MarkdownRenderer content={value} className="text-xs" />;
     }
@@ -66,7 +63,7 @@ function Scalar({ value, fieldKey }: { value: unknown; fieldKey?: string }) {
 
 function None() {
   return (
-    <span className="text-muted-foreground/60">
+    <span className="text-muted-foreground">
       <FormattedMessage id="editor.structured.none" defaultMessage="none" />
     </span>
   );
@@ -86,7 +83,7 @@ function ItemCard({ item, depth }: { item: Record<string, unknown>; depth: numbe
       {(titleKey || badges.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5">
           {badges.map(([k, v]) => (
-            <Badge key={k} value={v as string} />
+            <ValueBadge key={k} value={v as string} />
           ))}
           {titleKey && <span className="font-medium text-foreground/90">{fileCitationsToText(item[titleKey] as string)}</span>}
         </div>
@@ -132,14 +129,14 @@ function Fields({ value, depth }: { value: Record<string, unknown>; depth: numbe
           (Array.isArray(v) && v.length === 0);
         return inline ? (
           <div key={key} className="flex flex-wrap items-baseline gap-x-2">
-            <span className="shrink-0 text-muted-foreground/70">{humanizeKey(key)}</span>
+            <span className="shrink-0 text-muted-foreground">{humanizeKey(key)}</span>
             {Array.isArray(v) ? <None /> : <Scalar value={v} fieldKey={key} />}
           </div>
         ) : (
           <div key={key} className="space-y-0.5">
-            <div className="text-muted-foreground/70">
+            <div className="text-muted-foreground">
               {humanizeKey(key)}
-              {Array.isArray(v) && <span className="tabular-nums text-muted-foreground/50"> · {v.length}</span>}
+              {Array.isArray(v) && <span className="tabular-nums text-muted-foreground"> · {v.length}</span>}
             </div>
             <AnyValue value={v} depth={depth + 1} fieldKey={key} />
           </div>

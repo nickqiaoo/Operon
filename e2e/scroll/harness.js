@@ -6,6 +6,7 @@
   const dependency = (text, name) => text.match(new RegExp('"([^" ]*/' + name + '\\.js[^" ]*)"'))?.[1];
   const React = (await import(dependency(source, 'react') ?? dependency(entry, 'react'))).default;
   const { createRoot } = (await import(dependency(entry, 'react-dom_client'))).default;
+  const { IntlProvider } = await import(dependency(source, 'react-intl'));
   const ui = await import(conversationPath);
   const h = React.createElement;
   const host = document.createElement('div');
@@ -35,6 +36,6 @@
       h(ui.ConversationScrollButton),
     );
   }
-  root.render(h(Harness));
+  root.render(h(IntlProvider, { locale: 'en', messages: {} }, h(Harness)));
   return { engine: ui.ConversationItem ? 'message-scroller' : 'use-stick-to-bottom' };
 })()

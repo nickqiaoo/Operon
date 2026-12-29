@@ -13,7 +13,7 @@ export function Checkbox({ checked, onCheckedChange, className, ...props }: {
       aria-checked={checked}
       onClick={() => onCheckedChange(checked !== true)}
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-sm border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
+        "flex size-4 shrink-0 items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
         checked ? "border-transparent bg-brand-fill text-white" : "border-border/60 bg-field hover:bg-field-hover",
         className,
       )}

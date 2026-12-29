@@ -1,4 +1,4 @@
-import { defineMessages, FormattedMessage, type MessageDescriptor } from 'react-intl'
+import { defineMessages, FormattedMessage, type MessageDescriptor, useIntl } from 'react-intl'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { CloudAuthMethod, CloudProvider } from '@shared/cloud-providers'
 import { Input } from '@/components/ui/input'
@@ -7,6 +7,7 @@ import { FIELD_LABEL } from '@/components/ui/form-styles'
 const methodLabels: Record<string, MessageDescriptor> = defineMessages({
   'api-key': { id: 'settings.providers.auth.apiKey', defaultMessage: 'API key' },
   'aws-profile': { id: 'settings.providers.auth.awsProfile', defaultMessage: 'AWS profile' },
+  // design-ok W1: Google's name for it
   adc: { id: 'settings.providers.auth.adc', defaultMessage: 'Application Default Credentials' },
   'service-account': { id: 'settings.providers.auth.serviceAccount', defaultMessage: 'Service account file' },
 })
@@ -47,13 +48,14 @@ export function CloudAuthMethodSelect({ provider, method, onChange }: {
   method: CloudAuthMethod
   onChange: (methodId: string) => void
 }) {
+  const intl = useIntl()
   if (provider.methods.length < 2) return null
   const hint = methodHints[method.id]
   return (
     <div className="space-y-1.5">
       <div className={FIELD_LABEL}><FormattedMessage id="settings.providers.authMethod" defaultMessage="Authentication" /></div>
       <Select value={method.id} onValueChange={onChange}>
-        <SelectTrigger aria-label="Authentication" size="sm" className="w-full">
+        <SelectTrigger aria-label={intl.formatMessage({ id: 'settings.providers.authMethod', defaultMessage: 'Authentication' })} size="sm" className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

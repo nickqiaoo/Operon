@@ -6,6 +6,7 @@ import { useNativeStatusBar } from "./hooks/useNativeStatusBar"
 import { useApplyCodeFont } from "./stores/code-font-store"
 import { useApplyUIFont } from "./stores/ui-font-store"
 import { nativePlatform } from "./lib/native"
+import { ConfirmDialogHost } from "./components/ui/confirm-dialog"
 
 /**
  * Top-level shell selector. The phone shell is intentionally gated to the
@@ -31,6 +32,7 @@ export default function Root() {
       ) : (
         <App />
       )}
+      <ConfirmDialogHost />
     </>
   )
 }

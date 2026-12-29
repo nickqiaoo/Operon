@@ -13,7 +13,7 @@ import {
  * Mirrors {@link LineCommentTray} on purpose: both are "something picked on
  * another surface, waiting to ride along with the next message", and they stack
  * in the same strip. They fold into the next message and clear on send — see
- * `ChatPanel.handleSubmit`.
+ * `collectPendingContext`.
  */
 export function SelectedTextTray({
   workspaceId,

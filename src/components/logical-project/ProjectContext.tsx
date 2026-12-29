@@ -83,7 +83,7 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
   })) : []).filter(c => !projectHas(project, c.target))
 
   return (
-    <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 [&>section]:py-3 [&>section:first-child]:pt-4" data-testid="project-context">
+    <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pt-[var(--sheet-top,0px)] pb-[var(--sheet-bottom,0px)] [&>section]:py-3 [&>section:first-child]:pt-4" data-testid="project-context">
       <InstructionsSection remoteHost={remoteHost} project={project} />
       <ProjectPullDefaults project={project} remoteHost={remoteHost} />
 
@@ -191,7 +191,7 @@ function InstructionsSection({ project, remoteHost }: { project: LogicalProject;
       <section>
         <div className="flex items-center gap-2.5">
           <ProjectMark id={project.logicalProjectId} className="size-8" />
-          <h2 className="min-w-0 flex-1 break-words text-[15px] font-semibold tracking-tight">{project.name}</h2>
+          <h2 className="min-w-0 flex-1 break-words text-base font-semibold tracking-tight">{project.name}</h2>
           {!project.archived && (
             <Button variant="ghost" size="icon" className="size-7 rounded-lg text-muted-foreground hover:text-foreground phone:-mr-2 phone:size-11"
               title={editLabel} aria-label={editLabel} onClick={startEdit} data-testid="project-edit-instructions">

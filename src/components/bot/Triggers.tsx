@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { FormattedMessage } from "react-intl"
+import { FormattedMessage, useIntl } from "react-intl"
 import { ContextAction } from "@/components/coordinator/ContextAction"
 import { ResponsiveDialog } from "@/components/mobile/ResponsiveDialog"
 import { useQuery } from "@tanstack/react-query"
@@ -35,6 +35,7 @@ export function Triggers(props: Props) {
 }
 
 function Editor({ chatId, nodeId, project }: Props) {
+  const intl = useIntl()
   const api = apiOn(nodeId)
   const rules = useQuery({
     queryKey: ["triggers", nodeId, chatId],
@@ -93,10 +94,10 @@ function Editor({ chatId, nodeId, project }: Props) {
       <DialogHeader className="text-left">
         <DialogTitle><FormattedMessage id="coordinator.webhooks" defaultMessage="Webhook triggers" /></DialogTitle>
         <DialogDescription>
-          The model receives the full JSON payload. The broker can also read it. Keep secrets out of events.
+          <FormattedMessage id="bots.trigger.payloadNotice" defaultMessage="The model receives the full JSON payload. The broker can also read it. Keep secrets out of events." />
         </DialogDescription>
       </DialogHeader>
-      {rules.isError && <p role="alert">Could not load triggers.</p>}
+      {rules.isError && <p role="alert"><FormattedMessage id="bots.trigger.loadFailed" defaultMessage="Could not load triggers." /></p>}
       <fieldset disabled={busy || !rules.data} className="grid min-w-0 gap-3 text-sm">
         <Select
           disabled={busy || !rules.data}
@@ -109,11 +110,11 @@ function Editor({ chatId, nodeId, project }: Props) {
             setConfirm("")
           }}
         >
-          <SelectTrigger aria-label="Trigger" className={selectStyle}>
+          <SelectTrigger aria-label={intl.formatMessage({ id: "settings.maintenance.col.trigger", defaultMessage: "Trigger" })} className={selectStyle}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start" className="w-(--radix-select-trigger-width)">
-            <SelectItem value="new">New trigger</SelectItem>
+            <SelectItem value="new"><FormattedMessage id="bots.trigger.new" defaultMessage="New trigger" /></SelectItem>
             {rules.data?.items.map((r) => (
               <SelectItem key={r.id} value={r.id} className="*:last:min-w-0">
                 <span className="truncate">
@@ -136,7 +137,7 @@ function Editor({ chatId, nodeId, project }: Props) {
             <div className="space-y-2 rounded-xl bg-muted/50 p-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span role="status" className="mr-auto font-medium tabular-nums">
-                  {item.pendingCount} pending
+                  <FormattedMessage id="bots.trigger.pending" defaultMessage="{count} pending" values={{ count: item.pendingCount }} />
                 </span>
                 <Button
                   variant="outline"
@@ -144,7 +145,7 @@ function Editor({ chatId, nodeId, project }: Props) {
                   onClick={() => send({ action: "update", ...ref, enabled: !item.enabled })}
                 >
                   {item.enabled ? <Pause /> : <Play />}
-                  {item.enabled ? "Pause" : "Resume"}
+                  {item.enabled ? intl.formatMessage({ id: "bots.trigger.pause", defaultMessage: "Pause" }) : intl.formatMessage({ id: "bots.trigger.resume", defaultMessage: "Resume" })}
                 </Button>
                 <Button
                   variant="ghost"
@@ -152,32 +153,32 @@ function Editor({ chatId, nodeId, project }: Props) {
                   disabled={!item.pendingCount}
                   onClick={() => setConfirm("clear")}
                 >
-                  Clear queue
+                  <FormattedMessage id="bots.trigger.clearQueue" defaultMessage="Clear queue" />
                 </Button>
               </div>
               {confirm === "clear" ? (
                 <div className="space-y-2">
-                  <p>Clear all pending events for this trigger? Running tasks and history will be kept.</p>
+                  <p><FormattedMessage id="bots.trigger.clearConfirm" defaultMessage="Clear all pending events for this trigger? Running tasks and history will be kept." /></p>
                   <div className="flex justify-end gap-2">
-                    <Button size="sm" variant="ghost" onClick={() => setConfirm("")}>Cancel</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirm("")}><FormattedMessage id="common.cancel" defaultMessage="Cancel" /></Button>
                     <Button size="sm" variant="destructive" onClick={() => send({ action: "clear", ...ref })}>
-                      Confirm clear
+                      <FormattedMessage id="bots.trigger.confirmClear" defaultMessage="Confirm clear" />
                     </Button>
                   </div>
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   {item.enabled
-                    ? "Pause to stop new events and hold the queue. Running tasks will finish."
-                    : "Paused. New events are blocked. Resume to process pending events."}
+                    ? intl.formatMessage({ id: "bots.trigger.pauseHint", defaultMessage: "Pause to stop new events and hold the queue. Running tasks will finish." })
+                    : intl.formatMessage({ id: "bots.trigger.pausedHint", defaultMessage: "Paused. New events are blocked. Resume to process pending events." })}
                 </p>
               )}
             </div>
-            <Input aria-label="Endpoint" readOnly value={item.url} onFocus={(e) => e.target.select()} />
+            <Input aria-label={intl.formatMessage({ id: "bots.trigger.endpoint", defaultMessage: "Endpoint" })} readOnly value={item.url} onFocus={(e) => e.target.select()} />
             <p className="text-xs text-muted-foreground">
               {item.registration === "active"
-                ? "Use Standard Webhooks signatures. Keys overlap for five minutes."
-                : "Local testing only. Connect to Remote, then rotate the signing key."}
+                ? intl.formatMessage({ id: "bots.trigger.signatureHint", defaultMessage: "Use Standard Webhooks signatures. Keys overlap for five minutes." })
+                : intl.formatMessage({ id: "bots.trigger.localOnly", defaultMessage: "Local testing only. Connect to Remote, then rotate the signing key." })}
             </p>
             <div className="flex flex-wrap gap-1">
               {(["rotate", "delete"] as const).map((action) => (
@@ -188,8 +189,13 @@ function Editor({ chatId, nodeId, project }: Props) {
                   disabled={action === "rotate" && !item.enabled}
                   onClick={() => (confirm === action ? send({ action, ...ref }) : setConfirm(action))}
                 >
-                  {confirm === action ? "Confirm " : ""}
-                  {action === "rotate" ? "Rotate key" : "Delete"}
+                  {confirm === action
+                    ? action === "rotate"
+                      ? <FormattedMessage id="bots.trigger.confirmRotate" defaultMessage="Confirm rotate key" />
+                      : <FormattedMessage id="bots.trigger.confirmDelete" defaultMessage="Confirm delete" />
+                    : action === "rotate"
+                      ? <FormattedMessage id="bots.trigger.rotateKey" defaultMessage="Rotate key" />
+                      : <FormattedMessage id="common.delete" defaultMessage="Delete" />}
                 </Button>
               ))}
             </div>
@@ -215,11 +221,11 @@ function Editor({ chatId, nodeId, project }: Props) {
           }}
         >
           <label>
-            Name
+            <FormattedMessage id="project.form.name" defaultMessage="Name" />
             <Input name="name" required defaultValue={item?.name} />
           </label>
           <label>
-            Instructions
+            <FormattedMessage id="project.form.instructions" defaultMessage="Instructions" />
             <Textarea
               name="instructions"
               required
@@ -231,37 +237,37 @@ function Editor({ chatId, nodeId, project }: Props) {
         {item && (
           <>
             <label>
-              Sample JSON
+              <FormattedMessage id="bots.trigger.sample" defaultMessage="Sample JSON" />
               <Textarea value={sample} onChange={(e) => setSample(e.target.value)} />
             </label>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => test("test")}>
-                Preview saved rule
+                <FormattedMessage id="bots.trigger.previewRule" defaultMessage="Preview saved rule" />
               </Button>
               <Button size="sm" variant="outline" disabled={!item.enabled} onClick={() => test("run")}>
-                Run now
+                <FormattedMessage id="cronjob.listItem.runNow" defaultMessage="Run now" />
               </Button>
             </div>
-            <h4>Recent runs</h4>
+            <h4><FormattedMessage id="settings.maintenance.recentRuns" defaultMessage="Recent runs" /></h4>
             {runs.data?.items.map((row) => (
               <div key={row.id} className="flex justify-between gap-2 text-xs">
                 <span>{new Date(row.createdAt).toLocaleString()}</span>
                 <span>
-                  {row.reason === "queue_cleared" ? "Cleared" : [row.state, row.reason].filter(Boolean).join(" ")}{" "}
+                  {row.reason === "queue_cleared" ? intl.formatMessage({ id: "bots.trigger.cleared", defaultMessage: "Cleared" }) : [row.state, row.reason].filter(Boolean).join(" ")}{" "}
                   {row.childChatId && "#" + row.childChatId}
                 </span>
               </div>
             ))}
-            {runs.data?.items.length === 0 && <p className="text-muted-foreground">No runs yet.</p>}
+            {runs.data?.items.length === 0 && <p className="text-muted-foreground"><FormattedMessage id="bots.trigger.noRuns" defaultMessage="No runs yet." /></p>}
             <div className="flex gap-2">
               {offset > 0 && (
                 <Button size="sm" variant="ghost" onClick={() => page(offset - 30)}>
-                  Newer
+                  <FormattedMessage id="common.newer" defaultMessage="Newer" />
                 </Button>
               )}
               {runs.data?.items.length === 30 && (
                 <Button size="sm" variant="ghost" onClick={() => page(offset + 30)}>
-                  Older
+                  <FormattedMessage id="common.older" defaultMessage="Older" />
                 </Button>
               )}
             </div>
@@ -283,12 +289,13 @@ function ActionFields({
   project?: LogicalProject
   disabled: boolean
 }) {
+  const intl = useIntl()
   const submitLabel = item ? "Save changes" : "Create trigger"
   const [mode, setMode] = useState<TriggerConfig["mode"]>(item?.mode ?? "notify")
   return (
     <>
       <div className="min-w-0">
-        <label htmlFor="trigger-action">Action</label>
+        <label htmlFor="trigger-action"><FormattedMessage id="bots.trigger.action" defaultMessage="Action" /></label>
         <Select
           name="mode"
           value={mode}
@@ -299,19 +306,19 @@ function ActionFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="start" className="w-(--radix-select-trigger-width)">
-            <SelectItem value="notify">Wake main chat</SelectItem>
-            <SelectItem value="run">{project ? "Start a new thread" : "Run a bot worker"}</SelectItem>
+            <SelectItem value="notify"><FormattedMessage id="bots.trigger.wakeMain" defaultMessage="Wake main chat" /></SelectItem>
+            <SelectItem value="run">{project ? intl.formatMessage({ id: "bots.trigger.newThread", defaultMessage: "Start a new thread" }) : intl.formatMessage({ id: "bots.trigger.runWorker", defaultMessage: "Run a bot worker" })}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       <p className="text-xs text-muted-foreground">
-        {mode === "notify" && "Events go to the main chat using its current model. "}
-        Triggered turns run without tools.
+        {mode === "notify" && <><FormattedMessage id="bots.trigger.notifyHint" defaultMessage="Events go to the main chat using its current model." />{" "}</>}
+        <FormattedMessage id="bots.trigger.noTools" defaultMessage="Triggered turns run without tools." />
       </p>
       {project && mode === "run" ? (
         <ThreadTarget project={project} nodeId={nodeId} item={item} submitLabel={submitLabel} />
       ) : (
-        <Button type="submit">{submitLabel}</Button>
+        <Button type="submit" size="sm" variant="secondary" className="self-end">{submitLabel}</Button>
       )}
     </>
   )
@@ -328,6 +335,7 @@ function ThreadTarget({
   item?: TriggerConfig
   submitLabel: string
 }) {
+  const intl = useIntl()
   const host = project.coordinatorRef.nodeId
   const machines = useProjectMachines(host, nodeId)
   const [machine] = useProjectResources(
@@ -359,22 +367,22 @@ function ThreadTarget({
   return (
     <>
       {!machine?.repositoriesAvailable ? (
-        <p role="status">The project's machine is unavailable.</p>
+        <p role="status"><FormattedMessage id="bots.trigger.machineUnavailable" defaultMessage="The project's machine is unavailable." /></p>
       ) : machine.repositoriesPending ? (
-        <p role="status">Loading workspaces…</p>
+        <p role="status"><FormattedMessage id="workspace.loading" defaultMessage="Loading workspaces…" /></p>
       ) : !places.length ? (
-        <p role="status">Link a repository with an available workspace in Context to start a new thread.</p>
+        <p role="status"><FormattedMessage id="bots.trigger.linkRepository" defaultMessage="Link a repository with an available workspace in Context to start a new thread." /></p>
       ) : (
         <>
           <FieldPanel>
-            <SelectRow htmlFor="trigger-workspace" label="Workspace">
+            <SelectRow htmlFor="trigger-workspace" label={intl.formatMessage({ id: "cronjob.editor.workspace", defaultMessage: "Workspace" })}>
             <Select
               name="workspace"
               value={available ? String(workspace) : ""}
               onValueChange={(value) => setSelection(Number(value))}
             >
               <SelectTrigger id="trigger-workspace" variant="row" className={selectStyle}>
-                <SelectValue placeholder="Choose a workspace" />
+                <SelectValue placeholder={intl.formatMessage({ id: "workspace.choose", defaultMessage: "Choose a workspace" })} />
               </SelectTrigger>
               <SelectContent position="popper" align="start">
                 {places.map((place) => (
@@ -393,7 +401,7 @@ function ThreadTarget({
           </FieldPanel>
         </>
       )}
-      <Button type="submit" disabled={!ready}>
+      <Button type="submit" size="sm" variant="secondary" className="self-end" disabled={!ready}>
         {submitLabel}
       </Button>
     </>

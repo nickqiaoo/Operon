@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { attentionOf, hasUnread, useChannelPreview, useChannelUnreadMap } from "@/lib/channel-queries"
 import { useChatNodeId } from "@/lib/chat-api-context"
 import { useSeen } from "@/hooks/useAttachmentSrc"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { cn } from "@/lib/utils"
 import { useScopedChannelStore } from "@/stores/channel-store"
@@ -20,7 +20,8 @@ interface MobileChannelListProps {
   projectFilter: number | null
   machine?: string
   search: string
-  onSearch: (query: string) => void
+  /** Left out where the native bar has the search field. */
+  onSearch?: (query: string) => void
   onOpen: (id: number) => void
 }
 
@@ -69,14 +70,14 @@ export function MobileChannelList({ repositories, projectFilter, machine, search
     </section>
   )
 
-  return <div className="flex h-full flex-col px-2" style={{ paddingTop: top }}>
-    <label className="mx-2 my-1 flex shrink-0 items-center gap-2 rounded-xl bg-muted/50 px-3">
+  return <div className="flex h-full flex-col" style={{ paddingTop: onSearch && top }}>
+    {onSearch && <label className="mx-4 my-1 flex shrink-0 items-center gap-2 rounded-xl bg-muted/50 px-3">
       <Search className="size-4 text-muted-foreground" />
       <input type="search" className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none"
         aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={event => onSearch(event.target.value)} />
-    </label>
-    {machine && <p className="truncate px-3 pt-1 text-xs text-muted-foreground">{machine}</p>}
-    <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: `calc(${bottom} + 0.5rem)` }}>
+    </label>}
+    <div className="min-h-0 flex-1 overflow-y-auto px-2" style={{ paddingTop: onSearch ? undefined : `calc(${top} + 0.5rem)`, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
+      {machine && <p className="truncate px-3 pt-1 text-xs text-muted-foreground">{machine}</p>}
       {group(intl.formatMessage({ id: "mobile.channel.pinned", defaultMessage: "Pinned" }), pinned, true)}
       {repositories.map(repo => group(repo.name, visible.filter(c => c.projectId === repo.id && !pins.includes(key(c.id)))))}
       {!visible.length && !inactive.length && <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-muted-foreground">
@@ -131,6 +132,7 @@ function ChannelRow({ channel, repository, entry, onOpen, onActions }: {
   onActions: (channel: Channel) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const id = useId()
   const [ref, seen] = useSeen("0px")
   const { data: last, isPending } = useChannelPreview(channel.id, seen)
@@ -163,7 +165,7 @@ function ChannelRow({ channel, repository, entry, onOpen, onActions }: {
             ) : hasUnread(entry) ? <span className="size-2 shrink-0 rounded-full bg-tint" /> : null}
           </span>
           {last && <time className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {formatRelativeTime(intl, last.createdAt, { compact: true })}
+            {relativeTime(last.createdAt, { compact: true })}
           </time>}
         </span>
         <span id={id + "-preview"} className="block min-h-5 truncate text-[13px] text-muted-foreground">

@@ -27,12 +27,13 @@ export function useMobileTabs(active: MobileTab, onChange: (tab: MobileTab) => v
     const tabs = MOBILE_TABS.map((id) => ({
       id, title: intl.formatMessage(MOBILE_TAB_LABELS[id]), badge: id === "focus" ? pending : 0,
     }))
-    void NativeShell.configure({ tabs }).then(({ tabBarInset, workbenchTabs, nativeRootHeaders, features }) => {
+    void NativeShell.configure({ tabs }).then(({ tabBarInset, topBarHeight, workbenchTabs, nativeRootHeaders, features }) => {
       if (cancelled) return
       setFeatures(features ?? {})
       setNativeRootHeaders(!!nativeRootHeaders)
       setNativeTabs(!!workbenchTabs)
       if (tabBarInset > 0) setNativeTabBarHeight(tabBarInset)
+      if (topBarHeight) setNativeTopBarHeight(topBarHeight)
     }).catch(() => {
       if (cancelled) return
       setNativeTabs(false)

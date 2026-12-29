@@ -38,13 +38,13 @@ export function BotDetails({ bot, chatId, cwd, machine, onOpen, onEdit }: {
   const role = botRole(bot)
 
   return (
-    <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pb-4">
+    <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pt-[var(--sheet-top,0px)] pb-[calc(1rem+var(--sheet-bottom,0px))]">
       <header className="py-4">
         <div className="flex items-center gap-2.5">
           <BotAvatar bot={bot} className="size-10" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-0.5">
-              <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight" title={bot.name}>{bot.name}</h2>
+              <h2 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight" title={bot.name}>{bot.name}</h2>
               <Button type="button" variant="ghost" size="icon" className={action} aria-label={pinLabel} title={pinLabel}
                 onClick={() => setPinned(bot.id, !pinned)}>
                 {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}

@@ -60,6 +60,7 @@ afterEach(() => {
   host.remove()
   client.clear()
   useNavigationStore.getState().showWorkbench()
+  useNavigationStore.getState().clearChatLatestRequest()
   vi.unstubAllGlobals()
 })
 
@@ -80,6 +81,20 @@ it("distinguishes same-ID bots, filters by host and opens the remote chat on its
   expect(button("bots-row-7")).toBeNull()
   await act(async () => button("bots-row-air-7")!.click())
   expect(useNavigationStore.getState().main).toEqual({ kind: "bot", botId: 7, nodeId: "air" })
+  expect(useNavigationStore.getState().latestChatRequest).toBeNull()
+})
+
+it("opens a bot at its newest message on a phone, where going back closed its chat", async () => {
+  await act(async () => root.render(
+    <QueryClientProvider client={client}><IntlProvider locale="en"><BotsPage mobile /></IntlProvider></QueryClientProvider>,
+  ))
+  await act(async () => button("bots-row-air-7")!.click())
+  const { main, latestChatRequest, showMain } = useNavigationStore.getState()
+  expect(main).toEqual({ kind: "bot", botId: 7, nodeId: "air" })
+  expect(latestChatRequest).toBe(main)
+  // Coming back to it from a page over it is another visit, which did not ask.
+  showMain({ kind: "bot", botId: 7, nodeId: "air" })
+  expect(latestChatRequest).not.toBe(useNavigationStore.getState().main)
 })
 
 it("keeps offline rows visible without falling back to local actions", async () => {

@@ -1,5 +1,6 @@
 import { TaskAssigneeAvatar, TaskExecutionIndicator } from './TaskExecutionIndicator'
 import { useState } from 'react'
+import { useStore } from 'zustand'
 import {
   DndContext,
   DragOverlay,
@@ -93,7 +94,7 @@ function Column({ group, tasks, onOpen }: ColumnProps) {
       <div className="flex items-center gap-2 px-1.5 pb-2 text-xs">
         {group.accent}
         <span className="font-semibold text-foreground/80">{group.label}</span>
-        <span className="text-muted-foreground/50 tabular-nums">{tasks.length}</span>
+        <span className="text-muted-foreground tabular-nums">{tasks.length}</span>
       </div>
       <div
         ref={setNodeRef}
@@ -103,9 +104,9 @@ function Column({ group, tasks, onOpen }: ColumnProps) {
         )}
       >
         {tasks.length === 0 ? (
-          <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-border/40 text-xs text-muted-foreground/45 dark:border-border/35">
+          <p className="flex h-20 items-center justify-center text-xs text-muted-foreground">
             <FormattedMessage id="task.board.emptyColumn" defaultMessage="No tasks" />
-          </div>
+          </p>
         ) : (
           tasks.map((task) => (
             <DraggableCard
@@ -150,7 +151,7 @@ interface CardBodyProps {
 function CardBody({ task, dragging }: CardBodyProps) {
   const intl = useIntl()
   const archived = task.archivedAt != null
-  const tasks = task.source.store.getState().tasks
+  const tasks = useStore(task.source.store, (s) => s.tasks)
   const parent = task.parentTaskId != null ? tasks.find((t) => t.id === task.parentTaskId) : undefined
   const openBlockers = (task.blockedBy ?? [])
     .map((id) => tasks.find((t) => t.id === id))
@@ -174,10 +175,10 @@ function CardBody({ task, dragging }: CardBodyProps) {
       {/* One fixed-height row for everything but the title, so a state never makes its card taller than the rest. */}
       <div className="flex h-6 items-center gap-2">
         <PriorityIcon priority={task.priority} />
-        <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="text-[11px] text-muted-foreground/50" />
+        <TaskRef source={task.source} projectId={task.projectId} number={task.number} className="text-[11px] text-muted-foreground" />
         {parent && (
           <span
-            className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground/50 tabular-nums"
+            className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
             title={subtaskOf}
           >
             <CornerDownRight className="w-3 h-3" aria-hidden />
@@ -193,7 +194,7 @@ function CardBody({ task, dragging }: CardBodyProps) {
           </span>
         )}
         {task.pullRequest && <PullRequestBadge pr={task.pullRequest} />}
-        {archived && <Archive className="w-3 h-3 text-muted-foreground/50" />}
+        {archived && <Archive className="w-3 h-3 text-muted-foreground/70" />}
         <span className="ml-auto flex max-w-[55%] shrink-0 items-center gap-1.5">
           {/* A Spec task's stage takes the place of Running. */}
           {specCardBadgeShown(task)

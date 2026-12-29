@@ -89,7 +89,7 @@ export function AppearanceTab() {
                     />
                     {HAS_SYSTEM_FONTS && (
                         <SettingsRow
-                            title={<FormattedMessage id="settings.appearance.uiFont.title" defaultMessage="Interface Font" />}
+                            title={<FormattedMessage id="settings.appearance.uiFont.title" defaultMessage="Interface font" />}
                             description={<FormattedMessage id="settings.appearance.uiFont.desc" defaultMessage="Font for menus, controls and conversations" />}
                             control={<UIFontPicker />}
                         />
@@ -97,7 +97,7 @@ export function AppearanceTab() {
                     {/* Nothing to choose between (one or no built-in font found): no row. */}
                     {(HAS_SYSTEM_FONTS || codeFonts.length > 1) && (
                         <SettingsRow
-                            title={<FormattedMessage id="settings.appearance.codeFont.title" defaultMessage="Code Font" />}
+                            title={<FormattedMessage id="settings.appearance.codeFont.title" defaultMessage="Code font" />}
                             description={<FormattedMessage id="settings.appearance.codeFont.desc" defaultMessage="Font for code blocks, inline code and diffs" />}
                             control={HAS_SYSTEM_FONTS ? <CodeFontPicker /> : <CodeFontDropdown options={codeFonts} />}
                         />
@@ -133,12 +133,12 @@ export function AppearanceTab() {
             >
                 <div>
                     <SettingsRow
-                        title={<FormattedMessage id="settings.appearance.lightTerminal.title" defaultMessage="Light Mode Terminal Theme" />}
+                        title={<FormattedMessage id="settings.appearance.lightTerminal.title" defaultMessage="Terminal theme in light mode" />}
                         description={<FormattedMessage id="settings.appearance.lightTerminal.desc" defaultMessage="Color scheme for the embedded terminal in light mode" />}
                         control={<TerminalThemeDropdown themes={lightTerminalThemes} value={lightTerminalTheme} onChange={setLightTerminalTheme} />}
                     />
                     <SettingsRow
-                        title={<FormattedMessage id="settings.appearance.darkTerminal.title" defaultMessage="Dark Mode Terminal Theme" />}
+                        title={<FormattedMessage id="settings.appearance.darkTerminal.title" defaultMessage="Terminal theme in dark mode" />}
                         description={<FormattedMessage id="settings.appearance.darkTerminal.desc" defaultMessage="Color scheme for the embedded terminal in dark mode" />}
                         control={<TerminalThemeDropdown themes={darkTerminalThemes} value={darkTerminalTheme} onChange={setDarkTerminalTheme} />}
                     />
@@ -151,11 +151,12 @@ export function AppearanceTab() {
 // ── Code font ──
 
 function CodeFontDropdown({ options }: { options: CodeFontOption[] }) {
+    const intl = useIntl()
     const codeFont = useCodeFontStore((s) => s.codeFont)
     const setCodeFont = useCodeFontStore((s) => s.setCodeFont)
     return (
         <Select value={codeFont} onValueChange={setCodeFont}>
-            <SelectTrigger aria-label="Code font" className="h-8 min-w-[200px]">
+            <SelectTrigger aria-label={intl.formatMessage({ id: "settings.appearance.codeFont.title", defaultMessage: "Code font" })} className="h-8 min-w-[200px]">
                 <SelectValue>
                     <span style={{ fontFamily: codeFontStack(codeFont) }}>{codeFontLabel(codeFont)}</span>
                 </SelectValue>
@@ -197,13 +198,14 @@ interface TerminalThemeDropdownProps {
 }
 
 function TerminalThemeDropdown({ themes, value, onChange }: TerminalThemeDropdownProps) {
+    const intl = useIntl()
     const selected = themes.find((theme) => theme.id === value) ?? themes[0]
     return (
         <Select value={value} onValueChange={onChange}>
-            <SelectTrigger aria-label="Terminal theme preset" className="h-8 min-w-[200px]">
+            <SelectTrigger aria-label={intl.formatMessage({ id: "settings.appearance.terminalPreset", defaultMessage: "Terminal theme preset" })} className="h-8 min-w-[200px]">
                 <SelectValue>
                     {selected && <TerminalSwatch theme={selected} />}
-                    <span>{selected?.name ?? 'Default'}</span>
+                    <span>{selected?.name ?? intl.formatMessage({ id: "channel.form.effortDefault", defaultMessage: "Default" })}</span>
                 </SelectValue>
             </SelectTrigger>
             <SelectContent position="popper" align="end" className="max-h-80 min-w-[240px]">

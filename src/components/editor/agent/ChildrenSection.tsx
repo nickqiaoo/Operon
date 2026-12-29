@@ -123,11 +123,11 @@ function ChildRow({ child }: { child: ChatChild }) {
           <span className={cn('truncate', child.state === 'running' && 'shimmer motion-reduce:shimmer-none')}>{child.title}</span>
         </span>
         {modelLabel && (
-          <span className="min-w-0 max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground/50 group-hover/row:text-muted-foreground/75" title={modelLabel}>
+          <span className="min-w-0 max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground" title={modelLabel}>
             {modelLabel}
           </span>
         )}
-        <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/35 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground/70" />
+        <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground/70 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground/70" />
       </button>
       {child.detail && (
         <div className="line-clamp-2 text-xs text-status-error" title={child.detail}>

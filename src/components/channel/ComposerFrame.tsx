@@ -1,6 +1,6 @@
 import { useRef, type HTMLAttributes, type ReactNode } from 'react'
 import { useIntl } from 'react-intl'
-import { ImagePlus, Send } from 'lucide-react'
+import { CornerDownLeft, Paperclip } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -38,7 +38,7 @@ export function ComposerFrame({ className, floating = false, children, ...imageE
 
 /** A 6-unit line plus 1.5 units on each side aligns the last line with the size-9 buttons. */
 export const COMPOSER_TEXTAREA_CLASS =
-  'min-w-0 flex-1 field-sizing-content bg-transparent text-sm leading-6 resize-none outline-none text-foreground placeholder:text-muted-foreground/40 max-h-40 min-h-9 overflow-y-auto py-1.5'
+  'min-w-0 flex-1 field-sizing-content bg-transparent text-sm leading-6 resize-none outline-none text-foreground placeholder:text-muted-foreground/70 max-h-40 min-h-9 overflow-y-auto py-1.5'
 
 /** Pick images from disk; pasting or dropping them into the input works too. */
 export function ComposerAttachButton({ onFiles, disabled = false }: { onFiles: (files: FileList | null) => void; disabled?: boolean }) {
@@ -69,12 +69,13 @@ export function ComposerAttachButton({ onFiles, disabled = false }: { onFiles: (
         aria-label={label}
         className="size-9 shrink-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
       >
-        <ImagePlus className="size-4" />
+        <Paperclip className="size-4" />
       </Button>
     </>
   )
 }
 
+/** The conversation composer's send button (`PromptInputSubmit`), for the one-row composers. */
 export function ComposerSendButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   const intl = useIntl()
   const label = intl.formatMessage({ id: 'common.send', defaultMessage: 'Send' })
@@ -82,14 +83,14 @@ export function ComposerSendButton({ disabled, onClick }: { disabled: boolean; o
     <Button
       type="button"
       size="icon"
-      variant="ghost"
+      variant="brand"
       onClick={onClick}
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="size-9 shrink-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
+      className="my-0.5 size-8 shrink-0 rounded-lg phone:my-0 phone:size-9"
     >
-      <Send className="size-4" />
+      <CornerDownLeft className="size-4" />
     </Button>
   )
 }

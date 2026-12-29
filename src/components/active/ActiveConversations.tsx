@@ -10,10 +10,12 @@ import { useQueryClient } from "@tanstack/react-query"
 import { CheckCheck, MessageSquare } from "lucide-react"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { useShallow } from "zustand/react/shallow"
+import { ContextMenu } from "@/components/ui/context-menu"
+import { ChatMenu } from "@/components/project/sidebar-menus"
 import { ProviderIcon } from "@/components/icons/ProviderLabel"
 import { localizeNotification } from "@/components/inbox/localize-notification"
 import { chatHistoryKeys, useChatHistoryList, useRecentChats } from "@/lib/chat-queries"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { useInboxUnread } from "@/lib/inbox-queries"
 import { botOfHomeChat, useLogicalProjects } from "@/lib/coordinator-queries"
@@ -254,14 +256,15 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
   onOpen: (entry: ActiveEntry) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const title = activeEntryTitle(entry, intl)
   const tooltip = entry.offline
     ? intl.formatMessage({ id: "focus.offline", defaultMessage: "{name} is offline" }, { name: location })
       + (entry.syncedAt ? intl.formatMessage({ id: "focus.lastSync", defaultMessage: " · Last updated {time}" },
-        { time: formatRelativeTime(intl, entry.syncedAt) }) : "")
+        { time: relativeTime(entry.syncedAt) }) : "")
     : location
   const wantsYou = entry.group === "needs" || entry.group === "done"
-  return (
+  const row = (
     <button
       type="button"
       data-testid="active-row"
@@ -272,7 +275,7 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
       aria-current={current ? "page" : undefined}
       title={tooltip ? `${title}\n${tooltip}` : title}
       className={cn(
-        "flex h-7 w-full min-w-0 items-center gap-2 rounded-lg pl-2 pr-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+        "flex h-7 w-full min-w-0 items-center gap-2.5 rounded-lg pl-2 pr-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
         current && "bg-row-selected hover:bg-row-selected",
         entry.offline && "opacity-55",
         view === "focus" && !entry.offline && entry.group === "running" && "animate-shimmer-sweep",
@@ -288,17 +291,24 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
       </span>
       {view === "focus" ? location && (
         <span className={cn(
-          "shrink-0 truncate text-[11px] text-muted-foreground/60",
+          "shrink-0 truncate text-[11px] text-muted-foreground",
           showMachine ? "max-w-[22%]" : "max-w-[40%]",
         )}>
           {location.split(" / ")[0]}
         </span>
       ) : wantsYou && entry.at > 0 && (
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/60">
-          {formatRelativeTime(intl, entry.at, { compact: true })}
+        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+          {relativeTime(entry.at, { compact: true })}
         </span>
       )}
     </button>
+  )
+  // A notice, or a first turn not saved yet, has no conversation to act on.
+  if (entry.chatId == null || entry.offline) return row
+  return (
+    <ContextMenu menu={<ChatMenu chatId={entry.chatId} nodeId={entry.nodeId} unread={entry.group === "done"} onOpen={() => onOpen(entry)} />}>
+      {row}
+    </ContextMenu>
   )
 }
 

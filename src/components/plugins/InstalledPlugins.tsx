@@ -6,11 +6,13 @@ import { useIntl } from "react-intl"
 import { AlertTriangle, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Switch } from "@/components/ui/switch"
-import { PluginLogo, usePluginCatalog } from "@/components/settings/PluginsSettings"
+import { PluginLogo } from "@/components/settings/PluginLogo"
+import { usePluginCatalog } from "@/components/settings/PluginsSettings"
 import { invalidateAfterPluginChange } from "@/lib/plugin-queries"
 import { cn } from "@/lib/utils"
 import type { OperonPluginDTO } from "@/types/plugin"
 import { SearchInput } from "@/components/ui/search-input"
+import { EmptyState } from "@/components/ui/empty-state"
 
 /**
  * Every installed plugin in one list — the Plugins page's Installed tab, which
@@ -64,9 +66,7 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
       )}
       {installedQuery.error && <p className="text-sm text-status-error">{installedQuery.error.message}</p>}
       {installedQuery.isSuccess && installedQuery.data.length === 0 && (
-        <p className="rounded-xl border border-dashed border-border/60 px-4 py-8 text-center text-sm text-muted-foreground dark:border-border/35">
-          {intl.formatMessage({ id: "plugins.none", defaultMessage: "Nothing installed yet." })}
-        </p>
+        <EmptyState title={intl.formatMessage({ id: "plugins.none", defaultMessage: "Nothing installed yet." })} />
       )}
       {installedQuery.isSuccess && installedQuery.data.length > 0 && plugins.length === 0 && (
         <p className="text-sm text-muted-foreground">
@@ -95,9 +95,9 @@ export function InstalledPlugins({ visible, onOpen }: { visible: boolean; onOpen
                       <span className={cn("truncate text-sm font-medium", plugin.enabled ? "text-foreground" : "text-foreground/60")}>
                         {plugin.displayName}
                       </span>
-                      {plugin.version && <span className="shrink-0 text-xs tabular-nums text-muted-foreground/70">v{plugin.version}</span>}
+                      {plugin.version && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">v{plugin.version}</span>}
                       {plugin.hasErrors && (
-                        <AlertTriangle className="size-3.5 shrink-0 text-status-warn" aria-label="Has errors" />
+                        <AlertTriangle className="size-3.5 shrink-0 text-status-warn" aria-label={intl.formatMessage({ id: "plugins.hasErrors", defaultMessage: "Has errors" })} />
                       )}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">{describe(intl, plugin)}</span>

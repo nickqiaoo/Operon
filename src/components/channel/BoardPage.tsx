@@ -1,4 +1,5 @@
 import { LoadFailed } from "@/components/ui/load-state"
+import { TitlebarSlot, TitlebarTitle } from "@/components/app-shell/TitlebarCrumbs"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { MachineSelect, MachineUnavailable, useMachineTarget } from '@/components/coordinator/MachineTarget'
 import { useNavigationStore } from '@/stores/navigation-store'
@@ -66,6 +67,7 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
   useEffect(() => {
     if (route) chooseChannelHost(route.nodeId ?? LOCAL_NODE)
   }, [route, chooseChannelHost])
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const [agentsOpen, setAgentsOpen] = useState(false)
   const [detailAgent, setDetailAgent] = useState<Agent | null>(null)
   const [newChannelOpen, setNewChannelOpen] = useState(false)
@@ -120,19 +122,18 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-      {/* Same header as the Inbox beside the same sidebar. TitlebarRow clears
-          the fixed sidebar toggle while the sidebar is narrow. */}
       <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-2 bg-background pr-3">
-        <span className="text-xs text-muted-foreground">
+        {/* An open task or channel fills this with its own crumbs, and the list's title and filters step aside. */}
+        <div ref={setSlot} className="peer flex min-w-0 flex-1 items-center gap-1.5 empty:hidden" />
+        <TitlebarTitle className="mr-auto peer-[:not(:empty)]:hidden">
           {view === 'board'
             ? <FormattedMessage id="sidebar.board" defaultMessage="Board" />
             : <FormattedMessage id="sidebar.channels" defaultMessage="Channels" />}
-        </span>
-
-        <div className="flex-1" />
-
+        </TitlebarTitle>
+        {/* Stays with an open channel: it says which machine the channel is on. */}
+        {view === 'channels' && <MachineSelect target={channel} onSelect={value => showDirectory(nodeIdOf(value))} />}
+        <div className="flex min-w-0 items-center gap-2 peer-[:not(:empty)]:hidden">
         {view === 'channels' && <>
-          <MachineSelect target={channel} onSelect={value => showDirectory(nodeIdOf(value))} />
           {channel.online && route?.channelId == null && <ProjectFilterSelect nodeId={channel.nodeId} value={channelFilter} onChange={changeChannelFilter} />}
           <Button disabled={!channel.online}
             size="sm"
@@ -173,7 +174,7 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
             <Button size="sm" variant="ghost" className="no-drag h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground">
               <AgentStackIcon className="h-3.5 w-3.5" />
               <FormattedMessage id="channel.section.agents" defaultMessage="Bots" />
-              {agentCount > 0 && <span className="text-xs tabular-nums text-muted-foreground/60">{agentCount}</span>}
+              {agentCount > 0 && <span className="text-xs tabular-nums text-muted-foreground">{agentCount}</span>}
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-64 p-0">
@@ -189,12 +190,14 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
             />
           </PopoverContent>
         </Popover>}
+        </div>
       </TitlebarRow>
 
       <div className="relative flex-1 min-h-0">
         {mountedViews.has('board') && (
           <div className={cn('h-full', view !== 'board' && 'hidden')}>
             <PageVisibleContext value={pageVisible && view === 'board'}>
+            <TitlebarSlot value={view === 'board' ? slot : null}>
               {logicalProjectId && scoped.isLoadingError ? <LoadFailed retry={scoped.refetch} /> : <TasksPage
                 linkedTaskIds={linkedTaskIds}
                 pendingScope={discovering || (!!logicalProjectId && scoped.isPending)}
@@ -210,12 +213,14 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
                 initialTaskId={initialTaskId}
                 onInitialTaskConsumed={onInitialTaskConsumed}
               />}
+            </TitlebarSlot>
             </PageVisibleContext>
           </div>
         )}
         {mountedViews.has('channels') && (
           <div className={cn('h-full', view !== 'channels' && 'hidden')}>
             <PageVisibleContext value={pageVisible && view === 'channels'}>
+            <TitlebarSlot value={view === 'channels' ? slot : null}>
               {route && route.nodeId !== channel.nodeId ? null : !channel.online ? <MachineUnavailable /> : (
                 <ChannelScope nodeId={channel.nodeId}>
                   <ChannelsView
@@ -226,6 +231,7 @@ export function BoardPage({ projectNode, logicalProjectId, view, onViewChange, o
                   />
                 </ChannelScope>
               )}
+            </TitlebarSlot>
             </PageVisibleContext>
           </div>
         )}

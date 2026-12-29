@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useIntl } from "react-intl"
+import { useIntl, FormattedMessage } from "react-intl"
 import { Folder, FolderOpen, KeyRound } from "lucide-react"
 import { useCodexSelection } from "@/components/app-shell/useAccountUsage"
 import { MachineActionsContext } from "@/components/web/MachineSwitcher"
@@ -319,7 +319,7 @@ export function RemoteMachineTree({ machine, activeWorkspaceId, renderWorkspace 
     <div data-testid={`machine-tree-${nodeId}`}>
       {projects.length === 0 && (
         <div className="px-4 py-1 text-xs text-muted-foreground">
-          {intl.formatMessage({ id: "sidebar.machine.empty", defaultMessage: "No projects yet." })}
+          {intl.formatMessage({ id: "sidebar.machine.empty", defaultMessage: "No repositories yet." })}
         </div>
       )}
       {projects.map((project) => (
@@ -345,7 +345,7 @@ function UnpairedMachine({ machine, onPaired }: { machine: DelegationMachine; on
       <button
         type="button"
         onClick={() => actions.onPairMachine({ nodeId: machine.nodeId, label: machineDisplayName(machine.label), onPaired })}
-        className="flex w-full min-w-0 items-center gap-1.5 rounded-lg py-1 pl-2 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2"
+        className="flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1 pl-2 pr-2 text-left text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2"
       >
         <KeyRound className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
         <span className="min-w-0 flex-1 truncate">
@@ -372,6 +372,7 @@ function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: 
   activeWorkspaceId: number | null
   renderWorkspace: RenderRemoteWorkspace
 }) {
+  const intl = useIntl()
   const [open, setOpen] = useRemoteFold(remoteFoldKey("project", nodeId, project.id))
   const ProjectIcon = open ? FolderOpen : Folder
   const containsActive = project.workspaces.some((w) => w.id === activeWorkspaceId)
@@ -384,9 +385,11 @@ function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: 
         <button
           type="button"
           title={project.name}
-          aria-label={`${open ? "Collapse" : "Expand"} ${project.name}`}
+          aria-label={open
+            ? intl.formatMessage({ id: "sidebar.tree.collapse", defaultMessage: "Collapse {name}" }, { name: project.name })
+            : intl.formatMessage({ id: "sidebar.tree.expand", defaultMessage: "Expand {name}" }, { name: project.name })}
           className={cn(
-            "mb-0.5 flex w-full min-w-0 items-center gap-1.5 rounded-lg py-1 pl-2 text-left text-sm font-medium text-foreground/80 transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2",
+            "mb-0.5 flex w-full min-w-0 items-center gap-2.5 rounded-lg py-1 pl-2 text-left text-sm font-medium text-foreground/80 transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [@media(pointer:coarse)]:py-2",
             !open && containsActive && "bg-row-selected text-foreground hover:bg-row-selected",
           )}
         >
@@ -397,7 +400,7 @@ function RemoteProject({ nodeId, project, activeWorkspaceId, renderWorkspace }: 
       <CollapsibleContent>
         <div className="pb-1">
           {workspaces.map((workspace) => renderWorkspace(nodeId, workspace, project.id, workspace.id === activeWorkspaceId))}
-          {workspaces.length === 0 && <div className="px-6 py-1 text-xs text-muted-foreground">No workspaces yet.</div>}
+          {workspaces.length === 0 && <div className="px-6 py-1 text-xs text-muted-foreground"><FormattedMessage id="sidebar.tree.noWorkspaces" defaultMessage="No workspaces yet." /></div>}
         </div>
       </CollapsibleContent>
     </Collapsible>

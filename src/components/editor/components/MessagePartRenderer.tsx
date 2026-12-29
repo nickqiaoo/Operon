@@ -30,6 +30,8 @@ import { BackgroundNoticeList } from './MonitorNotices';
 import { parseBackgroundNotices } from './background-notice';
 import { getInjectedInput, getInjectedNotice, isSteerUserMessage } from './steer-message';
 import { InjectedSteerMessage } from './InjectedSteerMessage';
+import { ExternalAgentResultList } from './ExternalAgentResultNotice';
+import { parseExternalAgentResults } from './external-agent-result';
 import {
   ExternalAgentToolRenderer,
   extractExternalAgentTaskId,
@@ -516,6 +518,9 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   if (injected) {
     const fromThread = parseThreadMessage(injected.text);
     if (fromThread) return <ThreadPeerMessage key={`${message.id}-${partIndex}`} message={fromThread} />;
+    // An agent this one dispatched came back while it was still working.
+    const agentResults = parseExternalAgentResults(injected.text);
+    if (agentResults) return <ExternalAgentResultList key={`${message.id}-${partIndex}`} results={agentResults} />;
     return <InjectedSteerMessage key={`${message.id}-${partIndex}`} injected={injected} />;
   }
 
@@ -600,7 +605,8 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   const text = displayText;
 
   const botReply = message.botBubble && message.role === 'assistant';
-  const phonePrompt = message.botBubble === 'phone' && message.role === 'user';
+  const botPrompt = !!message.botBubble && message.role === 'user';
+  const phonePrompt = botPrompt && message.botBubble === 'phone';
 
   return (
     <Message
@@ -612,8 +618,9 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
       )}
     >
       {question?.text !== '' && <MessageContent
-        variant={botReply ? 'muted' : phonePrompt ? 'brand' : undefined}
-        className={cn((botReply || phonePrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
+        variant={botReply ? 'muted' : botPrompt ? 'brand' : undefined}
+        // design-ok T2: the iOS body size
+        className={cn((botReply || botPrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
       >
         {message.role === 'user' ? (
           <UserMessageWithContext

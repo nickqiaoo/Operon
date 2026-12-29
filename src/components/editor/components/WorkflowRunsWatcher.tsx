@@ -97,7 +97,7 @@ export function WorkflowApprovalPrompt({
         // that launched the run, and this one has none. Say so rather than
         // showing buttons that would silently do nothing.
         <div className="text-xs text-muted-foreground">
-          This run has no launching conversation, so it can't be answered here.
+          <FormattedMessage id="editor.workflow.noConversation" defaultMessage="This run has no launching conversation, so it can't be answered here." />
         </div>
       ) : questionInput ? (
         <div className={cn(busy && 'pointer-events-none opacity-60')}>

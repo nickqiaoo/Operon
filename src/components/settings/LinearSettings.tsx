@@ -103,7 +103,7 @@ export function LinearSettings() {
   if (unavailable || (status?.saasConnected && !status.brokerError && !status.linear.enabled)) {
     return (
       <div className="py-4 text-xs text-muted-foreground">
-        {unavailable ? 'Linear is currently unavailable on this machine.' : 'Linear is not enabled.'}
+        {unavailable ? intl.formatMessage({ id: "settings.linear.unavailable", defaultMessage: "Linear is currently unavailable on this machine." }) : intl.formatMessage({ id: "settings.linear.notEnabled", defaultMessage: "Linear is not enabled." })}
       </div>
     )
   }
@@ -164,7 +164,7 @@ export function LinearSettings() {
             </span>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground/70">
+          <p className="text-xs text-muted-foreground">
             <FormattedMessage
               id="settings.linear.agent.notInstalled"
               defaultMessage="Not installed in any workspace you belong to yet."
@@ -200,7 +200,7 @@ export function LinearSettings() {
             </Button>
           )}
           {!install && (
-            <span className="text-[11px] text-muted-foreground/60">
+            <span className="text-[11px] text-muted-foreground">
               <FormattedMessage id="settings.linear.agent.adminHint" defaultMessage="Requires a Linear workspace admin" />
             </span>
           )}
@@ -351,7 +351,7 @@ function DelegationCard({
       </div>
 
       {!enabled ? (
-        <p className="text-xs text-muted-foreground/70">
+        <p className="text-xs text-muted-foreground">
           <FormattedMessage id="settings.linear.delegation.linkFirst" defaultMessage="Link your Linear account first." />
         </p>
       ) : (
@@ -392,10 +392,10 @@ function DelegationCard({
               />
             </p>
             {withRepo.length === 0 ? (
-              <p className="text-xs text-muted-foreground/70">
+              <p className="text-xs text-muted-foreground">
                 <FormattedMessage
                   id="settings.linear.delegation.noRepos"
-                  defaultMessage="No project open here has a GitHub remote yet."
+                  defaultMessage="No repository open here has a GitHub remote yet."
                 />
               </p>
             ) : (
@@ -412,7 +412,7 @@ function DelegationCard({
                         title={intl.formatMessage({ id: "settings.linear.delegation.copy", defaultMessage: "Copy" })}
                       >
                         {label}
-                        <Copy className="h-3 w-3 text-muted-foreground/60 opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <Copy className="h-3 w-3 text-muted-foreground/70 opacity-0 group-hover:opacity-100 transition-opacity" />
                       </button>
                     </div>
                   )

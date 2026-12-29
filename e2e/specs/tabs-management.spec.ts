@@ -36,3 +36,34 @@ test('tabs can be closed via the close button', async ({ page }) => {
   const after = (await tabs.list(page)).length
   expect(after).toBe(before - 1)
 })
+
+test('with no tab open, the blank page starts a chat', async ({ page }) => {
+  await setFakeScript('echo')
+  const blank = page.getByTestId('workbench-empty')
+  await expect(blank).toBeVisible()
+
+  await page.evaluate(() => localStorage.setItem('operon.chat.last-provider:v1', 'fake'))
+  await blank.getByRole('button', { name: /New chat/ }).click()
+
+  await expect(blank).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /What should we work on/ })).toBeVisible()
+  expect(await tabs.list(page)).toHaveLength(1)
+})
+
+test('the arrow keys move along the tabs and Enter opens the focused one', async ({ page }) => {
+  await setFakeScript('echo')
+  await chat.openNewChat(page)
+  await chat.openNewChat(page)
+
+  const strip = page.getByRole('tablist', { name: 'Open conversations' }).getByRole('tab')
+  await expect(strip).toHaveCount(2)
+  await expect(strip.nth(1)).toHaveAttribute('aria-selected', 'true')
+
+  await strip.nth(1).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(strip.nth(0)).toBeFocused()
+  await expect(strip.nth(1)).toHaveAttribute('aria-selected', 'true')
+
+  await page.keyboard.press('Enter')
+  await expect(strip.nth(0)).toHaveAttribute('aria-selected', 'true')
+})

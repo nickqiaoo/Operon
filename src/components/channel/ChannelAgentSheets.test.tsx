@@ -53,7 +53,7 @@ it('opens the agent editor from the mobile management sheet and saves the select
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
-  const save = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save Changes')
+  const save = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save changes')
   expect(save).toBeTruthy()
   await act(async () => save!.click())
   expect(updateAgent).toHaveBeenCalledWith(agent.id, expect.objectContaining({ name: 'Editor', model: agent.model, workerModel: 'research', backgroundModel: 'light' }))

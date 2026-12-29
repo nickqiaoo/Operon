@@ -108,6 +108,7 @@ export const FileSection = memo(function FileSection({
   onFileAction,
   loadFullFilesEnabled,
 }: FileSectionProps) {
+  const intl = useIntl()
   const patch = useMemo(() => normalizePatch(file.path, file.diff), [file])
   const patchDiff = useMemo(() => getSingularPatch(patch), [patch])
   // Match globals.css and DIFF_SCROLLBAR_CSS: virtual placeholders must have
@@ -183,7 +184,7 @@ export const FileSection = memo(function FileSection({
         <button
           type="button"
           onClick={() => onCollapsedChange(file.path, !collapsed)}
-          aria-label={collapsed ? "Expand diff" : "Collapse diff"}
+          aria-label={collapsed ? intl.formatMessage({ id: "review.expandDiff", defaultMessage: "Expand diff" }) : intl.formatMessage({ id: "review.collapseDiff", defaultMessage: "Collapse diff" })}
           className="flex h-4 w-4 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
         >
           <ChevronDown className={cn("h-3 w-3 transition-transform", collapsed && "-rotate-90")} />

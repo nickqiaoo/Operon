@@ -5,6 +5,7 @@ import { CheckIcon, CopyIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import { Button } from "@/components/ui/button"
+import { useIntl } from "react-intl"
 
 /**
  * shadcn/ui Code Block, on our tokens: card radius (`rounded-xl`, `rounded-lg`
@@ -98,6 +99,7 @@ function CodeBlockCopyButton({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button> & { value: string }) {
+  const intl = useIntl()
   const [copied, setCopied] = React.useState(false)
 
   React.useEffect(() => {
@@ -116,7 +118,7 @@ function CodeBlockCopyButton({
         data-copied={copied || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? "Copied" : "Copy"}
+        aria-label={copied ? intl.formatMessage({ id: "common.copied", defaultMessage: "Copied" }) : intl.formatMessage({ id: "common.copy", defaultMessage: "Copy" })}
         className={cn("text-muted-foreground hover:text-foreground", className)}
         onClick={(event) => {
           onClick?.(event)
@@ -130,7 +132,7 @@ function CodeBlockCopyButton({
         {copied ? <CheckIcon /> : <CopyIcon />}
       </Button>
       <span aria-live="polite" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? intl.formatMessage({ id: "common.copied", defaultMessage: "Copied" }) : ""}
       </span>
     </>
   )
@@ -181,7 +183,7 @@ function CodeBlockContent({
 }
 
 const codeBlockLineVariants = cva(
-  "relative -mx-4 block min-h-lh px-4 group-data-[size=sm]/code-block:-mx-3 group-data-[size=sm]/code-block:px-3 before:min-w-6 before:text-end before:text-muted-foreground/60 after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
+  "relative -mx-4 block min-h-lh px-4 group-data-[size=sm]/code-block:-mx-3 group-data-[size=sm]/code-block:px-3 before:min-w-6 before:text-end before:text-muted-foreground after:absolute after:start-1 after:top-0 after:text-muted-foreground after:select-none in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
   {
     variants: {
       variant: {

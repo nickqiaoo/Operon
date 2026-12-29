@@ -34,7 +34,9 @@ export function TaskDispatchCard({ projectId, taskId, taskNumber, title }: {
         <button type="button" className="min-w-0 flex-1" onClick={() => requestOpenTask({ projectId, taskId })}>
           <TraceLine>
             <TraceIcon><ClipboardList /></TraceIcon>
-            <TraceTitle>Created task {task?.title ?? title}</TraceTitle>
+            <TraceTitle>
+              <FormattedMessage id="editor.taskCreated.named" defaultMessage="Created task {title}" values={{ title: task?.title ?? title }} />
+            </TraceTitle>
             <TraceDescription className="font-mono">
               #{taskNumber}{assignee ? ` · ${assignee}` : ''}
             </TraceDescription>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { AlertCircle, CheckCircle2, CircleDashed, ExternalLink, Loader2, RefreshCw, XCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
+import { SettingsSection } from "./SettingsSection"
 import { api, type ChromeUseFailure } from "@/lib/api"
 import { openExternalUrl } from "@/lib/open-external"
 import { FormattedMessage } from "react-intl"
@@ -108,25 +109,18 @@ export function ChromeUseSettings() {
                 </div>
             )}
 
-            <section className="space-y-4 settings-section">
-                <div className="flex items-start gap-3">
-                    <div className="flex-1">
-                        <h2 className="text-sm font-semibold mb-1">
-                            <FormattedMessage id="settings.chrome.enabled.title" defaultMessage="Chrome" />
-                        </h2>
-                        <p className="text-xs text-muted-foreground">
-                            <FormattedMessage
-                                id="settings.chrome.enabled.desc"
-                                defaultMessage="Let agents drive your own Chrome — your tabs, your logins, your history. Turning this on installs the Chrome skill for your agents and registers the native host Chrome needs to reach Operon; turning it off removes both."
-                            />
-                        </p>
-                    </div>
-                    <Switch
-                        checked={settings?.enabled ?? false}
-                        disabled={busy}
-                        onCheckedChange={(v) => void toggle(v)}
-                    />
-                </div>
+            <SettingsSection
+                title={<FormattedMessage id="settings.chrome.enabled.title" defaultMessage="Chrome" />}
+                description={<FormattedMessage
+                    id="settings.chrome.enabled.desc"
+                    defaultMessage="Let agents drive your own Chrome — your tabs, your logins, your history. Turning this on installs the Chrome skill for your agents and registers the native host Chrome needs to reach Operon; turning it off removes both."
+                />}
+                action={<Switch
+                    checked={settings?.enabled ?? false}
+                    disabled={busy}
+                    onCheckedChange={(v) => void toggle(v)}
+                />}
+            >
 
                 {settings?.enabled ? (
                     <div className="py-3 text-xs text-muted-foreground">
@@ -143,7 +137,7 @@ export function ChromeUseSettings() {
                         />
                     </div>
                 )}
-            </section>
+            </SettingsSection>
 
             {settings?.enabled && <ChromeStatus settings={settings} busy={busy} onReinstall={() => void reinstallHost()} onRefresh={() => void load()} />}
         </div>

@@ -6,6 +6,7 @@ import { useAnnotationEditorStore } from "@/stores/annotation-editor-store"
 import type { AnnotationEditorRequest } from "@/stores/annotation-editor-store"
 import type { DesignDeclaration, DesignSubmission, DesignText } from "@/types/browser-runtime"
 import { AnnotationDesignPanel } from "./AnnotationDesignPanel"
+import { FormattedMessage, useIntl } from "react-intl"
 
 const WIDTH = 360
 const PILL_HEIGHT = 56
@@ -26,6 +27,7 @@ const GAP = 4
  * the guest for preview; submit sends the requested CSS changes to the agent.
  */
 export function AnnotationEditorHost() {
+  const intl = useIntl()
   const request = useAnnotationEditorStore((s) => s.request)
   const close = useAnnotationEditorStore((s) => s.close)
   const [mountNode, setMountNode] = useState<HTMLElement | null>(null)
@@ -178,7 +180,7 @@ export function AnnotationEditorHost() {
       type="button"
       onClick={submit}
       disabled={!canSubmit}
-      title={request.submitLabel ?? "Submit"}
+      title={request.submitLabel ?? intl.formatMessage({ id: "chat.question.submit", defaultMessage: "Submit" })}
       className={cn("flex h-9 shrink-0 items-center justify-center rounded-full transition hover:opacity-90 disabled:opacity-40",
         request.submitLabel ? "bg-brand-fill px-3 text-xs font-medium text-brand-fg" : "w-9 bg-foreground text-background")}
     >
@@ -190,7 +192,7 @@ export function AnnotationEditorHost() {
       <button
         type="button"
         onClick={() => setPanelOpen((o) => !o)}
-        title={panelOpen ? "Hide style controls" : "Adjust styles"}
+        title={panelOpen ? intl.formatMessage({ id: "browser.annotation.hideStyles", defaultMessage: "Hide style controls" }) : intl.formatMessage({ id: "browser.annotation.adjustStyles", defaultMessage: "Adjust styles" })}
         className={cn(
           "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors",
           panelOpen
@@ -208,8 +210,8 @@ export function AnnotationEditorHost() {
       value={text}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={onKeyDown}
-      placeholder={request.design != null ? "Describe these changes…" : "Add a comment…"}
-      className="min-w-0 flex-1 bg-transparent px-1 text-[14px] text-foreground outline-none placeholder:text-muted-foreground/70"
+      placeholder={request.design != null ? intl.formatMessage({ id: "browser.annotation.describe", defaultMessage: "Describe these changes…" }) : intl.formatMessage({ id: "browser.annotation.addComment", defaultMessage: "Add a comment…" })}
+      className="min-w-0 flex-1 bg-transparent px-1 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
     />
   )
 
@@ -222,7 +224,7 @@ export function AnnotationEditorHost() {
         className={cn(
           "bg-popover ring-[1.5px] ring-border/50",
           panelOpen
-            ? "flex h-full w-full flex-col gap-2 rounded-[20px] p-2.5"
+            ? "flex h-full w-full flex-col gap-2 rounded-xl p-2.5"
             : "flex w-full flex-col rounded-full py-1.5 pl-2.5 pr-1.5"
         )}
       >
@@ -244,7 +246,7 @@ export function AnnotationEditorHost() {
               <span className="flex-1 truncate text-xs font-medium text-foreground">
                 {request.targetLabel}
               </span>
-              <GripVertical className="h-3.5 w-3.5 text-muted-foreground/60" />
+              <GripVertical className="h-3.5 w-3.5 text-muted-foreground/70" />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               <AnnotationDesignPanel
@@ -263,7 +265,7 @@ export function AnnotationEditorHost() {
               onClick={cancel}
               className="h-8 rounded-md px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground"
             >
-              Cancel
+              <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
             </button>
             {submitBtn}
           </div>

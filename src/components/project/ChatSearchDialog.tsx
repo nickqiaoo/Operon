@@ -11,7 +11,7 @@ import { openFocusChat } from '@/lib/active-focus'
 import { chatKey } from '@/lib/chat-ref'
 import { toast } from 'sonner'
 import { useProjectStore } from '@/stores/project-store'
-import { formatRelativeTime } from '@/lib/format'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
 import { cn } from '@/lib/utils'
 
 function highlighted(text: string) {
@@ -25,6 +25,7 @@ export function ChatSearchDialog({ onOpen, onClose }: {
   onClose: () => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [input, setInput] = useState('')
   const [q, setQ] = useState('')
   useEffect(() => {
@@ -85,7 +86,7 @@ export function ChatSearchDialog({ onOpen, onClose }: {
                   {pattern ? highlighted(row.title.replace(pattern, '\u0001$&\u0002')) : row.title}
                 </span>
                 <span className="max-w-48 shrink-0 truncate text-xs text-muted-foreground">
-                  {[machines.length > 1 && row.machine, row.workspaceName, formatRelativeTime(intl, row.updatedAt, { compact: true })].filter(Boolean).join(' · ')}
+                  {[machines.length > 1 && row.machine, row.workspaceName, relativeTime(row.updatedAt, { compact: true })].filter(Boolean).join(' · ')}
                 </span>
               </div>
               {row.snippet && <div className="mt-0.5 truncate text-xs text-muted-foreground">{highlighted(row.snippet)}</div>}

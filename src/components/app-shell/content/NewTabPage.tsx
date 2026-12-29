@@ -7,6 +7,7 @@ import { searchBrowserHistory, type BrowserHistoryEntry } from "@/components/bro
 import { cn } from "@/lib/utils"
 import { openBrowserUrl, useNewTab, type MenuEntry } from "../tabs/tab-entries"
 import type { PanelId } from "../tabs/types"
+import { LaunchTile } from "@/components/ui/launch-tile"
 
 interface NewTabPageProps {
   panelId: PanelId
@@ -62,18 +63,15 @@ export function NewTabPage({ panelId, replaceTabId, isActive = true }: NewTabPag
             {tiles.map((entry) => {
               const label = intl.formatMessage(entry.label)
               return (
-                <button
+                <LaunchTile
                   key={entry.label.id}
-                  type="button"
+                  stacked
                   data-testid={`empty-panel-card-${entry.type}`}
                   disabled={isDisabled(entry)}
                   onClick={() => openEntry(entry, replaceTabId)}
+                  icon={<EntryIcon entry={entry} className="h-4 w-4 text-foreground/80" />}
                   title={label}
-                  className="flex min-h-22 min-w-0 flex-col items-start justify-center gap-3 rounded-xl bg-secondary px-4 text-left transition-colors hover:bg-secondary-hover active:bg-secondary-active disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-secondary @md:px-5"
-                >
-                  <EntryIcon entry={entry} className="h-4 w-4 text-foreground/80" />
-                  <span className="max-w-full truncate text-sm text-foreground">{label}</span>
-                </button>
+                />
               )
             })}
           </div>

@@ -67,8 +67,6 @@ interface ChatInputAreaProps {
   status: ChatStatus;
   onStop: () => void;
   isGenerating: boolean;
-  selectorOpen: boolean;
-  setSelectorOpen: (open: boolean) => void;
   selectedModel: DynamicModel | undefined;
   availableModels: DynamicModel[];
   model: string;
@@ -138,13 +136,16 @@ function AttachmentButton({ compact = false, actions }: {
   compact?: boolean;
   actions?: ComposerAction[];
 }) {
+  const intl = useIntl();
   const attachments = usePromptInputAttachments();
-  if (actions) {
-    const hasMenu = actions.length > 0;
+  const attachLabel = intl.formatMessage({ id: 'editor.composer.attachFiles', defaultMessage: 'Attach files' });
+  const hasMenu = !!actions?.length;
+  // A plus opens a menu. With nothing but files to add, the paperclip says so.
+  if (hasMenu || (compact && actions)) {
     const button = (
       <PromptInputButton
         data-composer-attach
-        aria-label={hasMenu ? "Add" : "Attach files"}
+        aria-label={hasMenu ? intl.formatMessage({ id: 'editor.composer.add', defaultMessage: 'Add' }) : attachLabel}
         onClick={hasMenu ? undefined : () => attachments.openFileDialog()}
         className={cn("shrink-0 rounded-full", compact ? "size-10" : "size-8")}
       >
@@ -157,7 +158,7 @@ function AttachmentButton({ compact = false, actions }: {
         <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="min-w-52 p-1.5">
           <DropdownMenuItem className="h-11 gap-3 px-3" onSelect={() => attachments.openFileDialog()}>
-            <PaperclipIcon />Attach files
+            <PaperclipIcon />{attachLabel}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           {actions.map(action => (
@@ -176,12 +177,12 @@ function AttachmentButton({ compact = false, actions }: {
       // alone: opening a file picker needs a real user activation, which a
       // synthetic .click() dispatched from touchstart does not carry.
       data-composer-attach
-      aria-label="Attach files"
-      title="Attach files"
+      aria-label={attachLabel}
+      title={attachLabel}
       onClick={() => attachments.openFileDialog()}
       className={compact
         ? "size-10 shrink-0 rounded-full text-muted-foreground"
-        : "h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-all hover:border-border/60 hover:bg-muted hover:text-foreground dark:hover:border-border/35"}
+        : "h-8 shrink-0 gap-1.5 rounded-full border border-transparent bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted hover:text-foreground dark:hover:border-border/35"}
     >
       <PaperclipIcon className={compact ? "size-4" : "size-3.5"} />
     </PromptInputButton>
@@ -231,7 +232,7 @@ function permissionModeColors(mode: string, index: number) {
 }
 
 const btnCn =
-  'h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-all hover:border-border/60 hover:bg-muted hover:text-foreground dark:hover:border-border/35 @max-[440px]:gap-1 @max-[440px]:has-[>svg]:px-2';
+  'h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-full border border-transparent bg-muted/30 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border/60 hover:bg-muted hover:text-foreground dark:hover:border-border/35 @max-[440px]:gap-1 @max-[440px]:has-[>svg]:px-2';
 
 export function ChatInputArea({
   voice,
@@ -726,6 +727,7 @@ export function ChatInputArea({
   }));
   const currentModeIndex = modeOptions.findIndex((option) => option.value === currentMode);
   const modeLabel = modeOptions[currentModeIndex]?.label ?? currentMode;
+  const modeTitle = intl.formatMessage({ id: 'editor.input.modeValue', defaultMessage: 'Mode: {mode}' }, { mode: modeLabel });
   const toolsRef = useRef<HTMLDivElement>(null);
   const fold = useToolbarFit(toolsRef, [
     botManaged, floating, selectedModel?.label, modeLabel, thinkingLabel, !!fastOption, fastEnabled, activeAction?.label, contextWindow != null,
@@ -734,7 +736,7 @@ export function ChatInputArea({
   const modeDescription = modeOptions[currentModeIndex]?.description;
   const modeButtonClass = permissionModeColors(currentMode, currentModeIndex).button;
   const steerLabel = steerPending
-    ? intl.formatMessage({ id: 'editor.input.steering', defaultMessage: 'Steering...' })
+    ? intl.formatMessage({ id: 'editor.input.steering', defaultMessage: 'Steering…' })
     : intl.formatMessage({ id: 'editor.input.steer', defaultMessage: 'Steer' });
   const scopedPlaceholder = activeScope
     ? activeScope.scope.searchHint
@@ -746,11 +748,11 @@ export function ChatInputArea({
     : null;
   const fullPlaceholder = localMentions ? intl.formatMessage({
     id: 'editor.input.placeholder',
-    defaultMessage: 'Ask anything, @ to mention files, / to use commands...',
+    defaultMessage: 'Ask anything, @ to mention files, / to use commands…',
   }) : 'Ask anything, / to use commands…';
   const compactPlaceholder = intl.formatMessage({
     id: 'editor.input.compactPlaceholder',
-    defaultMessage: 'Ask anything...',
+    defaultMessage: 'Ask anything…',
   });
   const hasDraft = hasComposerDraft({
     input,
@@ -812,7 +814,7 @@ export function ChatInputArea({
         active={visible}
         value={input}
         onChange={(text, cursor) => { setInput(text); setCursorPos(cursor); setMentionCursor(cursor); }}
-        placeholder={actionPlaceholder ?? "Ask anything…"}
+        placeholder={actionPlaceholder ?? intl.formatMessage({ id: 'editor.input.compactPlaceholder', defaultMessage: 'Ask anything…' })}
         disabled={changingEnvironment || availableModels.length === 0}
         running={isGenerating}
         // Goal mode can turn a send down (attachments, a goal already starting) and keep the draft.
@@ -840,7 +842,7 @@ export function ChatInputArea({
             })),
           }] : []),
           ...(selectedModel?.hasThinking && thinkingEffortOptions.length > 0 ? [{ id: 'thinking', title: `Thinking: ${thinkingLabel}`, symbol: 'thinking', children: thinkingEffortOptions.map((option) => ({ id: `thinking:${option.value}`, title: option.label, selected: option.value === thinkingEffort, disabled: isGenerating && !canEditTurnSettings })) }] : []),
-          ...(modeOptions.length > 0 ? [{ id: 'mode', title: `Mode: ${modeLabel}`, symbol: 'mode', children: modeOptions.map((option, index) => ({ id: `mode:${option.value}`, title: option.label, symbol: composerModeSymbol(option.value, index), selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
+          ...(modeOptions.length > 0 ? [{ id: 'mode', title: modeTitle, symbol: 'mode', children: modeOptions.map((option, index) => ({ id: `mode:${option.value}`, title: option.label, symbol: composerModeSymbol(option.value, index), selected: option.value === currentMode, disabled: settingsDisabled })) }] : []),
           ...(fastOption ? [{ id: 'fast', title: 'Fast mode', symbol: 'fast', selected: fastEnabled, disabled: isGenerating && !canEditTurnSettings }] : []),
           ...actions.map(action => ({ id: action.id, title: action.label, symbol: action.id === 'plan' ? 'thinking' : 'goal', selected: action.active, disabled: action.disabled })),
         ]}
@@ -1109,8 +1111,8 @@ export function ChatInputArea({
           {!botManaged && modeOptions.length > 0 && currentMode && (
             <ComposerOptionPicker
               data-testid="chat-mode-toggle"
-              title="Mode"
-              aria-label={`Mode: ${modeLabel}`}
+              title={intl.formatMessage({ id: 'editor.input.mode', defaultMessage: 'Mode' })}
+              aria-label={modeTitle}
               tooltip={modeDescription}
               options={modePickerOptions}
               value={currentMode}

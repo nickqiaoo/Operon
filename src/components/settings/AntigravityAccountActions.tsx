@@ -38,25 +38,25 @@ export function AntigravityAccountActions() {
 
     return (
         <section className="space-y-2 border-t border-border/40 pt-5">
-            <h2 className="text-sm font-semibold">Google account</h2>
+            <h2 className="text-sm font-semibold"><FormattedMessage id="settings.antigravity.account" defaultMessage="Google account" /></h2>
             <p className="text-xs text-muted-foreground">
                 <FormattedMessage id="settings.antigravity.sharedSignIn" defaultMessage="Shared with the agy CLI: signing in or out here also applies in your terminal." />
             </p>
             {status.data ? (
                 <div className="flex flex-wrap gap-2" aria-busy={pending}>
                     {status.data.signedIn ? (
-                        <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("switch")}>Switch account</Button>
+                        <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("switch")}><FormattedMessage id="settings.antigravity.switch" defaultMessage="Switch account" /></Button>
                     ) : (
-                        <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("login")}>Sign in with Google</Button>
+                        <Button size="sm" variant="secondary" className="h-8" disabled={pending} onClick={() => changeAccount("login")}><FormattedMessage id="settings.antigravity.signIn" defaultMessage="Sign in with Google" /></Button>
                     )}
                     {status.data.signedIn && (
-                        <Button size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => changeAccount("logout")}>Sign out</Button>
+                        <Button size="sm" variant="ghost" className="h-8" disabled={pending} onClick={() => changeAccount("logout")}><FormattedMessage id="web.auth.signOut" defaultMessage="Sign out" /></Button>
                     )}
                 </div>
             ) : status.isError ? (
                 <div className="flex items-center gap-2 text-xs text-destructive">
                     {status.error.message}
-                    <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => void status.refetch()}>Retry</Button>
+                    <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => void status.refetch()}><FormattedMessage id="common.retry" defaultMessage="Retry" /></Button>
                 </div>
             ) : (
                 <div className="flex items-center gap-2 text-muted-foreground text-sm">

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer"
 import { cn } from "@/lib/utils"
 import type { ProfileFile, ProfileFileName } from "./types"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { DrawerShell, useDrawer } from "./Drawer"
 import { PROFILE_FILE_META } from "./profile-file-meta"
 
@@ -50,6 +50,7 @@ interface ProfileFileEditorProps {
 /** The editor itself: what the file is, the markdown, Revert / Save. */
 export function ProfileFileEditor({ file, assistantName, onClose, onSave, compact, about, saving, maxLength, title, fileName, readOnly, allowPreview, onBack }: ProfileFileEditorProps) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [draft, setDraft] = useState(file.content)
   const [preview, setPreview] = useState(false)
 
@@ -76,13 +77,13 @@ export function ProfileFileEditor({ file, assistantName, onClose, onSave, compac
               <FormattedMessage
                 id="assistant.profile.updatedBy"
                 defaultMessage="updated by {name} {when}"
-                values={{ name: assistantName, when: formatRelativeTime(intl, file.updatedAt) }}
+                values={{ name: assistantName, when: relativeTime(file.updatedAt) }}
               />
             ) : (
               <FormattedMessage
                 id="assistant.profile.editedByYou"
                 defaultMessage="edited by you {when}"
-                values={{ when: formatRelativeTime(intl, file.updatedAt) }}
+                values={{ when: relativeTime(file.updatedAt) }}
               />
             )}
           </div>}

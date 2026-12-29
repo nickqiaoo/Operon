@@ -15,7 +15,7 @@ export const PROVIDERS = [
 
 export type Provider = (typeof PROVIDERS)[number]
 
-const INPUT_PLACEHOLDER = 'Ask anything, @ to mention files, / to use commands...'
+const INPUT_PLACEHOLDER = 'Ask anything, @ to mention files, / to use commands…'
 
 // ---------------------------------------------------------------------------
 // Legacy single-function helpers (used by dev project specs).
@@ -104,7 +104,7 @@ export const chat = {
       return
     }
     await newTab.click()
-    // "New Chat" is a submenu trigger; hover to reveal the provider options.
+    // "New chat" is a submenu trigger; hover to reveal the provider options.
     await page.getByTestId('new-chat-menuitem').hover()
     await page.getByTestId('provider-option-fake').click()
   },
@@ -188,10 +188,9 @@ export const tabs = {
     await tab.first().click()
   },
 
-  /** Close the tab at index `i`. The close button is hover-only, so we hover the tab first. */
+  /** Close the tab at index `i`. */
   async close(page: Page, index: number): Promise<void> {
-    await page.getByTestId(`tab-${index}`).first().hover()
-    await page.getByTestId(`tab-close-${index}`).first().click({ force: true })
+    await page.getByTestId(`tab-close-${index}`).first().click()
   },
 
   /** Snapshot of all open tabs from the probe. */

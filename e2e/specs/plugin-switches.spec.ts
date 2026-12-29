@@ -45,6 +45,8 @@ async function openPlugin(page: Page, id: string, mcpServers: OperonPluginMcpSer
 }
 
 test('a plugin with one MCP server has one switch and one Connect', async ({ page }, testInfo) => {
+  // Listing the apps can take many seconds. The page's own buttons must not wait for it.
+  await page.route('**/api/mcp-apps', () => {})
   await openPlugin(page, 'solo', [server('solo-server')])
   const connect = page.getByRole('button', { name: 'Connect', exact: true })
 

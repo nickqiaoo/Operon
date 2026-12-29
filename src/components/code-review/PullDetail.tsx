@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useRef, useState, type ReactNode } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { useTransform } from "motion/react"
 import { ChevronLeft, Copy, Ellipsis, ExternalLink, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
-import { useQueryClient } from "@tanstack/react-query"
-import { mergeBlock, takesComment, type ReviewFinding } from "@shared/code-review"
+import type { ReviewFinding } from "@shared/code-review"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { DiffStats } from "@/components/app-shell/content/review/DiffStats"
 import type { ReviewJump } from "@/components/app-shell/content/review/review-extras"
@@ -12,22 +11,20 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { LoadFailed, Loading } from "@/components/ui/load-state"
 import { SegmentedControl } from "@/components/ui/segmented-control"
-import { refreshPull, usePull, usePullFiles, usePullThreads, usePullWrite, useReviewReport } from "@/lib/code-review-queries"
 import { openExternalUrl } from "@/lib/open-external"
 import { cn } from "@/lib/utils"
 import { useAppShellStore } from "@/stores/app-shell-store"
-import { pendingComments, useCodeReviewStore, usePullState } from "@/stores/code-review-store"
-import { rangesOf } from "./diff-model"
+import { useCodeReviewStore } from "@/stores/code-review-store"
 import { mergeBlockMessages } from "./merge-messages"
 import { useSidebarOpenness, useWiderThan } from "./parts"
 import { PullChanges } from "./PullChanges"
 import { FACTS_WIDTH, PullOverviewPane } from "./PullOverviewPane"
 import { ReviewAssistant } from "./ReviewAssistant"
 import { MergeDialog, SubmitReviewDialog } from "./ReviewDialogs"
+import { messageOf, usePullReview } from "./use-pull-review"
 import { useReviewAssistant } from "./use-review-assistant"
 
 type View = "overview" | "changes"
-const NO_THREADS: never[] = []
 const FLOATING = "no-drag liquid-glass h-8 gap-1.5 rounded-full text-foreground/85"
 
 /** One pull request. Mounted per URL, so nothing of one shows on the next. */
@@ -40,21 +37,12 @@ export function PullDetail({ url, title: knownTitle, active, onBack }: {
   onBack?: () => void
 }) {
   const intl = useIntl()
-  const client = useQueryClient()
   const [view, setView] = useState<View>("overview")
   // Stays once opened: coming back finds the same scroll and the same files open.
   const [seenChanges, setSeenChanges] = useState(false)
   const [jump, setJump] = useState<ReviewJump>()
   const [dialog, setDialog] = useState<"submit" | "merge" | null>(null)
-  const pull = usePull(url, active)
-  const pr = pull.data
-  const head = pr?.headRefOid
-  // Ahead of the click: GitHub takes seconds to answer.
-  const files = usePullFiles(url, head, active)
-  const threads = usePullThreads(url, active && seenChanges)
-  const report = useReviewReport(url, seenChanges)
-  const { mutateAsync: write } = usePullWrite(url)
-  const { drafts } = usePullState(url)
+  const { pull, pr, files, threads, report, write, pending, sendable, head, block, canSubmit, filesError, refreshing, ...review } = usePullReview(url, { active, changes: seenChanges })
   const title = pr?.title ?? knownTitle ?? url.replace("https://github.com/", "")
   const assistant = useReviewAssistant(url, title)
   const collapsed = useAppShellStore((s) => s.sidebarCollapsed)
@@ -77,19 +65,7 @@ export function PullDetail({ url, title: knownTitle, active, onBack }: {
     return true
   }, [intl, show])
 
-  const pending = useMemo(() => pendingComments(drafts), [drafts])
-  // Those whose line is still in the diff; without the diff there is nothing to check against.
-  const sendable = useMemo(() => {
-    if (!files.data) return pending
-    const ranges = rangesOf(files.data.files)
-    return pending.filter(({ path, side, line, startLine }) => {
-      const lines = ranges.get(path)
-      return lines && takesComment(lines, side, line, startLine)
-    })
-  }, [pending, files.data])
-
-  const refresh = () => void refreshPull(client, url)
-  const block = pr && mergeBlock(pr)
+  const refresh = () => void review.refresh()
   const askRef = useRef(assistant.ask)
   askRef.current = assistant.ask
   const ask = useCallback((text: string) => void askRef.current(text), [])
@@ -117,8 +93,8 @@ export function PullDetail({ url, title: knownTitle, active, onBack }: {
         {!pr ? <Centered>{pull.isError ? <div className="max-w-sm px-6 text-center"><LoadFailed retry={pull.refetch} /><p className="break-words text-xs text-muted-foreground">{messageOf(pull.error)}</p></div> : <Loading />}</Centered> : <>
           <div className={cn("flex min-h-0 flex-1 flex-col", view !== "overview" && "hidden")}><PullOverviewPane pr={pr} write={write} column={collapsed && roomy} aside={aside} /></div>
           {seenChanges && <div className={cn("flex min-h-0 flex-1 flex-col pt-10", view !== "changes" && "hidden")}>
-            <PullChanges url={url} changes={files.data} threads={threads.data ?? NO_THREADS} report={report.data ?? null}
-              error={files.isError && !files.data ? messageOf(files.error) : null} refreshing={files.isFetching || threads.isFetching} onRefresh={refresh}
+            <PullChanges url={url} changes={files.data} threads={threads} report={report}
+              error={filesError} refreshing={refreshing} onRefresh={refresh}
               write={write} ask={ask} jump={jump} />
           </div>}
         </>}
@@ -148,8 +124,7 @@ export function PullDetail({ url, title: knownTitle, active, onBack }: {
                 <DropdownMenuItem className="gap-2" onSelect={refresh}><RefreshCw className="size-3.5" /><FormattedMessage id="common.refresh" defaultMessage="Refresh" /></DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* On one's own there is nothing to approve: only comments to send. */}
-            {pr && (pr.viewer.isAuthor || pr.state !== "OPEN" ? pending.length > 0 : true) && (
+            {canSubmit && (
               <Button variant="ghost" size="sm" className={FLOATING} onClick={() => setDialog("submit")}>
                 <FormattedMessage id="codeReview.submit" defaultMessage="Submit review" />
                 {pending.length > 0 && <span className="tabular-nums text-muted-foreground">{pending.length}</span>}
@@ -165,11 +140,10 @@ export function PullDetail({ url, title: knownTitle, active, onBack }: {
         </TitlebarRow>
       </div>
       <ReviewAssistant url={url} title={title} assistant={assistant} state={state} visible={active} onOpenLine={openLine} />
-      {pr && dialog === "submit" && <SubmitReviewDialog pr={pr} head={files.data?.head ?? pr.headRefOid} comments={sendable} left={pending.length - sendable.length} write={write} onClose={() => setDialog(null)} />}
-      {pr && dialog === "merge" && <MergeDialog pr={pr} head={pr.headRefOid} write={write} onClose={() => setDialog(null)} />}
+      {pr && <SubmitReviewDialog open={dialog === "submit"} pr={pr} head={head} comments={sendable} left={pending.length - sendable.length} write={write} onClose={() => setDialog(null)} />}
+      {pr && <MergeDialog open={dialog === "merge"} pr={pr} head={pr.headRefOid} write={write} onClose={() => setDialog(null)} />}
     </div>
   )
 }
 
-const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 const Centered = ({ children }: { children: ReactNode }) => <div className="flex min-h-0 flex-1 items-center justify-center">{children}</div>

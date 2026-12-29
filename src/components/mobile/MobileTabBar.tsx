@@ -68,7 +68,7 @@ export function MobileTabBar({ active, onChange, pending }: MobileTabBarProps) {
             title={label}
             className={cn(
               "flex h-14 flex-col flex-1 items-center justify-center py-1 transition-colors",
-              isActive ? "text-foreground" : "text-muted-foreground/60 hover:text-muted-foreground"
+              isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             )}
           >
             <span

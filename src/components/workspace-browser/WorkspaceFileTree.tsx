@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { useIntl } from "react-intl"
+import { useIntl, FormattedMessage } from "react-intl"
 import { Loader2, Search, X } from "lucide-react"
 import {
   FileTree as PierreFileTree,
@@ -267,7 +267,7 @@ export function WorkspaceFileTree({
     error != null ? (
       <div className="flex h-full items-center justify-center px-4 text-xs text-destructive">{error}</div>
     ) : initialPaths == null ? (
-      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">Loading…</div>
+      <div className="flex h-full items-center justify-center text-xs text-muted-foreground"><FormattedMessage id="common.loading" defaultMessage="Loading…" /></div>
     ) : (
       <TreeInner
         key={rootPath}

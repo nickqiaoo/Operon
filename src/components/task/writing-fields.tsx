@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 export function TaskTitleField({ className, ...props }: ComponentProps<'input'>) {
   return (
     <input
-      className={cn('w-full bg-transparent text-base font-semibold outline-none placeholder:text-muted-foreground/60', className)}
+      className={cn('w-full bg-transparent text-base font-semibold outline-none placeholder:text-muted-foreground/70', className)}
       {...props}
     />
   )

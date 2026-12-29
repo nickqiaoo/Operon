@@ -3,7 +3,7 @@ import type { IntlShape } from 'react-intl';
 export function formatAcpQuotaLabel(intl: IntlShape, label: string, surface: 'panel' | 'rail'): string {
   switch (label.toLowerCase()) {
     case 'gemini models':
-      return intl.formatMessage({ id: 'editor.acpQuota.gemini', defaultMessage: 'Gemini Models' });
+      return intl.formatMessage({ id: 'editor.acpQuota.gemini', defaultMessage: 'Gemini models' });
     case 'claude and gpt models':
       return intl.formatMessage({ id: 'editor.acpQuota.claudeGpt', defaultMessage: 'Claude and GPT models' });
     case 'weekly limit remaining':

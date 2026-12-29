@@ -86,7 +86,7 @@ export function LineCommentCard({
         className
       )}
       onPointerDown={stop}
-      onClick={stop}
+      onClick={(event) => event.stopPropagation()}
     >
       <div className="mb-1.5 flex items-center gap-2">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/40 bg-muted/40 text-muted-foreground">

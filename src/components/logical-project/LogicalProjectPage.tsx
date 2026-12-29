@@ -2,10 +2,11 @@ import { PullRequests, type DeliveryTarget } from "./PullRequests"
 import { LoadFailed, Loading } from "@/components/ui/load-state"
 import { useEffect, useState } from "react"
 import { useIntl } from "react-intl"
-import { ChevronRight, Plus, SlidersHorizontal, CircleAlert, LoaderCircle } from "lucide-react"
+import { Plus, SlidersHorizontal, CircleAlert, LoaderCircle } from "lucide-react"
 import { toast } from "sonner"
 import { useProjectMachines } from "@/lib/coordinator-machines"
 import type { LogicalProject } from "@shared/coordinators"
+import { TitlebarCrumb, TitlebarCurrent } from "@/components/app-shell/TitlebarCrumbs"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { usePhonePanels, usePhoneTitle } from "@/components/coordinator/PhonePanels"
 import { CoordinatorPanel, selectCoordinatorTab as selectDesktopTab } from "@/components/coordinator/CoordinatorPanels"
@@ -121,16 +122,14 @@ function ProjectView({ project, active, onOpenChat, remoteHost }: { remoteHost?:
       {!phone && (
         <div className="drag-region flex h-10 shrink-0 items-center">
           <TitlebarRow className="flex min-w-0 flex-1 items-center gap-1.5 pr-3 text-xs text-muted-foreground">
-            <button type="button" className="no-drag -mx-1 shrink-0 rounded-md px-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={() => useNavigationStore.getState().showMain({ kind: "projects" })}>
+            <TitlebarCrumb onClick={() => useNavigationStore.getState().showMain({ kind: "projects" })}>
               {intl.formatMessage({ id: "sidebar.projects", defaultMessage: "Projects" })}
-            </button>
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
+            </TitlebarCrumb>
             <button type="button" className="no-drag flex min-w-0 items-center gap-1.5 rounded-md px-1 py-1 hover:bg-row-hover"
               onClick={() => selectCoordinatorTab("context")} title={intl.formatMessage({ id: "project.tab.context", defaultMessage: "Context" })}>
               {remoteHost && <span className="max-w-40 truncate">{machines[0]?.label} ·</span>}
               <ProjectMark id={project.logicalProjectId} className="size-4" />
-              <span className="truncate text-[13px] font-medium text-foreground" data-testid="project-title">{project.name}</span>
+              <TitlebarCurrent data-testid="project-title">{project.name}</TitlebarCurrent>
             </button>
           </TitlebarRow>
           <div className="no-drag mr-2 flex shrink-0 items-center gap-1">

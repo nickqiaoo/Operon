@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils"
 import type { ExtensionMarketplaceEntryDTO, ExtensionRepairOutcome, OperonExtensionDTO, OperonExtensionState } from "@/types/extension"
 import { ExtensionSettingsForm } from "./ExtensionSettingsForm"
 import { TeamsRosterPanel } from "./TeamsRosterPanel"
+import { EmptyState } from "@/components/ui/empty-state"
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
 
 /**
  * Runtime views a known extension adds under its settings — state, not settings (the settings of
@@ -184,7 +186,7 @@ export function ExtensionsSettings() {
   }
 
   if (unavailable && !loading) {
-    return <EmptyBlock message="Extensions are currently unavailable on this machine." />
+    return <EmptyState className="py-7" title={intl.formatMessage({ id: "settings.extensions.unavailable", defaultMessage: "Extensions are currently unavailable on this machine." })} />
   }
 
   const configuringExtension = configuring ? items.find((item) => item.id === configuring) : undefined
@@ -203,7 +205,7 @@ export function ExtensionsSettings() {
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           <FormattedMessage id="settings.extensions.back" defaultMessage="Extensions" />
-          <span className="text-muted-foreground/60">/</span>
+          <span className="text-muted-foreground/70">/</span>
           <span className="text-foreground">{extension?.name ?? configuring}</span>
         </button>
         {extension.hasSettings && <ExtensionSettingsForm extensionId={extension.id} onSaved={() => void reload()} />}
@@ -235,7 +237,7 @@ export function ExtensionsSettings() {
         {actionError ? <InlineMessage tone="error" message={actionError} /> : null}
         {notice ? <InlineMessage tone="success" message={notice} /> : null}
         {marketUnavailable ? (
-          <EmptyBlock message="The extension marketplace is currently unavailable on this machine." />
+          <EmptyState className="py-7" title={intl.formatMessage({ id: "settings.extensions.marketUnavailable", defaultMessage: "The extension marketplace is currently unavailable on this machine." })} />
         ) : marketError ? (
           <div className="rounded-xl border border-status-error/15 bg-status-error/5 p-4">
             <InlineMessage tone="error" message={marketError} />
@@ -243,7 +245,7 @@ export function ExtensionsSettings() {
         ) : loading && marketplace.length === 0 ? (
           <LoadingBlock />
         ) : marketplace.length === 0 ? (
-          <EmptyBlock message={<FormattedMessage id="settings.extensions.marketplaceEmpty" defaultMessage="No extensions are available right now." />} />
+          <EmptyState className="py-7" title={<FormattedMessage id="settings.extensions.marketplaceEmpty" defaultMessage="No extensions are available right now." />} />
         ) : (
           <div className="divide-y divide-border/40">
             {marketplace.map((entry) => (
@@ -270,7 +272,7 @@ export function ExtensionsSettings() {
         ) : loading && items.length === 0 ? (
           <LoadingBlock />
         ) : items.length === 0 ? (
-          <EmptyBlock message={<FormattedMessage id="settings.extensions.empty" defaultMessage="No extensions installed yet. Choose one from the marketplace above." />} />
+          <EmptyState className="py-7" title={<FormattedMessage id="settings.extensions.empty" defaultMessage="No extensions installed yet. Choose one from the marketplace above." />} />
         ) : (
           <div className="divide-y divide-border/40">
             {items.map((extension) => (
@@ -425,7 +427,7 @@ function MarketplaceCard({ entry, busy, onInstall }: { entry: ExtensionMarketpla
             </div>
           ) : null}
         </div>
-        <Button size="sm" variant={entry.status === "update" ? "secondary" : "default"} className="h-8 min-w-20 gap-1.5" disabled={disabled} onClick={onInstall}>
+        <Button size="sm" variant="secondary" className="h-8 min-w-20 gap-1.5" disabled={disabled} onClick={onInstall}>
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
           {action}
         </Button>
@@ -434,12 +436,12 @@ function MarketplaceCard({ entry, busy, onInstall }: { entry: ExtensionMarketpla
   )
 }
 
-const STATE_CLASS: Record<OperonExtensionState, string> = {
-  loaded: "bg-status-ok/10 text-status-ok border-status-ok/15",
-  approved: "bg-status-info/10 text-status-info border-status-info/15",
-  new: "bg-muted text-muted-foreground border-border/40",
-  changed: "bg-status-warn/10 text-status-warn border-status-warn/15",
-  error: "bg-status-error/10 text-status-error border-status-error/15",
+const STATE_TONE: Record<OperonExtensionState, StatusTone> = {
+  loaded: "ok",
+  approved: "info",
+  new: "neutral",
+  changed: "warn",
+  error: "error",
 }
 
 function extensionStateLabel(intl: IntlShape, state: OperonExtensionState): string {
@@ -506,7 +508,7 @@ function ExtensionRow({ ext, busy, onLoad, onReload, onUnload, onRemove, onConfi
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium">{name}</span>
           {ext.version ? <span className="text-[11px] text-muted-foreground">v{ext.version}</span> : null}
-          <span className={cn("rounded border px-1.5 py-0.5 text-[10px] font-medium", STATE_CLASS[failed ? "error" : ext.state])}>{stateLabel}</span>
+          <StatusBadge tone={STATE_TONE[failed ? "error" : ext.state]}>{stateLabel}</StatusBadge>
           {ext.attachedSessions > 0 ? (
             <span className="text-[11px] text-muted-foreground">
               <FormattedMessage id="settings.extensions.usedBy" defaultMessage="used by {count, plural, one {# session} other {# sessions}}" values={{ count: ext.attachedSessions }} />
@@ -572,8 +574,4 @@ function InlineMessage({ tone, message }: { tone: "error" | "success"; message: 
 
 function LoadingBlock() {
   return <div className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /><FormattedMessage id="settings.extensions.loading" defaultMessage="Loading…" /></div>
-}
-
-function EmptyBlock({ message }: { message: ReactNode }) {
-  return <div className="px-4 py-7 text-center text-xs text-muted-foreground">{message}</div>
 }

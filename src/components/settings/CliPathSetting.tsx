@@ -136,7 +136,7 @@ export function CliPathSetting({ adapterId, label, description, placeholder }: C
         </div>
       )}
       <details open={config?.windows || !available || isInvalidOverride}>
-        <summary className="w-fit cursor-pointer rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground">{label}</summary>
+        <summary className="w-fit cursor-pointer rounded text-xs font-medium text-muted-foreground hover:text-foreground">{label}</summary>
         <div className="mt-3 space-y-3">
           {config?.windows && (
             <div className="space-y-2">

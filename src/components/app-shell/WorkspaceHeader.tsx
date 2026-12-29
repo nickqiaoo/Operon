@@ -7,18 +7,20 @@ import { ChatHistoryButton, EditorTabs } from "@/components/editor/EditorTabs"
 import { WorkspaceTaskButton } from "@/components/editor/WorkspaceTaskButton"
 import { DeleteWorktreeDialog } from "@/components/project/DeleteWorktreeDialog"
 import { Button } from "@/components/ui/button"
+import { useActiveWorkspace } from "@/hooks/useActiveWorkspace"
 import { openParentChat, useChatParent } from "@/hooks/useChatChildren"
 import { chatIdOfTab } from "@/lib/active-conversations"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { TERMINAL_CLI_LAUNCH } from "@/lib/terminal-clis"
 import { rememberChatProvider } from "@/lib/new-chat"
 import { useEditorStore } from "@/stores/editor-store"
-import { projectsOn, useProjectStore } from "@/stores/project-store"
+import { useProjectStore } from "@/stores/project-store"
 import { ChatProjectControls } from "@/components/coordinator/ChatProjectControls"
 import { chatKey } from "@/lib/chat-ref"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { useLogicalProjects } from "@/lib/coordinator-queries"
 import { projectOfChat } from "@/lib/coordinator-navigation"
+import { FormattedMessage, useIntl } from "react-intl"
 
 /**
  * The workspace header slot of SpecPage: breadcrumbs row + editor tab strip.
@@ -27,8 +29,7 @@ import { projectOfChat } from "@/lib/coordinator-navigation"
 export const WorkspaceHeader = memo(function WorkspaceHeader() {
   // The current workspace's machine: ids repeat across machines.
   const activeNodeId = useProjectStore((state) => state.activeNodeId)
-  const projects = useProjectStore((state) => projectsOn(state, activeNodeId))
-  const activeWorkspaceId = useProjectStore((state) => state.activeWorkspaceId)
+  const intl = useIntl()
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const tabs = useEditorStore((state) => state.tabs)
   const activeTabId = useEditorStore((state) => state.activeTabId)
@@ -38,16 +39,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
   const createTerminalTab = useEditorStore((state) => state.createTerminalTab)
   const openChatTab = useEditorStore((state) => state.openChatTab)
 
-  const activeWorkspaceInfo = useMemo(() => {
-    if (!activeWorkspaceId) return null
-    for (const project of projects) {
-      const workspace = project.workspaces.find((w) => w.id === activeWorkspaceId)
-      if (workspace) {
-        return { project, workspace }
-      }
-    }
-    return null
-  }, [projects, activeWorkspaceId])
+  const activeWorkspaceInfo = useActiveWorkspace()
 
   // The editor tab strip never shows side chats — they belong to the right-panel
   // tab that opened them.
@@ -72,7 +64,7 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
   const activeChatId = activeTab?.type === "chat" ? chatIdOfTab(activeTab) : undefined
   const activeTabNodeId = activeTab?.nodeId ?? (activeNodeId ?? undefined)
   const parentChat = useChatParent(activeChatId, activeTabNodeId)
-  const parentTitle = parentChat ? fileCitationsToText(parentChat.title) || "Parent conversation" : null
+  const parentTitle = parentChat ? fileCitationsToText(parentChat.title) || intl.formatMessage({ id: "chat.parent.untitled", defaultMessage: "Parent conversation" }) : null
   // A Project origin replaces Parent, including for a thread on a paired machine.
   const { projects: logicalProjects } = useLogicalProjects()
   const hasOrigin = useCoordinatorUiStore((s) => activeChatId != null && s.threadOrigins[chatKey({ chatId: activeChatId, nodeId: activeTabNodeId })] != null)
@@ -90,11 +82,11 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
               The workspace pill is also capped (max-w-44): a long branch-
               style name would otherwise eat the room the usage bar needs. */}
           <span className="min-w-0 shrink truncate hover:text-tint transition-colors cursor-pointer no-drag">
-            {activeWorkspaceInfo ? activeWorkspaceInfo.project.name : "OPERON"}
+            {activeWorkspaceInfo ? activeWorkspaceInfo.project.name : "Operon"}
           </span>
           {activeWorkspaceInfo && (
             <>
-              <span className="shrink-0 text-muted-foreground/40">›</span>
+              <span className="shrink-0 text-muted-foreground/70">›</span>
               <span
                 className="min-w-0 max-w-44 shrink-[0.5] truncate hover:text-foreground/90 transition-colors cursor-pointer no-drag bg-muted/50 px-1.5 py-0.5 rounded-md text-xs"
                 title={activeWorkspaceInfo.workspace.name}
@@ -107,12 +99,12 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
                   size="sm"
                   data-testid="header-delete-worktree"
                   onClick={() => setDeleteDialogOpen(true)}
-                  title="Delete worktree"
-                  aria-label={`Delete worktree ${activeWorkspaceInfo.workspace.name}`}
+                  title={intl.formatMessage({ id: "workspace.deleteWorktree.action", defaultMessage: "Delete worktree" })}
+                  aria-label={intl.formatMessage({ id: "workspace.deleteWorktree.named", defaultMessage: "Delete worktree {name}" }, { name: activeWorkspaceInfo.workspace.name })}
                   className="no-drag h-6 shrink-0 gap-1 rounded-md px-1.5 text-[11px] font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 >
                   <Trash2 className="size-3" strokeWidth={1.75} />
-                  <span className="hidden sm:inline">Delete worktree</span>
+                  <span className="hidden sm:inline"><FormattedMessage id="workspace.deleteWorktree.action" defaultMessage="Delete worktree" /></span>
                 </Button>
               )}
             </>
@@ -131,13 +123,13 @@ export const WorkspaceHeader = memo(function WorkspaceHeader() {
               variant="ghost"
               size="sm"
               data-testid="header-parent-chat"
-              title={`Return to parent: ${parentTitle}`}
-              aria-label={`Return to parent: ${parentTitle}`}
+              title={intl.formatMessage({ id: "chat.parent.return", defaultMessage: "Return to parent: {title}" }, { title: parentTitle })}
+              aria-label={intl.formatMessage({ id: "chat.parent.return", defaultMessage: "Return to parent: {title}" }, { title: parentTitle })}
               className="h-7 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
               onClick={() => void openParentChat(parentChat, activeTabNodeId)}
             >
               <CornerUpLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Parent</span>
+              <span className="hidden sm:inline"><FormattedMessage id="chat.parent.short" defaultMessage="Parent" /></span>
             </Button>
           )}
           <WorkspaceTaskButton />

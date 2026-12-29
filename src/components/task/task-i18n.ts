@@ -10,9 +10,9 @@ import type { TaskStatus, TaskPriority } from "@/types/task"
  */
 export const STATUS_MESSAGES = defineMessages({
   todo: { id: "task.status.todo", defaultMessage: "Todo" },
-  in_progress: { id: "task.status.in_progress", defaultMessage: "In Progress" },
-  needs_input: { id: "task.status.needs_input", defaultMessage: "Needs Input" },
-  in_review: { id: "task.status.in_review", defaultMessage: "Needs Review" },
+  in_progress: { id: "task.status.in_progress", defaultMessage: "In progress" },
+  needs_input: { id: "task.status.needs_input", defaultMessage: "Needs input" },
+  in_review: { id: "task.status.in_review", defaultMessage: "Needs review" },
   done: { id: "task.status.done", defaultMessage: "Done" },
   cancelled: { id: "task.status.cancelled", defaultMessage: "Cancelled" },
 }) satisfies Record<TaskStatus, MessageDescriptor>

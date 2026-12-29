@@ -117,7 +117,7 @@ export function ChatWaitingIndicator({ active, chatId, replyStartedAt, retry, re
             ? <FormattedMessage id="editor.waiting.reviewing" defaultMessage="Reviewing action" />
             : <FormattedMessage id="editor.waiting.working" defaultMessage="Working" />}
       </MarkerContent>
-      <span className="tabular-nums text-muted-foreground/70">{formatElapsed(elapsedMs)}</span>
+      <span className="tabular-nums text-muted-foreground">{formatElapsed(elapsedMs)}</span>
     </Marker>
   );
 }

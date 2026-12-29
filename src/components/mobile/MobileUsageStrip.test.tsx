@@ -52,11 +52,11 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it("prints the tighter window beside each ring and leaves out providers without a quota", async () => {
+it("prints the 5-hour window beside each ring, even with less of the week left, and leaves out providers without a quota", async () => {
   await render(true)
   expect(Array.from(strip()!.querySelectorAll("[data-provider]"), (el) => [el.getAttribute("data-provider"), el.textContent]))
-    .toEqual([["claude-code", "40%"], ["grok", "5%"]])
-  expect(strip()!.getAttribute("aria-label")).toBe("Usage, Claude 40% left, Grok 5% left")
+    .toEqual([["claude-code", "90%"], ["grok", "5%"]])
+  expect(strip()!.getAttribute("aria-label")).toBe("Usage, Claude 90% left, Grok 5% left")
 })
 
 it("opens every provider's windows in one sheet, and closes it when Focus is covered", async () => {

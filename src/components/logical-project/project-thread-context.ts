@@ -13,8 +13,9 @@ export const ProjectThreads = createContext<{
 } | null>(null)
 
 // The main conversation can open a thread, but only the panel needs to
-// re-render on selection. Keep a separate selection for each mounted owner.
+// re-render on selection. Keep a separate selection for each mounted owner: the
+// owner is part of the store, or React Compiler would see one store for them all.
 export function useThreadSelection(nodeId: string, chatId: number) {
-  return useMemo(() => createStore<{ chat?: WireChatRef }>(() => ({})), [nodeId, chatId])
+  return useMemo(() => createStore<{ owner?: WireChatRef; chat?: WireChatRef }>(() => ({ owner: { nodeId, chatId } })), [nodeId, chatId])
 }
 export type ThreadSelection = ReturnType<typeof useThreadSelection>

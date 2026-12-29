@@ -7,6 +7,7 @@ import { DisbandConfirmDialog } from "@/components/editor/agent/DisbandConfirmDi
 import { cn } from "@/lib/utils"
 import { useEditorStore } from "@/stores/editor-store"
 import type { PeerMemberStatus, PeersRosterDTO, PeersStatsDTO, PeerTeamDTO } from "@/types/peers"
+import { EmptyState } from "@/components/ui/empty-state"
 
 /**
  * Teams: the runtime view of the Operon Teams extension, shown under its settings form in
@@ -62,7 +63,6 @@ export function TeamsRosterPanel() {
     <div className="space-y-6">
       <DisbandConfirmDialog
         team={confirming}
-        onOpenChange={(open) => !open && setConfirming(null)}
         onCancel={() => setConfirming(null)}
         onConfirm={() => {
           const label = confirming?.label
@@ -101,13 +101,11 @@ export function TeamsRosterPanel() {
         </div>
         {roster?.stats && <TeamUsage stats={roster.stats} />}
         {!roster || roster.teams.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-            {roster && !roster.available ? (
+          <EmptyState title={roster && !roster.available ? (
               <FormattedMessage id="settings.teams.unavailable" defaultMessage="Nothing to show while the extension is not loaded." />
             ) : (
               <FormattedMessage id="settings.teams.rosterEmpty" defaultMessage="No teams yet. Ask an Operon chat to form a team and spawn teammates." />
-            )}
-          </div>
+            )} />
         ) : (
           <div className="divide-y divide-border/40">
             {roster.teams.map((team) => (
@@ -139,7 +137,7 @@ export function TeamsRosterPanel() {
                       <StatusDot status={m.status} />
                       <span className="font-medium">{m.name}</span>
                       <span className="text-muted-foreground">{m.typeTitle}</span>
-                      {m.pendingApprovals > 0 && <span className="text-status-warn">needs approval</span>}
+                      {m.pendingApprovals > 0 && <span className="text-status-warn"><FormattedMessage id="editor.session.needsApproval" defaultMessage="needs approval" /></span>}
                       <span className="flex-1" />
                       {m.chatId != null && (
                         <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => openChat(m.chatId!, `${m.name} · ${m.typeTitle}`)}>
@@ -166,20 +164,20 @@ export function TeamsRosterPanel() {
 function TeamUsage({ stats }: { stats: PeersStatsDTO }) {
   return (
     <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 py-3 text-xs text-muted-foreground">
-      <span className="font-medium">Wakes</span>
+      <span className="font-medium"><FormattedMessage id="editor.session.wakes" defaultMessage="Wakes" /></span>
       <span>
         {stats.totals.wakes}
         {stats.budget.maxWakes !== undefined ? ` / ${stats.budget.maxWakes}` : ""}
       </span>
-      <span className="font-medium">Tokens</span>
+      <span className="font-medium"><FormattedMessage id="editor.session.tokens" defaultMessage="Tokens" /></span>
       <span>
         {stats.totals.totalTokens.toLocaleString()}
       </span>
-      <span className="font-medium">Messages</span>
+      <span className="font-medium"><FormattedMessage id="settings.teams.messages" defaultMessage="Messages" /></span>
       <span>{stats.totals.messagesSent}</span>
       {stats.exceeded && (
         <>
-          <span className="font-medium text-status-warn">Paused</span>
+          <span className="font-medium text-status-warn"><FormattedMessage id="schedule.paused" defaultMessage="Paused" /></span>
           <span className="text-status-warn">{stats.exceeded}</span>
         </>
       )}

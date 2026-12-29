@@ -113,6 +113,13 @@ const CARD_EDGE_MARGIN = 72;
 
 type HoverState = { index: number; top: number };
 
+/** The list is rebuilt for every piece of a streaming reply; past the first lines it reads the same. */
+const sameEntries = (a: ChatNavigatorEntry[], b: ChatNavigatorEntry[]) =>
+  a.length === b.length && a.every((entry, index) => {
+    const other = b[index];
+    return entry.id === other.id && entry.title === other.title && entry.preview === other.preview;
+  });
+
 export const ChatNavigator = memo(function ChatNavigator({
   entries,
 }: {
@@ -324,7 +331,7 @@ export const ChatNavigator = memo(function ChatNavigator({
             >
               <span
                 className={cn(
-                  'rounded-full transition-all duration-200 ease-out',
+                  'rounded-full transition-[width,height,background-color] duration-200 ease-out',
                   isActive || isHovered
                     ? 'bg-foreground/70'
                     : hover
@@ -364,4 +371,4 @@ export const ChatNavigator = memo(function ChatNavigator({
       )}
     </div>
   );
-});
+}, (before, after) => sameEntries(before.entries, after.entries));

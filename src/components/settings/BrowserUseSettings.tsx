@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
-import { AlertCircle, AppWindow, Loader2 } from "lucide-react"
+import { AlertCircle, Loader2 } from "lucide-react"
 import { FormattedMessage } from "react-intl"
 import { Switch } from "@/components/ui/switch"
+import { SettingsSection } from "./SettingsSection"
 import { api } from "@/lib/api"
 
 export function BrowserUseSettings() {
@@ -40,17 +41,13 @@ export function BrowserUseSettings() {
     return (
         <div className="space-y-4">
             {error && <div className="flex items-center gap-2 text-xs text-destructive"><AlertCircle className="size-4" />{error}</div>}
-            <section className="settings-section">
-                <div className="flex items-start gap-3">
-                    <AppWindow className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                    <div className="flex-1">
-                        <h2 className="mb-1 text-sm font-semibold"><FormattedMessage id="settings.browserUse.enabled.title" defaultMessage="Browser Use" /></h2>
-                        <p className="text-xs text-muted-foreground"><FormattedMessage id="settings.browserUse.enabled.desc" defaultMessage="Let agents drive the built-in browser — open pages, click, type and read what they see. Turning this on installs the Browser skill for your agents; turning it off removes it again." /></p>
-                    </div>
-                    <Switch checked={enabled} disabled={busy} onCheckedChange={(next) => void toggle(next)} />
-                </div>
+            <SettingsSection
+                title={<FormattedMessage id="settings.browserUse.enabled.title" defaultMessage="Browser Use" />}
+                description={<FormattedMessage id="settings.browserUse.enabled.desc" defaultMessage="Let agents drive the built-in browser — open pages, click, type and read what they see. Turning this on installs the Browser skill for your agents; turning it off removes it again." />}
+                action={<Switch checked={enabled} disabled={busy} onCheckedChange={(next) => void toggle(next)} />}
+            >
                 {!enabled && <p className="mt-4 py-3 text-xs text-muted-foreground"><FormattedMessage id="settings.browserUse.enabled.off" defaultMessage="Agents cannot see the browser. Sites you approved before are kept and apply again once you turn this back on." /></p>}
-            </section>
+            </SettingsSection>
         </div>
     )
 }

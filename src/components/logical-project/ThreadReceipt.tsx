@@ -12,6 +12,18 @@ import { workStateLabel } from "@/lib/coordinator-queries"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { cn } from "@/lib/utils"
 import { DeliveryLinks } from "./DeliveryLinks"
+import { StatusBadge, type StatusTone } from "@/components/ui/status-badge"
+
+const WORK_TONE: Record<WorkItem["state"], StatusTone> = {
+  completed: "ok",
+  working: "info",
+  needs_input: "warn",
+  failed: "error",
+  interrupted: "error",
+  cancelled: "neutral",
+  paused: "neutral",
+  idle: "neutral",
+}
 
 function BotIdentity({ id, machine }: { id: number; machine?: ProjectMachine }) {
   const { data } = useQuery({ ...botsOn(machine?.remoteId), enabled: !!machine?.online, retry: false })
@@ -34,7 +46,7 @@ export function ThreadReceipt({ item, machine, onOpen }: {
   const showMachine = useShowMachine(machine)
   const detail = item.error || item.progress || item.summary
   return (
-    <div className="space-y-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2.5 transition-colors hover:bg-muted/40">
+    <div className="space-y-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2.5 transition-colors hover:bg-row-hover">
       <button type="button" onClick={onOpen} className="group/thread block w-full min-w-0 rounded-md text-left text-sm focus-visible:ring-2 focus-visible:ring-ring">
         <span className="mb-1.5 flex min-w-0 items-center gap-2">
           <span className="flex min-w-0 items-center gap-1.5">
@@ -44,17 +56,10 @@ export function ThreadReceipt({ item, machine, onOpen }: {
             </>}
           </span>
           <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{showMachine && (machine?.label ?? item.chat.nodeId.slice(0, 8))}</span>
-          <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", {
-            "bg-status-ok/10 text-status-ok": state === "completed",
-            "bg-status-info/10 text-status-info": state === "working",
-            "bg-status-warn/10 text-status-warn": state === "needs_input",
-            "bg-status-error/10 text-status-error": state === "failed" || state === "interrupted",
-            "bg-muted text-muted-foreground": state === "cancelled" || state === "paused" || state === "idle",
-          })}>
-            {state === "completed" && <Check className="size-3" />}
-            {state === "working" && <span className="size-1.5 rounded-full bg-current motion-safe:animate-pulse" />}
+          <StatusBadge tone={WORK_TONE[state]} busy={state === "working"}>
+            {state === "completed" && <Check />}
             {workStateLabel(intl, state)}
-          </span>
+          </StatusBadge>
           <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/thread:translate-x-0.5" />
         </span>
         <span className="line-clamp-2 break-words font-medium" title={title}>{title}</span>

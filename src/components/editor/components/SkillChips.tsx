@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useIntl } from 'react-intl';
 import { SkillIcon } from '@/components/icons/SkillIcon';
 
 interface SkillChipsProps {
@@ -7,6 +8,7 @@ interface SkillChipsProps {
 }
 
 export function SkillChips({ skills, onRemove }: SkillChipsProps) {
+  const intl = useIntl();
   if (skills.length === 0) return null;
 
   return (
@@ -21,7 +23,7 @@ export function SkillChips({ skills, onRemove }: SkillChipsProps) {
           <button
             type="button"
             onClick={() => onRemove(skill.name)}
-            aria-label={`Remove ${skill.name}`}
+            aria-label={intl.formatMessage({ id: 'common.removeNamed', defaultMessage: 'Remove {name}' }, { name: skill.name })}
             className="flex size-4 shrink-0 items-center justify-center rounded text-status-info/55 transition-colors hover:bg-status-info/15 hover:text-status-info"
           >
             <X className="size-3" />

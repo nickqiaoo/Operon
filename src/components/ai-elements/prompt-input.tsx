@@ -27,6 +27,7 @@ import {
   type ReferencedSourcesContext,
   useOptionalPromptInputController,
 } from "./prompt-input-context";
+import { useIntl } from "react-intl";
 
 // Re-export everything from sub-modules for backwards compatibility
 export * from "./prompt-input-context";
@@ -91,6 +92,7 @@ export const PromptInput = ({
   children,
   ...props
 }: PromptInputProps) => {
+  const intl = useIntl();
   const controller = useOptionalPromptInputController();
   // Attachments go to the machine the chat lives on.
   const transport = useChatTransport();
@@ -423,14 +425,14 @@ export const PromptInput = ({
     <>
       <input
         accept={accept}
-        aria-label="Upload files"
+        aria-label={intl.formatMessage({ id: "editor.input.uploadFiles", defaultMessage: "Upload files" })}
         // Visually hidden rather than `display: none`: Safari has historically
         // refused to open the picker for a file input it never renders.
         className="sr-only"
         multiple={multiple}
         onChange={handleChange}
         ref={inputRef}
-        title="Upload files"
+        title={intl.formatMessage({ id: "editor.input.uploadFiles", defaultMessage: "Upload files" })}
         type="file"
       />
       <form

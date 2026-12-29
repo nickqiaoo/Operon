@@ -266,9 +266,12 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
             }
             let inset: Bool
             if #available(iOS 26.0, *) { inset = true } else { inset = false }
-            call.resolve(["tabBarInset": shell.tabBarInset, "workbenchTabs": true, "nativeRootHeaders": true,
+            // `topBarLayout` only tells of changes, and a page loaded again has missed the last one.
+            call.resolve(["tabBarInset": shell.tabBarInset, "topBarHeight": shell.reportedBarHeight,
+                          "workbenchTabs": true, "nativeRootHeaders": true,
                           "features": ["insetSheets": inset, "liveAgentPicker": true,
-                                       "navigationSearch": true, "shareText": true, "pageTransition": true]])
+                                       "navigationSearch": true, "shareText": true, "pageTransition": true,
+                                       "floatingControls": true]])
         }
     }
 
@@ -338,6 +341,30 @@ public class NativeShellPlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizer
         var header = ShellChromeController.HeaderSpec(leading: leading, menu: menu, actions: parseActions(raw["actions"] as? JSArray ?? []))
         header.back = raw["back"] as? Bool ?? false
         header.bell = raw["bell"] as? Bool ?? true
+        if let segRaw = raw["accessorySegments"] as? JSObject {
+            let items: [ShellChromeController.HeaderSpec.Segment] = (segRaw["items"] as? JSArray ?? []).compactMap { entry in
+                guard let entry = entry as? JSObject, let id = entry["id"] as? String, let title = entry["title"] as? String else { return nil }
+                return .init(id: id, title: title, added: entry["added"] as? String, removed: entry["removed"] as? String)
+            }
+            if !items.isEmpty {
+                header.accessorySegments = .init(items: items, selected: segRaw["selected"] as? String ?? "")
+            }
+        }
+        if let footerRaw = raw["footer"] as? JSObject {
+            let actions: [ShellChromeController.HeaderSpec.FooterAction] = (footerRaw["actions"] as? JSArray ?? []).compactMap { entry in
+                guard let entry = entry as? JSObject, let id = entry["id"] as? String, let label = entry["label"] as? String else { return nil }
+                return .init(
+                    id: id,
+                    label: label,
+                    symbol: entry["symbol"] as? String,
+                    badge: entry["badge"] as? String,
+                    muted: entry["muted"] as? Bool ?? false
+                )
+            }
+            if !actions.isEmpty {
+                header.footer = .init(caption: footerRaw["caption"] as? String, actions: actions)
+            }
+        }
         return header
     }
 

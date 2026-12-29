@@ -83,6 +83,8 @@ test('a thread creates a linked task and opens the board scoped to that project'
   await page.getByTestId('thread-create-task').click()
   await page.getByTestId('thread-task-dialog').getByRole('textbox', { name: 'Task title' }).fill('Release ticket')
   await page.getByTestId('thread-task-submit').click()
+  await expect(page.getByRole('heading', { name: 'Release ticket' })).toBeVisible()
+  await page.getByTestId('task-back').click()
   await expect(page.getByRole('button', { name: 'Clear project filter' })).toHaveText('Release review')
   await expect(page.getByText('Unrelated task', { exact: true })).toHaveCount(0)
   const project = await (await page.request.get(api + '/logical-projects/' + id)).json()

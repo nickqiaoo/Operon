@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { IntlProvider } from 'react-intl'
 import { expect, it, vi } from 'vitest'
 import { dispatchBack } from '@/hooks/useAndroidBackButton'
 import { MobileHeaderContext, type MobileHeaderShell } from './MobileHeader'
@@ -35,9 +36,11 @@ it('replaces the Spec navigation for a single file and returns to the same selec
   })
   try {
     await act(async () => root.render(
-      <MobileHeaderContext value={shell}>
-        <MobileSpecScreen taskId={7} projectId={1} keyboardOpen={false} onExit={onExit} onOpenWorkspace={vi.fn()} onImmersiveChange={vi.fn()} />
-      </MobileHeaderContext>,
+      <IntlProvider locale="en">
+        <MobileHeaderContext value={shell}>
+          <MobileSpecScreen taskId={7} projectId={1} keyboardOpen={false} onExit={onExit} onOpenWorkspace={vi.fn()} onImmersiveChange={vi.fn()} />
+        </MobileHeaderContext>
+      </IntlProvider>,
     ))
     await click('Changes')
     await act(async () => {

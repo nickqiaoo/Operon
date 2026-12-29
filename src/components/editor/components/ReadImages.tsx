@@ -1,5 +1,6 @@
 import { toolEnvironment } from './toolEnvironment';
 import { useCallback, useContext, useState, type ReactNode } from 'react';
+import { useIntl } from 'react-intl';
 import { Dialog, DialogTrigger } from '@/components/ui/dialog';
 import { ImageSetContext, imageSrcKey } from '@/components/ai-elements/image-set-context';
 import { ImageViewer, type ImageViewerNav } from '@/components/ai-elements/image-viewer';
@@ -284,6 +285,7 @@ function ReadImageThumb({
   /** This cell also stands for the images after it: shown as "+N" over the picture. */
   more?: number;
 }) {
+  const intl = useIntl();
   const { path = null } = image;
   const [buttonRef, seen] = useSeen();
   const { src, unavailable, statLoaded } = useToolImageSrc(image, seen);
@@ -309,8 +311,12 @@ function ReadImageThumb({
         <button
           ref={buttonRef}
           type="button"
-          aria-label={more > 0 ? `Preview ${name} and ${more - 1} more` : `Preview ${name}`}
-          title={more > 0 ? `${more - 1} more` : name}
+          aria-label={
+            more > 0
+              ? intl.formatMessage({ id: 'editor.images.previewMany', defaultMessage: 'Preview {name} and {count} more' }, { name, count: more - 1 })
+              : intl.formatMessage({ id: 'editor.images.preview', defaultMessage: 'Preview {name}' }, { name })
+          }
+          title={more > 0 ? intl.formatMessage({ id: 'editor.images.more', defaultMessage: '{count} more' }, { count: more - 1 }) : name}
           className={cn(
             'relative block cursor-zoom-in overflow-hidden rounded-md border border-border/50 bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
             (variant === 'large' || variant === 'figure') && 'rounded-lg',

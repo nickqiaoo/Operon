@@ -3,12 +3,14 @@ import { Button } from "@/components/ui/button"
 import { useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import type { filePreviewKind } from "@/lib/file-preview"
 import { basename } from "@/lib/workspace-files"
+import { FormattedMessage, useIntl } from "react-intl"
 
 const WordPreview = lazy(() => import("./WordPreview"))
 const PdfPreview = lazy(() => import("./PdfPreview"))
 type AssetKind = Exclude<ReturnType<typeof filePreviewKind>, "text" | "image">
 
 export default function AssetPreview({ path, kind, active }: { path: string; kind: AssetKind; active: boolean }) {
+  const intl = useIntl()
   const api = useChatApi()
   const node = useChatNodeId()
   const [url, setUrl] = useState("")
@@ -56,14 +58,14 @@ export default function AssetPreview({ path, kind, active }: { path: string; kin
   if (failed || kind === "unsupported" || (kind === "video" && !canStreamVideo)) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
-        <p>{downloadError ? "Download failed" : failed ? "Unable to preview this file" : "Preview unavailable"}</p>
+        <p>{downloadError ? intl.formatMessage({ id: "preview.downloadFailed", defaultMessage: "Download failed" }) : failed ? intl.formatMessage({ id: "preview.failed", defaultMessage: "Unable to preview this file" }) : intl.formatMessage({ id: "preview.unavailable", defaultMessage: "Preview unavailable" })}</p>
         <Button variant="secondary" size="sm" disabled={!url || downloading} onClick={download}>
-          {downloading ? "Downloading…" : "Download"}
+          {downloading ? intl.formatMessage({ id: "settings.embedding.downloading", defaultMessage: "Downloading…" }) : intl.formatMessage({ id: "preview.download", defaultMessage: "Download" })}
         </Button>
       </div>
     )
   }
-  const loading = <div className="grid h-full place-items-center text-sm text-muted-foreground">Loading preview…</div>
+  const loading = <div className="grid h-full place-items-center text-sm text-muted-foreground"><FormattedMessage id="preview.loading" defaultMessage="Loading preview…" /></div>
   if (!url) return loading
   return (
     <Suspense fallback={loading}>

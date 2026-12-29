@@ -26,6 +26,7 @@ import { classifyToolInput, type ToolInputView } from "@shared/tool-rendering/to
 import { parseAccessibilitySnapshot } from "@shared/tool-rendering/accessibilityTree";
 import { mcpResultOf } from "@shared/tool-rendering/toolSurface";
 import { AccessibilityTreeOutput } from "./accessibility-tree";
+import { FormattedMessage, useIntl } from "react-intl";
 
 /**
  * Tool, rebuilt on shadcn/ui Trace (https://ui.shadcn.com/docs/ai-elements/radix/tool):
@@ -175,7 +176,7 @@ export const ToolHeader = ({
         icon={icon}
         description={description}
         status={toolTraceStatus(state)}
-        trailing={state === "output-denied" ? <TraceDescription>Denied</TraceDescription> : undefined}
+        trailing={state === "output-denied" ? <TraceDescription><FormattedMessage id="editor.confirm.denied" defaultMessage="Denied" /></TraceDescription> : undefined}
       />
     </TraceCollapsibleTrigger>
   );
@@ -200,7 +201,7 @@ export const ToolInput = ({ className, input, ...props }: ToolInputProps) => (
 /** Renders tool arguments by shape — see `classifyToolInput` for the tiers. */
 const ToolInputBody = ({ view }: { view: ToolInputView }) => {
   if (view.kind === "empty") {
-    return <p className="text-xs text-muted-foreground">No parameters.</p>;
+    return <p className="text-xs text-muted-foreground"><FormattedMessage id="editor.tool.noParameters" defaultMessage="No parameters." /></p>;
   }
 
   // A — a lone text blob, rendered as text so its newlines survive.
@@ -379,10 +380,11 @@ const ToolTextBlock = ({ text }: { text: string }) => {
 };
 
 const ToolOutputImage = ({ src: source }: { src: string }) => {
+  const intl = useIntl();
   const src = useAttachmentSrc(source);
   // Holds the space while a stored image loads, so the output doesn't jump.
   if (src === null) return <div className="h-40 w-56 animate-pulse rounded-lg bg-muted" />;
-  return <img alt="Tool output" className="h-auto max-w-full rounded-lg bg-muted object-contain" src={src} />;
+  return <img alt={intl.formatMessage({ id: "editor.tool.outputImage", defaultMessage: "Tool output" })} className="h-auto max-w-full rounded-lg bg-muted object-contain" src={src} />;
 };
 
 const ToolOutputBody = ({ output }: { output: ToolPart["output"] }) => {

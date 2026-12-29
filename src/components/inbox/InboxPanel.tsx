@@ -6,6 +6,7 @@ import { unreadNotificationIds, type ActiveEntry } from "@/lib/active-conversati
 import { useInboxUnread } from "@/lib/inbox-queries"
 import { useInboxStore } from "@/stores/inbox-store"
 import { FocusInboxRow } from "./InboxItem"
+import { EmptyState } from "@/components/ui/empty-state"
 
 // Same ids as the desktop's Focus view, so both read the same in every locale.
 export const focusInboxMessages = defineMessages({
@@ -61,10 +62,7 @@ export function InboxPanel({ onOpen }: InboxPanelProps) {
         {isPending && entries.length === 0 ? (
           <div className="px-3 py-10 text-center text-sm text-muted-foreground"><FormattedMessage {...focusInboxMessages.loading} /></div>
         ) : entries.length === 0 ? (
-          <div className="m-1.5 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border/50 px-4 py-10 text-center">
-            <InboxIcon className="size-6 text-muted-foreground/50" />
-            <p className="text-sm text-muted-foreground"><FormattedMessage {...focusInboxMessages.empty} /></p>
-          </div>
+          <EmptyState icon={InboxIcon} title={<FormattedMessage {...focusInboxMessages.empty} />} />
         ) : (
           entries.map((entry) => (
             <FocusInboxRow key={entry.key} entry={entry} location={locationOf(entry)} onOpen={onOpen} />

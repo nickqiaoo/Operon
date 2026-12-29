@@ -11,11 +11,13 @@ import { ChatsListSkeleton } from "./MobileListSkeleton"
 import { AgentChatNavigation } from "@/lib/agent-chat-navigation"
 import { useProjectStore } from "@/stores/project-store"
 import { useEditorStore } from "@/stores/editor-store"
+import { useNavigationStore } from "@/stores/navigation-store"
+import type { EditorTab } from "@/types/editor"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatKey, chatRefFromTabId, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
+import { MobileHeader, TopScrollEdge, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
 import { ChatPanel } from "@/components/editor/ChatPanel"
 import { hasNativeTabBar, NativeShell, nativePlatform } from "@/lib/native"
 import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
@@ -27,7 +29,7 @@ import { MobileSpecChatsList, type MobileSpecChatTarget } from "./MobileSpecChat
 import { conversationPreview, MobileConversationRow } from "./MobileConversationRow"
 import { specKeys } from "@/lib/spec-queries"
 import { PullToRefresh } from "./PullToRefresh"
-import { PageVisibleContext } from "@/lib/page-visibility"
+import { PageVisibleContext, usePageVisible } from "@/lib/page-visibility"
 import { getChatDraft } from "@/lib/chat-drafts"
 
 const OPERON_PROVIDER_ID = "custom"
@@ -248,6 +250,7 @@ function WorkspaceChats({
 
   // Tell the shell to go chrome-less while a conversation is open, and to come
   // back when we leave it — including via unmount (switching bottom tabs).
+  const pageVisible = usePageVisible()
   const immersive = openTab !== null && previewId !== openTab.id
   const previewingFocus = !!onPreviewFocus && !!openTab && previewId === openTab.id
   useLayoutEffect(() => {
@@ -305,6 +308,7 @@ function WorkspaceChats({
     setTabChatId(tabId, openChatId)
     setActiveTab(tabId)
     setOpenId(tabId)
+    useNavigationStore.getState().requestChatLatest(openChatId)
     onDeepLinkConsumed?.()
   }, [nodeId, openChatId, openChatTitle, openChatSubAgent, openChatTab, setTabChatId, setActiveTab, setOpenId, onDeepLinkConsumed])
 
@@ -406,7 +410,10 @@ function WorkspaceChats({
     }
   }, [startChat, livePicker])
 
-  const openChat = (id: string) => {
+  // Opening a chat from the list shows its newest message. Only coming back to
+  // one (Back from a nested chat or a page over it) returns to the reading position.
+  const openChat = ({ id, chatId }: Pick<EditorTab, "id" | "chatId">) => {
+    if (chatId != null) useNavigationStore.getState().requestChatLatest(chatId)
     setActiveTab(id)
     setOpenId(id)
   }
@@ -424,8 +431,7 @@ function WorkspaceChats({
     const isSubAgent = item.tp === "subagent" || item.tp === "workflow-agent"
     const tabId = openChatTab(chatTabId({ nodeId, chatId: item.id }), item.title, undefined, item.providerId ?? undefined, isSubAgent || undefined)
     setTabChatId(tabId, item.id)
-    setActiveTab(tabId)
-    setOpenId(tabId)
+    openChat({ id: tabId, chatId: item.id })
   }
 
   // Conversation view is deliberately chrome-less: the shell's context bar and
@@ -443,7 +449,7 @@ function WorkspaceChats({
       title={pickerTitle}
     >
       {providers.length === 0 ? (
-        <p className="px-2 py-6 text-center text-base text-muted-foreground/70">
+        <p className="px-2 py-6 text-center text-base text-muted-foreground">
           {pickerEmptyText}
         </p>
       ) : (
@@ -467,21 +473,11 @@ function WorkspaceChats({
   )
 
   const floatingButton =
-    "absolute z-30 grid size-11 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-muted/60"
+    "absolute z-30 grid size-11 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-accent-active"
   const conversation = openTab && (
     <div className={cn("absolute inset-0 flex flex-col bg-background", !immersive && "invisible")} inert={!immersive}>
-      {/* Dim, don't cover: the transcript stays visible under the status
-          bar (as in ChatGPT), just pressed towards the page color so the
-          clock and the floating back button read over it. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-20"
-        style={{
-          height: "calc(env(safe-area-inset-top) + 3rem)",
-          background:
-            "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 82%, transparent) 0%, color-mix(in srgb, var(--color-background) 55%, transparent) env(safe-area-inset-top), transparent 100%)",
-        }}
-      />
+      {/* The transcript scrolls under the clock and the floating buttons, as every page does. */}
+      <TopScrollEdge height="calc(env(safe-area-inset-top) + 4.5rem)" />
       {/* In the packaged apps the back button is the native top bar's (see
           MobileApp / NativeShell); it reaches us through the back-handler
           stack registered above. */}
@@ -512,7 +508,7 @@ function WorkspaceChats({
           type="button"
           onClick={newChatFromOpenChat}
           aria-label={intl.formatMessage({ id: "mobile.chats.newChat", defaultMessage: "New chat" })}
-          className="grid size-[42px] place-items-center rounded-full active:bg-muted/60"
+          className="grid size-[42px] place-items-center rounded-full active:bg-accent-active"
         >
           <SquarePen className="size-[18px]" />
         </button>
@@ -522,7 +518,7 @@ function WorkspaceChats({
           type="button"
           onClick={() => setSessionPanelOpen(true)}
           aria-label={intl.formatMessage({ id: "editor.agentPanel.open", defaultMessage: "Session panel" })}
-          className="grid size-[42px] place-items-center rounded-full active:bg-muted/60"
+          className="grid size-[42px] place-items-center rounded-full active:bg-accent-active"
         >
           <SessionPanelIcon className="size-[18px]" />
         </button>
@@ -582,7 +578,7 @@ function WorkspaceChats({
             <MobileConversationRow
               key={tab.id}
               className="w-full px-3 hover:bg-row-hover"
-              onClick={() => openChat(tab.id)}
+              onClick={() => openChat(tab)}
               icon={<AgentAvatar provider={tab.providerId} size="lg" />}
               label={tab.title}
               subtitle={subtitle(tab.id, { ...tab, model: tab.options?.modelId })}
@@ -604,7 +600,7 @@ function WorkspaceChats({
           ))}
 
           {loadingMore && (
-            <div className="flex items-center justify-center gap-2 py-4 text-[13px] text-muted-foreground/60">
+            <div className="flex items-center justify-center gap-2 py-4 text-[13px] text-muted-foreground/70">
               <Loader2 className="size-3.5 animate-spin" />
               <FormattedMessage id="mobile.chats.loading" defaultMessage="Loading…" />
             </div>
@@ -621,7 +617,7 @@ function WorkspaceChats({
   return (
     <div className="relative h-full" hidden={previewingFocus}>
       {list}
-      <PageVisibleContext value={immersive}>{conversation}</PageVisibleContext>
+      <PageVisibleContext value={pageVisible && immersive}>{conversation}</PageVisibleContext>
       {pickerSheet}
     </div>
   )
@@ -637,7 +633,7 @@ function EmptyChats({ onNew, topOffset }: { onNew: () => void; topOffset: string
         <p className="text-base font-medium text-foreground/85">
           <FormattedMessage id="mobile.chats.emptyTitle" defaultMessage="No chats yet" />
         </p>
-        <p className="text-[13px] text-muted-foreground/70">
+        <p className="text-[13px] text-muted-foreground">
           <FormattedMessage id="mobile.chats.emptyDesc" defaultMessage="Start a conversation with an agent." />
         </p>
       </div>

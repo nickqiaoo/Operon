@@ -9,6 +9,7 @@ import { DiffToolbarControls } from "@/components/app-shell/content/review/Revie
 import { DiffStats } from "@/components/app-shell/content/review/DiffStats"
 import { countDiffMetrics, normalizePatch } from "@/components/app-shell/content/review/diff-utils"
 import type { FileChange, ReviewRefs } from "@/components/app-shell/content/review/types"
+import { FormattedMessage } from "react-intl"
 
 // Both sources are immutable patches. Never expand them from live workspace files.
 const snapshot: ReviewRefs = { scope: "lastTurn" }
@@ -36,7 +37,7 @@ export default function DeliveryDiff({ source, refreshing, refresh }: {
     const raw = "patch" in source ? source.patch : source.files.map(f => normalizePatch(f.path, f.diff)).join("\n")
     return <pre className="overflow-auto whitespace-pre-wrap break-all p-3 text-xs">{raw}</pre>
   }
-  if (!files.length) return <p className="p-3 text-xs text-muted-foreground">No text changes.</p>
+  if (!files.length) return <p className="p-3 text-xs text-muted-foreground"><FormattedMessage id="project.delivery.noTextChanges" defaultMessage="No text changes." /></p>
   return (
     <ReviewSurface
       loadedFiles={files}
@@ -68,7 +69,7 @@ export function SnapshotReview({ source }: { source: SnapshotSource }) {
     retry: false, refetchOnWindowFocus: false, staleTime: Infinity, gcTime: 0,
   })
   if (query.isPending) return <Loading />
-  if (query.isError) return <div className="p-3 text-sm">Changes unavailable. Reopen the latest version.<LoadFailed retry={query.refetch} /></div>
+  if (query.isError) return <div className="p-3 text-sm"><FormattedMessage id="project.delivery.changesUnavailable" defaultMessage="Changes unavailable. Reopen the latest version." /><LoadFailed retry={query.refetch} /></div>
   return <DeliveryDiff key={"url" in source ? source.url + source.head + source.base : source.messageUid}
     source={query.data} refreshing={query.isFetching} refresh={() => void query.refetch()} />
 }

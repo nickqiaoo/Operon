@@ -43,12 +43,15 @@ import { ConversationImages, MessageImages } from './ConversationImages';
 import { uniqueToolImages, type ToolImage } from './ReadImages';
 import { collectSteerAttachments, findLatestTurnMessageId, groupArchivedSteers, isSteerUserMessage, steerPreview } from './steer-message';
 import { SteerAttachmentsContext } from './InjectedSteerMessage';
+import { ExternalAgentResultList } from './ExternalAgentResultNotice';
+import { parseExternalAgentResults, type ExternalAgentResult } from './external-agent-result';
 import { foldMonitorEventRuns } from './background-notice';
 import { automatedTrigger, backgroundRunFolds, type AutomatedTrigger } from './automated-turn';
 import { BackgroundRunFold } from './BackgroundRunFold';
 import type { RewindMode } from '../hooks/useRewindController';
 import { useIsMobileShell } from '@/hooks/useIsMobile';
 import { useChatDisplayStore } from '@/stores/chat-display-store';
+import { PART_SPACING } from './part-spacing';
 import { TurnWorkFold } from './TurnWorkFold';
 import { turnDurationMs } from './turn-duration';
 import { ApprovalOptionsProvider, approvalOptionsOf } from './approval-options';
@@ -262,30 +265,43 @@ function ArchivedSteers({ messages }: { messages: readonly UIMessage[] }) {
   const intl = useIntl();
   if (messages.length === 0) return null;
   const label = intl.formatMessage({ id: 'editor.selectedText.quoteChip', defaultMessage: 'Quote' });
-  const texts = messages.map((message) => steerPreview(getMessageText(message), label));
+  // An agent's result delivered mid-turn is stored as a steer too, but nobody wrote it.
+  const results: ExternalAgentResult[] = [];
+  const texts: string[] = [];
+  for (const message of messages) {
+    const text = getMessageText(message);
+    const parsed = parseExternalAgentResults(text);
+    if (parsed) results.push(...parsed);
+    else texts.push(steerPreview(text, label));
+  }
+  const resultList = results.length > 0 ? <ExternalAgentResultList results={results} /> : null;
+  if (texts.length === 0) return resultList;
 
   return (
-    <div
-      data-testid="archived-steers"
-      className="mt-0.5 ml-auto flex w-fit min-w-0 max-w-[90%] items-center gap-1.5 rounded-md bg-tint/5 px-2 py-1 text-xs text-foreground/80"
-    >
-      <CornerDownRight aria-hidden="true" className="size-3 shrink-0 text-tint/80" />
-      <span className="shrink-0 font-medium text-muted-foreground">
-        <FormattedMessage
-          id="editor.steer.archived"
-          defaultMessage="{count, plural, one {Follow-up} other {{count} follow-ups}}"
-          values={{ count: messages.length }}
-        />
-      </span>
-      <span aria-hidden="true" className="shrink-0 text-muted-foreground/50">·</span>
-      <span
-        data-testid="archived-steer"
-        title={texts.join('\n')}
-        className="min-w-0 truncate text-foreground/80"
+    <>
+      {resultList}
+      <div
+        data-testid="archived-steers"
+        className="mt-0.5 ml-auto flex w-fit min-w-0 max-w-[90%] items-center gap-1.5 rounded-md bg-tint/5 px-2 py-1 text-xs text-foreground/80"
       >
-        {texts.join(' · ')}
-      </span>
-    </div>
+        <CornerDownRight aria-hidden="true" className="size-3 shrink-0 text-tint/80" />
+        <span className="shrink-0 font-medium text-muted-foreground">
+          <FormattedMessage
+            id="editor.steer.archived"
+            defaultMessage="{count, plural, one {Follow-up} other {{count} follow-ups}}"
+            values={{ count: texts.length }}
+          />
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-muted-foreground/70">·</span>
+        <span
+          data-testid="archived-steer"
+          title={texts.join('\n')}
+          className="min-w-0 truncate text-foreground/80"
+        >
+          {texts.join(' · ')}
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -499,7 +515,7 @@ const MessageItem = memo(function MessageItem({
     const childToolParts = childPartIndices ? childPartIndices.map((index) => sortedParts[index]) : undefined;
 
     return (
-      <div key={`${message.id}-${partIndex}`}>
+      <div key={`${message.id}-${partIndex}`} data-prose={(part.type === 'text' && message.role === 'assistant' && !message.botBubble) || undefined}>
         <MessagePartRenderer
           message={message}
           part={part}
@@ -546,8 +562,6 @@ const MessageItem = memo(function MessageItem({
       // prompt by id to compute its scroll offset.
       data-message-id={message.id}
       data-automated-turn={isAutomatedTurn || undefined}
-      // Phone: 12px between a reply's parts so a text block doesn't sit flush
-      // against the tool row under it at the 17px reading size.
       // An automated turn's reply hangs off the notice above it on a rail: one 1px
       // line under the notices' 16px icons (their centre, 8px in), the reply starting
       // where a notice's title does. Back-to-back automated rounds read as one
@@ -556,7 +570,7 @@ const MessageItem = memo(function MessageItem({
       // (-mt-1 pt-1 / -mb-1 pb-*) instead of the line reaching out over it: older
       // rows carry content-visibility, whose paint containment clips overflow.
       className={cn(
-        'space-y-1 phone:space-y-3',
+        PART_SPACING,
         message.voiceLine && 'py-2',
         automatedRail && 'relative -mt-1 pt-1 pl-6 before:absolute before:inset-y-0 before:left-[7.5px] before:w-px before:bg-border/50 dark:before:bg-border/35',
         railContinues === 'notice' && '-mb-1 pb-3',

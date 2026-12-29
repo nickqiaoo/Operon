@@ -8,6 +8,7 @@ import { isMacPlatform } from "@/lib/shortcuts/accelerator"
 import { openExternalUrl } from "@/lib/open-external"
 import type { GithubCoverageProject, IntegrationAppStatus } from "@/types/integrations"
 import { FIELD_LABEL } from "@/components/ui/form-styles"
+import { cn } from "@/lib/utils"
 
 export function GithubSettings() {
   return (
@@ -111,7 +112,7 @@ function GithubAppCard() {
       ) : (
         <>
           {!saasConnected && (
-            <p className="text-xs text-muted-foreground/70">
+            <p className="text-xs text-muted-foreground">
               <FormattedMessage id="settings.github.app.signInFirst" defaultMessage="Sign in on the Remote tab first." />
             </p>
           )}
@@ -148,17 +149,8 @@ function GithubAppCard() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="h-8 gap-1.5"
-              disabled={!saasConnected || busy !== null}
-              onClick={() => void runFlow("github/install")}
-            >
-              {busy === "github/install" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              <FormattedMessage id="settings.github.app.install" defaultMessage="Install GitHub App" />
-            </Button>
+          <div className={cn("flex flex-wrap items-center gap-2", installs.length > 0 && "-ml-2.5")}>
+            {/* Installed: the page's one filled button would only send you to install it again. */}
             {installs.length > 0 && (
               <Button
                 size="sm"
@@ -170,6 +162,18 @@ function GithubAppCard() {
                 <FormattedMessage id="settings.github.app.manage" defaultMessage="Manage on GitHub" />
               </Button>
             )}
+            <Button
+              size="sm"
+              variant={installs.length > 0 ? "ghost" : "secondary"}
+              className={installs.length > 0 ? "h-7 gap-1.5 text-xs" : "h-8 gap-1.5"}
+              disabled={!saasConnected || busy !== null}
+              onClick={() => void runFlow("github/install")}
+            >
+              {busy === "github/install" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+              {installs.length > 0
+                ? <FormattedMessage id="settings.github.app.installMore" defaultMessage="Add another account" />
+                : <FormattedMessage id="settings.github.app.install" defaultMessage="Install GitHub App" />}
+            </Button>
             {saasConnected && !login && (
               <Button
                 size="sm"
@@ -183,7 +187,7 @@ function GithubAppCard() {
               </Button>
             )}
             {login && (
-              <span className="text-[11px] text-muted-foreground/60">
+              <span className="text-[11px] text-muted-foreground">
                 <FormattedMessage id="settings.github.app.asLogin" defaultMessage="Acting as @{login}" values={{ login }} />
               </span>
             )}
@@ -196,13 +200,13 @@ function GithubAppCard() {
               </div>
               <div className="divide-y divide-border/40">
                 {coverage.map((p) => (
-                  <div key={p.projectId} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                  <div key={p.projectId} className="flex items-center justify-between gap-3 py-2 text-xs">
                     <div className="min-w-0 flex items-center gap-2">
                       <span className="text-foreground/85 font-medium truncate">{p.name}</span>
                       {p.repo && <span className="text-muted-foreground font-mono truncate">{p.repo}</span>}
                     </div>
                     {!p.repo ? (
-                      <span className="text-muted-foreground/60 shrink-0">
+                      <span className="text-muted-foreground shrink-0">
                         <FormattedMessage id="settings.github.app.notGithub" defaultMessage="No GitHub remote" />
                       </span>
                     ) : p.covered ? (
@@ -326,7 +330,7 @@ function GithubCliCard() {
               )}
             </div>
           )}
-          <div className="flex items-center gap-2">
+          <div className="-ml-2.5 flex items-center gap-2">
             <Button
               size="sm"
               variant="ghost"

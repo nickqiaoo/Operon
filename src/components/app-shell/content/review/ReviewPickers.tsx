@@ -48,7 +48,7 @@ export function BranchPicker({
   return (
     <span className={cn(TOOLBAR_PILL, "min-w-0 shrink gap-1.5 pl-3 text-muted-foreground")}>
       <span className="whitespace-nowrap text-foreground">{head ?? "—"}</span>
-      <span className="text-muted-foreground/60">→</span>
+      <span className="text-muted-foreground/70">→</span>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
@@ -216,7 +216,7 @@ export function CommitPicker({
                 <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                   {c.shortSha}
                 </span>
-                <span className="shrink-0 text-[10px] text-muted-foreground/70">
+                <span className="shrink-0 text-[10px] text-muted-foreground">
                   {c.relativeTime}
                 </span>
               </button>

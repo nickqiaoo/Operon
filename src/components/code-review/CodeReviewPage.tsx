@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { GitPullRequest, Loader2 } from "lucide-react"
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { Button } from "@/components/ui/button"
 import { LoadFailed, Loading } from "@/components/ui/load-state"
-import { api } from "@/lib/api"
-import { codeReviewKeys, pullTitleFromLists, useGithubLogin } from "@/lib/code-review-queries"
+import { codeReviewKeys, pullTitleFromLists, useCheckGithubLogin, useGithubLogin } from "@/lib/code-review-queries"
 import { usePageVisible } from "@/lib/page-visibility"
 import { cn } from "@/lib/utils"
 import { useCodeReviewStore } from "@/stores/code-review-store"
@@ -73,13 +72,10 @@ function useRenewedReports() {
   }, [activity, client])
 }
 
-function SignIn({ installed }: { installed: boolean }) {
+/** `machine`: the computer it is about, where that is not the one in front of the user. */
+export function SignIn({ installed, machine }: { installed: boolean; machine?: string }) {
   const intl = useIntl()
-  const client = useQueryClient()
-  const check = useMutation({
-    mutationFn: () => api.reviewStatus(true),
-    onSuccess: (status) => client.setQueryData(codeReviewKeys.status(), status),
-  })
+  const check = useCheckGithubLogin()
   const command = installed ? "gh auth login" : "brew install gh && gh auth login"
   return (
     <div className="flex max-w-sm flex-col items-center gap-4 px-6 pb-10 text-center">
@@ -88,10 +84,12 @@ function SignIn({ installed }: { installed: boolean }) {
         <h2 className="text-sm font-medium">{installed
           ? intl.formatMessage({ id: "codeReview.signIn.title", defaultMessage: "Sign in to GitHub" })
           : intl.formatMessage({ id: "codeReview.install.title", defaultMessage: "Install the GitHub CLI" })}</h2>
-        <p className="text-sm text-muted-foreground"><FormattedMessage id="codeReview.signIn.about" defaultMessage="Pull requests are read and reviewed through the GitHub CLI on this computer. Run this in a terminal:" /></p>
+        <p className="text-sm text-muted-foreground">{machine
+          ? <FormattedMessage id="codeReview.signIn.aboutMachine" defaultMessage="Pull requests are read and reviewed through the GitHub CLI on {machine}. Run this in a terminal there:" values={{ machine }} />
+          : <FormattedMessage id="codeReview.signIn.about" defaultMessage="Pull requests are read and reviewed through the GitHub CLI on this computer. Run this in a terminal:" />}</p>
       </div>
       <code className="select-all rounded-lg bg-muted px-3 py-1.5 font-mono text-xs">{command}</code>
-      <Button variant="secondary" size="sm" className="h-8 gap-1.5" disabled={check.isPending} onClick={() => check.mutate()}>
+      <Button variant="secondary" size="sm" className="h-8 gap-1.5 phone:h-11" disabled={check.isPending} onClick={() => check.mutate()}>
         {check.isPending && <Loader2 className="size-3.5 animate-spin" />}<FormattedMessage id="codeReview.signIn.check" defaultMessage="Check again" />
       </Button>
       {check.isError && <p role="alert" className="text-xs text-status-error">{check.error.message}</p>}

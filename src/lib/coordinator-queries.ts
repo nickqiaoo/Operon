@@ -80,6 +80,10 @@ export function storeLogicalProject(project: LogicalProject, nodeId?: string): v
   })
 }
 
+export async function archiveLogicalProject(project: LogicalProject, archived: boolean, nodeId?: string): Promise<void> {
+  storeLogicalProject(await apiOn(nodeId).logicalProjectUpdate(project.logicalProjectId, { version: project.version, archived }), nodeId)
+}
+
 export function invalidateLogicalProjects(id?: string, nodeId?: string): Promise<void> {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: coordinatorKeys.projects(nodeId) }),

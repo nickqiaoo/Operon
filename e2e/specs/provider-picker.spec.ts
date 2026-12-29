@@ -14,7 +14,7 @@ test('the tab strip has no "+" until a tab is open', async ({ page }) => {
 test('new-tab Chat submenu lists the fake provider', async ({ page }) => {
   await chat.openNewChat(page)
   await page.getByTestId('new-tab-button').click()
-  // "New Chat" is a submenu trigger; hover to reveal the provider options.
+  // "New chat" is a submenu trigger; hover to reveal the provider options.
   await page.getByTestId('new-chat-menuitem').hover()
   await expect(page.getByTestId('provider-option-fake')).toBeVisible()
 })

@@ -1,13 +1,18 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback } from 'react'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { parsePullUrl, pullUrl, type PullGroup, type PullOverview, type PullWrite, type ReviewChat } from '@shared/code-review'
-import { api } from './api'
 import { ApiError } from './api-client'
+import { apiOn, onNode, useChatApi, useChatNodeId } from './chat-api-context'
 import { queryClient } from './query-client'
 
 /**
  * TanStack Query layer for the Code Review page. Everything about one pull
  * request sits under `pull(url)`, so a comment, a push or a refresh renews all
  * of it at once.
+ *
+ * GitHub is asked through the `gh` of the machine in scope (`ChatApiProvider`),
+ * which outside one is this machine. The phone puts its page in the scope of
+ * whichever machine is signed in.
  */
 export const codeReviewKeys = {
   status: () => ['code-review', 'status'] as const,
@@ -29,13 +34,36 @@ const MINUTE = 60_000
 /** GitHub said no: asking again at once gets the same answer. */
 const retry = (count: number, error: unknown) => !(error instanceof ApiError) && count < 2
 
+/** What each request needs to know about the machine in scope. */
+function useMachine() {
+  return { api: useChatApi(), nodeId: useChatNodeId() }
+}
+
+export const githubLoginQuery = (nodeId: string | undefined) => queryOptions({
+  queryKey: onNode(codeReviewKeys.status(), nodeId),
+  queryFn: () => apiOn(nodeId).reviewStatus(),
+  staleTime: MINUTE,
+  retry,
+})
+
 export function useGithubLogin() {
-  return useQuery({ queryKey: codeReviewKeys.status(), queryFn: () => api.reviewStatus(), staleTime: MINUTE })
+  return useQuery(githubLoginQuery(useChatNodeId()))
+}
+
+/** Asks `gh` again rather than reading what the server remembers. */
+export function useCheckGithubLogin() {
+  const client = useQueryClient()
+  const { api, nodeId } = useMachine()
+  return useMutation({
+    mutationFn: () => api.reviewStatus(true),
+    onSuccess: (status) => client.setQueryData(githubLoginQuery(nodeId).queryKey, status),
+  })
 }
 
 export function usePullList(group: PullGroup, limit: number, enabled: boolean) {
+  const { api, nodeId } = useMachine()
   return useQuery({
-    queryKey: codeReviewKeys.list(group, limit),
+    queryKey: onNode(codeReviewKeys.list(group, limit), nodeId),
     queryFn: () => api.reviewPulls(group, limit),
     // A longer list replaces the shorter one without a gap.
     placeholderData: (previous) => previous,
@@ -44,13 +72,15 @@ export function usePullList(group: PullGroup, limit: number, enabled: boolean) {
 }
 
 export function usePullSearch(words: string, enabled: boolean) {
-  return useQuery({ queryKey: codeReviewKeys.search(words), queryFn: () => api.reviewSearch(words), enabled: enabled && !!words, staleTime: MINUTE, retry })
+  const { api, nodeId } = useMachine()
+  return useQuery({ queryKey: onNode(codeReviewKeys.search(words), nodeId), queryFn: () => api.reviewSearch(words), enabled: enabled && !!words, staleTime: MINUTE, retry })
 }
 
 /** `active`: on screen. Checks and reviews move by themselves, so it keeps asking then. */
 export function usePull(url: string, active: boolean) {
+  const { api, nodeId } = useMachine()
   return useQuery({
-    queryKey: codeReviewKeys.overview(url),
+    queryKey: onNode(codeReviewKeys.overview(url), nodeId),
     queryFn: () => api.reviewPull(url),
     enabled: active, staleTime: MINUTE / 4, retry,
     // GitHub works out whether it can merge only when first asked.
@@ -59,16 +89,18 @@ export function usePull(url: string, active: boolean) {
 }
 
 export function usePullThreads(url: string, active: boolean) {
+  const { api, nodeId } = useMachine()
   return useQuery({
-    queryKey: codeReviewKeys.threads(url),
+    queryKey: onNode(codeReviewKeys.threads(url), nodeId),
     queryFn: async () => (await api.reviewThreads(url)).threads,
     enabled: active, staleTime: MINUTE / 4, refetchInterval: MINUTE, retry,
   })
 }
 
 export function usePullFiles(url: string, head: string | undefined, active: boolean) {
+  const { api, nodeId } = useMachine()
   return useQuery({
-    queryKey: codeReviewKeys.files(url, head ?? ''),
+    queryKey: onNode(codeReviewKeys.files(url, head ?? ''), nodeId),
     queryFn: () => api.reviewFiles(url),
     enabled: active && !!head, staleTime: Infinity, retry,
     placeholderData: (previous) => previous,
@@ -76,8 +108,9 @@ export function usePullFiles(url: string, head: string | undefined, active: bool
 }
 
 export function useReviewerChoices(url: string, words: string, enabled: boolean) {
+  const { api, nodeId } = useMachine()
   return useQuery({
-    queryKey: codeReviewKeys.reviewers(url, words),
+    queryKey: onNode(codeReviewKeys.reviewers(url, words), nodeId),
     queryFn: async () => (await api.reviewReviewers(url, words)).people,
     enabled, staleTime: MINUTE, retry, placeholderData: (previous) => previous,
   })
@@ -85,17 +118,30 @@ export function useReviewerChoices(url: string, words: string, enabled: boolean)
 
 /** The AI conversations there are, one per pull request. */
 export function useReviewChats() {
-  return useQuery({ queryKey: codeReviewKeys.chats(), queryFn: async () => (await api.reviewChats()).chats, staleTime: Infinity })
+  const { api, nodeId } = useMachine()
+  return useQuery({ queryKey: onNode(codeReviewKeys.chats(), nodeId), queryFn: async () => (await api.reviewChats()).chats, staleTime: Infinity })
 }
 
 /** What the last AI review of a pull request found. */
 export function useReviewReport(url: string, enabled: boolean) {
+  const { api, nodeId } = useMachine()
   return useQuery({
-    queryKey: codeReviewKeys.report(url), queryFn: async () => (await api.reviewReport(url)).report, enabled, staleTime: Infinity,
+    queryKey: onNode(codeReviewKeys.report(url), nodeId), queryFn: async () => (await api.reviewReport(url)).report, enabled, staleTime: Infinity,
   })
 }
 
-/** The pull request a conversation is about, if it is one of these. */
+/** Both versions of one file, for the lines the diff leaves out. They belong to commits, so they never go stale. */
+export function useLoadPullFile(url: string) {
+  const client = useQueryClient()
+  const { api, nodeId } = useMachine()
+  return useCallback((input: { path: string; previousPath?: string; status: string; head: string; base: string }) => client.fetchQuery({
+    queryKey: onNode(codeReviewKeys.file(url, input.path, input.head, input.base), nodeId),
+    queryFn: () => api.reviewFile({ url, ...input }),
+    staleTime: Infinity,
+  }), [client, api, nodeId, url])
+}
+
+/** The pull request a conversation on this machine is about, if it is one of these. */
 export function pullOfReviewChat(chatId: number): string | undefined {
   return queryClient.getQueryData<ReviewChat[]>(codeReviewKeys.chats())?.find((chat) => chat.chatId === chatId)?.url
 }
@@ -110,6 +156,7 @@ export function refreshPull(client: QueryClient, url: string): Promise<unknown> 
 /** Everything written to GitHub goes through here, so what is on screen is renewed whether it worked or not. */
 export function usePullWrite(url: string) {
   const client = useQueryClient()
+  const { api } = useMachine()
   return useMutation({
     retry: false,
     mutationFn: (input: PullWrite) => api.reviewWrite(input),
@@ -120,13 +167,14 @@ export function usePullWrite(url: string) {
 /** A conversation for the pull request; with `replace`, a fresh one in place of that. */
 export function useOpenReviewChat() {
   const client = useQueryClient()
+  const { api, nodeId } = useMachine()
   return useMutation({
     retry: false,
     mutationFn: async ({ replace, ...input }: { url: string; title: string; providerId: string; replace?: number }) => {
       if (replace !== undefined) await api.reviewChatRemove(replace)
       return api.reviewChatOpen(input)
     },
-    onSuccess: (chat) => client.setQueryData<ReviewChat[]>(codeReviewKeys.chats(), (chats = []) => [...chats.filter((c) => c.url !== chat.url), chat]),
+    onSuccess: (chat) => client.setQueryData<ReviewChat[]>(onNode(codeReviewKeys.chats(), nodeId), (chats = []) => [...chats.filter((c) => c.url !== chat.url), chat]),
     onSettled: (_chat, _error, { url }) => {
       void client.invalidateQueries({ queryKey: codeReviewKeys.chats() })
       void client.invalidateQueries({ queryKey: codeReviewKeys.report(url) })
