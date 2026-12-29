@@ -1,21 +1,19 @@
-import { useCallback, useMemo, useRef } from "react"
+import { useCallback, useMemo } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { ExternalLink } from "lucide-react"
-import type { DiffLineAnnotation, SelectedLineRange } from "@pierre/diffs"
-import { useQueryClient } from "@tanstack/react-query"
-import { takesComment, type PullFile, type PullFiles, type PullThread, type PullWrite, type ReviewReport } from "@shared/code-review"
+import type { SelectedLineRange } from "@pierre/diffs"
+import type { PullFile, PullFiles, PullThread, PullWrite, ReviewReport } from "@shared/code-review"
 import { ReviewSurface } from "@/components/app-shell/content/ReviewTab"
 import { DiffToolbarControls } from "@/components/app-shell/content/review/ReviewToolbar"
 import type { ReviewExtras, ReviewJump } from "@/components/app-shell/content/review/review-extras"
 import type { FileChange, ReviewRefs } from "@/components/app-shell/content/review/types"
-import type { CommentMeta } from "@/components/editor/comments/useLineComments"
 import { Checkbox } from "@/components/ui/checkbox"
-import { api } from "@/lib/api"
-import { codeReviewKeys } from "@/lib/code-review-queries"
+import { useLoadPullFile } from "@/lib/code-review-queries"
 import { openExternalUrl } from "@/lib/open-external"
-import { useCodeReviewStore, usePullState } from "@/stores/code-review-store"
+import { useCodeReviewStore } from "@/stores/code-review-store"
 import { DiffCard, type CardActions } from "./DiffCards"
-import { annotationsOf, placeCards, questionAbout, rangesOf, toFileChange } from "./diff-model"
+import { toFileChange, type ReviewCard } from "./diff-model"
+import { usePullCards } from "./use-pull-review"
 
 // The files are complete patches of two commits, not of a workspace.
 const REFS: ReviewRefs = { scope: "lastTurn" }
@@ -33,29 +31,13 @@ export function PullChanges({ url, changes, threads, report, error, refreshing, 
   jump?: ReviewJump
 }) {
   const intl = useIntl()
-  const client = useQueryClient()
-  const { drafts, viewed, dismissed } = usePullState(url)
+  const loadVersions = useLoadPullFile(url)
   const { addDraft, setViewed } = useCodeReviewStore.getState()
   const files = changes?.files
   const head = changes?.head ?? ""
   const base = changes?.base ?? ""
-  const byPath = useMemo(() => new Map(files?.map((file): [string, PullFile] => [file.path, file])), [files])
+  const { byPath, cards, annotations, seen: folded, actions } = usePullCards({ url, changes, threads, report, write, ask })
   const shown = useMemo(() => files?.map(toFileChange) ?? null, [files])
-  const ranges = useMemo(() => rangesOf(files ?? []), [files])
-  const cards = useMemo(() => placeCards({ ranges, threads, drafts, report, dismissed, head }), [ranges, threads, drafts, report, dismissed, head])
-  const lastAnnotations = useRef<ReadonlyMap<string, DiffLineAnnotation<CommentMeta>[]>>(new Map())
-  const annotations = useMemo(() => lastAnnotations.current = annotationsOf(cards, lastAnnotations.current), [cards])
-  // A file that changed since has another version, and so is no longer looked at.
-  const folded = useMemo(() => new Set(files?.filter((file) => viewed[file.path] === file.sha).map((file) => file.path)), [files, viewed])
-
-  const actions = useMemo<CardActions>(() => ({
-    url, head, write,
-    canComment: ({ path, side, line, startLine }) => {
-      const lines = ranges.get(path)
-      return !!lines && takesComment(lines, side, line, startLine)
-    },
-    ask: (at, question) => ask(questionAbout(at, byPath.get(at.path)?.patch ?? "", question)),
-  }), [url, head, write, ranges, ask, byPath])
 
   const onAddComment = useCallback((path: string, range: SelectedLineRange) => {
     const side = (range.side ?? range.endSide) === "deletions" ? "LEFT" : "RIGHT"
@@ -68,13 +50,9 @@ export function PullChanges({ url, changes, threads, report, error, refreshing, 
 
   const loadFile = useCallback(async (file: FileChange) => {
     const { previousPath, status } = byPath.get(file.path) ?? file as FileChange & { previousPath?: string }
-    const { before, after } = await client.fetchQuery({
-      queryKey: codeReviewKeys.file(url, file.path, head, base),
-      queryFn: () => api.reviewFile({ url, path: file.path, previousPath, status, head, base }),
-      staleTime: Infinity,
-    })
+    const { before, after } = await loadVersions({ path: file.path, previousPath, status, head, base })
     return { oldFile: { name: previousPath ?? file.path, contents: before }, newFile: { name: file.path, contents: after } }
-  }, [byPath, client, url, head, base])
+  }, [byPath, loadVersions, head, base])
 
   const viewedLabel = intl.formatMessage({ id: "codeReview.viewed", defaultMessage: "Viewed" })
   const extras = useMemo<ReviewExtras>(() => ({
@@ -91,23 +69,7 @@ export function PullChanges({ url, changes, threads, report, error, refreshing, 
         {viewedLabel}
       </label>
     ),
-    note: ({ path }) => {
-      const file = byPath.get(path)
-      const loose = cards.get(path)?.loose
-      const empty = file && !file.patch
-      if (!loose?.length && !empty) return null
-      return (
-        <div className="space-y-2 px-3 py-2">
-          {empty && <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            {file.missing === "binary" ? <FormattedMessage id="codeReview.file.binary" defaultMessage="This file has no text to compare." />
-              : file.missing ? <FormattedMessage id="codeReview.file.failed" defaultMessage="This file is too large to show here." />
-              : <FormattedMessage id="codeReview.file.renamed" defaultMessage="Renamed from {path}" values={{ path: file.previousPath ?? path }} />}
-            {file.missing && <GithubLink url={`${url}/files`} />}
-          </p>}
-          {loose?.map((card) => <DiffCard key={card.id} card={card} actions={actions} />)}
-        </div>
-      )
-    },
+    note: ({ path }) => <FileNote file={byPath.get(path)} loose={cards.get(path)?.loose} actions={actions} />,
   }), [annotations, folded, onAddComment, loadFile, cards, actions, byPath, viewedLabel, setViewed, url])
 
   return (
@@ -136,7 +98,24 @@ export function PullChanges({ url, changes, threads, report, error, refreshing, 
   )
 }
 
-function GithubLink({ url }: { url: string }) {
+/** Above a file's diff: why there is none, and the cards that have no line in it. */
+export function FileNote({ file, loose = [], actions }: { file: PullFile | undefined; loose?: readonly ReviewCard[]; actions: CardActions }) {
+  const empty = file && !file.patch
+  if (!loose.length && !empty) return null
+  return (
+    <div className="space-y-2 px-3 py-2">
+      {empty && <p className="flex items-center gap-2 text-xs text-muted-foreground phone:text-sm">
+        {file.missing === "binary" ? <FormattedMessage id="codeReview.file.binary" defaultMessage="This file has no text to compare." />
+          : file.missing ? <FormattedMessage id="codeReview.file.failed" defaultMessage="This file is too large to show here." />
+          : <FormattedMessage id="codeReview.file.renamed" defaultMessage="Renamed from {path}" values={{ path: file.previousPath ?? file.path }} />}
+        {file.missing && <GithubLink url={`${actions.url}/files`} />}
+      </p>}
+      {loose.map((card) => <DiffCard key={card.id} card={card} actions={actions} />)}
+    </div>
+  )
+}
+
+export function GithubLink({ url }: { url: string }) {
   return (
     <button type="button" className="inline-flex shrink-0 items-center gap-1 text-foreground hover:underline" onClick={() => openExternalUrl(url)}>
       <FormattedMessage id="project.pull.viewOnGitHub" defaultMessage="View on GitHub" /><ExternalLink className="size-3" />

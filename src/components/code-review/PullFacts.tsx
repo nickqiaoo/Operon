@@ -24,7 +24,7 @@ type Write = (input: PullWrite) => Promise<unknown>
 export function PullFacts({ pr, write, card }: { pr: PullOverview; write: Write; card: boolean }) {
   const parts = { pr, write, card }
   return (
-    <div className={cn("text-[13px]", card
+    <div className={cn("text-[13px] phone:text-sm", card
       ? "divide-y divide-border/40 rounded-xl border border-border/50 bg-field/50 px-3.5 dark:border-border/35 [&>section]:py-1.5"
       : "space-y-6")}>
       <State {...parts} />
@@ -34,7 +34,7 @@ export function PullFacts({ pr, write, card }: { pr: PullOverview; write: Write;
   )
 }
 
-const ROW = "flex min-h-7 min-w-0 items-center gap-2.5"
+const ROW = "flex min-h-7 min-w-0 items-center gap-2.5 phone:min-h-10"
 /** A row that does something reaches past the text, so its text stays on the line of the others. */
 const ACTION = "-mx-2 w-[calc(100%+1rem)] rounded-lg px-2 text-left hover:bg-row-hover"
 
@@ -63,7 +63,8 @@ function State({ pr, card }: { pr: PullOverview; card: boolean }) {
       {pr.state === "OPEN" && pr.mergeable === "CONFLICTING" && <div className={ROW}>
         <CircleAlert className="size-4 shrink-0 text-status-warn" />{intl.formatMessage(mergeBlockMessages.conflicts)}
       </div>}
-      <button type="button" className={cn(ROW, ACTION, "text-muted-foreground hover:text-foreground")} onClick={() => openExternalUrl(pr.url)}
+      {/* The phone has both the number and the link in its top bar. */}
+      <button type="button" className={cn(ROW, ACTION, "text-muted-foreground hover:text-foreground phone:hidden")} onClick={() => openExternalUrl(pr.url)}
         title={intl.formatMessage({ id: "project.pull.viewOnGitHub", defaultMessage: "View on GitHub" })}>
         <GithubIcon className="size-4 shrink-0" />#{pr.number}
       </button>
@@ -131,13 +132,13 @@ function RequestReview({ pr, write, row }: { pr: PullOverview; write: Write; row
           : <Button variant="ghost" size="icon" className="-mr-1.5 size-7 text-muted-foreground" aria-label={label} title={label}><Plus className="size-4" /></Button>}
       </PopoverTrigger>
       <PopoverContent align={row ? "start" : "end"} className="w-64 p-1.5">
-        <SearchInput value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder={label} />
+        <SearchInput className="phone:h-10" value={text} onChange={(e) => setText(e.target.value)} aria-label={label} placeholder={label} />
         <div className="code-scrollbar mt-1 max-h-64 overflow-y-auto">
           {query.isPending ? <Loading className="py-4 text-xs" /> : query.isError ? <LoadFailed retry={query.refetch} />
             : !people.length ? <p className="py-4 text-center text-xs text-muted-foreground"><FormattedMessage id="codeReview.requestReview.none" defaultMessage="Nobody to ask" /></p>
             : people.map((person) => (
               <button key={person.login} type="button" disabled={!!asking} onClick={() => void request(person.login)}
-                className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-row-hover">
+                className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-row-hover phone:h-11 phone:text-sm">
                 <PersonAvatar person={person} /><span className="min-w-0 flex-1 truncate">{person.login}</span>
                 {asking === person.login && <Loader2 className="size-3.5 animate-spin" />}
               </button>
@@ -191,7 +192,7 @@ function Checks({ runs, card }: { runs: readonly PullCheck[]; card: boolean }) {
           <Branch key={`${run.workflow}/${run.name}/${index}`} last={!more && index === shown.length - 1}>
             <button type="button" disabled={!run.url?.startsWith("https://")} onClick={() => run.url && openExternalUrl(run.url)}
               title={run.workflow ? `${run.workflow} / ${run.name}` : run.name}
-              className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left enabled:hover:bg-row-hover">
+              className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 text-left enabled:hover:bg-row-hover phone:h-10">
               <CheckIcon state={run.state} running={!!run.startedAt} />
               <span className="min-w-0 truncate text-foreground/90">{run.name}</span>
               {(run.state === "cancelled" || run.state === "skipped") && <span className="shrink-0 text-muted-foreground">{note[run.state]}</span>}
@@ -199,7 +200,7 @@ function Checks({ runs, card }: { runs: readonly PullCheck[]; card: boolean }) {
           </Branch>
         ))}
         {more && <Branch last>
-          <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="flex h-7 items-center rounded-lg px-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground">
+          <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="flex h-7 items-center rounded-lg px-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground phone:h-10">
             {all ? <FormattedMessage id="codeReview.showLess" defaultMessage="Show less" /> : <FormattedMessage id="codeReview.showMore" defaultMessage="Show more" />}
           </button>
         </Branch>}
@@ -213,8 +214,8 @@ function Branch({ last, children }: { last: boolean; children: ReactNode }) {
   return (
     <li className={cn("relative flex min-w-0 pl-[22px]",
       "before:absolute before:left-2 before:top-0 before:border-border/60",
-      last ? "before:h-3.5 before:w-3 before:rounded-bl-md before:border-b before:border-l" : "before:h-full before:border-l",
-      !last && "after:absolute after:left-2 after:top-3.5 after:w-3 after:border-t after:border-border/60")}>
+      last ? "before:h-3.5 before:w-3 before:rounded-bl-md before:border-b before:border-l phone:before:h-5" : "before:h-full before:border-l",
+      !last && "after:absolute after:left-2 after:top-3.5 after:w-3 after:border-t after:border-border/60 phone:after:top-5")}>
       {children}
     </li>
   )

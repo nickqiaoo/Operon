@@ -76,7 +76,7 @@ export function PersonAvatar({ person, className }: { person: PullPerson; classN
 /** What someone wrote on GitHub, without the notes its templates leave for the author. */
 export function PullMarkdown({ children }: { children: string }) {
   const text = useMemo(() => children.replace(/<!--[\s\S]*?-->/g, "").trim(), [children])
-  return text ? <MarkdownRenderer content={text} className="break-words text-sm prose-p:my-2 prose-p:leading-6 prose-li:my-1.5 prose-li:leading-6 prose-ul:my-2 prose-ol:my-2 prose-headings:mt-6 prose-headings:mb-1 prose-h1:text-base prose-h2:text-base prose-h3:text-[15px] [&_:is(h1,h2,h3,h4,p,ul,ol):first-child]:mt-0" githubLinks breaks /> : null
+  return text ? <MarkdownRenderer content={text} className="break-words text-sm prose-p:my-2 prose-p:leading-6 prose-li:my-1.5 prose-li:leading-6 prose-ul:my-2 prose-ol:my-2 prose-headings:mt-6 prose-headings:mb-1 prose-h1:text-base prose-h2:text-base prose-h3:text-sm [&_:is(h1,h2,h3,h4,p,ul,ol):first-child]:mt-0" githubLinks breaks /> : null
 }
 
 export type AssistantActivity = "waiting" | "running" | "unread"

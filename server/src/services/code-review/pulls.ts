@@ -62,11 +62,13 @@ function toItem(raw: RawItem): PullListItem {
 }
 
 const OPEN = 'is:pr is:open archived:false sort:updated-desc'
+const MERGED = 'is:pr is:merged archived:false sort:updated-desc'
 /** Being assigned someone else's pull request is also being asked to look at it. */
 const GROUP_QUERIES: Record<PullGroup, readonly string[]> = {
   review: [`${OPEN} user-review-requested:@me`, `${OPEN} assignee:@me -author:@me`],
   authored: [`${OPEN} author:@me`],
   team: [`${OPEN} review-requested:@me -user-review-requested:@me`],
+  merged: [`${MERGED} involves:@me`],
 }
 
 async function search(queries: readonly string[], limit: number): Promise<PullList> {

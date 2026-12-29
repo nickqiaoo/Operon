@@ -27,39 +27,51 @@ export function PullOverviewPane({ pr, write, column, aside }: { pr: PullOvervie
     <div className="code-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable_both-edges]">
       <motion.div style={{ maxWidth }} className="mx-auto flex w-full px-6 pb-24 pt-16">
         <div className="min-w-0 flex-1">
-          <header className="mb-7">
-            <h2 className="text-balance break-words text-[22px] font-semibold leading-[30px] tracking-tight">{pr.title}</h2>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
-              <PersonAvatar person={pr.author} />
-              <span className="text-foreground/85">{pr.author.login}</span>
-              <span aria-hidden>·</span>
-              <span className="flex min-w-0 items-center gap-1.5" title={`${pr.repo}: ${pr.headRefName} → ${pr.baseRefName}`}>
-                <span className="truncate">{pr.headRefName}</span><ArrowRight className="size-3.5 shrink-0" /><span className="truncate">{pr.baseRefName}</span>
-                <span className="truncate">({repoName(pr.repo)})</span>
-              </span>
-              <span aria-hidden>·</span>
-              <Time at={pr.createdAt} />
-            </div>
-          </header>
           {/* Both are always there, so that one can turn into the other. */}
-          <motion.div inert={column} style={{ gridTemplateRows: cardRows, opacity: cardOpacity }} className="grid">
-            <div className="min-h-0 overflow-hidden"><div className="pb-7"><PullFacts card pr={pr} write={write} /></div></div>
-          </motion.div>
-          <Section title={<FormattedMessage id="codeReview.description" defaultMessage="Description" />}>
-            {pr.body.replace(/<!--[\s\S]*?-->/g, "").trim()
-              ? <Clamped><PullMarkdown>{pr.body}</PullMarkdown></Clamped>
-              : <p className="text-sm text-muted-foreground"><FormattedMessage id="codeReview.noDescription" defaultMessage="No description." /></p>}
-          </Section>
-          <Section title={<FormattedMessage id="codeReview.activity" defaultMessage="Activity" />}>
-            <CommentBox url={pr.url} viewer={pr.viewer} write={write} />
-            <Timeline pr={pr} />
-          </Section>
+          <PullText pr={pr} write={write} facts={
+            <motion.div inert={column} style={{ gridTemplateRows: cardRows, opacity: cardOpacity }} className="grid">
+              <div className="min-h-0 overflow-hidden"><div className="pb-7"><PullFacts card pr={pr} write={write} /></div></div>
+            </motion.div>
+          } />
         </div>
         <motion.aside inert={!column} style={{ width, opacity: aside }} className="shrink-0">
           <div className="sticky top-16 ml-10 w-[232px]"><PullFacts card={false} pr={pr} write={write} /></div>
         </motion.aside>
       </motion.div>
     </div>
+  )
+}
+
+/** The title, then `facts`, then what was written about it. */
+export function PullText({ pr, write, facts }: { pr: PullOverview; write: Write; facts: ReactNode }) {
+  return (
+    <>
+      <header className="mb-7 phone:mb-5">
+        <h2 className="text-balance break-words text-xl font-semibold leading-7 tracking-tight">{pr.title}</h2>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+          <PersonAvatar person={pr.author} />
+          <span className="text-foreground/85">{pr.author.login}</span>
+          <span aria-hidden>·</span>
+          <span className="flex min-w-0 items-center gap-1.5" title={`${pr.repo}: ${pr.headRefName} → ${pr.baseRefName}`}>
+            <span className="truncate">{pr.headRefName}</span><ArrowRight className="size-3.5 shrink-0" /><span className="truncate">{pr.baseRefName}</span>
+            {/* The phone has the repository in its top bar. */}
+            <span className="truncate phone:hidden">({repoName(pr.repo)})</span>
+          </span>
+          <span aria-hidden>·</span>
+          <Time at={pr.createdAt} />
+        </div>
+      </header>
+      {facts}
+      <Section title={<FormattedMessage id="codeReview.description" defaultMessage="Description" />}>
+        {pr.body.replace(/<!--[\s\S]*?-->/g, "").trim()
+          ? <Clamped><PullMarkdown>{pr.body}</PullMarkdown></Clamped>
+          : <p className="text-sm text-muted-foreground"><FormattedMessage id="codeReview.noDescription" defaultMessage="No description." /></p>}
+      </Section>
+      <Section title={<FormattedMessage id="codeReview.activity" defaultMessage="Activity" />}>
+        <CommentBox url={pr.url} viewer={pr.viewer} write={write} />
+        <Timeline pr={pr} />
+      </Section>
+    </>
   )
 }
 
@@ -72,10 +84,10 @@ function Time({ at }: { at: string }) {
 function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(true)
   return (
-    <section className="mb-9">
+    <section className="mb-9 phone:mb-6">
       <h3>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className="-ml-1.5 mb-2 flex h-7 items-center gap-1.5 rounded-lg pl-1.5 pr-2.5 text-sm font-medium hover:bg-row-hover">
+          className="-ml-1.5 mb-2 flex h-7 items-center gap-1.5 rounded-lg pl-1.5 pr-2.5 text-sm font-medium hover:bg-row-hover phone:mb-0.5 phone:h-11 phone:text-[15px]">
           <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", !open && "-rotate-90")} />{title}
         </button>
       </h3>
@@ -105,7 +117,7 @@ function Clamped({ children }: { children: ReactNode }) {
         <div ref={body} className="flow-root">{children}</div>
       </div>
       {tall && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="-ml-2 mt-1.5 flex h-7 items-center gap-1 rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-row-hover hover:text-foreground">
+        className="-ml-2 mt-1.5 flex h-7 items-center gap-1 rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-row-hover hover:text-foreground phone:mt-0 phone:h-11 phone:text-sm">
         {open ? <FormattedMessage id="codeReview.showLess" defaultMessage="Show less" /> : <FormattedMessage id="codeReview.showMore" defaultMessage="Show more" />}
         <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
       </button>}
@@ -227,12 +239,12 @@ function CommentBox({ url, viewer, write }: { url: string; viewer: PullPerson; w
   }
   return (
     <div className="flex items-end gap-3 rounded-xl border border-border/60 py-2 pl-3 pr-2 transition-colors focus-within:bg-field dark:border-border/35">
-      <PersonAvatar person={viewer} className="mb-1 size-6" />
+      <PersonAvatar person={viewer} className="mb-1 size-6 phone:mb-2" />
       <textarea rows={1} value={text} aria-label={label} placeholder={label} onChange={(e) => setText(e.target.value)}
-        className="field-sizing-content max-h-60 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-muted-foreground/70"
+        className="field-sizing-content max-h-60 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-muted-foreground/70 phone:py-2 phone:text-base"
         onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
       <button type="button" aria-label={sendLabel} title={`${sendLabel} (⌘↩)`} disabled={!text.trim() || busy} onClick={() => void send()}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-85 disabled:bg-muted-foreground/30 disabled:opacity-100">
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground phone:size-10 text-background transition-opacity hover:opacity-85 disabled:bg-muted-foreground/30 disabled:opacity-100">
         {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
       </button>
     </div>

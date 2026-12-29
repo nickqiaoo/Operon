@@ -5,7 +5,7 @@ const gh = vi.hoisted(() => ({ rest: vi.fn(), restPages: vi.fn(), graphql: vi.fn
 vi.mock('./gh.js', async (original) => ({ ...await original<typeof Gh>(), ...gh }))
 
 const { GithubError, StalePullError, toGithubError } = await import('./gh.js')
-const { diffTexts, readChanges, searchPulls, toActivity, toCheck, toReviewers, withHeaders, writePull } = await import('./pulls.js')
+const { diffTexts, listPulls, readChanges, searchPulls, toActivity, toCheck, toReviewers, withHeaders, writePull } = await import('./pulls.js')
 const { PullReader, numberedPatch, page } = await import('./reader.js')
 const { openReviewChat, readReviewReport, reviewInstructions } = await import('./chat.js')
 const { SqliteStorage } = await import('../../storage/sqlite.js')
@@ -63,6 +63,12 @@ describe('what GitHub says', () => {
     gh.graphql.mockResolvedValue({ s0: { issueCount: 0, nodes: [] } })
     await searchPulls('fix repo:x/y login', 5)
     expect(gh.graphql.mock.calls[0][1].q0).toBe('is:pr archived:false involves:@me sort:updated-desc fix   login')
+  })
+
+  it('queries recently merged pull requests involving the user', async () => {
+    gh.graphql.mockResolvedValue({ s0: { issueCount: 0, nodes: [] } })
+    await listPulls('merged', 20)
+    expect(gh.graphql.mock.calls[0][1].q0).toBe('is:pr is:merged archived:false sort:updated-desc involves:@me')
   })
 })
 
