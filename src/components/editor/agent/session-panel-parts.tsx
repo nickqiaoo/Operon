@@ -24,30 +24,6 @@ export const ROWS = INDENT
 // whole session on one screen, which is the difference between glancing and scrolling.
 export const ROW = 'py-[3px] text-sm leading-5'
 
-export function IconButton({
-  onClick,
-  label,
-  disabled,
-  children,
-}: {
-  onClick: () => void
-  label: string
-  disabled?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-      className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-secondary-hover hover:text-foreground disabled:opacity-50"
-    >
-      {children}
-    </button>
-  )
-}
-
 /** The states a row can be in, as far as the panel draws them. */
 export type RowState = 'running' | 'done' | 'failed' | 'paused' | 'waiting' | 'stopped'
 
@@ -57,7 +33,7 @@ const ROW_STATE_ICON: Record<RowState, { icon: React.ComponentType<{ className?:
   failed: { icon: X, className: 'text-status-error' },
   paused: { icon: Pause, className: 'text-status-warn' },
   waiting: { icon: CircleAlert, className: 'text-status-warn' },
-  stopped: { icon: Square, className: 'scale-75 text-muted-foreground/40' },
+  stopped: { icon: Square, className: 'scale-75 text-muted-foreground/70' },
 }
 
 const ROW_STATE_LABEL: Record<RowState, { id: string; defaultMessage: string }> = {
@@ -185,12 +161,12 @@ export function Section({
         <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
         <span className="min-w-0 truncate text-[13px] font-semibold text-foreground/85">{title}</span>
         {/* An empty section says so inside; a "0" beside its name adds nothing. */}
-        {!!counts?.total && <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground/55">{counts.total}</span>}
+        {!!counts?.total && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{counts.total}</span>}
         <span className="flex-1" />
         {counts && <SectionStatus {...counts} />}
         <ChevronRight
           className={cn(
-            'h-3.5 w-3.5 shrink-0 text-muted-foreground/40 transition-[transform,color] group-hover/section:text-foreground',
+            'h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-[transform,color] group-hover/section:text-foreground',
             expanded && 'rotate-90',
           )}
         />

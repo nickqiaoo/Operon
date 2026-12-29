@@ -59,9 +59,10 @@ export function useAgentSwitch({
     }
   }, [api, chatId, intl, onSwitched, pending])
 
-  return {
+  const currentAgent = providers?.find((provider) => provider.id === providerId)?.label
+  return useMemo(() => ({
     otherAgentModels,
-    currentAgent: providers?.find((provider) => provider.id === providerId)?.label,
+    currentAgent,
     requestSwitch: setPending,
     dialog: {
       target: pending,
@@ -69,5 +70,5 @@ export function useAgentSwitch({
       onCancel: () => setPending(null),
       onConfirm: () => void confirm(),
     },
-  }
+  }), [otherAgentModels, currentAgent, pending, saving, confirm])
 }

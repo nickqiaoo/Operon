@@ -313,17 +313,6 @@ export function useModelManagement(
     () => catalogPending || !modelListed ? undefined : thinkingEffortOptions.map((option) => option.value),
     [catalogPending, modelListed, thinkingEffortOptions],
   );
-  const commands = currentProviderConfig?.commands ?? [];
-  const skills = currentProviderConfig?.skills ?? [];
-  const slashCommands = currentProviderConfig?.slashCommands ?? NO_SLASH_COMMANDS;
-  const supportsInjection = currentProviderConfig?.supportsInjection ?? false;
-  const supportsSteerWithdraw = currentProviderConfig?.supportsSteerWithdraw ?? false;
-  const supportsSteerSendNow = currentProviderConfig?.supportsSteerSendNow ?? false;
-  const supportsGoal = currentProviderConfig?.supportsGoal ?? false;
-  const supportsDynamicSwitch = currentProviderConfig?.supportsDynamicSwitch ?? false;
-  const supportsContextUsage = currentProviderConfig?.supportsContextUsage ?? false;
-  const supportsSessionPanel = currentProviderConfig?.supportsSessionPanel ?? false;
-
   const setModel = useCallback((newModel: string) => { setModelState(newModel); }, []);
 
   const setMode = useCallback(
@@ -352,33 +341,39 @@ export function useModelManagement(
     setCurrentServiceTiers((prev) => ({ ...prev, [currentProviderId]: nextServiceTier }));
   }, [currentProviderId, currentServiceTier, serviceTierOptions]);
 
-  return {
+  const modelsLoading = !!providerId && modelsQuery.isPending;
+  const modelsFailed = modelsQuery.isLoadingError;
+  const refreshing = modelsQuery.isFetching || (!modelsQuery.isError && !!modelsData?.modelsRefreshing);
+  const modelSource = modelsData?.modelSource ?? (modelsQuery.isError ? (modelsData ? 'cached' : 'unavailable') : undefined);
+  const modelRefresh = useMemo(
+    () => providerId ? { refresh: refreshModels, busy: refreshing, source: modelSource } : undefined,
+    [providerId, refreshModels, refreshing, modelSource],
+  );
+
+  // The same object until something in it changes: a chat hands it whole to its
+  // memoized parts, and renders again for every piece of a streaming reply.
+  return useMemo(() => ({
     model, setModel,
     availableModels: visibleModels, selectedModel,
     currentProviderConfig,
     modeOptions, currentMode,
     serviceTierOptions, currentServiceTier,
     thinkingEffortOptions, thinkingEffortValues,
-    catalogPending,
-    modelsLoading: !!providerId && modelsQuery.isPending,
-    modelsFailed: modelsQuery.isLoadingError,
-    modelRefresh: providerId ? {
-      refresh: refreshModels,
-      busy: modelsQuery.isFetching || (!modelsQuery.isError && !!modelsData?.modelsRefreshing),
-      source: modelsData?.modelSource ?? (modelsQuery.isError ? (modelsData ? 'cached' : 'unavailable') : undefined),
-    } : undefined,
+    catalogPending, modelsLoading, modelsFailed, modelRefresh,
     setMode,
     setServiceTier, toggleFastMode,
-    commands,
-    skills,
-    slashCommands,
-    supportsInjection,
-    supportsSteerWithdraw,
-    supportsSteerSendNow,
-    supportsGoal,
-    supportsDynamicSwitch,
-    supportsContextUsage,
-    supportsSessionPanel,
+    slashCommands: currentProviderConfig?.slashCommands ?? NO_SLASH_COMMANDS,
+    supportsInjection: currentProviderConfig?.supportsInjection ?? false,
+    supportsSteerWithdraw: currentProviderConfig?.supportsSteerWithdraw ?? false,
+    supportsSteerSendNow: currentProviderConfig?.supportsSteerSendNow ?? false,
+    supportsGoal: currentProviderConfig?.supportsGoal ?? false,
+    supportsDynamicSwitch: currentProviderConfig?.supportsDynamicSwitch ?? false,
+    supportsContextUsage: currentProviderConfig?.supportsContextUsage ?? false,
+    supportsSessionPanel: currentProviderConfig?.supportsSessionPanel ?? false,
     refetch,
-  };
+  }), [
+    model, setModel, visibleModels, selectedModel, currentProviderConfig, modeOptions, currentMode,
+    serviceTierOptions, currentServiceTier, thinkingEffortOptions, thinkingEffortValues,
+    catalogPending, modelsLoading, modelsFailed, modelRefresh, setMode, setServiceTier, toggleFastMode, refetch,
+  ]);
 }

@@ -123,6 +123,7 @@ export function SkillDetail({
               content={parsed?.body ?? ''}
               className={onBack
                 ? "text-[13px] [&_h1]:text-sm [&_h2]:text-[13px] [&_h3]:text-[13px] [&_h4]:text-[13px] [&_h1]:mt-4 [&_h2]:mt-4 [&_p]:text-[13px] [&_li]:text-[13px] [&_pre]:text-xs [&_code]:text-xs"
+                // design-ok T2: the phone's sheet
                 : "text-[15px] [&_h1]:text-lg [&_h2]:text-base [&_h3]:text-base [&_p]:text-[15px] [&_li]:text-[15px]"}
             />
           </>

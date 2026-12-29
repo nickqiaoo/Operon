@@ -62,7 +62,7 @@ function flattenModels(entries: Array<{ provider: ProviderSummary; data: Provide
 const NO_PROVIDERS: ProviderSummary[] = []
 const EMPTY_MODELS: ProviderModelsResponse = {}
 
-// Module-level so TanStack can memoize the combined result: ChatPanel re-renders on every token.
+// Module-level so TanStack can memoize the combined result: ChatSession re-renders on every token.
 function combineProviderModels(
   results: Array<{ data?: ProviderModelsResponse; isPending: boolean; fetchStatus: string }>,
 ): ProviderModelsResponse[] | null {
