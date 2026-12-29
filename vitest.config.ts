@@ -1,7 +1,14 @@
 import { defineConfig } from 'vitest/config'
 import path from 'path'
+import react from '@vitejs/plugin-react'
 
 export default defineConfig({
+  // Components are tested as they ship: through React Compiler. Test files are left alone.
+  plugins: [react({
+    include: path.resolve(__dirname, 'src/**/*.{ts,tsx}'),
+    exclude: /\.test\./,
+    babel: { plugins: ['babel-plugin-react-compiler'] },
+  })],
   define: {
     __ENABLE_MEMORY__: 'false',
     // vite.config.ts defines these for every real build; without them any module

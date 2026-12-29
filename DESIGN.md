@@ -197,11 +197,19 @@
 
 **P5 图标不用带模糊滤镜的 SVG；`@container` 不包长内容。**
 
+**P6 新代码不手写 `memo` / `useMemo` / `useCallback`。** React Compiler 会给组件和 hook 自动加缓存（测试里也开着）。它有把握才处理，处理不了的会原样跳过，用 `npm run check:compiler` 查：新写的组件出现在里面，先改写到能处理，改不了再手写。旧代码里的不用专门去删。
+
+**P7 渲染时只读 props、state 和 hook 的返回值。** 编译器按"读到的值变没变"决定要不要重算，读别处的东西会一直停在第一次的结果：
+
+- 现在几点：`useNow(running)`（每秒）、`useRelativeTime()`（"5m ago"），不在渲染时调 `Date.now()` 或 `formatRelativeTime`。
+- store：`useStore(store, selector)`，不在渲染时调 `getState()`。
+- 换对象就重来：给组件加 `key`，不靠 `useMemo(() => createX(), [chatId])` 里那个没用到的 `chatId`（`check:compiler` 会报）。
+
 数据请求、store、类型的规则见 `CLAUDE.md`。
 
 ## 10. 交付前检查
 
-1. `npm run check:design`，必须是 0 违规。确实有理由的例外，在那一行或上一行写 `// design-ok <规则编号>: <原因>`（例如 `// design-ok C4: the shape of an app icon at any size`），原因要说明为什么这里不适用，不能只写"例外"。
+1. `npm run check:design`，必须是 0 违规。确实有理由的例外，在那一行或上一行写 `// design-ok <规则编号>: <原因>`（例如 `// design-ok C4: the shape of an app icon at any size`），原因要说明为什么这里不适用，不能只写"例外"。改了组件或 hook 再跑 `npm run check:compiler`（P6）。
 2. 截图：浅色、暗色各一张；1440 和 1024 宽各一张。
 3. 逐项看：
    - [ ] 页面标题、选中态、按钮位置和相邻页面一样（L1、L2、C6、K2）

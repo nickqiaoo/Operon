@@ -72,6 +72,9 @@ export default defineConfig({
     }),
     react({
       fastRefresh: enableFastRefresh,
+      // Memoizes components and hooks, so new code need not. What it leaves alone:
+      // `npm run check:compiler`.
+      babel: { plugins: ['babel-plugin-react-compiler'] },
     }),
     // PWA only on the *browser* web target. Electron has no use for a service
     // worker, and neither does the iOS shell: its assets already come off local

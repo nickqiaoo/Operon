@@ -67,6 +67,7 @@
     "test:desktop": "vitest run electron/desktop-release.test.ts server/src/storage/sqlite-path.test.ts agent-runtime/src/local-cli.test.ts server/src/services/adapter/wsl-discovery.test.ts server/src/services/ai/wsl-mcp.test.ts packages/browser-use/desktop-platform.test.ts src/components/settings/CliPathSetting.test.tsx src/lib/file-citation.test.ts server/src/services/rewind server/src/services/ai/rewind.test.ts server/src/routes/app-creator-mcp.test.ts packages/computer-use/computer packages/computer-use/node-repl-surfaces.test.ts --no-file-parallelism",
     "test:watch": "vitest",
     "check:design": "node scripts/check-design.mjs",
+    "check:compiler": "node scripts/check-react-compiler.mjs",
     "test:computer-use:e2e": "vitest run packages/computer-use/desktop-input.e2e.test.ts --reporter=verbose",
     "test:browser": "vitest run -c vitest.browser.config.ts",
     "test:e2e": "playwright test --project=dev",
@@ -150,6 +151,7 @@
   },
   "devDependencies": {
     "@ai-sdk/react": "^4.0.88",
+    "@babel/core": "7.29.0",
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
@@ -212,6 +214,7 @@
     "@xyflow/react": "^12.10.0",
     "ansi-to-react": "^6.1.6",
     "autoprefixer": "^10.4.20",
+    "babel-plugin-react-compiler": "1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",

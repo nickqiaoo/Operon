@@ -1,10 +1,17 @@
 import path from 'path'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 // Tests that need a real browser: native scroll anchoring, layout, ResizeObserver
 // timing. jsdom stubs geometry, so the forked MessageScroller's scroll behaviour
 // can only be proven here. Mirrors upstream packages/react/vitest.browser.config.ts.
 export default defineConfig({
+  // Components are tested as they ship: through React Compiler. Test files are left alone.
+  plugins: [react({
+    include: path.resolve(__dirname, 'src/**/*.{ts,tsx}'),
+    exclude: /\.test\./,
+    babel: { plugins: ['babel-plugin-react-compiler'] },
+  })],
   define: {
     __APP_TARGET__: '"electron"',
     __APP_NATIVE__: false,
@@ -29,6 +36,6 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    include: ['react', 'react-dom/client', 'react/jsx-dev-runtime'],
+    include: ['react', 'react-dom/client', 'react/jsx-dev-runtime', 'react/compiler-runtime'],
   },
 })
