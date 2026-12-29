@@ -151,20 +151,22 @@ export function invalidatePluginInfo(id: string, client = queryClient) {
 }
 
 /**
- * After installing, removing or toggling a plugin. Plugins add skills and MCP
- * servers to every agent, so besides the plugin lists this refreshes the MCP
- * settings' plugin group, the installed-skills lists and each provider's slash
- * command catalog.
+ * After installing, removing or toggling a plugin. Resolves once the plugin
+ * lists and details are up to date, which is all the plugin pages show.
+ *
+ * Plugins also add apps, skills and MCP servers to every agent, so those lists
+ * are refreshed too, but nobody waits for them: listing the apps starts their
+ * processes, and a page that waited kept its buttons disabled for seconds.
  */
-export function invalidateAfterPluginChange(client = queryClient, appId?: string) {
-  return Promise.all([
-    client.invalidateQueries({ queryKey: appId ? ['mcp-apps', 'catalog', 'local'] : ['mcp-apps'] }),
-    ...(appId ? [client.invalidateQueries({ queryKey: ['mcp-apps', 'resource', 'local', appId] })] : []),
+export async function invalidateAfterPluginChange(client = queryClient, appId?: string): Promise<void> {
+  void client.invalidateQueries({ queryKey: appId ? ['mcp-apps', 'catalog', 'local'] : ['mcp-apps'] })
+  if (appId) void client.invalidateQueries({ queryKey: ['mcp-apps', 'resource', 'local', appId] })
+  void client.invalidateQueries({ queryKey: settingsKeys.mcpPluginServers() })
+  void client.invalidateQueries({ queryKey: skillKeys.installedAll() })
+  void client.invalidateQueries({ queryKey: providerKeys.all })
+  await Promise.all([
     client.invalidateQueries({ queryKey: pluginKeys.installed() }),
     client.invalidateQueries({ queryKey: ['plugins', 'info'] }),
-    client.invalidateQueries({ queryKey: settingsKeys.mcpPluginServers() }),
-    client.invalidateQueries({ queryKey: skillKeys.installedAll() }),
-    client.invalidateQueries({ queryKey: providerKeys.all }),
   ])
 }
 

@@ -25,6 +25,7 @@
 - Loading older messages no longer moves you away from the end of a conversation.
 - Refreshing Changes on phones now reloads the open file's diff too.
 - A bot's file on phones now opens in a sheet instead of under the title bar.
+- After you flip a plugin's switch, its other buttons work again right away instead of staying gray for seconds.
 - Hundreds of labels that stayed in English in the Chinese interface are now translated.
 
 ## [1.7.14] - 2026-12-28

@@ -93,13 +93,14 @@ export function PluginsSettings({
     setAdding(open)
   }
 
-  // Plugins feed skills and MCP servers to every agent: refresh those along with the list.
+  // Buttons stay disabled until this resolves, so it only waits for what is installed.
   const reloadInstalled = useCallback(async () => {
+    void queryClient.invalidateQueries({ queryKey: appExtensionMarket(nodeId).queryKey })
     await Promise.all([
       invalidateAfterPluginChange(queryClient),
-      queryClient.invalidateQueries({ queryKey: appExtensionKeys.all }),
+      queryClient.invalidateQueries({ queryKey: installedExtensions(nodeId).queryKey }),
     ])
-  }, [queryClient])
+  }, [queryClient, nodeId])
 
   const browse = useCallback(() => {
     void Promise.all([
