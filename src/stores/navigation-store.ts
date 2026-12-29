@@ -71,8 +71,14 @@ interface NavigationStore {
   pullUrl?: string
   /** A task the Board should open its detail on; cleared once the Board consumes it. */
   boardTaskId: number | null
-  /** A chat to show at its newest message; cleared once its transcript has moved there. */
-  latestChatRequest: number | null
+  /** The Board should close the task it has open; cleared once it has. */
+  boardListRequest: boolean
+  /**
+   * A chat to show at its newest message; cleared once its transcript has moved
+   * there. For a Bot or Project just opened it is that `main` view itself: only
+   * its page finds out which chat it is.
+   */
+  latestChatRequest: number | MainView | null
   botReview?: import("@/types/tray").BotReview
 
   showMain: (view: MainView, taskId?: number) => void
@@ -81,7 +87,12 @@ interface NavigationStore {
   /** The Board with one task's detail open (an inbox notification, a task card in a chat). */
   openTask: (taskId: number) => void
   clearBoardTask: () => void
+  /** The Board itself. From the Board, also out of the task open on it, as clicking any entry again does. */
+  showBoard: () => void
+  clearBoardListRequest: () => void
   requestChatLatest: (chatId: number) => void
+  /** Open a Bot or Project with its main chat at the newest message. */
+  showMainLatest: (view: MainView) => void
   clearChatLatestRequest: () => void
   /** Open a full-screen page on top. One already in the stack moves to the top. */
   openPage: (page: FullPage) => void
@@ -104,6 +115,7 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   visited: new Set<MainViewKind>(["workbench"]),
   lastBoardView: null,
   boardTaskId: null,
+  boardListRequest: false,
   latestChatRequest: null,
 
   showMain: (view, taskId) =>
@@ -118,7 +130,19 @@ export const useNavigationStore = create<NavigationStore>()((set, get) => ({
   showWorkbench: () => set((state) => (state.main.kind === "workbench" ? state : { main: { kind: "workbench" }, boardTaskId: null, botReview: undefined })),
   openTask: (taskId) => get().showMain({ kind: "board", view: "board" }, taskId),
   clearBoardTask: () => set({ boardTaskId: null }),
+  showBoard: () => {
+    const { main, showMain } = get()
+    // Coming from elsewhere keeps the open task: it is what the user left there.
+    const onBoard = main.kind === "board" && main.view === "board"
+    showMain({ kind: "board", view: "board" })
+    if (onBoard) set({ boardListRequest: true })
+  },
+  clearBoardListRequest: () => set({ boardListRequest: false }),
   requestChatLatest: (chatId) => set({ latestChatRequest: chatId }),
+  showMainLatest: (view) => {
+    get().showMain(view)
+    set({ latestChatRequest: view })
+  },
   clearChatLatestRequest: () => set({ latestChatRequest: null }),
 
   openPage: (page) => {

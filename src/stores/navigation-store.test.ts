@@ -71,4 +71,17 @@ describe("main view", () => {
     useNavigationStore.getState().clearBoardTask()
     expect(useNavigationStore.getState().boardTaskId).toBeNull()
   })
+
+  it("returns the Board to its list only when the Board is already up", () => {
+    const { showMain, showBoard, showWorkbench } = useNavigationStore.getState()
+    showMain({ kind: "board", view: "board" })
+    showWorkbench()
+    showBoard()
+    expect(useNavigationStore.getState()).toMatchObject({ main: { kind: "board", view: "board" }, boardListRequest: false })
+
+    showBoard()
+    expect(useNavigationStore.getState().boardListRequest).toBe(true)
+    useNavigationStore.getState().clearBoardListRequest()
+    expect(useNavigationStore.getState().boardListRequest).toBe(false)
+  })
 })

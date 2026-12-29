@@ -116,6 +116,20 @@ function getMessageScrollerItems(
   )
 }
 
+// [operon] Whether a row arrived at the end: not one that was here before, and
+// not above one that was. Loading older history can also replace rows, the last
+// anchor included (they fold into a summary, or into an older row), which leaves
+// them at positions that were not taken before.
+function isArrivedItem(
+  item: HTMLElement,
+  items: HTMLElement[],
+  knownItems: { has(element: HTMLElement): boolean }
+) {
+  return !items
+    .slice(items.indexOf(item))
+    .some((row) => row.dataset.messageId && knownItems.has(row))
+}
+
 function getNewScrollAnchor(items: HTMLElement[], previousItemCount: number) {
   for (let index = previousItemCount; index < items.length; index++) {
     const item = items[index]
@@ -439,4 +453,5 @@ export {
   getTailSpacerHeight,
   getUnanchoredScrollAnchor,
   hasMultipleNewScrollAnchors,
+  isArrivedItem,
 }

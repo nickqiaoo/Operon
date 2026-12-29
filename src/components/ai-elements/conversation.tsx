@@ -19,6 +19,7 @@ import {
   createContext, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
   type ComponentProps, type Ref, type RefObject,
 } from "react";
+import { useIntl } from "react-intl";
 
 export type ConversationScrollHandle = Pick<ReturnType<typeof useMessageScroller>, "scrollToEnd" | "scrollToStart" | "scrollToMessage">;
 
@@ -26,6 +27,11 @@ export type ConversationScrollHandle = Pick<ReturnType<typeof useMessageScroller
 type ReadingPoint = { messageId: string; offset: number };
 /** Where readers left transcripts that unmounted mid-history, by `positionKey`. */
 const savedReadingPoints = new Map<string, ReadingPoint>();
+
+/** The reader asked for the newest message: do not return them to where they left. */
+export function forgetReadingPosition(positionKey: string | undefined) {
+  if (positionKey !== undefined) savedReadingPoints.delete(positionKey);
+}
 
 /** Distance from the viewport's bottom edge to the end, synthetic turn space included. */
 function distanceToEnd(viewport: HTMLElement) {
@@ -210,6 +216,10 @@ export function ConversationContent({ className, scrollClassName, fadeEdges = fa
       setRestoring(true);
       return;
     }
+    // Good for one return. A visit can end without recording a new point (iOS
+    // hides the page before a swipe back unmounts it), and the old one would
+    // then come back on every later visit.
+    savedReadingPoints.delete(positionKey);
     if (content.querySelector(`[data-message-id="${CSS.escape(point.messageId)}"]`)) {
       // `start` alignment measures from the content's top padding.
       const scrollMargin = point.offset - Number.parseFloat(getComputedStyle(content).paddingTop);
@@ -297,46 +307,12 @@ export function ConversationContent({ className, scrollClassName, fadeEdges = fa
   );
 }
 
-export type ConversationEmptyStateProps = ComponentProps<"div"> & {
-  title?: string;
-  description?: string;
-  icon?: React.ReactNode;
-};
-
-export const ConversationEmptyState = ({
-  className,
-  title = "No messages yet",
-  description = "Start a conversation to see messages here",
-  icon,
-  children,
-  ...props
-}: ConversationEmptyStateProps) => (
-  <div
-    className={cn(
-      "flex size-full flex-col items-center justify-center gap-3 p-8 text-center",
-      className
-    )}
-    {...props}
-  >
-    {children ?? (
-      <>
-        {icon && <div className="text-muted-foreground">{icon}</div>}
-        <div className="space-y-1">
-          <h3 className="font-medium text-sm">{title}</h3>
-          {description && (
-            <p className="text-muted-foreground text-sm">{description}</p>
-          )}
-        </div>
-      </>
-    )}
-  </div>
-);
-
 export type ConversationScrollButtonProps = ComponentProps<typeof Button> & { glass?: boolean };
 
 export function ConversationScrollButton({ className, glass, variant: _variant, size: _size, asChild: _asChild, onClick, ...props }: ConversationScrollButtonProps) {
   const { scrollToEnd } = useMessageScroller();
   const hasContentBelow = useMessageScrollerScrollable("hasContentBelow");
+  const intl = useIntl();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const native = useNativeScrollButton(buttonRef, hasContentBelow);
   return (
@@ -347,7 +323,7 @@ export function ConversationScrollButton({ className, glass, variant: _variant, 
       type="button"
       variant="ghost"
       size="icon-sm"
-      aria-label="Scroll to bottom"
+      aria-label={intl.formatMessage({ id: "chat.scrollToBottom", defaultMessage: "Scroll to bottom" })}
       inert={!hasContentBelow}
       data-slot="message-scroller-button"
       data-direction="end"

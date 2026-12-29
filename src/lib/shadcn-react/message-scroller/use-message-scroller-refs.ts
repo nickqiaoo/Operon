@@ -75,7 +75,7 @@ type MessageScrollerRefs = {
   visibilityObserverRef: React.RefObject<IntersectionObserver | null>
   visibilityStore: MessageScrollerVisibilityStore
   visibleMessageIdsRef: React.RefObject<Set<string>>
-  handledScrollAnchorsRef: React.RefObject<WeakSet<HTMLElement>>
+  knownItemsRef: React.RefObject<WeakSet<HTMLElement>>
 }
 
 // Builds the per-instance ref bag: the two external stores constructed once, and
@@ -162,7 +162,10 @@ function useMessageScrollerRefs({
   const visibilityStoreRef =
     React.useRef<MessageScrollerVisibilityStore | null>(null)
   const visibleMessageIdsRef = React.useRef(new Set<string>())
-  const handledScrollAnchorsRef = React.useRef(new WeakSet<HTMLElement>())
+  // [operon] Every row a content change has already dealt with. Replaces
+  // upstream's set of anchors it had scrolled to, which left out the ones the
+  // transcript opened with.
+  const knownItemsRef = React.useRef(new WeakSet<HTMLElement>())
 
   if (pendingDefaultScrollStoreRef.current === null) {
     pendingDefaultScrollStoreRef.current = createMessageScrollerStore(
@@ -226,7 +229,7 @@ function useMessageScrollerRefs({
     visibilityObserverRef,
     visibilityStore: visibilityStoreRef.current,
     visibleMessageIdsRef,
-    handledScrollAnchorsRef,
+    knownItemsRef,
   }
 }
 
