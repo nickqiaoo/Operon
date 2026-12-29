@@ -154,12 +154,12 @@ test('sidebar labels follow live language changes', async ({ page }) => {
   }
 })
 
-test('the Focus switch and chat search sit beside the app name', async ({ page }) => {
+test('the All / Focus switch and chat search head the sidebar', async ({ page }) => {
   await page.getByTestId('sidebar-focus-button').click()
   await expect(page.getByTestId('sidebar-focus-button')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('sidebar-focus')).toBeVisible()
-  await expect(page.getByTestId('project-tree').getByText('Focus', { exact: true })).toBeVisible()
-  await page.getByTestId('sidebar-focus-button').click()
+  await expect(page.getByTestId('project-tree').getByText('Repositories', { exact: true })).toHaveCount(0)
+  await page.getByTestId('sidebar-all-button').click()
   await expect(page.getByTestId('project-tree').getByText('Repositories', { exact: true })).toBeVisible()
   await page.getByTestId('sidebar-search-button').click()
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -454,7 +454,7 @@ test('each machine is an icon over the tree, and picking one slides its tree in'
   await air.click()
   await page.getByTestId('sidebar-focus-button').click()
   await expect(strip).toHaveCount(0)
-  await page.getByTestId('sidebar-focus-button').click()
+  await page.getByTestId('sidebar-all-button').click()
   await expect(remote).toBeVisible()
 
   // The other machine leaving brings this one's tree back, with no icons over it.

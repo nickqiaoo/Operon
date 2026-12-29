@@ -45,7 +45,6 @@ import { isOnNode, useExternalAgentsStore } from "@/stores/external-agents-store
 
 const messages = defineMessages({
   recent: { id: "sidebar.recent", defaultMessage: "Recent" },
-  priority: { id: "focus.priority", defaultMessage: "Priority" },
   today: { id: "focus.today", defaultMessage: "Today" },
   yesterday: { id: "focus.yesterday", defaultMessage: "Yesterday" },
   earlier: { id: "focus.earlier", defaultMessage: "Earlier" },
@@ -194,10 +193,12 @@ function useOpenActiveEntry(onOpenNotification: (notification: Notification) => 
   }, [onOpenNotification, onOpenChat])
 }
 
+// A dot asks for the user. Running says so by the sweep on its title; only where
+// the system stops that motion does it get a (still) dot instead.
 const STATUS_DOT: Partial<Record<ActiveGroup, string>> = {
   needs: "bg-accent-warm",
   done: "bg-tint",
-  running: "bg-status-info animate-pulse",
+  running: "hidden bg-status-info motion-reduce:block",
 }
 
 function MessageAvatar({ botId, nodeId }: { botId: number; nodeId?: string }) {
@@ -278,14 +279,13 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
         "flex h-7 w-full min-w-0 items-center gap-2.5 rounded-lg pl-2 pr-2 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
         current && "bg-row-selected hover:bg-row-selected",
         entry.offline && "opacity-55",
-        view === "focus" && !entry.offline && entry.group === "running" && "animate-shimmer-sweep",
       )}
     >
       <AgentIcon entry={entry} providerId={entry.providerId} group={entry.group} />
       <span className={cn(
         "min-w-0 flex-1 sidebar-title-fade text-sm",
         wantsYou ? "font-medium text-foreground" : "text-foreground/70",
-        view === "recent" && entry.group === "running" && "shimmer",
+        !entry.offline && entry.group === "running" && "shimmer",
       )}>
         {title}
       </span>
@@ -491,43 +491,40 @@ export function FocusConversations({ onOpenNotification, onOpenChat, onNavigate 
     setReading(false)
   }
   const markAllReadLabel = intl.formatMessage(messages.markAllRead)
+  const priorityGroups = (["needs", "running", "done"] as const).filter(group => priority.some(entry => entry.group === group))
 
   return (
     <div data-testid="sidebar-focus" className="px-2">
-      <section aria-labelledby="focus-priority-heading">
-        <div className="flex h-7 items-center justify-between pl-2">
-          <span id="focus-priority-heading" className="heading-section"><FormattedMessage {...messages.priority} /></span>
-          {unread.size > 0 && (
-            <Tooltip delayDuration={600}>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  data-testid="focus-mark-all-read"
-                  aria-label={markAllReadLabel}
-                  disabled={reading} onClick={() => void markAll()}
-                  className="mr-1 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <CheckCheck className="size-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right">{markAllReadLabel}</TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-        {priority.length === 0 && focus.loading ? <Loading className="justify-start px-2 py-1.5 text-xs" /> : priority.length === 0
-          ? <p className="px-2 py-1.5 text-xs text-muted-foreground"><FormattedMessage {...messages.nothingPending} /></p>
-          : (["needs", "running", "done"] as const).map(group => {
-            const entries = priority.filter(entry => entry.group === group)
-            return entries.length > 0 && <div key={group}>
-              <div className="px-2 pb-1 pt-2 text-xs text-muted-foreground">
+      {priority.length === 0 && focus.loading ? <Loading className="justify-start px-2 py-1.5 text-xs" /> : priority.length === 0
+        ? <p className="px-2 py-1.5 text-xs text-muted-foreground"><FormattedMessage {...messages.nothingPending} /></p>
+        : priorityGroups.map((group, index) => (
+          <section key={group} aria-labelledby={`focus-${group}-heading`} className={cn(index > 0 && "pt-3")}>
+            <div className="flex h-7 items-center justify-between pl-2">
+              <span id={`focus-${group}-heading`} className="heading-section">
                 {group === "needs" ? <FormattedMessage id="focus.needs" defaultMessage="Needs you" />
                   : group === "running" ? <FormattedMessage id="focus.working" defaultMessage="Working" />
                   : <FormattedMessage id="focus.unread" defaultMessage="Unread" />}
-              </div>
-              {entries.map(row)}
+              </span>
+              {index === 0 && unread.size > 0 && (
+                <Tooltip delayDuration={600}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      data-testid="focus-mark-all-read"
+                      aria-label={markAllReadLabel}
+                      disabled={reading} onClick={() => void markAll()}
+                      className="mr-1 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      <CheckCheck className="size-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{markAllReadLabel}</TooltipContent>
+                </Tooltip>
+              )}
             </div>
-          })}
-      </section>
+            {priority.filter(entry => entry.group === group).map(row)}
+          </section>
+        ))}
       {DAY_GROUPS.map((day) => byDay[day].length > 0 && (
         <section key={day} aria-labelledby={`focus-${day}-heading`} className="pt-3">
           <div id={`focus-${day}-heading`} className="heading-section flex h-7 items-center px-2">

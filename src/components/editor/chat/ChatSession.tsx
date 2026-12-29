@@ -8,7 +8,7 @@ import { isCanvasChatId } from '@/lib/canvas-utils';
 import { onNode, useChatNodeId } from '@/lib/chat-api-context';
 import { claimChatInput } from '@/lib/chat-drafts';
 import { chatHistoryKeys, useTurnDiffs } from '@/lib/chat-queries';
-import { createdPulls } from '@/lib/created-pulls';
+import { pullsInReplies } from '@/lib/reply-pulls';
 import { resolveCitationFile } from '@/lib/file-citation';
 import { ChatDirectoryProvider, FileOpenProvider, useFileOpenHandler, type FileOpenHandler } from '@/lib/file-open-context';
 import { hasNativeTabBar } from '@/lib/native';
@@ -366,7 +366,7 @@ export function ChatSession({
         cwd={reviewCwd}
         sshEnvironment={sshEnvironment}
         parentChat={loadedParentChat}
-        pulls={createdPulls(messages).join(' ')}
+        pulls={pullsInReplies(messages).join(' ')}
       />
       <RewindDialogs
         chatId={dbChatId}

@@ -224,7 +224,7 @@ export const AgentPanel = memo(function AgentPanel({ open, live = open, chatId, 
   const gitOptions = { enabled: open && live && cwd != null, refetchInterval: open && live ? GIT_POLL_MS : undefined }
   const git = useGitStatus(cwd ?? '', gitOptions)
   const diffStat = useGitDiffStat(cwd ?? '', gitOptions)
-  // Only the ones this chat opened: every chat on a branch shares the branch's own.
+  // Only the ones its replies link to: every chat on a branch shares the branch's own.
   const pulls = facts?.pulls?.slice(0, MAX_PULLS) ?? []
 
   const reloadAll = useCallback(() => {

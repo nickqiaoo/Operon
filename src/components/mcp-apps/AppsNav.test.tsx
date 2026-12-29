@@ -16,7 +16,7 @@ it('keeps the Apps page local and hides cached app entries in remote contexts', 
   const root = createRoot(rootElement)
   const entry = { type: 'global', tool: 'diagram', uri: 'ui://drawio/app.html' } as const
   const app = {
-    id: 'drawio', title: 'Local diagram', mount: 'drawio', entrypoints: [entry],
+    id: 'drawio', title: 'Local diagram', description: 'Draw and edit diagrams.', mount: 'drawio', entrypoints: [entry],
     tools: [], resources: [entry.uri], displayModes: {}, capabilities: {},
     declaresApp: true, hasSettings: false, hasMentions: false,
   }
@@ -43,6 +43,7 @@ it('keeps the Apps page local and hides cached app entries in remote contexts', 
     expect(rootElement.querySelector('output')?.textContent).toBe('0')
     expect(rootElement.querySelector('[data-testid="machine-target"]')).toBeNull()
     expect(rootElement.textContent).toContain('Local diagram')
+    expect(rootElement.textContent).toContain('Draw and edit diagrams.')
     expect(rootElement.textContent).not.toMatch(/Remote diagram|Opened app/)
   } finally {
     act(() => root.unmount())

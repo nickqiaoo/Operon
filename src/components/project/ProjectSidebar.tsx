@@ -1,10 +1,11 @@
-import { CalendarClock, GitPullRequest, ListFilter, Search, Settings, Package, LayoutDashboard, Shapes, SquarePen, type LucideIcon } from "lucide-react"
+import { CalendarClock, GitPullRequest, Search, Settings, Package, LayoutDashboard, Shapes, SquarePen, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Fragment, useCallback, useContext, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { cn } from "@/lib/utils"
 import { SidebarScroll, SidebarSplit } from "./SidebarSplit"
 import { Button } from "@/components/ui/button"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useProjectStore, Project, Workspace } from "@/stores/project-store"
 import { useWorkspaceDiffStats } from "@/hooks/useWorkspaceDiffStats"
@@ -19,7 +20,7 @@ import { MachineActionsContext, MachineSwitcher } from "@/components/web/Machine
 import { LEFT_SIDEBAR_DEFAULT_WIDTH } from "@/components/app-shell/constants"
 import { SidebarDot } from "@/components/coordinator/SidebarDot"
 import { SidebarChannelsGroup } from "@/components/channel/SidebarChannelsGroup"
-import { FocusConversations, RecentConversations } from "@/components/active/ActiveConversations"
+import { FocusConversations, RecentConversations, useActiveAttentionCounts } from "@/components/active/ActiveConversations"
 import { type OpenChat } from "@/lib/active-conversations"
 import { type ChatHistoryListItem } from "@/lib/chat-queries"
 import { ChatSearchDialog } from "./ChatSearchDialog"
@@ -144,6 +145,31 @@ function MachinePage({ shown, children }: { shown: boolean; children: ReactNode 
   )
 }
 
+/** What the sidebar shows: every project and repository, or what wants the user and then every chat by day. */
+function FocusSwitch() {
+  const intl = useIntl()
+  const focus = useAppShellStore((s) => s.sidebarFocus)
+  const setFocus = useAppShellStore((s) => s.setSidebarFocus)
+  const { needs, done } = useActiveAttentionCounts()
+  const label = intl.formatMessage({ id: "sidebar.focus", defaultMessage: "Focus" })
+  // In Focus the rows themselves carry the dots.
+  const dot = focus ? null
+    : needs > 0 ? <SidebarDot className="size-1.5 bg-accent-warm" label={intl.formatMessage({ id: "focus.needs", defaultMessage: "Needs you" })} />
+    : done > 0 ? <SidebarDot className="size-1.5 bg-tint" label={intl.formatMessage({ id: "focus.unread", defaultMessage: "Unread" })} />
+    : null
+  return (
+    <SegmentedControl
+      aria-label={intl.formatMessage({ id: "sidebar.view", defaultMessage: "Sidebar view" })}
+      value={focus ? "focus" : "all"}
+      onValueChange={(view) => setFocus(view === "focus")}
+      options={[
+        { value: "all", label: intl.formatMessage({ id: "inbox.filter.all", defaultMessage: "All" }), testId: "sidebar-all-button" },
+        { value: "focus", label: <>{label}{dot && <span className="-mx-1">{dot}</span>}</>, testId: "sidebar-focus-button" },
+      ]}
+    />
+  )
+}
+
 const sidebarIconButtonClassName = "h-6 w-6 rounded-md text-muted-foreground hover:text-foreground"
 
 /**
@@ -168,7 +194,6 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
   const setSearchOpen = useAppShellStore((s) => s.setChatSearchOpen)
   const searchLabel = intl.formatMessage({ id: "chatSearch.title", defaultMessage: "Search all chats" })
   const sidebarFocus = useAppShellStore((s) => s.sidebarFocus)
-  const setSidebarFocus = useAppShellStore((s) => s.setSidebarFocus)
   const activeSpecId = mainView.kind === "spec" ? mainView.taskId : null
   const projects = useProjectStore((s) => s.projects)
   const projectsLoaded = useProjectStore((s) => s.projectsLoaded)
@@ -306,23 +331,11 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
       {/* Titlebar cell: the traffic lights and the sidebar toggle sit across it. */}
       <div className={cn("h-10 shrink-0", !isWeb && "drag-region")} />
 
-      {/* The app's name, with the tree's view switch and search beside it. */}
+      {/* What the sidebar shows, with search beside it. */}
       {/* gap-3: Back / Forward above use the same spacing (HISTORY_BUTTON_GAP) and line up with these. */}
-      <div className="flex h-10 shrink-0 items-center gap-3 pl-4 pr-3">
-        <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">Operon</span>
-        {/* Swaps the tree for what wants the user, then every chat by day. */}
-        <Button
-          variant="ghost"
-          size="icon"
-          data-testid="sidebar-focus-button"
-          className={cn(sidebarIconButtonClassName, sidebarFocus && "bg-row-selected text-foreground hover:bg-row-selected")}
-          onClick={() => setSidebarFocus(!sidebarFocus)}
-          title={focusLabel}
-          aria-label={focusLabel}
-          aria-pressed={sidebarFocus}
-        >
-          <ListFilter className="h-4 w-4" />
-        </Button>
+      <div className="flex h-10 shrink-0 items-center gap-3 pl-2 pr-3">
+        <FocusSwitch />
+        <span className="flex-1" />
         <Button variant="ghost" size="icon" className={sidebarIconButtonClassName}
           data-testid="sidebar-search-button"
           onClick={() => setSearchOpen(true)} title={searchLabel} aria-label={searchLabel}>
@@ -371,10 +384,7 @@ export function ProjectSidebar({ onOpenSpec, onOpenNotification, onOpenChat, wid
       <RemoteMachinesSync machines={otherMachines} />
       {sidebarFocus ? (
         <SidebarScroll>
-          <section aria-label={focusLabel} data-testid="project-tree" className="pt-3">
-            <div className="flex h-8 items-center pl-4 pr-3">
-              <span className="heading-section">{focusLabel}</span>
-            </div>
+          <section aria-label={focusLabel} data-testid="project-tree" className="pt-2">
             <div className="space-y-0.5 pb-3">
               <FocusConversations onOpenNotification={onOpenNotification ?? noop} onOpenChat={onOpenChat ?? noop} onNavigate={afterNavigate} />
             </div>

@@ -33,7 +33,7 @@ export interface SessionFacts {
   /** The SSH environment the chat runs in, when it does. */
   sshName?: string
   sshCwd?: string
-  /** The pull requests the chat opened, newest first. */
+  /** The pull requests the chat's replies link to, latest first. */
   pulls?: readonly string[]
   /** The parent conversation that dispatched this child agent, if any. */
   parentChat?: ParentChatInfo | null

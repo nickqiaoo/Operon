@@ -117,10 +117,7 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
             onOpen(entry)
           }
         }}
-        className={cn(
-          "group relative flex w-full cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-row-hover",
-          entry.group === "running" && "animate-shimmer-sweep",
-        )}
+        className="group relative flex w-full cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-row-hover"
       >
         <span className={cn("mt-0.5 shrink-0", wantsYou ? "text-status-warn" : "text-muted-foreground")}>
           {entry.chatId != null
@@ -129,7 +126,7 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
         </span>
 
         <div className="min-w-0 flex-1">
-          <div className={cn("truncate text-sm", entry.group === "running" ? "text-foreground/70" : "font-medium text-foreground")}>
+          <div className={cn("truncate text-sm", entry.group === "running" ? "text-foreground/70 shimmer" : "font-medium text-foreground")}>
             {title}
           </div>
           {body && (
