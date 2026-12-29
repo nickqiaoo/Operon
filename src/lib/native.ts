@@ -185,6 +185,7 @@ export interface NativeShellFeatures {
   navigationSearch?: boolean
   shareText?: boolean
   pageTransition?: boolean
+  floatingControls?: boolean
 }
 
 export interface NativeAgentSheet {
@@ -218,6 +219,8 @@ export interface NativeShellPlugin {
   addListener(eventName: 'chatSwipe', listener: (event: { id: string; gesture: string; phase: 'begin' | 'cancel' | 'commit' }) => void): Promise<PluginListenerHandle>
   configure(options: { tabs: { id: string; title: string; badge?: number }[] }): Promise<{
     tabBarInset: number
+    /** As last laid out; 0 before the bar has shown, and unset in older shells. */
+    topBarHeight?: number
     workbenchTabs?: boolean
     nativeRootHeaders?: boolean
     features?: NativeShellFeatures
@@ -360,7 +363,7 @@ export interface NativeInboxState {
 }
 
 export type NativeTopBarMode = 'hidden' | 'context' | 'back' | 'assistant' | 'header'
-/** `segment:<id>`, `menu:<id>` and `action:<id>` come from a `header` bar's contents. */
+/** `segment:<id>`, `menu:<id>`, `action:<id>` and `footer:<id>` come from a `header` bar's contents. */
 export type NativeTopBarAction =
   | 'context'
   | 'inbox'
@@ -370,6 +373,20 @@ export type NativeTopBarAction =
   | `segment:${string}`
   | `menu:${string}`
   | `action:${string}`
+  | `footer:${string}`
+
+export interface NativeTopBarFooterAction {
+  id: string
+  label: string
+  symbol?: string
+  badge?: string
+  muted?: boolean
+}
+
+export interface NativeTopBarFooter {
+  caption?: string
+  actions: NativeTopBarFooterAction[]
+}
 
 /**
  * A list screen's one top row (`header` mode — see {@link hasNativeHeaderBar}):
@@ -388,6 +405,10 @@ export interface NativeTopBarHeader {
   /** A pull-down (an SF Symbol button); a pick comes back as `menu:<item id>`. */
   menu?: { symbol: string; label: string; nodes: NativeMenuNode[] }
   actions: { id: string; symbol: string; label: string }[]
+  /** Floating native segmented switch below a navigation title bar (iOS). */
+  accessorySegments?: { items: { id: string; title: string; added?: string; removed?: string }[]; selected: string }
+  /** Floating native Liquid Glass bottom action bar (iOS). */
+  footer?: NativeTopBarFooter
 }
 
 /**

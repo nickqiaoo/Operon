@@ -36,7 +36,7 @@ import { useNavigationStore, type MainView } from "@/stores/navigation-store"
 import { MOBILE_WORKSPACE_SYNC, useWorkspaceStoreSync } from "@/stores/workspace-sync"
 import { useTaskNavigationHandler, type TaskNavigationRequest } from "@/lib/task-navigation"
 import { useThemeStore, applyTheme } from "@/stores/theme-store"
-import { MobileHeaderContext, type MobileHeaderShell, type MobileHeaderSpec, type MobileMenuNode } from "./MobileHeader"
+import { FLOATING_SWITCH_SPACE, hasFloatingSwitch, MobileHeaderContext, type MobileHeaderShell, type MobileHeaderSpec, type MobileMenuNode } from "./MobileHeader"
 import { MobileTabBar, readSavedTab, TAB_STORAGE_KEY, type MobileTab } from "./MobileTabBar"
 import { NativeFeaturesContext, useMobileTabs } from "./useMobileTabs"
 import { transitionPage } from "./page-transition"
@@ -449,6 +449,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         else if (action === `action:${SESSION_PANEL_ACTION}`) useSessionPanelStore.getState().setOpen(true)
         else if (action === `action:${NEW_CHAT_ACTION}`) requestNewChatFromOpenChat()
         else if (action.startsWith("action:")) spec?.actions?.find((a) => a.id === action.slice("action:".length))?.onClick()
+        else if (action.startsWith("footer:")) spec?.footer?.actions.find((a) => a.id === action.slice("footer:".length))?.onClick()
         else if (action.startsWith("menu:")) spec?.menu?.onSelect(action.slice("menu:".length))
         else if (action === "context") {
           if (spec?.navigation) spec.navigation.onTitlePress?.()
@@ -703,8 +704,10 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
   const nativeHeader = useMemo(() => hasNativeHeaderBar(), [])
   const headerRef = useRef<{ owner: object; spec: MobileHeaderSpec } | null>(null)
   const [headerKey, setHeaderKey] = useState<string | null>(null)
+  const [headerSwitch, setHeaderSwitch] = useState(false)
   const publishHeader = useCallback((owner: object, spec: MobileHeaderSpec) => {
     headerRef.current = { owner, spec }
+    setHeaderSwitch(hasFloatingSwitch(spec))
     setHeaderKey(JSON.stringify({
       title: spec.title,
       search: spec.search && { placeholder: spec.search.placeholder, empty: !spec.search.query },
@@ -712,12 +715,17 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
       segments: spec.segments && { items: spec.segments.items, selected: spec.segments.selected },
       menu: spec.menu && { symbol: spec.menu.symbol, label: spec.menu.label, nodes: spec.menu.nodes },
       actions: spec.actions?.map((a) => [a.id, a.symbol, a.label]) ?? [],
+      footer: spec.footer && {
+        caption: spec.footer.caption,
+        actions: spec.footer.actions.map((a) => [a.id, a.label, a.symbol, a.badge, a.muted]),
+      },
     }))
   }, [])
   const clearHeader = useCallback((owner: object) => {
     if (headerRef.current?.owner !== owner) return
     headerRef.current = null
     setHeaderKey(null)
+    setHeaderSwitch(false)
   }, [])
   // Keep both icons in place behind the iOS sheet. Its overlay disables taps.
   const sessionPanelOffered = useSessionPanelStore((s) => s.owner != null && (!s.open || nativePlatform() === "ios"))
@@ -754,6 +762,15 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         // A system pull-down, picked in place.
         menu: spec.menu && { symbol: spec.menu.symbol, label: spec.menu.label, nodes: toNativeMenu(spec.menu.nodes) },
         actions: spec.actions?.map((a) => ({ id: a.id, symbol: a.symbol, label: a.label })) ?? [],
+        ...(spec.navigation && spec.segments ? {
+          accessorySegments: { items: spec.segments.items.map(({ id, label, added, removed }) => ({ id, title: label, added, removed })), selected: spec.segments.selected },
+        } : {}),
+        ...(spec.footer ? {
+          footer: {
+            caption: spec.footer.caption,
+            actions: spec.footer.actions.map(({ id, label, symbol, badge, muted }) => ({ id, label, symbol, badge, muted })),
+          },
+        } : {}),
       }
     }
     const mode = header ? "header" : !coordinator && !board && !pulls && immersive && screen === "chats" ? "back" : "hidden"
@@ -808,6 +825,7 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
     nativeRootHeaders,
     barHeight: nativeTopBarHeight,
     tabBarOverlay: tabBarFloats ? nativeTabBarHeight : 0,
+    aboveTabBar: tabBarVisible && !tabBarFloats,
     publishHeader,
     clearHeader,
   }
@@ -822,7 +840,8 @@ export function MobileApp({ resumeWorkbench = false }: { resumeWorkbench?: boole
         position="top-center"
         theme={theme}
         mobileOffset={{
-          top: "calc(env(safe-area-inset-top) + 0.75rem)",
+          // The iOS bar is drawn over the web view, and would be drawn over a toast.
+          top: `calc(env(safe-area-inset-top) + ${nativeTabBar && !nativeTopBarTakesSpace() ? nativeTopBarHeight + (headerSwitch ? FLOATING_SWITCH_SPACE : 0) : 0}px + 0.75rem)`,
           right: "1rem",
           bottom: "calc(env(safe-area-inset-bottom) + 1rem)",
           left: "1rem",

@@ -3,7 +3,7 @@ import { FormattedMessage, useIntl } from "react-intl"
 import { Check, ExternalLink, MessageSquare } from "lucide-react"
 import { toast } from "sonner"
 import { parsePullUrl, type PullFile, type PullFiles } from "@shared/code-review"
-import { DiffStats } from "@/components/app-shell/content/review/DiffStats"
+import { DiffStats, diffStatsText } from "@/components/app-shell/content/review/DiffStats"
 import { mergeBlockMessages } from "@/components/code-review/merge-messages"
 import type { FileCards } from "@/components/code-review/diff-model"
 import { GithubLink } from "@/components/code-review/PullChanges"
@@ -19,7 +19,7 @@ import { openExternalUrl } from "@/lib/open-external"
 import { cn } from "@/lib/utils"
 import { basename } from "@/lib/workspace-files"
 import { useCodeReviewStore } from "@/stores/code-review-store"
-import { MobilePageBar, useFloatingHeaderOffset } from "./MobileHeader"
+import { MobilePageBar, NATIVE_FOOTER_SPACE, useFloatingHeaderOffset, useNativeFloatingControls, type MobileHeaderFooter, type MobileHeaderSegments } from "./MobileHeader"
 import { MobilePullFile } from "./MobilePullFile"
 import { PullToRefresh } from "./PullToRefresh"
 
@@ -35,6 +35,7 @@ export function pullName(url: string): { number: string; repo: string } {
 export function MobilePull({ url, active, keyboardOpen, onBack }: { url: string; active: boolean; keyboardOpen: boolean; onBack: () => void }) {
   const intl = useIntl()
   const offset = useFloatingHeaderOffset()
+  const nativeFloating = useNativeFloatingControls()
   const [view, setView] = useState<View>("overview")
   // Stays once opened: coming back finds the same scroll.
   const [seenChanges, setSeenChanges] = useState(false)
@@ -56,38 +57,91 @@ export function MobilePull({ url, active, keyboardOpen, onBack }: { url: string;
   }, [keyboardOpen])
 
   const { number, repo } = pullName(url)
-  const pad = { paddingBottom: "1.5rem" }
+  const showActions = !keyboardOpen && !!pr && (canSubmit || pr.state === "OPEN")
+  const selectView = (next: View) => {
+    setView(next)
+    if (next === "changes") setSeenChanges(true)
+  }
+
+  // Native iOS Liquid Glass controls: segmented switch below the nav bar and
+  // floating bottom action pills over the scrolling page.
+  const nativeSegments: MobileHeaderSegments | undefined = nativeFloating && pr ? {
+    selected: view,
+    onSelect: (id) => { if (id === "overview" || id === "changes") selectView(id) },
+    items: [
+      { id: "overview", label: intl.formatMessage({ id: "codeReview.overview", defaultMessage: "Overview" }) },
+      {
+        id: "changes",
+        label: intl.formatMessage({ id: "codeReview.changes", defaultMessage: "Changes" }),
+        ...diffStatsText(intl, pr),
+      },
+    ],
+  } : undefined
+
+  const nativeFooter: MobileHeaderFooter | undefined = nativeFloating && showActions && !dialog && pr ? {
+    actions: [
+      ...(canSubmit ? [{
+        id: "submit",
+        label: intl.formatMessage({ id: "codeReview.submit", defaultMessage: "Submit review" }),
+        badge: pending.length > 0 ? String(pending.length) : undefined,
+        onClick: () => setDialog("submit"),
+      }] : []),
+      ...(pr.state === "OPEN" ? [{
+        id: "merge",
+        label: intl.formatMessage({ id: "codeReview.merge", defaultMessage: "Merge" }),
+        symbol: "GitMerge",
+        muted: !!block,
+        onClick: () => block ? toast.info(intl.formatMessage(mergeBlockMessages[block])) : setDialog("merge"),
+      }] : []),
+    ],
+  } : undefined
+
+  const pad = nativeFloating ? {
+    paddingTop: offset ? `calc(${offset} + 3.5rem)` : "3.5rem",
+    paddingBottom: showActions
+      ? NATIVE_FOOTER_SPACE
+      : "max(env(safe-area-inset-bottom), 1.5rem)",
+  } : { paddingBottom: "1.5rem" }
+  const indicatorTop = nativeFloating ? (offset ? `calc(${offset} + 3rem)` : "3rem") : undefined
+
   return (
     <div ref={root} className="h-full" style={{ paddingBottom: "var(--keyboard-height, 0px)" }}>
       <div hidden={!shown} className="flex h-full min-h-0 flex-col">
-        {active && shown && <MobilePageBar navigation={{ title: number, subtitle: repo, onBack }} actions={[{
-          id: "github", label: intl.formatMessage({ id: "project.pull.viewOnGitHub", defaultMessage: "View on GitHub" }),
-          icon: <ExternalLink />, symbol: "safari", onClick: () => openExternalUrl(url),
-        }]} />}
+        {active && shown && <MobilePageBar
+          navigation={{ title: number, subtitle: repo, onBack }}
+          segments={nativeSegments}
+          footer={nativeFooter}
+          actions={[{
+            id: "github", label: intl.formatMessage({ id: "project.pull.viewOnGitHub", defaultMessage: "View on GitHub" }),
+            icon: <ExternalLink />, symbol: "safari", onClick: () => openExternalUrl(url),
+          }]}
+        />}
         {!pr ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
           {pull.isError ? <>
             <LoadFailed retry={pull.refetch} />
             <p className="max-w-full break-words text-[13px] text-muted-foreground">{messageOf(pull.error)}</p>
           </> : <Loading />}
         </div> : <>
-          <div className="shrink-0 px-4 pb-2" style={{ paddingTop: offset ? `calc(${offset} + 0.75rem)` : "0.75rem" }}>
-            <SegmentedControl<View> className="w-full" value={view} aria-label={intl.formatMessage({ id: "codeReview.view", defaultMessage: "View" })}
-              onValueChange={(next) => { setView(next); if (next === "changes") setSeenChanges(true) }}
-              options={[
-                { value: "overview", label: intl.formatMessage({ id: "codeReview.overview", defaultMessage: "Overview" }) },
-                { value: "changes", label: <span className="flex items-center gap-1.5">
-                  <FormattedMessage id="codeReview.changes" defaultMessage="Changes" />
-                  <DiffStats compact additions={pr.additions} deletions={pr.deletions} />
-                </span> },
-              ]} />
-          </div>
+          {!nativeFloating && (
+            <div className="shrink-0 px-4 pb-2" style={{ paddingTop: offset ? `calc(${offset} + 0.75rem)` : "0.75rem" }}>
+              <SegmentedControl<View> className="w-full" value={view} aria-label={intl.formatMessage({ id: "codeReview.view", defaultMessage: "View" })}
+                onValueChange={selectView}
+                options={[
+                  { value: "overview", label: intl.formatMessage({ id: "codeReview.overview", defaultMessage: "Overview" }) },
+                  { value: "changes", label: <span className="flex items-center gap-1.5">
+                    <FormattedMessage id="codeReview.changes" defaultMessage="Changes" />
+                    <DiffStats compact additions={pr.additions} deletions={pr.deletions} />
+                  </span> },
+                ]} />
+            </div>
+          )}
           <div hidden={view !== "overview"} className="flex min-h-0 flex-1 flex-col">
-            <PullToRefresh onRefresh={refresh} className="overflow-x-hidden px-4 pt-3" style={pad}>
+            <PullToRefresh onRefresh={refresh} indicatorTop={indicatorTop} className={cn("overflow-x-hidden px-4", !nativeFloating && "pt-3")} style={pad}>
               <PullText pr={pr} write={write} facts={<div className="pb-5"><PullFacts card pr={pr} write={write} /></div>} />
             </PullToRefresh>
           </div>
           {seenChanges && <div hidden={view !== "changes"} className="flex min-h-0 flex-1 flex-col">
-            <PullToRefresh onRefresh={refresh} className="px-2" style={pad}>
+            <PullToRefresh onRefresh={refresh} indicatorTop={indicatorTop} className="px-2" style={pad}>
               {files.data ? <FileList url={url} data={files.data} cards={changes.cards} seen={changes.seen} onOpen={setPath} />
                 : filesError ? <div className="px-4 text-center">
                     <LoadFailed retry={files.refetch} />
@@ -96,7 +150,7 @@ export function MobilePull({ url, active, keyboardOpen, onBack }: { url: string;
                 : <Loading />}
             </PullToRefresh>
           </div>}
-          {!keyboardOpen && (canSubmit || pr.state === "OPEN") && (
+          {!nativeFloating && showActions && (
             <div className="flex shrink-0 gap-2 border-t border-border/40 px-4 pt-2" style={{ paddingBottom: "max(env(safe-area-inset-bottom), 0.5rem)" }}>
               {canSubmit && <Button variant="secondary" className="h-11 flex-1 gap-1.5" onClick={() => setDialog("submit")}>
                 <FormattedMessage id="codeReview.submit" defaultMessage="Submit review" />
@@ -112,7 +166,7 @@ export function MobilePull({ url, active, keyboardOpen, onBack }: { url: string;
         </>}
       </div>
       {file && files.data && <div hidden={previewing} className="h-full">
-        <MobilePullFile key={file.path} url={url} file={file} changes={files.data} review={changes} active={active && !previewing} onBack={closeFile} onOpen={setPath} />
+        <MobilePullFile key={file.path} url={url} file={file} changes={files.data} review={changes} active={active && !previewing} keyboardOpen={keyboardOpen} onBack={closeFile} onOpen={setPath} />
       </div>}
       {pr && <SubmitReviewDialog open={dialog === "submit"} pr={pr} head={head} comments={sendable} left={pending.length - sendable.length} write={write} onClose={() => setDialog(null)} />}
       {pr && <MergeDialog open={dialog === "merge"} pr={pr} head={pr.headRefOid} write={write} onClose={() => setDialog(null)} />}

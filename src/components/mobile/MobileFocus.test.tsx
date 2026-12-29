@@ -154,7 +154,7 @@ it("publishes the native Focus controls only while its tab is visible", async ()
     expect(list.parentElement?.style.paddingTop).toBe("")
     expect(list.style.paddingTop).toContain("44px")
     const [owner, spec] = publishHeader.mock.calls[0]
-    expect(spec.actions?.map(action => action.symbol)).toEqual(["arrow.triangle.pull", "square.grid.2x2", "person.crop.circle"])
+    expect(spec.actions?.map(action => action.symbol)).toEqual(["GitPullRequest", "square.grid.2x2", "person.crop.circle"])
     spec.actions?.[0].onClick()
     expect(onPulls).toHaveBeenCalledOnce()
     expect(onBoard).not.toHaveBeenCalled()

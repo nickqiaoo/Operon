@@ -48,6 +48,7 @@ vi.mock("@/lib/chat-api-context", async (original) => ({
 import { dispatchBack, useMobileSwipeBack } from "@/hooks/useAndroidBackButton"
 import { MobileCodeReview, type OpenPulls } from "./MobileCodeReview"
 import { MobileHeaderContext, type MobileHeaderShell, type MobileHeaderSpec } from "./MobileHeader"
+import { NativeFeaturesContext } from "./useMobileTabs"
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } })
 window.matchMedia = ((media: string) => ({ media, matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
@@ -82,7 +83,7 @@ const press = async (text: string) => {
 const back = async () => { await act(async () => { dispatchBack() }); await settle() }
 const swipe = (phase: "begin" | "cancel" | "commit") => act(async () => { for (const listener of [...native.listeners]) listener({ phase, id: native.target ?? undefined, gesture: "g" }) })
 
-async function render(first: OpenPulls) {
+async function render(first: OpenPulls, features: { floatingControls?: boolean } = {}) {
   const shell: MobileHeaderShell = {
     native: true, nativeRootHeaders: true, topInset: "0px", barHeight: 44, tabBarOverlay: 0, projectName: null, workspaceName: null, openContext: vi.fn(), bell: null,
     publishHeader: (owner, spec) => { bar.set(owner, spec) }, clearHeader: (owner) => { bar.delete(owner) },
@@ -93,7 +94,7 @@ async function render(first: OpenPulls) {
     return <MobileCodeReview open={open} keyboardOpen={false} onChange={setOpen} onBack={onBack} onPreviewUnder={onPreviewUnder} />
   }
   await act(async () => root.render(
-    <QueryClientProvider client={new QueryClient()}><IntlProvider locale="en"><MobileHeaderContext.Provider value={shell}><Shell /></MobileHeaderContext.Provider></IntlProvider></QueryClientProvider>,
+    <QueryClientProvider client={new QueryClient()}><IntlProvider locale="en"><NativeFeaturesContext value={features}><MobileHeaderContext.Provider value={shell}><Shell /></MobileHeaderContext.Provider></NativeFeaturesContext></IntlProvider></QueryClientProvider>,
   ))
   await settle()
 }
@@ -150,4 +151,25 @@ it("says what is missing on which machine, and still leads to GitHub", async () 
   review.machines = [{ key: "local", label: "Studio", online: true, state: "outdated" }]
   await render({ list: true, urls: [] })
   expect(container.textContent).toContain("Update Operon on Studio")
+})
+
+it("hands segments and footer pills to the native Liquid Glass shell when available", async () => {
+  await render({ list: false, urls: [url] }, { floatingControls: true })
+  const current = () => { expect(bar.size).toBe(1); return [...bar.values()][0] }
+  expect(container.querySelector('[data-slot="segmented-control"]')).toBeNull()
+  expect(current().segments?.items).toEqual([
+    { id: "overview", label: "Overview" },
+    { id: "changes", label: "Changes", added: "+1", removed: undefined },
+  ])
+  expect(current().footer?.actions.map((a) => [a.id, a.symbol])).toEqual([
+    ["submit", undefined],
+    ["merge", "GitMerge"],
+  ])
+  await act(async () => { current().segments?.onSelect("changes") })
+  await settle()
+  await press("a.ts")
+  expect(title()).toBe("a.ts")
+  expect(current().segments).toBeUndefined()
+  expect(current().footer?.caption).toBe("0/1 viewed")
+  expect(current().footer?.actions.map((a) => a.id)).toEqual(["next"])
 })

@@ -72,7 +72,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewC
 
   const actions = [
     {
-      id: "pulls", label: intl.formatMessage({ id: "codeReview.title", defaultMessage: "Code Review" }), symbol: "arrow.triangle.pull",
+      id: "pulls", label: intl.formatMessage({ id: "codeReview.title", defaultMessage: "Code Review" }), symbol: "GitPullRequest",
       icon: <GitPullRequest className="size-[22px]" strokeWidth={1.6} />, onClick: onPulls,
     },
     {
@@ -94,7 +94,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewC
       </button>)}
     </header>}
     <PullToRefresh inert={opening} onRefresh={refresh} indicatorTop={native ? offset : undefined} className="px-5"
-      style={{ paddingTop: native ? offset : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
+      style={{ paddingTop: native ? `calc(${offset} + 0.75rem)` : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
       <MobileUsageStrip active={active} />
       <MobileReviewRequests active={active} onOpen={onPulls} />
       {groups.map(([group, label]) => {
