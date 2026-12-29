@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { FormattedMessage } from "react-intl"
 import { installBrowserUseBridge } from "@/components/browser/browser-use-bridge"
@@ -13,27 +13,18 @@ import { ThemeHost } from "@/components/app-shell/ThemeHost"
 import { TopBarControls } from "@/components/app-shell/TopBarControls"
 import { WorkspaceHeader } from "@/components/app-shell/WorkspaceHeader"
 import { ChatPanel } from "@/components/editor/ChatPanel"
+import { DraftGreeting, WorkbenchEmpty } from "@/components/editor/WorkbenchEmpty"
 import { TerminalTab } from "@/components/app-shell/content/TerminalTab"
-import { ConversationEmptyState } from "@/components/ai-elements/conversation"
 import { AppShell } from "@/components/app-shell/AppShell"
 import { useGlobalShortcuts } from "@/lib/shortcuts/useGlobalShortcuts"
-import { SettingsPage } from "@/components/settings/SettingsPage"
-import { CronjobPage } from "@/components/cronjob/CronjobPage"
-import { AppsView } from "@/components/mcp-apps/AppsNav"
 import { useAppLinks } from "@/lib/mcp-app-navigation"
-import { PluginsPage } from "@/components/plugins/PluginsPage"
-import { BoardPage } from "@/components/channel/BoardPage"
 import { SpecPage } from "@/components/spec/SpecPage"
-import { ProjectsPage } from "@/components/logical-project/ProjectsPage"
 import { CoordinatorPanelProvider } from "@/components/coordinator/CoordinatorPanels"
-import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
-import { LogicalProjectPage } from "@/components/logical-project/LogicalProjectPage"
 import { BotsPage } from "@/components/bot/BotsPage"
-import { BotHomePage } from "@/components/bot/BotHomePage"
+import { WorkspaceApiProvider } from "@/components/app-shell/WorkspaceApiProvider"
 import { botOfHomeChat, projectOfMainChat } from "@/lib/coordinator-queries"
 import { pullOfReviewChat } from "@/lib/code-review-queries"
 import { useCodeReviewStore } from "@/stores/code-review-store"
-import { CodeReviewPage } from "@/components/code-review/CodeReviewPage"
 import { useOpenWorkspaceSessions } from "@/hooks/useOpenWorkspaceSessions"
 import { useUpdateNotifications } from "@/hooks/useUpdateNotifications"
 import { useBotInputAlerts } from "@/hooks/useBotInputAlerts"
@@ -49,18 +40,34 @@ import { useNativePushNotifications, type PushTarget } from "@/hooks/useNativePu
 import type { Notification } from "@/types/notification"
 import { useEditorStore } from "@/stores/editor-store"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useOpeningChatStore } from "@/lib/new-chat"
+import { isDraftChatTab, useOpeningChatStore } from "@/lib/new-chat"
 import { useStreamingStore } from "@/stores/streaming-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { useNavigationStore, type FullPage, type FullPageKind } from "@/stores/navigation-store"
 import { DESKTOP_WORKSPACE_SYNC, useWorkspaceStoreSync } from "@/stores/workspace-sync"
 import { trackEvent, syncAnalyticsIdentity, setAnalyticsScreen } from "@/lib/analytics"
 import { api } from "@/lib/api"
+import { lazyPage, preloadPages } from "@/lib/lazy-page"
 import { useTaskNavigationHandler, type TaskNavigationRequest } from "@/lib/task-navigation"
 import { observeIosKeyboard } from "@/lib/ios-keyboard"
 import { nativePlatform } from "@/lib/native"
 import type { SpecChatRef } from '@shared/spec'
 import { localChat, workspaceBucketKey } from "@/lib/chat-ref"
+
+// Pages you go to. The workbench itself is loaded with the app, and so is BotsPage:
+// the sidebar opens its form.
+const SettingsPage = lazyPage(() => import("@/components/settings/SettingsPage").then((m) => m.SettingsPage))
+const CronjobPage = lazyPage(() => import("@/components/cronjob/CronjobPage").then((m) => m.CronjobPage))
+const AppsView = lazyPage(() => import("@/components/mcp-apps/AppsNav").then((m) => m.AppsView))
+const PluginsPage = lazyPage(() => import("@/components/plugins/PluginsPage").then((m) => m.PluginsPage))
+const BoardPage = lazyPage(() => import("@/components/channel/BoardPage").then((m) => m.BoardPage))
+const ProjectsPage = lazyPage(() => import("@/components/logical-project/ProjectsPage").then((m) => m.ProjectsPage))
+const LogicalProjectPage = lazyPage(() => import("@/components/logical-project/LogicalProjectPage").then((m) => m.LogicalProjectPage))
+const BotHomePage = lazyPage(() => import("@/components/bot/BotHomePage").then((m) => m.BotHomePage))
+const CodeReviewPage = lazyPage(() => import("@/components/code-review/CodeReviewPage").then((m) => m.CodeReviewPage))
+
+/** One element, so passing it does not re-render every mounted chat. */
+const DRAFT_GREETING = <DraftGreeting />
 
 /** Full-screen pages in the order they are rendered; which is on top comes from the stack, by z-index. */
 const FULL_PAGE_ORDER: readonly FullPageKind[] = ["settings"]
@@ -89,6 +96,7 @@ export default function App() {
   useTaskStream()
   useProjectTreeStream()
   useWorkspaceStoreSync(DESKTOP_WORKSPACE_SYNC)
+  useEffect(preloadPages, [])
   const iosWorkbench = nativePlatform() === "ios"
 
   useEffect(() => {
@@ -382,7 +390,11 @@ export default function App() {
   const renderFullPage = (page: FullPage) => {
     switch (page.kind) {
       case 'settings':
-        return <SettingsPage initialTab={page.tab} onBack={() => closePage('settings')} />
+        return (
+          <Suspense fallback={<div className="h-full bg-background" />}>
+            <SettingsPage initialTab={page.tab} onBack={() => closePage('settings')} />
+          </Suspense>
+        )
     }
   }
 
@@ -432,7 +444,7 @@ export default function App() {
           <KeepAliveView mounted={visited.has('code-review')} active={mainView.kind === 'code-review'} visible={mainView.kind === 'code-review' && !isPageOpen}>
             <CodeReviewPage />
           </KeepAliveView>
-          {mainView.kind === 'apps' && <AppsView selection={mainView.selection} />}
+          {mainView.kind === 'apps' && <Suspense><AppsView selection={mainView.selection} /></Suspense>}
           <KeepAliveView mounted={visited.has('plugins')} active={mainView.kind === 'plugins'} visible={mainView.kind === 'plugins' && !isPageOpen}>
             <PluginsPage />
           </KeepAliveView>
@@ -468,7 +480,7 @@ export default function App() {
               />
             )}
           </KeepAliveView>
-          <KeepAliveView mounted active={shellActive} visible={shellActive && !isPageOpen}>
+          <KeepAliveView mounted live active={shellActive} visible={shellActive && !isPageOpen}>
             <CoordinatorPanelProvider>
               <AppShell>
                 <KeepAliveView mounted={visited.has('project')} active={mainView.kind === 'project'} visible={mainView.kind === 'project' && !isPageOpen}>
@@ -477,7 +489,7 @@ export default function App() {
                 <KeepAliveView mounted={visited.has('bot')} active={mainView.kind === 'bot'} visible={mainView.kind === 'bot' && !isPageOpen}>
                   <BotHomePage active={mainView.kind === 'bot' && !isPageOpen} onOpenChat={openChat} />
                 </KeepAliveView>
-                <KeepAliveView mounted active={workbenchActive} visible={workbenchActive && !isPageOpen}>
+                <KeepAliveView mounted live active={workbenchActive} visible={workbenchActive && !isPageOpen}>
                   <WorkspaceApiProvider>
                     <SpecPage
                       target={mainView.kind === 'spec' ? mainView : null}
@@ -510,6 +522,7 @@ export default function App() {
                                 chatId={tab.id}
                                 providerId={tab.providerId}
                                 visible={isActive && !isPageOpen}
+                                emptyState={isDraftChatTab(tab) ? DRAFT_GREETING : undefined}
                               />
                             </div>
                           );
@@ -530,23 +543,7 @@ export default function App() {
                             <FormattedMessage id="workbench.openingChat" defaultMessage="Starting a new chat…" />
                           </div>
                         )}
-                        {!activeTab && !openingChatHere && (
-                          <ConversationEmptyState className="bg-background" style={{ backgroundImage: 'var(--gradient-glow)' }}>
-                            <div className="flex flex-col items-center justify-center h-full text-center space-y-6 pb-20 select-none">
-                              <svg width="80" height="80" viewBox="60 90 900 850" fill="none" xmlns="http://www.w3.org/2000/svg" className="opacity-90 relative z-10 drop-shadow-[0_0_24px_rgba(99,88,220,0.2)]">
-                                <path className="fill-brand" d="M312.607 320.213c7.186-11.909 22.72-15.771 34.696-8.626l120.42 71.849C475.34 387.981 480 396.167 480 405s-4.66 17.019-12.277 21.564l-120.42 71.849c-11.976 7.145-27.51 3.283-34.696-8.626s-3.301-27.357 8.674-34.502L405.559 405l-84.278-50.285c-11.975-7.145-15.859-22.593-8.674-34.502M714.859 631C728.744 631 740 642.193 740 656s-11.256 25-25.141 25H595.141C581.256 681 570 669.807 570 656s11.256-25 25.141-25z" />
-                                <path className="fill-brand" d="M836 512c0-178.94-145.06-324-324-324S188 333.06 188 512s145.06 324 324 324v96C280.04 932 92 743.96 92 512S280.04 92 512 92s420 188.04 420 420-188.04 420-420 420v-96c178.94 0 324-145.06 324-324" />
-                                <path className="fill-brand" d="M380.374 146c129.287 0 234.094 104.902 234.094 234.306 0 64.118-25.736 122.214-67.426 164.521-25.545 25.077-41.574 60.224-41.574 98.867 0 76.315 61.81 138.18 138.056 138.18 38.607 0 73.511-15.863 98.566-41.431l67.91 67.97C767.564 851.376 708.652 878 643.524 878 514.237 878 409.43 773.098 409.43 643.694c0-65.187 26.778-124.365 69.702-166.839 24.311-24.909 39.298-58.976 39.298-96.549 0-76.315-61.81-138.18-138.056-138.18-37.538 0-71.576 14.998-96.462 39.331L216 213.484C258.268 171.756 316.315 146 380.374 146" />
-                              </svg>
-                              <h1 className="relative z-10 text-4xl text-foreground/90">
-                                <span className="logo text-foreground uppercase">
-                                  OPERON
-                                </span>
-                              </h1>
-                              <div className="absolute inset-0 bg-grid z-0 pointer-events-none [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black)]"></div>
-                            </div>
-                          </ConversationEmptyState>
-                        )}
+                        {!activeTab && !openingChatHere && <WorkbenchEmpty />}
                       </div>
                     </SpecPage>
                   </WorkspaceApiProvider>
