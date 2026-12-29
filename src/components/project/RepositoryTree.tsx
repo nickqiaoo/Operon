@@ -13,7 +13,7 @@ import { childCounts, type ChatChild, type ChildState } from "@/lib/chat-childre
 import { useWorkspaceLatestChats, type ChatHistoryListItem } from "@/lib/chat-queries"
 import { chatRefFromTabId, chatRefOf, chatRefOfTab, localChat, sameChat, sameNode, workspaceBucketKey } from "@/lib/chat-ref"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { useWorkspaceDiffStat, type WorkspaceDiffStat } from "@/lib/git-queries"
 import { useRemoteMachine } from "@/lib/machine-reachability"
 import { cn } from "@/lib/utils"
@@ -511,7 +511,7 @@ const ChatRow = memo(function ChatRow({ chat, workspaceId, nodeId, onOpen }: {
   nodeId?: string
   onOpen: OpenTreeChat
 }) {
-  const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const attention = useChatAttention(chat.id, nodeId)
   const current = useIsCurrentChat(chat.id, nodeId)
   // Agents and sub-tasks are this machine's (another machine's join in step 4).
@@ -547,7 +547,7 @@ const ChatRow = memo(function ChatRow({ chat, workspaceId, nodeId, onOpen }: {
           already shows as the dot on the icon. A lead's slot holds its agents toggle. */}
       {chat.updatedAt > 0 && !hasChildren && (
         <span className="hidden shrink-0 text-[11px] tabular-nums text-muted-foreground group-hover/chat-row:inline group-focus-visible/chat-row:inline [@media(hover:none)]:!hidden">
-          {formatRelativeTime(intl, chat.updatedAt, { compact: true })}
+          {relativeTime(chat.updatedAt, { compact: true })}
         </span>
       )}
     </button>

@@ -26,7 +26,8 @@ interface ChangedFile {
 
 /** A file as the browser lists it: a working-tree entry, or one file of a commit (patch already loaded). */
 type ReviewFile =
-  | ({ kind: "worktree" } & ChangedFile)
+  /** `readAt`: when the status was read. A later read is a new file here, so its diff is loaded again. */
+  | ({ kind: "worktree"; readAt: number } & ChangedFile)
   | { kind: "commit"; path: string; status: string; diff: string; additions: number; deletions: number }
 
 interface MobileReviewScreenProps {
@@ -105,6 +106,7 @@ export function MobileReviewScreen({ worktreePath, onBack }: MobileReviewScreenP
     }
     return (status?.files ?? []).map((f) => ({
       kind: "worktree",
+      readAt: dataUpdatedAt,
       path: f.path,
       status: f.status,
       index: f.index,

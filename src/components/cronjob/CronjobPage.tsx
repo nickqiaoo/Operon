@@ -46,7 +46,8 @@ import { ChatApiProvider } from "@/lib/chat-api-context"
 import { apiFor } from "@/lib/api"
 import { useProjectMachines } from "@/lib/coordinator-machines"
 import { useCronjobActions, useCronjobHistory, useMachineSchedules } from "@/lib/cronjob-queries"
-import { formatDuration, formatRelativeTime } from "@/lib/format"
+import { formatDuration } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { usePageVisible } from "@/lib/page-visibility"
 import { providersQueryFor } from "@/lib/provider-queries"
 import { findWorkspace } from "@/lib/workspace-nav"
@@ -125,6 +126,7 @@ function RunStatusTile({ status }: { status: DisplayRunStatus }) {
 
 export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: string, provider?: string) => void }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const visible = usePageVisible()
   const hosts = useMachineSchedules(useProjectMachines(), visible)
   const machines = hosts.map(m => ({ ...m, label: distinctMachineLabel(m.label, m.remoteId, hosts) }))
@@ -335,7 +337,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                   <p className="text-xs tabular-nums text-muted-foreground">
                     {intl.formatMessage(
                       { id: "schedule.lastRunRelative", defaultMessage: "Last run {time}" },
-                      { time: formatRelativeTime(intl, job.lastRunAt) },
+                      { time: relativeTime(job.lastRunAt) },
                     )}
                     {job.lastResult?.durationMs != null && (
                       <span className="text-muted-foreground"> · {formatDuration(job.lastResult.durationMs)}</span>
@@ -737,7 +739,7 @@ export function CronjobPage({ onOpenChat }: { onOpenChat: (id: number, title: st
                               {statusText}
                             </span>
                             <span className="text-muted-foreground/70">·</span>
-                            <span>{formatRelativeTime(intl, run.timestamp)}</span>
+                            <span>{relativeTime(run.timestamp)}</span>
                             {multiple && <span className="truncate">{machine?.label}</span>}
                             {run.model && (
                               <>

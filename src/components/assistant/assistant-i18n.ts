@@ -51,8 +51,8 @@ function startOfDay(ms: number): number {
 }
 
 /** "Today" / "Yesterday" / "Tomorrow", else a short date in the app's language ("10月12日周日"). */
-export function dayLabel(intl: IntlShape, ms: number): string {
-  const diffDays = Math.round((startOfDay(Date.now()) - startOfDay(ms)) / 86_400_000)
+export function dayLabel(intl: IntlShape, ms: number, now: number): string {
+  const diffDays = Math.round((startOfDay(now) - startOfDay(ms)) / 86_400_000)
   if (diffDays === 0) return intl.formatMessage(DAY_MESSAGES.today)
   if (diffDays === 1) return intl.formatMessage(DAY_MESSAGES.yesterday)
   if (diffDays === -1) return intl.formatMessage(DAY_MESSAGES.tomorrow)

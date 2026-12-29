@@ -44,16 +44,17 @@ const DAY = 24 * HOUR
  * - `dateAfterDays`: show the date (with time) instead once it is this many days
  *   old, for places where "3d ago" is too vague to act on (run history).
  *
- * An unparseable input yields "".
+ * An unparseable input yields "". Components use `useRelativeTime`, which keeps
+ * the label current.
  */
 export function formatRelativeTime(
   intl: IntlShape,
   time: TimeInput,
-  { compact = false, dateAfterDays }: { compact?: boolean; dateAfterDays?: number } = {},
+  { compact = false, dateAfterDays, now = Date.now() }: { compact?: boolean; dateAfterDays?: number; now?: number } = {},
 ): string {
   const ms = toMs(time)
   if (Number.isNaN(ms)) return ""
-  const diff = Math.max(0, Date.now() - ms)
+  const diff = Math.max(0, now - ms)
 
   if (dateAfterDays != null && diff >= dateAfterDays * DAY) {
     return intl.formatDate(ms, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", ...CLOCK_24H })

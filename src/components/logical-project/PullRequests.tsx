@@ -10,7 +10,7 @@ import { canMergePull, defaultPullPolicy, type PullPolicy, type ThreadPull } fro
 import type { ProjectMachine } from "@/lib/coordinator-machines"
 import { apiOn } from "@/lib/chat-api-context"
 import { coordinatorKeys } from "@/lib/coordinator-queries"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { openExternalUrl } from "@/lib/open-external"
 import { openPull } from "@/lib/open-pull"
 import { openSnapshotReview } from "@/lib/open-turn-review"
@@ -79,6 +79,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   onOpen: (chatId: number, nodeId: string) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [search, setSearch] = useState("")
   const rows = collectPulls(items)
   const phone = usePhonePanels()
@@ -138,7 +139,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
                 </span>
                 {state === "OPEN" && <span className={pr?.checks.failed.length || pull.unavailable ? "text-status-warn" : "text-muted-foreground"}>{pullLabel(intl, pull)}</span>}
               </span>
-              <span className="shrink-0 text-muted-foreground">{formatRelativeTime(intl, time(row), { compact: true })}</span>
+              <span className="shrink-0 text-muted-foreground">{relativeTime(time(row), { compact: true })}</span>
             </button>
           })}
         </details>

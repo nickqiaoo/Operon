@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { CheckCircle2, AlertCircle, Loader2, Clock, ChevronDown, ChevronRight, MinusCircle, Layers, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
+import { useNow } from "@/hooks/useNow"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
@@ -13,7 +14,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { CanvasWorkflowRun } from "@/types/canvas-workflow"
 import { cn } from "@/lib/utils"
-import { formatDuration, formatRelativeTime } from "@/lib/format"
+import { formatDuration } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 
 interface RunResultPanelProps {
   run: CanvasWorkflowRun | null
@@ -24,6 +26,8 @@ interface RunResultPanelProps {
 
 export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunResultPanelProps) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
+  const now = useNow(!!run && !run.finishedAt)
   return (
     <div className="h-full flex flex-col">
       {/* Run Selector */}
@@ -34,7 +38,7 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
               <button className="flex items-center gap-2 text-sm hover:bg-row-hover rounded-md px-2 py-1 -ml-2 transition-colors">
                 {run && <RunStatusIcon status={run.status} size="sm" />}
                 <span className="text-foreground/80">
-                  {run ? formatRelativeTime(intl, run.startedAt, { dateAfterDays: 1 }) : intl.formatMessage({ id: "canvas.run.select", defaultMessage: "Select a run" })}
+                  {run ? relativeTime(run.startedAt, { dateAfterDays: 1 }) : intl.formatMessage({ id: "canvas.run.select", defaultMessage: "Select a run" })}
                 </span>
                 <ChevronDown className="h-3 w-3 text-muted-foreground/70" />
               </button>
@@ -53,7 +57,7 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                   )}
                 >
                   <RunStatusIcon status={r.status} size="sm" />
-                  <span className="flex-1">{formatRelativeTime(intl, r.startedAt, { dateAfterDays: 1 })}</span>
+                  <span className="flex-1">{relativeTime(r.startedAt, { dateAfterDays: 1 })}</span>
                   <span className="text-[10px] text-muted-foreground">
                     {r.finishedAt ? formatDuration(r.finishedAt - r.startedAt) : "..."}
                   </span>
@@ -64,7 +68,7 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
           {run?.startedAt && (
             <span className="text-[10px] text-muted-foreground flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              {formatDuration((run.finishedAt || Date.now()) - run.startedAt)}
+              {formatDuration((run.finishedAt || Math.max(now, run.startedAt)) - run.startedAt)}
             </span>
           )}
         </div>
@@ -92,7 +96,7 @@ export function RunResultPanel({ run, runs, selectedRunId, onSelectRun }: RunRes
                     )}
                     {result.startedAt && result.finishedAt && (
                       <span className="text-[10px] text-muted-foreground ml-auto">
-                        {formatDuration((result.finishedAt || Date.now()) - result.startedAt)}
+                        {formatDuration(result.finishedAt - result.startedAt)}
                       </span>
                     )}
                   </div>
@@ -187,6 +191,7 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
   const [open, setOpen] = useState(false)
   const [children, setChildren] = useState<CanvasWorkflowRun[] | null>(null)
   const [expanded, setExpanded] = useState<number | null>(null)
+  const now = useNow(open && !!children?.some((child) => !child.finishedAt))
 
   useEffect(() => {
     setChildren(null)
@@ -235,7 +240,7 @@ function ChildRuns({ run }: { run: CanvasWorkflowRun }) {
                   {child.trigger === "subworkflow" ? intl.formatMessage({ id: "canvas.run.subWorkflow", defaultMessage: "Sub-workflow" }) : `Round ${(child.iteration ?? 0) + 1}`}
                 </span>
                 <span className="ml-auto text-[10px] text-muted-foreground">
-                  {formatDuration((child.finishedAt || Date.now()) - child.startedAt)}
+                  {formatDuration((child.finishedAt || Math.max(now, child.startedAt)) - child.startedAt)}
                 </span>
               </button>
               {expanded === child.id && (

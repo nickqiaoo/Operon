@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import type { DiffSide, PullThread, PullWrite, ReviewFinding } from "@shared/code-review"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 import { useCodeReviewStore, type DraftComment } from "@/stores/code-review-store"
 import { findingComment, type ReviewCard } from "./diff-model"
@@ -60,6 +60,7 @@ function useSubmitOnEnter(submit: () => void, cancel?: () => void) {
 /** A conversation that is on GitHub. */
 function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActions }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [open, setOpen] = useState(!thread.isResolved)
   const [reply, setReply] = useState("")
   const [busy, setBusy] = useState<"reply" | "resolve" | null>(null)
@@ -98,7 +99,7 @@ function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActi
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span className="truncate font-medium text-foreground">{comment.author.login}</span>
-                <span className="shrink-0">{formatRelativeTime(intl, Date.parse(comment.at), { compact: true })}</span>
+                <span className="shrink-0">{relativeTime(Date.parse(comment.at), { compact: true })}</span>
                 {index === 0 && <span className="ml-auto flex items-center gap-1.5">
                   {thread.isOutdated && <FormattedMessage id="codeReview.thread.outdated" defaultMessage="Outdated" />}
                   <LineLabel at={thread} />

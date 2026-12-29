@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import type { AssistantWorkspaceFile } from "./types"
 import { formatClock, isSameDay } from "./shared"
 import { dayLabel } from "./assistant-i18n"
+import { useCurrentMinute } from "@/hooks/useRelativeTime"
 import { EmptyState } from "@/components/ui/empty-state"
 
 interface FilesTabProps {
@@ -57,6 +58,7 @@ export function RevealFolderButton({ dir }: { dir: string }) {
  */
 export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadFiles, emptyText }: FilesTabProps) {
   const intl = useIntl()
+  const now = useCurrentMinute()
   const [listing, setListing] = useState<{ dir: string; files: AssistantWorkspaceFile[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -112,7 +114,7 @@ export function FilesTab({ selectedPath, onOpen, refreshKey, large, onDir, loadF
               <div key={file.path}>
                 {(i === 0 || !isSameDay(files[i - 1].updatedAt, file.updatedAt)) && (
                   <div className={large ? "px-3 pb-1.5 pt-5 text-lg font-semibold" : "heading-section px-2 pb-1 pt-3"}>
-                    {dayLabel(intl, file.updatedAt)}
+                    {dayLabel(intl, file.updatedAt, now)}
                   </div>
                 )}
                 <button

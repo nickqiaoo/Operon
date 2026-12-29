@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { Loader2 } from "lucide-react"
 import { useIntl } from "react-intl"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 
 export function conversationPreview(text: string) {
@@ -17,6 +17,7 @@ export function MobileConversationRow({ icon, label, subtitle, running, updatedA
   updatedAt?: number
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   return (
     <button
       type="button"
@@ -32,7 +33,7 @@ export function MobileConversationRow({ icon, label, subtitle, running, updatedA
         <Loader2 className="size-4 shrink-0 animate-spin text-status-info" aria-label={intl.formatMessage({ id: "task.execution.running", defaultMessage: "Running" })} />
       ) : updatedAt != null && (
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {formatRelativeTime(intl, updatedAt, { compact: true })}
+          {relativeTime(updatedAt, { compact: true })}
         </span>
       )}
     </button>

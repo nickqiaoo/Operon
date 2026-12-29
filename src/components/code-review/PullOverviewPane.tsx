@@ -4,7 +4,7 @@ import { motion, useTransform, type MotionValue } from "motion/react"
 import { ArrowRight, ArrowUp, ChevronDown, GitCommitHorizontal, GitPullRequest, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import type { PullOverview, PullPerson, PullWrite } from "@shared/code-review"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { openExternalUrl } from "@/lib/open-external"
 import { cn } from "@/lib/utils"
 import { CheckIcon, PersonAvatar, PullIcon, PullMarkdown, repoName } from "./parts"
@@ -76,8 +76,8 @@ export function PullText({ pr, write, facts }: { pr: PullOverview; write: Write;
 }
 
 function Time({ at }: { at: string }) {
-  const intl = useIntl()
-  return <time dateTime={at} title={new Date(at).toLocaleString()} className="shrink-0 text-muted-foreground">{formatRelativeTime(intl, Date.parse(at))}</time>
+  const relativeTime = useRelativeTime()
+  return <time dateTime={at} title={new Date(at).toLocaleString()} className="shrink-0 text-muted-foreground">{relativeTime(Date.parse(at))}</time>
 }
 
 /** A part of the page under a heading that folds it. */

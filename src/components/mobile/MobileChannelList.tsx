@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { attentionOf, hasUnread, useChannelPreview, useChannelUnreadMap } from "@/lib/channel-queries"
 import { useChatNodeId } from "@/lib/chat-api-context"
 import { useSeen } from "@/hooks/useAttachmentSrc"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { cn } from "@/lib/utils"
 import { useScopedChannelStore } from "@/stores/channel-store"
@@ -131,6 +131,7 @@ function ChannelRow({ channel, repository, entry, onOpen, onActions }: {
   onActions: (channel: Channel) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const id = useId()
   const [ref, seen] = useSeen("0px")
   const { data: last, isPending } = useChannelPreview(channel.id, seen)
@@ -163,7 +164,7 @@ function ChannelRow({ channel, repository, entry, onOpen, onActions }: {
             ) : hasUnread(entry) ? <span className="size-2 shrink-0 rounded-full bg-tint" /> : null}
           </span>
           {last && <time className="shrink-0 text-xs tabular-nums text-muted-foreground">
-            {formatRelativeTime(intl, last.createdAt, { compact: true })}
+            {relativeTime(last.createdAt, { compact: true })}
           </time>}
         </span>
         <span id={id + "-preview"} className="block min-h-5 truncate text-[13px] text-muted-foreground">

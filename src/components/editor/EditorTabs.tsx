@@ -30,7 +30,7 @@ import {
 import { TERMINAL_CLI_LAUNCH } from "@/lib/terminal-clis"
 import { useLayoutEffect, useRef, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { chatKey, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
 import { StatusBadge } from "@/components/ui/status-badge"
 
@@ -324,6 +324,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
   className?: string
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const [historyOpen, setHistoryOpen] = useState(false)
   const currentWorkspaceId = useEditorStore((state) => state.currentWorkspaceId)
 
@@ -439,7 +440,7 @@ export function ChatHistoryButton({ onOpenChat, className }: {
                         </StatusBadge>
                       )}
                       <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                        {formatRelativeTime(intl, item.updatedAt)}
+                        {relativeTime(item.updatedAt)}
                       </span>
                     </button>
                   )

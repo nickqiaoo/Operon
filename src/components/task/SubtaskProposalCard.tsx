@@ -4,7 +4,7 @@ import { AlertCircle, ChevronRight, Loader2, Split, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useChatApi } from '@/lib/chat-api-context'
-import { formatRelativeTime } from '@/lib/format'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
 import { useScopedTaskStore as useTaskStore } from '@/stores/task-store'
 import type { Agent } from '@/types/channel'
 import type { SubtaskProposalItem, SubtaskProposalMeta, TaskActivity, TaskWorkspaceMode } from '@/types/task'
@@ -49,6 +49,7 @@ export function SubtaskProposalCard({
   agents: Agent[]
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const api = useChatApi()
   const openDetail = useTaskStore((s) => s.openDetail)
   const [rows, setRows] = useState<Row[]>(() =>
@@ -105,7 +106,7 @@ export function SubtaskProposalCard({
               values={{ count: proposal.items.length }}
             />
           </span>
-          <span className="text-muted-foreground tabular-nums">{formatRelativeTime(intl, activity.createdAt, { compact: true })}</span>
+          <span className="text-muted-foreground tabular-nums">{relativeTime(activity.createdAt, { compact: true })}</span>
           {!pending && (
             <span className="ml-auto rounded border border-border/40 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">
               {proposal.state === 'confirmed'

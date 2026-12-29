@@ -1,5 +1,6 @@
 import { TaskAssigneeAvatar, TaskExecutionIndicator } from './TaskExecutionIndicator'
 import { useState } from 'react'
+import { useStore } from 'zustand'
 import {
   DndContext,
   DragOverlay,
@@ -150,7 +151,7 @@ interface CardBodyProps {
 function CardBody({ task, dragging }: CardBodyProps) {
   const intl = useIntl()
   const archived = task.archivedAt != null
-  const tasks = task.source.store.getState().tasks
+  const tasks = useStore(task.source.store, (s) => s.tasks)
   const parent = task.parentTaskId != null ? tasks.find((t) => t.id === task.parentTaskId) : undefined
   const openBlockers = (task.blockedBy ?? [])
     .map((id) => tasks.find((t) => t.id === id))

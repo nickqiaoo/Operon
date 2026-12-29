@@ -1,6 +1,7 @@
 import { ScopedFileReferences } from '@/components/ui/scoped-file-references'
 import { fileCitationsToText } from '@/lib/file-citation'
 import { useEffect, useMemo, useState } from 'react';
+import { useNow } from '@/hooks/useNow';
 import { FormattedMessage, useIntl } from 'react-intl';
 import {
   Workflow as WorkflowIcon,
@@ -283,9 +284,9 @@ export function AgentRow({
   // Fetched on expand — a run can have many agents and their transcripts are the
   // bulk of it. A turn the agent is running is watched on its chat's stream.
   const transcript = useWorkflowAgentTranscript(runId, agent.index, chatId, { enabled: open });
-  const elapsed =
-    agent.startedAt != null ? (agent.endedAt ?? (agent.state === 'running' ? Date.now() : undefined)) : undefined;
-  const duration = elapsed != null && agent.startedAt != null ? formatDuration(elapsed - agent.startedAt) : null;
+  const now = useNow(agent.state === 'running' && agent.endedAt == null);
+  const endedAt = agent.endedAt ?? (agent.state === 'running' ? now : undefined);
+  const duration = endedAt != null && agent.startedAt != null ? formatDuration(Math.max(0, endedAt - agent.startedAt)) : null;
 
   const labelSuffix = agent.agentType ? ` · ${agent.agentType}` : '';
   const label = labelSuffix && agent.label.endsWith(labelSuffix)
@@ -564,7 +565,8 @@ export function WorkflowRunDetail({
     }
   }, [run?.runId, run?.hasResult, status]);
 
-  const totalDuration = run ? formatDuration((run.endedAt ?? Date.now()) - run.startedAt) : null;
+  const now = useNow(!!run && run.endedAt == null);
+  const totalDuration = run ? formatDuration(Math.max(0, (run.endedAt ?? now) - run.startedAt)) : null;
 
   return (
     <div className="group/run">

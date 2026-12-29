@@ -15,7 +15,7 @@ import { ChatMenu } from "@/components/project/sidebar-menus"
 import { ProviderIcon } from "@/components/icons/ProviderLabel"
 import { localizeNotification } from "@/components/inbox/localize-notification"
 import { chatHistoryKeys, useChatHistoryList, useRecentChats } from "@/lib/chat-queries"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { fileCitationsToText } from "@/lib/file-citation"
 import { useInboxUnread } from "@/lib/inbox-queries"
 import { botOfHomeChat, useLogicalProjects } from "@/lib/coordinator-queries"
@@ -256,11 +256,12 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
   onOpen: (entry: ActiveEntry) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const title = activeEntryTitle(entry, intl)
   const tooltip = entry.offline
     ? intl.formatMessage({ id: "focus.offline", defaultMessage: "{name} is offline" }, { name: location })
       + (entry.syncedAt ? intl.formatMessage({ id: "focus.lastSync", defaultMessage: " · Last updated {time}" },
-        { time: formatRelativeTime(intl, entry.syncedAt) }) : "")
+        { time: relativeTime(entry.syncedAt) }) : "")
     : location
   const wantsYou = entry.group === "needs" || entry.group === "done"
   const row = (
@@ -297,7 +298,7 @@ function ActiveRow({ entry, current, location, showMachine, view, onOpen }: {
         </span>
       ) : wantsYou && entry.at > 0 && (
         <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-          {formatRelativeTime(intl, entry.at, { compact: true })}
+          {relativeTime(entry.at, { compact: true })}
         </span>
       )}
     </button>

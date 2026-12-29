@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils"
 import { useInboxStore } from "@/stores/inbox-store"
 import { InboxApprovals } from "./InboxApprovals"
 import { localizeNotification } from "./localize-notification"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 
 const KIND_ICON: Record<NotificationKind, typeof MessageSquare> = {
   chat_complete: MessageSquare,
@@ -93,6 +93,7 @@ interface FocusInboxRowProps {
 export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
   const markRead = useInboxStore((s) => s.markRead)
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const { notification } = entry
   const title = activeEntryTitle(entry, intl)
   // What the notice says, else where the conversation is.
@@ -142,7 +143,7 @@ export function FocusInboxRow({ entry, location, onOpen }: FocusInboxRowProps) {
         <div className="relative mt-0.5 w-10 shrink-0 text-right">
           {entry.at > 0 && (
             <span className={cn("text-[11px] tabular-nums text-muted-foreground", dismissible && "group-hover:invisible")}>
-              {formatRelativeTime(intl, entry.at, { compact: true })}
+              {relativeTime(entry.at, { compact: true })}
             </span>
           )}
           {dismissible && (

@@ -1,12 +1,12 @@
 import { TaskAssigneeAvatar, TaskExecutionIndicator } from './TaskExecutionIndicator'
 import { ListTodo, Archive } from 'lucide-react'
-import { FormattedMessage, useIntl } from 'react-intl'
+import { FormattedMessage } from 'react-intl'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { PriorityIcon, LabelChip, PullRequestBadge, TaskRef, type TaskGroup } from './task-meta'
 import { SpecCardBadge, specCardBadgeShown } from '@/components/spec/spec-shared'
 import { boardTaskKey, type BoardTask } from '@/lib/machine-task-queries'
-import { formatRelativeTime } from '@/lib/format'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
 import { EmptyState } from '@/components/ui/empty-state'
 
 interface TaskListViewProps {
@@ -72,7 +72,7 @@ function TaskRow({
   task: BoardTask
   onClick: () => void
 }) {
-  const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const archived = task.archivedAt != null
   return (
     <button
@@ -103,7 +103,7 @@ function TaskRow({
           </span>
         </div>
         <span className="w-14 shrink-0 text-right text-[11px] tabular-nums whitespace-nowrap text-muted-foreground phone:w-auto phone:text-xs">
-          {formatRelativeTime(intl, task.updatedAt, { compact: true })}
+          {relativeTime(task.updatedAt, { compact: true })}
         </span>
         <span className="flex w-6 shrink-0 items-center justify-center">
           <TaskAssigneeAvatar task={task} agents={task.source.agents} showRunning={task.source.online} />

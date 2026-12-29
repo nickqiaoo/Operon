@@ -8,7 +8,7 @@ import { ProjectMark } from "@/components/coordinator/Identity"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useChatAttention } from "@/components/active/ActiveConversations"
 import { archiveLogicalProject, coordinatorErrorMessage } from "@/lib/coordinator-queries"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { useProjectStore } from "@/stores/project-store"
@@ -69,6 +69,7 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
 
 function ProjectRow({ project, repos, machine, nodeId, offline, mobile }: { mobile: boolean; machine?: string; nodeId?: string; offline: boolean; project: LogicalProject; repos: string[] }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const attention = useChatAttention(project.coordinatorRef.chatId, nodeId)
   const open = () => {
     const nav = useNavigationStore.getState()
@@ -119,7 +120,7 @@ function ProjectRow({ project, repos, machine, nodeId, offline, mobile }: { mobi
         </span>
       </span>
       <time className="min-w-12 text-right text-xs tabular-nums text-muted-foreground" title={new Date(project.updatedAt).toLocaleString()}>
-        {formatRelativeTime(intl, project.updatedAt, { compact: true })}
+        {relativeTime(project.updatedAt, { compact: true })}
       </time>
     </DirectoryRow>
   )

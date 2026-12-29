@@ -24,7 +24,8 @@ import { SubtaskProposalCard, readProposal } from './SubtaskProposalCard'
 import type { Agent } from '@/types/channel'
 import { cn } from '@/lib/utils'
 import { toastTaskError } from './task-error-toast'
-import { formatDateTime, formatRelativeTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
+import { useRelativeTime } from '@/hooks/useRelativeTime'
 
 /**
  * Compact markdown for comment bodies. A comment is a reply inside a
@@ -92,6 +93,7 @@ function TimelineMarker({ children, emphasis }: { children: React.ReactNode; emp
 
 export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskActivity; taskId: number; agents: Agent[] }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const api = useChatApi()
   const [sent, setSent] = useState(false)
   const [sending, setSending] = useState(false)
@@ -136,7 +138,7 @@ export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskAc
                 {source}
               </span>
             )}
-            <span className="text-muted-foreground tabular-nums" title={absoluteTime}>{formatRelativeTime(intl, a.createdAt, { compact: true })}</span>
+            <span className="text-muted-foreground tabular-nums" title={absoluteTime}>{relativeTime(a.createdAt, { compact: true })}</span>
             {forwardable && (
               <Button
                 size="sm"
@@ -183,7 +185,7 @@ export function ActivityItem({ activity: a, taskId, agents }: { activity: TaskAc
         )}
       </div>
       <span className="shrink-0 text-muted-foreground tabular-nums" title={absoluteTime}>
-        {formatRelativeTime(intl, a.createdAt, { compact: true })}
+        {relativeTime(a.createdAt, { compact: true })}
       </span>
     </div>
   )

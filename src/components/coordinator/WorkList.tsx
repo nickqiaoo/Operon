@@ -27,7 +27,7 @@ import type { ProjectTaskSummary, WorkItem } from "@shared/coordinators"
 import { StatusIcon } from "@/components/task/task-meta"
 import { STATUS_MESSAGES } from "@/components/task/task-i18n"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 import { EmptyState } from "@/components/ui/empty-state"
 
@@ -230,6 +230,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
   onOpen: (item: WorkItem) => void
 }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const { data: bots = [] } = useQuery({
     ...machineBotsQuery(machine ?? { nodeId: item.chat.nodeId, label: "", online: true }),
     enabled: item.botId != null && !offline,
@@ -295,7 +296,7 @@ export function WorkRow({ coordinatorChatId, item, onOpen, activity, machine, of
               <span className="min-w-0 truncate" title={metadata}>{metadata}</span>
               {activity && <span className="shrink-0">· {stateLabel}</span>}
               {offline && <span className="shrink-0 text-status-warn"><FormattedMessage id="settings.remote.machines.offline" defaultMessage="Offline" /></span>}
-              <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{formatRelativeTime(intl, item.observedAt, { compact: true })}</span>
+              <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{relativeTime(item.observedAt, { compact: true })}</span>
             </span>
             {item.progress ? <span className="block truncate text-xs text-muted-foreground">{item.progress}</span> : item.summary && item.summary !== item.title && <span className="mt-1 line-clamp-2 break-words text-xs leading-relaxed text-muted-foreground">{item.summary}</span>}
             {failed && item.error && (

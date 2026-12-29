@@ -1,5 +1,5 @@
 import { FolderPlus, SquarePen } from "lucide-react"
-import { FormattedMessage, useIntl } from "react-intl"
+import { FormattedMessage } from "react-intl"
 import { toast } from "sonner"
 import { CommandKeys } from "@/components/app-shell/tabs/ShortcutBadge"
 import { LogoImage } from "@/components/icons/LogoImage"
@@ -9,7 +9,7 @@ import { addRepositoryFromDisk, CAN_ADD_REPOSITORY } from "@/lib/add-repository"
 import { useChatHistoryList, type ChatHistoryListItem } from "@/lib/chat-queries"
 import { chatTabId } from "@/lib/chat-ref"
 import { fileCitationsToText } from "@/lib/file-citation"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { startNewChat, startNewChatInWorkspace } from "@/lib/new-chat"
 import { endpointLogo, providerLogo } from "@/lib/provider-logos"
 import { mainWorkspaceOf } from "@/lib/workspace-actions"
@@ -101,7 +101,7 @@ function RecentChats({ workspaceId, nodeId }: { workspaceId: number; nodeId?: st
 }
 
 function RecentChatRow({ chat, nodeId }: { chat: ChatHistoryListItem; nodeId?: string }) {
-  const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const openChatTab = useEditorStore((s) => s.openChatTab)
   const title = fileCitationsToText(chat.title)
   return (
@@ -113,7 +113,7 @@ function RecentChatRow({ chat, nodeId }: { chat: ChatHistoryListItem; nodeId?: s
     >
       <LogoImage logo={providerLogo(chat.providerId) ?? endpointLogo} className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatRelativeTime(intl, chat.updatedAt, { compact: true })}</span>
+      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{relativeTime(chat.updatedAt, { compact: true })}</span>
     </button>
   )
 }

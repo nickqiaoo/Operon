@@ -20,7 +20,7 @@ import { SearchInput } from "@/components/ui/search-input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { normalPullUrl, usePullList, usePullSearch } from "@/lib/code-review-queries"
 import { useDebouncedValue } from "@/hooks/useDebouncedValue"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { cn } from "@/lib/utils"
 import { PULL_SECTIONS, useCodeReviewStore, type PullListView, type PullSection } from "@/stores/code-review-store"
 import { PersonAvatar, PullIcon, repoName, useAssistantActivity, useSidebarOpenness, type AssistantActivity } from "./parts"
@@ -385,7 +385,7 @@ function ActivityIndicator({ doing }: { doing: AssistantActivity | undefined }) 
 }
 
 function Row({ item, selected, activity, density, onSelect }: RowProps & { item: PullListItem }) {
-  const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const doing = activity.get(item.url)
 
   if (density === "compact") {
@@ -420,7 +420,7 @@ function Row({ item, selected, activity, density, onSelect }: RowProps & { item:
       <span className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground phone:text-[13px]">
         <PersonAvatar person={item.author} className="size-4" />
         <span className="min-w-0 truncate" title={item.repo}>{repoName(item.repo)}</span>
-        <span className="shrink-0 tabular-nums">#{item.number} · {formatRelativeTime(intl, Date.parse(item.updatedAt))}</span>
+        <span className="shrink-0 tabular-nums">#{item.number} · {relativeTime(Date.parse(item.updatedAt))}</span>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
           {(item.state !== "OPEN" || item.isDraft) && <PullIcon state={item.state} isDraft={item.isDraft} className="size-3.5" />}
           <ActivityIndicator doing={doing} />

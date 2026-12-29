@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
-import { formatRelativeTime } from "@/lib/format"
+import { useRelativeTime } from "@/hooks/useRelativeTime"
 import { StatusBadge } from "@/components/ui/status-badge"
 
 /** The project the page's project scope points at, named in "Install into …". */
@@ -155,6 +155,7 @@ export function SkillCard({
 /** Provenance line: where it came from, when, and who can see it. */
 function SkillCardMeta({ item }: { item: SkillListItem }) {
   const intl = useIntl()
+  const relativeTime = useRelativeTime()
   const agentCount = item.agents?.length ?? 0
 
   return (
@@ -175,7 +176,7 @@ function SkillCardMeta({ item }: { item: SkillListItem }) {
           <span className="truncate font-mono">{item.source}</span>
         </span>
       )}
-      {item.updatedAt && <span className="shrink-0">{formatRelativeTime(intl, item.updatedAt)}</span>}
+      {item.updatedAt && <span className="shrink-0">{relativeTime(item.updatedAt)}</span>}
       {agentCount > 0 && <AgentBadges agents={item.agents!} />}
       {item.shadowed && (
         <StatusBadge

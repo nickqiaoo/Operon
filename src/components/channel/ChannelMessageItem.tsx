@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCurrentMinute } from '@/hooks/useRelativeTime'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { Check, ChevronRight, CircleAlert, Copy, MessageSquare, ShieldAlert } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -299,6 +300,7 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
   agents: Agent[]
   onClick: () => void
 }) {
+  const now = useCurrentMinute()
   const owner = thread?.ownerAgentId != null ? agents.find((a) => a.id === thread.ownerAgentId) : undefined
   const running = (thread?.activeAgentIds.length ?? 0) > 0
   return (
@@ -339,10 +341,10 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
               <FormattedMessage
                 id="channel.message.lastReply"
                 defaultMessage="Last reply {time}"
-                values={{ time: formatReplyTime(lastReplyAt) }}
+                values={{ time: formatReplyTime(lastReplyAt, now) }}
               />
             </span>
-            <span aria-hidden="true" className="hidden [@media(hover:none)]:inline">{formatReplyTime(lastReplyAt)}</span>
+            <span aria-hidden="true" className="hidden [@media(hover:none)]:inline">{formatReplyTime(lastReplyAt, now)}</span>
           </span>
         )}
         <ChevronRight className="-mr-1 size-3.5 shrink-0 text-muted-foreground/70 opacity-0 transition-opacity group-hover/thread:opacity-100 [@media(hover:none)]:hidden" />
@@ -419,9 +421,9 @@ function formatTime(ts: number): string {
 }
 
 /** Same-day replies show just the clock; older ones add the date so "14:49" can't be mistaken for today. */
-function formatReplyTime(ts: number): string {
+function formatReplyTime(ts: number, minute: number): string {
   const d = new Date(ts)
-  const now = new Date()
+  const now = new Date(minute)
   const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
   if (sameDay) return formatTime(ts)
   return formatDateTime(d, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
