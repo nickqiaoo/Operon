@@ -71,7 +71,7 @@ function cliPath(adapterId: string, name: string, placeholder: string, descripti
     return (
         <CliPathSetting
             adapterId={adapterId}
-            label={<FormattedMessage id="settings.cli.pathLabel" defaultMessage="{name} CLI Path" values={{ name }} />}
+            label={<FormattedMessage id="settings.cli.pathLabel" defaultMessage="{name} CLI path" values={{ name }} />}
             description={description}
             placeholder={placeholder}
         />

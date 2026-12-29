@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -60,6 +61,7 @@ export function ConditionBuilder({
   group: CanvasConditionGroup
   onChange: (next: CanvasConditionGroup) => void
 }) {
+  const intl = useIntl()
   const rows = group.conditions ?? []
   const rowKeys = useRowKeys(rows.length)
   const advanced = typeof group.expression === "string"
@@ -85,9 +87,9 @@ export function ConditionBuilder({
                 {index > 0 && (
                   <button
                     type="button"
-                    className="ml-1 text-[10px] font-mono uppercase text-muted-foreground/70 hover:text-foreground"
+                    className="ml-1 text-[10px] font-mono uppercase text-muted-foreground hover:text-foreground"
                     onClick={() => onChange({ ...group, combinator: group.combinator === "or" ? "and" : "or" })}
-                    title="Toggle and / or"
+                    title={intl.formatMessage({ id: "canvas.panel.toggleAndOr", defaultMessage: "Toggle and / or" })}
                   >
                     {group.combinator === "or" ? "or" : "and"}
                   </button>
@@ -124,16 +126,18 @@ export function ConditionBuilder({
             onClick={() => onChange({ ...group, conditions: [...rows, { variable: "", operator: "is_true" }] })}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add condition
+            <FormattedMessage id="canvas.panel.addCondition" defaultMessage="Add condition" />
           </Button>
         </div>
       )}
       <button
         type="button"
-        className="text-[10px] text-muted-foreground/60 hover:text-foreground"
+        className="text-[10px] text-muted-foreground hover:text-foreground"
         onClick={() => onChange(advanced ? { ...group, expression: undefined } : { ...group, expression: "" })}
       >
-        {advanced ? "← Back to simple conditions" : "Write an expression instead"}
+        {advanced
+          ? intl.formatMessage({ id: "canvas.panel.backToSimple", defaultMessage: "← Back to simple conditions" })
+          : intl.formatMessage({ id: "canvas.panel.writeExpression", defaultMessage: "Write an expression instead" })}
       </button>
     </div>
   )

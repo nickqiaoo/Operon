@@ -107,7 +107,7 @@ export function NewChannelDialog({
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="max-w-md">
+      <DialogContent aria-describedby={undefined} className="max-w-md">
         <DialogHeader>
           <DialogTitle>
             <FormattedMessage id="mobile.channel.newChannel" defaultMessage="New channel" />
@@ -118,7 +118,7 @@ export function NewChannelDialog({
           <Select value={projectId} onValueChange={setProjectId}>
             <SelectTrigger className="w-full">
               <Folder className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <SelectValue placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Project' })} />
+              <span className="mr-auto min-w-0 truncate"><SelectValue placeholder={intl.formatMessage({ id: 'task.new.project', defaultMessage: 'Repository' })} /></span>
             </SelectTrigger>
             <SelectContent position="popper" align="start" sideOffset={6}>
               <SelectItem value="none"><FormattedMessage id="channel.noRepository" defaultMessage="No repository" /></SelectItem>

@@ -201,15 +201,15 @@ test.describe('A card dispatched to a conversation', () => {
   test('a new task given to an agent goes on to the form', async ({ page }) => {
     const repository = await createRepository(page)
     await openBoard(page)
-    await page.getByRole('button', { name: 'New Task' }).first().click()
+    await page.getByRole('button', { name: 'New task' }).first().click()
     const create = page.getByRole('dialog')
     await create.getByPlaceholder(/^Title/).fill('Round prices')
     await create.getByRole('combobox').filter({ hasText: 'Repository' }).click()
     await page.getByRole('option', { name: repository.name }).last().click()
     await create.getByRole('combobox', { name: 'Assignee' }).click()
     await page.getByRole('option', { name: /^fake$/i }).click()
-    await expect(create.getByRole('button', { name: 'Create Task' })).toHaveCount(0)
-    await create.getByRole('button', { name: 'Create & Dispatch' }).click()
+    await expect(create.getByRole('button', { name: 'Create task' })).toHaveCount(0)
+    await create.getByRole('button', { name: 'Create & dispatch' }).click()
     await expect(page.getByTestId('dispatch-task-dialog').getByRole('combobox', { name: 'Agent' })).toContainText(/fake/i)
   })
   test('runs in the permission mode picked in the form, and offers it again next time', async ({ page }, testInfo) => {

@@ -32,7 +32,7 @@ export type LibraryWorkflow = {
 
 export function RunChip({ run }: { run?: Pick<CanvasWorkflowLastRun, 'status' | 'startedAt' | 'finishedAt'> }) {
   const intl = useIntl()
-  if (!run) return <span className="text-xs text-muted-foreground/70">Never run</span>
+  if (!run) return <span className="text-xs text-muted-foreground">Never run</span>
   const when = formatRelativeTime(intl, run.finishedAt ?? run.startedAt)
   if (run.status === 'running')
     return (

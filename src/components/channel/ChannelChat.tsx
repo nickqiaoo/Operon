@@ -1,7 +1,7 @@
 import { usePageBack } from "@/hooks/useAndroidBackButton"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { ArrowLeft, Users, ChevronDown, Hash, X } from 'lucide-react'
+import { Users, ChevronDown, Hash, X } from 'lucide-react'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { botAvatarId } from '@shared/bot-avatars'
@@ -31,7 +31,9 @@ import { useIsMobileShell } from '@/hooks/useIsMobile'
 import { hasNativeComposer } from '@/lib/native-composer'
 import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
 import { MobileHeader, MobilePageHeader } from '@/components/mobile/MobileHeader'
+import { TitlebarCrumb, TitlebarDetail, TitlebarTitle } from '@/components/app-shell/TitlebarCrumbs'
 import { MemberManageDialog } from './MemberManageDialog'
+import { EmptyState } from '@/components/ui/empty-state'
 
 interface ChannelChatProps {
   channelId: number
@@ -510,31 +512,16 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
           } : { ...phoneTitle, onBack }}
           actions={showingThread ? [] : phoneActions}
         /> : isMobile && onBack ? <MobilePageHeader {...phoneTitle} onBack={onBack} actions={phoneActions} />
-        : <div className="flex h-10 items-center gap-3 border-b border-border/40 px-3 md:px-5 shrink-0 bg-background">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={intl.formatMessage({ id: 'common.back', defaultMessage: 'Back' })}
-              className="-ml-1.5 -mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
-            >
-              <ArrowLeft className="h-[18px] w-[18px]" />
-            </button>
-          )}
-          <Hash className="w-4 h-4 text-muted-foreground/70 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-sm font-semibold truncate">{channelTitle}</h2>
-              {channel?.description && (
-                <span className="text-xs text-muted-foreground/70 truncate">{channel.description}</span>
-              )}
-            </div>
-          </div>
+        : <TitlebarDetail>
+          {onBack && <TitlebarCrumb onClick={onBack}><FormattedMessage id="sidebar.channels" defaultMessage="Channels" /></TitlebarCrumb>}
+          <Hash className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <TitlebarTitle className="-ml-0.5">{channelTitle}</TitlebarTitle>
+          <span className="ml-1 min-w-0 flex-1 truncate text-xs text-muted-foreground" title={channel?.description ?? undefined}>{channel?.description}</span>
           <button
             type="button"
             onClick={() => setMembersOpen(true)}
             disabled={!channel}
-            className="group/members flex h-7 items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
+            className="no-drag group/members flex h-7 shrink-0 items-center gap-2 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
             title={membersLabel}
           >
             <MemberStack agents={memberAgents} />
@@ -553,13 +540,13 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
             <button
               type="button"
               onClick={onClose}
-              className="-mr-1.5 flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
+              className="no-drag -mr-1.5 flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground"
               title={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })}
             >
               <X className="h-4 w-4" />
             </button>
           )}
-        </div>}
+        </TitlebarDetail>}
 
         {/* Messages */}
             <div className="flex-1 min-h-0 relative overflow-hidden">
@@ -570,14 +557,11 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                 onScroll={handleScroll}
               >
                 {loading ? (
-                  <div className="flex items-center justify-center h-24 text-xs text-muted-foreground/50">
+                  <div className="flex items-center justify-center h-24 text-xs text-muted-foreground">
                     <FormattedMessage id="common.loading" defaultMessage="Loading…" />
                   </div>
                 ) : messages.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center h-32 text-muted-foreground/50 gap-1">
-                    <p className="text-sm"><FormattedMessage id="channel.empty.noMessages" defaultMessage="No messages yet" /></p>
-                    <p className="text-xs"><FormattedMessage id="channel.empty.startConversation" defaultMessage="Start a conversation" /></p>
-                  </div>
+                  <EmptyState title={<FormattedMessage id="channel.empty.noMessages" defaultMessage="No messages yet" />} />
                 ) : (
                   <div
                     ref={transcriptContentRef}
@@ -585,8 +569,8 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                     style={isMobile ? { paddingBottom: `${composerHeight + 16}px` } : undefined}
                   >
                     {loadingMore && (
-                      <div className="flex items-center justify-center h-10 text-xs text-muted-foreground/50">
-                        <FormattedMessage id="channel.loadingOlder" defaultMessage="Loading older messages..." />
+                      <div className="flex items-center justify-center h-10 text-xs text-muted-foreground">
+                        <FormattedMessage id="channel.loadingOlder" defaultMessage="Loading older messages…" />
                       </div>
                     )}
                     {messages.map((msg, idx) => {
@@ -685,7 +669,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                 hasContext={images.items.length > 0}
                 keepTextOnSend
                 submitting={images.uploading}
-                placeholder="Message this channel…"
+                placeholder={intl.formatMessage({ id: "channel.inputPlaceholderShort", defaultMessage: "Message this channel…" })}
                 icons={mention.open ? Object.fromEntries(mentionMatches.map(agent => [`bot:${botAvatarId(agent)}`, <BotAvatar bot={agent} />])) : undefined}
                 suggestions={mention.open ? mentionMatches.map((agent) => ({
                   id: String(agent.id), title: agent.name, subtitle: `${agent.provider} · ${agent.model}`, icon: `bot:${botAvatarId(agent)}`,
@@ -714,7 +698,7 @@ export function ChannelChat({ channelId, mobileKeyboardOpen = false, onClose, on
                   onKeyUp={updateMentionFromCaret}
                   onClick={updateMentionFromCaret}
                   onBlur={() => setMention((s) => ({ ...s, open: false }))}
-                  placeholder={intl.formatMessage({ id: 'channel.inputPlaceholder', defaultMessage: 'Message this channel... (type @ to mention)' })}
+                  placeholder={intl.formatMessage({ id: 'channel.inputPlaceholder', defaultMessage: 'Message this channel… (type @ to mention)' })}
                   rows={1}
                   className={COMPOSER_TEXTAREA_CLASS}
                 />

@@ -4,7 +4,7 @@ import { useNavigationStore } from '@/stores/navigation-store'
 import { ResponsiveDialog } from '@/components/mobile/ResponsiveDialog'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { BotAvatar } from '@/components/icons/BotAvatar'
 import { Check, Loader2, User, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ interface MemberManageDialogProps {
 }
 
 export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps) {
+  const intl = useIntl()
   const mobile = useIsMobileShell()
   const nodeId = useChatNodeId()
   const agents = useScopedChannelStore((s) => s.agents)
@@ -97,7 +98,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
           <DialogTitle className="phone:truncate phone:text-xl">
             <FormattedMessage id="channel.members.title" defaultMessage="Members of #{name}" values={{ name: channel.name }} />
           </DialogTitle>
-          <p className="text-xs text-muted-foreground/60 mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5">
             <FormattedMessage
               id="channel.agentCount"
               defaultMessage="{count, plural, one {# bot} other {# bots}}"
@@ -105,7 +106,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
             />
           </p>
         </div>
-        <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 phone:-mr-3 phone:min-h-11 phone:min-w-11 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
+        <Button aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })} variant="ghost" size="icon" className="size-11 md:size-7 phone:-mr-3 phone:min-h-11 phone:min-w-11 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
           <XIcon className="h-4 w-4" />
         </Button>
       </DialogHeader>
@@ -113,7 +114,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
       <div className="min-h-0 overflow-y-auto -mx-6 px-6">
         <div className="space-y-1 pb-2">
           {agents.length === 0 && (
-            <div className="text-xs text-muted-foreground/60 text-center py-4">
+            <div className="text-xs text-muted-foreground text-center py-4">
               <FormattedMessage id="channel.members.noAgents" defaultMessage="No bots yet. Create one in Bots." />
             </div>
           )}
@@ -136,7 +137,7 @@ export function MemberManageDialog({ channel, onClose }: MemberManageDialogProps
                     <BotAvatar bot={agent} />
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{agent.name}</div>
-                      <div className="text-xs text-muted-foreground/60 truncate">{agent.provider} · {agent.model}</div>
+                      <div className="text-xs text-muted-foreground truncate">{agent.provider} · {agent.model}</div>
                     </div>
                   </div>
                 </button>

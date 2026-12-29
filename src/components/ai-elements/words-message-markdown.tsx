@@ -283,6 +283,7 @@ export default function WordsMessageMarkdown({
 
   let uiOrdinal = 0;
   return (
+    // design-ok X1: hears the links inside, which take the keyboard themselves
     <div ref={root} onClick={onClick} data-long-markdown={long || undefined}>
       <Words
         {...stream}

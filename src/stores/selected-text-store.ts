@@ -70,7 +70,7 @@ export const selectedTextForChat = (
   )
 
 /** Composer file mirroring `LineCommentFile`: an `asText` snippet merged into
- *  the outgoing message by `ChatPanel.handleSubmit`. */
+ *  the outgoing message by `collectPendingContext`. */
 export type SelectedTextFile = FileUIPart & {
   id: string
   content?: string

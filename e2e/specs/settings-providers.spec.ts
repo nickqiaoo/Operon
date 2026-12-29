@@ -40,7 +40,7 @@ test('a cloud provider is set up with its own sign-in method', async ({ page }) 
   await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
   await expect(save).toBeDisabled()
 
-  await dialog.getByRole('button', { name: 'Fetch Models' }).click()
+  await dialog.getByRole('button', { name: 'Fetch models' }).click()
   await expect(dialog.getByText(/\d+ models available/)).toBeVisible()
 
   // Reopening the provider shows what was saved.

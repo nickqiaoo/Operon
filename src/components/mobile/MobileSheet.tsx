@@ -2,7 +2,7 @@ import { useBackHandler } from "@/hooks/useAndroidBackButton"
 import { useContext, useEffect, useRef, useState, type ReactNode, type Ref, type RefObject } from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { ChevronLeft, X } from "lucide-react"
-import { useIntl } from "react-intl"
+import { useIntl, FormattedMessage } from "react-intl"
 import { AnimatePresence, animate, motion, useMotionTemplate, useMotionValue, type MotionValue } from "motion/react"
 import { cn } from "@/lib/utils"
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay"
@@ -61,9 +61,24 @@ function scrollerOf(target: Element | null, root: HTMLElement): HTMLElement | nu
 /** Where a touch must not move the sheet: it has its own drag. */
 const OWN_GESTURE = 'textarea, [contenteditable="true"], [role="slider"], [data-sheet-no-drag]'
 
+const openSheets = new Set<() => void>()
+
+/** Puts every open sheet away: a link inside one may lead to a page, which opens underneath. */
+export function closeMobileSheets(): void {
+  for (const close of [...openSheets]) close()
+}
+
 /** Radix owns modal focus, dismissal and scroll locking; this owns the gesture and the motion. */
 export function MobileSheet(props: MobileSheetProps) {
   const { open, onClose } = props
+  const latestClose = useRef(onClose)
+  latestClose.current = onClose
+  useEffect(() => {
+    if (!open) return
+    const close = () => latestClose.current()
+    openSheets.add(close)
+    return () => { openSheets.delete(close) }
+  }, [open])
   const { insetSheets } = useContext(NativeFeaturesContext)
   useBackHandler(open, props.onBack ?? onClose)
   // A flick that closes the sheet hands its speed to the exit animation.
@@ -77,6 +92,7 @@ export function MobileSheet(props: MobileSheetProps) {
         <div className="fixed inset-0 z-50 flex flex-col justify-end overflow-hidden">
           <DialogPrimitive.Overlay forceMount asChild>
           <motion.div
+            // design-ok C1: a floating sheet dims the page less, as on iOS
             className={cn("absolute inset-0", insetSheets ? "bg-black/20" : "bg-scrim backdrop-blur-[1px]")}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -203,8 +219,9 @@ function SheetPanel({
       data-testid={testId}
       onClick={(event) => event.stopPropagation()}
       className={cn(
-        "relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-2xl border-t border-border/50 bg-background outline-none",
+        "relative box-border max-h-[80vh] w-full min-w-0 max-w-[100vw] self-center overflow-hidden rounded-t-xl border-t border-border/50 bg-background outline-none",
         expandable && "flex max-h-none flex-col",
+        // design-ok C4: concentric with the screen's own corners, like DetentSheet
         floating && "mb-2 flex w-[calc(100%-1rem)] max-w-[540px] flex-col rounded-t-[36px] rounded-b-[46px] border-0 [--sheet-bottom:max(1rem,env(safe-area-inset-bottom)-8px)]",
         sheetClassName
       )}
@@ -251,7 +268,7 @@ function SheetPanel({
           </div>
         )}
       </div>
-      {!title && !titleInBody && <DialogPrimitive.Title className="sr-only">Options</DialogPrimitive.Title>}
+      {!title && !titleInBody && <DialogPrimitive.Title className="sr-only"><FormattedMessage id="common.options" defaultMessage="Options" /></DialogPrimitive.Title>}
       <div
         data-slot="mobile-sheet-body"
         className={cn(

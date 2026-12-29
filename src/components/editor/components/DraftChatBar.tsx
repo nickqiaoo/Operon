@@ -72,7 +72,7 @@ export const DraftChatBar = memo(function DraftChatBar({ tabId, providerId, work
       {providerId === 'custom' && <EnvironmentPicker tabId={tabId} selected={sshEnvironment} onChanging={onChanging} localDir={current?.workspace.worktreePath} isMobile={isMobile} />}
       {!isMobile && !sshEnvironment && (
         <>
-          <span aria-hidden className="text-muted-foreground/40">·</span>
+          <span aria-hidden className="text-muted-foreground/70">·</span>
           <ProjectPicker tabId={tabId} current={current} />
           {current && <MoreSettings tabId={tabId} workspace={current.workspace} />}
         </>
@@ -189,7 +189,7 @@ function ProjectPicker({ tabId, current }: { tabId: string; current: { project: 
         data-testid="draft-workspace-picker"
         className={triggerClassName}
         disabled={creating}
-        aria-label={intl.formatMessage({ id: 'draftChat.projectAria', defaultMessage: 'Project' })}
+        aria-label={intl.formatMessage({ id: 'draftChat.projectAria', defaultMessage: 'Repository' })}
       >
         <Folder className="size-3.5 shrink-0" strokeWidth={1.75} />
         {current ? (
@@ -197,20 +197,20 @@ function ProjectPicker({ tabId, current }: { tabId: string; current: { project: 
             {draftMachine && (
               <>
                 <span className="min-w-0 max-w-32 shrink-[0.5] truncate">{machineDisplayName(draftMachine)}</span>
-                <span aria-hidden className="shrink-0 text-muted-foreground/40">›</span>
+                <span aria-hidden className="shrink-0 text-muted-foreground/70">›</span>
               </>
             )}
             <span className="min-w-0 shrink truncate">{current.project.name}</span>
             {inWorktree && (
               <>
-                <span aria-hidden className="shrink-0 text-muted-foreground/40">›</span>
+                <span aria-hidden className="shrink-0 text-muted-foreground/70">›</span>
                 <span className="min-w-0 max-w-40 shrink-[0.5] truncate">{current.workspace.name}</span>
               </>
             )}
           </span>
         ) : (
           <span className="truncate">
-            <FormattedMessage id="draftChat.noProject" defaultMessage="Choose project" />
+            <FormattedMessage id="draftChat.noProject" defaultMessage="Choose repository" />
           </span>
         )}
         <ChevronDown className="size-3 shrink-0 opacity-60" />
@@ -223,7 +223,7 @@ function ProjectPicker({ tabId, current }: { tabId: string; current: { project: 
       >
         {empty && (
           <div className="px-2 py-1.5 text-xs text-muted-foreground">
-            <FormattedMessage id="draftChat.noProjects" defaultMessage="No projects yet" />
+            <FormattedMessage id="draftChat.noProjects" defaultMessage="No repositories yet" />
           </div>
         )}
         {groups.map((group, index) => group.projects.length > 0 && (

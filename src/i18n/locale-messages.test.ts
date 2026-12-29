@@ -54,7 +54,8 @@ describe('zh-CN messages', () => {
       // A message with rich-text tags formats to an array of nodes; flatten to text.
       const formatted = intl.formatMessage({ id }, sampleValues(sourceMessage) as never)
       const output = Array.isArray(formatted) ? formatted.join('') : String(formatted)
-      if (/[{}]/.test(output)) broken.push(`${id} → ${output}`)
+      // `{{ name }}` is workflow syntax shown to the user. ICU only prints it from a quoted message.
+      if (/[{}]/.test(output.replace(/\{\{[^{}]*\}\}/g, ''))) broken.push(`${id} → ${output}`)
     }
     expect(broken).toEqual([])
   })

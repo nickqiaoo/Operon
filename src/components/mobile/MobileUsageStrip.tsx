@@ -11,8 +11,12 @@ import { cn } from "@/lib/utils"
 import { useProjectStore } from "@/stores/project-store"
 import { MobileSheet } from "./MobileSheet"
 
-/** The window closer to running out: it is the one that stops you first. */
-const tightestUsed = ({ shortPercent, longPercent }: UsageGroup) => Math.max(shortPercent ?? 0, longPercent ?? 0)
+/**
+ * The number beside a ring: always the 5-hour window, so the providers compare. The
+ * week is the ring's lower arc and a row in the sheet. A provider with one budget
+ * only (Grok) shows that one.
+ */
+const shownUsed = ({ shortPercent, longPercent }: UsageGroup) => shortPercent ?? longPercent ?? 0
 
 /**
  * Account quota at the top of Focus: the desktop sidebar's rings, each with its
@@ -38,7 +42,7 @@ export function MobileUsageStrip({ active }: { active: boolean }) {
   const slots = useUsageSlots(machines, activeNodeId, active)
   if (slots.length === 0) return null
 
-  const percent = (usage: UsageGroup) => percentLeft(tightestUsed(usage))
+  const percent = (usage: UsageGroup) => percentLeft(shownUsed(usage))
   const ready = slots.filter(({ groups }) => groups.length > 0)
   const title = intl.formatMessage({ id: "mobile.usage.title", defaultMessage: "Usage" })
   const summary = ready.map(({ id, groups }) =>
@@ -60,7 +64,7 @@ export function MobileUsageStrip({ active }: { active: boolean }) {
         <span key={id} data-provider={id} className="flex min-w-0 items-center gap-2">
           {groups.length > 0 ? <>
             <UsageRing groups={groups} />
-            <span className={cn("text-sm tabular-nums", usageTextTone(tightestUsed(groups[0])))}>{percent(groups[0])}%</span>
+            <span className={cn("text-sm tabular-nums", usageTextTone(shownUsed(groups[0])))}>{percent(groups[0])}%</span>
           </> : (
             <span className="flex size-7 items-center justify-center">
               <Loader2 role="progressbar" aria-label={PROVIDER_NAME[id]} className="size-4 animate-spin text-muted-foreground" />

@@ -35,11 +35,11 @@ export function LogsSettings() {
 
     return (
         <SettingsSection
-            title={<FormattedMessage id="settings.logs.title" defaultMessage="Debug Logging" />}
+            title={<FormattedMessage id="settings.logs.title" defaultMessage="Debug logging" />}
             description={
                 <>
                     <FormattedMessage id="settings.logs.desc" defaultMessage="Write logs to file for troubleshooting (max 10 MB, auto-rotated)" />
-                    {logPath && <div className="mt-1 max-w-xl truncate font-mono text-muted-foreground/60">{logPath}</div>}
+                    {logPath && <div className="mt-1 max-w-xl truncate font-mono text-muted-foreground">{logPath}</div>}
                 </>
             }
             action={
@@ -59,8 +59,8 @@ export function LogsSettings() {
                         <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={logContent === null ? loadLog : () => setLogContent(null)}>
                             {logContent === null ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                             {logContent === null
-                                ? <FormattedMessage id="settings.logs.view" defaultMessage="View Log" />
-                                : <FormattedMessage id="settings.logs.hide" defaultMessage="Hide Log" />}
+                                ? <FormattedMessage id="settings.logs.view" defaultMessage="View log" />
+                                : <FormattedMessage id="settings.logs.hide" defaultMessage="Hide log" />}
                         </Button>
                         {logContent !== null && (
                             <Button size="sm" variant="ghost" className="h-7 gap-1.5 text-xs" onClick={loadLog} disabled={logLoading}>

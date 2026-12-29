@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Shapes } from 'lucide-react'
+import { Shapes, Plug } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { PanelList, panelIcon, panelRow, type PanelListProps } from '@/components/project/PanelList'
 import { useNavigationStore } from '@/stores/navigation-store'
@@ -7,10 +7,15 @@ import { appCatalog } from '@/lib/mcp-app-queries'
 import type { AppSelection } from '@/lib/mcp-app-navigation'
 import type { McpAppInfo } from '@shared/mcp-apps'
 import { TraceLine } from '@/components/ui/trace'
+import { TitlebarCrumb, TitlebarCurrent, TitlebarTitle } from '@/components/app-shell/TitlebarCrumbs'
 import { TitlebarRow } from '@/components/app-shell/TitlebarRow'
 import { AppEntry } from './AppEntry'
 import { AppIcon } from './AppIcon'
 import { CreatedAppActions } from './CreatorPanel'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Loading } from '@/components/ui/load-state'
+import { LaunchTile } from '@/components/ui/launch-tile'
+import { Button } from '@/components/ui/button'
 
 /** One row per app's global entry point: what the Apps page can open. */
 function globalApps(catalog: McpAppInfo[] | undefined) {
@@ -52,7 +57,7 @@ export function AppsNav({ shown, onNavigate }: PanelListProps) {
               </button>
             ))}
           {catalog.isSuccess && !globalApps(catalog.data).length && (
-            <p className="px-2 text-xs text-muted-foreground">No apps installed.</p>
+            <p className="px-2 text-xs text-muted-foreground">{intl.formatMessage({ id: 'apps.none', defaultMessage: 'No apps installed.' })}</p>
           )}
         </>
       )}
@@ -64,34 +69,36 @@ export function AppsPage() {
   const intl = useIntl()
   const catalog = useQuery(appCatalog())
   const apps = globalApps(catalog.data)
+  if (catalog.isPending) return <Loading className="h-full" />
+  if (catalog.isSuccess && !apps.length) {
+    return (
+      <EmptyState
+        className="h-full"
+        icon={Shapes}
+        title={intl.formatMessage({ id: 'apps.empty.title', defaultMessage: 'Apps from your plugins open here' })}
+        action={(
+          <Button size="sm" variant="secondary" className="h-8 gap-1.5" onClick={() => useNavigationStore.getState().selectPlugins({ section: 'plugins', pluginId: null })}>
+            <Plug className="size-3.5" />
+            {intl.formatMessage({ id: 'apps.empty.browse', defaultMessage: 'Browse plugins' })}
+          </Button>
+        )}
+      />
+    )
+  }
   return (
-    <div className="flex h-full overflow-y-auto">
-      <div className="m-auto w-full max-w-3xl px-8 py-10">
-        <div className="mb-8 flex flex-col items-center gap-2 text-center">
-          <Shapes className="size-9 text-muted-foreground" />
-          <h1 className="text-xl font-semibold">{intl.formatMessage({ id: 'sidebar.apps', defaultMessage: 'Apps' })}</h1>
-          <p className="text-sm text-muted-foreground">Apps from your plugins and extensions open here.</p>
-        </div>
-        {catalog.isPending && <TraceLine status="running">Loading apps…</TraceLine>}
+    <div className="h-full overflow-y-auto scroll-fade-y">
+      <div className="mx-auto w-full max-w-4xl px-6 py-8 sm:px-8">
         {catalog.error && <TraceLine status="error">{catalog.error.message}</TraceLine>}
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
           {apps.map(({ app, selection }) => (
-            <button
+            <LaunchTile
               key={app.id + ':' + selection.tool}
-              type="button"
+              icon={<AppIcon src={app.icon} className="size-9" />}
+              title={selection.title}
               onClick={() => open(selection)}
-              className="flex items-center gap-3 rounded-xl border border-border/60 bg-popover/95 px-4 py-3 text-left shadow-card transition-colors hover:bg-row-hover dark:border-border/35"
-            >
-              <AppIcon src={app.icon} className="size-9" />
-              <span className="truncate text-sm font-medium">{selection.title}</span>
-            </button>
+            />
           ))}
         </div>
-        {catalog.isSuccess && !apps.length && (
-          <p className="rounded-xl border border-dashed border-border/60 px-4 py-8 text-center text-sm text-muted-foreground dark:border-border/35">
-            Install an extension from Plugins → Extensions to add an app.
-          </p>
-        )}
       </div>
     </div>
   )
@@ -114,20 +121,12 @@ export function AppsView({ selection: requested }: { selection?: AppSelection })
       <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
         {selection ? (
           <>
-            <button
-              type="button"
-              data-testid="apps-back"
-              className="no-drag -mx-1 rounded-md px-1 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              onClick={() => useNavigationStore.getState().showMain({ kind: 'apps' })}
-            >
-              {title}
-            </button>
-            <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
-            <span className="truncate text-foreground/85">{app?.title ?? selection.title}</span>
+            <TitlebarCrumb data-testid="apps-back" onClick={() => useNavigationStore.getState().showMain({ kind: 'apps' })}>{title}</TitlebarCrumb>
+            <TitlebarCurrent>{app?.title ?? selection.title}</TitlebarCurrent>
             {created && <CreatedAppActions app={created} />}
           </>
         ) : (
-          <span>{title}</span>
+          <TitlebarTitle>{title}</TitlebarTitle>
         )}
       </TitlebarRow>
       <div className="min-h-0 flex-1">

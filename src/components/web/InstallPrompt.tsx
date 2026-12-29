@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { Share, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isNativeApp } from '@/lib/native'
@@ -35,6 +36,7 @@ const isIOS = (): boolean =>
  * dismissed. Mounted only by {@link MobileApp}, i.e. web + phone-sized only.
  */
 export function InstallPrompt() {
+  const intl = useIntl()
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null)
   const [iosHint, setIosHint] = useState(false)
   const [show, setShow] = useState(false)
@@ -96,26 +98,30 @@ export function InstallPrompt() {
       <div className="flex items-center gap-3">
         <img src="/pwa-192x192.png" alt="" className="size-9 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">Install Operon</p>
+          <p className="text-sm font-medium text-foreground"><FormattedMessage id="web.install.title" defaultMessage="Install Operon" /></p>
           {iosHint ? (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-              Tap <Share className="inline size-3.5" /> then “Add to Home Screen”.
+              <FormattedMessage
+                id="web.install.iosHint"
+                defaultMessage="Tap {icon} then “Add to Home Screen”."
+                values={{ icon: <Share className="inline size-3.5" /> }}
+              />
             </p>
           ) : (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Add it to your home screen for a full-screen app.
+              <FormattedMessage id="web.install.hint" defaultMessage="Add it to your home screen for a full-screen app." />
             </p>
           )}
         </div>
         {!iosHint && (
           <Button size="sm" className="h-8 shrink-0" onClick={() => void install()}>
-            Install
+            <FormattedMessage id="settings.plugins.install" defaultMessage="Install" />
           </Button>
         )}
         <button
           type="button"
           onClick={dismiss}
-          aria-label="Dismiss"
+          aria-label={intl.formatMessage({ id: 'codeReview.finding.dismiss', defaultMessage: 'Dismiss' })}
           className="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-row-hover hover:text-foreground"
         >
           <X className="size-4" />

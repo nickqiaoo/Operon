@@ -123,6 +123,7 @@ export const AppSidebar = memo(function AppSidebar({ onOpenSpec, onOpenNotificat
           className={cn(
             "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background",
             shown &&
+              // design-ok C4: the whole content pane, larger than any card in it
               "rounded-l-2xl after:pointer-events-none after:absolute after:inset-0 after:z-30 after:rounded-l-2xl after:border-y after:border-l after:border-border/50 dark:after:border-border/35"
           )}
         >

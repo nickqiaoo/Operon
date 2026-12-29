@@ -130,7 +130,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
           isUser ? '-mr-2' : '-ml-2',
         )}>
           {isUser && !grouped && (
-            <span className="mr-1.5 text-[11px] text-muted-foreground/60 tabular-nums">
+            <span className="mr-1.5 text-[11px] text-muted-foreground tabular-nums">
               {formatTime(message.createdAt)}
             </span>
           )}
@@ -158,7 +158,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
               className="flex max-w-72 items-center gap-1.5 rounded-lg border border-border/50 bg-background px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground disabled:pointer-events-none dark:border-border/35"
             >
               <StatusIcon status={task.status} />
-              <TaskRef projectId={task.projectId} number={task.number} className="shrink-0 text-muted-foreground/70" />
+              <TaskRef projectId={task.projectId} number={task.number} className="shrink-0 text-muted-foreground" />
               <span className="truncate text-foreground/85">{task.title}</span>
             </button>
           ))}
@@ -183,7 +183,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
       >
         {!grouped && (
           <span className={cn(
-            'mb-1 pr-1 text-[11px] leading-none text-muted-foreground/60 tabular-nums',
+            'mb-1 pr-1 text-[11px] leading-none text-muted-foreground tabular-nums',
             message.localState == null && '[@media(hover:none)]:hidden',
           )}>
             {formatTime(message.createdAt)}
@@ -231,7 +231,7 @@ export const ChannelMessageItem = memo(function ChannelMessageItem({
             <span className={cn('text-[13px] font-semibold', agentNameColor(agent?.id))}>
               {senderName}
             </span>
-            <span className="text-[11px] text-muted-foreground/60 tabular-nums">
+            <span className="text-[11px] text-muted-foreground tabular-nums">
               {formatTime(message.createdAt)}
             </span>
           </div>
@@ -277,7 +277,7 @@ export function useAgentMentions(agents: Agent[]): MarkdownMention[] {
 /** A one-line event ("Reset Claude…") between messages: a quiet rule, not a pill. */
 function SystemNotice({ content }: { content: string }) {
   return (
-    <div className="flex items-center gap-3 px-3 pt-4 text-xs text-muted-foreground/70">
+    <div className="flex items-center gap-3 px-3 pt-4 text-xs text-muted-foreground">
       <span className="h-px flex-1 bg-border/50 dark:bg-border/35" />
       <span className="max-w-[80%] truncate">{content}</span>
       <span className="h-px flex-1 bg-border/50 dark:bg-border/35" />
@@ -334,7 +334,7 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
         )}
         {thread && <ThreadStatusLabel status={thread.status} running={running} needsApproval={thread.waiting.length > 0} />}
         {lastReplyAt != null && !running && (
-          <span className="truncate text-muted-foreground/70 tabular-nums">
+          <span className="truncate text-muted-foreground tabular-nums">
             <span className="[@media(hover:none)]:sr-only">
               <FormattedMessage
                 id="channel.message.lastReply"
@@ -345,7 +345,7 @@ function ThreadSummary({ count, lastReplyAt, thread, unread, agents, onClick }: 
             <span aria-hidden="true" className="hidden [@media(hover:none)]:inline">{formatReplyTime(lastReplyAt)}</span>
           </span>
         )}
-        <ChevronRight className="-mr-1 size-3.5 shrink-0 text-muted-foreground/60 opacity-0 transition-opacity group-hover/thread:opacity-100 [@media(hover:none)]:hidden" />
+        <ChevronRight className="-mr-1 size-3.5 shrink-0 text-muted-foreground/70 opacity-0 transition-opacity group-hover/thread:opacity-100 [@media(hover:none)]:hidden" />
       </span>
       {thread?.summary && (
         <span className="max-w-full truncate pl-5.5 text-muted-foreground">{thread.summary}</span>

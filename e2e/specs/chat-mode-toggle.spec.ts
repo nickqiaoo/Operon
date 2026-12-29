@@ -33,7 +33,7 @@ test('mode picker and fast toggle are reachable when present', async ({ page }) 
   }
 
   // Sanity: input still focused and accepts text after toggling.
-  const input = page.getByPlaceholder('Ask anything, @ to mention files, / to use commands...')
+  const input = page.getByPlaceholder('Ask anything, @ to mention files, / to use commands…')
   await input.fill('still works')
   await expect(input).toHaveValue('still works')
 })

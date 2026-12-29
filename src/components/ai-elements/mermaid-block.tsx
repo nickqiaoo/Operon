@@ -1,5 +1,6 @@
 import { DownloadIcon, MaximizeIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { FormattedMessage, useIntl } from "react-intl";
 import { Button } from "@/components/ui/button";
 import { CodeBlockCopyButton } from "@/components/ui/code-block";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -75,6 +76,7 @@ async function savePng(code: string, dark: boolean) {
 const adjustZoom = (zoom: number, step: number) => Math.min(3, Math.max(0.5, zoom + step));
 
 function DiagramViewport({ svg, expanded, controls }: { svg: string; expanded?: boolean; controls: boolean }) {
+  const intl = useIntl();
   const [zoom, setZoom] = useState(1);
   const viewport = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
@@ -123,10 +125,10 @@ function DiagramViewport({ svg, expanded, controls }: { svg: string; expanded?: 
         />
       </div>
       {controls && (
-        <div className="absolute right-2 bottom-2 flex items-center rounded-md bg-background/90 shadow-sm">
-          <Button variant="ghost" size="icon-xs" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((value) => adjustZoom(value, -0.25))}><MinusIcon /></Button>
-          <Button variant="ghost" size="icon-xs" aria-label="Reset zoom" title="Reset zoom" onClick={() => setZoom(1)}><RotateCcwIcon /></Button>
-          <Button variant="ghost" size="icon-xs" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((value) => adjustZoom(value, 0.25))}><PlusIcon /></Button>
+        <div className="absolute right-2 bottom-2 flex items-center rounded-md bg-background/90 shadow-card">
+          <Button variant="ghost" size="icon-xs" aria-label={intl.formatMessage({ id: "browser.zoomOut", defaultMessage: "Zoom out" })} title={intl.formatMessage({ id: "browser.zoomOut", defaultMessage: "Zoom out" })} onClick={() => setZoom((value) => adjustZoom(value, -0.25))}><MinusIcon /></Button>
+          <Button variant="ghost" size="icon-xs" aria-label={intl.formatMessage({ id: "browser.resetZoom", defaultMessage: "Reset zoom" })} title={intl.formatMessage({ id: "browser.resetZoom", defaultMessage: "Reset zoom" })} onClick={() => setZoom(1)}><RotateCcwIcon /></Button>
+          <Button variant="ghost" size="icon-xs" aria-label={intl.formatMessage({ id: "browser.zoomIn", defaultMessage: "Zoom in" })} title={intl.formatMessage({ id: "browser.zoomIn", defaultMessage: "Zoom in" })} onClick={() => setZoom((value) => adjustZoom(value, 0.25))}><PlusIcon /></Button>
         </div>
       )}
     </div>
@@ -134,6 +136,7 @@ function DiagramViewport({ svg, expanded, controls }: { svg: string; expanded?: 
 }
 
 export default function MermaidBlock({ source, incomplete, controls }: { source: string; incomplete: boolean; controls: boolean }) {
+  const intl = useIntl();
   const dark = useResolvedMode() === "dark";
   const [diagram, setDiagram] = useState<Diagram | null>(null);
   const [failedSource, setFailedSource] = useState<string | null>(null);
@@ -174,18 +177,18 @@ export default function MermaidBlock({ source, incomplete, controls }: { source:
   if (incomplete && !diagram) return null;
 
   return (
-    <div ref={block} className="overflow-hidden rounded-xl border border-border bg-muted" data-mermaid-block>
+    <div ref={block} className="overflow-hidden rounded-xl border border-border/50 bg-muted dark:border-border/35" data-mermaid-block>
       <div className="flex h-8 items-center justify-between border-b border-border/50 px-3 font-mono text-xs text-muted-foreground">
         <span>mermaid</span>
         {controls && (
           <div className="-mr-1 flex items-center gap-0.5">
-            <CodeBlockCopyButton value={source} disabled={incomplete} title="Copy Mermaid source" />
+            <CodeBlockCopyButton value={source} disabled={incomplete} title={intl.formatMessage({ id: "mermaid.copySource", defaultMessage: "Copy Mermaid source" })} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-xs" aria-label="Download diagram" title="Download diagram" disabled={incomplete}><DownloadIcon /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={intl.formatMessage({ id: "mermaid.download", defaultMessage: "Download diagram" })} title={intl.formatMessage({ id: "mermaid.download", defaultMessage: "Download diagram" })} disabled={incomplete}><DownloadIcon /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => saveFile(new Blob([source], { type: "text/plain" }), "diagram.mmd")}>Mermaid source</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => saveFile(new Blob([source], { type: "text/plain" }), "diagram.mmd")}><FormattedMessage id="mermaid.source" defaultMessage="Mermaid source" /></DropdownMenuItem>
                 {diagram && !sourceFallback && (
                   <>
                     <DropdownMenuItem onSelect={() => saveFile(new Blob([diagram.svg], { type: "image/svg+xml" }), "diagram.svg")}>SVG</DropdownMenuItem>
@@ -197,10 +200,10 @@ export default function MermaidBlock({ source, incomplete, controls }: { source:
             {diagram && !sourceFallback && (
               <Dialog>
                 <DialogTrigger asChild>
-                  <Button variant="ghost" size="icon-xs" aria-label="Expand diagram" title="Expand diagram"><MaximizeIcon /></Button>
+                  <Button variant="ghost" size="icon-xs" aria-label={intl.formatMessage({ id: "mermaid.expand", defaultMessage: "Expand diagram" })} title={intl.formatMessage({ id: "mermaid.expand", defaultMessage: "Expand diagram" })}><MaximizeIcon /></Button>
                 </DialogTrigger>
                 <DialogContent aria-describedby={undefined} className="w-[calc(100%-2rem)] max-w-none gap-2 sm:max-w-6xl">
-                  <DialogTitle>Mermaid diagram</DialogTitle>
+                  <DialogTitle><FormattedMessage id="mermaid.diagram" defaultMessage="Mermaid diagram" /></DialogTitle>
                   <DiagramViewport svg={diagram.svg.replaceAll(diagram.id, diagram.id + "-expanded")} expanded controls />
                 </DialogContent>
               </Dialog>

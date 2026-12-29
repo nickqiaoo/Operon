@@ -129,7 +129,7 @@ function NewThreadForm({ project, onClose, onStarted, remoteHost }: { remoteHost
           {ready && (<>
             <SelectRow label={whereLabel}>
               <Select key={nodeId} value={place} onValueChange={value => { setPlace(value); setNewWorktree(false) }}>
-                <SelectTrigger aria-label={whereLabel} variant="row"><SelectValue placeholder="Choose a workspace" /></SelectTrigger>
+                <SelectTrigger aria-label={whereLabel} variant="row"><SelectValue placeholder={intl.formatMessage({ id: "workspace.choose", defaultMessage: "Choose a workspace" })} /></SelectTrigger>
                 <SelectContent position="popper" sideOffset={6}>
                   {nodeId === host && <SelectItem value={ROOT}><ProjectMark id={project.logicalProjectId} className="size-4" /><FormattedMessage id="thread.new.projectFolder" defaultMessage="The project's own folder" /></SelectItem>}
                   {nodeId === host && <SelectItem value={SEPARATE}><FormattedMessage id="thread.new.emptyFolder" defaultMessage="New empty folder" /></SelectItem>}

@@ -35,7 +35,7 @@ export function FocusApproval({ entry, chatId, title, onOpen, mobile }: {
   </>
   if (mobile) return <>
     <button type="button" aria-label={label} className="min-h-11 px-2 text-sm font-medium text-tint"
-      onClick={() => setOpen(true)}>Review</button>
+      onClick={() => setOpen(true)}><FormattedMessage id="focus.reviewApproval" defaultMessage="Review" /></button>
     <MobileSheet open={open} onClose={() => setOpen(false)} title={title} expandable>
       <div className="space-y-3 overflow-y-auto px-4 pb-6">
         <p className="text-sm text-muted-foreground">{[entry.machine, entry.providerId].filter(Boolean).join(" · ")}</p>

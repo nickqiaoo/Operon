@@ -73,7 +73,7 @@ export function ReportDeliveries({ links }: { links: unknown }) {
       <div key={linkId} className="not-prose mt-3 w-full max-w-xl divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-popover/90 text-sm shadow-input dark:bg-popover/75">
         {changes && (
           <button type="button" onClick={() => project.openDelivery?.(linkId)}
-            className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50">
+            className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-row-hover">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
               <SquarePen className="size-4" />
             </span>
@@ -93,14 +93,14 @@ export function ReportDeliveries({ links }: { links: unknown }) {
         )}
         {pulls?.map(pull => (
           <button key={pull.url} type="button" onClick={() => project.openDelivery?.(linkId, pull.url)}
-            className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left hover:bg-muted/50">
+            className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left hover:bg-row-hover">
             <GitPullRequest className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate" title={pullName(pull.url)}>{pull.snapshot?.title || pullName(pull.url)}</span>
             <span className="text-xs text-muted-foreground">#{pull.url.split("/").pop()}</span>
             <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         ))}
-        <button type="button" title={title} className="flex w-full items-center gap-2 px-3.5 py-2 text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+        <button type="button" title={title} className="flex w-full items-center gap-2 px-3.5 py-2 text-xs text-muted-foreground hover:bg-row-hover hover:text-foreground"
           onClick={() => project.open(chat.chatId, chat.nodeId)}>
           <MessagesSquare className="size-3.5" /><FormattedMessage id="project.viewThread" defaultMessage="View thread" />
           <ChevronRight className="ml-auto size-3.5" />

@@ -26,6 +26,7 @@ import {
   usePromptInputAttachments,
   usePromptInputSubmitting,
 } from "./prompt-input-context";
+import { useIntl } from "react-intl";
 
 // ============================================================================
 // Body
@@ -205,6 +206,7 @@ export const PromptInputSubmit = ({
   disabled,
   ...props
 }: PromptInputSubmitProps) => {
+  const intl = useIntl();
   const isGenerating = status === "submitted" || status === "streaming";
   // Attachments upload before the turn starts, so there is a window where the
   // send is underway but `status` is still idle. Block re-clicks over it —
@@ -229,7 +231,7 @@ export const PromptInputSubmit = ({
 
   return (
     <InputGroupButton
-      aria-label={isGenerating ? "Stop" : "Submit"}
+      aria-label={isGenerating ? intl.formatMessage({ id: "work.action.stop", defaultMessage: "Stop" }) : intl.formatMessage({ id: "chat.question.submit", defaultMessage: "Submit" })}
       className={cn(className)}
       disabled={disabled || submitting}
       onClick={handleClick}

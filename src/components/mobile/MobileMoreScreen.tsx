@@ -84,9 +84,9 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
   return (
     <div className="flex h-full flex-col" style={{ paddingTop: topInset }}>
       {privacyOpen && !previewAccount
-        ? <MobilePageHeader title="Privacy &amp; account" backDisabled={deleting}
+        ? <MobilePageHeader title={intl.formatMessage({ id: "mobile.more.privacyAccount", defaultMessage: "Privacy & account" })} backDisabled={deleting}
             onBack={() => { setPrivacyOpen(false); setConfirmDelete(false) }} />
-        : <MobilePageHeader title="Account and settings" onBack={onBack} />}
+        : <MobilePageHeader title={intl.formatMessage({ id: "mobile.more.accountSettings", defaultMessage: "Account and settings" })} onBack={onBack} />}
       <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: contentBottom }}>
       <div className="space-y-6 p-4">
         {(!privacyOpen || previewAccount) && <>
@@ -159,7 +159,7 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
           <NavRow icon={CircleHelp} external onClick={() => openExternalUrl("https://github.com/Nickqiaoo/Operon")}>
             <FormattedMessage id="settings.help" defaultMessage="Help & feedback" />
           </NavRow>
-          <NavRow icon={Shield} onClick={() => setPrivacyOpen(true)}>Privacy &amp; account</NavRow>
+          <NavRow icon={Shield} onClick={() => setPrivacyOpen(true)}><FormattedMessage id="mobile.more.privacyAccount" defaultMessage="Privacy & account" /></NavRow>
         </Card>
         </>}
         {privacyOpen && !previewAccount && <>
@@ -171,9 +171,9 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
         <Section title={<FormattedMessage id="mobile.more.privacy" defaultMessage="Privacy" />}>
           <div className="flex items-center gap-3 rounded-lg border border-border/40 bg-muted/10 px-4 py-3">
               <BarChart3 className="size-4 shrink-0 text-muted-foreground/70" />
-              <span className="min-w-0 flex-1 truncate text-base text-foreground/85">Share usage analytics</span>
+              <span className="min-w-0 flex-1 truncate text-base text-foreground/85"><FormattedMessage id="mobile.more.analytics" defaultMessage="Share usage analytics" /></span>
               <Switch
-                aria-label="Share usage analytics"
+                aria-label={intl.formatMessage({ id: "mobile.more.analytics", defaultMessage: "Share usage analytics" })}
                 className="shrink-0"
                 checked={analyticsOn}
                 onCheckedChange={(on) => {
@@ -183,7 +183,7 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
               />
           </div>
           <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
-            Anonymous usage and crash data. Never your code, messages or files.
+            <FormattedMessage id="mobile.more.analyticsHint" defaultMessage="Anonymous usage and crash data. Never your code, messages or files." />
           </p>
         </Section>
 
@@ -299,7 +299,7 @@ function Section({ title, action, children }: { title: ReactNode; action?: React
   return (
     <section className="space-y-2">
       <div className="flex min-w-0 items-center justify-between gap-2 px-1">
-        <h2 className="shrink-0 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground/60">
+        <h2 className="shrink-0 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
           {title}
         </h2>
         {action}
@@ -328,8 +328,8 @@ function NavRow({ icon: Icon, external, testId, onClick, children }: {
       <Icon className="size-4 shrink-0 text-muted-foreground/70" />
       <span className="min-w-0 flex-1 truncate text-base text-foreground/85">{children}</span>
       {external
-        ? <ExternalLink className="size-4 shrink-0 text-muted-foreground/50" />
-        : <ChevronRight className="size-4 shrink-0 text-muted-foreground/50" />}
+        ? <ExternalLink className="size-4 shrink-0 text-muted-foreground/70" />
+        : <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />}
     </button>
   )
 }

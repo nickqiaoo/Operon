@@ -62,7 +62,7 @@ export function BindingCountBadge({
   const intl = useIntl()
   if (total === 0) {
     return (
-      <span className="text-[10px] uppercase tracking-wide text-muted-foreground/40 shrink-0">
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground shrink-0">
         <FormattedMessage id="channel.binding.unbound" defaultMessage="unbound" />
       </span>
     )
@@ -73,7 +73,7 @@ export function BindingCountBadge({
   // hidden from the lists, so callers pass live-only counts (count === total).
   return (
     <span
-      className="inline-flex items-center px-1.5 h-[18px] rounded-full text-[10px] font-medium shrink-0 bg-muted/60 text-muted-foreground/70"
+      className="inline-flex items-center px-1.5 h-[18px] rounded-full text-[10px] font-medium shrink-0 bg-muted/60 text-muted-foreground"
       title={intl.formatMessage(
         { id: 'channel.binding.liveCount', defaultMessage: '{count} of {total} bindings live' },
         { count, total },
@@ -101,9 +101,9 @@ export function BindingRow({
   const displayName = binding.scopeDisplayName || binding.scopeKey
   return (
     <div className="flex items-center gap-2 py-1.5 px-2 rounded-md hover:bg-row-hover transition-colors group">
-      <Icon className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
+      <Icon className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
       <div className="flex-1 min-w-0 flex items-center gap-2">
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground/50 shrink-0">
+        <span className="text-[10px] uppercase tracking-wide text-muted-foreground shrink-0">
           {scopeLabel(intl, binding.scopeKind)}
         </span>
         <span className="text-xs text-foreground/80 truncate font-mono">{displayName}</span>

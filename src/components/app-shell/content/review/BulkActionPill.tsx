@@ -1,14 +1,6 @@
 import { FormattedMessage } from "react-intl"
 import { Minus, Plus, Undo2 } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import type { DiffScope } from "./types"
 
 export function BulkActionPill({
@@ -28,15 +20,15 @@ export function BulkActionPill({
       <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/50 bg-background/90 p-1 shadow-float backdrop-blur">
         {isStaged ? (
           <PillButton onClick={onUnstageAll} icon={<Minus className="h-3.5 w-3.5" />}>
-            Unstage all
+            <FormattedMessage id="review.unstageAll" defaultMessage="Unstage all" />
           </PillButton>
         ) : (
           <>
             <PillButton onClick={onRevertAll} icon={<Undo2 className="h-3.5 w-3.5" />}>
-              Revert all
+              <FormattedMessage id="review.revertAll.confirm" defaultMessage="Revert all" />
             </PillButton>
             <PillButton onClick={onStageAll} icon={<Plus className="h-3.5 w-3.5" />}>
-              Stage all
+              <FormattedMessage id="review.stageAll" defaultMessage="Stage all" />
             </PillButton>
           </>
         )}
@@ -76,29 +68,20 @@ export function RevertAllConfirmDialog({
   onConfirm: () => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>
-            <FormattedMessage id="review.revertAll.title" defaultMessage="Revert all changes?" />
-          </DialogTitle>
-          <DialogDescription>
-            <FormattedMessage
-              id="review.revertAll.desc"
-              defaultMessage="This discards every unstaged change in the working tree and moves untracked files to the trash. This can't be undone."
-            />
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button size="sm" variant="ghost" className="h-8" onClick={() => onOpenChange(false)}>
-            <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
-          </Button>
-          <Button size="sm" variant="destructive" className="h-8" onClick={onConfirm}>
-            <FormattedMessage id="review.revertAll.confirm" defaultMessage="Revert all" />
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      destructive
+      title={<FormattedMessage id="review.revertAll.title" defaultMessage="Revert all changes?" />}
+      description={
+        <FormattedMessage
+          id="review.revertAll.desc"
+          defaultMessage="This discards every unstaged change in the working tree and moves untracked files to the trash. This can't be undone."
+        />
+      }
+      confirmLabel={<FormattedMessage id="review.revertAll.confirm" defaultMessage="Revert all" />}
+      onCancel={() => onOpenChange(false)}
+      onConfirm={onConfirm}
+    />
   )
 }
 

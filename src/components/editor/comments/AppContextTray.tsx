@@ -11,7 +11,7 @@ import { attachedGroups, removeAppGroup, useAppComposer, type ContextGroup } fro
  *
  * Same strip and chip shape as {@link SelectedTextTray}: the app's logo says
  * where it came from, the label says what it is. The app keeps it up to date
- * and the next message carries it (see `ChatPanel.handleSubmit` →
+ * and the next message carries it (see `useComposerSubmit` →
  * `contextFiles`); clicking a chip shows exactly the text that will be sent.
  */
 export function AppContextTray({ tabId }: { tabId: string }) {

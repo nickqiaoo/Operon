@@ -12,6 +12,7 @@ import { hasMcpAppWebview, type AppSelection } from '@/lib/mcp-app-navigation'
 import { appCatalog } from '@/lib/mcp-app-queries'
 import { queueAppMessage } from '@/stores/mcp-app-context'
 import { useTabsStore } from '@/stores/tabs-store'
+import { confirmDialog } from '@/lib/confirm-dialog'
 import { AppEntry } from './AppEntry'
 import { usePreviewComments } from './usePreviewComments'
 
@@ -102,10 +103,6 @@ export function CreatorPanel({
 
   async function install() {
     const details = [
-      intl.formatMessage(
-        { id: 'creator.confirm', defaultMessage: 'Install {name} {version} for all workspaces?' },
-        { name: preview.name, version: preview.version },
-      ),
       preview.tools.length > 0 &&
         intl.formatMessage(
           {
@@ -119,7 +116,14 @@ export function CreatorPanel({
     ]
       .filter(Boolean)
       .join('\n\n')
-    if (!window.confirm(details)) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage(
+        { id: 'creator.confirm', defaultMessage: 'Install {name} {version} for all workspaces?' },
+        { name: preview.name, version: preview.version },
+      ),
+      description: details,
+      confirmLabel: intl.formatMessage({ id: 'creator.installApp', defaultMessage: 'Install app' }),
+    }))) return
     setSaving(true)
     try {
       await post('install', { id, chatId, runtimeName })
@@ -200,15 +204,11 @@ export function CreatedAppActions({ app }: { app: CreatedApp }) {
       send: false,
     }).catch((error: Error) => toast.error(error.message))
   const restore = async () => {
-    if (
-      !window.confirm(
-        intl.formatMessage({
-          id: 'creator.restoreConfirm',
-          defaultMessage: 'Restore the previous app version and its tools? Saved app data will stay unchanged.',
-        }),
-      )
-    )
-      return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: 'creator.restoreTitle', defaultMessage: 'Restore the previous version?' }),
+      description: intl.formatMessage({ id: 'creator.restoreHint', defaultMessage: 'Its tools go back too. Saved app data stays unchanged.' }),
+      confirmLabel: intl.formatMessage({ id: 'creator.restoreVersion', defaultMessage: 'Restore version' }),
+    }))) return
     setBusy(true)
     try {
       await post('restore', { id: app.id, revision: app.revision })
@@ -230,7 +230,7 @@ export function CreatedAppActions({ app }: { app: CreatedApp }) {
       )}
       <Button size="xs" variant="secondary" disabled={busy} onClick={edit}>
         <PencilLine />
-        {intl.formatMessage({ id: 'creator.edit', defaultMessage: 'Edit with Agent' })}
+        {intl.formatMessage({ id: 'creator.edit', defaultMessage: 'Edit with agent' })}
       </Button>
     </div>
   )

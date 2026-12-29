@@ -19,6 +19,7 @@ import { PendingImageStrip, useImageUploads } from './task-attachments'
 import { TaskWorkspaceSelect } from './TaskWorkspaceSelect'
 import { TASK_PILL, TaskBodyField, TaskTitleField } from './writing-fields'
 import { toastTaskError } from './task-error-toast'
+import { confirmDialog } from '@/lib/confirm-dialog'
 import { priorityMessage } from './task-i18n'
 import { TASK_PRIORITIES } from '@/types/task'
 import type { TaskDetail, TaskPriority, TaskWorkspaceMode } from '@/types/task'
@@ -84,12 +85,26 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
     }
   }
 
+  // Escape and a click outside are easy to hit by accident. Cancel is not: it closes at once.
+  const dismiss = async () => {
+    const written = hasContent || images.attachments.length > 0 || images.uploading
+    if (saving) return
+    if (written && !(await confirmDialog({
+      title: intl.formatMessage({ id: 'task.new.discardTitle', defaultMessage: 'Discard this task?' }),
+      description: intl.formatMessage({ id: 'task.new.discardHint', defaultMessage: 'What you wrote will be lost.' }),
+      confirmLabel: intl.formatMessage({ id: 'common.discard', defaultMessage: 'Discard' }),
+      cancelLabel: intl.formatMessage({ id: 'common.keepEditing', defaultMessage: 'Keep editing' }),
+      destructive: true,
+    }))) return
+    onClose()
+  }
+
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-w-lg">
+    <Dialog open onOpenChange={(o) => { if (!o) void dismiss() }}>
+      <DialogContent aria-describedby={undefined} className="max-w-lg">
         {/* The title field says what this is; the heading only shows to name another machine. */}
         <DialogHeader className={machine ? undefined : 'sr-only'}>
-          <DialogTitle className="text-xs font-medium text-muted-foreground"><FormattedMessage id="task.new.title" defaultMessage="New Task" />{machine && <span className="ml-2 font-normal">{machine}</span>}</DialogTitle>
+          <DialogTitle className="text-xs font-medium text-muted-foreground"><FormattedMessage id="task.new.title" defaultMessage="New task" />{machine && <span className="ml-2 font-normal">{machine}</span>}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-5">
@@ -165,6 +180,11 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
         </div>
 
         <DialogFooter>
+          {hasContent && !projectId && (
+            <p className="mr-auto self-center whitespace-nowrap text-xs text-muted-foreground">
+              <FormattedMessage id="task.new.needsRepository" defaultMessage="Choose a repository" />
+            </p>
+          )}
           <Button size="sm" variant="ghost" className="h-8" onClick={onClose}>
             <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
           </Button>
@@ -177,7 +197,7 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
           >
             {saving
               ? intl.formatMessage({ id: 'task.new.creating', defaultMessage: 'Creating…' })
-              : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create Task' })}
+              : intl.formatMessage({ id: 'task.new.create', defaultMessage: 'Create task' })}
           </Button>}
           <Button
             size="sm"
@@ -187,7 +207,7 @@ export function NewTaskDialog({ online = true, machine, agents, defaultProjectId
             onClick={() => void submit(true)}
           >
             <Zap className="h-3.5 w-3.5" />
-            {intl.formatMessage({ id: 'task.new.createAndDispatch', defaultMessage: 'Create & Dispatch' })}
+            {intl.formatMessage({ id: 'task.new.createAndDispatch', defaultMessage: 'Create & dispatch' })}
           </Button>
         </DialogFooter>
       </DialogContent>

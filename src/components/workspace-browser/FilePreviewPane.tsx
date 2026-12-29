@@ -744,7 +744,7 @@ export function FilePreviewPane({
           </div>
         )}
         <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-          Select a file to preview
+          <FormattedMessage id="preview.selectFile" defaultMessage="Select a file to preview" />
         </div>
       </div>
     )
@@ -824,12 +824,12 @@ export function FilePreviewPane({
             </div>
           ) : (
             <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading image…
+              <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="image.loading" defaultMessage="Loading image…" />
             </div>
           )
         ) : content == null ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+            <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
           </div>
         ) : showingMarkdownPreview ? (
           <div className="h-full w-full overflow-auto code-scrollbar" style={scrollInset}>
@@ -958,6 +958,7 @@ function MarkdownViewToggle({
   /** Sit in the desktop toolbar's capsule row. */
   capsule?: boolean
 }) {
+  const intl = useIntl()
   return (
     <div
       className={cn(
@@ -969,26 +970,26 @@ function MarkdownViewToggle({
         type="button"
         variant={value === "preview" ? "secondary" : "ghost"}
         size="sm"
-        aria-label="Show markdown preview"
-        title="Preview"
+        aria-label={intl.formatMessage({ id: "preview.showMarkdown", defaultMessage: "Show markdown preview" })}
+        title={intl.formatMessage({ id: "coordinator.notesPreview", defaultMessage: "Preview" })}
         className="h-7 gap-1 rounded-none px-2 text-[11px]"
         onClick={() => onChange("preview")}
       >
         <Eye className="h-3.5 w-3.5" />
-        <span>Preview</span>
+        <span><FormattedMessage id="coordinator.notesPreview" defaultMessage="Preview" /></span>
       </Button>
       <div className="h-4 w-px bg-border/70" />
       <Button
         type="button"
         variant={value === "source" ? "secondary" : "ghost"}
         size="sm"
-        aria-label="Show markdown source"
-        title="Source"
+        aria-label={intl.formatMessage({ id: "preview.showSource", defaultMessage: "Show markdown source" })}
+        title={intl.formatMessage({ id: "preview.source", defaultMessage: "Source" })}
         className="h-7 gap-1 rounded-none px-2 text-[11px]"
         onClick={() => onChange("source")}
       >
         <Code className="h-3.5 w-3.5" />
-        <span>Source</span>
+        <span><FormattedMessage id="preview.source" defaultMessage="Source" /></span>
       </Button>
     </div>
   )

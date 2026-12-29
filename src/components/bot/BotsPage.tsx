@@ -22,12 +22,18 @@ import { CreateOnMachine } from "@/components/coordinator/MachineTarget"
 import { apiOn } from "@/lib/chat-api-context"
 import { useChannelStore } from "@/stores/channel-store"
 import { useNavigationStore } from "@/stores/navigation-store"
+import { confirmDialog } from "@/lib/confirm-dialog"
 
 export type BotForm = ({ kind: "create" } | { kind: "edit"; agent: Agent }) & { nodeId?: string }
 
-/** After a Bot is created: straight into its Home Chat. */
-export function openBotHome(botId: number, nodeId?: string): void {
-  useNavigationStore.getState().showMain({ kind: "bot", botId, nodeId })
+/**
+ * Into a Bot's Home Chat. A phone closes the chat on the way back to the list,
+ * so opening it again starts at the newest message; a desktop keeps it as it was.
+ */
+export function openBotHome(botId: number, nodeId?: string, latest = false): void {
+  const nav = useNavigationStore.getState()
+  const show = latest ? nav.showMainLatest : nav.showMain
+  show({ kind: "bot", botId, nodeId })
 }
 
 function botPriority(source: DirectoryMachine & { chatUnsupported: boolean }) {
@@ -95,9 +101,9 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
           title: intl.formatMessage({ id: "bots.empty.title", defaultMessage: "Create a bot" }),
           body: intl.formatMessage({ id: "bots.empty.body", defaultMessage: "A bot keeps a role, an agent and a model. Message it directly, give it tasks, or add it to channels." }),
         }}>
-        {pins.length > 0 && <li className="flex gap-3 overflow-x-auto py-3" aria-label="Pinned bots">
+        {pins.length > 0 && <li className="flex gap-3 overflow-x-auto py-3" aria-label={intl.formatMessage({ id: "bots.pinnedList", defaultMessage: "Pinned bots" })}>
           {pins.map(({ bot, source, key }) => <button key={key} type="button"
-            disabled={!source.online || source.chatUnsupported} onClick={() => openBotHome(bot.id, source.nodeId)}
+            disabled={!source.online || source.chatUnsupported} onClick={() => openBotHome(bot.id, source.nodeId, mobile)}
             className="flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl p-1 text-sm active:bg-muted disabled:opacity-50">
             <BotStatusAvatar bot={bot} nodeId={source.nodeId} online={source.online && !source.chatUnsupported} badge className="size-12" />
             <span className="max-w-full wrap-anywhere">{bot.name}</span>
@@ -107,7 +113,7 @@ export function BotsPage({ mobile = false }: { mobile?: boolean } = {}) {
         <SortableContext items={rows.map(row => row.key)} strategy={verticalListSortingStrategy}>
           {rows.map(({ bot, source, key }) => <BotRow key={key} rowKey={key} bot={bot} machine={multiple ? source : undefined}
             mobile={mobile} sortable={!mobile && rows.length > 1} onMoveToTop={mobile || key === all[0].key ? undefined : () => moveBot(key, all[0].key)}
-            onOpen={() => openBotHome(bot.id, source.nodeId)} onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />)}
+            onOpen={() => openBotHome(bot.id, source.nodeId, mobile)} onEdit={() => setForm({ kind: "edit", agent: bot, nodeId: source.nodeId })} />)}
         </SortableContext>
       </Directory>
     </DndContext>
@@ -134,7 +140,12 @@ function BotRow({ bot, machine, rowKey, mobile, sortable, onMoveToTop, onOpen, o
     ? intl.formatMessage({ id: "sidebar.agents.offline", defaultMessage: "Offline" })
     : machine?.chatUnsupported ? intl.formatMessage({ id: "bots.noChat", defaultMessage: "Chat unavailable" }) : null
   const remove = async () => {
-    if (!window.confirm(intl.formatMessage({ id: "bots.deleteConfirm", defaultMessage: "Delete bot \"{name}\"? Its chats stay, but it can no longer be messaged or given work." }, { name: bot.name }))) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: "bots.deleteTitle", defaultMessage: "Delete “{name}”?" }, { name: bot.name }),
+      description: intl.formatMessage({ id: "bots.deleteHint", defaultMessage: "Its chats stay, but it can no longer be messaged or given work." }),
+      confirmLabel: intl.formatMessage({ id: "bots.deleteBot", defaultMessage: "Delete bot" }),
+      destructive: true,
+    }))) return
     try {
       if (machine?.nodeId) {
         await apiOn(machine.nodeId).agentDelete(bot.id)
@@ -153,7 +164,7 @@ function BotRow({ bot, machine, rowKey, mobile, sortable, onMoveToTop, onOpen, o
       } }}
       leading={sortable && <button type="button" ref={drag.setActivatorNodeRef} {...drag.attributes} {...drag.listeners}
         title={dragLabel} aria-label={dragLabel}
-        className="flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 hover:text-foreground active:cursor-grabbing">
+        className="flex h-10 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing">
         <GripVertical className="size-4" />
       </button>}
       actions={!mobile && <Button variant="ghost" size="icon" title={pinLabel} aria-label={pinLabel} aria-pressed={pinned}
@@ -182,7 +193,7 @@ function BotRow({ bot, machine, rowKey, mobile, sortable, onMoveToTop, onOpen, o
       <span className="flex min-w-0 flex-1 flex-col gap-1 phone:gap-0.5 @2xl:contents">
         <span className="min-w-0 @2xl:flex-1">
           <span className="flex flex-wrap items-center gap-x-2 @2xl:flex-nowrap">
-            <span className="wrap-anywhere text-[15px] font-semibold @2xl:truncate">{bot.name}</span>
+            <span className="wrap-anywhere text-sm font-semibold phone:text-[15px] @2xl:truncate">{bot.name}</span>
             {status ? <span className="shrink-0 text-xs text-muted-foreground">{status}</span>
               : <BotStatusLabel botId={bot.id} nodeId={machine?.nodeId} />}
           </span>

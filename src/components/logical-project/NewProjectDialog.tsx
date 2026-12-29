@@ -113,7 +113,7 @@ function NewProjectForm({ onClose, fromChat, machine }: { onClose: () => void; f
         <div className="space-y-1.5">
           <div className="flex items-baseline justify-between">
             <label htmlFor="new-project-instructions" className={FIELD_LABEL}><FormattedMessage id="project.form.instructions" defaultMessage="Instructions" /></label>
-            <span className="text-[11px] text-muted-foreground/70"><FormattedMessage id="common.optional" defaultMessage="Optional" /></span>
+            <span className="text-[11px] text-muted-foreground"><FormattedMessage id="common.optional" defaultMessage="Optional" /></span>
           </div>
           <Textarea id="new-project-instructions" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={3}
             className="min-h-20"

@@ -44,7 +44,7 @@ export function ChatWelcome({ icon, name, description, children }: {
     <div className="absolute inset-0 flex flex-col overflow-auto px-6 py-5" data-testid="coordinator-welcome">
       <div className="m-auto flex w-full max-w-md flex-col items-center text-center">
         {icon}
-        <h1 className="mt-4 line-clamp-2 max-w-full break-words text-2xl font-semibold tracking-tight">{name}</h1>
+        <h1 className="mt-4 line-clamp-2 max-w-full break-words text-xl font-semibold tracking-tight">{name}</h1>
         <p className="mt-2 line-clamp-3 max-w-full break-words text-sm leading-relaxed text-muted-foreground">{description}</p>
         {children && <div className="mt-5 flex flex-wrap justify-center gap-2">{children}</div>}
       </div>

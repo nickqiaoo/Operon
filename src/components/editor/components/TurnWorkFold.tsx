@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { CollapsibleContent } from '@/components/ui/collapsible';
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceTitle } from '@/components/ui/trace';
+import { cn } from '@/lib/utils';
 import { formatElapsed } from './turn-duration';
+import { PART_SPACING } from './part-spacing';
 
 /**
  * Concise mode: everything a finished reply did before its final text — thinking,
@@ -28,7 +30,7 @@ export function TurnWorkFold({ durationMs, children }: { durationMs?: number; ch
         </TraceTitle>
       </TraceCollapsibleTrigger>
       <CollapsibleContent className="min-w-0 overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] data-open:animate-accordion-down data-closed:animate-accordion-up">
-        <div className="mt-1 space-y-1 phone:space-y-3">{children}</div>
+        <div className={cn('mt-1', PART_SPACING)}>{children}</div>
       </CollapsibleContent>
     </TraceCollapsible>
   );

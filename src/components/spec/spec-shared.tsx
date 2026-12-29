@@ -12,6 +12,7 @@ import { formatDuration } from '@/lib/format'
 import type { SpecChatRef, SpecStage, SpecTicketBuild, SpecTicketState, SpecView } from '@shared/spec'
 import type { TaskListItem } from '@/types/task'
 import { isTaskRunning, RunningBars } from '@/components/task/TaskExecutionIndicator'
+import { STATUS_TONE, StatusBadge, type StatusTone } from '@/components/ui/status-badge'
 
 /** Every mounted view of a spec shares one query; an action on one (chat card, task page) refreshes the others. */
 export function notifySpecChanged(taskId: number): void {
@@ -47,34 +48,23 @@ export function stageLabel(intl: IntlShape, stage: SpecStage): string {
   }
 }
 
-const STAGE_TONE: Record<SpecStage, string> = {
-  grounding: 'bg-status-info/10 text-status-info',
-  designing: 'bg-status-info/10 text-status-info',
-  awaiting_answers: 'bg-status-warn/10 text-status-warn',
-  awaiting_design: 'bg-status-warn/10 text-status-warn',
-  building: 'bg-status-info/10 text-status-info',
-  reviewing: 'bg-status-info/10 text-status-info',
-  awaiting_signoff: 'bg-status-warn/10 text-status-warn',
-  integrating: 'bg-status-info/10 text-status-info',
-  done: 'bg-status-ok/10 text-status-ok',
-  stopped: 'bg-muted text-muted-foreground',
-  failed: 'bg-status-error/10 text-status-error',
+const STAGE_TONE: Record<SpecStage, StatusTone> = {
+  grounding: 'info',
+  designing: 'info',
+  awaiting_answers: 'warn',
+  awaiting_design: 'warn',
+  building: 'info',
+  reviewing: 'info',
+  awaiting_signoff: 'warn',
+  integrating: 'info',
+  done: 'ok',
+  stopped: 'neutral',
+  failed: 'error',
 }
 
 export function SpecStageBadge({ stage, running }: { stage: SpecStage; running?: boolean }) {
   const intl = useIntl()
-  const busy = !!running
-  return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide',
-        STAGE_TONE[stage],
-      )}
-    >
-      {busy && <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin" />}
-      {stageLabel(intl, stage)}
-    </span>
-  )
+  return <StatusBadge tone={STAGE_TONE[stage]} busy={running}>{stageLabel(intl, stage)}</StatusBadge>
 }
 
 /** Who plays which part, in one line: "claude-code, codex · judge grok". */
@@ -112,7 +102,7 @@ export function SpecAgentList({ spec, onOpenChat }: { spec: SpecView; onOpenChat
         aria-expanded={open}
         className="inline-flex max-w-full items-center gap-2 rounded-md py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
-        <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform', open && 'rotate-90')} />
+        <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform', open && 'rotate-90')} />
         <span className="shrink-0 font-medium tabular-nums">
           <FormattedMessage
             id="spec.agents.calls"
@@ -121,7 +111,7 @@ export function SpecAgentList({ spec, onOpenChat }: { spec: SpecView; onOpenChat
           />
         </span>
         <span aria-hidden className="h-3 w-px shrink-0 bg-border/60" />
-        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground/70">
+        <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
           <Clock className="h-3 w-3" aria-hidden />
           {formatDuration(spec.elapsedMs)}
         </span>
@@ -373,11 +363,11 @@ export function SpecCardBadge({ task, className, bare = false }: {
   const intl = useIntl()
   const shape = bare
     ? 'inline-flex min-w-0 items-center gap-1 bg-transparent text-[11px]'
-    : 'inline-flex items-center gap-1 whitespace-nowrap rounded px-1 text-[10px] font-medium'
+    : 'inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium leading-4'
   if (specCardBlocked(task)) {
     return (
-      <span className={cn('bg-status-error/10 text-status-error', shape, className)}>
-        <AlertCircle className={bare ? 'h-3 w-3 shrink-0' : 'h-2.5 w-2.5'} aria-hidden />
+      <span className={cn(STATUS_TONE.error, shape, className)}>
+        <AlertCircle className={'h-3 w-3 shrink-0'} aria-hidden />
         <FormattedMessage id="spec.card.blocked" defaultMessage="Blocked" />
       </span>
     )
@@ -386,7 +376,7 @@ export function SpecCardBadge({ task, className, bare = false }: {
   const progress =
     task.specStage === 'building' && task.specProgress ? ` ${task.specProgress.merged}/${task.specProgress.total}` : ''
   return (
-    <span className={cn(STAGE_TONE[task.specStage], shape, 'tabular-nums', className)}>
+    <span className={cn(STATUS_TONE[STAGE_TONE[task.specStage]], shape, 'tabular-nums', className)}>
       {isTaskRunning(task) && <RunningBars small />}
       {bare && !isTaskRunning(task) && task.specStage === 'failed' && <AlertCircle className="h-3 w-3 shrink-0" aria-hidden />}
       <span className={bare ? 'truncate' : undefined} title={bare ? stageLabel(intl, task.specStage) + progress : undefined}>{stageLabel(intl, task.specStage)}{progress}</span>

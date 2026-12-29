@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CanvasHttpAuth, CanvasHttpBodyType, CanvasHttpMethod, CanvasHttpNodeData } from "@/types/canvas-workflow"
-import { Field, NumberField, TextAreaField, TextField, VARIABLES_HINT, labelClass, selectTriggerClass } from "./fields"
+import { Field, NumberField, TextAreaField, TextField, useVariablesHint, labelClass, selectTriggerClass } from "./fields"
 import { KeyValueList } from "./KeyValueList"
 
 const METHODS: CanvasHttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"]
@@ -40,6 +41,8 @@ export function HttpPanel({
   nodeData: CanvasHttpNodeData
   onUpdate: (updates: Partial<CanvasHttpNodeData>) => void
 }) {
+  const intl = useIntl()
+  const variables = useVariablesHint()
   const auth: CanvasHttpAuth = nodeData.auth ?? { type: "none" }
   const method = nodeData.method ?? "GET"
   const bodyType = nodeData.bodyType ?? "none"
@@ -52,7 +55,7 @@ export function HttpPanel({
 
   return (
     <div className="space-y-4">
-      <Field label="Request" hint={VARIABLES_HINT}>
+      <Field label={intl.formatMessage({ id: "canvas.panel.request", defaultMessage: "Request" })} hint={variables}>
         <div className="flex items-center gap-1.5">
           <Select value={method} onValueChange={(v) => onUpdate({ method: v as CanvasHttpMethod })}>
             <SelectTrigger className={`${selectTriggerClass} w-[96px] shrink-0`}>
@@ -73,13 +76,13 @@ export function HttpPanel({
       </Field>
 
       <div className="space-y-1.5">
-        <label className={labelClass}>Auth</label>
+        <label className={labelClass}><FormattedMessage id="canvas.panel.auth" defaultMessage="Auth" /></label>
         <Select value={auth.type} onValueChange={(v) => setAuthType(v as CanvasHttpAuth["type"])}>
           <SelectTrigger className={selectTriggerClass}><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">None</SelectItem>
-            <SelectItem value="bearer">Bearer token</SelectItem>
-            <SelectItem value="basic">Basic</SelectItem>
+            <SelectItem value="none"><FormattedMessage id="bots.noGroups" defaultMessage="None" /></SelectItem>
+            <SelectItem value="bearer"><FormattedMessage id="canvas.panel.bearer" defaultMessage="Bearer token" /></SelectItem>
+            <SelectItem value="basic"><FormattedMessage id="canvas.panel.basic" defaultMessage="Basic" /></SelectItem>
           </SelectContent>
         </Select>
         {auth.type === "bearer" && (
@@ -104,13 +107,17 @@ export function HttpPanel({
             />
           </div>
         )}
-        <p className="text-[10px] text-muted-foreground/50">
-          Reference secrets as {"{{ env.NAME }}"} (Settings → Environment) so they never sit in the workflow.
+        <p className="text-[10px] text-muted-foreground">
+          <FormattedMessage
+            id="canvas.panel.secretsHint"
+            defaultMessage="Reference secrets as {example} (Settings → Environment) so they never sit in the workflow."
+            values={{ example: "{{ env.NAME }}" }}
+          />
         </p>
       </div>
 
       <div className="space-y-1.5">
-        <label className={labelClass}>Headers</label>
+        <label className={labelClass}><FormattedMessage id="canvas.panel.headers" defaultMessage="Headers" /></label>
         <KeyValueList
           entries={nodeData.headers ?? []}
           onChange={(headers) => onUpdate({ headers })}
@@ -123,7 +130,7 @@ export function HttpPanel({
 
       {method !== "GET" && (
         <div className="space-y-1.5">
-          <label className={labelClass}>Body</label>
+          <label className={labelClass}><FormattedMessage id="canvas.panel.body" defaultMessage="Body" /></label>
           <Select value={bodyType} onValueChange={(v) => onUpdate({ bodyType: v as CanvasHttpBodyType })}>
             <SelectTrigger className={selectTriggerClass}><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -140,22 +147,30 @@ export function HttpPanel({
             />
           )}
           {bodyType === "json" && (
-            <p className="text-[10px] text-muted-foreground/50">
-              Use {"{{ value | tojson }}"} to embed text safely; the rendered body is checked to be valid JSON before sending.
+            <p className="text-[10px] text-muted-foreground">
+              <FormattedMessage
+                id="canvas.panel.jsonBodyHint"
+                defaultMessage="Use {example} to embed text safely; the rendered body is checked to be valid JSON before sending."
+                values={{ example: "{{ value | tojson }}" }}
+              />
             </p>
           )}
         </div>
       )}
 
-      <Field label="Timeout (ms)" hint="Default 30000.">
+      <Field
+        label={intl.formatMessage({ id: "canvas.panel.timeout", defaultMessage: "Timeout (ms)" })}
+        hint={intl.formatMessage({ id: "canvas.panel.default30000", defaultMessage: "Default 30000." })}
+      >
         <NumberField value={nodeData.timeoutMs} onChange={(timeoutMs) => onUpdate({ timeoutMs })} placeholder="30000" />
       </Field>
       <div className="flex items-center justify-between rounded-lg border border-border/40 bg-muted/10 px-3 py-2.5">
         <div>
-          <div className="text-xs font-medium">Fail on non-2xx</div>
-          <div className="text-[10px] text-muted-foreground/60">Off: the response body is passed on regardless of status.</div>
+          <div className="text-xs font-medium"><FormattedMessage id="canvas.panel.failNon2xx" defaultMessage="Fail on non-2xx" /></div>
+          <div className="text-[10px] text-muted-foreground"><FormattedMessage id="canvas.panel.failNon2xxHint" defaultMessage="Off: the response body is passed on regardless of status." /></div>
         </div>
         <Switch
+          aria-label={intl.formatMessage({ id: "canvas.panel.failNon2xx", defaultMessage: "Fail on non-2xx" })}
           checked={nodeData.failOnNon2xx ?? true}
           onCheckedChange={(failOnNon2xx) => onUpdate({ failOnNon2xx })}
         />

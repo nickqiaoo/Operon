@@ -53,7 +53,7 @@ test('the sidebar toggle stays mounted and stationary throughout the animation',
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
     expect(await toggle.boundingBox()).toEqual(before)
     await expect(page.getByTestId('toggle-sidebar')).toHaveCount(1)
-    const title = await page.locator('.drag-region > span:visible').filter({ hasText: new RegExp(`^${name}$`) }).first().boundingBox()
+    const title = await page.locator('.drag-region > h1:visible').filter({ hasText: new RegExp(`^${name}$`) }).first().boundingBox()
     const button = await toggle.boundingBox()
     expect(title).not.toBeNull()
     expect(button).not.toBeNull()
@@ -303,7 +303,7 @@ test('Schedule lists its tasks in the page, and a task leads back to the list', 
     { id: 102, name: 'Paused schedule', enabled: false, taskType: 'chat', prompt: 'Sample', schedule: { type: 'daily', time: '10:00', days: [2] } },
   ] } }))
   await page.getByTestId('sidebar').getByRole('button', { name: 'Schedule', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Schedules', exact: true, level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Schedule', exact: true, level: 1 })).toBeVisible()
   const rows = page.locator('[data-testid^="schedule-row-"]')
   await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('Example schedule')
@@ -490,7 +490,7 @@ test('schedule suggestions open a fresh prefilled form', async ({ page }) => {
     await pending
     await route.fulfill({ status: 500, json: { error: 'test save failure' } })
   })
-  const create = dialog.getByRole('button', { name: 'Create Job' })
+  const create = dialog.getByRole('button', { name: 'Create schedule' })
   await create.click()
   await expect(create).toBeDisabled()
   release()

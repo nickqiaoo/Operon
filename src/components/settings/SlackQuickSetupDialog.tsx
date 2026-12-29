@@ -126,6 +126,7 @@ export function SlackQuickSetupDialog({
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent
+        aria-describedby={undefined}
         className="max-h-[85vh] max-w-lg overflow-hidden flex flex-col"
         showCloseButton={false}
       >
@@ -133,10 +134,10 @@ export function SlackQuickSetupDialog({
           <div>
             <DialogTitle className="flex items-center gap-2">
               <MessagingIcon source="slack" className="size-5" />
-              <FormattedMessage id="settings.slack.title" defaultMessage="Slack Quick Setup" />
+              <FormattedMessage id="settings.slack.title" defaultMessage="Slack quick setup" />
               <span className="max-w-36 truncate text-xs font-normal text-muted-foreground" title={agent.name}>· {agent.name}</span>
             </DialogTitle>
-            <p className="text-xs text-muted-foreground/70 mt-1">
+            <p className="text-xs text-muted-foreground mt-1">
               <FormattedMessage
                 id="settings.slack.subtitle"
                 defaultMessage="Operon generates the app manifest; you create the app in Slack and paste two tokens back."
@@ -198,7 +199,7 @@ export function SlackQuickSetupDialog({
           {step === "name" && (
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => void handleBuildManifest()} className="h-8 gap-1.5">
               {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              <FormattedMessage id="settings.slack.generateManifest" defaultMessage="Generate Manifest" />
+              <FormattedMessage id="settings.slack.generateManifest" defaultMessage="Generate manifest" />
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           )}
@@ -230,7 +231,7 @@ function Stepper({ step }: { step: Step }) {
   const order: Step[] = ["name", "manifest", "install"]
   const currentIdx = order.indexOf(step)
   return (
-    <div className="flex items-center gap-2 text-[11px] text-muted-foreground/70 px-1">
+    <div className="flex items-center gap-2 text-[11px] text-muted-foreground px-1">
       {items.map((item, idx) => {
         const isCurrent = item.key === step
         const isDone = idx < currentIdx
@@ -249,7 +250,7 @@ function Stepper({ step }: { step: Step }) {
               {idx + 1}
             </div>
             <span className={isCurrent ? "text-foreground font-medium" : ""}>{item.label}</span>
-            {idx < items.length - 1 && <span className="text-muted-foreground/40">›</span>}
+            {idx < items.length - 1 && <span className="text-muted-foreground/70">›</span>}
           </div>
         )
       })}
@@ -284,7 +285,7 @@ function NameStep({
       </div>
 
       <FieldLabel
-        label={intl.formatMessage({ id: "settings.slack.name.appName", defaultMessage: "App Name" })}
+        label={intl.formatMessage({ id: "settings.slack.name.appName", defaultMessage: "App name" })}
         hint={intl.formatMessage({ id: "settings.slack.name.appNameHint", defaultMessage: "Shown in Slack as the bot's display name. Max 35 chars." })}
       >
         <Input
@@ -425,7 +426,7 @@ function InstallStep({
           className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-tint/15 text-tint hover:bg-tint/20 transition-colors"
         >
           <ExternalLink className="h-3 w-3" />
-          <FormattedMessage id="settings.slack.install.openApps" defaultMessage="Open Your Apps" />
+          <FormattedMessage id="settings.slack.install.openApps" defaultMessage="Open your apps" />
         </button>
         <div className="mt-3">
           <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.botToken", defaultMessage: "Bot User OAuth Token" })}>
@@ -459,7 +460,7 @@ function InstallStep({
           />
         </p>
         <div className="mt-3">
-          <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.appToken", defaultMessage: "App-Level Token" })}>
+          <FieldLabel label={intl.formatMessage({ id: "settings.slack.install.appToken", defaultMessage: "App-level token" })}>
             <div className="relative">
               <Input
                 className="pr-10 font-mono"

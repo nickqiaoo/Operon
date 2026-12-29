@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useIntl } from "react-intl";
 
 /**
  * Attachment thumbnails, built on shadcn/ui Attachment
@@ -186,6 +187,7 @@ export const AttachmentPreview = ({
   fallbackIcon,
   className,
 }: AttachmentPreviewProps) => {
+  const intl = useIntl();
   const { data, mediaCategory } = useAttachmentContext();
   const [imageOpen, setImageOpen] = useState(false);
   const openInSet = useContext(ImageSetContext);
@@ -257,12 +259,15 @@ export const AttachmentPreview = ({
             }}
           >
             <button
-              aria-label={`Preview ${data.filename || "image"}`}
+              aria-label={intl.formatMessage(
+                { id: "editor.images.preview", defaultMessage: "Preview {name}" },
+                { name: data.filename || intl.formatMessage({ id: "channel.image.fallbackName", defaultMessage: "Image" }) },
+              )}
               className="size-full cursor-zoom-in"
               type="button"
             >
               <img
-                alt={data.filename || "Image"}
+                alt={data.filename || intl.formatMessage({ id: "channel.image.fallbackName", defaultMessage: "Image" })}
                 className="size-full object-cover"
                 height={96}
                 loading="lazy"

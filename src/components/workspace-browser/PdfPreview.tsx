@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Input } from "@/components/ui/input"
+import { FormattedMessage, useIntl } from "react-intl"
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -37,7 +38,7 @@ const PdfSheet = memo(function PdfSheet({ number, width, visible, onError }: {
   number: number; width: number; visible: boolean; onError: (failed: boolean) => void
 }) {
   const [ratio, setRatio] = useState(1 / Math.SQRT2)
-  return <div className="mb-2 bg-white shadow-sm" style={{ width, aspectRatio: ratio }}>
+  return <div className="mb-2 bg-white shadow-card" style={{ width, aspectRatio: ratio }}>
     {visible && <Page pageNumber={number} width={width} renderAnnotationLayer={false}
       onLoadSuccess={page => {
         const size = page.getViewport({ scale: 1 })
@@ -47,6 +48,7 @@ const PdfSheet = memo(function PdfSheet({ number, width, visible, onError }: {
 })
 
 export default function PdfPreview({ url, onError }: { url: string; onError: (failed: boolean) => void }) {
+  const intl = useIntl()
   const viewport = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [page, setPage] = useState(1)
@@ -166,32 +168,32 @@ export default function PdfPreview({ url, onError }: { url: string; onError: (fa
   return <div className="flex h-full min-h-0 flex-col">
     <div className="flex flex-wrap items-center justify-center gap-1 py-1 text-xs">
       <Popover open={contentsOpen} onOpenChange={setContentsOpen}>
-        <PopoverTrigger asChild><Button variant="ghost" size="sm" disabled={!pdf}>Contents</Button></PopoverTrigger>
-        <PopoverContent align="start" className="max-h-[min(60vh,28rem)] max-w-[90vw] overflow-auto p-2 text-sm" aria-label="Table of contents">
+        <PopoverTrigger asChild><Button variant="ghost" size="sm" disabled={!pdf}><FormattedMessage id="document.contents" defaultMessage="Contents" /></Button></PopoverTrigger>
+        <PopoverContent align="start" className="max-h-[min(60vh,28rem)] max-w-[90vw] overflow-auto p-2 text-sm" aria-label={intl.formatMessage({ id: "document.contents", defaultMessage: "Contents" })}>
           {outline?.length ? <ContentsList items={outline} navigate={openDestination} /> : null}
-          {(outlineError || !outline?.length) && <p className="p-2 text-muted-foreground">{outlineError || (outline ? "No table of contents" : "Loading contents…")}</p>}
+          {(outlineError || !outline?.length) && <p className="p-2 text-muted-foreground">{outlineError || (outline ? intl.formatMessage({ id: "document.noContents", defaultMessage: "No table of contents" }) : intl.formatMessage({ id: "document.loadingContents", defaultMessage: "Loading contents…" }))}</p>}
         </PopoverContent>
       </Popover>
-      <Button variant="ghost" size="icon-sm" aria-label="Previous" title="Previous page" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label={intl.formatMessage({ id: "document.previousPage", defaultMessage: "Previous page" })} title={intl.formatMessage({ id: "document.previousPage", defaultMessage: "Previous page" })} disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeft /></Button>
       <span>{page} / {count || "…"}</span>
-      <Button variant="ghost" size="icon-sm" aria-label="Next" title="Next page" disabled={page >= count} onClick={() => goToPage(page + 1)}><ChevronRight /></Button>
-      <NativeSelect aria-label="PDF zoom" className="h-8 text-xs" value={scale} onChange={event => setScale(Number(event.target.value))}>
-        <option value={1}>Fit width</option><option value={1.5}>150%</option><option value={2}>200%</option>
+      <Button variant="ghost" size="icon-sm" aria-label={intl.formatMessage({ id: "document.nextPage", defaultMessage: "Next page" })} title={intl.formatMessage({ id: "document.nextPage", defaultMessage: "Next page" })} disabled={page >= count} onClick={() => goToPage(page + 1)}><ChevronRight /></Button>
+      <NativeSelect aria-label={intl.formatMessage({ id: "document.pdfZoom", defaultMessage: "PDF zoom" })} className="h-8 text-xs" value={scale} onChange={event => setScale(Number(event.target.value))}>
+        <option value={1}>{intl.formatMessage({ id: "document.fitWidth", defaultMessage: "Fit width" })}</option><option value={1.5}>150%</option><option value={2}>200%</option>
       </NativeSelect>
       <Popover onOpenChange={open => { if (!open) { searchId.current++; setSearchStatus("") } }}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Find in PDF" title="Find in PDF" disabled={!pdf}
+          <Button variant="ghost" size="icon-sm" aria-label={intl.formatMessage({ id: "document.findInPdf", defaultMessage: "Find in PDF" })} title={intl.formatMessage({ id: "document.findInPdf", defaultMessage: "Find in PDF" })} disabled={!pdf}
             className="focus-visible:ring-1 focus-visible:ring-muted-foreground/50"><Search /></Button>
         </PopoverTrigger>
-        <PopoverContent align="end" aria-label="Find in PDF" className="max-w-[90vw] p-2 text-xs">
+        <PopoverContent align="end" aria-label={intl.formatMessage({ id: "document.findInPdf", defaultMessage: "Find in PDF" })} className="max-w-[90vw] p-2 text-xs">
           <form className="flex items-center gap-1" onSubmit={event => {
             event.preventDefault()
             void findPage()
           }}>
-            <Input aria-label="Find in PDF" type="search" placeholder="Find in PDF"
+            <Input aria-label={intl.formatMessage({ id: "document.findInPdf", defaultMessage: "Find in PDF" })} type="search" placeholder={intl.formatMessage({ id: "document.findInPdf", defaultMessage: "Find in PDF" })}
               className="h-8 flex-1 px-2.5"
               value={query} onChange={event => { searchId.current++; setQuery(event.target.value); setSearchStatus("") }} />
-            <Button type="submit" size="sm" variant="ghost" disabled={!query.trim()}>Find next</Button>
+            <Button type="submit" size="sm" variant="ghost" disabled={!query.trim()}><FormattedMessage id="document.findNext" defaultMessage="Find next" /></Button>
           </form>
           {searchStatus && <p className="px-2 pt-1 text-muted-foreground" role="status">{searchStatus}</p>}
         </PopoverContent>

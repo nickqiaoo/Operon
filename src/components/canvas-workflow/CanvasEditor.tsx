@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CREATABLE_NODE_TYPES, NODE_TYPES, metaForReactFlowType, type CreatableNodeType } from "./node-registry"
-import { useIntl } from "react-intl"
+import { FormattedMessage, useIntl } from "react-intl"
 import {
   Background,
   Controls,
@@ -152,6 +152,16 @@ function CanvasEditorInner({
   const dismissContextMenu = useCallback(() => {
     setContextMenu(null)
   }, [])
+  useEffect(() => {
+    if (!contextMenu) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      setContextMenu(null)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [contextMenu])
 
   // Context menu actions
   const handleCreateSession = useCallback(() => {
@@ -341,7 +351,7 @@ function CanvasEditorInner({
           <button
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
             onClick={() => onAutoLayout?.()}
-            title={intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto Layout" })}
+            title={intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto layout" })}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
             <span>{intl.formatMessage({ id: "canvas.toolbar.layout", defaultMessage: "Layout" })}</span>
@@ -350,7 +360,7 @@ function CanvasEditorInner({
           <button
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-row-hover rounded-md transition-colors"
             onClick={() => fitView({ padding: 0.2, duration: 300 })}
-            title={intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit View" })}
+            title={intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit view" })}
           >
             <Maximize className="h-3.5 w-3.5" />
             <span>{intl.formatMessage({ id: "canvas.toolbar.fit", defaultMessage: "Fit" })}</span>
@@ -361,6 +371,7 @@ function CanvasEditorInner({
       {/* Context menu */}
       {contextMenu && (
         <>
+          {/* design-ok X1: closes the menu on a click beside it; Escape does the same */}
           <div
             className="fixed inset-0 z-30"
             onClick={dismissContextMenu}
@@ -377,7 +388,7 @@ function CanvasEditorInner({
                     onClick={handleCreateSession}
                   >
                     <Link2 className="h-3.5 w-3.5 text-blue-500" />
-                    <span>{intl.formatMessage({ id: "canvas.context.continueSession", defaultMessage: "Continue Session" })}</span>
+                    <span>{intl.formatMessage({ id: "canvas.context.continueSession", defaultMessage: "Continue session" })}</span>
                   </button>
                 )}
                 <button
@@ -410,7 +421,7 @@ function CanvasEditorInner({
                       onClick={() => handleAddNodeAtPosition(type)}
                     >
                       <Icon className={cn("h-3.5 w-3.5", meta.iconClass)} />
-                      <span>Add {meta.title}</span>
+                      <span><FormattedMessage id="canvas.context.addNode" defaultMessage="Add {title}" values={{ title: meta.title }} /></span>
                     </button>
                   )
                 })}
@@ -420,14 +431,14 @@ function CanvasEditorInner({
                   onClick={handleAutoLayout}
                 >
                   <LayoutGrid className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto Layout" })}</span>
+                  <span>{intl.formatMessage({ id: "canvas.context.autoLayout", defaultMessage: "Auto layout" })}</span>
                 </button>
                 <button
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-row-hover transition-colors text-left"
                   onClick={handleFitView}
                 >
                   <Maximize className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit View" })}</span>
+                  <span>{intl.formatMessage({ id: "canvas.context.fitView", defaultMessage: "Fit view" })}</span>
                 </button>
               </>
             )}

@@ -4,6 +4,8 @@ import { FormattedMessage, useIntl } from "react-intl"
 import { Button } from "@/components/ui/button"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useState } from "react"
+import { toast } from "sonner"
+import { confirmDialog } from "@/lib/confirm-dialog"
 
 interface RepoDetailProps {
     projectId: number
@@ -18,12 +20,17 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
     const removeProject = useProjectStore((s) => s.removeProject)
     const removeWorkspace = useProjectStore((s) => s.removeWorkspace)
     const project = projects.find(p => p.id === projectId)
-    const [confirmDeleteProject, setConfirmDeleteProject] = useState(false)
     const [deletingWorkspaceId, setDeletingWorkspaceId] = useState<number | null>(null)
 
-    if (!project) return <div><FormattedMessage id="settings.repo.notFound" defaultMessage="Project not found" /></div>
+    if (!project) return <div><FormattedMessage id="settings.repo.notFound" defaultMessage="Repository not found" /></div>
 
     const handleDeleteProject = async () => {
+        if (!(await confirmDialog({
+            title: intl.formatMessage({ id: "settings.repo.removeTitle", defaultMessage: "Remove “{name}” from Operon?" }, { name: project.name }),
+            description: intl.formatMessage({ id: "settings.repo.removeHint", defaultMessage: "The files on disk stay where they are." }),
+            confirmLabel: intl.formatMessage({ id: "settings.repo.removeRepo", defaultMessage: "Remove repository" }),
+            destructive: true,
+        }))) return
         if (nodeId) {
             await api.projectDelete(project.id)
             await useProjectStore.getState().loadRemoteProjects(nodeId)
@@ -32,8 +39,12 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
     }
 
     const handleDeleteWorkspace = async (workspaceId: number, worktreePath: string) => {
-        if (!window.confirm(intl.formatMessage({ id: "settings.repo.deleteWorkspaceConfirm", defaultMessage: "Delete this workspace? This will remove the worktree from disk." }))) return
-        if (!window.confirm(intl.formatMessage({ id: "settings.repo.forceDeleteWorkspaceConfirm", defaultMessage: "Force delete this workspace?\n\nThis will discard modified and untracked files in:\n{path}" }, { path: worktreePath }))) return
+        if (!(await confirmDialog({
+            title: intl.formatMessage({ id: "settings.repo.deleteWorkspaceAsk", defaultMessage: "Delete this workspace?" }),
+            description: intl.formatMessage({ id: "settings.repo.deleteWorkspaceHint", defaultMessage: "This removes the worktree from disk, with every modified and untracked file in it:\n{path}" }, { path: worktreePath }),
+            confirmLabel: intl.formatMessage({ id: "settings.repo.deleteWorkspaceTitle", defaultMessage: "Delete workspace" }),
+            destructive: true,
+        }))) return
 
         setDeletingWorkspaceId(workspaceId)
         try {
@@ -45,7 +56,7 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
         } catch (error) {
             console.error("Failed to remove worktree:", error)
             const message = error instanceof Error ? error.message : intl.formatMessage({ id: "common.unknownError", defaultMessage: "Unknown error" })
-            alert(intl.formatMessage({ id: "settings.repo.deleteWorkspaceFailed", defaultMessage: "Failed to delete workspace:\n{message}" }, { message }))
+            toast.error(intl.formatMessage({ id: "settings.repo.deleteWorkspaceError", defaultMessage: "Could not delete the workspace" }), { description: message })
         } finally {
             setDeletingWorkspaceId(null)
         }
@@ -102,7 +113,7 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
 
             {/* Workspaces Management */}
             <div>
-                <h2 className="text-lg font-semibold mb-2"><FormattedMessage id="settings.repo.workspaces" defaultMessage="Workspaces" /></h2>
+                <h2 className="mb-2 text-sm font-semibold"><FormattedMessage id="settings.repo.workspaces" defaultMessage="Workspaces" /></h2>
                 <div className="text-sm text-muted-foreground mb-6"><FormattedMessage id="settings.repo.workspacesDesc" defaultMessage="Manage your active workspaces." /></div>
 
                 <div className="space-y-2">
@@ -139,34 +150,15 @@ export function RepoDetail({ projectId, onBack }: RepoDetailProps) {
 
             {/* Remove Repository */}
             <div>
-                {!confirmDeleteProject ? (
-                    <Button
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => setConfirmDeleteProject(true)}
-                    >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        <FormattedMessage id="settings.repo.removeRepo" defaultMessage="Remove repository" />
-                    </Button>
-                ) : (
-                    <div className="flex items-center gap-2 animate-in fade-in slide-in-from-left-2 duration-200">
-                        <div className="text-sm text-destructive font-medium mr-2"><FormattedMessage id="settings.repo.areYouSure" defaultMessage="Are you sure?" /></div>
-                        <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => void handleDeleteProject()}
-                        >
-                            <FormattedMessage id="settings.repo.yesRemove" defaultMessage="Yes, remove" />
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setConfirmDeleteProject(false)}
-                        >
-                            <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
-                        </Button>
-                    </div>
-                )}
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-status-error hover:bg-status-error/10 hover:text-status-error"
+                    onClick={() => void handleDeleteProject()}
+                >
+                    <Trash2 className="size-3.5" />
+                    <FormattedMessage id="settings.repo.removeRepo" defaultMessage="Remove repository" />
+                </Button>
             </div>
         </div>
     )

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { IntlProvider } from 'react-intl';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dialog } from '@/components/ui/dialog';
 import { ImageViewer } from './image-viewer';
@@ -37,7 +38,11 @@ let open = true;
 function Harness() {
   const [isOpen, setOpen] = useState(true);
   open = isOpen;
-  return <Dialog open={isOpen} onOpenChange={setOpen}>{isOpen && <ImageViewer src="blob:shot" filename="shot.png" />}</Dialog>;
+  return (
+    <IntlProvider locale="en">
+      <Dialog open={isOpen} onOpenChange={setOpen}>{isOpen && <ImageViewer src="blob:shot" filename="shot.png" />}</Dialog>
+    </IntlProvider>
+  );
 }
 
 const canvas = () => document.querySelector<HTMLElement>('[aria-label="Image canvas"]')!;
@@ -152,18 +157,20 @@ function SetHarness() {
   const [index, setIndex] = useState(1);
   const count = 3;
   return (
-    <Dialog open>
-      <ImageViewer
-        src={`blob:shot-${index}`}
-        filename="shot.png"
-        nav={{
-          index,
-          count,
-          onPrev: index > 0 ? () => setIndex(index - 1) : undefined,
-          onNext: index < count - 1 ? () => setIndex(index + 1) : undefined,
-        }}
-      />
-    </Dialog>
+    <IntlProvider locale="en">
+      <Dialog open>
+        <ImageViewer
+          src={`blob:shot-${index}`}
+          filename="shot.png"
+          nav={{
+            index,
+            count,
+            onPrev: index > 0 ? () => setIndex(index - 1) : undefined,
+            onNext: index < count - 1 ? () => setIndex(index + 1) : undefined,
+          }}
+        />
+      </Dialog>
+    </IntlProvider>
   );
 }
 

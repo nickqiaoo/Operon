@@ -49,7 +49,7 @@ export function DiffPreviewSettings() {
 
     return (
         <SettingsSection
-            title={<FormattedMessage id="settings.diffPreview.worker" defaultMessage="Diff Worker" />}
+            title={<FormattedMessage id="settings.diffPreview.worker" defaultMessage="Diff worker" />}
             description={
                 <FormattedMessage
                         id="settings.diffPreview.desc"
@@ -86,7 +86,7 @@ export function DiffPreviewSettings() {
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <label className={FIELD_LABEL}><FormattedMessage id="settings.diffPreview.apiKey" defaultMessage="Worker API Key" /></label>
+                        <label className={FIELD_LABEL}><FormattedMessage id="settings.diffPreview.apiKey" defaultMessage="Worker API key" /></label>
                         <div className="relative">
                             <Input
                                 type={showKey ? "text" : "password"}
@@ -107,10 +107,9 @@ export function DiffPreviewSettings() {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-row-reverse items-center gap-3">
                         <Button size="sm" variant="secondary" onClick={handleSave} disabled={saving} className="h-8 gap-1.5">
-                            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                            <Save className="h-3.5 w-3.5" />
+                            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                             <FormattedMessage id="common.save" defaultMessage="Save" />
                         </Button>
                         {savedOk && <span className="flex items-center gap-1 text-xs text-status-ok"><Check className="h-3.5 w-3.5" /> <FormattedMessage id="common.saved" defaultMessage="Saved" /></span>}

@@ -9,6 +9,8 @@ import { apiOn, onNode } from '@/lib/chat-api-context'
 import { attentionOf, channelUnreadKey, hasUnread, toUnreadMap, useChannelUnreadMap } from '@/lib/channel-queries'
 import { machineStorageKey } from '@/lib/machine-storage'
 import { trackEvent } from '@/lib/analytics'
+import { ContextMenu } from '@/components/ui/context-menu'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { remoteChannelsKey, useChannelStore } from '@/stores/channel-store'
 import { useCoordinatorUiStore } from '@/stores/coordinator-ui-store'
@@ -91,11 +93,16 @@ export function SidebarChannelsGroup({ onNavigate }: { onNavigate: () => void })
             ? projectsOn({ projects, remoteProjects }, nodeId).find(p => p.id === channel.projectId)?.name : undefined
           const source = [machines.length > 1 && label, repo].filter(Boolean).join(' · ')
           const number = pending || (fresh ? count : 0)
-          return <div key={key} className={cn('group/channel relative rounded-lg', active ? 'bg-row-selected' : 'hover:bg-row-hover')}>
+          return <ContextMenu key={key} menu={
+            <DropdownMenuItem onSelect={() => togglePin(key)}>
+              {pinned ? <PinOff /> : <Pin />}
+              {pinLabel}
+            </DropdownMenuItem>
+          }><div className={cn('group/channel relative rounded-lg', active ? 'bg-row-selected' : 'hover:bg-row-hover')}>
             <button type="button" onClick={() => open(nodeId, channel.id)} aria-current={active ? 'page' : undefined}
               data-sidebar-activity={pending || fresh ? "" : undefined}
               title={[channel.name, source].filter(Boolean).join(' · ')}
-              className={cn('flex h-8 w-full min-w-0 items-center gap-2 rounded-lg pl-2 pr-8 [@media(hover:none)]:pr-14 text-left text-sm [@media(pointer:coarse)]:h-10',
+              className={cn('flex h-8 w-full min-w-0 items-center gap-2.5 rounded-lg pl-2 pr-8 [@media(hover:none)]:pr-14 text-left text-sm [@media(pointer:coarse)]:h-10',
                 active || fresh || pending ? 'font-semibold text-foreground' : 'text-foreground/80')}>
               <Hash className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <span className="min-w-0 truncate">{channel.name}</span>
@@ -111,7 +118,7 @@ export function SidebarChannelsGroup({ onNavigate }: { onNavigate: () => void })
               className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 hover:bg-accent-hover focus-visible:opacity-100 group-hover/channel:opacity-100 [@media(hover:none)]:opacity-100">
               {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
             </button>
-          </div>
+          </div></ContextMenu>
         })}
         {visible.length < rows.length && <ViewAllRow onClick={directory} testId="sidebar-channels-view-all" />}
       </div>}

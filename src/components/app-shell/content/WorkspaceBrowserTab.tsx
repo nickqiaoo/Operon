@@ -32,7 +32,7 @@ import {
   TOOLBAR_ICON_BUTTON,
   TOOLBAR_ICON_BUTTON_ON,
 } from "@/components/ui/toolbar-styles"
-import { PANEL_TAB_CLOSE_CLASS, panelTabClass } from "../tabs/TabBarItem"
+import { PANEL_TAB_BUTTON_CLASS, PANEL_TAB_CLOSE_CLASS, panelTabClass } from "../tabs/tab-styles"
 import type { PanelId } from "../tabs/types"
 
 interface WorkspaceBrowserTabProps {
@@ -222,9 +222,9 @@ export function WorkspaceBrowserTab({
     <button
       type="button"
       onClick={() => toggleWorkspaceTree(tabId)}
-      aria-label={isTreeVisible ? "Hide file tree" : "Show file tree"}
+      aria-label={isTreeVisible ? intl.formatMessage({ id: "review.hideFileTree", defaultMessage: "Hide file tree" }) : intl.formatMessage({ id: "review.showFileTree", defaultMessage: "Show file tree" })}
       aria-pressed={isTreeVisible}
-      title={isTreeVisible ? "Hide file tree" : "Show file tree"}
+      title={isTreeVisible ? intl.formatMessage({ id: "review.hideFileTree", defaultMessage: "Hide file tree" }) : intl.formatMessage({ id: "review.showFileTree", defaultMessage: "Show file tree" })}
       // Match Codex: same `Folders` glyph in both states; the button is filled
       // while the pane is open and ghost (hover-only) while closed.
       className={cn(TOOLBAR_ICON_BUTTON, isTreeVisible && TOOLBAR_ICON_BUTTON_ON)}
@@ -426,25 +426,23 @@ function PreviewFileStrip({
                 onClose(path)
               }
             }}
-            className={panelTabClass(isSelected)}
-            onClick={() => onSelect(path)}
+            className={cn(panelTabClass(isSelected), "relative")}
           >
-            <FileAppIcon name={name} className="h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 truncate">{name}</span>
-            {parent != null && (
-              <span className="shrink-0 truncate text-muted-foreground/70">{parent}</span>
-            )}
+            <button type="button" aria-pressed={isSelected} onClick={() => onSelect(path)} className={PANEL_TAB_BUTTON_CLASS}>
+              <FileAppIcon name={name} className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 truncate">{name}</span>
+              {parent != null && (
+                <span className="shrink-0 truncate text-muted-foreground">{parent}</span>
+              )}
+            </button>
             <button
               type="button"
               aria-label={intl.formatMessage(
                 { id: "workspaceBrowser.closeFile", defaultMessage: "Close {name}" },
                 { name }
               )}
-              onClick={(e) => {
-                e.stopPropagation()
-                onClose(path)
-              }}
-              className={PANEL_TAB_CLOSE_CLASS}
+              onClick={() => onClose(path)}
+              className={cn(PANEL_TAB_CLOSE_CLASS, "relative z-10")}
             >
               <X className="h-3.5 w-3.5" />
             </button>

@@ -65,6 +65,7 @@ export const ModelSelectorContent = ({
   ...props
 }: ModelSelectorContentProps) => (
   <DialogContent
+    aria-describedby={undefined}
     className={cn(
       "p-0",
       className

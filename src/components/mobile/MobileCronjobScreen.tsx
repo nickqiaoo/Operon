@@ -9,6 +9,7 @@ import { useProjectStore } from "@/stores/project-store"
 import { CronjobListItem } from "@/components/cronjob/CronjobListItem"
 import { CronjobEditorDialog } from "@/components/cronjob/CronjobEditorDialog"
 import { CronjobHistoryPanel } from "@/components/cronjob/CronjobHistoryPanel"
+import { confirmDialog } from "@/lib/confirm-dialog"
 import { MobilePageHeader } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
 
@@ -66,7 +67,12 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   }
 
   const handleDelete = async (job: CronjobTask) => {
-    if (!window.confirm(intl.formatMessage({ id: "mobile.cron.deleteConfirm", defaultMessage: 'Delete schedule "{name}"?' }, { name: job.name }))) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: "schedule.deleteTitle", defaultMessage: "Delete “{name}”?" }, { name: job.name }),
+      description: intl.formatMessage({ id: "schedule.deleteHint", defaultMessage: "It stops running. Conversations from past runs are kept." }),
+      confirmLabel: intl.formatMessage({ id: "schedule.delete", defaultMessage: "Delete schedule" }),
+      destructive: true,
+    }))) return
     await remove(job.id)
   }
 
@@ -98,16 +104,16 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {loading ? (
-          <p className="p-6 text-center text-base text-muted-foreground/70">
+          <p className="p-6 text-center text-base text-muted-foreground">
             <FormattedMessage id="mobile.cron.loading" defaultMessage="Loading schedules…" />
           </p>
         ) : sorted.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-            <CalendarClock className="size-7 text-muted-foreground/50" />
+            <CalendarClock className="size-7 text-muted-foreground/70" />
             <p className="text-base font-medium text-foreground/85">
               <FormattedMessage id="mobile.cron.emptyTitle" defaultMessage="No schedules yet" />
             </p>
-            <p className="text-[13px] text-muted-foreground/70">
+            <p className="text-[13px] text-muted-foreground">
               <FormattedMessage
                 id="mobile.cron.emptyDesc"
                 defaultMessage="Create a scheduled task to run agents automatically."

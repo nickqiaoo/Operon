@@ -40,7 +40,7 @@ export function CodexTogglesSettings() {
     >
       {isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+          <Loader2 className="h-4 w-4 animate-spin" /> <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </div>
       ) : error || !data ? (
         <div className="flex items-center gap-2 text-xs text-destructive">

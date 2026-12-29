@@ -183,7 +183,7 @@ export function ThemeColorsSection() {
 }
 
 function ThemeSwatch({ color }: { color: string }) {
-    return <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white" style={{ backgroundColor: color }}>Aa</span>
+    return <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded text-[10px] font-bold text-white" style={{ backgroundColor: color }}>Aa</span>
 }
 
 /** A swatch that opens the system color picker, inside a field that takes the hex. */

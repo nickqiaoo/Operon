@@ -10,6 +10,7 @@ import { ProviderLabel } from "@/components/icons/ProviderLabel"
 import { cn } from "@/lib/utils"
 import type { CanvasAINodeData } from "@/types/canvas-workflow"
 import { NodeStatusBadge } from "../NodeStatusBadge"
+import { FormattedMessage, useIntl } from "react-intl"
 
 export type AINodeData = {
   name: string
@@ -20,6 +21,7 @@ export type AINodeData = {
 }
 
 export function AINodeComponent({ data, id, selected }: NodeProps) {
+  const intl = useIntl()
   const { name, nodeData, status, runId, onOpenChat } = data as unknown as AINodeData
 
   const chatId = runId ? `canvas:${runId}:${id}` : null
@@ -40,7 +42,7 @@ export function AINodeComponent({ data, id, selected }: NodeProps) {
               e.stopPropagation()
               onOpenChat(chatId, `Workflow: ${name}`, nodeData?.providerId || '')
             }}
-            title="Open in Chat"
+            title={intl.formatMessage({ id: "canvas.node.openInChat", defaultMessage: "Open in chat" })}
           >
             <MessageSquare className="h-3 w-3 text-muted-foreground" />
           </button>
@@ -49,13 +51,13 @@ export function AINodeComponent({ data, id, selected }: NodeProps) {
       </NodeHeader>
       <NodeContent>
         <div className="text-xs text-muted-foreground">
-          {nodeData?.providerId ? <ProviderLabel id={nodeData.providerId} className="font-medium" /> : <span className="font-medium">No provider</span>}
+          {nodeData?.providerId ? <ProviderLabel id={nodeData.providerId} className="font-medium" /> : <span className="font-medium"><FormattedMessage id="canvas.node.noProvider" defaultMessage="No provider" /></span>}
           {nodeData?.modelId && (
-            <span className="text-muted-foreground/60"> / {nodeData.modelId}</span>
+            <span className="text-muted-foreground"> / {nodeData.modelId}</span>
           )}
         </div>
         {nodeData?.userPrompt && (
-          <div className="text-xs text-muted-foreground/70 mt-1 line-clamp-2">
+          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
             {nodeData.userPrompt.slice(0, 80)}
           </div>
         )}

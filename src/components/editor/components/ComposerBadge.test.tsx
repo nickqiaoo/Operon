@@ -24,7 +24,7 @@ it.each(['goal', 'plan'])('dismisses %s before the context ring without changing
     const { textInput, attachments } = usePromptInputController()
     return <ChatInputArea
       input={textInput.value} setInput={textInput.setInput} attachments={attachments} onSubmit={submit}
-      status="ready" onStop={vi.fn()} isGenerating={false} selectorOpen={false} setSelectorOpen={vi.fn()}
+      status="ready" onStop={vi.fn()} isGenerating={false}
       model={model.id} selectedModel={model} availableModels={[model]} setModel={vi.fn()}
       contextWindow={{ fraction: 0.25, percent: '25%', used: '25K / 100K', remaining: '75K' }}
       modeOptions={[{ value: 'approveForMe', label: 'Approve for Me' }]} currentMode="approveForMe" setMode={setMode}

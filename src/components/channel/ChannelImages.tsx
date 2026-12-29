@@ -60,7 +60,7 @@ function ChannelImage({ attachment, single }: { attachment: ChannelAttachment; s
 
   if (!src) {
     return (
-      <div className={cn(frame, 'flex size-24 items-center justify-center text-muted-foreground/60')}>
+      <div className={cn(frame, 'flex size-24 items-center justify-center text-muted-foreground/70')}>
         <ImageIcon className="size-5" />
       </div>
     )

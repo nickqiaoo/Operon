@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { IF_ELSE_HANDLE, type CanvasIfCase, type CanvasIfNodeData } from "@/types/canvas-workflow"
 import { NODE_TYPES } from "../node-registry"
 import { NodeStatusBadge } from "../NodeStatusBadge"
+import { FormattedMessage } from "react-intl"
 
 const OPERATOR_TEXT: Record<string, string> = {
   is_true: "is true", is_false: "is false", is_empty: "is empty", not_empty: "not empty",
@@ -43,16 +44,16 @@ export function IfNodeComponent({ data, selected }: NodeProps) {
       <NodeContent className="p-0 py-1">
         {cases.map((c) => (
           <div key={c.id} className="relative flex items-center gap-2 px-3 py-1">
-            <span className="w-10 shrink-0 text-[10px] font-mono text-muted-foreground/70">{c.id}</span>
+            <span className="w-10 shrink-0 text-[10px] font-mono text-muted-foreground">{c.id}</span>
             <span className="flex-1 truncate text-[11px] font-mono text-muted-foreground">
-              {summarizeCase(c) || <span className="italic text-muted-foreground/50">empty</span>}
+              {summarizeCase(c) || <span className="italic text-muted-foreground"><FormattedMessage id="canvas.node.empty" defaultMessage="empty" /></span>}
             </span>
             <Handle type="source" position={Position.Right} id={c.id} />
           </div>
         ))}
         <div className="relative flex items-center gap-2 px-3 py-1">
-          <span className="w-10 shrink-0 text-[10px] font-mono text-muted-foreground/70">else</span>
-          <span className="flex-1 text-[11px] text-muted-foreground/50">no case matched</span>
+          <span className="w-10 shrink-0 text-[10px] font-mono text-muted-foreground"><FormattedMessage id="canvas.node.else" defaultMessage="else" /></span>
+          <span className="flex-1 text-[11px] text-muted-foreground"><FormattedMessage id="canvas.node.noCaseMatched" defaultMessage="no case matched" /></span>
           <Handle type="source" position={Position.Right} id={IF_ELSE_HANDLE} />
         </div>
       </NodeContent>

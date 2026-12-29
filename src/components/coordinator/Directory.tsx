@@ -8,6 +8,7 @@ import { MobileHeader, MobileHeaderContext, useMobileContentOffset } from "@/com
 import { useContext, useState, type ComponentPropsWithRef, type ReactNode } from "react"
 import { useIntl } from "react-intl"
 import { Laptop, Loader2, MoreHorizontal, Plus } from "lucide-react"
+import { TitlebarTitle } from "@/components/app-shell/TitlebarCrumbs"
 import { TitlebarRow } from "@/components/app-shell/TitlebarRow"
 import { useOtherMachines, useThisMachine, useThisMachineLabel } from "@/components/project/RemoteMachineTrees"
 import { nodeKeyOf } from "@/lib/chat-ref"
@@ -85,9 +86,14 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
           id: kind + "-new", label: newLabel, icon: <Plus className="size-5" />, symbol: "plus", onClick: onCreate,
         }]}
       /> : <header className="flex h-16 shrink-0 items-center px-5">
+        {/* design-ok T2: the phone's large title */}
         <h1 className="text-[28px] font-semibold tracking-tight">{title}</h1>
       </header>)}
-      {!mobile && <TitlebarRow className="drag-region flex h-10 shrink-0 items-center text-xs text-muted-foreground">{title}</TitlebarRow>}
+      {!mobile && <TitlebarRow className="drag-region flex h-10 shrink-0 items-center gap-2 text-xs text-muted-foreground">
+        <TitlebarTitle>{title}</TitlebarTitle>
+        {count > 0 && <span className="tabular-nums">{count}</span>}
+        {loading && count > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-3.5 animate-spin" />}
+      </TitlebarRow>}
       <div
         className={cn("@container flex min-h-0 flex-1 flex-col overflow-auto px-5 sm:px-8", !mobile && "scroll-fade-y")}
         style={mobile ? { paddingTop: native ? `calc(${offset} + 0.5rem)` : undefined, paddingBottom: shell?.tabBarOverlay } : undefined}
@@ -106,12 +112,7 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
         ) : (
           <div className={mobile ? "pb-2" : "mx-auto w-full max-w-4xl py-8"}>
             {!native && <header className="mb-4 flex flex-wrap items-center gap-3">
-              {!mobile && <h1 className="flex flex-1 items-center gap-2.5 text-2xl font-semibold tracking-tight">
-                {title}
-                {loading && count > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: "common.loading", defaultMessage: "Loading…" })} className="size-4 animate-spin text-muted-foreground" />}
-                {(!loading || count > 0) && <span className="rounded-lg bg-muted/65 px-2 py-0.5 text-sm font-medium tabular-nums text-muted-foreground">{count}</span>}
-              </h1>}
-              <SearchInput className={mobile ? "h-10 min-w-28 flex-1 sm:h-8" : "order-last w-full @2xl:order-none @2xl:w-52"}
+              <SearchInput className={mobile ? "h-10 min-w-28 flex-1 sm:h-8" : "mr-auto w-64"}
                 value={query} onChange={e => onSearch(e.target.value)}
                 onKeyDown={e => { if (e.key === "Escape" && query) { e.preventDefault(); onSearch("") } }}
                 aria-label={searchLabel} placeholder={searchLabel} />

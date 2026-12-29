@@ -32,6 +32,7 @@ import { nodeKeyOf } from "@/lib/chat-ref"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
 import { useIsMobileShell } from "@/hooks/useIsMobile"
 import { cn } from "@/lib/utils"
+import { confirmDialog } from "@/lib/confirm-dialog"
 import { useRef, useState, useMemo, type ComponentType, type ReactNode } from "react"
 
 interface SettingsPageProps {
@@ -88,7 +89,7 @@ export function useSettingsTabGroups() {
                 // Who may reach this machine, and how. The web client is already remote and cannot change it.
                 ...(__APP_TARGET__ === 'web' ? [] : [{ id: "saas", label: <FormattedMessage id="settings.tab.saas" defaultMessage="Remote" />, icon: Cloud }]),
                 // Then model access: nothing else works until a provider is set up.
-                { id: "providers", label: <FormattedMessage id="settings.tab.providers" defaultMessage="AI Providers" />, icon: Cpu },
+                { id: "providers", label: <FormattedMessage id="settings.tab.providers" defaultMessage="AI providers" />, icon: Cpu },
                 ...(__APP_TARGET__ === 'web' ? [] : [{ id: "voice", label: <FormattedMessage id="voice.title" defaultMessage="Voice chat" />, icon: AudioLines }]),
                 ...(phone ? [AGENTS_TAB] : []),
             ],
@@ -118,7 +119,7 @@ export function useSettingsTabGroups() {
             tabs: [
                 { id: "github", label: <FormattedMessage id="settings.tab.github" defaultMessage="GitHub" />, icon: Github },
                 { id: "linear", label: <FormattedMessage id="settings.tab.linear" defaultMessage="Linear" />, icon: LinearIcon },
-                { id: "bot", label: <FormattedMessage id="settings.diffPreview.title" defaultMessage="Diff Preview" />, icon: FileDiff },
+                { id: "bot", label: <FormattedMessage id="settings.diffPreview.title" defaultMessage="Diff preview" />, icon: FileDiff },
             ],
         },
         {
@@ -146,10 +147,13 @@ export function useSettingsSelection(initial: SettingsTab) {
             if (id !== tab) dirty.current = false
             setTab(id)
         },
-        changeMachine: (key: string) => {
+        changeMachine: async (key: string) => {
             if (key === target.value) return
-            if (dirty.current && !window.confirm(intl.formatMessage({
-                id: "settings.machine.discard", defaultMessage: "Switch machines? Any unsaved edits on this page will be discarded.",
+            if (dirty.current && !(await confirmDialog({
+                title: intl.formatMessage({ id: "settings.machine.discardTitle", defaultMessage: "Switch machines?" }),
+                description: intl.formatMessage({ id: "settings.machine.discardHint", defaultMessage: "Unsaved edits on this page will be lost." }),
+                confirmLabel: intl.formatMessage({ id: "settings.machine.discardConfirm", defaultMessage: "Discard and switch" }),
+                destructive: true,
             }))) return
             dirty.current = false
             if (tab.startsWith("repo:")) setTab("providers")
@@ -284,7 +288,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
             {/* Main Content — full screen on phones (detail view), flex-1 at md+ */}
             <div
                 className={cn(
-                    "overflow-auto bg-background code-scrollbar md:block md:flex-1 md:scroll-fade-y",
+                    "overflow-auto bg-background code-scrollbar [scrollbar-gutter:stable] md:block md:flex-1 md:scroll-fade-y",
                     mobileDetail && !previewList ? "block flex-1" : "hidden"
                 )}
             >
@@ -309,7 +313,7 @@ export function SettingsPage({ onBack, initialTab }: SettingsPageProps) {
                     "mx-auto py-6 px-6 lg:px-10",
                     activeTab === "agents" || activeTab === "providers" ? "max-w-5xl" : "max-w-4xl",
                 )}>
-                    <h1 className="text-3xl font-semibold mb-8">
+                    <h1 className="mb-6 text-xl font-semibold">
                         {activeProject ? activeProject.name : tabs.find(t => t.id === activeTab)?.label}
                     </h1>
 

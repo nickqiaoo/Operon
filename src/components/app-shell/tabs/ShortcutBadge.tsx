@@ -4,20 +4,14 @@ import { useShortcutsStore } from "@/stores/shortcuts-store"
 import { cn } from "@/lib/utils"
 import type { TabType } from "./types"
 
-interface ShortcutBadgeProps {
-  tabType: TabType
-  className?: string
-}
-
 const NO_KEYS: string[] = []
 
 /**
- * The key hint next to a new-tab entry. Reads the live binding rather than a
- * hard-coded string, so a shortcut rebound in Settings prints its new keys
- * here. Renders nothing for an entry with no command, or one left unbound.
+ * A command's key hint. Reads the live binding rather than a hard-coded string,
+ * so a shortcut rebound in Settings prints its new keys here. Renders nothing
+ * for a command left unbound.
  */
-export function ShortcutBadge({ tabType, className }: ShortcutBadgeProps) {
-  const commandId = commandIdForTabType(tabType)
+export function CommandKeys({ commandId, className }: { commandId: string | undefined; className?: string }) {
   // Both branches return references the store already holds, so this selector
   // is identity-stable between unrelated store updates.
   const bindings = useShortcutsStore((s) =>
@@ -37,4 +31,9 @@ export function ShortcutBadge({ tabType, className }: ShortcutBadgeProps) {
       {formatAccelerator(first)}
     </kbd>
   )
+}
+
+/** The key hint next to a new-tab entry; nothing for an entry with no command. */
+export function ShortcutBadge({ tabType, className }: { tabType: TabType; className?: string }) {
+  return <CommandKeys commandId={commandIdForTabType(tabType)} className={className} />
 }

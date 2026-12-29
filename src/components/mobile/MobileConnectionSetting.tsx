@@ -81,7 +81,7 @@ export function MobileConnectionSetting({ nodeId }: { nodeId: string }) {
         ) : (
           <p><FormattedMessage id="mobile.more.connection.brokerRoute" defaultMessage="Connected via Broker" /></p>
         )}
-        {status?.address && (status.route === "lan" || status.route === "direct") && <p className="truncate font-mono text-[11px] text-muted-foreground/70">{status.address}</p>}
+        {status?.address && (status.route === "lan" || status.route === "direct") && <p className="truncate font-mono text-[11px] text-muted-foreground">{status.address}</p>}
         {!accountless && mode === "auto" && supportsLan() && (
           <p><FormattedMessage id="mobile.more.connection.preference" defaultMessage="Auto tries Local Network first, then Tailscale and Broker." /></p>
         )}

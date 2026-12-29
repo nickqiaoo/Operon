@@ -62,13 +62,13 @@ export function SlashCommandPopup({
       onMouseDown={(e) => e.preventDefault()}
       style={{ left, bottom, maxWidth: Math.min(320, window.innerWidth - left - 16) }}
       className={cn(
-        'fixed z-50 origin-bottom transition-all duration-150 ease-out',
+        'fixed z-50 origin-bottom transition duration-150 ease-out',
         isOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-1 pointer-events-none'
       )}
     >
       <div className="min-w-[200px] rounded-xl border border-border/40 bg-background/95 p-1 shadow-float backdrop-blur-lg">
-        <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
-          <FormattedMessage id="editor.slash.title" defaultMessage="Slash Commands" />
+        <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <FormattedMessage id="editor.slash.title" defaultMessage="Slash commands" />
         </div>
         <div className="max-h-56 overflow-y-auto scrollbar-none">
           {loading && suggestions.length === 0 && (

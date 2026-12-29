@@ -81,6 +81,14 @@
 }
 
 @theme {
+  /* The one interface font, everywhere: chrome, inputs, conversation, phone shell.
+     The system's own, by keyword: naming "SF Pro" only finds it where someone
+     installed that file, and a WKWebView never finds it, so the rest of us got
+     Avenir Next around an SF conversation. Settings › Appearance on the desktop
+     overrides it (stores/ui-font-store.ts). */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei",
+    sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+
   --spacing-mobile-row: 4.5rem;
 
   --color-canvas: #ffffff;
@@ -226,7 +234,6 @@
 
   --gradient-brand: linear-gradient(135deg, #6358DC 0%, #8B7DF0 100%);
   --gradient-surface: linear-gradient(180deg, #f1f5f9 0%, #fafbfc 100%);
-  --gradient-glow: radial-gradient(ellipse at center, rgba(55, 65, 81, 0.04) 0%, transparent 70%);
 
   --radius: 8px;
   --radius-md: 6px;
@@ -339,7 +346,6 @@
 
   --gradient-brand: linear-gradient(135deg, #6358DC 0%, #9D92F5 100%);
   --gradient-surface: linear-gradient(180deg, #18181b 0%, #0c0c0e 100%);
-  --gradient-glow: radial-gradient(ellipse at center, rgba(139, 125, 240, 0.04) 0%, transparent 70%);
 }
 
 :root {
@@ -716,13 +722,10 @@
   /* First paint only; useApplyCodeFont (stores/code-font-store.ts) then writes
      the chosen stack. Keep in sync with its default preset. */
   --font-code: Monaco, "SF Mono", ui-monospace, Menlo, monospace;
-  /* The interface font. Settings › Appearance on the desktop overrides it
-     (stores/ui-font-store.ts), together with Tailwind's `--font-sans`. */
-  --font-ui: "SF Pro Text", "SF Pro Display", "Avenir Next", "Helvetica Neue", sans-serif;
 }
 
 body {
-  font-family: var(--font-ui);
+  font-family: var(--font-sans);
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -751,16 +754,6 @@ body {
   --ios-shell-safe-bottom: max(0px, calc(env(safe-area-inset-bottom) - var(--keyboard-height, 0px)));
 }
 
-/* Phone shell (MobileApp sets the class while mounted). Named SF faces are not
-   reachable from a WKWebView — iOS keeps its system font out of the family
-   list — so the desktop stack above falls through to Avenir Next there, whose
-   geometric Latin sits badly next to PingFang. `-apple-system` is the real SF
-   (with PingFang behind it for Chinese); Android lands on system-ui (Roboto). */
-.mobile-shell body,
-.mobile-shell [data-sonner-toaster] {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", "Helvetica Neue", sans-serif;
-}
-
 html.mobile-shell,
 .mobile-shell body {
   overflow: hidden;
@@ -775,7 +768,7 @@ html.mobile-shell,
 }
 
 /* `ui-monospace` is how WebKit hands out SF Mono: a WKWebView can't reach it by
-   name (same as SF Pro, see .mobile-shell body), so without it iOS falls to Menlo. */
+   name (same as SF Pro, see --font-sans), so without it iOS falls to Menlo. */
 code,
 pre,
 kbd,
@@ -792,7 +785,7 @@ samp {
 }
 
 .heading-section {
-  @apply text-[11px] uppercase tracking-wider text-muted-foreground/80 font-medium;
+  @apply text-[11px] uppercase tracking-wider text-muted-foreground font-medium;
 }
 
 /* CJK has no letter case: uppercase only turns a Latin word inside a Chinese
@@ -812,6 +805,11 @@ samp {
 /* Prose styles for markdown */
 .prose {
   line-height: 1.65;
+}
+
+.prose hr {
+  margin-block: 1.25em;
+  border-color: color-mix(in srgb, var(--color-border) 60%, transparent);
 }
 
 .prose a {
@@ -970,13 +968,6 @@ samp {
 @keyframes scroll-fade-bottom {
   from { --scroll-fade-bottom: var(--scroll-fade-size); }
   to { --scroll-fade-bottom: 0px; }
-}
-
-@utility bg-grid {
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--color-foreground) 2%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--color-foreground) 2%, transparent) 1px, transparent 1px);
-  background-size: 32px 32px;
 }
 
 @utility sidebar-title-fade {
@@ -1463,7 +1454,7 @@ samp {
   --normal-bg: var(--color-popover);
   --normal-text: var(--color-foreground);
   --normal-border: var(--color-border);
-  font-family: var(--font-ui);
+  font-family: var(--font-sans);
 }
 
 [data-sonner-toast] {

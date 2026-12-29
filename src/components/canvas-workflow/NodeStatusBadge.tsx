@@ -11,9 +11,9 @@ export function NodeStatusBadge({ status }: { status?: string }) {
     case "error":
       return <AlertCircle className="h-3 w-3 text-status-error shrink-0" />
     case "skipped":
-      return <MinusCircle className="h-3 w-3 text-muted-foreground/50 shrink-0" />
+      return <MinusCircle className="h-3 w-3 text-muted-foreground/70 shrink-0" />
     case "pending":
-      return <Circle className="h-3 w-3 text-muted-foreground/40 shrink-0" />
+      return <Circle className="h-3 w-3 text-muted-foreground/70 shrink-0" />
     default:
       return null
   }

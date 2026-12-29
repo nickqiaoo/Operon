@@ -1,9 +1,10 @@
 import { useChatApi } from '@/lib/chat-api-context'
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useId, useState } from "react"
 import { FormattedMessage, useIntl } from "react-intl"
 import { AlertTriangle, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ControlLabelContext } from "@/components/ui/control-label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -118,7 +119,7 @@ export function ExtensionSettingsForm({ extensionId, onSaved }: { extensionId: s
         <div className="space-y-4 settings-section">
           <ObjectFields schema={view.schema} value={draft} path="" issues={issuesByPath} onChange={(next) => setDraft(next as Record<string, unknown>)} />
           {issuesByPath.get("")?.map((message) => <FieldIssue key={message} message={message} />)}
-          <div className="flex items-center gap-2 border-t border-border/40 pt-4">
+          <div className="flex flex-row-reverse items-center gap-2 border-t border-border/40 pt-4">
             <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={!dirty || saving} onClick={() => void save()}>
               {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
               <FormattedMessage id="settings.extensionSettings.save" defaultMessage="Save" />
@@ -199,6 +200,7 @@ function initialValue(schema: ExtensionSettingsSchema, key?: string): unknown {
 function Field(props: FieldProps & { name: string; required: boolean }) {
   const { schema, path, issues, name, required } = props
   const label = schema.title ?? name
+  const labelId = useId()
   const messages = issues.get(path) ?? []
   if (schema.type === "object") {
     return (
@@ -221,9 +223,9 @@ function Field(props: FieldProps & { name: string; required: boolean }) {
   }
   return (
     <div className="grid grid-cols-[minmax(120px,160px)_1fr] items-start gap-x-4 gap-y-1">
-      <FieldLabel label={label} description={undefined} required={required} className="pt-2" />
+      <FieldLabel id={labelId} label={label} description={undefined} required={required} className="pt-2" />
       <div className="min-w-0 space-y-1">
-        <LeafField {...props} invalid={messages.length > 0} />
+        <ControlLabelContext value={labelId}><LeafField {...props} invalid={messages.length > 0} /></ControlLabelContext>
         {schema.description && <p className="text-[11px] text-muted-foreground">{schema.description}</p>}
         {messages.map((message) => <FieldIssue key={message} message={message} />)}
       </div>
@@ -520,10 +522,10 @@ function PermissionModeField({ value, onChange, invalid }: { value: string | und
 
 const FALLBACK_MODES = ["manual", "workspace", "auto", "yolo"] as const
 
-function FieldLabel({ label, description, required, className }: { label: string; description?: string; required: boolean; className?: string }) {
+function FieldLabel({ id, label, description, required, className }: { id?: string; label: string; description?: string; required: boolean; className?: string }) {
   return (
     <div className={cn("space-y-0.5", className)}>
-      <span className="text-xs font-medium text-muted-foreground">
+      <span id={id} className="text-xs font-medium text-muted-foreground">
         {label}
         {required && <span className="text-destructive"> *</span>}
       </span>

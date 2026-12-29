@@ -183,11 +183,11 @@ export function MobileReviewScreen({ worktreePath, onBack }: MobileReviewScreenP
       <div className="flex h-full flex-col">
         <MobileHeader navigation={navigation} />
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center" style={{ paddingTop: contentOffset }}>
-          <FileDiff className="size-6 text-muted-foreground/60" />
+          <FileDiff className="size-6 text-muted-foreground/70" />
           <p className="text-base font-medium text-foreground/85">
             <FormattedMessage id="mobile.changes.noWorkspaceTitle" defaultMessage="No workspace selected" />
           </p>
-          <p className="text-[13px] text-muted-foreground/70">
+          <p className="text-[13px] text-muted-foreground">
             <FormattedMessage id="mobile.changes.noWorkspaceDesc" defaultMessage="Pick a workspace from the bar above." />
           </p>
         </div>
@@ -214,7 +214,6 @@ export function MobileReviewScreen({ worktreePath, onBack }: MobileReviewScreenP
             ? <FormattedMessage id="mobile.changes.commitEmptyDesc" defaultMessage="This commit doesn't change any files." />
             : <FormattedMessage id="mobile.changes.emptyDesc" defaultMessage="The working tree is clean." />
         }
-        diffErrorMessage={intl.formatMessage({ id: "mobile.changes.diffError", defaultMessage: "Couldn't load diff." })}
         onRefresh={refresh}
         renderHeader={(actions) => <MobileHeader navigation={navigation} actions={actions} />}
         extraActions={[{
@@ -269,7 +268,7 @@ function SourceLabel({
     <button
       type="button"
       onClick={onOpen}
-      className="block w-full min-w-0 shrink-0 truncate px-3 pt-1 pb-1.5 text-left text-xs font-medium text-muted-foreground/80"
+      className="block w-full min-w-0 shrink-0 truncate px-3 pt-1 pb-1.5 text-left text-xs font-medium text-muted-foreground"
     >
       {commitSha == null ? (
         <FormattedMessage id="mobile.changes.uncommitted" defaultMessage="Uncommitted changes" />
@@ -316,7 +315,7 @@ function CommitPickerSheet({
         onClick={() => onSelect(null)}
       />
       {loading ? (
-        <p className="px-3 py-6 text-center text-[13px] text-muted-foreground/70">
+        <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
           <FormattedMessage id="common.loading" defaultMessage="Loading…" />
         </p>
       ) : error ? (
@@ -324,7 +323,7 @@ function CommitPickerSheet({
           <FormattedMessage id="mobile.changes.commitsError" defaultMessage="Couldn't load commits." />
         </p>
       ) : commits.length === 0 ? (
-        <p className="px-3 py-6 text-center text-[13px] text-muted-foreground/70">
+        <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
           <FormattedMessage id="review.noCommitsFound" defaultMessage="No commits found." />
         </p>
       ) : (
@@ -371,7 +370,7 @@ function PickerRow({
       {icon}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] text-foreground">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground/70">{detail}</span>
+        <span className="block truncate text-xs text-muted-foreground">{detail}</span>
       </span>
       {active && <Check className="size-4 shrink-0 text-foreground/70" />}
     </button>

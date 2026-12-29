@@ -7,8 +7,7 @@ import { Directory, DirectoryRow, useProjectDirectory, useDirectoryMachines } fr
 import { ProjectMark } from "@/components/coordinator/Identity"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { useChatAttention } from "@/components/active/ActiveConversations"
-import { apiOn } from "@/lib/chat-api-context"
-import { coordinatorErrorMessage, storeLogicalProject } from "@/lib/coordinator-queries"
+import { archiveLogicalProject, coordinatorErrorMessage } from "@/lib/coordinator-queries"
 import { formatRelativeTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useNavigationStore } from "@/stores/navigation-store"
@@ -60,7 +59,7 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
           const source = sourceOf(project)
           const local = project.links.filter(l => l.target.nodeId === project.coordinatorRef.nodeId)
           const repoNames = source.nodeId ? [] : local.filter(l => l.target.kind === "repository").map(l => repositories.find(r => r.id === l.target.id)?.name ?? `#${l.target.id}`)
-          return <ProjectRow key={project.coordinatorRef.nodeId + "/" + project.logicalProjectId} nodeId={source.nodeId}
+          return <ProjectRow mobile={mobile} key={project.coordinatorRef.nodeId + "/" + project.logicalProjectId} nodeId={source.nodeId}
             machine={peers.length ? source.label : undefined} offline={!source.online} project={project} repos={repoNames} />
         })}
       </Directory>
@@ -68,16 +67,21 @@ export function ProjectsPage({ mobile = false }: { mobile?: boolean } = {}) {
   )
 }
 
-function ProjectRow({ project, repos, machine, nodeId, offline }: { machine?: string; nodeId?: string; offline: boolean; project: LogicalProject; repos: string[] }) {
+function ProjectRow({ project, repos, machine, nodeId, offline, mobile }: { mobile: boolean; machine?: string; nodeId?: string; offline: boolean; project: LogicalProject; repos: string[] }) {
   const intl = useIntl()
   const attention = useChatAttention(project.coordinatorRef.chatId, nodeId)
-  const open = () => useNavigationStore.getState().showMain({ kind: "project", nodeId, logicalProjectId: project.logicalProjectId })
+  const open = () => {
+    const nav = useNavigationStore.getState()
+    // As openBotHome: a phone closed the chat, a desktop kept it.
+    const show = mobile ? nav.showMainLatest : nav.showMain
+    show({ kind: "project", nodeId, logicalProjectId: project.logicalProjectId })
+  }
   const chats = project.links.filter(l => l.target.kind === "chat").length
   const chatLabel = intl.formatMessage({ id: "projects.chatCount", defaultMessage: "{count, plural, one {# chat} other {# chats}}" }, { count: chats })
   const summary = project.description || project.instructions
   const toggleArchive = async () => {
     try {
-      storeLogicalProject(await apiOn(nodeId).logicalProjectUpdate(project.logicalProjectId, { version: project.version, archived: !project.archived }), nodeId)
+      await archiveLogicalProject(project, !project.archived, nodeId)
     } catch (error) {
       toast.error(coordinatorErrorMessage(intl, error))
     }

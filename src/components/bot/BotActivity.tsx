@@ -5,12 +5,12 @@ import type { ThreadSelection } from "@/components/logical-project/project-threa
 import { useIntl } from "react-intl"
 import { History, Loader2 } from "lucide-react"
 import type { WorkItem, CoordinatorWork } from "@shared/coordinators"
-import { Empty } from "@/components/assistant/shared"
 import { WorkRow } from "@/components/coordinator/WorkList"
 import { ProjectThread } from "@/components/logical-project/ProjectThread"
 import { ChatReadOnlyContext } from "@/lib/chat-read-only"
 import { coordinatorErrorMessage } from "@/lib/coordinator-queries"
 import type { ProjectMachine } from "@/lib/coordinator-machines"
+import { EmptyState } from "@/components/ui/empty-state"
 
 export function isBotThread(item: WorkItem) {
   return (!!item.worker && item.worker !== "heartbeat") || item.dispatchedByBot === true
@@ -48,9 +48,9 @@ export function BotActivity({ chatId, machine, data, error, selection, onOpen }:
       {!data && !error && <Loader2 className="mx-auto my-8 size-4 animate-spin text-muted-foreground" />}
       {error && <p role="alert" className="px-2 py-3 text-xs text-destructive">{coordinatorErrorMessage(intl, error)}</p>}
       {data && !error && !items.length && (
-        <Empty icon={History}
+        <EmptyState icon={History}
           title={intl.formatMessage({ id: "bots.activityEmpty", defaultMessage: "No activity yet" })}
-          text={intl.formatMessage({ id: "bots.activityHint", defaultMessage: "Follow this bot’s tasks and scheduled runs here." })}
+          description={intl.formatMessage({ id: "bots.activityHint", defaultMessage: "Follow this bot’s tasks and scheduled runs here." })}
         />
       )}
       {items.map(item => <WorkRow key={item.chat.chatId} coordinatorChatId={chatId}

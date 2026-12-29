@@ -1,6 +1,6 @@
 import { useContext, useEffect, useEffectEvent } from "react"
-import { useIntl } from "react-intl"
-import { CircleUserRound, LayoutDashboard, SquarePen } from "lucide-react"
+import { useIntl, FormattedMessage } from "react-intl"
+import { CircleUserRound, GitPullRequest, LayoutDashboard, SquarePen } from "lucide-react"
 import { AgentIcon, activeEntryTitle, useLocationLabel } from "@/components/active/ActiveConversations"
 import { ConversationLoading } from "@/components/editor/components/ConversationLoading"
 import { refreshAccountUsage } from "@/components/app-shell/useAccountUsage"
@@ -11,11 +11,13 @@ import type { ActiveEntry } from "@/lib/active-conversations"
 import type { useDesktopFocus } from "@/lib/active-focus"
 import { MOBILE_REFRESH_AFTER_MS, onAppForeground } from "@/lib/app-foreground"
 import { useChatHistoryList } from "@/lib/chat-queries"
+import { codeReviewKeys } from "@/lib/code-review-queries"
 import { queryClient } from "@/lib/query-client"
 import { MobileConversationRow } from "./MobileConversationRow"
 import { MobileHeader, MobileHeaderContext, useMobileContentBottom, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
 import { PullToRefresh } from "./PullToRefresh"
 import { MobileListSkeleton } from "./MobileListSkeleton"
+import { MobileReviewRequests } from "./MobileReviewRequests"
 import { MobileUsageStrip } from "./MobileUsageStrip"
 
 const groups = [
@@ -25,13 +27,14 @@ const groups = [
   ["recent", "Recent"],
 ] as const
 
-export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, opening = false, active = true }: {
+export function MobileFocus({ focus, onOpen, onAccount, onBoard, onPulls, onNewChat, opening = false, active = true }: {
   active?: boolean
   opening?: boolean
   focus: ReturnType<typeof useDesktopFocus>
   onOpen: (entry: ActiveEntry) => void
   onAccount: () => void
   onBoard: () => void
+  onPulls: () => void
   onNewChat: () => void
 }) {
   const intl = useIntl()
@@ -55,6 +58,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
   rows.sort((a, b) => b.at - a.at)
   const refresh = () => {
     refreshAccountUsage(queryClient)
+    void queryClient.invalidateQueries({ queryKey: codeReviewKeys.lists() })
     return Promise.all([focus.refresh(), history.refresh()])
   }
   // Refresh in place without moving the list or showing the pull indicator.
@@ -68,6 +72,10 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
 
   const actions = [
     {
+      id: "pulls", label: intl.formatMessage({ id: "codeReview.title", defaultMessage: "Code Review" }), symbol: "arrow.triangle.pull",
+      icon: <GitPullRequest className="size-[22px]" strokeWidth={1.6} />, onClick: onPulls,
+    },
+    {
       id: "board", label: intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" }), symbol: "square.grid.2x2",
       icon: <LayoutDashboard className="size-[22px]" strokeWidth={1.6} />, onClick: onBoard,
     },
@@ -78,8 +86,8 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
   ]
 
   return <div className="relative flex h-full flex-col" style={{ paddingTop: native ? undefined : top }}>
-    {native ? active && <MobileHeader title="Focus" actions={actions} /> : <header className="flex h-16 shrink-0 items-center px-5">
-      <h1 className="flex-1 text-[28px] font-semibold tracking-tight">Focus</h1>
+    {native ? active && <MobileHeader title={intl.formatMessage({ id: "sidebar.focus", defaultMessage: "Focus" })} actions={actions} /> : <header className="flex h-16 shrink-0 items-center px-5">
+      <h1 className="flex-1 text-[28px] font-semibold tracking-tight"><FormattedMessage id="sidebar.focus" defaultMessage="Focus" /></h1>
       {actions.map(action => <button key={action.id} type="button" aria-label={action.label} onClick={action.onClick}
         className="grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground active:bg-muted">
         {action.icon}
@@ -88,6 +96,7 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
     <PullToRefresh inert={opening} onRefresh={refresh} indicatorTop={native ? offset : undefined} className="px-5"
       style={{ paddingTop: native ? offset : undefined, paddingBottom: `calc(${bottom} + 0.5rem)` }}>
       <MobileUsageStrip active={active} />
+      <MobileReviewRequests active={active} onOpen={onPulls} />
       {groups.map(([group, label]) => {
         const entries = rows.filter(e => e.group === group)
         if (!entries.length) return null
@@ -118,18 +127,18 @@ export function MobileFocus({ focus, onOpen, onAccount, onBoard, onNewChat, open
       {!rows.length && loading && <MobileListSkeleton />}
       {!rows.length && !loading && <div className="mt-24 text-center text-sm text-muted-foreground">
         {history.isError ? <>
-          <p>Could not load conversations.</p>
-          <button type="button" className="p-3 text-tint" onClick={() => void refresh()}>Try again</button>
+          <p><FormattedMessage id="focus.loadFailed" defaultMessage="Could not load conversations." /></p>
+          <button type="button" className="p-3 text-tint" onClick={() => void refresh()}><FormattedMessage id="editor.chat.loadFailed.retry" defaultMessage="Try again" /></button>
         </> : <>
-          <p>No conversations yet</p>
+          <p><FormattedMessage id="focus.empty" defaultMessage="No conversations yet" /></p>
           <button type="button" className="mx-auto mt-3 flex h-11 items-center gap-2 rounded-full bg-muted px-5 font-medium text-foreground active:bg-row-hover" onClick={onNewChat}>
-            <SquarePen className="size-4" /> New chat
+            <SquarePen className="size-4" /> <FormattedMessage id="sidebar.newChat" defaultMessage="New chat" />
           </button>
         </>}
       </div>}
       {(history.hasMore || focus.hasMore) && <button className="w-full py-4 text-sm text-muted-foreground"
         disabled={history.isLoadingMore || focus.loading}
-        onClick={() => { if (history.hasMore) history.loadMore(); if (focus.hasMore) focus.loadMore() }}>Show more</button>}
+        onClick={() => { if (history.hasMore) history.loadMore(); if (focus.hasMore) focus.loadMore() }}><FormattedMessage id="editor.session.showMore" defaultMessage="Show more" /></button>}
     </PullToRefresh>
     {opening && <ConversationLoading />}
   </div>

@@ -17,7 +17,7 @@ test('legacy Spec records appear and update in project navigation without openin
   fakeOnly()
   // Other tasks may edit the shared checkout while this scenario runs.
   await page.routeWebSocket(/ws:\/\/127\.0\.0\.1:4101\//, (socket) => socket.close())
-  await page.route('**/src/components/project/ProjectSidebar.tsx*', async (route) => {
+  await page.route('**/src/components/project/RepositoryTree.tsx*', async (route) => {
     const response = await route.fetch()
     const body = await response.text()
     const marker = 'const pinned = project.pinnedAt != null;'

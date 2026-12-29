@@ -30,14 +30,14 @@ export interface TaskGroup {
 /* ── Status ── */
 
 const STATUS_ICON: Record<TaskStatus, { Icon: typeof Circle; className: string }> = {
-  todo: { Icon: Circle, className: 'text-muted-foreground/60' },
+  todo: { Icon: Circle, className: 'text-muted-foreground/70' },
   // Amber is "waiting on you" everywhere (rail badge, Focus); working is blue,
   // the same as the running indicator on the card.
   in_progress: { Icon: CircleDot, className: 'text-status-info' },
   needs_input: { Icon: CircleAlert, className: 'text-status-warn' },
   in_review: { Icon: CircleDot, className: 'text-violet-500' },
   done: { Icon: CheckCircle2, className: 'text-status-ok' },
-  cancelled: { Icon: XCircle, className: 'text-muted-foreground/40' },
+  cancelled: { Icon: XCircle, className: 'text-muted-foreground/70' },
 }
 
 export function StatusIcon({ status, className }: { status: TaskStatus; className?: string }) {
@@ -48,7 +48,7 @@ export function StatusIcon({ status, className }: { status: TaskStatus; classNam
 /* ── Priority ── */
 
 const PRIORITY_ICON: Record<TaskPriority, { Icon: typeof Minus; className: string }> = {
-  0: { Icon: Minus, className: 'text-muted-foreground/40' },
+  0: { Icon: Minus, className: 'text-muted-foreground/70' },
   1: { Icon: SignalLow, className: 'text-muted-foreground/70' },
   2: { Icon: SignalMedium, className: 'text-status-info' },
   3: { Icon: SignalHigh, className: 'text-status-warn' },
@@ -142,7 +142,7 @@ export function AssigneeAvatar({
   if (!agent) {
     return (
       <CircleDashed
-        className={cn('text-muted-foreground/40', size === 'sm' ? 'w-5 h-5' : 'w-6 h-6')}
+        className={cn('text-muted-foreground/70', size === 'sm' ? 'w-5 h-5' : 'w-6 h-6')}
       />
     )
   }
@@ -168,7 +168,7 @@ export function AssigneeAvatar({
 const PR_STATE_CLASS: Record<TaskPullRequest['state'], string> = {
   open: 'text-status-ok',
   merged: 'text-status-info',
-  closed: 'text-muted-foreground/60',
+  closed: 'text-muted-foreground/70',
 }
 
 const PR_STATE_LABEL: Record<TaskPullRequest['state'], string> = { open: 'Open', merged: 'Merged', closed: 'Closed' }

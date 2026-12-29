@@ -20,17 +20,17 @@ export function AcpQuotaDetails({ usage }: { usage: AcpAccountUsage }) {
     intl.formatDate(ms, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...CLOCK_24H });
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-4">
       {[...groups].map(([group, buckets]) => (
-        <div className="space-y-2" key={group}>
+        <div className="space-y-3" key={group}>
           <p className="text-sm font-medium text-foreground">{formatAcpQuotaLabel(intl, group, 'panel')}</p>
           {buckets.map((bucket, index) => {
             const left = bucket.remainingPercent;
             return (
-              <div key={`${bucket.label}-${index}`} className="space-y-2 rounded-xl bg-muted/40 px-3 py-2.5">
+              <div key={`${bucket.label}-${index}`} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-3 text-[11px]">
                   <span className="text-muted-foreground">{formatAcpQuotaLabel(intl, bucket.label, 'panel')}</span>
-                  <span className="font-mono text-foreground">
+                  <span className="tabular-nums text-foreground">
                     {bucket.disabled
                       ? intl.formatMessage({ id: 'usageRail.disabled', defaultMessage: 'Disabled' })
                       : left === undefined

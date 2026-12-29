@@ -83,12 +83,12 @@ function ArchitectureDiagram() {
               </div>
             </div>
             {i < nodes.length - 1 && (
-              <ArrowRight className="mx-auto h-4 w-4 shrink-0 rotate-90 text-muted-foreground/60 sm:rotate-0" />
+              <ArrowRight className="mx-auto h-4 w-4 shrink-0 rotate-90 text-muted-foreground/70 sm:rotate-0" />
             )}
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground/80">
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
         {intl.formatMessage({
           id: 'web.auth.diagram.note',
           defaultMessage:
@@ -139,7 +139,7 @@ export function ConnectionStrip() {
           </div>
         ))}
       </div>
-      <p className="text-center text-[11px] leading-relaxed text-muted-foreground/80">
+      <p className="text-center text-[11px] leading-relaxed text-muted-foreground">
         {intl.formatMessage({
           id: 'web.auth.diagram.note',
           defaultMessage:

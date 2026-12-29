@@ -1,8 +1,9 @@
-import { forwardRef, type CSSProperties, type ReactNode } from "react"
+import { forwardRef, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent } from "react"
 import { useIntl } from "react-intl"
 import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { FindOptions, TextFindState } from "./useTextFind"
+import { IconButton } from "@/components/ui/icon-button"
 
 interface FindBarProps {
   query: string
@@ -105,6 +106,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
         {status}
       </span>
       <IconButton
+        onMouseDown={keepInputFocus}
         label={intl.formatMessage({ id: "filePreview.find.previous", defaultMessage: "Previous match" })}
         disabled={find.count === 0}
         onClick={find.previous}
@@ -112,6 +114,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
         <ArrowUp className="h-3.5 w-3.5" />
       </IconButton>
       <IconButton
+        onMouseDown={keepInputFocus}
         label={intl.formatMessage({ id: "filePreview.find.next", defaultMessage: "Next match" })}
         disabled={find.count === 0}
         onClick={find.next}
@@ -119,6 +122,7 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
         <ArrowDown className="h-3.5 w-3.5" />
       </IconButton>
       <IconButton
+        onMouseDown={keepInputFocus}
         label={intl.formatMessage({ id: "filePreview.find.close", defaultMessage: "Close" })}
         onClick={onClose}
       >
@@ -127,6 +131,9 @@ export const FindBar = forwardRef<HTMLInputElement, FindBarProps>(function FindB
     </div>
   )
 })
+
+/** Keep focus in the input, so typing goes on after a button beside it. */
+const keepInputFocus = (e: ReactMouseEvent) => e.preventDefault()
 
 function OptionToggle({
   active,
@@ -145,8 +152,7 @@ function OptionToggle({
       aria-label={label}
       aria-pressed={active}
       title={label}
-      // Keep focus in the input so typing continues after flipping an option.
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={keepInputFocus}
       onClick={onClick}
       className={cn(
         "flex size-6 shrink-0 items-center justify-center rounded transition-colors",
@@ -154,32 +160,6 @@ function OptionToggle({
           ? "bg-secondary-active text-foreground"
           : "text-muted-foreground hover:bg-secondary-hover hover:text-foreground"
       )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function IconButton({
-  label,
-  disabled,
-  onClick,
-  children,
-}: {
-  label: string
-  disabled?: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary-hover hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
     >
       {children}
     </button>

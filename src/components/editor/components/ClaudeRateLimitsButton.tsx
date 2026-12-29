@@ -98,10 +98,10 @@ const renderWindowBlock = (item: DisplayWindow, intl: IntlShape, showRemaining: 
   const percent = showRemaining ? 100 - item.used : item.used;
 
   return (
-    <div className="space-y-2 rounded-xl bg-muted/40 px-3 py-2.5" key={item.key}>
+    <div className="space-y-1.5" key={item.key}>
       <div className="flex items-center justify-between gap-3 text-[11px]">
         <span className="text-muted-foreground">{item.label}</span>
-        <span className="font-mono text-foreground">
+        <span className="tabular-nums text-foreground">
           {showRemaining
             ? intl.formatMessage({ id: 'usageRail.percentLeft', defaultMessage: '{percent}% left' }, { percent: Math.round(percent) })
             : intl.formatMessage({ id: 'editor.claude.percentUsed', defaultMessage: '{percent} used' }, { percent: formatPercent(percent) })}
@@ -132,7 +132,7 @@ function ClaudeRateLimitsContent({
 }) {
   const intl = useIntl();
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-4">
       {subscriptionType ? (
         <p className="px-1 text-[11px] uppercase tracking-wide text-muted-foreground">
           {intl.formatMessage(
@@ -156,7 +156,7 @@ function TriggerContent({ windows }: { windows: DisplayWindow[] }) {
   const binding = bindingWindow(windows);
   return (
     <>
-      {binding ? <span className="font-mono text-xs">{formatPercent(binding.used)}</span> : null}
+      {binding ? <span className="text-xs tabular-nums">{formatPercent(binding.used)}</span> : null}
       <Gauge className={cn('size-3.5', binding ? usageTextTone(binding.used) : undefined)} />
     </>
   );

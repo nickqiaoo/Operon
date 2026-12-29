@@ -17,7 +17,7 @@ test('Fake provider responds to a message', async ({ page }) => {
   await chat.openNewChat(page)
 
   const input = page.getByPlaceholder(
-    'Ask anything, @ to mention files, / to use commands...',
+    'Ask anything, @ to mention files, / to use commands…',
   )
   await input.fill('hello fake runtime')
   await page.getByRole('button', { name: 'Submit' }).click()

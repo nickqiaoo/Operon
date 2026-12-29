@@ -38,10 +38,10 @@ export function CanvasChatBanner({ chatId }: CanvasChatBannerProps) {
             )
           }}
         >
-          <FormattedMessage id="editor.canvas.viewInWorkflow" defaultMessage="View in Workflow" />
+          <FormattedMessage id="editor.canvas.viewInWorkflow" defaultMessage="View in workflow" />
         </Button>}
       </div>
-      <div className="text-xs text-muted-foreground/60 px-3">
+      <div className="text-xs text-muted-foreground px-3">
         <FormattedMessage id="editor.canvas.continueHint" defaultMessage="You can continue the conversation here. Changes will not affect the workflow execution." />
       </div>
     </div>

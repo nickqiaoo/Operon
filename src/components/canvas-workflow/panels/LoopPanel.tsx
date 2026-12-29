@@ -1,3 +1,4 @@
+import { FormattedMessage, useIntl } from "react-intl"
 import { Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { MAX_LOOP_ITERATIONS, type CanvasLoopNodeData, type CanvasLoopVariable } from "@/types/canvas-workflow"
@@ -12,6 +13,7 @@ export function LoopPanel({
   nodeData: CanvasLoopNodeData
   onUpdate: (updates: Partial<CanvasLoopNodeData>) => void
 }) {
+  const intl = useIntl()
   const variables = nodeData.variables ?? []
   const variableKeys = useRowKeys(variables.length)
   const setVariable = (index: number, patch: Partial<CanvasLoopVariable>) =>
@@ -19,7 +21,13 @@ export function LoopPanel({
 
   return (
     <div className="space-y-4">
-      <Field label="Exit when" hint="Checked after each round against the nodes inside the group; {{ loop.index }} and every loop variable ({{ loop.<name> }}) are available.">
+      <Field
+        label={intl.formatMessage({ id: "canvas.panel.exitWhen", defaultMessage: "Exit when" })}
+        hint={intl.formatMessage({
+          id: "canvas.panel.exitWhenHint",
+          defaultMessage: "Checked after each round against the nodes inside the group; '{{ loop.index }}' and every loop variable ('{{ loop.<name> }}') are available.",
+        })}
+      >
         <ConditionBuilder
           group={{ conditions: nodeData.untilConditions, combinator: nodeData.untilCombinator, expression: nodeData.until?.trim() ? nodeData.until : undefined }}
           onChange={(next) => onUpdate({
@@ -29,7 +37,10 @@ export function LoopPanel({
           })}
         />
       </Field>
-      <Field label="Max rounds" hint={`Hard cap, required. At most ${MAX_LOOP_ITERATIONS}.`}>
+      <Field
+        label={intl.formatMessage({ id: "canvas.panel.maxRounds", defaultMessage: "Max rounds" })}
+        hint={intl.formatMessage({ id: "canvas.panel.maxRoundsHint", defaultMessage: "Hard cap, required. At most {max}." }, { max: MAX_LOOP_ITERATIONS })}
+      >
         <NumberField
           value={nodeData.maxIterations}
           onChange={(maxIterations) => onUpdate({ maxIterations: maxIterations ?? 5 })}
@@ -38,7 +49,7 @@ export function LoopPanel({
       </Field>
 
       <div className="space-y-2">
-        <label className={labelClass}>Loop variables</label>
+        <label className={labelClass}><FormattedMessage id="canvas.panel.loopVariables" defaultMessage="Loop variables" /></label>
         {variables.map((variable, index) => (
           <div key={variableKeys.keys[index]} className="space-y-1.5 rounded-lg border border-border/40 bg-muted/10 p-2.5">
             <div className="flex items-center gap-1.5">
@@ -58,11 +69,14 @@ export function LoopPanel({
           onClick={() => onUpdate({ variables: [...variables, { name: "", initial: "", next: "" }] })}
         >
           <Plus className="h-3.5 w-3.5" />
-          Add variable
+          <FormattedMessage id="channel.form.addVariable" defaultMessage="Add variable" />
         </Button>
       </div>
 
-      <Field label="Output on exit" hint="Template evaluated when the loop ends; the result gets iterations and exhausted fields added.">
+      <Field
+        label={intl.formatMessage({ id: "canvas.panel.outputOnExit", defaultMessage: "Output on exit" })}
+        hint={intl.formatMessage({ id: "canvas.panel.outputOnExitHint", defaultMessage: "Template evaluated when the loop ends; the result gets iterations and exhausted fields added." })}
+      >
         <TextAreaField
           value={nodeData.output || ""}
           onChange={(output) => onUpdate({ output })}

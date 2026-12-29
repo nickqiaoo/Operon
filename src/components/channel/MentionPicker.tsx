@@ -91,7 +91,7 @@ export function MentionPicker({
             <AgentAvatar agent={agent} size="sm" />
             <div className="min-w-0 flex-1">
               <div className={cn('truncate font-medium', agentNameColor(agent.id))}>{agent.name}</div>
-              <div className="truncate text-[10px] text-muted-foreground/70">
+              <div className="truncate text-[10px] text-muted-foreground">
                 {agent.provider} · {agent.model}
               </div>
             </div>

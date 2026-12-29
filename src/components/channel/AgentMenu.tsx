@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useScopedChannelStore } from '@/stores/channel-store'
 import { useChatApi } from '@/lib/chat-api-context'
 import type { Agent, ScopedChat } from '@/types/channel'
+import { confirmDialog } from '@/lib/confirm-dialog'
 
 const ROW =
   'w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm transition-colors text-left text-muted-foreground hover:bg-accent hover:text-accent-foreground'
@@ -38,7 +39,7 @@ export function AgentMenu({ onOpenAgent, onManageAgents }: AgentMenuProps) {
         </div>
         <div className="space-y-0.5">
           {agents.length === 0 && (
-            <div className="px-2 py-1.5 text-xs text-muted-foreground/60">
+            <div className="px-2 py-1.5 text-xs text-muted-foreground">
               <FormattedMessage id="channel.noAgents" defaultMessage="No bots yet" />
             </div>
           )}
@@ -54,7 +55,7 @@ export function AgentMenu({ onOpenAgent, onManageAgents }: AgentMenuProps) {
                 <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                 {liveCount > 1 && (
                   <span
-                    className="shrink-0 text-[10px] tabular-nums text-muted-foreground/50"
+                    className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
                     title={intl.formatMessage(
                       { id: 'channel.agent.liveChannels', defaultMessage: 'Active in {count} channels' },
                       { count: liveCount },
@@ -102,7 +103,12 @@ export function ProjectAgentDialog({
   }
 
   const handleReset = async () => {
-    if (!window.confirm(intl.formatMessage({ id: 'channel.agent.resetConfirm', defaultMessage: 'Reset this agent? Session will be cleared.' }))) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: 'channel.agent.resetTitle', defaultMessage: 'Reset “{name}”?' }, { name: agent.name }),
+      description: intl.formatMessage({ id: 'channel.binding.resetHint', defaultMessage: 'Its session ends. The next message starts a new one, without what was said before.' }),
+      confirmLabel: intl.formatMessage({ id: 'channel.binding.resetSession', defaultMessage: 'Reset session' }),
+      destructive: true,
+    }))) return
     await api.agentReset(agent.id, projectId)
     await loadSessions(null)
     onClose()
@@ -140,6 +146,7 @@ function AgentDetailDialog({
   onOpenWorkspace?: (workspaceId: number) => void
   onBindingsChanged: () => void
 }) {
+  const intl = useIntl()
   const api = useChatApi()
   const [bindings, setBindings] = useState<ScopedChat[]>([])
   const [loading, setLoading] = useState(true)
@@ -204,16 +211,16 @@ function AgentDetailDialog({
               <DialogTitle className="truncate">
                 {agent.name}
               </DialogTitle>
-              <p className="text-xs text-muted-foreground/60 mt-0.5">{agent.provider} · {agent.model}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{agent.provider} · {agent.model}</p>
             </div>
           </div>
-          <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground shrink-0 -mt-1 -mr-1" onClick={onClose}>
+          <Button aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })} variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground shrink-0 -mt-1 -mr-1" onClick={onClose}>
             <XIcon className="h-3.5 w-3.5" />
           </Button>
         </DialogHeader>
 
         {agent.instructions && (
-          <p className="text-xs text-muted-foreground/70 mt-3 leading-relaxed whitespace-pre-wrap">{agent.instructions}</p>
+          <p className="text-xs text-muted-foreground mt-3 leading-relaxed whitespace-pre-wrap">{agent.instructions}</p>
         )}
       </div>
 
@@ -221,7 +228,7 @@ function AgentDetailDialog({
           with its own status and its own reset (the channel layer, made visible).
           Scrolls when long so the card never grows past the viewport. */}
       <div className="border-t border-border/40 px-3 py-3 flex-1 min-h-0 overflow-y-auto">
-        <div className="px-1 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/40">
+        <div className="px-1 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <FormattedMessage id="channel.agent.sessions" defaultMessage="Sessions" />
         </div>
         {loading ? (
@@ -230,7 +237,7 @@ function AgentDetailDialog({
             <FormattedMessage id="channel.agent.sessionsLoading" defaultMessage="Loading…" />
           </div>
         ) : visible.length === 0 ? (
-          <div className="px-2 py-2 text-xs text-muted-foreground/50">
+          <div className="px-2 py-2 text-xs text-muted-foreground">
             <FormattedMessage id="channel.agent.noSessions" defaultMessage="Not running in any channel yet." />
           </div>
         ) : (
@@ -255,7 +262,7 @@ function AgentDetailDialog({
             className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-foreground hover:bg-row-hover rounded-lg transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5 text-tint" />
-            <FormattedMessage id="channel.agent.openWorkspace" defaultMessage="Open Workspace" />
+            <FormattedMessage id="channel.agent.openWorkspace" defaultMessage="Open workspace" />
           </button>
         )}
         {hasActive && (

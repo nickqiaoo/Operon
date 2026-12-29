@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { settingsKeys, useCliPaths, useCliVersion, type CliPathInfo } from "@/lib/settings-queries"
 import { cn } from "@/lib/utils"
 import { AGENT_SETTINGS, type AgentSettingsEntry } from "./agents-registry"
+import { StatusBadge } from "@/components/ui/status-badge"
 
 /**
  * Settings → Agents: every coding agent in one master/detail tab (list on the
@@ -43,13 +44,6 @@ function agentStatus(agent: AgentSettingsEntry, info: CliPathInfo | undefined): 
     // An override that no longer resolves needs the user even if auto-detect rescued it.
     if (info.path && info.source !== "manual") return "attention"
     return info.available ? "ready" : "missing"
-}
-
-const STATUS_DOT: Record<AgentStatus, string> = {
-    ready: "bg-accent-green",
-    attention: "bg-accent-warm",
-    missing: "bg-muted-foreground/20",
-    unknown: "bg-muted-foreground/20",
 }
 
 export function AgentsTab({ initialAgentId }: { initialAgentId?: string }) {
@@ -174,7 +168,7 @@ function AgentItem({ agent, status, selected, onClick }: {
             </span>
             <span className="flex-1 truncate text-sm font-medium">{agent.label}</span>
             {status === "attention" && <span className="text-xs text-status-warn"><FormattedMessage id="settings.agents.legendAttention" defaultMessage="Needs attention" /></span>}
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground/60 lg:hidden" />
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 lg:hidden" />
         </button>
     )
 }
@@ -205,12 +199,7 @@ function AgentHeader({ agent, status, info }: { agent: AgentSettingsEntry; statu
         missing: intl.formatMessage({ id: "settings.agents.legendMissing", defaultMessage: "Not installed" }),
         unknown: intl.formatMessage({ id: "settings.agents.detecting", defaultMessage: "Detecting…" }),
     }[status]
-    const statusTone = {
-        ready: "bg-status-ok/10 text-status-ok",
-        attention: "bg-status-warn/10 text-status-warn",
-        missing: "bg-muted text-muted-foreground",
-        unknown: "bg-muted text-muted-foreground",
-    }[status]
+    const statusTone = ({ ready: "ok", attention: "warn", missing: "neutral", unknown: "neutral" } as const)[status]
 
     const sourceLabel = info?.source === "manual"
         ? intl.formatMessage({ id: "settings.cli.manual", defaultMessage: "Manual override" })
@@ -223,7 +212,7 @@ function AgentHeader({ agent, status, info }: { agent: AgentSettingsEntry; statu
         detail = (
             <>
                 <span className="font-mono">{info.resolvedPath}</span>
-                <span className="text-muted-foreground/60"> · {sourceLabel}</span>
+                <span className="text-muted-foreground"> · {sourceLabel}</span>
             </>
         )
     } else if (info) {
@@ -243,14 +232,11 @@ function AgentHeader({ agent, status, info }: { agent: AgentSettingsEntry; statu
             </div>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-semibold">{agent.label}</h2>
+                    <h2 className="text-base font-semibold">{agent.label}</h2>
                     {version?.version && (
                         <span className="font-mono text-xs text-muted-foreground">v{version.version}</span>
                     )}
-                    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", statusTone)}>
-                        <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[status])} />
-                        {statusLabel}
-                    </span>
+                    <StatusBadge tone={statusTone}>{statusLabel}</StatusBadge>
                 </div>
                 {detail && <div className="mt-1 break-all text-xs text-muted-foreground">{detail}</div>}
             </div>

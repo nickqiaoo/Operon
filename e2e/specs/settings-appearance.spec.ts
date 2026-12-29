@@ -85,7 +85,7 @@ test('the desktop offers installed fonts for the interface and code', async ({ p
   expect(await bodyFont()).toContain(family)
 
   await page.getByTestId('settings-appearance-ui-font').click()
-  await page.getByRole('option', { name: 'Default', exact: true }).click()
+  await page.getByRole('option', { name: 'System font', exact: true }).click()
   await expect.poll(bodyFont).toBe(original)
 
   await page.getByTestId('settings-appearance-code-font').click()

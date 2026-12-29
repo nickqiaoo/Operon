@@ -22,7 +22,7 @@ export function ApprovalRulesHint({
     <div className={cn('space-y-0.5 text-[11px] leading-relaxed text-muted-foreground', className)}>
       {rules.map((option) => (
         <div key={option.id} className="break-words">
-          <span className="font-medium text-muted-foreground/90">
+          <span className="font-medium text-muted-foreground">
             {intl.formatMessage(
               { id: 'editor.approval.optionRulePrefix', defaultMessage: '{option}: ' },
               { option: approvalOptionLabel(option, intl, true) },

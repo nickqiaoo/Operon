@@ -124,7 +124,7 @@ function SortableAccount({ id, label, sortable, children }: { id: string; label:
   return <div ref={drag.setNodeRef} style={{ transform: CSS.Translate.toString(drag.transform && { ...drag.transform, x: 0 }), transition: drag.transition }}
     className={'flex gap-1.5 border-t border-border/40 py-3 last:pb-0 dark:border-border/35' + (drag.isDragging ? ' relative z-10 rounded-xl border-transparent bg-background shadow-float' : '')}>
     {sortable && <button type="button" ref={drag.setActivatorNodeRef} {...drag.attributes} {...drag.listeners} title={label} aria-label={label}
-      className="-ml-1.5 flex h-5 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground/60 hover:text-foreground active:cursor-grabbing">
+      className="-ml-1.5 flex h-5 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground active:cursor-grabbing">
       <GripVertical className="size-4" />
     </button>}
     <div className="min-w-0 flex-1">{children}</div>
@@ -279,7 +279,7 @@ export function CodexAccountsSettings() {
                   className="-ml-2 flex h-7 min-w-0 items-center gap-2 rounded-lg px-2 text-xs text-foreground/85 hover:bg-row-hover aria-checked:cursor-default aria-checked:hover:bg-transparent disabled:cursor-default disabled:hover:bg-transparent">
                   {pending ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
                     : selected ? <CircleDot aria-hidden="true" className="size-3.5 shrink-0" />
-                      : <Circle aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/60" />}
+                      : <Circle aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground/70" />}
                   <span className="truncate">{name}</span>
                   {w.plan && w.plan !== 'unknown' && <span className="text-muted-foreground">{w.plan}</span>}
                   {pending && <span role="status" className="text-muted-foreground">{t(labels.switching)}</span>}
@@ -292,7 +292,7 @@ export function CodexAccountsSettings() {
       })}
       </SortableContext>
       </DndContext>
-      {data && signedIn.length === 0 && !login && <Button size="sm" disabled={busy} onClick={() => signIn()}>{t(labels.chatgpt)}</Button>}
+      {data && signedIn.length === 0 && !login && <Button size="sm" variant="secondary" disabled={busy} onClick={() => signIn()}>{t(labels.chatgpt)}</Button>}
       {login && <div className="space-y-2 text-sm" role="status">
         <p>{t(labels.waiting)}</p>
         {login.code && <p>{t(labels.code)} <strong className="select-all font-mono">{login.code}</strong></p>}

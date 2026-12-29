@@ -35,7 +35,7 @@ for (const action of ['button', 'enter'] as const) {
     await expect(steerBtn).toHaveCount(0)
 
     // Enter must respect editing and IME confirmation before it sends a steer.
-    const input = page.getByPlaceholder('Ask anything, @ to mention files, / to use commands...')
+    const input = page.getByPlaceholder('Ask anything, @ to mention files, / to use commands…')
     await input.click()
     if (action === 'enter') {
       await input.press('Enter')

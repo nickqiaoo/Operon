@@ -1,15 +1,11 @@
 import { useIntl } from "react-intl"
 import type { DiffScope } from "./types"
 import { EMPTY_HINT, EMPTY_TITLE } from "./constants"
+import { EmptyState } from "@/components/ui/empty-state"
 
-export function EmptyState({ scope }: { scope: DiffScope }) {
+export function ReviewEmptyState({ scope }: { scope: DiffScope }) {
   const intl = useIntl()
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-4">
-      <div className="text-sm font-medium">{intl.formatMessage(EMPTY_TITLE[scope])}</div>
-      <div className="text-xs text-muted-foreground">{intl.formatMessage(EMPTY_HINT[scope])}</div>
-    </div>
-  )
+  return <EmptyState className="h-full" title={intl.formatMessage(EMPTY_TITLE[scope])} description={intl.formatMessage(EMPTY_HINT[scope])} />
 }
 
 // ---------------------------------------------------------------------------

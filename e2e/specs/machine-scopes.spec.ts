@@ -100,13 +100,11 @@ test('Channels, Settings and creation scope a host independently when IDs coinci
   const value = settings.getByPlaceholder('value', { exact: true }).first()
   await expect(value).toHaveValue('office')
   await value.fill('updated')
-  const discard = page.waitForEvent('dialog').then(async dialog => {
-    expect(dialog.type()).toBe('confirm')
-    await dialog.dismiss()
-  })
   await selection.click()
   await page.getByRole('option', { name: 'Home' }).click()
-  await discard
+  const discard = page.getByRole('dialog').filter({ hasText: 'Switch machines?' })
+  await discard.getByRole('button', { name: 'Cancel' }).click()
+  await expect(discard).toHaveCount(0)
   await expect(selection).toHaveText('Office')
   await expect(value).toHaveValue('updated')
   await settings.getByTestId('settings-env-save').click()
@@ -168,7 +166,7 @@ test('an older machine can list bots without supporting private chats or project
     range.selectNodeContents(element)
     return range.getBoundingClientRect().left
   }
-  expect(await viewAll.evaluate(textLeft)).toBeCloseTo(await sidebar.getByTestId('sidebar-group-bots-title').evaluate(textLeft), 0)
+  expect(await viewAll.evaluate(textLeft)).toBeCloseTo(await sidebar.getByText('Zed', { exact: true }).evaluate(textLeft), 0)
   await viewAll.click()
   const rows = page.getByTestId('bots-page').locator('[data-testid^="bots-row-"]')
   await expect(rows).toContainText(['Zed', 'Tess', 'Sol'])
@@ -177,8 +175,9 @@ test('an older machine can list bots without supporting private chats or project
   await page.getByTestId('bots-row-' + peer + '-19').click()
   const status = page.getByRole('status').filter({ hasText: 'support bot chats' })
   await expect(status).toContainText('Mini (cccccccc)')
+  const before = opens
   await status.getByRole('button', { name: 'Retry' }).click()
-  await expect.poll(() => opens).toBe(2)
+  await expect.poll(() => opens).toBe(before + 1)
   await expect(status).toBeVisible()
   await page.getByTestId('sidebar-group-projects-title').click()
   await page.getByTestId('projects-machine-filter').click()

@@ -1,4 +1,4 @@
-import { useIntl } from "react-intl"
+import { useIntl, FormattedMessage } from "react-intl"
 import { RotateCw, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { WebviewInstance, WebviewState } from "./WebviewInstance"
@@ -70,7 +70,7 @@ export function DeviceToolbar({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {activeLabel === "Custom" ? <SelectItem value="Custom" className="text-xs">Custom</SelectItem> : null}
+          {activeLabel === "Custom" ? <SelectItem value="Custom" className="text-xs"><FormattedMessage id="bots.customInterval" defaultMessage="Custom" /></SelectItem> : null}
           {PRESETS.map((p) => (
             <SelectItem key={p.label} value={p.label} className="text-xs">
               {p.label}
@@ -82,7 +82,7 @@ export function DeviceToolbar({
       <input
         type="number"
         value={display?.width ?? ""}
-        placeholder="Auto"
+        placeholder={intl.formatMessage({ id: "mobile.more.connection.auto", defaultMessage: "Auto" })}
         onChange={(e) => onDim("width", e.target.value)}
         className={cn(fieldCls, "w-16 text-center")}
       />
@@ -90,7 +90,7 @@ export function DeviceToolbar({
       <input
         type="number"
         value={display?.height ?? ""}
-        placeholder="Auto"
+        placeholder={intl.formatMessage({ id: "mobile.more.connection.auto", defaultMessage: "Auto" })}
         onChange={(e) => onDim("height", e.target.value)}
         className={cn(fieldCls, "w-16 text-center")}
       />

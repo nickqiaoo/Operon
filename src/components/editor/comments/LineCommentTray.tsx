@@ -12,7 +12,7 @@ import {
  * The chat-side list of queued inline comments. Renders the workspace's line
  * comments (from a diff or file preview) as removable chips just above the
  * composer, mirroring {@link AnnotationTray}. They fold into the next message
- * and clear on send — see `ChatPanel.handleSubmit`.
+ * and clear on send — see `useComposerSubmit`.
  */
 export function LineCommentTray({ workspaceId, nodeId }: { workspaceId: ComposerScope; nodeId?: string }) {
   const intl = useIntl()

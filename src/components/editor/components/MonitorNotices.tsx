@@ -152,7 +152,7 @@ function Detail({ text }: { text: string }) {
       <CodeBlock size="sm">
         <CodeBlockContent wrap className="max-h-64">{text}</CodeBlockContent>
       </CodeBlock>
-      <p className="text-xs text-muted-foreground/70">
+      <p className="text-xs text-muted-foreground">
         <FormattedMessage id="editor.steerNotice.automated" defaultMessage="Automated event — not a message you sent." />
       </p>
     </TraceCollapsibleContent>

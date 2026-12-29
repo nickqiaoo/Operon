@@ -114,13 +114,13 @@ export function MobileNewTaskPage({
           <FormattedMessage id="common.cancel" defaultMessage="Cancel" />
         </button>
         <span className="text-base font-semibold text-foreground/90">
-          <FormattedMessage id="task.new.title" defaultMessage="New Task" />
+          <FormattedMessage id="task.new.title" defaultMessage="New task" />
         </span>
         <button
           type="button"
           onClick={() => void submit()}
           disabled={!canCreate}
-          className="flex items-center gap-1.5 justify-self-end rounded-lg px-2 py-1.5 text-base font-semibold text-brand disabled:text-muted-foreground/40"
+          className="flex items-center gap-1.5 justify-self-end rounded-lg px-2 py-1.5 text-base font-semibold text-brand disabled:text-muted-foreground/70"
         >
           {saving && <Loader2 className="size-4 animate-spin" />}
           <FormattedMessage id="common.create" defaultMessage="Create" />

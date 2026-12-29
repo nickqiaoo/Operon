@@ -1,4 +1,4 @@
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { AgentAvatar } from '@/components/icons/AgentAvatar'
 import { ProviderLabel } from '@/components/icons/ProviderLabel'
 import { cn } from '@/lib/utils'
@@ -58,6 +58,7 @@ export function TaskAssigneeAvatar({
   /** Off where the run is already spelled out beside it (the detail view's status line). */
   showRunning?: boolean
 }) {
+  const intl = useIntl()
   const bot = agents.find(a => a.id === task.assignedAgentId)
   const agent = bot ?? (task.assignedAgent?.id === task.assignedAgentId ? task.assignedAgent : null)
   if (!agent && task.conversation) {
@@ -71,7 +72,7 @@ export function TaskAssigneeAvatar({
   if (!agent) {
     // The same 24px box as a real avatar, so rows and cards line up either way.
     return (
-      <span className="grid size-6 shrink-0 place-items-center" title="Unassigned">
+      <span className="grid size-6 shrink-0 place-items-center" title={intl.formatMessage({ id: 'task.unassigned', defaultMessage: 'Unassigned' })}>
         <span className="size-5 rounded-full border border-dashed border-muted-foreground/40" />
       </span>
     )

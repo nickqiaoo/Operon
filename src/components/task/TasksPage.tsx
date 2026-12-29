@@ -30,6 +30,7 @@ import { TaskDetailPlaceholder, TaskDetailView } from './TaskDetailView'
 import { NewTaskDialog } from './NewTaskDialog'
 import { DispatchTaskDialog } from './DispatchTaskDialog'
 import { StatusIcon, PriorityIcon, AssigneeAvatar, TaskScopeContext, type TaskGroup } from './task-meta'
+import { useNavigationStore } from '@/stores/navigation-store'
 import { useProjectStore } from '@/stores/project-store'
 import {
   TASK_STATUSES,
@@ -69,11 +70,9 @@ interface TasksPageProps {
   initialTaskNode?: string
   initialTaskId?: number | null
   onInitialTaskConsumed?: () => void
-  /** Pinned at the toolbar's end, outside the part that scrolls on phones (the channels button). */
-  toolbarEnd?: ReactNode
   /** What it opens on. The board by default; the phone opens on the list, a column at a time being too narrow a view. */
   initialView?: ViewMode
-  /** The toolbar's New Task button. The phone puts its own above the toolbar, which scrolls sideways. */
+  /** The toolbar's New task button. The phone puts its own above the toolbar, which scrolls sideways. */
   showNewTask?: boolean
   /**
    * Grouping and filters from outside, with no toolbar of its own and always the
@@ -98,7 +97,7 @@ export interface TaskViewControls {
   showArchived: boolean
 }
 
-export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards = NO_BOARDS, machine = LOCAL_NODE, localLabel = '', projectFilter, onOpenWorkspace, onOpenChat, onOpenChannel, initialTaskNode, initialTaskId, onInitialTaskConsumed, toolbarEnd, initialView = 'board', showNewTask = true, controls, listTopOffset, listBottomOffset }: TasksPageProps) {
+export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards = NO_BOARDS, machine = LOCAL_NODE, localLabel = '', projectFilter, onOpenWorkspace, onOpenChat, onOpenChannel, initialTaskNode, initialTaskId, onInitialTaskConsumed, initialView = 'board', showNewTask = true, controls, listTopOffset, listBottomOffset }: TasksPageProps) {
   const intl = useIntl()
   const localTasks = useTaskStore((s) => s.tasks)
   const localLoading = useTaskStore((s) => s.loading)
@@ -162,6 +161,13 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
     return [...ids].map((providerId) => ({ key: WORKER + providerId, providerId, label: codingAgentName(providerId) }))
   }, [tasks])
   // The board first (on a desktop): where everything stands at a glance is what the page is opened for.
+  // The sidebar's Board entry, clicked while a task is open: back to the list, filters as they are.
+  const listRequested = useNavigationStore((s) => s.boardListRequest)
+  useEffect(() => {
+    if (!listRequested) return
+    closeDetail()
+    useNavigationStore.getState().clearBoardListRequest()
+  }, [listRequested, closeDetail])
   const [ownView, setView] = useState<ViewMode>(initialView)
   const [ownGroupBy, setGroupBy] = useState<GroupBy>('status')
   const [createOn, setCreateOn] = useState<string>()
@@ -366,7 +372,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
           instead of getting crushed into vertical text. Not there when controlled. */}
       {!controls && (
       <div className="h-12 flex items-center shrink-0 bg-background">
-        <div className="h-full min-w-0 flex-1 flex items-center gap-2 pl-[var(--rail-page-gutter,1rem)] pr-4 overflow-x-auto [&>*]:shrink-0">
+        <div className="h-full min-w-0 flex-1 flex items-center gap-2 pl-[var(--rail-page-gutter,1rem)] overflow-x-auto scrollbar-none [&>*]:shrink-0">
           <SegmentedControl
             aria-label={intl.formatMessage({ id: 'task.toolbar.view', defaultMessage: 'View' })}
             value={view}
@@ -379,9 +385,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
 
           <GroupBySelect value={groupBy} onChange={setGroupBy} />
 
-          {/* On phones the row scrolls, so drop the spacer that would push New Task
-              off-screen; at md+ it right-aligns the filters as before. */}
-          <div className="hidden md:block md:flex-1" />
+          <div className="flex-1" />
 
           <FilterSelect
             value={fStatus}
@@ -417,7 +421,7 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
                   : 'text-muted-foreground hover:text-foreground',
               )}
               onClick={() => setShowArchived((v) => !v)}
-              title={showArchived ? 'Hide archived tasks' : 'Show archived tasks'}
+              title={showArchived ? intl.formatMessage({ id: 'task.archived.hide', defaultMessage: 'Hide archived tasks' }) : intl.formatMessage({ id: 'task.archived.show', defaultMessage: 'Show archived tasks' })}
             >
               <Archive className="w-3.5 h-3.5" />
               {showArchived
@@ -427,10 +431,13 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
           )}
 
           {loading && filtered.length > 0 && <Loader2 role="status" aria-label={intl.formatMessage({ id: 'common.loading', defaultMessage: 'Loading…' })} className="size-3.5 animate-spin text-muted-foreground" />}
-          {showNewTask && (sources.length > 1 ? (
+        </div>
+        {/* Outside the part that scrolls: in a narrow window the filters give way, not the page's main action. */}
+        {showNewTask && <div className="flex h-full shrink-0 items-center gap-1 pl-2 pr-4">
+          {sources.length > 1 ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button size="sm" variant="secondary" className="h-8 gap-1.5">
-                <Plus className="size-3.5" /><FormattedMessage id="task.toolbar.newTask" defaultMessage="New Task" />
+                <Plus className="size-3.5" /><FormattedMessage id="task.toolbar.newTask" defaultMessage="New task" />
               </Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel><FormattedMessage id="board.createOn" defaultMessage="Create on" /></DropdownMenuLabel>
@@ -441,11 +448,10 @@ export function TasksPage({ onDetailChange, pendingScope, linkedTaskIds, boards 
           ) : (
             <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={pendingScope || !sources[0]?.online}
               onClick={() => setCreateOn(sources[0]?.nodeId ?? LOCAL_NODE)}>
-              <Plus className="size-3.5" /><FormattedMessage id="task.toolbar.newTask" defaultMessage="New Task" />
+              <Plus className="size-3.5" /><FormattedMessage id="task.toolbar.newTask" defaultMessage="New task" />
             </Button>
-          ))}
-        </div>
-        {toolbarEnd && <div className="flex h-full shrink-0 items-center gap-1 px-2">{toolbarEnd}</div>}
+          )}
+        </div>}
       </div>
       )}
 
@@ -507,7 +513,7 @@ function GroupBySelect({ value, onChange }: { value: GroupBy; onChange: (v: Grou
   return (
     <Select value={value} onValueChange={(v) => onChange(v as GroupBy)}>
       <SelectTrigger size="sm" variant="ghost" className="gap-1.5 px-2.5 text-xs">
-        <span className="text-muted-foreground/50">
+        <span className="text-muted-foreground">
           <FormattedMessage id="task.groupBy.label" defaultMessage="Group:" />
         </span>
         <SelectValue />

@@ -190,7 +190,9 @@ export function ToolCallGroup({
               <TraceDescription><FormattedMessage id="editor.tool.reviewing" defaultMessage="Reviewing" /></TraceDescription>
             )}
             {failed > 0 && !running && (
-              <TraceDescription className="text-status-error">{failed} failed</TraceDescription>
+              <TraceDescription className="text-status-error">
+                <FormattedMessage id="editor.tool.failedCount" defaultMessage="{count} failed" values={{ count: failed }} />
+              </TraceDescription>
             )}
           </TraceLine>
         </TraceCollapsibleTrigger>

@@ -44,6 +44,7 @@ import { scopeLabel } from './channel-i18n'
 import { countLive, BindingCountBadge, BindingRow } from './binding-ui'
 import type { Agent, ScopedChat, AgentEnvVar } from '@/types/channel'
 import { useRowKeys } from '@/hooks/useRowKeys'
+import { confirmDialog } from '@/lib/confirm-dialog'
 
 interface AgentManageDialogProps {
   open: boolean
@@ -147,10 +148,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
 
   const handleChatReset = async (binding: ScopedChat) => {
     const label = binding.scopeDisplayName || `${scopeLabel(intl, binding.scopeKind)}:${binding.scopeKey}`
-    if (!window.confirm(intl.formatMessage(
-      { id: 'channel.binding.resetConfirm', defaultMessage: 'Reset binding "{label}"? The chat session will be torn down; next message starts cold.' },
-      { label },
-    ))) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: 'channel.binding.resetTitle', defaultMessage: 'Reset “{label}”?' }, { label }),
+      description: intl.formatMessage({ id: 'channel.binding.resetHint', defaultMessage: 'Its session ends. The next message starts a new one, without what was said before.' }),
+      confirmLabel: intl.formatMessage({ id: 'channel.binding.resetSession', defaultMessage: 'Reset session' }),
+      destructive: true,
+    }))) return
     setResettingBinding(binding.id)
     try {
       await api.scopedChatReset(binding.id)
@@ -270,10 +273,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
   }
 
   const handleDelete = async (agent: Agent) => {
-    if (!window.confirm(intl.formatMessage(
-      { id: 'channel.agent.deleteConfirm', defaultMessage: 'Delete agent "{name}"?' },
-      { name: agent.name },
-    ))) return
+    if (!(await confirmDialog({
+      title: intl.formatMessage({ id: 'bots.deleteTitle', defaultMessage: 'Delete “{name}”?' }, { name: agent.name }),
+      description: intl.formatMessage({ id: 'bots.deleteHint', defaultMessage: 'Its chats stay, but it can no longer be messaged or given work.' }),
+      confirmLabel: intl.formatMessage({ id: 'bots.deleteBot', defaultMessage: 'Delete bot' }),
+      destructive: true,
+    }))) return
     await deleteAgent(agent.id)
   }
 
@@ -285,12 +290,12 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
         <DialogHeader className="px-1 pt-1 pb-2 flex flex-row items-center justify-between shrink-0">
           <div>
             <DialogTitle>
-              <FormattedMessage id="channel.manageAgents" defaultMessage="Manage Agents" />
+              <FormattedMessage id="channel.manageAgents" defaultMessage="Manage bots" />
             </DialogTitle>
-            <p className="text-xs text-muted-foreground/60 mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               <FormattedMessage
                 id="channel.agentCount"
-                defaultMessage="{count, plural, one {# agent} other {# agents}}"
+                defaultMessage="{count, plural, one {# bot} other {# bots}}"
                 values={{ count: agents.length }}
               />
             </p>
@@ -300,7 +305,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
               <Plus className="h-3.5 w-3.5" />
               <FormattedMessage id="common.new" defaultMessage="New" />
             </Button>
-            <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
+            <Button aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })} variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground" onClick={onClose}>
               <XIcon className="h-4 w-4" />
             </Button>
           </div>
@@ -308,7 +313,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
 
         <div className="min-h-0 overflow-y-auto -mx-6 px-6 code-scrollbar">
           {agents.length === 0 ? (
-            <div className="text-center py-10 text-muted-foreground/50">
+            <div className="text-center py-10 text-muted-foreground">
               <Bot className="w-8 h-8 mx-auto mb-2 opacity-40" />
               <p className="text-sm"><FormattedMessage id="channel.noAgents" defaultMessage="No bots yet" /></p>
               <p className="text-xs mt-0.5"><FormattedMessage id="channel.manage.emptyHint" defaultMessage="Create your first agent to get started" /></p>
@@ -333,7 +338,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                       >
                         <ChevronRight
                           className={cn(
-                            'h-3.5 w-3.5 text-muted-foreground/50 transition-transform shrink-0',
+                            'h-3.5 w-3.5 text-muted-foreground/70 transition-transform shrink-0',
                             expanded && 'rotate-90',
                           )}
                         />
@@ -343,7 +348,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                             <span className="text-sm font-medium text-foreground truncate">{agent.name}</span>
                             <BindingCountBadge count={liveCount} total={liveBindings.length} />
                           </span>
-                          <span className="block truncate text-xs text-muted-foreground/60">
+                          <span className="block truncate text-xs text-muted-foreground">
                             {agent.provider} · {agent.model}
                             {agent.instructions && ` · ${agent.instructions.split('\n')[0]}`}
                           </span>
@@ -370,7 +375,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     {expanded && (
                       <div className="pl-10 pr-3 pb-2">
                         {liveBindings.length === 0 ? (
-                          <p className="text-[11px] text-muted-foreground/50 italic py-2">
+                          <p className="text-[11px] text-muted-foreground italic py-2">
                             <FormattedMessage id="channel.binding.none" defaultMessage="No active sessions." />
                           </p>
                         ) : (
@@ -404,11 +409,11 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                 ? <FormattedMessage id="bots.form.editTitle" defaultMessage="Edit bot" />
                 : <FormattedMessage id="bots.form.newTitle" defaultMessage="New bot" />
               : editing
-                ? <FormattedMessage id="channel.form.editTitle" defaultMessage="Edit Agent" />
-                : <FormattedMessage id="channel.form.newTitle" defaultMessage="New Agent" />}
+                ? <FormattedMessage id="channel.form.editTitle" defaultMessage="Edit bot" />
+                : <FormattedMessage id="channel.form.newTitle" defaultMessage="New bot" />}
           </DialogTitle>
           {machine && <span className="ml-auto max-w-[50%] truncate text-xs text-muted-foreground">{machine}</span>}
-          <Button aria-label="Close" variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground" onClick={handleFormClose}>
+          <Button aria-label={intl.formatMessage({ id: 'common.close', defaultMessage: 'Close' })} variant="ghost" size="icon" className="size-11 md:size-7 rounded-md text-muted-foreground hover:text-foreground" onClick={handleFormClose}>
             <XIcon className="h-4 w-4" />
           </Button>
         </DialogHeader>
@@ -445,16 +450,16 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
             {/* Runtime: what the agent runs on and how freely */}
             <FieldPanel>
               <RuntimeRow
-                label={<FormattedMessage id="channel.form.adapter" defaultMessage="Adapter" />}
+                label={<FormattedMessage id="channel.form.adapter" defaultMessage="Agent" />}
                 hint={editing && form.provider !== editing.provider
-                  ? <FormattedMessage id="channel.form.adapterHandoff" defaultMessage="Existing conversations hand over to the new adapter on their next message. Tasks already running keep the old one." />
+                  ? <FormattedMessage id="channel.form.adapterHandoff" defaultMessage="Existing conversations hand over to the new agent on their next message. Tasks already running keep the old one." />
                   : undefined}
               >
                 {!givenProviders && providerQuery.isPending ? <Loading className="py-1 text-xs" />
                   : !givenProviders && providerQuery.isLoadingError ? <LoadFailed retry={providerQuery.refetch} /> : (
                   <Select value={form.provider} onValueChange={(v) => setForm((f) => ({ ...f, provider: v, workerModel: '', backgroundModel: '' }))}>
                     <SelectTrigger size="sm" variant="row" className="pl-2.5">
-                      <SelectValue placeholder={intl.formatMessage({ id: 'channel.form.selectAdapter', defaultMessage: 'Select adapter' })} />
+                      <SelectValue placeholder={intl.formatMessage({ id: 'channel.form.selectAdapter', defaultMessage: 'Select agent' })} />
                     </SelectTrigger>
                     <SelectContent align="end" position="popper" sideOffset={6}>
                       {providers.map((p) => (
@@ -491,7 +496,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                       </button>
                     </ModelSelectorTrigger>
                     <ModelSelectorContent>
-                      <ModelSelectorInput placeholder={intl.formatMessage({ id: 'channel.form.searchModels', defaultMessage: 'Search models...' })} />
+                      <ModelSelectorInput placeholder={intl.formatMessage({ id: 'channel.form.searchModels', defaultMessage: 'Search models…' })} />
                       <ModelSelectorList>
                         {Object.entries(
                           availableModels.reduce<Record<string, typeof availableModels>>((groups, item) => {
@@ -513,8 +518,8 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                     </ModelSelectorContent>
                   </ModelSelector>
                 ) : !form.provider ? (
-                  <span className="block truncate pr-2.5 text-right text-sm text-muted-foreground/70">
-                    <FormattedMessage id="channel.form.modelPlaceholderNoAdapter" defaultMessage="Select an adapter first" />
+                  <span className="block truncate pr-2.5 text-right text-sm text-muted-foreground">
+                    <FormattedMessage id="channel.form.modelPlaceholderNoAdapter" defaultMessage="Select an agent first" />
                   </span>
                 ) : (
                   <Input
@@ -578,7 +583,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
 
               {/* The modes are the adapter's own: nothing to choose before there is one. */}
               {form.provider && <RuntimeRow
-                label={<FormattedMessage id="channel.form.permissionMode" defaultMessage="Permission Mode" />}
+                label={<FormattedMessage id="channel.form.permissionMode" defaultMessage="Permission mode" />}
                 hint={selectedPermission?.description
                   ?? <FormattedMessage id="channel.form.permissionHint" defaultMessage="Controls how this provider handles edits, commands, and network access." />}
               >
@@ -626,7 +631,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
             {/* Environment Variables */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className={FIELD_LABEL}><FormattedMessage id="channel.form.envVars" defaultMessage="Environment Variables" /></label>
+                <label className={FIELD_LABEL}><FormattedMessage id="channel.form.envVars" defaultMessage="Environment variables" /></label>
                 <Button
                   type="button"
                   variant="ghost"
@@ -669,6 +674,7 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
                           className={inputCn}
                         />
                         <Switch
+                          aria-label={entry.key || intl.formatMessage({ id: 'channel.form.envEnabled', defaultMessage: 'Use this variable' })}
                           checked={entry.enabled}
                           onCheckedChange={(v) => setForm((f) => ({
                             ...f,
@@ -709,9 +715,9 @@ export function AgentManageDialog({ open, onClose, providers: givenProviders, fo
             className="h-8"
           >
             {saving
-              ? <FormattedMessage id="channel.form.saving" defaultMessage="Saving..." />
+              ? <FormattedMessage id="channel.form.saving" defaultMessage="Saving…" />
               : editing
-                ? <FormattedMessage id="channel.form.saveChanges" defaultMessage="Save Changes" />
+                ? <FormattedMessage id="channel.form.saveChanges" defaultMessage="Save changes" />
                 : <FormattedMessage id="common.create" defaultMessage="Create" />}
           </Button>
         </DialogFooter>

@@ -38,7 +38,7 @@ import { ReviewToolbar, type DiffToolbarControlsProps, type ReviewToolbarProps }
 import { ChangedFilesTree } from "./review/ChangedFilesTree"
 import { CappedDiff, FileSection } from "./review/FileSection"
 import { BulkActionPill, RevertAllConfirmDialog } from "./review/BulkActionPill"
-import { EmptyState } from "./review/ReviewEmptyState"
+import { ReviewEmptyState } from "./review/ReviewEmptyState"
 import { ReviewExtrasContext, lineOffset, type ReviewExtras, type ReviewJump } from "./review/review-extras"
 import { Button } from "@/components/ui/button"
 
@@ -764,10 +764,10 @@ export function ReviewSurface({
             </div>
           ) : files == null ? (
             <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-              Loading changes…
+              <FormattedMessage id="review.loadingChanges" defaultMessage="Loading changes…" />
             </div>
           ) : files.length === 0 ? (
-            <EmptyState scope={scope} />
+            <ReviewEmptyState scope={scope} />
           ) : isCapped ? (
             <div className="code-scrollbar min-h-0 flex-1 overflow-auto">
               <CappedDiff
@@ -822,7 +822,7 @@ export function ReviewSurface({
             ref={fileTreeRef}
             className={cn(
               "h-full min-h-0 min-w-0 shrink-0 overflow-hidden border-l border-border/50",
-              narrow ? "absolute right-0 z-10 max-w-full shadow-lg" : "relative",
+              narrow ? "absolute right-0 z-10 max-w-full shadow-drawer" : "relative",
               !isResizingTree &&
                 "transition-[width] ease-[cubic-bezier(0.32,0.72,0,1)] will-change-[width]",
               !treeOpen && "pointer-events-none",

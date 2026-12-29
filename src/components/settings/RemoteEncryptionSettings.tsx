@@ -166,7 +166,7 @@ export function RemoteEncryptionSettings() {
             </div>
             <div className="flex gap-2">
               {pairStatus === 'pending' ? (
-                <Button size="sm" className="h-8 gap-1.5" disabled={busy || pendingDevice === null} onClick={() => void approve()}>
+                <Button size="sm" variant="secondary" className="h-8 gap-1.5" disabled={busy || pendingDevice === null} onClick={() => void approve()}>
                   <Check className="h-3.5 w-3.5" />
                   <FormattedMessage id="settings.remote.devices.approve" defaultMessage="Approve" />
                 </Button>

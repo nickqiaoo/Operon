@@ -25,9 +25,11 @@ it('says a file is missing instead of opening the app on its home page, and open
   const selection = { id: 'drawio', title: 'draw.io', tool: 'diagram_file', uri: 'ui://drawio/library' }
   await act(async () =>
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
-        <AppEntry location="file" selection={selection} filePath="/tmp/gone.drawio" />
-      </QueryClientProvider>,
+      <IntlProvider locale="en">
+        <QueryClientProvider client={new QueryClient()}>
+          <AppEntry location="file" selection={selection} filePath="/tmp/gone.drawio" />
+        </QueryClientProvider>
+      </IntlProvider>,
     ),
   )
   await vi.waitFor(() => act(async () => expect(box.textContent).toContain('File not found')))

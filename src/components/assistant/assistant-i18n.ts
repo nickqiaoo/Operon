@@ -161,7 +161,7 @@ export function blockerText(intl: IntlShape, blocker: string, reason: AssistantB
     case "no-model":
       return intl.formatMessage({
         id: "assistant.blocker.noModel",
-        defaultMessage: "No model is set up for the assistant yet. Add a provider in Settings → AI Providers, then pick models in Settings → Assistant.",
+        defaultMessage: "No model is set up for the assistant yet. Add a provider in Settings → AI providers, then pick models in Settings → Assistant.",
       })
     default:
       return blocker

@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { IntlProvider } from 'react-intl'
 import { describe, expect, it, vi } from 'vitest'
 import { MobileSpecChatsList } from './MobileSpecChatsList'
 
@@ -22,7 +23,11 @@ describe('mobile Spec conversations', () => {
       tickets: null,
       ticketTasks: { T1: { number: 10, chats: [chat(9, null), chat(2, 10)] } },
     }, error: null })
-    const html = renderToStaticMarkup(<MobileSpecChatsList specId={10} onOpenChat={() => {}} />)
+    const html = renderToStaticMarkup(
+      <IntlProvider locale="en">
+        <MobileSpecChatsList specId={10} onOpenChat={() => {}} />
+      </IntlProvider>,
+    )
     expect(html.match(/<button /g)).toHaveLength(9)
     expect(html).toContain('Conversation 8')
     expect(html).toContain('#10 · Conversation 9')
@@ -31,7 +36,11 @@ describe('mobile Spec conversations', () => {
   })
 
   it('distinguishes loading, errors and an empty Spec', () => {
-    const render = () => renderToStaticMarkup(<MobileSpecChatsList specId={10} onOpenChat={() => {}} />)
+    const render = () => renderToStaticMarkup(
+      <IntlProvider locale="en">
+        <MobileSpecChatsList specId={10} onOpenChat={() => {}} />
+      </IntlProvider>,
+    )
     view.mockReturnValue({ spec: null, error: null })
     expect(render()).toContain('Loading conversations…')
     view.mockReturnValue({ spec: null, error: 'offline' })

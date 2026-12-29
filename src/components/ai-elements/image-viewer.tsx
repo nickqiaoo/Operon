@@ -8,6 +8,7 @@ import { useIsMobileShell } from "@/hooks/useIsMobile";
 import { useNativeShellOverlay } from "@/hooks/useNativeShellOverlay";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, ImageIcon, Loader2Icon, MaximizeIcon, MinusIcon, PlusIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
+import { FormattedMessage, useIntl } from "react-intl";
 import { toast } from "sonner";
 
 type View = { scale: number; x: number; y: number };
@@ -71,6 +72,7 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
   /** Receives the viewer's shortcuts, for the dialog around it to call. */
   keys: Ref<KeyHandler>;
 }) {
+  const intl = useIntl();
   const viewportRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -344,8 +346,10 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
   const showChrome = chromeVisible && dismissY === 0;
 
   const copyProps = {
-    "aria-label": copyState === "copied" ? "Image copied" : "Copy image",
-    title: "Copy image (⌘C / Ctrl+C)",
+    "aria-label": copyState === "copied"
+      ? intl.formatMessage({ id: "image.copiedLabel", defaultMessage: "Image copied" })
+      : intl.formatMessage({ id: "image.copy", defaultMessage: "Copy image" }),
+    title: intl.formatMessage({ id: "image.copyHint", defaultMessage: "Copy image (⌘C / Ctrl+C)" }),
     type: "button" as const,
     disabled: !ready || copyState === "copying",
     onClick: () => void copyImage(),
@@ -355,12 +359,12 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
     : copyState === "copying"
       ? <Loader2Icon className={cn("animate-spin", className)} />
       : <CopyIcon className={className} />;
-  const copyStatus = <span className="sr-only" role="status">{copyState === "copied" ? "Image copied to clipboard" : ""}</span>;
+  const copyStatus = <span className="sr-only" role="status">{copyState === "copied" ? intl.formatMessage({ id: "image.copied", defaultMessage: "Image copied to clipboard" }) : ""}</span>;
 
   const canvas = (
     <div
       ref={viewportRef}
-      aria-label="Image canvas"
+      aria-label={intl.formatMessage({ id: "image.canvas", defaultMessage: "Image canvas" })}
       className={cn(
         "relative min-h-0 touch-none select-none overflow-hidden",
         mobile ? "absolute inset-0" : "flex-1 bg-muted/35",
@@ -380,17 +384,21 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
     >
       {!ready && (
         <div role="status" className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-          {unavailable ? "This image is no longer available" : failed ? "Unable to load image" : "Loading image…"}
+          {unavailable
+            ? intl.formatMessage({ id: "image.unavailable", defaultMessage: "This image is no longer available" })
+            : failed
+              ? intl.formatMessage({ id: "image.loadFailed", defaultMessage: "Unable to load image" })
+              : intl.formatMessage({ id: "image.loading", defaultMessage: "Loading image…" })}
         </div>
       )}
       {src && <img
         ref={imageRef}
-        alt={filename || "Image preview"}
+        alt={filename || intl.formatMessage({ id: "image.preview", defaultMessage: "Image preview" })}
         src={src}
         draggable={false}
         className={cn(
           "absolute top-1/2 left-1/2 max-w-none",
-          mobile ? "will-change-transform" : "rounded-sm shadow-card",
+          mobile ? "will-change-transform" : "rounded shadow-card",
           // Animate gesture recovery and double taps, never the first fit of a new image.
           mobile && gesturePhase === "released" && "transition-transform duration-200 ease-out",
         )}
@@ -438,11 +446,11 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
     return (
       <div className="relative h-full">
         <div aria-hidden className="absolute inset-0 bg-background" style={{ opacity: 1 - dismissProgress }} />
-        <DialogTitle className="sr-only">{filename || "Image preview"}</DialogTitle>
+        <DialogTitle className="sr-only">{filename || intl.formatMessage({ id: "image.preview", defaultMessage: "Image preview" })}</DialogTitle>
         {canvas}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] [&>*]:pointer-events-auto">
           <DialogClose asChild>
-            <button ref={closeRef} aria-label="Close image preview" type="button" className={chromeButton}>
+            <button ref={closeRef} aria-label={intl.formatMessage({ id: "image.close", defaultMessage: "Close image preview" })} type="button" className={chromeButton}>
               <XIcon className="size-5" />
             </button>
           </DialogClose>
@@ -471,10 +479,10 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
           <ImageIcon className="size-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <DialogTitle className="truncate text-sm font-medium">{filename || "Image preview"}</DialogTitle>
+          <DialogTitle className="truncate text-sm font-medium">{filename || intl.formatMessage({ id: "image.preview", defaultMessage: "Image preview" })}</DialogTitle>
           <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
             {nav && <span aria-live="polite">{nav.index + 1} of {nav.count}{" · "}</span>}
-            {dimensions ? `${dimensions.width.toLocaleString()} × ${dimensions.height.toLocaleString()} px` : "Image preview"}
+            {dimensions ? `${dimensions.width.toLocaleString()} × ${dimensions.height.toLocaleString()} px` : intl.formatMessage({ id: "image.preview", defaultMessage: "Image preview" })}
           </p>
         </div>
         <Button {...copyProps} variant="ghost" size="icon" className="rounded-full">
@@ -482,7 +490,14 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
         </Button>
         {copyStatus}
         <DialogClose asChild>
-          <Button aria-label="Close image preview" title="Close (Esc)" type="button" variant="ghost" size="icon" className="rounded-full">
+          <Button
+            aria-label={intl.formatMessage({ id: "image.close", defaultMessage: "Close image preview" })}
+            title={intl.formatMessage({ id: "image.closeHint", defaultMessage: "Close (Esc)" })}
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+          >
             <XIcon />
           </Button>
         </DialogClose>
@@ -492,15 +507,15 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
 
       <footer className="flex shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-border/40 px-3 py-3 sm:justify-between sm:px-5">
         <p className="hidden text-xs text-muted-foreground sm:block">
-          Scroll to zoom · Drag to pan · Double-click to toggle zoom{nav && " · ← → to switch images"}
+          <FormattedMessage id="image.gestures" defaultMessage="Scroll to zoom · Drag to pan · Double-click to toggle zoom" />{nav && <> · <FormattedMessage id="image.switchHint" defaultMessage="← → to switch images" /></>}
         </p>
-        <div className="flex items-center gap-1" role="group" aria-label="Image zoom controls">
-          <Button aria-label="Zoom out" title="Zoom out (−)" variant="ghost" size="icon-sm" type="button" disabled={!ready || view.scale <= MIN_SCALE} onClick={() => zoom(0.8)}><MinusIcon /></Button>
+        <div className="flex items-center gap-1" role="group" aria-label={intl.formatMessage({ id: "image.zoomControls", defaultMessage: "Image zoom controls" })}>
+          <Button aria-label={intl.formatMessage({ id: "browser.zoomOut", defaultMessage: "Zoom out" })} title={intl.formatMessage({ id: "image.zoomOutHint", defaultMessage: "Zoom out (−)" })} variant="ghost" size="icon-sm" type="button" disabled={!ready || view.scale <= MIN_SCALE} onClick={() => zoom(0.8)}><MinusIcon /></Button>
           <span aria-live="polite" aria-atomic="true" className="w-14 text-center text-xs tabular-nums text-muted-foreground">{Math.round(view.scale * 100)}%</span>
-          <Button aria-label="Zoom in" title="Zoom in (+)" variant="ghost" size="icon-sm" type="button" disabled={!ready || view.scale >= MAX_SCALE} onClick={() => zoom(1.25)}><PlusIcon /></Button>
+          <Button aria-label={intl.formatMessage({ id: "browser.zoomIn", defaultMessage: "Zoom in" })} title={intl.formatMessage({ id: "image.zoomInHint", defaultMessage: "Zoom in (+)" })} variant="ghost" size="icon-sm" type="button" disabled={!ready || view.scale >= MAX_SCALE} onClick={() => zoom(1.25)}><PlusIcon /></Button>
           <span className="mx-2 h-4 w-px bg-border/60" />
-          <Button title="Actual size (1)" variant="ghost" size="sm" type="button" disabled={!ready} onClick={actualSize}>100%</Button>
-          <Button title="Fit to window (0)" variant="secondary" size="sm" type="button" disabled={!ready} onClick={fit}><MaximizeIcon />Fit</Button>
+          <Button title={intl.formatMessage({ id: "image.actualSizeHint", defaultMessage: "Actual size (1)" })} variant="ghost" size="sm" type="button" disabled={!ready} onClick={actualSize}>100%</Button>
+          <Button title={intl.formatMessage({ id: "image.fitHint", defaultMessage: "Fit to window (0)" })} variant="secondary" size="sm" type="button" disabled={!ready} onClick={fit}><MaximizeIcon /><FormattedMessage id="canvas.toolbar.fit" defaultMessage="Fit" /></Button>
         </div>
       </footer>
     </div>
@@ -509,12 +524,13 @@ function ImageViewerContent({ src, filename, unavailable = false, nav, mobile, k
 
 /** Desktop: previous / next, over the canvas's edge, vertically centred. */
 function NavButton({ side, onClick }: { side: "prev" | "next"; onClick?: () => void }) {
+  const intl = useIntl();
   const Icon = side === "prev" ? ChevronLeftIcon : ChevronRightIcon;
   return (
     <button
       type="button"
-      aria-label={side === "prev" ? "Previous image" : "Next image"}
-      title={side === "prev" ? "Previous image (←)" : "Next image (→)"}
+      aria-label={side === "prev" ? intl.formatMessage({ id: "image.previous", defaultMessage: "Previous image" }) : intl.formatMessage({ id: "image.next", defaultMessage: "Next image" })}
+      title={side === "prev" ? intl.formatMessage({ id: "image.previousHint", defaultMessage: "Previous image (←)" }) : intl.formatMessage({ id: "image.nextHint", defaultMessage: "Next image (→)" })}
       disabled={!onClick}
       // Keep the canvas from starting a pan under the button.
       onPointerDown={(event) => event.stopPropagation()}
@@ -549,7 +565,7 @@ export function ImageViewer(props: ImageViewerProps) {
         "block max-w-none overflow-hidden p-0 sm:max-w-none",
         mobile
           ? "inset-0 h-full w-full translate-x-0 translate-y-0 rounded-none border-0 bg-transparent shadow-none dark:border-0 data-[state=open]:animate-none!"
-          : "h-[94dvh] w-[96vw] rounded-2xl border-border/40 bg-background shadow-modal",
+          : "h-[94dvh] w-[96vw] rounded-xl border-border/40 bg-background shadow-modal",
       )}
       // Phone: the viewer paints its own backdrop, which fades while dragging down to close.
       overlayClassName={mobile ? "bg-transparent" : "bg-background/65 backdrop-blur-md"}

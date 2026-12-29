@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { DetailedContextUsage, DetailedContextUsageCategory } from "@/types/context-usage";
 import type { LanguageModelUsage } from "ai";
 import { type ComponentProps, createContext, useContext } from "react";
+import { FormattedMessage, useIntl } from "react-intl";
 
 const PERCENT_MAX = 100;
 const ICON_RADIUS = 10;
@@ -72,12 +73,13 @@ export const Context = ({
 );
 
 const ContextIcon = ({ fraction, className, strokeWidth = ICON_STROKE_WIDTH }: { fraction?: number; className?: string; strokeWidth?: number }) => {
+  const intl = useIntl();
   const circumference = 2 * Math.PI * ICON_RADIUS;
   const dashOffset = circumference * (1 - Math.min(1, Math.max(0, fraction ?? 0)));
 
   return (
     <svg
-      aria-label="Model context usage"
+      aria-label={intl.formatMessage({ id: "editor.context.usage", defaultMessage: "Context window usage" })}
       className={cn("size-3.5 shrink-0", className)}
       role="img"
       style={{ color: "currentcolor" }}
@@ -112,8 +114,9 @@ const ContextIcon = ({ fraction, className, strokeWidth = ICON_STROKE_WIDTH }: {
 };
 
 export function ContextUsageIndicator({ fraction, details }: { fraction: number; details?: ContextSummary }) {
+  const intl = useIntl();
   if (!Number.isFinite(fraction)) return null;
-  const label = `Context window: ${formatPercent(Math.max(0, Math.min(1, fraction)))} used`;
+  const label = intl.formatMessage({ id: "editor.context.used", defaultMessage: "Context window: {percent} used" }, { percent: formatPercent(Math.max(0, Math.min(1, fraction))) });
   if (details) {
     return (
       <Popover>
@@ -122,13 +125,13 @@ export function ContextUsageIndicator({ fraction, details }: { fraction: number;
             <ContextIcon fraction={fraction} className="size-5" />
           </button>
         </PopoverTrigger>
-        <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label="Context window"
+        <PopoverContent side="top" sideOffset={8} collisionPadding={12} aria-label={intl.formatMessage({ id: "editor.context.title", defaultMessage: "Context window" })}
           onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
-          className="w-64 space-y-2 rounded-2xl text-sm tabular-nums">
-          <div className="flex justify-between font-semibold">Context window<span className="text-brand">{details.percent}</span></div>
+          className="w-64 space-y-2 rounded-xl text-sm tabular-nums">
+          <div className="flex justify-between font-semibold"><FormattedMessage id="editor.context.title" defaultMessage="Context window" /><span className="text-brand">{details.percent}</span></div>
           <Progress value={fraction * 100} className="h-1.5" />
-          <div className="flex justify-between"><span className="text-muted-foreground">Tokens used</span>{details.used}</div>
-          <div className="flex justify-between"><span className="text-muted-foreground">Available</span>{details.remaining}</div>
+          <div className="flex justify-between"><span className="text-muted-foreground"><FormattedMessage id="editor.context.tokensUsed" defaultMessage="Tokens used" /></span>{details.used}</div>
+          <div className="flex justify-between"><span className="text-muted-foreground"><FormattedMessage id="usageRail.available" defaultMessage="Available" /></span>{details.remaining}</div>
         </PopoverContent>
       </Popover>
     );
@@ -377,8 +380,8 @@ const CategoryRow = ({ slice }: { slice: ContextCategorySlice }) => (
       />
       <span className="truncate text-muted-foreground">{slice.name}</span>
     </span>
-    <span className="text-right font-mono tabular-nums">{compact(slice.tokens)}</span>
-    <span className="text-right font-mono tabular-nums text-muted-foreground">
+    <span className="text-right tabular-nums">{compact(slice.tokens)}</span>
+    <span className="text-right tabular-nums text-muted-foreground">
       {slice.share === null ? "—" : formatPercent(slice.share)}
     </span>
   </>
@@ -401,8 +404,8 @@ export const ContextDetailedContent = ({
         {/* Header, then the window as a single stacked bar */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium">Context window</span>
-            <span className="font-mono tabular-nums text-muted-foreground">
+            <span className="font-medium"><FormattedMessage id="editor.context.title" defaultMessage="Context window" /></span>
+            <span className="tabular-nums text-muted-foreground">
               {compact(detailed.totalTokens)} / {compact(windowTokens)}{" "}
               ({formatPercent(detailed.percentage / PERCENT_MAX)})
             </span>
@@ -421,9 +424,9 @@ export const ContextDetailedContent = ({
             is that row's job — repeating it here just printed the same number twice. */}
         {detailed.memoryFiles.length > 0 && (
           <div className="flex items-center justify-between border-t border-border/40 pt-2 text-xs text-muted-foreground">
-            <span>Memory files</span>
-            <span className="font-mono tabular-nums">
-              {detailed.memoryFiles.length} {detailed.memoryFiles.length === 1 ? "file" : "files"}
+            <span><FormattedMessage id="editor.context.memoryFiles" defaultMessage="Memory files" /></span>
+            <span className="tabular-nums">
+              <FormattedMessage id="editor.context.fileCount" defaultMessage="{count, plural, one {# file} other {# files}}" values={{ count: detailed.memoryFiles.length }} />
             </span>
           </div>
         )}
@@ -453,9 +456,9 @@ export const ContextDetailedContent = ({
         {hasPercent ? (
           <p>{formatPercent(contextTokens / maxTokens)}</p>
         ) : (
-          <p className="text-muted-foreground">Token Usage</p>
+          <p className="text-muted-foreground"><FormattedMessage id="editor.context.tokenUsage" defaultMessage="Token usage" /></p>
         )}
-        <p className="font-mono text-muted-foreground">
+        <p className="tabular-nums text-muted-foreground">
           {hasPercent ? `${compact(contextTokens)} / ${compact(maxTokens)}` : `${compact(inputTotal || outputTokens)} tokens`}
         </p>
       </div>
@@ -464,32 +467,32 @@ export const ContextDetailedContent = ({
         <div className="space-y-1">
           {inputTotal > 0 && (
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Input</span>
-              <span className="font-mono tabular-nums">{compact(inputTotal)}</span>
+              <span className="text-muted-foreground"><FormattedMessage id="editor.context.input" defaultMessage="Input" /></span>
+              <span className="tabular-nums">{compact(inputTotal)}</span>
             </div>
           )}
           {cacheRead > 0 && (
             <div className="flex items-center justify-between text-xs">
-              <span className="pl-2 text-muted-foreground/70">Cache Read</span>
-              <span className="font-mono tabular-nums text-muted-foreground">{compact(cacheRead)}</span>
+              <span className="pl-2 text-muted-foreground"><FormattedMessage id="editor.context.cacheRead" defaultMessage="Cache read" /></span>
+              <span className="tabular-nums text-muted-foreground">{compact(cacheRead)}</span>
             </div>
           )}
           {cacheWrite > 0 && (
             <div className="flex items-center justify-between text-xs">
-              <span className="pl-2 text-muted-foreground/70">Cache Write</span>
-              <span className="font-mono tabular-nums text-muted-foreground">{compact(cacheWrite)}</span>
+              <span className="pl-2 text-muted-foreground"><FormattedMessage id="editor.context.cacheWrite" defaultMessage="Cache write" /></span>
+              <span className="tabular-nums text-muted-foreground">{compact(cacheWrite)}</span>
             </div>
           )}
           {outputTokens > 0 && (
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Output</span>
-              <span className="font-mono tabular-nums">{compact(outputTokens)}</span>
+              <span className="text-muted-foreground"><FormattedMessage id="editor.context.output" defaultMessage="Output" /></span>
+              <span className="tabular-nums">{compact(outputTokens)}</span>
             </div>
           )}
           {reasoningTokens > 0 && (
             <div className="flex items-center justify-between text-xs">
-              <span className="pl-2 text-muted-foreground/70">Reasoning</span>
-              <span className="font-mono tabular-nums text-muted-foreground">{compact(reasoningTokens)}</span>
+              <span className="pl-2 text-muted-foreground"><FormattedMessage id="editor.context.reasoning" defaultMessage="Reasoning" /></span>
+              <span className="tabular-nums text-muted-foreground">{compact(reasoningTokens)}</span>
             </div>
           )}
         </div>

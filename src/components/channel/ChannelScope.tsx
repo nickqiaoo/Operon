@@ -9,6 +9,7 @@ import { subscribeEvents } from '@/lib/event-stream'
 import { applyChannelUnread, channelUnreadKey } from '@/lib/channel-queries'
 import type { InboxEvent } from '@/types/notification'
 import { watchBoard } from '@/lib/machine-task-queries'
+import { FormattedMessage } from 'react-intl'
 
 export function ChannelScope({ nodeId, children, formOnly, onExit }: {
   nodeId?: string; children: ReactNode; formOnly?: boolean; onExit?: () => void
@@ -48,7 +49,7 @@ function RemoteChannels({ nodeId, children, formOnly, onExit }: { nodeId: string
 
   if (!formOnly && directory.isPending) return <Loading className="h-full" />
   if (directory.isLoadingError) return <>
-    {onExit && <button className="mt-[env(safe-area-inset-top)] h-12 px-4 text-tint" onClick={onExit}>Back</button>}
+    {onExit && <button className="mt-[env(safe-area-inset-top)] h-12 px-4 text-tint" onClick={onExit}><FormattedMessage id="common.back" defaultMessage="Back" /></button>}
     <LoadFailed retry={directory.refetch} />
   </>
   return <ChannelStoreContext.Provider value={store}>

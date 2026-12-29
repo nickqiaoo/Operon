@@ -10,6 +10,7 @@ import { WorkspaceBrowserTab } from "../content/WorkspaceBrowserTab"
 import { WorkflowTab } from "../content/WorkflowTab"
 import { NewTabPage } from "../content/NewTabPage"
 import type { PanelId, Tab } from "./types"
+import { FormattedMessage } from "react-intl"
 
 interface TabContentProps {
   panelId: PanelId
@@ -85,7 +86,7 @@ export function TabContent({ panelId, tab, isActive }: TabContentProps) {
         />
       )
     case "mcp-app":
-      if (tab.payload.nodeId) return <div className="p-4 text-sm text-muted-foreground">MCP Apps can only open on the local machine.</div>
+      if (tab.payload.nodeId) return <div className="p-4 text-sm text-muted-foreground"><FormattedMessage id="tab.app.localOnly" defaultMessage="MCP Apps can only open on the local machine." /></div>
       if (tab.payload.preview && tab.payload.chatId) {
         return <CreatorPanel tabId={tab.tabId} panelId={panelId} selection={tab.payload} preview={tab.payload.preview}
           chatId={tab.payload.chatId} isActive={isActive} />

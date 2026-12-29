@@ -61,7 +61,7 @@ describe('bot conversation', () => {
     const html = render(botMessages(messages));
     expect(html).toContain('Fix it');
     expect(html).toContain('All done, the final answer.');
-    expect(html).toContain('data-variant="secondary"');
+    expect(html).toContain('data-variant="brand"');
     expect(html).toContain('data-variant="muted"');
     expect(html).toContain('max-w-[85%]');
     expect(html).not.toContain('data-slot="message-footer"');

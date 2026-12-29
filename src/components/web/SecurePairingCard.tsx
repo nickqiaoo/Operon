@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FormattedMessage, useIntl } from 'react-intl'
 import jsQR from 'jsqr'
 import { Camera, KeyRound, Loader2, ScanLine, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,7 @@ interface SecurePairingCardProps {
 }
 
 export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLabel = 'Choose another machine' }: SecurePairingCardProps) {
+  const intl = useIntl()
   const [code, setCode] = useState('')
   const [status, setStatus] = useState<'idle' | 'submitting' | 'pending'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -131,9 +133,13 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
         <div className="flex items-start gap-3">
           <div className="rounded-lg bg-primary/10 p-2 text-primary"><KeyRound className="h-5 w-5" /></div>
           <div>
-            <h1 className="text-sm font-medium">Securely pair this device</h1>
+            <h1 className="text-sm font-medium"><FormattedMessage id="web.pairing.title" defaultMessage="Securely pair this device" /></h1>
             <p className="mt-1 text-xs text-muted-foreground">
-              Scan a pairing code from Remote settings on {nodeLabel}. Trusted machines that allow access will pair automatically.
+              <FormattedMessage
+                id="web.pairing.scanHint"
+                defaultMessage="Scan a pairing code from Remote settings on {name}. Trusted machines that allow access will pair automatically."
+                values={{ name: nodeLabel }}
+              />
             </p>
           </div>
         </div>
@@ -151,22 +157,22 @@ export function SecurePairingCard({ nodeId, nodeLabel, onPaired, onBack, backLab
         {status === 'pending' ? (
           <div className="flex items-center gap-3 rounded-lg bg-primary/5 p-4 text-sm">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
-            Approve this device on {nodeLabel} to finish pairing.
+            <FormattedMessage id="web.pairing.approveHint" defaultMessage="Approve this device on {name} to finish pairing." values={{ name: nodeLabel }} />
           </div>
         ) : (
           <div className="space-y-3">
             {!scanning && (
               <Button className="w-full gap-2" onClick={() => void startScanner()} disabled={status !== 'idle'}>
-                <Camera className="h-4 w-4" /> Scan pairing QR code
+                <Camera className="h-4 w-4" /> <FormattedMessage id="web.pairing.scan" defaultMessage="Scan pairing QR code" />
               </Button>
             )}
             <div className="relative flex items-center py-1 text-[11px] uppercase tracking-wider text-muted-foreground">
-              <span className="h-px flex-1 bg-border/50" /><span className="px-3">or paste code</span><span className="h-px flex-1 bg-border/50" />
+              <span className="h-px flex-1 bg-border/50" /><span className="px-3"><FormattedMessage id="web.pairing.orPaste" defaultMessage="or paste code" /></span><span className="h-px flex-1 bg-border/50" />
             </div>
-            <Input value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste pairing code" />
+            <Input value={code} onChange={(event) => setCode(event.target.value)} placeholder={intl.formatMessage({ id: 'web.pairing.paste', defaultMessage: 'Paste pairing code' })} />
             <Button variant="secondary" className="w-full" disabled={!code.trim() || status !== 'idle'} onClick={() => void submit(code)}>
               {status === 'submitting' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Pair device
+              <FormattedMessage id="web.pairing.pair" defaultMessage="Pair device" />
             </Button>
           </div>
         )}

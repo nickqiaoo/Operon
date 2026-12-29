@@ -7,6 +7,7 @@ import { DeviceToolbar } from "@/components/browser/DeviceToolbar"
 import { LocalServersLanding } from "@/components/browser/LocalServersLanding"
 import type { WebviewState } from "@/components/browser/WebviewInstance"
 import type { PanelId } from "@/components/app-shell/tabs/types"
+import { FormattedMessage } from "react-intl"
 
 /** No page loaded yet — show the local-servers landing instead of the webview. */
 const isLandingUrl = (url: string): boolean => url === "" || url === "about:blank"
@@ -149,12 +150,12 @@ export function BrowserTab({
           <div className="pointer-events-auto absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background px-6 text-center">
             <AlertTriangle className="h-6 w-6 text-destructive" />
             <div className="text-sm font-medium text-foreground">
-              Failed to load page
+              <FormattedMessage id="browser.loadFailed" defaultMessage="Failed to load page" />
             </div>
             <div className="max-w-md text-xs text-muted-foreground">
               {loadError.description} ({loadError.code})
             </div>
-            <div className="max-w-md break-all text-[11px] text-muted-foreground/70">
+            <div className="max-w-md break-all text-[11px] text-muted-foreground">
               {loadError.url}
             </div>
             <button
@@ -162,7 +163,7 @@ export function BrowserTab({
               onClick={() => instance.navigate(loadError.url)}
               className="mt-1 rounded-md border border-border/50 px-3 py-1 text-xs hover:bg-row-hover"
             >
-              Retry
+              <FormattedMessage id="common.retry" defaultMessage="Retry" />
             </button>
           </div>
         )}

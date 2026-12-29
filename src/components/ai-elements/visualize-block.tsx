@@ -5,12 +5,13 @@ import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context";
 import { useFileOpenHandler, useMarkdownRoot } from "@/lib/file-open-context";
 import { parseVisualizationRef } from "@/lib/visualize";
 import styles from "./visualize.css?raw";
+import { FormattedMessage } from "react-intl";
 
 export default function VisualizeBlock({ source }: { source: string }) {
   const root = useMarkdownRoot();
   const openFile = useFileOpenHandler();
   const ref = openFile && parseVisualizationRef(source, root);
-  if (!root || !ref) return <p className="text-xs text-muted-foreground">Visualization unavailable</p>;
+  if (!root || !ref) return <p className="text-xs text-muted-foreground"><FormattedMessage id="editor.visualization.unavailable" defaultMessage="Visualization unavailable" /></p>;
   return <WorkspaceVisualization {...ref} root={root} />;
 }
 

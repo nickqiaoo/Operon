@@ -24,7 +24,7 @@ import { MobileNewTaskPage } from "./MobileNewTaskPage"
 import { useTaskStore } from "@/stores/task-store"
 import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, NativeShell } from "@/lib/native"
-import { PageVisibleContext } from "@/lib/page-visibility"
+import { PageVisibleContext, usePageVisible } from "@/lib/page-visibility"
 import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
 import { MobileHeader, MobilePageHeader, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
 import type { SpecChatRef } from "@shared/spec"
@@ -79,8 +79,12 @@ export function MobileChannelScreen(props: BoardProps) {
   if (nodeId && machines.discovering) return <Loading className="h-full" />
   if (offline) {
     return <div className="space-y-4 px-5" style={{ paddingTop: top }}>
-      <p>This machine is offline.</p>
-      <button className="h-12 text-tint" onClick={leave}>Switch to {machines.currentLabel ?? "this machine"}</button>
+      <p><FormattedMessage id="machine.offlineNotice" defaultMessage="This machine is offline." /></p>
+      <button className="h-12 text-tint" onClick={leave}>
+        {machines.currentLabel
+          ? <FormattedMessage id="machine.switchTo" defaultMessage="Switch to {name}" values={{ name: machines.currentLabel }} />
+          : <FormattedMessage id="machine.switchToThis" defaultMessage="Switch to this machine" />}
+      </button>
     </div>
   }
   return <ChannelScope key={nodeId ?? LOCAL_NODE} nodeId={nodeId} onExit={leave}>
@@ -111,6 +115,7 @@ function BoardContent({
   controls: TaskViewControls
   setControls: React.Dispatch<React.SetStateAction<TaskViewControls>>
 }) {
+  const pageVisible = usePageVisible()
   const intl = useIntl()
   const section = channel ? "channels" : "tasks"
   const projects = useProjectStore(s => projectsOn(s, channel?.nodeId))
@@ -195,8 +200,8 @@ function BoardContent({
     detail = <CreateOnMachine initial={initial} onClose={cancel}>{(nodeId) => {
       const board = boards.find(b => b.nodeId === nodeId)
       if (nodeId && !board?.online) return <div className="grid h-full place-content-center gap-3 text-center">
-        This machine is unavailable.
-        <button className="p-3 text-tint" onClick={cancel}>Back</button>
+        <FormattedMessage id="machine.unavailableNotice" defaultMessage="This machine is unavailable." />
+        <button className="p-3 text-tint" onClick={cancel}><FormattedMessage id="common.back" defaultMessage="Back" /></button>
       </div>
       return <MobileNewTaskPage
         nodeId={nodeId}
@@ -232,7 +237,7 @@ function BoardContent({
 
   const page = detail && (
     <div className="h-full" hidden={previewList}>
-      <PageVisibleContext value={!previewList}>{detail}</PageVisibleContext>
+      <PageVisibleContext value={pageVisible && !previewList}>{detail}</PageVisibleContext>
     </div>
   )
   if (detailOpen && !previewList) return page
@@ -296,7 +301,7 @@ function BoardContent({
               className={cn(
                 "flex min-w-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] transition-colors",
                 newProjectId === p.id
-                  ? "border-border bg-row-selected text-foreground"
+                  ? "border-border/60 bg-row-selected text-foreground"
                   : "border-border/50 text-muted-foreground hover:bg-row-hover",
               )}
             >
@@ -346,7 +351,7 @@ function BoardContent({
     {
       kind: "group",
       id: "project",
-      label: intl.formatMessage({ id: "task.new.project", defaultMessage: "Project" }),
+      label: intl.formatMessage({ id: "task.new.project", defaultMessage: "Repository" }),
       inline: true,
       children: [
         choice("project:all", allProjects, projectFilter == null),
@@ -439,7 +444,7 @@ function BoardContent({
         actions={logicalProjectId ? [] : [{
           id: "new",
           label: section === "tasks"
-            ? intl.formatMessage({ id: "task.toolbar.newTask", defaultMessage: "New Task" })
+            ? intl.formatMessage({ id: "task.toolbar.newTask", defaultMessage: "New task" })
             : intl.formatMessage({ id: "mobile.channel.newChannel", defaultMessage: "New channel" }),
           icon: <Plus className="size-[18px]" />,
           symbol: "plus",
@@ -523,7 +528,7 @@ function AgentsPage({
       <div className="min-h-0 flex-1">
         {agents.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
-            <Bot className="size-6 text-muted-foreground/60" />
+            <Bot className="size-6 text-muted-foreground/70" />
             <p className="text-base font-medium text-foreground/85">
               <FormattedMessage id="channel.noAgents" defaultMessage="No bots yet" />
             </p>
@@ -540,7 +545,7 @@ function AgentsPage({
                 <AgentAvatar provider={agent.provider} size="md" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base text-foreground/85">{agent.name}</span>
-                  <span className="block truncate text-[13px] text-muted-foreground/70">
+                  <span className="block truncate text-[13px] text-muted-foreground">
                     {agent.provider}
                     {agent.model ? ` · ${agent.model}` : ""}
                   </span>

@@ -203,6 +203,17 @@ export function MobilePageHeader({ title, subtitle, onBack, backTestId, backDisa
   )
 }
 
+/**
+ * The top of a pushed page: the native bar where it floats over the page, else the row
+ * above. The page pads its content by `useFloatingHeaderOffset`, which is unset for the row.
+ */
+export function MobilePageBar({ navigation, menu, actions }: Pick<MobileHeaderSpec, "menu" | "actions"> & { navigation: NonNullable<MobileHeaderSpec["navigation"]> }) {
+  const floats = useFloatingHeaderOffset() != null
+  const inset = useMobileTopInset()
+  return floats ? <MobileHeader navigation={navigation} menu={menu} actions={actions} />
+    : <MobilePageHeader {...navigation} menu={menu} actions={actions} inset={inset} />
+}
+
 function HeaderButtons({ menu, actions }: Pick<MobileHeaderSpec, "menu" | "actions">) {
   return (
     <>
@@ -299,11 +310,11 @@ function MobileContextChip() {
       <span className="truncate text-[15px] font-semibold text-foreground/90">{shell?.projectName ?? "operon"}</span>
       {shell?.workspaceName && (
         <>
-          <span className="shrink-0 text-muted-foreground/40">›</span>
+          <span className="shrink-0 text-muted-foreground/70">›</span>
           <span className="min-w-0 truncate text-[14px] text-muted-foreground">{shell.workspaceName}</span>
         </>
       )}
-      <ChevronDown className="size-4 shrink-0 text-muted-foreground/60" />
+      <ChevronDown className="size-4 shrink-0 text-muted-foreground/70" />
     </button>
   )
 }
@@ -335,7 +346,7 @@ function MenuNodes({ nodes, onSelect }: { nodes: MobileMenuNode[]; onSelect: (id
           <MenuRow key={node.id} label={node.label} selected={node.selected} onClick={() => onSelect(node.id)} />
         ) : (
           <div key={node.id}>
-            <div className="px-3 pb-1 text-[13px] font-medium text-muted-foreground/80">{node.label}</div>
+            <div className="px-3 pb-1 text-[13px] font-medium text-muted-foreground">{node.label}</div>
             <div className="space-y-0.5">
               {node.children.map((child) =>
                 child.kind === "item" ? (

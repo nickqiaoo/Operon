@@ -9,6 +9,7 @@ import { clearChatDraft, setChatDraft } from "@/lib/chat-drafts"
 import type { ChatHistoryListItem } from "@/lib/chat-queries"
 import type { EditorTab } from "@/types/editor"
 import { dispatchBack, useBackHandler, useMobileSwipeBack } from "@/hooks/useAndroidBackButton"
+import { useNavigationStore } from "@/stores/navigation-store"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { providerKeys } from "@/lib/provider-queries"
 import { MobileChatsScreen, requestNewChatFromOpenChat } from "./MobileChatsScreen"
@@ -110,6 +111,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   useSessionPanelStore.setState(useSessionPanelStore.getInitialState())
+  useNavigationStore.getState().clearChatLatestRequest()
   queryClient.clear()
   container.remove()
 })
@@ -183,6 +185,19 @@ it("opens a deep link on its workspace machine and excludes side chats from the 
   expect(container.textContent).not.toContain("Bot home")
   await act(async () => render(7))
   expect(fixtures.editor.setTabChatId).toHaveBeenCalledWith("chat:headless:7", 7)
+  expect(useNavigationStore.getState().latestChatRequest).toBe(7)
+})
+
+it("opens a chat from the list at its newest message", async () => {
+  fixtures.history = [{ id: 5, title: "Release", preview: "Done", tp: "chat", updatedAt: Date.now(), providerId: "codex", model: "model-id" }]
+  await act(async () => root.render(
+    <QueryClientProvider client={queryClient}>
+      <IntlProvider locale="en"><MobileChatsScreen onOpenSpecChat={() => {}} /></IntlProvider>
+    </QueryClientProvider>,
+  ))
+  const row = Array.from(container.querySelectorAll("button")).find(item => item.textContent?.includes("Release"))!
+  await act(async () => row.click())
+  expect(useNavigationStore.getState().latestChatRequest).toBe(5)
 })
 
 it("disables all rows when the workspace's machine has no usable agents", async () => {

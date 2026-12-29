@@ -1,22 +1,18 @@
 import { useState } from "react"
 import { useIntl } from "react-intl"
 import { CornerUpLeft, FolderKanban, FolderPlus, Plus } from "lucide-react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { AddToProjectMenu } from "./AddToProjectMenu"
 import { NewProjectDialog } from "@/components/logical-project/NewProjectDialog"
-import { apiOn } from "@/lib/chat-api-context"
 import { chatKey } from "@/lib/chat-ref"
-import { coordinatorErrorMessage, storeLogicalProject, useLogicalProjects } from "@/lib/coordinator-queries"
+import { useLogicalProjects } from "@/lib/coordinator-queries"
 import { projectOfChat } from "@/lib/coordinator-navigation"
 import { useCoordinatorUiStore, type ThreadOrigin } from "@/stores/coordinator-ui-store"
 import { useNavigationStore } from "@/stores/navigation-store"
@@ -45,7 +41,6 @@ export function ChatProjectControls({ chatId, nodeId, isAgentChat }: {
 }) {
   const intl = useIntl()
   const origin = useCoordinatorUiStore((s) => s.threadOrigins[chatKey({ chatId, nodeId })])
-  const api = apiOn(nodeId)
   const { projects } = useLogicalProjects(nodeId)
   const membership = projectOfChat(projects, chatId, nodeId)
   const [creating, setCreating] = useState(false)
@@ -76,26 +71,7 @@ export function ChatProjectControls({ chatId, nodeId, isAgentChat }: {
   }
   if (isAgentChat) return null
 
-  const live = projects.filter((p) => !p.archived)
-  const addTo = async (logicalProjectId: string) => {
-    const project = live.find((p) => p.logicalProjectId === logicalProjectId)
-    if (!project) return
-    try {
-      await api.logicalProjectLink(logicalProjectId, {
-        linkId: crypto.randomUUID(),
-        target: { nodeId: project.coordinatorRef.nodeId, kind: "chat", id: chatId },
-      })
-      storeLogicalProject(await api.logicalProjectGet(logicalProjectId), nodeId)
-      toast.success(intl.formatMessage({ id: "project.addChat.done", defaultMessage: "Added to {name}" }, { name: project.name }), {
-        action: {
-          label: intl.formatMessage({ id: "project.open", defaultMessage: "Open project" }),
-          onClick: () => useNavigationStore.getState().showMain({ kind: "project", nodeId, logicalProjectId }),
-        },
-      })
-    } catch (error) {
-      toast.error(coordinatorErrorMessage(intl, error))
-    }
-  }
+  const hasProjects = projects.some((p) => !p.archived)
   const menuLabel = intl.formatMessage({ id: "project.chatMenu", defaultMessage: "Project" })
   return (
     <>
@@ -112,24 +88,8 @@ export function ChatProjectControls({ chatId, nodeId, isAgentChat }: {
             <Plus className="size-4" />
             {intl.formatMessage({ id: "project.fromChat.title", defaultMessage: "Create project from chat" })}
           </DropdownMenuItem>
-          {live.length > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger data-testid="chat-add-to-project">
-                  <FolderKanban className="size-4" />
-                  {intl.formatMessage({ id: "project.addToProject", defaultMessage: "Add to project" })}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-72 w-56 overflow-y-auto">
-                  {live.map((p) => (
-                    <DropdownMenuItem key={p.logicalProjectId} onSelect={() => void addTo(p.logicalProjectId)}>
-                      <span className="truncate">{p.name}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </>
-          )}
+          {hasProjects && <DropdownMenuSeparator />}
+          <AddToProjectMenu chatId={chatId} nodeId={nodeId} />
         </DropdownMenuContent>
       </DropdownMenu>
     </>

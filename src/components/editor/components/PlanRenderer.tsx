@@ -62,10 +62,10 @@ export function PlanRenderer({
   // Keyed by path, so a re-pointed plan never shows the previous file.
   const { data: fileContent } = useFileContent(planPath, { enabled: !planMarkdownProp });
 
-  const planMarkdown = planMarkdownProp || fileContent || (planPath ? intl.formatMessage({ id: 'editor.plan.loading', defaultMessage: 'Loading plan...' }) : '');
+  const planMarkdown = planMarkdownProp || fileContent || (planPath ? intl.formatMessage({ id: 'editor.plan.loading', defaultMessage: 'Loading plan…' }) : '');
   const planLines = planMarkdown.split('\n');
   const titleLine = planLines.find((line) => line.startsWith('# '));
-  const planTitle = titleLine ? titleLine.replace(/^#\s+/, '') : intl.formatMessage({ id: 'editor.plan.title', defaultMessage: 'Implementation Plan' });
+  const planTitle = titleLine ? titleLine.replace(/^#\s+/, '') : intl.formatMessage({ id: 'editor.plan.title', defaultMessage: 'Implementation plan' });
 
   // Use the approvalId from the AI SDK's tool-approval-request chunk (stored in toolPart.approval.id)
   // This is the UUID the server uses to look up pending permissions, NOT the toolCallId.
@@ -126,7 +126,7 @@ export function PlanRenderer({
                 type="text"
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
-                placeholder={intl.formatMessage({ id: 'editor.plan.feedbackPlaceholder', defaultMessage: 'Optional feedback if rejecting...' })}
+                placeholder={intl.formatMessage({ id: 'editor.plan.feedbackPlaceholder', defaultMessage: 'Optional feedback if rejecting…' })}
                 className="h-8"
               />
             </div>

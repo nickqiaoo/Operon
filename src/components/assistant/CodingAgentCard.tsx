@@ -45,8 +45,8 @@ function ModelLabel({ coding }: { coding: ActivityCoding }) {
   const model = coding.model && coding.model !== "default" ? coding.model : undefined
   return (
     <>
-      {model && <span className="truncate text-muted-foreground/70">{model}</span>}
-      {coding.effort && <span className="shrink-0 text-muted-foreground/70">{coding.effort}</span>}
+      {model && <span className="truncate text-muted-foreground">{model}</span>}
+      {coding.effort && <span className="shrink-0 text-muted-foreground">{coding.effort}</span>}
     </>
   )
 }
@@ -73,7 +73,7 @@ function DiffStatLabel({ coding, linesOnly }: { coding: ActivityCoding; linesOnl
   if (linesOnly && coding.diffStat.additions === 0 && coding.diffStat.deletions === 0) return null
   return (
     <>
-      <span className="text-muted-foreground/50">·</span>
+      <span className="text-muted-foreground/70">·</span>
       <span className="shrink-0">
         {!linesOnly && (
           <>
@@ -139,7 +139,7 @@ export function CodingAgentCard({ activity, onOpen, compact }: CodingAgentCardPr
             {!compact && (
               <div className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
                 <WhereLabel activity={activity} />
-                <span className="text-muted-foreground/50">·</span>
+                <span className="text-muted-foreground/70">·</span>
                 <span className="shrink-0">{codingAgentName(c.providerId)}</span>
                 <ModelLabel coding={c} />
                 <DiffStatLabel coding={c} />
@@ -168,7 +168,7 @@ export function CodingAgentCard({ activity, onOpen, compact }: CodingAgentCardPr
           <div className="flex min-w-0 items-center gap-1 overflow-hidden pl-11 text-xs text-muted-foreground">
             <span className="shrink-0">{codingAgentName(c.providerId)}</span>
             <ModelLabel coding={c} />
-            <span className="text-muted-foreground/50">·</span>
+            <span className="text-muted-foreground/70">·</span>
             <WhereLabel activity={activity} />
             <DiffStatLabel coding={c} linesOnly />
           </div>
@@ -233,7 +233,7 @@ export function CodingChip({ activity, onOpen }: { activity: ActivitySummary; on
       type="button"
       onClick={() => onOpen(activity)}
       title={intl.formatMessage({ id: "assistant.coding.openConversation", defaultMessage: "Open conversation" })}
-      className="flex max-w-full items-center gap-1.5 self-start rounded-lg px-1 text-[11px] text-muted-foreground/80 transition-colors hover:text-foreground"
+      className="flex max-w-full items-center gap-1.5 self-start rounded-lg px-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
     >
       <ProviderIcon id={c.providerId} size={12} />
       <span className="truncate">

@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils"
 import type { CanvasIterationNodeData, CanvasLoopNodeData } from "@/types/canvas-workflow"
 import { NODE_TYPES, type CanvasNodeType } from "../node-registry"
 import { NodeStatusBadge } from "../NodeStatusBadge"
+import { FormattedMessage } from "react-intl"
 
 /**
  * A container node. The body nodes are ReactFlow children (parentId), so
@@ -23,23 +24,24 @@ function GroupNodeCard({ type, data, selected, subtitle }: {
     <div
       className={cn(
         "group-node relative h-full w-full rounded-xl border-2 border-dashed bg-muted/10",
-        selected ? "border-border" : "border-border/60 dark:border-border/35"
+        selected ? "border-ring/50" : "border-border/60 dark:border-border/35"
       )}
     >
-      <NodeResizer minWidth={280} minHeight={160} isVisible={selected} lineClassName="!border-border/60" handleClassName="!h-2 !w-2 !rounded-sm !bg-background !border-border" />
+      <NodeResizer minWidth={280} minHeight={160} isVisible={selected} lineClassName="!border-border/60" handleClassName="!h-2 !w-2 !rounded !bg-background !border-ring/50" />
       <Handle type="target" position={Position.Left} />
       <Handle type="source" position={Position.Right} />
+      {/* design-ok C4: the 12px card inside its own 2px border */}
       <div className="flex items-center gap-2 rounded-t-[10px] border-b border-border/40 bg-muted/40 px-3 py-2">
         <Icon className={cn("h-3.5 w-3.5 shrink-0", meta.iconClass)} />
         <span className="text-xs font-medium truncate">{name}</span>
-        <span className="text-[10px] text-muted-foreground/70 truncate flex-1">{subtitle}</span>
+        <span className="text-[10px] text-muted-foreground truncate flex-1">{subtitle}</span>
         {status === "running" && progress && (
           <span className="text-[10px] text-muted-foreground">{progress}</span>
         )}
         <NodeStatusBadge status={status} />
       </div>
-      <div className="absolute bottom-1.5 right-2 text-[10px] text-muted-foreground/40 pointer-events-none">
-        drag nodes here
+      <div className="absolute bottom-1.5 right-2 text-[10px] text-muted-foreground pointer-events-none">
+        <FormattedMessage id="canvas.node.dragHere" defaultMessage="drag nodes here" />
       </div>
     </div>
   )

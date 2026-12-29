@@ -8,6 +8,7 @@ import type {
   DesignText,
 } from "@/types/browser-runtime"
 import { FIELD_SURFACE } from "@/components/ui/form-styles"
+import { useIntl } from "react-intl"
 
 /**
  * The design ("adjust") panel rendered inside the annotation editor child
@@ -121,6 +122,7 @@ function Row({
   children: React.ReactNode
   scrubHandlers?: React.HTMLAttributes<HTMLSpanElement>
 }) {
+  const intl = useIntl()
   return (
     <div className="flex items-center gap-2 py-0.5">
       <span
@@ -133,7 +135,7 @@ function Row({
         <button
           type="button"
           onClick={onReset}
-          title="Reset"
+          title={intl.formatMessage({ id: "common.reset", defaultMessage: "Reset" })}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
         >
           <RotateCcw className="h-3 w-3" />
@@ -391,6 +393,7 @@ function BoxField({
   previous: Record<string, string>
   onChange: (property: string, value: string) => void
 }) {
+  const intl = useIntl()
   const changed = sides.some((s) => values[s.property] !== previous[s.property])
   return (
     <div className="py-0.5">
@@ -400,7 +403,7 @@ function BoxField({
           <button
             type="button"
             onClick={() => sides.forEach((s) => onChange(s.property, previous[s.property]))}
-            title="Reset"
+            title={intl.formatMessage({ id: "common.reset", defaultMessage: "Reset" })}
             className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground"
           >
             <RotateCcw className="h-3 w-3" />
@@ -441,6 +444,7 @@ function GroupDivider() {
 // --- panel -------------------------------------------------------------------
 
 export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
+  const intl = useIntl()
   const prev = useMemo(() => {
     const m: Record<string, string> = {}
     for (const d of snapshot.declarations) m[d.property] = d.previousValue
@@ -493,7 +497,7 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
         <>
           <TextField
             property="__text"
-            label="Text"
+            label={intl.formatMessage({ id: "settings.appearance.colors.text", defaultMessage: "Text" })}
             value={text}
             previousValue={snapshot.text.previousValue}
             onChange={setTextContent}
@@ -653,7 +657,7 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
 
       <GroupDivider />
       <BoxField
-        title="Padding"
+        title={intl.formatMessage({ id: "browser.annotation.padding", defaultMessage: "Padding" })}
         sides={[
           { property: "padding-top", label: "T" },
           { property: "padding-right", label: "R" },
@@ -665,7 +669,7 @@ export function AnnotationDesignPanel({ snapshot, initial, onChange }: Props) {
         onChange={set}
       />
       <BoxField
-        title="Margin"
+        title={intl.formatMessage({ id: "browser.annotation.margin", defaultMessage: "Margin" })}
         sides={[
           { property: "margin-top", label: "T" },
           { property: "margin-right", label: "R" },

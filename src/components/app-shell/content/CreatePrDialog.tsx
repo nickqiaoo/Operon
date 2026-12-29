@@ -62,7 +62,7 @@ export function CreatePrDialog({
     () => [
       {
         id: "pr" as const,
-        label: intl.formatMessage({ id: "pr.action.create", defaultMessage: "Create Pull Request" }),
+        label: intl.formatMessage({ id: "pr.action.create", defaultMessage: "Create pull request" }),
         icon: <GitPullRequest className="h-4 w-4" />,
         disabled: !canUseApi,
       },
@@ -121,6 +121,7 @@ export function CreatePrDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        aria-describedby={undefined}
         className="max-h-[90dvh] grid-cols-1 gap-0 overflow-x-hidden overflow-y-auto p-0 sm:max-w-lg"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -141,7 +142,7 @@ export function CreatePrDialog({
           <DialogHeader className="min-w-0 gap-3">
             <DialogTitle className="flex items-center gap-2 pr-8 text-base font-semibold">
               <GitPullRequest className="size-4 text-muted-foreground" />
-              <FormattedMessage id="pr.action.create" defaultMessage="Create Pull Request" />
+              <FormattedMessage id="pr.action.create" defaultMessage="Create pull request" />
             </DialogTitle>
             <div className="flex min-w-0 items-center gap-2 text-xs">
               <span title={branch} className="truncate rounded-md bg-muted px-2 py-1 font-mono">{branch || "—"}</span>

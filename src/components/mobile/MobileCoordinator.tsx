@@ -117,7 +117,7 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
           }}
         /> : <MobilePageHeader title={title} subtitle={visibleSection ? identity?.title : identity?.subtitle} onBack={back}>
           {!visibleSection && <button type="button" className="h-11 shrink-0 px-3 text-sm font-medium text-tint" onClick={() => select(items[0])}>{primary}</button>}
-          <MobileHeaderButton aria-label="More options" onClick={() => setMenu(true)}><Ellipsis /></MobileHeaderButton>
+          <MobileHeaderButton aria-label={intl.formatMessage({ id: "common.moreOptions", defaultMessage: "More options" })} onClick={() => setMenu(true)}><Ellipsis /></MobileHeaderButton>
         </MobilePageHeader>)}
         <div inert={!!visibleSection} className={visibleSection && !activity ? "hidden" : "relative z-0 min-h-0 flex-1"}>
           <Page active onOpenChat={onOpenChat} />
@@ -128,7 +128,7 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
           <CoordinatorSlot section={section} active />
         </div>}
       </div>
-      <MobileSheet open={menu} onClose={() => setMenu(false)} title={project ? "Project" : "Bot"}>
+      <MobileSheet open={menu} onClose={() => setMenu(false)} title={project ? intl.formatMessage({ id: "task.detail.projectLabel", defaultMessage: "Project" }) : intl.formatMessage({ id: "channel.agentFallback", defaultMessage: "Bot" })}>
         <div className="px-4 pb-5">
           {items.map(item => <button key={item} type="button" className="block h-12 w-full rounded-xl px-3 text-left active:bg-muted"
             onClick={() => select(item)}>{intl.formatMessage(sections[item])}</button>)}

@@ -105,7 +105,7 @@ export function SubtaskProposalCard({
               values={{ count: proposal.items.length }}
             />
           </span>
-          <span className="text-muted-foreground/60 tabular-nums">{formatRelativeTime(intl, activity.createdAt, { compact: true })}</span>
+          <span className="text-muted-foreground tabular-nums">{formatRelativeTime(intl, activity.createdAt, { compact: true })}</span>
           {!pending && (
             <span className="ml-auto rounded border border-border/40 bg-muted/40 px-1.5 py-0.5 text-[10px] text-muted-foreground">
               {proposal.state === 'confirmed'
@@ -186,7 +186,7 @@ export function SubtaskProposalCard({
                 onClick={() => void resolve('confirm')}
               >
                 {busy === 'confirm' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                <FormattedMessage id="task.proposal.confirm" defaultMessage="Confirm & Dispatch" />
+                <FormattedMessage id="task.proposal.confirm" defaultMessage="Confirm & dispatch" />
               </Button>
             </div>
           </div>

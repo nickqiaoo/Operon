@@ -120,7 +120,7 @@ export function EmbeddingSettings() {
 
     const modelsReady = status?.models.embed.downloaded && status?.models.rerank.downloaded
 
-    const enableLabel = intl.formatMessage({ id: "settings.embedding.title", defaultMessage: "Enable Memory Embedding" })
+    const enableLabel = intl.formatMessage({ id: "settings.embedding.title", defaultMessage: "Enable memory embedding" })
 
     return (
         <SettingsSection
@@ -131,7 +131,7 @@ export function EmbeddingSettings() {
             {statusLoading ? (
                 <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <FormattedMessage id="settings.embedding.loadingDevice" defaultMessage="Loading device status..." />
+                    <FormattedMessage id="settings.embedding.loadingDevice" defaultMessage="Loading device status…" />
                 </div>
             ) : status ? (
                 <>
@@ -201,8 +201,8 @@ export function EmbeddingSettings() {
                                     : <Download className="h-3.5 w-3.5" />
                                 }
                                 {downloading
-                                    ? <FormattedMessage id="settings.embedding.downloading" defaultMessage="Downloading..." />
-                                    : <FormattedMessage id="settings.embedding.downloadModels" defaultMessage="Download Models" />
+                                    ? <FormattedMessage id="settings.embedding.downloading" defaultMessage="Downloading…" />
+                                    : <FormattedMessage id="settings.embedding.downloadModels" defaultMessage="Download models" />
                                 }
                             </Button>
                         )}
@@ -223,7 +223,7 @@ export function EmbeddingSettings() {
             <div className="flex items-center gap-2 border-t border-border/40 pt-4 dark:border-border/35">
                 <Button size="sm" variant="secondary" onClick={handleTest} disabled={testing || !config.enabled} className="h-8 gap-1.5">
                     {testing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                    <FormattedMessage id="settings.embedding.testButton" defaultMessage="Test Embedding" />
+                    <FormattedMessage id="settings.embedding.testButton" defaultMessage="Test embedding" />
                 </Button>
                 {testResult && (
                     <span className={cn("text-xs", testResult.success ? "text-status-ok" : "text-status-error")}>

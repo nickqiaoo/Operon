@@ -22,7 +22,7 @@ export function RemoteMachineLabel({ nodeId }: { nodeId: string }) {
           <FormattedMessage id="editor.chat.remote.offline" defaultMessage="Offline" />
         </span>
       ) : (
-        <span className="shrink-0 text-muted-foreground/70">
+        <span className="shrink-0 text-muted-foreground">
           <FormattedMessage id="editor.chat.remote.badge" defaultMessage="Remote" />
         </span>
       )}

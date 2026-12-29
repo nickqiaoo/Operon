@@ -67,7 +67,7 @@ function AgentStateIcon({ state }: { state: WorkflowAgentView['state'] }) {
   if (state === 'done') return <CheckIcon className="h-3.5 w-3.5 shrink-0 text-status-ok" />;
   if (state === 'error') return <XIcon className="h-3.5 w-3.5 shrink-0 text-status-error" />;
   if (state === 'running') return <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-status-info" />;
-  return <CircleIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />;
+  return <CircleIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />;
 }
 
 function RunStatusBadge({ run, waiting }: { run: WorkflowRunView | null; waiting: number }) {
@@ -135,7 +135,7 @@ function Stat({ label, value, tone }: { label: React.ReactNode; value: string; t
       >
         {value}
       </div>
-      <div className="truncate text-[11px] text-muted-foreground/70">{label}</div>
+      <div className="truncate text-[11px] text-muted-foreground">{label}</div>
     </div>
   );
 }
@@ -159,7 +159,7 @@ function InlineStats({
 }) {
   if (agents === 0 && !duration) return null
   return (
-    <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-muted-foreground/70">
+    <span className="flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-muted-foreground">
       {agents > 0 && (
         <span>
           {counts.done}/{agents}
@@ -196,7 +196,7 @@ function ScriptSection({ runId }: { runId: string }) {
             <FormattedMessage id="editor.workflow.viewScript" defaultMessage="View script" />
           )}
           {open && lines > 0 && (
-            <span className="text-muted-foreground/50">
+            <span className="text-muted-foreground">
               {' '}
               <FormattedMessage
                 id="editor.workflow.scriptLines"
@@ -212,7 +212,7 @@ function ScriptSection({ runId }: { runId: string }) {
       </button>
       {open &&
         (loading ? (
-          <div className="flex items-center gap-2 text-[11px] text-muted-foreground/60">
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <Loader2 className="h-3 w-3 animate-spin" />
             <FormattedMessage id="editor.workflow.loadingScript" defaultMessage="loading script…" />
           </div>
@@ -227,7 +227,7 @@ function ScriptSection({ runId }: { runId: string }) {
             <CodeBlockHighlightedContent code={script} language="javascript" className="max-h-96" />
           </CodeBlock>
         ) : (
-          <div className="text-[11px] text-muted-foreground/60">
+          <div className="text-[11px] text-muted-foreground">
             <FormattedMessage
               id="editor.workflow.scriptUnavailable"
               defaultMessage="This run's script is no longer stored."
@@ -275,6 +275,7 @@ export function AgentRow({
   agent: Omit<WorkflowAgentView, 'taskId'>;
   onOpenChat?: (chatId: number) => void;
 }) {
+  const intl = useIntl();
   const [open, setOpen] = useState(false);
   const openAgentTab = useOpenAgentTab();
   // The latest one: a handoff to another provider starts a new chat.
@@ -307,25 +308,25 @@ export function AgentRow({
               <span className="min-w-0 truncate text-xs font-medium text-foreground/90">{fileCitationsToText(label)}</span>
               {agent.agentType && <ProviderLabel id={agent.agentType} size={12} className="shrink-0 text-[11px] text-muted-foreground" />}
               {agent.modelId && (
-                <span title={agent.modelId} className="max-w-40 truncate font-mono text-[10px] text-muted-foreground/70">{agent.modelId}</span>
+                <span title={agent.modelId} className="max-w-40 truncate font-mono text-[10px] text-muted-foreground">{agent.modelId}</span>
               )}
               {duration && (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground/60">
+                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
                   <ClockIcon className="h-3 w-3" />{duration}
                 </span>
               )}
             </div>
 
           </div>
-          {open ? <ChevronDownIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" /> : <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />}
+          {open ? <ChevronDownIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" /> : <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />}
         </button>
         {chatId != null && (
           <button
             type="button"
             onClick={() => (onOpenChat ? onOpenChat(chatId) : openAgentTab(chatId, agent.label, agent.agentType, true))}
             className="inline-flex h-7 shrink-0 self-center items-center gap-1.5 rounded-md px-2 text-[11px] text-muted-foreground transition-colors hover:bg-row-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            title="Open conversation"
-            aria-label="Open conversation"
+            title={intl.formatMessage({ id: 'editor.workflow.openConversation', defaultMessage: 'Open conversation' })}
+            aria-label={intl.formatMessage({ id: 'editor.workflow.openConversation', defaultMessage: 'Open conversation' })}
           >
             <ChatIcon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline"><FormattedMessage id="editor.workflow.openConversation" defaultMessage="Open conversation" /></span>
@@ -333,7 +334,7 @@ export function AgentRow({
         )}
       </div>
       {open && (
-        <div className="border-t border-border/30 px-3 py-2 sm:pl-9">
+        <div className="border-t border-border/40 px-3 py-2 sm:pl-9">
           {agent.error && <div className="mb-2 text-xs leading-5 text-status-error">{fileCitationsToText(agent.error)}</div>}
           {/* The transcript outranks `loading`: once it is in hand it is what
               the user wants to see, whatever the in-flight flag says. */}
@@ -350,7 +351,7 @@ export function AgentRow({
               <AgentStreamView state={transcript.state} />
             </>
           ) : transcript.loading ? (
-            <div className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground/60">
+            <div className="flex items-center gap-2 py-1 text-[11px] text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
               <FormattedMessage id="editor.workflow.loadingTranscript" defaultMessage="loading transcript…" />
             </div>
@@ -432,7 +433,7 @@ function AgentSteerBox({
             id: 'editor.workflow.steerPlaceholder',
             defaultMessage: 'Message this agent while it works…',
           })}
-          className="h-7 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/60"
+          className="h-7 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
         />
         <button
           type="button"
@@ -571,6 +572,7 @@ export function WorkflowRunDetail({
           edge like the dividers around it: highlighting only the text block left
           the icon and chevron hanging outside a floating pill. Clicks on the
           inner button bubble here, so this is the single toggle. */}
+      {/* design-ok X1: the button inside takes the keyboard */}
       <div
         onClick={() => setOpen((v) => !v)}
         className="group/head flex cursor-pointer items-start gap-2 px-4 py-3 transition-colors hover:bg-accent-hover"
@@ -611,7 +613,7 @@ export function WorkflowRunDetail({
               e.stopPropagation()
               void api.aiWorkflowStop(run.runId)
             }}
-            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground/50 transition-colors hover:bg-status-error/10 hover:text-status-error"
+            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-status-error/10 hover:text-status-error"
             aria-label={intl.formatMessage({ id: 'editor.workflow.stop', defaultMessage: 'Stop' })}
           >
             <StopIcon className="h-3.5 w-3.5" />
@@ -623,7 +625,7 @@ export function WorkflowRunDetail({
             only mirrors its state. */}
         <div
           aria-hidden
-          className="flex h-6 w-6 shrink-0 items-center justify-center text-muted-foreground/50 transition-colors group-hover/head:text-foreground"
+          className="flex h-6 w-6 shrink-0 items-center justify-center text-muted-foreground/70 transition-colors group-hover/head:text-foreground"
         >
           <ChevronDownIcon
             className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
@@ -658,7 +660,7 @@ export function WorkflowRunDetail({
 
           {agentTypes.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] text-muted-foreground/70">
+              <span className="text-[11px] text-muted-foreground">
                 <FormattedMessage id="editor.workflow.ranOn" defaultMessage="ran on" />
               </span>
               {agentTypes.map((type) => (
@@ -707,11 +709,11 @@ export function WorkflowRunDetail({
                         // Hollow = not started. Only ever shown while the run is
                         // still going, so it can never read as "unfinished" on a
                         // run that is plainly finished.
-                        <CircleIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+                        <CircleIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
                       )}
                       <span className="font-medium text-foreground/90">{group.title}</span>
                       {group.agents.length > 0 && (
-                        <span className="tabular-nums text-muted-foreground/60">
+                        <span className="tabular-nums text-muted-foreground">
                           {done}/{group.agents.length}
                         </span>
                       )}

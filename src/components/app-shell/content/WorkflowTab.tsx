@@ -4,6 +4,7 @@ import { Workflow as WorkflowIcon } from "lucide-react"
 import { api, type WorkflowRunView } from "@/lib/api"
 import { useWorkflowRunsStore } from "@/stores/workflow-runs-store"
 import { WorkflowRunDetail } from "@/components/editor/components/WorkflowRunDetail"
+import { EmptyState } from "@/components/ui/empty-state"
 
 /**
  * The workflow panel tab — recent runs, with each live one's sub-agent work.
@@ -59,15 +60,11 @@ export function WorkflowTab() {
 
   if (visible.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-        <WorkflowIcon className="h-5 w-5 text-muted-foreground/40" />
-        <div className="text-xs text-muted-foreground">
-          {intl.formatMessage({
-            id: "workflow.tab.empty",
-            defaultMessage: "No workflows yet.",
-          })}
-        </div>
-      </div>
+      <EmptyState
+        className="h-full"
+        icon={WorkflowIcon}
+        title={intl.formatMessage({ id: "workflow.tab.empty", defaultMessage: "No workflows yet." })}
+      />
     )
   }
 

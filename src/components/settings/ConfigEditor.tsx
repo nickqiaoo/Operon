@@ -69,7 +69,7 @@ export function ConfigEditor<T extends string>({ configDir, files, onSaved }: Co
                                 "w-full h-96 p-6 bg-transparent rounded-xl border border-border/60 code-scrollbar relative z-10",
                                 "font-mono text-sm resize-none transition-colors",
                                 "outline-none focus:border-border",
-                                "placeholder:text-muted-foreground/40",
+                                "placeholder:text-muted-foreground/70",
                                 currentFile.validationError
                                     ? "border-destructive/30 focus:border-destructive/40"
                                     : ""

@@ -43,7 +43,7 @@ export function ProjectThread({ item, activity = false, dispatched, backToList =
     : intl.formatMessage({ id: "project.thread.back", defaultMessage: "Back to threads" })
   const expand = dispatched && item.workspaceId == null
     ? intl.formatMessage({ id: "thread.expand", defaultMessage: "Expand conversation" })
-    : intl.formatMessage({ id: "project.thread.expand", defaultMessage: "Open in Workbench" })
+    : intl.formatMessage({ id: "project.thread.expand", defaultMessage: "Open in workbench" })
   const open = useAppShellStore(s => s.rightPanelOpen)
   const inOverview = useTabsStore(s => {
     const tab = s.right.tabs.find(t => t.tabId === s.right.activeTabId)

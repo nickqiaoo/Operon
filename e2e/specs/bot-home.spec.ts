@@ -77,7 +77,7 @@ test.describe('Bot home and sidebar', () => {
       ['Files', 'No files yet'],
     ]) {
       await tab(name).click()
-      await expect(panel.getByRole('heading', { name: title })).toBeVisible()
+      await expect(panel.getByText(title, { exact: true })).toBeVisible()
     }
   })
 

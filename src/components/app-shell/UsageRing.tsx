@@ -150,7 +150,7 @@ export function UsageRing({ groups, shortState = 'rest', longState = 'rest' }: {
         <ProviderIcon id={usage.providerId} size={11} />
       </span>
       {groups.length > 1 && (
-        <span className="absolute -right-1.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-floating px-0.5 text-[10px] font-medium tabular-nums text-muted-foreground shadow-sm">
+        <span className="absolute -right-1.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-floating px-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
           {groups.length}
         </span>
       )}

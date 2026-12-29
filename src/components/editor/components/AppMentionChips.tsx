@@ -1,4 +1,4 @@
-import { FormattedMessage } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { Package, X } from 'lucide-react'
 import { AppIcon } from '@/components/mcp-apps/AppIcon'
 import { cn } from '@/lib/utils'
@@ -66,6 +66,7 @@ export function AppMentionChips({
   onActivatePendingScope,
   onRemove,
 }: AppMentionChipsProps) {
+  const intl = useIntl()
   if (items.length === 0) return null
 
   return (
@@ -94,7 +95,7 @@ export function AppMentionChips({
               <button
                 type="button"
                 onClick={() => onRemove(item.path)}
-                aria-label={`Remove ${item.name}`}
+                aria-label={intl.formatMessage({ id: 'common.removeNamed', defaultMessage: 'Remove {name}' }, { name: item.name })}
                 className="flex size-4 shrink-0 items-center justify-center rounded text-status-info/55 transition-colors hover:bg-status-info/15 hover:text-status-info"
               >
                 <X className="size-3" />
@@ -106,7 +107,7 @@ export function AppMentionChips({
                 data-testid="mention-tab-hint"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onActivatePendingScope}
-                className="inline-flex items-center rounded-md bg-muted/50 px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex items-center rounded-md bg-muted/50 px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 {pendingTabScope.searchHint ? (
                   <FormattedMessage

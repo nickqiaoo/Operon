@@ -38,11 +38,8 @@ export function ScheduleTable({ jobs, onNew, canCreate }: { jobs: ScheduleRow[];
   return (
     <div className="mx-auto w-full max-w-5xl py-8">
       <header className="flex flex-wrap items-center gap-3 pb-6">
-        <h1 className="min-w-0 flex-1 text-2xl font-semibold tracking-tight text-foreground">
-          {intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })}
-        </h1>
         <SearchInput
-          className="w-56"
+          className="mr-auto w-64"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -58,7 +55,8 @@ export function ScheduleTable({ jobs, onNew, canCreate }: { jobs: ScheduleRow[];
         <Button
           type="button"
           size="sm"
-          className="h-8 gap-1.5 rounded-full px-3.5"
+          variant="secondary"
+          className="h-8 gap-1.5"
           data-testid="schedule-new"
           onClick={onNew}
           disabled={!canCreate}
@@ -68,7 +66,7 @@ export function ScheduleTable({ jobs, onNew, canCreate }: { jobs: ScheduleRow[];
         </Button>
       </header>
 
-      <div role="table" aria-label={intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedules" })}>
+      <div role="table" aria-label={intl.formatMessage({ id: "cronjob.page.title", defaultMessage: "Schedule" })}>
         <div role="row" className={cn(columns, "border-b border-border/40 px-3 pb-2 text-xs text-muted-foreground")}>
           <span role="columnheader">{intl.formatMessage({ id: "schedule.column.task", defaultMessage: "Task" })}</span>
           <span role="columnheader">{intl.formatMessage({ id: "schedule.column.nextRun", defaultMessage: "Next run" })}</span>
@@ -123,7 +121,7 @@ export function ScheduleTable({ jobs, onNew, canCreate }: { jobs: ScheduleRow[];
                   {job.machine && <span className="block truncate text-xs text-muted-foreground">{job.machine}</span>}
                 </span>
                 {job.taskType === "canvas-workflow" && (
-                  <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-label="Workflow" />
+                  <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-label={intl.formatMessage({ id: "cronjob.editor.workflowLabel", defaultMessage: "Workflow" })} />
                 )}
               </span>
               <span role="cell" className={cn("truncate tabular-nums", isRunning ? "text-status-info" : "text-muted-foreground")}>

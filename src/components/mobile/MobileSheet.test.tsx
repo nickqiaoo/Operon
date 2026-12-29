@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client"
 import { IntlProvider } from "react-intl"
 import { expect, it, vi } from "vitest"
 import { dispatchBack } from "@/hooks/useAndroidBackButton"
-import { MobileSheet } from "./MobileSheet"
+import { closeMobileSheets, MobileSheet } from "./MobileSheet"
 import { NativeFeaturesContext } from "./useMobileTabs"
 
 async function drag(target: HTMLElement, from: number, to: number) {
@@ -51,6 +51,27 @@ it("dismisses a short iOS sheet on the first downward drag even after pulling up
     expect(sheet.querySelector('[data-slot="mobile-sheet-body"]')?.classList.contains("pb-[var(--sheet-bottom)]")).toBe(true)
     await drag(sheet, 580, 420)
     await drag(sheet, 580, 766)
+    expect(onClose).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it("closes for a page that opens from a link inside it, and only while it is open", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+  vi.stubGlobal("matchMedia", () => ({ matches: false }))
+  const root = createRoot(document.createElement("div"))
+  const onClose = vi.fn()
+  const render = (open: boolean) => act(async () => root.render(
+    <IntlProvider locale="en"><MobileSheet open={open} title="Session" onClose={onClose}><div>Content</div></MobileSheet></IntlProvider>,
+  ))
+  try {
+    await render(true)
+    await act(async () => closeMobileSheets())
+    expect(onClose).toHaveBeenCalledOnce()
+    await render(false)
+    await act(async () => closeMobileSheets())
     expect(onClose).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())

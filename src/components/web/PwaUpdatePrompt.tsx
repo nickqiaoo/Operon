@@ -1,6 +1,7 @@
 import { RefreshCw, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { FormattedMessage, useIntl } from "react-intl"
 
 interface PwaUpdatePromptProps {
   updateAvailable: boolean
@@ -13,6 +14,7 @@ export function PwaUpdatePrompt({
   onRefresh,
   onDismiss,
 }: PwaUpdatePromptProps) {
+  const intl = useIntl()
   if (!updateAvailable) return null
 
   return (
@@ -24,10 +26,10 @@ export function PwaUpdatePrompt({
       <div className="flex items-center gap-3 rounded-xl border border-border/50 bg-popover/95 px-4 py-3 shadow-float backdrop-blur-md">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">
-            Update available
+            <FormattedMessage id="web.update.title" defaultMessage="Update available" />
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Refresh to load the latest version.
+            <FormattedMessage id="web.update.hint" defaultMessage="Refresh to load the latest version." />
           </p>
         </div>
         <Button
@@ -38,7 +40,7 @@ export function PwaUpdatePrompt({
           onClick={onRefresh}
         >
           <RefreshCw className="size-3.5" />
-          Refresh
+          <FormattedMessage id="common.refresh" defaultMessage="Refresh" />
         </Button>
         <Button
           type="button"
@@ -46,7 +48,7 @@ export function PwaUpdatePrompt({
           size="icon-sm"
           className="shrink-0"
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label={intl.formatMessage({ id: "codeReview.finding.dismiss", defaultMessage: "Dismiss" })}
         >
           <X className="size-4 text-muted-foreground" />
         </Button>

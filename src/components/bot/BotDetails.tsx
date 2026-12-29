@@ -44,7 +44,7 @@ export function BotDetails({ bot, chatId, cwd, machine, onOpen, onEdit }: {
           <BotAvatar bot={bot} className="size-10" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-0.5">
-              <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight" title={bot.name}>{bot.name}</h2>
+              <h2 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight" title={bot.name}>{bot.name}</h2>
               <Button type="button" variant="ghost" size="icon" className={action} aria-label={pinLabel} title={pinLabel}
                 onClick={() => setPinned(bot.id, !pinned)}>
                 {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}

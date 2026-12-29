@@ -1,4 +1,5 @@
 import { type NodeProps } from "@xyflow/react"
+import { FormattedMessage, useIntl } from "react-intl"
 import { Link2, MessageSquare } from "lucide-react"
 import {
   Node,
@@ -21,6 +22,7 @@ export type AISessionNodeData = {
 }
 
 export function AISessionNodeComponent({ data, selected }: NodeProps) {
+  const intl = useIntl()
   const { name, nodeData, parentName, parentProviderId, status, runId, onOpenChat } = data as unknown as AISessionNodeData
 
   const chatId = runId && nodeData?.parentNodeId ? `canvas:${runId}:${nodeData.parentNodeId}` : null
@@ -41,7 +43,7 @@ export function AISessionNodeComponent({ data, selected }: NodeProps) {
               e.stopPropagation()
               onOpenChat(chatId, `Workflow: ${name}`, parentProviderId || '')
             }}
-            title="Open in Chat"
+            title={intl.formatMessage({ id: "canvas.node.openInChat", defaultMessage: "Open in chat" })}
           >
             <MessageSquare className="h-3 w-3 text-muted-foreground" />
           </button>
@@ -51,10 +53,10 @@ export function AISessionNodeComponent({ data, selected }: NodeProps) {
       <NodeContent>
         <div className="text-xs text-blue-500/80 flex items-center gap-1">
           <Link2 className="h-2.5 w-2.5" />
-          <span>Session of: {parentName || nodeData?.parentNodeId || "unknown"}</span>
+          <span><FormattedMessage id="canvas.node.sessionOf" defaultMessage="Session of: {name}" values={{ name: parentName || nodeData?.parentNodeId || "unknown" }} /></span>
         </div>
         {nodeData?.prompt && (
-          <div className="text-xs text-muted-foreground/70 mt-1 line-clamp-2">
+          <div className="text-xs text-muted-foreground mt-1 line-clamp-2">
             {nodeData.prompt.slice(0, 80)}
           </div>
         )}

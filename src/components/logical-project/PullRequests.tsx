@@ -22,6 +22,7 @@ import { pullName, pullLabel } from "./DeliveryLinks"
 import { SnapshotReview } from "./DeliveryDiff"
 import { SearchInput } from "@/components/ui/search-input"
 import { NativeSelect } from "@/components/ui/native-select"
+import { EmptyState } from "@/components/ui/empty-state"
 
 const stateMessages = defineMessages({
   OPEN: { id: "project.pull.open", defaultMessage: "Open" },
@@ -106,11 +107,9 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   return (
     <section className="min-h-0 flex-1 overflow-auto p-2" data-testid="project-pulls">
       {rows.length > 0 && <SearchInput className="mb-2" aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={e => setSearch(e.target.value)} />}
-      {!filtered.length && <div className="mx-auto max-w-64 py-12 text-center text-sm text-muted-foreground">
-        <GitPullRequest className="mx-auto mb-3 size-5" />{rows.length
-          ? intl.formatMessage({ id: "project.pull.noMatches", defaultMessage: "No matching pull requests." })
-          : intl.formatMessage({ id: "project.pull.empty", defaultMessage: "Pull requests shared in thread results will appear here." })}
-      </div>}
+      {!filtered.length && <EmptyState icon={GitPullRequest} title={rows.length
+        ? intl.formatMessage({ id: "project.pull.noMatches", defaultMessage: "No matching pull requests." })
+        : intl.formatMessage({ id: "project.pull.empty", defaultMessage: "Pull requests shared in thread results will appear here." })} />}
       {(["OPEN", "MERGED", "CLOSED", "UNKNOWN"] as const).map(state => {
         const group = filtered.filter(({ pull }) => (pull.snapshot?.state ?? "UNKNOWN") === state).sort((a,b) => time(b) - time(a))
         if (!group.length) return null
@@ -289,10 +288,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
             <TabsContent forceMount value="comments" className="space-y-3 text-xs">
               {pr.inlineUnavailable && <p className="text-status-warn"><FormattedMessage id="project.pull.inlineUnavailable" defaultMessage="Inline comments unavailable." /></p>}
               {!pr.comments?.length && !pr.inlineUnavailable && (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
-                  <MessageSquare className="size-5" strokeWidth={1.5} />
-                  <p><FormattedMessage id="project.pull.noComments" defaultMessage="No comments yet." /></p>
-                </div>
+                <EmptyState className="h-full" icon={MessageSquare} title={<FormattedMessage id="project.pull.noComments" defaultMessage="No comments yet." />} />
               )}
               {pr.comments?.map((c, i) => <div key={c.url ?? i} className="space-y-1 break-words">
                 <button className="text-left font-medium" disabled={!c.url?.startsWith("https://github.com/")}

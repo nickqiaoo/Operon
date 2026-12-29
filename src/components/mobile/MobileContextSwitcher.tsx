@@ -116,7 +116,7 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
   }
 
   const empty = (
-    <p className="px-3 py-2 text-base text-muted-foreground/70">
+    <p className="px-3 py-2 text-base text-muted-foreground">
       <FormattedMessage id="mobile.context.empty" defaultMessage="No projects yet." />
     </p>
   )
@@ -129,7 +129,7 @@ export function MobileContextSwitcher({ open, onClose, selectedSpecId, onSelectS
     >
       {!grouped ? (
         projects.length === 0 ? (
-          <p className="px-2 py-6 text-center text-base text-muted-foreground/70">
+          <p className="px-2 py-6 text-center text-base text-muted-foreground">
             <FormattedMessage id="mobile.context.empty" defaultMessage="No projects yet." />
           </p>
         ) : (

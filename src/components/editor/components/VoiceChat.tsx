@@ -150,7 +150,7 @@ export function VoiceChat(props: VoiceControls & { voiceRef?: RefObject<VoiceCal
   return controls(<div data-in-call className="flex items-center gap-1 text-muted-foreground">
     {host && createPortal(state === 'connecting' ? (
       <div role="status" className="flex h-[min(92px,16vh)] items-center justify-center">
-        <span className="flex items-center gap-2 whitespace-nowrap rounded-full bg-background px-3 py-2 text-xs text-muted-foreground shadow-sm">
+        <span className="flex items-center gap-2 whitespace-nowrap rounded-full bg-background px-3 py-2 text-xs text-muted-foreground shadow-float">
           <Spinner aria-hidden="true" className="motion-reduce:animate-none" />
           <FormattedMessage id="voice.connect" defaultMessage="Connecting…" />
         </span>

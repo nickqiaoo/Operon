@@ -600,7 +600,8 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
   const text = displayText;
 
   const botReply = message.botBubble && message.role === 'assistant';
-  const phonePrompt = message.botBubble === 'phone' && message.role === 'user';
+  const botPrompt = !!message.botBubble && message.role === 'user';
+  const phonePrompt = botPrompt && message.botBubble === 'phone';
 
   return (
     <Message
@@ -612,8 +613,9 @@ export function MessagePartRenderer(props: MessagePartRendererProps) {
       )}
     >
       {question?.text !== '' && <MessageContent
-        variant={botReply ? 'muted' : phonePrompt ? 'brand' : undefined}
-        className={cn((botReply || phonePrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
+        variant={botReply ? 'muted' : botPrompt ? 'brand' : undefined}
+        // design-ok T2: the iOS body size
+        className={cn((botReply || botPrompt) && 'px-3.5 py-2.5', phonePrompt && 'text-[17px] leading-[1.4]')}
       >
         {message.role === 'user' ? (
           <UserMessageWithContext

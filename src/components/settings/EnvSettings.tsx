@@ -65,8 +65,8 @@ export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean
 
     return (
         <SettingsSection
-            title={<FormattedMessage id="channel.form.envVars" defaultMessage="Environment Variables" />}
-            description={<FormattedMessage id="settings.env.desc" defaultMessage="These variables are applied to the server process and inherited by all AI adapters (Claude Code, Codex, OpenCode, etc.). Useful for proxy settings, custom API endpoints, TLS overrides, or any environment-level configuration." />}
+            title={<FormattedMessage id="channel.form.envVars" defaultMessage="Environment variables" />}
+            description={<FormattedMessage id="settings.env.desc" defaultMessage="These variables are applied to the server process and inherited by all agents (Claude Code, Codex, OpenCode, etc.). Useful for proxy settings, custom API endpoints, TLS overrides, or any environment-level configuration." />}
         >
             {loading ? (
                 <div role="status" className="flex items-center gap-2 text-muted-foreground text-sm">
@@ -115,7 +115,7 @@ export function EnvSettings({ onDirtyChange }: { onDirtyChange?: (dirty: boolean
                 </div>
             )}
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-row-reverse items-center gap-3">
                 <Button data-testid="settings-env-save" size="sm" variant="secondary" onClick={handleSave} disabled={saving || loading} className="h-8 gap-1.5">
                     {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                     <FormattedMessage id="common.save" defaultMessage="Save" />

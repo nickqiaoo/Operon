@@ -29,7 +29,7 @@ export function MobileConversationRow({ icon, label, subtitle, running, updatedA
         {subtitle && <span className="block truncate text-[13px] text-muted-foreground">{subtitle}</span>}
       </span>
       {running ? (
-        <Loader2 className="size-4 shrink-0 animate-spin text-status-info" aria-label="Running" />
+        <Loader2 className="size-4 shrink-0 animate-spin text-status-info" aria-label={intl.formatMessage({ id: "task.execution.running", defaultMessage: "Running" })} />
       ) : updatedAt != null && (
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {formatRelativeTime(intl, updatedAt, { compact: true })}

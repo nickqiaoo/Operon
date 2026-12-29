@@ -107,13 +107,13 @@ export function MentionPopup({
       onMouseDown={(e) => e.preventDefault()}
       style={{ left, bottom, maxWidth: Math.min(440, window.innerWidth - left - 16) }}
       className={cn(
-        'fixed z-50 origin-bottom transition-all duration-150 ease-out',
+        'fixed z-50 origin-bottom transition duration-150 ease-out',
         isOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-1 pointer-events-none'
       )}
     >
       <div className="min-w-[280px] rounded-xl border border-border/40 bg-background/95 p-1 shadow-float backdrop-blur-lg">
         {activeScope && (
-          <div className="flex items-center justify-between gap-2 border-b border-border/30 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-1.5 text-[11px] text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground/80">
               {activeScope.icon ? (
                 <AppIcon src={activeScope.icon} className="size-3.5" />
@@ -122,7 +122,7 @@ export function MentionPopup({
               )}
               <span className="truncate">{activeScope.title}</span>
             </span>
-            <span className="shrink-0 text-[10px] text-muted-foreground/70">Esc</span>
+            <span className="shrink-0 text-[10px] text-muted-foreground">Esc</span>
           </div>
         )}
         <div className="max-h-64 overflow-y-auto scrollbar-none">
@@ -140,7 +140,7 @@ export function MentionPopup({
             return (
               <div key={`${kind}:${entry.path}`}>
                 {showGroupHeader && (
-                  <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">
+                  <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                     {kind === 'action' ? (
                       <FormattedMessage id="editor.mention.actions" defaultMessage="Actions" />
                     ) : kind === 'plugin' ? (
@@ -178,7 +178,7 @@ export function MentionPopup({
                   </span>
                   <span className="min-w-0 truncate leading-5 font-medium">{entry.name}</span>
                   {rightLabel && (
-                    <span className={cn("min-w-0 truncate leading-5 text-muted-foreground/70", entry.action ? "text-xs" : "text-right text-[11px]")}>
+                    <span className={cn("min-w-0 truncate leading-5 text-muted-foreground", entry.action ? "text-xs" : "text-right text-[11px]")}>
                       {rightLabel}
                     </span>
                   )}

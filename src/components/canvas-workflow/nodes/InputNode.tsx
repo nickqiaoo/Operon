@@ -9,6 +9,7 @@ import {
 import { cn } from "@/lib/utils"
 import type { CanvasInputNodeData } from "@/types/canvas-workflow"
 import { NodeStatusBadge } from "../NodeStatusBadge"
+import { useIntl } from "react-intl"
 
 export type InputNodeData = {
   name: string
@@ -17,6 +18,7 @@ export type InputNodeData = {
 }
 
 export function InputNodeComponent({ data, selected }: NodeProps) {
+  const intl = useIntl()
   const { name, nodeData, status } = data as unknown as InputNodeData
 
   return (
@@ -31,7 +33,7 @@ export function InputNodeComponent({ data, selected }: NodeProps) {
       </NodeHeader>
       <NodeContent>
         <div className="text-xs text-muted-foreground line-clamp-2">
-          {(nodeData?.prompt || "").slice(0, 80) || "No prompt set"}
+          {(nodeData?.prompt || "").slice(0, 80) || intl.formatMessage({ id: "canvas.node.noPrompt", defaultMessage: "No prompt set" })}
         </div>
       </NodeContent>
     </Node>

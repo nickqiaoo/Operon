@@ -21,7 +21,7 @@ const designCount = (a: Annotation): number =>
 /**
  * Convert a workspace's annotations into composer message files: a markdown
  * context part (`asText`, merged into the message in `useChatActions`) plus the
- * element screenshot as an image. Used by `ChatPanel` on send.
+ * element screenshot as an image. Used by `collectPendingContext` on send.
  */
 export type AnnotationFile = FileUIPart & {
   id: string
@@ -62,7 +62,7 @@ export const annotationToFiles = (a: Annotation): AnnotationFile[] => {
  * The chat-side annotation list. Renders the workspace's queued annotations as
  * removable cards just above the composer. Deleting one removes it from the
  * shared store, which re-syncs the on-page pins. They're sent
- * to the agent (and cleared) when the message is sent — see `ChatPanel`.
+ * to the agent (and cleared) when the message is sent — see `useComposerSubmit`.
  */
 export function AnnotationTray({ workspaceId, nodeId, chatId }: { workspaceId: ComposerScope; nodeId?: string; chatId?: number }) {
   const intl = useIntl()

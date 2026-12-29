@@ -9,7 +9,7 @@ test('typing / opens the slash command menu', async ({ page }) => {
   await setFakeScript('verbatim-echo')
   await chat.openNewChat(page)
 
-  const input = page.getByPlaceholder('Ask anything, @ to mention files, / to use commands...')
+  const input = page.getByPlaceholder('Ask anything, @ to mention files, / to use commands…')
   await input.click()
   await input.type('/')
 
