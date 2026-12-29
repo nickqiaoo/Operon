@@ -28,6 +28,8 @@ export default defineConfig({
   test: {
     include: ['src/**/*.browser.test.{ts,tsx}'],
     setupFiles: ['./src/lib/shadcn-react/vitest.browser.setup.ts'],
+    // The files run side by side; one second is not enough for a page that loads slowly.
+    expect: { poll: { timeout: 5000 } },
     browser: {
       enabled: true,
       provider: 'playwright',

@@ -17,6 +17,9 @@ vi.mock('./Directory', () => ({
 
 afterEach(() => vi.restoreAllMocks())
 
+// The first click waits for the page to settle, which takes over a second beside the other tests.
+const click = (element: Element) => userEvent.click(element, { timeout: 5000 })
+
 function Page() {
   const target = useMachineTarget()
   const [creating, setCreating] = useState(false)
@@ -46,19 +49,19 @@ it('loads and saves settings on the selected machine without setting a creation 
     </QueryClientProvider>))
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
     await expect.poll(() => value()?.value).toBe('studio')
-    await act(async () => userEvent.click(host.querySelector('[data-testid=machine-target]')!))
-    await act(async () => userEvent.click([...document.querySelectorAll('[role=option]')].find(el => el.textContent === 'Air')!))
+    await act(async () => click(host.querySelector('[data-testid=machine-target]')!))
+    await act(async () => click([...document.querySelectorAll('[role=option]')].find(el => el.textContent === 'Air')!))
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
     await expect.poll(() => value()?.value).toBe('air')
     await act(async () => userEvent.fill(value()!, 'new'))
-    await act(async () => userEvent.click(host.querySelector('[data-testid=settings-env-save]')!))
+    await act(async () => click(host.querySelector('[data-testid=settings-env-save]')!))
     expect(save).toHaveBeenCalledWith({ KEY: 'new' })
     expect(local).not.toHaveBeenCalled()
-    await act(async () => userEvent.click(host.querySelector('#create')!))
+    await act(async () => click(host.querySelector('#create')!))
     expect(document.querySelector('[data-testid=destination]')).toBeNull()
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
     expect(buttons.find(el => el.textContent?.includes('Offline host'))?.disabled).toBe(true)
-    await act(async () => userEvent.click(buttons.find(el => el.textContent === 'Studio')!))
+    await act(async () => click(buttons.find(el => el.textContent === 'Studio')!))
     expect(host.querySelector('[data-testid=destination]')?.textContent).toBe('local')
   } finally {
     await act(async () => root.unmount())
