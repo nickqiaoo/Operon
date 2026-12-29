@@ -20,6 +20,7 @@ import { inboxUnreadQuery } from "@/lib/inbox-queries"
 import { useChatRunningStore } from "@/stores/chat-running-store"
 import { machineStorageKey } from "@/lib/machine-storage"
 import { useBotDirectory, useDirectoryMachines, useProjectDirectory } from "./Directory"
+import { SidebarDot } from "./SidebarDot"
 import { cn } from "@/lib/utils"
 import { useCoordinatorUiStore, type SidebarGroup } from "@/stores/coordinator-ui-store"
 import { useNavigationStore } from "@/stores/navigation-store"
@@ -167,11 +168,9 @@ const ProjectRow = memo(function ProjectRow({ project, active, onOpen, nodeId, m
       </span>
       <span className={cn("min-w-0 flex-1 truncate", attention === "running" && "shimmer")}>{project.name}</span>
       {attention === "needs" ? (
-        <span className="size-2 shrink-0 rounded-full bg-accent-warm" role="img"
-          aria-label={intl.formatMessage({ id: "coordinator.group.needs", defaultMessage: "Needs you" })} />
+        <SidebarDot className="bg-accent-warm" label={intl.formatMessage({ id: "coordinator.group.needs", defaultMessage: "Needs you" })} />
       ) : attention === "done" ? (
-        <span className="size-1.5 shrink-0 rounded-full bg-tint" role="img"
-          aria-label={intl.formatMessage({ id: "sidebar.unread", defaultMessage: "Unread" })} />
+        <UnreadDot />
       ) : null}
     </button>
     </ContextMenu>
@@ -194,8 +193,7 @@ function NeedsYou({ count, compact }: { count: number; compact?: boolean }) {
 
 function UnreadDot() {
   const intl = useIntl()
-  return <span className="size-2 shrink-0 rounded-full bg-tint" role="img"
-    aria-label={intl.formatMessage({ id: "sidebar.unread", defaultMessage: "Unread" })} />
+  return <SidebarDot className="bg-tint" label={intl.formatMessage({ id: "sidebar.unread", defaultMessage: "Unread" })} />
 }
 
 function BotMenu({ pinned, onTogglePin, onEdit }: { pinned: boolean; onTogglePin: () => void; onEdit: () => void }) {

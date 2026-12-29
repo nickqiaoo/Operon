@@ -529,7 +529,7 @@ const ChatRow = memo(function ChatRow({ chat, workspaceId, nodeId, onOpen }: {
       title={title}
       className={cn(
         treeRowClassName,
-        hasChildren && "pr-5",
+        hasChildren && "pr-7",
         current && "bg-row-selected hover:bg-row-selected",
       )}
     >
@@ -619,7 +619,7 @@ function ChatWithAgents({ chatId, workspaceId, current, children: row }: {
             : intl.formatMessage({ id: "sidebar.agents.show", defaultMessage: "Show {count, plural, one {# agent} other {# agents}}" }, { count: counts.total })}
           onClick={() => setOverride(!expanded)}
           className={cn(
-            "absolute inset-y-0 right-0 flex w-6 items-center justify-end pr-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+            "absolute inset-y-0 right-0 flex w-7 items-center justify-end pr-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
             counts.needsYou > 0 ? "text-status-warn" : counts.failed > 0 ? "text-status-error" : "text-foreground/75 hover:text-foreground",
           )}
         >

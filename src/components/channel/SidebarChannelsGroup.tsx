@@ -3,6 +3,7 @@ import { useQueries } from '@tanstack/react-query'
 import { useIntl } from 'react-intl'
 import { Hash, Pin, PinOff } from 'lucide-react'
 import { useDirectoryMachines } from '@/components/coordinator/Directory'
+import { SidebarDot } from '@/components/coordinator/SidebarDot'
 import { CreateOnMachine } from '@/components/coordinator/MachineTarget'
 import { RemoteNodeStatus, SHOWN, SidebarGroupHeading, useGroupCollapsed, ViewAllRow } from '@/components/coordinator/SidebarGroups'
 import { apiOn, onNode } from '@/lib/chat-api-context'
@@ -107,10 +108,10 @@ export function SidebarChannelsGroup({ onNavigate }: { onNavigate: () => void })
               <Hash className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
               <span className="min-w-0 truncate">{channel.name}</span>
               {source && <span className="max-w-[45%] truncate text-xs font-normal text-muted-foreground">{source}</span>}
-              <span className="absolute right-2 group-hover/channel:invisible group-has-[button:focus-visible]/channel:invisible [@media(hover:none)]:right-8">
+              <span className="absolute right-2 flex min-w-4 justify-center group-hover/channel:invisible group-has-[button:focus-visible]/channel:invisible [@media(hover:none)]:right-8">
                 {number > 0 ? <span className={cn('block text-center text-xs tabular-nums', pending ? 'min-w-4 rounded-full bg-accent-warm px-1 text-white' : 'text-tint')}>
                   {number >= UNREAD_CAP ? '99+' : number}
-                </span> : fresh ? <span className="block size-2 rounded-full bg-tint" aria-label={intl.formatMessage({ id: 'sidebar.unread', defaultMessage: 'Unread' })} />
+                </span> : fresh ? <SidebarDot className="bg-tint" label={intl.formatMessage({ id: 'sidebar.unread', defaultMessage: 'Unread' })} />
                   : pinned && <Pin className="size-3.5 text-muted-foreground" />}
               </span>
             </button>

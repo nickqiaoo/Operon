@@ -516,3 +516,21 @@ test('the Add dialog clears its install error when reopened', async ({ page }) =
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('Test source unavailable')).toHaveCount(0)
 })
+
+test('a row\'s unread dot sits under the + of its group', async ({ page }, testInfo) => {
+  const created = await page.request.post(`${apiUrl}/agents`, {
+    data: { name: 'Release helper', provider: 'fake', model: 'fake-1', instructions: 'Ship releases.' },
+  })
+  const { agent } = await created.json() as { agent: { id: number } }
+  await page.route('**/api/inbox?unreadOnly=1*', route => route.fulfill({ json: { notifications: [{
+    id: 1, kind: 'bot_message', severity: 'info', projectId: null, workspaceId: null, chatId: null, taskId: null, agentId: agent.id,
+    title: 'Release helper', body: null, sourceKey: 'bot:1', readAt: null, archivedAt: null, createdAt: Date.now(), updatedAt: Date.now(),
+  }] } }))
+  await page.reload()
+  const dot = page.getByTestId(`sidebar-bot-${agent.id}`).getByRole('img', { name: 'Unread', exact: true }).locator('span')
+  await expect(dot).toBeVisible()
+  const centerX = (box: { x: number; width: number } | null) => box!.x + box!.width / 2
+  const plus = page.getByTestId('sidebar-group-bots-add').locator('svg')
+  expect(Math.abs(centerX(await dot.boundingBox()) - centerX(await plus.boundingBox()))).toBeLessThan(0.6)
+  await page.screenshot({ path: testInfo.outputPath('unread-dot.png'), clip: { x: 0, y: 0, width: 320, height: 720 } })
+})

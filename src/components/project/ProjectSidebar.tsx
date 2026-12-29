@@ -17,6 +17,7 @@ import { UpdateReadyPill } from "@/components/update/UpdateReadyPill"
 import { AccountUsageRail } from "@/components/app-shell/AccountUsageRail"
 import { MachineActionsContext, MachineSwitcher } from "@/components/web/MachineSwitcher"
 import { LEFT_SIDEBAR_DEFAULT_WIDTH } from "@/components/app-shell/constants"
+import { SidebarDot } from "@/components/coordinator/SidebarDot"
 import { SidebarChannelsGroup } from "@/components/channel/SidebarChannelsGroup"
 import { FocusConversations, RecentConversations } from "@/components/active/ActiveConversations"
 import { type OpenChat } from "@/lib/active-conversations"
@@ -120,8 +121,8 @@ function CodeReviewNavItem({ active, onClick }: { active: boolean; onClick: () =
     <SidebarNavItem icon={GitPullRequest} label={intl.formatMessage({ id: "codeReview.title", defaultMessage: "Code Review" })} active={active} onClick={onClick}
       data-testid="sidebar-code-review"
       badge={(waiting || doing.includes("unread")) && (
-        <span role="img" className={cn("size-1.5 shrink-0 rounded-full", waiting ? "bg-status-warn" : "bg-tint")}
-          aria-label={waiting ? intl.formatMessage({ id: "codeReview.activity.waiting", defaultMessage: "The AI is waiting for you" })
+        <SidebarDot className={waiting ? "bg-accent-warm" : "bg-tint"}
+          label={waiting ? intl.formatMessage({ id: "codeReview.activity.waiting", defaultMessage: "The AI is waiting for you" })
             : intl.formatMessage({ id: "codeReview.activity.unread", defaultMessage: "New AI reply" })} />
       )} />
   )
