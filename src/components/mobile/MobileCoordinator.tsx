@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react"
+import { useContext, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 import { defineMessages, useIntl } from "react-intl"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
@@ -11,7 +11,7 @@ import { LogicalProjectPage } from "@/components/logical-project/LogicalProjectP
 import { CoordinatorPanelProvider, CoordinatorSlot } from "@/components/coordinator/CoordinatorPanels"
 import { PhonePanels, type PhoneTitle } from "@/components/coordinator/PhonePanels"
 import type { CoordinatorTab } from "@/components/app-shell/tabs/types"
-import { MobileHeader, MobileHeaderButton, MobileHeaderContext, MobilePageHeader, useMobileContentOffset, useMobileTopInset } from "./MobileHeader"
+import { MobileHeader, MobileHeaderButton, MobileHeaderContext, MobilePageHeader, useMobileContentOffset, useMobileTopInset, useNativeFloatingControls, type MobileHeaderFooter } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
 
 const sections = defineMessages({
@@ -38,6 +38,8 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
   useLayoutEffect(() => () => switchPanelOwner(undefined), [])
   const [section, setSection] = useState<Section>()
   const [identity, setTitle] = useState<PhoneTitle>()
+  const [footer, setFooter] = useState<MobileHeaderFooter>()
+  const nativeFloating = useNativeFloatingControls()
   const native = !!useContext(MobileHeaderContext)?.nativeRootHeaders
   const offset = useMobileContentOffset()
   const [menu, setMenu] = useState(false)
@@ -97,12 +99,13 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
   const Page = project ? LogicalProjectPage : BotHomePage
   return <CoordinatorPanelProvider>
     <PhonePanels.Provider value={{
-      section: visibleSection, select, keyboardOpen, setTitle, native, contentOffset: native ? offset : undefined,
+      section: visibleSection, select, keyboardOpen, setTitle, setFooter: nativeFloating ? setFooter : undefined, native, contentOffset: native ? offset : undefined,
       previewingHome, previewingThreads, setPreviewingThreads,
     }}>
       <div className="relative flex h-full min-h-0 flex-col" style={{ paddingTop: native ? undefined : top }}>
         {!(visibleSection && inThread) && (native ? <MobileHeader
           navigation={{ title, subtitle: visibleSection ? identity?.title : identity?.subtitle, onBack: back }}
+          footer={visibleSection && footer}
           actions={visibleSection || !identity ? [] : [{
             id: items[0], label: primary, symbol: project ? "bubble.left.and.bubble.right" : "waveform.path.ecg",
             icon: project ? <MessagesSquare /> : <Activity />, onClick: () => select(items[0]),
@@ -122,9 +125,11 @@ export function MobileCoordinator({ project, keyboardOpen, onBack, onOpenChat, o
         <div inert={!!visibleSection} className={visibleSection && !activity ? "hidden" : "relative z-0 min-h-0 flex-1"}>
           <Page active onOpenChat={onOpenChat} />
         </div>
+        {/* A section fills the screen; what scrolls in it pads itself clear of the bar above
+            and the home indicator, by these two. A thread keeps its own distance. */}
         {section && <div hidden={!visibleSection} ref={panel} key={section}
-          className={`min-h-0 flex-1 ${activity ? "absolute inset-0 z-10 bg-background" : ""} ${inThread ? "" : "pb-[env(safe-area-inset-bottom)]"}`}
-          style={{ paddingTop: native && !inThread && section !== items[0] ? offset : undefined }}>
+          className={`min-h-0 flex-1 ${activity ? "absolute inset-0 z-10 bg-background" : ""} ${inThread ? "" : "[--sheet-bottom:env(safe-area-inset-bottom)]"}`}
+          style={{ "--sheet-top": native && !inThread ? offset : undefined } as CSSProperties}>
           <CoordinatorSlot section={section} active />
         </div>}
       </div>

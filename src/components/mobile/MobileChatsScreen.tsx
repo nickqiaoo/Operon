@@ -17,7 +17,7 @@ import { useChatRunningStore } from "@/stores/chat-running-store"
 import { chatKey, chatRefFromTabId, chatRefOfTab, chatTabId, type ChatRef } from "@/lib/chat-ref"
 import { useSessionPanelStore } from "@/stores/session-panel-store"
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
+import { MobileHeader, TopScrollEdge, useMobileContentBottom, useMobileContentOffset } from "./MobileHeader"
 import { ChatPanel } from "@/components/editor/ChatPanel"
 import { hasNativeTabBar, NativeShell, nativePlatform } from "@/lib/native"
 import { ProviderIcon } from "@/components/editor/components/ModelSelectorPanel"
@@ -476,18 +476,8 @@ function WorkspaceChats({
     "absolute z-30 grid size-11 place-items-center rounded-full border border-border/50 bg-background/70 text-muted-foreground active:bg-accent-active"
   const conversation = openTab && (
     <div className={cn("absolute inset-0 flex flex-col bg-background", !immersive && "invisible")} inert={!immersive}>
-      {/* Dim, don't cover: the transcript stays visible under the status
-          bar (as in ChatGPT), just pressed towards the page color so the
-          clock and the floating back button read over it. */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-20"
-        style={{
-          height: "calc(env(safe-area-inset-top) + 3rem)",
-          background:
-            "linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 82%, transparent) 0%, color-mix(in srgb, var(--color-background) 55%, transparent) env(safe-area-inset-top), transparent 100%)",
-        }}
-      />
+      {/* The transcript scrolls under the clock and the floating buttons, as every page does. */}
+      <TopScrollEdge height="calc(env(safe-area-inset-top) + 4.5rem)" />
       {/* In the packaged apps the back button is the native top bar's (see
           MobileApp / NativeShell); it reaches us through the back-handler
           stack registered above. */}

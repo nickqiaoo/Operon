@@ -2,7 +2,7 @@
 
 改任何界面都按这份文件写，也按这份文件查。每条规则有编号，review 时直接引用（例："违反 T2"）。
 
-- 范围是桌面端。手机端共用颜色、边框、阴影、文案规则，字号和行高另有一套。
+- 第 1–10 节的范围是桌面端。手机端共用颜色、边框、阴影、文案规则，字号和行高另有一套；页面怎么铺、按钮怎么浮见第 11 节。
 - 标 ⚙ 的规则由 `npm run check:design` 自动检查，其余靠看截图。
 - 颜色、阴影、圆角的取值和原理在 `CLAUDE.md` 的 UI Design Guidelines 和 `docs/frontend-implementation/02-styling-system.md`，这里只写"该用哪个"。
 - 标"待对齐"的条目，现有代码还没做到。新代码按准则写；改到旧组件时顺手对齐，不做全局替换。
@@ -220,3 +220,39 @@
    - [ ] 只用键盘能完成主要操作，Esc 不丢内容（X3、X4）
    - [ ] 打开弹窗时没有多余的焦点环
    - [ ] 新增的文案符合第 7 节
+   - [ ] 手机上也有的页面，按第 11 节在手机上看过
+
+## 11. 手机端 M
+
+依据是苹果的设计规范（Human Interface Guidelines 的 [Materials](https://developer.apple.com/design/human-interface-guidelines/materials)、[Layout](https://developer.apple.com/design/human-interface-guidelines/layout)、[Scroll views](https://developer.apple.com/design/human-interface-guidelines/scroll-views)、[Toolbars](https://developer.apple.com/design/human-interface-guidelines/toolbars)）：**内容是一层，占满整个屏幕；按钮是另一层，用系统的 Liquid Glass 浮在内容上。**
+
+**M1 内容铺满整个屏幕。** 从屏幕最上边到最下边都是页面本身，滚动时从标题栏、标签栏、浮动按钮和底部横条下面穿过去，不在任何一条线上被截断。
+
+**M2 底部什么都不垫。** 浮动按钮和输入框周围不加模糊带、渐变、底色、分隔线，也不做一整条的底部横栏。
+
+- 给底部让出的空间加在**滚动区自己的内边距**上，这样只有滚到底时才看得见；加在外层盒子上，屏幕底部就会一直空一条。
+- 留多少不自己算：普通页面用 `useMobileContentBottom()`，有浮动底部按钮的用 `NATIVE_FOOTER_SPACE`，Project 和 Bot 的子页用 `var(--sheet-top)` / `var(--sheet-bottom)`。
+
+**M3 只有上边有淡化。** 时间和标题没有玻璃，直接写在内容上，所以上边用 `TopScrollEdge` 从屏幕边缘淡到没有，不能有看得出来的下沿。有系统标题栏的页面由 `MobileHeader` 自动画，不要再手写渐变。手机上 `scroll-fade-y` 不起作用。
+
+**M4 有系统控件就用系统控件（iOS）。**
+
+| 要什么 | 用什么 |
+|---|---|
+| 标题栏、返回、右上角按钮和菜单 | `MobilePageBar` / `MobileHeader` |
+| 标题下面的分段切换 | `MobilePageBar` 的 `segments` |
+| 底部的主要操作 | `MobilePageBar` 的 `footer`，最多两个按钮 |
+| 列表页的搜索 | `MobileHeader` 的 `search`（在标题栏里，不在页面里再放一个搜索框） |
+| 写消息、写评论 | `NativeChatComposer` |
+
+玻璃不染色、不加底色和描边。小按钮后面的字会和按钮上的字叠在一起，只在按钮自己的形状里加一层模糊，不能超出按钮。
+
+**M5 第一行离标题栏 0.75rem（卡片、分组标题）或 0.5rem（列表行）。** 标题栏有多高用 `useFloatingHeaderOffset()` 取，不写死。
+
+**M6 改动行数用彩色**：`text-diff-add` / `text-diff-remove`，系统控件里也一样；是 0 的那一边不显示。
+
+**M7 长按按钮和列表行不会选中文字**（`globals.css` 统一处理）。正文、代码和消息可以选。
+
+**M8 Android 和浏览器没有这些系统控件，用网页版。** 上面的组件会自己切换，页面里不写平台判断。网页自己画的浮动控件用 `liquid-glass`，M1、M2 照样适用。
+
+**交付前**：在 iPhone 模拟器里用手指滑动的方式从顶滚到底，停在中间看一次、停在最底看一次，浅色暗色各一遍。改滚动位置的脚本测不出"滑动时下面像被盖住"这类问题。填表的整页（如新建任务）可以保留网页标题栏的 Cancel / Create。

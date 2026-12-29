@@ -19,7 +19,7 @@ import { MobileConnectionSetting } from "./MobileConnectionSetting"
 import { isAccountless } from "@/lib/remote-route"
 import { MobileFilesScreen } from "./MobileFilesScreen"
 import { PageVisibleContext, usePageVisible } from "@/lib/page-visibility"
-import { MobilePageHeader, useMobileContentBottom, useMobileTopInset } from "./MobileHeader"
+import { MobilePageBar, useFloatingHeaderOffset, useMobileContentBottom } from "./MobileHeader"
 
 /**
  * Account and settings: this device's machines and connection, the pages with no
@@ -32,13 +32,15 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
   onOpenChat: (chat: { chatId: number; workspaceId?: number; title: string }) => void
 }) {
   const intl = useIntl()
-  const topInset = useMobileTopInset()
+  const offset = useFloatingHeaderOffset()
+  const contentTop = offset ? `calc(${offset} + 0.75rem)` : "0.75rem"
   const contentBottom = useMobileContentBottom()
   const groups = useSettingsTabGroups()
   const { tab, showTab, target, changeMachine, markDirty } = useSettingsSelection("appearance")
   const projects = useProjectStore((s) => projectsOn(s, target.nodeId))
   const [privacyOpen, setPrivacyOpen] = useState(false)
-  useNativeShellOverlay(privacyOpen)
+  // The native bar has the way out of the page, and an overlay would make it inert.
+  useNativeShellOverlay(privacyOpen && !offset)
   // Closing only hides the pane, so opening the same row again finds unsaved edits intact.
   const [pane, setPane] = useState<"unopened" | "open" | "closed">("unopened")
   const [cronjobOpen, setCronjobOpen] = useState(false)
@@ -55,6 +57,9 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
   const previewFromCronjob = usePageBack(cronjobOpen, () => setCronjobOpen(false))
   const previewFromFiles = usePageBack(filesOpen, () => setFilesOpen(false))
   const visible = usePageVisible()
+  const showPane = pane === "open" && !previewFromPane
+  const showCronjob = cronjobOpen && !previewFromCronjob
+  const showFiles = filesOpen && !previewFromFiles
   useBackHandler(confirmDelete && !deleting, () => setConfirmDelete(false))
 
   const openTab = (id: string) => {
@@ -82,13 +87,18 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
   }
 
   return (
-    <div className="flex h-full flex-col" style={{ paddingTop: topInset }}>
-      {privacyOpen && !previewAccount
-        ? <MobilePageHeader title={intl.formatMessage({ id: "mobile.more.privacyAccount", defaultMessage: "Privacy & account" })} backDisabled={deleting}
-            onBack={() => { setPrivacyOpen(false); setConfirmDelete(false) }} />
-        : <MobilePageHeader title={intl.formatMessage({ id: "mobile.more.accountSettings", defaultMessage: "Account and settings" })} onBack={onBack} />}
-      <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingBottom: contentBottom }}>
-      <div className="space-y-6 p-4">
+    <div className="flex h-full flex-col">
+      {/* One page at a time describes the native bar: the one on top. */}
+      {!showPane && !showCronjob && !showFiles && <MobilePageBar navigation={privacyOpen && !previewAccount ? {
+        title: intl.formatMessage({ id: "mobile.more.privacyAccount", defaultMessage: "Privacy & account" }),
+        onBack: () => {
+          if (deleting) return
+          setPrivacyOpen(false)
+          setConfirmDelete(false)
+        },
+      } : { title: intl.formatMessage({ id: "mobile.more.accountSettings", defaultMessage: "Account and settings" }), onBack }} />}
+      <div className="min-h-0 flex-1 overflow-y-auto" style={{ paddingTop: contentTop, paddingBottom: `calc(${contentBottom} + 1rem)` }}>
+      <div className="space-y-6 px-4">
         {(!privacyOpen || previewAccount) && <>
         {__APP_TARGET__ === "web" && (
           <Section title={<FormattedMessage id="mobile.more.machines" defaultMessage="Machines" />}>
@@ -255,14 +265,14 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
 
       {pane !== "unopened" &&
         createPortal(
-          <div data-testid="settings-pane" hidden={pane === "closed" || previewFromPane} className="fixed inset-0 z-50 bg-background">
-            <div className="flex h-full flex-col" style={{ paddingTop: topInset }}>
+          <div data-testid="settings-pane" hidden={!showPane} className="fixed inset-0 z-50 bg-background">
+            <div className="flex h-full flex-col">
               {/* Back is one step up: out of an agent or provider to its list, then out of the pane. */}
-              <MobilePageHeader title={paneTitle} onBack={() => dispatchBack()} />
+              {showPane && <MobilePageBar navigation={{ title: paneTitle ?? "", onBack: () => dispatchBack() }} />}
               <div
                 key={tab}
-                className="min-h-0 flex-1 overflow-y-auto px-4 pt-3"
-                style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1.5rem)" }}
+                className="min-h-0 flex-1 overflow-y-auto px-4"
+                style={{ paddingTop: contentTop, paddingBottom: "calc(env(safe-area-inset-bottom) + 1.5rem)" }}
               >
                 <SettingsPane tab={tab} target={target} onDirtyChange={markDirty} onRepoClosed={() => {
                   setPane("closed")
@@ -276,16 +286,18 @@ export function MobileMoreScreen({ onBack, onOpenChat }: {
 
       {cronjobOpen &&
         createPortal(
-          <div hidden={previewFromCronjob} className="fixed inset-0 z-50 bg-background">
-            <MobileCronjobScreen onBack={() => setCronjobOpen(false)} onOpenChat={onOpenChat} />
+          <div hidden={!showCronjob} className="fixed inset-0 z-50 bg-background">
+            <PageVisibleContext value={visible && showCronjob}>
+              <MobileCronjobScreen onBack={() => setCronjobOpen(false)} onOpenChat={onOpenChat} />
+            </PageVisibleContext>
           </div>,
           document.body
         )}
 
       {filesOpen &&
         createPortal(
-          <div hidden={previewFromFiles} className="fixed inset-0 z-50 bg-background">
-            <PageVisibleContext value={visible && !previewFromFiles}>
+          <div hidden={!showFiles} className="fixed inset-0 z-50 bg-background">
+            <PageVisibleContext value={visible && showFiles}>
               <MobileFilesScreen onBack={() => setFilesOpen(false)} />
             </PageVisibleContext>
           </div>,

@@ -67,7 +67,7 @@ export function BotSchedules({ chatId, runs, onOpenRun, onActivity }: {
       void query.refetch()
     }
   }
-  return <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pb-4" data-testid="bot-schedules">
+  return <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pt-[var(--sheet-top,0px)] pb-[calc(1rem+var(--sheet-bottom,0px))]" data-testid="bot-schedules">
     <BotHeartbeatEditor chatId={chatId} runs={runs} onOpenRun={onOpenRun} />
     <section aria-label={title} className="py-3">
       <div className="flex items-center justify-between">

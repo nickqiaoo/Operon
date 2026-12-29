@@ -80,7 +80,7 @@ vi.mock("./MobileSheet", () => ({
     return open ? children : null
   },
 }))
-vi.mock("./MobileHeader", () => ({ MobileHeader: () => null, useMobileContentBottom: () => "0px", useMobileContentOffset: () => "0px" }))
+vi.mock("./MobileHeader", () => ({ MobileHeader: () => null, TopScrollEdge: () => null, useMobileContentBottom: () => "0px", useMobileContentOffset: () => "0px" }))
 vi.mock("./PullToRefresh", () => ({ PullToRefresh: ({ children }: { children: ReactNode }) => children }))
 
 function SwipeBridge() {

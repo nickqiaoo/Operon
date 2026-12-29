@@ -96,7 +96,7 @@ export function Directory({ mobile, kind, title, searchLabel, query, onSearch, n
       </TitlebarRow>}
       <div
         className={cn("@container flex min-h-0 flex-1 flex-col overflow-auto px-5 sm:px-8", !mobile && "scroll-fade-y")}
-        style={mobile ? { paddingTop: native ? `calc(${offset} + 0.5rem)` : undefined, paddingBottom: shell?.tabBarOverlay } : undefined}
+        style={mobile ? { paddingTop: native ? `calc(${offset} + 0.75rem)` : undefined, paddingBottom: shell?.tabBarOverlay } : undefined}
       >
         {loading && !multiple && !count && empty ? (
           <Loading className="m-auto" />

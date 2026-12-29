@@ -4,7 +4,7 @@ import { useMachineBoards, boardKey } from "@/lib/machine-task-queries"
 import { LOCAL_NODE } from "@/lib/chat-ref"
 import { useLogicalProject } from "@/lib/coordinator-queries"
 import { projectsOn, useProjectStore } from "@/stores/project-store"
-import { useEffect, useState, type ReactNode } from "react"
+import { useContext, useEffect, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Bot, Folder, ListFilter, Plus, Settings2 } from "lucide-react"
 import { FormattedMessage, useIntl } from "react-intl"
@@ -26,7 +26,7 @@ import { MobileSheet } from "./MobileSheet"
 import { hasNativeTabBar, NativeShell } from "@/lib/native"
 import { PageVisibleContext, usePageVisible } from "@/lib/page-visibility"
 import { useBackHandler, usePageBack } from "@/hooks/useAndroidBackButton"
-import { MobileHeader, MobilePageHeader, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
+import { MobileHeader, MobileHeaderContext, MobilePageBar, useFloatingHeaderOffset, useMobileContentBottom, useMobileContentOffset, useMobileTopInset, type MobileMenuNode } from "./MobileHeader"
 import type { SpecChatRef } from "@shared/spec"
 import { Input } from "@/components/ui/input"
 
@@ -148,6 +148,7 @@ function BoardContent({
   const floatingOffset = useFloatingHeaderOffset()
   const contentOffset = useMobileContentOffset()
   const contentBottom = useMobileContentBottom()
+  const searchInBar = !!useContext(MobileHeaderContext)?.nativeRootHeaders
   const [search, setSearch] = useState("")
 
   const showingTaskDetail = section === "tasks" && taskDetailOpen
@@ -426,7 +427,10 @@ function BoardContent({
     {page}
     <div className="flex h-full flex-col">
       {!showingTaskDetail && <MobileHeader
-        title={channel ? intl.formatMessage({ id: "mobile.channel.channels", defaultMessage: "Channels" }) : undefined}
+        title={channel && !searchInBar ? intl.formatMessage({ id: "mobile.channel.channels", defaultMessage: "Channels" }) : undefined}
+        search={channel && searchInBar ? {
+          placeholder: intl.formatMessage({ id: "channel.search", defaultMessage: "Search channels" }), query: search, onChange: setSearch,
+        } : undefined}
         navigation={channel ? undefined : {
           title: logicalProjectId ? scoped.data?.name ?? "Project tasks" : intl.formatMessage({ id: "sidebar.board", defaultMessage: "Board" }),
           subtitle: logicalProjectId ? intl.formatMessage({ id: "mobile.board.tasks", defaultMessage: "Tasks" }) : undefined,
@@ -481,7 +485,7 @@ function BoardContent({
           />
         ) : (
           <MobileChannelList
-            search={search} onSearch={setSearch}
+            search={search} onSearch={searchInBar ? undefined : setSearch}
             repositories={repositories}
             projectFilter={projectFilter}
             machine={boards.length ? boards.find(b => b.nodeId === channel?.nodeId)?.label ?? currentLabel : undefined}
@@ -509,16 +513,14 @@ function AgentsPage({
 }) {
   const intl = useIntl()
   const agents = useScopedChannelStore((s) => s.agents)
-  const topInset = useMobileTopInset()
+  const offset = useFloatingHeaderOffset()
   const contentBottom = useMobileContentBottom()
   const [detail, setDetail] = useState<Agent | null>(null)
 
   return (
     <div className="flex h-full flex-col">
-      <MobilePageHeader
-        title={<FormattedMessage id="channel.section.agents" defaultMessage="Bots" />}
-        onBack={onBack}
-        inset={topInset}
+      <MobilePageBar
+        navigation={{ title: intl.formatMessage({ id: "channel.section.agents", defaultMessage: "Bots" }), onBack }}
         actions={[{
           id: "manage-bots", label: intl.formatMessage({ id: "bots.manage", defaultMessage: "Manage bots" }), symbol: "slider.horizontal.3",
           icon: <Settings2 />, onClick: () => useNavigationStore.getState().showMain({ kind: "bots" }),
@@ -534,7 +536,7 @@ function AgentsPage({
             </p>
           </div>
         ) : (
-          <div className="h-full overflow-y-auto p-2" style={{ paddingBottom: `calc(${contentBottom} + 0.5rem)` }}>
+          <div className="h-full overflow-y-auto p-2" style={{ paddingTop: offset && `calc(${offset} + 0.5rem)`, paddingBottom: `calc(${contentBottom} + 0.5rem)` }}>
             {agents.map((agent) => (
               <button
                 key={agent.id}

@@ -1,4 +1,6 @@
+import { useLayoutEffect } from "react"
 import { usePhonePanels } from "@/components/coordinator/PhonePanels"
+import { NATIVE_FOOTER_SPACE } from "@/components/mobile/MobileHeader"
 import { useNavigationStore } from "@/stores/navigation-store"
 import { useStore } from "zustand"
 import type { ThreadSelection } from "./project-thread-context"
@@ -40,10 +42,24 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
   const intl = useIntl()
   const phone = usePhonePanels()
   const offset = phone?.contentOffset
+  const setFooter = phone?.setFooter
   const selectedChat = useStore(selection, s => s.chat)
   const onSelect = (chat?: WireChatRef) => selection.setState({ chat })
   const attempts = useThreadAttempts(s => s.attempts).filter(a => a.projectId === project.logicalProjectId && a.remoteHost === remoteHost && sameChat(a.host, project.coordinatorRef))
   const hostOnline = !!machines.find(m => m.nodeId === project.coordinatorRef.nodeId)?.online
+  // The two choices of the New menu below, side by side.
+  const floating = !!setFooter && !project.archived && hostOnline
+  useLayoutEffect(() => {
+    if (!setFooter || !floating) return
+    setFooter({ actions: [{
+      id: "thread", symbol: "square.and.pencil", onClick: () => onCreate("thread"),
+      label: intl.formatMessage({ id: "thread.new.title", defaultMessage: "New thread" }),
+    }, {
+      id: "chat", symbol: "plus.bubble", onClick: () => onCreate("chat"),
+      label: intl.formatMessage({ id: "project.addChat.title", defaultMessage: "Add existing chat" }),
+    }] })
+    return () => setFooter(undefined)
+  }, [setFooter, floating, onCreate, intl])
   const tasks = work?.tasks?.filter(task => !task.archived) ?? []
   const unavailable = new Set(work?.unavailableNodes)
   for (const item of work?.items ?? []) {
@@ -82,7 +98,10 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
         onBack={() => { onSelect(); if (viaPull) onBackToPulls?.() }} onExpand={() => expand(selected)} />}
       <div className={selected && !phone?.previewingThreads ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
         <div className="min-h-0 flex-1 overflow-y-auto scroll-fade-y py-2" data-testid="project-overview"
-          style={offset ? { paddingTop: `calc(${offset} + 0.5rem)` } : undefined}>
+          style={{
+            paddingTop: offset && `calc(${offset} + 0.5rem)`,
+            paddingBottom: floating ? NATIVE_FOOTER_SPACE : project.archived || setFooter ? "calc(0.5rem + var(--sheet-bottom, 0px))" : undefined,
+          }}>
           {attempts.map(attempt => (
             <div key={attempt.input.operationId} className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-muted/50 px-2 py-1.5 text-xs">
               <span className="min-w-0 flex-1">
@@ -117,8 +136,8 @@ export function ProjectOverview({ project, work, error, onOpenChat, onCreate, ma
             </div>
           )}
         </div>
-        {!project.archived && (
-          <div className="mx-3 mb-3 shrink-0 border-t border-border/40 pt-3">
+        {!project.archived && !setFooter && (
+          <div className="mx-3 shrink-0 border-t border-border/40 pt-3 pb-[calc(0.75rem+var(--sheet-bottom,0px))]">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm" className="h-8 w-full gap-1.5 rounded-lg phone:h-11 bg-tint-muted text-tint-soft hover:bg-tint/15 data-[state=open]:bg-tint/15"

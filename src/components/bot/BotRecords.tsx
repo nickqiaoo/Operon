@@ -23,13 +23,13 @@ export function BotRecords({ chatId, work }: {
   return (
     <CoordinatorPanel section="bot-files">
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="bot-files">
-        <div className="flex items-center gap-1 px-4 pt-3">
-          <h3 className="mr-auto text-[13px] font-semibold">{intl.formatMessage({ id: "bots.outputs", defaultMessage: "Outputs" })}</h3>
-          {!nodeId && dir && <RevealFolderButton dir={dir} />}
-          <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" onClick={() => setRefresh(n => n + 1)}
-            aria-label={intl.formatMessage({ id: "bots.refreshFiles", defaultMessage: "Refresh files" })}><RefreshCw className="size-3.5" /></Button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto pt-[var(--sheet-top,0px)] pb-[var(--sheet-bottom,0px)]">
+          <div className="flex items-center gap-1 px-4 pt-3">
+            <h3 className="mr-auto text-[13px] font-semibold">{intl.formatMessage({ id: "bots.outputs", defaultMessage: "Outputs" })}</h3>
+            {!nodeId && dir && <RevealFolderButton dir={dir} />}
+            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" onClick={() => setRefresh(n => n + 1)}
+              aria-label={intl.formatMessage({ id: "bots.refreshFiles", defaultMessage: "Refresh files" })}><RefreshCw className="size-3.5" /></Button>
+          </div>
           <FilesTab refreshKey={refreshKey} loadFiles={load} onDir={setDir} selectedPath={file?.path ?? null}
             emptyText={intl.formatMessage({ id: "bots.emptyFiles", defaultMessage: "Reports and documents this bot saves in its outputs folder will appear here." })}
             onOpen={(path, root) => setFile(assistantFile(path, { resolved: { path, root } }))} />

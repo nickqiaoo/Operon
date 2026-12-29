@@ -44,6 +44,8 @@ import { useScopedTaskStore as useTaskStore, TaskStoreContext } from '@/stores/t
 import { useScrollActivity } from '@/hooks/useScrollActivity'
 import { useProjectStore } from '@/stores/project-store'
 import { useChannelStore } from '@/stores/channel-store'
+import { hasNativeComposer } from '@/lib/native-composer'
+import { NativeChatComposer } from '@/components/mobile/NativeChatComposer'
 import { StatusIcon, PriorityIcon, TaskRef, TaskScopeContext, useProjectName } from './task-meta'
 import { SpecPanel } from '@/components/spec/SpecPanel'
 import { STATUS_MESSAGES, priorityMessage } from './task-i18n'
@@ -225,6 +227,10 @@ export function TaskDetailView({
   const [commentDraft, setCommentDraft] = useState('')
   const [sending, setSending] = useState(false)
   const commentImages = useImageUploads()
+  const nativeComposer = mobile && hasNativeComposer()
+  const commentPlaceholder = detail.executionChatId != null
+    ? intl.formatMessage({ id: 'task.detail.mobileCommentWake', defaultMessage: 'Comment and wake agent…' })
+    : intl.formatMessage({ id: 'task.detail.mobileComment', defaultMessage: 'Leave a comment…' })
   // A description image is saved onto the task as soon as it is stored. The
   // store patches optimistically, so reading it back here sees the previous upload.
   const descImages = useImageUploads({
@@ -812,16 +818,19 @@ export function TaskDetailView({
 
       {mobile && (
         <div className={cn(actionsOpen && "invisible", "pointer-events-none sticky bottom-0 z-10 mt-auto shrink-0 px-3 pt-2 pb-[calc(0.5rem+max(var(--keyboard-height),env(safe-area-inset-bottom)))]")}>
-          <form className="pointer-events-auto rounded-xl border border-border/50 bg-background px-2 shadow-modal"
+          {nativeComposer ? <div className="pointer-events-auto">
+            <PendingImageStrip uploads={commentImages} className="mb-2" />
+            <NativeChatComposer value={commentDraft} onChange={setCommentDraft} onSubmit={() => void sendComment()}
+              placeholder={commentPlaceholder} onFiles={commentImages.addFiles} hasContext={commentImages.attachments.length > 0}
+              submitting={sending || commentImages.uploading} keepTextOnSend />
+          </div> : <form className="liquid-glass pointer-events-auto rounded-xl px-2"
             onSubmit={(event) => { event.preventDefault(); void sendComment() }}>
             <PendingImageStrip uploads={commentImages} className="pt-2" />
             <div className="flex items-end gap-1">
               <textarea rows={1} value={commentDraft} onChange={(event) => setCommentDraft(event.target.value)}
                 {...commentImages.inputProps}
                 aria-label={intl.formatMessage({ id: 'task.detail.comment', defaultMessage: 'Comment' })}
-                placeholder={detail.executionChatId != null
-                  ? intl.formatMessage({ id: 'task.detail.mobileCommentWake', defaultMessage: 'Comment and wake agent…' })
-                  : intl.formatMessage({ id: 'task.detail.mobileComment', defaultMessage: 'Leave a comment…' })}
+                placeholder={commentPlaceholder}
                 className="field-sizing-content max-h-28 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-base outline-none" />
               <Button type="submit" variant="ghost" size="icon" className="size-11 text-tint"
                 aria-label={intl.formatMessage({ id: 'task.detail.comment', defaultMessage: 'Comment' })}
@@ -829,7 +838,7 @@ export function TaskDetailView({
                 {sending ? <Loader2 className="animate-spin" /> : <Send />}
               </Button>
             </div>
-          </form>
+          </form>}
         </div>
       )}
       {mobile ? (

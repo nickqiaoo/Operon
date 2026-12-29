@@ -43,7 +43,7 @@ export function BotActivity({ chatId, machine, data, error, selection, onOpen }:
         useHostFolder={dispatched} nodeId={machine.remoteId} machine={machine.label}
         onBack={() => selection.setState({ chat: undefined })} onExpand={() => onOpen(selected)} />
     </ChatReadOnlyContext>}
-    <div className={selected && !phone?.previewingThreads ? "hidden" : "min-h-0 flex-1 overflow-y-auto px-2 py-2 scroll-fade-y"} data-testid="bot-activity"
+    <div className={selected && !phone?.previewingThreads ? "hidden" : "min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-[calc(0.5rem+var(--sheet-bottom,0px))] scroll-fade-y"} data-testid="bot-activity"
           style={offset ? { paddingTop: `calc(${offset} + 0.5rem)` } : undefined}>
       {!data && !error && <Loader2 className="mx-auto my-8 size-4 animate-spin text-muted-foreground" />}
       {error && <p role="alert" className="px-2 py-3 text-xs text-destructive">{coordinatorErrorMessage(intl, error)}</p>}

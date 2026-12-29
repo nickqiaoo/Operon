@@ -794,6 +794,12 @@ samp {
   @apply normal-case tracking-normal;
 }
 
+/* Holding a row or a button must not select its words, as it does not in a native list. */
+.mobile-shell :is(button, [role="button"], summary) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .code-editor .cm-content,
 .code-editor .cm-content *,
 .code-editor .cm-line,
@@ -1003,6 +1009,11 @@ samp {
   animation-range:
     0px var(--scroll-fade-size),
     calc(100% - var(--scroll-fade-size)) 100%;
+}
+/* Not on phones, where a page runs to the edge of the screen and under the glass
+   that floats over it: fading it there reads as a cover over the page (DESIGN.md M3). */
+.mobile-shell .scroll-fade-y {
+  mask-image: none;
 }
 
 /* Running text (a Trace line while its step runs, "Thinking…"): the text is

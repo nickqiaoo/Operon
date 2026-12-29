@@ -10,7 +10,7 @@ import { CronjobListItem } from "@/components/cronjob/CronjobListItem"
 import { CronjobEditorDialog } from "@/components/cronjob/CronjobEditorDialog"
 import { CronjobHistoryPanel } from "@/components/cronjob/CronjobHistoryPanel"
 import { confirmDialog } from "@/lib/confirm-dialog"
-import { MobilePageHeader } from "./MobileHeader"
+import { MobilePageBar, useFloatingHeaderOffset } from "./MobileHeader"
 import { MobileSheet } from "./MobileSheet"
 
 const NO_CRONJOBS: CronjobTask[] = []
@@ -31,6 +31,7 @@ interface MobileCronjobScreenProps {
  */
 export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenProps) {
   const intl = useIntl()
+  const offset = useFloatingHeaderOffset()
   const projects = useProjectStore((s) => s.projects)
   const activeProjectId = useProjectStore((s) => s.activeProjectId)
   const activeWorkspaceId = useProjectStore((s) => s.activeWorkspaceId)
@@ -83,13 +84,9 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
   const handleRun = (job: CronjobTask) => run(job)
 
   return (
-    <div
-      className="flex h-full flex-col bg-background"
-      style={{ paddingTop: "env(safe-area-inset-top)" }}
-    >
-      <MobilePageHeader
-        title={<FormattedMessage id="mobile.cron.title" defaultMessage="Schedules" />}
-        onBack={onBack}
+    <div className="flex h-full flex-col bg-background">
+      <MobilePageBar
+        navigation={{ title: intl.formatMessage({ id: "mobile.cron.title", defaultMessage: "Schedules" }), onBack }}
         actions={[{
           id: "refresh", label: intl.formatMessage({ id: "common.refresh", defaultMessage: "Refresh" }), symbol: "arrow.clockwise",
           icon: <RefreshCw className={cn(cronjobsQuery.isFetching && "animate-spin")} />, onClick: refresh,
@@ -102,7 +99,8 @@ export function MobileCronjobScreen({ onBack, onOpenChat }: MobileCronjobScreenP
         }]}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto"
+        style={{ paddingTop: offset && `calc(${offset} + 0.5rem)`, paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}>
         {loading ? (
           <p className="p-6 text-center text-base text-muted-foreground">
             <FormattedMessage id="mobile.cron.loading" defaultMessage="Loading schedules…" />

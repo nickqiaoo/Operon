@@ -1,4 +1,5 @@
 import { useBackHandler } from "@/hooks/useAndroidBackButton"
+import { cn } from "@/lib/utils"
 import { Loading } from "@/components/ui/load-state"
 import { useEffect, useState } from "react"
 import { FormattedMessage, defineMessages, useIntl } from "react-intl"
@@ -88,7 +89,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   const machine = machines.find(m => m.nodeId === item?.chat.nodeId)
   // Read-only fallback for archived or unavailable conversations, and phone diffs.
   if (target) return (
-    <section className="flex min-h-0 flex-1 flex-col text-sm">
+    <section className="flex min-h-0 flex-1 flex-col pt-[var(--sheet-top,0px)] text-sm">
       <div className="flex items-center gap-2 border-b border-border/40 p-2">
         <Button variant="ghost" size="icon" aria-label={intl.formatMessage({ id: "project.pull.back", defaultMessage: "Back to pull requests" })} className="size-7 phone:size-11 phone:[&_svg]:size-5" onClick={() => onSelect()}><ArrowLeft /></Button>
         <span className="flex-1 truncate font-medium">{target.url ? pullName(target.url) : intl.formatMessage({ id: "project.pull.threadChanges", defaultMessage: "Thread changes" })}</span>
@@ -106,7 +107,7 @@ export function PullRequests({ project, items, machines, remoteHost, target, onS
   const searchLabel = intl.formatMessage({ id: "project.pull.search", defaultMessage: "Search pull requests" })
   const time = ({ pull, item }: Row) => Date.parse(pull.snapshot?.updatedAt ?? "") || item.observedAt
   return (
-    <section className="min-h-0 flex-1 overflow-auto p-2" data-testid="project-pulls">
+    <section className="min-h-0 flex-1 overflow-auto p-2 pt-[calc(0.5rem+var(--sheet-top,0px))] pb-[calc(0.5rem+var(--sheet-bottom,0px))]" data-testid="project-pulls">
       {rows.length > 0 && <SearchInput className="mb-2" aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={e => setSearch(e.target.value)} />}
       {!filtered.length && <EmptyState icon={GitPullRequest} title={rows.length
         ? intl.formatMessage({ id: "project.pull.noMatches", defaultMessage: "No matching pull requests." })
@@ -218,6 +219,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
   const checkLabel = intl.formatMessage({ id: "project.pull.check", defaultMessage: "Check latest status" })
   const canMerge = pr && !archived && snapshot === pr && canMergePull(pr)
   const mergeBar = pr && canMerge && !view.isError ? pr : undefined
+  const footer = !!mergeBar || merge.isError
   const reviewButton = snapshot && (
     <button type="button" className="shrink-0 rounded-md bg-background px-2 py-1 shadow-xs hover:bg-row-hover"
       aria-label={reviewLabel} title={reviewLabel} onClick={review}>
@@ -265,7 +267,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
       </div>
       {/* Every panel stays mounted in one grid cell, so the body is as tall as the tallest tab
           and switching tabs never resizes the popover. Inactive panels are only made invisible. */}
-      <div className="scroll-fade-y min-h-0 flex-auto overflow-y-auto overscroll-contain p-3">
+      <div className={cn("scroll-fade-y min-h-0 flex-auto overflow-y-auto overscroll-contain p-3", !footer && "pb-[calc(0.75rem+var(--sheet-bottom,0px))]")}>
         <div className="grid [&>*]:[grid-area:1/1] [&>[data-state=inactive]]:invisible">
           {canWatch && <TabsContent forceMount value="monitoring" className="text-xs">
             <PullWatchSettings value={policy} disabled={watch.isPending} onChange={watch.mutate} />
@@ -309,7 +311,7 @@ function PullStatus({ defaults, item, node, parent, host, url, archived, expande
         </div>
       </div>
     </Tabs>
-    {(mergeBar || merge.isError) && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/40 px-3 py-2.5 text-xs">
+    {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border/40 px-3 pt-2.5 pb-[calc(0.625rem+var(--sheet-bottom,0px))] text-xs">
       {merge.isError && <p role="alert" className="w-full text-status-warn"><FormattedMessage id="project.pull.mergeFailed" defaultMessage="Merge not confirmed. Check the latest status before trying again." /></p>}
       {mergeBar && (confirm ? <>
         <p className="w-full break-words">

@@ -15,6 +15,8 @@ import { useCoordinatorUiStore } from "@/stores/coordinator-ui-store"
 import { ExternalAgentToolRenderer, hasExternalAgentResult } from "@/components/editor/components/ExternalAgentRenderer"
 import { createStore } from "zustand"
 import { rightPanelResizing } from "@/components/app-shell/use-panel-animation"
+import { PhonePanels } from "@/components/coordinator/PhonePanels"
+import type { MobileHeaderFooter } from "@/components/mobile/MobileHeader"
 import { ProjectThreads, useThreadSelection } from "./project-thread-context"
 import { PullRequests } from "./PullRequests"
 import { ProjectOverview } from "./ProjectOverview"
@@ -374,4 +376,20 @@ it("uses saved PRs for the list and checks the execution machine only when a PR 
   expect(host.textContent).toContain("macOSSUCCESS")
   expect(check).toHaveBeenCalledTimes(1)
   expect(local).not.toHaveBeenCalled()
+})
+
+it("hands its New buttons to the phone's floating glass, and takes them back when it leaves", async () => {
+  const setFooter = vi.fn<(footer?: MobileHeaderFooter) => void>()
+  const phone = { select() {}, setTitle() {}, setFooter, native: true, previewingThreads: false, setPreviewingThreads() {}, contentOffset: "98px", keyboardOpen: false }
+  const show = (shown: boolean) => act(async () => root.render(
+    <QueryClientProvider client={client}><IntlProvider locale="en">
+      <PhonePanels.Provider value={phone}>{shown && <Pane items={[thread]} />}</PhonePanels.Provider>
+    </IntlProvider></QueryClientProvider>,
+  ))
+  await show(true)
+  expect(setFooter.mock.lastCall?.[0]?.actions.map(a => a.label)).toEqual(["New thread", "Add existing chat"])
+  expect(get("project-overview")!.style.paddingTop).toContain("98px")
+  expect([...host.querySelectorAll("button")].some(b => b.textContent?.trim() === "New")).toBe(false)
+  await show(false)
+  expect(setFooter).toHaveBeenLastCalledWith(undefined)
 })

@@ -295,18 +295,18 @@ export function MobileDiffBrowser<TFile extends MobileDiffFileBase>({
     // their enclosing screen's navigation and handle Back within the pane.
     const fileOffset = renderHeader && floatingOffset
     detail = (
-      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)} style={{ paddingBottom: fileOffset ? undefined : contentBottom }}>
+      <div hidden={previewList} className={cn("flex h-full min-h-0 flex-col", className)}>
         {fileOffset ? (
           !previewList && <MobileHeader navigation={fileNavigation(selectedFile.path, closeFile)} />
         ) : (
           <MobilePageHeader {...fileNavigation(selectedFile.path, closeFile)} inset={topInset} />
         )}
         <div
-          className="pierre-hscroll min-h-0 flex-1 overflow-auto pb-[var(--sheet-bottom,0px)]"
-          style={fileOffset ? {
-            paddingTop: `calc(${fileOffset} + 8px)`,
-            paddingBottom: `calc(max(${contentBottom}, env(safe-area-inset-bottom)) + 8px)`,
-          } : undefined}
+          className="pierre-hscroll min-h-0 flex-1 overflow-auto"
+          style={{
+            paddingTop: fileOffset && `calc(${fileOffset} + 8px)`,
+            paddingBottom: `calc(max(${contentBottom}, var(--sheet-bottom, 0px)) + 8px)`,
+          }}
         >
           {diffLoading ? (
             <p className="p-4 text-[13px] text-muted-foreground"><FormattedMessage id="review.loadingDiff" defaultMessage="Loading diff…" /></p>

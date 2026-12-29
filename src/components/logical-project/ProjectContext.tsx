@@ -83,7 +83,7 @@ export function ProjectContext({ project, remoteHost }: { project: LogicalProjec
   })) : []).filter(c => !projectHas(project, c.target))
 
   return (
-    <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 [&>section]:py-3 [&>section:first-child]:pt-4" data-testid="project-context">
+    <div className="min-h-0 flex-1 divide-y divide-border/40 overflow-y-auto scroll-fade-y px-4 pt-[var(--sheet-top,0px)] pb-[var(--sheet-bottom,0px)] [&>section]:py-3 [&>section:first-child]:pt-4" data-testid="project-context">
       <InstructionsSection remoteHost={remoteHost} project={project} />
       <ProjectPullDefaults project={project} remoteHost={remoteHost} />
 
