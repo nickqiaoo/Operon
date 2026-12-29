@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.7.15] - 2026-12-29
+
+### Added
+
+- Code Review on phones: read a pull request, go through its files one at a time, comment, submit a review and merge. It uses whichever of your computers is signed in to the GitHub CLI.
+- Code Review now also lists recent and recently merged pull requests. You can hide sections and switch to a compact list.
+- Right-click a conversation, repository, workspace, project or bot in the sidebar for its menu.
+
+### Changed
+
+- Pages on iPhone now fill the screen to its bottom edge, with the title bar, search and buttons floating over them as Liquid Glass.
+- Comments on a task on iPhone use the same system text box as chats.
+- The desktop app now uses your system font everywhere, and its lightest text is easier to read.
+- Titles, tabs, dialogs, empty pages and status badges now look the same across the app.
+- The desktop app starts faster and uses less memory, and long replies take less work to show while they stream.
+- Conversations named after your first message are now cut between words.
+- With no conversation open, the workspace now offers New chat and your recent conversations.
+
+### Fixed
+
+- Times such as "5m ago" now keep counting while they are on screen.
+- A Board card drops its Blocked mark as soon as the task in its way is done.
+- Loading older messages no longer moves you away from the end of a conversation.
+- Refreshing Changes on phones now reloads the open file's diff too.
+- A bot's file on phones now opens in a sheet instead of under the title bar.
+- Hundreds of labels that stayed in English in the Chinese interface are now translated.
+
 ## [1.7.14] - 2026-12-28
 
 ### Added
