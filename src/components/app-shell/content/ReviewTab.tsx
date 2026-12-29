@@ -8,6 +8,7 @@ import type { FileDiffOptions } from "@pierre/diffs"
 import { PIERRE_HIGHLIGHTER, PIERRE_THEME } from "@shared/tool-rendering/pierre-theme"
 import { PIERRE_PARSE_DIFF_OPTIONS } from "@shared/tool-rendering/diff"
 import { cn } from "@/lib/utils"
+import { confirmDialog } from "@/lib/confirm-dialog"
 import { onNode, useChatApi, useChatNodeId } from "@/lib/chat-api-context"
 import { gitKeys, resolveDefaultBase, useGitRepoInvalidation, usePrForBranch, usePrRepoStatus } from "@/lib/git-queries"
 import { turnDiffKeys, useLatestChangedTurnUid } from "@/lib/chat-queries"
@@ -259,8 +260,29 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
     }
   }, [queryClient, refreshGit, rootPath, turnChatId])
 
+  const reviewFiles = reviewQuery.data?.files
   const runFileAction = useCallback(
     async (path: string, action: FileAction) => {
+      if (action === "revert") {
+        const untracked = reviewFiles?.find((file) => file.path === path)?.status === "?"
+        if (!(await confirmDialog({
+          title: intl.formatMessage(
+            { id: "review.revertFile.title", defaultMessage: "Revert “{name}”?" },
+            { name: path.slice(path.lastIndexOf("/") + 1) },
+          ),
+          description: untracked
+            ? intl.formatMessage({
+                id: "review.revertFile.untrackedDesc",
+                defaultMessage: "Git has no earlier version of this file, so it moves to the trash.",
+              })
+            : intl.formatMessage({
+                id: "review.revertFile.desc",
+                defaultMessage: "This discards the file's unstaged changes. This can't be undone.",
+              }),
+          confirmLabel: intl.formatMessage({ id: "review.revertFile", defaultMessage: "Revert file" }),
+          destructive: true,
+        }))) return
+      }
       try {
         if (action === "stage") await api.gitStage(rootPath, path)
         else if (action === "unstage") await api.gitUnstage(rootPath, path)
@@ -316,7 +338,7 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
         )
       }
     },
-    [intl, refreshGit, rootPath],
+    [api, intl, refreshGit, reviewFiles, rootPath],
   )
 
   const runBulkAction = async (action: BulkAction) => {
