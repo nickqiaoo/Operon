@@ -17,6 +17,9 @@
 - The desktop app starts faster and uses less memory, and long replies take less work to show while they stream.
 - Conversations named after your first message are now cut between words.
 - With no conversation open, the workspace now offers New chat and your recent conversations.
+- When an agent you sent off comes back while the conversation is still working, its answer now shows as one line you can open.
+- Reverting a single file in Review now asks first.
+- The Session panel now lists only the pull requests its own conversation opened, not the branch's.
 
 ### Fixed
 
@@ -26,6 +29,8 @@
 - Refreshing Changes on phones now reloads the open file's diff too.
 - A bot's file on phones now opens in a sheet instead of under the title bar.
 - After you flip a plugin's switch, its other buttons work again right away instead of staying gray for seconds.
+- The result of an agent is no longer mistaken for your answer to a question in the chat.
+- Unread dots in the sidebar now line up with the buttons above them.
 - Hundreds of labels that stayed in English in the Chinese interface are now translated.
 
 ## [1.7.14] - 2026-12-28
