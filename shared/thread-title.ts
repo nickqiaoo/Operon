@@ -20,6 +20,12 @@ export function threadTitle(prompt: string, description?: string, max = THREAD_T
   return clip(sentence.trim(), max)
 }
 
+/**
+ * A chat's title, from what the user typed first. Unlike `threadTitle` the
+ * whole message counts, not its first sentence: people open with "Hi." too.
+ */
+export const chatTitle = (typed: string): string => clip(typed.replace(/\s+/g, ' ').trim(), THREAD_TITLE_MAX)
+
 function clip(text: string, max: number): string {
   const parts = Array.from(graphemes.segment(text), part => part.segment)
   if (parts.length <= max) return text
