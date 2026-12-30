@@ -624,7 +624,7 @@ export function ChannelChat({
         <div className="flex-1 min-h-0 relative overflow-hidden">
           <div
             ref={scrollRef}
-            className={`h-full overflow-y-auto overflow-x-hidden transcript-scrollbar${fadeEdges ? ' scroll-fade-y' : ''}`}
+            className={`h-full overflow-y-auto overflow-x-hidden transcript-scrollbar${fadeEdges ? ' scroll-fade-y [--scroll-fade-top-size:64px] [--scroll-fade-bottom-size:64px]' : ''}`}
             style={{ paddingTop: floatingHeaderOffset, scrollPaddingTop: floatingHeaderOffset }}
             onScroll={handleScroll}
           >

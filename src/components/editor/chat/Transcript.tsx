@@ -194,7 +194,9 @@ export const Transcript = memo(function Transcript({
         <ConversationContent
           readingPositionReady={!history.saved || (history.loaded && messages.length > 0)}
           // Fade the edges that meet the tab bar and the composer toolbar
-          // instead of clipping a half-cut row of text there. Deeper where the
+          // instead of clipping a half-cut row of text there. 64px is about three
+          // rows: over a shorter ramp the top and bottom of one row differ so much
+          // that the row itself looks cut. Deeper where the
           // scroll button and a Bot's portrait float, so the text dissolves
           // under them instead of being cut in half by them.
           // Chromium's thin scrollbar takes an 11px gutter on the right, which
@@ -208,7 +210,7 @@ export const Transcript = memo(function Transcript({
           // until the wheel paused and a new gesture started.
           scrollClassName={cn(
             '[scrollbar-gutter:stable_both-edges]',
-            floatingIdentity && '[--scroll-fade-top-size:96px]',
+            floatingIdentity ? '[--scroll-fade-top-size:96px]' : '[--scroll-fade-top-size:64px]',
             !isMobile && 'overscroll-y-contain [--scroll-fade-bottom-size:64px]',
             isMobile && hasMore && 'overscroll-y-none',
           )}

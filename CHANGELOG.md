@@ -12,6 +12,7 @@
 ### Fixed
 
 - Prevented delayed state updates from overwriting resets when switching conversations, review scopes, or bot-editing forms (`useResettableState`), and fixed back-stack handling when navigating nested pull requests or boards on mobile.
+- Softened the fade at the top and bottom of chats, so text no longer looks cut off under the tabs or above the composer.
 
 ## [1.7.17] - 2026-12-30
 
