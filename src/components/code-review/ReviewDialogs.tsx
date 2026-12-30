@@ -10,6 +10,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Textarea } from '@/components/ui/textarea'
 import { useCodeReviewStore, usePullState, type DraftComment } from '@/stores/code-review-store'
 import { mergeMethodMessages } from './merge-messages'
+import { useMutation } from '@tanstack/react-query'
 
 interface DialogProps {
   open: boolean
@@ -22,27 +23,25 @@ interface DialogProps {
 
 /** Runs one write and keeps the dialog open with GitHub's answer when it is refused. */
 function useDialogWrite({ write, onClose }: Pick<DialogProps, 'write' | 'onClose'>) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const run = async (input: PullWrite, done: () => void) => {
-    setBusy(true)
-    setError(null)
-    try {
-      await write(input)
+  const {
+    mutate,
+    reset,
+    error,
+    isPending: busy,
+  } = useMutation({
+    mutationFn: ({ input }: { input: PullWrite; done: () => void }) => write(input),
+    onSuccess: (_, { done }) => {
       done()
       onClose()
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    } finally {
-      setBusy(false)
-    }
-  }
+    },
+  })
+  const run = (input: PullWrite, done: () => void) => mutate({ input, done })
   const close = () => {
     if (busy) return
-    setError(null)
+    reset()
     onClose()
   }
-  return { busy, error, run, close }
+  return { busy, error: error?.message, run, close }
 }
 
 export function SubmitReviewDialog({
@@ -60,7 +59,8 @@ export function SubmitReviewDialog({
 }) {
   const intl = useIntl()
   const { summary } = usePullState(pr.url)
-  const { setSummary, removeDrafts } = useCodeReviewStore.getState()
+  const setSummary = useCodeReviewStore((s) => s.setSummary)
+  const removeDrafts = useCodeReviewStore((s) => s.removeDrafts)
   const { busy, error, run, close } = useDialogWrite({ write, onClose })
   // GitHub takes neither on one's own pull request, nor on one that is closed.
   const onlyComment = pr.viewer.isAuthor || pr.state !== 'OPEN'
@@ -70,7 +70,7 @@ export function SubmitReviewDialog({
   const complete = event === 'APPROVE' || !!text || (event === 'COMMENT' && comments.length > 0)
   const label = intl.formatMessage({ id: 'codeReview.submit.summary', defaultMessage: 'Summary' })
   const submit = () =>
-    void run(
+    run(
       {
         action: 'review',
         url: pr.url,
@@ -214,7 +214,7 @@ export function MergeDialog({ open, pr, head, write, onClose }: DialogProps) {
           className="h-8 gap-1.5"
           disabled={busy}
           onClick={() =>
-            void run({ action: 'merge', url: pr.url, head, method }, () =>
+            run({ action: 'merge', url: pr.url, head, method }, () =>
               toast.success(
                 intl.formatMessage(
                   { id: 'codeReview.merge.done', defaultMessage: 'Merged #{number}' },

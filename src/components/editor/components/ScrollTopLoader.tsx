@@ -52,10 +52,11 @@ export function ScrollTopLoader({
     const backingOff = () => {
       const wait = retryAt.current - Date.now()
       if (wait <= 0) return false
-      retryTimer ??= setTimeout(() => {
-        retryTimer = undefined
-        check(true)
-      }, wait)
+      if (retryTimer === undefined)
+        retryTimer = setTimeout(() => {
+          retryTimer = undefined
+          check(true)
+        }, wait)
       return true
     }
 

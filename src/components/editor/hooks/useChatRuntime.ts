@@ -530,7 +530,7 @@ export function useChatRuntime({
     async (isCurrent: (current: UIMessage[]) => boolean) => {
       const id = dbChatIdRef.current
       if (id === undefined) return
-      try {
+      const reload = async () => {
         const result = await api.chatHistoryGet(id, { limit: TAIL_SYNC_SIZE })
         const normalized = await normalizeHistoryMessages(result?.messages ?? [], api)
         if (dbChatIdRef.current !== id) return
@@ -539,9 +539,8 @@ export function useChatRuntime({
         // Assigning the page dropped whatever older messages the user had scrolled
         // up to load, which read as the app silently losing history.
         setMessages((current) => (isCurrent(current) ? mergeServerTail(current, normalized) : current))
-      } catch (err) {
-        console.error('[chat-turn] history refresh failed:', err)
       }
+      await reload().catch((err: unknown) => console.error('[chat-turn] history refresh failed:', err))
     },
     [api, setMessages],
   )
@@ -566,22 +565,18 @@ export function useChatRuntime({
       attachingRef.current = true
       lostTurnRef.current = false
       emptyAttachRef.current = false
-      try {
+      const catchUp = async () => {
         if (refreshHistory) await reloadHistoryFromServer(isCurrent)
         if (!isCurrent()) return
         await resumeStream()
         if (!isCurrent()) return
         // Nothing running: the turn ended while we were away, and its reply is saved.
         if (emptyAttachRef.current && !refreshHistory) await reloadHistoryFromServer(isCurrent)
-      } catch (err) {
-        console.error('[chat-turn] attach failed:', err)
-      } finally {
-        if (isCurrent()) {
-          attachingRef.current = false
-          setReplacingStream(false)
-        }
       }
+      await catchUp().catch((err: unknown) => console.error('[chat-turn] attach failed:', err))
       if (!isCurrent()) return
+      attachingRef.current = false
+      setReplacingStream(false)
       // The node may have moved on while we attached (a newer turn started).
       reconcileRef.current()
     },
@@ -726,7 +721,8 @@ export function useChatRuntime({
       if (statusRef.current !== 'ready' || attachingRef.current) return
       // A peer can start AND finish a turn while we are away, so the fresh
       // status snapshot will still say idle. Never overwrite a newer send.
-      const request = ++readVersion
+      readVersion += 1
+      const request = readVersion
       const generation = attachGenerationRef.current
       const last = messagesRef.current.at(-1)
       void reloadHistoryFromServer(
@@ -742,7 +738,7 @@ export function useChatRuntime({
     if (__APP_NATIVE__) window.addEventListener('operon:network-change', onWake)
     if (!refreshOnForeground) document.addEventListener('visibilitychange', onWake)
     return () => {
-      readVersion++
+      readVersion += 1
       unsubscribe?.()
       window.removeEventListener('online', onWake)
       if (__APP_NATIVE__) window.removeEventListener('operon:network-change', onWake)

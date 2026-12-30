@@ -6,6 +6,7 @@ import { subscribeSse } from '@/lib/sse'
 import { ChannelStoreContext } from '@/stores/channel-store'
 import type { ChannelAttachment, ChannelMessage, ChannelEvent, ThreadRootActivity } from '@/types/channel'
 import { useLatest } from '@/hooks/useLatest'
+import { useStore } from 'zustand'
 
 interface UseChannelOptions {
   channelId: number | null
@@ -102,7 +103,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
   }
   const typingTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
   const api = useChatApi()
-  const useChannelStore = useContext(ChannelStoreContext)
+  const channelStore = useContext(ChannelStoreContext)
   const queryClient = useQueryClient()
   const threadActivity = useRef(new Map<number, ThreadRootActivity>())
   const legacyReplies = useRef(new Set<number>())
@@ -135,12 +136,12 @@ export function useChannel({ channelId }: UseChannelOptions) {
     [applyThreadActivity],
   )
 
-  // Field selectors, not `useChannelStore()`. This hook backs the whole chat
+  // Field selectors, not the whole store. This hook backs the whole chat
   // view, so subscribing to the entire store re-rendered every message on any
   // unrelated store write — including the `setThreadRoots` below, which this
   // hook itself performs on every new message.
-  const threadRootId = useChannelStore((s) => s.threadRootId)
-  const setThreadRoots = useChannelStore((s) => s.setThreadRoots)
+  const threadRootId = useStore(channelStore, (s) => s.threadRootId)
+  const setThreadRoots = useStore(channelStore, (s) => s.setThreadRoots)
 
   // Load initial messages when channel changes
   useEffect(() => {
@@ -197,19 +198,20 @@ export function useChannel({ channelId }: UseChannelOptions) {
     if (before == null) return
     loadingMoreRef.current = true
     setLoadingMore(true)
-    try {
-      const res = await api.channelMessageList(channelId, { before, limit: PAGE_SIZE })
-      // The user switched channels while this page was loading.
-      if (currentChannelRef.current !== channelId) return
-      const older = res.messages.filter((m) => !m.threadRootId)
-      setMessages((prev) => mergeMessages(older, prev).map(applyThreadActivity))
-      setHasMore(res.hasMore)
-    } catch (err) {
-      console.error(err)
-    } finally {
-      loadingMoreRef.current = false
-      setLoadingMore(false)
-    }
+    await api
+      .channelMessageList(channelId, { before, limit: PAGE_SIZE })
+      .then((res) => {
+        // The user switched channels while this page was loading.
+        if (currentChannelRef.current !== channelId) return
+        const older = res.messages.filter((m) => !m.threadRootId)
+        setMessages((prev) => mergeMessages(older, prev).map(applyThreadActivity))
+        setHasMore(res.hasMore)
+      })
+      .catch((err: unknown) => console.error(err))
+      .finally(() => {
+        loadingMoreRef.current = false
+        setLoadingMore(false)
+      })
   }, [api, applyThreadActivity, channelId, currentChannelRef])
 
   // Sync thread roots to store for sidebar display
@@ -267,7 +269,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       if (event.type === 'channel_message') {
         const msg = event.data
         if (msg.threadRootId) {
-          if (msg.threadRootId === useChannelStore.getState().threadRootId) {
+          if (msg.threadRootId === channelStore.getState().threadRootId) {
             setThreadMessages((prev) =>
               confirmLocal(
                 prev.filter((m) => m.threadRootId === msg.threadRootId),
@@ -295,7 +297,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         if (channelId) applyWorkingAgents(queryClient, channelId, event.agentIds)
       } else if (event.type === 'agent_status') {
         // Update session status in store in real time
-        useChannelStore.getState().updateSessionStatus(event.agentId, event.projectId, event.status)
+        channelStore.getState().updateSessionStatus(event.agentId, event.projectId, event.status)
       } else if (event.type === 'typing_start') {
         const { agentId } = event
         // Clear first so a repeated typing_start replaces its predecessor's timer
@@ -315,7 +317,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
         clearTyping(event.agentId)
       }
     },
-    [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount, useChannelStore],
+    [applyThreadActivity, channelId, clearTyping, queryClient, updateReplyCount, channelStore],
   )
 
   // SSE subscription
@@ -361,7 +363,7 @@ export function useChannel({ channelId }: UseChannelOptions) {
       }
       const rootId = local.threadRootId
       const setList = rootId == null ? setMessages : setThreadMessages
-      try {
+      const post = async () => {
         if (rootId == null) {
           const { message } = await api.channelMessageCreate(channel, body)
           if (currentChannelRef.current !== channel) return
@@ -372,10 +374,11 @@ export function useChannel({ channelId }: UseChannelOptions) {
           setThreadMessages((prev) => confirmLocal(prev, message, local.id))
           updateReplyCount(message, threadRoot)
         }
-      } catch (error) {
+      }
+      await post().catch((error: unknown) => {
         console.error(error)
         if (currentChannelRef.current === channel) setList((prev) => setLocalState(prev, local.id, 'failed'))
-      }
+      })
     },
     [api, currentChannelRef, updateReplyCount],
   )

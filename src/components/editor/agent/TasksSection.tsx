@@ -12,6 +12,8 @@ import type { OperonBackgroundTaskDTO } from './agentControl'
 import { useChatRef } from '@/lib/chat-api-context'
 import { IconButton } from '@/components/ui/icon-button'
 import { type Resource, StateRow } from './section-state'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 // ── Background tasks ─────────────────────────────────────────────────────────
 export function TasksSection({
@@ -95,7 +97,6 @@ function TaskRow({
   const chat = useChatRef(chatId) ?? { chatId }
   const intl = useIntl()
   const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
   const isRunning = task.status === 'running'
   // Read while the row is open, and re-read while the task runs: a monitor's or a
   // background command's log keeps growing, and an open row should keep up with it.
@@ -111,15 +112,11 @@ function TaskRow({
     if (el && isRunning) el.scrollTop = el.scrollHeight
   }, [output.data, isRunning])
 
-  const stop = async () => {
-    setBusy(true)
-    try {
-      await agent.tasksStop(chat, task.taskId)
-      onChanged()
-    } finally {
-      setBusy(false)
-    }
-  }
+  const { mutate: stop, isPending: busy } = useMutation({
+    mutationFn: () => agent.tasksStop(chat, task.taskId),
+    onSuccess: () => onChanged(),
+    onError: (error) => toast.error(error.message),
+  })
 
   return (
     <div className={ROW}>
@@ -145,7 +142,7 @@ function TaskRow({
         )}
         {isRunning && (
           <IconButton
-            onClick={stop}
+            onClick={() => stop()}
             disabled={busy}
             label={intl.formatMessage({ id: 'editor.session.stopTask', defaultMessage: 'Stop task' })}
           >

@@ -340,7 +340,7 @@ export default function WordsMessageMarkdown({
     onContentReady?.((line) => root.current && locateMarkdownLine(root.current, children, line))
   }, [children, source, onContentReady])
 
-  let uiOrdinal = 0
+  const uiSlots = slots.filter((slot) => slot.kind === 'ui')
   return (
     // design-ok X1: hears the links inside, which take the keyboard themselves
     <div ref={root} onClick={onClick} data-long-markdown={long || undefined}>
@@ -360,8 +360,7 @@ export default function WordsMessageMarkdown({
         {source}
       </Words>
       {slots.map((slot) => {
-        const ordinal = slot.kind === 'ui' ? uiOrdinal++ : -1
-        const program = uiPrograms?.find((block) => block.ordinal === ordinal)
+        const program = uiPrograms?.find((block) => uiSlots[block.ordinal] === slot)
         return createPortal(
           <MarkdownSlot slot={slot} controls={showControls} program={program} />,
           slot.container,

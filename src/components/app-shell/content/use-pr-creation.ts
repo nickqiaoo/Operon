@@ -53,26 +53,11 @@ export function usePrCreation(rootPath: string) {
       if (abortRef.current) return
       const controller = new AbortController()
       abortRef.current = controller
-      // Mirrors `phase` for the catch block: setState is async, so the state
-      // value here would still read null when an early failure lands.
-      let current: PrPhase | null = null
-
-      try {
-        let title = input.title.trim()
-        let body = input.body.trim()
-
-        // GitHub's compare form has its own title/body fields, so spending a
-        // model call before handing off there would be wasted.
-        if (input.action !== 'browser' && (title.length === 0 || body.length === 0)) {
-          current = 'summary'
-          setPhase('summary')
-          const summary = await api.gitGeneratePrSummary(rootPath, input.base, controller.signal)
-          if (title.length === 0) title = summary.title
-          if (body.length === 0) body = summary.body
-        }
-
-        current = 'publishing'
-        setPhase('publishing')
+      const failed = (fallback: string) => (error: unknown) => {
+        // A Stop is the user's own doing — nothing to report back to them.
+        if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : fallback)
+      }
+      const publish = async (title: string, body: string) => {
         const shared = {
           repoPath: rootPath,
           branchName: input.branch,
@@ -103,22 +88,32 @@ export function usePrCreation(rootPath: string) {
             },
           },
         )
-      } catch (error) {
-        // A Stop is the user's own doing — nothing to report back to them.
-        if (controller.signal.aborted) return
-        const fallback =
-          current === 'summary'
-            ? intl.formatMessage({
-                id: 'pr.error.generate',
-                defaultMessage: 'Failed to generate the PR summary',
-              })
-            : intl.formatMessage({ id: 'pr.error.create', defaultMessage: 'Failed to create PR' })
-        toast.error(error instanceof Error ? error.message : fallback)
-      } finally {
-        abortRef.current = null
-        setPhase(null)
-        await queryClient.invalidateQueries({ queryKey: gitKeys.all(rootPath) })
       }
+
+      const typed = { title: input.title.trim(), body: input.body.trim() }
+      let text: typeof typed | void = typed
+      // GitHub's compare form has its own title/body fields, so spending a
+      // model call before handing off there would be wasted.
+      if (input.action !== 'browser' && (!typed.title || !typed.body)) {
+        setPhase('summary')
+        text = await api
+          .gitGeneratePrSummary(rootPath, input.base, controller.signal)
+          .then((summary) => ({ title: typed.title || summary.title, body: typed.body || summary.body }))
+          .catch(
+            failed(
+              intl.formatMessage({ id: 'pr.error.generate', defaultMessage: 'Failed to generate the PR summary' }),
+            ),
+          )
+      }
+      if (text) {
+        setPhase('publishing')
+        await publish(text.title, text.body).catch(
+          failed(intl.formatMessage({ id: 'pr.error.create', defaultMessage: 'Failed to create PR' })),
+        )
+      }
+      abortRef.current = null
+      setPhase(null)
+      await queryClient.invalidateQueries({ queryKey: gitKeys.all(rootPath) })
     },
     [api, intl, queryClient, rootPath],
   )

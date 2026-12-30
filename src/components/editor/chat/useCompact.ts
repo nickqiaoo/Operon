@@ -17,27 +17,24 @@ export function useCompact(
     const chatId = savedId ?? dbChatIdRef.current
     if (!chatId || !model) return
     session.setState({ compacting: true, compactResult: null })
-    try {
-      const result = await api.aiCompact({
+    const result = await api
+      .aiCompact({
         chatId,
         modelId: model,
         providerId: activeProviderId,
         workspaceId: workspaceId ?? undefined,
       })
-      if (result.success) {
-        session.setState({
-          compactResult: {
-            originalMessageCount: result.originalMessageCount,
-            newMessageCount: result.newMessageCount,
-          },
-        })
-      } else {
-        console.error('[Compact] Failed:', result.error)
-      }
-    } catch (err) {
-      console.error('[Compact] Error:', err)
-    } finally {
-      session.setState({ compacting: false })
+      .catch((err: Error) => ({ success: false as const, error: err }))
+    if (result.success) {
+      session.setState({
+        compactResult: {
+          originalMessageCount: result.originalMessageCount,
+          newMessageCount: result.newMessageCount,
+        },
+      })
+    } else {
+      console.error('[Compact] Failed:', result.error)
     }
+    session.setState({ compacting: false })
   }, [api, savedId, dbChatIdRef, model, activeProviderId, workspaceId, session])
 }

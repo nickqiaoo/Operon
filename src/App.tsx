@@ -348,7 +348,7 @@ export default function App() {
   // Keep Spec conversations mounted across workspace switches so the original
   // chat, draft and live stream remain the same surface through both entrances.
   const allChatTabs = useMemo(() => {
-    const currentKey = workspaceBucketKey(currentWorkspaceId, useEditorStore.getState().currentNodeId)
+    const currentKey = workspaceBucketKey(currentWorkspaceId, currentNodeId)
     const backgroundStreamingIds = new Set(backgroundStreamingKey.split('\n'))
 
     const inactiveTabs: typeof tabs = []
@@ -367,7 +367,15 @@ export default function App() {
     }
 
     return [...currentChatTabs, ...inactiveTabs]
-  }, [currentChatTabs, currentChatTabIds, workspaceStates, currentWorkspaceId, backgroundStreamingKey, specChatIds])
+  }, [
+    currentChatTabs,
+    currentChatTabIds,
+    workspaceStates,
+    currentWorkspaceId,
+    currentNodeId,
+    backgroundStreamingKey,
+    specChatIds,
+  ])
 
   // Only a chat already mounted here needs to hand its stream to the side panel.
   const embeddedThreadTabId = useCoordinatorUiStore((s) =>

@@ -423,28 +423,15 @@ export const PromptInput = ({
         return item
       }),
     )
-      .then((convertedFiles: PromptInputMessage['files']) => {
-        try {
-          const result = onSubmit({ text, files: convertedFiles }, event)
-          if (result instanceof Promise) {
-            result
-              .then(() => {
-                clear()
-                if (controllerRef.current?.textInput.value === text) controllerRef.current.textInput.clear()
-              })
-              .catch(() => {})
-              .finally(finish)
-          } else {
-            clear()
-            if (controllerRef.current?.textInput.value === text) controllerRef.current.textInput.clear()
-            finish()
-          }
-        } catch {
-          // Don't clear on error
-          finish()
-        }
+      .then(async (convertedFiles: PromptInputMessage['files']) => {
+        await onSubmit({ text, files: convertedFiles }, event)
+        clear()
+        if (controllerRef.current?.textInput.value === text) controllerRef.current.textInput.clear()
       })
-      .catch(finish)
+      .catch(() => {
+        // Don't clear on error
+      })
+      .finally(finish)
   }
 
   const inner = (

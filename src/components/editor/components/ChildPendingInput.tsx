@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { CircleAlert, ExternalLinkIcon, Loader2 } from 'lucide-react'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { needsConversationToAnswer, type PendingInputSummary } from '@shared/pending-input'
@@ -9,6 +8,7 @@ import { useChatPendingInputStore } from '@/stores/chat-pending-input-store'
 import { approvalButtons, partitionApprovalButtons } from './approval-options'
 import { ApprovalRulesHint } from './ApprovalRulesHint'
 import { needsDispatchForm } from './dispatch-confirm'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * What the child chat is blocked on, answerable from the parent (its card in the
@@ -34,39 +34,37 @@ export function ChildPendingInput({
   const intl = useIntl()
   // The child lives on the same machine as the chat showing it.
   const childChat = useChatRef(childChatId)
-  const [busyId, setBusyId] = useState<string | null>(null)
 
-  const decide = async (
+  const answer = useMutation({
+    mutationFn: (input: Parameters<typeof api.aiPermissionResponse>[0]) => api.aiPermissionResponse(input),
+    onSuccess: async (res) => {
+      if (res.success) return
+      // Stale (answered elsewhere, or timed out): take the server's word for what is left.
+      const fresh = await api.aiPendingApprovals(childChatId)
+      if (childChat)
+        useChatPendingInputStore.getState().set(
+          childChat,
+          (fresh.approvals ?? []).map((a) => ({ userFacing: true, ...a })),
+        )
+    },
+    onError: (error) => console.warn('[external-agent] permission response failed', error),
+  })
+  const busyId = answer.isPending ? answer.variables.id : null
+
+  const decide = (
     approvalId: string,
     outcome: 'allow' | 'deny',
     updatedInput?: Record<string, unknown>,
     optionId?: string,
-  ) => {
-    setBusyId(approvalId)
-    try {
-      const res = await api.aiPermissionResponse({
-        id: approvalId,
-        outcome:
-          updatedInput || optionId
-            ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-            : outcome,
-        chatId: childChatId,
-      })
-      if (!res.success) {
-        // Stale (answered elsewhere, or timed out): take the server's word for what is left.
-        const fresh = await api.aiPendingApprovals(childChatId)
-        if (childChat)
-          useChatPendingInputStore.getState().set(
-            childChat,
-            (fresh.approvals ?? []).map((a) => ({ userFacing: true, ...a })),
-          )
-      }
-    } catch (error) {
-      console.warn('[external-agent] permission response failed', error)
-    } finally {
-      setBusyId(null)
-    }
-  }
+  ) =>
+    answer.mutate({
+      id: approvalId,
+      outcome:
+        updatedInput || optionId
+          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+          : outcome,
+      chatId: childChatId,
+    })
 
   return (
     <ItemGroup className="gap-2" onClick={(event) => event.stopPropagation()}>
@@ -127,7 +125,7 @@ export function ChildPendingInput({
                       variant="ghost"
                       className="h-8 text-xs"
                       disabled={busyId === item.approvalId}
-                      onClick={() => void decide(item.approvalId, 'deny', opt.updatedInput, opt.optionId)}
+                      onClick={() => decide(item.approvalId, 'deny', opt.updatedInput, opt.optionId)}
                     >
                       {opt.label}
                     </Button>
@@ -141,7 +139,7 @@ export function ChildPendingInput({
                         variant={primary ? 'default' : 'secondary'}
                         className="h-8 gap-1.5 text-xs"
                         disabled={busyId === item.approvalId}
-                        onClick={() => void decide(item.approvalId, 'allow', opt.updatedInput, opt.optionId)}
+                        onClick={() => decide(item.approvalId, 'allow', opt.updatedInput, opt.optionId)}
                       >
                         {primary && busyId === item.approvalId ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />

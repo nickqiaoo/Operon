@@ -73,21 +73,18 @@ export function useChatSessionControls({
           ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
           : outcome
 
-      try {
-        const response = await api.aiPermissionResponse({
-          id,
-          outcome: permissionOutcome,
-          chatId: resolvedChatId,
-        })
-        // The dispatch form also rejects incomplete or stale choices while staying open.
-        if (!response.success && !id.startsWith('dispatch:')) {
-          toast.error('This approval is no longer pending.')
-        }
-        return response.success
-      } catch {
+      const response = await api
+        .aiPermissionResponse({ id, outcome: permissionOutcome, chatId: resolvedChatId })
+        .catch(() => null)
+      if (!response) {
         toast.error('Could not submit the approval. Please try again.')
         return false
       }
+      // The dispatch form also rejects incomplete or stale choices while staying open.
+      if (!response.success && !id.startsWith('dispatch:')) {
+        toast.error('This approval is no longer pending.')
+      }
+      return response.success
     },
     [api, addToolApprovalResponse, currentDbChatId, currentTabChatId, exitPlan, sendMessage],
   )

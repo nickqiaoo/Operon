@@ -47,6 +47,7 @@ import { StructuredValue } from './StructuredValue'
 import { splitTrailingJson } from '@shared/json-reply'
 import { useOpenAgentTab } from '@/lib/agent-chat-navigation'
 import { formatDuration } from '@/lib/format'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * One workflow run, rendered for the panel — where there is actual room.
@@ -410,33 +411,25 @@ function AgentSteerBox({
   const api = useChatApi()
   const intl = useIntl()
   const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const providers = useHandoffProviders()
-  const handTo = async (providerId: string) => {
-    setError(null)
-    try {
-      // The new provider's chat joins the agent's `chatIds` on the run feed;
-      // the expanded transcript follows it from there.
-      await api.aiWorkflowAgentReplace(runId, index, providerId)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
-  }
-  const send = async () => {
+  // The new provider's chat joins the agent's `chatIds` on the run feed;
+  // the expanded transcript follows it from there.
+  const { mutate: handTo } = useMutation({
+    mutationFn: (providerId: string) => api.aiWorkflowAgentReplace(runId, index, providerId),
+    onMutate: () => setError(null),
+    onError: (err) => setError(err.message),
+  })
+  const { mutate: steer, isPending: sending } = useMutation({
+    mutationFn: (message: string) => api.aiWorkflowAgentSteer(runId, index, message),
+    onMutate: () => setError(null),
+    // Shows up in the transcript where the agent takes it in, on its turn stream.
+    onSuccess: () => setText(''),
+    onError: (err) => setError(err.message),
+  })
+  const send = () => {
     const message = text.trim()
-    if (!message || sending) return
-    setSending(true)
-    setError(null)
-    try {
-      await api.aiWorkflowAgentSteer(runId, index, message)
-      // Shows up in the transcript where the agent takes it in, on its turn stream.
-      setText('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setSending(false)
-    }
+    if (message && !sending) steer(message)
   }
   return (
     <div className="space-y-1 pb-1 pt-1.5">
@@ -447,7 +440,7 @@ function AgentSteerBox({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              void send()
+              send()
             }
           }}
           placeholder={intl.formatMessage({
@@ -458,7 +451,7 @@ function AgentSteerBox({
         />
         <button
           type="button"
-          onClick={() => void send()}
+          onClick={send}
           disabled={!text.trim() || sending}
           aria-label={intl.formatMessage({ id: 'editor.workflow.steerSend', defaultMessage: 'Send to agent' })}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent-hover hover:text-foreground disabled:opacity-40"
@@ -486,7 +479,7 @@ function AgentSteerBox({
             {providers
               .filter((p) => p.id !== current)
               .map((p) => (
-                <DropdownMenuItem key={p.id} onSelect={() => void handTo(p.id)} className="gap-2 text-xs">
+                <DropdownMenuItem key={p.id} onSelect={() => handTo(p.id)} className="gap-2 text-xs">
                   <ProviderIcon id={p.id} size={13} />
                   {p.label}
                 </DropdownMenuItem>

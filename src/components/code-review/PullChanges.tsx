@@ -43,7 +43,8 @@ export function PullChanges({
 }) {
   const intl = useIntl()
   const loadVersions = useLoadPullFile(url)
-  const { addDraft, setViewed } = useCodeReviewStore.getState()
+  const addDraft = useCodeReviewStore((s) => s.addDraft)
+  const setViewed = useCodeReviewStore((s) => s.setViewed)
   const files = changes?.files
   const head = changes?.head ?? ''
   const base = changes?.base ?? ''

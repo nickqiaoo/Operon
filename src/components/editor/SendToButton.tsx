@@ -13,6 +13,7 @@ import {
   ModelSelectorName,
   ModelSelectorTrigger,
 } from '@/components/ai-elements/model-selector'
+import { groupByName } from '@/lib/group-by-name'
 
 interface DynamicModel {
   id: string
@@ -53,12 +54,7 @@ export function SendToButton({ availableModels, onSendTo, onOpen }: SendToButton
           placeholder={intl.formatMessage({ id: 'editor.modelSearch', defaultMessage: 'Search models…' })}
         />
         <ModelSelectorList>
-          {Object.entries(
-            availableModels.reduce<Record<string, DynamicModel[]>>((groups, item) => {
-              ;(groups[item.group] ??= []).push(item)
-              return groups
-            }, {}),
-          ).map(([group, items]) => (
+          {groupByName(availableModels).map(([group, items]) => (
             <ModelSelectorGroup key={group} heading={group}>
               {items.map((item) => (
                 <ModelSelectorItem

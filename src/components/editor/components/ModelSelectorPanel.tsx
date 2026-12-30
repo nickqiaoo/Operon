@@ -5,6 +5,7 @@ import { CheckIcon, RefreshCwIcon } from 'lucide-react'
 import { PromptInputButton } from '@/components/ai-elements/prompt-input'
 import { MobileSheet } from '@/components/mobile/MobileSheet'
 import { useIsMobileShell } from '@/hooks/useIsMobile'
+import { groupByName } from '@/lib/group-by-name'
 import { hasNativeTabBar, pickNative } from '@/lib/native'
 import { cn } from '@/lib/utils'
 import { ModelIcon, ProviderIcon } from '@/components/icons/ProviderLabel'
@@ -64,10 +65,7 @@ function groupByLabel(models: DynamicModel[], query: string) {
   const filtered = query
     ? models.filter((m) => m.label.toLowerCase().includes(query) || m.id.toLowerCase().includes(query))
     : models
-  return filtered.reduce<Record<string, DynamicModel[]>>((groups, item) => {
-    ;(groups[item.group] ??= []).push(item)
-    return groups
-  }, {})
+  return groupByName(filtered)
 }
 
 export function ModelSelectorPanel({
@@ -198,7 +196,7 @@ export function ModelSelectorPanel({
                 })
               : intl.formatMessage({ id: 'editor.model.noModelsFound', defaultMessage: 'No models found.' })}
         </ModelSelectorEmpty>
-        {Object.entries(groupedModels).map(([group, items]) => (
+        {groupedModels.map(([group, items]) => (
           <ModelSelectorGroup
             key={group}
             heading={
@@ -225,7 +223,7 @@ export function ModelSelectorPanel({
             ))}
           </ModelSelectorGroup>
         ))}
-        {Object.keys(groupedAgents).length > 0 && (
+        {groupedAgents.length > 0 && (
           <>
             <CommandSeparator className="my-1 bg-border/40" />
             <div className="px-2 pb-1 pt-1.5 text-xs text-muted-foreground">
@@ -236,7 +234,7 @@ export function ModelSelectorPanel({
             </div>
           </>
         )}
-        {Object.entries(groupedAgents).map(([group, items]) => (
+        {groupedAgents.map(([group, items]) => (
           <ModelSelectorGroup
             key={AGENT_PREFIX + group}
             heading={

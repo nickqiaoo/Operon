@@ -987,7 +987,7 @@ export function ChatInputArea({
     const settingsDisabled = isGenerating && !supportsDynamicSwitch && !canEditTurnSettings
     const icons: Record<string, React.ReactElement> = {}
     const icon = (key: string, node: React.ReactElement) => {
-      icons[key] ??= node
+      if (!icons[key]) icons[key] = node
       return key
     }
     const commandToken = (item: SlashCommandItem) => ({

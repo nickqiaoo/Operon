@@ -12,6 +12,7 @@ import { findingComment, type ReviewCard } from './diff-model'
 import { PersonAvatar, PullMarkdown } from './parts'
 import { PriorityBadge } from './ReviewFindings'
 import { useSyncedState } from '@/hooks/useSyncedState'
+import { useMutation } from '@tanstack/react-query'
 
 const SMALL = 'h-7 gap-1.5 px-2.5 text-xs phone:h-10 phone:px-3 phone:text-sm'
 
@@ -85,25 +86,22 @@ function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActi
   const relativeTime = useRelativeTime()
   const [open, setOpen] = useSyncedState(!thread.isResolved)
   const [reply, setReply] = useState('')
-  const [busy, setBusy] = useState<'reply' | 'resolve' | null>(null)
-  const run = async (kind: 'reply' | 'resolve', input: PullWrite) => {
-    setBusy(kind)
-    try {
-      await actions.write(input)
+  const write = useMutation({
+    mutationFn: ({ input }: { kind: 'reply' | 'resolve'; input: PullWrite }) => actions.write(input),
+    onSuccess: (_, { kind }) => {
       if (kind === 'reply') setReply('')
-    } catch (error) {
+    },
+    onError: (error) =>
       toast.error(
-        error instanceof Error
-          ? error.message
-          : intl.formatMessage({ id: 'codeReview.writeFailed', defaultMessage: 'GitHub did not accept this' }),
-      )
-    } finally {
-      setBusy(null)
-    }
-  }
+        error.message ||
+          intl.formatMessage({ id: 'codeReview.writeFailed', defaultMessage: 'GitHub did not accept this' }),
+      ),
+  })
+  const busy = write.isPending ? write.variables.kind : null
+  const run = (kind: 'reply' | 'resolve', input: PullWrite) => write.mutate({ kind, input })
   const send = () => {
     if (reply.trim() && !busy)
-      void run('reply', { action: 'reply', url: actions.url, threadId: thread.id, body: reply.trim() })
+      run('reply', { action: 'reply', url: actions.url, threadId: thread.id, body: reply.trim() })
   }
   const onKeyDown = useSubmitOnEnter(send)
   const first = thread.comments[0]
@@ -173,7 +171,7 @@ function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActi
             className={SMALL}
             disabled={!!busy}
             onClick={() =>
-              void run('resolve', {
+              run('resolve', {
                 action: 'resolve',
                 url: actions.url,
                 threadId: thread.id,
@@ -203,7 +201,8 @@ function ThreadCard({ thread, actions }: { thread: PullThread; actions: CardActi
 /** The user's own comment, before it is sent. */
 function DraftCard({ draft, actions }: { draft: DraftComment; actions: CardActions }) {
   const intl = useIntl()
-  const { updateDraft, removeDrafts } = useCodeReviewStore.getState()
+  const updateDraft = useCodeReviewStore((s) => s.updateDraft)
+  const removeDrafts = useCodeReviewStore((s) => s.removeDrafts)
   const input = useRef<HTMLTextAreaElement>(null)
   const { url } = actions
   const text = draft.editing
@@ -323,7 +322,8 @@ function FindingCard({
 }) {
   const intl = useIntl()
   const { url } = actions
-  const { addDraft, dismiss } = useCodeReviewStore.getState()
+  const addDraft = useCodeReviewStore((s) => s.addDraft)
+  const dismiss = useCodeReviewStore((s) => s.dismiss)
   const add = () => {
     addDraft(url, {
       id: crypto.randomUUID(),

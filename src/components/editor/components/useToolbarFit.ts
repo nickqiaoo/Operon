@@ -66,7 +66,7 @@ export function useToolbarFit(ref: RefObject<HTMLElement | null>, content: strin
       if (grew) {
         // The lowest level that fits here, or that is worth a try.
         let next = 0
-        while (next < at && (needs.current[next] ?? 0) > width + 1) next++
+        while (next < at && (needs.current[next] ?? 0) > width + 1) next += 1
         if (next < at) setFold((f) => ({ ...f, level: next }))
       } else if (at < TOOLBAR_FOLD_MAX && overflows(el)) {
         needs.current[at] = el.scrollWidth

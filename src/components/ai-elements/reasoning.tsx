@@ -82,7 +82,7 @@ export const Reasoning = memo(
     const [measured, setMeasured] = useState<number | undefined>(undefined)
     useEffect(() => {
       if (isStreaming) {
-        startRef.current ??= Date.now()
+        if (startRef.current === null) startRef.current = Date.now()
       } else if (startRef.current !== null) {
         setMeasured(Math.ceil((Date.now() - startRef.current) / MS_IN_S))
         startRef.current = null

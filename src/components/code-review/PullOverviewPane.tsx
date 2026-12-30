@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { CheckIcon, PersonAvatar, PullIcon, PullMarkdown, repoName } from './parts'
 import { PullFacts } from './PullFacts'
 import { timelineOf, type Commit, type TimelineEntry } from './timeline'
+import { useMutation } from '@tanstack/react-query'
 
 type Write = (input: PullWrite) => Promise<unknown>
 
@@ -377,23 +378,18 @@ const CommitLine = ({ commit }: { commit: Commit }) => (
 function CommentBox({ url, viewer, write }: { url: string; viewer: PullPerson; write: Write }) {
   const intl = useIntl()
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
   const label = intl.formatMessage({
     id: 'codeReview.comment.placeholder',
     defaultMessage: 'Leave a comment on GitHub',
   })
   const sendLabel = intl.formatMessage({ id: 'codeReview.comment.send', defaultMessage: 'Comment' })
-  const send = async () => {
-    if (!text.trim() || busy) return
-    setBusy(true)
-    try {
-      await write({ action: 'comment', url, body: text.trim() })
-      setText('')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : label)
-    } finally {
-      setBusy(false)
-    }
+  const { mutate: comment, isPending: busy } = useMutation({
+    mutationFn: (body: string) => write({ action: 'comment', url, body }),
+    onSuccess: () => setText(''),
+    onError: (error) => toast.error(error.message || label),
+  })
+  const send = () => {
+    if (text.trim() && !busy) comment(text.trim())
   }
   return (
     <div className="flex items-end gap-3 rounded-xl border border-border/60 py-2 pl-3 pr-2 transition-colors focus-within:bg-field dark:border-border/35">
@@ -408,7 +404,7 @@ function CommentBox({ url, viewer, write }: { url: string; viewer: PullPerson; w
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
-            void send()
+            send()
           }
         }}
       />
@@ -417,7 +413,7 @@ function CommentBox({ url, viewer, write }: { url: string; viewer: PullPerson; w
         aria-label={sendLabel}
         title={`${sendLabel} (⌘↩)`}
         disabled={!text.trim() || busy}
-        onClick={() => void send()}
+        onClick={send}
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground phone:size-10 text-background transition-opacity hover:opacity-85 disabled:bg-muted-foreground/30 disabled:opacity-100"
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}

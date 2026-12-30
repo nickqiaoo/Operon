@@ -930,7 +930,7 @@ export const MessagesList = memo(function MessagesList({
   const lastMessageIndex = messages.length - 1
   // A live transcript can grow below a still-streaming tool response.
   let agentIndex = lastMessageIndex
-  while (agentIndex >= 0 && (messages[agentIndex] as DisplayMessage).voiceLine === 'transcript') agentIndex--
+  while (agentIndex >= 0 && (messages[agentIndex] as DisplayMessage).voiceLine === 'transcript') agentIndex -= 1
 
   // Messages that now sit before the one this list last rendered first were just
   // loaded from older history: those mount deferred (see PENDING_MOUNT_STYLE). The

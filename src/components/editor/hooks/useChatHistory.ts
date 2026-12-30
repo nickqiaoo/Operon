@@ -203,7 +203,7 @@ export function useChatHistory(
 
       loadingMoreRef.current = true
       setLoadingMore(true)
-      try {
+      const loadPage = async (): Promise<HistoryPageResult> => {
         const cursor = nextCursorRef.current
         const result = await api.chatHistoryGet(chatId, { before: cursor, limit })
         const rawMessages: UIMessage[] = result?.messages ?? []
@@ -226,13 +226,16 @@ export function useChatHistory(
           return olderUnique.length > 0 ? [...olderUnique, ...current] : current
         })
         return 'loaded'
-      } catch (err) {
-        console.error('[useChatHistory] Failed to load more:', err)
-        return 'failed'
-      } finally {
-        loadingMoreRef.current = false
-        setLoadingMore(false)
       }
+      return loadPage()
+        .catch((err: unknown): HistoryPageResult => {
+          console.error('[useChatHistory] Failed to load more:', err)
+          return 'failed'
+        })
+        .finally(() => {
+          loadingMoreRef.current = false
+          setLoadingMore(false)
+        })
     },
     [api, hasMore, setMessagesRef],
   )

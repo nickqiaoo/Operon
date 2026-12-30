@@ -11,6 +11,7 @@ import { useChatRef } from '@/lib/chat-api-context'
 import { useMcpTools } from '@/lib/agent-session-queries'
 import { IconButton } from '@/components/ui/icon-button'
 import { type Resource, StateRow } from './section-state'
+import { useKeyedAction } from '@/hooks/useKeyedAction'
 
 // `agentControl` answers this when the chat has no runtime session yet — every
 // section would show the same error, so we swap the whole body for one message.
@@ -50,8 +51,6 @@ export function McpSection({
   // The session runs on the machine this tab's chat lives on.
   const chat = useChatRef(chatId) ?? { chatId }
   const [expanded, setExpanded] = useState(true)
-  const [busyServer, setBusyServer] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
   const servers = res.data?.servers ?? NO_SERVERS
   const sorted = useMemo(
     () => [...servers].sort((a, b) => MCP_RANK[a.status] - MCP_RANK[b.status] || a.name.localeCompare(b.name)),
@@ -59,18 +58,8 @@ export function McpSection({
   )
   const problems = servers.filter(isMcpProblem).length
 
-  const runAction = async (name: string, action: () => Promise<unknown>) => {
-    setBusyServer(name)
-    setActionError(null)
-    try {
-      await action()
-      res.reload()
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error))
-    } finally {
-      setBusyServer(null)
-    }
-  }
+  const { busy: busyServer, error: actionError, run } = useKeyedAction()
+  const reload = () => res.reload()
 
   return (
     <Section
@@ -84,7 +73,7 @@ export function McpSection({
       {actionError ? (
         <div className={cn(INDENT, 'flex items-start gap-2 py-2 text-[11px] text-destructive')}>
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-          <span className="break-words">{actionError}</span>
+          <span className="break-words">{actionError.message}</span>
         </div>
       ) : null}
       <div className={ROWS}>
@@ -96,8 +85,8 @@ export function McpSection({
             busy={busyServer === s.name}
             canReconnect={canReconnect}
             canToggle={canToggle}
-            onReconnect={() => void runAction(s.name, () => agent.mcpReconnect(chat, s.name))}
-            onToggle={(enabled) => void runAction(s.name, () => agent.mcpToggle(chat, s.name, enabled))}
+            onReconnect={() => run(s.name, () => agent.mcpReconnect(chat, s.name).then(reload))}
+            onToggle={(enabled) => run(s.name, () => agent.mcpToggle(chat, s.name, enabled).then(reload))}
           />
         ))}
       </div>

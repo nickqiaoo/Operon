@@ -31,6 +31,8 @@ import type {
 import { useChatRef } from '@/lib/chat-api-context'
 import { IconButton } from '@/components/ui/icon-button'
 import { type Resource, SectionLink, StateRow, relTime } from './section-state'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 // ── Skills ───────────────────────────────────────────────────────────────────
 /**
@@ -147,21 +149,17 @@ export function CronSection({ chatId, res }: { chatId: number; res: Resource<{ t
   const [adding, setAdding] = useState(false)
   const [cron, setCron] = useState('')
   const [prompt, setPrompt] = useState('')
-  const [busy, setBusy] = useState(false)
 
-  const create = async () => {
-    if (!cron.trim() || !prompt.trim()) return
-    setBusy(true)
-    try {
-      await agent.cronCreate(chat, { cron: cron.trim(), prompt: prompt.trim() })
+  const { mutate: create, isPending: busy } = useMutation({
+    mutationFn: () => agent.cronCreate(chat, { cron: cron.trim(), prompt: prompt.trim() }),
+    onSuccess: () => {
       setCron('')
       setPrompt('')
       setAdding(false)
       res.reload()
-    } finally {
-      setBusy(false)
-    }
-  }
+    },
+    onError: (error) => toast.error(error.message),
+  })
 
   const remove = async (id: string) => {
     await agent.cronDelete(chat, id)
@@ -229,7 +227,7 @@ export function CronSection({ chatId, res }: { chatId: number; res: Resource<{ t
                 size="sm"
                 variant="secondary"
                 className="h-7 gap-1.5 text-xs"
-                onClick={create}
+                onClick={() => create()}
                 disabled={busy || !cron.trim() || !prompt.trim()}
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}

@@ -251,17 +251,13 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true)
-    try {
-      await Promise.all([
-        refreshGit(),
-        // Last turn is resolved from the chat's turn list, not from git.
-        turnChatId == null
-          ? undefined
-          : queryClient.invalidateQueries({ queryKey: turnDiffKeys.detail(turnChatId, rootPath) }),
-      ])
-    } finally {
-      setIsRefreshing(false)
-    }
+    await Promise.all([
+      refreshGit(),
+      // Last turn is resolved from the chat's turn list, not from git.
+      turnChatId == null
+        ? undefined
+        : queryClient.invalidateQueries({ queryKey: turnDiffKeys.detail(turnChatId, rootPath) }),
+    ]).finally(() => setIsRefreshing(false))
   }, [queryClient, refreshGit, rootPath, turnChatId])
 
   const reviewFiles = reviewQuery.data?.files
@@ -290,31 +286,14 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
         )
           return
       }
-      try {
-        if (action === 'stage') await api.gitStage(rootPath, path)
-        else if (action === 'unstage') await api.gitUnstage(rootPath, path)
-        else await api.gitRestore(rootPath, path)
-        await refreshGit()
-        toast.success(
-          action === 'stage'
-            ? intl.formatMessage({ id: 'review.toast.staged', defaultMessage: 'Staged {path}' }, { path })
-            : action === 'unstage'
-              ? intl.formatMessage(
-                  {
-                    id: 'review.toast.unstaged',
-                    defaultMessage: 'Unstaged {path}',
-                  },
-                  { path },
-                )
-              : intl.formatMessage(
-                  {
-                    id: 'review.toast.reverted',
-                    defaultMessage: 'Reverted {path}',
-                  },
-                  { path },
-                ),
+      const send = action === 'stage' ? api.gitStage : action === 'unstage' ? api.gitUnstage : api.gitRestore
+      const done = await send(rootPath, path)
+        .then(refreshGit)
+        .then(
+          () => true,
+          () => false,
         )
-      } catch {
+      if (!done) {
         toast.error(
           action === 'stage'
             ? intl.formatMessage(
@@ -340,41 +319,51 @@ export function ReviewTab({ tabId, rootPath, initialScope = 'unstaged', workspac
                   { path },
                 ),
         )
+        return
       }
+      toast.success(
+        action === 'stage'
+          ? intl.formatMessage({ id: 'review.toast.staged', defaultMessage: 'Staged {path}' }, { path })
+          : action === 'unstage'
+            ? intl.formatMessage(
+                {
+                  id: 'review.toast.unstaged',
+                  defaultMessage: 'Unstaged {path}',
+                },
+                { path },
+              )
+            : intl.formatMessage(
+                {
+                  id: 'review.toast.reverted',
+                  defaultMessage: 'Reverted {path}',
+                },
+                { path },
+              ),
+      )
     },
     [api, intl, refreshGit, reviewFiles, rootPath],
   )
 
   const runBulkAction = async (action: BulkAction) => {
-    try {
-      if (action === 'stage-all') await api.gitStageAll(rootPath)
-      else if (action === 'unstage-all') await api.gitUnstageAll(rootPath)
-      else await api.gitRestoreAll(rootPath)
-      await refreshGit()
-      toast.success(
-        action === 'stage-all'
-          ? intl.formatMessage({
-              id: 'review.toast.stagedAll',
-              defaultMessage: 'Staged all changes',
-            })
-          : action === 'unstage-all'
-            ? intl.formatMessage({
-                id: 'review.toast.unstagedAll',
-                defaultMessage: 'Unstaged all changes',
-              })
-            : intl.formatMessage({
-                id: 'review.toast.revertedAll',
-                defaultMessage: 'Reverted all changes',
-              }),
+    const send =
+      action === 'stage-all' ? api.gitStageAll : action === 'unstage-all' ? api.gitUnstageAll : api.gitRestoreAll
+    const done = await send(rootPath)
+      .then(refreshGit)
+      .then(
+        () => true,
+        () => false,
       )
-    } catch {
-      toast.error(
-        intl.formatMessage({
-          id: 'review.toast.actionFailed',
-          defaultMessage: 'Action failed',
-        }),
-      )
+    if (!done) {
+      toast.error(intl.formatMessage({ id: 'review.toast.actionFailed', defaultMessage: 'Action failed' }))
+      return
     }
+    toast.success(
+      action === 'stage-all'
+        ? intl.formatMessage({ id: 'review.toast.stagedAll', defaultMessage: 'Staged all changes' })
+        : action === 'unstage-all'
+          ? intl.formatMessage({ id: 'review.toast.unstagedAll', defaultMessage: 'Unstaged all changes' })
+          : intl.formatMessage({ id: 'review.toast.revertedAll', defaultMessage: 'Reverted all changes' }),
+    )
   }
 
   return (
@@ -742,14 +731,16 @@ export function ReviewSurface({
       if (card) {
         card.scrollIntoView({ block: 'center' })
         // Its neighbours are still being measured; a few more frames settle it.
-        if (++centred > 6) return
+        centred += 1
+        if (centred > 6) return
       } else if (section && scroller && !near) {
         near = true
         section.scrollIntoView({ block: 'start' })
         if (jump.line)
           scroller.scrollTop += Math.max(0, lineOffset(file.diff, jump.side, jump.line) - scroller.clientHeight / 2)
       }
-      if (++tries < 60) frame = requestAnimationFrame(step)
+      tries += 1
+      if (tries < 60) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)

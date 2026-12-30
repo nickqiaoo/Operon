@@ -25,7 +25,7 @@ export function useDraftWorktree({ chatId, nodeId, workspaceId }: ChatIdentity):
       const draft = useDraftChatStore.getState()
       if (intent.creating) throw Error('Worktree creation already in progress.')
       draft.setCreating(chatId, true)
-      try {
+      const create = async () => {
         if (!project || !workspace) throw Error('Workspace unavailable.')
         const base =
           intent.baseBranch ??
@@ -39,7 +39,8 @@ export function useDraftWorktree({ chatId, nodeId, workspaceId }: ChatIdentity):
         if (editor.activeTabId === chatId) moveDraftToWorkspace(chatId, created.id, project.id, nodeId)
         else editor.moveTabToWorkspace(chatId, created.id)
         return created.id
-      } catch (error) {
+      }
+      return create().catch((error: unknown) => {
         draft.setCreating(chatId, false)
         toast.error(
           intl.formatMessage({ id: 'draftChat.worktreeFailed', defaultMessage: 'Could not create the worktree' }),
@@ -48,7 +49,7 @@ export function useDraftWorktree({ chatId, nodeId, workspaceId }: ChatIdentity):
           },
         )
         throw error
-      }
+      })
     },
     [chatId, nodeId, workspaceId, intl],
   )

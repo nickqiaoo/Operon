@@ -50,7 +50,7 @@ export function useOpenProjectThread(): (linkId: string) => Promise<void> {
       id: 'project.thread.gone',
       defaultMessage: 'This thread is no longer on the project',
     })
-    try {
+    const open = async () => {
       const api = apiOn(nodeId)
       const projects = await queryClient.fetchQuery({
         ...logicalProjectsQuery,
@@ -73,8 +73,11 @@ export function useOpenProjectThread(): (linkId: string) => Promise<void> {
         dispatched: isDispatchedChat(project, item.chat.chatId, item.chat.nodeId),
         unavailableMessage: gone,
       })
-    } catch {
-      toast.error(intl.formatMessage({ id: 'project.thread.openFailed', defaultMessage: 'Could not open this thread' }))
     }
+    await open().catch(() =>
+      toast.error(
+        intl.formatMessage({ id: 'project.thread.openFailed', defaultMessage: 'Could not open this thread' }),
+      ),
+    )
   }
 }

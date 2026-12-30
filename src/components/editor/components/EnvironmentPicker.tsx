@@ -32,6 +32,7 @@ import { useEditorStore } from '@/stores/editor-store'
 import { useNavigationStore } from '@/stores/navigation-store'
 import { cn } from '@/lib/utils'
 import type { SshEnvironmentRef } from '@shared/ssh-environment'
+import { useMutation } from '@tanstack/react-query'
 
 const messages = defineMessages({
   trigger: { id: 'environmentPicker.trigger', defaultMessage: 'Execution environment' },
@@ -104,7 +105,6 @@ export function EnvironmentPicker({
   const intl = useIntl()
   const t = intl.formatMessage
   const [open, setOpen] = useState(false)
-  const [pending, setPending] = useState<string>()
   const [failure, setFailure] = useState<Failure>()
   const [directoryOpen, setDirectoryOpen] = useState(false)
   /** Shown under the default row after a click on it: why it cannot be unchecked. */
@@ -118,6 +118,26 @@ export function EnvironmentPicker({
   const profiles = profilesQuery.data ?? []
   const additional: Array<SshEnvironmentRef & Partial<Pick<ChatEnvironment, 'connected'>>> =
     (chatId ? live.data : draft) ?? []
+  const toggling = useMutation({
+    mutationFn: async ({ ref, add }: { ref: SshEnvironmentRef; add: boolean }) => {
+      if (chatId) {
+        await change.mutateAsync({ id: ref.id, add, localDir: ref.cwd })
+        return
+      }
+      const profile = profiles.find((item) => item.id === ref.id)
+      if (add && profile) await testProfile.mutateAsync(profile)
+      const entry = { id: ref.id, name: ref.name, ...(ref.id === 'local' && ref.cwd ? { cwd: ref.cwd } : {}) }
+      useEditorStore
+        .getState()
+        .setDraftAdditionalEnvironments(
+          tabId,
+          add ? [...additional, entry] : additional.filter((item) => item.id !== ref.id),
+        )
+    },
+    onError: (error, { ref, add }) => setFailure({ id: ref.id, add, message: error.message || t(messages.failed) }),
+    onSettled: () => onChanging?.(false),
+  })
+  const pending = toggling.isPending ? toggling.variables.ref.id : undefined
   const disabled = busy || creating || !!pending || (!!chatId && !live.data)
   const rootLabel = selected?.name ?? t(messages.local)
   const rootDir = selected ? (selected.cwd ?? profiles.find((profile) => profile.id === selected.id)?.cwd) : localDir
@@ -149,31 +169,11 @@ export function EnvironmentPicker({
     setLockedNotice(false)
   }
 
-  async function toggle(ref: SshEnvironmentRef, add: boolean) {
+  function toggle(ref: SshEnvironmentRef, add: boolean) {
     if (disabled) return
-    setPending(ref.id)
     onChanging?.(true)
     setFailure(undefined)
-    try {
-      if (chatId) {
-        await change.mutateAsync({ id: ref.id, add, localDir: ref.cwd })
-      } else {
-        const profile = profiles.find((item) => item.id === ref.id)
-        if (add && profile) await testProfile.mutateAsync(profile)
-        const entry = { id: ref.id, name: ref.name, ...(ref.id === 'local' && ref.cwd ? { cwd: ref.cwd } : {}) }
-        useEditorStore
-          .getState()
-          .setDraftAdditionalEnvironments(
-            tabId,
-            add ? [...additional, entry] : additional.filter((item) => item.id !== ref.id),
-          )
-      }
-    } catch (error) {
-      setFailure({ id: ref.id, add, message: error instanceof Error ? error.message : t(messages.failed) })
-    } finally {
-      setPending(undefined)
-      onChanging?.(false)
-    }
+    toggling.mutate({ ref, add })
   }
 
   // A stable order — Local, then saved machines — so rows do not jump when the default moves.
@@ -256,7 +256,7 @@ export function EnvironmentPicker({
                     return
                   }
                   // A failed change is tried again; a dropped connection is reconnected.
-                  void toggle(ref, error ? error.add : offline || !included)
+                  toggle(ref, error ? error.add : offline || !included)
                 }}
               >
                 {ref.id === 'local' ? <Monitor className="size-4 shrink-0" /> : <Server className="size-4 shrink-0" />}
@@ -328,7 +328,7 @@ export function EnvironmentPicker({
         onClose={() => setDirectoryOpen(false)}
         onAttach={(cwd) => {
           setDirectoryOpen(false)
-          void toggle({ id: 'local', name: t(messages.local), cwd }, true)
+          toggle({ id: 'local', name: t(messages.local), cwd }, true)
         }}
       />
     </>

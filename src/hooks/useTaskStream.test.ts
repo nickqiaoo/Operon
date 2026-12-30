@@ -1,16 +1,17 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project } from '@/stores/project-store'
 import type { TaskListItem } from '@/types/task'
 
 const mocks = vi.hoisted(() => ({
-  effects: [] as Array<() => void | (() => void)>,
   projects: [] as Project[],
   loadProjects: vi.fn<() => Promise<void>>(),
   applyUpsert: vi.fn(),
   subscribeEvents: vi.fn(),
   close: vi.fn(),
 }))
-vi.mock('react', () => ({ useEffect: (effect: () => void | (() => void)) => mocks.effects.push(effect) }))
 vi.mock('@/lib/event-stream', () => ({ subscribeEvents: mocks.subscribeEvents }))
 vi.mock('@/stores/task-store', () => ({
   useTaskStore: (select: (state: { applyUpsert: typeof mocks.applyUpsert }) => unknown) =>
@@ -58,24 +59,33 @@ const project: Project = {
   specs: [task],
 }
 
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
-  mocks.effects = []
   mocks.projects = [project]
   mocks.loadProjects.mockResolvedValue()
   mocks.subscribeEvents.mockReturnValue({ close: mocks.close })
 })
 afterEach(() => vi.useRealTimers())
 
-function mount() {
+function Stream() {
   useTaskStream()
-  const cleanup = mocks.effects[0]()
+  return null
+}
+
+function mount() {
+  const root = createRoot(document.createElement('div'))
+  act(() => root.render(createElement(Stream)))
   expect(mocks.subscribeEvents.mock.calls[0][0]).toBe('tasks')
   const { onEvent } = mocks.subscribeEvents.mock.calls[0][1] as {
     onEvent: (event: { type: 'task_upsert'; task: TaskListItem }) => void
   }
-  return { cleanup, emit: (next: TaskListItem) => onEvent({ type: 'task_upsert', task: next }) }
+  return {
+    cleanup: () => act(() => root.unmount()),
+    emit: (next: TaskListItem) => onEvent({ type: 'task_upsert', task: next }),
+  }
 }
 
 describe('global task navigation sync', () => {
@@ -86,7 +96,7 @@ describe('global task navigation sync', () => {
     await vi.runAllTimersAsync()
     expect(mocks.loadProjects).not.toHaveBeenCalled()
     expect(mocks.applyUpsert).toHaveBeenCalledTimes(2)
-    cleanup?.()
+    cleanup()
   })
 
   it('coalesces a new Spec and its stage updates into one project refresh', async () => {
@@ -95,7 +105,7 @@ describe('global task navigation sync', () => {
     emit({ ...task, id: 26, workspaceId: 3, specStage: 'designing' })
     await vi.advanceTimersByTimeAsync(100)
     expect(mocks.loadProjects).toHaveBeenCalledTimes(1)
-    cleanup?.()
+    cleanup()
   })
 
   it('skips a queued refresh when the latest event matches the current tree', async () => {
@@ -104,7 +114,7 @@ describe('global task navigation sync', () => {
     emit({ ...task })
     await vi.runAllTimersAsync()
     expect(mocks.loadProjects).not.toHaveBeenCalled()
-    cleanup?.()
+    cleanup()
   })
 
   it('does not refetch when an in-flight response already contains the later event', async () => {
@@ -125,7 +135,7 @@ describe('global task navigation sync', () => {
     finish()
     await vi.runAllTimersAsync()
     expect(mocks.loadProjects).toHaveBeenCalledTimes(1)
-    cleanup?.()
+    cleanup()
   })
 
   it('refreshes again when a later event is missing from the in-flight response', async () => {
@@ -143,13 +153,13 @@ describe('global task navigation sync', () => {
     finish()
     await vi.runAllTimersAsync()
     expect(mocks.loadProjects).toHaveBeenCalledTimes(2)
-    cleanup?.()
+    cleanup()
   })
 
   it('cancels queued refreshes and closes the subscription on unmount', async () => {
     const { emit, cleanup } = mount()
     emit({ ...task, specStage: 'stopped' })
-    cleanup?.()
+    cleanup()
     await vi.runAllTimersAsync()
     expect(mocks.close).toHaveBeenCalledOnce()
     expect(mocks.loadProjects).not.toHaveBeenCalled()

@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useState } from 'react'
 import { FormattedMessage, useIntl } from 'react-intl'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, useMutation } from '@tanstack/react-query'
 import { Check, ChevronDown, Ellipsis, Folder, GitBranch, Loader2, Monitor, Split } from 'lucide-react'
 import { toast } from 'sonner'
 import { ProviderIcon } from '@/components/icons/ProviderLabel'
@@ -310,7 +310,6 @@ function MoreSettings({ tabId, workspace }: { tabId: string; workspace: Workspac
   const intl = useIntl()
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
-  const [switching, setSwitching] = useState<string | null>(null)
   const intent = useDraftChatStore((s) => s.byTab[tabId])
   const setNewWorktree = useDraftChatStore((s) => s.setNewWorktree)
   const setBaseBranch = useDraftChatStore((s) => s.setBaseBranch)
@@ -329,29 +328,22 @@ function MoreSettings({ tabId, workspace }: { tabId: string; workspace: Workspac
   // No branches at all: not a git repository, so neither setting applies.
   const isRepo = !isError && branches.length > 0
 
-  const pickBranch = async (name: string) => {
-    if (newWorktree) {
-      setBaseBranch(tabId, name === checkedOut ? null : name)
-      return
-    }
-    if (name === checkedOut) return
-    setSwitching(name)
-    try {
-      await api.gitCheckout(root, name)
-      await queryClient.invalidateQueries({ queryKey: gitKeys.all(root) })
-    } catch (error) {
+  const checkout = useMutation({
+    mutationFn: (name: string) => api.gitCheckout(root, name),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: gitKeys.all(root) }),
+    onError: (error, name) =>
       toast.error(
         intl.formatMessage(
           { id: 'draftChat.checkoutFailed', defaultMessage: 'Could not switch to {branch}' },
           { branch: name },
         ),
-        {
-          description: error instanceof Error ? error.message : String(error),
-        },
-      )
-    } finally {
-      setSwitching(null)
-    }
+        { description: error.message },
+      ),
+  })
+  const switching = checkout.isPending ? checkout.variables : null
+  const pickBranch = (name: string) => {
+    if (newWorktree) setBaseBranch(tabId, name === checkedOut ? null : name)
+    else if (name !== checkedOut) checkout.mutate(name)
   }
 
   return (

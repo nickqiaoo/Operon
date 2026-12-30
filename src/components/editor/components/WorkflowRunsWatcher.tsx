@@ -22,6 +22,8 @@ import { useWorkflowRunsStore, selectBlockedRuns } from '@/stores/workflow-runs-
 import { AskUserQuestionRenderer, type ToolInvocationPart } from './AskUserQuestionRenderer'
 import { approvalButtons, partitionApprovalButtons } from './approval-options'
 import { ApprovalRulesHint } from './ApprovalRulesHint'
+import { useMutation } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
 // ---------------------------------------------------------------------------
 // Blocked sub-agent — answered here, on the run the user is watching
@@ -55,24 +57,22 @@ export function WorkflowApprovalPrompt({
 }) {
   const api = useChatApi()
   const intl = useIntl()
-  const [busy, setBusy] = useState(false)
-  const decide = async (outcome: 'allow' | 'deny', updatedInput?: Record<string, unknown>, optionId?: string) => {
+  // No local dismissal: the server answers the sub-agent and publishes
+  // `approval-resolved`, which removes this card from every surface at once.
+  const { mutate: answer, isPending: busy } = useMutation({
+    mutationFn: (input: Parameters<typeof api.aiPermissionResponse>[0]) => api.aiPermissionResponse(input),
+    onError: (error) => toast.error(error.message),
+  })
+  const decide = (outcome: 'allow' | 'deny', updatedInput?: Record<string, unknown>, optionId?: string) => {
     if (chatId == null) return
-    setBusy(true)
-    try {
-      await api.aiPermissionResponse({
-        id: approval.approvalId,
-        outcome:
-          updatedInput || optionId
-            ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
-            : outcome,
-        chatId,
-      })
-      // No local dismissal: the server answers the sub-agent and publishes
-      // `approval-resolved`, which removes this card from every surface at once.
-    } finally {
-      setBusy(false)
-    }
+    answer({
+      id: approval.approvalId,
+      outcome:
+        updatedInput || optionId
+          ? { outcome, ...(updatedInput ? { updatedInput } : {}), ...(optionId ? { optionId } : {}) }
+          : outcome,
+      chatId,
+    })
   }
 
   const questionInput = approval.toolName === 'AskUserQuestion' ? asToolInput(approval.toolInput) : undefined
@@ -114,7 +114,7 @@ export function WorkflowApprovalPrompt({
             messageId={`workflow-${approval.approvalId}`}
             partIndex={0}
             onPermissionDecide={(_id, outcome, updatedInput) =>
-              void decide(outcome === 'deny' ? 'deny' : 'allow', updatedInput)
+              decide(outcome === 'deny' ? 'deny' : 'allow', updatedInput)
             }
           />
         </div>
@@ -131,7 +131,7 @@ export function WorkflowApprovalPrompt({
                   'hover:border-status-error/45 hover:bg-status-error/20 hover:text-status-error',
                 )}
                 disabled={busy}
-                onClick={() => void decide('deny', opt.updatedInput, opt.optionId)}
+                onClick={() => decide('deny', opt.updatedInput, opt.optionId)}
               >
                 <XIcon className="h-3 w-3" />
                 {opt.label}
@@ -150,7 +150,7 @@ export function WorkflowApprovalPrompt({
                       'border-status-ok/25 bg-status-ok/10 text-status-ok hover:border-status-ok/45 hover:bg-status-ok/20 hover:text-status-ok',
                   )}
                   disabled={busy}
-                  onClick={() => void decide('allow', opt.updatedInput, opt.optionId)}
+                  onClick={() => decide('allow', opt.updatedInput, opt.optionId)}
                 >
                   {primary ? (
                     busy ? (

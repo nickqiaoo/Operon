@@ -14,6 +14,7 @@ import { openExternalUrl } from '@/lib/open-external'
 import { cn } from '@/lib/utils'
 import { mergeBlockMessages, reviewStateMessages } from './merge-messages'
 import { CheckIcon, PersonAvatar, PullIcon, Stopwatch } from './parts'
+import { useMutation } from '@tanstack/react-query'
 
 type Write = (input: PullWrite) => Promise<unknown>
 
@@ -167,7 +168,6 @@ function RequestReview({ pr, write, row }: { pr: PullOverview; write: Write; row
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
-  const [asking, setAsking] = useState<string | null>(null)
   const words = useDebouncedValue(text.trim(), 250)
   const query = useReviewerChoices(pr.url, words, open)
   const label = intl.formatMessage({ id: 'codeReview.requestReview', defaultMessage: 'Request a review' })
@@ -175,17 +175,12 @@ function RequestReview({ pr, write, row }: { pr: PullOverview; write: Write; row
     query.data?.filter(
       (p) => p.login !== pr.author.login && !pr.reviewers.some((r) => r.login === p.login && !r.state),
     ) ?? []
-  const request = async (login: string) => {
-    setAsking(login)
-    try {
-      await write({ action: 'request-review', url: pr.url, login })
-      setOpen(false)
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : label)
-    } finally {
-      setAsking(null)
-    }
-  }
+  const request = useMutation({
+    mutationFn: (login: string) => write({ action: 'request-review', url: pr.url, login }),
+    onSuccess: () => setOpen(false),
+    onError: (error) => toast.error(error.message || label),
+  })
+  const asking = request.isPending ? request.variables : null
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -229,7 +224,7 @@ function RequestReview({ pr, write, row }: { pr: PullOverview; write: Write; row
                 key={person.login}
                 type="button"
                 disabled={!!asking}
-                onClick={() => void request(person.login)}
+                onClick={() => request.mutate(person.login)}
                 className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-row-hover phone:h-11 phone:text-sm"
               >
                 <PersonAvatar person={person} />

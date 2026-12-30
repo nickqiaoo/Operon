@@ -17,6 +17,7 @@ import { SpecChatCard } from '@/components/spec/SpecChatCard'
 import { TaskDispatchCard } from '@/components/task/TaskDispatchCard'
 import { unwrapToolEnvelope, type ToolPartLike } from './toolName'
 import { useIntl } from 'react-intl'
+import { useMutation } from '@tanstack/react-query'
 
 /**
  * Success line of a task-creating tool. Anchored on the verb so a FAILED call
@@ -145,8 +146,6 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
   // that machine's board, so here it is a plain line with nothing to open.
   const remote = useChatNodeId() != null
   const projectId = useEditorStore((s) => s.currentProjectId)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   // Preferred path: the tool told us exactly what it created. The regex below is
   // only a fallback for transcripts recorded before structuredContent was added,
@@ -194,39 +193,46 @@ export function TaskCreatedRenderer({ toolPart }: { toolPart: ToolPartLike }) {
     return <TaskDispatchCard projectId={projectId} taskId={ref.taskId} taskNumber={ref.taskNumber} title={title} />
   }
 
-  const open = async () => {
-    if (busy) return
-    // Structured payload carries the database id — no lookup needed at all.
-    if (ref && projectId != null) {
-      requestOpenTask({ projectId, taskId: ref.taskId })
-      return
-    }
-    if (projectId == null) return
-    setBusy(true)
-    setError(null)
-    try {
-      const { tasks } = await api.taskList(projectId, { includeArchived: true })
-      const match = tasks.find((t) => t.number === number)
-      if (!match) {
-        setError(`Task #${number} was not found in this project.`)
-        return
-      }
-      requestOpenTask({ projectId, taskId: match.id })
-    } catch {
-      setError('Could not open the task board.')
-    } finally {
-      setBusy(false)
-    }
+  return <TaskLinkCard number={number} taskId={ref?.taskId} projectId={projectId} title={title} isSpec={isSpec} />
+}
+
+/** The plain card. Without a task id, a click looks the number up on the board first. */
+function TaskLinkCard({
+  number,
+  taskId,
+  projectId,
+  title,
+  isSpec,
+}: {
+  number: number
+  taskId: number | undefined
+  projectId: number | null
+  title: string
+  isSpec: boolean
+}) {
+  const intl = useIntl()
+  const [error, setError] = useState<string | null>(null)
+  const { mutate: findTask, isPending: busy } = useMutation({
+    mutationFn: async (inProject: number) => {
+      const { tasks } = await api.taskList(inProject, { includeArchived: true })
+      return tasks.find((t) => t.number === number)
+    },
+    onMutate: () => setError(null),
+    onSuccess: (match, inProject) => {
+      if (match) requestOpenTask({ projectId: inProject, taskId: match.id })
+      else setError(`Task #${number} was not found in this project.`)
+    },
+    onError: () => setError('Could not open the task board.'),
+  })
+  const open = () => {
+    if (busy || projectId == null) return
+    if (taskId != null) requestOpenTask({ projectId, taskId })
+    else findTask(projectId)
   }
 
   return (
     <Trace>
-      <button
-        type="button"
-        onClick={() => void open()}
-        disabled={projectId == null || busy}
-        className="disabled:cursor-not-allowed"
-      >
+      <button type="button" onClick={open} disabled={projectId == null || busy} className="disabled:cursor-not-allowed">
         <TraceLine status={busy ? 'running' : undefined}>
           <TraceIcon>
             <ClipboardList />

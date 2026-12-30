@@ -141,17 +141,11 @@ function DispatchConfirm({
     if (outcome === 'allow' && !ready) return
     setSubmitting(outcome)
     setFailed(false)
-    let ok = false
-    try {
-      ok =
-        (await onPermissionDecide(
-          approvalId,
-          outcome,
-          outcome === 'allow' ? { answers: { runs: buildAnswers(input, choices) } } : undefined,
-        )) !== false
-    } catch {
-      ok = false
-    }
+    const answers = outcome === 'allow' ? { answers: { runs: buildAnswers(input, choices) } } : undefined
+    const ok = await Promise.resolve(onPermissionDecide(approvalId, outcome, answers)).then(
+      (accepted) => accepted !== false,
+      () => false,
+    )
     setSubmitting(null)
     if (ok) setDecided(outcome)
     else setFailed(true)

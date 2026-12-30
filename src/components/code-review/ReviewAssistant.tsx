@@ -47,7 +47,7 @@ export function ReviewAssistant({
   onOpenLine: (at: Pick<ReviewFinding, 'path' | 'side' | 'line'>) => boolean
 }) {
   const intl = useIntl()
-  const { setAssistant } = useCodeReviewStore.getState()
+  const setAssistant = useCodeReviewStore((s) => s.setAssistant)
   const activity = useAssistantActivity().get(url)
   const { chat, available, ready, starting, start } = assistant
   const open = state !== 'closed'

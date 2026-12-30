@@ -64,14 +64,12 @@ export function useTaskStream() {
         pending.clear()
         if (!tasks.some((task) => taskChangesProjectTree(task, useProjectStore.getState().projects))) return
         refreshing = true
-        try {
-          await useProjectStore.getState().loadProjects()
-        } catch (error) {
-          console.error('Failed to refresh project navigation:', error)
-        } finally {
-          refreshing = false
-          if (pending.size > 0 && !closed) scheduleRefresh()
-        }
+        await useProjectStore
+          .getState()
+          .loadProjects()
+          .catch((error: unknown) => console.error('Failed to refresh project navigation:', error))
+        refreshing = false
+        if (pending.size > 0 && !closed) scheduleRefresh()
       }, 100)
     }
     const subscription = subscribeEvents<TaskStreamEvent>('tasks', {

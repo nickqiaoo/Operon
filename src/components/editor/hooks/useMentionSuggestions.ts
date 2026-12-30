@@ -3,7 +3,7 @@ import { record } from '@shared/mcp-apps'
 import { appAction, appCatalog } from '@/lib/mcp-app-queries'
 import { installedPluginsOn } from '@/lib/plugin-queries'
 import { installedSkillsOn } from '@/lib/skill-queries'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useFileMentionDir, useFileMentionSearch } from '@/lib/file-mention-queries'
 import { projectsOn, useProjectStore } from '@/stores/project-store'
@@ -375,34 +375,27 @@ export function useMentionSuggestions(
     : (filesActive && activeFileQuery.isFetching) ||
       (catalogEnabled && (pluginsQuery.isFetching || installedSkillsQuery.isFetching))
 
-  const dismiss = useCallback(() => {
+  const dismiss = () => {
     if (activeScope) {
       onExitScope?.()
       return
     }
     if (matchKey !== null) setDismissedMatchKey(matchKey)
-  }, [activeScope, onExitScope, matchKey])
+  }
 
-  const moveUp = useCallback(() => {
-    setSelectedIndex((prev) => (prev <= 0 ? Math.max(0, suggestions.length - 1) : prev - 1))
-  }, [suggestions.length])
+  const moveUp = () => setSelectedIndex((prev) => (prev <= 0 ? Math.max(0, suggestions.length - 1) : prev - 1))
 
-  const moveDown = useCallback(() => {
-    setSelectedIndex((prev) => (prev >= suggestions.length - 1 ? 0 : prev + 1))
-  }, [suggestions.length])
+  const moveDown = () => setSelectedIndex((prev) => (prev >= suggestions.length - 1 ? 0 : prev + 1))
 
   /** Build the relative path for a selected entry */
-  const getRelativePath = useCallback(
-    (entry: FileEntry) => {
-      if (!workspacePath) return entry.name
-      const normalizedWorkspacePath = normalizeToPosixPath(workspacePath)
-      const normalizedEntryPath = normalizeToPosixPath(entry.path)
-      if (!normalizedEntryPath.startsWith(normalizedWorkspacePath)) return entry.name
-      const relativePath = normalizedEntryPath.slice(normalizedWorkspacePath.length).replace(/^\/+/, '')
-      return relativePath.length > 0 ? relativePath : entry.name
-    },
-    [workspacePath],
-  )
+  const getRelativePath = (entry: FileEntry) => {
+    if (!workspacePath) return entry.name
+    const normalizedWorkspacePath = normalizeToPosixPath(workspacePath)
+    const normalizedEntryPath = normalizeToPosixPath(entry.path)
+    if (!normalizedEntryPath.startsWith(normalizedWorkspacePath)) return entry.name
+    const relativePath = normalizedEntryPath.slice(normalizedWorkspacePath.length).replace(/^\/+/, '')
+    return relativePath.length > 0 ? relativePath : entry.name
+  }
 
   return {
     isOpen,

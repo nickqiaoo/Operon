@@ -113,7 +113,7 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
       controlPendingRef.current = true
       setPending(true)
       revisionRef.current += 1
-      try {
+      const update = async () => {
         const result: { success: boolean; error?: string; goal?: CodexGoal | null } =
           action === 'clear' ? await api.aiClearGoal(dbChatId) : await api.aiSetGoalStatus(dbChatId, 'paused')
         if (!result.success) throw new Error(result.error || 'Could not update the goal. Try again.')
@@ -122,12 +122,15 @@ export function useGoal({ dbChatId, messages, supported, isGenerating, sendGoalM
         pursuitStartIndexRef.current = messagesLenRef.current
         setGoal(action === 'clear' ? null : (result.goal ?? null))
         stop()
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : 'Could not update the goal. Try again.')
-      } finally {
-        controlPendingRef.current = false
-        setPending(false)
       }
+      await update()
+        .catch((error: unknown) => {
+          toast.error(error instanceof Error ? error.message : 'Could not update the goal. Try again.')
+        })
+        .finally(() => {
+          controlPendingRef.current = false
+          setPending(false)
+        })
     },
     [api, chatRef, dbChatId, messagesLenRef, stop],
   )

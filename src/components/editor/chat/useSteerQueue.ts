@@ -56,6 +56,38 @@ const patchSteer = (session: ChatSessionStore, localId: string, patch: Partial<L
 const dropSteer = (session: ChatSessionStore, localId: string) =>
   updateSteers(session, (steers) => steers.filter((item) => item.localId !== localId))
 
+/** Sends one steer and says what became of it. */
+async function sendSteer(
+  api: ReturnType<typeof useChatApi>,
+  chatId: number | undefined,
+  item: LiveSteerItem,
+): Promise<{ status: 'sent'; messageId: string } | { status: 'failed' | 'unknown' }> {
+  let failureStatus: 'failed' | 'unknown' = 'failed'
+  try {
+    if (!chatId) throw new Error('Chat is not ready')
+
+    // Once dispatched, a transport failure cannot tell us whether it arrived.
+    failureStatus = 'unknown'
+    const result = await api.aiInject({
+      chatId,
+      content: item.content ?? item.text,
+      turnMessageId: item.turnMessageId,
+      messageId: item.messageId,
+      ...(item.files?.length ? { files: item.files } : {}),
+    })
+    if (!result.success && result.delivery !== 'accepted') {
+      failureStatus = result.delivery === 'not-sent' ? 'failed' : 'unknown'
+      throw new Error(result.error ?? 'Failed to steer')
+    }
+    const messageId = result.message?.id ?? item.messageId
+    if (!messageId) throw new Error('Steer response did not include a message id')
+    return { status: 'sent', messageId }
+  } catch (error) {
+    console.error('[ChatPanel] Steer failed:', error)
+    return { status: failureStatus }
+  }
+}
+
 export type SteerQueue = ReturnType<typeof useSteerQueue>
 
 /** Messages sent into a turn that is already running, and answers to what the agent asks. */
@@ -72,33 +104,9 @@ export function useSteerQueue(chat: ChatIdentity, runtime: Runtime, runsElsewher
 
   const deliver = useCallback(
     async (item: LiveSteerItem) => {
-      const currentChatId = savedId ?? dbChatIdRef.current
-      let failureStatus: 'failed' | 'unknown' = 'failed'
-      try {
-        if (!currentChatId) throw new Error('Chat is not ready')
-
-        // Once dispatched, a transport failure cannot tell us whether it arrived.
-        failureStatus = 'unknown'
-        const result = await api.aiInject({
-          chatId: currentChatId,
-          content: item.content ?? item.text,
-          turnMessageId: item.turnMessageId,
-          messageId: item.messageId,
-          ...(item.files?.length ? { files: item.files } : {}),
-        })
-        if (!result.success && result.delivery !== 'accepted') {
-          failureStatus = result.delivery === 'not-sent' ? 'failed' : 'unknown'
-          throw new Error(result.error ?? 'Failed to steer')
-        }
-        const messageId = result.message?.id ?? item.messageId
-        if (!messageId) throw new Error('Steer response did not include a message id')
-        patchSteer(session, item.localId, { messageId, status: 'sent' })
-        return 'sent' as const
-      } catch (error) {
-        console.error('[ChatPanel] Steer failed:', error)
-        patchSteer(session, item.localId, { status: failureStatus })
-        return failureStatus
-      }
+      const outcome = await sendSteer(api, savedId ?? dbChatIdRef.current, item)
+      patchSteer(session, item.localId, outcome)
+      return outcome.status
     },
     [api, dbChatIdRef, savedId, session],
   )
@@ -176,20 +184,16 @@ export function useSteerQueue(chat: ChatIdentity, runtime: Runtime, runsElsewher
     async (questionKey: string, text: string) => {
       if (!text.trim() || session.getState().questionAnswers[questionKey] !== undefined) return
       session.setState((state) => ({ questionAnswers: { ...state.questionAnswers, [questionKey]: text } }))
-      try {
-        if (isGenerating) {
-          const delivery = await enqueue(text)
-          // An uncertain delivery stays locked; the steer tray exposes its status.
-          if (delivery !== 'failed') return
-        } else {
-          await sendMessage({ text })
-          return
-        }
-      } catch (error) {
+      // An uncertain delivery stays locked; the steer tray exposes its status.
+      const send = isGenerating
+        ? enqueue(text).then((delivery) => delivery !== 'failed')
+        : sendMessage({ text }).then(() => true)
+      const answered = await send.catch((error: unknown) => {
         console.error('[ChatPanel] Answer failed:', error)
         toast.error('Failed to send answer. Please try again.')
-      }
-      forgetAnswer(session, questionKey)
+        return false
+      })
+      if (!answered) forgetAnswer(session, questionKey)
     },
     [isGenerating, enqueue, sendMessage, session],
   )
@@ -217,29 +221,34 @@ export function useSteerQueue(chat: ChatIdentity, runtime: Runtime, runsElsewher
       const { messageId } = item
 
       patchSteer(session, localId, { control: action })
-      let done = false
-      try {
-        const result = await api.aiControlSteer(action, { chatId: currentChatId, messageId })
-        if (!result.success) throw new Error(result.error ?? 'Request failed')
-        done = result.done === true
-        if (!done)
-          toast.info(
-            intl.formatMessage({
-              id: 'editor.steer.alreadyRead',
-              defaultMessage: 'The agent has already read this message.',
-            }),
+      const done = await api
+        .aiControlSteer(action, { chatId: currentChatId, messageId })
+        .then((result) => {
+          if (!result.success) throw new Error(result.error ?? 'Request failed')
+          if (!result.done)
+            toast.info(
+              intl.formatMessage({
+                id: 'editor.steer.alreadyRead',
+                defaultMessage: 'The agent has already read this message.',
+              }),
+            )
+          return result.done === true
+        })
+        .catch((error: unknown) => {
+          console.error(`[ChatPanel] Steer ${action} failed:`, error)
+          toast.error(
+            action === 'withdraw'
+              ? intl.formatMessage({
+                  id: 'editor.steer.withdrawFailed',
+                  defaultMessage: "Couldn't withdraw the message.",
+                })
+              : intl.formatMessage({
+                  id: 'editor.steer.sendNowFailed',
+                  defaultMessage: "Couldn't interrupt the agent.",
+                }),
           )
-      } catch (error) {
-        console.error(`[ChatPanel] Steer ${action} failed:`, error)
-        toast.error(
-          action === 'withdraw'
-            ? intl.formatMessage({
-                id: 'editor.steer.withdrawFailed',
-                defaultMessage: "Couldn't withdraw the message.",
-              })
-            : intl.formatMessage({ id: 'editor.steer.sendNowFailed', defaultMessage: "Couldn't interrupt the agent." }),
-        )
-      }
+          return false
+        })
       if (!done) {
         patchSteer(session, localId, { control: undefined })
         return

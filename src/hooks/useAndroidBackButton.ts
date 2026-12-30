@@ -24,6 +24,7 @@ function notify() {
 }
 
 let sequence = 0
+const nextPageId = () => `page:${++sequence}`
 
 /** Keep the entry's position across renders, even when its callback changes. */
 export function useBackHandler(
@@ -44,7 +45,7 @@ export function useBackHandler(
   useEffect(() => {
     if (!active) return
     const entry: BackEntry = {
-      id: id ?? `page:${++sequence}`,
+      id: id ?? nextPageId(),
       back: () => back(),
       // Cleanup must restore the page that began this drag even if its ID changes.
       preview: currentShow(),
